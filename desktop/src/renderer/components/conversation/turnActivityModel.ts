@@ -1,5 +1,5 @@
 import type { ConversationItem, ConversationTurn } from '../../types/conversation'
-import { isBackgroundTaskNotice, isSubAgentMailbox } from '../../utils/visibleUserMessage'
+import { isBackgroundTaskNotice, isCustomBackgroundTaskTriggerKind, isSubAgentMailbox } from '../../utils/visibleUserMessage'
 
 export type TurnActivityStatus = 'working' | 'worked' | 'stopped'
 
@@ -29,13 +29,14 @@ export function getTurnActivityState(turn: ConversationTurn, items: Conversation
   }
 }
 
-export type TaskWakeKind = 'terminal' | 'subagent' | 'workflow' | 'thread'
+export type TaskWakeKind = 'terminal' | 'subagent' | 'workflow' | 'thread' | `task:${string}`
 
 export interface TaskWake {
   kind: TaskWakeKind
   label: string
   status?: string
   taskId?: string
+  displayText?: string
   /** A subagent message rather than an ending: it names its sender on a boundary but adds no line inside a response. */
   message?: true
 }
@@ -47,12 +48,16 @@ export function getTaskWake(turn: ConversationTurn): TaskWake | null {
     return { kind: 'subagent', label: input.triggerLabel?.trim() ?? '', taskId: input.triggerRefId, message: true }
   }
   if (!isBackgroundTaskNotice(input)) return null
-  return {
+  const wake: TaskWake = {
     kind: input.triggerKind as TaskWakeKind,
     label: input.triggerLabel?.trim() ?? '',
     status: input.triggerStatus,
     taskId: input.triggerRefId
   }
+  if (isCustomBackgroundTaskTriggerKind(input.triggerKind) && input.text?.trim()) {
+    wake.displayText = input.text.trim()
+  }
+  return wake
 }
 
 export function getActivityElapsedMs(startedAt: string | undefined, endedAt: string | undefined): number | undefined {

@@ -234,6 +234,7 @@ export interface ConversationItem {
     | 'subagentInput'
     | 'terminal'
     | 'subagent'
+    | `task:${string}`
   /** Optional human-readable label for the automation source (e.g. automation name). */
   triggerLabel?: string
   /** Optional routing id for client-side click-through (e.g. automation id). */
@@ -786,6 +787,12 @@ function normalizeTriggerKind(
     normalized === 'thread'
   ) {
     return normalized
+  }
+  if (/^task:[a-z0-9][a-z0-9_-]*$/.test(normalized)) {
+    const customKind = normalized.slice(5)
+    if (customKind !== 'shell' && customKind !== 'agent' && customKind !== 'workflow' && customKind !== 'thread') {
+      return normalized as `task:${string}`
+    }
   }
   return undefined
 }

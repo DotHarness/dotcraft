@@ -4,7 +4,7 @@
 | --- | --- |
 | Version | 0.15.0 |
 | Status | Living |
-| Date | 2026-11-28 |
+| Date | 2026-11-29 |
 | Parent Specs | [Plugin Architecture](plugin-architecture.md), [Tool Architecture](tools-architecture.md) |
 
 ## Overview
@@ -583,6 +583,23 @@ Disposal withdraws the generation's subscriptions, uncommitted selections, and r
 ### Tool presentation data
 
 A tool renderer receives its exact `presentationId`, options, arguments, result, live/completed status, success, structured error fields, and an optional discriminated progress snapshot. Progress updates replace the snapshot delivered to the component. Renderers do not subscribe to a second progress stream or acquire execution authority. A missing or failed renderer falls back to the Host's ordinary tool presentation. A renderer that renders nothing leaves no row, so a plugin that presents a tool elsewhere can omit its transcript row.
+
+### Background task presentation
+
+`backgroundTasks.register(kind, presenter)` registers optional client presentation for a custom
+background task kind (`task:<kind>` wake notices and `TaskStop` rows for `<kind>`). Registration is
+generation-owned. A later registration for the same kind wins until disposed, and built-in kinds
+(`terminal`, `shell`, `subagent`, `agent`, `workflow`, `thread`) are reserved.
+
+A presenter may supply:
+
+- `icon`: a component rendering the kind's icon at a given size.
+- `formatWakeLabel(context)`: localized text for a task wake line or turn-origin tooltip.
+- `formatStopLabel(context)`: localized text for a `TaskStop` row.
+- `open(context)`: click handler for a task wake line or turn-origin button (such as calling `host.navigation.revealToolCall`).
+
+When no presenter is registered or a callback omits a value, Desktop falls back to generic
+background-task presentation without treating the notification as a user message.
 
 ## .NET and AppServer boundary
 

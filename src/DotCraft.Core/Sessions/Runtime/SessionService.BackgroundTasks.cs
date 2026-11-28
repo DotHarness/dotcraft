@@ -12,7 +12,8 @@ public sealed partial class SessionService
 
     internal BackgroundTaskRegistry BackgroundTasks =>
         LazyInitializer.EnsureInitialized(ref _backgroundTasks, () => new BackgroundTaskRegistry(
-            [new ShellTaskKind(this), new SubAgentTaskKind(this), .. backgroundTaskKinds ?? []]));
+            [new ShellTaskKind(this), new SubAgentTaskKind(this), .. backgroundTaskKinds ?? []],
+            AgentFactory.RuntimeContext.Contributions));
 
     internal Task<BackgroundTask> StopBackgroundTaskAsync(SubAgentSessionContext context, string taskId, CancellationToken ct) =>
         BackgroundTasks.StopAsync(new BackgroundTaskCaller(context.ParentThread, context.RootThreadId), taskId, ct);
@@ -38,6 +39,12 @@ public sealed partial class SessionService
             ThreadRuntimeSignalForBroadcast?.Invoke(threadId, SessionThreadRuntimeSignal.BackgroundWorkChanged, null);
     }
 
+    public void PublishAllLoadedBackgroundWorkChanged()
+    {
+        foreach (var runtime in _runtimeRegistry.Values)
+            ThreadRuntimeSignalForBroadcast?.Invoke(runtime.Thread.Id, SessionThreadRuntimeSignal.BackgroundWorkChanged, null);
+    }
+
     private IEnumerable<string> SelfAndAncestors(string threadId)
     {
         for (var id = threadId; !string.IsNullOrEmpty(id); id = TryGetLoadedThread(id)?.Source.SubAgent?.ParentThreadId)
@@ -53,17 +60,21 @@ public sealed partial class SessionService
     private const string TaskPresentationId = "core.task";
     private const string TaskKindPresentationOption = "kind";
 
-    private static string? ResolveTaskPresentationKind(ToolPresentationDescriptor? presentation, JsonObject? arguments) =>
+    private string? ResolveTaskPresentationKind(ToolPresentationDescriptor? presentation, JsonObject? arguments) =>
         presentation?.Id.Value == TaskPresentationId
         && arguments?["taskId"] is JsonValue value
         && value.TryGetValue<string>(out var taskId)
         && !string.IsNullOrWhiteSpace(taskId)
-            ? BackgroundTaskKinds.Of(taskId.Trim())
+            ? BackgroundTasks.ResolveKind(taskId.Trim())
             : null;
 
     private sealed class ShellTaskKind(SessionService owner) : IBackgroundTaskKind
     {
         public string Kind => BackgroundTaskKinds.Shell;
+
+        public string DisplayName => "Background command";
+
+        public string? TaskIdPrefix => "term_";
 
         public async Task<BackgroundTask?> FindAsync(BackgroundTaskCaller caller, string taskId, CancellationToken ct)
         {

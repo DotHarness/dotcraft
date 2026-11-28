@@ -1,6 +1,7 @@
 using DotCraft.Contributions;
 using DotCraft.Context;
 using DotCraft.Runtime;
+using DotCraft.Sessions;
 using DotCraft.Tracing;
 using Microsoft.Extensions.AI;
 using Xunit;
@@ -110,6 +111,45 @@ public sealed class PluginContributionRegistrarTests
         Assert.Equal(1, target.DisposeCount);
     }
 
+    [Fact]
+    public async Task BackgroundTaskKind_AdaptsPluginKindAndRejectsReservedOrInvalidKinds()
+    {
+        var registry = new ContributionRegistry();
+        var registrar = Create(registry, out var calls);
+        Assert.Throws<InvalidOperationException>(() =>
+            registrar.Add<IBackgroundTaskKind>(new StubBackgroundTaskKind("shell")));
+        Assert.Throws<InvalidOperationException>(() =>
+            registrar.Add<IBackgroundTaskKind>(new StubBackgroundTaskKind("agent")));
+        Assert.Throws<InvalidOperationException>(() =>
+            registrar.Add<IBackgroundTaskKind>(new StubBackgroundTaskKind("Bad Kind")));
+
+        var pluginKind = new StubBackgroundTaskKind("job", "Job", "job_");
+        registrar.Add<IBackgroundTaskKind>(pluginKind);
+        registrar.Commit();
+
+        var adapted = Assert.Single(registry.Resolve<IBackgroundTaskKind>());
+        Assert.Equal("job", adapted.Kind);
+        Assert.Equal("Job", adapted.DisplayName);
+        Assert.Equal("job_", adapted.TaskIdPrefix);
+        Assert.True(adapted.CanHandleTaskId("job_123"));
+        Assert.False(adapted.CanHandleTaskId("term_123"));
+        Assert.Equal(["thread-1"], adapted.RunningOwnerThreadIds());
+
+        var caller = new BackgroundTaskCaller(new SessionThread { Id = "thread-1" }, "thread-1");
+        var found = await adapted.FindAsync(caller, "job_123", CancellationToken.None);
+        Assert.NotNull(found);
+        Assert.Equal("job_123", found!.TaskId);
+        Assert.Single(await adapted.ListAsync(caller, CancellationToken.None));
+        await adapted.StopAsync(found, CancellationToken.None);
+        Assert.Equal("job_123", pluginKind.LastStoppedId);
+
+        registrar.Revoke();
+        Assert.Empty(registry.Resolve<IBackgroundTaskKind>());
+        await calls.CloseAsync();
+        Assert.Empty(await registrar.DisposeTargetsAsync());
+        Assert.Throws<PluginContributionUnavailableException>(() => adapted.RunningOwnerThreadIds());
+    }
+
     private static PluginContributionRegistrar Create(
         ContributionRegistry registry,
         out PluginCallGate calls)
@@ -210,5 +250,49 @@ public sealed class PluginContributionRegistrarTests
         public object? GetService(Type serviceType, object? serviceKey = null) => null;
 
         public void Dispose() => DisposeCount++;
+    }
+
+    private sealed class StubBackgroundTaskKind(
+        string kind,
+        string? displayName = null,
+        string? prefix = null) : IBackgroundTaskKind
+    {
+        public string? LastStoppedId { get; private set; }
+
+        public string Kind => kind;
+
+        public string DisplayName => displayName ?? kind;
+
+        public string? TaskIdPrefix => prefix;
+
+        public Task<BackgroundTask?> FindAsync(BackgroundTaskCaller caller, string taskId, CancellationToken ct) =>
+            Task.FromResult<BackgroundTask?>(new BackgroundTask
+            {
+                TaskId = taskId,
+                Kind = Kind,
+                OwnerThreadId = caller.Thread.Id,
+                Label = "Execution",
+                Status = BackgroundTaskStatus.Running
+            });
+
+        public Task<IReadOnlyList<BackgroundTask>> ListAsync(BackgroundTaskCaller caller, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<BackgroundTask>>([
+                new BackgroundTask
+                {
+                    TaskId = "job_123",
+                    Kind = Kind,
+                    OwnerThreadId = caller.Thread.Id,
+                    Label = "Execution",
+                    Status = BackgroundTaskStatus.Running
+                }
+            ]);
+
+        public Task StopAsync(BackgroundTask task, CancellationToken ct)
+        {
+            LastStoppedId = task.TaskId;
+            return Task.CompletedTask;
+        }
+
+        public IEnumerable<string> RunningOwnerThreadIds() => ["thread-1"];
     }
 }

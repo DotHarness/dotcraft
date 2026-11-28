@@ -71,4 +71,17 @@ describe('turn activity lifecycle', () => {
     expect(getTaskWake({ ...turn, items: [report] })).toEqual({ kind: 'thread', label: 'Fix the build', status: 'waitingForInput', taskId: 'thread-child' })
     expect(getTaskWake({ ...turn, items: [{ ...report, triggerStatus: undefined }] })).toBeNull()
   })
+
+  it('reads plugin background task notifications with triggerStatus and preserves display text', () => {
+    const notice: ConversationItem = {
+      id: 'job', type: 'userMessage', status: 'completed', deliveryMode: 'queued',
+      triggerKind: 'task:job', triggerLabel: 'Build bundle', triggerRefId: 'job_123',
+      triggerStatus: 'completed', text: 'Build job finished', createdAt: start
+    }
+    expect(getTaskWake({ ...turn, items: [notice] })).toEqual({
+      kind: 'task:job', label: 'Build bundle', status: 'completed', taskId: 'job_123',
+      displayText: 'Build job finished'
+    })
+    expect(getTaskWake({ ...turn, items: [{ ...notice, triggerStatus: undefined }] })).toBeNull()
+  })
 })

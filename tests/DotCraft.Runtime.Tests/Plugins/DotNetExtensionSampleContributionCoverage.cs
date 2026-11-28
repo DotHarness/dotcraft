@@ -59,6 +59,7 @@ internal static class DotNetExtensionSampleCoverage
         Effect<IToolRestriction>("A masked Tool absent from the assembled registrations and NotFound at dispatch; a rewritten description on the one kept."),
         Effect<IMemoryWriteGate>("FileTools writes shared memory but refuses to delete it while the plugin gate is active."),
         Effect<IThreadRuntimeSignalContributor>("The plugin's journal line for a signal published through ThreadRuntimeSignalDispatcher."),
+        Effect<IBackgroundTaskKind>("BackgroundTaskRegistry resolving, listing, and stopping the plugin's prefixed task id."),
         Effect<ICommitMessageSuggester>("The message ContributedCommitMessageSuggestService returns while the replacement is registered."),
         Effect<ITraceSink>("The plugin's journal line for an event recorded on TraceStore."),
 

@@ -1,3 +1,5 @@
+using DotCraft.Contributions;
+
 namespace DotCraft.Sessions;
 
 public static class BackgroundTaskKinds
@@ -5,6 +7,40 @@ public static class BackgroundTaskKinds
     public const string Shell = "shell";
     public const string Agent = "agent";
     public const string Workflow = "workflow";
+    public const string CustomTriggerPrefix = "task:";
+
+    public static bool IsReservedKind(string? kind) =>
+        kind is Shell or Agent or Workflow or "thread";
+
+    public static bool IsValidCustomKind(string? kind)
+    {
+        if (string.IsNullOrEmpty(kind) || IsReservedKind(kind))
+            return false;
+        if (!char.IsAsciiLetterLower(kind[0]) && !char.IsAsciiDigit(kind[0]))
+            return false;
+        for (var i = 1; i < kind.Length; i++)
+        {
+            var c = kind[i];
+            if (!char.IsAsciiLetterLower(c) && !char.IsAsciiDigit(c) && c is not ('-' or '_'))
+                return false;
+        }
+        return true;
+    }
+
+    public static string TriggerKindOf(string kind) => kind switch
+    {
+        Shell => "terminal",
+        Agent => "subagent",
+        Workflow => "workflow",
+        "thread" => "thread",
+        _ when IsValidCustomKind(kind) => CustomTriggerPrefix + kind,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown background task kind.")
+    };
+
+    public static bool IsCustomTriggerKind(string? triggerKind) =>
+        triggerKind is not null
+        && triggerKind.StartsWith(CustomTriggerPrefix, StringComparison.Ordinal)
+        && IsValidCustomKind(triggerKind[CustomTriggerPrefix.Length..]);
 
     public static string Of(string taskId) =>
         taskId.StartsWith("term_", StringComparison.Ordinal) ? Shell
@@ -110,9 +146,19 @@ public sealed class BackgroundTaskLatch
     }
 }
 
-public interface IBackgroundTaskKind
+public interface IBackgroundTaskKind : IContributionContract
 {
     string Kind { get; }
+
+    string DisplayName => Kind;
+
+    string? TaskIdPrefix => null;
+
+    string? PromptDescription => null;
+
+    bool CanHandleTaskId(string taskId) =>
+        TaskIdPrefix is { Length: > 0 } prefix
+        && taskId.StartsWith(prefix, StringComparison.Ordinal);
 
     /// <summary>Returns the task when <paramref name="caller"/> may control it, otherwise null.</summary>
     Task<BackgroundTask?> FindAsync(BackgroundTaskCaller caller, string taskId, CancellationToken ct);
@@ -142,6 +188,10 @@ public sealed record BackgroundTaskEnding
 
     public required string Summary { get; init; }
 
+    public string? DisplayText { get; init; }
+
+    public string? NotificationId { get; init; }
+
     public int? ExitCode { get; init; }
 
     public string? OutputPath { get; init; }
@@ -160,5 +210,6 @@ public sealed record BackgroundTaskEnding
 public interface IBackgroundTaskNotifications
 {
     /// <summary>Returns the id of the queued notification input, or null when the owner Thread no longer exists.</summary>
-    Task<string?> NotifyBackgroundTaskEndedAsync(BackgroundTaskEnding ending, CancellationToken ct = default);
+    Task<string?> NotifyBackgroundTaskEndedAsync(BackgroundTaskEnding ending, CancellationToken ct = default) =>
+        throw new NotSupportedException("Background task notifications are not supported by this session service.");
 }

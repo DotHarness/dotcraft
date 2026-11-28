@@ -47,6 +47,8 @@ internal sealed class ContributionPropagationBridge : IDisposable
                 foreach (var provider in _registry.Resolve<IThreadSystemPromptContextProvider>())
                     contextPageManager.ReleaseStablePage(provider.ContextPageKey);
             }
+            if (args.Includes<IBackgroundTaskKind>() && refreshService is SessionService sessionService)
+                sessionService.PublishAllLoadedBackgroundWorkChanged();
             if (AffectsThreadState(args))
                 refreshService.InvalidateThreadAgents();
         };

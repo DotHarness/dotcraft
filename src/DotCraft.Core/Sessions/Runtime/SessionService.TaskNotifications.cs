@@ -67,8 +67,12 @@ public sealed partial class SessionService : IBackgroundTaskNotifications
         BackgroundTaskEnding ending, CancellationToken ct, string? inputId = null, string? project = null)
     {
         var triggerKind = TaskNotificationTriggerKind(ending.Kind);
-        if ((inputId != null || triggerKind == WorkflowTriggerKind)
-            && await FindTaskNotificationAsync(ending, triggerKind, inputId, ct).ConfigureAwait(false) is { } existing)
+        var effectiveInputId = inputId
+            ?? (!string.IsNullOrWhiteSpace(ending.NotificationId)
+                ? "queued_task_" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{ending.Kind}\0{ending.NotificationId}")))
+                : null);
+        if ((effectiveInputId != null || triggerKind == WorkflowTriggerKind)
+            && await FindTaskNotificationAsync(ending, triggerKind, effectiveInputId, ct).ConfigureAwait(false) is { } existing)
             return (existing.QueuedId, existing.Wake, false);
 
         var displayText = BuildTaskNotificationDisplayText(ending);
@@ -76,7 +80,7 @@ public sealed partial class SessionService : IBackgroundTaskNotifications
             ending.OwnerThreadId,
             new QueuedTurnInput
             {
-                Id = inputId ?? SessionIdGenerator.NewQueuedInputId(),
+                Id = effectiveInputId ?? SessionIdGenerator.NewQueuedInputId(),
                 ThreadId = ending.OwnerThreadId,
                 NativeInputParts = [new SessionInputPart { Type = "text", Text = displayText }],
                 MaterializedInputParts = [new SessionInputPart { Type = "text", Text = BuildTaskNotificationModelText(ending, project) }],
@@ -121,17 +125,15 @@ public sealed partial class SessionService : IBackgroundTaskNotifications
         bool Matches(string queuedId, string? refId) => inputId != null ? queuedId == inputId : refId == ending.TaskId;
     }
 
-    private static string TaskNotificationTriggerKind(string kind) => kind switch
-    {
-        BackgroundTaskKinds.Shell => TerminalTriggerKind,
-        BackgroundTaskKinds.Agent => SubAgentTaskTriggerKind,
-        BackgroundTaskKinds.Workflow => WorkflowTriggerKind,
-        ThreadReportTriggerKind => ThreadReportTriggerKind,
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown background task kind.")
-    };
+    private static string TaskNotificationTriggerKind(string kind) =>
+        BackgroundTaskKinds.TriggerKindOf(kind);
+
+    private static bool IsTaskNotificationTriggerKind(string? triggerKind) =>
+        triggerKind is TerminalTriggerKind or SubAgentTaskTriggerKind or WorkflowTriggerKind or ThreadReportTriggerKind
+        || BackgroundTaskKinds.IsCustomTriggerKind(triggerKind);
 
     private static bool IsTaskNotification(QueuedTurnInput input) =>
-        input.TriggerKind is TerminalTriggerKind or SubAgentTaskTriggerKind or WorkflowTriggerKind or ThreadReportTriggerKind
+        IsTaskNotificationTriggerKind(input.TriggerKind)
         && !string.IsNullOrEmpty(input.TriggerStatus);
 
     private bool MayWakeForTaskNotifications() =>
@@ -140,8 +142,10 @@ public sealed partial class SessionService : IBackgroundTaskNotifications
             "wake",
             StringComparison.OrdinalIgnoreCase);
 
-    private static string BuildTaskNotificationDisplayText(BackgroundTaskEnding ending)
+    private string BuildTaskNotificationDisplayText(BackgroundTaskEnding ending)
     {
+        if (!string.IsNullOrWhiteSpace(ending.DisplayText))
+            return ending.DisplayText.Trim();
         var outcome = ending.StoppedByUser ? "was stopped by the user"
             : ending.Status switch
             {
@@ -158,9 +162,18 @@ public sealed partial class SessionService : IBackgroundTaskNotifications
             BackgroundTaskKinds.Shell =>
                 $"Background command finished ({(ending.ExitCode is { } exitCode ? $"exit code {exitCode}" : ending.KindStatus)}): {ending.Label}",
             BackgroundTaskKinds.Agent => $"Subagent {ending.Label} {outcome}",
+            BackgroundTaskKinds.Workflow => $"Workflow {ending.Label} {outcome}",
             ThreadReportTriggerKind => $"Chat {ending.Label} {outcome}",
-            _ => $"Workflow {ending.Label} {outcome}"
+            _ => FormatCustomDisplayText(ending, outcome)
         };
+    }
+
+    private string FormatCustomDisplayText(BackgroundTaskEnding ending, string outcome)
+    {
+        var kindLabel = BackgroundTasks.GetDisplayName(ending.Kind) ?? ending.Kind;
+        return string.IsNullOrWhiteSpace(ending.Label)
+            ? $"{kindLabel} {outcome}"
+            : $"{kindLabel} {ending.Label} {outcome}";
     }
 
     private static string BuildTaskNotificationModelText(BackgroundTaskEnding ending, string? project)

@@ -42,4 +42,23 @@ describe('workflow input visibility', () => {
     expect(isVisibleUserMessage(kickoff)).toBe(false)
     expect(isVisibleQueuedInput(queued('kickoff', { triggerKind: 'kickoff' }))).toBe(false)
   })
+
+  it('hides custom plugin background task notifications in transcript and queue', () => {
+    const notice = wireItemToConversationItem({
+      id: 'job-1',
+      type: 'userMessage',
+      status: 'completed',
+      payload: {
+        text: 'Build job finished',
+        triggerKind: 'task:job',
+        triggerLabel: 'Build bundle',
+        triggerRefId: 'job_0123',
+        triggerStatus: 'completed'
+      }
+    })
+    expect(notice.triggerKind).toBe('task:job')
+    expect(isVisibleUserMessage(notice)).toBe(false)
+    expect(isVisibleQueuedInput(queued('job-1', { triggerKind: 'task:job', triggerStatus: 'completed' }))).toBe(false)
+    expect(isVisibleQueuedInput(queued('job-2', { triggerKind: 'task:job' }))).toBe(true)
+  })
 })

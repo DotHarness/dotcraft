@@ -62,6 +62,8 @@ internal static class PluginContributionAdapters
             IThreadRuntimeSignalContributor value
                 when typeof(TContract) == typeof(IThreadRuntimeSignalContributor) =>
                 new ThreadRuntimeSignalAdapter(value, invocation),
+            IBackgroundTaskKind value when typeof(TContract) == typeof(IBackgroundTaskKind) =>
+                new BackgroundTaskKindAdapter(value, invocation),
             ICommitMessageSuggester value when typeof(TContract) == typeof(ICommitMessageSuggester) =>
                 new CommitMessageSuggesterAdapter(value, invocation),
             ITraceSink value when typeof(TContract) == typeof(ITraceSink) =>
@@ -400,6 +402,67 @@ internal static class PluginContributionAdapters
 
         public string? RenderDiff(WorldStateContext context, PreviousSectionState previous) =>
             _invocation.Invoke(() => _target.Value.RenderDiff(context, previous));
+    }
+
+    private sealed class BackgroundTaskKindAdapter : IBackgroundTaskKind
+    {
+        private readonly PluginTarget<IBackgroundTaskKind> _target;
+        private readonly PluginInvocation _invocation;
+
+        public BackgroundTaskKindAdapter(IBackgroundTaskKind target, PluginInvocation invocation)
+        {
+            _invocation = invocation;
+            Kind = invocation.Invoke(() => target.Kind)?.Trim() ?? string.Empty;
+            if (!BackgroundTaskKinds.IsValidCustomKind(Kind))
+            {
+                throw Unsupported(
+                    typeof(IBackgroundTaskKind),
+                    $"Background task kind '{Kind}' is invalid or reserved. Use lowercase ASCII letters, digits, hyphens, or underscores, and do not reuse built-in kinds.");
+            }
+            DisplayName = invocation.Invoke(() => target.DisplayName)?.Trim() is { Length: > 0 } displayName
+                ? displayName
+                : Kind;
+            TaskIdPrefix = invocation.Invoke(() => target.TaskIdPrefix);
+            PromptDescription = invocation.Invoke(() => target.PromptDescription);
+            _target = invocation.Capture(target);
+        }
+
+        public string Kind { get; }
+
+        public string DisplayName { get; }
+
+        public string? TaskIdPrefix { get; }
+
+        public string? PromptDescription { get; }
+
+        public bool CanHandleTaskId(string taskId) =>
+            _invocation.Invoke(() => _target.Value.CanHandleTaskId(taskId));
+
+        public Task<BackgroundTask?> FindAsync(BackgroundTaskCaller caller, string taskId, CancellationToken ct) =>
+            _invocation.InvokeAsync(new Func<Task<BackgroundTask?>>(async () =>
+            {
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _invocation.Stopping);
+                var found = await _target.Value.FindAsync(caller, taskId, linked.Token).ConfigureAwait(false);
+                return HostOwned(found, "background task");
+            }));
+
+        public Task<IReadOnlyList<BackgroundTask>> ListAsync(BackgroundTaskCaller caller, CancellationToken ct) =>
+            _invocation.InvokeAsync(new Func<Task<IReadOnlyList<BackgroundTask>>>(async () =>
+            {
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _invocation.Stopping);
+                var items = (await _target.Value.ListAsync(caller, linked.Token).ConfigureAwait(false)).ToArray();
+                return (IReadOnlyList<BackgroundTask>)HostOwned(items, "background task list");
+            }));
+
+        public Task StopAsync(BackgroundTask task, CancellationToken ct) =>
+            _invocation.InvokeAsync(new Func<Task>(async () =>
+            {
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _invocation.Stopping);
+                await _target.Value.StopAsync(task, linked.Token).ConfigureAwait(false);
+            }));
+
+        public IEnumerable<string> RunningOwnerThreadIds() =>
+            _invocation.Snapshot(_target.Value.RunningOwnerThreadIds);
     }
 
     private sealed class TraceSinkAdapter : ITraceSink

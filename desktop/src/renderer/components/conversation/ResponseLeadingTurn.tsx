@@ -2,10 +2,12 @@ import type { ReactNode } from 'react'
 import { useLocale } from '../../contexts/LocaleContext'
 import { translate } from '../../../shared/locales'
 import { useSubAgentLookup } from '../../hooks/useSubAgentLookup'
-import { openBackgroundTask } from '../../utils/backgroundTaskNavigation'
+import { canOpenBackgroundTask, openBackgroundTask } from '../../utils/backgroundTaskNavigation'
 import { findSubAgentChild } from '../../utils/subAgentIdentity'
+import { customBackgroundTaskKind } from '../../utils/visibleUserMessage'
+import { useDesktopPluginBackgroundTaskPresenter } from '../../plugins/desktopPluginBackgroundTasks'
 import { RobotAvatar } from '../agents/RobotAvatar'
-import { TASK_WAKE_ICONS, settledSubAgentWake, taskWakeLabel } from './taskWakeDisplay'
+import { settledSubAgentWake, taskWakeIcon, taskWakeLabel } from './taskWakeDisplay'
 import type { TaskWake } from './turnActivityModel'
 import { SubAgentEndingChips } from './SubAgentChips'
 import type { ConversationItem } from '../../types/conversation'
@@ -40,20 +42,22 @@ function SubAgentWakeLine({ threadId, wake, notice }: TaskWakeLineProps): JSX.El
 
 function WakeLine({ threadId, wake, subAgentThreadId }: { threadId: string; wake: TaskWake; subAgentThreadId?: string }): JSX.Element {
   const locale = useLocale()
-  const Icon = TASK_WAKE_ICONS[wake.kind]
+  const presenter = useDesktopPluginBackgroundTaskPresenter(customBackgroundTaskKind(wake.kind))
+  const Icon = taskWakeIcon(wake.kind, presenter)
   const taskId = wake.taskId
+  const canOpen = canOpenBackgroundTask(wake.kind, taskId, presenter)
   const content = <>
     {wake.kind === 'subagent' && wake.label
       ? <RobotAvatar name={wake.label} size={16} />
       : <Icon size={16} strokeWidth={1.6} aria-hidden />}
-    <span className={styles.label}>{taskWakeLabel(locale, wake)}</span>
+    <span className={styles.label}>{taskWakeLabel(locale, wake, { threadId, presenter })}</span>
   </>
-  return taskId
+  return canOpen && taskId
     ? (
       <button
         type="button"
         className={styles.wake}
-        onClick={() => openBackgroundTask(threadId, wake.kind, taskId, translate(locale, 'workflow.tab'), subAgentThreadId)}
+        onClick={() => openBackgroundTask(threadId, wake.kind, taskId, translate(locale, 'workflow.tab'), subAgentThreadId, { label: wake.label, status: wake.status, presenter })}
       >
         {content}
       </button>

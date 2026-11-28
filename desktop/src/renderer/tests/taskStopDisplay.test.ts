@@ -24,6 +24,17 @@ describe('TaskStop display data', () => {
     })
   })
 
+  it('preserves custom plugin task kinds instead of classifying them as agents', () => {
+    const item = stop({
+      presentation: { presentationId: 'core.task', options: { operation: 'stop', kind: 'job' } },
+      arguments: { taskId: 'job_0123456789ab' },
+      result: JSON.stringify({ taskId: 'job_0123456789ab', kind: 'job', label: 'Build bundle', status: 'stopped' })
+    })
+    expect(getTaskStopDisplay(item, false)).toEqual({
+      kind: 'job', taskId: 'job_0123456789ab', label: 'Build bundle', stopping: false
+    })
+  })
+
   it.each([
     { source: { kind: 'Mcp', sourceId: 'fixture' } },
     { success: false, result: 'Stop failed' }

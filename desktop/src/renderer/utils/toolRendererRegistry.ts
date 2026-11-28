@@ -126,7 +126,8 @@ function hasOperation(...allowed: readonly string[]) {
 
 function isTaskStop(options: Readonly<Record<string, unknown>>): boolean {
   const { kind, ...rest } = options
-  return hasOperation('stop')(rest) && (kind === undefined || kind === 'shell' || kind === 'agent' || kind === 'workflow')
+  return hasOperation('stop')(rest)
+    && (kind === undefined || (typeof kind === 'string' && /^[a-z0-9][a-z0-9_-]*$/.test(kind)))
 }
 
 /** Items persisted before these families named an operation carry no options. */

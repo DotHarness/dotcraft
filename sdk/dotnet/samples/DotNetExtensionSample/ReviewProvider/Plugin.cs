@@ -133,6 +133,7 @@ public sealed class Plugin : IDotCraftPlugin, IDisposable
         contributions.Add<IThreadLifecycleContributor>(new ReviewThreadLifecycle(journal));
         contributions.Add<ITurnLifecycleContributor>(new ReviewTurnLifecycle(journal));
         contributions.Add<IThreadRuntimeSignalContributor>(new ReviewRuntimeSignals(journal));
+        contributions.Add<IBackgroundTaskKind>(new ReviewBackgroundTaskKind());
 
         contributions.Add<ICommitMessageSuggester>(
             new ReviewCommitMessageSuggester(service),

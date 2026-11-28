@@ -215,6 +215,7 @@ public static class ServiceRegistration
         services.AddSingleton<IWorkspaceRuntimeFactory, WorkspaceRuntimeFactory>();
         services.AddSingleton(sp => sp.GetRequiredService<IWorkspaceRuntimeFactory>().Create(sp));
         services.AddSingleton<ISessionService>(sp => sp.GetRequiredService<WorkspaceRuntime>().SessionService);
+        services.AddSingleton<IBackgroundTaskNotifications>(sp => sp.GetRequiredService<ISessionService>());
         services.AddSingleton<ISessionRuntimeRefresher>(sp => new UserConfigurationRefresher(sp));
         services.AddSingleton<IHostedService, WorkspaceRuntimeHostedService>();
 

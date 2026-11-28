@@ -172,6 +172,10 @@ internal sealed class SubAgentTaskKind(ISessionService sessionService) : IBackgr
 {
     public string Kind => BackgroundTaskKinds.Agent;
 
+    public string DisplayName => "Subagent";
+
+    public bool CanHandleTaskId(string taskId) => true;
+
     public Task<BackgroundTask?> FindAsync(BackgroundTaskCaller caller, string taskId, CancellationToken ct) =>
         SubAgentSessionControl.FindAgentTaskAsync(sessionService, caller, taskId, ct);
 
