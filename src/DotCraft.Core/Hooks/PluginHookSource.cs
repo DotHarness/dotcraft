@@ -11,7 +11,8 @@ public sealed record PluginHookSource(
     string SourcePath,
     string SourceRelativePath,
     HooksFileConfig Hooks,
-    bool IsManagedBuiltIn = false);
+    bool IsManagedBuiltIn = false,
+    bool ClaudeVariables = false);
 
 /// <summary>
 /// Minimal hook declaration surfaced on plugin detail/list responses.

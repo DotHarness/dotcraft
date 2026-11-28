@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.15.0 |
+| **Version** | 0.15.1 |
 | **Status** | Living |
 | **Date** | 2026-11-28 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
@@ -905,9 +905,10 @@ The Plugins destination has `Plugins` and `Skills` tabs, shown when `capabilitie
 - The browse surface offers refresh, manage, and one create control that gathers every way of getting a plugin: authoring one in a conversation, adding a marketplace, and installing from a local folder.
 - Authoring stages a welcome draft that mentions the plugin authoring skill with a starting prompt, degrading to plain text when the skill is absent.
 - Adding a marketplace collects a source, optional reference, and optional sparse paths, or a local directory. Fetch failures are reported inline so the user can correct input. After adding, the client shows the resolved source, reference, and revision.
+- Marketplaces and plugin folders published for Codex, Claude Code, or Cursor are added and installed through these same controls, without a separate import step. Copy describes a plugin folder or marketplace, never a DotCraft manifest path.
 - Browse groups entries by category; a marketplace is a delivery route, not a category. A marketplace filter mode lists marketplace-sourced entries grouped by marketplace with per-group refresh and remove; it is offered only while a marketplace is configured.
 - Removing a marketplace does not remove installed plugins, and the confirmation says so.
-- Plugin detail lists skills, MCP servers, and other included contributions. Installed skill switches use the same `skills/setEnabled` operation as Skills management; a disabled parent plugin shows its skills off without changing saved skill preferences. Skills are matched by plugin attribution and name; a skill shadowed by another source cannot be toggled from the plugin.
+- Plugin detail lists skills, MCP servers, and other included contributions, and names each contribution DotCraft does not load with the reason from the plugin's diagnostics. Installed skill switches use the same `skills/setEnabled` operation as Skills management; a disabled parent plugin shows its skills off without changing saved skill preferences. Skills are matched by plugin attribution and name; a skill shadowed by another source cannot be toggled from the plugin.
 - Plugin detail of an installed, enabled plugin shows a Settings section for each of its MCP servers that advertises the settings extension ([Tool Architecture §12.4](../architecture/tools-architecture.md#124-settings-extension)). Each change saves at once, toggles and choices when picked and text and numbers on blur or Enter, and the form then shows the server's values again. A failed read or save shows a retry. The form is read-only when the update tool is unavailable. MCP Servers settings keep plugin servers read-only and link to the plugin.
 - With `capabilities.pluginConfiguration`, the Settings section of an installed, enabled plugin that declares a settings schema ([Plugin Architecture §2.5](../architecture/plugin-architecture.md#25-settings-and-plugin-configuration)) starts with that configuration. A plugin whose Desktop extension contributes a main view or settings page manages its configuration there, and the section shows no configuration for it. Otherwise the host renders a row per field, labeled by its `title` or key, and writes the personal scope with the same save timing; lists, maps, and JSON save when the field loses focus. A field set in the workspace scope is read-only and says so. While a personal override is in effect, a Restore defaults action beside the section heading removes every personal override in one change. The form is read-only without a writable personal scope. A rejected save shows the error with the stored values, and the form follows `config/changed` for plugin configuration.
 - Installing a plugin, from a catalog or local folder, installs it for every workspace. Enablement can be turned off for the active workspace alone. Uninstalling a user-global plugin removes it everywhere, and the confirmation says so.

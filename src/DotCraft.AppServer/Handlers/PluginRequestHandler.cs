@@ -145,11 +145,8 @@ internal sealed partial class PluginRequestHandler(
         var plugin = FindPluginEntry(RefreshPluginRuntime(), id, Read(request.Params.MarketplaceName))
             ?? throw AppServerErrors.InvalidParams($"Plugin '{id}' was not found.");
 
-        var skillsPath = plugin.Manifest.SkillsPath;
-        var skillDirectory = string.IsNullOrWhiteSpace(skillsPath) || !Directory.Exists(skillsPath)
-            ? null
-            : Directory.GetDirectories(skillsPath).FirstOrDefault(directory =>
-                string.Equals(Path.GetFileName(directory), name, StringComparison.OrdinalIgnoreCase));
+        var skillDirectory = plugin.Manifest.SkillDirectories().FirstOrDefault(directory =>
+            string.Equals(Path.GetFileName(directory), name, StringComparison.OrdinalIgnoreCase));
         if (skillDirectory == null)
             throw AppServerErrors.InvalidParams($"Skill '{name}' was not found in plugin '{id}'.");
 
@@ -237,7 +234,7 @@ internal sealed partial class PluginRequestHandler(
         }
         var commitToken = EnterMutationCommit(ct);
 
-        DeployCatalogPlugin(beforePlugin.Key);
+        await DeployCatalogPluginAsync(beforePlugin.Key, commitToken).ConfigureAwait(false);
 
         return await FinalizeInstalledPluginAsync(
             pluginId,

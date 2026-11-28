@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.14.0 |
+| **Version** | 0.15.1 |
 | **Status** | Draft |
-| **Date** | 2026-11-21 |
+| **Date** | 2026-11-28 |
 
 Purpose: define the product and process contract for DotCraft plugin marketplaces. A marketplace lets DotCraft discover installable external integration plugins without bundling every integration in the DotCraft Desktop release package, and lets users and organizations add their own plugin sources.
 
@@ -16,7 +16,7 @@ A DotCraft plugin marketplace is a curated source repository. It contains:
 - one plugin source directory per listed plugin, normally under `plugins/<pluginName>/`;
 - CI validation that ensures marketplace entries point to valid plugin roots inside the repository.
 
-The index controls discovery and ordering, while each plugin directory remains the source bundle that DotCraft installs. Marketplace entries do not define plugin runtime contributions. Skills, app descriptors, MCP/LSP descriptors, Desktop modules, assets, and path metadata are read from the plugin's `.craft-plugin/plugin.json` and referenced files.
+The index controls discovery and ordering, while each plugin directory remains the source bundle that DotCraft installs. Marketplace entries do not define plugin runtime contributions. Skills, app descriptors, MCP/LSP descriptors, Desktop modules, assets, and path metadata are read from the plugin's manifest ([Plugin Architecture](plugin-architecture.md)) and referenced files.
 
 Installing a marketplace plugin copies the verified plugin directory into the user-global root at `<craft-home>/plugins/<pluginName>`. DotCraft loads plugin contributions only after local installation.
 
@@ -33,14 +33,21 @@ Marketplace sources and installed plugins are recorded once for the user and are
 ## 3. Non-goals
 
 - The marketplace is not a billing, rating, telemetry, or ranking system.
-- The marketplace does not replace `.craft-plugin/plugin.json`.
+- The marketplace does not replace the plugin manifest.
 - DotCraft does not load or execute plugin code directly from a remote source.
 - The marketplace does not install native applications required by plugin integrations.
 - DotCraft does not store, prompt for, or manage source credentials. Authentication is delegated to the host version control configuration.
 
 ## 4. Marketplace Document Contract
 
-Each marketplace must contain exactly one marketplace document, and every plugin it lists must be a repository-local directory containing `.craft-plugin/plugin.json`.
+A marketplace's document is the first of these that exists in its root, unless its configuration overrides the marketplace path:
+
+1. `.craft/plugins/marketplace.json`
+2. `.agents/plugins/marketplace.json`
+3. `.claude-plugin/marketplace.json`
+4. `.cursor-plugin/marketplace.json`
+
+The later locations are where Codex, Claude Code, and Cursor publish marketplaces, so a marketplace published for one of them is added to DotCraft unchanged. Adding a marketplace without a path records the location it found as the configured path. Every listed plugin is a directory holding a plugin manifest that [Plugin Architecture](plugin-architecture.md) recognizes.
 
 The marketplace document has this shape:
 
@@ -72,13 +79,22 @@ Rules:
 - The document `name` is the identity of the marketplace. DotCraft derives the configuration key and the installed root directory name from it, not from user input.
 - The document `name` must be a single safe path segment. Names that cannot be used as a directory name are rejected.
 - Plugin entry `name` identifies the plugin entry and must match the plugin manifest `id`.
-- Plugin entry `source.source` must be `local`; entry sources such as `url` or `git-subdir` are not supported.
-- Plugin entry `source.path` must be a relative path beginning with `./`, must not contain `..`, and must stay inside the marketplace root.
-- The target directory must contain `.craft-plugin/plugin.json`.
-- `policy.installation` controls whether the plugin is shown as installable and must be explicitly set to `AVAILABLE`.
+- Plugin entry `source` is either a path string or an object whose `source` names its kind:
+
+  | Kind | Fields | Plugin directory |
+  |---|---|---|
+  | path string, or `local` | `path` | That directory inside the marketplace root. |
+  | `url` | `url`, optional `path`, `ref`, `sha` | The repository root, or `path` inside it. |
+  | `git-subdir` | `url`, `path`, optional `ref`, `sha` | `path` inside the repository. |
+
+  Any other kind, such as `npm` or `github`, makes that entry unavailable with a diagnostic while the rest of the marketplace still lists.
+- Every `path` is a relative path beginning with `./` that does not contain `..` and stays inside its marketplace root or repository.
+- `url` accepts the git source syntax in §5.1 and follows the fetch and trust rules of git marketplaces. `sha` pins a commit and takes precedence over `ref`.
+- `policy.installation` controls whether the plugin is shown as installable. An omitted value, `AVAILABLE`, and `INSTALLED_BY_DEFAULT` list it as installable, and `NOT_AVAILABLE` hides it. DotCraft never installs a plugin on its own.
 - `policy.authentication` describes when the plugin expects authentication or app connection setup; `ON_INSTALL` is supported.
 - `category` equals the plugin manifest's `interface.category`.
-- Runtime contribution metadata must stay in the plugin manifest and descriptor files, not in the marketplace entry.
+- When the plugin directory has a recognized manifest, the entry's other fields are ignored and runtime contributions come from the manifest. When it has none, the entry's fields other than `source` and `policy` are read as that plugin's Codex manifest, which is how Claude Code marketplaces declare plugins inline, and installing writes them into the installed copy as `.codex-plugin/plugin.json`.
+- A `url` or `git-subdir` entry is listed from the entry's own fields, since its directory is fetched only when the plugin is installed.
 
 ## 5. Marketplace Source Kinds
 
@@ -148,7 +164,7 @@ Adding a marketplace never installs a plugin.
 
 ### 7.3 Refresh
 
-Refresh re-fetches one marketplace or every configured marketplace. Git marketplaces are re-fetched at their configured reference, local marketplaces are re-validated in place, and archive marketplaces re-download their snapshot. A failure for one marketplace is reported for that marketplace and does not fail the others.
+Refresh re-fetches one marketplace or every configured marketplace. Git marketplaces are re-fetched at their configured reference, local marketplaces are re-validated in place, and archive marketplaces re-download their snapshot. Refresh then updates managed installs from the refreshed marketplaces, re-fetching an installed `url` or `git-subdir` entry at its declared `sha` or `ref`. A failure for one marketplace is reported for that marketplace and does not fail the others.
 
 Refresh also covers host-provided archive registries, including the default registry supplied by the environment rather than configuration. A refresh that names no marketplace includes them; a refresh may also name one using its cached marketplace document name (or its source label before the first successful download). Sources already covered by a configured marketplace are not downloaded a second time. Host-provided failures use the same per-marketplace errors as configured sources.
 
@@ -160,7 +176,7 @@ Removing a marketplace deletes its configuration entry and, for materialized kin
 
 ### 7.5 Discovery never fetches
 
-Discovery runs on every plugin listing and mutation, including request paths clients call repeatedly. It reads only materialized roots, local source directories, local archive files, and cached archive snapshots already on disk, and never starts a network fetch. Every fetch happens through an explicit add or refresh, or the startup sync in §7.7.
+Discovery runs on every plugin listing and mutation, including request paths clients call repeatedly. It reads only materialized roots, local source directories, local archive files, and cached archive snapshots already on disk, and never starts a network fetch. Every fetch happens through an explicit add, install, or refresh, or the startup sync in §7.7.
 
 Extracting a local archive file into its snapshot cache is not a fetch, but discovery repeats it only when the archive file changed since the cached snapshot was activated.
 
@@ -214,7 +230,7 @@ DotCraft clients may present marketplace entries as installable catalog items be
 
 Installing a marketplace plugin must:
 
-- resolve the marketplace entry to a marketplace-local plugin directory;
+- resolve the marketplace entry to its plugin directory, fetching a `url` or `git-subdir` entry into a temporary staging directory that is removed after the install;
 - validate the plugin manifest id against the marketplace entry name;
 - reject the install when the plugin id is already installed from another plugin key or by a user-owned plugin;
 - copy the plugin directory to the user-global root at `<craft-home>/plugins/<pluginName>`;
@@ -237,7 +253,7 @@ Source validation:
 Content validation:
 
 - DotCraft must not execute plugin code from a marketplace source.
-- DotCraft must reject marketplace plugin paths that escape the marketplace root.
+- DotCraft must reject marketplace plugin paths that escape the marketplace root or the fetched repository.
 - DotCraft must reject plugins whose manifest id does not match the marketplace entry name.
 - The resolved installed root must stay inside the installed marketplace root.
 

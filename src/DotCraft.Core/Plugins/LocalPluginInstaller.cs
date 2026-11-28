@@ -54,7 +54,7 @@ public sealed class LocalPluginInstaller(string pluginsPath)
         {
             diagnostics.Add(PluginDiagnostic.Error(
                 "LocalPluginManifestMissing",
-                "The selected folder is not a plugin: it has no .craft-plugin/plugin.json.",
+                "The selected folder is not a plugin: it has no plugin manifest.",
                 path: fullSource));
             return new LocalPluginInstallResult(null, diagnostics);
         }

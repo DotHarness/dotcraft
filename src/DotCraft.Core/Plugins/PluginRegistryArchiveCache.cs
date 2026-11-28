@@ -156,7 +156,7 @@ internal sealed class PluginRegistryArchiveCache
         {
             Directory.CreateDirectory(tempRoot);
             populateSnapshot(tempSnapshot);
-            var (marketplaceName, _) = MarketplaceDocumentLoader.ValidateRoot(tempSnapshot, marketplacePath);
+            var (marketplaceName, _, _) = MarketplaceDocumentLoader.ValidateRoot(tempSnapshot, marketplacePath);
             WriteMetadata(tempRoot, new ArchiveCacheMetadata(
                 MetadataSchemaVersion,
                 marketplaceName,

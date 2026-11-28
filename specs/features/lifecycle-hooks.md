@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.9.1 |
+| **Version** | 0.15.1 |
 | **Status** | Living |
-| **Date** | 2026-10-19 |
+| **Date** | 2026-11-28 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md), [Plugin Architecture](../architecture/plugin-architecture.md) |
 
 Purpose: define DotCraft lifecycle hooks as a durable runtime contract. Hooks let
@@ -18,7 +18,7 @@ Hooks can come from:
 
 1. User config: `~/.craft/hooks.json`.
 2. Workspace config: `.craft/hooks.json`.
-3. Enabled plugin hook files declared by `.craft-plugin/plugin.json`.
+3. Enabled plugin hook files declared by the plugin manifest.
 4. Reserved managed hooks owned by DotCraft runtime features.
 
 Command-bearing hook files are the source of truth. Clients must not edit hook

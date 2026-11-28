@@ -63,8 +63,9 @@ public static class PluginHookLoader
                 pluginDataPath,
                 manifest.ManifestPath,
                 $"plugin.json#hooks[{i}]",
-                NormalizeHookConfig(inline),
-                isManagedBuiltIn));
+                NormalizeHookConfig(inline, manifest, manifest.ManifestPath, diagnostics),
+                isManagedBuiltIn,
+                manifest.IsForeign));
         }
 
         return sources;
@@ -129,8 +130,9 @@ public static class PluginHookLoader
             pluginDataPath,
             path,
             ToPluginRelativePath(manifest.RootPath, path),
-            NormalizeHookConfig(parsed),
-            isManagedBuiltIn));
+            NormalizeHookConfig(parsed, manifest, path, diagnostics),
+            isManagedBuiltIn,
+            manifest.IsForeign));
     }
 
     private static List<PluginHookSource> LoadDiscoveredPluginHooks(
@@ -187,11 +189,32 @@ public static class PluginHookLoader
         }
     }
 
-    private static HooksFileConfig NormalizeHookConfig(HooksFileConfig config)
+    private static HooksFileConfig NormalizeHookConfig(
+        HooksFileConfig config,
+        PluginManifest manifest,
+        string path,
+        List<PluginDiagnostic> diagnostics)
     {
         var normalized = new HooksFileConfig();
         foreach (var (eventName, groups) in config.Hooks)
+        {
+            if (manifest.IsForeign && !HookKeys.ValidEventNames.Contains(eventName, StringComparer.Ordinal))
+            {
+                diagnostics.Add(PluginDiagnostic.Warning(
+                    "InvalidPluginHooks",
+                    $"Plugin hook event '{eventName}' is not a DotCraft hook event and is skipped.",
+                    manifest.Id,
+                    path: path,
+                    parameters: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                    {
+                        ["event"] = JsonSerializer.SerializeToElement(eventName)
+                    }));
+                continue;
+            }
+
             normalized.Hooks[eventName] = groups ?? [];
+        }
+
         return normalized;
     }
 

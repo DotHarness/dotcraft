@@ -86,7 +86,7 @@ public static partial class PluginVerifier
     {
         foreach (var (shipped, names) in new (bool Shipped, string[] Names)[]
                  {
-                     (manifest.SkillsPath != null, ["skill", "skills"]),
+                     (manifest.SkillsPaths.Count > 0, ["skill", "skills"]),
                      (manifest.McpServersPath != null, ["mcp"]),
                      (manifest.LspServersPath != null, ["lsp"]),
                      (manifest.Hooks?.HasAny == true, ["hooks"]),

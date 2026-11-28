@@ -19,7 +19,14 @@ marketplace-root/
             └── plugin.json
 ```
 
-默认目录文件为 `.craft/plugins/marketplace.json`。其中列出的每个插件都必须指向市场根目录内的插件目录。
+除非配置里设置了 `MarketplacePath`，DotCraft 使用市场根目录中最先找到的目录文件：
+
+1. `.craft/plugins/marketplace.json`
+2. `.agents/plugins/marketplace.json`
+3. `.claude-plugin/marketplace.json`
+4. `.cursor-plugin/marketplace.json`
+
+因此为 Codex、Claude Code 或 Cursor 发布的市场可以原样添加。其中列出的每个插件都是一个带有[插件清单](./plugin-manifest)的目录。
 
 ## 市场文档
 
@@ -52,25 +59,28 @@ marketplace-root/
 | `interface.displayName` | string | 否 | Marketplace `name` |
 | `plugins` | array | 是 | — |
 | `plugins[].name` | string | 是 | — |
-| `plugins[].source` | object | 是 | — |
-| `plugins[].source.source` | `"local"` | 是 | — |
-| `plugins[].source.path` | string | 是 | — |
-| `plugins[].policy` | object | 是 | — |
-| `plugins[].policy.installation` | `"AVAILABLE"` | 是 | — |
-| `plugins[].policy.authentication` | `"ON_INSTALL"` | 是 | — |
+| `plugins[].source` | string 或 object | 是 | — |
+| `plugins[].source.source` | `"local"`、`"url"` 或 `"git-subdir"` | 是 | — |
+| `plugins[].source.path` | string | `local` 和 `git-subdir` 必填 | — |
+| `plugins[].source.url` | string | `url` 和 `git-subdir` 必填 | — |
+| `plugins[].source.ref`、`plugins[].source.sha` | string | 否 | 默认分支 |
+| `plugins[].policy` | object | 否 | `{}` |
+| `plugins[].policy.installation` | `"AVAILABLE"`、`"INSTALLED_BY_DEFAULT"` 或 `"NOT_AVAILABLE"` | 否 | `"AVAILABLE"` |
+| `plugins[].policy.authentication` | `"ON_INSTALL"` | 否 | — |
 | `plugins[].category` | string | 否 | — |
 
 ### 文档规则
 
 - `name` 是市场标识，且必须能安全用作目录名。
 - `interface.displayName` 是 Desktop 中显示的市场名称。
-- 每个插件的 `name` 必须与其 `.craft-plugin/plugin.json` 中的 `id` 一致。
-- `source.source` 必须为 `local`。
-- `source.path` 必须以 `./` 开头、保持在市场根目录内，并指向有效插件目录。
-- 只有 `policy.installation` 为 `AVAILABLE` 的插件才会显示为可安装。
+- 每个插件的 `name` 必须与其清单中的 id 一致。
+- 字符串形式的 `source` 是一个路径，等同于 `local`。`local` 指向市场根目录内的目录。
+- `url` 指向 Git 仓库根目录，或仓库内的 `path`。`git-subdir` 指向仓库内的 `path`。`url` 使用 [Git 来源格式](#git-来源格式)，`sha` 优先于 `ref`。其他类型（例如 `npm` 或 `github`）只会让该条目不可用。
+- 所有 `path` 都以 `./` 开头，并保持在市场根目录或仓库内。
+- 除非 `policy.installation` 为 `NOT_AVAILABLE`，插件都会显示为可安装。DotCraft 不会自行安装任何插件。
 - 当前发布格式中的 `policy.authentication` 为 `ON_INSTALL`。
 - `category` 与插件的 `interface.category` 一致。
-- 插件能力和安装页元数据属于 `.craft-plugin/plugin.json`，不应写入市场文档。
+- 插件能力和安装页元数据属于插件清单。插件目录没有清单时，条目的其他字段会作为 `.codex-plugin/plugin.json` 清单读取，并写入安装后的副本。
 
 ## 市场来源
 
@@ -133,7 +143,7 @@ DotCraft 获取或打开来源，验证市场文档，记录该来源，然后�
 
 刷新会重新获取 Git 来源、重新验证本地目录，或下载新的归档快照。一个市场刷新失败不会阻止其他市场继续刷新。
 
-插件发现只读取已经存在于磁盘上的来源。列出插件不会触发 Git 获取。
+插件发现只读取已经存在于磁盘上的来源。列出插件不会触发 Git 获取。`url` 或 `git-subdir` 条目按自身字段列出，安装时才获取，刷新会重新获取已安装的条目。
 
 ### 安装
 

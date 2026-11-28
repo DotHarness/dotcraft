@@ -11,7 +11,8 @@ internal sealed record PluginRegistrySource(
     string MarketplacePath,
     bool IsDefault,
     string? Ref = null,
-    IReadOnlyList<string>? SparsePaths = null)
+    IReadOnlyList<string>? SparsePaths = null,
+    bool MarketplacePathConfigured = true)
 {
     public string CanonicalSourceIdentity()
     {
@@ -54,7 +55,7 @@ internal sealed record PluginRegistrySource(
     }
 }
 
-internal static class PluginSourceRegistryCatalog
+internal static partial class PluginSourceRegistryCatalog
 {
     public const string DefaultRegistryUrlEnvironmentVariableName = "DOTCRAFT_DEFAULT_PLUGIN_REGISTRY_URL";
     public const string AdditionalRegistriesEnvironmentVariableName = "DOTCRAFT_PLUGIN_REGISTRIES";
@@ -89,8 +90,9 @@ internal static class PluginSourceRegistryCatalog
             if (snapshotRoot == null)
                 continue;
 
-            var registryRoot = MarketplaceDocumentLoader.ResolveRoot(snapshotRoot, source.MarketplacePath);
-            if (registryRoot == null)
+            var location = MarketplaceDocumentLoader.Locate(
+                snapshotRoot, source.MarketplacePathConfigured ? source.MarketplacePath : null);
+            if (location == null)
             {
                 diagnostics.Add(PluginDiagnostic.Warning(
                     "PluginRegistryMarketplaceMissing",
@@ -100,9 +102,8 @@ internal static class PluginSourceRegistryCatalog
                 continue;
             }
 
-            var marketplacePath = Path.GetFullPath(Path.Combine(
-                registryRoot,
-                MarketplaceDocumentLoader.NormalizeRelativePath(source.MarketplacePath)));
+            var registryRoot = location.Root;
+            var marketplacePath = location.DocumentPath;
             var document = MarketplaceDocumentLoader.TryLoad(marketplacePath, out var loadError);
             if (document == null)
             {
@@ -130,10 +131,11 @@ internal static class PluginSourceRegistryCatalog
                 continue;
             }
 
-            var sourceIdentity = source.CanonicalSourceIdentity();
-            foreach (var entry in document.Plugins)
+            var sourceIdentity = (source with { MarketplacePath = location.MarketplacePath }).CanonicalSourceIdentity();
+            foreach (var node in document.Plugins)
             {
-                var plugin = BuildPluginSource(marketplaceName, sourceIdentity, registryRoot, marketplacePath, entry, diagnostics);
+                var plugin = BuildPluginSource(
+                    marketplaceName, sourceIdentity, registryRoot, marketplacePath, MarketplaceDocumentEntry.Read(node), diagnostics);
                 if (plugin != null)
                     plugins.Add(plugin);
             }
@@ -217,120 +219,20 @@ internal static class PluginSourceRegistryCatalog
                     continue;
                 }
 
+                var marketplacePath = NormalizeOptional(configured.MarketplacePath);
                 sources.Add(new PluginRegistrySource(
                     NormalizeOptional(configured.Name) ?? configured.Url.Trim(),
                     source.Kind,
                     source.Value,
-                    NormalizeOptional(configured.MarketplacePath) ?? DefaultMarketplacePath,
+                    marketplacePath ?? DefaultMarketplacePath,
                     IsDefault: false,
                     source.Ref,
-                    source.SparsePaths));
+                    source.SparsePaths,
+                    MarketplacePathConfigured: marketplacePath != null));
             }
         }
 
         return sources;
-    }
-
-    private static BuiltInPluginSource? BuildPluginSource(
-        string marketplaceName,
-        string sourceIdentity,
-        string registryRoot,
-        string marketplacePath,
-        MarketplaceDocumentEntry entry,
-        List<PluginDiagnostic> diagnostics)
-    {
-        var name = NormalizeOptional(entry.Name);
-        if (!PluginManifestParser.IsValidPluginId(name))
-        {
-            diagnostics.Add(PluginDiagnostic.Error(
-                "InvalidPluginRegistryEntryName",
-                "Plugin marketplace entry name is invalid.",
-                name,
-                path: marketplacePath));
-            return null;
-        }
-
-        var pluginId = name!;
-        var entrySource = entry.Source;
-        if (entrySource == null || !string.Equals(entrySource.Source, "local", StringComparison.Ordinal))
-        {
-            diagnostics.Add(PluginDiagnostic.Error(
-                "InvalidPluginRegistryEntrySource",
-                "Plugin marketplace entry source.source must be local.",
-                pluginId,
-                path: marketplacePath));
-            return null;
-        }
-
-        var entryPath = NormalizeOptional(entrySource.Path);
-        if (entryPath == null)
-        {
-            diagnostics.Add(PluginDiagnostic.Error(
-                "InvalidPluginRegistryEntryPath",
-                "Plugin marketplace entry source.path is required.",
-                pluginId,
-                path: marketplacePath));
-            return null;
-        }
-
-        var relativePath = ResolveRegistryRelativePath(entryPath, out var pathError);
-        if (relativePath == null)
-        {
-            diagnostics.Add(PluginDiagnostic.Error(
-                "InvalidPluginRegistryEntryPath",
-                $"Plugin marketplace entry source.path is invalid: {pathError}",
-                pluginId,
-                path: marketplacePath));
-            return null;
-        }
-
-        if (!string.Equals(entry.Policy?.Installation, "AVAILABLE", StringComparison.Ordinal))
-        {
-            diagnostics.Add(PluginDiagnostic.Warning(
-                "PluginRegistryEntryNotAvailable",
-                $"Plugin marketplace entry '{pluginId}' was skipped because it is not available for installation.",
-                pluginId,
-                path: marketplacePath));
-            return null;
-        }
-
-        var pluginRoot = Path.GetFullPath(Path.Combine(registryRoot, relativePath));
-        if (!IsPathWithin(pluginRoot, registryRoot))
-        {
-            diagnostics.Add(PluginDiagnostic.Error(
-                "InvalidPluginRegistryEntryPath",
-                "Plugin marketplace entry source.path must stay within the marketplace root.",
-                pluginId,
-                path: marketplacePath));
-            return null;
-        }
-
-        if (!Directory.Exists(pluginRoot))
-        {
-            diagnostics.Add(PluginDiagnostic.Error(
-                "PluginRegistryPluginMissing",
-                $"Plugin marketplace entry '{pluginId}' points to a missing plugin directory.",
-                pluginId,
-                path: pluginRoot));
-            return null;
-        }
-
-        var parse = PluginManifestParser.Load(pluginRoot);
-        diagnostics.AddRange(parse.Diagnostics);
-        if (parse.Manifest == null)
-            return null;
-
-        if (!PluginIds.EqualsCanonical(parse.Manifest.Id, pluginId))
-        {
-            diagnostics.Add(PluginDiagnostic.Error(
-                "PluginRegistryManifestIdMismatch",
-                $"Plugin marketplace entry name '{pluginId}' does not match plugin manifest id '{parse.Manifest.Id}'.",
-                pluginId,
-                path: parse.Manifest.ManifestPath));
-            return null;
-        }
-
-        return new BuiltInPluginSource(parse.Manifest, pluginRoot, registryRoot, marketplaceName, sourceIdentity);
     }
 
     private static string? ResolveSnapshotRoot(
@@ -477,36 +379,6 @@ internal static class PluginSourceRegistryCatalog
     private static bool IsArchiveBackedSource(PluginRegistrySource source) =>
         source.Kind == MarketplaceSourceKind.Archive
         || (source.Kind == MarketplaceSourceKind.Local && File.Exists(source.Url));
-
-    private static string? ResolveRegistryRelativePath(string path, out string error)
-    {
-        error = string.Empty;
-        if (!path.StartsWith("./", StringComparison.Ordinal))
-        {
-            error = "path must start with './'";
-            return null;
-        }
-
-        var relative = path[2..];
-        if (string.IsNullOrWhiteSpace(relative))
-            return string.Empty;
-        if (relative.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries).Any(segment => segment == ".."))
-        {
-            error = "path must not contain '..'";
-            return null;
-        }
-
-        return relative.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
-    }
-
-    private static bool IsPathWithin(string path, string root)
-    {
-        var relative = Path.GetRelativePath(Path.GetFullPath(root), Path.GetFullPath(path));
-        return !Path.IsPathRooted(relative)
-               && !relative.Equals("..", StringComparison.Ordinal)
-               && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-               && !relative.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal);
-    }
 
     private static string? NormalizeOptional(string? value)
     {

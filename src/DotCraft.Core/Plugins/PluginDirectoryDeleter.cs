@@ -47,7 +47,7 @@ public static class PluginDirectoryDeleter
         return tombstone;
     }
 
-    private static void ClearReadOnlyAttributes(string root)
+    internal static void ClearReadOnlyAttributes(string root)
     {
         var pending = new Stack<DirectoryInfo>();
         pending.Push(new DirectoryInfo(root));

@@ -284,11 +284,7 @@ internal sealed partial class PluginRequestHandler
         IReadOnlyDictionary<string, SkillsLoader.SkillInfo> skillIndex)
     {
         var manifest = plugin.Manifest;
-        if (string.IsNullOrWhiteSpace(manifest.SkillsPath) || !Directory.Exists(manifest.SkillsPath))
-            return [];
-
-        return Directory.GetDirectories(manifest.SkillsPath)
-            .Where(dir => File.Exists(Path.Combine(dir, "SKILL.md")))
+        return manifest.SkillDirectories()
             .Select(dir =>
             {
                 var name = Path.GetFileName(dir);

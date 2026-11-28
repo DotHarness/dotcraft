@@ -1,4 +1,4 @@
-import { Anchor, Box, Code2, Server, Settings } from 'lucide-react'
+import { Anchor, Ban, Box, Code2, Server, Settings } from 'lucide-react'
 import type { PluginContentType } from '../../utils/pluginContentSummaries'
 
 export function PluginContentIcon({ type, size }: { type: PluginContentType; size: number }): JSX.Element {
@@ -7,6 +7,7 @@ export function PluginContentIcon({ type, size }: { type: PluginContentType; siz
   if (type === 'hooks') return <Anchor size={size} aria-hidden />
   if (type === 'skill') return <Box size={size} aria-hidden />
   if (type === 'mcp') return <Server size={size} aria-hidden />
+  if (type === 'notLoaded') return <Ban size={size} aria-hidden />
   return <Code2 size={size} aria-hidden />
 }
 

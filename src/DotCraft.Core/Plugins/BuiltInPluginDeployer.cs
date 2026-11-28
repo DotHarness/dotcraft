@@ -3,6 +3,8 @@ using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using DotCraft.Configuration;
 
 namespace DotCraft.Plugins;
@@ -15,9 +17,14 @@ public sealed class BuiltInPluginDeployer(
     IReadOnlyList<string>? sourceRoots = null,
     AppConfig.PluginsConfig? pluginsConfig = null,
     string? userDataPath = null,
-    ILogger? logger = null)
+    ILogger? logger = null,
+    PluginEntryStaging? entryStaging = null)
 {
     public const string MarkerFile = ManagedPluginMarker.FileName;
+
+    private const string EntryManifestPath = ".codex-plugin/plugin.json";
+
+    private static readonly JsonSerializerOptions EntryManifestJsonOptions = new() { WriteIndented = true };
 
     public IReadOnlyList<PluginDiagnostic> Deploy()
         => DeployCore(targetKeys: null, updateOnly: false, requireSourceIdentity: false).Diagnostics;
@@ -53,7 +60,7 @@ public sealed class BuiltInPluginDeployer(
         string? marketplaceName = null,
         bool requireSourceIdentity = false)
     {
-        var sources = BuiltInPluginSourceResolver.Discover(sourceRoots, diagnostics, pluginsConfig, userDataPath);
+        var sources = DiscoverSources(diagnostics);
 
         var pending = new List<string>();
         foreach (var source in sources)
@@ -105,7 +112,7 @@ public sealed class BuiltInPluginDeployer(
                 official?.CanonicalSourceIdentity(),
                 Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(pluginsRoot);
-            ReplacePluginDirectory(sourceRoot, destination, marker.Format(), CancellationToken.None, channel: true);
+            ReplacePluginDirectory(sourceRoot, destination, marker.Format(), CancellationToken.None, channel: true, entryManifest: null);
             return true;
         });
     }
@@ -181,11 +188,7 @@ public sealed class BuiltInPluginDeployer(
         var fingerprintCount = 0;
         var replaceCount = 0;
         var diagnostics = new List<PluginDiagnostic>();
-        var sources = BuiltInPluginSourceResolver.Discover(
-            sourceRoots,
-            diagnostics,
-            pluginsConfig,
-            userDataPath);
+        var sources = DiscoverSources(diagnostics);
         logger?.LogInformation("Startup stage {Stage} completed in {ElapsedMs}ms",
             "plugin-deploy-source-discovery", timer.Elapsed.TotalMilliseconds);
         var pending = targetKeys == null
@@ -255,7 +258,7 @@ public sealed class BuiltInPluginDeployer(
                     continue;
 
                 timer.Restart();
-                ReplacePluginDirectory(source.PluginRoot, pluginDir, marker.Format(), cancellationToken, source.Manifest.Channel != null);
+                ReplacePluginDirectory(source.PluginRoot, pluginDir, marker.Format(), cancellationToken, source.Manifest.Channel != null, source.EntryManifest);
                 replaceMs += timer.Elapsed.TotalMilliseconds;
                 replaceCount++;
             }
@@ -285,7 +288,22 @@ public sealed class BuiltInPluginDeployer(
         return (replaceCount > 0, diagnostics);
     }
 
-    private static bool MatchesInstalledSource(
+    private List<BuiltInPluginSource> DiscoverSources(List<PluginDiagnostic> diagnostics)
+    {
+        var sources = new List<BuiltInPluginSource>();
+        foreach (var source in BuiltInPluginSourceResolver.Discover(sourceRoots, diagnostics, pluginsConfig, userDataPath))
+        {
+            if (source.Remote == null)
+                sources.Add(source);
+            else if (entryStaging?.PluginRootFor(source.Key) is { } fetchedRoot
+                     && PluginSourceRegistryCatalog.ResolveFetched(source, fetchedRoot, diagnostics) is { } fetched)
+                sources.Add(fetched);
+        }
+
+        return sources;
+    }
+
+    internal static bool MatchesInstalledSource(
         ManagedPluginMarker marker,
         BuiltInPluginSource source,
         bool requireSourceIdentity)
@@ -319,7 +337,8 @@ public sealed class BuiltInPluginDeployer(
         string targetRoot,
         string markerText,
         CancellationToken cancellationToken,
-        bool channel)
+        bool channel,
+        JsonObject? entryManifest)
     {
         var parent = Path.GetDirectoryName(targetRoot)!;
         var tempRoot = Path.Combine(parent, $".{Path.GetFileName(targetRoot)}.{Guid.NewGuid():N}.tmp");
@@ -331,6 +350,12 @@ public sealed class BuiltInPluginDeployer(
                 PluginContentTree.CopyAndFingerprint(sourceRoot, tempRoot, [], IncludeChannelFile);
             else
                 CopyDirectory(sourceRoot, tempRoot, cancellationToken);
+            if (entryManifest != null)
+            {
+                var manifestPath = Path.Combine(tempRoot, EntryManifestPath);
+                Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
+                File.WriteAllText(manifestPath, entryManifest.ToJsonString(EntryManifestJsonOptions));
+            }
             File.WriteAllText(Path.Combine(tempRoot, MarkerFile), markerText);
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -374,6 +399,8 @@ public sealed class BuiltInPluginDeployer(
         foreach (var sourceDirectory in Directory.GetDirectories(sourceRoot, "*", SearchOption.AllDirectories))
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (IsVersionControlPath(NormalizeRelativePath(sourceRoot, sourceDirectory)))
+                continue;
             var relativePath = Path.GetRelativePath(sourceRoot, sourceDirectory);
             Directory.CreateDirectory(Path.Combine(targetRoot, relativePath));
         }
@@ -381,7 +408,8 @@ public sealed class BuiltInPluginDeployer(
         foreach (var sourceFile in Directory.GetFiles(sourceRoot, "*", SearchOption.AllDirectories))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (string.Equals(Path.GetFileName(sourceFile), MarkerFile, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(Path.GetFileName(sourceFile), MarkerFile, StringComparison.OrdinalIgnoreCase)
+                || IsVersionControlPath(NormalizeRelativePath(sourceRoot, sourceFile)))
                 continue;
 
             var relativePath = Path.GetRelativePath(sourceRoot, sourceFile);
@@ -392,18 +420,19 @@ public sealed class BuiltInPluginDeployer(
     }
 
     private static ManagedPluginMarker BuildMarker(BuiltInPluginSource source, ManagedPluginMarker? existing) =>
-        new(BuildFingerprint(source.PluginRoot, source.Manifest.Channel != null), source.MarketplaceName, source.SourceIdentity,
+        new(BuildFingerprint(source.PluginRoot, source.Manifest.Channel != null, source.EntryManifest), source.MarketplaceName, source.SourceIdentity,
             source.Manifest.Channel == null ? null : existing?.ChannelInstallationId ?? Guid.NewGuid().ToString("N"));
 
     private static bool IncludeChannelFile(string relativePath) => relativePath != MarkerFile && relativePath != ChannelPluginInstallation.FileName;
 
-    internal static string BuildFingerprint(string sourceRoot, bool channel)
+    internal static string BuildFingerprint(string sourceRoot, bool channel, JsonObject? entryManifest = null)
     {
         if (channel)
             return "filesystem;sha256:" + PluginContentTree.Fingerprint(sourceRoot, [], IncludeChannelFile);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var sourceFile in Directory.GetFiles(sourceRoot, "*", SearchOption.AllDirectories)
-                     .Where(file => !string.Equals(Path.GetFileName(file), MarkerFile, StringComparison.OrdinalIgnoreCase))
+                     .Where(file => !string.Equals(Path.GetFileName(file), MarkerFile, StringComparison.OrdinalIgnoreCase)
+                                    && !IsVersionControlPath(NormalizeRelativePath(sourceRoot, file)))
                      .OrderBy(file => NormalizeRelativePath(sourceRoot, file), StringComparer.Ordinal))
         {
             var relativePath = NormalizeRelativePath(sourceRoot, sourceFile);
@@ -411,8 +440,17 @@ public sealed class BuiltInPluginDeployer(
             AppendFileBytes(hash, sourceFile);
         }
 
+        if (entryManifest != null)
+        {
+            AppendUtf8(hash, EntryManifestPath);
+            AppendUtf8(hash, entryManifest.ToJsonString());
+        }
+
         return $"filesystem;sha256:{Convert.ToHexString(hash.GetHashAndReset())}";
     }
+
+    private static bool IsVersionControlPath(string relativePath) =>
+        relativePath == ".git" || relativePath.StartsWith(".git/", StringComparison.Ordinal);
 
     private static string NormalizeRelativePath(string root, string path) =>
         Path.GetRelativePath(root, path)

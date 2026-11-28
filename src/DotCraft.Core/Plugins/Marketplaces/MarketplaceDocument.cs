@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace DotCraft.Plugins.Marketplaces;
@@ -13,7 +14,7 @@ internal sealed class MarketplaceDocument
     [JsonPropertyName("interface")]
     public MarketplaceDocumentInterface? Interface { get; set; }
 
-    public List<MarketplaceDocumentEntry> Plugins { get; set; } = [];
+    public List<JsonNode?> Plugins { get; set; } = [];
 }
 
 internal sealed class MarketplaceDocumentInterface
@@ -21,29 +22,10 @@ internal sealed class MarketplaceDocumentInterface
     public string? DisplayName { get; set; }
 }
 
-internal sealed class MarketplaceDocumentEntry
+internal sealed record MarketplaceDocumentLocation(string Root, string MarketplacePath)
 {
-    public string? Name { get; set; }
-
-    public MarketplaceDocumentEntrySource? Source { get; set; }
-
-    public MarketplaceDocumentEntryPolicy? Policy { get; set; }
-
-    public string? Category { get; set; }
-}
-
-internal sealed class MarketplaceDocumentEntrySource
-{
-    public string? Source { get; set; }
-
-    public string? Path { get; set; }
-}
-
-internal sealed class MarketplaceDocumentEntryPolicy
-{
-    public string? Installation { get; set; }
-
-    public string? Authentication { get; set; }
+    public string DocumentPath =>
+        Path.GetFullPath(Path.Combine(Root, MarketplaceDocumentLoader.NormalizeRelativePath(MarketplacePath)));
 }
 
 /// <summary>
@@ -53,6 +35,14 @@ internal static class MarketplaceDocumentLoader
 {
     public const string DefaultMarketplacePath = ".craft/plugins/marketplace.json";
 
+    public static readonly IReadOnlyList<string> DocumentPaths =
+    [
+        DefaultMarketplacePath,
+        ".agents/plugins/marketplace.json",
+        ".claude-plugin/marketplace.json",
+        ".cursor-plugin/marketplace.json"
+    ];
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -61,17 +51,17 @@ internal static class MarketplaceDocumentLoader
     };
 
     /// <summary>
-    /// Resolves the marketplace root that actually contains the document. An archive that
-    /// unpacks into a single top-level directory is transparently descended into once.
+    /// An archive that unpacks into a single top-level directory is transparently descended into once.
     /// </summary>
-    public static string? ResolveRoot(string snapshotRoot, string marketplacePath)
+    public static MarketplaceDocumentLocation? Locate(string snapshotRoot, string? marketplacePath)
     {
-        if (!IsSafeRelativePath(marketplacePath))
+        if (marketplacePath != null && !IsSafeRelativePath(marketplacePath))
             return null;
 
-        var relative = NormalizeRelativePath(marketplacePath);
-        if (File.Exists(Path.Combine(snapshotRoot, relative)))
-            return Path.GetFullPath(snapshotRoot);
+        var candidates = marketplacePath == null ? DocumentPaths : [marketplacePath];
+        var found = FindIn(snapshotRoot, candidates);
+        if (found != null)
+            return found;
 
         string[] children;
         try
@@ -83,10 +73,7 @@ internal static class MarketplaceDocumentLoader
             return null;
         }
 
-        if (children.Length == 1 && File.Exists(Path.Combine(children[0], relative)))
-            return Path.GetFullPath(children[0]);
-
-        return null;
+        return children.Length == 1 ? FindIn(children[0], candidates) : null;
     }
 
     /// <summary>
@@ -115,18 +102,19 @@ internal static class MarketplaceDocumentLoader
     }
 
     /// <summary>
-    /// Validates that <paramref name="root"/> holds a usable marketplace and returns its name and
-    /// display name. Throws <see cref="MarketplaceException"/> with a stable code when it does not.
+    /// Validates that <paramref name="root"/> holds a usable marketplace and returns its name, display
+    /// name, and document path. Throws <see cref="MarketplaceException"/> with a stable code when it does not.
     /// </summary>
-    public static (string Name, string? DisplayName) ValidateRoot(string root, string marketplacePath)
+    public static (string Name, string? DisplayName, string MarketplacePath) ValidateRoot(string root, string? marketplacePath)
     {
-        var resolvedRoot = ResolveRoot(root, marketplacePath)
+        var location = Locate(root, marketplacePath)
             ?? throw new MarketplaceException(
                 MarketplaceErrorCodes.DocumentMissing,
-                $"Marketplace source does not contain '{marketplacePath}'.");
+                marketplacePath == null
+                    ? "The source is not a plugin marketplace: it has no marketplace document."
+                    : $"Marketplace source does not contain '{marketplacePath}'.");
 
-        var documentPath = Path.Combine(resolvedRoot, NormalizeRelativePath(marketplacePath));
-        var document = TryLoad(documentPath, out var error)
+        var document = TryLoad(location.DocumentPath, out var error)
             ?? throw new MarketplaceException(MarketplaceErrorCodes.DocumentMissing, error);
 
         var name = document.Name?.Trim();
@@ -144,7 +132,8 @@ internal static class MarketplaceDocumentLoader
                 $"Marketplace name '{name}' is not a usable directory name.");
         }
 
-        return (name, string.IsNullOrWhiteSpace(document.Interface?.DisplayName) ? null : document.Interface!.DisplayName!.Trim());
+        var displayName = string.IsNullOrWhiteSpace(document.Interface?.DisplayName) ? null : document.Interface!.DisplayName!.Trim();
+        return (name, displayName, location.MarketplacePath);
     }
 
     /// <summary>Converts a marketplace-relative document path to a platform path segment.</summary>
@@ -167,6 +156,17 @@ internal static class MarketplaceDocumentLoader
         return normalized
             .Split('/', StringSplitOptions.RemoveEmptyEntries)
             .All(segment => segment != "..");
+    }
+
+    private static MarketplaceDocumentLocation? FindIn(string root, IReadOnlyList<string> candidates)
+    {
+        foreach (var candidate in candidates)
+        {
+            if (File.Exists(Path.Combine(root, NormalizeRelativePath(candidate))))
+                return new MarketplaceDocumentLocation(Path.GetFullPath(root), candidate);
+        }
+
+        return null;
     }
 
     private static bool IsSafeSegment(string name) =>

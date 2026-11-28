@@ -129,6 +129,7 @@ public sealed class HooksLoader
                 source.PluginRoot,
                 source.PluginDataPath,
                 source.IsManagedBuiltIn,
+                source.ClaudeVariables,
                 config,
                 hooksGloballyEnabled,
                 runtimeConfig,
@@ -200,6 +201,7 @@ public sealed class HooksLoader
             pluginRoot: null,
             pluginDataPath: null,
             isManagedBuiltInPlugin: false,
+            claudeVariables: false,
             config,
             hooksGloballyEnabled,
             runtimeConfig,
@@ -217,6 +219,7 @@ public sealed class HooksLoader
         string? pluginRoot,
         string? pluginDataPath,
         bool isManagedBuiltInPlugin,
+        bool claudeVariables,
         AppConfig appConfig,
         bool hooksGloballyEnabled,
         HooksFileConfig runtimeConfig,
@@ -289,7 +292,7 @@ public sealed class HooksLoader
                     var stateEnabled = state?.Enabled != false;
                     var enabled = hooksGloballyEnabled && stateEnabled;
                     var trustStatus = ResolveTrustStatus(isManaged, currentHash, state?.TrustedHash);
-                    var command = isCommand ? ExpandPluginVariables(hook.Command, pluginRoot, pluginDataPath) : string.Empty;
+                    var command = isCommand ? ExpandPluginVariables(hook.Command, pluginRoot, pluginDataPath, claudeVariables) : string.Empty;
                     var mcpServer = isMcpTool ? hook.Server!.Trim() : null;
                     var mcpTool = isMcpTool ? hook.Tool!.Trim() : null;
                     var environment = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -298,9 +301,9 @@ public sealed class HooksLoader
                         foreach (var (envKey, value) in hook.EnvironmentVariables)
                         {
                             if (!string.IsNullOrWhiteSpace(envKey) && value != null)
-                                environment[envKey] = ExpandPluginVariables(value, pluginRoot, pluginDataPath);
+                                environment[envKey] = ExpandPluginVariables(value, pluginRoot, pluginDataPath, claudeVariables);
                         }
-                        foreach (var (envKey, value) in BuildHookEnvironment(pluginRoot, pluginDataPath))
+                        foreach (var (envKey, value) in BuildHookEnvironment(pluginRoot, pluginDataPath, claudeVariables))
                         {
                             if (OperatingSystem.IsWindows())
                             {
@@ -440,21 +443,29 @@ public sealed class HooksLoader
         return "sha256:" + Convert.ToHexString(bytes).ToLowerInvariant();
     }
 
-    private static string ExpandPluginVariables(string command, string? pluginRoot, string? pluginDataPath)
+    private static string ExpandPluginVariables(string command, string? pluginRoot, string? pluginDataPath, bool claudeVariables)
     {
         if (string.IsNullOrWhiteSpace(pluginRoot) && string.IsNullOrWhiteSpace(pluginDataPath))
             return command;
 
-        return PluginVariables.Expand(command, pluginRoot, pluginDataPath);
+        return PluginVariables.Expand(command, pluginRoot, pluginDataPath, claudeVariables);
     }
 
-    private static Dictionary<string, string> BuildHookEnvironment(string? pluginRoot, string? pluginDataPath)
+    private static Dictionary<string, string> BuildHookEnvironment(string? pluginRoot, string? pluginDataPath, bool claudeVariables)
     {
         var env = new Dictionary<string, string>(StringComparer.Ordinal);
         if (!string.IsNullOrWhiteSpace(pluginRoot))
+        {
             env["PLUGIN_ROOT"] = pluginRoot;
+            if (claudeVariables)
+                env[PluginVariables.ClaudeRootVariable] = pluginRoot;
+        }
         if (!string.IsNullOrWhiteSpace(pluginDataPath))
+        {
             env["PLUGIN_DATA"] = pluginDataPath;
+            if (claudeVariables)
+                env[PluginVariables.ClaudeDataVariable] = pluginDataPath;
+        }
         return env;
     }
 

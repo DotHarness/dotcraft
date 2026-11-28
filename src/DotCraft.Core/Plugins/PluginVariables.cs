@@ -5,11 +5,17 @@ namespace DotCraft.Plugins;
 
 internal static class PluginVariables
 {
-    public static string Expand(string value, string? pluginRoot, string? pluginDataPath)
+    public const string ClaudeRootVariable = "CLAUDE_PLUGIN_ROOT";
+
+    public const string ClaudeDataVariable = "CLAUDE_PLUGIN_DATA";
+
+    public static string Expand(string value, string? pluginRoot, string? pluginDataPath, bool claudeVariables = false)
     {
         const string rootToken = "${PLUGIN_ROOT}";
         const string dataToken = "${PLUGIN_DATA}";
         const string binToken = "${DOTCRAFT_BIN}";
+        const string claudeRootToken = "${" + ClaudeRootVariable + "}";
+        const string claudeDataToken = "${" + ClaudeDataVariable + "}";
         var dotcraftBin = ResolveDotCraftBinary();
         var remaining = value.AsSpan();
         var output = new StringBuilder(value.Length);
@@ -22,6 +28,11 @@ internal static class PluginVariables
             Consider(remaining, rootToken, pluginRoot, ref bestIndex, ref bestToken, ref bestValue);
             Consider(remaining, dataToken, pluginDataPath, ref bestIndex, ref bestToken, ref bestValue);
             Consider(remaining, binToken, dotcraftBin, ref bestIndex, ref bestToken, ref bestValue);
+            if (claudeVariables)
+            {
+                Consider(remaining, claudeRootToken, pluginRoot, ref bestIndex, ref bestToken, ref bestValue);
+                Consider(remaining, claudeDataToken, pluginDataPath, ref bestIndex, ref bestToken, ref bestValue);
+            }
 
             if (bestIndex < 0 || bestToken is null)
             {

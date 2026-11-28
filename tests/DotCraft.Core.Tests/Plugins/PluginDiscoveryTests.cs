@@ -44,7 +44,7 @@ public sealed class PluginDiscoveryTests
         Assert.NotNull(result.Manifest);
         Assert.Equal(
             Path.TrimEndingDirectorySeparator(Path.Combine(pluginRoot, "skills")),
-            Path.TrimEndingDirectorySeparator(result.Manifest!.SkillsPath!));
+            Path.TrimEndingDirectorySeparator(Assert.Single(result.Manifest!.SkillsPaths)));
         Assert.Equal("Demo Plugin", result.Manifest.Interface?.DisplayName);
         Assert.Equal(Path.Combine(pluginRoot, "assets", "icon.svg"), result.Manifest.Interface?.ComposerIcon);
     }
@@ -469,7 +469,7 @@ public sealed class PluginDiscoveryTests
         Assert.DoesNotContain(diagnostics, d => d.Severity == PluginDiagnosticSeverity.Error);
         var browser = PluginManifestParser.Load(Path.Combine(root, "browser"));
         Assert.Equal("browser", browser.Manifest?.Id);
-        Assert.NotNull(browser.Manifest?.SkillsPath);
+        Assert.NotEmpty(browser.Manifest!.SkillsPaths);
         Assert.StartsWith(
             "filesystem;sha256:",
             File.ReadAllText(Path.Combine(root, "browser", BuiltInPluginDeployer.MarkerFile)),
@@ -525,7 +525,7 @@ public sealed class PluginDiscoveryTests
     [Theory]
     [InlineData("./../demo", "local", "AVAILABLE", "demo", "InvalidPluginRegistryEntryPath")]
     [InlineData(null, "local", "AVAILABLE", "manifest-demo", "PluginRegistryManifestIdMismatch")]
-    [InlineData(null, "local", null, "demo", "PluginRegistryEntryNotAvailable")]
+    [InlineData(null, "local", "NOT_AVAILABLE", "demo", "PluginRegistryEntryNotAvailable")]
     public void BuiltInPluginCatalog_RejectsInvalidRegistryEntries(
         string? sourcePath,
         string sourceKind,
