@@ -5,6 +5,7 @@ import { useConversationStore } from '../../stores/conversationStore'
 import { useDetailPanelStore } from '../../stores/detailPanelStore'
 import { openBrowserTab } from '../../utils/detailTabActions'
 import { FileTypeIcon } from '../ui/FileTypeIcon'
+import { Input } from '../ui/Input'
 import { fuzzyMatch } from './QuickOpenContent'
 import { openWorkspaceFile, useWorkspaceFiles } from './workspaceFileSearch'
 import styles from './DetailPanelLauncher.module.css'
@@ -95,8 +96,9 @@ export function NewTabSearch({ filesEnabled, browserEnabled, autoFocus }: {
     <div className={styles.search}>
       <div className={styles.searchField}>
         <Search size={16} aria-hidden className={styles.searchIcon} />
-        <input
+        <Input
           ref={inputRef}
+          bare
           className={styles.searchInput}
           value={query}
           disabled={!filesEnabled && !browserEnabled}
@@ -106,7 +108,6 @@ export function NewTabSearch({ filesEnabled, browserEnabled, autoFocus }: {
           aria-expanded={showList && suggestions.length > 0}
           aria-controls={listId}
           aria-autocomplete="list"
-          spellCheck={false}
           onChange={(event) => { setQuery(event.target.value); setSelected(0); setOpen(true) }}
           onFocus={() => setOpen(true)}
           onBlur={() => setOpen(false)}
