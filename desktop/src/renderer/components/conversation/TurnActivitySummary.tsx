@@ -15,7 +15,8 @@ import { ActionTooltip } from '../ui/ActionTooltip'
 import { RobotAvatar } from '../agents/RobotAvatar'
 import { useSubAgentLookup } from '../../hooks/useSubAgentLookup'
 import { findSubAgentChild } from '../../utils/subAgentIdentity'
-import { settledSubAgentWake, taskWakeIcon, taskWakeLabel, taskWakeShowLabel } from './taskWakeDisplay'
+import { settledSubAgentWake, taskWakeLabel, taskWakeShowLabel } from './taskWakeDisplay'
+import { TaskWakeIcon } from './TaskWakeIcon'
 import styles from './TurnActivitySummary.module.css'
 
 const SCROLL_ANCHOR_MS = 350
@@ -85,10 +86,9 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
   const labelContent = origin
     ? <ActionTooltip label={origin} multiline><span>{label}</span></ActionTooltip>
     : <span>{label}</span>
-  const OriginIcon = taskWake ? taskWakeIcon(taskWake.kind, presenter) : null
   const taskId = taskWake?.taskId
   const canOpen = taskWake ? canOpenBackgroundTask(taskWake.kind, taskId, presenter) : false
-  const originButton = taskWake && origin && OriginIcon ? (
+  const originButton = taskWake && origin ? (
     <ActionTooltip label={origin} multiline>
       <button
         type="button"
@@ -99,7 +99,7 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
       >
         {taskWake.kind === 'subagent' && taskWake.label
           ? <RobotAvatar name={taskWake.label} size={14} />
-          : <OriginIcon size={13} strokeWidth={1.8} aria-hidden />}
+          : <TaskWakeIcon kind={taskWake.kind} presenter={presenter} size={13} strokeWidth={1.8} />}
       </button>
     </ActionTooltip>
   ) : null

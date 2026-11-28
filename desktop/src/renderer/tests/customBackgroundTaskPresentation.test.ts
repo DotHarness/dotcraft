@@ -80,11 +80,15 @@ describe('custom plugin background task presentation', () => {
 
   it('registers, overrides, restores, and routes open actions for plugin presenters while ignoring reserved kinds', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => { })
-    registerDesktopPluginBackgroundTaskPresenter('p1', 'terminal', {})
+    registerDesktopPluginBackgroundTaskPresenter('p1', 'shell', {})
     registerDesktopPluginBackgroundTaskPresenter('p1', 'agent', {})
-    expect(getDesktopPluginBackgroundTaskPresenter('terminal')).toBeUndefined()
+    expect(getDesktopPluginBackgroundTaskPresenter('shell')).toBeUndefined()
     expect(getDesktopPluginBackgroundTaskPresenter('agent')).toBeUndefined()
     warn.mockRestore()
+
+    const disposeTerminal = registerDesktopPluginBackgroundTaskPresenter('p1', 'terminal', {})
+    expect(getDesktopPluginBackgroundTaskPresenter('terminal')).toBeDefined()
+    disposeTerminal()
 
     expect(canOpenBackgroundTask('task:job', 'job_1')).toBe(false)
 
@@ -107,6 +111,17 @@ describe('custom plugin background task presentation', () => {
     disposeSecond()
     openBackgroundTask('thread-1', 'task:job', 'job_1', 'Workflow', undefined, { label: 'Build', status: 'completed' })
     expect(openFirst).toHaveBeenCalledTimes(1)
+
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => { })
+    const disposeThrowing = registerDesktopPluginBackgroundTaskPresenter('p3', 'job', {
+      open: () => {
+        throw new Error('sync open failure')
+      }
+    })
+    expect(() => openBackgroundTask('thread-1', 'task:job', 'job_1', 'Workflow')).not.toThrow()
+    expect(errorSpy).toHaveBeenCalled()
+    disposeThrowing()
+    errorSpy.mockRestore()
 
     disposeFirst()
     expect(canOpenBackgroundTask('task:job', 'job_1')).toBe(false)

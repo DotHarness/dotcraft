@@ -293,6 +293,20 @@ describe('turn layout', () => {
     const items = [item('userMessage', { text: 'Go' }), item('reasoningContent', { text: 'Hmm' }, { status: 'started', completedAt: null })]
     expect(buildTranscript(history(items, 'cancelled'))).toMatchObject([{ kind: 'user' }, { kind: 'activity', status: 'stopped' }])
   })
+
+  it('projects custom plugin background task notifications as wakes rather than user messages', () => {
+    const items = [
+      item('userMessage', { text: 'Build job finished', triggerKind: 'task:job', triggerLabel: 'Bundle check', triggerStatus: 'completed', deliveryMode: 'queued' }),
+      item('userMessage', { text: 'Mid-turn notice', triggerKind: 'task:job', triggerLabel: 'Lint', triggerStatus: 'completed', deliveryMode: 'guidance' }),
+      item('agentMessage', { text: 'Check passed.', phase: 'final' }),
+    ]
+    const transcript = buildTranscript(history(items, 'completed'))
+    expect(transcript.some((entry) => entry.kind === 'user')).toBe(false)
+    expect(transcript[0]).toMatchObject({
+      kind: 'activity',
+      origin: { task: 'task', label: 'Bundle check', status: 'completed', displayText: 'Build job finished' },
+    })
+  })
 })
 
 function edit(path: string, callId: string): HistoryItem[] {

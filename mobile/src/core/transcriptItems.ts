@@ -98,13 +98,19 @@ function projectItem(item: HistoryItem, context: ItemContext): ItemProjection {
       if (mode === 'subagentMailbox' || trigger === 'subagentMailbox') {
         return mode === 'guidance' ? {} : { wake: { task: 'subagent', label: str(payload.triggerLabel).trim(), status: null, message: true } }
       }
-      if (trigger === 'terminal' || trigger === 'subagent' || ((trigger === 'workflow' || trigger === 'thread') && !!str(payload.triggerStatus))) {
+      const isCustomTask = trigger.startsWith('task:') && trigger.length > 5 && !!str(payload.triggerStatus)
+      if (trigger === 'terminal' || trigger === 'subagent' || isCustomTask || ((trigger === 'workflow' || trigger === 'thread') && !!str(payload.triggerStatus))) {
         if (mode === 'guidance') {
           const ending = trigger === 'subagent' ? subagentEndingEntry(item, context.subagentWorking) : null
           return ending ? { entry: ending } : {}
         }
         return {
-          wake: { task: trigger as TaskWake['task'], label: str(payload.triggerLabel).trim(), status: context.subagentWorking ? null : str(payload.triggerStatus) || null },
+          wake: {
+            task: isCustomTask ? 'task' : trigger as TaskWake['task'],
+            label: str(payload.triggerLabel).trim(),
+            status: context.subagentWorking ? null : str(payload.triggerStatus) || null,
+            ...(isCustomTask && str(payload.text).trim() ? { displayText: str(payload.text).trim() } : {}),
+          },
           wakeEntry: (trigger === 'subagent' && str(payload.triggerStatus) && subagentEndingEntry(item, context.subagentWorking)) || undefined,
         }
       }

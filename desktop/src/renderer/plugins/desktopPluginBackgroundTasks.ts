@@ -2,9 +2,7 @@ import { create } from 'zustand'
 import type { DesktopPluginBackgroundTaskPresenter } from '@dotcraft/plugin'
 
 const RESERVED_BACKGROUND_TASK_KINDS = new Set([
-  'terminal',
   'shell',
-  'subagent',
   'agent',
   'workflow',
   'thread'

@@ -147,7 +147,8 @@ public sealed class PluginContributionRegistrarTests
         Assert.Empty(registry.Resolve<IBackgroundTaskKind>());
         await calls.CloseAsync();
         Assert.Empty(await registrar.DisposeTargetsAsync());
-        Assert.Throws<PluginContributionUnavailableException>(() => adapted.RunningOwnerThreadIds());
+        Assert.Empty(adapted.RunningOwnerThreadIds());
+        Assert.Throws<PluginContributionUnavailableException>(() => adapted.CanHandleTaskId("job_123"));
     }
 
     private static PluginContributionRegistrar Create(

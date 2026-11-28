@@ -87,6 +87,8 @@ internal sealed class ContributionPoint<TContract> : ContributionPoint
                 if (_entries.Any(existing => existing.Contribution is IModelBackendSource other && other.Backend.Descriptor.Id == id))
                     throw new InvalidOperationException($"Model backend '{id}' is already registered.");
             }
+            if (entry.Contribution is DotCraft.Sessions.IBackgroundTaskKind && entry.Scope != ContributionScope.Workspace)
+                throw new InvalidOperationException("Background task kinds must be workspace-scoped.");
             _entries.Add(entry);
             Publish(logger);
         }

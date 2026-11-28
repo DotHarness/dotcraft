@@ -143,6 +143,69 @@ public sealed partial class SessionTaskNotificationTests
         Assert.Empty(thread.QueuedInputs);
     }
 
+    [Fact]
+    public async Task BackgroundTaskRegistry_RejectsThreadScopedKindsIsolatesRunningQueryFailuresAndDoesNotFallBackToAgentForReservedWorkflowPrefix()
+    {
+        var registry = new ContributionRegistry();
+        var customKind = new FakeCustomTaskKind();
+        Assert.Throws<InvalidOperationException>(() =>
+            registry.Add<IBackgroundTaskKind>(customKind, ContributionOptions.ForThread("thread-1")));
+
+        using var healthy = registry.Add<IBackgroundTaskKind>(customKind);
+        using var failing = registry.Add<IBackgroundTaskKind>(new ThrowingRunningQueryTaskKind());
+        await using var harness = await CreateHarnessAsync(contributions: registry);
+
+        customKind.AddRunning(harness.ThreadId, "job_alive", "Build bundle");
+        Assert.True(harness.Service.HasBackgroundWork(harness.ThreadId));
+
+        var agentKind = new FakeAgentFallbackTaskKind();
+        var taskRegistry = new BackgroundTaskRegistry([agentKind], registry);
+        var caller = new BackgroundTaskCaller(new SessionThread { Id = harness.ThreadId }, harness.ThreadId);
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => taskRegistry.FindAsync(caller, "run_worker"));
+        Assert.Equal(0, agentKind.FindCalls);
+    }
+
+    private sealed class ThrowingRunningQueryTaskKind : IBackgroundTaskKind
+    {
+        public string Kind => "broken";
+
+        public Task<BackgroundTask?> FindAsync(BackgroundTaskCaller caller, string taskId, CancellationToken ct) =>
+            Task.FromResult<BackgroundTask?>(null);
+
+        public Task<IReadOnlyList<BackgroundTask>> ListAsync(BackgroundTaskCaller caller, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<BackgroundTask>>([]);
+
+        public Task StopAsync(BackgroundTask task, CancellationToken ct) => Task.CompletedTask;
+
+        public IEnumerable<string> RunningOwnerThreadIds() => throw new InvalidOperationException("boom");
+    }
+
+    private sealed class FakeAgentFallbackTaskKind : IBackgroundTaskKind
+    {
+        public int FindCalls { get; private set; }
+
+        public string Kind => BackgroundTaskKinds.Agent;
+
+        public bool CanHandleTaskId(string taskId) => true;
+
+        public Task<BackgroundTask?> FindAsync(BackgroundTaskCaller caller, string taskId, CancellationToken ct)
+        {
+            FindCalls++;
+            return Task.FromResult<BackgroundTask?>(new BackgroundTask
+            {
+                TaskId = taskId,
+                Kind = Kind,
+                OwnerThreadId = caller.Thread.Id,
+                Status = BackgroundTaskStatus.Running
+            });
+        }
+
+        public Task<IReadOnlyList<BackgroundTask>> ListAsync(BackgroundTaskCaller caller, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<BackgroundTask>>([]);
+
+        public Task StopAsync(BackgroundTask task, CancellationToken ct) => Task.CompletedTask;
+    }
+
     private sealed class FakeCustomTaskKind : IBackgroundTaskKind
     {
         private readonly Dictionary<string, BackgroundTask> _tasks = new(StringComparer.Ordinal);

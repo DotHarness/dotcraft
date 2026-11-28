@@ -32,15 +32,20 @@ export function openBackgroundTask(
   if (customKind) {
     const presenter = meta?.presenter ?? getDesktopPluginBackgroundTaskPresenter(customKind)
     if (presenter?.open) {
-      void Promise.resolve(presenter.open({
-        threadId,
-        kind: customKind,
-        taskId,
-        label: meta?.label ?? '',
-        status: meta?.status
-      })).catch((error) => {
+      const reportOpenError = (error: unknown): void => {
         console.error(`Background task presenter for "${customKind}" failed to open task:`, error)
-      })
+      }
+      try {
+        void Promise.resolve(presenter.open({
+          threadId,
+          kind: customKind,
+          taskId,
+          label: meta?.label ?? '',
+          status: meta?.status
+        })).catch(reportOpenError)
+      } catch (error) {
+        reportOpenError(error)
+      }
     }
     return
   }

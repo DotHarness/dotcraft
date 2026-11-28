@@ -17,7 +17,7 @@ internal static class BackgroundTaskPromptSection
             kinds.Add("Workflow runs");
         if (context.Sources?.Contributions is { } contributions)
         {
-            foreach (var contributed in contributions.Resolve<IBackgroundTaskKind>(context.ThreadId))
+            foreach (var contributed in contributions.Resolve<IBackgroundTaskKind>())
             {
                 if (!string.IsNullOrWhiteSpace(contributed.PromptDescription)
                     && !kinds.Contains(contributed.PromptDescription.Trim(), StringComparer.Ordinal))

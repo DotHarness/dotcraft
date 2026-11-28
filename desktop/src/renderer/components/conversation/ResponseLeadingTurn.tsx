@@ -7,7 +7,8 @@ import { findSubAgentChild } from '../../utils/subAgentIdentity'
 import { customBackgroundTaskKind } from '../../utils/visibleUserMessage'
 import { useDesktopPluginBackgroundTaskPresenter } from '../../plugins/desktopPluginBackgroundTasks'
 import { RobotAvatar } from '../agents/RobotAvatar'
-import { settledSubAgentWake, taskWakeIcon, taskWakeLabel } from './taskWakeDisplay'
+import { settledSubAgentWake, taskWakeLabel } from './taskWakeDisplay'
+import { TaskWakeIcon } from './TaskWakeIcon'
 import type { TaskWake } from './turnActivityModel'
 import { SubAgentEndingChips } from './SubAgentChips'
 import type { ConversationItem } from '../../types/conversation'
@@ -43,13 +44,12 @@ function SubAgentWakeLine({ threadId, wake, notice }: TaskWakeLineProps): JSX.El
 function WakeLine({ threadId, wake, subAgentThreadId }: { threadId: string; wake: TaskWake; subAgentThreadId?: string }): JSX.Element {
   const locale = useLocale()
   const presenter = useDesktopPluginBackgroundTaskPresenter(customBackgroundTaskKind(wake.kind))
-  const Icon = taskWakeIcon(wake.kind, presenter)
   const taskId = wake.taskId
   const canOpen = canOpenBackgroundTask(wake.kind, taskId, presenter)
   const content = <>
     {wake.kind === 'subagent' && wake.label
       ? <RobotAvatar name={wake.label} size={16} />
-      : <Icon size={16} strokeWidth={1.6} aria-hidden />}
+      : <TaskWakeIcon kind={wake.kind} presenter={presenter} size={16} strokeWidth={1.6} />}
     <span className={styles.label}>{taskWakeLabel(locale, wake, { threadId, presenter })}</span>
   </>
   return canOpen && taskId

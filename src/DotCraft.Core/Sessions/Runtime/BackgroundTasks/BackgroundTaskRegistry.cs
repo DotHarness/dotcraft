@@ -1,4 +1,5 @@
 using DotCraft.Contributions;
+using Microsoft.Extensions.Logging;
 
 namespace DotCraft.Sessions;
 
@@ -10,16 +11,19 @@ public sealed class BackgroundTaskRegistry
 
     private readonly IReadOnlyList<IBackgroundTaskKind> _builtInKinds;
     private readonly IContributionView? _contributions;
+    private readonly ILogger? _logger;
     private readonly Lock _snapshotLock = new();
     private long _cachedRevision = -1;
     private KindSnapshot _cachedSnapshot;
 
     public BackgroundTaskRegistry(
         IEnumerable<IBackgroundTaskKind> kinds,
-        IContributionView? contributions = null)
+        IContributionView? contributions = null,
+        ILogger? logger = null)
     {
         _builtInKinds = kinds.ToArray();
         _contributions = contributions;
+        _logger = logger;
         _cachedSnapshot = BuildSnapshot(_builtInKinds, []);
     }
 
@@ -39,7 +43,13 @@ public sealed class BackgroundTaskRegistry
             ? resolved.DisplayName
             : null;
 
-    public async Task<BackgroundTask> FindAsync(BackgroundTaskCaller caller, string taskId, CancellationToken ct = default)
+    public async Task<BackgroundTask> FindAsync(BackgroundTaskCaller caller, string taskId, CancellationToken ct = default) =>
+        (await FindWithKindAsync(caller, taskId, ct).ConfigureAwait(false)).Task;
+
+    private async Task<(IBackgroundTaskKind Kind, BackgroundTask Task)> FindWithKindAsync(
+        BackgroundTaskCaller caller,
+        string taskId,
+        CancellationToken ct)
     {
         var id = taskId?.Trim();
         if (string.IsNullOrEmpty(id))
@@ -52,12 +62,14 @@ public sealed class BackgroundTaskRegistry
                 continue;
             claimed = true;
             if (await kind.FindAsync(caller, id, ct).ConfigureAwait(false) is { } found)
-                return found;
+                return (kind, found);
         }
-        if (!claimed && snapshot.AgentKind is { } agentKind)
+        if (!claimed
+            && BackgroundTaskKinds.Of(id) == BackgroundTaskKinds.Agent
+            && snapshot.AgentKind is { } agentKind)
         {
             if (await agentKind.FindAsync(caller, id, ct).ConfigureAwait(false) is { } agentTask)
-                return agentTask;
+                return (agentKind, agentTask);
         }
         throw new KeyNotFoundException($"'{id}' matches no background task you own.");
     }
@@ -73,8 +85,24 @@ public sealed class BackgroundTaskRegistry
             .ToArray();
     }
 
-    public IEnumerable<string> RunningOwnerThreadIds() =>
-        CurrentSnapshot().AllKinds.SelectMany(static kind => kind.RunningOwnerThreadIds());
+    public IEnumerable<string> RunningOwnerThreadIds()
+    {
+        foreach (var kind in CurrentSnapshot().AllKinds)
+        {
+            IReadOnlyList<string> owners;
+            try
+            {
+                owners = kind.RunningOwnerThreadIds().ToArray();
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Background task kind '{Kind}' failed while querying running owner threads.", kind.Kind);
+                continue;
+            }
+            foreach (var ownerId in owners)
+                yield return ownerId;
+        }
+    }
 
     /// <summary>
     /// Stops a task and waits a bounded time for it to settle. A task that settles is reported with its
@@ -86,9 +114,7 @@ public sealed class BackgroundTaskRegistry
         CancellationToken ct = default,
         string origin = ModelStopOrigin)
     {
-        var task = await FindAsync(caller, taskId, ct).ConfigureAwait(false);
-        if (!CurrentSnapshot().ByKind.TryGetValue(task.Kind, out var kind))
-            throw new KeyNotFoundException($"'{task.TaskId}' matches no background task you own.");
+        var (kind, task) = await FindWithKindAsync(caller, taskId, ct).ConfigureAwait(false);
         var latch = task.Latch;
         latch?.BeginStop(origin);
         try

@@ -258,6 +258,7 @@ public sealed partial class WorkspaceRuntime
                     contextPageManager);
 
                 LogStartupStage(startupTimer, "session-kernel-and-configuration");
+                Volatile.Write(ref _activatingBackgroundTaskNotifications, sessionService);
                 pluginRuntime = Services.GetRequiredService<DotNetExtensionRuntimeManager>();
                 await pluginRuntime.StartAsync(ct);
                 pluginRuntimeStarted = true;
@@ -277,6 +278,7 @@ public sealed partial class WorkspaceRuntime
                     contextPageManager,
                     configuration,
                     (sessionService as SessionService)?.StartIdleThreadUnloading());
+                Volatile.Write(ref _activatingBackgroundTaskNotifications, null);
 
                 _appConfigMonitor.Changed += OnAppConfigChanged;
                 McpClientManager.StatusChanged += OnMcpStatusChanged;
@@ -284,6 +286,7 @@ public sealed partial class WorkspaceRuntime
             }
             catch
             {
+                Volatile.Write(ref _activatingBackgroundTaskNotifications, null);
                 if (pluginRuntimeStarted && pluginRuntime != null)
                 {
                     try

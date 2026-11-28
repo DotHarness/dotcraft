@@ -44,7 +44,7 @@ A background task is one of:
 | `<custom>` | a plugin tool or runtime registered through `IBackgroundTaskKind` | kind-defined prefixed id (for example `job_<hex>`) | the Thread that started the task |
 
 Session Core keeps a task registry over every kind, combining built-in kinds (`shell`, `agent`),
-module-registered kinds (`workflow`), and `.NET` plugin contributions (`IBackgroundTaskKind` in the
+module-registered kinds (`workflow`), and workspace-scoped `.NET` plugin contributions (`IBackgroundTaskKind` in the
 contribution registry). Custom kind identifiers must use lowercase ASCII letters, digits, hyphens,
 or underscores and must not collide with reserved kinds (`shell`, `agent`, `workflow`, `thread`).
 The registry holds no task state of its own: each runtime registers its kind, and the registry reads

@@ -13,7 +13,8 @@ public sealed partial class SessionService
     internal BackgroundTaskRegistry BackgroundTasks =>
         LazyInitializer.EnsureInitialized(ref _backgroundTasks, () => new BackgroundTaskRegistry(
             [new ShellTaskKind(this), new SubAgentTaskKind(this), .. backgroundTaskKinds ?? []],
-            AgentFactory.RuntimeContext.Contributions));
+            AgentFactory.RuntimeContext.Contributions,
+            logger));
 
     internal Task<BackgroundTask> StopBackgroundTaskAsync(SubAgentSessionContext context, string taskId, CancellationToken ct) =>
         BackgroundTasks.StopAsync(new BackgroundTaskCaller(context.ParentThread, context.RootThreadId), taskId, ct);

@@ -461,8 +461,17 @@ internal static class PluginContributionAdapters
                 await _target.Value.StopAsync(task, linked.Token).ConfigureAwait(false);
             }));
 
-        public IEnumerable<string> RunningOwnerThreadIds() =>
-            _invocation.Snapshot(_target.Value.RunningOwnerThreadIds);
+        public IEnumerable<string> RunningOwnerThreadIds()
+        {
+            try
+            {
+                return _invocation.Snapshot(() => _target.Value.RunningOwnerThreadIds());
+            }
+            catch (PluginContributionUnavailableException)
+            {
+                return [];
+            }
+        }
     }
 
     private sealed class TraceSinkAdapter : ITraceSink
