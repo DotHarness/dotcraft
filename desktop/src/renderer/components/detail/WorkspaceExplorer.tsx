@@ -249,8 +249,7 @@ const searchInputStyle: CSSProperties = {
   outline: 'none',
   background: 'transparent',
   color: 'var(--text-primary)',
-  fontSize: '12px',
-  caretColor: 'var(--accent)'
+  fontSize: '12px'
 }
 
 const treeStyle: CSSProperties = {

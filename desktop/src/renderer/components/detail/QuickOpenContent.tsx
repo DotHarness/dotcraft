@@ -178,7 +178,7 @@ export function QuickOpenContent({
           aria-autocomplete="list"
           aria-controls="quick-open-list"
           bare
-          style={{ flex: 1, minWidth: 0, fontSize: '14px', caretColor: 'var(--accent)' }}
+          style={{ flex: 1, minWidth: 0, fontSize: '14px' }}
         />
       </div>
 
