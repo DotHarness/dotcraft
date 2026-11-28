@@ -45,12 +45,7 @@
   min-width: 0;
   align-self: stretch;
   border: 0;
-  caret-color: var(--accent);
   user-select: text;
-}
-
-.searchField .searchInput::placeholder {
-  color: var(--composer-placeholder);
 }
 
 .suggestions {
