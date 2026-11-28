@@ -16,7 +16,7 @@ describe('normalizeContrast', () => {
     const above = normalizeContrast(90, 'dark') - normalizeContrast(75, 'dark')
     expect(below).toBeGreaterThan(0)
     expect(above).toBeCloseTo(below * 2, 10)
-    expect(60 + normalizeContrast(0, 'dark') * 10).toBeGreaterThan(50)
+    expect(64 + normalizeContrast(0, 'dark') * 10).toBeGreaterThan(50)
     expect(65.5 + normalizeContrast(0, 'light') * 10).toBeGreaterThan(50)
   })
 })

@@ -38,8 +38,8 @@
   --bg-hover-strong: color-mix(in srgb, var(--text-primary) calc(8.4% + var(--contrast-k) * 6%), transparent);
 
   --text-primary: var(--seed-ink);
-  --text-secondary: color-mix(in srgb, var(--text-primary) calc(60% + var(--contrast-k) * 10%), var(--bg-primary));
-  --text-dimmed: color-mix(in srgb, var(--text-primary) calc(36% + var(--contrast-k) * 10%), var(--bg-primary));
+  --text-secondary: color-mix(in srgb, var(--text-primary) calc(64% + var(--contrast-k) * 10%), var(--bg-primary));
+  --text-dimmed: color-mix(in srgb, var(--text-primary) calc(44% + var(--contrast-k) * 10%), var(--bg-primary));
   --composer-placeholder: color-mix(in srgb, var(--text-primary) calc(56% + var(--contrast-k) * 10%), var(--bg-primary));
   --composer-footer-text: var(--text-secondary);
   --composer-footer-muted: var(--text-dimmed);
