@@ -1,31 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Bot, FilePlus2, FolderOpen, Globe, ListChecks, MessagesSquare } from 'lucide-react'
-import { TerminalGlyph } from '../ui/TerminalGlyph'
 import type { AddTabMenuAction, AddTabMenuItem, AddTabPopupPayload } from '../../../shared/addTabMenu'
-
-function itemIcon(action: AddTabMenuAction): JSX.Element {
-  const style = { display: 'block', flexShrink: 0 }
-  if (action === 'openFile') {
-    return <FolderOpen size={14} aria-hidden style={style} />
-  }
-  if (action === 'newBrowser') {
-    return <Globe size={14} aria-hidden style={style} />
-  }
-  if (action === 'newChanges') {
-    return <FilePlus2 size={14} aria-hidden style={style} />
-  }
-  if (action === 'newPlan') {
-    return <ListChecks size={14} aria-hidden style={style} />
-  }
-  if (action === 'newSubagents') {
-    return <Bot size={14} aria-hidden style={style} />
-  }
-  if (action === 'newSideChat' || action === 'newBoard') {
-    return <MessagesSquare size={14} aria-hidden style={style} />
-  }
-  return <TerminalGlyph size={14} aria-hidden style={style} />
-}
+import { AddTabIcon } from './addTabItems'
 
 interface AddTabPopupWindowProps {
   payload: AddTabPopupPayload | null
@@ -145,7 +121,7 @@ function AddTabPopupItem({
         textAlign: 'left'
       }}
     >
-      {itemIcon(item.action)}
+      <AddTabIcon action={item.action} size={14} />
       <span style={{
         flex: 1,
         minWidth: 0,

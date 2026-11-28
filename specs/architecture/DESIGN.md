@@ -2245,6 +2245,17 @@ Content beside the conversation stays quieter than the conversation itself.
 
 ## Viewers and editors
 
+- An empty detail panel is a new-tab page whose column starts a quarter of the way
+  down: a pill search field that finds workspace files or opens an address in a
+  browser tab, then an "Open" heading over four tiles. Tiles are icon over label
+  on a neutral fill, two per row, four once the panel is wide enough. The search
+  field and tiles use neutral alpha fills so they read on both themes. The
+  heading's overflow menu shares the context menu's glass surface. Each row ends
+  in a pin toggle that shows on hover and stays filled while pinned. Customize
+  swaps the heading for "Customize" and the overflow button for a quiet Done, and
+  turns every entry into a tile with an accent check circle for pinned, an empty
+  circle otherwise, and a drag handle in the top corner. With nothing available,
+  a bordered note replaces the search field and tiles.
 - File viewers and docked file lists inherit the main surface rather than a
   secondary panel fill; secondary and tertiary surfaces are for controls, hover,
   and selected rows within them.

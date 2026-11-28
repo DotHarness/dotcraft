@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
   type ChangeEvent
 } from 'react'
+import { openWorkspaceFile, useWorkspaceFiles, type WorkspaceFileEntry } from './workspaceFileSearch'
 import { useT } from '../../contexts/LocaleContext'
 import { useDetailPanelStore } from '../../stores/detailPanelStore'
 import { useConversationStore } from '../../stores/conversationStore'
@@ -15,23 +16,16 @@ import { FileTypeIcon } from '../ui/FileTypeIcon'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 
-const MAX_FILE_LIST = 500
 const MAX_RESULTS = 50
 
-interface FileEntry {
-  name: string
-  relativePath: string
-  dir: string
-}
-
 interface FuzzyMatch {
-  entry: FileEntry
+  entry: WorkspaceFileEntry
   score: number
 
   matchedNameIndices: Set<number>
 }
 
-export function fuzzyMatch(query: string, entries: FileEntry[]): FuzzyMatch[] {
+export function fuzzyMatch(query: string, entries: WorkspaceFileEntry[]): FuzzyMatch[] {
   if (!query.trim()) {
     return entries.slice(0, MAX_RESULTS).map((entry) => ({
       entry,
@@ -88,8 +82,6 @@ export function fuzzyMatch(query: string, entries: FileEntry[]): FuzzyMatch[] {
   return results.slice(0, MAX_RESULTS)
 }
 
-type LoadState = 'idle' | 'loading' | 'ok' | 'error'
-
 interface QuickOpenContentProps {
 
   onClose: () => void
@@ -105,74 +97,17 @@ export function QuickOpenContent({
   resultsMaxHeight = 320
 }: QuickOpenContentProps): JSX.Element {
   const t = useT()
-  const setActiveViewerTab = useDetailPanelStore((s) => s.setActiveViewerTab)
-  const setDetailPanelVisible = useDetailPanelStore((s) => s.setDetailPanelVisible)
-
   const currentThreadId = useDetailPanelStore((s) => s.currentThreadId)
-  const openFile = useDetailPanelStore((s) => s.openFile)
-
   const workspacePath = useConversationStore((s) => s.workspacePath)
+  const { loadState, files: allFiles, reload: loadFiles } = useWorkspaceFiles(workspacePath)
 
   const [query, setQuery] = useState('')
-  const [loadState, setLoadState] = useState<LoadState>('idle')
-  const [allFiles, setAllFiles] = useState<FileEntry[]>([])
   const [results, setResults] = useState<FuzzyMatch[]>([])
   const [selectedIdx, setSelectedIdx] = useState(0)
   const [classifyError, setClassifyError] = useState<string | null>(null)
 
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
-  const indexPollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const loadFilesRef = useRef<(() => void) | null>(null)
-
-  const loadFiles = useCallback(async (): Promise<void> => {
-    if (!workspacePath) return
-    if (indexPollTimerRef.current) {
-      clearTimeout(indexPollTimerRef.current)
-      indexPollTimerRef.current = null
-    }
-    setLoadState('loading')
-    setClassifyError(null)
-    try {
-      const response = await window.api.workspace.viewer.listFiles({
-        workspacePath,
-        query: '',
-        limit: MAX_FILE_LIST
-      })
-      const files = response.files
-      setAllFiles(files)
-      setResults(fuzzyMatch('', files))
-      if (response.indexStatus === 'building' && files.length === 0) {
-        setLoadState('loading')
-        indexPollTimerRef.current = setTimeout(() => {
-          loadFilesRef.current?.()
-        }, 1500)
-      } else {
-        setLoadState('ok')
-        if (response.indexStatus === 'building') {
-          indexPollTimerRef.current = setTimeout(() => {
-            loadFilesRef.current?.()
-          }, 2500)
-        }
-      }
-    } catch {
-      setLoadState('error')
-    }
-  }, [workspacePath])
-  loadFilesRef.current = () => {
-    void loadFiles()
-  }
-
-  useEffect(() => {
-    void loadFiles()
-    return () => {
-      if (indexPollTimerRef.current) {
-        clearTimeout(indexPollTimerRef.current)
-        indexPollTimerRef.current = null
-      }
-    }
-  }, [loadFiles])
-
   useEffect(() => {
     inputRef.current?.focus()
   }, [])
@@ -193,26 +128,14 @@ export function QuickOpenContent({
     const match = results[idx]
     if (!match || !workspacePath || !currentThreadId) return
 
-    const absolutePath = `${workspacePath.replace(/\\/g, '/')}/${match.entry.relativePath}`
-
     setClassifyError(null)
     try {
-      const classified = await window.api.workspace.viewer.classify({ absolutePath })
-      const tabId = openFile({
-        threadId: currentThreadId,
-        absolutePath,
-        relativePath: match.entry.relativePath,
-        contentClass: classified.contentClass,
-        sizeBytes: classified.sizeBytes
-      })
-      setActiveViewerTab(tabId)
-      setDetailPanelVisible(true)
+      await openWorkspaceFile({ workspacePath, threadId: currentThreadId, relativePath: match.entry.relativePath })
       onClose()
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      setClassifyError(msg)
+      setClassifyError(err instanceof Error ? err.message : String(err))
     }
-  }, [currentThreadId, onClose, openFile, results, selectedIdx, setActiveViewerTab, setDetailPanelVisible, workspacePath])
+  }, [currentThreadId, onClose, results, selectedIdx, workspacePath])
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
     switch (e.key) {
@@ -268,7 +191,7 @@ export function QuickOpenContent({
           <div style={{ ...statusStyle, display: 'flex', gap: '8px', alignItems: 'center' }}>
             <AlertCircle size={14} aria-hidden />
             <span>{t('quickOpen.retry')}</span>
-            <Button size="sm" onClick={() => void loadFiles()}>
+            <Button size="sm" onClick={loadFiles}>
               {t('common.retry')}
             </Button>
           </div>

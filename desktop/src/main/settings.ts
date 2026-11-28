@@ -35,6 +35,7 @@ import {
 } from '../shared/sidebarThreadOrder'
 import { normalizeSidebarDestinationPins, type SidebarDestinationPins } from '../shared/sidebarDestinations'
 import { forgetProjectInSidebarSections, normalizeSidebarSections, type SidebarSection } from '../shared/sidebarSections'
+import { normalizeNewTabShortcuts, type NewTabShortcuts } from '../shared/newTabShortcuts'
 import type { NewTaskPromptMode } from '../shared/threadTasks'
 import type {
   BinarySource,
@@ -178,6 +179,7 @@ export interface AppSettings extends SidebarThreadOrderSettings {
   /** Desktop-local pinned project identities (normalized local paths or remote ids). */
   pinnedProjectIds?: string[]
   sidebarSections?: SidebarSection[]
+  newTabShortcuts?: NewTabShortcuts
   remoteHosts?: SshMachine[]
   /** Last explicit satellite route per thread, keyed `<workspace>::<threadId>`. */
   satelliteRouteByThread?: Record<string, SatelliteThreadRoute>
@@ -664,6 +666,7 @@ export function loadSettings(): AppSettings {
       raw.pinnedThreadIdsByWorkspace = normalizePinnedThreadIdsByWorkspace(raw)
       raw.pinnedProjectIds = normalizePinnedProjectIds(raw)
       raw.sidebarSections = normalizeSidebarSections(raw.sidebarSections)
+      raw.newTabShortcuts = normalizeNewTabShortcuts(raw.newTabShortcuts)
       raw.localProjectDetails = normalizeLocalProjectDetails(raw)
       raw.remoteHosts = normalizeRemoteHostsSetting(raw)
       raw.satelliteRouteByThread = normalizeSatelliteRouteByThread(raw)
@@ -735,6 +738,7 @@ export function saveSettings(settings: AppSettings): void {
     settings.pinnedThreadIdsByWorkspace = normalizePinnedThreadIdsByWorkspace(settings)
     settings.pinnedProjectIds = normalizePinnedProjectIds(settings)
     settings.sidebarSections = normalizeSidebarSections(settings.sidebarSections)
+    settings.newTabShortcuts = normalizeNewTabShortcuts(settings.newTabShortcuts)
     settings.localProjectDetails = normalizeLocalProjectDetails(settings)
     settings.remoteHosts = normalizeRemoteHostsSetting(settings)
     settings.satelliteRouteByThread = normalizeSatelliteRouteByThread(settings)

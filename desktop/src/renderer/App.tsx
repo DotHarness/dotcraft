@@ -18,6 +18,7 @@ import { useComposerPreferencesStore } from './stores/composerPreferencesStore'
 import { useLinkPreferencesStore } from './stores/linkPreferencesStore'
 import { useSidebarThreadOrderStore } from './stores/sidebarThreadOrderStore'
 import { useSidebarSectionsStore } from './stores/sidebarSectionsStore'
+import { useNewTabShortcutsStore } from './stores/newTabShortcutsStore'
 import { useSidebarDestinationsStore } from './stores/sidebarDestinationsStore'
 import { hydrateSummaryPinned } from './components/conversation/summary/view'
 import { PET_CLOCK_MS, usePetStore } from './pet/petStore'
@@ -642,6 +643,7 @@ export function App(): JSX.Element {
         usePetStore.getState().hydrate(s)
         useSidebarThreadOrderStore.getState().hydrate(s)
         useSidebarSectionsStore.getState().hydrate(s)
+        useNewTabShortcutsStore.getState().hydrate(s)
         useSidebarDestinationsStore.getState().hydrate(s)
         hydrateSummaryPinned(s.summaryHidden !== true)
         useUIStore.setState({

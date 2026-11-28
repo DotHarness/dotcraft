@@ -1,0 +1,119 @@
+.menu {
+  position: fixed;
+  z-index: 9999;
+  box-sizing: border-box;
+  padding: 8px 6px;
+  border-radius: 10px;
+  background: var(--glass-surface-strong);
+  box-shadow: var(--glass-shadow-soft);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  font-family: var(--font-ui);
+  user-select: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+}
+
+.row:hover,
+.row:focus-within {
+  background: var(--sidebar-control-hover);
+}
+
+.item {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--type-ui-size);
+  text-align: start;
+  cursor: pointer;
+}
+
+.item:focus-visible,
+.pin:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
+  outline-offset: -2px;
+}
+
+.row > .item:hover {
+  background: transparent;
+}
+
+.menu > .item:hover {
+  background: var(--sidebar-control-hover);
+}
+
+.item:disabled {
+  color: var(--text-dimmed);
+  cursor: default;
+}
+
+.icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pin {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.row:hover .pin,
+.row:focus-within .pin,
+.row[data-pinned] .pin {
+  opacity: 1;
+}
+
+.pin:hover {
+  color: var(--text-primary);
+}
+
+@media (hover: none) {
+  .pin {
+    opacity: 1;
+  }
+}
+
+.separator {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--glass-border);
+}

@@ -65,7 +65,7 @@ export function performAddTabAction(action: AddTabMenuAction, ctx: AddTabActionC
   const viewer = useDetailPanelStore.getState()
 
   if (action === 'openFile') {
-    const tabId = viewer.openFiles({ threadId, initialLabel: t('detailPanel.launcherFilesTitle') })
+    const tabId = viewer.openFiles({ threadId, initialLabel: t('detailPanel.addTabOpenFile') })
     ui.setExplorerVisible(true)
     useDetailPanelStore.getState().setActiveViewerTab(tabId)
     return

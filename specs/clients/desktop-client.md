@@ -449,7 +449,7 @@ When a native product surface opens a Thread, it supplies the Thread id and cano
 
 **Discussion board**
 
-- The detail panel's Board system tab shows the active thread's shared discussion board (`subagent/board/*`) read-only. It opens from the detail-panel launcher card, the add-tab menu, or a board link in the conversation, and shows no unread state or count. The launcher card and add-tab menu share availability: an active thread, `capabilities.subAgentSessions`, and no already-open Board tab.
+- The detail panel's Board system tab shows the active thread's shared discussion board (`subagent/board/*`) read-only. It opens from the detail-panel launcher, the add-tab menu, or a board link in the conversation, and shows no unread state or count. The launcher and add-tab menu share availability: an active thread, `capabilities.subAgentSessions`, and no already-open Board tab.
 - Topics are listed newest activity first, one row each: the opening agent's avatar, the opening post's first line and its time, then channel, author, and reply count. Channel filters narrow the list. An open topic shows its posts oldest first with author, named recipients, and time; a wide panel shows the list and the open topic side by side.
 - In a board tool row, the channel name, or the title of a topic read, links to that topic: it opens the Board tab on it and marks the post the row refers to. The row itself still expands, and agent names still open the agent.
 - The tab reloads when it opens and on `subagent/board/changed` for the thread's root. Without `capabilities.subAgentSessions` it is unavailable and board names are not links.
@@ -1300,6 +1300,13 @@ Surfaces beyond the conversation follow the same rules: protocol-driven behavior
 - The right-side viewer panel coexists with the changes, plan, and terminal tabs and hosts native file viewers, embedded browser tabs, and terminals.
 - It belongs to the conversation surface: an open thread and Welcome show it; other main views hide it without changing its saved state. [Thread Panels](../features/desktop-thread-panels.md) owns per-project/thread tabs, selection, visibility, durable recovery and resource lifetime. Thread/project switches change presentation, not ownership; transcript warm-cache release never closes panel resources.
 - On Welcome, the panel belongs to the foreground project's Welcome draft (open state, tabs, unsent comments). It offers only what works without a thread (files, browser, terminal), and comments and files added from it attach to the Welcome composer. When the first message creates the thread, that panel state moves to the thread with live terminal and browser sessions intact, and Welcome starts fresh.
+
+**Empty panel**
+
+- With no tab open, the panel shows a search field and the open entries. Typing lists matching workspace files. An address (a scheme, a loopback host, or a host-like name) also offers opening it in a browser tab: first when it has a scheme or loopback host, after the files otherwise. Enter opens the highlighted result and Escape clears the field.
+- The search field takes focus whenever the panel shows this page.
+- Until the user pins, four available entries show as tiles: those opened from this page most often in the last seven days, then Side chat, Changes while the latest turn changed files, Terminal, Files, then the add-tab menu's order. With nothing available, the panel says so instead.
+- The overflow menu lists every add-tab entry with a pin toggle, then Customize, then Reset to default once the user has pinned or opened something. The first pin or unpin turns the current tiles into the pinned set. From then on the tiles are exactly the available pinned entries. Customize shows every entry as a tile to pin or unpin and drag into order, and Done or Escape returns to the tiles. Reset clears pins, order, and recent use. These choices persist across restarts and apply to every project.
 
 **Tab strip**
 

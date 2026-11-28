@@ -18,6 +18,7 @@ import { isSubAgentChildWorking, useSubAgentStore } from '../../stores/subAgentS
 import { useSubAgentTaskActivity } from '../../stores/subAgentTaskActivity'
 import { AddTabPopupWindow } from '../detail/AddTabPopupWindow'
 import { DetailPanelLauncher } from '../detail/DetailPanelLauncher'
+import { useAddTabItems } from '../detail/addTabItems'
 import { SidebarIcon } from '../ui/AppIcons'
 import { FileTypeIcon } from '../ui/FileTypeIcon'
 import { SideChatTabIcon } from '../sideChat/SideChatTabIcon'
@@ -28,7 +29,7 @@ import {
   type AddTabPopupPayload,
   type AddTabMenuRequest
 } from '../../../shared/addTabMenu'
-import { ACTION_SHORTCUTS, formatShortcutParts, type ShortcutSpec } from '../ui/shortcutKeys'
+import { ACTION_SHORTCUTS, formatShortcutParts } from '../ui/shortcutKeys'
 import { performAddTabAction } from '../../utils/detailTabActions'
 import { IconButton } from '../ui/IconButton'
 import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
@@ -101,6 +102,15 @@ export function DetailPanel({
   const activeViewerId = activeDetailTab.kind === 'viewer' ? activeDetailTab.id : null
   const isLauncher = activeDetailTab.kind === 'launcher' || (activeDetailTab.kind === 'system' && !systemTabsAvailable)
 
+  const addTabItems = useAddTabItems({
+    canOpenWorkspaceTab,
+    systemTabsAvailable,
+    openSystemTabs,
+    canOpenBoard,
+    canOpenSideChat: sideChatAvailable,
+    remoteWorkspace
+  })
+
   const tabScrollerRef = useRef<HTMLDivElement>(null)
   const activeTabKey = activeSystemId ? `system:${activeSystemId}` : activeViewerId ? `viewer:${activeViewerId}` : null
   const tabEdges = useTabStripOverflow(
@@ -129,7 +139,6 @@ export function DetailPanel({
     }
     const anchor = addButtonRef.current?.getBoundingClientRect()
     if (!anchor) return
-    const fmt = (spec: ShortcutSpec): string => formatShortcutParts(spec).join('+')
     const theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'
     const request: AddTabMenuRequest = {
       x: anchor.left,
@@ -142,63 +151,12 @@ export function DetailPanel({
       },
       theme,
       locale,
-      items: [
-        {
-          action: 'openFile',
-          label: t('detailPanel.addTabOpenFile'),
-          enabled: canOpenWorkspaceTab && !hostFilesUnavailable
-        },
-        {
-          action: 'newBrowser',
-          label: t('detailPanel.addTabNewBrowser'),
-          shortcut: fmt(ACTION_SHORTCUTS.newBrowserTab),
-          enabled: canOpenWorkspaceTab
-        },
-        {
-          action: 'newTerminal',
-          label: t('detailPanel.addTabNewTerminal'),
-          shortcut: fmt(ACTION_SHORTCUTS.newTerminalTab),
-          enabled: canOpenWorkspaceTab && !remoteWorkspace
-        },
-        ...(!systemTabsAvailable || openSystemTabs.includes('changes')
-          ? []
-          : [{
-              action: 'newChanges' as const,
-              label: t('detailPanel.tabChanges'),
-              shortcut: fmt(ACTION_SHORTCUTS.viewChanges),
-              enabled: true
-            }]),
-        ...(!systemTabsAvailable || openSystemTabs.includes('plan')
-          ? []
-          : [{
-              action: 'newPlan' as const,
-              label: t('detailPanel.tabPlan'),
-              shortcut: fmt(ACTION_SHORTCUTS.newPlan),
-              enabled: true
-            }]),
-        ...(!systemTabsAvailable || openSystemTabs.includes('subagents')
-          ? []
-          : [{
-              action: 'newSubagents' as const,
-              label: t('detailPanel.tabSubagents'),
-              enabled: true
-            }]),
-        ...(!canOpenBoard
-          ? []
-          : [{
-              action: 'newBoard' as const,
-              label: t('detailPanel.tabBoard'),
-              enabled: true
-            }]),
-        ...(!sideChatAvailable
-          ? []
-          : [{
-              action: 'newSideChat' as const,
-              label: t('detailPanel.addTabSideChat'),
-              shortcut: fmt(ACTION_SHORTCUTS.newSideChat),
-              enabled: true
-            }])
-      ]
+      items: addTabItems.map((item) => ({
+        action: item.action,
+        label: item.label,
+        shortcut: item.shortcut ? formatShortcutParts(item.shortcut).join('+') : undefined,
+        enabled: item.enabled
+      }))
     }
     setAddTabMenu(resolveAddTabPopupPayload(request, {
       width: window.innerWidth,
@@ -374,14 +332,7 @@ export function DetailPanel({
         }}
       >
         {isLauncher && (
-          <DetailPanelLauncher
-            onAction={handleAddTabAction}
-            canOpenWorkspaceTab={canOpenWorkspaceTab}
-            systemTabsAvailable={systemTabsAvailable}
-            canOpenBoard={canOpenBoard}
-            canOpenSideChat={sideChatAvailable}
-            remoteWorkspace={remoteWorkspace}
-          />
+          <DetailPanelLauncher items={addTabItems} hasChangedFiles={fileCount > 0} visible={detailPanelVisible} onAction={handleAddTabAction} />
         )}
         {activeSystemId === 'changes' && <ChangesTab workspacePath={workspacePath} />}
         {activeSystemId === 'plan' && <PlanTab />}
