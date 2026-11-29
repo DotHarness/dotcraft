@@ -25,7 +25,7 @@ public sealed class ThreadRuntimeNotificationCoordinatorTests
         };
 
         var thread = new SessionThread { Id = firstTurn.ThreadId, WorkspacePath = Path.GetTempPath() };
-        coordinator.BroadcastThreadStarted(new Contract.ThreadNotification
+        coordinator.BroadcastListChange(Contract.AppServerRpc.ThreadStarted.Name, new Contract.ThreadNotification
         {
             Thread = AppServerContractMapper.ToContract(thread.ToWire())
         }, activeTransports, static (_, _) => true);
@@ -68,6 +68,50 @@ public sealed class ThreadRuntimeNotificationCoordinatorTests
             first => AssertRuntime(first, running: true, activeTurnId: "turn-1"),
             second => AssertRuntime(second, running: false, activeTurnId: null),
             third => AssertRuntime(third, running: true, activeTurnId: "turn-2"));
+    }
+
+    [Fact]
+    public async Task ListChanges_KeepTheirOrderWithoutWaitingForAnotherConnection()
+    {
+        var requester = new RecordingTransport();
+        var slowObserver = new BlockingFirstWriteTransport();
+        var observerRestored = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fastObserver = new RecordingTransport(notification =>
+        {
+            if (notification.GetProperty("method").GetString() == "thread/unarchived")
+                observerRestored.TrySetResult();
+        });
+        var activeTransports = new ConcurrentDictionary<IAppServerTransport, AppServerConnection>
+        {
+            [requester] = new AppServerConnection(),
+            [slowObserver] = new AppServerConnection(),
+            [fastObserver] = new AppServerConnection()
+        };
+        var coordinator = new ThreadRuntimeNotificationCoordinator();
+        var responseWritten = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var archive = ThreadLifecycleNotification.For("thread-1", ThreadStatus.Archived);
+        var restore = ThreadLifecycleNotification.For("thread-1", ThreadStatus.Active);
+
+        try
+        {
+            coordinator.BroadcastListChange(archive.Method, archive.Params, activeTransports,
+                static (_, _) => true, requester, responseWritten.Task);
+            await slowObserver.FirstWriteObserved.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            coordinator.BroadcastListChange(restore.Method, restore.Params, activeTransports, static (_, _) => true);
+            await observerRestored.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Empty(requester.Writes);
+        }
+        finally
+        {
+            responseWritten.TrySetResult();
+            slowObserver.ReleaseFirstWrite.TrySetResult();
+            await coordinator.CompleteAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        }
+
+        foreach (var writes in new[] { requester.Writes, slowObserver.Writes, fastObserver.Writes })
+            Assert.Equal(["thread/archived", "thread/unarchived"],
+                writes.Select(message => message.GetProperty("method").GetString()!).ToArray());
     }
 
     [Fact]
@@ -116,7 +160,7 @@ public sealed class ThreadRuntimeNotificationCoordinatorTests
             Assert.Equal(activeTurnId, runtime.GetProperty("activeTurnId").GetString());
     }
 
-    private sealed class RecordingTransport : IAppServerTransport
+    private sealed class RecordingTransport(Action<JsonElement>? onWrite = null) : IAppServerTransport
     {
         private readonly object _writesGate = new();
 
@@ -132,6 +176,7 @@ public sealed class ThreadRuntimeNotificationCoordinatorTests
             var notification = JsonSerializer.SerializeToElement(message, SessionWireJsonOptions.Default);
             lock (_writesGate)
                 Writes.Add(notification);
+            onWrite?.Invoke(notification);
             return Task.CompletedTask;
         }
 

@@ -24,7 +24,7 @@ function deferred() {
 }
 
 describe('Desktop tool bindings across archive and restore', () => {
-  it.each(['undo', 'settings'] as const)('rebinds before the first turn after %s restore and delivers a CreateThread card', async flow => {
+  it.each(['undo', 'settings', 'external'] as const)('rebinds before the first turn after %s restore and delivers a CreateThread card', async flow => {
     const startResume = deferred()
     const completeResume = deferred()
     const notifyOffer = vi.fn()
@@ -89,13 +89,18 @@ describe('Desktop tool bindings across archive and restore', () => {
       expect(hasDesktopThreadTools(client, THREAD, {})).toBe(false)
     } else {
       await sendRequest('thread/archive', { threadId: THREAD })
-      expect(hasDesktopThreadTools(client, THREAD, {})).toBe(true)
+      if (flow === 'external') observeDesktopThreadToolNotification(client, 'thread/archived', { threadId: THREAD })
+      expect(hasDesktopThreadTools(client, THREAD, {})).toBe(flow === 'settings')
     }
 
-    await request('thread/unarchive', THREAD)
+    if (flow === 'external') {
+      observeDesktopThreadToolNotification(client, 'thread/unarchived', { threadId: THREAD })
+    } else {
+      await request('thread/unarchive', THREAD)
+    }
     expect(hasDesktopThreadTools(client, THREAD, {})).toBe(false)
     expect(hasDesktopThreadTools(client, OTHER, {})).toBe(true)
-    if (flow === 'settings') await request('thread/resume', THREAD)
+    if (flow !== 'undo') await request('thread/resume', THREAD)
     sendRequest.mockClear()
 
     const starting = request('turn/start', THREAD)

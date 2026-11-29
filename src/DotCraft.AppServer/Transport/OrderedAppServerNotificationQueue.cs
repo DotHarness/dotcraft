@@ -28,10 +28,10 @@ internal sealed class OrderedAppServerNotificationQueue
     public bool Enqueue(string method, object parameters, Task prerequisite) =>
         _notifications.Writer.TryWrite(new QueueEntry(method, parameters, prerequisite));
 
-    public Task EnqueueAsync(string method, object parameters, CancellationToken ct = default)
+    public Task EnqueueAsync(string method, object parameters, CancellationToken ct = default, Task? prerequisite = null)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!_notifications.Writer.TryWrite(new QueueEntry(method, parameters, Completion: completion, Cancellation: ct)))
+        if (!_notifications.Writer.TryWrite(new QueueEntry(method, parameters, prerequisite, completion, ct)))
             completion.TrySetException(new ObjectDisposedException(nameof(OrderedAppServerNotificationQueue)));
         return completion.Task;
     }

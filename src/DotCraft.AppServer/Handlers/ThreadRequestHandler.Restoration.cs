@@ -178,7 +178,8 @@ internal sealed partial class ThreadRequestHandler
             var dispatcher = new AppServerEventDispatcher(
                 attachment.Observation.Events, connection, transport, sessionService,
                 streamDebugLogger: streamDebugLogger,
-                enrichThreadWire: threadProjector.EnrichForNotification);
+                enrichThreadWire: threadProjector.EnrichForNotification,
+                workspacePublishesThreadLifecycle: workspacePublishesThreadLifecycle);
             await dispatcher.RunAsync(attachment.Cancellation.Token);
         }
         catch (OperationCanceledException) when (attachment.Cancellation.IsCancellationRequested)

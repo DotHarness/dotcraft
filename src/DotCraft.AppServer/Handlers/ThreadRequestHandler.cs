@@ -27,7 +27,8 @@ internal sealed partial class ThreadRequestHandler(
     AgentProfileThreadConfigResolver profileResolver,
     SessionStreamDebugLogger? streamDebugLogger,
     AppServerThreadSubscribers? subscribers,
-    ILogger<ThreadRequestHandler>? logger) : IAppServerDomainHandler
+    ILogger<ThreadRequestHandler>? logger,
+    bool workspacePublishesThreadLifecycle) : IAppServerDomainHandler
 {
     private const int ThreadListDefaultPageLimit = 50;
     private const int ThreadListMaxPageLimit = 100;
@@ -447,7 +448,7 @@ internal sealed partial class ThreadRequestHandler(
     {
         var msg = request.Message;
         var threadId = Require(request.Params.ThreadId, "'threadId' is required.");
-        if (!await sessionService.ArchiveThreadAsync(threadId, ct))
+        if (!await sessionService.ArchiveThreadAsync(threadId, ct) || workspacePublishesThreadLifecycle)
             return AppServerTypedResult<Protocol.RpcEmpty>.FromResult(new());
 
         if (connection.HasSubscription(threadId))
@@ -470,7 +471,7 @@ internal sealed partial class ThreadRequestHandler(
     {
         var msg = request.Message;
         var threadId = Require(request.Params.ThreadId, "'threadId' is required.");
-        if (!await sessionService.UnarchiveThreadAsync(threadId, ct))
+        if (!await sessionService.UnarchiveThreadAsync(threadId, ct) || workspacePublishesThreadLifecycle)
             return AppServerTypedResult<Protocol.RpcEmpty>.FromResult(new());
 
         if (connection.HasSubscription(threadId))

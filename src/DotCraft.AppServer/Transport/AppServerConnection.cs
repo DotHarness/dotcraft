@@ -26,8 +26,9 @@ public sealed class AppServerConnection
     private readonly ConcurrentDictionary<string, TaskCompletionSource<ThreadObservation?>> _openingObservations = new(StringComparer.Ordinal);
     private Lazy<OrderedAppServerNotificationQueue>? _threadNotifications;
 
-    internal Task SendThreadNotificationAsync(IAppServerTransport transport, string method, object parameters, CancellationToken ct = default) =>
-        GetThreadNotifications(transport).EnqueueAsync(method, parameters, ct);
+    internal Task SendThreadNotificationAsync(
+        IAppServerTransport transport, string method, object parameters, CancellationToken ct = default, Task? prerequisite = null) =>
+        GetThreadNotifications(transport).EnqueueAsync(method, parameters, ct, prerequisite);
 
     internal void QueueThreadNotification(IAppServerTransport transport, string method, object parameters) =>
         GetThreadNotifications(transport).Enqueue(method, parameters);

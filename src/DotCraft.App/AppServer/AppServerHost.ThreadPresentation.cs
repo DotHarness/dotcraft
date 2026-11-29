@@ -12,15 +12,33 @@ public sealed partial class AppServerHost
     {
         if (string.IsNullOrEmpty(thread.DisplayName)) return;
         _hiddenThreads.Observe(thread);
-        var parameters = new Contract.ThreadRenamedNotification { ThreadId = thread.Id, DisplayName = thread.DisplayName };
-        foreach (var (transport, connection) in _activeTransports)
-        {
-            if (!connection.ShouldSendNotification(Contract.AppServerRpc.ThreadRenamed.Name)
-                || !_hiddenThreads.Accepts(thread.Id, connection)) continue;
-            _ = SendThreadPresentationAsync(transport, connection, thread.Id,
-                _ => transport.NotifyAsync(Contract.AppServerRpc.ThreadRenamed, parameters, CancellationToken.None));
-        }
+        BroadcastThreadListChange(thread.Id, Contract.AppServerRpc.ThreadRenamed.Name,
+            new Contract.ThreadRenamedNotification { ThreadId = thread.Id, DisplayName = thread.DisplayName });
     }
+
+    private void BroadcastThreadStatusChanged(string threadId, ThreadStatus previousStatus, ThreadStatus newStatus)
+    {
+        var lifecycle = ThreadLifecycleNotification.For(threadId, newStatus);
+        BroadcastThreadListChange(threadId, lifecycle.Method, lifecycle.Params,
+            AppServerRequestContext.CurrentTransport, AppServerRequestContext.CurrentResponseWritten);
+    }
+
+    private void BroadcastThreadDeleted(string threadId)
+    {
+        _threadRuntimeNotifications.RemoveThread(threadId);
+        BroadcastThreadListChange(threadId, Contract.AppServerRpc.ThreadDeleted.Name,
+            new Contract.ThreadDeletedNotification { ThreadId = threadId });
+        _hiddenThreads.Forget(threadId);
+    }
+
+    private void BroadcastThreadListChange(
+        string threadId,
+        string method,
+        object parameters,
+        IAppServerTransport? initiatingTransport = null,
+        Task? responseWritten = null) =>
+        _threadRuntimeNotifications.BroadcastListChange(method, parameters, _activeTransports,
+            (_, connection) => _hiddenThreads.Accepts(threadId, connection), initiatingTransport, responseWritten);
 
     private SessionRuntimeSnapshot WithBackgroundWork(SessionRuntimeSnapshot snapshot, string threadId)
     {

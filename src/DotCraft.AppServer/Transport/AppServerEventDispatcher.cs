@@ -17,6 +17,7 @@ public sealed class AppServerEventDispatcher
     private readonly IAppServerTransport _transport;
     private readonly SessionStreamDebugLogger? _streamDebugLogger;
     private readonly AppServerInteractiveRequestSender _interactiveRequests;
+    private readonly bool _workspacePublishesThreadLifecycle;
     private bool _transportUnavailable;
 
 
@@ -39,9 +40,11 @@ public sealed class AppServerEventDispatcher
         IAppServerTransport transport,
         ISessionService sessionService,
         SessionStreamDebugLogger? streamDebugLogger = null,
-        Func<SessionWireThread, SessionWireThread>? enrichThreadWire = null)
+        Func<SessionWireThread, SessionWireThread>? enrichThreadWire = null,
+        bool workspacePublishesThreadLifecycle = false)
     {
         _events = events;
+        _workspacePublishesThreadLifecycle = workspacePublishesThreadLifecycle;
         _connection = connection;
         _transport = transport;
         _streamDebugLogger = streamDebugLogger;
@@ -138,7 +141,7 @@ public sealed class AppServerEventDispatcher
                 break;
 
             case SessionEventType.ThreadStatusChanged:
-                if (evt.StatusChangedPayload is { } status)
+                if (!_workspacePublishesThreadLifecycle && evt.StatusChangedPayload is { } status)
                 {
                     var lifecycle = ThreadLifecycleNotification.For(evt.ThreadId, status.NewStatus);
                     if (CanSendToClient(lifecycle.Method))

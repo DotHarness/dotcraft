@@ -232,6 +232,7 @@ public sealed partial class AppServerHost(
                 VisualizationRuntimeRegistry = _services.GetService<VisualizationRuntimeRegistry>(),
                 GenerativeUiRuntimeRegistry = _services.GetService<GenerativeUiRuntimeRegistry>(),
                 ThreadSubscribers = threadSubscribers,
+                WorkspacePublishesThreadLifecycle = true,
                 LspServerManager = runtime.LspServerManager,
                 BroadcastMcpStatusChanged = BroadcastMcpStatusChanged,
                 BroadcastTrustedNotification = BroadcastTrustedNotification,
@@ -644,10 +645,6 @@ public sealed partial class AppServerHost(
             queue.Value.Complete();
     }
 
-    /// <summary>
-    /// Broadcasts <c>thread/started</c> to all connected transports when any channel creates a thread
-    /// in the shared <see cref="SessionService"/> (so Desktop sidebar updates without polling).
-    /// </summary>
     private void BroadcastThreadStarted(SessionThread thread)
     {
         _hiddenThreads.Observe(thread);
@@ -666,7 +663,7 @@ public sealed partial class AppServerHost(
             ? AppServerRequestContext.CurrentTransport
             : null;
 
-        _threadRuntimeNotifications.BroadcastThreadStarted(parameters, _activeTransports,
+        _threadRuntimeNotifications.BroadcastListChange(Contract.AppServerRpc.ThreadStarted.Name, parameters, _activeTransports,
             (transport, connection) => !ReferenceEquals(transport, skipTransport) && _hiddenThreads.Accepts(thread.Id, connection));
     }
 
@@ -825,67 +822,6 @@ public sealed partial class AppServerHost(
                 actionUrl,
                 decision.OpenDesktopOnClick);
         });
-    }
-
-    private void BroadcastThreadStatusChanged(string threadId, ThreadStatus previousStatus, ThreadStatus newStatus)
-    {
-        var lifecycle = ThreadLifecycleNotification.For(threadId, newStatus);
-
-        var skipTransport = AppServerRequestContext.CurrentTransport;
-
-        foreach (var (transport, connection) in _activeTransports)
-        {
-            if (!connection.ShouldSendNotification(lifecycle.Method)
-                || !_hiddenThreads.Accepts(threadId, connection))
-                continue;
-
-            if (skipTransport != null && ReferenceEquals(transport, skipTransport))
-                continue;
-
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await transport.NotifyContractAsync(lifecycle.Method, lifecycle.Params, CancellationToken.None);
-                }
-                catch
-                {
-                    _activeTransports.TryRemove(transport, out _);
-                }
-            });
-        }
-    }
-
-    /// <summary>
-    /// Broadcasts <c>thread/deleted</c> to all connected transports after permanent thread removal
-    /// (Wire <c>thread/delete</c>, DashBoard, etc.).
-    /// </summary>
-    private void BroadcastThreadDeleted(string threadId)
-    {
-        _threadRuntimeNotifications.RemoveThread(threadId);
-
-        var parameters = new Contract.ThreadDeletedNotification { ThreadId = threadId };
-
-        foreach (var (transport, connection) in _activeTransports)
-        {
-            if (!connection.ShouldSendNotification(DotCraft.Protocol.AppServer.AppServerMethodNames.ThreadDeleted)
-                || !_hiddenThreads.Accepts(threadId, connection))
-                continue;
-
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await transport.NotifyAsync(Contract.AppServerRpc.ThreadDeleted, parameters, CancellationToken.None);
-                }
-                catch
-                {
-                    _activeTransports.TryRemove(transport, out _);
-                }
-            });
-        }
-
-        _hiddenThreads.Forget(threadId);
     }
 
     /// <summary>
