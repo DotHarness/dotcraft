@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using DotCraft.Agents;
 using DotCraft.Configuration;
+using DotCraft.Context;
+using DotCraft.Contributions;
 using DotCraft.Hooks;
 using DotCraft.Memory;
 using DotCraft.Security;
@@ -233,20 +235,43 @@ public sealed partial class SessionTaskNotificationTests : IAsyncLifetime
 
     private async Task<Harness> CreateHarnessAsync(
         Action<AppConfig>? configure = null, IRolloutWriter? rolloutWriter = null,
-        HookRunner? hookRunner = null, string? threadId = null)
+        HookRunner? hookRunner = null, string? threadId = null, IContributionView? contributions = null)
     {
         var client = new NotificationChatClient();
         var config = AppConfigTestFactory.CreateOpenAI();
         configure?.Invoke(config);
+        var memoryStore = new MemoryStore(_tempDir);
+        var skillsLoader = new SkillsLoader(_tempDir);
+        var approvalService = new SessionScopedApprovalService(new AutoApproveApprovalService());
+        var chatClientRegistry = TestModelProviderRegistry.Create();
+        var runtimeContext = contributions is null
+            ? null
+            : new AgentRuntimeContext
+            {
+                Config = config,
+                ChatClient = client,
+                ChatClientRegistry = chatClientRegistry,
+                EffectiveProviderId = config.ProviderId,
+                EffectiveProviderProtocol = ModelProviderProtocols.OpenAIChatCompletions,
+                EffectiveMainModel = "gpt-4o-mini",
+                WorkspacePath = _tempDir,
+                BotPath = _tempDir,
+                MemoryStore = memoryStore,
+                SkillsLoader = skillsLoader,
+                ContextPageManager = new ContextPageManager(),
+                ApprovalService = approvalService,
+                Contributions = contributions
+            };
         var agentFactory = new AgentFactory(
             dotcraftPath: _tempDir,
             workspacePath: _tempDir,
             config: config,
-            memoryStore: new MemoryStore(_tempDir),
-            skillsLoader: new SkillsLoader(_tempDir),
-            approvalService: new SessionScopedApprovalService(new AutoApproveApprovalService()),
+            memoryStore: memoryStore,
+            skillsLoader: skillsLoader,
+            approvalService: approvalService,
             blacklist: null,
-            chatClientRegistry: TestModelProviderRegistry.Create(),
+            runtimeContext: runtimeContext,
+            chatClientRegistry: chatClientRegistry,
             chatClient: client,
             toolDispatcher: new ToolDispatcher(),
             toolSources: []);

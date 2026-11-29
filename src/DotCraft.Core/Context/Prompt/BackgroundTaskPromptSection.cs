@@ -1,4 +1,5 @@
 using DotCraft.Contributions;
+using DotCraft.Sessions;
 
 namespace DotCraft.Context;
 
@@ -14,6 +15,17 @@ internal static class BackgroundTaskPromptSection
             kinds.Add("subagents");
         if (context.IsToolAvailable("Workflow"))
             kinds.Add("Workflow runs");
+        if (context.Sources?.Contributions is { } contributions)
+        {
+            foreach (var contributed in contributions.Resolve<IBackgroundTaskKind>())
+            {
+                if (!string.IsNullOrWhiteSpace(contributed.PromptDescription)
+                    && !kinds.Contains(contributed.PromptDescription.Trim(), StringComparer.Ordinal))
+                {
+                    kinds.Add(contributed.PromptDescription.Trim());
+                }
+            }
+        }
         if (kinds.Count == 0)
             return null;
 

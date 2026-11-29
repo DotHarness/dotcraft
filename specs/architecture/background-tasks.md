@@ -4,14 +4,15 @@
 |-------|-------|
 | **Version** | 0.13.2 |
 | **Status** | Living |
-| **Date** | 2026-11-20 |
+| **Date** | 2026-11-29 |
 | **Parent Specs** | [Session Core](session-core.md), [Tool Architecture](tools-architecture.md) |
-| **Related Specs** | [Prompt Cache](prompt-cache.md), [Remote Tool Host](remote-tool-host.md) |
+| **Related Specs** | [Prompt Cache](prompt-cache.md), [Remote Tool Host](remote-tool-host.md), [.NET Extensions](dotnet-extensions.md), [Desktop Extensions](desktop-plugins.md) |
 
 Purpose: define one model-facing task model for work that keeps running after the tool call that
-started it: background terminals, SubAgents, and Dynamic Workflows. The model stops any of them with
-one tool and learns that any of them ended through one notification envelope, while each kind keeps
-its own execution runtime, persistence, and client protocol.
+started it: background terminals, SubAgents, Dynamic Workflows, and plugin-contributed background
+tasks. The model stops any of them with one tool and learns that any of them ended through one
+notification envelope, while each kind keeps its own execution runtime, persistence, and client
+protocol.
 
 ## 1. Goals
 
@@ -40,21 +41,29 @@ A background task is one of:
 | `shell` | `Exec` handed over after its yield time, or `runInBackground` | terminal session id, `term_<12 hex>` | the Thread that ran `Exec` |
 | `agent` | `SpawnAgent`, or `SendMessage` that starts an idle child | Agent path, `/root/<taskName>[/...]` | the parent Agent path in the same root tree |
 | `workflow` | `Workflow` | run id, `run_<timestamp>_<suffix>` | the parent Thread of the run |
+| `<custom>` | a plugin tool or runtime registered through `IBackgroundTaskKind` | kind-defined prefixed id (for example `job_<hex>`) | the Thread that started the task |
 
-Session Core keeps a task registry over every kind. The registry holds no task state of its own: each
-runtime registers its kind once, and the registry reads a task record from that runtime whenever it
-resolves an id, and asks the runtime to stop it. A task record carries:
+Session Core keeps a task registry over every kind, combining built-in kinds (`shell`, `agent`),
+module-registered kinds (`workflow`), and workspace-scoped `.NET` plugin contributions (`IBackgroundTaskKind` in the
+contribution registry). Custom kind identifiers must use lowercase ASCII letters, digits, hyphens,
+or underscores and must not collide with reserved kinds (`shell`, `agent`, `workflow`, `thread`).
+The registry holds no task state of its own: each runtime registers its kind, and the registry reads
+a task record from that runtime whenever it resolves an id, and asks the runtime to stop it. A task
+record carries:
 
 - `taskId`, `kind`, owner Thread, the Turn and tool call that started it (`callId`), and a short label
-  (the shortened command, the Agent nickname or path, or the Workflow name);
+  (the shortened command, the Agent nickname or path, the Workflow name, or a kind-provided label);
 - `status`: `running`, `completed`, `failed`, or `stopped`, plus the kind-specific status the runtime
   reports (for example `timedOut`, `lost`, `interrupted`);
-- the output location the model may read (terminal log, Workflow run directory) when the kind has one;
+- the output location the model may read (terminal log, Workflow run directory, or plugin log) when
+  the kind has one;
 - a `notified` latch and the stop origin (`model`, `user`, or `shutdown`).
 
-Because records are read from each runtime's own durable state, they follow its recovery: terminals
-left `running` after a host restart read as `lost`, Workflow runs left `running` as `interrupted`, and
-open SubAgent edges with their latest Turn state.
+Each `IBackgroundTaskKind` may declare a `DisplayName`, a `TaskIdPrefix` or `CanHandleTaskId`
+matcher, and an optional `PromptDescription` included in the model's background-tasks prompt
+section. Because records are read from each runtime's own state, they follow its recovery: terminals
+left `running` after a host restart read as `lost`, Workflow runs left `running` as `interrupted`,
+open SubAgent edges with their latest Turn state, and plugin tasks according to their plugin runtime.
 
 A shell task that `Exec` started on the Thread's Remote Tool Host route is a shell task of that Thread
 like a local one: the registry lists, finds, and stops it, and it notifies its owner through the same
@@ -62,9 +71,17 @@ path. Its record comes from the Remote Tool Host client, which keeps the termina
 the route's execution session (see [Remote Tool Host](remote-tool-host.md#54-background-terminals)), and
 its output location is a path on the remote machine.
 
-`TaskStop` and notifications resolve a task id by its shape: `term_` ids are shells, `run_` ids are
-Workflows, and paths, absolute or relative to the caller's Agent path as `SendMessage` targets are,
-are Agents. An id that matches no task the caller owns is an error.
+`TaskStop` and notifications resolve a task id by matching non-agent kinds whose `CanHandleTaskId`
+claims the id (`term_` for shells, `run_` for Workflows, and contributed plugin matchers/prefixes)
+before falling back to Agent path resolution (`/root/...` or relative to the caller's Agent path as
+`SendMessage` targets are). An id that matches no task the caller owns is an error.
+
+Authority:
+
+- non-agent tasks (`shell`, `workflow`, and plugin kinds): enforced by each kind's lookup (normally
+  the owner Thread).
+- `agent` tasks: the caller's own descendants, gated by Agent-control authority. Plugin task ids
+  claimed by a non-agent kind are not gated by Agent-control authority.
 
 ## 4. Model-facing tools
 
@@ -179,9 +196,16 @@ ended; the model receives only:
 - A stall adds the instruction to answer through `WriteStdin` when stdin is open, and otherwise to
   stop the task and rerun it non-interactively.
 
-Trigger fields: `triggerKind` is `terminal`, `subagent`, or `workflow`;
-`triggerLabel` is the task label; `triggerRefId` is the task id; `triggerStatus` is the kind-specific
-final status, or `waitingForInput` for a stall. Clients do not present these inputs as user messages.
+Trigger fields: `triggerKind` is `terminal`, `subagent`, `workflow`, or `task:<kind>` for a
+contributed custom kind (for example `task:job`). `triggerLabel` is the task label, `triggerRefId`
+is the task id, and `triggerStatus` is the kind-specific final status or `waitingForInput` for a
+stall. Clients do not present these inputs as user messages.
+
+`BackgroundTaskEnding` accepts an optional `DisplayText` overriding the generated one-line display
+text (which otherwise defaults to `<DisplayName> <label> <outcome>` for custom kinds) and an optional
+`NotificationId` enabling once-only idempotent delivery across retries and reloads. Plugins deliver
+endings through `IBackgroundTaskNotifications` (also exposed on `ISessionService`) and report running
+state transitions through `ISessionService.PublishBackgroundWorkChanged`.
 
 A client reports a thread in another workspace through `turn/notify` with `triggerKind = "thread"`.
 Its envelope uses the reported thread's id as `task_id`, the client's `status`, `summary`, and `result`,
@@ -224,10 +248,12 @@ mailbox (§4.2).
 ### 5.4 Background work
 
 A Thread has background work while an Agent it owns is running or has background work of its own,
-or while a Workflow run it owns is running. Shell tasks do not count, so a long-running command such
-as a development server never keeps a Thread working. Session Core reports this as the Thread
-runtime's `hasBackgroundWork` ([AppServer Protocol](../protocols/appserver-protocol.md#threadstatuschanged))
-and republishes the runtime of the owner Thread and each of its ancestors whenever it changes.
+while a Workflow run it owns is running, or while any contributed `IBackgroundTaskKind` reports the
+Thread in `RunningOwnerThreadIds()`. Shell tasks do not count, so a long-running command such as a
+development server never keeps a Thread working. Session Core reports this as the Thread runtime's
+`hasBackgroundWork` ([AppServer Protocol](../protocols/appserver-protocol.md#threadstatuschanged))
+and republishes the runtime of the owner Thread and each of its ancestors whenever it changes or when
+`IBackgroundTaskKind` contributions change.
 
 A Turn that completes while its Thread has background work has not finished the user's task: it does
 not mark the Thread unread or request a Hub turn notification. The Turn that the last task
@@ -235,11 +261,14 @@ notification starts finishes it.
 
 ## 6. Clients
 
-Clients control tasks through `terminal/*`, `subagent/*`, and `workflow/run/*`, and stop a SubAgent
-by interrupting the child thread's active turn with `turn/interrupt`, which leaves it open as the
-model's `TaskStop` does. `subagent/close` closes the child. A Turn started by a task notification is
-presented by its task origin rather than as a user message, and identifies the tool call that started
-the task. SubAgent activity presentation follows [Desktop snapshot and realtime reconciliation](../clients/desktop-client.md#533-snapshot-and-realtime-reconciliation).
+Clients control built-in tasks through `terminal/*`, `subagent/*`, and `workflow/run/*`, and stop a
+SubAgent by interrupting the child thread's active turn with `turn/interrupt`, which leaves it open
+as the model's `TaskStop` does. `subagent/close` closes the child. A Turn started by a task
+notification (including `task:<kind>` notifications from plugins) is presented inline by its task
+origin rather than as a user message, and identifies the tool call that started the task when known.
+When no client plugin registers custom presentation for `<kind>`, clients fall back to generic
+background-task presentation and `TaskStop` rendering. SubAgent activity presentation follows
+[Desktop snapshot and realtime reconciliation](../clients/desktop-client.md#533-snapshot-and-realtime-reconciliation).
 
 ## 7. Constraints
 

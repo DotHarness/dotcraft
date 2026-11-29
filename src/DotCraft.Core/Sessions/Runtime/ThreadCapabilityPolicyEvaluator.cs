@@ -229,7 +229,7 @@ internal sealed class ThreadCapabilityPolicyEvaluator(ThreadConfiguration config
             return false;
         }
 
-        if (AgentControlToolPolicy.Governs(toolName, TryGetStringArgument(arguments, "taskId")))
+        if (AgentControlToolPolicy.Governs(toolName, TryGetStringArgument(arguments, "taskId"), context.Contributions))
         {
             if (role.AgentControlToolAccess == AgentControlToolAccess.Disabled)
             {

@@ -6,6 +6,10 @@ internal sealed class DynamicWorkflowTaskKind(DynamicWorkflowService service, Dy
 {
     public string Kind => BackgroundTaskKinds.Workflow;
 
+    public string DisplayName => "Workflow";
+
+    public string? TaskIdPrefix => "run_";
+
     public async Task<BackgroundTask?> FindAsync(BackgroundTaskCaller caller, string taskId, CancellationToken ct)
     {
         DynamicWorkflowRun? run;

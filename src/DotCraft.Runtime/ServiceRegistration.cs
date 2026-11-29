@@ -215,6 +215,8 @@ public static class ServiceRegistration
         services.AddSingleton<IWorkspaceRuntimeFactory, WorkspaceRuntimeFactory>();
         services.AddSingleton(sp => sp.GetRequiredService<IWorkspaceRuntimeFactory>().Create(sp));
         services.AddSingleton<ISessionService>(sp => sp.GetRequiredService<WorkspaceRuntime>().SessionService);
+        services.AddSingleton<IBackgroundTaskNotifications>(sp =>
+            new WorkspaceBackgroundTaskNotifications(sp.GetRequiredService<WorkspaceRuntime>()));
         services.AddSingleton<ISessionRuntimeRefresher>(sp => new UserConfigurationRefresher(sp));
         services.AddSingleton<IHostedService, WorkspaceRuntimeHostedService>();
 
@@ -253,6 +255,12 @@ public static class ServiceRegistration
     {
         var validator = new ConfigValidator(moduleRegistry);
         return validator.ValidateAndLogErrors(config, logger);
+    }
+
+    private sealed class WorkspaceBackgroundTaskNotifications(WorkspaceRuntime runtime) : IBackgroundTaskNotifications
+    {
+        public Task<string?> NotifyBackgroundTaskEndedAsync(BackgroundTaskEnding ending, CancellationToken ct = default) =>
+            runtime.ResolveBackgroundTaskNotifications().NotifyBackgroundTaskEndedAsync(ending, ct);
     }
 }
 
@@ -317,5 +325,4 @@ internal static class ServiceProviderExtensions
             timer.Restart();
         }
     }
-
 }

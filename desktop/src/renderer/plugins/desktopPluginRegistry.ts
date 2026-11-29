@@ -22,6 +22,7 @@ import type {
 } from '@dotcraft/plugin'
 import { normalizeLocale, type AppLocale } from '../../shared/locales'
 import { CORE_SETTINGS_SURFACES } from '../components/settings/coreSettingsSections'
+import { clearDesktopPluginBackgroundTaskPresenters } from './desktopPluginBackgroundTasks'
 import type { DesktopPluginMainView } from '../stores/uiStore'
 import type { DesktopPluginSettingsTab } from '../types/settings'
 
@@ -131,6 +132,7 @@ export function withdrawDesktopPluginGeneration(pluginId: string): void {
 
 export function clearDesktopPluginRegistry(): void {
   nextDesktopPluginSurfaceRegistrationId = 1
+  clearDesktopPluginBackgroundTaskPresenters()
   useDesktopPluginRegistry.setState(registryState(new Map(), new Map(), [], []))
 }
 

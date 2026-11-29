@@ -67,6 +67,7 @@ import {
   listDesktopPluginSubAgents,
   onDesktopPluginSubAgentsChange
 } from './desktopPluginSubAgents'
+import { registerDesktopPluginBackgroundTaskPresenter } from './desktopPluginBackgroundTasks'
 import {
   mutateDesktopPluginSettings,
   onDesktopPluginSettingsChange,
@@ -221,6 +222,11 @@ export function createDesktopPluginHost(
         }
         if (useThreadStore.getState().activeThreadId === parentThreadId) show()
         else void host.navigation.openThread(parentThreadId).then(show)
+      }
+    },
+    backgroundTasks: {
+      register(kind, presenter) {
+        return own(cleanups, registerDesktopPluginBackgroundTaskPresenter(pluginId, kind, presenter))
       }
     },
     threads: createDesktopPluginThreads(pluginId, (cleanup) => own(cleanups, cleanup)),

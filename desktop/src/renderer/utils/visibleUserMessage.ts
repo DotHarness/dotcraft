@@ -1,9 +1,24 @@
 import type { ConversationItem, QueuedTurnInput } from '../types/conversation'
 
-/** Notifications that a background command, subagent, workflow, or reported chat ended are for the model only. */
+const CUSTOM_TASK_TRIGGER_PREFIX = 'task:'
+
+export function isCustomBackgroundTaskTriggerKind(
+  triggerKind: string | undefined
+): triggerKind is `task:${string}` {
+  return typeof triggerKind === 'string' && triggerKind.startsWith(CUSTOM_TASK_TRIGGER_PREFIX) && triggerKind.length > CUSTOM_TASK_TRIGGER_PREFIX.length
+}
+
+export function customBackgroundTaskKind(triggerKind: string | undefined): string | null {
+  return isCustomBackgroundTaskTriggerKind(triggerKind)
+    ? triggerKind.slice(CUSTOM_TASK_TRIGGER_PREFIX.length)
+    : null
+}
+
+/** Notifications that a background command, subagent, workflow, plugin task, or reported chat ended are for the model only. */
 export function isBackgroundTaskNotice(input: Pick<ConversationItem, 'triggerKind' | 'triggerStatus'>): boolean {
   return input.triggerKind === 'terminal' || input.triggerKind === 'subagent'
-    || ((input.triggerKind === 'workflow' || input.triggerKind === 'thread') && !!input.triggerStatus)
+    || ((input.triggerKind === 'workflow' || input.triggerKind === 'thread'
+      || isCustomBackgroundTaskTriggerKind(input.triggerKind)) && !!input.triggerStatus)
 }
 
 export function isMidTurnTaskNotice(item: ConversationItem): boolean {

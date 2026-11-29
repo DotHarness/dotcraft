@@ -4,11 +4,15 @@ namespace DotCraft.CodexGateway.Workspace;
 
 internal sealed partial class WorkspaceProjector
 {
+    internal static bool IsTaskNotificationTrigger(string? triggerKind) =>
+        triggerKind is "subagentMailbox" or "terminal" or "subagent" or "workflow"
+        || (triggerKind is not null && triggerKind.StartsWith("task:", StringComparison.Ordinal) && triggerKind.Length > 5);
+
     internal static bool VisibleUser(JsonElement source)
     {
         var p = source.Get("payload");
         return source.Text("type") == "userMessage" && p.Text("deliveryMode") != "subagentMailbox"
-            && p.Text("triggerKind") is not ("subagentMailbox" or "terminal" or "subagent" or "workflow");
+            && !IsTaskNotificationTrigger(p.Text("triggerKind"));
     }
 
     internal static bool RealResponse(JsonElement source) => source.Text("type") == "agentMessage"

@@ -16,7 +16,7 @@ public enum ThreadDiscoveryScope
     Workspace
 }
 
-public interface ISessionService
+public interface ISessionService : IBackgroundTaskNotifications
 {
     Task<SessionThread> CreateThreadAsync(
         SessionIdentity identity,

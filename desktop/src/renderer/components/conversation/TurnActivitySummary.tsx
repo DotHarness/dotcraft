@@ -7,13 +7,16 @@ import { useConversationStore } from '../../stores/conversationStore'
 import { useWorkspaceProjectsStore } from '../../stores/workspaceProjectsStore'
 import { useTurnActivityDisclosureStore } from '../../stores/turnActivityDisclosureStore'
 import { useToolCallRevealTarget } from '../../stores/toolCallRevealStore'
-import { openBackgroundTask } from '../../utils/backgroundTaskNavigation'
+import { canOpenBackgroundTask, openBackgroundTask } from '../../utils/backgroundTaskNavigation'
+import { customBackgroundTaskKind } from '../../utils/visibleUserMessage'
+import { useDesktopPluginBackgroundTaskPresenter } from '../../plugins/desktopPluginBackgroundTasks'
 import { DisclosureChevron } from '../ui/DisclosureChevron'
 import { ActionTooltip } from '../ui/ActionTooltip'
 import { RobotAvatar } from '../agents/RobotAvatar'
 import { useSubAgentLookup } from '../../hooks/useSubAgentLookup'
 import { findSubAgentChild } from '../../utils/subAgentIdentity'
-import { TASK_WAKE_COPY, TASK_WAKE_ICONS, settledSubAgentWake, taskWakeLabel } from './taskWakeDisplay'
+import { settledSubAgentWake, taskWakeLabel, taskWakeShowLabel } from './taskWakeDisplay'
+import { TaskWakeIcon } from './TaskWakeIcon'
 import styles from './TurnActivitySummary.module.css'
 
 const SCROLL_ANCHOR_MS = 350
@@ -77,25 +80,26 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
   const hasDuration = elapsed != null && (status !== 'working' || elapsed >= 1000)
   const label = translate(locale, hasDuration ? `${key}${status === 'stopped' ? 'After' : 'For'}` : key,
     { duration: elapsed == null ? '' : formatActivityDuration(elapsed, locale, status === 'working') })
-  const origin = taskWake ? taskWakeLabel(locale, taskWake) : null
+  const presenter = useDesktopPluginBackgroundTaskPresenter(customBackgroundTaskKind(taskWake?.kind))
+  const origin = taskWake ? taskWakeLabel(locale, taskWake, { threadId, presenter }) : null
   const accessibleName = origin ? `${label} · ${origin}` : undefined
   const labelContent = origin
     ? <ActionTooltip label={origin} multiline><span>{label}</span></ActionTooltip>
     : <span>{label}</span>
-  const OriginIcon = taskWake ? TASK_WAKE_ICONS[taskWake.kind] : null
   const taskId = taskWake?.taskId
-  const originButton = taskWake && origin && OriginIcon ? (
+  const canOpen = taskWake ? canOpenBackgroundTask(taskWake.kind, taskId, presenter) : false
+  const originButton = taskWake && origin ? (
     <ActionTooltip label={origin} multiline>
       <button
         type="button"
         className={styles.originButton}
-        aria-label={translate(locale, TASK_WAKE_COPY[taskWake.kind].show)}
-        disabled={!taskId}
-        onClick={() => { if (taskId) openBackgroundTask(threadId, taskWake.kind, taskId, translate(locale, 'workflow.tab'), subAgentThreadId) }}
+        aria-label={taskWakeShowLabel(locale, taskWake.kind)}
+        disabled={!canOpen}
+        onClick={() => { if (canOpen && taskId) openBackgroundTask(threadId, taskWake.kind, taskId, translate(locale, 'workflow.tab'), subAgentThreadId, { label: taskWake.label, status: taskWake.status, presenter }) }}
       >
         {taskWake.kind === 'subagent' && taskWake.label
           ? <RobotAvatar name={taskWake.label} size={14} />
-          : <OriginIcon size={13} strokeWidth={1.8} aria-hidden />}
+          : <TaskWakeIcon kind={taskWake.kind} presenter={presenter} size={13} strokeWidth={1.8} />}
       </button>
     </ActionTooltip>
   ) : null

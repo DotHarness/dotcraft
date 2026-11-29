@@ -161,6 +161,7 @@ public sealed class CodexWorkspaceProjectionTests
         var rows = new[]
         {
             Item("hidden", "userMessage", new { text = "mailbox", deliveryMode = "subagentMailbox" }),
+            Item("custom-task", "userMessage", new { text = "Build finished", triggerKind = "task:job", triggerStatus = "completed" }),
             Item("user", "userMessage", new { text = "question" }),
             Item("first", "agentMessage", new { text = "working", phase = "commentary" }),
             Item("tool", "dynamicToolCall", new { callId = "call", toolName = "lookup", status = "completed", success = true }),
@@ -178,15 +179,18 @@ public sealed class CodexWorkspaceProjectionTests
         var finalId = items[1].GetProperty("id").GetString();
 
         await session.HandleAsync("thread/resume", Json(new { threadId = thread, excludeTurns = true }), default);
-        fixture.Transport.Notify("item/started", new { threadId = "thread-source", turnId = "turn_001", item = rows[4] });
-        fixture.Transport.Notify("item/completed", new { threadId = "thread-source", turnId = "turn_001", item = rows[4] });
+        fixture.Transport.Notify("item/completed", new { threadId = "thread-source", turnId = "turn_001", item = rows[1] });
         fixture.Transport.Notify("item/started", new { threadId = "thread-source", turnId = "turn_001", item = rows[5] });
         fixture.Transport.Notify("item/completed", new { threadId = "thread-source", turnId = "turn_001", item = rows[5] });
+        fixture.Transport.Notify("item/started", new { threadId = "thread-source", turnId = "turn_001", item = rows[6] });
+        fixture.Transport.Notify("item/completed", new { threadId = "thread-source", turnId = "turn_001", item = rows[6] });
         fixture.Transport.Notify("turn/completed", new { turn = fixture.Transport.TurnOverride });
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var received = new List<JsonElement>();
         do { received.Add(await notifications.Reader.ReadAsync(timeout.Token)); }
         while (received[^1].GetProperty("method").GetString() != "turn/completed");
+        Assert.DoesNotContain(received, n => n.GetProperty("method").GetString() == "item/completed"
+            && n.GetProperty("params").GetProperty("item").GetProperty("type").GetString() == "userMessage");
         var completion = Assert.Single(received, n => n.GetProperty("method").GetString() == "item/completed"
             && n.GetProperty("params").GetProperty("item").GetProperty("delivery").ValueKind == JsonValueKind.Null);
         var asyncCompletion = Assert.Single(received, n => n.GetProperty("method").GetString() == "item/completed"
@@ -195,7 +199,7 @@ public sealed class CodexWorkspaceProjectionTests
         Assert.Equal(finalId, completion.GetProperty("params").GetProperty("item").GetProperty("id").GetString());
         Assert.Equal("final_answer", completion.GetProperty("params").GetProperty("item").GetProperty("phase").GetString());
 
-        rows[4] = Item("last", "agentMessage", new { text = "answer", phase = "partial_answer" });
+        rows[5] = Item("last", "agentMessage", new { text = "answer", phase = "partial_answer" });
         fixture.Transport.TurnOverride = Turn("failed", rows);
         var failed = Json(await session.HandleAsync("thread/turns/list", Json(new { threadId = thread }), default));
         Assert.Equal("partial_answer", failed.GetProperty("data")[0].GetProperty("items")[1].GetProperty("phase").GetString());

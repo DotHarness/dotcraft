@@ -10,11 +10,11 @@ public sealed class BackgroundTaskTools
 {
     private const int TerminalLabelMaxChars = 80;
 
-    [Description("Stop a background task you started: a command from Exec, a subagent, or a Workflow run.")]
+    [Description("Stop a running background task by ID.")]
     [Tool]
     [ToolPresentation("core.task", Operation = "stop")]
     public async Task<string> TaskStop(
-        [Description("Session ID from Exec, agent path from SpawnAgent, or run ID from Workflow.")] string taskId,
+        [Description("The ID of the background task to stop.")] string taskId,
         CancellationToken cancellationToken = default)
     {
         var context = SubAgentSessionScope.Current;

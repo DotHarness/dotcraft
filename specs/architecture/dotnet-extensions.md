@@ -4,7 +4,7 @@
 |---|---|
 | **Version** | 0.12.0 |
 | **Status** | Living |
-| **Date** | 2026-11-26 |
+| **Date** | 2026-11-29 |
 
 This specification defines trusted, in-process .NET extensions. The shared plugin manifest,
 discovery, installation, and content contributions remain owned by
@@ -197,6 +197,7 @@ The catalog reuses kernel contracts. Capability tiers are:
 | Memory | `IMemoryWriteGate` | A | Resolved per attached-store write, every gate must admit the write |
 | Lifecycle | `IThreadLifecycleContributor`, `ITurnLifecycleContributor` | A | Contained fan-out |
 | Lifecycle | `IThreadRuntimeSignalContributor` | A | Bounded asynchronous fan-out |
+| Background tasks | `IBackgroundTaskKind` | A | Dynamically resolved by Session Core. `Kind`, `DisplayName`, `TaskIdPrefix`, and `PromptDescription` are copied once at activation. Find, list, stop, and running-owner calls are host-gated and returned task records are verified host-owned. See [Background Tasks](background-tasks.md) |
 | Suggestions | `ICommitMessageSuggester` | B | Authority per request |
 | Tracing | `ITraceSink` | A | Bounded asynchronous fan-out when tracing is enabled |
 

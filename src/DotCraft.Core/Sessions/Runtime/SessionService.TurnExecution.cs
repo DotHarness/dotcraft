@@ -169,6 +169,7 @@ public sealed partial class SessionService
             List<ChatMessage>? session = null;
             TokenTracker? tokenTracker = null;
             var itemProjector = new TurnItemProjector(
+                this,
                 threadId,
                 turn,
                 eventChannel,
@@ -938,7 +939,7 @@ public sealed partial class SessionService
                 EnsureHookRewakeHandler();
 
                 var stopHookActive = string.Equals(turnContext.Trigger?.Kind, "hook", StringComparison.Ordinal);
-                var promptHookContext = turnContext.Trigger?.Kind == ThreadReportTriggerKind
+                var promptHookContext = IsTaskNotificationTriggerKind(turnContext.Trigger?.Kind)
                     ? new HookResult()
                     : await RunPromptLifecycleHookAsync(
                         HookEvent.UserPromptSubmit,

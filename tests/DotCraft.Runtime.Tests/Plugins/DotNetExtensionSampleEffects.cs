@@ -217,6 +217,14 @@ internal static class DotNetExtensionSampleEffects
         await host.AssertJournalContainsAsync(ProviderId, "runtime signal ContextCompacted");
         ledger.Prove<IThreadRuntimeSignalContributor>();
 
+        var taskRegistry = new BackgroundTaskRegistry([], host.Registry);
+        var caller = new BackgroundTaskCaller(new SessionThread { Id = ThreadId }, ThreadId);
+        var listedTasks = await taskRegistry.ListAsync(caller);
+        Assert.Contains(listedTasks, task => task.TaskId == "review_sample_1" && task.Kind == "review");
+        var stoppedTask = await taskRegistry.StopAsync(caller, "review_sample_1");
+        Assert.Equal(BackgroundTaskStatus.Stopped, stoppedTask.Status);
+        ledger.Prove<IBackgroundTaskKind>();
+
         const string privateSentinel = "<private-callback-sentinel>";
         var turnObserver = Assert.Single(
             host.Registry.ResolveEntries<ITurnLifecycleContributor>(),

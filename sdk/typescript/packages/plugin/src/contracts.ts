@@ -723,12 +723,50 @@ export interface DesktopPluginOratorio {
   onEvent(listener: (event: DesktopPluginOratorioEvent) => void): DesktopPluginDispose;
 }
 
+export interface DesktopPluginBackgroundTaskWakeContext {
+  readonly threadId: string;
+  readonly kind: string;
+  readonly taskId?: string;
+  readonly label: string;
+  readonly status?: string;
+  readonly displayText?: string;
+  readonly locale: DesktopPluginLocale;
+}
+
+export interface DesktopPluginBackgroundTaskStopContext {
+  readonly kind: string;
+  readonly taskId: string | null;
+  readonly label: string | null;
+  readonly stopping: boolean;
+  readonly locale: DesktopPluginLocale;
+}
+
+export interface DesktopPluginBackgroundTaskOpenContext {
+  readonly threadId: string;
+  readonly kind: string;
+  readonly taskId: string;
+  readonly label: string;
+  readonly status?: string;
+}
+
+export interface DesktopPluginBackgroundTaskPresenter {
+  readonly icon?: DesktopPluginIconComponent;
+  readonly formatWakeLabel?: (context: DesktopPluginBackgroundTaskWakeContext) => string | undefined;
+  readonly formatStopLabel?: (context: DesktopPluginBackgroundTaskStopContext) => string | undefined;
+  readonly open?: (context: DesktopPluginBackgroundTaskOpenContext) => void | Promise<void>;
+}
+
+export interface DesktopPluginBackgroundTasks {
+  register(kind: string, presenter: DesktopPluginBackgroundTaskPresenter): DesktopPluginDispose;
+}
+
 export interface DesktopPluginHost {
   readonly plugin: DesktopPluginMetadata;
   readonly environment: DesktopPluginEnvironment;
   readonly appearance: DesktopPluginAppearance;
   readonly session: DesktopPluginSession;
   readonly subagents: DesktopPluginSubAgents;
+  readonly backgroundTasks: DesktopPluginBackgroundTasks;
   readonly threads: DesktopPluginThreads;
   readonly projectActions: DesktopPluginProjectActions;
   effect(setup: DesktopPluginEffectSetup): DesktopPluginDispose;

@@ -322,7 +322,7 @@ public sealed partial class SessionService
         _ => false
     };
 
-    private static void ApplyStartedProjection(
+    private void ApplyStartedProjection(
         SessionItem item,
         ToolRegistration registration,
         string providerFlatName,
@@ -451,7 +451,7 @@ public sealed partial class SessionService
             : null
     };
 
-    private static ToolPresentationPayload? ToSessionPresentation(
+    private ToolPresentationPayload? ToSessionPresentation(
         ToolPresentationDescriptor? presentation,
         MemoryPresentationMark? memory = null,
         SkillPresentationMark? skill = null,

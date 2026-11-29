@@ -100,8 +100,7 @@ internal sealed partial class WorkspaceProjector(WorkspaceRoutes routes, string 
         switch (type)
         {
             case "userMessage":
-                if (p.Text("deliveryMode") == "subagentMailbox" ||
-                    p.Text("triggerKind") is "subagentMailbox" or "terminal" or "subagent" or "workflow")
+                if (p.Text("deliveryMode") == "subagentMailbox" || IsTaskNotificationTrigger(p.Text("triggerKind")))
                     return null;
                 result["type"] = "userMessage";
                 result["clientId"] = p.Text("clientUserMessageId") ??

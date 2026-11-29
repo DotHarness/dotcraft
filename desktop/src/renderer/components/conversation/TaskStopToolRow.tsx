@@ -1,7 +1,8 @@
 import { CircleStop } from 'lucide-react'
 import { useLocale } from '../../contexts/LocaleContext'
 import type { ConversationItem } from '../../types/conversation'
-import { formatTaskStopLabel, type TaskStopDisplay } from '../../utils/taskStopDisplay'
+import { useDesktopPluginBackgroundTaskPresenter } from '../../plugins/desktopPluginBackgroundTasks'
+import { formatTaskStopLabel, isBuiltInTaskKind, type TaskStopDisplay } from '../../utils/taskStopDisplay'
 import { RunningShimmer } from '../ui/RunningShimmer'
 import { SubAgentEndingChips } from './SubAgentChips'
 import { ToolDisclosure } from './ToolDisclosure'
@@ -13,10 +14,11 @@ export function TaskStopToolRow({ item, display, running, threadId }: {
   threadId: string
 }): JSX.Element {
   const locale = useLocale()
+  const presenter = useDesktopPluginBackgroundTaskPresenter(isBuiltInTaskKind(display.kind) ? null : display.kind)
   if (display.kind === 'agent') {
     return <SubAgentEndingChips items={[item]} parentThreadId={threadId} running={running} />
   }
-  const label = formatTaskStopLabel(display, locale)
+  const label = formatTaskStopLabel(display, locale, presenter)
   return (
     <ToolDisclosure
       expanded={false}

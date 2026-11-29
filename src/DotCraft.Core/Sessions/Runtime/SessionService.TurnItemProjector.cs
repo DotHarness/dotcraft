@@ -10,6 +10,7 @@ namespace DotCraft.Sessions;
 public sealed partial class SessionService
 {
     private sealed class TurnItemProjector(
+        SessionService owner,
         string threadId,
         SessionTurn turn,
         SessionEventChannel channel,
@@ -136,7 +137,7 @@ public sealed partial class SessionService
                 var callId = toolArgsDelta.CallId ?? string.Empty;
                 if (registration is not null)
                 {
-                    ApplyStartedProjection(
+                    owner.ApplyStartedProjection(
                         streamingToolCallItem, registration, snapshot!.ProviderFlatNames[canonicalName],
                         snapshot.Revision, callId, null);
                 }
@@ -203,7 +204,7 @@ public sealed partial class SessionService
             {
                 var emitStarted = preview is null || !HasTrustedProjection(preview);
                 var arguments = ReadArguments(call);
-                ApplyStartedProjection(
+                owner.ApplyStartedProjection(
                     item,
                     registration,
                     snapshot.ProviderFlatNames.GetValueOrDefault(canonicalName)

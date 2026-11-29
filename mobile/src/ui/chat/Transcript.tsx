@@ -264,9 +264,26 @@ const WAKE_COPY: Record<TaskWakeKind, { icon: IconName; started: MessageId; gene
       waitingForInput: 'wake.chat.waitingForInput',
     },
   },
+  task: {
+    icon: 'layers',
+    started: 'wake.task',
+    generic: 'wake.task.generic',
+    statuses: {
+      completed: 'wake.task.finished',
+      succeeded: 'wake.task.finished',
+      failed: 'wake.task.failed',
+      lost: 'wake.task.failed',
+      timedOut: 'wake.task.failed',
+      stopped: 'wake.task.stopped',
+      cancelled: 'wake.task.stopped',
+      killed: 'wake.task.stopped',
+      waitingForInput: 'wake.task.waitingForInput',
+    },
+  },
 }
 
 function wakeText(origin: TaskWake, t: I18n['t']): string {
+  if (origin.task === 'task' && origin.displayText) return origin.displayText
   const copy = WAKE_COPY[origin.task]
   if (!origin.label) return t(copy.generic)
   return t((origin.status && copy.statuses[origin.status]) || copy.started, { label: origin.label })

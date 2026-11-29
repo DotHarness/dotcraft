@@ -50,12 +50,13 @@ export type ToolVerb =
 
 export type ToolIcon = 'terminal' | 'declined' | 'stopped' | 'read' | 'search' | 'folder' | 'edit' | 'web' | 'agent' | 'chat' | 'newChat' | 'archive' | 'dismiss' | 'worktree' | 'other'
 
-export type TaskWakeKind = 'terminal' | 'subagent' | 'workflow' | 'thread'
+export type TaskWakeKind = 'terminal' | 'subagent' | 'workflow' | 'thread' | 'task'
 
 export interface TaskWake {
   task: TaskWakeKind
   label: string
   status: string | null
+  displayText?: string
   /** A subagent message rather than an ending: it names its sender on a boundary but adds no line inside a response. */
   message?: true
 }

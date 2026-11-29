@@ -72,6 +72,7 @@ public sealed partial class WorkspaceRuntime : IAsyncDisposable
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
     private WorkspaceContributionScope? _contributionScope;
     private StartedState? _started;
+    private IBackgroundTaskNotifications? _activatingBackgroundTaskNotifications;
     private bool _disposed;
 
     /// <summary>
@@ -121,6 +122,11 @@ public sealed partial class WorkspaceRuntime : IAsyncDisposable
     public bool IsStarted => _started != null;
 
     public ISessionService SessionService => EnsureStarted().SessionService;
+
+    internal IBackgroundTaskNotifications ResolveBackgroundTaskNotifications() =>
+        Volatile.Read(ref _activatingBackgroundTaskNotifications)
+        ?? Volatile.Read(ref _started)?.SessionService
+        ?? throw new InvalidOperationException("WorkspaceRuntime has not been started.");
 
     /// <summary>Gets the session kernel owned by this runtime.</summary>
     public ISessionService Sessions => SessionService;
