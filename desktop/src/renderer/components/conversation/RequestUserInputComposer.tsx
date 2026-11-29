@@ -19,7 +19,7 @@ import { interruptTurn } from '../../utils/interruptTurn'
 import { ComposerShell, DECISION_MASCOT } from './ComposerShell'
 import { ConversationColumn } from './ConversationColumn'
 import { useComposerProvider } from './useComposerProvider'
-import { ComposerChoiceInputRow, finishAnswerDictation } from './ComposerChoiceInputRow'
+import { ComposerChoiceInputRow, finishAnswerDictation, useAnswerDictationProcessing } from './ComposerChoiceInputRow'
 import type { RichInputAreaHandle } from './RichInputArea'
 import { DesktopPluginSurface } from '../desktopPlugins/DesktopPluginSurface'
 import { inSameSideChat } from '../sideChat/sideChatScope'
@@ -112,6 +112,7 @@ export function RequestUserInputComposer({
       })
   }, [onResolved, onResponseAccepted, request.bridgeId, t])
 
+  const processingDictation = useAnswerDictationProcessing()
   const questionCount = request.questions.length
 
   const safeQuestionIndex = Math.max(0, Math.min(currentQuestion, questionCount - 1))
@@ -426,7 +427,7 @@ export function RequestUserInputComposer({
                       {t('userInput.autoDismissCountdown', { seconds: visibleCountdownSeconds })}
                     </span>
                   )}
-                  <DecisionSubmitButton label={primaryLabel} onClick={() => { if (!finishAnswerDictation()) submit() }} />
+                  <DecisionSubmitButton label={primaryLabel} disabled={processingDictation} onClick={() => { if (!finishAnswerDictation()) submit() }} />
                 </>
               )}
             />

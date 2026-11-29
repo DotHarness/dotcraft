@@ -9,6 +9,7 @@ import { useConnectionStore } from '../stores/connectionStore'
 import { getThreadConversation, useConversationStore } from '../stores/conversationStore'
 import { useThreadStore } from '../stores/threadStore'
 import { useUIStore } from '../stores/uiStore'
+import { useVoiceStore } from '../voice/voiceStore'
 import { openThreadState, releaseThreadState } from '../stores/threadState'
 import { applyThreadNotification } from '../stores/threadNotifications'
 import { installDesktopApiMock } from './desktopApiMock'
@@ -281,5 +282,39 @@ describe('PlanApprovalComposer', () => {
 
     expect(appServerSendRequest).not.toHaveBeenCalled()
     expect(useUIStore.getState().planApprovalDismissed['turn-2']).not.toBe(true)
+  })
+
+  it('blocks plan approval while an adjustment dictation is queued or transcribing', () => {
+    renderWithLocale(
+      <PlanApprovalComposer threadId="thread-1" workspacePath="/fixture" turnId="turn-2" />
+    )
+
+    const prevSnapshot = useVoiceStore.getState().snapshot
+    act(() => {
+      useVoiceStore.setState({
+        recording: null,
+        finalizing: null,
+        snapshot: {
+          ...prevSnapshot,
+          sessions: [{
+            sessionId: 'voice-1',
+            threadId: 'answer-test',
+            intent: 'insert',
+            phase: 'transcribing',
+            durationMs: 1200
+          }]
+        }
+      })
+    })
+
+    try {
+      expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled()
+      fireEvent.keyDown(window, { key: 'Enter' })
+      fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+      expect(appServerSendRequest).not.toHaveBeenCalled()
+      expect(useUIStore.getState().planApprovalDismissed['turn-2']).not.toBe(true)
+    } finally {
+      act(() => useVoiceStore.setState({ snapshot: prevSnapshot }))
+    }
   })
 })

@@ -15,7 +15,7 @@ import {
 import { decisionComposerChoiceListStyle, decisionComposerTitleStyle } from './DecisionComposerChrome'
 import css from './AsyncQuestionDock.module.css'
 import { ComposerChoiceRow } from './ComposerChoiceRow'
-import { ComposerChoiceInput, ComposerChoiceInputRow, finishAnswerDictation, useAnswerDictating } from './ComposerChoiceInputRow'
+import { ComposerChoiceInput, ComposerChoiceInputRow, finishAnswerDictation, useAnswerDictating, useAnswerDictationProcessing } from './ComposerChoiceInputRow'
 import type { RichInputAreaHandle } from './RichInputArea'
 
 const EMPTY_DRAFT: AsyncQuestionDraft = { selectedOption: null, text: '' }
@@ -41,6 +41,7 @@ export function AsyncQuestionDock({
   const [currentKey, setCurrentKey] = useState<string | null>(null)
   const otherInputRef = useRef<RichInputAreaHandle | null>(null)
   const dictating = useAnswerDictating()
+  const processingDictation = useAnswerDictationProcessing()
   const index = Math.max(0, questions.findIndex((question) => question.key === currentKey))
   const question = questions[index]
 
@@ -189,13 +190,13 @@ export function AsyncQuestionDock({
           </div>
         )}
         <div className={css.footer}>
-          <Button variant="outline" size="sm" disabled={submitting || dictating} onClick={skip}>
+          <Button variant="outline" size="sm" disabled={submitting || dictating || processingDictation} onClick={skip}>
             {t('asyncQuestion.skip')}
           </Button>
           <Button
             variant="primary"
             size="sm"
-            disabled={!canSend && !dictating}
+            disabled={processingDictation || (!canSend && !dictating)}
             loading={submitting && isLast}
             onClick={() => {
               if (!finishAnswerDictation()) send()

@@ -24,7 +24,7 @@ import {
   ComposerToolbarTrailingSlots
 } from './ComposerSurfaceSlots'
 import { ComposerChoiceRow } from './ComposerChoiceRow'
-import { ComposerChoiceInputRow, finishAnswerDictation } from './ComposerChoiceInputRow'
+import { ComposerChoiceInputRow, finishAnswerDictation, useAnswerDictationProcessing } from './ComposerChoiceInputRow'
 import {
   DecisionDismissButton,
   DecisionSubmitButton,
@@ -180,6 +180,7 @@ export function PlanApprovalComposer({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [dismissPlanApproval, handleAcceptPlan, handleSubmit, selectAdjustmentRow, selectedIndex, turnId])
 
+  const processingDictation = useAnswerDictationProcessing()
   const acceptSelected = selectedIndex === 0
   const adjustmentSelected = selectedIndex === 1
   const provider = useComposerProvider(desktopPluginSurfaceContext?.provider?.id, threadId)
@@ -266,7 +267,7 @@ export function PlanApprovalComposer({
                     onClick={() => {
                       if (!finishAnswerDictation()) void handleSubmit()
                     }}
-                    disabled={sendInFlightRef.current}
+                    disabled={sendInFlightRef.current || processingDictation}
                   />
                 </>
               )}

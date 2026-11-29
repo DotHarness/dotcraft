@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
 import { registerComposerVoiceTarget } from '../../voice/composerDraftBridge'
-import { useVoiceStore } from '../../voice/voiceStore'
+import { isVoiceProcessingForThread, useVoiceStore } from '../../voice/voiceStore'
 import { useComposerDraftStore } from '../../stores/composerDraftStore'
 
 interface InlineVoiceTarget {
@@ -16,7 +16,7 @@ export function useInlineVoice(target: InlineVoiceTarget, prefix = 'comment') {
   const current = useRef(target)
   current.current = target
   const recording = useVoiceStore((state) => state.recording?.threadId === origin)
-  const finalizing = useVoiceStore((state) => state.finalizing?.threadId === origin)
+  const processing = useVoiceStore((state) => isVoiceProcessingForThread(state.snapshot, state.finalizing?.threadId, origin))
   useEffect(() => {
     const unregister = registerComposerVoiceTarget(origin, {
       capture: () => {
@@ -37,5 +37,5 @@ export function useInlineVoice(target: InlineVoiceTarget, prefix = 'comment') {
       useComposerDraftStore.getState().clearDraft(origin)
     }
   }, [origin])
-  return { origin, busy: recording || finalizing, recording }
+  return { origin, busy: recording || processing, recording }
 }

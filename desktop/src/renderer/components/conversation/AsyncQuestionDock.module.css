@@ -1,4 +1,7 @@
 .card {
+  max-height: 40vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin-bottom: 8px;
   padding: 8px 10px;
   border: 1px solid var(--composer-input-rest-border);

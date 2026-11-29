@@ -216,4 +216,38 @@ describe('AsyncQuestionDock', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
     await waitFor(() => expect(screen.getByText('Stop Play Mode?')).toBeInTheDocument())
   })
+
+  it('disables Send and Skip while an answer dictation is processing', () => {
+    const onSubmit = vi.fn()
+    const q = makeQuestion(0, 'Stop Play Mode?', ['Yes', 'Later'])
+    renderWithLocale(<ControlledDock questions={[q]} onSubmit={onSubmit} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '1. Yes' }))
+    const prevSnapshot = useVoiceStore.getState().snapshot
+    act(() => {
+      useVoiceStore.setState({
+        recording: null,
+        finalizing: null,
+        snapshot: {
+          ...prevSnapshot,
+          sessions: [{
+            sessionId: 'voice-2',
+            threadId: 'answer-q1',
+            intent: 'insert',
+            phase: 'queued',
+            durationMs: 900
+          }]
+        }
+      })
+    })
+
+    try {
+      expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Skip' })).toBeDisabled()
+      fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+      expect(onSubmit).not.toHaveBeenCalled()
+    } finally {
+      act(() => useVoiceStore.setState({ snapshot: prevSnapshot }))
+    }
+  })
 })

@@ -28,10 +28,18 @@ interface ComposerChoiceInputProps {
 
 const ANSWER_VOICE_PREFIX = 'answer'
 
-/** Ends an answer dictation and submits its text, as a decision composer's primary action does while recording. */
+function isAnswerVoiceProcessing(state: ReturnType<typeof useVoiceStore.getState>): boolean {
+  if (state.finalizing?.threadId.startsWith(ANSWER_VOICE_PREFIX)) return true
+  return state.snapshot.sessions.some((session) => (
+    session.threadId.startsWith(ANSWER_VOICE_PREFIX)
+    && (session.phase === 'queued' || session.phase === 'transcribing')
+  ))
+}
+
+/** Ends an answer dictation and submits its text, or blocks submission while transcription is still processing. */
 export function finishAnswerDictation(): boolean {
   const voice = useVoiceStore.getState()
-  if (voice.finalizing?.threadId.startsWith(ANSWER_VOICE_PREFIX)) return true
+  if (isAnswerVoiceProcessing(voice)) return true
   if (!voice.recording?.threadId.startsWith(ANSWER_VOICE_PREFIX)) return false
   void voice.stopRecording('send')
   return true
@@ -39,6 +47,10 @@ export function finishAnswerDictation(): boolean {
 
 export function useAnswerDictating(): boolean {
   return useVoiceStore((state) => Boolean(state.recording?.threadId.startsWith(ANSWER_VOICE_PREFIX)))
+}
+
+export function useAnswerDictationProcessing(): boolean {
+  return useVoiceStore(isAnswerVoiceProcessing)
 }
 
 export const ComposerChoiceInput = forwardRef<RichInputAreaHandle | null, ComposerChoiceInputProps>(function ComposerChoiceInput({
@@ -90,7 +102,7 @@ export const ComposerChoiceInput = forwardRef<RichInputAreaHandle | null, Compos
         placeholder={placeholder}
         onSubmit={() => {
           if (voice.recording) void useVoiceStore.getState().stopRecording('send')
-          else if (!voice.busy) onSubmit()
+          else if (!voice.busy && !isAnswerVoiceProcessing(useVoiceStore.getState())) onSubmit()
         }}
         onAtQuery={() => {}}
         onSlashQuery={() => {}}
