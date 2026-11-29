@@ -5,6 +5,7 @@ import {
   MASCOT_ACTIVE_IDLE_JITTER_MS,
   MASCOT_ACTIVE_IDLE_MIN_MS,
   MASCOT_ACTIVE_IDLE_TRAVEL_MS,
+  isMascotIdleFidget,
   pickMascotActiveIdle,
   type MascotActiveIdle,
   type MascotActiveIdleMotion,
@@ -23,7 +24,6 @@ export interface MascotActiveIdleAttributes {
 export interface MascotActiveIdleOptions {
   enabled: boolean
   onStart?: () => void
-  onActivity?: () => void
   plan?: () => MascotActiveIdlePlan | null
   interruptOnPointerMove?: boolean
 }
@@ -51,7 +51,7 @@ function finisherOf(trip: MascotActiveIdle): string {
 }
 
 function advance(trip: MascotActiveIdle | null): MascotActiveIdle | null {
-  if (!trip) return null
+  if (!trip || isMascotIdleFidget(trip.motion)) return null
   if (trip.phase === 'outbound') return { ...trip, phase: 'away' }
   if (trip.phase === 'away') return { ...trip, phase: 'inbound', travel: opposite(trip.direction) }
   return null
@@ -72,7 +72,6 @@ export function useMascotActiveIdle(options: MascotActiveIdleOptions): MascotAct
 
   const markActivity = useCallback((interrupt: boolean) => {
     if (interrupt) setActiveIdle(null)
-    optionsRef.current.onActivity?.()
     const now = Date.now()
     if (now - lastActivityRef.current < MASCOT_ACTIVE_IDLE_ACTIVITY_THROTTLE_MS) return
     lastActivityRef.current = now
@@ -121,7 +120,7 @@ export function useMascotActiveIdle(options: MascotActiveIdleOptions): MascotAct
       lastMotionRef.current = motion
       optionsRef.current.onStart?.()
       const direction = plan?.direction ?? 'left'
-      setActiveIdle({ motion, phase: 'outbound', direction, travel: direction })
+      setActiveIdle({ motion, phase: isMascotIdleFidget(motion) ? 'away' : 'outbound', direction, travel: direction })
     }
     timer = window.setTimeout(start, wait())
     return () => window.clearTimeout(timer)
@@ -143,18 +142,19 @@ export function useMascotActiveIdle(options: MascotActiveIdleOptions): MascotAct
     })
   }, [])
 
-  const attributes: MascotActiveIdleAttributes = activeIdle
+  const trip = activeIdle && !isMascotIdleFidget(activeIdle.motion) ? activeIdle : null
+  const attributes: MascotActiveIdleAttributes = trip
     ? {
-        'data-mascot-active-idle': activeIdle.motion,
-        'data-mascot-idle-phase': activeIdle.phase,
-        'data-mascot-idle-direction': activeIdle.direction,
-        'data-mascot-idle-travel': activeIdle.travel
+        'data-mascot-active-idle': trip.motion,
+        'data-mascot-idle-phase': trip.phase,
+        'data-mascot-idle-direction': trip.direction,
+        'data-mascot-idle-travel': trip.travel
       }
     : {}
   return {
     activeIdle,
     activityRevision,
-    className: activeIdle ? 'composer-mascot-active-idle' : undefined,
+    className: trip ? 'composer-mascot-active-idle' : undefined,
     attributes,
     cancel,
     onAnimationEnd

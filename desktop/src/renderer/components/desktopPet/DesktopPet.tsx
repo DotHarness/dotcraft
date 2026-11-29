@@ -113,6 +113,7 @@ export function DesktopPet(): JSX.Element | null {
           style={{ transform: `rotate(${pose.rotation}deg) scale(${pose.scaleX}, ${pose.scaleY})` }}
           disabled={phase !== 'pet'}
           onDoubleClick={() => void api.command({ type: 'return' })}
+          onPointerEnter={idle.sleeping ? idle.wake : undefined}
           onPointerDown={event => {
             if (event.button !== 0) return
             press.current = { x: event.screenX, y: event.screenY, lastX: event.screenX }

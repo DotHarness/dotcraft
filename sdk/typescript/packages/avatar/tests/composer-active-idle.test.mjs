@@ -13,11 +13,11 @@ function harness(t, random = 0) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 })
   t.mock.method(window, 'setTimeout', globalThis.setTimeout)
   t.mock.method(window, 'clearTimeout', globalThis.clearTimeout)
-  const state = { random, idle: null, started: 0, activity: 0 }
+  const state = { random, idle: null, started: 0 }
   t.mock.method(Math, 'random', () => state.random)
   function Probe(props) { state.idle = useMascotActiveIdle(props); return null }
   const root = createRoot(document.querySelector('#root'))
-  const base = { enabled: true, onStart: () => { state.started++ }, onActivity: () => { state.activity++ } }
+  const base = { enabled: true, onStart: () => { state.started++ } }
   return {
     state,
     render: props => act(async () => root.render(createElement(Probe, { ...base, ...props }))),
@@ -70,10 +70,8 @@ test('activity cancels a trip and defers the next; pointer moves can be non-inte
     await h.fire('keydown')
     assert.equal(h.state.idle.activeIdle, null)
     assert.equal(h.state.idle.activityRevision, revision + 1)
-    assert.equal(h.state.activity, 1)
     await h.fire('keydown')
     assert.equal(h.state.idle.activityRevision, revision + 1)
-    assert.equal(h.state.activity, 2)
     await h.advance(34_999)
     assert.equal(h.state.idle.activeIdle, null)
     await h.advance(1)
@@ -94,7 +92,7 @@ test('activity cancels a trip and defers the next; pointer moves can be non-inte
 })
 
 test('the launch plan picks direction and motion pool, and a null plan skips the round', async t => {
-  const h = harness(t, 0.95)
+  const h = harness(t, 0.5)
   try {
     let allow = false
     await h.render({ plan: () => (allow ? { direction: 'right', motions: ['hop', 'rocket'] } : null) })

@@ -155,7 +155,7 @@ test('working hand items with a workStory keep held state across greeting withou
     assert.equal(robot().dataset.heldState, 'stowed')
     assert.equal(robot().dataset.exiting, 'false')
 
-    const laptopProps = { appearance: { ...originalAppearance, hand: 'magic-wand' }, catalog, state: 'working', motion: 'on', size: 58 }
+    const laptopProps = { appearance: { ...originalAppearance, hand: 'boba-tea' }, catalog, state: 'working', motion: 'on', size: 58 }
     await env.render(laptopProps, AppearanceAvatar)
     assert.equal(robot().dataset.heldState, 'stowed')
     await env.render({ ...laptopProps, state: 'greeting', eventSequence: 1 }, AppearanceAvatar)

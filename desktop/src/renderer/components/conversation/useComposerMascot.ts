@@ -19,12 +19,15 @@ import { FindOutWhyFeatureGuide } from '../featureGuides/guides'
 
 const DOTCRAFT_PLUGIN_ID = 'dotcraft'
 const SUCCESS_MS = 3200
+const STOPPED_MS = 2400
+const LONG_TURN_MS = 120_000
 const failedThreadsThisSession = new Set<string>()
 
 type LocalBubble =
   | { kind: 'error'; turnId: string }
   | { kind: 'guide'; turnId: string }
-  | { kind: 'success'; turnId: string }
+  | { kind: 'success'; turnId: string; long: boolean }
+  | { kind: 'stopped'; turnId: string }
   | { kind: 'approval' }
   | { kind: 'confirmInstall'; skill: string; context: string }
   | { kind: 'busy' }
@@ -49,6 +52,7 @@ export function useComposerMascot({
   const lastTurnId = lastTurn?.id
   const lastTurnStatus = lastTurn?.status
   const lastTurnError = lastTurn?.error
+  const lastTurnLong = lastTurn?.completedAt != null && Date.parse(lastTurn.completedAt) - Date.parse(lastTurn.startedAt) >= LONG_TURN_MS
   const lastTurnHasContent = lastTurn != null && hasTurnResponseContent(lastTurn, (turnDiffs.get(lastTurn.id)?.files.length ?? 0) > 0)
   const approvalItemId = pendingApproval?.itemId ?? null
   const isFailed = lastTurnStatus === 'failed'
@@ -96,12 +100,12 @@ export function useComposerMascot({
 
     if (turnStatus === 'running') {
       setLocal((prev) =>
-        prev && (prev.kind === 'error' || prev.kind === 'guide' || prev.kind === 'success' || prev.kind === 'approval') ? null : prev
+        prev && (prev.kind === 'error' || prev.kind === 'guide' || prev.kind === 'success' || prev.kind === 'stopped' || prev.kind === 'approval') ? null : prev
       )
       return
     }
 
-    if (wasActive && lastTurnId && (lastTurnStatus === 'failed' || lastTurnStatus === 'completed')) {
+    if (wasActive && lastTurnId && (lastTurnStatus === 'failed' || lastTurnStatus === 'completed' || lastTurnStatus === 'cancelled')) {
       const key = `${lastTurnId}:${lastTurnStatus}`
       if (handledRef.current !== key) {
         handledRef.current = key
@@ -112,16 +116,18 @@ export function useComposerMascot({
           const guide = friction && useFeatureGuideStore.getState().request('findOutWhy')
           setLocal({ kind: guide ? 'guide' : 'error', turnId: lastTurnId })
         }
-        else if (lastTurnHasContent && !hasRunningBackgroundWork(threadId)) setLocal({ kind: 'success', turnId: lastTurnId })
+        else if (lastTurnStatus === 'cancelled') setLocal({ kind: 'stopped', turnId: lastTurnId })
+        else if (lastTurnHasContent && !hasRunningBackgroundWork(threadId)) setLocal({ kind: 'success', turnId: lastTurnId, long: lastTurnLong })
       }
     }
-  }, [turnStatus, lastTurnId, lastTurnStatus, lastTurnHasContent, approvalItemId, local?.kind, threadId])
+  }, [turnStatus, lastTurnId, lastTurnStatus, lastTurnHasContent, lastTurnLong, approvalItemId, local?.kind, threadId])
 
   useEffect(() => {
-    if (local?.kind !== 'success') return
+    if (local?.kind !== 'success' && local?.kind !== 'stopped') return
+    const kind = local.kind
     const timer = setTimeout(() => {
-      setLocal((prev) => (prev?.kind === 'success' ? null : prev))
-    }, SUCCESS_MS)
+      setLocal((prev) => (prev?.kind === kind ? null : prev))
+    }, kind === 'success' ? SUCCESS_MS : STOPPED_MS)
     return () => clearTimeout(timer)
   }, [local])
 
@@ -282,6 +288,7 @@ export function useComposerMascot({
     let light: ComposerMascotInteraction['light']
     let bubble: ComposerMascotInteraction['bubble'] = null
     let guide: ComposerMascotInteraction['guide']
+    let reaction: ComposerMascotInteraction['reaction']
 
     switch (local?.kind) {
       case 'guide':
@@ -308,6 +315,10 @@ export function useComposerMascot({
       case 'success':
         expression = 'happy'
         light = 'success'
+        if (local.long) reaction = { clip: 'celebrate', key: local.turnId }
+        break
+      case 'stopped':
+        reaction = { clip: 'shrug', key: local.turnId }
         break
       case 'approval':
         expression = 'operator'
@@ -339,7 +350,7 @@ export function useComposerMascot({
         break
     }
 
-    if (!bubble && !guide && menuItems.length === 0 && expression === undefined && (light === undefined || light === 'default')) {
+    if (!bubble && !guide && !reaction && menuItems.length === 0 && expression === undefined && (light === undefined || light === 'default')) {
       return undefined
     }
 
@@ -348,6 +359,7 @@ export function useComposerMascot({
       light,
       bubble,
       guide,
+      reaction,
       menuItems
     }
   }, [

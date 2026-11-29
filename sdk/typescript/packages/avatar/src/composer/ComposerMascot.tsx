@@ -2,13 +2,20 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Animati
 import { AppearanceAvatar } from '../Avatar.js'
 import { deriveAppearance, mascotEnergyStyle, mascotPaletteOf, type AvatarPose } from '../index.js'
 import { useAvatarCatalog } from '../pack.js'
+import { clipPose, type AvatarClip } from '../motionClips.js'
 import { useComposerAvatarBehavior } from './useComposerAvatarBehavior.js'
 import { consumeMascotHandoff, recordMascotHandoff } from './mascotHandoff.js'
 import { useComposerProfile } from './useComposerProfile.js'
 import { useComposerMotion } from './useComposerMotion.js'
-import { MASCOT_SIZE, MASCOT_SCALE, MASCOT_HIDDEN_RATIO, MASCOT_RAISE, MASCOT_SLEEP_AFTER_MS, MASCOT_WAVE_DURATION_MS, MASCOT_WAVE_SETTLE_MS, MASCOT_SPARKLES } from './constants.js'
+import { MASCOT_SIZE, MASCOT_SCALE, MASCOT_HIDDEN_RATIO, MASCOT_RAISE, MASCOT_SLEEP_AFTER_MS, MASCOT_WAVE_DURATION_MS, MASCOT_WAVE_SETTLE_MS, MASCOT_SPARKLES, MASCOT_SIGN_WAVE_AFTER_MS, MASCOT_IDLE_FIDGETS, MASCOT_ACTIVE_IDLE_MOTIONS, isMascotIdleFidget } from './constants.js'
 import { useMascotActiveIdle } from './useMascotActiveIdle.js'
 import type { ComposerMascotProps, ComposerMascotContext, MascotExpression, MascotLight } from './types.js'
+
+type ClickReaction = 'wave' | 'hop-wave' | 'nod' | 'bow'
+const CLICK_REACTIONS: readonly ClickReaction[] = ['wave', 'hop-wave', 'nod', 'bow']
+const IDLE_PLAN = { motions: [...MASCOT_ACTIVE_IDLE_MOTIONS, ...MASCOT_IDLE_FIDGETS] }
+
+interface PlayingClip { id: AvatarClip; sequence: number; layer: 'reaction' | 'idle'; after?: () => void }
 export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion = 'system', theme = 'dark', focused = false, dragOver = false, bounceSignal = 0, interaction, reasoningEffort = 'off', speed = 'standard', anchorOffset = 0, anchorPushSignal = 0, handoff = false, beside, listening = false, catchSignal = 0, celebrateSignal = 0, outfitSignal = 0, renderCharacter, renderMenu, onNameRendered }: ComposerMascotProps) {
   const activeCatalog = useAvatarCatalog(catalog)
   const resolveAppearance = useCallback((target: string) => (appearanceOf ? appearanceOf(target) : deriveAppearance(target, activeCatalog.registry)), [appearanceOf, activeCatalog.registry])
@@ -31,6 +38,11 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
   const [pushLift, setPushLift] = useState(false)
   const [catching, setCatching] = useState(false)
   const [suiting, setSuiting] = useState(false)
+  const [playing, setPlaying] = useState<PlayingClip | null>(null)
+  const playingRef = useRef(playing)
+  playingRef.current = playing
+  const clipSequenceRef = useRef(0)
+  const lastClickRef = useRef<ClickReaction | null>(null)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const clearGestureRef = useRef<() => void>(() => {})
 
@@ -40,6 +52,8 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
   const hasMenu = renderMenu != null
   const bubble = interaction?.bubble ?? null
   const holdSign = interaction?.hold === 'sign'
+  const reaction = interaction?.reaction
+  const longFinish = reaction?.clip === 'celebrate'
 
   const laptopActive =
     !sleeping &&
@@ -51,7 +65,7 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
   const expression: MascotExpression = sleeping ? 'sleep' : waving ? 'happy' : baseExpression
   const semanticAvatarPose: AvatarPose = light === 'error'
     ? 'blocked'
-    : light === 'success'
+    : light === 'success' && !longFinish
       ? 'done'
       : sleeping
         ? 'sleep'
@@ -73,8 +87,20 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
     light === 'default'
   const idle = useMascotActiveIdle({
     enabled: ambient && !sleeping && !reduced,
-    onStart: () => clearGestureRef.current()
+    onStart: () => clearGestureRef.current(),
+    plan: () => IDLE_PLAN
   })
+  const fidget = idle.activeIdle && isMascotIdleFidget(idle.activeIdle.motion) ? idle.activeIdle.motion : undefined
+  const play = useCallback((id: AvatarClip, layer: PlayingClip['layer'], after?: () => void) => {
+    clearGestureRef.current()
+    setPlaying({ id, layer, after, sequence: ++clipSequenceRef.current })
+  }, [])
+  const completeClip = useCallback((sequence: number) => {
+    const current = playingRef.current
+    if (current?.sequence !== sequence) return
+    setPlaying(null)
+    current.after?.()
+  }, [])
   const avatarBehavior = useComposerAvatarBehavior({
     semanticPose: semanticAvatarPose,
     baseExpression,
@@ -82,7 +108,7 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
     dragOver,
     sleeping,
     waving,
-    activeIdle: idle.activeIdle != null,
+    activeIdle: idle.activeIdle != null || playing != null,
     bounceSignal,
     reducedMotion: reduced
   })
@@ -230,7 +256,7 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
     const prev = prevLightRef.current
     prevLightRef.current = light
     if (light === prev || reduced) return
-    if (light === 'success') {
+    if (light === 'success' && !longFinish) {
       setCheering(true)
       setSparkling(true)
     } else if (light === 'error') {
@@ -241,17 +267,49 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
   useEffect(() => {
     if (!ambient || reduced) {
       setSleeping(false)
+      setPlaying((current) => (current?.layer === 'idle' ? null : current))
       return
     }
     if (sleeping || idle.activeIdle) return
-    const timer = window.setTimeout(() => setSleeping(true), MASCOT_SLEEP_AFTER_MS)
+    const timer = window.setTimeout(() => play('stretch', 'idle', () => play('doze', 'idle', () => setSleeping(true))), MASCOT_SLEEP_AFTER_MS)
     return () => window.clearTimeout(timer)
-  }, [ambient, idle.activityRevision, sleeping, idle.activeIdle, reduced])
+  }, [ambient, idle.activityRevision, sleeping, idle.activeIdle, reduced, play])
 
   const wake = useCallback(() => {
     setSleeping(false)
-    if (!reduced) setStartled(true)
-  }, [reduced])
+    if (!reduced) play('wake', 'reaction')
+  }, [reduced, play])
+
+  useEffect(() => {
+    if (semanticAvatarPose !== 'waiting' || reduced || playing) return
+    const timer = window.setTimeout(() => play('sign-wave', 'reaction'), MASCOT_SIGN_WAVE_AFTER_MS)
+    return () => window.clearTimeout(timer)
+  }, [semanticAvatarPose, reduced, playing, play])
+
+  useEffect(() => {
+    if (!reaction || reduced) return
+    idle.cancel()
+    play(reaction.clip, 'reaction')
+  }, [reaction?.key])
+
+  const react = (): void => {
+    if (reduced || waving || playingRef.current?.layer === 'reaction') return
+    if (semanticAvatarPose === 'waiting') {
+      play('sign-wave', 'reaction')
+      return
+    }
+    const pool = semanticAvatarPose === 'idle' ? CLICK_REACTIONS.filter((id) => id !== lastClickRef.current) : ['wave' as const]
+    const pick = pool[Math.floor(Math.random() * pool.length)]
+    lastClickRef.current = pick
+    idle.cancel()
+    if (pick !== 'wave') {
+      play(pick, 'reaction')
+      return
+    }
+    setPlaying(null)
+    setWaving(true)
+    setGreetingSequence((value) => value + 1)
+  }
 
   useEffect(() => {
     if (!waving) return
@@ -274,7 +332,6 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
     idle.onAnimationEnd(event)
     switch (event.animationName) {
       case 'dca-action-wave-arm':
-      case 'dca-action-sign-wave-arm':
         setWaving(false)
         break
       case 'composer-mascot-launch':
@@ -354,9 +411,11 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
       .filter(Boolean)
       .join(' ') || undefined
 
-  const character = <AppearanceAvatar appearance={look} catalog={activeCatalog} size={MASCOT_SIZE} state={avatarBehavior.pose}
+  const clip = playing?.id ?? fidget
+  const character = <AppearanceAvatar appearance={look} catalog={activeCatalog} size={MASCOT_SIZE} state={clip ? clipPose(clip) : avatarBehavior.pose}
     expression={avatarBehavior.expression} gesture={avatarBehavior.gesture}
     gestureSequence={avatarBehavior.gestureSequence} onGestureComplete={avatarBehavior.completeGesture}
+    clip={clip} clipSequence={playing?.sequence ?? -(idle.activityRevision + 1)} onClipComplete={completeClip}
     eventSequence={bounceSignal + greetingSequence} motion={reduced ? 'off' : 'on'} />
   return (
     <div
@@ -427,14 +486,8 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
                 style={{ pointerEvents: 'auto', cursor: hasMenu ? 'context-menu' : undefined }}
                 onMouseEnter={sleeping ? wake : undefined}
                 onClick={() => {
-                  if (sleeping) {
-                    wake()
-                    return
-                  }
-                  if (!reduced) {
-                    setWaving(true)
-                    setGreetingSequence((value) => value + 1)
-                  }
+                  if (sleeping) wake()
+                  else react()
                 }}
                 onContextMenu={
                   hasMenu

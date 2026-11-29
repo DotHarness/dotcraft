@@ -1,3 +1,5 @@
+import { clipDuration } from '../motionClips.js'
+
 export const MASCOT_SIZE = 58
 export const MASCOT_SCALE = 0.75
 export const MASCOT_HIDDEN_RATIO = 0.06
@@ -5,14 +7,18 @@ export const MASCOT_RAISE = 3
 export const MASCOT_SLEEP_AFTER_MS = 90_000
 export const MASCOT_WAVE_DURATION_MS = 1_600
 export const MASCOT_WAVE_SETTLE_MS = 400
+export const MASCOT_SIGN_WAVE_AFTER_MS = 20_000
 export const MASCOT_ACTIVE_IDLE_MIN_MS = 35_000
 export const MASCOT_ACTIVE_IDLE_JITTER_MS = 30_000
 export const MASCOT_ACTIVE_IDLE_ACTIVITY_THROTTLE_MS = 500
 
-export type MascotActiveIdleMotion = 'hop' | 'rocket' | 'hover'
+export type MascotIdleFidget = 'look-around' | 'step' | 'sway'
+export type MascotActiveIdleMotion = 'hop' | 'rocket' | 'hover' | MascotIdleFidget
 export type MascotActiveIdlePhase = 'outbound' | 'away' | 'inbound'
 export type MascotIdleDirection = 'left' | 'right'
 export const MASCOT_ACTIVE_IDLE_MOTIONS: readonly MascotActiveIdleMotion[] = ['hop', 'rocket', 'hover']
+export const MASCOT_IDLE_FIDGETS: readonly MascotIdleFidget[] = ['look-around', 'step', 'sway']
+export const isMascotIdleFidget = (motion: MascotActiveIdleMotion): motion is MascotIdleFidget => (MASCOT_IDLE_FIDGETS as readonly string[]).includes(motion)
 
 export interface MascotActiveIdleState {
   motion: MascotActiveIdleMotion
@@ -41,13 +47,28 @@ export const MASCOT_PROFILE_TRANSITION_DURATION_MS = 1240
 export const MASCOT_ACTIVE_IDLE_TRAVEL_MS: Record<MascotActiveIdleMotion, number> = {
   hop: 2400,
   rocket: 1800,
-  hover: 1800
+  hover: 1800,
+  'look-around': 0,
+  step: 0,
+  sway: 0
 }
 
 export const MASCOT_ACTIVE_IDLE_HOLD_MS: Record<MascotActiveIdleMotion, number> = {
   hop: 1400,
   rocket: 1400,
-  hover: 2800
+  hover: 2800,
+  'look-around': clipDuration('look-around'),
+  step: clipDuration('step'),
+  sway: clipDuration('sway')
+}
+
+const MOTION_WEIGHT: Record<MascotActiveIdleMotion, number> = {
+  hop: 0.4,
+  rocket: 0.16,
+  hover: 0.06,
+  'look-around': 0.16,
+  step: 0.12,
+  sway: 0.1
 }
 
 export function pickMascotActiveIdle(
@@ -55,13 +76,11 @@ export function pickMascotActiveIdle(
   previous: MascotActiveIdleMotion | null,
   allowed: readonly MascotActiveIdleMotion[] = MASCOT_ACTIVE_IDLE_MOTIONS
 ): MascotActiveIdleMotion {
-  const preferred: MascotActiveIdleMotion = random < 0.65 ? 'hop' : random < 0.9 ? 'rocket' : 'hover'
-  const selected = allowed.includes(preferred)
-    ? preferred
-    : MASCOT_ACTIVE_IDLE_MOTIONS.find((motion) => allowed.includes(motion)) ?? preferred
-  if (selected !== previous || allowed.length < 2) return selected
-  const alternate: MascotActiveIdleMotion = selected === 'hop' ? 'rocket' : selected === 'rocket' ? 'hop' : 'rocket'
-  return allowed.includes(alternate) ? alternate : allowed.find((motion) => motion !== selected) ?? selected
+  const order = (Object.keys(MOTION_WEIGHT) as MascotActiveIdleMotion[]).filter((motion) => allowed.includes(motion))
+  const pool = order.length > 1 ? order.filter((motion) => motion !== previous) : order
+  const total = pool.reduce((sum, motion) => sum + MOTION_WEIGHT[motion], 0)
+  let pick = random * total
+  return pool.find((motion) => (pick -= MOTION_WEIGHT[motion]) < 0) ?? pool[pool.length - 1]
 }
 
 export const MASCOT_SPARKLES = Array.from({ length: 7 }, (_, i) => {

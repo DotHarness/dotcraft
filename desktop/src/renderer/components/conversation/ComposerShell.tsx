@@ -49,6 +49,7 @@ export interface ComposerMascotInteraction {
   guide?: ReactNode
   menuItems?: ContextMenuItem[]
   hold?: 'sign'
+  reaction?: { clip: 'celebrate' | 'shrug'; key: string }
 }
 
 export type ComposerMascotReasoningEffort = 'off' | 'low' | 'medium' | 'high' | 'extraHigh' | 'max'

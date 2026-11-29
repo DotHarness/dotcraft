@@ -16,7 +16,10 @@ import { useAvatarCatalog, useOutfit, type AvatarCatalog } from './pack.js'
 import { useMotionEnvironment, useOnscreen, useTransitionPause } from './environment.js'
 import { useGesture } from './useGesture.js'
 import { useEventReplay } from './useEventReplay.js'
-import { useWorkStory } from './useWorkStory.js'
+import { useWorkStory, type WorkStoryKind } from './useWorkStory.js'
+import { useClip } from './useClip.js'
+import { ClipFx, type AvatarClip } from './motionClips.js'
+import { ToolStoryFx, toolVerbOf } from './toolStories.js'
 import { usePoseHandoff } from './usePoseHandoff.js'
 
 export type SizeTier = 'compact' | 'standard' | 'full'
@@ -36,8 +39,11 @@ export interface AppearanceAvatarProps {
   gesture?: AvatarGesture
   gestureSequence?: number
   onGestureComplete?: (sequence: number) => void
+  clip?: AvatarClip
+  clipSequence?: number
+  onClipComplete?: (sequence: number) => void
 }
-export function AppearanceAvatar({ appearance: storedAppearance, catalog, state = 'idle', size = 44, motion = 'off', paused = false, label, eventSequence = 0, className, expression, gesture, gestureSequence = 0, onGestureComplete }: AppearanceAvatarProps) {
+export function AppearanceAvatar({ appearance: storedAppearance, catalog, state = 'idle', size = 44, motion = 'off', paused = false, label, eventSequence = 0, className, expression, gesture, gestureSequence = 0, onGestureComplete, clip, clipSequence = 0, onClipComplete }: AppearanceAvatarProps) {
   const { appearance, catalog: activeCatalog } = useOutfit(storedAppearance, useAvatarCatalog(catalog))
   const { registry } = activeCatalog
   const ref = useRef<HTMLSpanElement>(null)
@@ -63,7 +69,7 @@ export function AppearanceAvatar({ appearance: storedAppearance, catalog, state 
 
   const held = !compact && handId !== 'none'
   const heldComponent = held ? activeCatalog.componentOf(handId) : undefined
-  const heldStory = heldComponent?.slot === 'hand' ? heldComponent.workStory : undefined
+  const heldStory: WorkStoryKind | undefined = heldComponent?.slot === 'hand' ? heldComponent.workStory : held && toolVerbOf(handId) ? 'tool' : undefined
   const stowsHeld = (target: AvatarPose) => (target === 'working' && !heldStory) || target === 'waiting'
   const [shownExpression, setShownExpression] = useState(expression)
   useEffect(() => { if (!animated || (!paused && visible)) setShownExpression(expression) }, [expression, animated, paused, visible])
@@ -88,7 +94,9 @@ export function AppearanceAvatar({ appearance: storedAppearance, catalog, state 
   }, [state, displayed, animated, paused, visible, identity, eventSequence, displayedSequence, exiting, captureHandoff, heldStory])
 
   const pose = animated ? displayed : state
-  useWorkStory(ref, animated && pose === 'working' && !exiting, paused || !visible, heldStory ?? 'laptop')
+  useWorkStory(ref, animated && pose === 'working' && !exiting, paused || !visible, heldStory ?? 'laptop', handId)
+  useClip(ref, clip, clipSequence, displayed === state && !exiting, animated, paused || !visible, onClipComplete)
+  const fullMotion = animated && tier === 'full'
   const effects = compact ? 'off' : tier === 'full' && animated ? 'live' : 'static'
   const classes = [
     'dca-rig',
@@ -176,7 +184,7 @@ export function AppearanceAvatar({ appearance: storedAppearance, catalog, state 
     data-pose={pose} data-mode={motion} data-motion={animated ? 'on' : 'off'} data-paused={paused || !visible} data-exiting={exiting} data-compact={compact}
     data-size-tier={tier} data-effects={effects}
     data-head={headId} data-face={faceId} data-hand={handId} data-back={backId} data-skin={skinId} data-base-face={appearance.baseFace}
-    data-gesture={animated ? gesture : undefined} data-held-state={held ? (stowsHeld(pose) ? 'stowed' : 'holding') : undefined}>
+    data-gesture={animated ? gesture : undefined} data-clip={clip} data-held-state={held ? (stowsHeld(pose) ? 'stowed' : 'holding') : undefined}>
     <svg className="dca-canvas" width={size} height={size} viewBox="0 0 1024 1024" fill="none" role={label ? 'img' : undefined} aria-hidden={label ? undefined : true}
       aria-label={label}>
       <g className="dca-body-motion"><g className={classes}>
@@ -184,6 +192,8 @@ export function AppearanceAvatar({ appearance: storedAppearance, catalog, state 
           top={top} headBack={headBack} held={heldNode} accessory={accessory}
           faceplate={faceplate} back={back} front={front} surface={overlay} paint={paint} paletteRegistry={registry} />
       </g></g>
+      {fullMotion && pose === 'working' && heldStory === 'tool' && !exiting && <ToolStoryFx hand={handId} />}
+      {fullMotion && clip && <ClipFx clip={clip} />}
     </svg>
   </span>
 }

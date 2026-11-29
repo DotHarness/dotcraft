@@ -95,7 +95,7 @@ names an item missing from the active registry, rendering treats that slot as `'
 |------|--------|-------|
 | `head` | Head top (replacing the antenna and its status light), with an optional behind-body drape layer | Hats, novelty objects, hair silhouettes, and costume hoods. The optional behind-body layer renders in front of `back` items and behind the body outline so twin-tails, long hair, and hood collars frame the silhouette without covering moving arms or consuming `back`. |
 | `face` | Brow band, a faceplate over the screen, or a rim site | Brow and rim items never paint on the screen. Rim items mount at one of two rim sites (section 6), combine with every hat, and are exclusive with brow items and faceplates because they share the slot. A faceplate replaces the native face with its own expression layers and stays visible at compact size because it defines the head silhouette. |
-| `hand` | Screen-left hand | Follows the arm and stows for laptop and question-sign work props. A conducting item stays in hand while working (section 8.1). |
+| `hand` | Screen-left hand | Follows the arm and stows for laptop and question-sign work props. An item with a working story, such as a conducting item or a tool, stays in hand while working (sections 8.1 and 8.2). |
 | `back` | Behind the body, with an optional front layer under the work props | Wings, capes, packs, ribbons, rings, orbits, and auras. An orbiting body renders its far half behind and its near half in front, switching layer only where it is clear of the robot silhouette. A creature that holds on to the robot draws its gripping parts in the front layer. |
 | `skin` | Body and arm material | Overlay skins keep the palette paint, whereas paint skins replace it. Face marks keep the palette in both kinds. |
 
@@ -285,6 +285,81 @@ The package drives each story with the Web Animations API from a single exported
 the avatar's motion-off, reduced-motion, paused, and offscreen rules to it. The design catalog
 reviews the same timelines.
 
+### 8.2 Tool Working Stories
+
+A built-in tool stays in hand while working and plays its verb's story instead of the laptop. Tools
+that do the same kind of work share a verb. Any other held item is stowed and the laptop shows, so
+the avatar never gains a prop it is not holding.
+
+| Verb | Tools | Story |
+|------|-------|-------|
+| Strike | Thunder hammer, Pickaxe | Brings the head down on a block in a rhythm of three, checks the work, and lands two quick finishing blows, with sparks where the head meets the block. |
+| Turn | Wrench, Master key | Holds the tool out level and turns it in short ratchet strokes, then gives one firm final turn. |
+| Inspect | Magnifier | Sweeps the lens across the work with the eyes following it, spots something, and leans in. |
+| Sweep | Bug net, Paintbrush | Swings the tool in wide strokes beside the body with a trail along the arc its tip travels, and finishes on one scoop. |
+| Cast | Magic wand, Staff | Circles the tool while light gathers on its tip, winds back, and casts a burst of stars from the tip. |
+
+- Each loop opens with the arm down, raises the tool once over about 360 ms, works with the arm
+  between 60° and 132°, and lowers it once over about 520 ms before the loop repeats. The arm never
+  pumps between rest and raised inside a loop, because each pass through that move shows the arm
+  band's corner at the shoulder.
+- The tool keeps the grip it rests in. A strike turns the wrist to bring the head down instead of
+  flipping the grip, and a sweeping tool turns with the arm so its head travels the arc instead of
+  pivoting in place.
+- Sparks, trails, glow, and stars are placed from the tool's tip as the arm, wrist, and body pose it,
+  so they stay on the tip through the swing. They render only at full size.
+- The face keeps the operator expression, and the other working-story rules apply.
+
+### 8.3 Motion Clips
+
+A host can ask an avatar for a one-shot motion clip. A clip is a fixed timeline over the arms, held
+item, body, face, antenna, and its own effects that starts and ends at the resting pose, so clips
+chain through rest.
+
+| Clip | Pose | Motion |
+|------|------|--------|
+| `hop-wave` | idle | Springs up with the arm already raised, lands, and waves. |
+| `nod` | idle | Two quick nods with the happy face. |
+| `bow` | idle | Dips with the eyes lowered and holds a beat. |
+| `celebrate` | idle | Three bouncing hops with the arms trading cheers and confetti bursting on the first. |
+| `shrug` | idle | Lifts both arms level on the wave hinge while the body rises and tilts, under a question mark. |
+| `sign-wave` | waiting | Keeps the question sign raised while the free hand waves once. |
+| `look-around` | idle | Glances left, then right, the body following the eyes. |
+| `step` | idle | Rocks from side to side with a small lift each beat, arms swinging opposite. |
+| `sway` | idle | Rocks to a beat with the arms swinging lightly and notes drifting up. |
+| `stretch` | idle | Crouches, then reaches both arms high with the eyes shut. |
+| `doze` | idle | The eyes close and the body sinks lower and lower. |
+| `wake` | idle | Jolts up out of the doze under an exclamation mark, then settles. |
+
+- Raised arms use the wave's hinge and stay at or below 143°, beyond which the shoulder corner
+  shows. Arms at the side swing at most 10°. A clip raises an arm once, alternates inside the raised
+  range, and lowers it once.
+- The host shows the clip's pose while it plays. The clip starts once that pose is shown, after any
+  prop retract, and when it ends or is replaced the rig blends from where it is into whatever drives
+  it next within 240 ms.
+- The avatar reports when a clip ends. With motion off, reduced motion, or at compact size it ends
+  at once without moving, and it holds while the avatar is paused or offscreen.
+- Clip effects render only at full size.
+
+### 8.4 Composer Mascot Moments
+
+The composer mascot layers its motion: an event reaction outranks a state loop, which outranks an
+idle fidget, and a higher layer takes over at once.
+
+- A click on an idle mascot plays one of four reactions, never the same twice in a row: the greeting
+  wave, `hop-wave`, `nod`, or `bow`. While it holds the question sign a click plays `sign-wave`,
+  and in any other pose it plays the greeting wave.
+- While the sign is held, `sign-wave` also plays after every 20 s of waiting, so the sign never
+  drops while the mascot asks for attention.
+- The host marks a finished turn as long when it worked for at least 2 minutes. A long finish plays
+  `celebrate` in place of the success cheer, and a turn the person stops plays `shrug`.
+- Idle fidgets share the active-idle round: each round plays one trip away or one of `look-around`,
+  `step`, and `sway` in place, never the same motion twice in a row.
+- After 90 s of ambient idle the mascot plays `stretch` and `doze`, then sleeps. Only hovering or
+  clicking the mascot wakes it, with `wake`. Anything that ends ambient idle, such as focusing the
+  composer, wakes it quietly. Pointer movement and keys elsewhere in the window never wake it,
+  because a mascot that wakes at every move never looks asleep.
+
 ## 9. Effects
 
 Effects live in the SVG document and are driven by CSS, so they inherit the avatar's pause,
@@ -396,6 +471,10 @@ named profile, when the pet derives from the name. The energy and glow palette f
 record through `mascotPaletteOf`.
 
 Only items in the bag can be worn. Wearing follows `equip`; taking an item off leaves it in the bag.
+
+The detached pet sleeps after 90 s of ambient idle on the desktop. Hovering or clicking it, or
+anything that ends ambient idle, wakes it. Pointer movement and keys elsewhere on the desktop never
+wake it.
 
 ### 11.3 Finds
 

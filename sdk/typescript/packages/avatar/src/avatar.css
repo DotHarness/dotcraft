@@ -6,6 +6,8 @@
 }
 
 .dca-canvas { overflow: visible; }
+.dca-motion-fx { pointer-events: none; }
+.dca-motion-fx [data-fx] { opacity: 0; transform-box: fill-box; transform-origin: center; }
 .dca-body-motion { transform-origin: 512px 760px; }
 .dca-robot[data-motion='on'] .dca-body-motion {
   transition: transform 260ms cubic-bezier(.22, .7, .3, 1);

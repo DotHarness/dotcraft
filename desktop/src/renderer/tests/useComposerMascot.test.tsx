@@ -51,7 +51,7 @@ function MascotHarness(): JSX.Element {
   const interaction = useComposerMascot({ threadId: THREAD_ID, workspacePath: '<workspace>' })
   const bubble = interaction?.bubble
   return (
-    <div data-testid="mascot" data-light={interaction?.light ?? 'default'}>
+    <div data-testid="mascot" data-light={interaction?.light ?? 'default'} data-reaction={interaction?.reaction?.clip ?? 'none'}>
       {bubble && (
         <section aria-label="mascot bubble">
           <h1>{bubble.title}</h1>
@@ -260,13 +260,32 @@ describe('useComposerMascot turn completion', () => {
     return { id: 'turn-done', threadId: THREAD_ID, status, items, startedAt: '2026-08-27T00:00:00.000Z' }
   }
 
-  function finishTurn(items: ConversationItem[]): void {
+  function finishTurn(items: ConversationItem[], status: ConversationTurn['status'] = 'completed', completedAt?: string): void {
     useConversationStore.setState({ turnStatus: 'running', turns: [turn('running', items)] })
     renderHarness()
     act(() => {
-      useConversationStore.setState({ turnStatus: 'idle', turns: [turn('completed', items)] })
+      useConversationStore.setState({ turnStatus: 'idle', turns: [{ ...turn(status, items), completedAt }] })
     })
   }
+
+  const reply: ConversationItem = { id: 'reply', type: 'agentMessage', status: 'completed', text: 'Done.', createdAt: '2026-08-27T00:00:01.000Z' }
+
+  it('keeps the short cheer for a turn under two minutes', () => {
+    finishTurn([reply], 'completed', '2026-08-27T00:01:59.000Z')
+    expect(screen.getByTestId('mascot')).toHaveAttribute('data-light', 'success')
+    expect(screen.getByTestId('mascot')).toHaveAttribute('data-reaction', 'none')
+  })
+
+  it('celebrates a turn that worked for at least two minutes', () => {
+    finishTurn([reply], 'completed', '2026-08-27T00:02:00.000Z')
+    expect(screen.getByTestId('mascot')).toHaveAttribute('data-reaction', 'celebrate')
+  })
+
+  it('shrugs when the person stops the turn', () => {
+    finishTurn([reply], 'cancelled')
+    expect(screen.getByTestId('mascot')).toHaveAttribute('data-reaction', 'shrug')
+    expect(screen.getByTestId('mascot')).toHaveAttribute('data-light', 'default')
+  })
 
   it('celebrates without a bubble when nothing keeps running', () => {
     finishTurn([{ id: 'reply', type: 'agentMessage', status: 'completed', text: 'Done.', createdAt: '2026-08-27T00:00:01.000Z' }])

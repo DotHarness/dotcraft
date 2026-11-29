@@ -180,65 +180,6 @@
   transition: opacity 180ms ease 340ms;
 }
 
-/* Click greeting while the sign is held: only the angle moves, and it starts and ends
-   exactly at the held pose so the hand-off to .dca-action-hold-sign is seamless.
-   The compound selector outranks the lone .dca-action-wave arm rule. */
-@keyframes dca-action-sign-wave-arm {
-  0% {
-    transform: translate(-48px, 88px) rotate(-128deg) scaleY(0.8);
-  }
-  18% {
-    transform: translate(-48px, 88px) rotate(-143deg) scaleY(0.8);
-  }
-  42% {
-    transform: translate(-48px, 88px) rotate(-113deg) scaleY(0.8);
-  }
-  66% {
-    transform: translate(-48px, 88px) rotate(-143deg) scaleY(0.8);
-  }
-  86% {
-    transform: translate(-48px, 88px) rotate(-120deg) scaleY(0.8);
-  }
-  100% {
-    transform: translate(-48px, 88px) rotate(-128deg) scaleY(0.8);
-  }
-}
-
-/* Pure rotation about the hand's pivot: the shoulder hinge (791,514) shifted by the
-   held translate (-48,88), i.e. C = (743,602), by exactly the arm's angular deviation
-   from -128° at each step. Same centre and delta keeps the board gripped. */
-@keyframes dca-action-sign-wave-prop {
-  0% {
-    transform: rotate(0deg);
-  }
-  18% {
-    transform: rotate(-15deg);
-  }
-  42% {
-    transform: rotate(15deg);
-  }
-  66% {
-    transform: rotate(-15deg);
-  }
-  86% {
-    transform: rotate(8deg);
-  }
-  100% {
-    transform: rotate(0deg);
-  }
-}
-
-.dca-action-hold-sign.dca-action-wave .dca-part-arm-r-w,
-.dca-action-hold-sign.dca-action-wave .dca-part-arm-r-b {
-  animation: dca-action-sign-wave-arm 1.6s ease-in-out;
-}
-
-.dca-action-hold-sign.dca-action-wave .dca-part-prop-sign {
-  transform-box: view-box;
-  transform-origin: 743px 602px;
-  animation: dca-action-sign-wave-prop 1.6s ease-in-out;
-}
-
 /* The cheer reuses the wave's slide-then-rotate hinge grammar, so the outline wraps
    the band and the colour stays seam-continuous. */
 .dca-action-celebrate .dca-part-arm-l-w,

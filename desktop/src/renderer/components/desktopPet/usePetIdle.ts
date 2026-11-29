@@ -16,6 +16,7 @@ export interface PetIdleOptions {
 
 export function usePetIdle({ activity, available, reduced, position }: PetIdleOptions): ReturnType<typeof useComposerAvatarBehavior> & {
   sleeping: boolean
+  wake: () => void
   activeIdle: MascotActiveIdle | null
   idleClassName: string | undefined
   idleAttributes: MascotActiveIdleAttributes
@@ -27,7 +28,6 @@ export function usePetIdle({ activity, available, reduced, position }: PetIdleOp
   positionRef.current = position
   const idle = useMascotActiveIdle({
     enabled: ambient && !sleeping,
-    onActivity: () => setSleeping(false),
     // The overlay spans the whole work area, so a pointer move anywhere would yank a trip home.
     interruptOnPointerMove: false,
     plan: () => petActiveIdlePlan(positionRef.current, { width: window.innerWidth, height: window.innerHeight })
@@ -50,6 +50,7 @@ export function usePetIdle({ activity, available, reduced, position }: PetIdleOp
   return {
     ...behavior,
     sleeping: asleep,
+    wake: () => setSleeping(false),
     gesture: ambient && !asleep ? behavior.gesture : undefined,
     activeIdle: idle.activeIdle,
     idleClassName: idle.className,

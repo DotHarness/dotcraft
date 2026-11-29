@@ -23,7 +23,8 @@ export interface ComposerMascotProps {
   focused?: boolean
   dragOver?: boolean
   bounceSignal?: number
-  interaction?: { expression?: MascotExpression; light?: MascotLight; hold?: 'sign'; bubble?: ReactNode }
+  /** `reaction` plays once each time its key changes: a long finish celebrates, a stopped turn shrugs. */
+  interaction?: { expression?: MascotExpression; light?: MascotLight; hold?: 'sign'; bubble?: ReactNode; reaction?: { clip: 'celebrate' | 'shrug'; key: string } }
   reasoningEffort?: ComposerMascotContext['reasoningEffort']
   speed?: ComposerMascotContext['speed']
   anchorOffset?: number

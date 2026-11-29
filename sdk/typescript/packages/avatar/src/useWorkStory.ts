@@ -1,11 +1,12 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { CONDUCT_STORY_CHANNELS, CONDUCT_STORY_DURATION, conductStoryKeyframes, type ConductStoryChannel } from './conductStory.js'
 import { CRAFT_STORY_CHANNELS, CRAFT_STORY_DURATION, craftStoryKeyframes, type CraftStoryChannel } from './craftStory.js'
+import { toolStoryTimeline } from './toolStories.js'
 import { WORK_STORY_CHANNELS, WORK_STORY_DURATION, workStoryKeyframes, type WorkStoryChannel } from './workStory.js'
 
 const EXIT_MS = 160
 
-export type WorkStoryKind = 'laptop' | 'conduct' | 'craft'
+export type WorkStoryKind = 'laptop' | 'conduct' | 'craft' | 'tool'
 
 interface Story {
   duration: number
@@ -13,7 +14,7 @@ interface Story {
   tracks: { selector: string; property: string; frames: Keyframe[] }[]
 }
 
-const STORIES: Record<WorkStoryKind, Story> = {
+const STORIES: Record<Exclude<WorkStoryKind, 'tool'>, Story> = {
   laptop: {
     duration: WORK_STORY_DURATION,
     // The laptop reveals after 1200 ms and its arm spring settles 320 ms later; the CSS loop plays until then.
@@ -35,12 +36,14 @@ const STORIES: Record<WorkStoryKind, Story> = {
   },
 }
 
-export function useWorkStory(ref: RefObject<Element | null>, active: boolean, paused: boolean, kind: WorkStoryKind = 'laptop') {
+const storyOf = (kind: WorkStoryKind, hand: string): Story => kind === 'tool' ? { ...toolStoryTimeline(hand), delay: 0 } : STORIES[kind]
+
+export function useWorkStory(ref: RefObject<Element | null>, active: boolean, paused: boolean, kind: WorkStoryKind = 'laptop', hand = 'none') {
   const running = useRef<Animation[]>([])
   useEffect(() => {
     const root = ref.current
     if (!active || !root || typeof root.animate !== 'function') return
-    const story = STORIES[kind]
+    const story = storyOf(kind, hand)
     const created: { animation: Animation; element: Element; property: string }[] = []
     for (const { selector, property, frames } of story.tracks) {
       root.querySelectorAll(selector).forEach(element => {
@@ -58,7 +61,7 @@ export function useWorkStory(ref: RefObject<Element | null>, active: boolean, pa
         if (from) element.animate([{ [property]: from, offset: 0 }], { duration: EXIT_MS, easing: 'ease-out' })
       }
     }
-  }, [ref, active, kind])
+  }, [ref, active, kind, hand])
   useEffect(() => {
     for (const animation of running.current) {
       if (paused && animation.playState === 'running') animation.pause()

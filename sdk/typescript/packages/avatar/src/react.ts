@@ -31,6 +31,8 @@ export {
   type AvatarSkinOverlayComponentItem,
   type AvatarSkinPaintComponentItem,
 } from './pack.js'
+export { clipDuration, clipPose, type AvatarClip } from './motionClips.js'
+export { toolStoryDuration, toolVerbOf, type ToolVerb } from './toolStories.js'
 export { useAvatarGaze, type AvatarGazeOptions } from './useAvatarGaze.js'
 
 export { ComposerMascot } from './composer/ComposerMascot.js'
