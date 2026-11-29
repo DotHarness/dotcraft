@@ -797,6 +797,19 @@
             }
           ]
         },
+        "questions": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/AsyncUserInputQuestion"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "text": {
           "type": "string"
         }
@@ -1589,6 +1602,32 @@
         "reasons",
         "rememberedPrefixes",
         "remembersExactCommand"
+      ]
+    },
+    "AsyncUserInputQuestion": {
+      "title": "AsyncUserInputQuestion",
+      "type": "object",
+      "properties": {
+        "options": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "title"
       ]
     },
     "AutomationCreateParams": {

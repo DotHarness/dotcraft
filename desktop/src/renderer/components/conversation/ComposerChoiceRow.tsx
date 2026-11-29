@@ -111,13 +111,15 @@ export function composerChoiceRowStyle(
 ): CSSProperties {
   const decision = density === 'decision'
 
+  // Decision rows align to the first line, so wrapped labels and answers keep the number on top.
   return {
     display: 'flex',
-    alignItems: 'center',
+    alignItems: decision ? 'flex-start' : 'center',
     gap: decision ? '8px' : '7px',
     width: '100%',
+    minWidth: 0,
     minHeight: decision ? SIDEBAR_ROW_MIN_HEIGHT : '32px',
-    padding: decision ? '0 12px' : '4px 8px',
+    padding: decision ? '3px 12px' : '4px 8px',
     border: decision ? 'none' : composerChoiceRowBorder(selected, highlighted),
     borderRadius: decision ? 'var(--sidebar-control-radius)' : '8px',
     background: decision
@@ -175,6 +177,7 @@ export function composerChoiceNumberStyle(density: ComposerChoiceDensity = 'comp
 function composerChoiceLabelWrapStyle(density: ComposerChoiceDensity): CSSProperties {
   return {
     minWidth: 0,
+    minHeight: density === 'decision' ? '24px' : undefined,
     flex: '1 1 auto',
     display: 'inline-flex',
     alignItems: 'center',
@@ -195,7 +198,8 @@ export function composerChoiceLabelStyle(
     fontSize: 'var(--text-body-size)',
     fontWeight: 'var(--conversation-font-weight)',
     lineHeight: 'var(--text-body-line-height)',
-    minWidth: 0
+    minWidth: 0,
+    overflowWrap: 'anywhere'
   }
 }
 
@@ -211,6 +215,7 @@ const composerChoiceInfoIconStyle: CSSProperties = {
 
 const composerChoiceArrowHintWrapStyle: CSSProperties = {
   display: 'inline-flex',
+  minHeight: '24px',
   alignItems: 'center',
   gap: '2px',
   marginLeft: 'auto',

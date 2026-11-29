@@ -3,9 +3,7 @@ import {
   useEffect,
   useRef,
   useState,
-  type CSSProperties,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type RefObject
+  type CSSProperties
 } from 'react'
 import type { DesktopPluginComposerSurfaceContext } from '@dotcraft/plugin'
 import { useT } from '../../contexts/LocaleContext'
@@ -25,12 +23,8 @@ import {
   ComposerToolbarLeadingSlots,
   ComposerToolbarTrailingSlots
 } from './ComposerSurfaceSlots'
-import {
-  ComposerChoiceArrowHints,
-  ComposerChoiceRow,
-  composerChoiceNumberStyle,
-  composerChoiceRowStyle
-} from './ComposerChoiceRow'
+import { ComposerChoiceRow } from './ComposerChoiceRow'
+import { ComposerChoiceInputRow, finishAnswerDictation } from './ComposerChoiceInputRow'
 import {
   DecisionDismissButton,
   DecisionSubmitButton,
@@ -39,7 +33,7 @@ import {
   decisionComposerFooterActionsStyle,
   decisionComposerTitleStyle
 } from './DecisionComposerChrome'
-import { RichInputArea, type RichInputAreaHandle } from './RichInputArea'
+import type { RichInputAreaHandle } from './RichInputArea'
 import { ACTION_SHORTCUTS } from '../ui/shortcutKeys'
 import {
   DEFAULT_COMPOSER_MASCOT_EFFECT_STATE,
@@ -174,6 +168,7 @@ export function PlanApprovalComposer({
         selectAdjustmentRow()
       } else if (event.key === 'Enter') {
         event.preventDefault()
+        if (finishAnswerDictation()) return
         if (selectedIndex === 0) {
           void handleAcceptPlan()
         } else {
@@ -232,15 +227,17 @@ export function PlanApprovalComposer({
                     void handleAcceptPlan()
                   }}
                 />
-                <PlanAdjustmentRow
+                <ComposerChoiceInputRow
+                  ref={richRef}
+                  index={1}
                   selected={adjustmentSelected}
-                  richRef={richRef}
+                  canMoveUp
                   placeholder={t('planApproval.noPlaceholder')}
                   onSelect={selectAdjustmentRow}
                   onSubmit={() => {
                     void handleSubmit()
                   }}
-                  onContentChange={() => {
+                  onChange={() => {
                     setContentRevision((n) => n + 1)
                   }}
                   onFocusChange={handleEditorFocusChange}
@@ -267,7 +264,7 @@ export function PlanApprovalComposer({
                   <DecisionSubmitButton
                     label={t('planApproval.submit')}
                     onClick={() => {
-                      void handleSubmit()
+                      if (!finishAnswerDictation()) void handleSubmit()
                     }}
                     disabled={sendInFlightRef.current}
                   />
@@ -281,71 +278,6 @@ export function PlanApprovalComposer({
         />
         <DesktopPluginSurface name="composer.after" context={mascotSurfaceContext} />
       </ConversationColumn>
-    </div>
-  )
-}
-
-function PlanAdjustmentRow({
-  selected,
-  richRef,
-  placeholder,
-  onSelect,
-  onSubmit,
-  onContentChange,
-  onFocusChange
-}: {
-  selected: boolean
-  richRef: RefObject<RichInputAreaHandle | null>
-  placeholder: string
-  onSelect: () => void
-  onSubmit: () => void
-  onContentChange: () => void
-  onFocusChange: (focused: boolean) => void
-}): JSX.Element {
-  const [hovered, setHovered] = useState(false)
-  const [focused, setFocused] = useState(false)
-  const highlighted = hovered || focused
-
-  return (
-    <div
-      role="button"
-      tabIndex={selected ? -1 : 0}
-      aria-pressed={selected}
-      aria-label={`2. ${placeholder}`}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      onFocus={() => setFocused(true)}
-      onBlur={(event) => {
-        const nextTarget = event.relatedTarget
-        if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
-          setFocused(false)
-        }
-      }}
-      onClick={onSelect}
-      onKeyDown={(event: ReactKeyboardEvent<HTMLDivElement>) => {
-        if (!selected && (event.key === 'Enter' || event.key === ' ')) {
-          event.preventDefault()
-          onSelect()
-        }
-      }}
-      style={composerChoiceRowStyle(selected, false, highlighted, 'decision')}
-    >
-      <span style={composerChoiceNumberStyle('decision')}>2.</span>
-      <div style={{ flex: '1 1 auto', minWidth: 0 }}>
-        <RichInputArea
-          ref={richRef}
-          chrome="inline"
-          placeholder={placeholder}
-          onSubmit={onSubmit}
-          onAtQuery={() => {}}
-          onSlashQuery={() => {}}
-          onContentChange={onContentChange}
-          onFocusChange={(focus) => {
-            onFocusChange(focus)
-          }}
-        />
-      </div>
-      {selected && <ComposerChoiceArrowHints canMoveUp canMoveDown={false} />}
     </div>
   )
 }

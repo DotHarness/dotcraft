@@ -1,0 +1,148 @@
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  type KeyboardEvent as ReactKeyboardEvent
+} from 'react'
+import { RichInputArea, type RichInputAreaHandle } from './RichInputArea'
+import { VoiceInputControl } from './VoiceInputControl'
+import { useInlineVoice } from './useInlineVoice'
+import { useVoiceStore } from '../../voice/voiceStore'
+import {
+  ComposerChoiceArrowHints,
+  composerChoiceNumberStyle
+} from './ComposerChoiceRow'
+import css from './ComposerChoiceInputRow.module.css'
+
+interface ComposerChoiceInputProps {
+  placeholder: string
+  /** Controlled editor text. Omit to leave the editor uncontrolled. */
+  value?: string
+  disabled?: boolean
+  onChange?: (text: string) => void
+  onSubmit: () => void
+  onFocusChange?: (focused: boolean) => void
+}
+
+const ANSWER_VOICE_PREFIX = 'answer'
+
+/** Ends an answer dictation and submits its text, as a decision composer's primary action does while recording. */
+export function finishAnswerDictation(): boolean {
+  const voice = useVoiceStore.getState()
+  if (voice.finalizing?.threadId.startsWith(ANSWER_VOICE_PREFIX)) return true
+  if (!voice.recording?.threadId.startsWith(ANSWER_VOICE_PREFIX)) return false
+  void voice.stopRecording('send')
+  return true
+}
+
+export function useAnswerDictating(): boolean {
+  return useVoiceStore((state) => Boolean(state.recording?.threadId.startsWith(ANSWER_VOICE_PREFIX)))
+}
+
+export const ComposerChoiceInput = forwardRef<RichInputAreaHandle | null, ComposerChoiceInputProps>(function ComposerChoiceInput({
+  placeholder,
+  value,
+  disabled = false,
+  onChange,
+  onSubmit,
+  onFocusChange
+}, ref) {
+  const editorRef = useRef<RichInputAreaHandle | null>(null)
+  useImperativeHandle<RichInputAreaHandle | null, RichInputAreaHandle | null>(ref, () => editorRef.current, [])
+
+  const voice = useInlineVoice({
+    getText: () => editorRef.current?.getText() ?? '',
+    setText: (text) => {
+      editorRef.current?.setPlainText(text)
+      onChange?.(text)
+    },
+    onSubmit
+  }, ANSWER_VOICE_PREFIX)
+
+  useEffect(() => {
+    const editor = editorRef.current
+    if (value !== undefined && editor && editor.getText() !== value) editor.setPlainText(value)
+  }, [value])
+
+  return (
+    <div className={css.input}>
+      <RichInputArea
+        ref={editorRef}
+        chrome="inline"
+        disabled={disabled}
+        placeholder={placeholder}
+        onSubmit={() => {
+          if (voice.recording) void useVoiceStore.getState().stopRecording('send')
+          else if (!voice.busy) onSubmit()
+        }}
+        onAtQuery={() => {}}
+        onSlashQuery={() => {}}
+        onContentChange={() => onChange?.(editorRef.current?.getText() ?? '')}
+        onFocusChange={onFocusChange}
+      />
+      {!disabled && (
+        <span className={css.voice} onClick={(event) => event.stopPropagation()}>
+          <VoiceInputControl threadId={voice.origin} enableShortcut={false} compact />
+        </span>
+      )}
+    </div>
+  )
+})
+
+interface ComposerChoiceInputRowProps extends ComposerChoiceInputProps {
+  index: number
+  selected: boolean
+  canMoveUp: boolean
+  onSelect: () => void
+}
+
+export const ComposerChoiceInputRow = forwardRef<RichInputAreaHandle | null, ComposerChoiceInputRowProps>(function ComposerChoiceInputRow({
+  index,
+  selected,
+  canMoveUp,
+  onSelect,
+  onFocusChange,
+  disabled = false,
+  ...inputProps
+}, ref) {
+  const inputRef = useRef<RichInputAreaHandle | null>(null)
+  useImperativeHandle<RichInputAreaHandle | null, RichInputAreaHandle | null>(ref, () => inputRef.current, [])
+
+  return (
+    <div
+      role="button"
+      tabIndex={selected || disabled ? -1 : 0}
+      aria-pressed={selected}
+      aria-label={`${index + 1}. ${inputProps.placeholder}`}
+      data-selected={selected ? 'true' : undefined}
+      data-disabled={disabled ? 'true' : undefined}
+      onClick={(event) => {
+        if (disabled) return
+        if (!selected) onSelect()
+        if (!(event.target instanceof Element && event.target.closest('[contenteditable="true"]'))) inputRef.current?.focus()
+      }}
+      onKeyDown={(event: ReactKeyboardEvent<HTMLDivElement>) => {
+        if (!disabled && !selected && event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault()
+          onSelect()
+        }
+      }}
+      className={css.row}
+    >
+      <span style={composerChoiceNumberStyle('decision')}>{index + 1}.</span>
+      <div className={css.field}>
+        <ComposerChoiceInput
+          ref={inputRef}
+          disabled={disabled}
+          onFocusChange={(focus) => {
+            if (focus && !selected) onSelect()
+            onFocusChange?.(focus)
+          }}
+          {...inputProps}
+        />
+      </div>
+      {selected && <ComposerChoiceArrowHints canMoveUp={canMoveUp} canMoveDown={false} />}
+    </div>
+  )
+})

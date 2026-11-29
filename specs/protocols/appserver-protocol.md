@@ -4,7 +4,7 @@
 |-------|-------|
 | **Version** | 0.15.1 |
 | **Status** | Living |
-| **Date** | 2026-11-28 |
+| **Date** | 2026-11-29 |
 | **Parent Spec** | [Session Core](../architecture/session-core.md) (Section 20) |
 | **Related Specs** | [Plugin Architecture](../architecture/plugin-architecture.md), [.NET Extension Runtime](../architecture/dotnet-extensions.md), [Context Compaction](../architecture/context-compaction.md), [Tool Architecture](../architecture/tools-architecture.md) |
 
@@ -866,7 +866,7 @@ Canonical payload schemas are in [Session Core, Section 4.2](../architecture/ses
 | `item.type` | Wire-specific notes |
 |-------------|---------------------|
 | `userMessage` | `text` is a display field. `nativeInputParts` is authoritative for history rendering, and `materializedInputParts` is the exact model snapshot. `deliveryMode` is `normal`, `queued`, `guidance`, or `subagentMailbox`. `sentAsGoal` marks goal submission. Trigger fields (`triggerKind` — `kickoff`, `automation`, `goal`, `app`, `mcpApp`, `workflow`, `sideChat`, `subagentFollowupTask`, `subagentMailbox`, `subagentInput`, `terminal`, `subagent`, `thread`, `task:<kind>` — plus `triggerLabel`, `triggerRefId`, `triggerStatus`) mark synthesized input. `kickoff`, `subagentMailbox`, and task notification items are model-visible and do not render as user bubbles. SubAgent `triggerRefId` values are agent paths, not thread ids, and name the sender for `subagentMailbox`. |
-| `agentMessage` | Text streams through `item/agentMessage/delta`. Optional source-owned `phase` is commentary, partial_answer or final_answer; unknown streaming phase is absent, and terminal Item completion resolves the role once. `deliveryMode = "async"` marks a model-initiated message during a running Turn: delivered immediately, does not complete the Turn, excluded from final-text aggregation, not restored into model-visible history. Trigger kind does not imply async delivery. |
+| `agentMessage` | Text streams through `item/agentMessage/delta`. Optional source-owned `phase` is commentary, partial_answer or final_answer; unknown streaming phase is absent, and terminal Item completion resolves the role once. `deliveryMode = "async"` marks a model-initiated message during a running Turn: delivered immediately, does not complete the Turn, excluded from final-text aggregation, not restored into model-visible history. An async message that asks questions carries `questions`, a list of `{ title, options? }` ([Session Core §10.4](../architecture/session-core.md#104-asynchronous-user-coordination)). Trigger kind does not imply async delivery. |
 | `reasoningContent` | Text streams through `item/reasoning/delta`. |
 | `toolCall` | Optional canonical `namespace`, local `toolName`, required `providerFlatName`, `arguments`, `callId`, plus optional definition and source provenance. Argument construction may stream through `item/toolCall/argumentsDelta`. |
 | `commandExecution` | Shell projection (`command`, `workingDirectory`, `source`, `status`, `aggregatedOutput`, `exitCode`, `durationMs`, `callId`, `sessionId`). Gated by `commandExecutionStreaming`. |

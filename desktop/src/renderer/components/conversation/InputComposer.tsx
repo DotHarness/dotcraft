@@ -8,6 +8,7 @@ import { Bot, ChevronsDown, FileText, ListChecks, MessagesSquare, RefreshCw, Tar
 import { useLocale, useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
 import { sendComposerFollowUp } from '../../utils/composerFollowUp'
+import { ComposerAsyncQuestionDock, useComposerAsyncQuestions } from './AsyncQuestionDock'
 import { enqueueTurn } from '../../utils/enqueueTurn'
 import { addToast } from '../../stores/toastStore'
 import { useUIStore } from '../../stores/uiStore'
@@ -327,6 +328,8 @@ function InputComposerCore({
   const setThreadMode = useConversationStore((s) => s.setThreadMode)
   const composerPrefill = useUIStore((s) => isSideChat ? null : s.composerPrefill)
   const currentGoal = useThreadStore((s) => s.goalSnapshots.get(threadId) ?? null)
+  const activeTurn = turns.find((turn) => turn.id === activeTurnId) ?? turns[turns.length - 1]
+  const asyncQuestions = useComposerAsyncQuestions(isSideChat ? undefined : activeTurn)
   const hasBackgroundActivityDock = visibleQueuedInputs.length > 0
   const locale = useLocale()
   const confirm = useConfirmDialog()
@@ -1641,6 +1644,14 @@ function InputComposerCore({
             {visiblePendingMessage && <PendingMessageIndicator message={visiblePendingMessage} />}
           </>
         )}
+        stacked={asyncQuestions.length > 0 ? (
+          <ComposerAsyncQuestionDock
+            questions={asyncQuestions}
+            threadId={threadId}
+            workspacePath={workspacePath}
+            activeTurnId={activeTurnId}
+          />
+        ) : undefined}
         adaptiveToolbar
         inputEffectsVoiceOrigin={threadId}
         desktopPluginSurfaceContext={desktopPluginSurfaceContext}

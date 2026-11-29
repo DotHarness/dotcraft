@@ -137,6 +137,8 @@ export interface ConversationItem {
   status: ItemStatus
   /** User or agent delivery mode, including non-blocking async agent messages. */
   deliveryMode?: 'normal' | 'queued' | 'guidance' | 'subagentMailbox' | 'async'
+  /** Questions an async agent message asks while the turn keeps working. */
+  questions?: AsyncQuestionSpec[]
   /** Primary text content: userMessage text, agentMessage markdown, error message */
   text?: string
   phase?: 'commentary' | 'final'
@@ -248,6 +250,11 @@ export interface ConversationItem {
   sentAsGoal?: boolean
   /** Populated only for systemNotice items (e.g. context-compacted markers). */
   systemNotice?: SystemNoticeInfo
+}
+
+export interface AsyncQuestionSpec {
+  title: string
+  options?: string[]
 }
 
 export interface ConversationTurn {
@@ -624,6 +631,7 @@ export function wireItemToConversationItem(raw: Record<string, unknown>): Conver
     deliveryMode: normalizeDeliveryMode(
       (raw.deliveryMode as unknown) ?? (payload.deliveryMode as unknown)
     ),
+    questions: type === 'agentMessage' ? normalizeAsyncQuestions(raw.questions ?? payload.questions) : undefined,
     text: type === 'userMessage' && typeof text === 'string'
       ? stripSystemReminderBlocks(text)
       : text,
@@ -795,6 +803,20 @@ function normalizeTriggerKind(
     }
   }
   return undefined
+}
+
+function normalizeAsyncQuestions(value: unknown): AsyncQuestionSpec[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const questions = value.flatMap((entry): AsyncQuestionSpec[] => {
+    if (!entry || typeof entry !== 'object') return []
+    const { title, options } = entry as Record<string, unknown>
+    if (typeof title !== 'string') return []
+    return [{
+      title,
+      ...(Array.isArray(options) ? { options: options.filter((option): option is string => typeof option === 'string') } : {})
+    }]
+  })
+  return questions.length > 0 ? questions : undefined
 }
 
 function normalizeDeliveryMode(value: unknown): 'normal' | 'queued' | 'guidance' | 'subagentMailbox' | 'async' | undefined {

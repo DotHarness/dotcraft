@@ -988,6 +988,13 @@
           "const": null
         },
         {
+          "name": "questions",
+          "type": "array<core.AsyncUserInputQuestion>",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
           "name": "text",
           "type": "string",
           "required": true,
@@ -2043,6 +2050,31 @@
         {
           "name": "remembersExactCommand",
           "type": "boolean",
+          "required": true,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "core.AsyncUserInputQuestion",
+      "name": "AsyncUserInputQuestion",
+      "module": "core",
+      "kind": "object",
+      "schema": "schemas/core/AsyncUserInputQuestion.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "options",
+          "type": "array<string>",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "title",
+          "type": "string",
           "required": true,
           "nullable": false,
           "const": null

@@ -110,7 +110,8 @@ describe('RequestUserInputComposer', () => {
       },
       file: { readFile: vi.fn().mockResolvedValue('{}') },
       shell: { listOpenTargets: vi.fn().mockResolvedValue([]) },
-      workspace: { saveImageToTemp: vi.fn() }
+      workspace: { saveImageToTemp: vi.fn() },
+      voice: undefined
     })
 
     useConversationStore.getState().reset()
@@ -251,10 +252,10 @@ describe('RequestUserInputComposer', () => {
   it('submits Other as a user note', async () => {
     renderWithLocale(<RequestUserInputComposer request={request()} />)
 
-    fireEvent.click(screen.getByRole('button', { name: '3. Other' }))
-    const textbox = await screen.findByPlaceholderText('No, and tell DotCraft what to do differently')
-    expect(textbox.tagName).toBe('INPUT')
-    fireEvent.change(textbox, { target: { value: 'Use a fixed template' } })
+    fireEvent.click(screen.getByRole('button', { name: '3. No, and tell DotCraft what to do differently' }))
+    const textbox = screen.getByRole('textbox')
+    textbox.textContent = 'Use a fixed template'
+    fireEvent.input(textbox)
     fireEvent.keyDown(textbox, { key: 'Enter' })
 
     await waitFor(() => {
@@ -271,16 +272,17 @@ describe('RequestUserInputComposer', () => {
   it('preserves selected options and Other text when moving between questions', async () => {
     renderWithLocale(<RequestUserInputComposer request={multiQuestionRequest()} />)
 
-    fireEvent.click(screen.getByRole('button', { name: '3. Other' }))
-    const firstInput = screen.getByPlaceholderText('No, and tell DotCraft what to do differently')
-    fireEvent.change(firstInput, { target: { value: '写代码' } })
+    fireEvent.click(screen.getByRole('button', { name: '3. No, and tell DotCraft what to do differently' }))
+    const firstInput = screen.getByRole('textbox')
+    firstInput.textContent = '写代码'
+    fireEvent.input(firstInput)
+    firstInput.blur()
 
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     fireEvent.click(screen.getByRole('button', { name: '2. B2' }))
     fireEvent.keyDown(window, { key: 'ArrowLeft' })
 
-    const restoredInput = screen.getByPlaceholderText('No, and tell DotCraft what to do differently')
-    expect(restoredInput).toHaveValue('写代码')
+    expect(screen.getByRole('textbox').textContent).toBe('写代码')
 
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     fireEvent.keyDown(window, { key: 'Enter' })

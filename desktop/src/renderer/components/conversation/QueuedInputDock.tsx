@@ -27,6 +27,7 @@ import { MoreActionsButton } from '../ui/MoreActionsButton'
 import { ContextMenu, type ContextMenuEntry, type ContextMenuPosition } from '../ui/ContextMenu'
 import { RunningShimmer } from '../ui/RunningShimmer'
 import { projectInputParts } from '../../utils/inputPresentation'
+import { parseAsyncQuestionReply } from '../../utils/asyncQuestions'
 
 const EMPTY_QUEUED_INPUTS: QueuedTurnInput[] = []
 
@@ -210,6 +211,7 @@ function QueuedInputDockRow({
   const isGuidancePending = item.status === 'guidancePending'
   const isLocalEcho = isOptimisticQueuedInput(item)
   const canEdit = (item.status === 'queued' || isGuidancePending) && !item.triggerKind && item.sentAsGoal !== true && Boolean(onEdit) && !isLocalEcho
+    && !parseAsyncQuestionReply(item.displayText)
   const {
     attributes,
     listeners,
@@ -341,7 +343,10 @@ function summarizeQueuedInput(
 ): string {
   const parts = item.nativeInputParts ?? []
   const decoded = projectInputParts(parts)
-  const text = decoded.contexts.length
+  const replies = parseAsyncQuestionReply(item.displayText)
+  const text = replies
+    ? replies.map((reply) => reply.answer).join('\n\n').trim()
+    : decoded.contexts.length
     ? decoded.parts.filter((part) => part.type === 'text').map((part) => part.text).join('').trim()
     : item.displayText?.trim()
   if (text) return text.length > 90 ? `${text.slice(0, 90)}...` : text

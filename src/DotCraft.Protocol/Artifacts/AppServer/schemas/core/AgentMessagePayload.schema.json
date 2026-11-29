@@ -24,6 +24,19 @@
         }
       ]
     },
+    "questions": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "./AsyncUserInputQuestion.schema.json"
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "text": {
       "type": "string"
     }

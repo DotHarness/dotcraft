@@ -19,7 +19,7 @@ public sealed class UserCoordinationToolSource : AIFunctionToolSource
 
         var tools = new UserCoordinationTools();
         if (context.ThreadKind != ToolPlanningThreadKind.SubAgentChild)
-            yield return GeneratedToolFunctions.UserCoordinationTools_SendUserMessageAsync(tools);
+            yield return GeneratedToolFunctions.UserCoordinationTools_RequestUserInputAsync(tools);
 
         yield return GeneratedToolFunctions.UserCoordinationTools_CurrentTime(tools);
     }
@@ -35,7 +35,7 @@ public sealed class UserCoordinationToolSource : AIFunctionToolSource
             : null;
 
     protected override ToolExposure GetExposure(AIFunction function, ToolPlanningContext context) =>
-        function.Name is nameof(UserCoordinationTools.SendUserMessageAsync)
+        function.Name is nameof(UserCoordinationTools.RequestUserInputAsync)
             ? ToolExposure.DirectModelOnly
             : ToolExposure.Direct;
 

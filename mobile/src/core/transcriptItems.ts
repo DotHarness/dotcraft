@@ -5,6 +5,7 @@ import type { NoticeKind, TaskWake, TranscriptEntry } from './transcriptTypes'
 import { splitMessageComments } from './messageComments'
 import { userImages, userSegments } from './userSegments'
 import { questionAnswersOf } from './questionAnswers'
+import { questionReplyText } from './questionReplies'
 
 interface ItemContext {
   result?: HistoryItem
@@ -114,11 +115,12 @@ function projectItem(item: HistoryItem, context: ItemContext): ItemProjection {
           wakeEntry: (trigger === 'subagent' && str(payload.triggerStatus) && subagentEndingEntry(item, context.subagentWorking)) || undefined,
         }
       }
-      const text = str(payload.text)
+      const replyText = questionReplyText(str(payload.text))
+      const text = replyText ?? str(payload.text)
       const images = userImages(payload.nativeInputParts)
       if (!text && images.length === 0) return {}
       const origin = originOf(payload) ?? (context.fallbackOrigin && !trigger ? { kind: 'thread' as const, label: '', threadId: context.fallbackOrigin } : null)
-      return { entry: { kind: 'user', id, text: splitMessageComments(text).text, segments: userSegments(text, payload.nativeInputParts), images, added: mode === 'guidance', origin, goal: payload.sentAsGoal === true } }
+      return { entry: { kind: 'user', id, text: splitMessageComments(text).text, segments: userSegments(text, replyText ? undefined : payload.nativeInputParts), images, added: mode === 'guidance', origin, goal: payload.sentAsGoal === true } }
     }
     case 'agentMessage': {
       const text = str(payload.text)

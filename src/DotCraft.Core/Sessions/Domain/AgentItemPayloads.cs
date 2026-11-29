@@ -1,3 +1,6 @@
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
+
 namespace DotCraft.Sessions;
 
 /// <summary>
@@ -10,6 +13,21 @@ public sealed record AgentMessagePayload
     public string? DeliveryMode { get; init; }
 
     public string? Phase { get; init; }
+
+    public IReadOnlyList<AsyncUserInputQuestion>? Questions { get; init; }
+}
+
+/// <summary>
+/// A question asked through <c>RequestUserInputAsync</c>.
+/// </summary>
+public sealed record AsyncUserInputQuestion
+{
+    [Description("The complete question shown to the user, including any context needed to answer it.")]
+    public required string Title { get; init; }
+
+    [Description("Suggested answers in display order, recommended first. Do not include an Other option, because the user can always write their own answer. Omit for a free-text question.")]
+    [MinLength(1)]
+    public IReadOnlyList<string>? Options { get; init; }
 }
 
 /// <summary>

@@ -151,8 +151,8 @@ public sealed class SessionServiceMessagePhaseTests : SessionServiceRuntimeSigna
     public async Task ActualAsyncDelivery_RemainsSeparateFromTheNormalFinalResponse()
     {
         using var model = new CoordinationToolCallChatClient(
-            nameof(UserCoordinationTools.SendUserMessageAsync),
-            new Dictionary<string, object?> { ["message"] = "progress notice" });
+            nameof(UserCoordinationTools.RequestUserInputAsync),
+            new Dictionary<string, object?> { ["questions"] = new object[] { new Dictionary<string, object?> { ["title"] = "Which target?" } } });
         await using var factory = CreateAgentFactory(model);
         using var service = CreateService(factory, model, useStreamingFunctionInvoker: true);
         var thread = await service.CreateThreadAsync(MakeIdentity());
@@ -163,7 +163,7 @@ public sealed class SessionServiceMessagePhaseTests : SessionServiceRuntimeSigna
         var completed = CompletedMessages(events);
         var asynchronous = Assert.Single(completed, e => e.ItemPayload!.AsAgentMessage!.DeliveryMode == "async");
         var final = Assert.Single(completed, e => e.ItemPayload!.AsAgentMessage!.DeliveryMode is null);
-        Assert.Equal("progress notice", asynchronous.ItemPayload!.AsAgentMessage!.Text);
+        Assert.Equal("Which target?", asynchronous.ItemPayload!.AsAgentMessage!.Text);
         Assert.Equal("final_answer", asynchronous.ItemPayload.AsAgentMessage.Phase);
         Assert.Equal("final_answer", final.ItemPayload!.AsAgentMessage!.Phase);
         Assert.Equal("done", final.ItemPayload.AsAgentMessage.Text);

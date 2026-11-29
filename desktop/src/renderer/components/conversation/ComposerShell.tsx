@@ -69,6 +69,8 @@ export const composerFooterControlBoxStyle: CSSProperties = {
 
 interface ComposerShellProps {
   before?: ReactNode
+  /** A card above the composer card that the mascot perches on, as on a decision composer. */
+  stacked?: ReactNode
   dragOver: boolean
   dropLabel: string
   topAccessory?: ReactNode
@@ -113,6 +115,7 @@ interface ComposerPlanModeLabelProps {
 
 export function ComposerShell({
   before,
+  stacked,
   dragOver,
   dropLabel,
   topAccessory,
@@ -258,7 +261,7 @@ export function ComposerShell({
           name={mascotName}
           appearance={petAppearance}
           onNameRendered={setRenderedMascotAvatar}
-          anchorOffset={Math.max(topAccessoryHeight, overlayLift, beforeHeight)}
+          anchorOffset={stacked ? beforeHeight : Math.max(topAccessoryHeight, overlayLift, beforeHeight)}
           anchorPushSignal={topAccessoryPushSignal}
           handoff={mascotHandoff}
           beside={<ComposerGiftStack />}
@@ -268,22 +271,27 @@ export function ComposerShell({
           outfitSignal={outfit.spin}
         />
       )}
-      {topAccessoryVisible && (
-        <div
-          ref={topAccessoryRef}
-          data-testid="composer-top-accessory-overlay"
-          style={{
-            position: 'absolute',
-            insetInline: 0,
-            bottom: 'calc(100% - 1px)',
-            zIndex: 0,
-            pointerEvents: 'none'
-          }}
-        >
-          {topAccessory}
+      {stacked && (
+        <div style={{ position: 'relative', zIndex: 1, marginBottom: topAccessoryVisible ? topAccessoryHeight : 0 }}>
+          {stacked}
         </div>
       )}
       <div data-composer-card-layer style={{ position: 'relative' }}>
+        {topAccessoryVisible && (
+          <div
+            ref={topAccessoryRef}
+            data-testid="composer-top-accessory-overlay"
+            style={{
+              position: 'absolute',
+              insetInline: 0,
+              bottom: 'calc(100% - 1px)',
+              zIndex: 0,
+              pointerEvents: 'none'
+            }}
+          >
+            {topAccessory}
+          </div>
+        )}
         <div
           data-composer-card
           className={adaptiveToolbar ? css.adaptiveCard : undefined}

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.10.3 |
+| **Version** | 0.15.1 |
 | **Status** | Living |
-| **Date** | 2026-11-05 |
+| **Date** | 2026-11-29 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md), [Prompt Composition](../architecture/prompt-composition.md), [Prompt Cache](../architecture/prompt-cache.md), [Tool Architecture](../architecture/tools-architecture.md), [Background Tasks](../architecture/background-tasks.md) |
 | **Related Specs** | [Agent Profiles](agent-profiles.md) |
 
@@ -145,7 +145,7 @@ snapshotted at creation; later parent changes do not propagate.
 
 The child's base instructions, system prompt sections, and model-visible tool schema match the
 parent's byte for byte. Tools reserved for top-level threads (`RequestUserInput`,
-`SendUserMessageAsync`, `EnterWorktree`, and `ExitWorktree`) stay declared and reject the child's
+`RequestUserInputAsync`, `EnterWorktree`, and `ExitWorktree`) stay declared and reject the child's
 calls at execution with a stable error. Role restrictions likewise narrow invocation policy without
 changing the prefix.
 

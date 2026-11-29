@@ -4,7 +4,7 @@ import { useT } from '../../contexts/LocaleContext'
 import { Textarea } from '../ui/Input'
 import { Button } from '../ui/Button'
 import { VoiceInputControl } from './VoiceInputControl'
-import { useCommentVoice } from './useCommentVoice'
+import { useInlineVoice } from './useInlineVoice'
 import { ActionTooltip } from '../ui/ActionTooltip'
 import { formatShortcutParts } from '../ui/shortcutKeys'
 import { isSendNowShortcut } from './composerSend'
@@ -33,7 +33,7 @@ export function ContextCommentEditor({
     onCommentChange?.(value)
   }, [onCommentChange])
   const input = useRef<HTMLTextAreaElement>(null)
-  const voice = useCommentVoice(comment, setComment)
+  const voice = useInlineVoice({ getText: () => comment, setText: setComment })
   const hasText = comment.trim().length > 0
   const sendNow = mode === 'create' ? onSend : undefined
   useLayoutEffect(() => {

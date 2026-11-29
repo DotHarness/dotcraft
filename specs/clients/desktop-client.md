@@ -419,10 +419,17 @@ When a native product surface opens a Thread, it supplies the Thread id and cano
 
 1. A user input request arrives while a turn is running; the thread enters a waiting-input state and the normal composer is replaced by a question composer in place, not a modal.
 2. Multi-question requests support moving between questions with controls and keyboard; each question keeps its selection and free-form text.
-3. The user picks one option per question by pointer or keyboard. Option descriptions are available on hover or focus. A free-form `Other` input appears when provided and is masked for secret questions.
+3. The user picks one option per question by pointer or keyboard. Option descriptions are available on hover or focus. A free-form `Other` answer appears when provided. It wraps and grows with its text like the plan-adjustment answer, so a long answer stays readable, except for secret questions, which use a masked single-line field. Every free-form answer row, including plan adjustment and asynchronous questions, offers dictation. While it records, the primary action or Enter finishes dictation and submits the answer.
 4. Desktop sends the response immediately and acknowledges it locally; the server confirms with `item/tool/requestUserInput/resolved`.
 5. Switching threads parks the request (see [4.4.1](#441-user-input-request-events)). The OS notification for a pending approval or question follows [§6.7](#67-settings-surface) and appears at most once per request.
 6. Returning to a thread still in `waitingInput` or `waitingApproval` restores the turn state from hydration and accepts the replayed request whether it arrives before or after hydration.
+
+**Asynchronous questions**
+
+- An async message with `questions` in the running turn ([Session Core §10.4](../architecture/session-core.md#104-asynchronous-user-coordination)) shows a question card above the composer. The composer stays usable, the turn keeps its running state, and no waiting-input indicator appears.
+- The card shows one question at a time and pages between several. No option is chosen until the user picks one, and a free-form answer is always available. With several questions the primary action advances, and on the last one sends every answered question together.
+- Answers are steered into the running turn at once, whatever the follow-up queue setting, in the Session Core reply format. Skip hides a question on this device only, and its message then offers **Answer question** while the turn runs.
+- A question leaves the card when a reply in its turn answers it, or when the turn ends. In the transcript a reply shows each question above its answer, and a pending reply in the queue shows its answers.
 
 ### 5.8 View Changes, Plans, and Tool Output
 
@@ -472,7 +479,7 @@ When a native product surface opens a Thread, it supplies the Thread id and cano
 - A file tool call whose presentation options carry `memory` renders as memory recall or update rather than a file operation, following [Memory](../features/memory.md#8-presentation). `MEMORY.md` is not counted as a memory file.
 - A file tool call whose presentation options carry `skill` renders as reading, creating, or updating the Skill named by `skillName` rather than as a file operation, following [Skills](../architecture/skills.md#51-presentation). The label carries the Skill name as a Skill reference chip that opens the Skill's detail; a create or update expands to its diff like a file edit, and grouped rows name the Skill work once.
 - Completed `RequestUserInput` results render as a question-to-answer list, not raw JSON.
-- `CodeMode` and `CodeModeWait` calls and their results are not rendered; the calls a script makes render as ordinary items in time order ([Code Mode](../features/code-mode.md#10-session-projection-and-presentation)). `SendUserMessageAsync` calls are not rendered either; the asynchronous message itself shows as a message. The mobile client follows the same rules.
+- `CodeMode` and `CodeModeWait` calls and their results are not rendered; the calls a script makes render as ordinary items in time order ([Code Mode](../features/code-mode.md#10-session-projection-and-presentation)). `RequestUserInputAsync` calls are not rendered either; the asynchronous message itself shows as a message. The mobile client follows the same rules.
 
 **Shell and background terminals**
 

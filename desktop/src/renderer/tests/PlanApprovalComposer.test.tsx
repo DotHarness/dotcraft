@@ -89,7 +89,8 @@ describe('PlanApprovalComposer', () => {
       appServer: { sendRequest: appServerSendRequest },
       file: { readFile: vi.fn().mockResolvedValue('{}') },
       shell: { listOpenTargets: vi.fn().mockResolvedValue([]) },
-      workspace: { saveImageToTemp: vi.fn() }
+      workspace: { saveImageToTemp: vi.fn() },
+      voice: undefined
     })
   })
 

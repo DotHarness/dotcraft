@@ -30,8 +30,8 @@ internal static class GuidancePromptSections
     internal static string? UserCoordination(SystemPromptSectionContext context)
     {
         var hasBlockingQuestion = context.IsToolAvailable("RequestUserInput");
-        var hasAsyncMessage = context.IsToolAvailable("SendUserMessageAsync");
-        if (!hasBlockingQuestion && !hasAsyncMessage)
+        var hasAsyncQuestion = context.IsToolAvailable("RequestUserInputAsync");
+        if (!hasBlockingQuestion && !hasAsyncQuestion)
             return null;
 
         var rules = new List<string>
@@ -44,11 +44,11 @@ internal static class GuidancePromptSections
             rules.Add("- Use `RequestUserInput` when the answer is a prerequisite for further work and a short structured decision is appropriate.");
             rules.Add("- If `RequestUserInput` returns no answers, continue with your best judgment instead of asking again or waiting for a reply.");
         }
-        if (hasAsyncMessage)
-            rules.Add("- Use `SendUserMessageAsync` for questions, critical blockers or findings, and replies during ongoing work on the app surface.");
-        if (hasAsyncMessage)
-            rules.Add("- After an asynchronous question, continue every authorized task that does not depend on the answer.");
-        rules.Add("- Do not repeat the same question, authorization request, or status in both an asynchronous message and the final answer.");
+        if (hasAsyncQuestion)
+        {
+            rules.Add("- Use `RequestUserInputAsync` when you need an answer but have authorized work that does not depend on it. Continue that work after asking.");
+            rules.Add("- Do not repeat an asynchronous question in the final answer.");
+        }
         rules.Add("- Do not create a Goal implicitly. Only an existing Goal explicitly created by the user or system continues across turns.");
         return string.Join(Environment.NewLine, rules);
     }

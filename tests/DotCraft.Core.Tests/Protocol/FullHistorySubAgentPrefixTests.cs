@@ -66,7 +66,7 @@ public sealed class FullHistorySubAgentPrefixTests : IDisposable
         var childRequest = client.Requests[2];
 
         Assert.Contains(parentRequest.Messages, static message => message.Role == ChatRole.Tool);
-        Assert.Contains(parentRequest.Tools, static tool => tool.StartsWith($"{nameof(UserCoordinationTools.SendUserMessageAsync)}:", StringComparison.Ordinal));
+        Assert.Contains(parentRequest.Tools, static tool => tool.StartsWith($"{nameof(UserCoordinationTools.RequestUserInputAsync)}:", StringComparison.Ordinal));
         Assert.Equal(parentRequest.Tools, childRequest.Tools);
         Assert.Equal(parentRequest.Instructions, childRequest.Instructions);
         Assert.DoesNotContain(RoleText, childRequest.Instructions ?? string.Empty, StringComparison.Ordinal);

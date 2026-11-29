@@ -50,10 +50,18 @@ describe('wireItemToConversationItem', () => {
     const asyncMessage = wireItemToConversationItem({
       id: 'i2-async-agent',
       type: 'agentMessage',
-      payload: { text: 'Which target should I use?', deliveryMode: 'async' },
+      payload: {
+        text: 'Which target should I use?',
+        deliveryMode: 'async',
+        questions: [{ title: 'Which target should I use?', options: ['Desktop', 'Mobile'] }, { title: 'Anything else?' }]
+      },
       createdAt
     })
     expect(asyncMessage.deliveryMode).toBe('async')
+    expect(asyncMessage.questions).toEqual([
+      { title: 'Which target should I use?', options: ['Desktop', 'Mobile'] },
+      { title: 'Anything else?' }
+    ])
   })
 
   it('maps userMessage text, delivery mode and image attachments', () => {

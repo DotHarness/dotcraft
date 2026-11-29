@@ -19,6 +19,8 @@ import { interruptTurn } from '../../utils/interruptTurn'
 import { ComposerShell, DECISION_MASCOT } from './ComposerShell'
 import { ConversationColumn } from './ConversationColumn'
 import { useComposerProvider } from './useComposerProvider'
+import { ComposerChoiceInputRow, finishAnswerDictation } from './ComposerChoiceInputRow'
+import type { RichInputAreaHandle } from './RichInputArea'
 import { DesktopPluginSurface } from '../desktopPlugins/DesktopPluginSurface'
 import { inSameSideChat } from '../sideChat/sideChatScope'
 import {
@@ -74,6 +76,7 @@ export function RequestUserInputComposer({
   const [selected, setSelected] = useState<number[]>([])
   const [otherText, setOtherText] = useState<string[]>([])
   const otherInputRef = useRef<HTMLInputElement | null>(null)
+  const otherEditorRef = useRef<RichInputAreaHandle | null>(null)
   const sentEmptyRef = useRef(false)
   const respondingRef = useRef(false)
   const autoResolution = useUserInputAutoResolutionStore((state) =>
@@ -215,10 +218,12 @@ export function RequestUserInputComposer({
 
   useEffect(() => {
     if (!isOtherSelected) return
+    const secret = question.isSecret === true
     window.setTimeout(() => {
-      otherInputRef.current?.focus()
+      if (secret) otherInputRef.current?.focus()
+      else otherEditorRef.current?.focus()
     }, 0)
-  }, [isOtherSelected, safeQuestionIndex])
+  }, [isOtherSelected, question.isSecret, safeQuestionIndex])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -257,7 +262,7 @@ export function RequestUserInputComposer({
         }
       } else if (event.key === 'Enter') {
         event.preventDefault()
-        submit()
+        if (!finishAnswerDictation()) submit()
       }
     }
 
@@ -367,12 +372,25 @@ export function RequestUserInputComposer({
                     }}
                   />
                 ))}
-                {hasOther && (
-                  <OtherRow
+                {hasOther && question.isSecret !== true && (
+                  <ComposerChoiceInputRow
+                    ref={otherEditorRef}
+                    index={otherIndex}
+                    selected={isOtherSelected}
+                    canMoveUp={canMoveUp}
+                    value={otherText[safeQuestionIndex] ?? ''}
+                    placeholder={t('userInput.otherPlaceholder')}
+                    onSelect={() => updateSelected(otherIndex)}
+                    onChange={updateOther}
+                    onFocusChange={setEditingOther}
+                    onSubmit={submit}
+                  />
+                )}
+                {hasOther && question.isSecret === true && (
+                  <SecretOtherRow
                     index={otherIndex}
                     selected={isOtherSelected}
                     value={otherText[safeQuestionIndex] ?? ''}
-                    secret={question.isSecret === true}
                     canMoveUp={canMoveUp}
                     canMoveDown={canMoveDown}
                     inputRef={otherInputRef}
@@ -404,7 +422,7 @@ export function RequestUserInputComposer({
                       {t('userInput.autoDismissCountdown', { seconds: visibleCountdownSeconds })}
                     </span>
                   )}
-                  <DecisionSubmitButton label={primaryLabel} onClick={submit} />
+                  <DecisionSubmitButton label={primaryLabel} onClick={() => { if (!finishAnswerDictation()) submit() }} />
                 </>
               )}
             />
@@ -424,11 +442,10 @@ const composerDockStyle: CSSProperties = {
   padding: '0 clamp(20px, 4vw, 40px)'
 }
 
-function OtherRow({
+function SecretOtherRow({
   index,
   selected,
   value,
-  secret,
   canMoveUp,
   canMoveDown,
   inputRef,
@@ -440,7 +457,6 @@ function OtherRow({
   index: number
   selected: boolean
   value: string
-  secret: boolean
   canMoveUp: boolean
   canMoveDown: boolean
   inputRef: RefObject<HTMLInputElement | null>
@@ -488,7 +504,7 @@ function OtherRow({
         <Input
           ref={inputRef}
           bare
-          type={secret ? 'password' : 'text'}
+          type="password"
           value={value}
           onFocus={() => {
             onSelect()

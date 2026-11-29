@@ -284,7 +284,7 @@ Fields: `text`, `nativeInputParts`, `materializedInputParts`, sender fields (`se
 
 #### AgentMessage
 
-`{ text }`; streaming deltas carry `{ textDelta }`. Optional `deliveryMode = "async"` marks a model-initiated message sent while the Turn continues (Section 10.4): it is persisted and broadcast immediately but excluded from rebuilt model-visible assistant history and from the Turn's final answer; the tool call and result that produced it remain model-visible.
+`{ text }`; streaming deltas carry `{ textDelta }`. Optional `deliveryMode = "async"` marks a model-initiated message sent while the Turn continues (Section 10.4): it is persisted and broadcast immediately but excluded from rebuilt model-visible assistant history and from the Turn's final answer; the tool call and result that produced it remain model-visible. An async message that asks questions also carries `questions`, a list of `{ title, options? }`.
 
 #### ReasoningContent
 
@@ -1032,11 +1032,13 @@ Interactive adapters present the request natively. A client may auto-resolve a n
 
 ### 10.4 Asynchronous User Coordination
 
-`SendUserMessageAsync` is exposed by default to top-level Agent and Plan threads (not Internal or SubAgent threads). Native full-history SubAgents keep it declared and have their calls rejected. It validates a non-empty message, persists and broadcasts an `AgentMessage` with `deliveryMode = "async"`, returns `{ "accepted": true }`, and lets the loop continue.
+`RequestUserInputAsync` is exposed by default to top-level Agent and Plan threads (not Internal or SubAgent threads). Native full-history SubAgents keep it declared and have their calls rejected. It takes `questions`: one or more objects with a required `title`, the complete question, and optional `options`, suggested answers with the recommended one first. Free-form answers are always allowed, so options never include an Other choice. An empty list, title, or option is rejected. Otherwise Session Core persists and broadcasts an `AgentMessage` with `deliveryMode = "async"` and the `questions`, returns `{ "accepted": true }`, and lets the loop continue. The message text lists each title followed by its options as `- ` lines, so a client that does not present questions still shows them.
+
+A reply arrives as user input: steered into the Turn while it runs, or starting the next Turn. A client that answers presented questions sends one text part holding `<send_user_message_question_reply>`, a newline, a JSON array of `{ questionItemId, question, answer }`, a newline, and `</send_user_message_question_reply>`. `questionItemId` is the JSON array `["RequestUserInputAsync","<item id>",<question index>]` serialized without whitespace, so every client can tell which questions are answered. Session Core passes the reply to the model unchanged.
 
 The `clock` namespace is exposed by default to ordinary agent threads, including SubAgents but not Internal threads. `clock/CurrentTime` returns the current UTC time. No tool holds a Turn open to wait: a reply, Agent message, or task notification that arrives after the Turn ends starts the next Turn.
 
-When these tools are available, prompt composition describes the choice: `RequestUserInput` when a structured answer blocks further work, and `SendUserMessageAsync` when independent authorized work can continue. An asynchronous message is not repeated in the final answer. These tools never create a Goal or change Goal continuation.
+When these tools are available, prompt composition describes the choice: `RequestUserInput` when the answer blocks further work, and `RequestUserInputAsync` when independent authorized work can continue. An asynchronous question is not repeated in the final answer. These tools never create a Goal or change Goal continuation.
 
 ## 11. Failure Model
 
