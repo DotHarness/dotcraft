@@ -120,7 +120,18 @@ function projectItem(item: HistoryItem, context: ItemContext): ItemProjection {
       const images = userImages(payload.nativeInputParts)
       if (!text && images.length === 0) return {}
       const origin = originOf(payload) ?? (context.fallbackOrigin && !trigger ? { kind: 'thread' as const, label: '', threadId: context.fallbackOrigin } : null)
-      return { entry: { kind: 'user', id, text: splitMessageComments(text).text, segments: userSegments(text, replyText ? undefined : payload.nativeInputParts), images, added: mode === 'guidance', origin, goal: payload.sentAsGoal === true } }
+      return {
+        entry: {
+          kind: 'user',
+          id,
+          text: replyText ?? splitMessageComments(text).text,
+          segments: replyText == null ? userSegments(text, payload.nativeInputParts) : [{ type: 'text', value: replyText }],
+          images,
+          added: mode === 'guidance',
+          origin,
+          goal: payload.sentAsGoal === true,
+        },
+      }
     }
     case 'agentMessage': {
       const text = str(payload.text)

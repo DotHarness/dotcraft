@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, CornerDownLeft, MessageCircleQuestion } from
 import { useT } from '../../contexts/LocaleContext'
 import { Button } from '../ui/Button'
 import type { ConversationItem, ConversationTurn } from '../../types/conversation'
-import { useAsyncQuestionStore } from '../../stores/asyncQuestionStore'
+import { useAsyncQuestionStore, type AsyncQuestionDraft } from '../../stores/asyncQuestionStore'
 import { addToast } from '../../stores/toastStore'
 import { sendComposerFollowUp } from '../../utils/composerFollowUp'
 import {
@@ -18,13 +18,15 @@ import { ComposerChoiceRow } from './ComposerChoiceRow'
 import { ComposerChoiceInput, ComposerChoiceInputRow, finishAnswerDictation, useAnswerDictating } from './ComposerChoiceInputRow'
 import type { RichInputAreaHandle } from './RichInputArea'
 
+const EMPTY_DRAFT: AsyncQuestionDraft = { selectedOption: null, text: '' }
+
 export interface AsyncQuestionDockProps {
   questions: AsyncQuestion[]
-  drafts: Record<string, string>
+  drafts: Record<string, AsyncQuestionDraft>
   submitting?: boolean
-  onDraftChange: (questionId: string, draft: string) => void
-  onSkip: (questionId: string) => void
-  onSubmit: (replies: AsyncQuestionReply[]) => void
+  onDraftChange: (questionKey: string, draft: AsyncQuestionDraft) => void
+  onSkip: (questionKey: string) => void
+  onSubmit: (replies: AsyncQuestionReply[], submittedKeys: string[]) => void
 }
 
 export function AsyncQuestionDock({
@@ -36,40 +38,44 @@ export function AsyncQuestionDock({
   onSubmit
 }: AsyncQuestionDockProps): JSX.Element | null {
   const t = useT()
-  const [currentId, setCurrentId] = useState<string | null>(null)
+  const [currentKey, setCurrentKey] = useState<string | null>(null)
   const otherInputRef = useRef<RichInputAreaHandle | null>(null)
   const dictating = useAnswerDictating()
-  const index = Math.max(0, questions.findIndex((question) => question.id === currentId))
+  const index = Math.max(0, questions.findIndex((question) => question.key === currentKey))
   const question = questions[index]
 
   useEffect(() => {
-    if (question && question.id !== currentId) setCurrentId(question.id)
-  }, [currentId, question])
+    if (question && question.key !== currentKey) setCurrentKey(question.key)
+  }, [currentKey, question])
 
   if (!question) return null
 
-  const answerOf = (entry: AsyncQuestion): string => drafts[entry.id] ?? ''
-  const answer = answerOf(question)
+  const draftOf = (entry: AsyncQuestion): AsyncQuestionDraft => drafts[entry.key] ?? EMPTY_DRAFT
+  const answerOf = (entry: AsyncQuestion): string => {
+    const entryDraft = draftOf(entry)
+    return (entryDraft.selectedOption ?? entryDraft.text).trim()
+  }
+  const draft = draftOf(question)
   const hasOptions = question.options.length > 0
-  const optionIndex = answer.trim() ? question.options.indexOf(answer) : -1
+  const optionIndex = draft.selectedOption != null ? question.options.indexOf(draft.selectedOption) : -1
   const otherIndex = question.options.length
-  const selectedIndex = optionIndex >= 0 ? optionIndex : answer.length > 0 ? otherIndex : -1
+  const selectedIndex = optionIndex >= 0 ? optionIndex : draft.text.length > 0 ? otherIndex : -1
   const isLast = index + 1 >= questions.length
-  const canSend = !submitting && answer.trim().length > 0
+  const canSend = !submitting && answerOf(question).length > 0
 
   const select = (next: number): void => {
     const clamped = Math.min(Math.max(next, 0), otherIndex)
     if (clamped < otherIndex) {
-      onDraftChange(question.id, question.options[clamped] ?? '')
+      onDraftChange(question.key, { selectedOption: question.options[clamped] ?? null, text: '' })
       return
     }
-    if (optionIndex >= 0) onDraftChange(question.id, '')
+    if (optionIndex >= 0) onDraftChange(question.key, { selectedOption: null, text: draft.text })
     window.setTimeout(() => otherInputRef.current?.focus(), 0)
   }
 
   const goTo = (next: number): void => {
     const target = questions[next]
-    if (target) setCurrentId(target.id)
+    if (target) setCurrentKey(target.key)
   }
 
   const send = (): void => {
@@ -78,17 +84,17 @@ export function AsyncQuestionDock({
       goTo(index + 1)
       return
     }
-    const replies = questions
-      .map((entry) => ({ questionItemId: entry.id, question: entry.title, answer: answerOf(entry).trim() }))
-      .filter((reply) => reply.answer.length > 0)
-    onSubmit(replies)
+    const answered = questions
+      .map((entry) => ({ key: entry.key, reply: { questionItemId: entry.id, question: entry.title, answer: answerOf(entry) } }))
+      .filter((entry) => entry.reply.answer.length > 0)
+    onSubmit(answered.map((entry) => entry.reply), answered.map((entry) => entry.key))
   }
 
   const skip = (): void => {
     if (submitting) return
     const next = questions[index + 1] ?? questions[index - 1]
-    setCurrentId(next?.id ?? null)
-    onSkip(question.id)
+    setCurrentKey(next?.key ?? null)
+    onSkip(question.key)
   }
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
@@ -144,7 +150,7 @@ export function AsyncQuestionDock({
           <div style={decisionComposerChoiceListStyle}>
             {question.options.map((option, optionAt) => (
               <ComposerChoiceRow
-                key={`${question.id}:${optionAt}`}
+                key={`${question.key}:${optionAt}`}
                 index={optionAt}
                 label={option}
                 selected={selectedIndex === optionAt}
@@ -156,26 +162,28 @@ export function AsyncQuestionDock({
               />
             ))}
             <ComposerChoiceInputRow
+              key={question.key}
               ref={otherInputRef}
               index={otherIndex}
               selected={selectedIndex === otherIndex}
               canMoveUp={selectedIndex > 0}
-              value={optionIndex >= 0 ? '' : answer}
+              value={draft.text}
               placeholder={t('asyncQuestion.otherPlaceholder')}
               disabled={submitting}
               onSelect={() => select(otherIndex)}
-              onChange={(value) => onDraftChange(question.id, value)}
+              onChange={(text) => onDraftChange(question.key, { selectedOption: null, text })}
               onSubmit={send}
             />
           </div>
         ) : (
           <div className={css.replyRow}>
             <ComposerChoiceInput
+              key={question.key}
               ref={otherInputRef}
-              value={answer}
+              value={draft.text}
               disabled={submitting}
               placeholder={t('asyncQuestion.replyPlaceholder')}
-              onChange={(value) => onDraftChange(question.id, value)}
+              onChange={(text) => onDraftChange(question.key, { selectedOption: null, text })}
               onSubmit={send}
             />
           </div>
@@ -212,7 +220,7 @@ export function useComposerAsyncQuestions(turn: ConversationTurn | undefined): A
   const skipped = useAsyncQuestionStore((state) => state.skipped)
   const submitted = useAsyncQuestionStore((state) => state.submitted)
   return useMemo(
-    () => openAsyncQuestions(turn).filter((question) => !skipped[question.id] && !(question.id in submitted)),
+    () => openAsyncQuestions(turn).filter((question) => !skipped[question.key] && !(question.key in submitted)),
     [skipped, submitted, turn]
   )
 }
@@ -221,31 +229,36 @@ export function ComposerAsyncQuestionDock({
   questions,
   threadId,
   workspacePath,
-  activeTurnId
+  activeTurnId,
+  onSubmitText
 }: {
   questions: AsyncQuestion[]
   threadId: string
   workspacePath: string
   activeTurnId: string | null
+  onSubmitText?: (text: string) => Promise<void>
 }): JSX.Element | null {
   const t = useT()
   const drafts = useAsyncQuestionStore((state) => state.drafts)
-  const submitting = useAsyncQuestionStore((state) => questions.some((question) => state.submitting[question.id]))
+  const submitting = useAsyncQuestionStore((state) => questions.some((question) => state.submitting[question.key]))
   const store = useAsyncQuestionStore.getState
 
-  const submit = (replies: AsyncQuestionReply[]): void => {
-    const ids = replies.map((reply) => reply.questionItemId)
-    store().setSubmitting(ids, true)
-    void sendComposerFollowUp({
-      mode: 'steer',
-      threadId,
-      identityWorkspacePath: workspacePath,
-      activeTurnId,
-      input: [{ type: 'text', text: formatAsyncQuestionReply(replies) }]
-    })
-      .then(() => store().markSubmitted(ids))
+  const submit = (replies: AsyncQuestionReply[], keys: string[]): void => {
+    const text = formatAsyncQuestionReply(replies)
+    store().setSubmitting(keys, true)
+    const dispatch = onSubmitText
+      ? onSubmitText(text)
+      : sendComposerFollowUp({
+          mode: 'steer',
+          threadId,
+          identityWorkspacePath: workspacePath,
+          activeTurnId,
+          input: [{ type: 'text', text }]
+        }).then(() => undefined)
+    void dispatch
+      .then(() => store().markSubmitted(keys))
       .catch(() => addToast(t('asyncQuestion.sendFailed'), 'error'))
-      .finally(() => store().setSubmitting(ids, false))
+      .finally(() => store().setSubmitting(keys, false))
   }
 
   return (
@@ -253,8 +266,8 @@ export function ComposerAsyncQuestionDock({
       questions={questions}
       drafts={drafts}
       submitting={submitting}
-      onDraftChange={(id, draft) => store().setDraft(id, draft)}
-      onSkip={(id) => store().skip(id)}
+      onDraftChange={(key, draft) => store().setDraft(key, draft)}
+      onSkip={(key) => store().skip(key)}
       onSubmit={submit}
     />
   )
@@ -263,17 +276,17 @@ export function ComposerAsyncQuestionDock({
 export function AsyncQuestionAnswerButton({ item, turn }: { item: ConversationItem; turn: ConversationTurn }): JSX.Element | null {
   const t = useT()
   const skipped = useAsyncQuestionStore((state) => state.skipped)
-  const ids = useMemo(
-    () => openAsyncQuestions(turn).filter((question) => question.itemId === item.id && skipped[question.id]).map((question) => question.id),
+  const keys = useMemo(
+    () => openAsyncQuestions(turn).filter((question) => question.itemId === item.id && skipped[question.key]).map((question) => question.key),
     [item.id, skipped, turn]
   )
-  if (ids.length === 0) return null
+  if (keys.length === 0) return null
   return (
     <Button
       variant="outlineGhost"
       size="sm"
       iconLeft={<MessageCircleQuestion size={14} strokeWidth={1.9} aria-hidden="true" />}
-      onClick={() => useAsyncQuestionStore.getState().reopen(ids)}
+      onClick={() => useAsyncQuestionStore.getState().reopen(keys)}
       className={css.answerButton}
     >
       {t('asyncQuestion.answer')}

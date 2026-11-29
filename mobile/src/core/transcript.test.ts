@@ -184,16 +184,22 @@ describe('turn layout', () => {
     expect(transcript.filter((entry) => entry.kind === 'user')).toMatchObject([{ text: 'Run the build' }, { text: 'Run the review workflow' }])
   })
 
-  it('shows an answer to async questions as each question followed by its answer', () => {
+  it('shows an answer to async questions literally without inline reference parsing', () => {
     const reply = '<send_user_message_question_reply>' + JSON.stringify([
-      { questionItemId: '["RequestUserInputAsync","i1",0]', question: 'Stop Play Mode?', answer: 'Yes' },
+      { questionItemId: '["RequestUserInputAsync","t1","i1",0]', question: 'Which package?', answer: 'Use @scope/package and $HOME' },
     ]) + '</send_user_message_question_reply>'
     const items = [
       item('userMessage', { text: 'Check it' }),
       item('userMessage', { text: reply, deliveryMode: 'guidance' }),
     ]
     const transcript = buildTranscript(history(items, 'running'))
-    expect(transcript.filter((entry) => entry.kind === 'user')).toMatchObject([{ text: 'Check it' }, { text: 'Stop Play Mode? Yes' }])
+    expect(transcript.filter((entry) => entry.kind === 'user')).toMatchObject([
+      { text: 'Check it' },
+      {
+        text: 'Which package? Use @scope/package and $HOME',
+        segments: [{ type: 'text', value: 'Which package? Use @scope/package and $HOME' }],
+      },
+    ])
   })
 
   it('opens a turn woken by a background task with how the task ended', () => {

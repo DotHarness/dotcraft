@@ -299,4 +299,36 @@ describe('RequestUserInputComposer', () => {
     })
   })
 
+  it('lets Enter on the microphone button stay on the button without submitting', () => {
+    renderWithLocale(<RequestUserInputComposer request={request()} />)
+
+    const micButton = screen.getByRole('button', { name: 'Click to dictate or hold' })
+    micButton.focus()
+    fireEvent.keyDown(micButton, { key: 'Enter' })
+
+    expect(sendServerResponse).not.toHaveBeenCalled()
+  })
+
+  it('selects Other when dictation writes an answer so submit sends the dictated text', async () => {
+    renderWithLocale(<RequestUserInputComposer request={request()} />)
+
+    const micButton = screen.getByRole('button', { name: 'Click to dictate or hold' })
+    fireEvent.click(micButton)
+
+    const textbox = screen.getByRole('textbox')
+    textbox.textContent = 'Spoken answer'
+    fireEvent.input(textbox)
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+
+    await waitFor(() => {
+      expect(sendServerResponse).toHaveBeenCalledWith('bridge-input', {
+        answers: {
+          provider_id_handling: {
+            answers: ['user_note: Spoken answer']
+          }
+        }
+      })
+    })
+  })
+
 })

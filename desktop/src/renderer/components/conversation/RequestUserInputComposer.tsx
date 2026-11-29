@@ -374,6 +374,7 @@ export function RequestUserInputComposer({
                 ))}
                 {hasOther && question.isSecret !== true && (
                   <ComposerChoiceInputRow
+                    key={question.id}
                     ref={otherEditorRef}
                     index={otherIndex}
                     selected={isOtherSelected}
@@ -381,7 +382,10 @@ export function RequestUserInputComposer({
                     value={otherText[safeQuestionIndex] ?? ''}
                     placeholder={t('userInput.otherPlaceholder')}
                     onSelect={() => updateSelected(otherIndex)}
-                    onChange={updateOther}
+                    onChange={(value) => {
+                      if (!isOtherSelected) updateSelected(otherIndex)
+                      updateOther(value)
+                    }}
                     onFocusChange={setEditingOther}
                     onSubmit={submit}
                   />

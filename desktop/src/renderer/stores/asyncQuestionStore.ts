@@ -1,16 +1,22 @@
 import { create } from 'zustand'
 
-/** Local UI state for async questions. Submitted replies live in the turn. */
+export interface AsyncQuestionDraft {
+  selectedOption: string | null
+  text: string
+}
+
+/** Local UI state for async questions, keyed by thread and turn-scoped question id. */
 interface AsyncQuestionState {
-  drafts: Record<string, string>
+  drafts: Record<string, AsyncQuestionDraft>
   skipped: Record<string, true>
   submitted: Record<string, true>
   submitting: Record<string, true>
-  setDraft: (questionId: string, draft: string) => void
-  skip: (questionId: string) => void
-  reopen: (questionIds: string[]) => void
-  setSubmitting: (questionIds: string[], submitting: boolean) => void
-  markSubmitted: (questionIds: string[]) => void
+  setDraft: (questionKey: string, draft: AsyncQuestionDraft) => void
+  skip: (questionKey: string) => void
+  reopen: (questionKeys: string[]) => void
+  setSubmitting: (questionKeys: string[], submitting: boolean) => void
+  markSubmitted: (questionKeys: string[]) => void
+  unmarkSubmitted: (questionKeys: string[]) => void
 }
 
 export const useAsyncQuestionStore = create<AsyncQuestionState>((set) => ({
@@ -18,20 +24,23 @@ export const useAsyncQuestionStore = create<AsyncQuestionState>((set) => ({
   skipped: {},
   submitted: {},
   submitting: {},
-  setDraft: (questionId, draft) => set((state) => ({ drafts: { ...state.drafts, [questionId]: draft } })),
-  skip: (questionId) => set((state) => ({
-    skipped: { ...state.skipped, [questionId]: true },
-    drafts: omit(state.drafts, [questionId])
+  setDraft: (questionKey, draft) => set((state) => ({ drafts: { ...state.drafts, [questionKey]: draft } })),
+  skip: (questionKey) => set((state) => ({
+    skipped: { ...state.skipped, [questionKey]: true },
+    drafts: omit(state.drafts, [questionKey])
   })),
-  reopen: (questionIds) => set((state) => ({ skipped: omit(state.skipped, questionIds) })),
-  setSubmitting: (questionIds, submitting) => set((state) => ({
+  reopen: (questionKeys) => set((state) => ({ skipped: omit(state.skipped, questionKeys) })),
+  setSubmitting: (questionKeys, submitting) => set((state) => ({
     submitting: submitting
-      ? { ...state.submitting, ...Object.fromEntries(questionIds.map((id) => [id, true as const])) }
-      : omit(state.submitting, questionIds)
+      ? { ...state.submitting, ...Object.fromEntries(questionKeys.map((key) => [key, true as const])) }
+      : omit(state.submitting, questionKeys)
   })),
-  markSubmitted: (questionIds) => set((state) => ({
-    submitted: { ...state.submitted, ...Object.fromEntries(questionIds.map((id) => [id, true as const])) },
-    drafts: omit(state.drafts, questionIds)
+  markSubmitted: (questionKeys) => set((state) => ({
+    submitted: { ...state.submitted, ...Object.fromEntries(questionKeys.map((key) => [key, true as const])) },
+    drafts: omit(state.drafts, questionKeys)
+  })),
+  unmarkSubmitted: (questionKeys) => set((state) => ({
+    submitted: omit(state.submitted, questionKeys)
   }))
 }))
 

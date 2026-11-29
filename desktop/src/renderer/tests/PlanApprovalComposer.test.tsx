@@ -269,4 +269,17 @@ describe('PlanApprovalComposer', () => {
     }))
     expect(useUIStore.getState().planApprovalDismissed['turn-1']).not.toBe(true)
   })
+
+  it('does not approve the plan when pressing Enter on the microphone button', () => {
+    renderWithLocale(
+      <PlanApprovalComposer threadId="thread-1" workspacePath="/fixture" turnId="turn-2" />
+    )
+
+    const micButton = screen.getByRole('button', { name: 'Click to dictate or hold' })
+    micButton.focus()
+    fireEvent.keyDown(micButton, { key: 'Enter' })
+
+    expect(appServerSendRequest).not.toHaveBeenCalled()
+    expect(useUIStore.getState().planApprovalDismissed['turn-2']).not.toBe(true)
+  })
 })

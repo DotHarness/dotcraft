@@ -23,6 +23,7 @@ interface ComposerChoiceInputProps {
   onChange?: (text: string) => void
   onSubmit: () => void
   onFocusChange?: (focused: boolean) => void
+  onVoiceActivate?: () => void
 }
 
 const ANSWER_VOICE_PREFIX = 'answer'
@@ -46,15 +47,23 @@ export const ComposerChoiceInput = forwardRef<RichInputAreaHandle | null, Compos
   disabled = false,
   onChange,
   onSubmit,
-  onFocusChange
+  onFocusChange,
+  onVoiceActivate
 }, ref) {
   const editorRef = useRef<RichInputAreaHandle | null>(null)
+  const syncingRef = useRef(false)
   useImperativeHandle<RichInputAreaHandle | null, RichInputAreaHandle | null>(ref, () => editorRef.current, [])
 
   const voice = useInlineVoice({
     getText: () => editorRef.current?.getText() ?? '',
     setText: (text) => {
-      editorRef.current?.setPlainText(text)
+      onVoiceActivate?.()
+      syncingRef.current = true
+      try {
+        editorRef.current?.setPlainText(text)
+      } finally {
+        syncingRef.current = false
+      }
       onChange?.(text)
     },
     onSubmit
@@ -62,7 +71,14 @@ export const ComposerChoiceInput = forwardRef<RichInputAreaHandle | null, Compos
 
   useEffect(() => {
     const editor = editorRef.current
-    if (value !== undefined && editor && editor.getText() !== value) editor.setPlainText(value)
+    if (value !== undefined && editor && editor.getText() !== value) {
+      syncingRef.current = true
+      try {
+        editor.setPlainText(value)
+      } finally {
+        syncingRef.current = false
+      }
+    }
   }, [value])
 
   return (
@@ -78,11 +94,23 @@ export const ComposerChoiceInput = forwardRef<RichInputAreaHandle | null, Compos
         }}
         onAtQuery={() => {}}
         onSlashQuery={() => {}}
-        onContentChange={() => onChange?.(editorRef.current?.getText() ?? '')}
+        onContentChange={() => {
+          if (!syncingRef.current) onChange?.(editorRef.current?.getText() ?? '')
+        }}
         onFocusChange={onFocusChange}
       />
       {!disabled && (
-        <span className={css.voice} onClick={(event) => event.stopPropagation()}>
+        <span
+          className={css.voice}
+          onClick={(event) => {
+            event.stopPropagation()
+            onVoiceActivate?.()
+          }}
+          onPointerDown={() => onVoiceActivate?.()}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.stopPropagation()
+          }}
+        >
           <VoiceInputControl threadId={voice.origin} enableShortcut={false} compact />
         </span>
       )}
@@ -90,7 +118,7 @@ export const ComposerChoiceInput = forwardRef<RichInputAreaHandle | null, Compos
   )
 })
 
-interface ComposerChoiceInputRowProps extends ComposerChoiceInputProps {
+interface ComposerChoiceInputRowProps extends Omit<ComposerChoiceInputProps, 'onVoiceActivate'> {
   index: number
   selected: boolean
   canMoveUp: boolean
@@ -138,6 +166,9 @@ export const ComposerChoiceInputRow = forwardRef<RichInputAreaHandle | null, Com
           onFocusChange={(focus) => {
             if (focus && !selected) onSelect()
             onFocusChange?.(focus)
+          }}
+          onVoiceActivate={() => {
+            if (!disabled && !selected) onSelect()
           }}
           {...inputProps}
         />

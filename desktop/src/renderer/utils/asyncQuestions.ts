@@ -5,6 +5,8 @@ const REPLY_CLOSE = '</send_user_message_question_reply>'
 const QUESTION_TOOL = 'RequestUserInputAsync'
 
 export interface AsyncQuestion {
+  /** Thread-scoped key used by local UI state. */
+  key: string
   /** Stable identity shared by the card, the reply, and replay. */
   id: string
   itemId: string
@@ -19,17 +21,23 @@ export interface AsyncQuestionReply {
   answer: string
 }
 
-export function asyncQuestionId(itemId: string, index: number): string {
-  return JSON.stringify([QUESTION_TOOL, itemId, index])
+export function asyncQuestionId(turnId: string, itemId: string, index: number): string {
+  return JSON.stringify([QUESTION_TOOL, turnId, itemId, index])
 }
 
-export function asyncQuestionsOf(item: ConversationItem): AsyncQuestion[] {
+export function asyncQuestionStoreKey(threadId: string, questionId: string): string {
+  return `${threadId}:${questionId}`
+}
+
+export function asyncQuestionsOf(item: ConversationItem, turnId: string, threadId: string): AsyncQuestion[] {
   if (item.type !== 'agentMessage' || item.deliveryMode !== 'async' || !item.questions) return []
   return item.questions.flatMap((question: AsyncQuestionSpec, index) => {
     const title = question.title.trim()
     if (!title) return []
+    const id = asyncQuestionId(turnId, item.id, index)
     return [{
-      id: asyncQuestionId(item.id, index),
+      key: asyncQuestionStoreKey(threadId, id),
+      id,
       itemId: item.id,
       index,
       title,
@@ -67,7 +75,7 @@ export function openAsyncQuestions(turn: ConversationTurn | undefined): AsyncQue
     for (const reply of parseAsyncQuestionReply(item.text) ?? []) answered.add(reply.questionItemId)
   }
   return turn.items
-    .flatMap(asyncQuestionsOf)
+    .flatMap((item) => asyncQuestionsOf(item, turn.id, turn.threadId))
     .filter((question) => !answered.has(question.id))
 }
 
