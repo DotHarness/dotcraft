@@ -1395,7 +1395,7 @@ public sealed partial class SessionService
                                 case FunctionCallContent fc:
                                 {
                                     if (!itemProjector.TryProjectToolCall(
-                                            fc, supportsCommandExecutionStreaming, effectiveWorkspace.Cwd, supportsToolExecutionLifecycle))
+                                            fc, supportsCommandExecutionStreaming, toolLocation.Directory, supportsToolExecutionLifecycle))
                                         break;
 
                                     if (string.Equals(fc.Name, "SpawnAgent", StringComparison.Ordinal)

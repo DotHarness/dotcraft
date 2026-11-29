@@ -15,4 +15,7 @@ public sealed class ToolLocation(ThreadWorkspaceContext initial)
     public IReadOnlyList<string> Roots => Current.RuntimeWorkspaceRoots;
 
     public void MoveTo(ThreadWorkspaceContext next) => Current = next;
+
+    internal static string ResolveWorkingDirectory(string? workingDirectory, string baseDirectory) =>
+        string.IsNullOrWhiteSpace(workingDirectory) ? baseDirectory : Path.GetFullPath(workingDirectory, baseDirectory);
 }

@@ -1,4 +1,5 @@
 using DotCraft.Plugins;
+using DotCraft.Tools;
 using Microsoft.Extensions.AI;
 
 namespace DotCraft.Sessions;
@@ -109,12 +110,10 @@ public sealed partial class SessionService
         if (string.IsNullOrWhiteSpace(command))
             return;
 
-        var workingDirectory = args != null && args.TryGetValue("workingDir", out var cwdObj)
+        var requestedDirectory = args != null && args.TryGetValue("workingDir", out var cwdObj)
             ? cwdObj?.ToString()
             : null;
-        workingDirectory = !string.IsNullOrWhiteSpace(workingDirectory)
-            ? Path.GetFullPath(workingDirectory)
-            : defaultWorkspacePath;
+        var workingDirectory = ToolLocation.ResolveWorkingDirectory(requestedDirectory, defaultWorkspacePath);
 
         if (!runtime.TryRegisterPendingShellExecution(new PendingShellExecutionRegistration
         {

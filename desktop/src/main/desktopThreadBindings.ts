@@ -34,6 +34,13 @@ export class DesktopThreadBindings {
     this.clients.delete(client)
   }
 
+  observeNotification(client: DesktopBindingClient, method: string, params: unknown): void {
+    if (method !== 'thread/archived') return
+    const threadId = stringProperty(params, 'threadId')
+    const state = this.clients.get(client)
+    if (state && threadId) this.invalidateThread(state, threadId)
+  }
+
   hasTools(client: DesktopBindingClient | null, threadId: string, options: BindingOptions): boolean {
     return client !== null && (options.supportsDynamicToolRebind === true || this.clients.get(client)?.bound.has(threadId) === true)
   }
@@ -81,6 +88,9 @@ export class DesktopThreadBindings {
       : params
     const apply = (result: T): void => {
       this.assertCurrent(client, state)
+      if (threadId && (method === 'thread/archive' || method === 'thread/unarchive')) {
+        this.invalidateThread(state, threadId)
+      }
       if (startsThread || method === 'thread/resume') {
         const id = resultThreadId(result) ?? (method === 'thread/resume' ? threadId : null)
         if (id) {
@@ -106,14 +116,10 @@ export class DesktopThreadBindings {
         this.assertCurrent(client, state)
       }
     }
-    if (state.bound.get(threadId) === this.tools.contextRevision(threadId, client)) return
-    const pending = state.pending.get(threadId)
-    if (pending) {
-      await pending
+    while (state.bound.get(threadId) !== this.tools.contextRevision(threadId, client)) {
+      await (state.pending.get(threadId) ?? this.bind(client, state, threadId, true, options))
       this.assertCurrent(client, state)
-      return this.ensureTools(client, state, threadId, options)
     }
-    await this.bind(client, state, threadId, true, options)
   }
 
   private async ensureVisualization(client: DesktopBindingClient, state: ConnectionBindings, threadId: string, options: BindingOptions): Promise<void> {
@@ -127,21 +133,27 @@ export class DesktopThreadBindings {
     await this.bind(client, state, threadId, options.supportsDynamicToolRebind === true, options)
   }
 
-  private async bind(client: DesktopBindingClient, state: ConnectionBindings, threadId: string, dynamicTools: boolean, options: BindingOptions): Promise<void> {
+  private bind(client: DesktopBindingClient, state: ConnectionBindings, threadId: string, dynamicTools: boolean, options: BindingOptions): Promise<void> {
     this.assertCurrent(client, state)
     const revision = this.tools.contextRevision(threadId, client)
     const params = dynamicTools ? this.tools.withTools({ threadId }, options.remote !== true, client) : { threadId }
-    const binding = request(client, 'thread/resume', params, undefined, options.attachmentOwner).then(() => {
-      this.assertCurrent(client, state)
-      state.visualizations.add(threadId)
-      if (dynamicTools) state.bound.set(threadId, revision)
-    })
+    const binding = request(client, 'thread/resume', params, undefined, options.attachmentOwner)
+      .then(() => {
+        this.assertCurrent(client, state)
+        if (state.pending.get(threadId) !== binding) return
+        state.visualizations.add(threadId)
+        if (dynamicTools) state.bound.set(threadId, revision)
+      })
+      .finally(() => {
+        if (state.pending.get(threadId) === binding) state.pending.delete(threadId)
+      })
     state.pending.set(threadId, binding)
-    try {
-      await binding
-    } finally {
-      if (state.pending.get(threadId) === binding) state.pending.delete(threadId)
-    }
+    return binding
+  }
+
+  private invalidateThread(state: ConnectionBindings, threadId: string): void {
+    state.bound.delete(threadId)
+    state.pending.delete(threadId)
   }
 
   private forClient(client: DesktopBindingClient): ConnectionBindings {

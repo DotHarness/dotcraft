@@ -8,7 +8,9 @@ using DotCraft.Memory;
 using DotCraft.Security;
 using DotCraft.Skills;
 using DotCraft.Tests;
+using DotCraft.Tests.Tools;
 using DotCraft.Tools;
+using DotCraft.Tools.BackgroundTerminals;
 using DotCraft.Sessions;
 using Microsoft.Extensions.AI;
 using SessionItem = DotCraft.Sessions.SessionItem;
@@ -159,15 +161,18 @@ public sealed class SessionServiceToolInvocationRecorderTests : IDisposable
     }
 
     [Theory]
-    [InlineData("core-native", "host", null)]
-    public void RegisterCommandExecutionForInvocation_PreregistersExecOnceWithProviderCallId(
-        string sourceId,
-        string expectedSource,
-        string? expectedDefaultWorkingDirectory)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExecAfterMovingToWorktree_CompletesItsOriginalInvocationItem(bool runInBackground)
     {
-        const string callId = "call-exec-v2";
+        const string callId = "exec-script-shell";
         const string command = "echo hello";
-        var workspace = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "dotcraft-exec-v2"));
+        const string workingDir = "nested";
+        var worktree = Path.Combine(_tempDir, "worktree");
+        var expectedDirectory = Path.Combine(worktree, workingDir);
+        Directory.CreateDirectory(expectedDirectory);
+        var location = new ToolLocation(new ThreadWorkspaceContext(_tempDir, [_tempDir]));
+        var completed = new TaskCompletionSource<SessionItem>(TaskCreationOptions.RunContinuationsAsynchronously);
         var turn = new SessionTurn
         {
             Id = "turn-1",
@@ -175,7 +180,11 @@ public sealed class SessionServiceToolInvocationRecorderTests : IDisposable
             Status = TurnStatus.Running,
             StartedAt = DateTimeOffset.UtcNow
         };
-        var turnRuntime = new TurnExecutionState { NextToolItemSequence = () => turn.Items.Count + 1 };
+        var turnRuntime = new TurnExecutionState
+        {
+            NextToolItemSequence = () => turn.Items.Count + 1,
+            ToolLocation = location
+        };
         var commandRuntime = new CommandExecutionRuntimeContext
         {
             ThreadId = turn.ThreadId,
@@ -184,10 +193,10 @@ public sealed class SessionServiceToolInvocationRecorderTests : IDisposable
             NextItemSequence = () => turn.Items.Count + 1,
             EmitItemStarted = _ => { },
             EmitItemDelta = (_, _) => { },
-            EmitItemCompleted = _ => { },
+            EmitItemCompleted = item => completed.TrySetResult(item),
             SupportsCommandExecutionStreaming = true
         };
-        var registration = Registration(sourceId);
+        var registration = ShellRegistration();
         var context = new ToolInvocationContext(
             turn.ThreadId,
             turn.Id,
@@ -198,41 +207,68 @@ public sealed class SessionServiceToolInvocationRecorderTests : IDisposable
             registration.Binding.Id,
             1,
             DateTimeOffset.UtcNow,
-            WorkspacePath: workspace);
+            Origin: new ToolInvocationOrigin(ToolInvocationOrigin.CodeModeKind, "outer-call"),
+            WorkspacePath: _tempDir);
+        BackgroundTerminalSnapshot? snapshot = null;
+        var terminals = new StubBackgroundTerminalService
+        {
+            StartHandler = (request, _) =>
+            {
+                snapshot = new BackgroundTerminalSnapshot
+                {
+                    SessionId = "term_worktree",
+                    ThreadId = request.ThreadId,
+                    TurnId = request.TurnId,
+                    CallId = request.CallId,
+                    Command = request.Command,
+                    WorkingDirectory = request.WorkingDirectory,
+                    Source = request.Source,
+                    Status = runInBackground ? BackgroundTerminalStatus.Running : BackgroundTerminalStatus.Completed,
+                    ExitCode = runInBackground ? null : 0
+                };
+                return Task.FromResult(snapshot);
+            },
+            ReadHandler = (_, _) => Task.FromResult(snapshot!)
+        };
+        var shell = new ShellTools(_tempDir, terminals, location: location);
+        location.MoveTo(new ThreadWorkspaceContext(worktree, [worktree]));
 
         using var scope = CommandExecutionRuntimeScope.Set(commandRuntime);
-        var first = SessionService.RegisterCommandExecutionForInvocation(
-            context,
-            registration,
-            new JsonObject { ["command"] = command },
-            turn,
-            turnRuntime);
-        var duplicate = SessionService.RegisterCommandExecutionForInvocation(
-            context,
-            registration,
-            new JsonObject { ["command"] = command },
-            turn,
-            turnRuntime);
+        var arguments = new JsonObject { ["command"] = command, ["workingDir"] = workingDir };
+        var commandItem = Assert.IsType<SessionItem>(SessionService.RegisterCommandExecutionForInvocation(
+            context, registration, arguments, turn, turnRuntime));
+        Assert.Equal(ItemStatus.Started, commandItem.Status);
+        Assert.Equal(expectedDirectory, commandItem.AsCommandExecution!.WorkingDirectory);
 
-        var commandItem = Assert.IsType<SessionItem>(first);
-        Assert.Null(duplicate);
-        Assert.Single(turn.Items);
+        var result = await shell.Exec(command, workingDir, runInBackground);
+
+        Assert.True(result.Success, result.Error?.Message);
+        var terminal = Assert.IsType<BackgroundTerminalSnapshot>(snapshot);
+        Assert.Equal(callId, terminal.CallId);
+        Assert.Equal(expectedDirectory, terminal.WorkingDirectory);
+        if (runInBackground)
+        {
+            Assert.False(completed.Task.IsCompleted);
+            Assert.Equal(terminal.SessionId, commandItem.AsCommandExecution!.SessionId);
+            snapshot = terminal with { Status = BackgroundTerminalStatus.Completed, ExitCode = 0 };
+            terminals.Raise(new BackgroundTerminalEvent { EventType = "completed", Terminal = snapshot });
+        }
+
+        Assert.Same(commandItem, await completed.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Same(commandItem, Assert.Single(turn.Items));
+        Assert.Equal(ItemStatus.Completed, commandItem.Status);
         var payload = Assert.IsType<CommandExecutionPayload>(commandItem.Payload);
         Assert.Equal(callId, payload.CallId);
-        Assert.Equal(command, payload.Command);
-        Assert.Equal(expectedSource, payload.Source);
-        Assert.Equal(expectedDefaultWorkingDirectory ?? workspace, payload.WorkingDirectory);
-        var pendingShell = commandRuntime.TryClaimPendingShellExecution(command, payload.WorkingDirectory);
-        Assert.Equal(callId, pendingShell?.CallId);
-        var pendingCommand = commandRuntime.TryClaimPending(command, payload.WorkingDirectory);
-        Assert.Same(commandItem, pendingCommand?.Item);
+        Assert.Equal(terminal.SessionId, payload.SessionId);
+        Assert.Equal("completed", payload.Status);
+        Assert.Equal(0, payload.ExitCode);
     }
 
-    private static ToolRegistration Registration(string sourceId)
+    private static ToolRegistration ShellRegistration()
     {
         var id = new ToolDefinitionId(
             ToolSourceKind.CoreNative,
-            sourceId,
+            "core-native",
             new SourceToolId("Exec"));
         var definition = new ToolDefinition(
             id,
@@ -240,7 +276,7 @@ public sealed class SessionServiceToolInvocationRecorderTests : IDisposable
             "Execute a command.",
             JsonDocument.Parse("""{"type":"object"}""").RootElement.Clone());
         var binding = new ToolRuntimeBinding(
-            new RuntimeBindingId($"binding-{sourceId}"),
+            new RuntimeBindingId("exec-binding"),
             id,
             new NoopRuntime(),
             ToolBindingLeases.AlwaysAvailable,

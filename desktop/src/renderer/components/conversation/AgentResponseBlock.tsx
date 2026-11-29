@@ -931,6 +931,7 @@ function hydrateToolCallItems(items: ConversationItem[]): ConversationItem[] {
     }
 
     if (commandExecution) {
+      const terminalHandedOff = commandExecution.executionStatus === 'inProgress' && Boolean(commandExecution.terminalSessionId)
       const staleInProgressCommand =
         commandExecution.executionStatus === 'inProgress'
         && isTerminalExecutionStatus(hydrated.executionStatus)
@@ -953,6 +954,9 @@ function hydrateToolCallItems(items: ConversationItem[]): ConversationItem[] {
         executionStatus: staleInProgressCommand
           ? hydrated.executionStatus
           : commandExecution.executionStatus ?? hydrated.executionStatus,
+        terminalRunning: commandExecution.status === 'completed' ? false : hydrated.terminalRunning ?? (terminalHandedOff || undefined),
+        terminalBackgrounded: terminalHandedOff || hydrated.terminalBackgrounded,
+        terminalSessionId: commandExecution.terminalSessionId ?? hydrated.terminalSessionId,
         duration: commandExecution.duration
           ?? hydrated.duration
           ?? computeItemDurationMs(hydrated.createdAt, commandExecution.completedAt),

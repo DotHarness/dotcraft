@@ -112,6 +112,8 @@ public sealed class SessionShellCancellationTests : IAsyncLifetime
     [InlineData(true)]
     public async Task CommandOutlivingItsTurn_PersistsItsCompletionWhenTheProcessExits(bool runInBackground)
     {
+        const string relativeDirectory = "command-dir";
+        var workingDirectory = Directory.CreateDirectory(Path.Combine(_tempDir, relativeDirectory)).FullName;
         await using var terminals = new BackgroundTerminalService(
             _tempDir,
             new AppConfig.ShellBackgroundConfig());
@@ -122,7 +124,7 @@ public sealed class SessionShellCancellationTests : IAsyncLifetime
             (false, true) => "sleep 2; echo after-turn",
             (false, false) => "sleep 1; echo after-turn"
         };
-        var chatClient = new ShellCallingChatClient(command, yieldTimeMs: 100, runInBackground);
+        var chatClient = new ShellCallingChatClient(command, yieldTimeMs: 100, runInBackground, relativeDirectory);
         var recorder = new ToolInvocationRecorderRouter();
         var dispatcher = new ToolDispatcher(recorder: recorder);
         await using var agentFactory = new AgentFactory(
@@ -162,7 +164,11 @@ public sealed class SessionShellCancellationTests : IAsyncLifetime
         var afterTurn = await new ThreadStore(_tempDir).LoadThreadAsync(thread.Id);
         var turn = Assert.Single(afterTurn!.Turns);
         Assert.Equal(TurnStatus.Completed, turn.Status);
-        Assert.Equal("inProgress", CommandPayload(turn).Status);
+        var runningCommand = CommandPayload(turn);
+        Assert.Equal("inProgress", runningCommand.Status);
+        Assert.Equal("call-shell", runningCommand.CallId);
+        Assert.Equal(workingDirectory, runningCommand.WorkingDirectory);
+        Assert.NotNull(runningCommand.SessionId);
         if (runInBackground)
         {
             foreach (var followUp in new[] { "second", "third" })
@@ -184,6 +190,8 @@ public sealed class SessionShellCancellationTests : IAsyncLifetime
         while (payload.Status == "inProgress" && DateTimeOffset.UtcNow < deadline);
 
         Assert.Equal("completed", payload.Status);
+        Assert.Equal(runningCommand.CallId, payload.CallId);
+        Assert.Equal(runningCommand.SessionId, payload.SessionId);
         Assert.Equal(0, payload.ExitCode);
         Assert.Contains("after-turn", payload.AggregatedOutput);
     }
@@ -205,7 +213,8 @@ public sealed class SessionShellCancellationTests : IAsyncLifetime
         }
     }
 
-    private sealed class ShellCallingChatClient(string command, int? yieldTimeMs = null, bool runInBackground = false) : IChatClient
+    private sealed class ShellCallingChatClient(
+        string command, int? yieldTimeMs = null, bool runInBackground = false, string? workingDir = null) : IChatClient
     {
         public Task<ChatResponse> GetResponseAsync(
             IEnumerable<ChatMessage> chatMessages,
@@ -233,6 +242,8 @@ public sealed class SessionShellCancellationTests : IAsyncLifetime
                 arguments["yieldTimeMs"] = yieldTime;
             if (runInBackground)
                 arguments["runInBackground"] = true;
+            if (workingDir is not null)
+                arguments["workingDir"] = workingDir;
             yield return new ChatResponseUpdate(ChatRole.Assistant,
             [
                 new FunctionCallContent("call-shell", "Exec", arguments)

@@ -51,7 +51,7 @@ import {
   formatSkillViewRunningLabel,
   getSkillViewDisplay
 } from '../../utils/skillViewToolDisplay'
-import { isToolItemLive, resolveShellBackgroundState, type ShellBackgroundState } from '../../utils/toolCallAggregation'
+import { isShellExecutionUnconfirmed, isToolItemLive, resolveShellBackgroundState, type ShellBackgroundState } from '../../utils/toolCallAggregation'
 import { formatDefaultToolResultForDisplay } from '../../utils/toolResultDisplay'
 import { normalizeNodeReplTitle } from '../../utils/nodeReplToolDisplay'
 import { useSubAgentLookup } from '../../hooks/useSubAgentLookup'
@@ -510,7 +510,10 @@ export const ToolCallCard = memo(function ToolCallCard({
   const completedToolSearchLabel = success && rendererFamily === 'deferredSearch'
     ? formatToolSearchCompletedLabel(item.result, locale)
     : null
-  const fallbackLabel = completedToolSearchLabel
+  const unconfirmedShellLabel = isShellExecutionUnconfirmed(item)
+    ? formatShellCommandSummary(shellCommand) || translate(locale, 'toolCall.called', { toolName })
+    : null
+  const fallbackLabel = unconfirmedShellLabel ?? completedToolSearchLabel
     ?? (isSkillViewTool
       ? formatSkillViewLabel(args, locale)
       : shellBackgroundState
@@ -536,7 +539,7 @@ export const ToolCallCard = memo(function ToolCallCard({
     ? formatExpandedFileToolLabel(rendererOperation, renderableFileDiff, locale)
     : completedExpanded && shellBackgroundState
       ? formatShellBackgroundLabel(shellBackgroundState, locale)
-    : completedExpanded && isShellTool
+    : completedExpanded && isShellTool && unconfirmedShellLabel == null
       ? translate(locale, 'toolCall.ranCommand')
     : completedExpanded && rendererFamily === 'readFile' && !skillMark && resolveMemoryOperation(item) !== 'recall'
       ? translate(locale, 'toolCall.readFile.file')

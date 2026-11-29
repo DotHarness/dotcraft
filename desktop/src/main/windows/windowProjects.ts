@@ -10,7 +10,7 @@ import type {
 import { resolveDefaultChatWorkspacePath } from '../defaultChatWorkspace'
 import { DesktopAppServerClient } from '../DesktopAppServerClient'
 import { cancelConnectionServerRequests } from '../ipcServerRequests'
-import { resetDesktopThreadToolBindings } from '../desktopRuntimeThreadTools'
+import { observeDesktopThreadToolNotification, resetDesktopThreadToolBindings } from '../desktopRuntimeThreadTools'
 import { type HubAppServerResponse } from '../desktopHub'
 import { getLocalProjectDetails } from '../settings'
 import { hasRemoteEndpointArg } from '../workspaceArgs'
@@ -393,6 +393,7 @@ export function applyWorkspaceThreadNotification(
   method: string,
   params: unknown
 ): void {
+  observeDesktopThreadToolNotification(entry.client, method, params)
   const result = applyWorkspaceThreadNotificationToCache(entry.threads, method, params)
   entry.threads = result.threads
   noteWorkspaceThreadNotification(entry, method, params)

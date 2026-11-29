@@ -12,6 +12,7 @@ vi.mock('../ripgrepRuntime', () => ({ resolveDotCraftRuntimeTools: vi.fn() }))
 vi.mock('../settings', () => ({ forgetLocalProject: vi.fn(), saveLocalProjectDetails: vi.fn() }))
 vi.mock('../workspaceSetup', () => ({ listSetupModels: vi.fn(), loginSetupProvider: vi.fn(), runWorkspaceSetup: vi.fn() }))
 
+import { hasDesktopThreadTools, sendDesktopAppServerRequest } from '../desktopRuntimeThreadTools'
 import { applyWorkspaceThreadNotification } from '../windows/windowProjects'
 import { recordForegroundWorkspace } from '../windows/windowSecondaryConnections'
 import { buildCallbacks, clearWorkspaceSelection, switchForegroundWorkspace } from '../windows/windowWorkspaceActions'
@@ -119,13 +120,16 @@ describe('panel resources on foreground workspace changes', () => {
     expect(ctx.connectToAppServer).not.toHaveBeenCalled()
   })
 
-  it('removes the archived thread from the owning connection without a server notification', async () => {
+  it('removes the archived thread and its tool binding from only the owning connection without a server notification', async () => {
     const ctx = fixture()
-    const sendRequest = vi.fn().mockResolvedValue({})
+    const sendRequest = vi.fn().mockResolvedValueOnce({ thread: { id: 'thread' } }).mockResolvedValue({})
     const key = 'remote:device:computer:project'
     const thread = { id: 'thread', runtime: { activeTurnId: 'remote-turn' } }
     const entry = { key, connected: true, threads: [thread], client: { sendRequest } }
-    const other = { key: '/same/path', connected: true, threads: [thread] }
+    const other = { key: '/same/path', connected: true, threads: [thread], client: { sendRequest: vi.fn().mockResolvedValue({ thread }) } }
+    await sendDesktopAppServerRequest(entry.client, 'thread/start', {})
+    await sendDesktopAppServerRequest(other.client, 'thread/start', {})
+    sendRequest.mockClear()
     ctx.workspaceConnections = new Map([[key, entry as never], [other.key, other as never]])
     ctx.getWorkspaceConnection = vi.fn()
     ctx.refreshConnectionThreadList = vi.fn(async () => {})
@@ -137,6 +141,8 @@ describe('panel resources on foreground workspace changes', () => {
     expect(sendRequest).toHaveBeenCalledExactlyOnceWith('thread/archive', { threadId: 'thread' })
     expect(entry.threads).toEqual([])
     expect(other.threads).toEqual([thread])
+    expect(hasDesktopThreadTools(entry.client, thread.id, {})).toBe(false)
+    expect(hasDesktopThreadTools(other.client, thread.id, {})).toBe(true)
     expect(ctx.getWorkspaceConnection).not.toHaveBeenCalled()
     expect(ctx.refreshConnectionThreadList).not.toHaveBeenCalled()
   })

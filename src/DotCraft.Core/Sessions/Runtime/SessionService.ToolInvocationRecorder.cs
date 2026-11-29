@@ -107,13 +107,11 @@ public sealed partial class SessionService
         if (string.IsNullOrWhiteSpace(command))
             return null;
 
-        var requestedWorkingDirectory = arguments["workingDir"]?.GetValue<string>();
-        var workingDirectory = !string.IsNullOrWhiteSpace(requestedWorkingDirectory)
-            ? Path.GetFullPath(requestedWorkingDirectory)
-            : context.WorkspacePath;
-        if (string.IsNullOrWhiteSpace(workingDirectory))
+        var baseDirectory = turnRuntime.ToolLocation?.Directory ?? context.WorkspacePath;
+        if (string.IsNullOrWhiteSpace(baseDirectory))
             return null;
 
+        var workingDirectory = ToolLocation.ResolveWorkingDirectory(arguments["workingDir"]?.GetValue<string>(), baseDirectory);
         var source = "host";
         var shellRegistration = new PendingShellExecutionRegistration
         {

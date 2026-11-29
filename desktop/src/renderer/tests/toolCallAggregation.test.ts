@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isToolItemLive, planToolRunRender, resolveShellBackgroundState } from '../utils/toolCallAggregation'
+import { isShellExecutionUnconfirmed, isToolItemLive, planToolRunRender, resolveShellBackgroundState } from '../utils/toolCallAggregation'
 import type { ConversationItem } from '../types/conversation'
 import { CORE_TOOL_PRESENTATION_IDS } from '../utils/toolRendererRegistry'
 import { withTestCorePresentation } from './testToolPresentation'
@@ -226,16 +226,34 @@ describe('planToolRunRender', () => {
 })
 
 describe('resolveShellBackgroundState', () => {
-  const live = makeItem(SHELL, 'Exec', 'live', { executionStatus: 'inProgress', terminalSessionId: 'term_1' })
+  const live = makeItem(SHELL, 'Exec', 'live', {
+    executionStatus: 'inProgress', terminalSessionId: 'term_1', terminalBackgrounded: true, terminalRunning: true
+  })
   const stopped = makeItem(SHELL, 'Exec', 'stopped', { executionStatus: 'cancelled', terminalSessionId: 'term_1', success: true })
 
   it('marks commands that outlive their turn as running or stopped background terminals', () => {
     expect(resolveShellBackgroundState(live, { turnRunning: true })).toBeNull()
     expect(resolveShellBackgroundState(stopped, { turnRunning: true })).toBeNull()
     expect(resolveShellBackgroundState(live)).toBe('backgroundRunning')
-    expect(resolveShellBackgroundState(makeItem(SHELL, 'Exec', 'term', { executionStatus: 'completed', terminalRunning: true })))
-      .toBe('backgroundRunning')
+    expect(isToolItemLive(live)).toBe(true)
+    expect(resolveShellBackgroundState({ ...live, executionStatus: 'completed' })).toBe('backgroundRunning')
     expect(resolveShellBackgroundState(stopped)).toBe('backgroundStopped')
+  })
+
+  it('does not call an unfinished command a background terminal without a confirmed handoff', () => {
+    const orphan = makeItem(SHELL, 'Exec', 'orphan', { executionStatus: 'inProgress', success: true })
+    const foreground = { ...live, terminalBackgrounded: false, terminalRunning: true }
+
+    for (const unconfirmed of [orphan, foreground, { ...live, terminalBackgrounded: undefined }]) {
+      expect(isToolItemLive(unconfirmed, { turnRunning: true })).toBe(true)
+      expect(isToolItemLive(unconfirmed)).toBe(false)
+      expect(isShellExecutionUnconfirmed(unconfirmed)).toBe(true)
+      expect(resolveShellBackgroundState(unconfirmed)).toBeNull()
+    }
+    expect(shape([makeItem(EXPLORE, 'ReadFile', 'read'), orphan])).toEqual([
+      ['single', 'read'],
+      ['single', 'orphan']
+    ])
   })
 
   it('leaves other finished commands and non-shell tools alone', () => {

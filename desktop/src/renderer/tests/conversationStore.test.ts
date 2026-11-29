@@ -6,7 +6,7 @@ import {
   useConversationStore
 } from '../stores/conversationStore'
 import { getStreamingToolDisplay } from '../utils/streamingToolDisplay'
-import { isToolItemLive } from '../utils/toolCallAggregation'
+import { isToolItemLive, resolveShellBackgroundState } from '../utils/toolCallAggregation'
 import { coreToolFields, streamingToolCallStarted } from './testToolPresentation'
 
 const s = () => useConversationStore.getState()
@@ -801,7 +801,7 @@ describe('turn lifecycle', () => {
     expect(s().shellRuntimeByCallId.size).toBe(0)
   })
 
-  it.each([undefined, 'runInBackground'])('keeps a shell card live after its tool returns while the command still runs (%s)', (backgroundReason) => {
+  it('keeps a handed-off shell card live until the process exits, even while the turn is active', () => {
     vi.useFakeTimers()
     s().onTurnStarted(makeTurn())
     s().onItemStarted({
@@ -812,8 +812,13 @@ describe('turn lifecycle', () => {
         payload: { callId: 'exec-handed-back', toolName: 'Exec', ...coreToolFields('Exec'), arguments: { command: 'npm test' } }
       }
     })
-    const terminal = { threadId: 'thread-1', turnId: 'turn-1', callId: 'exec-handed-back', backgroundReason }
-    s().onTerminalEvent({ event: 'terminal/started', terminal: { ...terminal, status: 'running' } })
+    const terminal = {
+      threadId: 'thread-1', turnId: 'turn-1', callId: 'exec-handed-back', sessionId: 'term_handed_back'
+    }
+    const handedBack = () => s().turns[0].items.find((i) => i.id === 'tool-handed-back')!
+    s().onTerminalEvent({ event: 'terminal/started', terminal: { ...terminal, status: 'running', isBackground: false } })
+    expect(resolveShellBackgroundState(handedBack())).toBeNull()
+    s().onTerminalEvent({ event: 'terminal/backgrounded', terminal: { ...terminal, status: 'running', isBackground: true } })
     s().onItemCompleted({
       turnId: 'turn-1',
       item: {
@@ -829,8 +834,8 @@ describe('turn lifecycle', () => {
       }
     })
 
-    const handedBack = () => s().turns[0].items.find((i) => i.id === 'tool-handed-back')!
     expect(isToolItemLive(handedBack())).toBe(true)
+    expect(resolveShellBackgroundState(handedBack())).toBe('backgroundRunning')
     s().onTerminalEvent({
       event: 'terminal/outputDelta',
       terminal: { ...terminal, status: 'running' },
@@ -843,8 +848,9 @@ describe('turn lifecycle', () => {
       event: 'terminal/completed',
       terminal: { ...terminal, status: 'completed', exitCode: 0, output: 'after hand-back\ndone\n' }
     })
-    expect(isToolItemLive(handedBack())).toBe(false)
-    expect(handedBack().aggregatedOutput).toBe('after hand-back\ndone\n')
+    expect(isToolItemLive(handedBack(), { turnRunning: true })).toBe(false)
+    expect(resolveShellBackgroundState(handedBack())).toBeNull()
+    expect(handedBack()).toMatchObject({ aggregatedOutput: 'after hand-back\ndone\n', exitCode: 0 })
   })
 
   it('attaches terminal interaction input to the command card it was written to', () => {
@@ -1399,6 +1405,33 @@ describe('turn lifecycle', () => {
     expect(toolItem?.type).toBe('toolCall')
     expect(toolItem?.result).toBeUndefined()
     expect(toolItem?.success).toBeUndefined()
+  })
+
+  it('uses the persisted handoff to render a background terminal without live events', () => {
+    const createdAt = '2026-06-11T07:08:02.030Z'
+    s().setTurns([makeTurn({
+      status: 'completed',
+      items: [
+        {
+          id: 'tool-handoff', type: 'toolCall', status: 'completed',
+          toolName: 'Exec', ...coreToolFields('Exec'), toolCallId: 'handoff', createdAt
+        },
+        {
+          id: 'result-handoff', type: 'toolExecution', status: 'completed',
+          toolName: 'Exec', ...coreToolFields('Exec'), toolCallId: 'handoff',
+          executionStatus: 'completed', success: true, createdAt
+        },
+        {
+          id: 'cmd-handoff', type: 'commandExecution', status: 'started',
+          toolCallId: 'handoff', executionStatus: 'inProgress',
+          terminalSessionId: 'term_handoff', createdAt
+        }
+      ]
+    })])
+
+    const toolItem = s().turns[0].items.find(item => item.id === 'tool-handoff')!
+    expect(isToolItemLive(toolItem)).toBe(true)
+    expect(resolveShellBackgroundState(toolItem)).toBe('backgroundRunning')
   })
 
   it('keeps terminal toolExecution status when historical commandExecution is still inProgress', () => {
