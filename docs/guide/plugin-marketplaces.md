@@ -25,6 +25,8 @@ DotCraft loads the catalog and shows its plugins on the Plugins page.
 
 **Browse** appears only when Desktop is using a local workspace. A Git source follows the repository's default branch unless you set a branch, tag, or commit in **Git ref**. Use **Sparse paths** only when the repository owner tells you to download specific folders, one repository path per line. Most marketplaces don't need it.
 
+Marketplaces published for Codex, Claude Code, or Cursor add the same way, and their plugins install as they are. A plugin's detail page lists any part DotCraft doesn't load, such as apps or commands.
+
 To build and distribute a marketplace of your own, see the [Plugin Market guide](../extend/plugin-market).
 
 ## Install a plugin from a marketplace

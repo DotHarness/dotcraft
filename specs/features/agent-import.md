@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.9.1 |
+| Version | 0.15.1 |
 | Status | Living |
-| Date | 2026-11-19 |
+| Date | 2026-11-28 |
 
 Sources: Claude Code, Codex, and Cursor on the AppServer host.
 
@@ -46,16 +46,29 @@ Supported categories are `skills`, `instructions`, `hooks`, `mcp`, `plugins`, an
 - Hooks import only into a missing or empty `hooks.json`. Command handlers remain untrusted.
 - MCP declarations merge missing server names into the destination scope's `McpServers` object.
   Authentication sessions are not copied. Diagnostics never contain credential values.
-- Plugins are user-scoped bundles converted to `.craft-plugin/plugin.json`. Skills, hooks,
-  and MCP remain plugin-owned. Unsupported contributions are diagnosed; no supported contribution
-  means the plugin cannot be imported. Remote fetches are noninteractive and never run install scripts.
+- Plugins are installed from the marketplace the source installed them from, not copied, so later
+  marketplace refreshes keep them current. Import adds that marketplace, a git repository or a
+  directory on this computer, and installs the plugin from it as a managed user install
+  ([Plugin Registry](../architecture/plugin-registry.md)). A marketplace already added from the same
+  source is reused. The plugin keeps its own manifest, read as
+  [Plugin Architecture](../architecture/plugin-architecture.md) defines, so its id is the manifest
+  name and its files are not rewritten. A plugin with no supported contribution cannot be imported.
+  Remote fetches are noninteractive and never run install scripts.
+- Cursor keeps each marketplace it uses as a directory under `plugins/marketplaces` in its home.
+  A Cursor plugin is detected when that marketplace lists it and Cursor's plugin cache holds it, and
+  import adds the marketplace directory as a local marketplace.
+- A plugin whose marketplace cannot be added is unavailable, with the reason: its source no longer
+  exists, has a kind DotCraft cannot add, or is managed by the source agent itself. Codex's
+  `openai-bundled`, `openai-curated`, `openai-curated-remote`, and `openai-primary-runtime`
+  marketplaces are of the last kind. Their content lives in Codex's own service or bundled
+  directories, so adding them would make DotCraft follow another product's private layout.
 
 Claude brand variants are replaced case-insensitively at word boundaries. Cursor replaces the exact
 case-sensitive word `Cursor`; Codex replaces `Codex`. Targets use `DotCraft`. Brand replacement
 applies to prose only: fenced code, inline code, and path, package, or domain forms keep the source
 name. Source instruction filenames become `AGENTS.md` everywhere. Rewriting applies to instructions,
-SKILL.md, and descriptions, not arbitrary scripts or binary files. Hook paths and plugin root
-variables have dedicated conversions.
+standalone skills' SKILL.md, and descriptions, not to plugins, arbitrary scripts, or binary files.
+Hook paths have a dedicated conversion.
 
 ## Transactions and protocol
 

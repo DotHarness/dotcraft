@@ -71,19 +71,19 @@ public sealed class MarketplaceManager
         var configured = PluginsConfigPersistence.ReadPluginRegistries(_configPath).ToList();
 
         var existingIndex = configured.FindIndex(entry => MatchesSource(entry, source, marketplacePath));
-        if (existingIndex >= 0 && TryValidateConfiguredRoot(configured[existingIndex], out var existingName, out var existingDisplayName))
+        if (existingIndex >= 0 && TryValidateConfiguredRoot(configured[existingIndex], out var existingName, out var existingDisplayName, out var existingPath))
         {
-            var refreshed = Record(configured, existingIndex, existingName, existingDisplayName, source, marketplacePath, configured[existingIndex].LastRevision);
+            var refreshed = Record(configured, existingIndex, existingName, existingDisplayName, source, existingPath, configured[existingIndex].LastRevision);
             return new MarketplaceAddOutcome(refreshed, AlreadyAdded: true);
         }
 
         if (source.Kind == MarketplaceSourceKind.Local)
         {
-            var (name, displayName) = MarketplaceDocumentLoader.ValidateRoot(source.Value, marketplacePath);
-            EnsureNoNameConflict(configured, name, source, marketplacePath);
+            var (name, displayName, documentPath) = MarketplaceDocumentLoader.ValidateRoot(source.Value, marketplacePath);
+            EnsureNoNameConflict(configured, name, source, documentPath);
             var index = configured.FindIndex(entry => IsSameName(entry, name));
             return new MarketplaceAddOutcome(
-                Record(configured, index, name, displayName, source, marketplacePath, revision: null),
+                Record(configured, index, name, displayName, source, documentPath, revision: null),
                 AlreadyAdded: false);
         }
 
@@ -92,15 +92,15 @@ public sealed class MarketplaceManager
         try
         {
             var revision = await _fetcher.FetchAsync(source, staging, ct).ConfigureAwait(false);
-            var (name, displayName) = MarketplaceDocumentLoader.ValidateRoot(staging, marketplacePath);
-            EnsureNoNameConflict(configured, name, source, marketplacePath);
+            var (name, displayName, documentPath) = MarketplaceDocumentLoader.ValidateRoot(staging, marketplacePath);
+            EnsureNoNameConflict(configured, name, source, documentPath);
 
             var destination = MarketplaceStore.ResolveRoot(_craftHome, name);
             ReplaceRootOrThrow(staging, destination);
 
             var index = configured.FindIndex(entry => IsSameName(entry, name));
             return new MarketplaceAddOutcome(
-                Record(configured, index, name, displayName, source, marketplacePath, revision),
+                Record(configured, index, name, displayName, source, documentPath, revision),
                 AlreadyAdded: false);
         }
         finally
@@ -138,7 +138,7 @@ public sealed class MarketplaceManager
                     message,
                     path)).Remove(
                 source.Value,
-                NormalizeMarketplacePath(removed.MarketplacePath),
+                NormalizeMarketplacePath(removed.MarketplacePath) ?? MarketplaceDocumentLoader.DefaultMarketplacePath,
                 marketplaceName);
             return new MarketplaceRemoveOutcome(marketplaceName, removedRoot);
         }
@@ -218,13 +218,12 @@ public sealed class MarketplaceManager
     private MarketplaceEntry HostMarketplaceEntry(PluginRegistrySource source)
     {
         var snapshot = new PluginRegistryArchiveCache(_craftHome).SnapshotRootFor(source.Url, source.MarketplacePath);
-        var root = MarketplaceDocumentLoader.ResolveRoot(snapshot, source.MarketplacePath);
-        var document = root == null ? null : MarketplaceDocumentLoader.TryLoad(
-            Path.Combine(root, MarketplaceDocumentLoader.NormalizeRelativePath(source.MarketplacePath)), out _);
+        var location = MarketplaceDocumentLoader.Locate(snapshot, source.MarketplacePath);
+        var document = location == null ? null : MarketplaceDocumentLoader.TryLoad(location.DocumentPath, out _);
         return new MarketplaceEntry(
             document?.Name?.Trim() ?? source.Name, document?.Interface?.DisplayName,
             MarketplaceSourceKind.Archive, source.Url, null, [], source.MarketplacePath,
-            root, null, null, Removable: false);
+            location?.Root, null, null, Removable: false);
     }
 
     private async Task<MarketplaceEntry> RefreshOneAsync(
@@ -242,12 +241,13 @@ public sealed class MarketplaceManager
 
         if (IsArchiveSource(source))
         {
-            PluginSourceRegistryCatalog.InvalidateArchiveCache(source.Value, marketplacePath, _craftHome);
+            var archivePath = marketplacePath ?? MarketplaceDocumentLoader.DefaultMarketplacePath;
+            PluginSourceRegistryCatalog.InvalidateArchiveCache(source.Value, archivePath, _craftHome);
             if (File.Exists(source.Value) || Directory.Exists(source.Value))
-                return Record(configured, index, entryName, null, source with { Kind = MarketplaceSourceKind.Archive }, marketplacePath, revision: null);
+                return Record(configured, index, entryName, null, source with { Kind = MarketplaceSourceKind.Archive }, archivePath, revision: null);
 
             var synced = await _archiveSync
-                .SyncAsync(source.Value, marketplacePath, entryName, force: true, ct)
+                .SyncAsync(source.Value, archivePath, entryName, force: true, ct)
                 .ConfigureAwait(false);
             if (synced.Result is not (PluginRegistrySyncResult.Activated or PluginRegistrySyncResult.Unchanged))
             {
@@ -256,14 +256,14 @@ public sealed class MarketplaceManager
                     synced.Message ?? $"Marketplace '{entryName}' could not be downloaded.");
             }
 
-            return Record(configured, index, entryName, null, source with { Kind = MarketplaceSourceKind.Archive }, marketplacePath, revision: null);
+            return Record(configured, index, entryName, null, source with { Kind = MarketplaceSourceKind.Archive }, archivePath, revision: null);
         }
 
         if (source.Kind == MarketplaceSourceKind.Local)
         {
-            var (name, displayName) = MarketplaceDocumentLoader.ValidateRoot(source.Value, marketplacePath);
+            var (name, displayName, documentPath) = MarketplaceDocumentLoader.ValidateRoot(source.Value, marketplacePath);
             EnsureRefreshKeepsName(entryName, name);
-            return Record(configured, index, name, displayName, source, marketplacePath, revision: null);
+            return Record(configured, index, name, displayName, source, documentPath, revision: null);
         }
 
         MarketplaceStore.CleanStagingDirectories(_craftHome);
@@ -271,10 +271,10 @@ public sealed class MarketplaceManager
         try
         {
             var revision = await _fetcher.FetchAsync(source, staging, ct).ConfigureAwait(false);
-            var (name, displayName) = MarketplaceDocumentLoader.ValidateRoot(staging, marketplacePath);
+            var (name, displayName, documentPath) = MarketplaceDocumentLoader.ValidateRoot(staging, marketplacePath);
             EnsureRefreshKeepsName(entryName, name);
             ReplaceRootOrThrow(staging, MarketplaceStore.ResolveRoot(_craftHome, name));
-            return Record(configured, index, name, displayName, source, marketplacePath, revision);
+            return Record(configured, index, name, displayName, source, documentPath, revision);
         }
         finally
         {
@@ -331,7 +331,7 @@ public sealed class MarketplaceManager
             return null;
         }
 
-        var root = TryResolveRoot(name, source, marketplacePath, out var displayName);
+        var location = TryLocateDocument(name, source, marketplacePath, out var displayName);
         return new MarketplaceEntry(
             name,
             displayNameOverride ?? displayName,
@@ -339,17 +339,17 @@ public sealed class MarketplaceManager
             source.Value,
             source.Ref,
             source.SparsePathList,
-            marketplacePath,
-            root,
+            marketplacePath ?? location?.MarketplacePath ?? MarketplaceDocumentLoader.DefaultMarketplacePath,
+            location?.Root,
             entry.LastUpdated,
             entry.LastRevision,
             Removable: true);
     }
 
-    private string? TryResolveRoot(
+    private MarketplaceDocumentLocation? TryLocateDocument(
         string name,
         MarketplaceSource source,
-        string marketplacePath,
+        string? marketplacePath,
         out string? displayName)
     {
         displayName = null;
@@ -361,17 +361,15 @@ public sealed class MarketplaceManager
             if (!Directory.Exists(candidate))
                 return null;
 
-            var resolved = MarketplaceDocumentLoader.ResolveRoot(candidate, marketplacePath);
-            if (resolved == null)
+            var location = MarketplaceDocumentLoader.Locate(candidate, marketplacePath);
+            if (location == null)
                 return null;
 
-            var document = MarketplaceDocumentLoader.TryLoad(
-                Path.Combine(resolved, MarketplaceDocumentLoader.NormalizeRelativePath(marketplacePath)),
-                out _);
+            var document = MarketplaceDocumentLoader.TryLoad(location.DocumentPath, out _);
             displayName = string.IsNullOrWhiteSpace(document?.Interface?.DisplayName)
                 ? null
                 : document!.Interface!.DisplayName!.Trim();
-            return resolved;
+            return location;
         }
         catch (MarketplaceException)
         {
@@ -382,10 +380,12 @@ public sealed class MarketplaceManager
     private bool TryValidateConfiguredRoot(
         AppConfig.PluginRegistryConfig entry,
         out string name,
-        out string? displayName)
+        out string? displayName,
+        out string marketplacePath)
     {
         name = string.Empty;
         displayName = null;
+        marketplacePath = string.Empty;
         var configuredName = entry.Name?.Trim();
         if (string.IsNullOrEmpty(configuredName) || string.IsNullOrWhiteSpace(entry.Url))
             return false;
@@ -399,7 +399,7 @@ public sealed class MarketplaceManager
             if (!Directory.Exists(root))
                 return false;
 
-            (name, displayName) = MarketplaceDocumentLoader.ValidateRoot(root, NormalizeMarketplacePath(entry.MarketplacePath));
+            (name, displayName, marketplacePath) = MarketplaceDocumentLoader.ValidateRoot(root, NormalizeMarketplacePath(entry.MarketplacePath));
             return true;
         }
         catch (MarketplaceException)
@@ -483,11 +483,12 @@ public sealed class MarketplaceManager
     private static bool MatchesSource(
         AppConfig.PluginRegistryConfig entry,
         MarketplaceSource source,
-        string marketplacePath)
+        string? marketplacePath)
     {
         if (string.IsNullOrWhiteSpace(entry.Url))
             return false;
-        if (!string.Equals(NormalizeMarketplacePath(entry.MarketplacePath), marketplacePath, StringComparison.Ordinal))
+        if (marketplacePath != null
+            && !string.Equals(NormalizeMarketplacePath(entry.MarketplacePath), marketplacePath, StringComparison.Ordinal))
             return false;
 
         try
@@ -516,11 +517,11 @@ public sealed class MarketplaceManager
         _ => "archive"
     };
 
-    private static string NormalizeMarketplacePath(string? marketplacePath)
+    private static string? NormalizeMarketplacePath(string? marketplacePath)
     {
         var trimmed = marketplacePath?.Trim();
         if (string.IsNullOrEmpty(trimmed))
-            return MarketplaceDocumentLoader.DefaultMarketplacePath;
+            return null;
 
         var normalized = trimmed.Replace('\\', '/');
         if (!MarketplaceDocumentLoader.IsSafeRelativePath(normalized))

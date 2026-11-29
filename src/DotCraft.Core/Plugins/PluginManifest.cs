@@ -28,9 +28,11 @@ public sealed record PluginManifest
     [JsonPropertyName("interface")]
     public PluginInterfaceMetadata? Interface { get; init; }
 
-    public string? SkillsPath { get; init; }
+    public IReadOnlyList<string> SkillsPaths { get; init; } = [];
 
     public string? McpServersPath { get; init; }
+
+    public JsonObject? InlineMcpServers { get; init; }
 
     public string? LspServersPath { get; init; }
 
@@ -53,6 +55,16 @@ public sealed record PluginManifest
     public required string RootPath { get; init; }
 
     public required string ManifestPath { get; init; }
+
+    public PluginManifestFormat Format { get; init; } = PluginManifestFormat.DotCraft;
+
+    public bool IsForeign => Format != PluginManifestFormat.DotCraft;
+
+    public IEnumerable<string> SkillDirectories() =>
+        SkillsPaths
+            .Where(Directory.Exists)
+            .SelectMany(Directory.GetDirectories)
+            .Where(directory => File.Exists(Path.Combine(directory, "SKILL.md")));
 }
 
 /// <summary>Validated Desktop module declaration and its content revision.</summary>
@@ -118,7 +130,7 @@ public sealed record PluginManifestParseResult(
     IReadOnlyList<PluginDiagnostic> Diagnostics);
 
 /// <summary>
-/// Parser for <c>.craft-plugin/plugin.json</c>.
+/// Parser for plugin manifests, either <c>.craft-plugin/plugin.json</c> or one written for another agent.
 /// </summary>
 public static partial class PluginManifestParser
 {
@@ -137,16 +149,21 @@ public static partial class PluginManifestParser
     /// </summary>
     public static PluginManifestParseResult Load(string pluginRoot)
     {
-        var manifestPath = Path.Combine(pluginRoot, ".craft-plugin", "plugin.json");
+        var location = PluginManifestLocation.Find(pluginRoot);
         var diagnostics = new List<PluginDiagnostic>();
-        if (!File.Exists(manifestPath))
+        if (location == null)
         {
             diagnostics.Add(PluginDiagnostic.Warning(
                 "PluginManifestMissing",
                 "Plugin manifest is missing.",
-                path: manifestPath));
+                path: Path.Combine(pluginRoot, ".craft-plugin", "plugin.json")));
             return new PluginManifestParseResult(null, diagnostics);
         }
+
+        if (location.Format != PluginManifestFormat.DotCraft)
+            return LoadForeign(pluginRoot, location);
+
+        var manifestPath = location.Path;
 
         RawPluginManifest? raw;
         try
@@ -321,7 +338,7 @@ public static partial class PluginManifestParser
                 .ToArray(),
             Paths = resolvedPaths,
             Interface = interfaceMetadata,
-            SkillsPath = skillsPath,
+            SkillsPaths = skillsPath == null ? [] : [skillsPath],
             McpServersPath = mcpServersPath,
             LspServersPath = lspServersPath,
             Settings = settings,
@@ -342,10 +359,10 @@ public static partial class PluginManifestParser
     }
 
     /// <summary>
-    /// Returns whether the directory contains a DotCraft plugin manifest.
+    /// Returns whether the directory contains a plugin manifest DotCraft reads.
     /// </summary>
     public static bool IsValidPluginRoot(string path) =>
-        File.Exists(Path.Combine(path, ".craft-plugin", "plugin.json"));
+        PluginManifestLocation.Find(path) != null;
 
     /// <summary>
     /// Returns whether a string is a valid plugin id.
@@ -604,7 +621,7 @@ public static partial class PluginManifestParser
 
     private static HooksFileConfig NormalizeHookConfig(HooksFileConfig config)
     {
-        var normalized = new HooksFileConfig();
+        var normalized = new HooksFileConfig { Hooks = new(StringComparer.Ordinal) };
         foreach (var (eventName, groups) in config.Hooks)
             normalized.Hooks[eventName] = groups ?? [];
         return normalized;

@@ -1537,7 +1537,7 @@ Params `id`, optional `marketplaceName`. Installs the selected catalog entry for
 
 #### `plugin/installLocal`
 
-Params `path` (absolute path of a plugin root containing `.craft-plugin/plugin.json`). The manifest is validated first; a missing directory, non-plugin root, manifest error, or an id already installed in the user-global root fails with `InvalidParams` and writes nothing. On success the directory is copied to `<craft-home>/plugins/<id>` as a user-owned, enabled, removable plugin.
+Params `path` (absolute path of a plugin root with a manifest that [Plugin Architecture](../architecture/plugin-architecture.md) recognizes). The manifest is validated first; a missing directory, non-plugin root, manifest error, or an id already installed in the user-global root fails with `InvalidParams` and writes nothing. On success the directory is copied to `<craft-home>/plugins/<id>` as a user-owned, enabled, removable plugin.
 
 #### `plugin/remove`
 

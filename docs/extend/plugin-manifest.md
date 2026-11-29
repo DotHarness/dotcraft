@@ -101,6 +101,26 @@ Write copy that states what the plugin does, in one plain statement. Leave out h
 
 Icons are square SVG, PNG, JPEG, or WebP files inside the plugin, at most 512 KiB each. Raster icons are at least 256 × 256 for `logo` and 48 × 48 for `composerIcon`. SVG icons contain no scripts, event handlers, or external references. Include a background in the asset when it needs one for contrast.
 
+## Manifests from other agents
+
+A plugin published for another agent installs without conversion. DotCraft uses the first manifest it finds in the plugin root:
+
+| Order | Path | Format |
+|---|---|---|
+| 1 | `.craft-plugin/plugin.json` | DotCraft |
+| 2 | `plugin.json` whose `$schema` names an Agent Plugins 1.0.0 schema | Agent Plugins |
+| 3 | `.codex-plugin/plugin.json` | Codex |
+| 4 | `.claude-plugin/plugin.json` | Claude Code |
+| 5 | `.cursor-plugin/plugin.json` | Cursor |
+
+Codex, Claude Code, and Cursor manifests take `name` as the plugin id and read `interface`, `skills` (a path or a list, default `./skills/`), `mcpServers` (a path or an inline map, default `./.mcp.json`), and `hooks`. An Agent Plugins manifest contributes `./skills/`, `./mcp.json`, and the default hook files.
+
+These plugins load skills, MCP servers, and hooks only. `apps`, `agents`, `commands`, `rules`, `outputStyles`, and `lspServers` are not loaded, and each one is reported as `UnsupportedPluginContribution`. A plugin that offers nothing else does not load.
+
+MCP declarations keep their snake_case fields, which DotCraft maps to its own, including `default_tools_approval_mode`, per-tool `approval_mode`, `enabled_tools`, `disabled_tools`, and `oauth`. A server that declares `bearer_token`, `http_headers_helper`, `auth`, `environment_id`, or `oauth.token_endpoint_auth_method` is not loaded. Stdio servers and hook commands of these plugins can use `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PLUGIN_DATA}` in place of `${PLUGIN_ROOT}` and `${PLUGIN_DATA}`.
+
+Hook events must use DotCraft's event names. Other events are skipped with a diagnostic.
+
 ## Verify a plugin
 
 ```bash

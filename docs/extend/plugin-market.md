@@ -19,7 +19,14 @@ marketplace-root/
             └── plugin.json
 ```
 
-The default catalog path is `.craft/plugins/marketplace.json`. Each listed plugin must resolve to a directory inside the marketplace root.
+DotCraft uses the first catalog it finds in the marketplace root, unless the configuration sets `MarketplacePath`:
+
+1. `.craft/plugins/marketplace.json`
+2. `.agents/plugins/marketplace.json`
+3. `.claude-plugin/marketplace.json`
+4. `.cursor-plugin/marketplace.json`
+
+A marketplace published for Codex, Claude Code, or Cursor therefore adds unchanged. Each listed plugin is a directory with a manifest from [Plugin manifest](./plugin-manifest).
 
 ## Marketplace document
 
@@ -52,25 +59,28 @@ The default catalog path is `.craft/plugins/marketplace.json`. Each listed plugi
 | `interface.displayName` | string | no | Marketplace `name` |
 | `plugins` | array | yes | — |
 | `plugins[].name` | string | yes | — |
-| `plugins[].source` | object | yes | — |
-| `plugins[].source.source` | `"local"` | yes | — |
-| `plugins[].source.path` | string | yes | — |
-| `plugins[].policy` | object | yes | — |
-| `plugins[].policy.installation` | `"AVAILABLE"` | yes | — |
-| `plugins[].policy.authentication` | `"ON_INSTALL"` | yes | — |
+| `plugins[].source` | string or object | yes | — |
+| `plugins[].source.source` | `"local"`, `"url"`, or `"git-subdir"` | yes | — |
+| `plugins[].source.path` | string | for `local` and `git-subdir` | — |
+| `plugins[].source.url` | string | for `url` and `git-subdir` | — |
+| `plugins[].source.ref`, `plugins[].source.sha` | string | no | Default branch |
+| `plugins[].policy` | object | no | `{}` |
+| `plugins[].policy.installation` | `"AVAILABLE"`, `"INSTALLED_BY_DEFAULT"`, or `"NOT_AVAILABLE"` | no | `"AVAILABLE"` |
+| `plugins[].policy.authentication` | `"ON_INSTALL"` | no | — |
 | `plugins[].category` | string | no | — |
 
 ### Document rules
 
 - `name` identifies the marketplace and must be a safe directory name.
 - `interface.displayName` is the title shown in Desktop.
-- Each plugin `name` must match the `id` in its `.craft-plugin/plugin.json`.
-- `source.source` must be `local`.
-- `source.path` must start with `./`, stay inside the marketplace root, and point to a valid plugin directory.
-- `policy.installation` must be `AVAILABLE` for the plugin to appear as installable.
+- Each plugin `name` must match the id in its manifest.
+- A string `source` is a path, the same as `local`. `local` points to a directory inside the marketplace root.
+- `url` points to a Git repository's root, or to `path` inside it. `git-subdir` points to `path` inside a repository. `url` uses the [Git source syntax](#git-source-syntax), and `sha` takes precedence over `ref`. Other kinds, such as `npm` or `github`, make only that entry unavailable.
+- Every `path` stays inside the marketplace root or repository. A `local` path starts with `./`, except in a `.cursor-plugin/marketplace.json` document. A `url` or `git-subdir` path may omit `./`.
+- `policy.installation` lists the plugin as installable unless it is `NOT_AVAILABLE`. DotCraft never installs a plugin on its own.
 - `policy.authentication` is `ON_INSTALL` in the current publication format.
 - `category` equals the plugin's `interface.category`.
-- Plugin capabilities and install-page metadata belong in `.craft-plugin/plugin.json`, not in the marketplace document.
+- Plugin capabilities and install-page metadata belong in the plugin manifest. When a plugin directory has no manifest, the entry's other fields are read as a `.codex-plugin/plugin.json` manifest and written into the installed copy.
 
 ## Marketplace sources
 
@@ -133,7 +143,7 @@ DotCraft fetches or opens the source, validates the marketplace document, record
 
 Refreshing fetches a Git source again, revalidates a local directory, or downloads a new archive snapshot. A failure in one marketplace does not prevent other marketplaces from refreshing.
 
-Discovery reads only sources already available on disk. Listing plugins does not start a Git fetch.
+Discovery reads only sources already available on disk. Listing plugins does not start a Git fetch. A `url` or `git-subdir` entry is listed from its own fields, and fetched when it is installed. Refresh fetches an installed one again.
 
 ### Install
 

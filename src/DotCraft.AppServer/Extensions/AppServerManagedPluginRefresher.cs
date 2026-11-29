@@ -223,15 +223,17 @@ internal sealed class AppServerManagedPluginRefresher(
         string source,
         bool notifyWhenUnchanged,
         bool requireSourceIdentity,
-        CancellationToken ct)
+        CancellationToken ct,
+        PluginEntryStaging? entryStaging = null)
     {
-        var diagnostics = new List<PluginDiagnostic>();
+        var diagnostics = new List<PluginDiagnostic>(entryStaging?.Diagnostics ?? []);
         var deployer = new BuiltInPluginDeployer(
             Path.Combine(dataPath, "plugins"),
             builtInPluginSourceRoots,
             appConfigMonitor?.Current.Plugins ?? new AppConfig.PluginsConfig(),
             dataPath,
-            logger);
+            logger,
+            entryStaging);
         var pending = deployer.GetPendingUpdates(diagnostics, marketplaceName, requireSourceIdentity);
         if (pending.Count == 0 && !notifyWhenUnchanged)
         {

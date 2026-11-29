@@ -111,11 +111,10 @@ internal sealed class SetupImportScanner(SetupImportPaths paths)
             case "plugins":
                 foreach (var plugin in ExternalPluginSource.Discover(source, root))
                 {
-                    var destination = Path.Combine(target, "plugins", plugin.Id);
-                    AddItem(result, source, scope, category, plugin.ManifestPath, destination, plugin.Id,
-                        () => Create(source, scope, category, plugin.ManifestPath, destination, plugin.Id,
-                            directory: plugin.LocalRoot, plugin: plugin, state: plugin.ErrorCode != null ? "unsupported" : Directory.Exists(destination) ? "current" : "new",
-                            reason: plugin.ErrorCode ?? ""));
+                    var destination = Path.Combine(target, "plugins", plugin.Name);
+                    result.Add(Create(source, scope, category, plugin.Marketplace ?? root, destination, plugin.Key, plugin: plugin,
+                        state: plugin.ErrorCode != null ? "unsupported" : Directory.Exists(destination) ? "current" : "new",
+                        reason: plugin.ErrorCode ?? ""));
                 }
                 break;
         }
@@ -198,7 +197,7 @@ internal sealed class SetupImportScanner(SetupImportPaths paths)
         string? scripts = null, ExternalPluginSource? plugin = null, string state = "new", string reason = "")
     {
         var identity = $"{source}\n{scope}\n{category}\n{title}";
-        var content = text ?? config?.ToJsonString() ?? plugin?.ToString() ?? "";
+        var content = text ?? config?.ToJsonString() ?? plugin?.Fingerprint ?? "";
         var directoryHash = directory == null ? null : PluginContentTree.Fingerprint(directory, []);
         var scriptsHash = scripts == null ? null : PluginContentTree.Fingerprint(scripts, []);
         content += directoryHash;

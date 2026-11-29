@@ -5,14 +5,24 @@ namespace DotCraft.AppServer;
 
 internal sealed partial class PluginRequestHandler
 {
-    private void DeployCatalogPlugin(string pluginKey)
+    private async Task DeployCatalogPluginAsync(string pluginKey, CancellationToken ct)
     {
-        var deployDiagnostics = new BuiltInPluginDeployer(
-                Path.Combine(PluginDataPath("user"), "plugins"),
-                builtInPluginSourceRoots,
-                appConfigMonitor?.Current.Plugins ?? new AppConfig.PluginsConfig(),
-                workspaceConfig.UserDataPath)
-            .DeployPlugin(pluginKey);
+        var dataPath = PluginDataPath("user");
+        var pluginsConfig = appConfigMonitor?.Current.Plugins ?? new AppConfig.PluginsConfig();
+        using var staging = await PluginEntryStaging
+            .FetchForInstallAsync(builtInPluginSourceRoots, pluginsConfig, dataPath, pluginKey, ct)
+            .ConfigureAwait(false);
+        IReadOnlyList<PluginDiagnostic> deployDiagnostics =
+        [
+            .. staging.Diagnostics,
+            .. new BuiltInPluginDeployer(
+                    Path.Combine(dataPath, "plugins"),
+                    builtInPluginSourceRoots,
+                    pluginsConfig,
+                    workspaceConfig.UserDataPath,
+                    entryStaging: staging)
+                .DeployPlugin(pluginKey)
+        ];
         PluginDiagnosticsLogger.Write(deployDiagnostics, logger);
         var pluginId = PluginIds.IdFromKey(pluginKey);
         if (deployDiagnostics.Any(d => AppServerManagedPluginRefresher.IsBlockingDeployDiagnosticForPlugin(d, pluginId)))

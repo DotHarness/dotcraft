@@ -49,12 +49,12 @@ public static class PluginRuntimeConfigurator
             return;
 
         var sources = discovery.Plugins
-            .Where(plugin => plugin.Installed && plugin.Enabled && !string.IsNullOrWhiteSpace(plugin.Manifest.SkillsPath))
-            .Select(plugin => new SkillsLoader.PluginSkillSource(
+            .Where(plugin => plugin.Installed && plugin.Enabled)
+            .SelectMany(plugin => plugin.Manifest.SkillsPaths.Select(skillsPath => new SkillsLoader.PluginSkillSource(
                 plugin.Manifest.Id,
                 plugin.Manifest.Interface?.DisplayName ?? plugin.Manifest.DisplayName,
-                plugin.Manifest.SkillsPath!,
-                plugin.Manifest.RootPath))
+                skillsPath,
+                plugin.Manifest.RootPath)))
             .ToArray();
         var disabledSkillNames = ResolveDisabledPluginSkillNames(config, discovery.Plugins);
         skillsLoader.SetPluginSkillSources(sources, disabledSkillNames);
@@ -91,7 +91,8 @@ public static class PluginRuntimeConfigurator
         var disabled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var plugin in plugins.Where(plugin => !plugin.Enabled))
         {
-            AddSkillDirectoryNames(disabled, plugin.Manifest.SkillsPath);
+            foreach (var skillsPath in plugin.Manifest.SkillsPaths)
+                AddSkillDirectoryNames(disabled, skillsPath);
         }
 
         if (!config.Plugins.IsPluginEnabled(PluginIds.Browser))

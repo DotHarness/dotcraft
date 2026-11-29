@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using DotCraft.Configuration;
 
 namespace DotCraft.Plugins;
@@ -7,7 +8,9 @@ internal sealed record BuiltInPluginSource(
     string PluginRoot,
     string ContainerRoot,
     string? MarketplaceName = null,
-    string? SourceIdentity = null)
+    string? SourceIdentity = null,
+    JsonObject? EntryManifest = null,
+    PluginEntryRemote? Remote = null)
 {
     public string Key => PluginIds.Key(Manifest.Id, MarketplaceName);
 }

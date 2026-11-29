@@ -101,6 +101,26 @@
 
 图标是插件内的正方形 SVG、PNG、JPEG 或 WebP 文件，每个最大 512 KiB。位图的 `logo` 至少 256 × 256，`composerIcon` 至少 48 × 48。SVG 不能包含脚本、事件处理器或外部引用。需要背景才能保证对比度时，把背景画进图标。
 
+## 其他 agent 的清单
+
+为其他 agent 发布的插件无需转换即可安装。DotCraft 使用插件根目录中最先找到的清单：
+
+| 顺序 | 路径 | 格式 |
+|---|---|---|
+| 1 | `.craft-plugin/plugin.json` | DotCraft |
+| 2 | `$schema` 指向 Agent Plugins 1.0.0 schema 的 `plugin.json` | Agent Plugins |
+| 3 | `.codex-plugin/plugin.json` | Codex |
+| 4 | `.claude-plugin/plugin.json` | Claude Code |
+| 5 | `.cursor-plugin/plugin.json` | Cursor |
+
+Codex、Claude Code 和 Cursor 的清单以 `name` 作为插件 id，并读取 `interface`、`skills`（一个路径或路径列表，默认 `./skills/`）、`mcpServers`（一个路径或内联的 server 映射，默认 `./.mcp.json`）和 `hooks`。Agent Plugins 清单提供 `./skills/`、`./mcp.json` 和默认的 hook 文件。
+
+这些插件只加载 skills、MCP servers 和 hooks。`apps`、`agents`、`commands`、`rules`、`outputStyles` 和 `lspServers` 不会加载，每一项都会报告为 `UnsupportedPluginContribution`。除此之外没有其他内容的插件不会加载。
+
+MCP 声明保留 snake_case 字段，DotCraft 把它们映射为自己的字段，包括 `default_tools_approval_mode`、按工具的 `approval_mode`、`enabled_tools`、`disabled_tools` 和 `oauth`。声明了 `bearer_token`、`http_headers_helper`、`auth`、`environment_id` 或 `oauth.token_endpoint_auth_method` 的 server 不会加载。这些插件的 stdio server 和 hook 命令可以用 `${CLAUDE_PLUGIN_ROOT}` 和 `${CLAUDE_PLUGIN_DATA}` 代替 `${PLUGIN_ROOT}` 和 `${PLUGIN_DATA}`。
+
+Hook 事件必须使用 DotCraft 的事件名，其他事件会被跳过并给出诊断。
+
 ## 校验插件
 
 ```bash

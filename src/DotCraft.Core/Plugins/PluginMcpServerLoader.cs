@@ -46,52 +46,13 @@ public static class PluginMcpServerLoader
         string? pluginDataPath = null)
     {
         var manifest = plugin.Manifest;
-        var path = manifest.McpServersPath;
-        if (string.IsNullOrWhiteSpace(path))
-            return [];
-
-        JsonElement root;
-        try
-        {
-            using var doc = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions
-            {
-                AllowTrailingCommas = true,
-                CommentHandling = JsonCommentHandling.Skip
-            });
-            root = doc.RootElement.Clone();
-        }
-        catch (Exception ex) when (ex is JsonException or IOException)
-        {
-            diagnostics.Add(PluginDiagnostic.Error(
-                "InvalidPluginMcpConfig",
-                $"Failed to read plugin MCP config: {ex.Message}",
-                manifest.Id,
-                path: path));
-            return [];
-        }
-
-        var serverRoot = TryGetObjectProperty(root, "mcpServers", out var nested)
-            ? nested
-            : root;
-
-        List<McpServerConfig>? parsed;
-        try
-        {
-            parsed = serverRoot.Deserialize<List<McpServerConfig>>(JsonOptions);
-        }
-        catch (JsonException ex)
-        {
-            diagnostics.Add(PluginDiagnostic.Error(
-                "InvalidPluginMcpConfig",
-                $"Failed to parse plugin MCP config: {ex.Message}",
-                manifest.Id,
-                path: path));
-            return [];
-        }
-
+        var parsed = manifest.IsForeign
+            ? PluginMcpDialect.Read(manifest, diagnostics)
+            : ReadDeclarations(manifest, diagnostics);
         if (parsed is not { Count: > 0 })
             return [];
 
+        var path = manifest.InlineMcpServers != null ? manifest.ManifestPath : manifest.McpServersPath;
         var pluginFingerprint = ManagedPluginMarker.TryRead(manifest.RootPath)?.Fingerprint;
         var result = new List<McpServerConfig>();
         foreach (var server in parsed)
@@ -115,7 +76,7 @@ public static class PluginMcpServerLoader
                 declaredName,
                 pluginFingerprint);
             if (clone.NormalizedTransport == "stdio")
-                ExpandLaunchConfiguration(clone, manifest.RootPath, pluginDataPath);
+                ExpandLaunchConfiguration(clone, manifest.RootPath, pluginDataPath, manifest.IsForeign);
             if (!string.IsNullOrWhiteSpace(clone.Cwd))
                 clone.Cwd = Path.GetFullPath(Path.Combine(manifest.RootPath, clone.Cwd));
             result.Add(clone);
@@ -124,19 +85,71 @@ public static class PluginMcpServerLoader
         return result;
     }
 
-    private static void ExpandLaunchConfiguration(McpServerConfig server, string pluginRoot, string? pluginDataPath)
+    private static List<McpServerConfig>? ReadDeclarations(PluginManifest manifest, List<PluginDiagnostic> diagnostics)
     {
-        server.Command = PluginVariables.Expand(server.Command, pluginRoot, pluginDataPath);
+        var path = manifest.McpServersPath;
+        if (string.IsNullOrWhiteSpace(path))
+            return null;
+
+        JsonElement root;
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions
+            {
+                AllowTrailingCommas = true,
+                CommentHandling = JsonCommentHandling.Skip
+            });
+            root = doc.RootElement.Clone();
+        }
+        catch (Exception ex) when (ex is JsonException or IOException)
+        {
+            diagnostics.Add(PluginDiagnostic.Error(
+                "InvalidPluginMcpConfig",
+                $"Failed to read plugin MCP config: {ex.Message}",
+                manifest.Id,
+                path: path));
+            return null;
+        }
+
+        var serverRoot = TryGetObjectProperty(root, "mcpServers", out var nested)
+            ? nested
+            : root;
+
+        try
+        {
+            return serverRoot.Deserialize<List<McpServerConfig>>(JsonOptions);
+        }
+        catch (JsonException ex)
+        {
+            diagnostics.Add(PluginDiagnostic.Error(
+                "InvalidPluginMcpConfig",
+                $"Failed to parse plugin MCP config: {ex.Message}",
+                manifest.Id,
+                path: path));
+            return null;
+        }
+    }
+
+    private static void ExpandLaunchConfiguration(McpServerConfig server, string pluginRoot, string? pluginDataPath, bool claudeVariables)
+    {
+        server.Command = PluginVariables.Expand(server.Command, pluginRoot, pluginDataPath, claudeVariables);
         if (Path.IsPathRooted(server.Command))
             server.Command = Path.GetFullPath(server.Command);
-        server.Arguments = server.Arguments.Select(value => PluginVariables.Expand(value, pluginRoot, pluginDataPath)).ToList();
+        server.Arguments = server.Arguments.Select(value => PluginVariables.Expand(value, pluginRoot, pluginDataPath, claudeVariables)).ToList();
         if (server.Cwd is not null)
-            server.Cwd = PluginVariables.Expand(server.Cwd, pluginRoot, pluginDataPath);
+            server.Cwd = PluginVariables.Expand(server.Cwd, pluginRoot, pluginDataPath, claudeVariables);
         foreach (var key in server.EnvironmentVariables.Keys.ToArray())
-            server.EnvironmentVariables[key] = PluginVariables.Expand(server.EnvironmentVariables[key], pluginRoot, pluginDataPath);
+            server.EnvironmentVariables[key] = PluginVariables.Expand(server.EnvironmentVariables[key], pluginRoot, pluginDataPath, claudeVariables);
 
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        foreach (var (name, value) in new[] { ("PLUGIN_ROOT", pluginRoot), ("PLUGIN_DATA", pluginDataPath) })
+        var hostVariables = new List<(string Name, string? Value)> { ("PLUGIN_ROOT", pluginRoot), ("PLUGIN_DATA", pluginDataPath) };
+        if (claudeVariables)
+        {
+            hostVariables.Add((PluginVariables.ClaudeRootVariable, pluginRoot));
+            hostVariables.Add((PluginVariables.ClaudeDataVariable, pluginDataPath));
+        }
+
+        foreach (var (name, value) in hostVariables)
         {
             if (value is null)
                 continue;

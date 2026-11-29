@@ -110,6 +110,15 @@ public sealed class HookRunnerCompatibilityTests : IDisposable
     }
 
     [Fact]
+    public void MatchesMatcher_TreatsStarAsMatchAll()
+    {
+        var tool = HookToolAdapter.Build("WriteFile", new Dictionary<string, object?>());
+
+        Assert.True(HookToolAdapter.MatchesMatcher("*", tool));
+        Assert.False(HookToolAdapter.MatchesMatcher("NoSuchTool", tool));
+    }
+
+    [Fact]
     public void PowerShellStderrSanitizer_ExtractsReadableCliXmlErrors()
     {
         const string cliXml = "#< CLIXML\r\n<Objs Version=\"1.1.0.1\" xmlns=\"http://schemas.microsoft.com/powershell/2004/04\"><S S=\"Error\">bash : The term 'bash' is not recognized_x000D__x000A_At line:1 char:1</S></Objs>";

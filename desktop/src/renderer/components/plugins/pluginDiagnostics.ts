@@ -3,6 +3,7 @@ import type { PluginDiagnosticEntry } from '../../stores/pluginStore'
 
 export function filterVisibleDiagnostics(diagnostics: PluginDiagnosticEntry[]): PluginDiagnosticEntry[] {
   return diagnostics.filter((diagnostic) => {
+    if (diagnostic.code === 'UnsupportedPluginContribution') return false
     const severity = diagnostic.severity.toLowerCase()
     return severity === 'warning' || severity === 'error'
   })
@@ -20,6 +21,9 @@ export function describeDiagnostic(
   diagnostic: PluginDiagnosticEntry,
   t: ReturnType<typeof useT>
 ): string {
+  const plugin = diagnostic.pluginId
+  if (plugin && diagnostic.code === 'UnsupportedPluginRegistryEntrySource') return t('plugins.diagnostics.entrySourceUnsupported', { plugin })
+  if (plugin && diagnostic.code === 'PluginRegistryEntryFetchFailed') return t('plugins.diagnostics.entryFetchFailed', { plugin })
   const name = marketplaceOf(diagnostic)
   if (name == null) return diagnostic.message
   if (diagnostic.code === 'PluginRegistrySourceMissing') return t('plugins.diagnostics.sourceMissing', { name })

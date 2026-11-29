@@ -8,6 +8,9 @@ export type PluginContentType =
   | 'skill'
   | 'mcp'
   | 'lsp'
+  | 'notLoaded'
+
+const NOT_LOADED_FIELDS = new Set(['apps', 'agents', 'commands', 'rules', 'outputStyles', 'lspServers'])
 
 export interface PluginContentSummary {
   key: string
@@ -75,8 +78,23 @@ export function getPluginContentSummaries(plugin: PluginEntry, t: Translate): Pl
       kind: t('plugins.content.lspServer'),
       title: server.runtimeName,
       description: describePluginLspServer(server, t)
-    }))
+    })),
+    ...getPluginNotLoadedContent(plugin, t)
   ]
+}
+
+function getPluginNotLoadedContent(plugin: PluginEntry, t: Translate): PluginContentSummary[] {
+  const fields = (plugin.diagnostics ?? [])
+    .filter((diagnostic) => diagnostic.code === 'UnsupportedPluginContribution')
+    .map((diagnostic) => diagnostic.parameters?.field)
+    .filter((field): field is string => typeof field === 'string')
+  return [...new Set(fields)].map((field) => ({
+    key: `notLoaded:${field}`,
+    type: 'notLoaded' as const,
+    kind: t('plugins.content.notLoaded'),
+    title: NOT_LOADED_FIELDS.has(field) ? t(`plugins.content.notLoaded.${field}`) : field,
+    description: t('plugins.content.notLoaded.description')
+  }))
 }
 
 function getPluginHookContent(plugin: PluginEntry, t: Translate): PluginContentSummary[] {

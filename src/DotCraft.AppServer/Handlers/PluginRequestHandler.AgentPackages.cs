@@ -348,7 +348,9 @@ internal sealed partial class PluginRequestHandler
         }
 
         var pluginId = PluginIds.Canonicalize(entry.Name);
-        DeployCatalogPlugin(PluginIds.Key(pluginId, FindConfiguredMarketplace(ConfiguredMarketplaces(), entry.Marketplace!)?.Name));
+        await DeployCatalogPluginAsync(
+            PluginIds.Key(pluginId, FindConfiguredMarketplace(ConfiguredMarketplaces(), entry.Marketplace!)?.Name),
+            commitToken).ConfigureAwait(false);
         installedPlugins.Add(pluginId);
     }
 
@@ -430,14 +432,12 @@ internal sealed partial class PluginRequestHandler
     private static AgentPackageEntry PluginPackageEntry(DiscoveredPlugin plugin)
     {
         var manifest = plugin.Manifest;
-        var skills = string.IsNullOrWhiteSpace(manifest.SkillsPath) || !Directory.Exists(manifest.SkillsPath)
-            ? []
-            : Directory.GetDirectories(manifest.SkillsPath)
-                .Where(directory => File.Exists(Path.Combine(directory, "SKILL.md")))
-                .Select(Path.GetFileName)
-                .OfType<string>()
-                .Order(StringComparer.Ordinal)
-                .ToArray();
+        var skills = manifest.SkillDirectories()
+            .Select(Path.GetFileName)
+            .OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
         var servers = PluginMcpServerLoader.LoadPluginServers(plugin, [])
             .Select(server => server.Origin.DeclaredName ?? server.Name)
             .ToArray();

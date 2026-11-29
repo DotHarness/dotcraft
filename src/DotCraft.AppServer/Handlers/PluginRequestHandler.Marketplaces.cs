@@ -78,13 +78,23 @@ internal sealed partial class PluginRequestHandler
             .ConfigureAwait(false);
 
         SyncConfiguredMarketplaces();
+        var dataPath = PluginDataPath("user");
+        using var entryStaging = await PluginEntryStaging.FetchInstalledAsync(
+                Path.Combine(dataPath, "plugins"),
+                builtInPluginSourceRoots,
+                appConfigMonitor?.Current.Plugins,
+                dataPath,
+                name,
+                commitToken)
+            .ConfigureAwait(false);
         var refresh = await managedPluginRefresher.RefreshManagedPluginsLockedAsync(
-                PluginDataPath("user"),
+                dataPath,
                 name,
                 Contract.AppServerMethodNames.MarketplaceRefresh,
                 notifyWhenUnchanged: true,
                 requireSourceIdentity: false,
-                commitToken)
+                commitToken,
+                entryStaging)
             .ConfigureAwait(false);
         var discovery = refresh.Discovery!;
         return await WriteMarketplaceMutationAsync(

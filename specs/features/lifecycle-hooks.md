@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.9.1 |
+| **Version** | 0.15.1 |
 | **Status** | Living |
-| **Date** | 2026-10-19 |
+| **Date** | 2026-11-28 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md), [Plugin Architecture](../architecture/plugin-architecture.md) |
 
 Purpose: define DotCraft lifecycle hooks as a durable runtime contract. Hooks let
@@ -18,7 +18,7 @@ Hooks can come from:
 
 1. User config: `~/.craft/hooks.json`.
 2. Workspace config: `.craft/hooks.json`.
-3. Enabled plugin hook files declared by `.craft-plugin/plugin.json`.
+3. Enabled plugin hook files declared by the plugin manifest.
 4. Reserved managed hooks owned by DotCraft runtime features.
 
 Command-bearing hook files are the source of truth. Clients must not edit hook
@@ -125,7 +125,7 @@ Supported handler fields:
 | `input` | object | Optional static JSON object arguments passed to the MCP tool (`mcp_tool` only). |
 | `skipIfDormant` | boolean | When `true` (`mcp_tool` only), skip execution if the target MCP server is not ready or has not been invoked in the thread/runtime. |
 | `timeout` | integer | Timeout in seconds. Defaults to 30 and is clamped to at least 1. |
-| `matcher` | string | Group-level tool/event matcher. Empty matches all. |
+| `matcher` | string | Group-level tool/event matcher. Empty or `*` matches all. |
 | `if` | string | Optional command condition such as `Bash(git commit:*)`. |
 | `shell` | string | Optional shell override (`command` only). |
 | `statusMessage` | string | Optional user-visible execution label. |
@@ -150,7 +150,7 @@ diagnostics and not executed.
 ## 4. Matching
 
 For tool events, `matcher` is evaluated against the DotCraft tool name and its
-standard aliases. Empty matcher matches all tool events. Invalid matcher syntax
+standard aliases. An empty or `*` matcher matches all tool events. Invalid matcher syntax
 does not match.
 
 `if` supports a portable subset:

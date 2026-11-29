@@ -59,11 +59,9 @@ public static partial class PluginVerifier
 
     private static void CheckDeclaredDirectories(PluginManifest manifest, Findings findings)
     {
-        foreach (var (field, path) in new[]
-                 {
-                     ("skills", manifest.SkillsPath),
-                     ("workflows", manifest.WorkflowsPath)
-                 })
+        foreach (var (field, path) in manifest.SkillsPaths
+                     .Select(path => ("skills", (string?)path))
+                     .Append(("workflows", manifest.WorkflowsPath)))
         {
             if (path != null && !Directory.Exists(path))
                 findings.Error("PluginDeclaredPathMissing", $"'{field}' points to a directory that does not exist.", path);
@@ -93,10 +91,16 @@ public static partial class PluginVerifier
         Findings findings,
         CancellationToken cancellationToken)
     {
-        var skillsPath = manifest.SkillsPath;
-        if (skillsPath == null || !Directory.Exists(skillsPath))
-            return;
+        foreach (var skillsPath in manifest.SkillsPaths.Where(Directory.Exists))
+            await CheckSkillDirectoriesAsync(manifest, skillsPath, findings, cancellationToken).ConfigureAwait(false);
+    }
 
+    private static async Task CheckSkillDirectoriesAsync(
+        PluginManifest manifest,
+        string skillsPath,
+        Findings findings,
+        CancellationToken cancellationToken)
+    {
         var directories = SkillDirectories(skillsPath).ToArray();
         if (directories.Length == 0)
         {
@@ -136,13 +140,10 @@ public static partial class PluginVerifier
         }
         files.UnionWith(manifest.Hooks?.Paths ?? []);
 
-        if (manifest.SkillsPath != null && Directory.Exists(manifest.SkillsPath))
+        foreach (var directory in manifest.SkillsPaths.Where(Directory.Exists).SelectMany(SkillDirectories))
         {
-            foreach (var directory in SkillDirectories(manifest.SkillsPath))
-            {
-                files.Add(Path.Combine(directory, "SKILL.md"));
-                files.Add(Path.Combine(directory, "agents", "openai.yaml"));
-            }
+            files.Add(Path.Combine(directory, "SKILL.md"));
+            files.Add(Path.Combine(directory, "agents", "openai.yaml"));
         }
 
         foreach (var file in files.Where(File.Exists))

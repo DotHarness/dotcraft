@@ -35,6 +35,7 @@ Thread-scoped client callbacks use the Runtime Dynamic Tool contract in
 ## 2. Local Plugin Manifest
 
 The manifest lives at `<plugin-root>/.craft-plugin/plugin.json`. The supported `schemaVersion` is `1`.
+A plugin root without one may carry a manifest written for another agent instead (§2.8).
 
 Manifest fields: `schemaVersion`, `id`, `version`, `displayName`, `description`, `capabilities`,
 `interface`, `skills`, `mcpServers`, `hooks`, `lspServers`, `apps`, `desktop`,
@@ -268,6 +269,89 @@ install, and update identity, and it is never a runtime or model-visible name.
 - A catalog entry whose id is already installed from another key, or by a user-owned or
   workspace-local plugin, stays listed but is not installable until that plugin is removed.
 
+### 2.8 Manifests from other agents
+
+DotCraft reads plugins published for Codex, Claude Code, and Cursor as they are, so an author
+publishes one bundle and a user installs it without conversion. A plugin root's manifest is the
+first of these that exists:
+
+| Order | Path | Format |
+|---|---|---|
+| 1 | `.craft-plugin/plugin.json` | DotCraft |
+| 2 | `plugin.json` whose `$schema` names an Agent Plugins schema | Agent Plugins |
+| 3 | `.codex-plugin/plugin.json` | Codex |
+| 4 | `.claude-plugin/plugin.json` | Claude Code |
+| 5 | `.cursor-plugin/plugin.json` | Cursor |
+
+The other manifests in that root are ignored, and the files the chosen manifest refers to are read
+in its format. A root `plugin.json` without an Agent Plugins `$schema` is not a manifest. A root
+`plugin.json` naming an Agent Plugins schema other than 1.0.0 makes the plugin invalid.
+
+Codex, Claude Code, and Cursor manifests share one shape:
+
+| Field | Meaning in DotCraft |
+|---|---|
+| `name` | Plugin `id`. When empty, the plugin root's directory name is used. It must be a valid plugin id. |
+| `version`, `description` | As in the DotCraft manifest. |
+| `interface` | `interface`. Its `displayName` is also the plugin `displayName`, which falls back to `name`. A `defaultPrompt` list uses its first entry. |
+| `skills` | One manifest-relative path or a list of them. Defaults to `./skills/`. |
+| `mcpServers` | A manifest-relative path or an inline server map. Defaults to `./.mcp.json`. |
+| `hooks` | The forms in §2.3, with the same defaults. |
+
+An Agent Plugins manifest declares metadata (`name`, `version`, `description`, `author`,
+`homepage`, `keywords`), and its plugin contributes `./skills/`, `./mcp.json`, and the §2.3 default hook files when they exist.
+That `mcp.json` follows the Agent Plugins MCP schema: a `$schema` naming version 1.0.0 and
+`mcpServers` entries typed `stdio` (`command`, `args`, `env`, `cwd`) or `streamable-http` (`url`,
+`headers`). An `sse` entry is not loaded. A stdio `command` starting with `./` runs from the plugin root and must not
+leave it, and an omitted `cwd` is the plugin root. The manifest's `extensions["com.openai"]` object is read as
+a Codex manifest for `interface` and `hooks` only, and its unsupported contribution fields are reported as below.
+Other extensions are ignored.
+
+The contribution fields `apps`, `agents`, `commands`, `rules`, `outputStyles`, and `lspServers`
+each produce `UnsupportedPluginContribution` naming the field, and other unknown fields are
+ignored. Those contributions depend on the publishing
+agent's own runtime or account, for example `apps`, which binds connectors that only that agent's
+service can reach. A plugin read from another agent's manifest never contributes Desktop modules,
+.NET extensions, channels, Dynamic Workflows, LSP servers, or settings, because those contracts
+exist only in the DotCraft manifest. Interface metadata alone is not a contribution for these
+plugins, so one that offers only unsupported contributions is not loaded. Skill files are read
+unchanged.
+
+MCP declarations of Codex, Claude Code, and Cursor plugins use the Codex field names, which the
+Claude Code and Cursor fields are a subset of, so one mapping covers all three:
+
+| Declared field | DotCraft field |
+|---|---|
+| `command`, `args`, `env`, `cwd` | `command`, `arguments`, `environmentVariables`, `cwd` |
+| `env_vars` | `envVars`. An entry is a name, or an object whose `name` is used when its `source` is omitted or `local`. |
+| `type` (`stdio`, `http`, `streamable_http`, `streamable-http`) | Transport. An omitted `type` is stdio with a `command` and HTTP with a `url`. |
+| `url`, `http_headers` or `headers`, `env_http_headers`, `bearer_token_env_var` | `url`, `headers`, `envHttpHeaders`, `bearerTokenEnvVar` |
+| `startup_timeout_sec` or `startup_timeout_ms`, `tool_timeout_sec` | `startupTimeoutSec`, `toolTimeoutSec` |
+| `default_tools_approval_mode` | `toolApprovalMode` |
+| `tools.<tool>.approval_mode` | `tools.<tool>.approvalMode` |
+| `enabled_tools`, `disabled_tools` | `enabledTools`, `disabledTools` |
+| `oauth` (`client_id` or `clientId`, `client_secret` or `clientSecret`, `callback_url` or `callbackUrl`, `callback_port` or `callbackPort`), `scopes` | `oauth` (`clientId`, `clientSecret`, `callbackUrl`, `callbackPort`, `scopes`) |
+| `enabled` | `false` omits the server. |
+| `omit_tools_from`, `required`, `startup_readiness`, `supports_parallel_tool_calls`, `tool_input_schema_max_bytes`, `tools.<tool>.output_token_limit` | Ignored. |
+
+Approval modes, including `writes`, and tool filters keep their meaning from
+[Tool Architecture](tools-architecture.md) (see §12.3).
+
+A server that declares any other field, including `bearer_token`, `http_headers_helper`, `auth`,
+`environment_id`, or `oauth.token_endpoint_auth_method`, is not loaded and produces an invalid MCP
+declaration diagnostic. Those fields inline a credential, run a command, or select an
+authentication or execution environment that DotCraft does not provide, and loading the server
+without them would connect it differently from what its author declared.
+
+Hooks of these plugins use DotCraft's hook file schema, which Codex and Claude Code share. An event DotCraft does not define, including Cursor's camelCase
+events, produces an invalid hook declaration diagnostic and is skipped, while the plugin's other
+events still load.
+
+Besides `${PLUGIN_ROOT}` and `${PLUGIN_DATA}` (§2.2), stdio MCP declarations and hook commands of
+these plugins expand `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PLUGIN_DATA}` to the same paths, and their
+processes also receive `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PLUGIN_DATA`, because published Claude Code
+plugins locate their own files through them.
+
 ## 3. Manifest Path Rules
 
 Manifest-relative paths must:
@@ -292,8 +376,9 @@ native tool fields, duplicate plugin ids, disabled plugins, invalid MCP or hook 
 missing roots.
 
 A manifest that declares `tools`, `functions`, or `processes` produces
-`UnsupportedPluginNativeTools` and those fields are ignored. If no supported contribution remains,
-DotCraft also emits `MissingPluginCapabilities` and does not load the plugin.
+`UnsupportedPluginNativeTools` and those fields are ignored. A manifest from another agent reports
+contributions DotCraft does not load as `UnsupportedPluginContribution` (§2.8). If no supported
+contribution remains, DotCraft also emits `MissingPluginCapabilities` and does not load the plugin.
 
 A discovery or loading failure for one plugin never prevents other plugins from loading.
 

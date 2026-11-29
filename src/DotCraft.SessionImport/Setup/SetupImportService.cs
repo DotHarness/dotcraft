@@ -74,31 +74,26 @@ public sealed class SetupImportService(SetupImportPaths paths, IMarketplaceGitFe
     private async Task<ImportOutcome> InstallPluginAsync(SetupImportItem item, CancellationToken ct)
     {
         var plugin = item.Plugin!;
-        var root = plugin.LocalRoot;
-        string? checkout = null;
-        try
-        {
-            if (plugin.Repository != null)
-            {
-                checkout = Path.Combine(paths.UserData, "imports", "staging", Guid.NewGuid().ToString("N"));
-                await (pluginFetcher ?? new MarketplaceGitFetcher()).FetchAsync(MarketplaceSourceParser.Parse(plugin.Repository, plugin.Ref), checkout, ct).ConfigureAwait(false);
-                root = ExternalPluginSource.ResolveEntry(checkout, Path.Combine(checkout, plugin.MarketplaceManifest!), plugin.Name);
-            }
-            if (root == null) return Outcome(item.Candidate, "failed", "import_plugin_content_missing");
-            var attention = false;
-            var installed = false;
-            AtomicConfigDocument.WithLock(item.Candidate.TargetPath, () =>
-            {
-                if (Directory.Exists(item.Candidate.TargetPath)) return;
-                StageDirectory(root, item.Candidate.TargetPath, staged =>
-                    attention = ExternalPluginConverter.Convert(staged, item.Candidate.Source, plugin.Id, item.Candidate.TargetPath), item.DirectoryHash);
-                installed = true;
-            });
-            if (installed) PublishRevision("user");
-            return Outcome(item.Candidate, !installed ? "existing" : attention ? "attention" : "imported",
-                attention ? "import_plugin_review" : null);
-        }
-        finally { if (checkout != null && Directory.Exists(checkout)) Directory.Delete(checkout, true); }
+        var target = item.Candidate.TargetPath;
+        if (Directory.Exists(target)) return Outcome(item.Candidate, "existing");
+        var config = Path.Combine(paths.UserData, "config.json");
+        var added = await new MarketplaceManager(paths.UserData, config, pluginFetcher)
+            .AddAsync(new MarketplaceAddRequest(plugin.Marketplace!, plugin.Ref, plugin.SparsePaths), ct).ConfigureAwait(false);
+        var plugins = new AppConfig.PluginsConfig { PluginRegistries = [.. PluginsConfigPersistence.ReadPluginRegistries(config)] };
+        var key = PluginIds.Key(plugin.Name, added.Marketplace.Name);
+        using var staging = await PluginEntryStaging.FetchForInstallAsync([], plugins, paths.UserData, key, ct, pluginFetcher).ConfigureAwait(false);
+        IReadOnlyList<DotCraft.Plugins.PluginDiagnostic> diagnostics =
+        [
+            .. staging.Diagnostics,
+            .. new BuiltInPluginDeployer(Path.GetDirectoryName(target)!, [], plugins, paths.UserData, entryStaging: staging).DeployPlugin(key)
+        ];
+        var installed = BuiltInPluginDeployer.IsManagedBuiltInPluginRoot(target);
+        if (installed || !added.AlreadyAdded) PublishRevision("user");
+        if (!installed)
+            return diagnostics.Any(d => d.Code == "MissingPluginCapabilities" && d.PluginId != null && PluginIds.EqualsCanonical(d.PluginId, plugin.Name))
+                ? Outcome(item.Candidate, "unsupported", "import_plugin_no_supported_content")
+                : Outcome(item.Candidate, "failed", "import_write_failed");
+        return Outcome(item.Candidate, "imported");
     }
 
     private static void StageDirectory(string source, string destination, Action<string> convert, string? expectedHash = null)

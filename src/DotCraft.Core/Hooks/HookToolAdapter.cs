@@ -23,7 +23,7 @@ internal static class HookToolAdapter
 
     public static bool MatchesMatcher(string matcher, HookToolView tool)
     {
-        if (string.IsNullOrEmpty(matcher))
+        if (string.IsNullOrEmpty(matcher) || matcher == "*")
             return true;
 
         if (tool.Aliases.Count == 0)
