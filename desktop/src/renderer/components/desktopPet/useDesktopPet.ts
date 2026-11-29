@@ -34,7 +34,7 @@ export function useDesktopPet(
     let drag: { id: number; x: number; y: number; seat: PetRect; mascot: HTMLElement; stage: HTMLElement | null; distance: number } | null = null
     let savedFocus: HTMLElement | null = null
     let suppressClick = false
-    let tether: SVGSVGElement | null = null
+    let lifted = false
     const releaseSourcePointer = (): void => {
       const pointer = sourcePointer
       sourcePointer = null
@@ -57,8 +57,7 @@ export function useDesktopPet(
     const reset = (): void => {
       if (drag) settle(drag.mascot, drag.stage)
       drag = null
-      tether?.remove()
-      tether = null
+      lifted = false
       element.removeAttribute('data-pet-drag')
     }
     const binding: PetSourceBinding = {
@@ -105,19 +104,11 @@ export function useDesktopPet(
       if (!element.hasPointerCapture(event.pointerId)) element.setPointerCapture(event.pointerId)
       event.preventDefault()
       element.dataset.petDrag = drag.distance >= 112 ? 'armed' : 'dragging'
-      if (!tether) {
+      if (!lifted) {
+        lifted = true
         if (drag.stage) lift(drag.stage)
-        tether = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-        tether.classList.add('desktop-pet-tether')
-        tether.setAttribute('aria-hidden', 'true')
-        tether.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'line'))
-        document.body.appendChild(tether)
       }
-      const line = tether.firstElementChild!
       const center = { x: drag.seat.x + drag.seat.width / 2, y: drag.seat.y + drag.seat.height / 2 }
-      line.setAttribute('x1', String(center.x)); line.setAttribute('y1', String(center.y))
-      line.setAttribute('x2', String(center.x + x)); line.setAttribute('y2', String(center.y + y))
-      tether.style.visibility = drag.distance >= 112 ? 'hidden' : 'visible'
       // The composer character's parent is scaled to 0.75.
       drag.mascot.style.translate = `${x / 0.75}px ${y / 0.75}px`
       if (drag.distance >= 24 && inPetDetachZone({ x: center.x + x, y: center.y + y },
@@ -147,8 +138,7 @@ export function useDesktopPet(
             if (!drag) element.removeAttribute('data-pet-drag')
           }, 240)
           drag = null
-          tether?.remove()
-          tether = null
+          lifted = false
         } else reset()
       }
       if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId)

@@ -94,7 +94,7 @@ interface ComposerShellProps {
   mascotOutfit?: Omit<ComponentProps<typeof AvatarOutfitProvider>, 'children'> & { accent?: string }
   mascotOutfitSignal?: number
   mascotHandoff?: boolean
-  /** How the desktop pet treats this composer; defaults to chat when it can chat, else decision. */
+  /** How the desktop pet treats this composer: chat when it can chat, else decision. */
   petSurface?: PetSourceSurface
 }
 
@@ -128,7 +128,7 @@ export function ComposerShell({
   onDrop,
   opacity = 1,
   focused = false,
-  showMascot = false,
+  showMascot: mascotRequested = false,
   desktopPluginSurfaceContext,
   mascotBounceSignal = 0,
   mascotInteraction,
@@ -145,6 +145,7 @@ export function ComposerShell({
   const showInputEffects = inputEffectsVoiceOrigin !== undefined && effectsMode === 'colorful'
   const typingEffect = useComposerTypingEffect()
   const petAppearance = usePetStore((state) => state.appearance)
+  const showMascot = usePetStore((state) => state.settings.visible) && mascotRequested
   const petRoot = useRef<HTMLDivElement>(null)
   const [renderedMascotAvatar, setRenderedMascotAvatar] = useState(mascotName)
   const canChat = !desktopPluginSurfaceContext.awaitingApproval && mascotInteraction?.hold !== 'sign'

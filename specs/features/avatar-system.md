@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.14.0 |
+| **Version** | 0.15.1 |
 | **Status** | Draft |
-| **Date** | 2026-11-25 |
+| **Date** | 2026-11-29 |
 | **Related Specs** | [Agent Profiles](agent-profiles.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
 Purpose: define the shared `@dotcraft/avatar` system: the equipment slots an avatar exposes, the item
@@ -363,6 +363,7 @@ marks from the companion's palette on both surfaces.
 
 ```ts
 interface PetSettings {
+  visible: boolean                // default true
   customization: boolean          // default true
   palette: number                 // -1 original brand paint, 0–11 role palettes; default -1
   outfit: Record<Slot, ItemId | 'none'>
@@ -384,6 +385,10 @@ conflict.
 
 ### 11.2 Appearance Source
 
+`visible` off removes the default companion: no composer mascot renders, so its bubbles, gifts,
+and drag into pet mode go with it, and a pet already on the desktop returns. The rest of the record is
+kept, so turning it back on restores the companion as it was.
+
 `appearanceOf(pet)` is the single derivation: customization off yields `originalAppearance`; on
 yields `{ version: 1, palette, baseFace: 0, ...outfit }`. The composer mascot uses it only while no
 profile name is rendered. The detached pet receives it too, except while the mascot represents a
@@ -403,8 +408,8 @@ uniformly within the rarity. Two gates must both pass before the next find:
 | Tokens | 1 000 000 | Input plus output tokens from every `item/usage/delta` the main window receives since the last find, across all threads and workspaces. |
 
 When both gates pass, the item is added to the bag, both counters reset, `found` increments, `last`
-records the item, and the record persists so a restart continues where it left off. Customization
-off pauses both counters. Timing, odds, and progress are neither settings nor shown in settings.
+records the item, and the record persists so a restart continues where it left off. Hiding the
+companion or turning customization off pauses both counters. Timing, odds, and progress are neither settings nor shown in settings.
 
 A find arrives as a gift on the composer mascot. A small box in the item's rarity color pops above
 the mascot's head, hovers, and drops onto the composer edge beside the mascot's left foot, where
@@ -422,10 +427,13 @@ glow and wiggle now and then.
 - The bag lists every owned item with its copy count, filterable by all, wearing, or slot. Hovering
   an item tries it on; selecting wears it, or takes it off when worn.
 - The exchange trades exactly ten spare items of one rarity for one random item of the next rarity.
-  A worn copy is never a spare, and legendary items cannot be traded up. The person picks the items
-  from the rarity's spares, one copy per selection, or lets a fill action pick duplicates first, and
-  may remove any before trading. When a trade spends the last copy of a worn item, it comes off.
+  Legendaries trade for one random legendary other than the ones traded. A worn copy is
+  never a spare. The person adds spares to the tray from the bag, one copy per action. Once the tray
+  holds an item, a fill action completes it with spares of that rarity, duplicates first. Any item
+  can be removed before trading. Adding an item of
+  another rarity starts a new tray. Wearing an item's last spare takes it out of the tray. When a
+  trade spends the last copy of a worn item, it comes off.
 - A trade's result is announced with a replaceable toast showing the item, its rarity, and an action
   that wears it.
-- Hovering or focusing any item, in the bag, the spares, or the tray, shows its full name, rarity,
-  slot, and feature.
+- Hovering or focusing any item, in the bag or the tray, shows its full name, rarity, slot, and
+  feature.

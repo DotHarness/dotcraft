@@ -29,8 +29,11 @@ describe('pet finds', () => {
     expect(settingsSet).toHaveBeenLastCalledWith({ pet: settings })
   })
 
-  it('pauses both counters and never finds while customization is off', () => {
-    usePetStore.getState().hydrate({ pet: { ...DEFAULT_PET_SETTINGS, customization: false } })
+  it.each([
+    ['customization is off', { customization: false }],
+    ['the pet is hidden', { visible: false }]
+  ])('pauses both counters and never finds while %s', (_, paused) => {
+    usePetStore.getState().hydrate({ pet: { ...DEFAULT_PET_SETTINGS, ...paused } })
     expect(usePetStore.getState().advance(FIND_RUNTIME_MS, FIND_TOKEN_GOAL)).toBeNull()
     expect(usePetStore.getState().settings.drops).toMatchObject({ runtimeMs: 0, tokens: 0, found: 0 })
     expect(settingsSet).not.toHaveBeenCalled()

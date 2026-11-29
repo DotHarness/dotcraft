@@ -10,12 +10,14 @@ describe('resolvePetSettings', () => {
 
   it('clamps the palette and keeps only well-formed outfit, bag, and progress fields', () => {
     const settings = resolvePetSettings({
+      visible: false,
       customization: false,
       palette: 99.6,
       outfit: { head: 'beret', hand: 'Coffee Mug', back: 'x'.repeat(41), skin: 42, extra: 'poop' },
       bag: { beret: 2, 'wizard-hat': 0, 'task-board': -3, 'bad id': 1, cape: 1e9, ufo: 1.9 },
       drops: { runtimeMs: -5, tokens: 1234.7, found: 'many', last: 'beret' }
     })
+    expect(settings.visible).toBe(false)
     expect(settings.customization).toBe(false)
     expect(settings.palette).toBe(11)
     expect(settings.outfit).toEqual({ head: 'beret', face: 'none', hand: 'none', back: 'none', skin: 'none' })

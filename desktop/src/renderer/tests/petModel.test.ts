@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { itemOf, rarities } from '@dotcraft/avatar'
 import { DEFAULT_PET_SETTINGS, type PetSettings } from '../../shared/pet'
 import {
-  EXCHANGE_COUNT, FIND_RUNTIME_MS, FIND_TOKEN_GOAL, appearanceOf, autoTray, bagTotal, exchangeItems, findReady, rollExchange, rollFind,
-  sanitizePetSettings, spareTotal, trayValid, wearItem
+  EXCHANGE_COUNT, FIND_RUNTIME_MS, FIND_TOKEN_GOAL, addToTray, appearanceOf, bagTotal, exchangeItems, fillTray, findReady, fitTray, rollExchange,
+  rollFind, sanitizePetSettings, spareTotal, trayValid, wearItem
 } from '../pet/petModel'
 
 function settings(partial: Partial<PetSettings> = {}): PetSettings {
@@ -27,8 +27,13 @@ describe('pet finds', () => {
     expect(counts.epic).toBeLessThan(counts.rare)
     expect(counts.rare).toBeLessThan(counts.uncommon)
     expect(counts.uncommon).toBeLessThan(counts.common)
-    expect(rollExchange('legendary', random)).toBeNull()
-    for (let index = 0; index < 200; index++) expect(itemOf(rollExchange('epic', random)!).rarity).toBe('legendary')
+    for (let index = 0; index < 200; index++) expect(itemOf(rollExchange('epic', random)).rarity).toBe('legendary')
+    const spent = ['neon-visor', 'galaxy', 'ufo'] as const
+    for (let index = 0; index < 200; index++) {
+      const id = rollExchange('legendary', random, spent)
+      expect(itemOf(id).rarity).toBe('legendary')
+      expect(spent).not.toContain(id)
+    }
   })
 })
 
@@ -40,7 +45,8 @@ describe('pet exchange', () => {
 
   it('spends exactly ten spares of one rarity, never the worn copy, and yields the next rarity', () => {
     const worn = wearItem(hoard, 'baseball-cap')
-    const tray = autoTray(worn.bag, worn.outfit, 'common')
+    expect(fillTray(worn.bag, worn.outfit, [])).toEqual([])
+    const tray = fillTray(worn.bag, worn.outfit, ['beanie'])
     expect(tray).toHaveLength(EXCHANGE_COUNT)
     expect(tray.filter(id => id === 'baseball-cap')).toHaveLength(3)
     expect(trayValid(worn.bag, worn.outfit, tray)).toBe(true)
@@ -52,6 +58,26 @@ describe('pet exchange', () => {
     expect(bagTotal(after.bag)).toBe(bagTotal(worn.bag) - EXCHANGE_COUNT + 1)
     expect(spareTotal(after.bag, after.outfit, 'common')).toBe(before - EXCHANGE_COUNT)
     expect(after.outfit.head).toBe('baseball-cap')
+  })
+
+  it('trades ten spare legendaries like any other rarity', () => {
+    const legends = settings({ bag: { galaxy: 5, ufo: 4, 'neon-visor': 2 }, outfit: { ...DEFAULT_PET_SETTINGS.outfit, skin: 'galaxy' } })
+    const tray = fillTray(legends.bag, legends.outfit, ['ufo'])
+    expect(tray).toHaveLength(EXCHANGE_COUNT)
+    expect(tray.filter(id => id === 'galaxy')).toHaveLength(4)
+    expect(trayValid(legends.bag, legends.outfit, tray)).toBe(true)
+  })
+
+  it('adds one spare per action, restarts for another rarity, and drops copies the bag no longer spares', () => {
+    const bag = hoard.bag
+    const outfit = hoard.outfit
+    let tray = addToTray(bag, outfit, [], 'beanie')
+    tray = addToTray(bag, outfit, tray, 'beanie')
+    expect(addToTray(bag, outfit, tray, 'beanie')).toEqual(tray)
+    expect(addToTray(bag, outfit, tray, 'top-hat')).toEqual(tray)
+    expect(addToTray(bag, outfit, tray, 'beret')).toEqual(['beret'])
+    const worn = wearItem(hoard, 'beanie')
+    expect(fitTray(worn.bag, worn.outfit, tray)).toEqual(['beanie'])
   })
 
   it('takes an item off when its last copy leaves the bag', () => {

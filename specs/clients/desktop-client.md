@@ -1389,13 +1389,14 @@ Surfaces beyond the conversation follow the same rules: protocol-driven behavior
 Desktop pet mode presents the composer mascot and its existing conversation on the desktop. It preserves the current workspace, thread, draft, and running work and never creates independent conversation state.
 
 - Each window owns its pet and companion independently; opening or closing another window does not replace it, and pet commands and restore actions stay with their source window.
-- Dragging the composer mascot to a window edge, or releasing it beyond a detach distance, enters pet mode; a short drag or Escape returns it. Only one mascot is ever visible during transfer, and reduced motion keeps the order without travel.
+- Dragging the composer mascot to a window edge, or releasing it beyond a detach distance, enters pet mode; a short drag or Escape returns it. The held mascot follows the pointer with no line back to its seat. Only one mascot is ever visible during transfer, and reduced motion keeps the order without travel.
 - The pet stays within display work areas. App restore actions return to the main window. If another chat composer replaces the source composer, the pet transfers to it; companion failure restores the main window.
 - The pet carries the source composer's work states and effects; idle behavior never replaces a work state, stays within the display, and is suppressed during interaction and under reduced motion.
 - Quick Chat is the pet's only composer: it shares the source editor's draft and submission behavior, never returns to the main window on send, and never lets late updates replace newer typing. Its single control sends, steers or queues into a running turn per the follow-up preference, stops the turn when the draft is empty, or dictates when there is nothing to stop.
 - One activity pill shows the source thread's status (needs input over blocked over ready over running), its name, and one derived status line, never the conversation itself. Ready persists until seen; dismissal is remembered per turn.
 - The pill may relay a pending tool approval with the composer's decision options, sent through the Desktop decision path, which stays the only resolver; the relay is refused unless the displayed request is still pending. User-input requests and plan confirmation return to the main window.
 - A plugin replacement of `composer.mascot` keeps its own character and opts out of the drag transfer.
+- Hiding the pet in Pet settings removes the composer mascot, so pet mode is unavailable and an active pet returns.
 
 ### 10.4 Remote Screen View
 

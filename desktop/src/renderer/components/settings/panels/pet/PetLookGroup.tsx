@@ -11,15 +11,17 @@ import type { usePetPose } from './usePetPose'
 interface PetLookGroupProps {
   appearance: Appearance
   settings: PetSettings
+  tray: readonly ItemId[]
   pose: ReturnType<typeof usePetPose>
   preview: number | null
   onPreview: (palette: number | null) => void
   onPalette: (palette: number) => void
   onToggle: (id: ItemId) => void
   onTryOn: (id: ItemId | null) => void
+  onAddToTray: (id: ItemId) => void
 }
 
-export function PetLookGroup({ appearance, settings, pose, preview, onPreview, onPalette, onToggle, onTryOn }: PetLookGroupProps): JSX.Element {
+export function PetLookGroup({ appearance, settings, tray, pose, preview, onPreview, onPalette, onToggle, onTryOn, onAddToTray }: PetLookGroupProps): JSX.Element {
   const t = useT()
   const trying = preview !== null && preview !== settings.palette
   return (
@@ -34,7 +36,7 @@ export function PetLookGroup({ appearance, settings, pose, preview, onPreview, o
             {t(colourKey(trying ? preview! : settings.palette))}
           </span>
         </div>
-        <PetBagPanel settings={settings} onToggle={onToggle} onTryOn={onTryOn} />
+        <PetBagPanel settings={settings} tray={tray} onToggle={onToggle} onTryOn={onTryOn} onAddToTray={onAddToTray} />
       </div>
     </SettingsGroup>
   )

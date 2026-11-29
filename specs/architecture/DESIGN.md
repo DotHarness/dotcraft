@@ -1,5 +1,5 @@
 ---
-version: "0.15.0"
+version: "0.15.1"
 name: "DotCraft Desktop"
 description: "Quiet operational desktop UI for repeated agent work."
 colors:
@@ -2360,6 +2360,9 @@ same card.
 The Pet settings tab dresses the default companion, keeping the neutral posture
 while letting the collection's own colour show.
 
+- Show pet is the first row and Pet customization sits beneath it. With the pet
+  hidden, Show pet is the only row on the page.
+
 - The dial is a 232px open ring around the 120px companion: thirteen colour
   segments over 300° with the gap at the bottom, Original first at the lower left
   and the twelve role palettes clockwise, each in its mid body tone at 72%
@@ -2382,11 +2385,18 @@ while letting the collection's own colour show.
   two-row grid whose empty slots stay visible as dashed `--border-default`
   outlines, so an empty or filtered bag never collapses or moves the dial; longer
   collections scroll with a reserved gutter.
-- The exchange lists the rarity's spares as a wrapping row of 44px tiles over
-  their rarity glow, each with its remaining `×n` count; a tile with none left
-  dims and stops taking selections. Below it, the tray is ten 44px slots with the
-  same dashed empty outlines; a filled slot shows the item over its rarity glow.
-  The trade's result is the find toast, so the exchange never changes shape.
+- The exchange never repeats the bag. A bag tile's context menu adds one spare to
+  the tray, and the tile's `×n` count drops by what the tray holds; a tile with
+  every copy in the tray dims. The exchange is a single row: the tray's slots
+  with the bag's dashed empty outlines on the left, ten of them, up to 44px and
+  shrinking to 34px before the row wraps.
+  On the right sit Clear and Fill as icon buttons with tooltips, then the
+  primary Exchange button. The icon buttons keep their place while the tray is
+  empty and show once it holds an item, so the row never shifts, and Fill
+  completes the tray from that item's rarity with no further choice. A filled
+  slot shows the item over its rarity glow and removes it when selected. The
+  group description is one sentence on how to add items, and the trade's result is the find
+  toast, so the row never grows.
 - An item's details card opens on hover or focus after the details-card delay:
   an ordinary elevated surface 240px wide above the item (mirroring below), with
   the full name at weight 600, the rarity word, then the slot and feature in

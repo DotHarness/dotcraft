@@ -75,13 +75,13 @@ function pickItem(rarity: Rarity, random: Random): ItemId {
 export function rollFind(random: Random): ItemId {
   return pickItem(rollRarity(random), random)
 }
-export function nextRarity(rarity: Rarity): Rarity | null {
-  const index = rarities.indexOf(rarity)
-  return index < rarities.length - 1 ? rarities[index + 1] : null
+export function exchangeTarget(rarity: Rarity): Rarity {
+  return rarities[Math.min(rarities.indexOf(rarity) + 1, rarities.length - 1)]
 }
-export function rollExchange(rarity: Rarity, random: Random): ItemId | null {
-  const target = nextRarity(rarity)
-  return target ? pickItem(target, random) : null
+export function rollExchange(rarity: Rarity, random: Random, spent: readonly ItemId[] = []): ItemId {
+  const target = exchangeTarget(rarity)
+  const pool = items.filter(item => item.rarity === target && (target !== rarity || !spent.includes(item.id)))
+  return pool[Math.floor(random() * pool.length)].id
 }
 
 function bagAdd(bag: PetSettings['bag'], id: ItemId): PetSettings['bag'] {
@@ -111,21 +111,43 @@ export function spareTotal(bag: PetSettings['bag'], outfit: PetOutfit, rarity: R
     .filter(entry => itemOf(entry.id).rarity === rarity)
     .reduce((sum, entry) => sum + spareOf(entry, outfit), 0)
 }
+export function spareLeft(bag: PetSettings['bag'], outfit: PetOutfit, tray: readonly ItemId[], id: ItemId): number {
+  return spareOf({ id, count: bag[id] ?? 0 }, outfit) - tray.filter(other => other === id).length
+}
+/** Another rarity starts a new tray, and a full tray or an item with no spare left is returned unchanged. */
+export function addToTray(bag: PetSettings['bag'], outfit: PetOutfit, tray: readonly ItemId[], id: ItemId): ItemId[] {
+  const rarity = itemOf(id).rarity
+  const current = tray.length && itemOf(tray[0]).rarity === rarity ? tray : []
+  if (current.length >= EXCHANGE_COUNT || spareLeft(bag, outfit, current, id) <= 0) return [...tray]
+  return [...current, id]
+}
 /** Duplicates go first so single finds stay in the bag when possible. */
-export function autoTray(bag: PetSettings['bag'], outfit: PetOutfit, rarity: Rarity): ItemId[] {
+export function fillTray(bag: PetSettings['bag'], outfit: PetOutfit, tray: readonly ItemId[]): ItemId[] {
+  const next = [...tray]
+  if (!next.length) return next
+  const rarity = itemOf(next[0]).rarity
   const entries = bagEntries(bag)
     .filter(entry => itemOf(entry.id).rarity === rarity)
     .sort((a, b) => b.count - a.count)
-  const tray: ItemId[] = []
-  for (const entry of entries) for (let copy = 1; copy < entry.count && tray.length < EXCHANGE_COUNT; copy++) tray.push(entry.id)
-  for (const entry of entries) if (!isWorn(outfit, entry.id) && tray.length < EXCHANGE_COUNT) tray.push(entry.id)
-  return tray
+  const inTray = (id: ItemId): number => next.filter(other => other === id).length
+  for (const entry of entries) {
+    while (next.length < EXCHANGE_COUNT && entry.count - inTray(entry.id) > 1 && spareLeft(bag, outfit, next, entry.id) > 0) next.push(entry.id)
+  }
+  for (const entry of entries) {
+    while (next.length < EXCHANGE_COUNT && spareLeft(bag, outfit, next, entry.id) > 0) next.push(entry.id)
+  }
+  return next
 }
-export function trayValid(bag: PetSettings['bag'], outfit: PetOutfit, tray: ItemId[]): boolean {
-  if (tray.length !== EXCHANGE_COUNT) return false
+export function fitTray(bag: PetSettings['bag'], outfit: PetOutfit, tray: readonly ItemId[]): ItemId[] {
+  const kept: ItemId[] = []
+  for (const id of tray) if (spareLeft(bag, outfit, kept, id) > 0) kept.push(id)
+  return kept
+}
+export function trayValid(bag: PetSettings['bag'], outfit: PetOutfit, tray: readonly ItemId[]): boolean {
+  if (!tray.length) return false
   const rarity = itemOf(tray[0]).rarity
-  if (!nextRarity(rarity) || tray.some(id => itemOf(id).rarity !== rarity)) return false
-  return [...new Set(tray)].every(id => tray.filter(other => other === id).length <= spareOf({ id, count: bag[id] ?? 0 }, outfit))
+  if (tray.length !== EXCHANGE_COUNT || tray.some(id => itemOf(id).rarity !== rarity)) return false
+  return fitTray(bag, outfit, tray).length === tray.length
 }
 
 export function wearItem(settings: PetSettings, id: ItemId): PetSettings {
@@ -139,7 +161,7 @@ export function clearSlot(settings: PetSettings, slot: Slot): PetSettings {
 export function recordFind(settings: PetSettings, id: ItemId): PetSettings {
   return { ...settings, bag: bagAdd(settings.bag, id), drops: { runtimeMs: 0, tokens: 0, found: settings.drops.found + 1, last: id } }
 }
-export function exchangeItems(settings: PetSettings, tray: ItemId[], id: ItemId): PetSettings {
+export function exchangeItems(settings: PetSettings, tray: readonly ItemId[], id: ItemId): PetSettings {
   const bag = bagAdd(tray.reduce((left, spent) => bagRemove(left, spent), settings.bag), id)
   return { ...settings, bag, outfit: ownedOnly(settings.outfit, bag) }
 }

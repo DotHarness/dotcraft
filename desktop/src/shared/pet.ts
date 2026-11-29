@@ -10,8 +10,9 @@ export interface PetDropProgress {
 }
 
 export interface PetSettings {
+  visible: boolean
   customization: boolean
-  /** -1 keeps the original brand paint; 0–11 pick a role palette. */
+  /** -1 keeps the original brand paint, 0–11 pick a role palette. */
   palette: number
   outfit: PetOutfit
   /** Copies owned per item, including the worn one. */
@@ -24,11 +25,12 @@ const PET_PALETTE_MIN = -1
 const PET_PALETTE_MAX = 11
 const BAG_MAX_ENTRIES = 500
 const BAG_MAX_COUNT = 9999
-/** Ids are validated against the registry by the renderer; main only keeps the shape sane. */
+/** The renderer validates ids against the registry, so main only keeps the shape sane. */
 const ID_PATTERN = /^[a-z0-9-]{1,40}$/
 
 const EMPTY_PET_OUTFIT: PetOutfit = { head: 'none', face: 'none', hand: 'none', back: 'none', skin: 'none' }
 export const DEFAULT_PET_SETTINGS: PetSettings = {
+  visible: true,
   customization: true,
   palette: PET_PALETTE_MIN,
   outfit: EMPTY_PET_OUTFIT,
@@ -94,6 +96,7 @@ function normalizePetDrops(raw: unknown): PetDropProgress {
 export function resolvePetSettings(raw: unknown): PetSettings {
   const source = record(raw) ?? {}
   return {
+    visible: source.visible !== false,
     customization: source.customization !== false,
     palette: normalizePetPalette(source.palette),
     outfit: normalizePetOutfit(source.outfit),

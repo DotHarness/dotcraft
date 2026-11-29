@@ -14,11 +14,12 @@ interface PetState {
   appearance: Appearance
   hydrated: boolean
   hydrate(raw: { pet?: PetSettings }): void
+  setVisible(on: boolean): void
   setCustomization(on: boolean): void
   setPalette(palette: number): void
   wear(id: ItemId): void
   takeOff(slot: Slot): void
-  exchange(tray: ItemId[]): ItemId | null
+  exchange(tray: readonly ItemId[]): ItemId | null
   advance(runtimeMs: number, tokens: number, random?: Random): ItemId | null
 }
 
@@ -35,6 +36,7 @@ export const usePetStore = create<PetState>((set, get) => {
       const settings = sanitizePetSettings(raw.pet ?? DEFAULT_PET_SETTINGS)
       set({ settings, appearance: appearanceOf(settings), hydrated: true })
     },
+    setVisible(on) { commit({ ...get().settings, visible: on }) },
     setCustomization(on) { commit({ ...get().settings, customization: on }) },
     setPalette(palette) { commit({ ...get().settings, palette }) },
     wear(id) { commit(wearItem(get().settings, id)) },
@@ -42,21 +44,20 @@ export const usePetStore = create<PetState>((set, get) => {
     exchange(tray) {
       const settings = get().settings
       if (!trayValid(settings.bag, settings.outfit, tray)) return null
-      const id = rollExchange(itemOf(tray[0]).rarity, Math.random)
-      if (!id) return null
+      const id = rollExchange(itemOf(tray[0]).rarity, Math.random, tray)
       commit(exchangeItems(settings, tray, id))
       return id
     },
     advance(runtimeMs, tokens, random = Math.random) {
       const settings = get().settings
-      if (!get().hydrated || !settings.customization) return null
+      if (!get().hydrated || !settings.visible || !settings.customization) return null
       const drops = {
         ...settings.drops,
         runtimeMs: Math.min(FIND_RUNTIME_MS, settings.drops.runtimeMs + runtimeMs),
         tokens: settings.drops.tokens + tokens
       }
       if (!findReady(drops)) {
-        // Token deltas stream in constantly; the minute tick is what writes progress to disk.
+        // Token deltas stream in constantly, so only the minute tick writes progress to disk.
         const next = { ...settings, drops }
         if (runtimeMs > 0) commit(next)
         else set({ settings: next })
