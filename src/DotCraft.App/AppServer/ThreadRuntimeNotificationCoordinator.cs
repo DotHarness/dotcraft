@@ -65,7 +65,8 @@ internal sealed class ThreadRuntimeNotificationCoordinator
                     {
                         snapshot?.EnsureCurrent();
                         return EnqueueAsync();
-                    })
+                    }, canSendWithoutObservation: () =>
+                        !connection.IsClosed && connection.ShouldSendNotification(method) && accepts(transport, connection))
                     : EnqueueAsync();
                 Deliver(transport, connection, activeTransports, SendAsync);
             }

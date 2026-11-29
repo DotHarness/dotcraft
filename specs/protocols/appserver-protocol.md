@@ -485,7 +485,7 @@ Clients register local capture before start/fork/resume and preserve response/ev
 
 ### 4.7 `thread/unsubscribe`
 
-Idempotently release the connection's observation. Params: `threadId`. Result: `{}`. Closing a connection releases all its observations. Release does not cancel execution, archive the thread, or answer, reject, or resolve pending approval/input requests.
+Idempotently release the connection's observation. Params: `threadId`. Result: `{}`. Closing a connection releases all its observations. Releasing one observation does not close the connection, release other observations, cancel execution, archive the thread, or answer, reject, or resolve pending approval/input requests.
 
 ### 4.8 `thread/archive`
 

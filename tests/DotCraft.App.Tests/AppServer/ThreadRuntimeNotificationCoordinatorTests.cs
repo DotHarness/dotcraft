@@ -213,6 +213,70 @@ public sealed class ThreadRuntimeNotificationCoordinatorTests
     }
 
     [Fact]
+    public async Task Rename_UsesWorkspaceDeliveryAfterTheObserverUnsubscribes()
+    {
+        const string newTitle = "Updated title";
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var harness = new AppServerTestHarness();
+        await using var store = new ThreadStore(Path.Combine(harness.Identity.WorkspacePath, "rename"));
+        var service = new BlockingObservationService(store);
+        var thread = await service.CreateThreadAsync(harness.Identity, displayName: "Original title", ct: deadline.Token);
+        var renameWritten = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var transport = new RecordingTransport(message =>
+        {
+            if (message.TryGetProperty("method", out var method) && method.GetString() == "thread/renamed")
+                renameWritten.TrySetResult(message.GetProperty("params"));
+        });
+        var connection = new AppServerConnection();
+        var handler = new AppServerRequestHandler(service, connection, transport,
+            new ModuleRegistryChannelListContributor(new ModuleRegistry()), new AppServerConnectionServices
+            {
+                ServerVersion = "test",
+                CommandRegistry = CommandRegistry.CreateDefault(".craft")
+            });
+        await handler.HandleRequestAsync(InMemoryTransport.BuildRequest("initialize",
+            new { clientInfo = new { name = "test-client", version = "1.0" } }), deadline.Token);
+        Assert.True(handler.HandleNotification(InMemoryTransport.BuildNotification("initialized")));
+
+        var activeTransports = new ConcurrentDictionary<IAppServerTransport, AppServerConnection> { [transport] = connection };
+        var coordinator = new ThreadRuntimeNotificationCoordinator();
+        service.ThreadRenamedForBroadcast = renamed => coordinator.BroadcastListChange(
+            Contract.AppServerRpc.ThreadRenamed.Name,
+            new Contract.ThreadRenamedNotification { ThreadId = renamed.Id, DisplayName = renamed.DisplayName! },
+            activeTransports, static (_, _) => true);
+        var payload = new { threadId = thread.Id };
+        await handler.HandleRequestAsync(InMemoryTransport.BuildRequest("thread/resume", payload, id: 2), deadline.Token);
+        Assert.True(connection.HasSubscription(thread.Id));
+
+        try
+        {
+            await service.RenameThreadAsync(thread.Id, newTitle, deadline.Token);
+            await service.RefreshStarted.Task.WaitAsync(deadline.Token);
+            Assert.NotNull(await handler.HandleRequestAsync(
+                InMemoryTransport.BuildRequest("thread/unsubscribe", payload, id: 3), deadline.Token));
+            Assert.False(connection.HasSubscription(thread.Id));
+            service.ReleaseRefresh.TrySetResult();
+
+            var delivered = await Task.WhenAny(renameWritten.Task, connection.Closed).WaitAsync(deadline.Token);
+            Assert.Same(renameWritten.Task, delivered);
+            var notification = await renameWritten.Task;
+            Assert.Equal(thread.Id, notification.GetProperty("threadId").GetString());
+            Assert.Equal(newTitle, notification.GetProperty("displayName").GetString());
+            Assert.False(connection.IsClosed);
+
+            var list = Assert.IsType<Contract.ThreadListResult>(await handler.HandleRequestAsync(
+                InMemoryTransport.BuildRequest("thread/list", new { identity = harness.Identity }, id: 4), deadline.Token));
+            Assert.Equal(newTitle, Assert.Single(list.Data, candidate => candidate.Id == thread.Id).DisplayName);
+        }
+        finally
+        {
+            service.ReleaseRefresh.TrySetResult();
+            connection.CancelAllSubscriptions();
+            await coordinator.CompleteAsync().WaitAsync(deadline.Token);
+        }
+    }
+
+    [Fact]
     public async Task ApplySnapshot_ForwardsPlanConfirmationAndItsRemoval()
     {
         var transport = new RecordingTransport();
@@ -256,6 +320,26 @@ public sealed class ThreadRuntimeNotificationCoordinatorTests
             Assert.False(runtime.TryGetProperty("activeTurnId", out _));
         else
             Assert.Equal(activeTurnId, runtime.GetProperty("activeTurnId").GetString());
+    }
+
+    private sealed class BlockingObservationService(ThreadStore store) : TestableSessionService(store), ISessionService
+    {
+        public TaskCompletionSource RefreshStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource ReleaseRefresh { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        async Task<ThreadObservation> ISessionService.ObserveThreadAsync(
+            string threadId, ThreadObservationView view, IReadOnlyList<DotCraft.Tools.ToolName>? summaryTools, CancellationToken ct)
+        {
+            var observation = await ObserveThreadAsync(threadId, view, summaryTools, ct);
+            var refresh = observation.Refresh;
+            observation.Refresh = async (nextView, tools, respond, refreshCt, selection) =>
+            {
+                RefreshStarted.TrySetResult();
+                await ReleaseRefresh.Task.WaitAsync(refreshCt);
+                await refresh(nextView, tools, respond, refreshCt, selection);
+            };
+            return observation;
+        }
     }
 
     private sealed class RecordingTransport(
