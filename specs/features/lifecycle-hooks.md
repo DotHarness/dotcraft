@@ -125,7 +125,7 @@ Supported handler fields:
 | `input` | object | Optional static JSON object arguments passed to the MCP tool (`mcp_tool` only). |
 | `skipIfDormant` | boolean | When `true` (`mcp_tool` only), skip execution if the target MCP server is not ready or has not been invoked in the thread/runtime. |
 | `timeout` | integer | Timeout in seconds. Defaults to 30 and is clamped to at least 1. |
-| `matcher` | string | Group-level tool/event matcher. Empty matches all. |
+| `matcher` | string | Group-level tool/event matcher. Empty or `*` matches all. |
 | `if` | string | Optional command condition such as `Bash(git commit:*)`. |
 | `shell` | string | Optional shell override (`command` only). |
 | `statusMessage` | string | Optional user-visible execution label. |
@@ -150,7 +150,7 @@ diagnostics and not executed.
 ## 4. Matching
 
 For tool events, `matcher` is evaluated against the DotCraft tool name and its
-standard aliases. Empty matcher matches all tool events. Invalid matcher syntax
+standard aliases. An empty or `*` matcher matches all tool events. Invalid matcher syntax
 does not match.
 
 `if` supports a portable subset:

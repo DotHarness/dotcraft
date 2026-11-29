@@ -56,6 +56,24 @@ public sealed class ForeignPluginManifestTests : IDisposable
     }
 
     [Fact]
+    public void DuplicateProperties_FailOnlyThatManifestAndMcpConfig()
+    {
+        var root = Path.Combine(_root, "duplicate");
+        WriteJson(Path.Combine(root, ".codex-plugin", "plugin.json"), """{ "name": "first-id", "name": "second-id" }""");
+        var manifestParse = PluginManifestParser.Load(root);
+        Assert.Null(manifestParse.Manifest);
+        Assert.Contains(manifestParse.Diagnostics, diagnostic => diagnostic.Severity == PluginDiagnosticSeverity.Error);
+
+        var withMcp = Path.Combine(_root, "duplicate-mcp");
+        WriteJson(Path.Combine(withMcp, ".codex-plugin", "plugin.json"), """{ "name": "third-id" }""");
+        WriteJson(Path.Combine(withMcp, ".mcp.json"), """{ "mcpServers": {}, "mcpServers": {} }""");
+        var manifest = PluginManifestParser.Load(withMcp).Manifest!;
+        var diagnostics = new List<PluginDiagnostic>();
+        Assert.Empty(PluginMcpDialect.Read(manifest, diagnostics));
+        Assert.Contains(diagnostics, diagnostic => diagnostic.Code == "InvalidPluginMcpConfig");
+    }
+
+    [Fact]
     public void RootPluginJson_IsAManifestOnlyWithAnAgentPluginsSchema()
     {
         var unrelated = Path.Combine(_root, "unrelated");
@@ -169,7 +187,9 @@ public sealed class ForeignPluginManifestTests : IDisposable
               "mcpServers": {
                 "local": { "type": "stdio", "command": "node", "args": ["${PLUGIN_ROOT}/server.js"], "cwd": "./bin" },
                 "remote": { "type": "streamable-http", "url": "https://example.test/mcp", "headers": { "X-Key": "v" } },
-                "legacy": { "type": "sse", "url": "https://example.test/sse" }
+                "legacy": { "type": "sse", "url": "https://example.test/sse" },
+                "bundled": { "type": "stdio", "command": "./bin/server" },
+                "escaping": { "type": "stdio", "command": "./../outside" }
               }
             }
             """);
@@ -185,7 +205,11 @@ public sealed class ForeignPluginManifestTests : IDisposable
         Assert.True(plugin.Manifest.Hooks?.HasAny);
         Assert.Single(plugin.Manifest.SkillDirectories());
         Assert.Contains(discovery.Diagnostics, d => d.Code == "UnsupportedPluginContribution" && d.Parameters["field"].GetString() == "apps");
-        Assert.Equal(["portable:local", "portable:remote"], servers.Select(s => s.Name).Order());
+        Assert.Equal(["portable:bundled", "portable:local", "portable:remote"], servers.Select(s => s.Name).Order());
+        var bundled = servers.Single(s => s.Name == "portable:bundled");
+        Assert.Equal(Path.Combine(plugin.Manifest.RootPath, "bin", "server"), Path.GetFullPath(bundled.Command));
+        Assert.Equal(plugin.Manifest.RootPath, bundled.Cwd);
+        Assert.Contains(diagnostics, d => d.Code == "InvalidPluginMcpServer" && d.Parameters["server"].GetString() == "escaping");
         var local = servers.Single(s => s.Name == "portable:local");
         Assert.Equal(Path.Combine(plugin.Manifest.RootPath, "bin"), local.Cwd);
         Assert.Equal(plugin.Manifest.RootPath + "/server.js", Assert.Single(local.Arguments));

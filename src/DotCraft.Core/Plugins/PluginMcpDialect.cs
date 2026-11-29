@@ -29,11 +29,7 @@ internal static class PluginMcpDialect
         {
             try
             {
-                if (JsonNode.Parse(File.ReadAllText(path), documentOptions: new JsonDocumentOptions
-                    {
-                        AllowTrailingCommas = true,
-                        CommentHandling = JsonCommentHandling.Skip
-                    }) is not JsonObject parsed)
+                if (JsonNode.Parse(File.ReadAllText(path), documentOptions: PluginManifestParser.DocumentOptions) is not JsonObject parsed)
                     throw new JsonException("The MCP configuration must be a JSON object.");
                 root = parsed;
             }
@@ -189,6 +185,16 @@ internal static class PluginMcpDialect
         }
 
         RequireEndpoint(config);
+        if (config.Transport == "stdio")
+        {
+            if (config.Command.StartsWith("./", StringComparison.Ordinal))
+            {
+                if (config.Command.Split('/', '\\').Contains(".."))
+                    throw new InvalidDataException("'command' must stay inside the plugin");
+                config.Command = Path.Combine("${PLUGIN_ROOT}", config.Command[2..]);
+            }
+            config.Cwd ??= ".";
+        }
         return config;
     }
 

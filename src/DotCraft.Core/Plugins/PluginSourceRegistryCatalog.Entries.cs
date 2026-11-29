@@ -88,7 +88,9 @@ internal static partial class PluginSourceRegistryCatalog
         }
 
         var pathError = string.Empty;
-        var relativePath = entryPath == null ? string.Empty : ResolveRegistryRelativePath(entryPath, out pathError);
+        var prefixOptional = entrySource.Kind != MarketplaceEntrySource.LocalKind
+            || marketplacePath.Replace('\\', '/').EndsWith("/.cursor-plugin/marketplace.json", StringComparison.Ordinal);
+        var relativePath = entryPath == null ? string.Empty : ResolveRegistryRelativePath(entryPath, prefixOptional, out pathError);
         if (relativePath == null)
         {
             diagnostics.Add(PluginDiagnostic.Error(
@@ -222,18 +224,23 @@ internal static partial class PluginSourceRegistryCatalog
         return false;
     }
 
-    private static string? ResolveRegistryRelativePath(string path, out string error)
+    private static string? ResolveRegistryRelativePath(string path, bool prefixOptional, out string error)
     {
         error = string.Empty;
-        if (!path.StartsWith("./", StringComparison.Ordinal))
+        if (!path.StartsWith("./", StringComparison.Ordinal) && !prefixOptional)
         {
             error = "path must start with './'";
             return null;
         }
 
-        var relative = path[2..];
-        if (string.IsNullOrWhiteSpace(relative))
+        var relative = path.StartsWith("./", StringComparison.Ordinal) ? path[2..] : path;
+        if (string.IsNullOrWhiteSpace(relative) || relative == ".")
             return string.Empty;
+        if (Path.IsPathRooted(relative))
+        {
+            error = "path must be relative";
+            return null;
+        }
         if (relative.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries).Any(segment => segment == ".."))
         {
             error = "path must not contain '..'";

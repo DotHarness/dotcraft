@@ -87,7 +87,7 @@ public sealed class ForeignMarketplaceTests : IDisposable
     {
         var repository = await CreateRepositoryAsync("plugins/x", "v1");
         var fetcher = new RedirectingFetcher(repository.Bare);
-        WriteRemoteMarketplace("""{ "source": "git-subdir", "url": "URL", "path": "./plugins/x" }""");
+        WriteRemoteMarketplace("""{ "source": "git-subdir", "url": "URL", "path": "plugins/x" }""");
         var manager = NewManager();
         await manager.AddAsync(new MarketplaceAddRequest(Path.Combine(_root, "marketplace")), CancellationToken.None);
         var plugins = ConfiguredPlugins();
@@ -199,7 +199,7 @@ public sealed class ForeignMarketplaceTests : IDisposable
               "plugins": [
                 { "name": "package", "source": { "source": "npm", "package": "sample-package" } },
                 { "name": "hidden", "source": "./plugins/hidden", "policy": { "installation": "NOT_AVAILABLE" } },
-                { "name": "shown", "source": "./plugins/shown" },
+                { "name": "shown", "source": "plugins/shown" },
                 { "name": "default", "source": "./plugins/default", "policy": { "installation": "INSTALLED_BY_DEFAULT" } }
               ]
             }

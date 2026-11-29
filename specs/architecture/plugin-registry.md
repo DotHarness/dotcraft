@@ -88,7 +88,7 @@ Rules:
   | `git-subdir` | `url`, `path`, optional `ref`, `sha` | `path` inside the repository. |
 
   Any other kind, such as `npm` or `github`, makes that entry unavailable with a diagnostic while the rest of the marketplace still lists.
-- Every `path` is a relative path beginning with `./` that does not contain `..` and stays inside its marketplace root or repository.
+- Every `path` is relative, does not contain `..`, and stays inside its marketplace root or repository. A `local` path begins with `./`, except in a `.cursor-plugin/marketplace.json` document. A `url` or `git-subdir` path may omit `./`.
 - `url` accepts the git source syntax in §5.1 and follows the fetch and trust rules of git marketplaces. `sha` pins a commit and takes precedence over `ref`.
 - `policy.installation` controls whether the plugin is shown as installable. An omitted value, `AVAILABLE`, and `INSTALLED_BY_DEFAULT` list it as installable, and `NOT_AVAILABLE` hides it. DotCraft never installs a plugin on its own.
 - `policy.authentication` describes when the plugin expects authentication or app connection setup; `ON_INSTALL` is supported.

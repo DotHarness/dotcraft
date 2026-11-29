@@ -76,7 +76,7 @@ marketplace-root/
 - 每个插件的 `name` 必须与其清单中的 id 一致。
 - 字符串形式的 `source` 是一个路径，等同于 `local`。`local` 指向市场根目录内的目录。
 - `url` 指向 Git 仓库根目录，或仓库内的 `path`。`git-subdir` 指向仓库内的 `path`。`url` 使用 [Git 来源格式](#git-来源格式)，`sha` 优先于 `ref`。其他类型（例如 `npm` 或 `github`）只会让该条目不可用。
-- 所有 `path` 都以 `./` 开头，并保持在市场根目录或仓库内。
+- 所有 `path` 都必须保持在市场根目录或仓库内。`local` 路径以 `./` 开头，`.cursor-plugin/marketplace.json` 中的除外。`url` 或 `git-subdir` 的路径可以省略 `./`。
 - 除非 `policy.installation` 为 `NOT_AVAILABLE`，插件都会显示为可安装。DotCraft 不会自行安装任何插件。
 - 当前发布格式中的 `policy.authentication` 为 `ON_INSTALL`。
 - `category` 与插件的 `interface.category` 一致。

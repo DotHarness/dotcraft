@@ -47,7 +47,8 @@ internal static class MarketplaceDocumentLoader
     {
         PropertyNameCaseInsensitive = true,
         ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true
+        AllowTrailingCommas = true,
+        AllowDuplicateProperties = false
     };
 
     /// <summary>

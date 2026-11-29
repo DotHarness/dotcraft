@@ -302,7 +302,8 @@ An Agent Plugins manifest declares metadata (`name`, `version`, `description`, `
 `homepage`, `keywords`), and its plugin contributes `./skills/`, `./mcp.json`, and the §2.3 default hook files when they exist.
 That `mcp.json` follows the Agent Plugins MCP schema: a `$schema` naming version 1.0.0 and
 `mcpServers` entries typed `stdio` (`command`, `args`, `env`, `cwd`) or `streamable-http` (`url`,
-`headers`). An `sse` entry is not loaded. The manifest's `extensions["com.openai"]` object is read as
+`headers`). An `sse` entry is not loaded. A stdio `command` starting with `./` runs from the plugin root and must not
+leave it, and an omitted `cwd` is the plugin root. The manifest's `extensions["com.openai"]` object is read as
 a Codex manifest for `interface` and `hooks` only, and its unsupported contribution fields are reported as below.
 Other extensions are ignored.
 

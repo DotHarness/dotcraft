@@ -12,10 +12,11 @@ public static partial class PluginManifestParser
     private static readonly string[] UnsupportedContributionFields =
         ["apps", "agents", "commands", "rules", "outputStyles", "lspServers"];
 
-    private static readonly JsonDocumentOptions DocumentOptions = new()
+    internal static readonly JsonDocumentOptions DocumentOptions = new()
     {
         AllowTrailingCommas = true,
-        CommentHandling = JsonCommentHandling.Skip
+        CommentHandling = JsonCommentHandling.Skip,
+        AllowDuplicateProperties = false
     };
 
     private static PluginManifestParseResult LoadForeign(string pluginRoot, PluginManifestLocation location)

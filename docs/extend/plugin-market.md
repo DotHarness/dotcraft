@@ -76,7 +76,7 @@ A marketplace published for Codex, Claude Code, or Cursor therefore adds unchang
 - Each plugin `name` must match the id in its manifest.
 - A string `source` is a path, the same as `local`. `local` points to a directory inside the marketplace root.
 - `url` points to a Git repository's root, or to `path` inside it. `git-subdir` points to `path` inside a repository. `url` uses the [Git source syntax](#git-source-syntax), and `sha` takes precedence over `ref`. Other kinds, such as `npm` or `github`, make only that entry unavailable.
-- Every `path` starts with `./` and stays inside the marketplace root or repository.
+- Every `path` stays inside the marketplace root or repository. A `local` path starts with `./`, except in a `.cursor-plugin/marketplace.json` document. A `url` or `git-subdir` path may omit `./`.
 - `policy.installation` lists the plugin as installable unless it is `NOT_AVAILABLE`. DotCraft never installs a plugin on its own.
 - `policy.authentication` is `ON_INSTALL` in the current publication format.
 - `category` equals the plugin's `interface.category`.
