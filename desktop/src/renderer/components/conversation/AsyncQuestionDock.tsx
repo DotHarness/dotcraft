@@ -15,7 +15,14 @@ import {
 import { decisionComposerChoiceListStyle, decisionComposerTitleStyle } from './DecisionComposerChrome'
 import css from './AsyncQuestionDock.module.css'
 import { ComposerChoiceRow } from './ComposerChoiceRow'
-import { ComposerChoiceInput, ComposerChoiceInputRow, finishAnswerDictation, useAnswerDictating, useAnswerDictationProcessing } from './ComposerChoiceInputRow'
+import {
+  ComposerChoiceInput,
+  ComposerChoiceInputRow,
+  finishAnswerDictation,
+  useAnswerDictating,
+  useAnswerDictationProcessing,
+  useAnswerVoiceScope
+} from './ComposerChoiceInputRow'
 import type { RichInputAreaHandle } from './RichInputArea'
 
 const EMPTY_DRAFT: AsyncQuestionDraft = { selectedOption: null, text: '' }
@@ -40,8 +47,9 @@ export function AsyncQuestionDock({
   const t = useT()
   const [currentKey, setCurrentKey] = useState<string | null>(null)
   const otherInputRef = useRef<RichInputAreaHandle | null>(null)
-  const dictating = useAnswerDictating()
-  const processingDictation = useAnswerDictationProcessing()
+  const voiceScope = useAnswerVoiceScope()
+  const dictating = useAnswerDictating(voiceScope)
+  const processingDictation = useAnswerDictationProcessing(voiceScope)
   const index = Math.max(0, questions.findIndex((question) => question.key === currentKey))
   const question = questions[index]
 
@@ -99,15 +107,22 @@ export function AsyncQuestionDock({
   }
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (event.key === 'Enter') {
+      event.stopPropagation()
+      return
+    }
     if (isEditableTarget(event.target)) return
     if (event.key === 'ArrowUp' && hasOptions) {
       event.preventDefault()
+      event.stopPropagation()
       select(selectedIndex < 0 ? 0 : selectedIndex - 1)
     } else if (event.key === 'ArrowDown' && hasOptions) {
       event.preventDefault()
+      event.stopPropagation()
       select(selectedIndex + 1)
     } else if (hasOptions && /^[1-9]$/.test(event.key) && Number(event.key) <= otherIndex + 1) {
       event.preventDefault()
+      event.stopPropagation()
       select(Number(event.key) - 1)
     }
   }
@@ -169,6 +184,7 @@ export function AsyncQuestionDock({
               selected={selectedIndex === otherIndex}
               canMoveUp={selectedIndex > 0}
               value={draft.text}
+              voiceScope={voiceScope}
               placeholder={t('asyncQuestion.otherPlaceholder')}
               disabled={submitting}
               onSelect={() => select(otherIndex)}
@@ -182,6 +198,7 @@ export function AsyncQuestionDock({
               key={question.key}
               ref={otherInputRef}
               value={draft.text}
+              voiceScope={voiceScope}
               disabled={submitting}
               placeholder={t('asyncQuestion.replyPlaceholder')}
               onChange={(text) => onDraftChange(question.key, { selectedOption: null, text })}
@@ -199,7 +216,7 @@ export function AsyncQuestionDock({
             disabled={processingDictation || (!canSend && !dictating)}
             loading={submitting && isLast}
             onClick={() => {
-              if (!finishAnswerDictation()) send()
+              if (!finishAnswerDictation(voiceScope)) send()
             }}
           >
             <span>{isLast ? t('asyncQuestion.send') : t('asyncQuestion.next')}</span>

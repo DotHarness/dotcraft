@@ -24,7 +24,8 @@ import {
   ComposerToolbarTrailingSlots
 } from './ComposerSurfaceSlots'
 import { ComposerChoiceRow } from './ComposerChoiceRow'
-import { ComposerChoiceInputRow, finishAnswerDictation, useAnswerDictationProcessing } from './ComposerChoiceInputRow'
+import { ComposerChoiceInputRow, finishAnswerDictation, useAnswerDictationProcessing, useAnswerVoiceScope } from './ComposerChoiceInputRow'
+import { inSameSideChat } from '../sideChat/sideChatScope'
 import {
   DecisionDismissButton,
   DecisionSubmitButton,
@@ -59,7 +60,9 @@ export function PlanApprovalComposer({
   const [editorFocused, setEditorFocused] = useState(false)
   const [, setContentRevision] = useState(0)
   const [selectedIndex, setSelectedIndex] = useState(0)
+  const rootRef = useRef<HTMLDivElement>(null)
   const richRef = useRef<RichInputAreaHandle>(null)
+  const voiceScope = useAnswerVoiceScope()
   const sendInFlightRef = useRef(false)
   const dismissPlanApproval = useUIStore((s) => s.dismissPlanApproval)
 
@@ -146,6 +149,7 @@ export function PlanApprovalComposer({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || !inSameSideChat(rootRef.current, event.target)) return
       if (event.key === 'Escape') {
         event.preventDefault()
         dismissPlanApproval(turnId)
@@ -168,7 +172,7 @@ export function PlanApprovalComposer({
         selectAdjustmentRow()
       } else if (event.key === 'Enter') {
         event.preventDefault()
-        if (finishAnswerDictation()) return
+        if (finishAnswerDictation(voiceScope)) return
         if (selectedIndex === 0) {
           void handleAcceptPlan()
         } else {
@@ -178,9 +182,9 @@ export function PlanApprovalComposer({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [dismissPlanApproval, handleAcceptPlan, handleSubmit, selectAdjustmentRow, selectedIndex, turnId])
+  }, [dismissPlanApproval, handleAcceptPlan, handleSubmit, selectAdjustmentRow, selectedIndex, turnId, voiceScope])
 
-  const processingDictation = useAnswerDictationProcessing()
+  const processingDictation = useAnswerDictationProcessing(voiceScope)
   const acceptSelected = selectedIndex === 0
   const adjustmentSelected = selectedIndex === 1
   const provider = useComposerProvider(desktopPluginSurfaceContext?.provider?.id, threadId)
@@ -196,7 +200,7 @@ export function PlanApprovalComposer({
   } as const
 
   return (
-    <div style={composerDockStyle}>
+    <div ref={rootRef} style={composerDockStyle}>
       <ConversationColumn>
         <ComposerShell
           before={<DesktopPluginSurface name="composer.before" context={mascotSurfaceContext} />}
@@ -233,6 +237,7 @@ export function PlanApprovalComposer({
                   index={1}
                   selected={adjustmentSelected}
                   canMoveUp
+                  voiceScope={voiceScope}
                   placeholder={t('planApproval.noPlaceholder')}
                   onSelect={selectAdjustmentRow}
                   onSubmit={() => {
@@ -265,7 +270,7 @@ export function PlanApprovalComposer({
                   <DecisionSubmitButton
                     label={t('planApproval.submit')}
                     onClick={() => {
-                      if (!finishAnswerDictation()) void handleSubmit()
+                      if (!finishAnswerDictation(voiceScope)) void handleSubmit()
                     }}
                     disabled={sendInFlightRef.current || processingDictation}
                   />

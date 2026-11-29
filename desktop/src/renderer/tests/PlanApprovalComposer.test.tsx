@@ -9,7 +9,10 @@ import { useConnectionStore } from '../stores/connectionStore'
 import { getThreadConversation, useConversationStore } from '../stores/conversationStore'
 import { useThreadStore } from '../stores/threadStore'
 import { useUIStore } from '../stores/uiStore'
+import * as composerDraftBridge from '../voice/composerDraftBridge'
 import { useVoiceStore } from '../voice/voiceStore'
+import { AsyncQuestionDock } from '../components/conversation/AsyncQuestionDock'
+import { asyncQuestionId, asyncQuestionStoreKey } from '../utils/asyncQuestions'
 import { openThreadState, releaseThreadState } from '../stores/threadState'
 import { applyThreadNotification } from '../stores/threadNotifications'
 import { installDesktopApiMock } from './desktopApiMock'
@@ -284,10 +287,14 @@ describe('PlanApprovalComposer', () => {
     expect(useUIStore.getState().planApprovalDismissed['turn-2']).not.toBe(true)
   })
 
-  it('blocks plan approval while an adjustment dictation is queued or transcribing', () => {
+  it('blocks plan approval only while its own adjustment dictation is queued or transcribing', () => {
+    const registerSpy = vi.spyOn(composerDraftBridge, 'registerComposerVoiceTarget')
     renderWithLocale(
       <PlanApprovalComposer threadId="thread-1" workspacePath="/fixture" turnId="turn-2" />
     )
+    const ownOrigin = registerSpy.mock.calls.at(-1)?.[0]
+    expect(ownOrigin).toBeTruthy()
+    registerSpy.mockRestore()
 
     const prevSnapshot = useVoiceStore.getState().snapshot
     act(() => {
@@ -297,17 +304,36 @@ describe('PlanApprovalComposer', () => {
         snapshot: {
           ...prevSnapshot,
           sessions: [{
-            sessionId: 'voice-1',
-            threadId: 'answer-test',
+            sessionId: 'voice-other',
+            threadId: 'answer-other-composer',
             intent: 'insert',
             phase: 'transcribing',
-            durationMs: 1200
+            durationMs: 900
           }]
         }
       })
     })
 
     try {
+      expect(screen.getByRole('button', { name: 'Submit' })).not.toBeDisabled()
+
+      act(() => {
+        useVoiceStore.setState({
+          recording: null,
+          finalizing: null,
+          snapshot: {
+            ...prevSnapshot,
+            sessions: [{
+              sessionId: 'voice-1',
+              threadId: ownOrigin!,
+              intent: 'insert',
+              phase: 'transcribing',
+              durationMs: 1200
+            }]
+          }
+        })
+      })
+
       expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled()
       fireEvent.keyDown(window, { key: 'Enter' })
       fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
@@ -316,5 +342,34 @@ describe('PlanApprovalComposer', () => {
     } finally {
       act(() => useVoiceStore.setState({ snapshot: prevSnapshot }))
     }
+  })
+
+  it('ignores shortcuts and Enter fired inside a side-chat async question card', () => {
+    const sideDraftChange = vi.fn()
+    const qId = asyncQuestionId('turn_side', 'item_001', 0)
+    const qKey = asyncQuestionStoreKey('side_thread', qId)
+    renderWithLocale(
+      <>
+        <PlanApprovalComposer threadId="thread-1" workspacePath="/fixture" turnId="turn-2" />
+        <div data-side-chat="side-1">
+          <AsyncQuestionDock
+            questions={[{ key: qKey, id: qId, itemId: 'item_001', index: 0, title: 'Check side logs?', options: ['Yes', 'No'] }]}
+            drafts={{}}
+            onDraftChange={sideDraftChange}
+            onSkip={() => {}}
+            onSubmit={() => {}}
+          />
+        </div>
+      </>
+    )
+
+    const sideOption = screen.getByRole('button', { name: '1. Yes' })
+    sideOption.focus()
+    fireEvent.keyDown(sideOption, { key: '1' })
+    fireEvent.keyDown(sideOption, { key: 'Enter' })
+
+    expect(sideDraftChange).toHaveBeenCalledWith(qKey, { selectedOption: 'Yes', text: '' })
+    expect(appServerSendRequest).not.toHaveBeenCalled()
+    expect(useUIStore.getState().planApprovalDismissed['turn-2']).not.toBe(true)
   })
 })

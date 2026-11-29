@@ -16,7 +16,7 @@ import {
   formatAsyncQuestionReply,
   type AsyncQuestion
 } from '../utils/asyncQuestions'
-import { appendVoiceTranscript } from '../voice/composerDraftBridge'
+import * as composerDraftBridge from '../voice/composerDraftBridge'
 import { useVoiceStore } from '../voice/voiceStore'
 
 const appServerSendRequest = vi.fn()
@@ -126,7 +126,7 @@ describe('AsyncQuestionDock', () => {
     expect(q1Origin).toBeTruthy()
 
     await act(async () => {
-      await appendVoiceTranscript(q1Origin!, 'Dictated for Q1', true)
+      await composerDraftBridge.appendVoiceTranscript(q1Origin!, 'Dictated for Q1', true)
     })
 
     expect(screen.getByRole('textbox').textContent).toBe('')
@@ -217,10 +217,14 @@ describe('AsyncQuestionDock', () => {
     await waitFor(() => expect(screen.getByText('Stop Play Mode?')).toBeInTheDocument())
   })
 
-  it('disables Send and Skip while an answer dictation is processing', () => {
+  it('disables Send and Skip only while this card dictation is processing', () => {
+    const registerSpy = vi.spyOn(composerDraftBridge, 'registerComposerVoiceTarget')
     const onSubmit = vi.fn()
     const q = makeQuestion(0, 'Stop Play Mode?', ['Yes', 'Later'])
     renderWithLocale(<ControlledDock questions={[q]} onSubmit={onSubmit} />)
+    const ownOrigin = registerSpy.mock.calls.at(-1)?.[0]
+    expect(ownOrigin).toBeTruthy()
+    registerSpy.mockRestore()
 
     fireEvent.click(screen.getByRole('button', { name: '1. Yes' }))
     const prevSnapshot = useVoiceStore.getState().snapshot
@@ -231,8 +235,8 @@ describe('AsyncQuestionDock', () => {
         snapshot: {
           ...prevSnapshot,
           sessions: [{
-            sessionId: 'voice-2',
-            threadId: 'answer-q1',
+            sessionId: 'voice-side',
+            threadId: 'answer-side-chat',
             intent: 'insert',
             phase: 'queued',
             durationMs: 900
@@ -242,6 +246,26 @@ describe('AsyncQuestionDock', () => {
     })
 
     try {
+      expect(screen.getByRole('button', { name: 'Send' })).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Skip' })).not.toBeDisabled()
+
+      act(() => {
+        useVoiceStore.setState({
+          recording: null,
+          finalizing: null,
+          snapshot: {
+            ...prevSnapshot,
+            sessions: [{
+              sessionId: 'voice-2',
+              threadId: ownOrigin!,
+              intent: 'insert',
+              phase: 'queued',
+              durationMs: 900
+            }]
+          }
+        })
+      })
+
       expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
       expect(screen.getByRole('button', { name: 'Skip' })).toBeDisabled()
       fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })

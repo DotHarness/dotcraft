@@ -1,6 +1,7 @@
 import {
   forwardRef,
   useEffect,
+  useId,
   useImperativeHandle,
   useRef,
   type KeyboardEvent as ReactKeyboardEvent
@@ -20,6 +21,7 @@ interface ComposerChoiceInputProps {
   /** Controlled editor text. Omit to leave the editor uncontrolled. */
   value?: string
   disabled?: boolean
+  voiceScope: string
   onChange?: (text: string) => void
   onSubmit: () => void
   onFocusChange?: (focused: boolean) => void
@@ -28,35 +30,45 @@ interface ComposerChoiceInputProps {
 
 const ANSWER_VOICE_PREFIX = 'answer'
 
-function isAnswerVoiceProcessing(state: ReturnType<typeof useVoiceStore.getState>): boolean {
-  if (state.finalizing?.threadId.startsWith(ANSWER_VOICE_PREFIX)) return true
+export function useAnswerVoiceScope(): string {
+  const id = useId()
+  return `${ANSWER_VOICE_PREFIX}-${id}`
+}
+
+function matchesVoiceScope(threadId: string | undefined, scope: string): boolean {
+  return Boolean(threadId && (threadId === scope || threadId.startsWith(`${scope}-`)))
+}
+
+function isAnswerVoiceProcessing(state: ReturnType<typeof useVoiceStore.getState>, scope: string): boolean {
+  if (matchesVoiceScope(state.finalizing?.threadId, scope)) return true
   return state.snapshot.sessions.some((session) => (
-    session.threadId.startsWith(ANSWER_VOICE_PREFIX)
+    matchesVoiceScope(session.threadId, scope)
     && (session.phase === 'queued' || session.phase === 'transcribing')
   ))
 }
 
-/** Ends an answer dictation and submits its text, or blocks submission while transcription is still processing. */
-export function finishAnswerDictation(): boolean {
+/** Ends an answer dictation for this composer and submits its text, or blocks submission while transcription is processing. */
+export function finishAnswerDictation(scope: string): boolean {
   const voice = useVoiceStore.getState()
-  if (isAnswerVoiceProcessing(voice)) return true
-  if (!voice.recording?.threadId.startsWith(ANSWER_VOICE_PREFIX)) return false
+  if (isAnswerVoiceProcessing(voice, scope)) return true
+  if (!matchesVoiceScope(voice.recording?.threadId, scope)) return false
   void voice.stopRecording('send')
   return true
 }
 
-export function useAnswerDictating(): boolean {
-  return useVoiceStore((state) => Boolean(state.recording?.threadId.startsWith(ANSWER_VOICE_PREFIX)))
+export function useAnswerDictating(scope: string): boolean {
+  return useVoiceStore((state) => matchesVoiceScope(state.recording?.threadId, scope))
 }
 
-export function useAnswerDictationProcessing(): boolean {
-  return useVoiceStore(isAnswerVoiceProcessing)
+export function useAnswerDictationProcessing(scope: string): boolean {
+  return useVoiceStore((state) => isAnswerVoiceProcessing(state, scope))
 }
 
 export const ComposerChoiceInput = forwardRef<RichInputAreaHandle | null, ComposerChoiceInputProps>(function ComposerChoiceInput({
   placeholder,
   value,
   disabled = false,
+  voiceScope,
   onChange,
   onSubmit,
   onFocusChange,
@@ -79,7 +91,7 @@ export const ComposerChoiceInput = forwardRef<RichInputAreaHandle | null, Compos
       onChange?.(text)
     },
     onSubmit
-  }, ANSWER_VOICE_PREFIX)
+  }, voiceScope)
 
   useEffect(() => {
     const editor = editorRef.current
@@ -102,7 +114,7 @@ export const ComposerChoiceInput = forwardRef<RichInputAreaHandle | null, Compos
         placeholder={placeholder}
         onSubmit={() => {
           if (voice.recording) void useVoiceStore.getState().stopRecording('send')
-          else if (!voice.busy && !isAnswerVoiceProcessing(useVoiceStore.getState())) onSubmit()
+          else if (!voice.busy) onSubmit()
         }}
         onAtQuery={() => {}}
         onSlashQuery={() => {}}

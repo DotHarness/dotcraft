@@ -19,7 +19,7 @@ import { interruptTurn } from '../../utils/interruptTurn'
 import { ComposerShell, DECISION_MASCOT } from './ComposerShell'
 import { ConversationColumn } from './ConversationColumn'
 import { useComposerProvider } from './useComposerProvider'
-import { ComposerChoiceInputRow, finishAnswerDictation, useAnswerDictationProcessing } from './ComposerChoiceInputRow'
+import { ComposerChoiceInputRow, finishAnswerDictation, useAnswerDictationProcessing, useAnswerVoiceScope } from './ComposerChoiceInputRow'
 import type { RichInputAreaHandle } from './RichInputArea'
 import { DesktopPluginSurface } from '../desktopPlugins/DesktopPluginSurface'
 import { inSameSideChat } from '../sideChat/sideChatScope'
@@ -77,6 +77,7 @@ export function RequestUserInputComposer({
   const [otherText, setOtherText] = useState<string[]>([])
   const otherInputRef = useRef<HTMLInputElement | null>(null)
   const otherEditorRef = useRef<RichInputAreaHandle | null>(null)
+  const voiceScope = useAnswerVoiceScope()
   const sentEmptyRef = useRef(false)
   const respondingRef = useRef(false)
   const autoResolution = useUserInputAutoResolutionStore((state) =>
@@ -112,7 +113,7 @@ export function RequestUserInputComposer({
       })
   }, [onResolved, onResponseAccepted, request.bridgeId, t])
 
-  const processingDictation = useAnswerDictationProcessing()
+  const processingDictation = useAnswerDictationProcessing(voiceScope)
   const questionCount = request.questions.length
 
   const safeQuestionIndex = Math.max(0, Math.min(currentQuestion, questionCount - 1))
@@ -263,13 +264,13 @@ export function RequestUserInputComposer({
         }
       } else if (event.key === 'Enter') {
         event.preventDefault()
-        if (!finishAnswerDictation()) submit()
+        if (!finishAnswerDictation(voiceScope)) submit()
       }
     }
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [dismiss, goNextQuestion, goPreviousQuestion, optionCount, questionCount, selectedIndex, submit])
+  }, [dismiss, goNextQuestion, goPreviousQuestion, optionCount, questionCount, selectedIndex, submit, voiceScope])
 
   if (questionCount === 0) return null
 
@@ -381,6 +382,7 @@ export function RequestUserInputComposer({
                     selected={isOtherSelected}
                     canMoveUp={canMoveUp}
                     value={otherText[safeQuestionIndex] ?? ''}
+                    voiceScope={voiceScope}
                     placeholder={t('userInput.otherPlaceholder')}
                     onSelect={() => updateSelected(otherIndex)}
                     onChange={(value) => {
@@ -427,7 +429,7 @@ export function RequestUserInputComposer({
                       {t('userInput.autoDismissCountdown', { seconds: visibleCountdownSeconds })}
                     </span>
                   )}
-                  <DecisionSubmitButton label={primaryLabel} disabled={processingDictation} onClick={() => { if (!finishAnswerDictation()) submit() }} />
+                  <DecisionSubmitButton label={primaryLabel} disabled={processingDictation} onClick={() => { if (!finishAnswerDictation(voiceScope)) submit() }} />
                 </>
               )}
             />
