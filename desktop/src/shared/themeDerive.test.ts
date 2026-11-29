@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { deriveThemeProperties, normalizeContrast, textOnAccent } from './themeDerive'
+import { contrastRatio, deriveThemeProperties, normalizeContrast, textOnAccent } from './themeDerive'
 import { DEFAULT_SEEDS } from './themeSeed'
 
 describe('normalizeContrast', () => {
@@ -23,8 +23,8 @@ describe('normalizeContrast', () => {
 
 describe('textOnAccent', () => {
   it('picks the more legible foreground', () => {
-    expect(textOnAccent(DEFAULT_SEEDS.dark.accent)).toBe('#ffffff')
     expect(textOnAccent(DEFAULT_SEEDS.light.accent)).toBe('#ffffff')
+    expect(textOnAccent('#2f52c4')).toBe('#ffffff')
     expect(textOnAccent('#eab308')).toBe('#000000')
     expect(textOnAccent('#339cff')).toBe('#000000')
   })
@@ -49,5 +49,16 @@ describe('deriveThemeProperties', () => {
     expect(properties['--contrast-k']).toBeNull()
     expect(deriveThemeProperties({ contrast: 100 }, 'dark')['--contrast-k'])
       .toBe(String(normalizeContrast(100, 'dark')))
+  })
+
+  it('derives an accent text tone that reads on the surface for any custom accent or surface', () => {
+    for (const variant of ['dark', 'light'] as const) {
+      for (const overrides of [{ accent: '#eab308' }, { accent: '#1e3a8a' }, { surface: '#202a44' }]) {
+        const surface = overrides.surface ?? DEFAULT_SEEDS[variant].surface
+        const tone = deriveThemeProperties(overrides, variant)['--accent-text']
+        expect(tone).not.toBeNull()
+        expect(contrastRatio(tone as string, surface)).toBeGreaterThanOrEqual(6)
+      }
+    }
   })
 })

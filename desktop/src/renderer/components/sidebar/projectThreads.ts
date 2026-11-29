@@ -9,6 +9,7 @@ import {
 import type { ThreadSummary } from '../../types/thread'
 import { isHiddenThread } from '../../../shared/hiddenThreads'
 import { isSubAgentThread } from '../../utils/subAgentThreads'
+import { threadWaitingStatus } from './threadWaitingStatus'
 import { isThreadRuntimeActive } from '../../utils/threadRuntime'
 
 export function projectIdentity(project: WorkspaceProjectSummary): string {
@@ -98,7 +99,5 @@ export function isThreadRunning(thread: ThreadSummary): boolean {
 }
 
 export function isThreadWaiting(thread: ThreadSummary): boolean {
-  return thread.runtime?.waitingOnApproval === true
-    || thread.runtime?.waitingOnInput === true
-    || thread.runtime?.waitingOnPlanConfirmation === true
+  return threadWaitingStatus(thread.runtime) != null
 }

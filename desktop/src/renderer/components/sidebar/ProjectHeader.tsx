@@ -37,16 +37,20 @@ import { usePairedComputersStore } from '../../stores/pairedComputersStore'
 import { useSshMachinesStore } from '../../stores/sshMachinesStore'
 import { machineStatusView } from '../settings/panels/ssh/sshMachinePresentation'
 import { isRemoteProject, isThreadRunning, isThreadWaiting, projectIdentity } from './projectThreads'
+import { ThreadWaitingBadge } from './ThreadWaitingBadge'
+import { threadWaitingStatus, type ThreadWaitingStatus } from './threadWaitingStatus'
 import { useMoveToSectionMenuEntry } from './sections/moveToSectionMenu'
 import { useSidebarSectionDrag } from './sections/sidebarSectionDrag'
 
 export function getProjectActivity(threads: ThreadSummary[]): ProjectActivity {
+  const waiting = threads.map((thread) => threadWaitingStatus(thread.runtime))
+  if (waiting.includes('input')) return 'input'
+  if (waiting.includes('approval')) return 'approval'
   if (threads.some(isThreadRunning)) return 'running'
-  if (threads.some(isThreadWaiting)) return 'waiting'
   return null
 }
 
-export type ProjectActivity = 'running' | 'waiting' | null
+export type ProjectActivity = NonNullable<ThreadWaitingStatus> | 'running' | null
 
 export function ProjectHeader({
   project,
@@ -377,11 +381,9 @@ export function ProjectHeader({
                 <Spinner label={t('threadEntry.turnRunning')} />
               </span>
             </span>
-          ) : !showErrorIndicator && collapsed && activity === 'waiting' ? (
+          ) : !showErrorIndicator && collapsed && (activity === 'input' || activity === 'approval') ? (
             <span className="dc-project-row__status">
-              <span className="dc-status-indicator" role="img" aria-label={t('projectsRail.awaitingResponse')}>
-                <span className="dc-status-indicator__dot" data-tone="warning" />
-              </span>
+              <ThreadWaitingBadge status={activity} />
             </span>
           ) : null}
           <span className="dc-project-row__action">

@@ -47,21 +47,18 @@ export function ThreadEntry({ thread }: ThreadEntryProps): JSX.Element {
   const locale = useLocale()
   const t = useT()
   const {
-    activeThreadId,
     setActiveThreadId,
     renameThread,
     pinnedThreadIds,
     togglePinnedThread,
     pendingApprovalThreadIds,
     pendingUserInputThreadIds,
-    pendingPlanConfirmationThreadIds,
     threadListProjectKey
   } = useThreadStore()
   const setActiveMainView = useUIStore((s) => s.setActiveMainView)
   const projects = useWorkspaceProjectsStore((s) => s.projects)
   const chat = useWorkspaceProjectsStore((s) => s.chat)
   const foregroundProjectId = useWorkspaceProjectsStore((s) => s.foregroundProjectId)
-  const isActive = activeThreadId === thread.id
   const selected = useThreadRowSelected(thread.id)
   const rememberRowSelection = useRememberRowSelection()
   const isSubAgent = isSubAgentThread(thread)
@@ -141,9 +138,8 @@ export function ThreadEntry({ thread }: ThreadEntryProps): JSX.Element {
   )
   const waitingStatus = useThreadWaitingStatus(thread.id, {
     waitingOnApproval: pendingApprovalThreadIds.has(thread.id),
-    waitingOnInput: pendingUserInputThreadIds.has(thread.id),
-    waitingOnPlanConfirmation: pendingPlanConfirmationThreadIds.has(thread.id)
-  }, isActive)
+    waitingOnInput: pendingUserInputThreadIds.has(thread.id)
+  })
   const showPendingInStatus =
     waitingStatus != null && !dropActive && !alreadyBound && anim !== 'success'
   const hasBadgeContent = dropActive || alreadyBound || anim === 'success'
@@ -469,7 +465,7 @@ export function ThreadEntry({ thread }: ThreadEntryProps): JSX.Element {
               }}
             >
               {showPendingInStatus ? (
-                <ThreadWaitingBadge status={waitingStatus} quiet={isActive} />
+                <ThreadWaitingBadge status={waitingStatus} />
               ) : showsRunning ? (
                 <span className="dc-status-indicator">
                   <Spinner

@@ -18,6 +18,7 @@ colors:
   border-active: "var(--border-active)"
   accent: "var(--accent)"
   accent-hover: "var(--accent-hover)"
+  accent-text: "var(--accent-text)"
   success: "var(--success)"
   warning: "var(--warning)"
   error: "var(--error)"
@@ -214,7 +215,16 @@ emphasis:
   appropriate;
 - links or small inline affordances where product recognition helps;
 - setup or onboarding moments where DotCraft is intentionally presented as the
-  product.
+  product;
+- the sidebar's unread dot and its Needs input pill (see [Lists and
+  pages](#lists-and-pages)), the two places the accent marks a thread that wants
+  the person.
+
+The default accent keeps DotCraft's blue-violet hue (225°): `#3b62e0` in light and
+`#5c80f2` in dark. `--accent` is the fill for dots, controls, focus, and progress.
+`--accent-text` is its reading tone (`#2f52c4` in light, `#7d9bf5` in dark), used
+wherever the accent becomes text or tints a pill, because a fill chosen to stand
+out as a dot does not clear AA as small text on a tint of itself.
 
 Do not use `--accent` as the default primary button background for ordinary
 actions such as create, start, save, submit, continue, or configure. Selection
@@ -337,8 +347,10 @@ it by mixing in ink. A default seed writes nothing.
 The Appearance settings expose:
 
 - Theme mode `system | light | dark` (`system` resolves from the OS and is the default).
-- A custom accent, from which `--accent`, `--accent-hover`, and the on-accent
-  foreground derive. A custom accent stays restrained per the Accent rules; it is
+- A custom accent, from which `--accent`, `--accent-hover`, the on-accent
+  foreground, and `--accent-text` derive. `--accent-text` moves the accent toward
+  the ink until it reaches 6:1 on the surface, so a Needs input pill stays legible
+  whatever accent or surface the person picks. A custom accent stays restrained per the Accent rules; it is
   never promoted to a primary-action fill.
 - Code font size, which overrides `--text-code-size`.
 - Diff markers (`color` vs `+/-`) for every diff view.
@@ -984,9 +996,9 @@ indicator never appear together for the same fact.
 The tint is the whole badge; it carries no border, because a frame makes a state
 look pressable. In a dense list the badge takes the compact size (the row's
 secondary type at ordinary weight in an `18px` pill), sits inside the row's
-height, and truncates rather than pushing the title. While the row is hovered or
-selected the badge goes neutral. A state's hue comes from the fixed status tokens,
-never `--accent`.
+height, and truncates rather than pushing the title. A selected row keeps the
+badge's hue. A state's hue comes from the fixed status tokens, with one exception:
+the sidebar's Needs input pill uses `--accent-text`.
 
 ### Reporting only trouble
 
@@ -1897,10 +1909,12 @@ their tool rows.
 - An answered task collapses into one line, its title and a secondary status
   word. A started task becomes a row with an Open chat button. Status is words,
   never sidebar marks.
-- The created-chat card keeps its form: the chat's title, then its project as
-  the subtitle. While the chat runs, the subtitle carries the running shimmer. A
-  chat waiting for the person shows the sidebar's waiting badge before Open chat,
-  so the card and the thread row use one vocabulary and no status words.
+- The created-chat card is one button that opens the chat: a 16px chat glyph in
+  `--text-secondary`, the chat's title, then a subtitle. While the chat runs or
+  waits for the person, the subtitle reads Working with the running shimmer.
+  Otherwise it names the chat's project. The card carries no status badge and no
+  separate Open chat button: the sidebar row is where a waiting chat asks for the
+  person.
 
 ### Feedback prompt
 
@@ -2010,7 +2024,7 @@ A row or group header may keep secondary metadata and management actions hidden
 at rest and reveal them on hover, so a long list stays quiet. Such a control must
 also reveal on keyboard focus, and reveals by opacity rather than mounting, so the
 row never shifts. A project row places More actions on the left and New chat on
-the right. While the project is collapsed, a running spinner or waiting indicator
+the right. While the project is collapsed, a waiting pill or running spinner
 takes the New chat slot at rest and yields to New chat in place on hover, focus,
 or an open menu. Metadata that only identifies the row (a path, a source URL, an
 origin channel) may live in a hover annotation instead of layout: a tooltip for
@@ -2030,9 +2044,14 @@ visible, then holds; leaving the row returns it. Reduced motion keeps the fade
 and drops the scroll. Marks about the thread sit at the trailing end of the title
 area, 6px before the status slot, so they line up down the list: a thread running
 in a worktree carries the 14px worktree glyph in `--text-dimmed`. The
-status slot holds one item, in priority order: pending request, running spinner,
-neutral unread dot (`--text-secondary`, never `--success` or `--accent`), the 14px scheduled-task clock in `--text-dimmed`, then the branch's
-pull request glyph. Space destinations with unread owned-thread updates use a
+status slot holds one item, in priority order: a Needs input pill (compact badge,
+`--accent-text` on a 15% tint of it), a Needs approval pill (compact `success`
+badge), the running spinner, the unread dot (`--accent`), the 14px scheduled-task
+clock in `--text-dimmed`, then the branch's pull request glyph. A plan waiting for
+confirmation has no pill: its turn has ended, so the row shows the unread dot
+until the plan is read. Hovering the row gives the slot to its archive action.
+While a project is collapsed, its New chat slot shows the same pill for its
+threads (Needs input before Needs approval), and otherwise the running spinner. Space destinations with unread owned-thread updates use a
 compact neutral count pill (`12%` `--text-primary` tint, `--text-primary` label,
 `99+` cap) and never roll badges onto the `More` row.
 

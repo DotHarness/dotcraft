@@ -26,7 +26,7 @@
      normalizeContrast(60, 'dark'); every percentage below is solved against it. */
   --seed-surface: #141515;
   --seed-ink: #eeeeec;
-  --seed-accent: #4566cc;
+  --seed-accent: #5c80f2;
   --seed-contrast: 60;
   --contrast-k: 0.6;
 
@@ -76,6 +76,7 @@
   /* Hover moves the accent toward the ink, so it gains presence on either surface;
      lightening it would make a light-theme hover recede. */
   --accent-hover: color-mix(in srgb, var(--accent) 88%, var(--text-primary));
+  --accent-text: #7d9bf5;
   --success: #22c55e;
   --warning: #eab308;
   --error: #ef4444;

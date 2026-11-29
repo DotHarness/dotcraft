@@ -14,7 +14,7 @@ import {
 const CHANGED_LINES = new Set([1, 2, 3])
 /** The line whose string literal is repainted in the live accent color. */
 const ACCENT_LINE = 2
-const BASELINE_ACCENT = '#4566cc'
+const BASELINE_ACCENT = '#5c80f2'
 const BASELINE_CODE_SIZE = 12
 
 function snippet(surface: string, accent: string, codeSize: number): string {

@@ -33,3 +33,17 @@
   max-width: 100%;
   height: auto;
 }
+
+.dc-thread-action-card {
+  background: var(--bg-primary);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.dc-thread-action-card:hover {
+  background: var(--bg-hover);
+}
+
+.dc-thread-action-card:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
+  outline-offset: 2px;
+}

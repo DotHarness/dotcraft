@@ -29,20 +29,14 @@ export function ThreadStatusIndicator({
   const snapshot = useThreadStore((s) => s.runtimeSnapshots.get(threadId))
   const waitingOnApproval = useThreadStore((s) => s.pendingApprovalThreadIds.has(threadId))
   const waitingOnInput = useThreadStore((s) => s.pendingUserInputThreadIds.has(threadId))
-  const waitingOnPlanConfirmation = useThreadStore((s) => s.pendingPlanConfirmationThreadIds.has(threadId))
   const linkedChats = useLinkedChats(includeLinkedChats ? threadId : null)
   const unreadCount = useOwnedThreadUnreadCount(unreadVariant === 'count' ? threadId : null)
 
   const runtime = snapshot ?? thread?.runtime
-  const ownWaiting = useThreadWaitingStatus(
-    threadId,
-    {
-      waitingOnApproval: waitingOnApproval || runtime?.waitingOnApproval === true,
-      waitingOnInput: waitingOnInput || runtime?.waitingOnInput === true,
-      waitingOnPlanConfirmation: waitingOnPlanConfirmation || runtime?.waitingOnPlanConfirmation === true
-    },
-    active
-  )
+  const ownWaiting = useThreadWaitingStatus(threadId, {
+    waitingOnApproval: waitingOnApproval || runtime?.waitingOnApproval === true,
+    waitingOnInput: waitingOnInput || runtime?.waitingOnInput === true
+  })
   const linkedWaiting = includeLinkedChats ? resolveLinkedWaitingStatus(linkedChats) : null
   const waiting = ownWaiting ?? linkedWaiting
   const linkedFailed = includeLinkedChats && linkedChats.some((chat) => chat.status === 'failed')
@@ -63,7 +57,7 @@ export function ThreadStatusIndicator({
     )
   }
 
-  if (waiting) return <ThreadWaitingBadge status={waiting} quiet={active} />
+  if (waiting) return <ThreadWaitingBadge status={waiting} />
   if (linkedFailed) {
     return (
       <span className="dc-status-indicator" role="img" aria-label={t('common.error')}>
@@ -107,9 +101,7 @@ export function ThreadStatusIndicator({
 function resolveLinkedWaitingStatus(
   chats: readonly { status: string; waitingFor?: string }[]
 ): ThreadWaitingStatus {
-  const waiting = chats.find((chat) => chat.status === 'waitingForInput')
-  if (!waiting) return null
-  if (waiting.waitingFor === 'input') return 'input'
-  if (waiting.waitingFor === 'planConfirmation') return 'plan'
-  return 'approval'
+  const waiting = chats.filter((chat) => chat.status === 'waitingForInput' && chat.waitingFor !== 'planConfirmation')
+  if (waiting.some((chat) => chat.waitingFor === 'input')) return 'input'
+  return waiting.length > 0 ? 'approval' : null
 }

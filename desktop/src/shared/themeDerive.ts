@@ -68,6 +68,22 @@ export function textOnAccent(accent: string): string {
   return relativeLuminance(accent) > DARK_TEXT_LUMINANCE ? '#000000' : '#ffffff'
 }
 
+export function contrastRatio(a: string, b: string): number {
+  const [high, low] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x)
+  return (high + 0.05) / (low + 0.05)
+}
+
+/** 6:1 on the surface keeps the tone above 4.5:1 on a 15% tint of itself. */
+const ACCENT_TEXT_CONTRAST = 6
+
+export function accentTextFor(accent: string, surface: string, ink: string): string {
+  for (let step = 0; step <= 20; step += 1) {
+    const tone = mixHex(accent, ink, step / 20)
+    if (contrastRatio(tone, surface) >= ACCENT_TEXT_CONTRAST) return tone
+  }
+  return ink
+}
+
 export function inkForSurface(surface: string): string {
   return relativeLuminance(surface) > DARK_TEXT_LUMINANCE
     ? DEFAULT_SEEDS.light.ink
@@ -98,6 +114,10 @@ export function deriveThemeProperties(
     '--seed-contrast': seed.contrast === defaults.contrast ? null : String(seed.contrast),
     '--contrast-k':
       seed.contrast === defaults.contrast ? null : String(normalizeContrast(seed.contrast, variant)),
-    '--on-accent': seed.accent === defaults.accent ? null : textOnAccent(seed.accent)
+    '--on-accent': seed.accent === defaults.accent ? null : textOnAccent(seed.accent),
+    '--accent-text':
+      seed.accent === defaults.accent && seed.surface === defaults.surface && seed.ink === defaults.ink
+        ? null
+        : accentTextFor(seed.accent, seed.surface, seed.ink)
   }
 }

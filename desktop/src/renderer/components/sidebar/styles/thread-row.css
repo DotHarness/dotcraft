@@ -54,10 +54,10 @@
 
 .dc-project-row__trailing-slot {
   display: inline-grid;
-  width: 24px;
+  min-width: 24px;
   height: 24px;
   align-items: center;
-  justify-items: center;
+  justify-items: end;
   flex-shrink: 0;
 }
 
@@ -67,7 +67,7 @@
 
 .dc-project-row__status {
   display: inline-flex;
-  width: 24px;
+  min-width: 24px;
   height: 24px;
   align-items: center;
   justify-content: center;
@@ -87,11 +87,6 @@
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-}
-
-.dc-thread-row[data-hover]:hover .dc-status-badge {
-  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
-  color: var(--text-secondary);
 }
 
 .dc-thread-list-row {

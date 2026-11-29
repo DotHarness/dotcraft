@@ -5,8 +5,8 @@
   --dci-hover: rgb(238 238 236 / 0.08);
   --dci-active: #343434;
   --dci-border: rgb(238 238 236 / 0.16);
-  --dci-accent: #4566cc;
-  --dci-accent-hover: #5976d0;
+  --dci-accent: #5c80f2;
+  --dci-accent-hover: #6e8df1;
   --dci-on-accent: #ffffff;
   --dci-surface: rgb(36 36 36 / 0.92);
   --dci-shadow: 0 12px 30px rgb(0 0 0 / 0.24), 0 1px 2px rgb(0 0 0 / 0.16);
@@ -44,8 +44,8 @@
   --dci-hover: rgb(26 28 31 / 0.06);
   --dci-active: #e8e8e8;
   --dci-border: rgb(26 28 31 / 0.12);
-  --dci-accent: #4f6cce;
-  --dci-accent-hover: #4962b9;
+  --dci-accent: #3b62e0;
+  --dci-accent-hover: #375ac9;
   --dci-surface: rgb(255 255 255 / 0.94);
   --dci-shadow: 0 12px 30px rgb(0 0 0 / 0.14), 0 1px 2px rgb(0 0 0 / 0.08);
   --dci-rim-lit: rgb(26 28 31 / 0.2);

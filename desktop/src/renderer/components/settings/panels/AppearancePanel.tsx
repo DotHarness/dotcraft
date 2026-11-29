@@ -244,7 +244,7 @@ export function AppearancePanel(): JSX.Element {
         />
       </div>
 
-      <AppearancePreview accent={appearance.accent ?? '#4566cc'} codeFontSize={codeSize} />
+      <AppearancePreview accent={appearance.accent ?? DEFAULT_SEEDS[variant].accent} codeFontSize={codeSize} />
 
       <SettingsGroup title={t('settings.appearance.group.colors')}>
         <SettingsRow

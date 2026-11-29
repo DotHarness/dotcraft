@@ -4,7 +4,7 @@ html[data-theme="light"] {
      --contrast-k is normalizeContrast(45, 'light'). */
   --seed-surface: #ffffff;
   --seed-ink: #1a1c1f;
-  --seed-accent: #4f6cce;
+  --seed-accent: #3b62e0;
   --seed-contrast: 45;
   --contrast-k: 0.45;
 
@@ -29,6 +29,7 @@ html[data-theme="light"] {
      find and grab cannot. */
   --scrollbar-thumb: color-mix(in srgb, var(--text-primary) 22%, transparent);
 
+  --accent-text: #2f52c4;
   --success: #16a34a;
   --warning: #c9a227;
   --error: #dc2626;

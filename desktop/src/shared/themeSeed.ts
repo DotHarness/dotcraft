@@ -9,8 +9,8 @@ export interface ThemeSeed {
 }
 
 export const DEFAULT_SEEDS: Record<ThemeVariant, ThemeSeed> = {
-  dark: { surface: '#141515', ink: '#eeeeec', accent: '#4566cc', contrast: 60 },
-  light: { surface: '#ffffff', ink: '#1a1c1f', accent: '#4f6cce', contrast: 45 }
+  dark: { surface: '#141515', ink: '#eeeeec', accent: '#5c80f2', contrast: 60 },
+  light: { surface: '#ffffff', ink: '#1a1c1f', accent: '#3b62e0', contrast: 45 }
 }
 
 export const CONTRAST_MIN = 0

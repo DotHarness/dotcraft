@@ -1,14 +1,12 @@
 import { memo, type CSSProperties } from 'react'
-import { MessageSquarePlus, MessageSquareText } from 'lucide-react'
+import { MessageSquareText } from 'lucide-react'
 import { sameWorkspaceProjectKey } from '../../../shared/workspaceProjectKey'
 import { useT } from '../../contexts/LocaleContext'
 import { useLinkedChats } from '../../stores/linkedChatsStore'
 import { useThreadStore } from '../../stores/threadStore'
 import { threadActionProjectKey, type ThreadToolAction } from '../../utils/threadToolDisplay'
-import { Button } from '../ui/Button'
 import { RunningShimmer } from '../ui/RunningShimmer'
 import { openThread } from '../sidebar/projectConnectionActions'
-import { ThreadWaitingBadge } from '../sidebar/ThreadWaitingBadge'
 import { useThreadActionTitle } from './useThreadActionTitle'
 
 interface ThreadActionCardProps {
@@ -28,48 +26,34 @@ export const ThreadActionCard = memo(function ThreadActionCard({ action }: Threa
   const title = useThreadActionTitle(projectKey, action.threadId, linked?.title.trim() || action.displayName?.trim())
 
   const isCreated = action.kind === 'created'
-  const working = (linked?.status ?? (runningHere ? 'running' : undefined)) === 'running'
-  const waiting = !action.queued && linked?.status === 'waitingForInput'
-    ? linked.waitingFor === 'approval' ? 'approval' : linked.waitingFor === 'planConfirmation' ? 'plan' : 'input'
-    : null
+  const status = linked?.status ?? (runningHere ? 'running' : undefined)
+  const working = !action.queued && (status === 'running' || status === 'waitingForInput')
   const outcome = t(action.queued ? 'threadActionCard.queuedSubtitle'
     : isCreated ? 'threadActionCard.createdTitle' : 'threadActionCard.messagedTitle')
   const name = title ?? (isCreated ? t('threadActionCard.untitled') : undefined)
-  const subtitle = action.queued ? outcome : linked?.projectName ?? outcome
-
-  function openChat(): void {
-    void openThread(action.threadId, action.projectId ?? action.workspacePath)
-  }
+  const subtitle = working ? t('threadActionCard.working')
+    : action.queued ? outcome : linked?.projectName ?? outcome
 
   return (
-    <div style={cardStyle}>
-      <button
-        type="button"
-        aria-label={name ? t('threadActionCard.openChatAria', { name }) : t('threadActionCard.openChat')}
-        onClick={openChat}
-        style={bodyButtonStyle}
-      >
-        <span style={iconStyle}>
-          {isCreated
-            ? <MessageSquarePlus size={22} strokeWidth={1.8} aria-hidden />
-            : <MessageSquareText size={22} strokeWidth={1.8} aria-hidden />}
-        </span>
-        <span style={textWrapStyle}>
-          {name || subtitle !== outcome ? (
-            <>
-              <span style={titleStyle}>{name ?? outcome}</span>
-              <RunningShimmer active={working} style={subtitleStyle}>{subtitle}</RunningShimmer>
-            </>
-          ) : (
-            <RunningShimmer active={working} style={titleStyle}>{outcome}</RunningShimmer>
-          )}
-        </span>
-      </button>
-      {waiting && <ThreadWaitingBadge status={waiting} />}
-      <Button variant="outlineGhost" size="toolbar" onClick={openChat} style={{ flexShrink: 0 }}>
-        {t('threadActionCard.openChat')}
-      </Button>
-    </div>
+    <button
+      type="button"
+      className="dc-thread-action-card"
+      aria-label={name ? t('threadActionCard.openChatAria', { name }) : t('threadActionCard.openChat')}
+      onClick={() => void openThread(action.threadId, action.projectId ?? action.workspacePath)}
+      style={cardStyle}
+    >
+      <MessageSquareText size={16} strokeWidth={1.8} aria-hidden style={iconStyle} />
+      <span style={textWrapStyle}>
+        {name || subtitle !== outcome ? (
+          <>
+            <span style={titleStyle}>{name ?? outcome}</span>
+            <RunningShimmer active={working} style={subtitleStyle}>{subtitle}</RunningShimmer>
+          </>
+        ) : (
+          <RunningShimmer active={working} style={titleStyle}>{outcome}</RunningShimmer>
+        )}
+      </span>
+    </button>
   )
 })
 
@@ -77,24 +61,11 @@ const cardStyle: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: '12px',
-  padding: '0 14px 0 0',
+  width: '100%',
+  minHeight: '56px',
+  padding: '10px 14px',
   border: '1px solid var(--border-default)',
   borderRadius: '8px',
-  background: 'var(--bg-primary)',
-  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.04)',
-  overflow: 'hidden'
-}
-
-const bodyButtonStyle: CSSProperties = {
-  flex: 1,
-  minWidth: 0,
-  minHeight: '64px',
-  display: 'flex',
-  alignItems: 'center',
-  gap: '12px',
-  padding: '12px 0 12px 14px',
-  border: 'none',
-  background: 'transparent',
   color: 'inherit',
   cursor: 'pointer',
   textAlign: 'left',
@@ -102,15 +73,8 @@ const bodyButtonStyle: CSSProperties = {
 }
 
 const iconStyle: CSSProperties = {
-  width: '44px',
-  height: '44px',
-  borderRadius: '10px',
-  background: 'var(--bg-secondary)',
-  color: 'var(--text-secondary)',
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  flexShrink: 0
+  flexShrink: 0,
+  color: 'var(--text-secondary)'
 }
 
 const textWrapStyle: CSSProperties = {

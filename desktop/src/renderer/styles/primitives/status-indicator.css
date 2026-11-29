@@ -23,7 +23,7 @@
   background: var(--text-dimmed);
 }
 
-.dc-status-indicator__dot[data-tone="unread"] { background: var(--text-secondary); }
+.dc-status-indicator__dot[data-tone="unread"] { background: var(--accent); }
 .dc-status-indicator__dot[data-tone="success"] { background: var(--success); }
 .dc-status-indicator__dot[data-tone="warning"] { background: var(--warning); }
 .dc-status-indicator__dot[data-tone="error"] { background: var(--error); }
@@ -66,6 +66,10 @@
 .dc-status-badge[data-tone="warning"] { background: var(--warning-bg); color: var(--warning-text); }
 .dc-status-badge[data-tone="error"] { background: var(--error-bg); color: var(--error-text); }
 .dc-status-badge[data-tone="info"] { background: var(--info-bg); color: var(--info-text); }
+.dc-status-badge[data-tone="accent"] {
+  background: color-mix(in oklab, var(--accent-text) 15%, transparent);
+  color: var(--accent-text);
+}
 
 .dc-status-badge[data-size="compact"] {
   min-height: 18px;
@@ -82,9 +86,4 @@
   line-height: var(--type-secondary-line-height);
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-.dc-status-badge[data-quiet="true"] {
-  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
-  color: var(--text-secondary);
 }
