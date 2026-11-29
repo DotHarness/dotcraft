@@ -124,8 +124,8 @@ public sealed partial class WorkspaceRuntime : IAsyncDisposable
     public ISessionService SessionService => EnsureStarted().SessionService;
 
     internal IBackgroundTaskNotifications ResolveBackgroundTaskNotifications() =>
-        _started?.SessionService
-        ?? Volatile.Read(ref _activatingBackgroundTaskNotifications)
+        Volatile.Read(ref _activatingBackgroundTaskNotifications)
+        ?? Volatile.Read(ref _started)?.SessionService
         ?? throw new InvalidOperationException("WorkspaceRuntime has not been started.");
 
     /// <summary>Gets the session kernel owned by this runtime.</summary>

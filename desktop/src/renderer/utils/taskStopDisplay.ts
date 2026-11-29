@@ -33,7 +33,7 @@ export function getTaskStopDisplay(item: ConversationItem, running: boolean): Ta
   if (plan?.family !== 'task' || (!running && item.success === false)) return null
   const result = running ? undefined : parseToolResultObject(item.result)
   const taskId = getString(result?.taskId) ?? getString(item.arguments?.taskId)
-  const kind = getString(plan.options.kind) ?? getString(result?.kind) ?? kindOfTaskId(taskId ?? '')
+  const kind = getString(result?.kind) ?? getString(plan.options.kind) ?? kindOfTaskId(taskId ?? '')
   return {
     kind,
     taskId,

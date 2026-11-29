@@ -589,7 +589,7 @@ A tool renderer receives its exact `presentationId`, options, arguments, result,
 `backgroundTasks.register(kind, presenter)` registers optional client presentation for a custom
 background task kind (`task:<kind>` wake notices and `TaskStop` rows for `<kind>`). Registration is
 generation-owned. A later registration for the same kind wins until disposed, and built-in kinds
-(`terminal`, `shell`, `subagent`, `agent`, `workflow`, `thread`) are reserved.
+(`shell`, `agent`, `workflow`, `thread`) are reserved.
 
 A presenter may supply:
 

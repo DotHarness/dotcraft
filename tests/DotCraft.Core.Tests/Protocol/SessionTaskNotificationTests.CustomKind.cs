@@ -151,8 +151,8 @@ public sealed partial class SessionTaskNotificationTests
         Assert.Throws<InvalidOperationException>(() =>
             registry.Add<IBackgroundTaskKind>(customKind, ContributionOptions.ForThread("thread-1")));
 
-        using var healthy = registry.Add<IBackgroundTaskKind>(customKind);
         using var failing = registry.Add<IBackgroundTaskKind>(new ThrowingRunningQueryTaskKind());
+        using var healthy = registry.Add<IBackgroundTaskKind>(customKind);
         await using var harness = await CreateHarnessAsync(contributions: registry);
 
         customKind.AddRunning(harness.ThreadId, "job_alive", "Build bundle");

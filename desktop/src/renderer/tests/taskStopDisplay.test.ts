@@ -24,11 +24,14 @@ describe('TaskStop display data', () => {
     })
   })
 
-  it('preserves custom plugin task kinds instead of classifying them as agents', () => {
+  it('preserves custom plugin task kinds and prefers the settled result kind over the predicted option', () => {
     const item = stop({
-      presentation: { presentationId: 'core.task', options: { operation: 'stop', kind: 'job' } },
+      presentation: { presentationId: 'core.task', options: { operation: 'stop', kind: 'first' } },
       arguments: { taskId: 'job_0123456789ab' },
       result: JSON.stringify({ taskId: 'job_0123456789ab', kind: 'job', label: 'Build bundle', status: 'stopped' })
+    })
+    expect(getTaskStopDisplay(item, true)).toEqual({
+      kind: 'first', taskId: 'job_0123456789ab', label: null, stopping: true
     })
     expect(getTaskStopDisplay(item, false)).toEqual({
       kind: 'job', taskId: 'job_0123456789ab', label: 'Build bundle', stopping: false

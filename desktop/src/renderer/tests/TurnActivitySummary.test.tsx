@@ -46,13 +46,15 @@ describe('turn activity disclosure', () => {
     expect(screen.queryByRole('button', { name: 'Process action', hidden: true })).toBeNull()
   })
 
-  it('isolates a throwing plugin task icon inside an error boundary at both wake sites', () => {
+  it('isolates a throwing plugin task icon inside an error boundary and resets when the presenter changes', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => { })
     try {
+      const HealthyIcon = (): JSX.Element => <svg data-testid="healthy-plugin-icon" />
       const ThrowingIcon = (): JSX.Element => {
         throw new Error('broken plugin icon')
       }
-      registerDesktopPluginBackgroundTaskPresenter('p1', 'job', { icon: ThrowingIcon })
+      registerDesktopPluginBackgroundTaskPresenter('p1', 'job', { icon: HealthyIcon })
+      const disposeBroken = registerDesktopPluginBackgroundTaskPresenter('p2', 'job', { icon: ThrowingIcon })
       const wake = { kind: 'task:job' as const, label: 'Build', taskId: 'job_1', status: 'completed', displayText: 'Build finished' }
 
       const { container } = render(
@@ -67,7 +69,11 @@ describe('turn activity disclosure', () => {
       )
 
       expect(screen.getByText('Build finished')).toBeInTheDocument()
+      expect(screen.queryByTestId('healthy-plugin-icon')).toBeNull()
       expect(container.querySelectorAll('svg').length).toBeGreaterThanOrEqual(2)
+
+      act(() => disposeBroken())
+      expect(screen.getAllByTestId('healthy-plugin-icon')).toHaveLength(2)
     } finally {
       clearDesktopPluginBackgroundTaskPresenters()
       errorSpy.mockRestore()

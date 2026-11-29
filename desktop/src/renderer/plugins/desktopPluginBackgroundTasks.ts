@@ -19,17 +19,17 @@ interface BackgroundTaskPresenterRegistration {
 
 interface DesktopPluginBackgroundTasksState {
   readonly registrations: readonly BackgroundTaskPresenterRegistration[]
-  readonly byKind: ReadonlyMap<string, DesktopPluginBackgroundTaskPresenter>
+  readonly byKind: ReadonlyMap<string, BackgroundTaskPresenterRegistration>
 }
 
 let nextRegistrationId = 1
 
 function buildByKind(
   registrations: readonly BackgroundTaskPresenterRegistration[]
-): ReadonlyMap<string, DesktopPluginBackgroundTaskPresenter> {
-  const byKind = new Map<string, DesktopPluginBackgroundTaskPresenter>()
+): ReadonlyMap<string, BackgroundTaskPresenterRegistration> {
+  const byKind = new Map<string, BackgroundTaskPresenterRegistration>()
   for (const registration of registrations) {
-    byKind.set(registration.kind, registration.presenter)
+    byKind.set(registration.kind, registration)
   }
   return byKind
 }
@@ -66,13 +66,19 @@ export function registerDesktopPluginBackgroundTaskPresenter(
 export function getDesktopPluginBackgroundTaskPresenter(
   kind: string | null | undefined
 ): DesktopPluginBackgroundTaskPresenter | undefined {
-  return kind ? useDesktopPluginBackgroundTasks.getState().byKind.get(kind) : undefined
+  return kind ? useDesktopPluginBackgroundTasks.getState().byKind.get(kind)?.presenter : undefined
 }
 
 export function useDesktopPluginBackgroundTaskPresenter(
   kind: string | null | undefined
 ): DesktopPluginBackgroundTaskPresenter | undefined {
-  return useDesktopPluginBackgroundTasks((state) => (kind ? state.byKind.get(kind) : undefined))
+  return useDesktopPluginBackgroundTasks((state) => (kind ? state.byKind.get(kind)?.presenter : undefined))
+}
+
+export function useDesktopPluginBackgroundTaskPresenterId(
+  kind: string | null | undefined
+): number | undefined {
+  return useDesktopPluginBackgroundTasks((state) => (kind ? state.byKind.get(kind)?.id : undefined))
 }
 
 export function clearDesktopPluginBackgroundTaskPresenters(): void {
