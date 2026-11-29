@@ -73,7 +73,7 @@ public sealed class AppServerRequestHandler(
         new ThreadRequestHandler(sessionService, connection, transport, ResponseWriter, ThreadBinder,
             ThreadProjector, WorkspaceConfig, services.AppConfigMonitor, services.HostWorkspacePath,
             ProfileResolver, services.StreamDebugLogger, services.ThreadSubscribers,
-            services.LoggerFactory?.CreateLogger<ThreadRequestHandler>());
+            services.LoggerFactory?.CreateLogger<ThreadRequestHandler>(), services.WorkspacePublishesThreadLifecycle);
 
     private WorkspaceConfigEditor WorkspaceConfig => _workspaceConfig ??=
         new WorkspaceConfigEditor(services.AppConfigMonitor, services.WorkspaceCraftPath);

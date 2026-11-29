@@ -57,6 +57,33 @@ public sealed class AppServerDynamicToolLifetimeTests : IDisposable
     }
 
     [Fact]
+    public async Task ArchiveAndUnarchive_PreservesDeclarationsButRequiresRebindingTheCallbackOwner()
+    {
+        await using var host = new Host(_workspace);
+        var desktop = await host.ConnectAsync("dotcraft-desktop");
+        var threadId = await host.StartThreadAsync(desktop);
+        var original = await host.RunTurnAsync(desktop, threadId, DiscoverDeferred(), SaveNote());
+        Assert.True(DynamicCall(original, SaveNoteName).GetProperty("success").GetBoolean());
+
+        await desktop.RequireResultAsync(Methods.ThreadArchive, new { threadId });
+        await desktop.RequireResultAsync(Methods.ThreadUnarchive, new { threadId });
+        await desktop.RequireResultAsync(Methods.ThreadResume, new { threadId });
+        var phone = await host.ConnectAsync("dotcraft-mobile");
+        await phone.RequireResultAsync(Methods.ThreadResume, new { threadId });
+
+        var restored = await host.RunTurnAsync(phone, threadId, DiscoverDeferred(), SaveNote());
+        Assert.Equal(original.Requests[0], restored.Requests[0]);
+        Assert.Equal(original.Requests[1], restored.Requests[1]);
+        AssertDisconnected(DynamicCall(restored, SaveNoteName));
+
+        await desktop.RequireResultAsync(Methods.ThreadResume, new { threadId, dynamicTools = Declarations() });
+        var rebound = await host.RunTurnAsync(phone, threadId, SaveNote());
+        Assert.True(DynamicCall(rebound, SaveNoteName).GetProperty("success").GetBoolean());
+        Assert.Equal(2, desktop.DynamicCalls);
+        Assert.Equal(0, phone.DynamicCalls);
+    }
+
+    [Fact]
     public async Task SideChatWithoutDeclarations_InheritsTheToolListAndOriginalCallbackOwner()
     {
         await using var host = new Host(_workspace);

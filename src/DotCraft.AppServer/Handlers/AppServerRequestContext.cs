@@ -10,6 +10,13 @@ public static class AppServerRequestContext
     private static readonly AsyncLocal<IAppServerTransport?> _currentTransport = new();
     private static readonly AsyncLocal<AppServerConnection?> _currentConnection = new();
     private static readonly AsyncLocal<string?> _currentMethod = new();
+    private static readonly AsyncLocal<Task?> _currentResponseWritten = new();
+
+    internal static Task? CurrentResponseWritten
+    {
+        get => _currentResponseWritten.Value;
+        set => _currentResponseWritten.Value = value;
+    }
 
     /// <summary>
     /// The transport currently executing an incoming request, or null when not in a handler

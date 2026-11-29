@@ -539,6 +539,7 @@ function mergeCommandExecutionIntoToolCall(
   if (!commandExecution.toolCallId || item.toolCallId !== commandExecution.toolCallId) return item
   const commandOutput = commandExecution.aggregatedOutput
   const currentOutput = item.aggregatedOutput
+  const terminalHandedOff = commandExecution.executionStatus === 'inProgress' && Boolean(commandExecution.terminalSessionId)
   const staleInProgressCommand =
     commandExecution.executionStatus === 'inProgress'
     && isTerminalExecutionStatus(item.executionStatus)
@@ -566,7 +567,8 @@ function mergeCommandExecutionIntoToolCall(
     executionStatus: staleInProgressCommand
       ? item.executionStatus
       : commandExecution.executionStatus ?? item.executionStatus,
-    terminalRunning: commandExecution.status === 'completed' ? false : item.terminalRunning,
+    terminalRunning: commandExecution.status === 'completed' ? false : item.terminalRunning ?? (terminalHandedOff || undefined),
+    terminalBackgrounded: terminalHandedOff || item.terminalBackgrounded,
     terminalSessionId: commandExecution.terminalSessionId ?? item.terminalSessionId,
     exitCode: commandExecution.exitCode ?? item.exitCode,
     commandSource: commandExecution.commandSource ?? item.commandSource,
@@ -888,6 +890,7 @@ function mergeRealtimeToolCall(
     duration: existing.duration ?? incoming.duration,
     executionStatus: existing.executionStatus ?? incoming.executionStatus,
     terminalRunning: existing.terminalRunning ?? incoming.terminalRunning,
+    terminalBackgrounded: incoming.terminalBackgrounded === true ? true : existing.terminalBackgrounded ?? incoming.terminalBackgrounded,
     terminalSessionId: existing.terminalSessionId ?? incoming.terminalSessionId,
     terminalInputs: existing.terminalInputs ?? incoming.terminalInputs,
     completedAt: existing.completedAt ?? incoming.completedAt

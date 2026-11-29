@@ -26,8 +26,9 @@ public sealed class AppServerConnection
     private readonly ConcurrentDictionary<string, TaskCompletionSource<ThreadObservation?>> _openingObservations = new(StringComparer.Ordinal);
     private Lazy<OrderedAppServerNotificationQueue>? _threadNotifications;
 
-    internal Task SendThreadNotificationAsync(IAppServerTransport transport, string method, object parameters, CancellationToken ct = default) =>
-        GetThreadNotifications(transport).EnqueueAsync(method, parameters, ct);
+    internal Task SendThreadNotificationAsync(
+        IAppServerTransport transport, string method, object parameters, CancellationToken ct = default, Task? prerequisite = null) =>
+        GetThreadNotifications(transport).EnqueueAsync(method, parameters, ct, prerequisite);
 
     internal void QueueThreadNotification(IAppServerTransport transport, string method, object parameters) =>
         GetThreadNotifications(transport).Enqueue(method, parameters);
@@ -71,13 +72,37 @@ public sealed class AppServerConnection
     public async Task RunThreadNotificationAsync(
         string threadId,
         Func<ThreadObservationSnapshot?, Task> send,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Func<bool>? canSendWithoutObservation = null)
     {
-        if (_openingObservations.TryGetValue(threadId, out var opening))
-            await opening.Task.WaitAsync(ct);
-        if (_observations.TryGetValue(threadId, out var observation) && HasSubscription(threadId))
-            await observation.RefreshAsync(ThreadObservationView.Metadata, [], snapshot => send(snapshot), ct);
-        else
+        while (true)
+        {
+            if (_openingObservations.TryGetValue(threadId, out var opening))
+                await opening.Task.WaitAsync(ct);
+            if (!_observations.TryGetValue(threadId, out var observation) ||
+                !_subscriptions.TryGetValue(threadId, out var subscription))
+                break;
+
+            var sendStarted = false;
+            try
+            {
+                await observation.RefreshAsync(ThreadObservationView.Metadata, [], snapshot =>
+                {
+                    sendStarted = true;
+                    return send(snapshot);
+                }, ct);
+                return;
+            }
+            catch (Exception ex) when (canSendWithoutObservation is not null &&
+                ex is (ObjectDisposedException or OperationCanceledException) &&
+                !sendStarted && !ct.IsCancellationRequested &&
+                (!_subscriptions.TryGetValue(threadId, out var current) || !ReferenceEquals(current, subscription)))
+            {
+                continue;
+            }
+        }
+
+        if (canSendWithoutObservation?.Invoke() != false)
             await send(null);
     }
 

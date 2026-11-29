@@ -69,9 +69,7 @@ public sealed class ShellTools
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var cwd = !string.IsNullOrWhiteSpace(workingDir)
-            ? Path.GetFullPath(workingDir, WorkingDirectory)
-            : WorkingDirectory;
+        var cwd = ToolLocation.ResolveWorkingDirectory(workingDir, WorkingDirectory);
 
         if (!TryCompileWaitFor(waitFor, out var waitPattern, out var patternError))
             return patternError!;

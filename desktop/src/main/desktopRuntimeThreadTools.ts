@@ -193,6 +193,10 @@ export function resetDesktopThreadToolBindings(client: AppServerRequestClient): 
   bindings.reset(client)
 }
 
+export function observeDesktopThreadToolNotification(client: AppServerRequestClient, method: string, params: unknown): void {
+  bindings.observeNotification(client, method, params)
+}
+
 export function buildDesktopThreadDynamicTools(local = true): DynamicToolSpec[] {
   const functions: DesktopThreadFunctionAuthoring[] = [
     {

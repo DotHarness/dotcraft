@@ -44,19 +44,31 @@ internal sealed class ThreadRuntimeNotificationCoordinator
         }
     }
 
-    public void BroadcastThreadStarted(
-        Contract.ThreadNotification notification,
+    public void BroadcastListChange(
+        string method,
+        object notification,
         ConcurrentDictionary<IAppServerTransport, AppServerConnection> activeTransports,
-        Func<IAppServerTransport, AppServerConnection, bool> accepts)
+        Func<IAppServerTransport, AppServerConnection, bool> accepts,
+        IAppServerTransport? initiatingTransport = null,
+        Task? responseWritten = null)
     {
         lock (_publicationGate)
         {
             foreach (var (transport, connection) in activeTransports)
             {
-                if (!connection.ShouldSendNotification(Contract.AppServerRpc.ThreadStarted.Name) || !accepts(transport, connection))
+                if (!connection.ShouldSendNotification(method) || !accepts(transport, connection))
                     continue;
-                Deliver(transport, connection, activeTransports,
-                    () => connection.SendThreadNotificationAsync(transport, Contract.AppServerRpc.ThreadStarted.Name, notification));
+                var prerequisite = ReferenceEquals(transport, initiatingTransport) ? responseWritten : null;
+                Task EnqueueAsync() => connection.SendThreadNotificationAsync(transport, method, notification, prerequisite: prerequisite);
+                Task SendAsync() => notification is Contract.ThreadRenamedNotification rename
+                    ? connection.RunThreadNotificationAsync(rename.ThreadId.Value!, snapshot =>
+                    {
+                        snapshot?.EnsureCurrent();
+                        return EnqueueAsync();
+                    }, canSendWithoutObservation: () =>
+                        !connection.IsClosed && connection.ShouldSendNotification(method) && accepts(transport, connection))
+                    : EnqueueAsync();
+                Deliver(transport, connection, activeTransports, SendAsync);
             }
         }
     }

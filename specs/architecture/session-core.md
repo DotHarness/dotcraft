@@ -369,6 +369,7 @@ Fields: `callId`, `command`, `workingDirectory`, `source` (`"host"`), `status` (
 
 `CommandExecution` is the persisted observable summary of an `Exec`-style call. Foreground wait budgets, background handover, stdin, and stop semantics belong to the shell tool and background-task subsystems. Session-level rules:
 
+- One shell invocation updates one CommandExecution Item from start through completion. Both the Item and execution resolve a relative working directory against the Thread's effective working directory at invocation, including after a move into or out of a worktree within a Turn.
 - A command handed to the background terminal runtime keeps its Item in progress, records `sessionId`, and completes it with final output, status, and exit code when the process exits, even after its Turn has completed. The late completion is persisted into that Turn and published as `item/completed`. Output after handover reaches clients through terminal notifications, not `CommandExecution` deltas.
 - When a thread loads, such an Item still in progress on a finished Turn whose terminal is no longer running (for example after a restart) is completed from the terminal's final state, or with `status = "lost"` when the terminal is unknown, and persisted.
 - While a foreground command of a regular Turn waits, user guidance admitted for that Turn hands the process over at once, so the guidance reaches the model at the next sampling boundary. A SubAgent follow-up task does not hand it over and is drained at the first sampling boundary after the command ends.

@@ -68,6 +68,7 @@ public sealed record AppServerConnectionServices
     public VisualizationRuntimeRegistry? VisualizationRuntimeRegistry { get; init; }
     public GenerativeUiRuntimeRegistry? GenerativeUiRuntimeRegistry { get; init; }
     public AppServerThreadSubscribers? ThreadSubscribers { get; init; }
+    internal bool WorkspacePublishesThreadLifecycle { get; init; }
     public LspServerManager? LspServerManager { get; init; }
     public IEnumerable<IAppServerProtocolExtension>? ProtocolExtensions { get; init; }
     public Func<ChannelEntry, CancellationToken, Task>? OnChannelSetEnabled { get; init; }

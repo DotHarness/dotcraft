@@ -1,5 +1,6 @@
 using DotCraft.Sessions;
 using Microsoft.Extensions.Logging;
+using Methods = DotCraft.Protocol.AppServer.AppServerMethodNames;
 
 namespace DotCraft.AppServer;
 
@@ -73,7 +74,12 @@ internal static class AppServerRequestDispatcher
         var previousTransport = AppServerRequestContext.CurrentTransport;
         var previousConnection = AppServerRequestContext.CurrentConnection;
         var previousMethod = AppServerRequestContext.CurrentMethod;
+        var previousResponseWritten = AppServerRequestContext.CurrentResponseWritten;
         var previousCapabilities = SessionClientCapabilitiesScope.Current;
+        var responseWritten = msg.Method is Methods.ThreadArchive or Methods.ThreadUnarchive
+            ? new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)
+            : null;
+        AppServerRequestContext.CurrentResponseWritten = responseWritten?.Task;
         AppServerRequestContext.CurrentTransport = transport;
         AppServerRequestContext.CurrentConnection = connection;
         AppServerRequestContext.CurrentMethod = msg.Method;
@@ -117,6 +123,8 @@ internal static class AppServerRequestDispatcher
         }
         finally
         {
+            responseWritten?.SetResult();
+            AppServerRequestContext.CurrentResponseWritten = previousResponseWritten;
             AppServerRequestContext.CurrentTransport = previousTransport;
             AppServerRequestContext.CurrentConnection = previousConnection;
             AppServerRequestContext.CurrentMethod = previousMethod;

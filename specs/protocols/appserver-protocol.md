@@ -485,7 +485,7 @@ Clients register local capture before start/fork/resume and preserve response/ev
 
 ### 4.7 `thread/unsubscribe`
 
-Idempotently release the connection's observation. Params: `threadId`. Result: `{}`. Closing a connection releases all its observations. Release does not cancel execution, archive the thread, or answer, reject, or resolve pending approval/input requests.
+Idempotently release the connection's observation. Params: `threadId`. Result: `{}`. Closing a connection releases all its observations. Releasing one observation does not close the connection, release other observations, cancel execution, archive the thread, or answer, reject, or resolve pending approval/input requests.
 
 ### 4.8 `thread/archive`
 
@@ -806,7 +806,7 @@ A thread is **hidden** when it is ephemeral or internal (DotCraft-owned helper t
 | `worktree/setupOutput` | `{ operationId, delta }` | Output of a setup script run for `operationId` (creation or `worktree/runSetup`), stdout and stderr interleaved as produced. |
 | `thread/updated` | `{ thread }` | Compact metadata changed without create, delete, rename, or status change (for example after `thread/worktree/handoff`, `thread/config/update`, or a Turn start that changed `gitInfo`). The payload may omit history; clients merge it rather than treating omitted history as deleted. |
 | `thread/settings/updated` | `{ threadId, mode }` | Authoritative committed mode, emitted independently of full Thread projections and plugin attribution. Clients update the cached thread settings without fetching history or inferring mode from plan/runtime flags. |
-| `thread/renamed` | `{ threadId, displayName }` | Display name changed by `thread/rename` or automatic naming. Broadcast to all connections; duplicate deliveries are allowed. |
+| `thread/renamed` | `{ threadId, displayName }` | Display name changed by `thread/rename` or automatic naming. Broadcast to all connections. A rename newer than a connection's observation snapshot is delivered after that snapshot's response. Duplicate deliveries are allowed. |
 | `thread/deleted` | `{ threadId }` | Thread permanently deleted. Broadcast to all connections, including the initiator, regardless of which entry point removed it; no subscription required; may precede or follow the RPC response. Duplicates are ignored. |
 | `thread/resumed` | `{ thread, resumedBy }` | Thread resumed through `thread/resume`; `resumedBy` is the channel name. |
 | `thread/archived` | `{ threadId }` | Archived directly or as part of its parent. |
@@ -1013,7 +1013,7 @@ Delivers a server-managed automation run's result out of band: `source` (`"autom
 
 The server delivers each event notification **at most once per connection** through the attached thread feed. That feed is the sole path for turn-scoped notifications (`turn/*`, `turn/diff/updated`, `item/*` including deltas and usage, `subagent/progress`, `system/event`), whether or not the observer initiated the Turn. `turn/start` itself neither attaches nor rejects a valid response-only admission because the caller is unattached. Callers expecting events ensure observation first; the response precedes `turn/started`. Resume's current snapshot and later feed events share one ordered boundary (Section 4.2).
 
-Workspace broadcasts (`thread/started`, `thread/renamed`, `thread/deleted`, `thread/archived`, `thread/unarchived`, `thread/status/changed`, `thread/readState/changed`) are outside this rule.
+Workspace broadcasts are outside the attached feed's delivery rule. `thread/archived` and `thread/unarchived` are delivered once per committed transition to each eligible connection on a hosted workspace, whether or not it has a thread subscription. An unchanged state produces no notification. For the same thread, archive and restore notifications are queued in the order of the committed transitions. The initiating connection receives its response before the corresponding notification. Other connections do not wait for that response. The visibility and opt-out rules in Section 6.1 still apply.
 
 Delivery is best-effort per connection. A transport write failure stops writes to that client but never stops the server from draining an already-started persisted turn. Observations are released with their connection; the internal active-turn drain continues. Outstanding interactive requests belong to their thread and resolve only through a client response, the non-interactive fallback for a turn started by a client without the capability ([Section 7.4](#74-clients-without-approval-support), [Section 7.5](#75-model-initiated-user-input-requests)), or the end of their turn ([Section 7.6](#76-pending-requests-and-multiple-connections)); a write failure, disconnect, or `thread/unsubscribe` never answers them. Returning clients use `thread/resume` for an ordered current snapshot, observation, and delivery of unresolved requests. Read-only or archived views use header/list/history queries without attachment.
 

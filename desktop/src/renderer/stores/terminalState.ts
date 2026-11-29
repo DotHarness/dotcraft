@@ -57,6 +57,9 @@ function mergeTerminalIntoExecToolCall(
     aggregatedOutput,
     executionStatus: status ?? item.executionStatus,
     terminalRunning: status ? status === 'inProgress' : item.terminalRunning,
+    terminalBackgrounded: typeof terminal.isBackground === 'boolean'
+      ? item.terminalBackgrounded || terminal.isBackground
+      : item.terminalBackgrounded,
     terminalSessionId: (terminal.sessionId as string | undefined) ?? item.terminalSessionId,
     exitCode: (terminal.exitCode as number | null | undefined) ?? item.exitCode,
     duration: (terminal.wallTimeMs as number | undefined) ?? item.duration

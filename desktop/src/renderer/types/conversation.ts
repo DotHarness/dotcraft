@@ -164,7 +164,7 @@ export interface ConversationItem {
   executionStatus?: 'inProgress' | 'completed' | 'failed' | 'cancelled'
   /** The command's process is still running, even after its tool call returned. */
   terminalRunning?: boolean
-  /** Background terminal session that runs the command. */
+  terminalBackgrounded?: boolean
   terminalSessionId?: string
   /** Lines written to the command's process through WriteStdin. */
   terminalInputs?: string[]

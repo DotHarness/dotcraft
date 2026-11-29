@@ -46,6 +46,21 @@ function isToolCallAwaitingResult(item: ConversationItem): boolean {
     && item.success === undefined
 }
 
+function hasIncompleteShellExecution(item: ConversationItem): boolean {
+  return item.terminalRunning === true || (item.executionStatus != null
+    ? item.executionStatus === 'inProgress'
+    : item.status !== 'completed')
+}
+
+function hasLiveBackgroundTerminal(item: ConversationItem): boolean {
+  return Boolean(item.terminalSessionId) && item.terminalBackgrounded === true && item.terminalRunning === true
+}
+
+export function isShellExecutionUnconfirmed(item: ConversationItem): boolean {
+  return resolveCoreFallbackPlan(item)?.family === 'shell'
+    && hasIncompleteShellExecution(item) && !hasLiveBackgroundTerminal(item)
+}
+
 export function isToolItemLive(
   item: ConversationItem,
   context: ToolItemLiveContext = {}
@@ -56,16 +71,9 @@ export function isToolItemLive(
       || (context.turnRunning === true && isToolCallAwaitingResult(item))
   }
 
-  if (item.terminalRunning) return true
-  if (item.executionStatus != null) {
-    if (item.executionStatus === 'inProgress') return true
-    // Legacy: wire item lifecycle "started" was mistakenly stored as executionStatus.
-    if (String(item.executionStatus) === 'started') return true
-    return false
-  }
-
-  if (item.status !== 'completed') return true
-  return context.turnRunning === true && isToolCallAwaitingResult(item)
+  return context.turnRunning === true
+    ? hasIncompleteShellExecution(item) || (item.executionStatus == null && isToolCallAwaitingResult(item))
+    : hasLiveBackgroundTerminal(item)
 }
 
 export type ShellBackgroundState = 'backgroundRunning' | 'backgroundStopped'
@@ -75,8 +83,9 @@ export function resolveShellBackgroundState(
   context: ToolItemLiveContext = {}
 ): ShellBackgroundState | null {
   if (context.turnRunning === true || resolveCoreFallbackPlan(item)?.family !== 'shell') return null
-  if (isToolItemLive(item, context)) return 'backgroundRunning'
-  return item.executionStatus === 'cancelled' && item.terminalSessionId && item.success === true ? 'backgroundStopped' : null
+  if (hasLiveBackgroundTerminal(item)) return 'backgroundRunning'
+  return item.executionStatus === 'cancelled' && item.terminalSessionId && item.terminalBackgrounded !== false && item.success === true
+    ? 'backgroundStopped' : null
 }
 
 function resolveCoreFallbackPlan(item: ConversationItem) {
@@ -101,7 +110,7 @@ function pushSettledSegment(entries: AggregatedToolCall[], segment: Conversation
     bucket = []
   }
   for (const item of segment) {
-    if (!isReasoning(item) && isToolItemLive(item, { turnRunning })) {
+    if (!isReasoning(item) && (isToolItemLive(item, { turnRunning }) || isShellExecutionUnconfirmed(item))) {
       flush()
       entries.push({ kind: 'single', item })
     } else {
