@@ -59,8 +59,15 @@ internal sealed class ThreadRuntimeNotificationCoordinator
                 if (!connection.ShouldSendNotification(method) || !accepts(transport, connection))
                     continue;
                 var prerequisite = ReferenceEquals(transport, initiatingTransport) ? responseWritten : null;
-                Deliver(transport, connection, activeTransports,
-                    () => connection.SendThreadNotificationAsync(transport, method, notification, prerequisite: prerequisite));
+                Task EnqueueAsync() => connection.SendThreadNotificationAsync(transport, method, notification, prerequisite: prerequisite);
+                Task SendAsync() => notification is Contract.ThreadRenamedNotification rename
+                    ? connection.RunThreadNotificationAsync(rename.ThreadId.Value!, snapshot =>
+                    {
+                        snapshot?.EnsureCurrent();
+                        return EnqueueAsync();
+                    })
+                    : EnqueueAsync();
+                Deliver(transport, connection, activeTransports, SendAsync);
             }
         }
     }

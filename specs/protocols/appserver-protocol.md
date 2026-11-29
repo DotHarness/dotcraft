@@ -806,7 +806,7 @@ A thread is **hidden** when it is ephemeral or internal (DotCraft-owned helper t
 | `worktree/setupOutput` | `{ operationId, delta }` | Output of a setup script run for `operationId` (creation or `worktree/runSetup`), stdout and stderr interleaved as produced. |
 | `thread/updated` | `{ thread }` | Compact metadata changed without create, delete, rename, or status change (for example after `thread/worktree/handoff`, `thread/config/update`, or a Turn start that changed `gitInfo`). The payload may omit history; clients merge it rather than treating omitted history as deleted. |
 | `thread/settings/updated` | `{ threadId, mode }` | Authoritative committed mode, emitted independently of full Thread projections and plugin attribution. Clients update the cached thread settings without fetching history or inferring mode from plan/runtime flags. |
-| `thread/renamed` | `{ threadId, displayName }` | Display name changed by `thread/rename` or automatic naming. Broadcast to all connections; duplicate deliveries are allowed. |
+| `thread/renamed` | `{ threadId, displayName }` | Display name changed by `thread/rename` or automatic naming. Broadcast to all connections. A rename newer than a connection's observation snapshot is delivered after that snapshot's response. Duplicate deliveries are allowed. |
 | `thread/deleted` | `{ threadId }` | Thread permanently deleted. Broadcast to all connections, including the initiator, regardless of which entry point removed it; no subscription required; may precede or follow the RPC response. Duplicates are ignored. |
 | `thread/resumed` | `{ thread, resumedBy }` | Thread resumed through `thread/resume`; `resumedBy` is the channel name. |
 | `thread/archived` | `{ threadId }` | Archived directly or as part of its parent. |
