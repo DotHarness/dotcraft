@@ -134,7 +134,7 @@ public sealed class GlobalUsageStatisticsTests : IDisposable
         disabled.ObserveThread(Thread("old-untracked", "one"));
         thread.DisplayName = "renamed";
         disabled.UpdateThread(thread);
-        disabled.ArchiveThread(thread.Id);
+        disabled.SetThreadArchived(thread.Id, archived: true);
         var row = Assert.Single(_analytics.GetTopThreads(UsageDateRange.Create(null, null, 0), 5));
         Assert.Equal("renamed", row.Title);
         Assert.True(row.Archived);

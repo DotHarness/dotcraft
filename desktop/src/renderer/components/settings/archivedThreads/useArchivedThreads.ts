@@ -72,15 +72,16 @@ export function useArchivedThreads(sources: ArchivedThreadSource[]): ArchivedThr
     })
   }, [])
 
-  useEffect(() => window.api.appServer.onNotificationRaw(({ method, params }) => {
+  useEffect(() => window.api.appServer.onNotificationRaw(({ method, params, connectionKey }) => {
+    if (!connectionKey || !liveRef.current.has(connectionKey)) return
     if (method === 'thread/archived') {
-      for (const key of liveRef.current.keys()) void loadSource(key)
+      void loadSource(connectionKey)
       return
     }
     if (method !== 'thread/unarchived' && method !== 'thread/deleted') return
     const threadId = (params as { threadId?: unknown } | null)?.threadId
     if (typeof threadId !== 'string') return
-    for (const key of liveRef.current.keys()) removeThread(key, threadId)
+    removeThread(connectionKey, threadId)
   }), [loadSource, removeThread])
 
   const reload = useCallback((sourceKey?: string) => {

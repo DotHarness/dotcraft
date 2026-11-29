@@ -177,7 +177,7 @@ public interface ISessionService : IBackgroundTaskNotifications
     /// <summary>Returns whether the requested thread changed to Archived.</summary>
     Task<bool> ArchiveThreadAsync(string threadId, CancellationToken ct = default);
 
-    Task UnarchiveThreadAsync(string threadId, CancellationToken ct = default);
+    Task<bool> UnarchiveThreadAsync(string threadId, CancellationToken ct = default);
 
     Task<IReadOnlyList<ThreadSummary>> FindThreadsAsync(
         SessionIdentity identity,

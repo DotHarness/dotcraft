@@ -364,10 +364,11 @@ public partial class TestableSessionService : ISessionService, IThreadAgentRefre
         }
     }
 
-    public async Task UnarchiveThreadAsync(string threadId, CancellationToken ct = default)
+    public async Task<bool> UnarchiveThreadAsync(string threadId, CancellationToken ct = default)
     {
         var root = await GetOrLoadAsync(threadId, ct);
         ThrowIfDirectSubAgentLifecycleOperation(root, "unarchive");
+        var restored = root.Status != ThreadStatus.Active;
         foreach (var id in await CollectSubAgentSubtreeIdsAsync(root.Id, includeClosed: false, ct))
         {
             var thread = await GetOrLoadAsync(id, ct);
@@ -378,6 +379,7 @@ public partial class TestableSessionService : ISessionService, IThreadAgentRefre
             await _store.SaveThreadAsync(thread, ct);
             ThreadStatusChangedForBroadcast?.Invoke(thread.Id, previousStatus, thread.Status);
         }
+        return restored;
     }
 
     public async Task RenameThreadAsync(string threadId, string displayName, CancellationToken ct = default)

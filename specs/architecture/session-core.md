@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.14.2 |
+| **Version** | 0.15.1 |
 | **Status** | Living |
-| **Date** | 2026-11-25 |
+| **Date** | 2026-11-29 |
 
 Purpose: Define the **server-managed** session model (Thread / Turn / Item), including lifecycle, persistence, event semantics, approval semantics, and adapter boundaries.
 
@@ -439,7 +439,7 @@ Notices are persisted through the normal rollout path, survive reload and paged 
 - `CreateThread(identity)` → `Active`. Session Core assigns the id and sets `CreatedAt` and `LastActiveAt`.
 - `ResumeThread(threadId)` keeps an Active thread Active. Any compatible adapter may resume it; Archived threads cannot be resumed. An unloaded thread is loaded from rollout (state and model history), a runtime agent session is constructed, and `LastActiveAt` updates.
 - `Active` → `Archived` on explicit request or archival policy. Archived threads are read-only: listable and inspectable, not resumable. Archiving a parent archives its SubAgent subtree. Archive reads only lifecycle metadata and subtree relationships for unloaded threads. It does not scan history, repair its projection, recover interrupted work, or create execution runtimes. Already-loaded threads retain their runtime cleanup and command serialization.
-- `Archived` → `Active` on explicit restore, which restores the SubAgent subtree.
+- `Archived` → `Active` on explicit restore. Restoring a parent also restores descendants reached through open SubAgent edges. Restore updates stored lifecycle state and last activity without replaying history, repairing historical projections, recovering interrupted work, or loading an execution runtime. Retrying an interrupted restore completes the transition if the rollout moved but its persisted status is still archived. An already-loaded Thread keeps its command serialization. Restore may recreate a missing checkout only when its worktree binding is verified.
 
 Invariants:
 

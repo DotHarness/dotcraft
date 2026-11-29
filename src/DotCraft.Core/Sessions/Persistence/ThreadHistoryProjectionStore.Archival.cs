@@ -6,8 +6,10 @@ namespace DotCraft.Sessions;
 
 internal sealed partial class ThreadHistoryProjectionStore
 {
-    public void ProjectArchive(string threadId, string previousPath, long previousOffset, RolloutAppendResult result)
+    public void ProjectLifecycleStatus(
+        RolloutThreadStatusChangedPayload change, string previousPath, long previousOffset, RolloutAppendResult result)
     {
+        var threadId = change.ThreadId;
         try
         {
             using var connection = stateDatabase.OpenConnection();
@@ -24,12 +26,14 @@ internal sealed partial class ThreadHistoryProjectionStore
                 && state.RolloutPath == previousPath
                 && state.ThreadRowPath == previousPath
                 && IsRecordBoundary(result.Path, previousOffset)
-                ? ReadArchiveSnapshot(state.SnapshotJson, threadId)
+                ? ReadLifecycleSnapshot(state.SnapshotJson, threadId)
                 : null;
 
             if (snapshot is not null)
             {
-                snapshot.Status = ThreadStatus.Archived;
+                snapshot.Status = change.Status;
+                if (change.LastActiveAt is { } lastActiveAt)
+                    snapshot.LastActiveAt = lastActiveAt;
                 using var history = connection.CreateCommand();
                 history.Transaction = transaction;
                 history.CommandText = """
@@ -48,7 +52,9 @@ internal sealed partial class ThreadHistoryProjectionStore
             summary.Transaction = transaction;
             summary.CommandText = """
                 UPDATE threads
-                SET rollout_path = $path, status = $archived, archived_at = updated_at,
+                SET rollout_path = $path, status = $status,
+                    updated_at = COALESCE($activity, updated_at),
+                    archived_at = CASE WHEN $archived THEN updated_at ELSE NULL END,
                     projected_rollout_offset = CASE
                         WHEN rollout_path = $previous_path AND projected_rollout_offset = $previous_offset THEN $offset
                         ELSE projected_rollout_offset
@@ -56,7 +62,9 @@ internal sealed partial class ThreadHistoryProjectionStore
                 WHERE thread_id = $id
                 """;
             summary.Parameters.AddWithValue("$path", path);
-            summary.Parameters.AddWithValue("$archived", nameof(ThreadStatus.Archived));
+            summary.Parameters.AddWithValue("$status", change.Status.ToString());
+            summary.Parameters.AddWithValue("$activity", change.LastActiveAt?.UtcDateTime.ToString("O") ?? (object)DBNull.Value);
+            summary.Parameters.AddWithValue("$archived", change.Status == ThreadStatus.Archived);
             summary.Parameters.AddWithValue("$previous_path", StoredRolloutPath.ToStored(connection, previousPath));
             summary.Parameters.AddWithValue("$previous_offset", previousOffset);
             summary.Parameters.AddWithValue("$offset", offset);
@@ -68,11 +76,11 @@ internal sealed partial class ThreadHistoryProjectionStore
         }
         catch (Exception ex) when (ex is SqliteException or IOException or InvalidOperationException)
         {
-            System.Diagnostics.Trace.TraceWarning($"Archive projection update failed after rollout commit for '{threadId}': {ex.Message}");
+            System.Diagnostics.Trace.TraceWarning($"Lifecycle projection update failed after rollout commit for '{threadId}': {ex.Message}");
         }
     }
 
-    private static SessionThread? ReadArchiveSnapshot(string json, string threadId)
+    private static SessionThread? ReadLifecycleSnapshot(string json, string threadId)
     {
         try
         {

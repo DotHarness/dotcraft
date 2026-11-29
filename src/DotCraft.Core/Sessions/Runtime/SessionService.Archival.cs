@@ -2,12 +2,12 @@ namespace DotCraft.Sessions;
 
 public sealed partial class SessionService
 {
-    private Task WithThreadForArchiveAsync(
+    private Task WithThreadForLifecycleAsync(
         string threadId,
-        Func<SessionThread, bool, CancellationToken, Task> archive,
+        Func<SessionThread, bool, CancellationToken, Task> action,
         CancellationToken ct) =>
         WithExistingThreadAsync(threadId, (thread, loaded, commandCt) =>
-            archive(thread ?? throw new ThreadNotFoundException(threadId), loaded, commandCt), ct);
+            action(thread ?? throw new ThreadNotFoundException(threadId), loaded, commandCt), ct);
 
     private async Task WithExistingThreadAsync(
         string threadId,

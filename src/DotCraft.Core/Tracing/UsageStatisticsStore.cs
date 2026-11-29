@@ -95,13 +95,14 @@ public sealed partial class UsageStatisticsStore(
         WriteThread(connection, thread, insert: false);
     }
 
-    public void ArchiveThread(string threadId)
+    public void SetThreadArchived(string threadId, bool archived)
     {
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE usage_threads SET archived = 1 WHERE workspace_key = $workspace AND thread_id = $thread";
+        command.CommandText = "UPDATE usage_threads SET archived = $archived WHERE workspace_key = $workspace AND thread_id = $thread";
         Add(command, "$workspace", _workspaceKey);
         Add(command, "$thread", threadId);
+        Add(command, "$archived", archived ? 1 : 0);
         command.ExecuteNonQuery();
     }
 
