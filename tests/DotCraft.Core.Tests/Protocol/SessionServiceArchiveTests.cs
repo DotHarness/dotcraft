@@ -15,7 +15,7 @@ using Xunit;
 
 namespace DotCraft.Tests.Sessions.Protocol;
 
-public sealed class SessionServiceArchiveTests : IDisposable
+public sealed partial class SessionServiceArchiveTests : IDisposable
 {
     private readonly string _workspace = Path.Combine(Path.GetTempPath(), "SessionArchive_" + Guid.NewGuid().ToString("N"));
 
@@ -117,7 +117,7 @@ public sealed class SessionServiceArchiveTests : IDisposable
         Task turnWrite;
         using (await ThreadRolloutWriteGate.AcquireAsync(CraftPath, id))
         {
-            archive = persistence.ArchiveStoredThreadAsync(thread, requireRollout: true, CancellationToken.None);
+            archive = persistence.SetStoredThreadStatusAsync(thread, ThreadStatus.Archived, requireRollout: true, CancellationToken.None);
             turnWrite = store.SaveTurnAsync(thread, turn);
         }
 

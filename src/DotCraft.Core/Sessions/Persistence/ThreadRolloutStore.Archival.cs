@@ -2,18 +2,15 @@ namespace DotCraft.Sessions;
 
 internal sealed partial class ThreadRolloutStore
 {
-    public async Task<RolloutAppendResult> ArchiveStoredThreadAsync(
-        string threadId, string existingPath, long previousOffset, CancellationToken ct)
+    public async Task<RolloutAppendResult> MoveAndAppendStatusAsync(
+        RolloutThreadStatusChangedPayload change, string existingPath, long previousOffset, CancellationToken ct)
     {
-        var path = GetExpectedPath(threadId, archived: true);
+        var threadId = change.ThreadId;
+        var path = GetExpectedPath(threadId, archived: change.Status == ThreadStatus.Archived);
         var record = new ThreadRolloutRecord
         {
             Kind = RolloutKinds.ThreadStatusChanged,
-            ThreadStatusChanged = new RolloutThreadStatusChangedPayload
-            {
-                ThreadId = threadId,
-                Status = ThreadStatus.Archived
-            }
+            ThreadStatusChanged = change
         };
         ct.ThrowIfCancellationRequested();
         File.Move(existingPath, path);

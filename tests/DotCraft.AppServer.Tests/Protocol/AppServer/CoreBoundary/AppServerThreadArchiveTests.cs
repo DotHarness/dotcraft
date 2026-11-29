@@ -19,7 +19,7 @@ public sealed class AppServerThreadArchiveTests : IDisposable
     private string CraftPath => Path.Combine(_workspace, ".craft");
 
     [Fact]
-    public async Task Archive_ColdThread_DoesNotHydrateHistoryAndNotifiesOnlyOnce()
+    public async Task ArchiveAndUnarchive_ColdThread_DoNotHydrateHistoryAndNotifyOncePerChange()
     {
         var at = DateTimeOffset.UtcNow;
         var thread = new SessionThread
@@ -75,10 +75,24 @@ public sealed class AppServerThreadArchiveTests : IDisposable
         using (var response = await transport.ReadNextSentAsync())
             CoreAppServerTestHarness.AssertIsSuccessResponse(response);
         Assert.Null(transport.TryReadSent());
+
+        await SendAsync(Contract.AppServerMethodNames.ThreadUnarchive, new { threadId = thread.Id }, 4);
+        using (var response = await transport.ReadNextSentAsync())
+            CoreAppServerTestHarness.AssertIsSuccessResponse(response);
+        using (var notification = await transport.ReadNextSentAsync())
+        {
+            CoreAppServerTestHarness.AssertIsNotification(notification, Contract.AppServerMethodNames.ThreadUnarchived);
+            Assert.Equal(thread.Id, notification.RootElement.GetProperty("params").GetProperty("threadId").GetString());
+        }
+        await SendAsync(Contract.AppServerMethodNames.ThreadUnarchive, new { threadId = thread.Id }, 5);
+        using (var response = await transport.ReadNextSentAsync())
+            CoreAppServerTestHarness.AssertIsSuccessResponse(response);
+
+        Assert.Null(transport.TryReadSent());
         Assert.Equal(0, store.RolloutReplayCount);
         Assert.Equal(0, store.ProjectedRolloutBytes);
         Assert.Null(service.TryGetLoadedThread(thread.Id));
-        Assert.Equal(ThreadStatus.Archived, (await service.ReadThreadSnapshotAsync(thread.Id)).Thread.Status);
+        Assert.Equal(ThreadStatus.Active, (await service.ReadThreadSnapshotAsync(thread.Id)).Thread.Status);
 
         async Task SendAsync(string method, object parameters, int id)
         {

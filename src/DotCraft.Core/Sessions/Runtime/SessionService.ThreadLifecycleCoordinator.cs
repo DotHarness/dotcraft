@@ -36,7 +36,7 @@ public sealed partial class SessionService
         public async Task<bool> ArchiveAsync(string threadId, CancellationToken ct)
         {
             var archived = false;
-            await owner.WithThreadForArchiveAsync(threadId, async (root, loaded, commandCt) =>
+            await owner.WithThreadForLifecycleAsync(threadId, async (root, loaded, commandCt) =>
             {
                 ThrowIfDirectSubAgentLifecycleOperation(root, "archive");
                 archived = root.Status != ThreadStatus.Archived;
@@ -45,20 +45,23 @@ public sealed partial class SessionService
             return archived;
         }
 
-        public async Task UnarchiveAsync(string threadId, CancellationToken ct)
+        public async Task<bool> UnarchiveAsync(string threadId, CancellationToken ct)
         {
-            var root = await owner.GetOrLoadThreadAsync(threadId, ct);
-            ThrowIfDirectSubAgentLifecycleOperation(root, "unarchive");
-
-            foreach (var id in await CollectSubAgentSubtreeIdsAsync(root.Id, includeClosed: false, ct))
+            var restored = false;
+            await owner.WithThreadForLifecycleAsync(threadId, async (root, loaded, commandCt) =>
             {
-                var thread = await owner.GetOrLoadThreadAsync(id, ct);
-                await UnarchiveCoreAsync(thread, ct);
-            }
+                ThrowIfDirectSubAgentLifecycleOperation(root, "unarchive");
+                var subtree = await CollectSubAgentSubtreeIdsAsync(root.Id, includeClosed: false, commandCt);
+                restored = root.Status != ThreadStatus.Active;
+                await UnarchiveCoreAsync(root, loaded, commandCt);
+                foreach (var id in subtree.Skip(1))
+                    await owner.WithThreadForLifecycleAsync(id, UnarchiveCoreAsync, commandCt);
+            }, ct);
+            return restored;
         }
 
         public Task ArchiveSubAgentTreeForCloseAsync(string childThreadId, CancellationToken ct) =>
-            owner.WithThreadForArchiveAsync(childThreadId, async (root, loaded, commandCt) =>
+            owner.WithThreadForLifecycleAsync(childThreadId, async (root, loaded, commandCt) =>
             {
                 if (!IsSubAgentThread(root))
                     throw new InvalidOperationException($"Thread '{childThreadId}' is not a SubAgent child thread.");
@@ -74,7 +77,7 @@ public sealed partial class SessionService
             var canRemoveWorktrees = await ArchiveCoreAsync(root, loaded, worktrees, ct);
             foreach (var id in subtree.Skip(1))
             {
-                await owner.WithThreadForArchiveAsync(id, async (thread, childLoaded, childCt) =>
+                await owner.WithThreadForLifecycleAsync(id, async (thread, childLoaded, childCt) =>
                 {
                     canRemoveWorktrees &= await ArchiveCoreAsync(thread, childLoaded, worktrees, childCt);
                 }, ct);
@@ -217,8 +220,8 @@ public sealed partial class SessionService
                     if (thread.Ephemeral)
                         thread.Status = ThreadStatus.Archived;
                     else
-                        await owner.Persistence.ArchiveStoredThreadAsync(
-                            thread, requireRollout: !loaded || owner.IsMaterialized(thread.Id), ct);
+                        await owner.Persistence.SetStoredThreadStatusAsync(
+                            thread, ThreadStatus.Archived, requireRollout: !loaded || owner.IsMaterialized(thread.Id), ct);
                     archivedCommitted = true;
                     owner._runtimeRegistry.TryGetRuntime(thread.Id, out var runtime);
                     interruptedTurn = InterruptArchiveTurns(thread, runtime);
@@ -283,16 +286,12 @@ public sealed partial class SessionService
             }
         }
 
-        private async Task UnarchiveCoreAsync(SessionThread thread, CancellationToken ct)
+        private async Task UnarchiveCoreAsync(SessionThread thread, bool loaded, CancellationToken ct)
         {
             if (thread.Status == ThreadStatus.Active)
                 return;
 
             var previousStatus = thread.Status;
-            thread.Status = ThreadStatus.Active;
-            thread.LastActiveAt = DateTimeOffset.UtcNow;
-            if (owner._runtimeRegistry.TryGetRuntime(thread.Id, out var runtime))
-                runtime.McpRefresh = new ThreadMcpRefresh();
             try
             {
                 await owner.Worktrees.RestoreCheckoutAsync(thread, ct);
@@ -301,7 +300,18 @@ public sealed partial class SessionService
             {
                 owner.Logger?.LogWarning(ex, "Could not check out the worktree of thread {ThreadId} again.", thread.Id);
             }
-            await owner.PersistThreadStatusAsync(thread, ct);
+            if (thread.Ephemeral)
+            {
+                thread.Status = ThreadStatus.Active;
+                thread.LastActiveAt = DateTimeOffset.UtcNow;
+            }
+            else
+            {
+                await owner.Persistence.SetStoredThreadStatusAsync(
+                    thread, ThreadStatus.Active, requireRollout: !loaded || owner.IsMaterialized(thread.Id), ct);
+            }
+            if (owner._runtimeRegistry.TryGetRuntime(thread.Id, out var runtime))
+                runtime.McpRefresh = new ThreadMcpRefresh();
             PublishThreadStatusChanged(thread.Id, previousStatus, thread.Status);
         }
 

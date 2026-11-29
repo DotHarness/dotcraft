@@ -470,12 +470,7 @@ internal sealed partial class ThreadRequestHandler(
     {
         var msg = request.Message;
         var threadId = Require(request.Params.ThreadId, "'threadId' is required.");
-        var thread = await sessionService.GetThreadAsync(threadId, ct);
-        var previousStatus = thread.Status;
-
-        await sessionService.UnarchiveThreadAsync(threadId, ct);
-
-        if (previousStatus == ThreadStatus.Active)
+        if (!await sessionService.UnarchiveThreadAsync(threadId, ct))
             return AppServerTypedResult<Protocol.RpcEmpty>.FromResult(new());
 
         if (connection.HasSubscription(threadId))

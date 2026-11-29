@@ -52,18 +52,19 @@ public sealed partial class SessionPersistenceService(
         SessionThread thread, IReadOnlyList<ThreadDynamicToolDeclaration> declarations, CancellationToken ct)
         => threadStore.CommitDynamicToolDeclarationsAsync(thread, declarations, ct);
 
-    internal async Task ArchiveStoredThreadAsync(SessionThread thread, bool requireRollout, CancellationToken ct)
+    internal async Task SetStoredThreadStatusAsync(
+        SessionThread thread, ThreadStatus status, bool requireRollout, CancellationToken ct)
     {
-        if (!await threadStore.ArchiveStoredThreadAsync(thread, requireRollout, ct))
+        if (!await threadStore.SetStoredThreadStatusAsync(thread, status, requireRollout, ct))
             return;
 
         try
         {
-            _tokenUsageStore?.ArchiveThread(thread.Id);
+            _tokenUsageStore?.SetThreadArchived(thread.Id, status == ThreadStatus.Archived);
         }
         catch (SqliteException ex)
         {
-            System.Diagnostics.Trace.TraceWarning($"Usage statistics update failed after archiving thread '{thread.Id}': {ex.Message}");
+            System.Diagnostics.Trace.TraceWarning($"Usage statistics update failed after setting thread '{thread.Id}' to {status}: {ex.Message}");
         }
     }
 

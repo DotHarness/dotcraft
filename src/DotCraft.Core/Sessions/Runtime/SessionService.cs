@@ -470,11 +470,8 @@ public sealed partial class SessionService(
         return archived;
     }
 
-    public async Task UnarchiveThreadAsync(string threadId, CancellationToken ct = default)
-        => await InvokeThreadCommandAsync(
-            threadId,
-            commandCt => ThreadLifecycle.UnarchiveAsync(threadId, commandCt),
-            ct);
+    public Task<bool> UnarchiveThreadAsync(string threadId, CancellationToken ct = default)
+        => ThreadLifecycle.UnarchiveAsync(threadId, ct);
 
     public async Task DeleteThreadPermanentlyAsync(string threadId, CancellationToken ct = default)
     {
@@ -1235,11 +1232,6 @@ public sealed partial class SessionService(
             threadId,
             commandCt => ThreadQueue.TryStartNextAsync(threadId, commandCt),
             ct);
-
-    private async Task PersistThreadStatusAsync(SessionThread thread, CancellationToken ct)
-    {
-        await PersistThreadIfMaterializedAsync(thread, ct);
-    }
 
     private ThreadEventBroker GetOrCreateBroker(string threadId) => _runtimeRegistry.GetBroker(threadId);
 
