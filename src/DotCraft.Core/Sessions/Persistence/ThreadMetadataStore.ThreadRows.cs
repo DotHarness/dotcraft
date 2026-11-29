@@ -230,7 +230,8 @@ internal sealed partial class ThreadMetadataStore
         }
     }
 
-    public SessionThread? ReadLifecycleMetadata(string threadId, string? expectedPath, long? rolloutLength)
+    public SessionThread? ReadLifecycleMetadata(
+        string threadId, string? expectedPath, long? rolloutLength, bool requireCurrent = false)
     {
         using var connection = stateRuntime.OpenConnection();
         using var command = connection.CreateCommand();
@@ -245,6 +246,10 @@ internal sealed partial class ThreadMetadataStore
 
         try
         {
+            var current = rolloutLength == reader.GetInt64(16);
+            if (requireCurrent && !current)
+                return null;
+
             var summary = ReadSummary(reader);
             return new SessionThread
             {
@@ -258,7 +263,7 @@ internal sealed partial class ThreadMetadataStore
                 ChannelContext = summary.ChannelContext,
                 ForkedFromId = summary.ForkedFromId,
                 Ephemeral = summary.Ephemeral,
-                Worktree = rolloutLength == reader.GetInt64(16) ? summary.Worktree : null,
+                Worktree = current ? summary.Worktree : null,
                 CreatedAt = summary.CreatedAt,
                 LastActiveAt = summary.LastActiveAt,
                 Metadata = summary.Metadata

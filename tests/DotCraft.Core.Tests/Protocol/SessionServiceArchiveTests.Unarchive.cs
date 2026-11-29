@@ -36,6 +36,34 @@ public sealed partial class SessionServiceArchiveTests
         Assert.Same(resumed, service.TryGetLoadedThread("root"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ColdUnarchive_CompletesInterruptedMove(bool listBeforeRetry)
+    {
+        const string id = "interrupted";
+        await SeedAsync(id, 2);
+        var chat = new RecordingChatClient();
+        await using var factory = CreateFactory(chat, new ThreadResources());
+        await using (var seed = new ThreadStore(CraftPath))
+        await using (var setup = CreateService(factory, chat, seed))
+            Assert.True(await setup.ArchiveThreadAsync(id));
+
+        File.Move(ArchivedPath(id), ActivePath(id));
+
+        await using var store = new ThreadStore(CraftPath);
+        await using var service = CreateService(factory, chat, store);
+        if (listBeforeRetry)
+            Assert.Equal(ThreadStatus.Archived, Assert.Single(await store.LoadIndexAsync()).Status);
+
+        Assert.True(await service.UnarchiveThreadAsync(id));
+        Assert.False(await service.UnarchiveThreadAsync(id));
+        AssertNoHydration(service, store, id);
+
+        Assert.Equal(ThreadStatus.Active, Assert.Single(await store.LoadIndexAsync()).Status);
+        Assert.Equal(ThreadStatus.Active, (await service.ResumeThreadAsync(id)).Status);
+    }
+
     [Fact]
     public async Task FailedUnarchiveWrite_KeepsHistoryArchivedAndAllowsRetry()
     {

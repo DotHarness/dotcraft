@@ -13,7 +13,10 @@ internal sealed partial class ThreadRolloutStore
             ThreadStatusChanged = change
         };
         ct.ThrowIfCancellationRequested();
-        File.Move(existingPath, path);
+        var moved = !string.Equals(existingPath, path, StringComparison.Ordinal);
+        if (moved)
+            File.Move(existingPath, path);
+
         try
         {
             return await AppendRecordsAsync(threadId, path, [record], CancellationToken.None);
@@ -27,7 +30,8 @@ internal sealed partial class ThreadRolloutStore
                 stream.SetLength(previousOffset);
                 stream.Flush(flushToDisk: true);
             }
-            File.Move(path, existingPath);
+            if (moved)
+                File.Move(path, existingPath);
             throw;
         }
     }

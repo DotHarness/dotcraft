@@ -52,8 +52,7 @@ public sealed partial class SessionService
             {
                 ThrowIfDirectSubAgentLifecycleOperation(root, "unarchive");
                 var subtree = await CollectSubAgentSubtreeIdsAsync(root.Id, includeClosed: false, commandCt);
-                restored = root.Status != ThreadStatus.Active;
-                await UnarchiveCoreAsync(root, loaded, commandCt);
+                restored = await UnarchiveCoreAsync(root, loaded, commandCt);
                 foreach (var id in subtree.Skip(1))
                     await owner.WithThreadForLifecycleAsync(id, UnarchiveCoreAsync, commandCt);
             }, ct);
@@ -286,10 +285,14 @@ public sealed partial class SessionService
             }
         }
 
-        private async Task UnarchiveCoreAsync(SessionThread thread, bool loaded, CancellationToken ct)
+        private async Task<bool> UnarchiveCoreAsync(SessionThread thread, bool loaded, CancellationToken ct)
         {
             if (thread.Status == ThreadStatus.Active)
-                return;
+            {
+                if (loaded || !await owner.Persistence.IsStoredThreadArchivedAsync(thread.Id, ct))
+                    return false;
+                thread.Status = ThreadStatus.Archived;
+            }
 
             var previousStatus = thread.Status;
             try
@@ -313,6 +316,7 @@ public sealed partial class SessionService
             if (owner._runtimeRegistry.TryGetRuntime(thread.Id, out var runtime))
                 runtime.McpRefresh = new ThreadMcpRefresh();
             PublishThreadStatusChanged(thread.Id, previousStatus, thread.Status);
+            return true;
         }
 
         private async Task DeleteCoreAsync(string threadId, SessionThread? deletingThread, CancellationToken ct)

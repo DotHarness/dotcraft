@@ -28,6 +28,25 @@ public sealed partial class ThreadStore
         return thread;
     }
 
+    internal async Task<bool> IsStoredThreadArchivedAsync(string threadId, CancellationToken ct)
+    {
+        using var gate = await ThreadRolloutWriteGate.AcquireAsync(_botPath, threadId, ct);
+        var path = ResolvePersistedHistoryPath(threadId);
+        var length = new FileInfo(path).Length;
+        if (_metadataStore.ReadLifecycleMetadata(threadId, path, length, requireCurrent: true) is { } current)
+            return current.Status == ThreadStatus.Archived;
+
+        var archivedPath = _rolloutStore.GetExpectedPath(threadId, archived: true);
+        if (!File.Exists(archivedPath)
+            && _metadataStore.ReadLifecycleMetadata(threadId, archivedPath, length, requireCurrent: true)
+                is { Status: ThreadStatus.Archived })
+            return true;
+
+        var scanned = await ThreadSummaryScanner.ScanMetadataAsync(path, ct)
+            ?? throw new InvalidDataException("The canonical thread header is unreadable.");
+        return scanned.Summary.Status == ThreadStatus.Archived;
+    }
+
     private void VerifyDeletionIdentity(string threadId)
     {
         foreach (var archived in new[] { false, true })

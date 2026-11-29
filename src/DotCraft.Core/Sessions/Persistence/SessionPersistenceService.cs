@@ -72,6 +72,9 @@ public sealed partial class SessionPersistenceService(
         string threadId, CancellationToken ct, bool forDeletion) =>
         threadStore.ReadThreadLifecycleMetadataAsync(threadId, ct, forDeletion);
 
+    internal Task<bool> IsStoredThreadArchivedAsync(string threadId, CancellationToken ct) =>
+        threadStore.IsStoredThreadArchivedAsync(threadId, ct);
+
     internal string? GetSubAgentParentThreadId(string threadId) => threadStore.GetSubAgentParentThreadId(threadId);
 
     internal bool ThreadExists(string threadId) => threadStore.ThreadExists(threadId);

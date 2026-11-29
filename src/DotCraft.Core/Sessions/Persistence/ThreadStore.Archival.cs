@@ -17,7 +17,8 @@ public sealed partial class ThreadStore
             LastActiveAt = status == ThreadStatus.Active ? DateTimeOffset.UtcNow : null
         };
 
-        if (path is not null && _rolloutStore.IsArchivedPath(path) != (status == ThreadStatus.Archived))
+        if (path is not null
+            && (thread.Status != status || _rolloutStore.IsArchivedPath(path) != (status == ThreadStatus.Archived)))
         {
             await _rolloutStore.CloseThreadAsync(threadId, CancellationToken.None);
             var previousOffset = new FileInfo(path).Length;
