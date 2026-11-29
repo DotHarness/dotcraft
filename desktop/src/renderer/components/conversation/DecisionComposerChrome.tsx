@@ -26,7 +26,8 @@ export const decisionComposerBodyStyle: CSSProperties = {
 
 export const decisionComposerChoiceListStyle: CSSProperties = {
   display: 'grid',
-  gap: '4px'
+  gap: '4px',
+  minWidth: 0
 }
 
 export const decisionComposerTitleRowStyle: CSSProperties = {
@@ -40,6 +41,7 @@ export const decisionComposerTitleRowStyle: CSSProperties = {
 export const decisionComposerTitleStyle: CSSProperties = {
   minWidth: 0,
   flex: '1 1 auto',
+  overflowWrap: 'anywhere',
   color: 'var(--text-primary)',
   fontSize: 'var(--conversation-font-size)',
   fontWeight: 600,

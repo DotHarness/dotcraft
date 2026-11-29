@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
+import { AsyncQuestionAnswerButton } from './AsyncQuestionDock'
 import { Image as ImageIcon } from 'lucide-react'
 import type { ConversationItem, ConversationTurn } from '../../types/conversation'
 import { isToolLikeItemType } from '../../types/conversation'
@@ -286,7 +287,9 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
               isLastTurn={isLastTurn}
               readOnly={readOnly}
               showFooter={isFooterMessage && !awaitingTasks}
-              afterContent={isFooterMessage ? <>{turnCompletionContent}{replyStatusSeat}</> : undefined}
+              afterContent={isFooterMessage
+                ? <>{item.questions && <AsyncQuestionAnswerButton item={item} turn={turn} />}{turnCompletionContent}{replyStatusSeat}</>
+                : item.questions ? <AsyncQuestionAnswerButton item={item} turn={turn} /> : undefined}
             />
           )
         })
@@ -472,7 +475,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
 
 function shouldHideCoordinationTool(item: ConversationItem, turnRunning: boolean): boolean {
   if (!isToolLikeItemType(item.type)) return false
-  if (item.presentation?.presentationId === CORE_TOOL_PRESENTATION_IDS.sendUserMessageAsync) return true
+  if (item.presentation?.presentationId === CORE_TOOL_PRESENTATION_IDS.requestUserInputAsync) return true
   if (isWrapUpItem(item)) return true
   if (resolveToolKind(item) === 'writeStdin') return !isToolExecutionFailure(item)
   return item.presentation?.presentationId === 'core.request-user-input'

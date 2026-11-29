@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DotCraft.Sessions;
 using DotCraft.Tools;
 using Xunit;
 
@@ -7,40 +8,49 @@ namespace DotCraft.Core.Tests.Tools;
 public sealed class UserCoordinationToolsTests
 {
     [Fact]
-    public async Task SendUserMessageAsync_ValidatesAndDispatches()
+    public async Task RequestUserInputAsync_ValidatesAndDispatches()
     {
-        var messages = new List<string>();
+        var asked = new List<IReadOnlyList<AsyncUserInputQuestion>>();
         var invocation = Invocation(new UserCoordinationRuntimeContext(
-            (message, _) =>
+            (questions, _) =>
             {
-                messages.Add(message);
+                asked.Add(questions);
                 return Task.CompletedTask;
             }));
         var tools = new UserCoordinationTools();
 
-        Assert.Contains("error", await tools.SendUserMessageAsync("  ", invocation));
-        var result = await tools.SendUserMessageAsync(" Ask now ", invocation);
+        Assert.Contains("error", await tools.RequestUserInputAsync([], invocation));
+        Assert.Contains("error", await tools.RequestUserInputAsync([new() { Title = "  " }], invocation));
+        Assert.Contains("error", await tools.RequestUserInputAsync([new() { Title = "Pick", Options = [] }], invocation));
+        Assert.Contains("error", await tools.RequestUserInputAsync([new() { Title = "Pick", Options = ["A", " "] }], invocation));
+        var result = await tools.RequestUserInputAsync(
+            [new() { Title = " Stop Play Mode? ", Options = [" Yes ", "Later"] }, new() { Title = "Outline color?" }],
+            invocation);
 
-        Assert.Equal(["Ask now"], messages);
+        var questions = Assert.Single(asked);
+        Assert.Equal("Stop Play Mode?", questions[0].Title);
+        Assert.Equal(["Yes", "Later"], questions[0].Options);
+        Assert.Equal("Outline color?", questions[1].Title);
+        Assert.Null(questions[1].Options);
         Assert.True(JsonDocument.Parse(result).RootElement.GetProperty("accepted").GetBoolean());
     }
 
     [Fact]
-    public async Task ChildThread_CannotMessageTheUser()
+    public async Task ChildThread_CannotAskTheUser()
     {
-        var sent = false;
+        var asked = false;
         var invocation = Invocation(new UserCoordinationRuntimeContext(
             (_, _) =>
             {
-                sent = true;
+                asked = true;
                 return Task.CompletedTask;
             }), topLevel: false);
         var tools = new UserCoordinationTools();
 
-        var message = JsonDocument.Parse(await tools.SendUserMessageAsync("Ask now", invocation)).RootElement;
+        var message = JsonDocument.Parse(await tools.RequestUserInputAsync([new() { Title = "Ask now" }], invocation)).RootElement;
 
         Assert.True(message.TryGetProperty("error", out _));
-        Assert.False(sent);
+        Assert.False(asked);
     }
 
     private static ToolInvocationContext Invocation(UserCoordinationRuntimeContext coordination, bool topLevel = true) =>

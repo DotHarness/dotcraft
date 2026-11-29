@@ -214,6 +214,39 @@ public sealed class SessionWireModelsTests
     }
 
     [Fact]
+    public void ToWire_AsyncQuestionMessage_SerializesQuestions()
+    {
+        var item = new SessionItem
+        {
+            Id = "item_1",
+            TurnId = "turn_1",
+            Type = ItemType.AgentMessage,
+            Status = ItemStatus.Completed,
+            CreatedAt = new DateTimeOffset(2026, 11, 29, 10, 0, 0, TimeSpan.Zero),
+            Payload = new AgentMessagePayload
+            {
+                Text = "Stop Play Mode?\n- Yes\n- Later\n\nOutline color?",
+                DeliveryMode = "async",
+                Questions =
+                [
+                    new AsyncUserInputQuestion { Title = "Stop Play Mode?", Options = ["Yes", "Later"] },
+                    new AsyncUserInputQuestion { Title = "Outline color?" }
+                ]
+            }
+        };
+
+        var wire = item.ToWire();
+        Assert.Equal("agentMessage", wire.PayloadKind);
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(wire.Payload, SessionWireJsonOptions.Default));
+        var questions = doc.RootElement.GetProperty("questions");
+        Assert.Equal("async", doc.RootElement.GetProperty("deliveryMode").GetString());
+        Assert.Equal("Stop Play Mode?", questions[0].GetProperty("title").GetString());
+        Assert.Equal(["Yes", "Later"], questions[0].GetProperty("options").EnumerateArray().Select(option => option.GetString()));
+        Assert.Equal("Outline color?", questions[1].GetProperty("title").GetString());
+        Assert.False(questions[1].TryGetProperty("options", out _));
+    }
+
+    [Fact]
     public void ToWire_ImageGenerationItem_SerializesPayloadKindAndShape()
     {
         var item = new SessionItem

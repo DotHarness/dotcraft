@@ -13,7 +13,7 @@ const CORE_PRESENTATIONS: Record<string, { presentationId: string; options?: { o
   TaskStop: { presentationId: 'core.task', options: { operation: 'stop' } },
   EnterWorktree: { presentationId: 'core.worktree', options: { operation: 'enter' } },
   ExitWorktree: { presentationId: 'core.worktree', options: { operation: 'exit' } },
-  SendUserMessageAsync: { presentationId: 'core.send-user-message-async' },
+  RequestUserInputAsync: { presentationId: 'core.request-user-input-async' },
 }
 
 function core(toolName: string) {
@@ -62,8 +62,8 @@ describe('turn layout', () => {
   it('shows neither coordination calls nor Code mode waits, only the calls a script makes', () => {
     const items = [
       item('userMessage', { text: 'Check it' }),
-      item('toolCall', { ...core('SendUserMessageAsync'), callId: 'm1', arguments: { message: 'Question?' } }),
-      item('toolResult', { ...core('SendUserMessageAsync'), callId: 'm1', result: '{"accepted":true}' }),
+      item('toolCall', { ...core('RequestUserInputAsync'), callId: 'm1', arguments: { questions: [{ title: 'Question?' }] } }),
+      item('toolResult', { ...core('RequestUserInputAsync'), callId: 'm1', result: '{"accepted":true}' }),
       item('toolCall', { toolName: 'CodeModeWait', source: { kind: 'CoreNative', sourceId: 'code-mode' }, callId: 'w1', arguments: { cell_id: 'c1' } }),
       ...read('a.ts', 'r1'),
       item('toolResult', { toolName: 'CodeModeWait', source: { kind: 'CoreNative', sourceId: 'code-mode' }, callId: 'w1', result: 'Script completed' }),
@@ -182,6 +182,24 @@ describe('turn layout', () => {
     ]
     const transcript = buildTranscript(history(items, 'completed'))
     expect(transcript.filter((entry) => entry.kind === 'user')).toMatchObject([{ text: 'Run the build' }, { text: 'Run the review workflow' }])
+  })
+
+  it('shows an answer to async questions literally without inline reference parsing', () => {
+    const reply = '<send_user_message_question_reply>' + JSON.stringify([
+      { questionItemId: '["RequestUserInputAsync","t1","i1",0]', question: 'Which package?', answer: 'Use @scope/package and $HOME' },
+    ]) + '</send_user_message_question_reply>'
+    const items = [
+      item('userMessage', { text: 'Check it' }),
+      item('userMessage', { text: reply, deliveryMode: 'guidance' }),
+    ]
+    const transcript = buildTranscript(history(items, 'running'))
+    expect(transcript.filter((entry) => entry.kind === 'user')).toMatchObject([
+      { text: 'Check it' },
+      {
+        text: 'Which package? Use @scope/package and $HOME',
+        segments: [{ type: 'text', value: 'Which package? Use @scope/package and $HOME' }],
+      },
+    ])
   })
 
   it('opens a turn woken by a background task with how the task ended', () => {

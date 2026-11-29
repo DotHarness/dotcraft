@@ -205,6 +205,7 @@ export interface AgentImportUploadResult {
 export interface AgentMessagePayload {
   deliveryMode?: string | null;
   phase?: string | null;
+  questions?: AsyncUserInputQuestion[] | null;
   text: string;
   [key: string]: unknown;
 }
@@ -422,6 +423,12 @@ export interface ApprovalShellDetails {
   reasons: string[];
   rememberedPrefixes: string[][];
   remembersExactCommand: boolean;
+  [key: string]: unknown;
+}
+
+export interface AsyncUserInputQuestion {
+  options?: string[] | null;
+  title: string;
   [key: string]: unknown;
 }
 

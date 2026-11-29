@@ -1,5 +1,7 @@
 import { projectInputParts } from '../../utils/inputPresentation'
 import { SentContextAttachments } from './SentContextAttachments'
+import css from './UserMessageBlock.module.css'
+import { displayAsyncQuestionReply, parseAsyncQuestionReply } from '../../utils/asyncQuestions'
 import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Image as ImageIcon, Pencil } from 'lucide-react'
 import { Textarea } from '../ui/Input'
@@ -108,10 +110,13 @@ export function UserMessageBlock({
       scope: imageScope
     }))
   }, [hydratedImages, messageId, remoteWorkspaceActive, imageScope])
+  const questionReplies = useMemo(() => parseAsyncQuestionReply(text), [text])
   const sentText = useMemo(() => splitMessageComments(stripSystemReminderBlocks(text)), [text])
-  const displayText = sentText.text
-  const contexts = projected && nativeInputParts?.length ? projected.contexts : sentText.comments
-  const segments = nativeInputParts != null && nativeInputParts.length > 0
+  const displayText = questionReplies ? displayAsyncQuestionReply(text) : sentText.text
+  const contexts = questionReplies ? [] : projected && nativeInputParts?.length ? projected.contexts : sentText.comments
+  const segments = questionReplies
+    ? []
+    : nativeInputParts != null && nativeInputParts.length > 0
     ? segmentsFromNativeInputParts(projected!.parts)
     : displayText.length > 0
       ? parseUserMessageSegments(displayText)
@@ -293,7 +298,17 @@ export function UserMessageBlock({
             })}
           </div>
         )}
-        {textSegments.length > 0 && (
+        {questionReplies && (
+          <div className={css.questionReplies}>
+            {questionReplies.map((reply, index) => (
+              <div key={index} className={css.questionReply}>
+                <span className={css.questionReplyQuestion}>{reply.question}</span>
+                <span>{reply.answer}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {!questionReplies && textSegments.length > 0 && (
           <span>
             {textSegments.map((seg, idx) =>
               seg.type === 'text' ? (

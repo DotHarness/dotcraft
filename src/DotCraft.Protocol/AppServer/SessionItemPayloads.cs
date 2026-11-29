@@ -106,6 +106,21 @@ public sealed class AgentMessagePayload : ExtensibleJsonObject
     [JsonPropertyName("deliveryMode")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? DeliveryMode { get; init; }
+
+    [JsonPropertyName("questions")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<AsyncUserInputQuestion>? Questions { get; init; }
+}
+
+/// <summary>A question an async agent message asks while the turn continues.</summary>
+public sealed class AsyncUserInputQuestion : ExtensibleJsonObject
+{
+    [JsonPropertyName("title")]
+    public required string Title { get; init; }
+
+    [JsonPropertyName("options")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Options { get; init; }
 }
 
 

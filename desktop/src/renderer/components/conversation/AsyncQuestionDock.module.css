@@ -1,0 +1,90 @@
+.card {
+  max-height: 40vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--composer-input-rest-border);
+  border-radius: 20px;
+  background: var(--composer-input-background);
+  box-shadow: var(--composer-input-shadow);
+}
+
+.header {
+  display: flex;
+  min-height: 24px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+  color: var(--text-secondary);
+  font-size: var(--type-ui-size);
+}
+
+.headerTitle {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.headerIcon {
+  color: var(--text-dimmed);
+}
+
+.pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--text-dimmed);
+}
+
+.pagerLabel {
+  font-size: var(--conversation-meta-size);
+  font-weight: 500;
+  line-height: var(--conversation-meta-line-height);
+  white-space: nowrap;
+}
+
+.pagerButton {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.pagerButton:disabled {
+  color: var(--text-dimmed);
+  cursor: default;
+  opacity: 0.4;
+}
+
+.body {
+  display: grid;
+  gap: 8px;
+  padding: 4px 2px 0;
+}
+
+.replyRow {
+  display: flex;
+  min-width: 0;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.answerButton {
+  align-self: flex-start;
+  margin-top: 12px;
+}

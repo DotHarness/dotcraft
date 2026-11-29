@@ -8,6 +8,9 @@ import { Bot, ChevronsDown, FileText, ListChecks, MessagesSquare, RefreshCw, Tar
 import { useLocale, useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
 import { sendComposerFollowUp } from '../../utils/composerFollowUp'
+import { ComposerAsyncQuestionDock, useComposerAsyncQuestions } from './AsyncQuestionDock'
+import { useAsyncQuestionStore } from '../../stores/asyncQuestionStore'
+import { asyncQuestionStoreKey, parseAsyncQuestionReply } from '../../utils/asyncQuestions'
 import { enqueueTurn } from '../../utils/enqueueTurn'
 import { addToast } from '../../stores/toastStore'
 import { useUIStore } from '../../stores/uiStore'
@@ -327,6 +330,10 @@ function InputComposerCore({
   const setThreadMode = useConversationStore((s) => s.setThreadMode)
   const composerPrefill = useUIStore((s) => isSideChat ? null : s.composerPrefill)
   const currentGoal = useThreadStore((s) => s.goalSnapshots.get(threadId) ?? null)
+  const activeTurn = hasSubmitOverride
+    ? runtime?.turns[runtime.turns.length - 1]
+    : turns.find((turn) => turn.id === activeTurnId) ?? turns[turns.length - 1]
+  const asyncQuestions = useComposerAsyncQuestions(activeTurn)
   const hasBackgroundActivityDock = visibleQueuedInputs.length > 0
   const locale = useLocale()
   const confirm = useConfirmDialog()
@@ -1349,11 +1356,18 @@ function InputComposerCore({
   }, [threadId, transientVoiceOrigin])
 
   const removeQueuedInput = useCallback(async (queuedInputId: string): Promise<void> => {
+    const removed = useConversationStore.getState().queuedInputs.find((item) => item.id === queuedInputId)
     try {
       const res = await window.api.appServer.sendRequest('turn/queue/remove', { threadId, queuedInputId }) as {
         queuedInputs?: unknown[]
       }
       useConversationStore.getState().setQueuedInputs((res.queuedInputs ?? []) as QueuedTurnInput[])
+      const replies = parseAsyncQuestionReply(removed?.displayText)
+      if (replies) {
+        useAsyncQuestionStore.getState().unmarkSubmitted(
+          replies.map((reply) => asyncQuestionStoreKey(threadId, reply.questionItemId))
+        )
+      }
     } catch (err) {
       addToast(err instanceof Error ? err.message : String(err), 'error')
     }
@@ -1641,6 +1655,26 @@ function InputComposerCore({
             {visiblePendingMessage && <PendingMessageIndicator message={visiblePendingMessage} />}
           </>
         )}
+        stacked={asyncQuestions.length > 0 ? (
+          <ComposerAsyncQuestionDock
+            questions={asyncQuestions}
+            threadId={threadId}
+            workspacePath={workspacePath}
+            activeTurnId={activeTurnId}
+            onSubmitText={submitOverride
+              ? (text) => Promise.resolve(submitOverride({
+                  text,
+                  segments: [{ type: 'text', value: text }],
+                  contexts: [],
+                  files: [],
+                  images: [],
+                  inputParts: [{ type: 'text', text }],
+                  visibleText: text,
+                  bodyText: text
+                }))
+              : undefined}
+          />
+        ) : undefined}
         adaptiveToolbar
         inputEffectsVoiceOrigin={threadId}
         desktopPluginSurfaceContext={desktopPluginSurfaceContext}

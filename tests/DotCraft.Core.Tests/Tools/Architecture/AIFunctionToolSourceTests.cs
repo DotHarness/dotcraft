@@ -149,15 +149,15 @@ public sealed class AIFunctionToolSourceTests
         Assert.Equal(
             hasAsyncMessage,
             registrations.Any(registration =>
-                registration.Definition.Name == new ToolName(null, nameof(UserCoordinationTools.SendUserMessageAsync))));
+                registration.Definition.Name == new ToolName(null, nameof(UserCoordinationTools.RequestUserInputAsync))));
         Assert.All(registrations, registration =>
             Assert.Equal(ToolPolicyScope.RuntimeManaged, registration.Definition.PolicyScope));
         if (hasAsyncMessage)
         {
             var send = registrations.Single(registration =>
-                registration.Definition.Name.Name == nameof(UserCoordinationTools.SendUserMessageAsync));
+                registration.Definition.Name.Name == nameof(UserCoordinationTools.RequestUserInputAsync));
             Assert.Equal(ToolExposure.DirectModelOnly, send.Exposure);
-            Assert.Equal("core.send-user-message-async", send.Definition.Presentation?.Id.Value);
+            Assert.Equal("core.request-user-input-async", send.Definition.Presentation?.Id.Value);
         }
         if (threadKind != ToolPlanningThreadKind.Internal)
         {

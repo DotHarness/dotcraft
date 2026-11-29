@@ -1148,11 +1148,18 @@ public sealed partial class SessionServiceRuntimeSignalTests : SessionServiceRun
     }
 
     [Fact]
-    public async Task SubmitInputAsync_AsyncUserMessageContinuesTheToolLoop()
+    public async Task SubmitInputAsync_AsyncQuestionContinuesTheToolLoop()
     {
         var chatClient = new CoordinationToolCallChatClient(
-            nameof(UserCoordinationTools.SendUserMessageAsync),
-            new Dictionary<string, object?> { ["message"] = "Which target should I prefer?" });
+            nameof(UserCoordinationTools.RequestUserInputAsync),
+            new Dictionary<string, object?>
+            {
+                ["questions"] = new object[]
+                {
+                    new Dictionary<string, object?> { ["title"] = "Which target should I prefer?", ["options"] = new[] { "Desktop", "Mobile" } },
+                    new Dictionary<string, object?> { ["title"] = "Anything else?" }
+                }
+            });
         await using var agentFactory = CreateAgentFactory(chatClient);
         var service = CreateService(agentFactory, chatClient, useStreamingFunctionInvoker: true);
         var thread = await service.CreateThreadAsync(MakeIdentity());
@@ -1167,13 +1174,30 @@ public sealed partial class SessionServiceRuntimeSignalTests : SessionServiceRun
             Assert.Single(turn.Items, item =>
                 item.Type == ItemType.AgentMessage
                 && item.Payload is AgentMessagePayload { DeliveryMode: "async" }).Payload);
-        Assert.Equal("Which target should I prefer?", message.Text);
+        Assert.Equal("Which target should I prefer?\n- Desktop\n- Mobile\n\nAnything else?", message.Text);
+        Assert.Collection(message.Questions!,
+            question =>
+            {
+                Assert.Equal("Which target should I prefer?", question.Title);
+                Assert.Equal(["Desktop", "Mobile"], question.Options);
+            },
+            question =>
+            {
+                Assert.Equal("Anything else?", question.Title);
+                Assert.Null(question.Options);
+            });
         Assert.Contains(chatClient.FollowUpMessages.SelectMany(item => item.Contents),
             content => content is FunctionResultContent { CallId: "coordination-call" });
         Assert.True(events.FindIndex(item =>
             item.EventType == SessionEventType.ItemCompleted
             && item.ItemPayload?.Payload is AgentMessagePayload { DeliveryMode: "async" })
             < events.FindIndex(item => item.EventType == SessionEventType.TurnCompleted));
+
+        var reloaded = await new ThreadStore(_tempDir).LoadThreadAsync(thread.Id);
+        var persisted = Assert.IsType<AgentMessagePayload>(Assert.Single(Assert.Single(reloaded!.Turns).Items, item =>
+            item.Payload is AgentMessagePayload { DeliveryMode: "async" }).Payload);
+        Assert.Equal(["Which target should I prefer?", "Anything else?"], persisted.Questions!.Select(question => question.Title));
+        Assert.Equal(["Desktop", "Mobile"], persisted.Questions![0].Options);
     }
 
     [Theory]

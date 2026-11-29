@@ -7,7 +7,7 @@ import { Textarea } from '../ui/Input'
 import { CurrentUserAvatar } from '../ui/UserAvatar'
 import { VoiceInputControl } from '../conversation/VoiceInputControl'
 import { focusComposer } from '../conversation/composerFocus'
-import { useCommentVoice } from '../conversation/useCommentVoice'
+import { useInlineVoice } from '../conversation/useInlineVoice'
 import './line-comment.css'
 import { isSendNowShortcut } from '../conversation/composerSend'
 
@@ -89,7 +89,7 @@ export function LineCommentCard({
     setComment(value)
     onChange?.(value)
   }
-  const voice = useCommentVoice(comment, update)
+  const voice = useInlineVoice({ getText: () => comment, setText: update })
   const canSubmit = comment.length > 0 && !voice.busy
 
   useLayoutEffect(() => {

@@ -335,7 +335,7 @@ public sealed class SessionServiceManualCompactionTests : IDisposable
 
         Assert.Equal("partial", result.Outcome);
         Assert.Equal(
-            ["GetStatus", "SendUserMessageAsync", "clock__CurrentTime"],
+            ["GetStatus", "RequestUserInputAsync", "clock__CurrentTime"],
             (summaryChat.Options?.Tools ?? [])
                 .Select(tool => tool.Name)
                 .OrderBy(name => name, StringComparer.Ordinal)

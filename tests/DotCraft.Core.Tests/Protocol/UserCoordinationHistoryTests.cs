@@ -23,20 +23,21 @@ public sealed class UserCoordinationHistoryTests
                 Item(ItemType.UserMessage, new UserMessagePayload { Text = "start" }, 1),
                 Item(ItemType.ToolCall, new ToolCallPayload
                 {
-                    ToolName = "SendUserMessageAsync",
-                    ProviderFlatName = "SendUserMessageAsync",
+                    ToolName = "RequestUserInputAsync",
+                    ProviderFlatName = "RequestUserInputAsync",
                     CallId = "call_1",
-                    Arguments = new JsonObject { ["message"] = "question" }
+                    Arguments = new JsonObject { ["questions"] = new JsonArray(new JsonObject { ["title"] = "question" }) }
                 }, 2),
                 Item(ItemType.AgentMessage, new AgentMessagePayload
                 {
                     Text = "question",
-                    DeliveryMode = "async"
+                    DeliveryMode = "async",
+                    Questions = [new AsyncUserInputQuestion { Title = "question" }]
                 }, 3),
                 Item(ItemType.ToolResult, new ToolResultPayload
                 {
-                    ToolName = "SendUserMessageAsync",
-                    ProviderFlatName = "SendUserMessageAsync",
+                    ToolName = "RequestUserInputAsync",
+                    ProviderFlatName = "RequestUserInputAsync",
                     CallId = "call_1",
                     Result = "{\"accepted\":true}",
                     Success = true

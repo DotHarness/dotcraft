@@ -205,7 +205,7 @@ public sealed partial class SessionService
                 await turnCommitter.CommitAsync();
             }
 
-            async Task SendUserMessageAsync(string message, CancellationToken sendCt)
+            async Task RequestUserInputAsync(IReadOnlyList<AsyncUserInputQuestion> questions, CancellationToken sendCt)
             {
                 sendCt.ThrowIfCancellationRequested();
                 FinalizeStreamingAgentMessage();
@@ -222,9 +222,11 @@ public sealed partial class SessionService
                     CompletedAt = now,
                     Payload = new AgentMessagePayload
                     {
-                        Text = message,
+                        Text = string.Join("\n\n", questions.Select(question =>
+                            string.Join("\n", (question.Options ?? []).Select(option => $"- {option}").Prepend(question.Title)))),
                         DeliveryMode = "async",
-                        Phase = AgentMessagePhases.FinalAnswer
+                        Phase = AgentMessagePhases.FinalAnswer,
+                        Questions = questions
                     }
                 };
 
@@ -1115,7 +1117,7 @@ public sealed partial class SessionService
                     IsTopLevelThread = isTopLevelThread,
                     GetApprovalPolicy = () => ResolveLiveApprovalPolicy(thread),
                     UserCoordination = ToolPlanningThreadClassifier.Classify(thread) != ToolPlanningThreadKind.Internal
-                        ? new UserCoordinationRuntimeContext(SendUserMessageAsync)
+                        ? new UserCoordinationRuntimeContext(RequestUserInputAsync)
                         : null,
                     RequestUserInput = isTopLevelThread
                         ? new RequestUserInputRuntimeContext(async questions =>

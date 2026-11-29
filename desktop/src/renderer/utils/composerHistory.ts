@@ -7,6 +7,7 @@ import { projectInputParts } from './inputPresentation'
 import { splitThreadMentions } from './threadReferences'
 import { loadLocalImageDataUrl } from '../components/conversation/imagePreview/galleryImages'
 import { isVisibleUserMessage } from './visibleUserMessage'
+import { parseAsyncQuestionReply } from './asyncQuestions'
 export interface ComposerHistoryEntry {
   clientUserMessageId?: string
   text: string
@@ -31,7 +32,7 @@ export function buildComposerHistory(turns: ConversationTurn[], threadId: string
 }
 
 function userItemToComposerHistoryEntry(item: ConversationItem): ComposerHistoryEntry | null {
-  if (!isVisibleUserMessage(item)) return null
+  if (!isVisibleUserMessage(item) || parseAsyncQuestionReply(item.text)) return null
   const text = item.text ?? ''
 
   const inputParts = item.nativeInputParts
