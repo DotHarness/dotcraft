@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   useComposerDraftStore,
   threadComposerDraftHasContent
@@ -48,5 +48,26 @@ describe('composerDraftStore', () => {
     expect(threadComposerDraftHasContent({ text: '   ', images: [], files: [] })).toBe(false)
     expect(threadComposerDraftHasContent({ text: 'hi', images: [], files: [] })).toBe(true)
     expect(threadComposerDraftHasContent({ text: '', images: [image()], files: [] })).toBe(true)
+  })
+
+  it('bounds in-memory drafts to 100 entries by evicting the oldest updated drafts', () => {
+    let now = 1_000
+    const spy = vi.spyOn(Date, 'now').mockImplementation(() => {
+      now += 10
+      return now
+    })
+    try {
+      for (let i = 0; i < 105; i++) {
+        drafts().saveDraft(`thread-${i}`, { text: `Draft ${i}`, segments: [], images: [], files: [] })
+      }
+      const storedKeys = Object.keys(drafts().draftsByThread)
+      expect(storedKeys).toHaveLength(100)
+      expect(drafts().draftsByThread['thread-0']).toBeUndefined()
+      expect(drafts().draftsByThread['thread-4']).toBeUndefined()
+      expect(drafts().draftsByThread['thread-5']?.text).toBe('Draft 5')
+      expect(drafts().draftsByThread['thread-104']?.text).toBe('Draft 104')
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

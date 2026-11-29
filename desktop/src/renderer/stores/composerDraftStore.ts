@@ -4,6 +4,8 @@ import { create } from 'zustand'
 import type { ComposerDraftSegment } from '../types/composerDraft'
 import type { ComposerFileAttachment, ImageAttachment } from '../types/conversation'
 
+const MAX_DRAFTS = 100
+
 export interface ThreadComposerDraft {
   clientUserMessageId?: string
   text: string
@@ -55,9 +57,21 @@ export const useComposerDraftStore = create<ComposerDraftStore>((set, get) => ({
       updatedAt: Date.now()
     }
     savePlainComposerDraft(threadId, draft.text)
-    set((state) => ({
-      draftsByThread: { ...state.draftsByThread, [threadId]: next }
-    }))
+    set((state) => {
+      const draftsByThread: Record<string, ThreadComposerDraft> = {
+        ...state.draftsByThread,
+        [threadId]: next
+      }
+      const keys = Object.keys(draftsByThread)
+      if (keys.length > MAX_DRAFTS) {
+        keys
+          .filter((key) => key !== threadId)
+          .sort((a, b) => draftsByThread[a].updatedAt - draftsByThread[b].updatedAt)
+          .slice(0, keys.length - MAX_DRAFTS)
+          .forEach((key) => { delete draftsByThread[key] })
+      }
+      return { draftsByThread }
+    })
   },
 
   clearDraft(threadId) {

@@ -2,7 +2,7 @@ import { savePlainComposerDraft } from '../../utils/plainComposerDraft'
 import { hasPendingPastedText, usePastedText } from './usePastedText'
 import { buildComposerHistory, queuedInputToComposerDraft, linearLengthOfComposerEntry, type ComposerHistoryEntry, type ComposerDraftSnapshot } from '../../utils/composerHistory'
 import { useComposerContextStore } from '../../stores/composerContextStore'
-import { useRef, useState, useCallback, useEffect, useMemo, type CSSProperties } from 'react'
+import { useRef, useState, useCallback, useEffect, useLayoutEffect, useMemo, type CSSProperties } from 'react'
 import type { DesktopPluginComposerSurfaceContext } from '@dotcraft/plugin'
 import { Bot, ChevronsDown, FileText, ListChecks, MessagesSquare, RefreshCw, Target } from 'lucide-react'
 import { useLocale, useT } from '../../contexts/LocaleContext'
@@ -19,6 +19,7 @@ import { useThreadStore } from '../../stores/threadStore'
 import {
   useComposerDraftStore,
   threadComposerDraftHasContent,
+  type ThreadComposerDraft,
   type ThreadComposerDraftInput
 } from '../../stores/composerDraftStore'
 import type { ThreadGoal } from '../../types/thread'
@@ -184,7 +185,7 @@ export function InputComposer(props: InputComposerProps): JSX.Element {
 
   return (
     <DesktopPluginSurface name="composer" context={context}>
-      <InputComposerCore {...props} desktopPluginSurfaceContext={context} />
+      <InputComposerCore key={props.threadId} {...props} desktopPluginSurfaceContext={context} />
     </DesktopPluginSurface>
   )
 }
@@ -235,8 +236,13 @@ function InputComposerCore({
   const isSideChat = variant === 'sideChat'
   const ownsThreadControls = !isAgentBuilder && !isSideChat
   const hasSubmitOverride = submitOverride !== undefined
-  const [images, setImages] = useState<ImageAttachment[]>([])
-  const [files, setFiles] = useState<ComposerFileAttachment[]>([])
+  const [initialDraft] = useState<ThreadComposerDraft | null>(() => {
+    if (!isSideChat && useUIStore.getState().composerPrefill) return null
+    const draft = useComposerDraftStore.getState().getDraft(threadId)
+    return draft && threadComposerDraftHasContent(draft) ? draft : null
+  })
+  const [images, setImages] = useState<ImageAttachment[]>(() => [...(initialDraft?.images ?? [])])
+  const [files, setFiles] = useState<ComposerFileAttachment[]>(() => [...(initialDraft?.files ?? [])])
   const [atQuery, setAtQuery] = useState<string | null>(null)
   const [mentionDismissed, setMentionDismissed] = useState(false)
   const [slashQuery, setSlashQuery] = useState<string | null>(null)
@@ -265,7 +271,18 @@ function InputComposerCore({
   const historyDraftRef = useRef<ComposerDraftSnapshot | null>(null)
   // Latest composer contents, mirrored from change handlers so the per-thread
   // draft can be saved on unmount even after `richRef` has been detached.
-  const latestDraftRef = useRef<ComposerDraftSnapshot>(emptyComposerDraftSnapshot())
+  const latestDraftRef = useRef<ComposerDraftSnapshot>(
+    initialDraft
+      ? {
+          clientUserMessageId: initialDraft.clientUserMessageId,
+          text: initialDraft.text,
+          contexts: initialDraft.contexts,
+          segments: [...initialDraft.segments],
+          files: [...initialDraft.files],
+          images: [...initialDraft.images]
+        }
+      : emptyComposerDraftSnapshot()
+  )
   const capabilities = useConnectionStore((s) => s.capabilities)
   const effectiveFileWorkspacePath = fileWorkspacePath ?? workspacePath
   const activeThread = useThreadStore((s) => s.activeThread?.id === threadId ? s.activeThread : null)
@@ -475,7 +492,7 @@ function InputComposerCore({
   const pastedText = usePastedText(threadId, effectiveFileWorkspacePath, remoteWorkspace)
   const contexts = useComposerContextStore((state) => state.getContexts(threadId))
 
-  const restoredSubmissionId = useRef<string | undefined>(undefined)
+  const restoredSubmissionId = useRef<string | undefined>(initialDraft?.clientUserMessageId)
   const captureComposerDraft = useCallback((): ComposerDraftSnapshot => ({
     clientUserMessageId: restoredSubmissionId.current,
     text: richRef.current?.getText() ?? '',
@@ -561,7 +578,12 @@ function InputComposerCore({
     latestDraftRef.current = { ...latestDraftRef.current, files }
   }, [files])
 
-  useEffect(() => { latestDraftRef.current = { ...latestDraftRef.current, contexts } }, [contexts])
+  useEffect(() => {
+    latestDraftRef.current = {
+      ...latestDraftRef.current,
+      contexts: useComposerContextStore.getState().getContexts(threadId)
+    }
+  }, [contexts, threadId])
 
   const resetComposerInput = useCallback((): void => {
     restoredSubmissionId.current = undefined
@@ -595,32 +617,26 @@ function InputComposerCore({
     savePlainComposerDraft(threadId, restored.text)
   }, [applyComposerSnapshot, threadId])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const id = threadId
-    setHydratedThreadId(null)
-    restoredSubmissionId.current = undefined
-    latestDraftRef.current = emptyComposerDraftSnapshot()
-    let restoreTimer: number | undefined
-    if (isSideChat || !useUIStore.getState().composerPrefill) {
-      const draft = useComposerDraftStore.getState().getDraft(id)
-      if (draft && threadComposerDraftHasContent(draft)) {
-        restoreTimer = window.setTimeout(() => {
-          applyComposerSnapshot({ clientUserMessageId: draft.clientUserMessageId, text: draft.text, segments: draft.segments, contexts: useComposerContextStore.getState().getContexts(id).length ? useComposerContextStore.getState().getContexts(id) : draft.contexts }, draft.files, draft.images)
-          latestDraftRef.current = {
-            clientUserMessageId: draft.clientUserMessageId,
-            text: draft.text,
-            contexts: draft.contexts,
-            segments: [...draft.segments],
-            files: [...draft.files],
-            images: [...draft.images]
-          }
-          setHydratedThreadId(id)
-        }, 0)
-      }
+    if (initialDraft) {
+      const liveContexts = useComposerContextStore.getState().getContexts(id)
+      const restoredContexts = liveContexts.length > 0 ? liveContexts : initialDraft.contexts
+      applyComposerSnapshot(
+        {
+          clientUserMessageId: initialDraft.clientUserMessageId,
+          text: initialDraft.text,
+          segments: initialDraft.segments,
+          contexts: restoredContexts
+        },
+        initialDraft.files,
+        initialDraft.images
+      )
     }
-    if (restoreTimer === undefined) setHydratedThreadId(id)
+    if (isSideChat || !useUIStore.getState().composerPrefill) {
+      setHydratedThreadId(id)
+    }
     return () => {
-      if (restoreTimer !== undefined) window.clearTimeout(restoreTimer)
       const snapshot = latestDraftRef.current
       if (threadComposerDraftHasContent(snapshot)) {
         useComposerDraftStore.getState().saveDraft(id, snapshot)
@@ -628,7 +644,7 @@ function InputComposerCore({
         useComposerDraftStore.getState().clearDraft(id)
       }
     }
-  }, [threadId, applyComposerSnapshot, isSideChat])
+  }, [threadId, initialDraft, applyComposerSnapshot, isSideChat])
 
   const handleHistoryNavigate = useCallback((direction: 'previous' | 'next'): boolean => {
     if (showMentionPopover || showCommandPopover || showSkillPopover || goalPopoverOpen) {

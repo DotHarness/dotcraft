@@ -23,6 +23,7 @@ import { ThreadCreatingContent } from '../conversation/ThreadCreatingContent'
 import { WorktreeCreationCard } from '../worktreeCreation/WorktreeCreationCard'
 import { useWorktreeCreationStore } from '../../stores/worktreeCreationStore'
 import { useComposerDraftStore } from '../../stores/composerDraftStore'
+import { useComposerContextStore } from '../../stores/composerContextStore'
 import type { ComposerDraftSnapshot } from '../../utils/composerHistory'
 import { mergeRestoredComposerDraft } from '../../utils/composerSubmission'
 import type { Thread } from '../../types/thread'
@@ -184,9 +185,18 @@ export function ConversationPanel({
     const createdThreadId = pendingThreadCreation?.threadId
     if (!createdThreadId || !activeThread) return
     const parked = parkedWhileCreatingRef.current
-    if (parked) {
-      parkedWhileCreatingRef.current = null
-      useComposerDraftStore.getState().saveDraft(createdThreadId, parked)
+    parkedWhileCreatingRef.current = null
+    const draftStore = useComposerDraftStore.getState()
+    const pendingDraft = draftStore.getDraft(pendingThreadCreation.requestId)
+    if (pendingDraft) draftStore.clearDraft(pendingThreadCreation.requestId)
+    const migrated = parked && pendingDraft
+      ? mergeRestoredComposerDraft(parked, pendingDraft)
+      : parked ?? pendingDraft
+    if (migrated) {
+      draftStore.saveDraft(createdThreadId, migrated)
+      if (activeThread.id === createdThreadId) {
+        useComposerContextStore.getState().requestRestore(createdThreadId, migrated)
+      }
     }
     setPendingThreadCreation(null)
   }, [activeThread, pendingThreadCreation, setPendingThreadCreation])

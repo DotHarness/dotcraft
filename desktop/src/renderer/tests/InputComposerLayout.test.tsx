@@ -40,6 +40,7 @@ function renderComposer(extraProps: Partial<ComponentProps<typeof InputComposer>
 describe('InputComposer interactions', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
     settingsGet.mockResolvedValue({ locale: 'en' })
     appServerSendRequest.mockResolvedValue({})
     readImageAsDataUrl.mockResolvedValue({ dataUrl: 'data:image/png;base64,AA==' })
