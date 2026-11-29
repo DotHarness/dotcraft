@@ -90,7 +90,7 @@ internal static class MarketplaceDocumentLoader
                 error = "Marketplace document is empty.";
             return document;
         }
-        catch (JsonException ex)
+        catch (Exception ex) when (ex is JsonException or ArgumentException)
         {
             error = $"Failed to parse marketplace document: {ex.Message}";
             return null;

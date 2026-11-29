@@ -217,6 +217,18 @@ public sealed class ForeignMarketplaceTests : IDisposable
         AssertNoErrors(catalog.Diagnostics);
     }
 
+    [Fact]
+    public void DuplicateKeyInsideEntry_IsAParseError()
+    {
+        var source = Path.Combine(_root, "duplicate");
+        WriteDocument(source, ".agents/plugins/marketplace.json", """
+            { "name": "duplicate", "plugins": [{ "name": "a", "name": "b", "source": "./plugins/a" }] }
+            """);
+
+        Assert.Null(MarketplaceDocumentLoader.TryLoad(Path.Combine(source, ".agents", "plugins", "marketplace.json"), out var error));
+        Assert.NotEmpty(error);
+    }
+
     public void Dispose()
     {
         try
