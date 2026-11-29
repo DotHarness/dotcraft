@@ -73,13 +73,7 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
     light === 'default'
   const idle = useMascotActiveIdle({
     enabled: ambient && !sleeping && !reduced,
-    onStart: () => clearGestureRef.current(),
-    onActivity: () => {
-      setSleeping((current) => {
-        if (current && !reduced) setStartled(true)
-        return false
-      })
-    }
+    onStart: () => clearGestureRef.current()
   })
   const avatarBehavior = useComposerAvatarBehavior({
     semanticPose: semanticAvatarPose,

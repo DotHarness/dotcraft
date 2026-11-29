@@ -51,7 +51,7 @@ test('Composer swaps only at the midpoint, cancels superseded names and disposes
   }
 })
 
-test('Composer listening suppresses active idle and sleep and cancels an active trip', async t => {
+test('Composer listening suppresses active idle and sleep, and only the mascot itself wakes it', async t => {
   const dom = new JSDOM('<div id="root"></div>', { pretendToBeVisual: true })
   const keys = ['window', 'document', 'MutationObserver', 'requestAnimationFrame', 'cancelAnimationFrame', 'IS_REACT_ACT_ENVIRONMENT']
   const previous = Object.fromEntries(keys.map(key => [key, globalThis[key]]))
@@ -87,6 +87,17 @@ test('Composer listening suppresses active idle and sleep and cancels an active 
     await advance(1_400)
     await advance(1_960)
     assert.equal(mascot().dataset.mascotActiveIdle, undefined)
+    await advance(90_000)
+    assert.equal(mascot().dataset.composerAvatarPose, 'sleep')
+
+    await act(async () => {
+      window.dispatchEvent(new window.Event('pointermove'))
+      window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'a' }))
+    })
+    await advance(1_000)
+    assert.equal(mascot().dataset.composerAvatarPose, 'sleep')
+    await act(async () => document.querySelector('.composer-mascot-jelly').dispatchEvent(new window.MouseEvent('mouseover', { bubbles: true })))
+    assert.equal(mascot().dataset.composerAvatarPose, 'idle')
     await advance(90_000)
     assert.equal(mascot().dataset.composerAvatarPose, 'sleep')
 
