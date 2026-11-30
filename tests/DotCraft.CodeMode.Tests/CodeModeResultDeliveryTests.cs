@@ -154,7 +154,7 @@ public sealed class CodeModeResultDeliveryTests
             config.Tools.CodeMode.Mode = AppConfig.CodeModeSetting.Only;
             var finalizer = new CodeModeToolFinalizer(() => config, host, new CodeModeStore(), dispatcher);
             var planning = new ToolPlanningContext("thread", null, workspace, Path.Combine(workspace, ".craft"),
-                "agent", null, null, 1);
+                null, null, 1);
             var exec = (await finalizer.FinalizeAsync(snapshot, planning)).Registrations
                 .Single(static tool => tool.Definition.Name.Name == "CodeMode");
             var context = new ToolInvocationContext("thread", "turn", "exec", ToolInvocationAudience.Model,

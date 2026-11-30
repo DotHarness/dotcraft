@@ -306,7 +306,7 @@ public sealed class AgentFactory : IAsyncDisposable
     /// </summary>
     public List<AITool> CreateDefaultTools(AgentRuntimeContext toolContext)
     {
-        var planning = CreateHostPlanningContext(toolContext, AgentMode.Agent);
+        var planning = CreateHostPlanningContext(toolContext);
         var snapshot = BuildToolSnapshotAsync(GetToolSources(toolContext.CurrentThreadId), planning, toolContext)
             .AsTask().GetAwaiter().GetResult();
         return ProjectSnapshotTools(snapshot);
@@ -426,7 +426,7 @@ public sealed class AgentFactory : IAsyncDisposable
     /// </summary>
     public ChatClientAgent CreateAgentForMode(AgentMode mode, AgentModeManager? modeManager = null)
     {
-        var planning = CreateHostPlanningContext(_runtimeContext, mode);
+        var planning = CreateHostPlanningContext(_runtimeContext);
         var snapshot = BuildToolSnapshotAsync(GetToolSources(_runtimeContext.CurrentThreadId), planning, _runtimeContext)
             .AsTask().GetAwaiter().GetResult();
         var tools = ProjectSnapshotTools(snapshot);
@@ -439,14 +439,12 @@ public sealed class AgentFactory : IAsyncDisposable
     }
 
     private static ToolPlanningContext CreateHostPlanningContext(
-        AgentRuntimeContext context,
-        AgentMode mode) =>
+        AgentRuntimeContext context) =>
         new(
             context.CurrentThreadId ?? "host",
             turnId: null,
             context.WorkspacePath,
             context.BotPath,
-            mode.ToString().ToLowerInvariant(),
             profile: null,
             providerCapabilities: context.CurrentThreadSource?.SubAgent is null ? [] : ["subagent-child"],
             revision: 1,

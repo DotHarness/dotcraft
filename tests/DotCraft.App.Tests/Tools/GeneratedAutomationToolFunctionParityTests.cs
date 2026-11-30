@@ -16,7 +16,7 @@ public sealed class GeneratedAutomationToolFunctionParityTests : IDisposable
     {
         var service = new AutomationService(new(), new DotCraftPaths(_root, Path.Combine(_root, ".craft"), null), NullLogger<AutomationService>.Instance);
         var registration = Assert.Single(await new AutomationToolSource(service).GetRegistrationsAsync(
-            new ToolPlanningContext("thread", null, _root, Path.Combine(_root, ".craft"), "agent", null, [], 1)));
+            new ToolPlanningContext("thread", null, _root, Path.Combine(_root, ".craft"), null, [], 1)));
         Assert.Equal("Automation", registration.Definition.Name.Name);
         Assert.Equal("core.automation", registration.Definition.Presentation!.Id.Value);
         Assert.Equal(ToolSourceKind.CoreNative, registration.Definition.Provenance.Kind);

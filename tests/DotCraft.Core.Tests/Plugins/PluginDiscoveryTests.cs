@@ -763,7 +763,7 @@ public sealed class PluginDiscoveryTests
 
         var snapshot = await new EffectiveToolSnapshotBuilder().BuildAsync(
             sources,
-            new ToolPlanningContext("thread_1", "turn_1", NewTempDir(), NewTempDir(), "default", null, [], 1));
+            new ToolPlanningContext("thread_1", "turn_1", NewTempDir(), NewTempDir(), null, [], 1));
 
         Assert.Empty(snapshot.Registrations);
         var diagnostic = Assert.Single(snapshot.Diagnostics);

@@ -27,10 +27,10 @@ public sealed class SatellitePluginEndToEndTests
         await using var scenario = await SatelliteScenario.StartAsync(Path.Combine(harness.Root, "satellite"));
         await using var client = new RemoteToolHostClient(scenario.Directory);
         var planning = new ToolPlanningContext("plugin-thread", null, harness.Workspace,
-            Path.Combine(harness.Workspace, ".craft"), "agent", null, [], 1);
+            Path.Combine(harness.Workspace, ".craft"), null, [], 1);
         var registrations = await manager.ToolSource.GetRegistrationsAsync(planning);
         var snapshot = new EffectiveToolSnapshotBuilder().Build(RemoteToolRegistrationRouter.Wrap(registrations, client), 1);
-        client.UpdateRemoteToolSnapshot("plugin-thread", snapshot, "agent");
+        client.UpdateRemoteToolSnapshot("plugin-thread", snapshot);
         var log = Path.Combine(scenario.WorkspacePath, "plugin-lifecycle.log");
         Assert.False(File.Exists(log));
 
@@ -46,7 +46,6 @@ public sealed class SatellitePluginEndToEndTests
         Assert.Equal("agent-setting", data.GetProperty("settings").GetProperty("label").GetString());
         var remoteThread = data.GetProperty("thread").GetString();
         Assert.False(string.IsNullOrWhiteSpace(remoteThread));
-        Assert.Equal("agent", data.GetProperty("mode").GetString());
         Assert.True(data.GetProperty("running").GetBoolean());
 
         scenario.DenyTool("Probe.Run");

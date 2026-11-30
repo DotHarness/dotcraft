@@ -454,7 +454,6 @@ public sealed partial class SessionService
             turnId: null,
             toolContext.WorkspacePath,
             toolContext.BotPath,
-            config.Mode,
             config.ToolProfile,
             providerCapabilities,
             threadRuntimeState.NextToolSnapshotRevision(),

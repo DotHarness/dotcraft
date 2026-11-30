@@ -28,7 +28,7 @@ public sealed class RemoteTerminalNoticeTests : IAsyncLifetime
         _client = _server.CreateClient();
         _client.TerminalEvent += _events.Enqueue;
         _registrations = await RemoteToolHostTestHost.AgentRegistrationsAsync(_local.Path, _home.Path);
-        _client.UpdateRemoteToolSnapshot(ThreadId, new EffectiveToolSnapshotBuilder().Build(_registrations, 1), "agent");
+        _client.UpdateRemoteToolSnapshot(ThreadId, new EffectiveToolSnapshotBuilder().Build(_registrations, 1));
         _route = (await _client.ConnectAsync(ThreadId, _server.PeerId, "repo")).Route;
     }
 

@@ -125,8 +125,8 @@ public sealed class RemoteTerminalTaskTests : IDisposable
             return ValueTask.FromResult(Running);
         }
 
-        public void UpdateRemoteToolSnapshot(string threadId, EffectiveToolSnapshot snapshot, string mode) { }
-        public ValueTask PrepareTurnAsync(string threadId, EffectiveToolSnapshot snapshot, string mode,
+        public void UpdateRemoteToolSnapshot(string threadId, EffectiveToolSnapshot snapshot) { }
+        public ValueTask PrepareTurnAsync(string threadId, EffectiveToolSnapshot snapshot,
             CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
         public void ReportTurn(string threadId, string turnId, TurnStatus status) { }
         public ValueTask<RemoteToolHostCatalog> ListAsync(string threadId, CancellationToken cancellationToken = default) =>

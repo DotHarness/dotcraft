@@ -388,7 +388,6 @@ public sealed class EffectiveToolSnapshotTests
             "turn",
             "C:\\workspace",
             "C:\\workspace\\.craft",
-            "default",
             null,
             new HashSet<string>(StringComparer.Ordinal),
             11);

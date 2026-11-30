@@ -310,6 +310,68 @@ public sealed class ThreadCapabilityPolicyEvaluatorTests : IDisposable
     }
 
     [Fact]
+    public async Task EvaluateRegistration_PlanModeEnforcesPluginNativeReadOnlyHintLive()
+    {
+        var modeManager = new AgentModeManager();
+        modeManager.SwitchMode(AgentMode.Plan);
+        var registry = new ThreadToolDispatchPolicyRegistry();
+        registry.Bind("thread_policy", new ThreadConfiguration(), CreateContext(), modeManager);
+
+        var readOnly = Registration(
+            new ToolName("editor", "list"),
+            ToolSourceKind.PluginNative,
+            "acme.editor",
+            policyHints: new ToolPolicyHints(ReadOnly: true));
+        var mutating = Registration(
+            new ToolName("editor", "connect"),
+            ToolSourceKind.PluginNative,
+            "acme.editor",
+            policyHints: new ToolPolicyHints(RequiresApproval: true, ReadOnly: false));
+        var orchestrator = Registration(
+            new ToolName(null, "Workflow"),
+            ToolSourceKind.PluginNative,
+            "dynamic-workflows",
+            policyScope: ToolPolicyScope.RuntimeManaged,
+            policyHints: new ToolPolicyHints(ReadOnly: false));
+        var snapshot = new EffectiveToolSnapshotBuilder().Build([readOnly, mutating, orchestrator], revision: 1);
+        var approvalEvaluator = new CommonToolApprovalEvaluator();
+        approvalEvaluator.Bind(new AutoApproveApprovalService());
+        var dispatcher = new ToolDispatcher(
+            policyEvaluator: registry,
+            approvalEvaluator: approvalEvaluator);
+
+        var listInPlan = await dispatcher.DispatchAsync(
+            snapshot,
+            readOnly.Definition.Name,
+            [],
+            new ToolInvocationRequest("thread_policy", "turn_1", "call_1", ToolInvocationAudience.Model));
+        Assert.True(listInPlan.Success, listInPlan.Error?.Message);
+
+        var connectInPlan = await dispatcher.DispatchAsync(
+            snapshot,
+            mutating.Definition.Name,
+            [],
+            new ToolInvocationRequest("thread_policy", "turn_1", "call_2", ToolInvocationAudience.Model));
+        Assert.False(connectInPlan.Success);
+        Assert.Equal(ToolErrorCodes.Unauthorized, connectInPlan.Error?.Code);
+
+        var workflowInPlan = await dispatcher.DispatchAsync(
+            snapshot,
+            orchestrator.Definition.Name,
+            [],
+            new ToolInvocationRequest("thread_policy", "turn_1", "call_2b", ToolInvocationAudience.Model));
+        Assert.True(workflowInPlan.Success, workflowInPlan.Error?.Message);
+
+        modeManager.SwitchMode(AgentMode.Agent);
+        var connectInAgent = await dispatcher.DispatchAsync(
+            snapshot,
+            mutating.Definition.Name,
+            [],
+            new ToolInvocationRequest("thread_policy", "turn_2", "call_3", ToolInvocationAudience.Model));
+        Assert.True(connectInAgent.Success, connectInAgent.Error?.Message);
+    }
+
+    [Fact]
     public void McpToolsAnswerToTheMcpPolicyRatherThanTheProfileToolLists()
     {
         var config = new ThreadConfiguration
@@ -728,7 +790,8 @@ public sealed class ThreadCapabilityPolicyEvaluatorTests : IDisposable
         ToolSourceKind kind,
         string sourceId,
         ToolPolicyScope policyScope = ToolPolicyScope.ProfileManaged,
-        string? providerFlatNameOverride = null)
+        string? providerFlatNameOverride = null,
+        ToolPolicyHints? policyHints = null)
     {
         var id = new ToolDefinitionId(kind, sourceId, new SourceToolId(name.Name));
         return new ToolRegistration(
@@ -737,6 +800,7 @@ public sealed class ThreadCapabilityPolicyEvaluatorTests : IDisposable
                 name,
                 "test",
                 JsonDocument.Parse("""{"type":"object"}""").RootElement.Clone(),
+                policyHints: policyHints,
                 provenance: new ToolProvenance(kind, sourceId),
                 policyScope: policyScope),
             new ToolRuntimeBinding(

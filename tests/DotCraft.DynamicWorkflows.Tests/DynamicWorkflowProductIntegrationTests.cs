@@ -74,7 +74,7 @@ public sealed class DynamicWorkflowProductIntegrationTests : IDisposable
             new DynamicWorkflowParser(),
             new PluginDiscoveryService(userGlobalPluginsPath: Path.Combine(_root, "plugins"), craftHome: Path.Combine(_root, "home")));
         var source = new DynamicWorkflowToolSource(service, catalog);
-        var planning = new ToolPlanningContext("thread_parent", "turn_parent", _root, Path.Combine(_root, ".craft"), "agent", null, [], 1);
+        var planning = new ToolPlanningContext("thread_parent", "turn_parent", _root, Path.Combine(_root, ".craft"), null, [], 1);
 
         var snapshot = await new EffectiveToolSnapshotBuilder().BuildAsync([source], planning);
         var definition = Assert.Single(snapshot.ModelVisibleDefinitions);
@@ -303,7 +303,7 @@ public sealed class DynamicWorkflowProductIntegrationTests : IDisposable
             new DynamicWorkflowParser(),
             new PluginDiscoveryService(userGlobalPluginsPath: Path.Combine(_root, "plugins"), craftHome: Path.Combine(_root, "home")));
         var source = new DynamicWorkflowToolSource(service, catalog);
-        var planning = new ToolPlanningContext(parent.Id, "turn_parent", _root, Path.Combine(_root, ".craft"), "agent", null, [], 1);
+        var planning = new ToolPlanningContext(parent.Id, "turn_parent", _root, Path.Combine(_root, ".craft"), null, [], 1);
         var snapshot = await new EffectiveToolSnapshotBuilder().BuildAsync([source], planning);
         var session = DispatchProxy.Create<ISessionService, SessionServiceProxy>();
         ((SessionServiceProxy)(object)session).Thread = parent;

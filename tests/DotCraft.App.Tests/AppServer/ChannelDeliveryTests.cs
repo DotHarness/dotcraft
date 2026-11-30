@@ -419,7 +419,6 @@ public sealed class ChannelDeliveryTests : IDisposable
             "turn_m1",
             _tempDir,
             Path.Combine(_tempDir, ".craft"),
-            "default",
             null,
             [],
             1);
@@ -480,7 +479,7 @@ public sealed class ChannelDeliveryTests : IDisposable
         var firstSource = Assert.Single(provider.CreateToolSourcesForThread(thread));
         var firstSnapshot = await new EffectiveToolSnapshotBuilder().BuildAsync(
             [firstSource],
-            new ToolPlanningContext(thread.Id, "turn_1", _tempDir, Path.Combine(_tempDir, ".craft"), "default", null, [], 1));
+            new ToolPlanningContext(thread.Id, "turn_1", _tempDir, Path.Combine(_tempDir, ".craft"), null, [], 1));
         var toolName = Assert.Single(firstSnapshot.ModelVisibleDefinitions).Name;
 
         var secondTransport = new StubTransport(new ChannelToolInvocationResult
@@ -506,7 +505,7 @@ public sealed class ChannelDeliveryTests : IDisposable
         var secondSource = Assert.Single(provider.CreateToolSourcesForThread(thread));
         var secondSnapshot = await new EffectiveToolSnapshotBuilder().BuildAsync(
             [secondSource],
-            new ToolPlanningContext(thread.Id, "turn_2", _tempDir, Path.Combine(_tempDir, ".craft"), "default", null, [], 2));
+            new ToolPlanningContext(thread.Id, "turn_2", _tempDir, Path.Combine(_tempDir, ".craft"), null, [], 2));
         var currentResult = await new ToolDispatcher().DispatchAsync(
             secondSnapshot,
             toolName,
@@ -672,7 +671,7 @@ public sealed class ChannelDeliveryTests : IDisposable
     private ValueTask<EffectiveToolSnapshot> SnapshotAsync(IToolSource source, string threadId) =>
         new EffectiveToolSnapshotBuilder().BuildAsync(
             [source],
-            new ToolPlanningContext(threadId, "turn_1", _tempDir, Path.Combine(_tempDir, ".craft"), "default", null, [], 1));
+            new ToolPlanningContext(threadId, "turn_1", _tempDir, Path.Combine(_tempDir, ".craft"), null, [], 1));
 
     private static void DetachFakeAdapter(ChannelHost host, AppServerConnection connection) =>
         typeof(ChannelHost)

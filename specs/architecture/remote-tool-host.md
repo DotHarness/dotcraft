@@ -770,8 +770,8 @@ Turn adopts and prepares new sources through the existing snapshot invalidation 
 
 Routing captures the selected target before checking executor availability, while source authority
 is checked for either target. The Host validates schema, generation lease, canonical identity,
-contract, and local policy before execution. Originating thread and mode context remain explicit;
-the Agent alone owns Session recording and hooks. Failed preparation never publishes a candidate
+contract, and local policy before execution. Originating thread context remains explicit, while the Agent dispatcher enforces operational mode
+locally and the executor receives no operational mode. The Agent alone owns Session recording and hooks. Failed preparation never publishes a candidate
 route or silently uses stale code, local execution, or automatic replay.
 
 Release, expiry, pause, revocation, and shutdown revoke and drain plugin calls and resources before

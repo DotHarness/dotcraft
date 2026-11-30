@@ -84,6 +84,11 @@ public sealed partial class DynamicWorkflowService
             var schema = options["schema"]?.DeepClone();
             var isolation = options["isolation"]?.GetValue<string>();
             var parent = await session.GetThreadAsync(active.State.ParentThreadId, cancellationToken).ConfigureAwait(false);
+            if (string.Equals(isolation, "worktree", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(parent.Configuration?.Mode, "plan", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new WorkflowRunFatalException("Plan mode does not allow worktree isolation.");
+            }
             var invocationModelOverride = BuildInvocationModelOverride(options);
             var childPrompt = BuildChildPrompt(active.State, operationId, label, phase, prompt, schema);
             var result = await SubAgentSessionControl.SpawnAgentAsync(

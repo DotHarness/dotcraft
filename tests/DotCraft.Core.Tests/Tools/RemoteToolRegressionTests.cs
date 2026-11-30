@@ -27,7 +27,7 @@ public sealed class RemoteToolRegressionTests : IAsyncLifetime
         _server = new(storage, diagnostic: _diagnostics.Enqueue);
         _client = _server.CreateClient();
         _registrations = await RemoteToolHostTestHost.AgentRegistrationsAsync(_local.Path, _home.Path);
-        _client.UpdateRemoteToolSnapshot("agent-thread", new EffectiveToolSnapshotBuilder().Build(_registrations, 1), "agent");
+        _client.UpdateRemoteToolSnapshot("agent-thread", new EffectiveToolSnapshotBuilder().Build(_registrations, 1));
         _route = (await _client.ConnectAsync("agent-thread", _server.PeerId, "repo")).Route;
     }
 

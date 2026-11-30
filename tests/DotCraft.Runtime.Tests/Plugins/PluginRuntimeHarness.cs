@@ -323,7 +323,6 @@ internal sealed class PluginRuntimeHarness : IDisposable
             turnId: "turn-1",
             workspacePath: Path.GetTempPath(),
             dataPath: Path.GetTempPath(),
-            mode: "default",
             profile: null,
             providerCapabilities: null,
             revision: revision);

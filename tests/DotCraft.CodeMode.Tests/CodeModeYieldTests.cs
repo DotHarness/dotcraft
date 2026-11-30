@@ -108,7 +108,7 @@ public sealed class CodeModeYieldTests
             var config = new AppConfig();
             config.Tools.CodeMode.Mode = AppConfig.CodeModeSetting.On;
             var finalizer = new CodeModeToolFinalizer(() => config, host, new CodeModeStore(), new ToolDispatcher());
-            var planning = new ToolPlanningContext("thread_1", null, workspace, Path.Combine(workspace, ".craft"), "agent", null, null, 1);
+            var planning = new ToolPlanningContext("thread_1", null, workspace, Path.Combine(workspace, ".craft"), null, null, 1);
             var registrations = (await finalizer.FinalizeAsync(snapshot, planning)).Registrations;
             return new Fixture(
                 workspace,

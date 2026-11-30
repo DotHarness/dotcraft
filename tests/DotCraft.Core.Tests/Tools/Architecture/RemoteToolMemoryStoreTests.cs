@@ -22,7 +22,7 @@ public sealed partial class RemoteToolHostCoreTests
             var client = new FakeRemoteClient();
             client.SetRoute("thread-1");
             var registrations = await new WriteFileSource(workspace).GetRegistrationsAsync(new ToolPlanningContext(
-                "thread-1", "turn-1", workspace, dataPath, "agent", null, [], 1, memoryStores: stores));
+                "thread-1", "turn-1", workspace, dataPath, null, [], 1, memoryStores: stores));
             var snapshot = new EffectiveToolSnapshotBuilder().Build(RemoteToolRegistrationRouter.Wrap(registrations, client, stores), 1);
 
             async Task<ToolExecutionResult> WriteAsync(string path, string? target = null)

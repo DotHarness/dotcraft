@@ -26,7 +26,7 @@ internal static class NativeToolsSmoke
         await using var terminals = new BackgroundTerminalService(Path.Combine(workspace, ".craft"), config.Tools.Shell.Background);
         var source = new WorkspaceExecutionToolSource(config, terminals);
         var planning = new ToolPlanningContext("native-package-test", "turn", workspace,
-            Path.Combine(workspace, ".craft"), "agent", null, [], 1);
+            Path.Combine(workspace, ".craft"), null, [], 1);
         var snapshot = await new EffectiveToolSnapshotBuilder().BuildAsync([source], planning);
         var recorder = new Recorder();
         var dispatcher = new ToolDispatcher(recorder: recorder);

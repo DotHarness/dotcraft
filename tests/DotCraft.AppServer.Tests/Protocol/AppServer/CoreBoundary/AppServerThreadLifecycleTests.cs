@@ -689,7 +689,6 @@ public sealed partial class AppServerThreadLifecycleTests : IDisposable
                 null,
                 thread.WorkspacePath,
                 Path.Combine(thread.WorkspacePath, ".craft"),
-                "default",
                 null,
                 [],
                 1,

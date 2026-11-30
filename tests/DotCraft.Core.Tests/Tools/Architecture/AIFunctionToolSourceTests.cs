@@ -177,7 +177,6 @@ public sealed class AIFunctionToolSourceTests
         "turn_test",
         Path.GetTempPath(),
         Path.Combine(Path.GetTempPath(), ".craft"),
-        "agent",
         "commit",
         providerCapabilities: [],
         revision: 1,

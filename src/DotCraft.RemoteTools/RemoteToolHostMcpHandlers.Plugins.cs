@@ -21,7 +21,7 @@ internal sealed partial class RemoteToolHostMcpHandlers
         ct = linked.Token;
         var workspace = ValidateLease(input.LeaseId, input.WorkspaceId);
         var peer = RequirePeer(RequireState(), peerId, input.WorkspaceId);
-        if (string.IsNullOrWhiteSpace(input.ThreadId) || string.IsNullOrWhiteSpace(input.Mode)
+        if (string.IsNullOrWhiteSpace(input.ThreadId)
             || input.Bundles.Count is 0 or > 128 || input.Tools.Count is 0 or > 10000
             || input.Bundles.Select(item => item.Bundle.PluginId).Distinct(StringComparer.Ordinal).Count() != input.Bundles.Count)
             throw new RemoteToolHostException(ToolErrorCodes.InputInvalid, "Invalid plugin preparation manifest.");

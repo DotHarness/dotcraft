@@ -253,9 +253,9 @@ public sealed class MemoryExtractionEndToEndTests : IDisposable
         public void Connect(string threadId) =>
             _routes[threadId] = new RemoteToolRoute("host-1", "workspace-1", "lease-1", "instance-1", "session-1");
 
-        public void UpdateRemoteToolSnapshot(string threadId, EffectiveToolSnapshot snapshot, string mode) { }
+        public void UpdateRemoteToolSnapshot(string threadId, EffectiveToolSnapshot snapshot) { }
 
-        public ValueTask PrepareTurnAsync(string threadId, EffectiveToolSnapshot snapshot, string mode,
+        public ValueTask PrepareTurnAsync(string threadId, EffectiveToolSnapshot snapshot,
             CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
 
         public void ReportTurn(string threadId, string turnId, TurnStatus status) { }

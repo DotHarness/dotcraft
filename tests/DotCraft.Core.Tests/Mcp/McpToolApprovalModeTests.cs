@@ -10,7 +10,7 @@ namespace DotCraft.Tests.Mcp;
 
 public sealed class McpToolApprovalModeTests
 {
-    private static readonly ToolPlanningContext Context = new("thread-1", null, "workspace", ".craft", "agent", null, null, 1);
+    private static readonly ToolPlanningContext Context = new("thread-1", null, "workspace", ".craft", null, null, 1);
 
     [Theory]
     [InlineData("workspace", McpToolApprovalMode.Auto, true)]

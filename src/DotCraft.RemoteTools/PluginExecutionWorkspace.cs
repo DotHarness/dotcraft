@@ -57,7 +57,7 @@ internal sealed class PluginExecutionWorkspace : IAsyncDisposable
             try { await _host.PrepareAsync(files, ct).ConfigureAwait(false); }
             catch (InvalidOperationException exception) { throw Unavailable(exception.Message); }
             var registrations = await _host.GetRegistrationsAsync(new ToolPlanningContext(request.ThreadId, null,
-                _paths.WorkspacePath, _paths.Data.RootPath, request.Mode, null, [], request.SnapshotRevision,
+                _paths.WorkspacePath, _paths.Data.RootPath, null, [], request.SnapshotRevision,
                 workspaceRoots: [_paths.WorkspacePath]), ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             var tools = new Dictionary<string, PreparedTool>(StringComparer.Ordinal);

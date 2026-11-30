@@ -28,7 +28,7 @@ public sealed class DreamsSessionRunnerTests : IDisposable
             CreateThreadHandler = async (thread, _) =>
             {
                 var registrations = await new DreamsToolSource(registry, new AppConfig(), new PathBlacklist([]))
-                    .GetRegistrationsAsync(new ToolPlanningContext(thread.Id, null, _workspace.WorkspacePath, _workspace.CraftPath, "agent", DreamsConstants.ToolProfileName, [], 1));
+                    .GetRegistrationsAsync(new ToolPlanningContext(thread.Id, null, _workspace.WorkspacePath, _workspace.CraftPath, DreamsConstants.ToolProfileName, [], 1));
                 toolNames.AddRange(registrations.Select(static registration => registration.Definition.Name.Name));
             },
             SubmitInputHandler = (threadId, _, _) =>

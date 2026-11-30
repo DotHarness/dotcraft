@@ -80,13 +80,13 @@ internal static class RemotePluginFixture
                     annotations: new Dictionary<string, JsonElement>
                     { [RemoteToolMetadata.RpcEligibleAnnotation] = JsonSerializer.SerializeToElement(true) });
                 var binding = new ToolRuntimeBinding(new("probe:" + context.Revision), id,
-                    new Runtime(this, context.Mode), ToolBindingLeases.AlwaysAvailable, "probe", context.Revision,
+                    new Runtime(this), ToolBindingLeases.AlwaysAvailable, "probe", context.Revision,
                     File.Exists(Path.Combine(_activation.WorkspaceRoot, "executor-unavailable"))
                         ? ToolBindingAvailability.Unavailable : ToolBindingAvailability.Available);
                 return [new ToolRegistration(definition, binding,
                     ToolProjectionShape.StandardPair, EXPOSURE, deferred: new DeferredToolDescriptor("Probe", "probe"))];
             }
-            private sealed class Runtime(Source source, string mode) : IToolRuntime
+            private sealed class Runtime(Source source) : IToolRuntime
             {
                 public async ValueTask<ToolExecutionResult> InvokeAsync(ToolInvocationContext context, JsonObject arguments,
                     CancellationToken cancellationToken = default)
@@ -107,7 +107,7 @@ internal static class RemotePluginFixture
                     }
                     var data = new JsonObject
                     {
-                        ["implementation"] = "IMPLEMENTATION", ["mode"] = mode, ["thread"] = context.ThreadId,
+                        ["implementation"] = "IMPLEMENTATION", ["thread"] = context.ThreadId,
                         ["workspace"] = source._activation.WorkspaceRoot,
                         ["contentRoot"] = source._activation.ContentRoot,
                         ["assemblyPath"] = typeof(Plugin).Assembly.Location,

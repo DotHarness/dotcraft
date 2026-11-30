@@ -38,7 +38,7 @@ public sealed class RemoteImageArtifactTests
         var source = new ImageGenerationToolSource(
             config, new ChatClientRegistry(provider), new AutoApproveApprovalService(), remoteToolHostClient: client);
         var registration = Assert.Single(await source.GetRegistrationsAsync(
-            new ToolPlanningContext("thread", "turn", workspace.Path, agent.Path, "agent", null, null, 1)));
+            new ToolPlanningContext("thread", "turn", workspace.Path, agent.Path, null, null, 1)));
         var arguments = new JsonObject { ["prompt"] = "pin" };
 
         var result = await registration.Binding.Runtime.InvokeAsync(
@@ -83,7 +83,7 @@ public sealed class RemoteImageArtifactTests
         var source = new ImageGenerationToolSource(
             config, new ChatClientRegistry(provider), new AutoApproveApprovalService(), remoteToolHostClient: client);
         var registration = Assert.Single(await source.GetRegistrationsAsync(
-            new ToolPlanningContext("thread", "turn", agent.Path, agent.Path, "agent", null, null, 1)));
+            new ToolPlanningContext("thread", "turn", agent.Path, agent.Path, null, null, 1)));
 
         var result = await registration.Binding.Runtime.InvokeAsync(
             new ToolInvocationContext("thread", "turn", "ig_edit", ToolInvocationAudience.Model,

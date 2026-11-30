@@ -206,7 +206,6 @@ internal sealed partial class DotNetExtensionRuntimeManager
             turnId: null,
             workspacePath: _paths.WorkspacePath,
             dataPath: _paths.Data.RootPath,
-            mode: "default",
             profile: null,
             providerCapabilities: null,
             revision: _contributions.GetRevision<IToolSource>(),

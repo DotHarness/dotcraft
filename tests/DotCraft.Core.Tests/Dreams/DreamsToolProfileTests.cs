@@ -124,7 +124,7 @@ public sealed class DreamsToolProfileTests : IDisposable
             MemoryPolicy.Default));
         return await new EffectiveToolSnapshotBuilder().BuildAsync(
             [new DreamsToolSource(_registry, new AppConfig(), new PathBlacklist([]))],
-            new ToolPlanningContext(ThreadId, null, _workspace.WorkspacePath, _workspace.CraftPath, "agent", DreamsConstants.ToolProfileName, [], 1));
+            new ToolPlanningContext(ThreadId, null, _workspace.WorkspacePath, _workspace.CraftPath, DreamsConstants.ToolProfileName, [], 1));
     }
 
     private static async Task<string> InvokeAsync(

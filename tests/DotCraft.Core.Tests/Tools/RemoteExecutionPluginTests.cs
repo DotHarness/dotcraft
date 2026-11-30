@@ -23,8 +23,8 @@ public sealed class RemoteExecutionPluginTests
         await using var connection = await fixture.ConnectionAsync();
         await using var first = await fixture.Client.OpenSessionAsync("first", fixture.Server.PeerId, "repo", connection);
         await using var second = await fixture.OpenAsync("second");
-        await first.PrepareAsync("thread", snapshot, "agent");
-        await second.PrepareAsync("thread", snapshot, "plan");
+        await first.PrepareAsync("thread", snapshot);
+        await second.PrepareAsync("thread", snapshot);
         async Task<ToolExecutionResult> Invoke(RemoteExecutionSession session, string operation) =>
             await session.InvokeAsync(session.Route, tool.Definition, RemoteToolContractHasher.Compute(tool.Definition),
                 fixture.Context(tool), new() { ["operation"] = operation });
@@ -35,7 +35,6 @@ public sealed class RemoteExecutionPluginTests
         Assert.Contains("\"running\":false", untouched.Content);
         var bThread = JsonDocument.Parse(untouched.Content!).RootElement.GetProperty("thread").GetString();
         Assert.NotEqual(aThread, bThread);
-        Assert.Contains("\"mode\":\"plan\"", untouched.Content);
         Assert.True((await Invoke(second, "start")).Success);
         var running = Invoke(first, "block");
         var log = Path.Combine(fixture.Workspace.Path, "plugin-lifecycle.log");

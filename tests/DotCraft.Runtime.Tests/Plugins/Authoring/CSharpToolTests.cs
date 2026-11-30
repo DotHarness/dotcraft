@@ -160,7 +160,6 @@ public sealed class CSharpToolTests :
             "turn-1",
             effectiveWorkspace,
             DataRoot,
-            "default",
             null,
             [],
             revision: 1);
@@ -233,7 +232,7 @@ public sealed class CSharpToolTests :
     private string SourcePath => Path.Combine(ProjectRoot, "src", "Plugin.cs");
 
     private static ToolPlanningContext Planning(string dataPath, long revision) =>
-        new("thread-1", "turn-1", Path.GetDirectoryName(dataPath)!, dataPath, "default", null, [], revision);
+        new("thread-1", "turn-1", Path.GetDirectoryName(dataPath)!, dataPath, null, [], revision);
 
     private static string Surface(IEnumerable<ToolRegistration> registrations) =>
         string.Join(

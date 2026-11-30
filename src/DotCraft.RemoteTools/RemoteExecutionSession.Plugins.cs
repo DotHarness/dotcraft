@@ -10,7 +10,7 @@ public sealed partial class RemoteExecutionSession
     private readonly Dictionary<string, PreparedSnapshot> _preparedSnapshots = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PreparationFailure> _preparationFailures = new(StringComparer.Ordinal);
 
-    public void UpdateRemoteToolSnapshot(string threadId, EffectiveToolSnapshot snapshot, string mode)
+    public void UpdateRemoteToolSnapshot(string threadId, EffectiveToolSnapshot snapshot)
     {
         var visible = snapshot.ModelVisibleDefinitions.Concat(snapshot.DeferredDefinitions.Values.SelectMany(items => items))
             .Concat(snapshot.ModelHiddenDefinitions)
@@ -20,11 +20,11 @@ public sealed partial class RemoteExecutionSession
         lock (_stateGate)
         {
             if (_snapshots.TryGetValue(threadId, out var previous) && previous.Revision >= snapshot.Revision) return;
-            _snapshots[threadId] = new(snapshot.Revision, mode, registrations);
+            _snapshots[threadId] = new(snapshot.Revision, registrations);
         }
     }
 
-    public async ValueTask PrepareAsync(string threadId, EffectiveToolSnapshot snapshot, string mode,
+    public async ValueTask PrepareAsync(string threadId, EffectiveToolSnapshot snapshot,
         CancellationToken cancellationToken = default)
     {
         using var operation = _operations.Enter(cancellationToken);
@@ -32,7 +32,7 @@ public sealed partial class RemoteExecutionSession
         await _routeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            UpdateRemoteToolSnapshot(threadId, snapshot, mode);
+            UpdateRemoteToolSnapshot(threadId, snapshot);
             await PreparePluginsAsync(threadId, RequireLease(Route), cancellationToken, snapshot.Revision).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -96,7 +96,7 @@ public sealed partial class RemoteExecutionSession
                     RemoteToolContractHasher.Compute(definition))).ToArray();
             pending = await SendAsync<PluginPrepareRequest, PluginPrepareResponse>(lease.Session.Client,
                 RemotePluginProtocol.Prepare, new(lease.Route.LeaseId, lease.Route.WorkspaceId, threadId,
-                    snapshot.Revision, snapshot.Mode, manifests, contracts), ct).ConfigureAwait(false);
+                    snapshot.Revision, manifests, contracts), ct).ConfigureAwait(false);
             foreach (var upload in pending.Uploads.Where(upload => upload.TransferId is not null))
             {
                 var files = bundles.Single(files => files.Bundle.PluginId == upload.PluginId);
@@ -154,7 +154,7 @@ public sealed partial class RemoteExecutionSession
         }
     }
 
-    private sealed record ThreadRemoteSnapshot(long Revision, string Mode, IReadOnlyList<ToolRegistration> Registrations);
+    private sealed record ThreadRemoteSnapshot(long Revision, IReadOnlyList<ToolRegistration> Registrations);
     private sealed record PreparedSnapshot(ThreadRemoteSnapshot Snapshot,
         IReadOnlyDictionary<string, PluginPreparedBinding> Bindings);
     private sealed record PreparationFailure(long Revision, string Code, string Message);

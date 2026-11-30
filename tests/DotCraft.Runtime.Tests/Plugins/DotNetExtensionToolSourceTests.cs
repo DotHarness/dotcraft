@@ -362,7 +362,6 @@ public sealed class DotNetExtensionToolSourceTests : IDisposable
             turnId: null,
             workspacePath: Path.GetTempPath(),
             dataPath: Path.GetTempPath(),
-            mode: "default",
             profile: null,
             providerCapabilities: null,
             revision: 7);

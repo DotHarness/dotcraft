@@ -9,7 +9,8 @@ import type { DesktopPluginComposerSurfaceContext } from '@dotcraft/plugin'
 import { useT } from '../../contexts/LocaleContext'
 import { useUIStore } from '../../stores/uiStore'
 import { useThreadStore } from '../../stores/threadStore'
-import { useConversationStore } from '../../stores/conversationStore'
+import { getThreadConversation, useConversationStore } from '../../stores/conversationStore'
+import { confirmThreadMode, requestThreadModeChange } from '../../stores/threadModeSynchronization'
 import { addToast } from '../../stores/toastStore'
 import { startTurnWithOptimisticUI } from '../../utils/startTurn'
 import { rememberPlanApprovalInput } from '../../utils/planApprovalInput'
@@ -91,13 +92,35 @@ export function PlanApprovalComposer({
         mode: 'agent',
         throwOnStartError: true
       })
-      if (useThreadStore.getState().activeThreadId === threadId) dismissPlanApproval(turnId)
+      const threads = useThreadStore.getState()
+      if (threads.activeThread?.id === threadId) {
+        threads.setActiveThread({
+          ...threads.activeThread,
+          configuration: { ...threads.activeThread.configuration, mode: 'agent' }
+        })
+      }
+      getThreadConversation(threadId)?.getState().setThreadMode('agent')
+      confirmThreadMode(threadId, 'agent')
+      if (threads.activeThreadId === threadId) dismissPlanApproval(turnId)
     } catch (err) {
       addToast(err instanceof Error ? err.message : String(err), 'error')
     } finally {
       sendInFlightRef.current = false
     }
   }, [dismissPlanApproval, t, threadId, turnId, workspacePath])
+
+  const handleDismissPlan = useCallback(async (): Promise<void> => {
+    if (sendInFlightRef.current || useThreadStore.getState().activeThreadId !== threadId) return
+    sendInFlightRef.current = true
+    try {
+      const agentModeConfirmed = await requestThreadModeChange(threadId, 'agent')
+      if (agentModeConfirmed && useThreadStore.getState().activeThreadId === threadId) dismissPlanApproval(turnId)
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : String(err), 'error')
+    } finally {
+      sendInFlightRef.current = false
+    }
+  }, [dismissPlanApproval, threadId, turnId])
 
   const handleSubmit = useCallback(async (): Promise<void> => {
     if (sendInFlightRef.current) return
@@ -152,7 +175,7 @@ export function PlanApprovalComposer({
       if (event.defaultPrevented || !inSameSideChat(rootRef.current, event.target)) return
       if (event.key === 'Escape') {
         event.preventDefault()
-        dismissPlanApproval(turnId)
+        void handleDismissPlan()
         return
       }
 
@@ -182,7 +205,7 @@ export function PlanApprovalComposer({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [dismissPlanApproval, handleAcceptPlan, handleSubmit, selectAdjustmentRow, selectedIndex, turnId, voiceScope])
+  }, [handleAcceptPlan, handleDismissPlan, handleSubmit, selectAdjustmentRow, selectedIndex, voiceScope])
 
   const processingDictation = useAnswerDictationProcessing(voiceScope)
   const acceptSelected = selectedIndex === 0
@@ -262,7 +285,7 @@ export function PlanApprovalComposer({
                 <>
                   <DecisionDismissButton
                     label={t('planApproval.dismissHint')}
-                    onClick={() => dismissPlanApproval(turnId)}
+                    onClick={() => { void handleDismissPlan() }}
                     ariaLabel={t('planApproval.dismissHint')}
                     tooltipLabel={t('planApproval.escKey')}
                     shortcut={ACTION_SHORTCUTS.cancel}

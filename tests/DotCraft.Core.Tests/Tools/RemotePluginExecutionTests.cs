@@ -50,7 +50,7 @@ public sealed class RemotePluginExecutionTests
         Assert.Equal(Path.Combine(probeRoot, "resource.txt"), resource);
         var stamp = File.GetLastWriteTimeUtc(resource);
         await client.ConnectAsync("thread", server.PeerId, "repo");
-        await client.PrepareTurnAsync("thread", snapshot, "agent");
+        await client.PrepareTurnAsync("thread", snapshot);
         Assert.Equal(stamp, File.GetLastWriteTimeUtc(resource));
         Assert.Single(PluginLogFile.ReadLines(Path.Combine(workspace.Path, "plugin-lifecycle.log")), line => line.StartsWith("activate:"));
         await client.DisconnectAsync("thread");
@@ -73,11 +73,11 @@ public sealed class RemotePluginExecutionTests
         using var workspace = new TemporaryDirectory();
         await using var server = new RemoteToolHostTestServer(Setup(home.Path, workspace.Path));
         await using var client = server.CreateClient();
-        var planning = new ToolPlanningContext("thread", null, Path.GetTempPath(), Path.GetTempPath(), "agent", null, [], 1);
+        var planning = new ToolPlanningContext("thread", null, Path.GetTempPath(), Path.GetTempPath(), null, [], 1);
         var snapshot = new EffectiveToolSnapshotBuilder()
             .Build(RemoteToolRegistrationRouter.Wrap(await manager.ToolSource.GetRegistrationsAsync(planning), client), 1)
             .WithFinalization(new ToolSnapshotFinalization([], new HashSet<ToolName> { new("Probe", "Run") }));
-        client.UpdateRemoteToolSnapshot("thread", snapshot, "agent");
+        client.UpdateRemoteToolSnapshot("thread", snapshot);
 
         await client.ConnectAsync("thread", server.PeerId, "repo");
 
@@ -96,15 +96,14 @@ public sealed class RemotePluginExecutionTests
         using var workspace = new TemporaryDirectory();
         await using var server = new RemoteToolHostTestServer(Setup(home.Path, workspace.Path));
         await using var client = server.CreateClient();
-        var first = await SnapshotAsync(manager, client, "first", 1, "agent");
-        var second = await SnapshotAsync(manager, client, "second", 1, "plan");
+        var first = await SnapshotAsync(manager, client, "first", 1);
+        var second = await SnapshotAsync(manager, client, "second", 1);
         await client.ConnectAsync("first", server.PeerId, "repo");
         await client.ConnectAsync("second", server.PeerId, "repo");
         var started = await InvokeAsync(first, "first", "start");
         Assert.True(started.Success);
         var firstThread = JsonDocument.Parse(started.Content!).RootElement.GetProperty("thread").GetString();
         var other = await InvokeAsync(second, "second", "read");
-        Assert.Contains("\"mode\":\"plan\"", other.Content);
         Assert.Contains("\"running\":false", other.Content);
         var firstRoot = JsonDocument.Parse(started.Content!).RootElement.GetProperty("contentRoot").GetString()!;
         var secondRoot = JsonDocument.Parse(other.Content!).RootElement.GetProperty("contentRoot").GetString()!;
@@ -141,7 +140,7 @@ public sealed class RemotePluginExecutionTests
         var second = await SnapshotAsync(manager, client, "thread", 2);
         Assert.Equal(RemoteToolContractHasher.Compute(RemoteToolMetadata.NativeDefinition(first.Registrations.Values.Single())),
             RemoteToolContractHasher.Compute(RemoteToolMetadata.NativeDefinition(second.Registrations.Values.Single())));
-        await client.PrepareTurnAsync("thread", second, "agent");
+        await client.PrepareTurnAsync("thread", second);
         var result = await InvokeAsync(second, "thread", "read");
         Assert.True(result.Success, result.Error?.Message);
         Assert.Contains("\"implementation\":\"second\"", result.Content);
@@ -172,10 +171,10 @@ public sealed class RemotePluginExecutionTests
             "personal", [new PluginConfigMutation("set", "label", JsonSerializer.SerializeToElement("changed"))]);
         await manager.ReconcileAfterMutationAsync("probe");
         var second = await SnapshotAsync(manager, client, "thread", 2);
-        await client.PrepareTurnAsync("thread", second, "agent");
+        await client.PrepareTurnAsync("thread", second);
         GC.Collect();
         GC.WaitForPendingFinalizers();
-        await client.PrepareTurnAsync("thread", second, "agent");
+        await client.PrepareTurnAsync("thread", second);
         var result = await InvokeAsync(second, "thread", "read");
         Assert.True(result.Success, result.Error?.Message);
         using var document = JsonDocument.Parse(result.Content!);
@@ -247,12 +246,12 @@ public sealed class RemotePluginExecutionTests
     }
 
     private static async Task<EffectiveToolSnapshot> SnapshotAsync(DotNetExtensionRuntimeManager manager,
-        RemoteToolHostClient client, string threadId, long revision, string mode = "agent")
+        RemoteToolHostClient client, string threadId, long revision)
     {
-        var planning = new ToolPlanningContext(threadId, null, Path.GetTempPath(), Path.GetTempPath(), mode, null, [], revision);
+        var planning = new ToolPlanningContext(threadId, null, Path.GetTempPath(), Path.GetTempPath(), null, [], revision);
         var registrations = await manager.ToolSource.GetRegistrationsAsync(planning);
         var snapshot = new EffectiveToolSnapshotBuilder().Build(RemoteToolRegistrationRouter.Wrap(registrations, client), revision);
-        client.UpdateRemoteToolSnapshot(threadId, snapshot, mode);
+        client.UpdateRemoteToolSnapshot(threadId, snapshot);
         return snapshot;
     }
 

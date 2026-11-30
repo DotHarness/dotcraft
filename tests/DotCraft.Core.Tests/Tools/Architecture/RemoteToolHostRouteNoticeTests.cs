@@ -203,7 +203,6 @@ public sealed class RemoteToolHostRouteNoticeTests : IDisposable
             "turn-1",
             Directory.GetCurrentDirectory(),
             Directory.GetCurrentDirectory(),
-            "agent",
             null,
             [],
             1));
@@ -297,8 +296,8 @@ public sealed class RemoteToolHostRouteNoticeTests : IDisposable
         public ValueTask<DotCraft.Tools.BackgroundTerminals.BackgroundTerminalSnapshot> StopTerminalAsync(string threadId, string sessionId,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public void UpdateRemoteToolSnapshot(string threadId, EffectiveToolSnapshot snapshot, string mode) { }
-        public ValueTask PrepareTurnAsync(string threadId, EffectiveToolSnapshot snapshot, string mode,
+        public void UpdateRemoteToolSnapshot(string threadId, EffectiveToolSnapshot snapshot) { }
+        public ValueTask PrepareTurnAsync(string threadId, EffectiveToolSnapshot snapshot,
             CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
 
         public void ReportTurn(string threadId, string turnId, TurnStatus status) { }
