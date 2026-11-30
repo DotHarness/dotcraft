@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Version | 0.15.0 |
+| Version | 0.17.0 |
 | Status | Living |
-| Date | 2026-11-29 |
+| Date | 2026-11-30 |
 | Parent Specs | [Plugin Architecture](plugin-architecture.md), [Tool Architecture](tools-architecture.md) |
 
 ## Overview
@@ -119,7 +119,7 @@ A plugin main view that browses or manages a collection uses the Host catalog fr
 
 Rows and tables inside a group remain plugin code built from theme tokens.
 
-`SummarySection` (`{ title, actions?, children }`) and `SummaryRow` (`{ leading, label, meta?, title?, onClick? }`) render a Summary section and its rows with Core's presentation. A row with `onClick` is a button.
+`SummarySection` (`{ title, actions?, children }`) and `SummaryRow` (`{ leading, label, meta?, detail?, title?, onClick? }`) render a Summary section and its rows with Core's presentation. A row with `onClick` is a button. `detail` is a short note on how the thread used the row's item. The compact Summary leaves it out, and the Sources detail tab shows it under the row as it does Core's usage notes.
 
 `SidebarRow` (`{ icon, label, active?, threadId?, contextMenu?, onClick }`) renders one navigation row of a space sidebar with Core's sidebar row presentation. A row with `threadId` shows that thread's status in the same slot and vocabulary as a thread row: a quiet pause icon when paused, otherwise the waiting badge, failed dot, running indicator, or unread mark. When `contextMenu` supplies `Menu` entries, right-clicking the row opens Core's context menu with those entries.
 
@@ -317,7 +317,7 @@ The plan is the thread's saved snapshot. `implementsPlan` identifies the executi
 
 The seat stays mounted after the turn ends, so a contribution decides from how the turn ended whether its status still applies. Content renders in the reading column with the transcript's spacing, and an empty contribution takes no space.
 
-`summary.sections` mounts wherever the Summary shows a thread, pinned or as a popover, once the Summary has loaded, and receives the thread surface context. In a thread a plugin owns ([Owned threads](#owned-threads)), the Summary is headed by the owned thread's title and shows Core's Chats, background tasks, and context sections with contributed sections. Sources, environment, SubAgents, and plan describe project work, which an owned thread leaves to the chats it starts. A contribution builds its section from the UI kit's `SummarySection` and `SummaryRow`, so it matches Core's sections, and renders nothing when it has nothing to show. `summary.sources` mounts in the same places and in the thread's Sources detail tab, and renders `SummaryRow`s alone. The Summary's Sources section is hidden while neither Core nor any contribution has a row. Contributed rows share the Summary preview limit with Core's rows and all appear in the detail tab.
+`summary.sections` mounts wherever the Summary shows a thread, pinned or as a popover, once the Summary has loaded, and receives the thread surface context. In a thread a plugin owns ([Owned threads](#owned-threads)), the Summary is headed by the owned thread's title and shows Core's Chats, background tasks, and context sections with contributed sections. Sources, environment, SubAgents, and plan describe project work, which an owned thread leaves to the chats it starts. A contribution builds its section from the UI kit's `SummarySection` and `SummaryRow`, so it matches Core's sections, and renders nothing when it has nothing to show. `summary.sources` mounts in the same places and in the thread's Sources detail tab, and renders `SummaryRow`s alone. The detail tab lays them out as entries alongside Core's sources. Each mount loads its own rows when it appears, including while a turn is running, so opening the detail tab mid-turn lists the same rows as the Summary. The Summary's Sources section is hidden while neither Core nor any contribution has a row. Contributed rows share the Summary preview limit with Core's rows and all appear in the detail tab.
 
 ## Convenience contributions
 

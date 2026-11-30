@@ -1,8 +1,20 @@
-import { useState, type JSX, type ReactNode, type Ref } from 'react'
+import { createContext, useState, type JSX, type ReactNode, type Ref } from 'react'
 import { DisclosureChevron } from '../../ui/DisclosureChevron'
 import { setSectionExpanded, useSummaryView } from './view'
 
 export const GLYPH = { size: 16, strokeWidth: 1.75 } as const
+
+/** Renders contributed Summary rows as full entries, as the Sources detail tab does, instead of compact rows. */
+export type SummaryRowEntryRenderer = (row: {
+  leading: ReactNode
+  label: string
+  meta?: ReactNode
+  detail?: string
+  title?: string
+  onClick?: () => void
+}) => JSX.Element
+
+export const SummaryRowEntryContext = createContext<SummaryRowEntryRenderer | null>(null)
 
 export function Row({
   leading,

@@ -8,7 +8,7 @@ import type { SourceToolCall, SourceToolGroup } from './mcpSourceCalls'
 import { extractSources, webSearchActivity, type Source, type SourceUsage, type WebSearchActivity } from './sources'
 import { useSummaryState } from './store'
 import { desktopSummaryServices, type SummaryServices } from './summaryServices'
-import { GLYPH, Section } from './SummaryRows'
+import { GLYPH, SummaryRowEntryContext, type SummaryRowEntryRenderer } from './SummaryRows'
 import { openSource, SourceIcon } from './SummarySources'
 import styles from './SourcesTab.module.css'
 
@@ -63,8 +63,8 @@ export function SourcesDetail({ services, threadId, sources, webSearch, ready, c
               <SourceEntry key={`${source.kind}:${source.id}`} services={services} threadId={threadId} source={source} />
             ))}
             {webSearch && <WebSearchEntry services={services} activity={webSearch} />}
+            {contributed && <SummaryRowEntryContext.Provider value={contributedEntry}>{contributed}</SummaryRowEntryContext.Provider>}
           </ul>
-          {contributed && <Section hideWhenEmpty>{contributed}</Section>}
           <p className={styles.empty}>{t('summary.sourcesEmpty')}</p>
         </>
       ) : <p className={styles.empty} role="status">{t('summary.sourcesLoading')}</p>}
@@ -72,10 +72,22 @@ export function SourcesDetail({ services, threadId, sources, webSearch, ready, c
   )
 }
 
-function Entry({ icon, label, meta, onOpen, activity }: {
+const contributedEntry: SummaryRowEntryRenderer = ({ leading, label, meta, detail, title, onClick }) => (
+  <Entry
+    icon={leading}
+    label={label}
+    meta={meta}
+    title={title}
+    onOpen={onClick}
+    activity={detail ? [<li key="detail" className={styles.note}>{detail}</li>] : []}
+  />
+)
+
+function Entry({ icon, label, meta, title, onOpen, activity }: {
   icon: ReactNode
   label: string
-  meta?: string | null
+  meta?: ReactNode
+  title?: string
   onOpen?: () => void
   activity: ReactNode[]
 }): JSX.Element {
@@ -91,8 +103,8 @@ function Entry({ icon, label, meta, onOpen, activity }: {
   return (
     <li className={styles.entry}>
       {onOpen
-        ? <button type="button" className={styles.head} onClick={onOpen}>{head}</button>
-        : <div className={styles.head}>{head}</div>}
+        ? <button type="button" className={styles.head} title={title} onClick={onOpen}>{head}</button>
+        : <div className={styles.head} title={title}>{head}</div>}
       {activity.length > 0 && <ul className={styles.activity}>{activity}</ul>}
     </li>
   )

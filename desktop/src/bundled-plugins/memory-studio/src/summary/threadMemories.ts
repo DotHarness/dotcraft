@@ -14,6 +14,8 @@ export interface ThreadMemory {
   path: string
   /** Set for the personal store or an attached store, or null for the Thread's own store. */
   store: MemoryStoreRef | null
+  recalled: boolean
+  updated: boolean
   lastUsedAt: string
 }
 
@@ -59,7 +61,9 @@ export function collectThreadMemories(items: readonly SessionItem[], workspacePa
 
     const store = storeRef(options?.memoryStore)
     const key = `${store?.id ?? ''}|${comparablePath(path.trim(), workspacePath)}`
-    const memory = memories.get(key) ?? { fileName, path: path.trim(), store, lastUsedAt: item.createdAt }
+    const memory = memories.get(key) ?? { fileName, path: path.trim(), store, recalled: false, updated: false, lastUsedAt: item.createdAt }
+    if (mark === 'recall') memory.recalled = true
+    else memory.updated = true
     if (item.createdAt > memory.lastUsedAt) memory.lastUsedAt = item.createdAt
     memories.set(key, memory)
   }

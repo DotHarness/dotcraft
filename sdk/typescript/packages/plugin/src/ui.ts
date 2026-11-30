@@ -377,6 +377,8 @@ export interface SummaryRowProps {
   readonly leading: ReactNode;
   readonly label: string;
   readonly meta?: ReactNode;
+  /** A short note on how the thread used the row's item, shown where the row has room, such as the Sources detail tab. */
+  readonly detail?: string;
   readonly title?: string;
   /** Makes the row a button. */
   readonly onClick?: () => void;

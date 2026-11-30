@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.15.0 |
+| **Version** | 0.17.0 |
 | **Status** | Draft |
-| **Date** | 2026-11-26 |
+| **Date** | 2026-11-30 |
 | **Related Specs** | [Memory](memory.md), [Dreams](dreams.md), [Desktop Extensions](../architecture/desktop-plugins.md) |
 
 Purpose: Define **Memory Studio**, a bundled Desktop plugin where the user browses and edits memory and tailors the [memory policy](memory.md#10-memory-policy). Memory Studio is presentation and editing only. It holds no memory or policy of its own: memory stays in the stores, and the policy stays in configuration, so the agent behaves the same in every client whether or not the plugin is enabled.
@@ -53,7 +53,7 @@ The Dreams view lists Dreams runs, with search over the store, summary, and mess
 
 ## 5. Summary Sources
 
-In a thread's Summary, Memory Studio adds the memories the thread read or wrote to **Sources** through `summary.sources`, most recent first, each named by its file. It derives them from the memory presentation marks on the thread's file tool calls, so it shows exactly what Core counts as memory operations and never guesses from paths. Selecting a memory opens its compact modal dialog directly over the conversation. It adds no rows when the thread has no memory operations.
+In a thread's Summary, Memory Studio adds the memories the thread read or wrote to **Sources** through `summary.sources`, most recent first, each named by its file and marked with the Memory Studio icon. The Sources detail tab also notes how the chat used each memory: recalled, updated, or both. It derives them from the memory presentation marks on the thread's file tool calls, so it shows exactly what Core counts as memory operations and never guesses from paths. Selecting a memory opens its compact modal dialog directly over the conversation. It adds no rows when the thread has no memory operations. It reads the thread's memory operations whenever the Summary or the detail tab mounts, even mid-turn, and again when a turn ends.
 
 ## 6. Remember Action
 
