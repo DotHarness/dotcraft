@@ -51,6 +51,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
         public CancellationTokenSource? StartupCancellation { get; set; }
         public IAsyncDisposable? Client { get; set; }
         public McpClient? ProtocolClient { get; set; }
+        public bool RetryOnNextPreparation { get; set; }
         public bool HasSessionId { get; set; }
         public McpServerStatusSnapshot Status { get; set; } = new();
         public List<AIFunction> CachedTools { get; set; } = [];
@@ -812,6 +813,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
         McpClient? protocolClient,
         IReadOnlyList<Resource> resources,
         IReadOnlyList<ResourceTemplate> resourceTemplates,
+        bool retryOnNextPreparation,
         CancellationToken cancellationToken)
     {
         IAsyncDisposable? previousClient = null;
@@ -826,6 +828,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
                 previousClient = state.Client;
                 state.Client = status.StartupState == "ready" ? client : null;
                 state.ProtocolClient = status.StartupState == "ready" ? protocolClient : null;
+                state.RetryOnNextPreparation = retryOnNextPreparation;
                 state.HasSessionId = status.StartupState == "ready" && hasSessionId;
                 state.CachedTools = status.StartupState == "ready" ? [.. tools] : [];
                 state.CachedResources = status.StartupState == "ready" ? resources : [];

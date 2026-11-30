@@ -133,6 +133,46 @@ public sealed class ThreadSharedMcpSessionTests
         Assert.Same(replacement.ProtocolClient, joined.ProtocolClient);
     }
 
+    [Fact]
+    public async Task Sharing_ReacquiresOnNextPreparationAfterDisconnectDuringDiscovery()
+    {
+        var pool = new McpStdioConnectionPool();
+        var config = CreateServer();
+        config.Arguments.Add("--disconnect-on-relist");
+        using var deadline = new CancellationTokenSource(Deadline);
+        await using var owner = new McpClientManager { StdioConnectionPool = pool };
+        await using var joiner = new McpClientManager { StdioConnectionPool = pool };
+
+        await PrepareAsync(owner);
+        var originalPid = await ReadProcessIdAsync(owner);
+        using var original = Process.GetProcessById(originalPid);
+
+        await PrepareAsync(joiner);
+        Assert.Equal("error", Assert.Single(await joiner.ListStatusesAsync(deadline.Token)).StartupState);
+        Assert.Empty(joiner.Tools);
+        await original.WaitForExitAsync(deadline.Token);
+
+        await PrepareAsync(joiner);
+        var status = Assert.Single(await joiner.ListStatusesAsync(deadline.Token));
+        Assert.True(status.StartupState == "ready", status.LastError);
+        Assert.Single(joiner.Tools);
+        Assert.NotEqual(originalPid, await ReadProcessIdAsync(joiner));
+
+        async Task PrepareAsync(McpClientManager manager)
+        {
+            await manager.ConnectAsync([config], deadline.Token);
+            await manager.WaitForStartupCompletionAsync(deadline.Token);
+        }
+
+        async Task<int> ReadProcessIdAsync(McpClientManager manager)
+        {
+            var result = await manager.CallToolAsync(config.Name, "choose",
+                new Dictionary<string, object?> { ["owner"] = "fixture", ["count"] = 0 },
+                cancellationToken: deadline.Token);
+            return JsonSerializer.SerializeToElement(result.StructuredContent).GetProperty("pid").GetInt32();
+        }
+    }
+
     private static async Task<int> ReadPidAsync(Harness harness, string threadId)
     {
         var result = await CallAsync(harness, threadId, count: 0).WaitAsync(Deadline);

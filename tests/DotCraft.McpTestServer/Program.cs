@@ -103,11 +103,17 @@ if (args.Contains("http"))
 }
 
 JsonObject? pending = null;
+var disconnectOnRelist = args.Contains("--disconnect-on-relist");
+var toolLists = 0;
 while (await Console.In.ReadLineAsync() is { } line)
 {
     var request = JsonNode.Parse(line)!.AsObject();
+    var method = request["method"]?.GetValue<string>();
+    if (disconnectOnRelist && method == "tools/list" && ++toolLists == 2)
+        return;
+
     JsonObject? response;
-    if (request["method"]?.GetValue<string>() == "tools/call" && legacy)
+    if (method == "tools/call" && legacy)
     {
         pending = request;
         response = new JsonObject

@@ -151,6 +151,7 @@ public sealed partial class McpClientManager
         state.ConnectionIdentity.Configuration == identity.Configuration
         && (state.Status.StartupState == "ready" || state.ConnectionIdentity.Credentials == identity.Credentials)
         && state.ProtocolClient?.Completion.IsCompleted != true
+        && !state.RetryOnNextPreparation
         && (state.Status.StartupState != "starting" || GetStartupTimeout(state.Config) == GetStartupTimeout(config));
 
     private void TrackBackgroundTaskUnsafe(Task task)
@@ -222,6 +223,7 @@ public sealed partial class McpClientManager
             await UpdateStatusAsync(config.Name, generation, CreateStatus(config, "starting"), lifetimeToken);
             McpConnectionResult? result = null;
             McpServerStatusSnapshot status;
+            var retryOnNextPreparation = false;
             try
             {
                 CancellationTokenSource StartTimeout() => CreateStartupTimeoutToken(config, lifetimeToken);
@@ -258,6 +260,7 @@ public sealed partial class McpClientManager
             {
                 status = CreateStatus(config, "error");
                 status.LastError = ex.Message;
+                retryOnNextPreparation = ex is McpSharedDiscoveryDisconnectedException;
                 if (FindAuthenticationRequired(ex) is { } authenticationRequired)
                 {
                     status.AuthStatus = McpAuthenticationStatuses.NotLoggedIn;
@@ -269,7 +272,7 @@ public sealed partial class McpClientManager
 
             var accepted = await ApplyConnectResultAsync(config, generation, status,
                 result?.Tools ?? [], client, result?.HasSessionId ?? false, result?.ProtocolClient,
-                result?.Resources ?? [], result?.ResourceTemplates ?? [], lifetimeToken);
+                result?.Resources ?? [], result?.ResourceTemplates ?? [], retryOnNextPreparation, lifetimeToken);
             if (accepted)
                 client = null;
         }

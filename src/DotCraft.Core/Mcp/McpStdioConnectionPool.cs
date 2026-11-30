@@ -49,7 +49,7 @@ internal sealed class McpStdioConnectionPool
                 var started = await entry.Startup.WaitAsync(cancellationToken);
                 var tools = creator
                     ? started.Tools
-                    : await ListToolsAsync(started.ProtocolClient!, cancellationToken);
+                    : await ListSharedToolsAsync(entry, started.ProtocolClient!, cancellationToken);
                 return started with { Client = lease, Tools = tools };
             }
         }
@@ -100,6 +100,21 @@ internal sealed class McpStdioConnectionPool
         {
             await client.DisposeAsync();
             throw;
+        }
+    }
+
+    private async Task<IReadOnlyList<AIFunction>> ListSharedToolsAsync(
+        Entry entry, McpClient client, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ListToolsAsync(client, cancellationToken);
+        }
+        catch (IOException ex)
+        {
+            lock (_gate)
+                Detach(entry);
+            throw new McpSharedDiscoveryDisconnectedException(ex);
         }
     }
 
@@ -166,3 +181,5 @@ internal sealed class McpStdioConnectionPool
             Interlocked.Exchange(ref _entry, null) is { } owned ? pool.ReleaseAsync(owned) : ValueTask.CompletedTask;
     }
 }
+
+internal sealed class McpSharedDiscoveryDisconnectedException(IOException cause) : IOException(cause.Message, cause);
