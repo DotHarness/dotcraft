@@ -206,6 +206,7 @@ function readOwnedThreadRequest(value: unknown): OwnedThreadRequest {
     ...(typeof record.space === 'string' && record.space.trim() ? { space: record.space.trim() } : {}),
     title: requireString(record.title, 'title'),
     ...(typeof record.silentReplyToken === 'string' && record.silentReplyToken.trim() ? { silentReplyToken: record.silentReplyToken.trim() } : {}),
+    ...(record.presentation === 'chat' ? { presentation: 'chat' as const } : {}),
     config: {
       developerInstructions: typeof config.developerInstructions === 'string' ? config.developerInstructions : '',
       ...(approvalPolicy ? { approvalPolicy } : {})

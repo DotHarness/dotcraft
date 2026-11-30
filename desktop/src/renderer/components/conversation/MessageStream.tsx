@@ -9,6 +9,8 @@ import { useConnectionStore } from '../../stores/connectionStore'
 import { runningTurnFiles } from '../../stores/turnDiffs'
 import { useThreadStore } from '../../stores/threadStore'
 import { useOwnedThreadsStore } from '../../stores/ownedThreadsStore'
+import { useShowsChat } from '../../stores/chatStepsStore'
+import { ChatTranscript } from './ChatTranscript'
 import { useThreadHistoryStore, type HistoryGap } from '../../stores/threadHistoryStore'
 import { useUIStore } from '../../stores/uiStore'
 import { ConversationFindSurface } from '../../find/ConversationFindSurface'
@@ -93,7 +95,9 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey }: Message
     [historyGaps]
   )
   const threadStartLoaded = historyHeadLoaded && turns.length > 0 && !gapIdBeforeTurn.has(turns[0].id)
-  const silentReplyToken = useOwnedThreadsStore((s) => s.records.find((record) => record.threadId === activeThreadId)?.silentReplyToken)
+  const ownedRecord = useOwnedThreadsStore((s) => s.records.find((record) => record.threadId === activeThreadId))
+  const silentReplyToken = ownedRecord?.silentReplyToken
+  const chat = useShowsChat(activeThreadId, ownedRecord?.presentation)
   const hiddenTurnIds = useMemo(() => {
     const hidden = new Set(findSupersededRetryTurnIds(turns))
     if (silentReplyToken) {
@@ -168,7 +172,17 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey }: Message
           contentKey={contentLength}
         />
         <ConversationColumn ref={columnRef} className="dc-conversation-column-stack">
-          {turns.map((turn, idx) => {
+          {chat ? (
+            <ChatTranscript
+              turns={turns}
+              hiddenTurnIds={hiddenTurnIds}
+              gapIdBeforeTurn={gapIdBeforeTurn}
+              activeTurnId={activeTurnId}
+              working={turnStatus === 'running' && !systemLabel}
+              waitingForAnswer={turnStatus === 'waitingInput' || turnStatus === 'waitingApproval'}
+              streamingReasoning={streamingReasoning}
+            />
+          ) : turns.map((turn, idx) => {
             const isActiveTurn = turn.id === activeTurnId
             const gapId = gapIdBeforeTurn.get(turn.id)
             const response = responses.get(turn.id)
@@ -218,7 +232,7 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey }: Message
             )
           })}
 
-          {editing && !turns.some((turn) =>
+          {!chat && editing && !turns.some((turn) =>
             turn.id === editing.turnId && turn.items.some((item) => item.id === editing.itemId)
           ) && (
             <UserMessageBlock
@@ -247,7 +261,7 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey }: Message
         </ConversationColumn>
       </div>
 
-      <TurnNavigation scrollRef={scrollRef} columnRef={columnRef} />
+      {!chat && <TurnNavigation scrollRef={scrollRef} columnRef={columnRef} />}
 
       <ConversationAsides scrollRef={scrollRef} />
 

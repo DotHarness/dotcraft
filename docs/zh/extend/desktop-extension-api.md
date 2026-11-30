@@ -683,6 +683,8 @@ await host.navigation.openThread(assistant.threadId, assistant.workspacePath);
 
 `findOwned(key)` 返回已记录的 thread 而不创建，没有时返回 `null`。停用插件会保留它的 thread，重新启用后回到同一段对话。
 
+还有两个选项决定这段对话的呈现方式。`presentation: "chat"` 让它像聊天软件一样显示：用户的消息和回复都是气泡，不显示思考过程和工具调用，线程菜单里的“显示步骤”可以切回完整记录。`silentReplyToken` 指定一个回复（例如 `DONT_NOTIFY`），后台检查以它结束时既不通知用户，也不在对话里留下任何内容。
+
 `linked(parentThreadId)` 返回某个 thread 用 `CreateThread` 启动的对话，最新的在前。`onLinkedChange(parentThreadId, listener)` 在有对话新增、移除，或标题、状态变化时发送完整列表。每个对话带有 `threadId`、项目、`title`、`createdAt`，以及取值为 `idle`、`working`、`waiting`、`done`、`failed` 或 `stopped` 的 `state`。`waiting` 表示这个对话需要用户审批、输入或确认计划。
 
 ### 打开产品目的地

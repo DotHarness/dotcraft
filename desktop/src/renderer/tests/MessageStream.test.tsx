@@ -5,6 +5,7 @@ import { MessageStream } from '../components/conversation/MessageStream'
 import { useConversationStore } from '../stores/conversationStore'
 import { useThreadStore } from '../stores/threadStore'
 import { useOwnedThreadsStore } from '../stores/ownedThreadsStore'
+import { useChatStepsStore } from '../stores/chatStepsStore'
 import { useProvidersStore } from '../stores/providersStore'
 import { wireTurnToConversationTurn, type ConversationTurn } from '../types/conversation'
 import { installDesktopApiMock } from './desktopApiMock'
@@ -174,6 +175,35 @@ describe('MessageStream', () => {
     expect(screen.queryByText(/DONT_NOTIFY/)).toBeNull()
     expect(screen.getByText('Two chats need you.')).toBeInTheDocument()
     act(() => useOwnedThreadsStore.getState().setRecords([]))
+  })
+
+  it('reads a chat-presented thread as reply bubbles until its steps are shown', () => {
+    useOwnedThreadsStore.getState().setRecords([{
+      pluginId: 'conductor', key: 'conductor', space: 'conductor', title: 'Conductor', threadId: 'thread-1',
+      workspacePath: 'X:\\fixtures\\workspace', fingerprint: '', presentation: 'chat'
+    }])
+    useConversationStore.getState().setTurns([{
+      id: 'turn-1', threadId: 'thread-1', status: 'completed', startedAt: '2026-01-01T00:00:00Z', completedAt: '2026-01-01T00:01:00Z', items: [
+        { id: 'ask', type: 'userMessage', status: 'completed', text: 'What is blocking the release?', createdAt: '2026-01-01T00:00:00Z' },
+        { id: 'thinking', type: 'reasoningContent', status: 'completed', reasoning: '**Checking chats**', createdAt: '2026-01-01T00:00:10Z' },
+        { id: 'reply', type: 'agentMessage', status: 'completed', text: 'Two things block it.\n\nI started a chat for the notes.', createdAt: '2026-01-01T00:01:00Z' }
+      ]
+    }])
+
+    renderWithLocale(<MessageStream />)
+
+    expect(screen.getByTestId('chat-transcript')).toBeInTheDocument()
+    expect(screen.getByText('Two things block it.')).toBeInTheDocument()
+    expect(screen.getByText('I started a chat for the notes.')).toBeInTheDocument()
+    expect(screen.queryByText(/Checking chats/)).toBeNull()
+
+    act(() => useChatStepsStore.getState().toggle('thread-1'))
+
+    expect(screen.queryByTestId('chat-transcript')).toBeNull()
+    act(() => {
+      useChatStepsStore.getState().toggle('thread-1')
+      useOwnedThreadsStore.getState().setRecords([])
+    })
   })
 
   it('sends inline edited text by rolling back before turn/start', async () => {

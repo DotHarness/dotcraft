@@ -687,6 +687,8 @@ await host.navigation.openThread(assistant.threadId, assistant.workspacePath);
 
 `findOwned(key)` returns the recorded thread without creating one, or `null`. Disabling the plugin keeps its threads, so enabling it again returns the same conversations.
 
+Two more options shape how the thread reads. `presentation: "chat"` shows it as a messenger chat: the person's messages and the replies as bubbles, without reasoning or tool calls, and with `Show steps` in the thread menu for the full transcript. `silentReplyToken` names a reply, such as `DONT_NOTIFY`, that lets a background check-in end without notifying the person or leaving anything in the conversation.
+
 `linked(parentThreadId)` returns the chats a thread started with `CreateThread`, newest first, and `onLinkedChange(parentThreadId, listener)` sends the complete list whenever one is added or removed or changes its title or state. Each chat carries its `threadId`, project, `title`, `createdAt`, and a `state` of `idle`, `working`, `waiting`, `done`, `failed`, or `stopped`. `waiting` means the chat needs the person's approval, input, or plan confirmation.
 
 ### Open product destinations

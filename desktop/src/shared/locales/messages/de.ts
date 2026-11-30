@@ -1517,6 +1517,7 @@ export const MESSAGES_DE = {
   'threadHeader.panelToggleShow': 'Viewer-Bereich anzeigen (Ctrl+Shift+B)',
   'threadHeader.panelToggleHide': 'Viewer-Bereich ausblenden (Ctrl+Shift+B)',
   'threadHeader.moreActions': 'Weitere Chat-Aktionen',
+  'threadHeader.showSteps': 'Schritte anzeigen',
   'threadHeader.worktreeBadge': 'Worktree: {{branch}}',
   'common.cancel': 'Abbrechen',
 
@@ -3235,6 +3236,7 @@ export const MESSAGES_DE = {
   'conversation.startingBuilder': 'Builder wird gestartet',
   'conversation.archivedNotice': 'Dieser Chat ist archiviert.',
   'conversation.thinking.streaming': 'Denkt nach',
+  'conversation.chat.writingReply': 'Schreibt eine Antwort',
   'conversation.runningTasks.one': '{{count}} Aufgabe läuft',
   'conversation.runningTasks.other': '{{count}} Aufgaben laufen',
   'conversation.runningWork.subagents.one': '{{count}} Subagent arbeitet',

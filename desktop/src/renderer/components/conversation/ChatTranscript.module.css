@@ -1,0 +1,52 @@
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.time {
+  align-self: center;
+  color: var(--text-dimmed);
+  font-size: var(--type-hint-size);
+  line-height: var(--type-hint-line-height);
+  font-variant-numeric: tabular-nums;
+}
+
+.group {
+  display: flex;
+  max-width: min(82%, var(--conversation-reading-width));
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.bubble {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 9px 13px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  color: var(--text-primary);
+}
+
+.bubble:not([data-first]) {
+  border-top-left-radius: 4px;
+}
+
+.bubble:not([data-last]) {
+  border-bottom-left-radius: 4px;
+}
+
+.bubble :where(p, ul, ol, pre, blockquote, table):first-child {
+  margin-top: 0;
+}
+
+.bubble :where(p, ul, ol, pre, blockquote, table):last-child {
+  margin-bottom: 0;
+}
+
+.cards {
+  align-self: stretch;
+  min-width: min(360px, 100%);
+  margin: 4px 0;
+}

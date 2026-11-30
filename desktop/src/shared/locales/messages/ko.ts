@@ -1517,6 +1517,7 @@ export const MESSAGES_KO = {
   'threadHeader.panelToggleShow': '뷰어 패널 표시 (Ctrl+Shift+B)',
   'threadHeader.panelToggleHide': '뷰어 패널 숨기기 (Ctrl+Shift+B)',
   'threadHeader.moreActions': '추가 채팅 작업',
+  'threadHeader.showSteps': '단계 표시',
   'threadHeader.worktreeBadge': '작업 트리: {{branch}}',
   'common.cancel': '취소',
 
@@ -3235,6 +3236,7 @@ export const MESSAGES_KO = {
   'conversation.startingBuilder': '빌더 시작 중',
   'conversation.archivedNotice': '이 채팅은 보관되었습니다.',
   'conversation.thinking.streaming': '생각 중',
+  'conversation.chat.writingReply': '답장 작성 중',
   'conversation.runningTasks.one': '작업 {{count}}개 실행 중',
   'conversation.runningTasks.other': '작업 {{count}}개 실행 중',
   'conversation.runningWork.subagents.one': '하위 에이전트 {{count}}개 작업 중',

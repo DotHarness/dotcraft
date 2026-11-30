@@ -35,6 +35,7 @@ export async function openConductor(host: DesktopPluginHost): Promise<void> {
     space: SPACE_ID,
     title: translateConductor(host.environment.locale, 'conductor'),
     silentReplyToken: SILENT_REPLY_TOKEN,
+    presentation: 'chat',
     config: {
       developerInstructions: CONDUCTOR_INSTRUCTIONS,
       approvalPolicy: 'autoApprove'

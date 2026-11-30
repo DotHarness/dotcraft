@@ -1517,6 +1517,7 @@ export const MESSAGES_JA = {
   'threadHeader.panelToggleShow': 'ビューアーパネルを表示 (Ctrl+Shift+B)',
   'threadHeader.panelToggleHide': 'ビューアーパネルを隠す (Ctrl+Shift+B)',
   'threadHeader.moreActions': 'その他のチャット操作',
+  'threadHeader.showSteps': 'ステップを表示',
   'threadHeader.worktreeBadge': 'Worktree: {{branch}}',
   'common.cancel': 'キャンセル',
 
@@ -3235,6 +3236,7 @@ export const MESSAGES_JA = {
   'conversation.startingBuilder': 'ビルダーを起動中',
   'conversation.archivedNotice': 'このチャットはアーカイブされています。',
   'conversation.thinking.streaming': '考え中',
+  'conversation.chat.writingReply': '返信を書いています',
   'conversation.runningTasks.one': '{{count}} 件のタスクを実行中',
   'conversation.runningTasks.other': '{{count}} 件のタスクを実行中',
   'conversation.runningWork.subagents.one': '{{count}} 件のサブエージェントが作業中',

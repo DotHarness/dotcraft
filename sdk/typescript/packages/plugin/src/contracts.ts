@@ -364,6 +364,8 @@ export interface DesktopPluginOwnedThreadRequest {
   readonly config: DesktopPluginOwnedThreadConfig;
   /** A background check-in that replies with exactly this token stays silent and leaves no turn in the transcript. */
   readonly silentReplyToken?: string;
+  /** `chat` shows the thread as a messenger chat of messages, with Show steps in its menu for the full transcript. */
+  readonly presentation?: "chat";
 }
 
 export interface DesktopPluginOwnedThread {

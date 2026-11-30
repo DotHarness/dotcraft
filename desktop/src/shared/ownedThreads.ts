@@ -7,6 +7,8 @@ export interface OwnedThreadConfig {
   approvalPolicy?: 'prompt' | 'autoApprove'
 }
 
+export type OwnedThreadPresentation = 'chat'
+
 export interface OwnedThreadRequest {
   pluginId: string
   key: string
@@ -14,6 +16,7 @@ export interface OwnedThreadRequest {
   title: string
   config: OwnedThreadConfig
   silentReplyToken?: string
+  presentation?: OwnedThreadPresentation
 }
 
 export interface OwnedThreadRecord {
@@ -25,6 +28,7 @@ export interface OwnedThreadRecord {
   workspacePath: string
   fingerprint: string
   silentReplyToken?: string
+  presentation?: OwnedThreadPresentation
   paused?: boolean
 }
 

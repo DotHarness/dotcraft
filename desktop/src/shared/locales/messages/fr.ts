@@ -1517,6 +1517,7 @@ export const MESSAGES_FR = {
   'threadHeader.panelToggleShow': 'Afficher le panneau de visualisation (Ctrl+Shift+B)',
   'threadHeader.panelToggleHide': 'Masquer le panneau de visualisation (Ctrl+Shift+B)',
   'threadHeader.moreActions': 'Autres actions de discussion',
+  'threadHeader.showSteps': 'Afficher les étapes',
   'threadHeader.worktreeBadge': 'Worktree : {{branch}}',
   'common.cancel': 'Annuler',
 
@@ -3235,6 +3236,7 @@ export const MESSAGES_FR = {
   'conversation.startingBuilder': 'Démarrage du générateur',
   'conversation.archivedNotice': 'Cette discussion est archivée.',
   'conversation.thinking.streaming': 'Réflexion en cours',
+  'conversation.chat.writingReply': 'Rédaction de la réponse',
   'conversation.runningTasks.one': '{{count}} tâche en cours',
   'conversation.runningTasks.other': '{{count}} tâches en cours',
   'conversation.runningWork.subagents.one': '{{count}} sous-agent en cours',
