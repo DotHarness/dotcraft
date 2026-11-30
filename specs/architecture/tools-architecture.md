@@ -97,7 +97,7 @@ The runtime registry retains executable registrations that are hidden from the m
 
 Authority determines whether a registration is usable by a thread and whether a particular invocation can dispatch. Inputs include thread configuration, plugin state, mode policy, approval policy, MCP annotations, and connection health. Source-owned business invariants remain the native service's execution-boundary responsibility.
 
-The common dispatcher evaluates operational mode from the current runtime authority. A running Turn retains its captured mode; committed changes apply to subsequent Turns without rebuilding tools or rediscovering plugins. In Plan mode, the dispatcher denies `PluginNative` registrations whose `ToolPolicyHints.ReadOnly` is `false` with `ToolErrorCodes.Unauthorized`. Tool sources declare read-only and approval hints and MUST NOT capture or branch on operational mode during planning.
+The common dispatcher evaluates operational mode from the current runtime authority. A running Turn retains its captured mode; committed changes apply to subsequent Turns without rebuilding tools or rediscovering plugins. In Plan mode, the dispatcher denies non-`RuntimeManaged` `PluginNative` registrations whose `ToolPolicyHints.ReadOnly` is `false` with `ToolErrorCodes.Unauthorized`. Tool sources declare read-only and approval hints and MUST NOT capture or branch on operational mode during planning.
 
 Authorization MUST be server-authoritative. Arguments, renderer metadata, an iframe, or a remote source MUST NOT expand authority. A source whose execution authority has a live, independently revocable reference MUST fail closed when that reference cannot be resolved.
 

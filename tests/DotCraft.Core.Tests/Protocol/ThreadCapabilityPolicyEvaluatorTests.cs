@@ -327,7 +327,13 @@ public sealed class ThreadCapabilityPolicyEvaluatorTests : IDisposable
             ToolSourceKind.PluginNative,
             "acme.editor",
             policyHints: new ToolPolicyHints(RequiresApproval: true, ReadOnly: false));
-        var snapshot = new EffectiveToolSnapshotBuilder().Build([readOnly, mutating], revision: 1);
+        var orchestrator = Registration(
+            new ToolName(null, "Workflow"),
+            ToolSourceKind.PluginNative,
+            "dynamic-workflows",
+            policyScope: ToolPolicyScope.RuntimeManaged,
+            policyHints: new ToolPolicyHints(ReadOnly: false));
+        var snapshot = new EffectiveToolSnapshotBuilder().Build([readOnly, mutating, orchestrator], revision: 1);
         var approvalEvaluator = new CommonToolApprovalEvaluator();
         approvalEvaluator.Bind(new AutoApproveApprovalService());
         var dispatcher = new ToolDispatcher(
@@ -348,6 +354,13 @@ public sealed class ThreadCapabilityPolicyEvaluatorTests : IDisposable
             new ToolInvocationRequest("thread_policy", "turn_1", "call_2", ToolInvocationAudience.Model));
         Assert.False(connectInPlan.Success);
         Assert.Equal(ToolErrorCodes.Unauthorized, connectInPlan.Error?.Code);
+
+        var workflowInPlan = await dispatcher.DispatchAsync(
+            snapshot,
+            orchestrator.Definition.Name,
+            [],
+            new ToolInvocationRequest("thread_policy", "turn_1", "call_2b", ToolInvocationAudience.Model));
+        Assert.True(workflowInPlan.Success, workflowInPlan.Error?.Message);
 
         modeManager.SwitchMode(AgentMode.Agent);
         var connectInAgent = await dispatcher.DispatchAsync(

@@ -258,6 +258,38 @@ public sealed partial class DynamicWorkflowServiceTests
         }
     }
 
+    [Fact]
+    public async Task AgentWorktreeIsolationIsDeniedInPlanMode()
+    {
+        var (service, _, proxy) = CreateCompletionService();
+        proxy.Thread.Configuration!.Mode = "plan";
+        var stateChanges = Channel.CreateUnbounded<string>();
+        service.RunChanged += change =>
+        {
+            if (change.Reason == "state") stateChanges.Writer.TryWrite(change.RunId);
+        };
+        await service.StartAsync();
+        try
+        {
+            await service.StartInlineAsync(CompletionRequest("""
+                await agent('inspect', { label: 'plan-wt', isolation: 'worktree' });
+                return { ok: true };
+                """));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            DynamicWorkflowRun? settled;
+            do
+            {
+                var runId = await stateChanges.Reader.ReadAsync(timeout.Token);
+                settled = await service.GetRunAsync(runId, timeout.Token);
+            } while (settled?.Status == DynamicWorkflowStatuses.Running);
+
+            Assert.Equal(DynamicWorkflowStatuses.Failed, settled?.Status);
+            Assert.Contains("Plan mode does not allow worktree isolation.", settled?.Error);
+            Assert.Empty(proxy.Children);
+        }
+        finally { await service.StopAsync(); }
+    }
+
     private (DynamicWorkflowService Service, DynamicWorkflowStore Store, SessionServiceProxy Proxy) CreateCompletionService()
     {
         _ = typeof(CommandLineArgs).Assembly;

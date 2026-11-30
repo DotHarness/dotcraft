@@ -245,6 +245,23 @@ describe('PlanApprovalComposer', () => {
     expect(useConversationStore.getState().threadMode).toBe('agent')
   })
 
+  it('keeps the plan prompt open when dismissing is superseded by plan mode', async () => {
+    const response = deferred()
+    appServerSendRequest.mockReturnValueOnce(response.promise)
+    renderWithLocale(
+      <PlanApprovalComposer threadId="thread-1" workspacePath="X:\\fixtures\\workspace" turnId="turn-1" />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+
+    await act(async () => {
+      notifyMode('plan')
+      response.resolve({})
+    })
+
+    expect(useConversationStore.getState().threadMode).toBe('plan')
+    expect(useUIStore.getState().planApprovalDismissed['turn-1']).not.toBe(true)
+  })
+
   it('keeps plan mode when submitting an adjustment', async () => {
     renderWithLocale(
       <PlanApprovalComposer threadId="thread-1" workspacePath="X:\\fixtures\\workspace" turnId="turn-2" />

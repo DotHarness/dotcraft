@@ -113,8 +113,8 @@ export function PlanApprovalComposer({
     if (sendInFlightRef.current || useThreadStore.getState().activeThreadId !== threadId) return
     sendInFlightRef.current = true
     try {
-      await requestThreadModeChange(threadId, 'agent')
-      if (useThreadStore.getState().activeThreadId === threadId) dismissPlanApproval(turnId)
+      const agentModeConfirmed = await requestThreadModeChange(threadId, 'agent')
+      if (agentModeConfirmed && useThreadStore.getState().activeThreadId === threadId) dismissPlanApproval(turnId)
     } catch (err) {
       addToast(err instanceof Error ? err.message : String(err), 'error')
     } finally {
