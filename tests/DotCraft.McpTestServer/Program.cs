@@ -14,7 +14,8 @@ if (args.Contains("environment"))
 var legacy = args.Contains("legacy");
 if (args.Contains("stateful"))
 {
-    await StatefulMcpFixture.RunAsync(legacy);
+    var gate = Array.IndexOf(args, "--initialize-gate");
+    await StatefulMcpFixture.RunAsync(legacy, gate < 0 ? null : args[gate + 1]);
     return;
 }
 

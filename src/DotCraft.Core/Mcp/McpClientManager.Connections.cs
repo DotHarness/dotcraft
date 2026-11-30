@@ -224,10 +224,16 @@ public sealed partial class McpClientManager
             McpServerStatusSnapshot status;
             try
             {
-                using var timeoutCts = CreateStartupTimeoutToken(config, lifetimeToken);
-                result = StdioConnectionPool is { } pool && launch is not null
-                    ? await pool.ConnectAsync(identity.Configuration, config, launch, ElicitationHandler, timeoutCts.Token)
-                    : await _connectServer(config, timeoutCts.Token);
+                CancellationTokenSource StartTimeout() => CreateStartupTimeoutToken(config, lifetimeToken);
+                if (StdioConnectionPool is { } pool && launch is not null)
+                {
+                    result = await pool.ConnectAsync(identity.Configuration, config, launch, ElicitationHandler, StartTimeout);
+                }
+                else
+                {
+                    using var timeout = StartTimeout();
+                    result = await _connectServer(config, timeout.Token);
+                }
                 client = result.Client;
                 if (result.RecoveredFromStaleSession)
                     _logger?.LogInformation("MCP connection to {ServerName} recovered from stale session during startup/listTools", config.Name);

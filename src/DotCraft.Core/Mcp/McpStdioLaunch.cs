@@ -20,5 +20,6 @@ internal sealed record McpStdioLaunch(
     }
 
     public string? WorkingDirectory => Cwd is null ? CwdBase
-        : CwdBase is null ? Cwd : Path.GetFullPath(Cwd, CwdBase);
+        : CwdBase is null ? Cwd
+        : OperatingSystem.IsWindows() ? Path.GetFullPath(Cwd, CwdBase) : Path.Combine(CwdBase, Cwd);
 }

@@ -109,7 +109,8 @@ public sealed class ThreadSharedMcpSessionTests
         var identity = await McpConnectionIdentity.CreateAsync(config, null, default, launch);
         using var deadline = new CancellationTokenSource(Deadline);
         Task<McpConnectionResult> AcquireAsync() =>
-            pool.ConnectAsync(identity.Configuration, config, launch, null, deadline.Token);
+            pool.ConnectAsync(identity.Configuration, config, launch, null,
+                () => CancellationTokenSource.CreateLinkedTokenSource(deadline.Token));
 
         var first = await AcquireAsync();
         await using var firstLease = first.Client;

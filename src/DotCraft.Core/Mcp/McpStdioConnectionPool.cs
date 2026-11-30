@@ -13,8 +13,10 @@ internal sealed class McpStdioConnectionPool
         McpServerConfig server,
         McpStdioLaunch launch,
         IMcpElicitationHandler? elicitationHandler,
-        CancellationToken cancellationToken)
+        Func<CancellationTokenSource> createStartupTimeout)
     {
+        using var startupTimeout = createStartupTimeout();
+        var cancellationToken = startupTimeout.Token;
         cancellationToken.ThrowIfCancellationRequested();
         using var startupScope = new McpInvocationScope(null, null);
         Entry entry;
@@ -58,7 +60,8 @@ internal sealed class McpStdioConnectionPool
         }
 
         await lease.DisposeAsync();
-        return await CreateAsync(server, launch, elicitationHandler, cancellationToken);
+        using var privateStartupTimeout = createStartupTimeout();
+        return await CreateAsync(server, launch, elicitationHandler, privateStartupTimeout.Token);
     }
 
     private async Task<McpConnectionResult> StartAsync(
