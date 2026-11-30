@@ -143,7 +143,7 @@ public sealed class GeneratedToolInvocationTests
             return Task.FromResult(ToolExecutionResult.Succeeded("unexpected"));
         });
         var planning = new ToolPlanningContext("thread", "planned-turn", Path.GetTempPath(),
-            Path.GetTempPath(), "agent", null, [], 1);
+            Path.GetTempPath(), null, [], 1);
         var snapshot = await new EffectiveToolSnapshotBuilder().BuildAsync([new SourceAdapter(function)], planning);
         var missing = Arguments();
         missing.Remove("input");

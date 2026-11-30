@@ -2064,7 +2064,6 @@ public sealed partial class OpenAIResponsesToolSearchChatClientTests
             null,
             Environment.CurrentDirectory,
             Path.Combine(Environment.CurrentDirectory, ".craft"),
-            "default",
             null,
             [],
             1,

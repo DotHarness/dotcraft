@@ -120,7 +120,7 @@ public sealed class HostInstalledPluginExecutionTests
         await using var client = new RemoteExecutionClient();
         await using var session = await OpenAsync(client, server, "session");
         var original = Assert.Single(await session.ListExportedToolsAsync("thread"), tool => tool.Name == "Probe.Run");
-        await session.PrepareAsync("thread", snapshot, "agent");
+        await session.PrepareAsync("thread", snapshot);
         Assert.DoesNotContain(await session.ListExportedToolsAsync("thread"), tool => tool.Name == "Probe.Run");
         var result = await session.InvokeAsync(session.Route, local.Definition, RemoteToolContractHasher.Compute(local.Definition),
             new ToolInvocationContext("thread", "turn", "prepared-call", ToolInvocationAudience.Model,
@@ -154,7 +154,7 @@ public sealed class HostInstalledPluginExecutionTests
             hostPluginsDirectory: Path.GetDirectoryName(installed.PluginRoot("probe")));
         await using var client = new RemoteExecutionClient();
         await using var session = await OpenAsync(client, server, "session");
-        await session.PrepareAsync("thread", snapshot, "agent");
+        await session.PrepareAsync("thread", snapshot);
 
         var tools = await session.ListExportedToolsAsync("thread");
         Assert.Contains(tools, tool => tool.Name == "Probe.Run");

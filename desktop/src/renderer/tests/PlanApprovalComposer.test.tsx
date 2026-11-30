@@ -219,6 +219,30 @@ describe('PlanApprovalComposer', () => {
     expect(useConversationStore.getState().threadMode).toBe('plan')
     expect(useUIStore.getState().planApprovalDismissed['turn-1']).not.toBe(true)
     expect(getThreadConversation('thread-1')?.getState().turns[0]?.id).toBe('turn-server-1')
+    expect(getThreadConversation('thread-1')?.getState().threadMode).toBe('agent')
+  })
+
+  it('switches the thread mode to agent immediately when turn/start accepts the plan without waiting for push notification', async () => {
+    renderWithLocale(
+      <PlanApprovalComposer threadId="thread-1" workspacePath="X:\\fixtures\\workspace" turnId="turn-1" />
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Yes, implement this plan/ }))
+
+    await waitFor(() => expect(useUIStore.getState().planApprovalDismissed['turn-1']).toBe(true))
+    expect(useConversationStore.getState().threadMode).toBe('agent')
+  })
+
+  it('exits plan mode and dismisses the prompt when dismissed via button or Escape', async () => {
+    renderWithLocale(
+      <PlanApprovalComposer threadId="thread-1" workspacePath="X:\\fixtures\\workspace" turnId="turn-1" />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+
+    await waitFor(() => expect(useUIStore.getState().planApprovalDismissed['turn-1']).toBe(true))
+    expect(appServerSendRequest).toHaveBeenCalledExactlyOnceWith('thread/mode/set', {
+      threadId: 'thread-1', mode: 'agent'
+    })
+    expect(useConversationStore.getState().threadMode).toBe('agent')
   })
 
   it('keeps plan mode when submitting an adjustment', async () => {

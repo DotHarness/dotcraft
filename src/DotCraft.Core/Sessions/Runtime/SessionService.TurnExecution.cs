@@ -831,7 +831,7 @@ public sealed partial class SessionService
                 var toolLocation = executionResources.ToolLocation ?? new ToolLocation(turnContext.Workspace);
                 toolLocation.MoveTo(turnContext.Workspace);
                 turnRuntime.ToolLocation = toolLocation;
-                await PrepareRemoteTurnAsync(threadId, executionResources.ToolSnapshot, turnContext.Configuration.Mode, executionCt)
+                await PrepareRemoteTurnAsync(threadId, executionResources.ToolSnapshot, executionCt)
                     .ConfigureAwait(false);
 
                 if (CacheSharingFork.PurposeOf(thread) is not null)

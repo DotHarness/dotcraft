@@ -188,7 +188,6 @@ public sealed class RemoteToolHostInfrastructureTests
             null,
             directory.Path,
             directory.Path,
-            "remote-tool-host",
             null,
             [],
             1,
@@ -274,9 +273,9 @@ public sealed class RemoteToolHostInfrastructureTests
             config.Tools.Shell.Background);
         var source = new WorkspaceExecutionToolSource(config, terminals);
         var registrations = await source.GetRegistrationsAsync(new ToolPlanningContext(
-            "agent-thread", null, workspace.Path, hostDirectory.Path, "agent", null, [], 1,
+            "agent-thread", null, workspace.Path, hostDirectory.Path, null, [], 1,
             workspaceRoots: [workspace.Path]));
-        client.UpdateRemoteToolSnapshot("agent-thread", new EffectiveToolSnapshotBuilder().Build(registrations, 1), "agent");
+        client.UpdateRemoteToolSnapshot("agent-thread", new EffectiveToolSnapshotBuilder().Build(registrations, 1));
 
         var connected = await client.ConnectAsync("agent-thread", server.PeerId, "repo");
         Assert.Contains("ReadFile", connected.MatchedTools);

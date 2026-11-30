@@ -259,7 +259,6 @@ internal sealed class HostWorkspaceRuntime : IAsyncDisposable
             turnId: null,
             workspacePath,
             workspaceData,
-            mode: "remote-tool-host",
             profile: null,
             providerCapabilities: [],
             revision: catalogRevision,

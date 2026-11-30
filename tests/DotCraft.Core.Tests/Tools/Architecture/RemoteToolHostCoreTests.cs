@@ -92,7 +92,6 @@ public sealed partial class RemoteToolHostCoreTests
             "turn-1",
             Directory.GetCurrentDirectory(),
             Directory.GetCurrentDirectory(),
-            "agent",
             null,
             [],
             revision);
@@ -215,9 +214,9 @@ public sealed partial class RemoteToolHostCoreTests
         public int RemoteCalls { get; private set; }
         public IReadOnlyList<ToolDefinition> Definitions { get; private set; } = [];
         public (ToolDefinition Definition, string ContractHash, JsonObject Arguments)? LastInvocation { get; private set; }
-        public void UpdateRemoteToolSnapshot(string threadId, EffectiveToolSnapshot snapshot, string mode) =>
+        public void UpdateRemoteToolSnapshot(string threadId, EffectiveToolSnapshot snapshot) =>
                     Definitions = snapshot.Registrations.Values.Where(RemoteToolMetadata.IsRpcEligible).Select(RemoteToolMetadata.NativeDefinition).ToArray();
-        public ValueTask PrepareTurnAsync(string threadId, EffectiveToolSnapshot snapshot, string mode,
+        public ValueTask PrepareTurnAsync(string threadId, EffectiveToolSnapshot snapshot,
             CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
 
         public void ReportTurn(string threadId, string turnId, TurnStatus status) { }

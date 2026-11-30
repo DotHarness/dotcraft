@@ -178,7 +178,7 @@ public sealed class RemoteToolHostPairingTests
     private static WeakReference PublishSnapshot(RemoteToolHostClient client, string threadId)
     {
         var snapshot = new EffectiveToolSnapshotBuilder().Build([], 1);
-        client.UpdateRemoteToolSnapshot(threadId, snapshot, "agent");
+        client.UpdateRemoteToolSnapshot(threadId, snapshot);
         return new WeakReference(snapshot);
     }
 

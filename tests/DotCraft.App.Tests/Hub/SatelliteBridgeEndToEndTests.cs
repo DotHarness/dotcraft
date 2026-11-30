@@ -20,7 +20,7 @@ public sealed class SatelliteBridgeEndToEndTests : IDisposable
             heartbeatInterval: TimeSpan.FromMilliseconds(200));
         await using var client = new RemoteToolHostClient(scenario.Directory);
         var registrations = await scenario.AgentRegistrationsAsync();
-        client.UpdateRemoteToolSnapshot("thread", new EffectiveToolSnapshotBuilder().Build(registrations, 1), "agent");
+        client.UpdateRemoteToolSnapshot("thread", new EffectiveToolSnapshotBuilder().Build(registrations, 1));
 
         var connected = await client.ConnectAsync("thread", scenario.PeerId, scenario.WorkspaceId);
         Assert.Contains("ReadFile", connected.MatchedTools);

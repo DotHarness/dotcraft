@@ -59,12 +59,11 @@ public sealed class RemoteExportedToolTests
         var snapshot = new EffectiveToolSnapshotBuilder().Build(registrations, 1);
         await using var fixture = await RemoteExecutionFixture.CreateAsync();
         await using var session = await fixture.OpenAsync("prepared");
-        await session.PrepareAsync("thread", snapshot, "plan");
+        await session.PrepareAsync("thread", snapshot);
         var tool = (await session.ListExportedToolsAsync("thread")).Single(item => item.Name == "Probe.Run");
 
         var read = await session.InvokeAsync(tool, "thread", new() { ["operation"] = "read" });
         Assert.True(read.Success, read.Error?.Message);
-        Assert.Contains("\"mode\":\"plan\"", read.Content);
 
         await session.ReleaseThreadAsync("thread");
         var expired = await session.InvokeAsync(tool, "thread", new() { ["operation"] = "read" });

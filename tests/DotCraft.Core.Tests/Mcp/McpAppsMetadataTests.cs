@@ -198,7 +198,7 @@ public sealed class McpAppsMetadataTests
         await manager.WaitForStartupCompletionAsync();
         var config = new DotCraft.Configuration.AppConfig();
         config.Tools.DeferredLoading.Strategy = DotCraft.Configuration.AppConfig.DeferredLoadingStrategy.Off;
-        var context = new ToolPlanningContext("thread-1", null, "/repo", "/repo/.craft", "agent", null, null, 1);
+        var context = new ToolPlanningContext("thread-1", null, "/repo", "/repo/.craft", null, null, 1);
 
         var registration = Assert.Single(await new McpToolSource(manager, config).GetRegistrationsAsync(context));
 

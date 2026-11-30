@@ -116,7 +116,7 @@ public sealed class RemoteExecutionSessionTests
         await using var fixture = await RemoteExecutionFixture.CreateAsync();
         await using var client = fixture.Server.CreateClient();
         var snapshot = new EffectiveToolSnapshotBuilder().Build(fixture.Tools, 1);
-        client.UpdateRemoteToolSnapshot("root", snapshot, "agent");
+        client.UpdateRemoteToolSnapshot("root", snapshot);
         var route = (await client.ConnectAsync("root", fixture.Server.PeerId, "repo")).Route;
         Assert.True(client.TryForkRoute("root", "a"));
         Assert.True(client.TryForkRoute("root", "b"));
@@ -128,7 +128,7 @@ public sealed class RemoteExecutionSessionTests
             fixture.Context(exec, "b"), arguments);
         var aId = RemoteExecutionFixture.TerminalId(a);
         var bId = RemoteExecutionFixture.TerminalId(b);
-        await client.PrepareTurnAsync("b", new EffectiveToolSnapshotBuilder().Build(fixture.Tools, 2), "agent");
+        await client.PrepareTurnAsync("b", new EffectiveToolSnapshotBuilder().Build(fixture.Tools, 2));
         await client.DisconnectAsync("a");
         Assert.Empty(Directory.GetFiles(fixture.Storage.RootPath, aId + ".json", SearchOption.AllDirectories));
         Assert.Single(Directory.GetFiles(fixture.Storage.RootPath, bId + ".json", SearchOption.AllDirectories));
@@ -145,7 +145,7 @@ public sealed class RemoteExecutionSessionTests
     {
         await using var fixture = await RemoteExecutionFixture.CreateAsync();
         await using var client = fixture.Server.CreateClient();
-        client.UpdateRemoteToolSnapshot("root", new EffectiveToolSnapshotBuilder().Build(fixture.Tools, 1), "agent");
+        client.UpdateRemoteToolSnapshot("root", new EffectiveToolSnapshotBuilder().Build(fixture.Tools, 1));
         client.ReportTurn("root", "turn", TurnStatus.Running);
         var route = (await client.ConnectAsync("root", fixture.Server.PeerId, "repo")).Route;
         var write = fixture.Tool("WriteFile");

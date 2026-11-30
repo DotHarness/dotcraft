@@ -30,7 +30,7 @@ public sealed class CodeModeNestedDispatchTests
         var config = new AppConfig();
         config.Tools.CodeMode.Mode = AppConfig.CodeModeSetting.On;
         var finalizer = new CodeModeToolFinalizer(() => config, host, new CodeModeStore(), dispatcher);
-        var planning = new ToolPlanningContext("thread_1", null, workspace, Path.Combine(workspace, ".craft"), "agent", null, null, 1);
+        var planning = new ToolPlanningContext("thread_1", null, workspace, Path.Combine(workspace, ".craft"), null, null, 1);
 
         var exec = (await finalizer.FinalizeAsync(snapshot, planning)).Registrations.Single(static registration => registration.Definition.Name.Name == "CodeMode");
         var context = new ToolInvocationContext(
@@ -77,7 +77,7 @@ public sealed class CodeModeNestedDispatchTests
         var config = new AppConfig();
         config.Tools.CodeMode.Mode = AppConfig.CodeModeSetting.Only;
         var finalizer = new CodeModeToolFinalizer(() => config, host, new CodeModeStore(), dispatcher);
-        var planning = new ToolPlanningContext("thread_1", null, workspace, Path.Combine(workspace, ".craft"), "agent", null, null, 1);
+        var planning = new ToolPlanningContext("thread_1", null, workspace, Path.Combine(workspace, ".craft"), null, null, 1);
         var exec = (await finalizer.FinalizeAsync(snapshot, planning)).Registrations.Single(static registration => registration.Definition.Name.Name == "CodeMode");
         var context = new ToolInvocationContext(
             "thread_1", "turn_1", "call_exec", ToolInvocationAudience.Model, exec.Definition.Name,
@@ -117,7 +117,7 @@ public sealed class CodeModeNestedDispatchTests
         config.Tools.CodeMode.Mode = AppConfig.CodeModeSetting.Only;
         var finalizer = new CodeModeToolFinalizer(() => config, host, new CodeModeStore(), new ToolDispatcher());
         var planning = new ToolPlanningContext(
-            "thread_1", null, workspace, Path.Combine(workspace, ".craft"), "agent", null, null, 1,
+            "thread_1", null, workspace, Path.Combine(workspace, ".craft"), null, null, 1,
             codeModeExcludedNamespaces: ["client_user"]);
 
         var finalization = await finalizer.FinalizeAsync(snapshot, planning);

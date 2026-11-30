@@ -57,7 +57,6 @@ internal static class RemoteToolHostTestHost
                 null,
                 workspacePath,
                 agentDataPath,
-                "agent",
                 null,
                 [],
                 1,

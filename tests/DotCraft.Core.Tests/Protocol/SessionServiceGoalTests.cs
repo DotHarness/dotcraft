@@ -473,7 +473,6 @@ public sealed class SessionServiceGoalTests : IDisposable
             "turn_child",
             _tempDir,
             Path.Combine(_tempDir, ".craft"),
-            "agent",
             profile: null,
             providerCapabilities: ["subagent-child"],
             revision: 1);

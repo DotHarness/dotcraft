@@ -13,7 +13,7 @@ internal static class RemotePluginProtocol
 
 internal sealed record PluginBundleTransfer(RemotePluginBundle Bundle, TransferFileManifest Manifest);
 internal sealed record PluginPrepareRequest(string LeaseId, string WorkspaceId, string ThreadId,
-    long SnapshotRevision, string Mode, IReadOnlyList<PluginBundleTransfer> Bundles,
+    long SnapshotRevision, IReadOnlyList<PluginBundleTransfer> Bundles,
     IReadOnlyList<RemoteToolContractSummary> Tools);
 internal sealed record PluginUpload(string PluginId, string? TransferId);
 internal sealed record PluginPrepareResponse(string PreparationId, IReadOnlyList<PluginUpload> Uploads);

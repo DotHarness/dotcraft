@@ -171,7 +171,6 @@ public sealed class CoreToolSourceWorkspaceBoundaryTests : IDisposable
             null,
             _workspace,
             Path.Combine(_workspace, ".craft"),
-            "agent",
             null,
             [],
             1,

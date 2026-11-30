@@ -406,7 +406,7 @@ public sealed class SendChannelMessageTests : IDisposable
     private async Task<ToolRegistration> RegistrationAsync(SendChannelMessageToolProvider provider, SessionThread thread)
     {
         var source = Assert.Single(provider.CreateToolSourcesForThread(thread));
-        var planning = new ToolPlanningContext(thread.Id, null, _workspace, Path.Combine(_workspace, ".craft"), "agent", null, null, 1);
+        var planning = new ToolPlanningContext(thread.Id, null, _workspace, Path.Combine(_workspace, ".craft"), null, null, 1);
         return Assert.Single(await source.GetRegistrationsAsync(planning));
     }
 

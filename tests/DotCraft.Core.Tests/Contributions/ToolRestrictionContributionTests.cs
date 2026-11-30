@@ -147,7 +147,7 @@ public sealed class ToolRestrictionContributionTests : IDisposable
         factory.BuildToolSnapshotAsync([source], Planning(threadId));
 
     private static ToolPlanningContext Planning(string threadId) =>
-        new(threadId, null, Path.GetTempPath(), Path.GetTempPath(), "agent", null, null, 1);
+        new(threadId, null, Path.GetTempPath(), Path.GetTempPath(), null, null, 1);
 
     private static StubToolSource Source(params string[] names) =>
         new("stub", names.Select(name => Registration(name)).ToArray());

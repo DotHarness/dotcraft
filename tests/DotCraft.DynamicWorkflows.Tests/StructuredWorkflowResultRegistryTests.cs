@@ -16,7 +16,6 @@ public sealed class StructuredWorkflowResultRegistryTests
             "turn_child",
             Path.GetTempPath(),
             Path.Combine(Path.GetTempPath(), ".craft"),
-            "agent",
             null,
             [],
             1)));
@@ -41,7 +40,6 @@ public sealed class StructuredWorkflowResultRegistryTests
             "turn_child",
             Path.GetTempPath(),
             Path.Combine(Path.GetTempPath(), ".craft"),
-            "agent",
             null,
             [],
             1)));

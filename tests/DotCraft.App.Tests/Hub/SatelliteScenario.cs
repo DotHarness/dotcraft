@@ -123,7 +123,6 @@ internal sealed class SatelliteScenario : IAsyncDisposable
             null,
             WorkspacePath,
             HostCraftHome,
-            "agent",
             null,
             [],
             1,

@@ -50,6 +50,6 @@ public sealed partial class SessionService
     }
 
     private ValueTask PrepareRemoteTurnAsync(string threadId, DotCraft.Tools.EffectiveToolSnapshot? snapshot,
-        string mode, CancellationToken ct) => snapshot is not null && agentFactory?.RemoteToolHostClient is { } remote
-            ? remote.PrepareTurnAsync(threadId, snapshot, mode, ct) : ValueTask.CompletedTask;
+        CancellationToken ct) => snapshot is not null && agentFactory?.RemoteToolHostClient is { } remote
+            ? remote.PrepareTurnAsync(threadId, snapshot, ct) : ValueTask.CompletedTask;
 }

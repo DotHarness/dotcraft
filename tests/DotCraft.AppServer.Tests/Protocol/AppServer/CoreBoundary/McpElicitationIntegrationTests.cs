@@ -42,7 +42,7 @@ public sealed class McpElicitationIntegrationTests
         Assert.True(status.StartupState == "ready", status.LastError);
         var config = new AppConfig();
         config.Tools.DeferredLoading.Strategy = AppConfig.DeferredLoadingStrategy.Off;
-        var planning = new ToolPlanningContext("thread-a", null, Path.GetTempPath(), Path.GetTempPath(), "agent", null, null, 1);
+        var planning = new ToolPlanningContext("thread-a", null, Path.GetTempPath(), Path.GetTempPath(), null, null, 1);
         var registrations = await new McpToolSource(manager, config).GetRegistrationsAsync(planning, ct);
         var registration = Assert.Single(registrations);
         var snapshot = new EffectiveToolSnapshotBuilder().Build(registrations, 1);

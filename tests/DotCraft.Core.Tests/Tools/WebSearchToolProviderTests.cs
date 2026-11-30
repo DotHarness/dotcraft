@@ -265,7 +265,7 @@ public sealed class WebSearchToolProviderTests : IDisposable
     }
 
     private ToolPlanningContext PlanningContext() =>
-        new("thread_1", "turn_1", _root, Path.Combine(_root, ".craft"), "agent", null, null, 1);
+        new("thread_1", "turn_1", _root, Path.Combine(_root, ".craft"), null, null, 1);
 
     private ToolInvocationContext InvocationContext(string callId) =>
         new("thread_1", "turn_1", callId, ToolInvocationAudience.Model,

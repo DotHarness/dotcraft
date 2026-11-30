@@ -97,7 +97,7 @@ The runtime registry retains executable registrations that are hidden from the m
 
 Authority determines whether a registration is usable by a thread and whether a particular invocation can dispatch. Inputs include thread configuration, plugin state, mode policy, approval policy, MCP annotations, and connection health. Source-owned business invariants remain the native service's execution-boundary responsibility.
 
-The common dispatcher evaluates operational mode from the current runtime authority. A running Turn retains its captured mode; committed changes apply to subsequent Turns without rebuilding tools or rediscovering plugins.
+The common dispatcher evaluates operational mode from the current runtime authority. A running Turn retains its captured mode; committed changes apply to subsequent Turns without rebuilding tools or rediscovering plugins. In Plan mode, the dispatcher denies `PluginNative` registrations whose `ToolPolicyHints.ReadOnly` is `false` with `ToolErrorCodes.Unauthorized`. Tool sources declare read-only and approval hints and MUST NOT capture or branch on operational mode during planning.
 
 Authorization MUST be server-authoritative. Arguments, renderer metadata, an iframe, or a remote source MUST NOT expand authority. A source whose execution authority has a live, independently revocable reference MUST fail closed when that reference cannot be resolved.
 
@@ -243,7 +243,7 @@ A definition MAY declare a freeform input: a raw string constrained by a grammar
 | `IToolRuntime` | Execute one authorized invocation using an invocation context. |
 | `IToolBindingLease` | Live availability/revocation/generation checks for a binding. |
 | `IToolDispatcher` | The common invocation pipeline. |
-| `ToolPlanningContext` | Immutable inputs for the next Turn snapshot, including `ToolPlanningThreadKind`; its Turn identity is not an execution identity. |
+| `ToolPlanningContext` | Mode-independent immutable inputs for the next Turn snapshot, including `ToolPlanningThreadKind`; its Turn identity is not an execution identity. |
 | `ToolInvocationContext` | Live thread, Turn, call, audience, cancellation, approval, and authority inputs captured at the execution boundary. |
 | `ToolExecutionResult` / `ToolError` | Normalized result; stable error code, English fallback, and optional structured parameters. |
 | `EffectiveToolSnapshot` | Per-Turn registration set plus canonical, composite-provider, and flat-alias indexes. |

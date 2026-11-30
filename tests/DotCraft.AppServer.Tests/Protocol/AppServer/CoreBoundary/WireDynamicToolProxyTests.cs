@@ -375,7 +375,6 @@ public sealed class WireDynamicToolProxyTests
                 "turn_001",
                 Environment.CurrentDirectory,
                 Path.Combine(Environment.CurrentDirectory, ".craft"),
-                "default",
                 null,
                 [],
                 revision,

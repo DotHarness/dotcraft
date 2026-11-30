@@ -132,6 +132,11 @@ internal sealed class ThreadCapabilityPolicyEvaluator(ThreadConfiguration config
         {
             if (ModeToolPolicy.PlanDeniedToolNames.Contains(name) && !WritesMemoryStore(registration, arguments, workspacePath))
                 return ToolDispatchDecision.Deny(ToolErrorCodes.Unauthorized, $"Plan mode does not allow {name}.");
+            if (registration.Definition.Id.Kind == ToolSourceKind.PluginNative
+                && !registration.Definition.PolicyHints.ReadOnly)
+            {
+                return ToolDispatchDecision.Deny(ToolErrorCodes.Unauthorized, $"Plan mode does not allow {name}.");
+            }
             if (string.Equals(name, "Exec", StringComparison.Ordinal)
                 && !ReadOnlyCommandClassifier.IsReadOnly(
                     arguments["command"]?.GetValue<string>(),

@@ -204,7 +204,7 @@ public sealed class GeneratedPluginToolTests : IDisposable
     private Task<EffectiveToolSnapshot> SnapshotAsync() => new EffectiveToolSnapshotBuilder().BuildAsync(
         [new DotNetExtensionToolSource(_harness.Registry, _harness.CallGates,
             static (_, _, _) => throw new InvalidOperationException("Local test tools must not request remote export."))],
-        new ToolPlanningContext("planning-thread", "planning-turn", Path.GetTempPath(), ".craft", "default",
+        new ToolPlanningContext("planning-thread", "planning-turn", Path.GetTempPath(), ".craft",
             null, null, 37)).AsTask();
 
     private Task<ToolExecutionResult> DispatchAsync(EffectiveToolSnapshot snapshot, string name, JsonObject arguments,

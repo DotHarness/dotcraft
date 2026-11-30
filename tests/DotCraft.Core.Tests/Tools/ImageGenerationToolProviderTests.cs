@@ -323,7 +323,7 @@ public sealed class ImageGenerationToolProviderTests : IDisposable
         new(config, new ChatClientRegistry(provider), new AutoApproveApprovalService(), new PathBlacklist([]));
 
     private ToolPlanningContext CreatePlanningContext() =>
-        new("thread_1", "turn_1", _root, DataPath, "agent", null, null, 1);
+        new("thread_1", "turn_1", _root, DataPath, null, null, 1);
 
     private ToolInvocationContext CreateInvocationContext(string callId) =>
         new("thread_1", "turn_1", callId, ToolInvocationAudience.Model,

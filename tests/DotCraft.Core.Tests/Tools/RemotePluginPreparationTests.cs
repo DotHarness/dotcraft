@@ -100,7 +100,7 @@ public sealed class RemotePluginPreparationTests
         var registrations = await manager.ToolSource.GetRegistrationsAsync(PluginRuntimeHarness.PlanningContext(2, "thread"));
         var snapshot = new EffectiveToolSnapshotBuilder().Build(RemoteToolRegistrationRouter.Wrap(registrations, client), 2);
 
-        await client.PrepareTurnAsync("thread", snapshot, "agent");
+        await client.PrepareTurnAsync("thread", snapshot);
 
         var result = await new ToolDispatcher().DispatchAsync(snapshot, new("Probe", "Run"),
             new JsonObject { ["operation"] = "read" }, new("thread", "turn", "call", ToolInvocationAudience.Model));
@@ -135,7 +135,7 @@ public sealed class RemotePluginPreparationTests
                 new FileAccessGuard(file.RootPath), 10_000_000, default)));
         var definition = registration.Definition;
         var prepare = await raw.SendRequestAsync<PluginPrepareRequest, ExtensionResponse<PluginPrepareResponse>>(
-            RemotePluginProtocol.Prepare, new(acquired.Result!.LeaseId, "repo", "thread", 1, "agent", bundles,
+            RemotePluginProtocol.Prepare, new(acquired.Result!.LeaseId, "repo", "thread", 1, bundles,
                 [new(definition.Id.ToString(), definition.Name.ToString(), RemoteToolContractHasher.Compute(definition))]),
             RemoteToolHostProtocol.JsonOptions, default, default);
         Assert.True(prepare.Success, prepare.Error?.Message);
@@ -170,7 +170,7 @@ public sealed class RemotePluginPreparationTests
         await using var server = new RemoteToolHostTestServer(Setup(home.Path, workspace.Path));
         await using var client = server.CreateClient();
         var registrations = await manager.ToolSource.GetRegistrationsAsync(PluginRuntimeHarness.PlanningContext(1, "thread"));
-        client.UpdateRemoteToolSnapshot("thread", new EffectiveToolSnapshotBuilder().Build(registrations, 1), "agent");
+        client.UpdateRemoteToolSnapshot("thread", new EffectiveToolSnapshotBuilder().Build(registrations, 1));
         using var cancellation = new CancellationTokenSource();
         var connecting = client.ConnectAsync("thread", server.PeerId, "repo", cancellation.Token).AsTask();
         var log = Path.Combine(workspace.Path, "activation.log");

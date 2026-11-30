@@ -12,7 +12,6 @@ public sealed class ToolPlanningContext
         string? turnId,
         string workspacePath,
         string dataPath,
-        string mode,
         string? profile,
         IEnumerable<string>? providerCapabilities,
         long revision,
@@ -34,14 +33,11 @@ public sealed class ToolPlanningContext
             throw new ArgumentException("A workspace path is required.", nameof(workspacePath));
         if (string.IsNullOrWhiteSpace(dataPath))
             throw new ArgumentException("A data path is required.", nameof(dataPath));
-        if (string.IsNullOrWhiteSpace(mode))
-            throw new ArgumentException("A mode is required.", nameof(mode));
         ThreadId = threadId;
         TurnId = turnId;
         WorkspacePath = workspacePath;
         DataPath = dataPath;
         WorkspaceRoots = workspaceRoots ?? [workspacePath];
-        Mode = mode;
         Profile = profile;
         ProviderCapabilities = (providerCapabilities ?? [])
             .ToFrozenSet(StringComparer.Ordinal);
@@ -69,8 +65,6 @@ public sealed class ToolPlanningContext
     public string DataPath { get; }
     /// <summary>Gets the ordered runtime workspace boundaries.</summary>
     public IReadOnlyList<string> WorkspaceRoots { get; }
-    /// <summary>Gets the agent mode.</summary>
-    public string Mode { get; }
     /// <summary>Gets the optional tool profile.</summary>
     public string? Profile { get; }
     /// <summary>Gets the provider capabilities frozen for this planning operation.</summary>

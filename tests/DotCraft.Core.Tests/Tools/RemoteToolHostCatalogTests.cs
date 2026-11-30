@@ -31,7 +31,7 @@ public sealed class RemoteToolHostCatalogTests
                 read.Annotations);
         var binding = registrations.Single(item => item.Definition.Id == read.Id).Binding;
         client.UpdateRemoteToolSnapshot("thread", new EffectiveToolSnapshotBuilder().Build(
-            [new ToolRegistration(drifted, binding, ToolProjectionShape.StandardPair)], 1), "agent");
+            [new ToolRegistration(drifted, binding, ToolProjectionShape.StandardPair)], 1));
 
         var connected = await client.ConnectAsync("thread", server.PeerId, "repo");
 
@@ -67,7 +67,7 @@ public sealed class RemoteToolHostCatalogTests
             registrations[0].Binding.Runtime, ToolBindingLeases.AlwaysAvailable, "test", 1);
         client.UpdateRemoteToolSnapshot("thread", new EffectiveToolSnapshotBuilder().Build(
             [registrations.Single(item => item.Definition.Id == read.Id),
-                new ToolRegistration(missing, missingBinding, ToolProjectionShape.StandardPair)], 1), "agent");
+                new ToolRegistration(missing, missingBinding, ToolProjectionShape.StandardPair)], 1));
 
         var connected = await client.ConnectAsync("thread", server.PeerId, "repo");
 
@@ -153,7 +153,7 @@ public sealed class RemoteToolHostCatalogTests
         await using var server = new RemoteToolHostTestServer(storage);
         await using var client = server.CreateClient();
         var registrations = await RemoteToolHostTestHost.AgentRegistrationsAsync(workspace.Path, home.Path);
-        client.UpdateRemoteToolSnapshot("thread", new EffectiveToolSnapshotBuilder().Build(registrations, 1), "agent");
+        client.UpdateRemoteToolSnapshot("thread", new EffectiveToolSnapshotBuilder().Build(registrations, 1));
         var route = (await client.ConnectAsync("thread", server.PeerId, "repo")).Route;
         var read = registrations.Single(item => item.Definition.Name.Name == "ReadFile");
 

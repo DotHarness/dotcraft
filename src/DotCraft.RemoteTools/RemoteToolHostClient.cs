@@ -12,7 +12,7 @@ internal sealed partial class RemoteToolHostClient : IRemoteToolHostClient, IRem
     private readonly RemoteExecutionClient _execution;
     private readonly object _stateGate = new();
     private readonly Dictionary<string, ThreadRoute> _routes = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (EffectiveToolSnapshot Snapshot, string Mode)> _snapshots = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, EffectiveToolSnapshot> _snapshots = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (string TurnId, TurnStatus Status)> _activeTurns = new(StringComparer.Ordinal);
     private readonly Dictionary<RemoteExecutionSession, int> _references = [];
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _routeGates = new(StringComparer.Ordinal);
@@ -40,13 +40,13 @@ internal sealed partial class RemoteToolHostClient : IRemoteToolHostClient, IRem
             })], route);
     }
 
-    public void UpdateRemoteToolSnapshot(string threadId, EffectiveToolSnapshot snapshot, string mode)
+    public void UpdateRemoteToolSnapshot(string threadId, EffectiveToolSnapshot snapshot)
     {
         lock (_stateGate)
         {
-            if (_snapshots.TryGetValue(threadId, out var previous) && previous.Snapshot.Revision >= snapshot.Revision) return;
-            _snapshots[threadId] = (snapshot, mode);
-            if (_routes.TryGetValue(threadId, out var route)) route.Session.UpdateRemoteToolSnapshot(threadId, snapshot, mode);
+            if (_snapshots.TryGetValue(threadId, out var previous) && previous.Revision >= snapshot.Revision) return;
+            _snapshots[threadId] = snapshot;
+            if (_routes.TryGetValue(threadId, out var route)) route.Session.UpdateRemoteToolSnapshot(threadId, snapshot);
         }
     }
 
@@ -60,16 +60,16 @@ internal sealed partial class RemoteToolHostClient : IRemoteToolHostClient, IRem
         }
     }
 
-    public async ValueTask PrepareTurnAsync(string threadId, EffectiveToolSnapshot snapshot, string mode,
+    public async ValueTask PrepareTurnAsync(string threadId, EffectiveToolSnapshot snapshot,
         CancellationToken cancellationToken = default)
     {
-        UpdateRemoteToolSnapshot(threadId, snapshot, mode);
+        UpdateRemoteToolSnapshot(threadId, snapshot);
         ThreadRoute? binding;
         lock (_stateGate) _routes.TryGetValue(threadId, out binding);
         if (binding is null) return;
         using var call = binding.Operations.TryEnter(cancellationToken);
         if (call is null) return;
-        try { await binding.Session.PrepareAsync(threadId, snapshot, mode, call.Token).ConfigureAwait(false); }
+        try { await binding.Session.PrepareAsync(threadId, snapshot, call.Token).ConfigureAwait(false); }
         catch (Exception exception) when (exception is not OperationCanceledException) { }
     }
 
@@ -138,10 +138,10 @@ internal sealed partial class RemoteToolHostClient : IRemoteToolHostClient, IRem
 
     private async Task PrepareConnectionAsync(string threadId, RemoteExecutionSession session, CancellationToken ct)
     {
-        (EffectiveToolSnapshot Snapshot, string Mode) current;
+        EffectiveToolSnapshot? current;
         lock (_stateGate)
             if (!_snapshots.TryGetValue(threadId, out current)) return;
-        await session.PrepareAsync(threadId, current.Snapshot, current.Mode, ct).ConfigureAwait(false);
+        await session.PrepareAsync(threadId, current, ct).ConfigureAwait(false);
     }
 
     public async ValueTask<RemoteToolDisconnectResult> DisconnectAsync(string threadId, CancellationToken cancellationToken = default,
