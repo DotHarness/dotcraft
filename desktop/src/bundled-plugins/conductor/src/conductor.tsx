@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { MascotOutfit, PersonalMascot, SidebarRow, Spinner } from '@dotcraft/plugin'
+import { MascotOutfit, PersonalMascot, Spinner } from '@dotcraft/plugin'
 import type {
   DesktopLocalizedText,
   DesktopPluginHost,
@@ -9,7 +9,6 @@ import type {
   DesktopPluginSpaceSidebarProps,
   DesktopPluginSurfaceWrapperProps
 } from '@dotcraft/plugin'
-import { OratorioBatonIcon } from './OratorioBatonIcon'
 import { CONDUCTOR_OUTFIT } from './conductorOutfit'
 import {
   buildConductorMenuEntries,
@@ -18,12 +17,11 @@ import {
 } from './conductor-lifecycle'
 import { CONDUCTOR_KEY } from './conductor-proactive'
 import conductorInstructions from './prompts/conductor.md?raw'
-import { BoardIcon, ConductorIcon } from './OratorioSpaceIcons'
-import { oratorioLocalizedText, useOratorioI18n } from './oratorio-i18n'
-import './oratorio.css'
+import { ConductorIcon } from './ConductorIcon'
+import { conductorLocalizedText, translateConductor, useConductorI18n } from './conductor-i18n'
+import './conductor.css'
 
 const SPACE_ID = 'conductor'
-const CONDUCTOR_TITLE = 'Oratorio'
 
 const CONDUCTOR_INSTRUCTIONS = conductorInstructions.trimEnd()
 
@@ -35,7 +33,7 @@ export async function openConductor(host: DesktopPluginHost): Promise<void> {
   const conductor = await host.threads.ensureOwned({
     key: CONDUCTOR_KEY,
     space: SPACE_ID,
-    title: CONDUCTOR_TITLE,
+    title: translateConductor(host.environment.locale, 'conductor'),
     config: {
       developerInstructions: CONDUCTOR_INSTRUCTIONS,
       approvalPolicy: 'autoApprove'
@@ -48,21 +46,18 @@ export function conductorSpace(
   label: DesktopLocalizedText,
   hooks?: ConductorLifecycleHooks
 ): DesktopPluginSpaceContribution {
-  const Sidebar = (props: DesktopPluginSpaceSidebarProps): JSX.Element => (
-    <ConductorSpaceSidebar {...props} hooks={hooks} />
-  )
   return {
     id: SPACE_ID,
     label,
-    icon: OratorioBatonIcon,
+    icon: ConductorIcon,
     order: 10,
-    views: ['board'],
-    sidebar: Sidebar,
+    views: [],
+    sidebar: ConductorSpaceSidebar,
     contextMenu: (host) => buildConductorMenuEntries(host, hooks),
     guide: {
-      title: oratorioLocalizedText('guideTitle'),
-      body: oratorioLocalizedText('introDescription'),
-      action: oratorioLocalizedText('guideAction'),
+      title: conductorLocalizedText('guideTitle'),
+      body: conductorLocalizedText('introDescription'),
+      action: conductorLocalizedText('guideAction'),
       media: ConductorGuideMedia
     },
     open: openConductor
@@ -143,53 +138,31 @@ function FollowedChatStatus({ state, waitingLabel }: { state: DesktopPluginLinke
   return null
 }
 
-function ConductorSpaceSidebar({
-  host,
-  location,
-  hooks
-}: DesktopPluginSpaceSidebarProps & { hooks?: ConductorLifecycleHooks }): JSX.Element {
-  const { t } = useOratorioI18n()
+function ConductorSpaceSidebar({ host }: DesktopPluginSpaceSidebarProps): JSX.Element | null {
+  const { t } = useConductorI18n()
   const conductor = useConductorThread(host)
-  const conductorThreadId = conductor?.threadId
-  const linkedChats = useConductorLinkedChats(host, conductorThreadId)
+  const linkedChats = useConductorLinkedChats(host, conductor?.threadId)
+  if (linkedChats.length === 0) return null
   return (
-    <>
-      <SidebarRow
-        icon={<ConductorIcon />}
-        label={t('conductor')}
-        active={location.kind === 'thread'}
-        threadId={conductorThreadId}
-        contextMenu={conductor ? buildConductorMenuEntries(host, hooks) : undefined}
-        onClick={() => void openConductor(host)}
-      />
-      <SidebarRow
-        icon={<BoardIcon />}
-        label={t('board')}
-        active={location.kind === 'view'}
-        onClick={() => host.navigation.openMainView('board')}
-      />
-      {linkedChats.length > 0 && (
-        <div className="ora-following">
-          <div className="ora-following__heading">{t('following')}</div>
-          {linkedChats.map((chat) => (
-            <button
-              key={`${chat.projectId}:${chat.threadId}`}
-              type="button"
-              className="ora-following__row"
-              onClick={() => void host.navigation.openThread(chat.threadId, chat.workspacePath)}
-            >
-              <span className="ora-following__meta">
-                <span className="ora-following__title">{chat.title}</span>
-                <span className="ora-following__project">{chat.projectName}</span>
-              </span>
-              <span className="ora-following__status">
-                <FollowedChatStatus state={chat.state} waitingLabel={t('waitingOnYou')} />
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-    </>
+    <div className="cnd-following">
+      <div className="cnd-following__heading">{t('following')}</div>
+      {linkedChats.map((chat) => (
+        <button
+          key={`${chat.projectId}:${chat.threadId}`}
+          type="button"
+          className="cnd-following__row"
+          onClick={() => void host.navigation.openThread(chat.threadId, chat.workspacePath)}
+        >
+          <span className="cnd-following__meta">
+            <span className="cnd-following__title">{chat.title}</span>
+            <span className="cnd-following__project">{chat.projectName}</span>
+          </span>
+          <span className="cnd-following__status">
+            <FollowedChatStatus state={chat.state} waitingLabel={t('waitingOnYou')} />
+          </span>
+        </button>
+      ))}
+    </div>
   )
 }
 

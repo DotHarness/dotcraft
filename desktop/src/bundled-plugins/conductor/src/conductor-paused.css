@@ -1,15 +1,15 @@
-.ora-paused-composer {
+.cnd-paused-composer {
   position: relative;
   flex-shrink: 0;
 }
 
-.ora-paused-composer__hidden {
+.cnd-paused-composer__hidden {
   visibility: hidden;
   pointer-events: none;
   user-select: none;
 }
 
-.ora-paused-composer__overlay {
+.cnd-paused-composer__overlay {
   position: absolute;
   inset: 0;
   display: flex;
@@ -18,7 +18,7 @@
   padding: 0 16px;
 }
 
-.ora-paused-composer__button {
+.cnd-paused-composer__button {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -36,17 +36,17 @@
   transition: background-color 120ms ease, border-color 120ms ease;
 }
 
-.ora-paused-composer__button:hover {
+.cnd-paused-composer__button:hover {
   background: var(--bg-hover);
   border-color: var(--border-active, var(--border-default));
 }
 
-.ora-paused-composer__button:focus-visible {
+.cnd-paused-composer__button:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
   outline-offset: 2px;
 }
 
-.ora-paused-composer__icon {
+.cnd-paused-composer__icon {
   flex-shrink: 0;
   color: var(--text-secondary);
 }

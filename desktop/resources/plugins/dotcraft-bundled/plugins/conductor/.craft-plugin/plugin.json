@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "conductor",
+  "version": "0.16.0",
+  "displayName": "Conductor",
+  "description": "Hand out and follow work across all of your projects from one conversation.",
+  "capabilities": ["desktop"],
+  "desktop": {
+    "description": "Adds the Conductor space: one conversation that starts chats in the right projects, follows them, and reports back.",
+    "entry": "./desktop/dist/index.mjs",
+    "styles": ["./desktop/dist/index.css"]
+  },
+  "interface": {
+    "displayName": "Conductor",
+    "shortDescription": "Run all your projects from one chat",
+    "longDescription": "Conductor hands each piece of work to a chat in the project that owns it, follows those chats, and tells you what came back and what still needs you, so you talk to one place instead of switching between projects.",
+    "developerName": "DotHarness",
+    "category": "Productivity",
+    "capabilities": ["Desktop", "Threads"],
+    "defaultPrompt": "What is running across my projects right now?",
+    "logo": "./assets/conductor.svg",
+    "composerIcon": "./assets/conductor.svg"
+  }
+}

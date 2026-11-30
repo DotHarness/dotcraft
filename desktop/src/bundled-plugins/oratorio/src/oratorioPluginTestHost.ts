@@ -28,7 +28,6 @@ export function installOratorioTestHost(overrides: Partial<DesktopPluginHost> = 
         })
         return () => removeToast(id)
       },
-      requestSpaceGuide() {},
       async confirm() { return true },
       addThreadMenuItems() { return () => undefined },
       add() { return () => undefined },
@@ -39,16 +38,6 @@ export function installOratorioTestHost(overrides: Partial<DesktopPluginHost> = 
       return typeof cleanup === 'function' ? cleanup : () => undefined
     },
     session: { workspacePath: null, threadId: null, mode: 'agent' as const, busy: false, onChange() { return () => undefined } },
-    threads: {
-      findOwned: () => null,
-      onOwnedChange: () => () => undefined,
-      setOwnedPaused: async () => null,
-      archiveOwned: async () => false,
-      listRunningThreads: async () => ({ activeThreads: [], recentFinished: [] }),
-      startBackgroundCheckIn: async () => ({ started: false }),
-      linked: async () => [],
-      onLinkedChange: () => () => undefined
-    },
     appServer: { request: async () => { throw new Error('Unexpected AppServer request.') }, onNotification: () => () => undefined },
     workspaces: {
       async listLocalProjects() {

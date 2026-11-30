@@ -1,0 +1,4 @@
+:is([data-nav-icon-host]:hover:not(:disabled), [data-nav-icon-host]:focus-visible, [data-nav-icon-play]) .ora-board-icon__column { animation: ora-board-icon-settle 420ms both; }
+:is([data-nav-icon-host]:hover:not(:disabled), [data-nav-icon-host]:focus-visible, [data-nav-icon-play]) .ora-board-icon__column:nth-of-type(2) { animation-delay: 90ms; }
+:is([data-nav-icon-host]:hover:not(:disabled), [data-nav-icon-host]:focus-visible, [data-nav-icon-play]) .ora-board-icon__column:nth-of-type(3) { animation-delay: 180ms; }
+@keyframes ora-board-icon-settle { 0% { translate: 0 0; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); } 45% { translate: 0 1.75px; animation-timing-function: cubic-bezier(0.6, 0, 0.4, 1); } 100% { translate: 0 0; } }

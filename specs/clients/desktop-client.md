@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.15.1 |
+| **Version** | 0.16.1 |
 | **Status** | Living |
 | **Date** | 2026-11-29 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
@@ -803,7 +803,7 @@ These tools let the agent turn on a plugin it found or wrote, with the same AppS
 
 A chat `CreateThread` started stays linked to the calling thread. The person can also ask the agent to follow an existing chat without sending a message, starting a Turn, or waiting in the current Turn.
 
-- `FollowThread(threadId, project?)` follows an existing, reachable, unarchived chat for automatic reports without messaging it. Ordinary chats follow when asked, while the Oratorio conductor may follow active chats across projects so outcomes and blockers arrive automatically. Following an already linked chat is a no-op. A chat cannot follow itself or create a cycle of reports. Following does not give the target a link back or give the caller permission to stop it.
+- `FollowThread(threadId, project?)` follows an existing, reachable, unarchived chat for automatic reports without messaging it. Ordinary chats follow when asked, while the [conductor](../features/conductor.md) may follow active chats across projects so outcomes and blockers arrive automatically. Following an already linked chat is a no-op. A chat cannot follow itself or create a cycle of reports. Following does not give the target a link back or give the caller permission to stop it.
 - Following starts with the target's current state. The list shows the latest outcome without replaying a report for work already finished. A pending request for the person is reported, and work still running is reported when it ends.
 - `UnfollowThread(threadId, project?)` removes a follow established by `FollowThread`, without contacting or affecting the target chat. Repeating it is a no-op. Chats started by the caller keep their automatic links. Reports already delivered are not withdrawn.
 - Links are stored per calling thread in Desktop's per-user state and survive restarts. A link holds the chat's id, its workspace, its title, and the chat's last Turn already reported. Archiving or deleting the chat removes the link, and archiving or deleting the calling thread drops all of its links.
@@ -1102,7 +1102,7 @@ Desktop introduces a few signature features when they become useful, never on fi
 |---|---|---|---|
 | Creator | Entry | Creator mode turns on for a thread ([§5.13](#513-composer-system-actions)) | it has shown once |
 | Subagent models | Readiness | two or more providers are set up and subagents have run from two or more chats. Shows beside the model picker the next time it opens | `SubAgent.Models` is not empty |
-| Oratorio | Readiness | the bundled Oratorio plugin can be installed but is not, and three or more local projects were opened in the last seven days. Checked at the pause after switching projects, never at app start. Shows as a spotlight whose action installs Oratorio and enters its space | Oratorio's space has been entered. It shares one record with that space's guide, and an installed but disabled Oratorio never shows it |
+| Conductor | Readiness | the bundled Conductor plugin can be installed but is not, and three or more local projects were opened in the last seven days. Checked at the pause after switching projects, never at app start. Shows as a spotlight whose action installs Conductor and enters its space | the conductor space has been entered. It shares one record with that space's guide, and an installed but disabled Conductor never shows it |
 | Worktrees | Readiness | a new chat's composer in a local Git project can start in a worktree while another chat in that project is running, and no chat there has used a worktree. Shows above the Work locally control, and its action switches the new chat to a worktree | a new chat is switched to a worktree, or a chat in the project uses one |
 | Environments | Readiness | a new chat in a local Git project is set to start in a worktree, a chat there has already used a worktree, and the project has no environment. Shows above the Environment control, and its action opens environment setup | a project with an environment is seen |
 | Side chat | Friction | a second follow-up is queued in one app session while side chats are available. Shows above the queue while the turn runs, and its action sends the newest queued follow-up to a side chat | a side chat has been opened |

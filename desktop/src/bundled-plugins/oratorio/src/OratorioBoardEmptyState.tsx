@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-react'
 import { Button } from './ui'
 import { GithubGlyph, GitlabGlyph } from './ProviderGlyphs'
-import { OratorioBatonIcon } from './OratorioBatonIcon'
+import { BoardIcon } from './BoardIcon'
 import { useOratorioConnectT } from './settings/oratorio-connect-i18n'
 import type { SourceProvider } from './settings/oratorio-settings-model'
 
@@ -9,7 +9,7 @@ export function OratorioBoardEmptyState({ onConnect, onCreateTask }: { onConnect
   const t = useOratorioConnectT()
   return (
     <section className="ora-board__onboarding" aria-label={t('boardEmptyTitle')}>
-      <span className="ora-board__onboarding-mark" aria-hidden="true"><OratorioBatonIcon size={30} strokeWidth={1.8} /></span>
+      <span className="ora-board__onboarding-mark" aria-hidden="true"><BoardIcon size={30} strokeWidth={1.8} /></span>
       <div><h2>{t('boardEmptyTitle')}</h2><p>{t('boardEmptyDescription')}</p></div>
       <div className="ora-board__onboarding-actions">
         <button type="button" className="ora-board__onboarding-cta" onClick={() => onConnect('github')}>

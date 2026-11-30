@@ -66,9 +66,9 @@ export function buildConductorCheckInPrompt(locale: string, reason: ConductorChe
   const arrival = reason === 'startup'
     ? 'The person opened DotCraft'
     : reason === 'enter'
-      ? 'The person opened Oratorio Conductor'
+      ? 'The person opened the conductor'
       : reason === 'resume'
-        ? 'The person resumed Oratorio Conductor'
+        ? 'The person resumed the conductor'
         : 'The person returned to DotCraft after being away'
   return [
     `${arrival} (interface locale: ${locale}).`,
@@ -136,7 +136,7 @@ export function createConductorProactiveController(host: DesktopPluginHost): Con
         prompt: buildConductorCheckInPrompt(host.environment.locale, reason),
         requireExistingTurns: true,
         silentReplyToken: SILENT_REPLY_TOKEN,
-        notificationTitle: 'Oratorio'
+        notificationTitle: 'Conductor'
       })
       if (!result.started) return false
       lastFingerprint = signal.fingerprint

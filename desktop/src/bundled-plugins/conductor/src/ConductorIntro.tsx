@@ -5,12 +5,12 @@ import { CLEF } from './clef'
 import { findConductor } from './conductor'
 import { CONDUCTOR_OUTFIT } from './conductorOutfit'
 import kickoffPrompt from './prompts/kickoff.md?raw'
-import { useOratorioI18n, type OratorioMessageKey } from './oratorio-i18n'
-import './oratorio-intro.css'
+import { useConductorI18n, type ConductorMessageKey } from './conductor-i18n'
+import './conductor-intro.css'
 
 const KICKOFF_PROMPT = kickoffPrompt.trimEnd()
 
-const GREETINGS: readonly OratorioMessageKey[] = ['introGreetingHello', 'introGreetingAsk', 'introGreetingChat', 'introGreetingReport']
+const GREETINGS: readonly ConductorMessageKey[] = ['introGreetingHello', 'introGreetingAsk', 'introGreetingChat', 'introGreetingReport']
 const MASCOT_SIZE = 112
 const SCALE = 0.9
 // Where the baton tip sits in the mascot's box, from the avatar's rig geometry.
@@ -27,15 +27,15 @@ interface Geometry {
 }
 
 function Greeting(): JSX.Element {
-  const { t } = useOratorioI18n()
+  const { t } = useConductorI18n()
   const [index, setIndex] = useState(0)
   useEffect(() => {
     const timer = window.setTimeout(() => setIndex((value) => (value + 1) % GREETINGS.length), index === 0 ? 2400 : 3200)
     return () => window.clearTimeout(timer)
   }, [index])
   return (
-    <button type="button" className="ora-intro__thought" aria-label={t('introNextGreeting')} onClick={() => setIndex((value) => (value + 1) % GREETINGS.length)}>
-      <span key={index} className="ora-intro__line">{t(GREETINGS[index]!)}</span>
+    <button type="button" className="cnd-intro__thought" aria-label={t('introNextGreeting')} onClick={() => setIndex((value) => (value + 1) % GREETINGS.length)}>
+      <span key={index} className="cnd-intro__line">{t(GREETINGS[index]!)}</span>
     </button>
   )
 }
@@ -45,17 +45,17 @@ function Trace({ geometry }: { geometry: Geometry }): JSX.Element {
   const tipY = (geometry.tipY - geometry.originY) / SCALE
   const d = `M 70 150 ${CLEF} C 82 216, ${tipX + 30} ${tipY - 40}, ${tipX} ${tipY}`
   return (
-    <svg className="ora-intro__trace" viewBox={`0 0 ${geometry.width} ${geometry.height}`} aria-hidden="true">
+    <svg className="cnd-intro__trace" viewBox={`0 0 ${geometry.width} ${geometry.height}`} aria-hidden="true">
       <g transform={`translate(${geometry.originX} ${geometry.originY}) scale(${SCALE})`}>
-        <path className="ora-intro__stroke" d={d} pathLength={1} />
-        <circle className="ora-intro__spark" r="5" style={{ offsetPath: `path('${d}')` }} />
+        <path className="cnd-intro__stroke" d={d} pathLength={1} />
+        <circle className="cnd-intro__spark" r="5" style={{ offsetPath: `path('${d}')` }} />
       </g>
     </svg>
   )
 }
 
 export function ConductorIntro({ host, context }: DesktopPluginSurfaceProps<'conversation.empty'>): JSX.Element | null {
-  const { t } = useOratorioI18n()
+  const { t } = useConductorI18n()
   const [starting, setStarting] = useState(false)
   const [dismissed, setDismissed] = useState(false)
   const open = !dismissed && context.threadId === findConductor(host)?.threadId
@@ -85,21 +85,21 @@ export function ConductorIntro({ host, context }: DesktopPluginSurfaceProps<'con
 
   if (!open) return null
   return (
-    <div ref={rootRef} className="ora-intro">
+    <div ref={rootRef} className="cnd-intro">
       {geometry && <Trace geometry={geometry} />}
-      <div className="ora-intro__content">
-        <div className="ora-intro__figure">
+      <div className="cnd-intro__content">
+        <div className="cnd-intro__figure">
           <Greeting />
-          <span className="ora-intro__trail" aria-hidden="true" />
-          <span ref={mascotRef} className="ora-intro__mascot">
+          <span className="cnd-intro__trail" aria-hidden="true" />
+          <span ref={mascotRef} className="cnd-intro__mascot">
             <MascotOutfit {...CONDUCTOR_OUTFIT}>
               <PersonalMascot size={MASCOT_SIZE} greeting={greeting} />
             </MascotOutfit>
           </span>
         </div>
-        <h2 className="ora-intro__title">{t('introTitle')}</h2>
-        <p className="ora-intro__description">{t('introDescription')}</p>
-        <button type="button" className="ora-intro__continue" disabled={starting} onClick={() => {
+        <h2 className="cnd-intro__title">{t('introTitle')}</h2>
+        <p className="cnd-intro__description">{t('introDescription')}</p>
+        <button type="button" className="cnd-intro__continue" disabled={starting} onClick={() => {
           setStarting(true)
           const text = KICKOFF_PROMPT.replace('{locale}', host.environment.locale)
           host.appServer.request('turn/startOrEnqueue', {

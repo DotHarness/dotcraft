@@ -17,7 +17,7 @@ function Contoured({ d, fill, contour = 14 }: { d: string; fill: string; contour
 }
 
 function TipGlow(): JSX.Element {
-  const id = `oratorio-baton-glow-${useId().replace(/:/g, '')}`
+  const id = `conductor-baton-glow-${useId().replace(/:/g, '')}`
   return (
     <>
       <defs>
@@ -61,11 +61,11 @@ function Baton(): JSX.Element {
 
 export const CONDUCTOR_OUTFIT: Omit<MascotOutfitProps, 'children'> = {
   pack: {
-    namespace: 'oratorio',
-    label: 'Oratorio',
+    namespace: 'conductor',
+    label: 'Conductor',
     items: [
-      { id: 'oratorio:baton', slot: 'hand', rarity: 'rare', series: 'costume', zones: ['hand'], workStory: 'conduct', render: Baton }
+      { id: 'conductor:baton', slot: 'hand', rarity: 'rare', series: 'costume', zones: ['hand'], workStory: 'conduct', render: Baton }
     ]
   },
-  wear: { hand: 'oratorio:baton' }
+  wear: { hand: 'conductor:baton' }
 }

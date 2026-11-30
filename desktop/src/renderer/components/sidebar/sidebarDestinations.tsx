@@ -62,10 +62,10 @@ export function useSidebarDestinations(): { pinned: SidebarDestination[]; more: 
           id: space.spaceKey,
           label: resolveDesktopPluginLabel(space.label, locale),
           icon: <DesktopPluginIcon icon={space.icon} />,
-          status: owned && !active ? (
+          status: owned && !(active && space.viewKeys.length > 0) ? (
             <ThreadStatusIndicator
               threadId={owned.threadId}
-              active={false}
+              active={active}
               unreadVariant="count"
               includeLinkedChats
             />

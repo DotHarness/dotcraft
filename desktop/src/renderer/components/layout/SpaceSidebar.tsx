@@ -13,7 +13,7 @@ export function SpaceSidebar({ active }: { active: ActiveSpace }): JSX.Element {
 
   return (
     <div style={containerStyle} data-testid="space-sidebar">
-      <div style={headingStyle}>{heading}</div>
+      {space.viewKeys.length > 0 && <div style={headingStyle}>{heading}</div>}
       <nav style={navStyle} aria-label={heading}>
         <DesktopPluginContributionBoundary identity={`${space.pluginId}/${space.id}`}>
           <Sidebar host={space.host} contributionId={space.id} location={location} />
@@ -29,7 +29,6 @@ const containerStyle: CSSProperties = {
   flex: 1,
   minHeight: 0,
   paddingTop: '8px',
-  borderTop: '1px solid var(--border-subtle)',
   overflow: 'hidden'
 }
 

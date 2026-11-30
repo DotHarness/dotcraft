@@ -8,7 +8,7 @@ import type {
 } from '@dotcraft/plugin'
 import { Archive, Pause, Play } from 'lucide-react'
 import { CONDUCTOR_KEY, type ConductorProactiveController } from './conductor-proactive'
-import { translateOratorio, useOratorioI18n } from './oratorio-i18n'
+import { translateConductor, useConductorI18n } from './conductor-i18n'
 import './conductor-paused.css'
 
 export interface ConductorLifecycleHooks {
@@ -38,7 +38,7 @@ export async function toggleConductorPaused(
     return updated
   } catch (error) {
     host.ui.showToast({
-      message: translateOratorio(host.environment.locale, 'conductorActionFailed', {
+      message: translateConductor(host.environment.locale, 'conductorActionFailed', {
         error: error instanceof Error ? error.message : String(error)
       }),
       tone: 'error'
@@ -53,10 +53,10 @@ export async function confirmAndArchiveConductor(
 ): Promise<boolean> {
   const locale = host.environment.locale
   const confirmed = await host.ui.confirm({
-    title: translateOratorio(locale, 'conductorArchiveConfirmTitle'),
-    message: translateOratorio(locale, 'conductorArchiveConfirmMessage'),
-    confirmLabel: translateOratorio(locale, 'conductorArchiveConfirmAction'),
-    cancelLabel: translateOratorio(locale, 'cancel'),
+    title: translateConductor(locale, 'conductorArchiveConfirmTitle'),
+    message: translateConductor(locale, 'conductorArchiveConfirmMessage'),
+    confirmLabel: translateConductor(locale, 'conductorArchiveConfirmAction'),
+    cancelLabel: translateConductor(locale, 'cancel'),
     danger: true
   })
   if (!confirmed) return false
@@ -66,7 +66,7 @@ export async function confirmAndArchiveConductor(
     return archived
   } catch (error) {
     host.ui.showToast({
-      message: translateOratorio(locale, 'conductorActionFailed', {
+      message: translateConductor(locale, 'conductorActionFailed', {
         error: error instanceof Error ? error.message : String(error)
       }),
       tone: 'error'
@@ -84,14 +84,14 @@ export function buildConductorMenuEntries(
   const locale = host.environment.locale
   return [
     {
-      label: translateOratorio(locale, conductor.paused ? 'conductorResume' : 'conductorPause'),
+      label: translateConductor(locale, conductor.paused ? 'conductorResume' : 'conductorPause'),
       icon: conductor.paused ? <Play size={14} aria-hidden /> : <Pause size={14} aria-hidden />,
       onSelect: () => {
         void toggleConductorPaused(host, conductor, hooks)
       }
     },
     {
-      label: translateOratorio(locale, 'conductorArchive'),
+      label: translateConductor(locale, 'conductorArchive'),
       icon: <Archive size={14} aria-hidden />,
       danger: true,
       onSelect: () => {
@@ -108,27 +108,27 @@ export function createConductorComposerGate(hooks?: ConductorLifecycleHooks) {
     children
   }: DesktopPluginSurfaceWrapperProps<'composer'>): JSX.Element {
     const conductor = useConductorThread(host)
-    const { t } = useOratorioI18n()
+    const { t } = useConductorI18n()
     if (!conductor || !conductor.paused || context.threadId !== conductor.threadId) {
       return <>{children}</>
     }
     return (
-      <div className="ora-paused-composer" data-testid="conductor-paused-bar">
-        <div className="ora-paused-composer__hidden" aria-hidden="true">
+      <div className="cnd-paused-composer" data-testid="conductor-paused-bar">
+        <div className="cnd-paused-composer__hidden" aria-hidden="true">
           {children}
         </div>
-        <div className="ora-paused-composer__overlay">
+        <div className="cnd-paused-composer__overlay">
           <ActionTooltip label={t('conductorResume')}>
             <button
               type="button"
-              className="ora-paused-composer__button"
+              className="cnd-paused-composer__button"
               aria-label={t('conductorResume')}
               data-testid="conductor-paused-bar-resume"
               onClick={() => {
                 void toggleConductorPaused(host, conductor, hooks)
               }}
             >
-              <Pause size={14} strokeWidth={2.2} className="ora-paused-composer__icon" aria-hidden />
+              <Pause size={14} strokeWidth={2.2} className="cnd-paused-composer__icon" aria-hidden />
               <span>{t('conductorPaused')}</span>
             </button>
           </ActionTooltip>

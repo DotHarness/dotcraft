@@ -19,13 +19,13 @@ import { createDesktopPluginThreads } from '../../../renderer/plugins/desktopPlu
 import { useOwnedThreadsStore } from '../../../renderer/stores/ownedThreadsStore'
 import { useThreadStore } from '../../../renderer/stores/threadStore'
 import { installDesktopApiMock } from '../../../renderer/tests/desktopApiMock'
-import { installOratorioTestHost } from './oratorioPluginTestHost'
+import { installConductorTestHost } from './conductorPluginTestHost'
 
 const CONDUCTOR_RECORD: OwnedThreadRecord = {
-  pluginId: 'oratorio',
+  pluginId: 'conductor',
   key: 'conductor',
   space: 'conductor',
-  title: 'Oratorio',
+  title: 'Conductor',
   threadId: 'thread-conductor-1',
   workspacePath: '/chats',
   fingerprint: '{}',
@@ -43,7 +43,7 @@ const COMPOSER_CONTEXT: DesktopPluginComposerSurfaceContext = {
   provider: null
 }
 
-describe('Oratorio conductor lifecycle', () => {
+describe('Conductor lifecycle', () => {
   beforeEach(() => {
     clearDesktopPluginRegistry()
     useOwnedThreadsStore.getState().setRecords([CONDUCTOR_RECORD])
@@ -66,8 +66,8 @@ describe('Oratorio conductor lifecycle', () => {
       settings: { get: async () => ({ locale: 'en' }) as never },
       threadTasks: { setOwnedPaused, archiveOwned }
     })
-    const threads = createDesktopPluginThreads('oratorio', (cleanupFn) => cleanupFn)
-    const host = installOratorioTestHost({
+    const threads = createDesktopPluginThreads('conductor', (cleanupFn) => cleanupFn)
+    const host = installConductorTestHost({
       threads,
       ui: {
         showToast: () => () => undefined,
@@ -84,7 +84,7 @@ describe('Oratorio conductor lifecycle', () => {
     expect(entries.map((entry) => ('label' in entry ? entry.label : ''))).toEqual(['Resume', 'Archive'])
 
     const disposeComposer = registerDesktopPluginSurface(
-      'oratorio',
+      'conductor',
       host,
       'composer',
       'wrap',

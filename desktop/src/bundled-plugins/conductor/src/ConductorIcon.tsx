@@ -1,9 +1,8 @@
 import type { DesktopPluginIconProps } from '@dotcraft/plugin'
 
-import './oratorio-baton-icon.css'
+import './conductor-icon.css'
 
-/** Compact Oratorio identity mark for navigation slots. */
-export function OratorioBatonIcon({
+export function ConductorIcon({
   size = 24,
   strokeWidth = 2,
   ...props
@@ -19,7 +18,7 @@ export function OratorioBatonIcon({
       strokeLinejoin="round"
       {...props}
     >
-      <g className="ora-baton-icon__mark">
+      <g className="cnd-icon__mark">
         <path d="M13.3 4.2A8.1 8.1 0 0 0 4.3 16.2" strokeWidth={strokeWidth} />
         <path d="M7.6 19.7A8.1 8.1 0 0 0 19.3 10.3" strokeWidth={strokeWidth} />
         <path d="M4.8 20.8 16.2 7.1" strokeWidth={strokeWidth} />

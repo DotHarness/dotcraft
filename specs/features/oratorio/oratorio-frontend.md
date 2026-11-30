@@ -2,16 +2,16 @@
 
 | Field | Value |
 | --- | --- |
-| Version | 0.14.0 |
+| Version | 0.16.1 |
 | Status | Living |
-| Date | 2026-11-22 |
+| Date | 2026-11-30 |
 | Parent Spec | [Oratorio Design](./oratorio-design.md) |
 
 This document is the canonical frontend contract for the Oratorio surfaces in
 DotCraft Desktop.
 
-Oratorio is one space in DotCraft Desktop with two destinations: the conductor
-conversation and the project board with its task surfaces. Detailed conversation, approval decisions, plan inspection, diff, file,
+The native Oratorio view is the project board and task surface for agent work.
+Detailed conversation, approval decisions, plan inspection, diff, file,
 terminal and preview views, model selection, stop controls and general
 follow-up turns belong in DotCraft Desktop. The task Discussion may offer the
 narrow Oratorio-owned `Ask Oratorio` flow for Agent Discussion Turns.
@@ -26,8 +26,7 @@ hierarchy using those primitives.
 
 In scope:
 
-- the Oratorio space: its sidebar entry, its navigation, and the conductor's
-  Oratorio-specific presentation;
+- the Board sidebar destination;
 - the board header with Oratorio brand identity and the Settings entry;
 - the Kanban board, filters, search, cards, drag-and-drop and undo feedback;
 - the Task Drawer and the Task detail page;
@@ -37,8 +36,7 @@ In scope:
 
 Out of scope:
 
-- embedded Conversation, Approvals, Plan, Diff, Files, Terminal or Preview tabs
-  (the conductor uses Desktop's own conversation panel);
+- embedded Conversation, Approvals, Plan, Diff, Files, Terminal or Preview tabs;
 - embedded prompt composers, model pickers or stop buttons;
 - general-purpose chat with the AppServer thread;
 - destinations without an implemented contract (no coming-soon entries);
@@ -48,16 +46,14 @@ Out of scope:
 
 The board, a task in the drawer, a task's full page and each Settings section
 have their own address within the project, so refreshing or sharing lands on
-the same view. The conductor and Settings are the only destinations besides the
-board.
+the same view. Settings is the only destination besides the board.
 
 Oratorio uses the existing DotCraft Desktop window, navigation and native
 surface registry; one Desktop-owned native surface supplies the board, drawer,
 detail page and Settings in both local and remote modes. Desktop owns window
 chrome, global navigation, diagnostics and window controls. The board has no
-navigation rail of its own: the Oratorio space sidebar switches between the
-conductor and the board, and product identity, New Task, Settings, filters and
-board actions stay in the board header and follow the active DotCraft theme.
+navigation rail. Product identity, New Task, Settings, filters and board
+actions stay in the board header and follow the active DotCraft theme.
 
 ### 2.1 Service connection
 
@@ -102,49 +98,14 @@ Tool calls connect to the Hub-managed Oratorio HTTP service's `/mcp` endpoint
 using the managed service bearer and expose Oratorio's MCP App UI resources
 through DotCraft's standard MCP runtime.
 
-### 2.3 Oratorio space
+### 2.3 Desktop entry
 
-The Oratorio space keeps the conductor and the board together behind one entry,
-so Oratorio adds one place to Desktop instead of a chat and a separate view.
-
-- **Entry.** One sidebar destination labelled Oratorio with the baton icon,
-  pinned by default and movable to More like any destination. It is
-  Oratorio's only sidebar entry: the board is not listed as a separate
-  destination.
-- **Guide.** Once the person has opened at least three local projects in the past seven days, Oratorio
-  requests the space's [guide](../../architecture/desktop-plugins.md#spaces):
-  the person's mascot holding the baton, with "Run all your projects from one
-  chat" and a Meet the conductor action.
-- **Opening.** Selecting the entry opens the space on the conductor the first
-  time and on the destination last open in it afterwards. An Oratorio link to
-  the board, a task or a run opens the space on the board.
-- **Sidebar.** While the space is open, the sidebar keeps DotCraft's persistent top chrome (brand header with search, `New chat`, pinned destinations with `Oratorio` active, and `More`) and footer, replacing only the lower thread-list region with the space section (`Oratorio`), `Conductor`, `Board`, and the `Following` list of chats the conductor is currently tracking. There is no `Back to app` row: selecting `Oratorio` again returns to the project, chat, or view open before the space (switching workspace when the conductor's Chats workspace replaced it), and opening `New chat`, `More`, or any chat in `Following` leaves the space directly.
-- **Presence & Notifications.** Outside the Oratorio space, the `Oratorio` sidebar destination (when pinned or inside the `More` menu, never rolled up onto the `More` row itself) reflects the conductor thread's live state across workspaces in priority order: when paused, a quiet neutral pause icon with a `Paused` tooltip (never a text pill). Otherwise, it shows the waiting badge (`Approval` / `Input` / `Plan`), failed dot, running spinner, or a restrained neutral unread count pill (`1`–`99+`, never `--accent`). Inside the `More` menu, a row's status indicator and its `Pin to sidebar` icon share one trailing slot so hovering replaces the status mark with the pin button instead of placing them side by side. While the Oratorio space is open, the `Conductor` row inside the space owns that live indicator and the top `Oratorio` entry omits the duplicate mark. No in-app toast is shown for conductor updates. When the window is unfocused and a new unread conductor update arrives, Desktop shows a deduplicated OS notification that opens Conductor on click and clears once read.
-- **Lifecycle controls (Pause, Resume, Archive).** Oratorio's Desktop extension supplies **Pause / Resume** and **Archive** on right-clicking the `Oratorio` sidebar destination (above `Unpin from sidebar`) and the `Conductor` row, and inside the conductor header's `More actions` menu (omitting repository and pin controls, without adding a separate header toggle button). While paused, the extension wraps the `composer` surface to hide the composer in place and show a centered raised `Paused` button (with a `Resume` tooltip) that resumes the conductor on click. **Archive** opens a confirmation dialog explaining that the conductor conversation will be archived and its tracked list cleared while chats it started are kept, then archives the thread and returns to where the person was.
-- **Leaving.** Opening anything outside the space, such as a chat from `Following` or a task card, closes the space without returning.
-- **Conductor.** The conductor is Desktop's conversation panel with its usual
-  Composer and Detail Panel, without the approval control, since the conductor
-  runs with full access. On the Composer, the person's own mascot holds
-  Oratorio's baton, and the rest of the mascot stays theirs. The Summary
-  shows the chats the conductor started
-  ([Desktop client, Following chats](../../clients/desktop-client.md#514-desktop-runtime-thread-tools)),
-  its background tasks, and its context usage. Sections about project work
-  stay hidden, because the conductor leaves that work to its chats.
-- **Introduction.** While the conductor has no messages, the introduction
-  takes its conversation panel in place of the thread header, asides, and
-  Composer, keeping a transparent root over the shared main surface so the frame
-  border and any active theme backdrop show through. A
-  gold line writes a treble clef and flows into the baton the person's mascot
-  holds. The mascot waves, a thought bubble cycles through what the conductor
-  does, and a title, one sentence, and Continue appear. Continue starts the
-  conductor's first turn, which opens with the conductor's greeting. If the
-  turn cannot start, the error shows and the empty conversation takes the
-  introduction's place. With reduced
-  motion the final frame shows at once. Archiving the conductor returns to
-  where the person was, and the next visit starts a new conductor with the
-  introduction.
-- **Board.** The board is the surface below, unchanged. The Detail Panel is not
-  shown on it, as on any full view.
+- **Entry.** The board is one sidebar destination labelled Board with the
+  board glyph, pinned by default and movable to More like any destination.
+  Oratorio's Settings is a page in Desktop Settings with the same glyph.
+- **Links.** An Oratorio link to the board, a task or a run opens the board.
+  A settings link opens Oratorio's Settings page.
+- **Board.** The board is a full view, so the Detail Panel is not shown on it.
 
 ## 3. Kanban Board
 

@@ -49,7 +49,7 @@ describe('feature guide scheduling', () => {
   })
 
   it('treats a plugin space guide as a readiness guide that survives a settings round trip', () => {
-    const id = spaceFeatureGuideId('oratorio:conductor')
+    const id = spaceFeatureGuideId('conductor:conductor')
     expect(canShowFeatureGuide(normalizeFeatureGuides({}), id, start, true)).toBe(false)
     const shown = recordFeatureGuideShown(normalizeFeatureGuides({}), id, start)
     expect(canShowFeatureGuide(shown, 'subagentModels', start + 60_000, false)).toBe(false)
