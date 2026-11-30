@@ -18,6 +18,14 @@
   background: transparent;
 }
 
+.dc-quiet-action[data-tone="secondary"] {
+  color: var(--text-secondary);
+}
+
+.dc-quiet-action[data-tone="secondary"]:hover {
+  color: var(--text-primary);
+}
+
 .dc-quiet-action:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
   outline-offset: 2px;

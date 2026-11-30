@@ -1,5 +1,7 @@
+import { useMemo } from 'react'
 import { create } from 'zustand'
 import type { DesktopPluginSpaceLocation } from '@dotcraft/plugin'
+import type { LinkedChatSummary } from '../../shared/linkedChats'
 import type { OwnedThreadRecord } from '../../shared/ownedThreads'
 import { openProjectConnection, openProjectThread } from '../components/sidebar/projectConnectionActions'
 import { projectIdentity } from '../components/sidebar/projectThreads'
@@ -33,17 +35,12 @@ interface ReturnTarget {
   location: AppNavigationLocation
 }
 
-interface VisitedChat {
-  spaceKey: string
-  threadId: string
-}
-
 interface SpaceState {
   last: Readonly<Record<string, SpaceLocation>>
   returnTo: ReturnTarget | null
   outside: ReturnTarget | null
   entering: boolean
-  visiting: VisitedChat | null
+  open: string | null
 }
 
 export const useSpaceStore = create<SpaceState>(() => ({
@@ -51,7 +48,7 @@ export const useSpaceStore = create<SpaceState>(() => ({
   returnTo: null,
   outside: null,
   entering: false,
-  visiting: null
+  open: null
 }))
 
 export interface ActiveSpace {
@@ -64,16 +61,18 @@ export function resolveActiveSpace(
   activeMainView: string,
   activeThreadId: string | null,
   records: readonly OwnedThreadRecord[],
-  visiting: VisitedChat | null = null
+  open: OpenSpaceContext | null = null
 ): ActiveSpace | null {
   if (activeMainView === 'conversation') {
     const record = activeThreadId ? records.find((candidate) => candidate.threadId === activeThreadId && candidate.space) : undefined
     const space = record && spaces.find((candidate) => candidate.pluginId === record.pluginId && candidate.id === record.space)
     if (space && record) return { space, location: { kind: 'thread', threadId: record.threadId } }
-    const visited = activeThreadId && visiting?.threadId === activeThreadId
-      ? spaces.find((candidate) => candidate.spaceKey === visiting.spaceKey)
-      : undefined
-    return visited && activeThreadId ? { space: visited, location: { kind: 'thread', threadId: activeThreadId } } : null
+    const openSpace = open?.spaceKey ? spaces.find((candidate) => candidate.spaceKey === open.spaceKey) : undefined
+    const owned = openSpace && records.find((candidate) => candidate.pluginId === openSpace.pluginId && candidate.space === openSpace.id)
+    const linked = owned ? open?.linkedChats[owned.threadId] : undefined
+    const threadId = [open?.pendingThreadId, activeThreadId]
+      .find((id) => id && linked?.some((chat) => chat.threadId === id))
+    return openSpace && threadId ? { space: openSpace, location: { kind: 'thread', threadId } } : null
   }
   for (const space of spaces) {
     const index = space.viewKeys.indexOf(activeMainView as DesktopPluginMainView)
@@ -82,32 +81,45 @@ export function resolveActiveSpace(
   return null
 }
 
+export interface OpenSpaceContext {
+  spaceKey: string | null
+  linkedChats: Readonly<Record<string, readonly LinkedChatSummary[]>>
+  pendingThreadId: string | null
+}
+
 function currentActiveSpace(): ActiveSpace | null {
   return resolveActiveSpace(
     useDesktopPluginRegistry.getState().spaces,
     useUIStore.getState().activeMainView,
     useThreadStore.getState().activeThreadId,
     useOwnedThreadsStore.getState().records,
-    useSpaceStore.getState().visiting
+    {
+      spaceKey: useSpaceStore.getState().open,
+      linkedChats: useLinkedChatsStore.getState().byParent,
+      pendingThreadId: useUIStore.getState().pendingProjectThreadOpen?.threadId ?? null
+    }
   )
-}
-
-function linkedChatOf(space: ActiveDesktopPluginSpace): string | null {
-  if (useUIStore.getState().activeMainView !== 'conversation') return null
-  const threadId = useThreadStore.getState().activeThreadId
-  const owned = useOwnedThreadsStore.getState().records
-    .find((record) => record.pluginId === space.pluginId && record.space === space.id)
-  const linked = owned ? useLinkedChatsStore.getState().byParent[owned.threadId] : undefined
-  return threadId && linked?.some((chat) => chat.threadId === threadId) ? threadId : null
 }
 
 export function useActiveSpace(): ActiveSpace | null {
   const spaces = useDesktopPluginRegistry((state) => state.spaces)
   const activeMainView = useUIStore((state) => state.activeMainView)
+  const pendingThreadId = useUIStore((state) => state.pendingProjectThreadOpen?.threadId ?? null)
   const activeThreadId = useThreadStore((state) => state.activeThreadId)
   const records = useOwnedThreadsStore((state) => state.records)
-  const visiting = useSpaceStore((state) => state.visiting)
-  return resolveActiveSpace(spaces, activeMainView, activeThreadId, records, visiting)
+  const spaceKey = useSpaceStore((state) => state.open)
+  const linkedChats = useLinkedChatsStore((state) => state.byParent)
+  return useMemo(
+    () => resolveActiveSpace(spaces, activeMainView, activeThreadId, records, { spaceKey, linkedChats, pendingThreadId }),
+    [spaces, activeMainView, activeThreadId, records, spaceKey, linkedChats, pendingThreadId]
+  )
+}
+
+/** Whether the active location is a chat the space's owned thread follows rather than the space's own location. */
+export function isFollowedChatLocation(active: ActiveSpace | null): boolean {
+  if (active?.location.kind !== 'thread') return false
+  const threadId = active.location.threadId
+  return !useOwnedThreadsStore.getState().records.some((record) => record.threadId === threadId)
 }
 
 function foregroundProjectKey(): string | null {
@@ -125,7 +137,7 @@ export function enterSpace(space: ActiveDesktopPluginSpace): void {
   openSpaceHome(space)
 }
 
-function openSpaceHome(space: ActiveDesktopPluginSpace): void {
+export function openSpaceHome(space: ActiveDesktopPluginSpace): void {
   const last = useSpaceStore.getState().last[space.spaceKey]
   const failed = (error: unknown): void => {
     useSpaceStore.setState({ entering: false })
@@ -143,8 +155,7 @@ function openSpaceHome(space: ActiveDesktopPluginSpace): void {
 }
 
 export function selectSpace(space: ActiveDesktopPluginSpace): void {
-  const active = currentActiveSpace()
-  if (active?.space.spaceKey === space.spaceKey && !useSpaceStore.getState().visiting) void leaveSpace()
+  if (currentActiveSpace()?.space.spaceKey === space.spaceKey) void leaveSpace()
   else enterSpace(space)
 }
 
@@ -155,7 +166,7 @@ function openNewChat(): void {
 
 export async function leaveSpace(): Promise<void> {
   const target = useSpaceStore.getState().returnTo
-  useSpaceStore.setState({ returnTo: null, entering: false, visiting: null })
+  useSpaceStore.setState({ returnTo: null, entering: false, open: null })
   if (!target) {
     openNewChat()
     return
@@ -184,39 +195,33 @@ function archiving(threadId: string): boolean {
 export function startSpaceTracking(): () => void {
   let previous: ActiveSpace | null = currentActiveSpace()
   const update = (): void => {
-    let active = currentActiveSpace()
+    const active = currentActiveSpace()
     if (!active && useUIStore.getState().pendingProjectThreadOpen) return
-    const visited = !active && previous ? linkedChatOf(previous.space) : null
-    if (previous && visited) {
-      useSpaceStore.setState({ visiting: { spaceKey: previous.space.spaceKey, threadId: visited } })
-      active = currentActiveSpace()
-    }
     const state = useSpaceStore.getState()
     if (!active) {
       if (previous?.location.kind === 'thread' && archiving(previous.location.threadId)) {
-        if (state.visiting) {
-          useSpaceStore.setState({ visiting: null, entering: true })
+        if (isFollowedChatLocation(previous)) {
+          useSpaceStore.setState({ entering: true })
           openSpaceHome(previous.space)
         } else {
           void leaveSpace()
         }
       } else if (previous) {
-        if (state.returnTo || state.visiting) useSpaceStore.setState({ returnTo: null, visiting: null })
+        if (state.returnTo || state.open) useSpaceStore.setState({ returnTo: null, open: null })
       } else if (!state.entering) {
         const outside = captureOutside()
         if (JSON.stringify(outside) !== JSON.stringify(state.outside)) useSpaceStore.setState({ outside })
       }
     } else {
-      const visitingHere = active.location.kind === 'thread' && state.visiting?.threadId === active.location.threadId
-      if (state.visiting && !visitingHere) useSpaceStore.setState({ visiting: null })
       if (active.space.guide) useFeatureGuideStore.getState().settle(spaceFeatureGuideId(active.space.spaceKey))
       const location: SpaceLocation = active.location.kind === 'view'
         ? { kind: 'view', viewKey: active.space.viewKeys[active.space.views.indexOf(active.location.viewId)] }
         : { kind: 'thread' }
       const last = state.last[active.space.spaceKey]
-      const sameLast = visitingHere || JSON.stringify(last) === JSON.stringify(location)
-      if (state.entering || (!state.returnTo && state.outside) || !sameLast) {
+      const sameLast = isFollowedChatLocation(active) || JSON.stringify(last) === JSON.stringify(location)
+      if (state.open !== active.space.spaceKey || state.entering || (!state.returnTo && state.outside) || !sameLast) {
         useSpaceStore.setState({
+          open: active.space.spaceKey,
           entering: false,
           returnTo: state.returnTo ?? state.outside,
           ...(sameLast ? {} : { last: { ...state.last, [active.space.spaceKey]: location } })
@@ -239,6 +244,7 @@ export function startSpaceTracking(): () => void {
     useUIStore.subscribe(schedule),
     useThreadStore.subscribe(schedule),
     useOwnedThreadsStore.subscribe(schedule),
+    useLinkedChatsStore.subscribe(schedule),
     useDesktopPluginRegistry.subscribe(schedule)
   ]
   update()
