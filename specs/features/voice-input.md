@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.9.1 |
+| **Version** | 0.16.1 |
 | **Status** | Living |
-| **Date** | 2026-10-19 |
+| **Date** | 2026-11-30 |
 | **Related Specs** | [OpenAI Subscription Auth](../architecture/openai-subscription-auth.md), [Design System](../architecture/DESIGN.md), [Desktop Client](../clients/desktop-client.md) |
 
 Purpose: define speech-to-text input for the DotCraft Desktop Composer.
@@ -196,7 +196,7 @@ Successful audio is deleted once the completion is accepted for writeback. Faile
 ### 11.1 Placement and states
 
 - Thread, main welcome, and Agent Builder welcome Composers share one voice control and state vocabulary, built from design-system primitives per the [Composer design rules](../architecture/DESIGN.md#composer).
-- The microphone is the last secondary action, immediately before Send. Voice states never displace or repurpose the primary action (Quick Chat is the exception, §11.4).
+- The microphone is the last secondary action, immediately before Send. Voice states never displace or repurpose the primary action (Quick Chat is the exception, §11.4). Send only shows busy while a send-intent transcript finishes.
 
 | State | Composer behavior |
 |-------|-------------------|
@@ -204,7 +204,7 @@ Successful audio is deleted once the completion is accepted for writeback. Faile
 | Downloading | Model downloading and ChatGPT unavailable. The microphone slot shows only a compact progress ring. |
 | Idle | Microphone enabled when device and queue state allow. |
 | Recording | Elapsed time, live waveform, and inline Stop. |
-| Finalizing, queued, transcribing | Frozen duration and a quiet disabled control, without spinner or status text. |
+| Finalizing, queued, transcribing | Frozen duration. The control that ended the recording shows a spinner at full strength until the transcript lands: the microphone slot for insert, Send for send. The other stays disabled. No status text. |
 | Retryable | Microphone becomes Retry; no inline error row. `usage-limit`, `auth-required`, and `network-error` tooltips name the recovery. |
 | Queue full | Microphone disabled with a tooltip explaining another voice input is processing. |
 | Permission denied | The next microphone action opens permission recovery. |

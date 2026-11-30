@@ -18,12 +18,12 @@
 .composer-submit-glyphs[data-glyph='send'] .composer-submit-glyph--send,
 .composer-submit-glyphs[data-glyph='resume'] .composer-submit-glyph--resume,
 .composer-submit-glyphs[data-glyph='stop'] .composer-submit-glyph--stop,
-.composer-submit-glyphs[data-glyph='stopping'] .composer-submit-glyph--stopping {
+.composer-submit-glyphs[data-glyph='busy'] .composer-submit-glyph--busy {
   opacity: 1;
   transition: opacity 150ms ease 70ms;
 }
 
-.composer-submit-glyphs:not([data-glyph='stopping']) .composer-submit-glyph--stopping .dc-spinner {
+.composer-submit-glyphs:not([data-glyph='busy']) .composer-submit-glyph--busy .dc-spinner {
   animation-play-state: paused;
 }
 

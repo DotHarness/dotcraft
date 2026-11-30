@@ -12,9 +12,10 @@ import type { MessageKey } from '../../../shared/locales'
 import { canTranscribeWithChatGpt, hasVoiceTranscriptionRoute, type VoiceErrorCode } from '../../../shared/voice'
 import { useT } from '../../contexts/LocaleContext'
 import { useComposerEffectsMode } from '../../utils/appearance'
-import { sessionForThread, useVoiceStore } from '../../voice/voiceStore'
+import { sessionForThread, useVoiceStore, voiceProcessingIntent } from '../../voice/voiceStore'
 import { isBlockedMicrophonePermission } from '../../voice/microphoneAccess'
 import { ActionTooltip } from '../ui/ActionTooltip'
+import { Spinner } from '../ui/Spinner'
 import { inSameSideChat } from '../sideChat/sideChatScope'
 import { VoiceSetupDialog, type VoiceSetupStage } from './VoiceSetupDialog'
 import styles from './VoiceInputControl.module.css'
@@ -123,6 +124,7 @@ export function VoiceInputControl({ threadId, enableShortcut = true, compact = f
   const queueFull = !recording && !finalizing && !session && occupied >= snapshot.capacity
   const routeAvailable = hasVoiceTranscriptionRoute(snapshot)
   const downloadingWithoutRoute = snapshot.model.phase === 'downloading' && !canTranscribeWithChatGpt(snapshot)
+  const inserting = voiceProcessingIntent(snapshot, finalizing, threadId) === 'insert'
 
   const view = useMemo(() => {
     if (recording) return { label: t('voice.control.stop'), disabled: false, kind: 'recording' as const }
@@ -260,6 +262,7 @@ export function VoiceInputControl({ threadId, enableShortcut = true, compact = f
             type="button"
             aria-label={view.label}
             aria-pressed={recording ? true : undefined}
+            aria-busy={inserting || undefined}
             disabled={view.disabled}
             onPointerDown={onPointerDown}
             onPointerUp={onPointerUp}
@@ -275,7 +278,9 @@ export function VoiceInputControl({ threadId, enableShortcut = true, compact = f
             data-compact={compact || undefined}
             data-composer-exit-target="voice"
           >
-            {view.kind === 'recording' || view.kind === 'processing'
+            {view.kind === 'processing' && inserting
+              ? <Spinner size={16} />
+              : view.kind === 'recording' || view.kind === 'processing'
               ? <Square size={11} fill="currentColor" strokeWidth={0} aria-hidden className={styles.square} />
               : view.kind === 'retry'
                 ? <RotateCcw size={16} aria-hidden />

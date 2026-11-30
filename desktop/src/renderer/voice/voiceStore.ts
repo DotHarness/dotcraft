@@ -379,6 +379,16 @@ export function shouldUseCompactVoiceFooter(
   return isVoiceProcessingForThread(snapshot, undefined, threadId)
 }
 
+export function voiceProcessingIntent(
+  snapshot: VoiceRuntimeSnapshot,
+  finalizing: Pick<VoiceFinalizingState, 'threadId' | 'intent'> | null,
+  threadId: string
+): VoiceIntent | null {
+  if (finalizing?.threadId === threadId) return finalizing.intent
+  const session = sessionForThread(snapshot, threadId)
+  return session?.phase === 'queued' || session?.phase === 'transcribing' ? session.intent : null
+}
+
 export function isVoiceProcessingForThread(
   snapshot: VoiceRuntimeSnapshot,
   finalizingThreadId: string | undefined,

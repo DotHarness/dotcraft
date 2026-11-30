@@ -25,6 +25,10 @@
   height: 28px;
 }
 
+.control[aria-busy='true']:disabled {
+  color: var(--composer-footer-text);
+}
+
 .square {
   display: block;
 }

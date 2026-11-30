@@ -94,6 +94,17 @@ describe('VoiceInputControl pointer interaction', () => {
 
     expect(stopRecording).toHaveBeenCalledTimes(1)
   })
+
+  it('marks the control busy only while its own insert is transcribing', () => {
+    useVoiceStore.setState({ finalizing: { threadId: 'thread-1', intent: 'insert', durationMs: 4_000 } })
+    renderControl()
+    expect(screen.getByRole('button', { name: 'Processing voice input' }).getAttribute('aria-busy')).toBe('true')
+
+    act(() => {
+      useVoiceStore.setState({ finalizing: { threadId: 'thread-1', intent: 'send', durationMs: 4_000 } })
+    })
+    expect(screen.getByRole('button', { name: 'Processing voice input' }).hasAttribute('aria-busy')).toBe(false)
+  })
 })
 
 function renderControl(): void {

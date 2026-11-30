@@ -98,7 +98,7 @@ import { resolveComposerMascotEffectState } from './composerMascotEffectState'
 import { ComposerVoiceInputStatus, VoiceInputControl } from './VoiceInputControl'
 import { useComposerProvider } from './useComposerProvider'
 import { registerComposerVoiceTarget } from '../../voice/composerDraftBridge'
-import { isVoiceProcessingForThread, shouldUseCompactVoiceFooter, useVoiceStore } from '../../voice/voiceStore'
+import { shouldUseCompactVoiceFooter, useVoiceStore, voiceProcessingIntent } from '../../voice/voiceStore'
 import {
   executeDesktopPluginCommand,
   isDesktopPluginContributionAvailable,
@@ -290,11 +290,8 @@ function InputComposerCore({
   const effectiveFileWorkspacePath = fileWorkspacePath ?? workspacePath
   const activeThread = useThreadStore((s) => s.activeThread?.id === threadId ? s.activeThread : null)
   const voiceRecording = useVoiceStore((state) => state.recording?.threadId === threadId)
-  const voiceProcessing = useVoiceStore((state) => isVoiceProcessingForThread(
-    state.snapshot,
-    state.finalizing?.threadId,
-    threadId
-  ))
+  const voiceIntent = useVoiceStore((state) => voiceProcessingIntent(state.snapshot, state.finalizing, threadId))
+  const voiceProcessing = voiceIntent != null
   const compactVoiceFooter = useVoiceStore((state) => shouldUseCompactVoiceFooter(
     state.snapshot,
     state.recording?.threadId,
@@ -1979,8 +1976,8 @@ function InputComposerCore({
                 )
               ) : (
                 <ComposerSubmitButton
-                  mode={resumeAvailable ? 'resume' : 'send'}
-                  tone={canSendWithVoice || resumeAvailable ? 'enabled' : 'disabled'}
+                  mode={voiceIntent === 'send' ? 'transcribing' : resumeAvailable ? 'resume' : 'send'}
+                  tone={canSendWithVoice || resumeAvailable || voiceIntent === 'send' ? 'enabled' : 'disabled'}
                   disabled={!canSendWithVoice && !resumeAvailable}
                   onClick={resumeAvailable ? resumeFailedTurn : submitOrStopVoice}
                 />

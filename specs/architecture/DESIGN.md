@@ -1,5 +1,5 @@
 ---
-version: "0.15.1"
+version: "0.16.1"
 name: "DotCraft Desktop"
 description: "Quiet operational desktop UI for repeated agent work."
 colors:
@@ -1168,9 +1168,11 @@ grace period.
 
 ### Toasts
 
-Toasts are transient cards in the top-right stack. A toast is either present or
-gone: there is no remaining-time bar, hovering or focusing the stack holds every
-card, and a repeated identical notice replaces its twin.
+Toasts are transient cards in one stack centred on the window just below the
+title bar and thread header, clear of both rows' controls. A toast is either
+present or gone: there is no remaining-time bar, hovering or focusing the stack
+holds every card, and a repeated identical notice replaces its twin. A card drops
+in from above and leaves upward.
 
 - Levels are `info`, `success`, `warning`, and `error`. Errors auto-dismiss like
   everything else; a toast that must persist says so explicitly.
@@ -1184,8 +1186,9 @@ card, and a repeated identical notice replaces its twin.
   plugin just installed, offering Try now) stays the neutral card with that
   thing's identity mark in the leading slot. Tinted levels report a finished
   outcome and keep the level glyph. Either way the title names the subject.
-- A card is as wide as its content against the stack's right edge, capped at the
-  column width.
+- A card is as wide as its content, centred, and capped at the conversation
+  reading width. Until the stack is hovered only the cards take the pointer, so
+  the empty width around a narrow card never blocks the header.
 - The title is one medium-weight line in a 24px box, matching the icon, action,
   and close, so a one-line toast is a 42px card. A description adds a quieter
   second line, and the actions then move to their own row below.

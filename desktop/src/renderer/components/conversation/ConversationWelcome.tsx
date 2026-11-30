@@ -95,7 +95,7 @@ import {
   ComposerToolbarTrailingSlots
 } from './ComposerSurfaceSlots'
 import { registerComposerVoiceTarget } from '../../voice/composerDraftBridge'
-import { isVoiceProcessingForThread, shouldUseCompactVoiceFooter, useVoiceStore } from '../../voice/voiceStore'
+import { shouldUseCompactVoiceFooter, useVoiceStore, voiceProcessingIntent } from '../../voice/voiceStore'
 import { resolveWorkspaceProviderFromConfig } from '../../utils/workspaceCoreConfig'
 import { toComposerMascotReasoningEffort } from './composerMascotEffectState'
 import { effectiveSpeed } from './modelSpeed'
@@ -222,11 +222,9 @@ function ConversationWelcomeCore({
   const richRef = useRef<RichInputAreaHandle>(null)
   const threadReferences = useComposerThreadReferences(null, richRef)
   const voiceRecording = useVoiceStore((state) => state.recording?.threadId === voiceThreadId)
-  const voiceProcessing = useVoiceStore((state) => isVoiceProcessingForThread(
-    state.snapshot,
-    state.finalizing?.threadId,
-    voiceThreadId
-  ))
+  const voiceIntent = useVoiceStore((state) => voiceProcessingIntent(state.snapshot, state.finalizing, voiceThreadId))
+  const voiceProcessing = voiceIntent != null
+  const voiceSending = voiceIntent === 'send'
   const compactVoiceFooter = useVoiceStore((state) => shouldUseCompactVoiceFooter(
     state.snapshot,
     state.recording?.threadId,
@@ -1251,17 +1249,18 @@ function ConversationWelcomeCore({
                   voice={<VoiceInputControl threadId={voiceThreadId} />}
                   submit={(
                     <ActionTooltip
-                      label={t('welcome.sendAria')}
+                      label={t(voiceSending ? 'voice.control.processing' : 'welcome.sendAria')}
                       shortcut={canSendWithVoice ? ACTION_SHORTCUTS.send : undefined}
                       placement="top"
                     >
                       <ComposerSendButton
-                        tone={canSendWithVoice ? 'enabled' : 'disabled'}
+                        tone={canSendWithVoice || voiceSending ? 'enabled' : 'disabled'}
                         onClick={submitOrStopVoice}
                         disabled={!canSendWithVoice}
-                        aria-label={t('welcome.sendAria')}
+                        aria-label={t(voiceSending ? 'voice.control.processing' : 'welcome.sendAria')}
+                        aria-busy={voiceSending || undefined}
                       >
-                        <ComposerSubmitGlyphs glyph="send" />
+                        <ComposerSubmitGlyphs glyph={voiceSending ? 'busy' : 'send'} />
                       </ComposerSendButton>
                     </ActionTooltip>
                   )}

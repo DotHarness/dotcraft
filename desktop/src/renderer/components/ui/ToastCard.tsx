@@ -124,10 +124,10 @@ export function ToastCard({
   const targetY = expanded ? expandedTop : collapsedY
   const targetScale = expanded ? 1 : collapsedScale
   const targetOpacity = leaving ? 0 : !entered ? 0 : expanded ? 1 : collapsedOpacity
-  const enterOffset = !entered ? 32 : leaving ? 16 : 0
+  const lift = !entered || leaving ? '100%' : '0px'
 
   const cardStyle: CSSProperties = {
-    transform: `translateY(${targetY}px) translateX(${enterOffset}px) scale(${targetScale})`,
+    transform: `translateY(calc(${targetY}px - ${lift})) scale(${targetScale})`,
     opacity: targetOpacity,
     zIndex: 1000 - index
   }

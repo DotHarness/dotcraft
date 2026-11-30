@@ -4,8 +4,8 @@ import { ActionTooltip } from '../ui/ActionTooltip'
 import { ACTION_SHORTCUTS } from '../ui/shortcutKeys'
 import { ComposerSendButton, ResumeIcon, SendIcon, SendProcessingIcon, StopIcon } from './ComposerShell'
 
-export type ComposerSubmitMode = 'send' | 'resume' | 'steer' | 'queue' | 'stop' | 'stopping'
-export type ComposerSubmitGlyph = 'send' | 'resume' | 'stop' | 'stopping'
+export type ComposerSubmitMode = 'send' | 'resume' | 'steer' | 'queue' | 'stop' | 'stopping' | 'transcribing'
+export type ComposerSubmitGlyph = 'send' | 'resume' | 'stop' | 'busy'
 
 const modes: Record<ComposerSubmitMode, { title: string; aria: string; glyph: ComposerSubmitGlyph }> = {
   send: { title: 'composer.sendAriaAlt', aria: 'composer.sendAriaAlt', glyph: 'send' },
@@ -13,7 +13,8 @@ const modes: Record<ComposerSubmitMode, { title: string; aria: string; glyph: Co
   steer: { title: 'composer.steerSendTitle', aria: 'composer.steerSendAria', glyph: 'send' },
   queue: { title: 'composer.queueSendTitle', aria: 'composer.queueSendAria', glyph: 'send' },
   stop: { title: 'composer.stopTitle', aria: 'composer.stopAria', glyph: 'stop' },
-  stopping: { title: 'composer.stoppingTitle', aria: 'composer.stoppingAria', glyph: 'stopping' }
+  stopping: { title: 'composer.stoppingTitle', aria: 'composer.stoppingAria', glyph: 'busy' },
+  transcribing: { title: 'voice.control.processing', aria: 'voice.control.processing', glyph: 'busy' }
 }
 
 interface ComposerSubmitButtonProps {
@@ -46,7 +47,7 @@ export function ComposerSubmitButton({
         }}
         disabled={disabled}
         aria-label={t(aria)}
-        aria-busy={mode === 'stopping' ? true : undefined}
+        aria-busy={glyph === 'busy' ? true : undefined}
       >
         <ComposerSubmitGlyphs glyph={glyph} />
       </ComposerSendButton>
@@ -60,7 +61,7 @@ export function ComposerSubmitGlyphs({ glyph }: { glyph: ComposerSubmitGlyph }):
       <span className="composer-submit-glyph composer-submit-glyph--send"><SendIcon /></span>
       <span className="composer-submit-glyph composer-submit-glyph--resume"><ResumeIcon /></span>
       <span className="composer-submit-glyph composer-submit-glyph--stop"><StopIcon /></span>
-      <span className="composer-submit-glyph composer-submit-glyph--stopping"><SendProcessingIcon /></span>
+      <span className="composer-submit-glyph composer-submit-glyph--busy"><SendProcessingIcon /></span>
     </span>
   )
 }

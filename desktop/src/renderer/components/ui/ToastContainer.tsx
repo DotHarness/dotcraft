@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { useToastStore } from '../../stores/toastStore'
 import { useT } from '../../contexts/LocaleContext'
@@ -13,10 +13,6 @@ export function ToastContainer(): JSX.Element {
   const toasts = useToastStore((s) => s.toasts)
   const [expanded, setExpanded] = useState(false)
   const t = useT()
-
-  // Below titleBarOverlay so caption buttons do not cover the stack.
-  const isMac = window.api.platform === 'darwin'
-  const topPx = isMac ? 16 : window.api.titleBarOverlayHeight + 16
 
   const ordered = [...toasts].reverse()
 
@@ -57,7 +53,7 @@ export function ToastContainer(): JSX.Element {
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setExpanded(false)
       }}
-      style={{ top: `${topPx}px`, height: `${containerHeight}px` }}
+      style={{ '--dc-toast-title-bar': `${window.api.titleBarOverlayHeight}px`, height: `${containerHeight}px` } as CSSProperties}
     >
       {ordered.map((toast, index) => {
         const depth = Math.min(index, COLLAPSED_VISIBLE_DEPTH)

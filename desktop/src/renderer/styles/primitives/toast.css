@@ -3,23 +3,27 @@
    stay inline. */
 .dc-toast-stack {
   position: fixed;
-  right: 12px;
+  top: calc(var(--dc-toast-title-bar, 0px) + var(--chrome-header-height) + 8px);
+  right: 0;
+  left: 0;
   z-index: 30000;
-  width: min(380px, calc(100vw - 24px));
+  width: min(var(--conversation-reading-width), calc(100vw - 24px));
+  margin-inline: auto;
+  pointer-events: none;
   transition: height 320ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.dc-toast-stack[data-empty="true"] {
-  pointer-events: none;
+.dc-toast-stack[data-expanded="true"]:not([data-empty="true"]) {
+  pointer-events: auto;
 }
 
 .dc-toast {
   position: absolute;
   inset: 0 0 auto 0;
   display: flex;
-  justify-content: flex-end;
+  justify-content: center;
   pointer-events: none;
-  transform-origin: top right;
+  transform-origin: top center;
   transition:
     transform 360ms cubic-bezier(0.16, 1, 0.3, 1),
     opacity 220ms ease-out;
@@ -34,6 +38,7 @@
   max-width: 100%;
   padding: 8px;
   pointer-events: auto;
+  -webkit-app-region: no-drag;
   border: 1px solid var(--glass-border);
   border-radius: 12px;
   background: var(--glass-surface-strong);
@@ -181,7 +186,7 @@ html[data-theme="light"] .dc-toast__surface[data-tone] {
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   column-gap: 4px;
-  width: 100%;
+  width: min(100%, 380px);
 }
 
 .dc-toast__surface[data-art] .dc-toast__head {
