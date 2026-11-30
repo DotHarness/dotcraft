@@ -1,7 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { GitBranch } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
-import { useConnectionStore } from '../../stores/connectionStore'
 import { addToast } from '../../stores/toastStore'
 import { useTypewriterReveal } from '../../hooks/useTypewriterReveal'
 import { useResponseSelectionStore } from './responseSelectionStore'
@@ -11,9 +10,8 @@ import { ResponseFeedback } from './ResponseFeedback'
 import { MessageCopyButton } from './MessageCopyButton'
 import { ActionTooltip } from '../ui/ActionTooltip'
 import { IconButton } from '../ui/IconButton'
-import { canForkThread, canForkWorktree, runThreadFork, type ThreadForkMode } from '../../utils/threadFork'
 import { formatMessageTime } from '../../utils/messageTime'
-import { ForkChoiceDialog } from './ForkChoiceDialog'
+import { useMessageFork } from './useMessageFork'
 import { DesktopPluginMessageActions } from '../desktopPlugins/DesktopPluginActions'
 import { formatWebCitations, NO_WEB_CITATION_SOURCES, type WebCitationSources } from '../../utils/webCitations'
 
@@ -49,13 +47,10 @@ export function AgentMessage({
   afterContent
 }: AgentMessageProps): JSX.Element {
   const t = useT()
-  const capabilities = useConnectionStore((s) => s.capabilities)
   const [hovered, setHovered] = useState(false)
   const [focusedWithin, setFocusedWithin] = useState(false)
-  const [forkChoiceOpen, setForkChoiceOpen] = useState(false)
   const actionsVisible = hovered || focusedWithin
-  const forkAvailable = !readOnly && canForkThread(capabilities) && Boolean(threadId && turnId)
-  const worktreeForkAvailable = canForkWorktree(capabilities)
+  const fork = useMessageFork({ threadId, turnId, itemId, isLastTurn, readOnly })
   const sentTime = formatMessageTime(createdAt)
   const renderedText = useMemo(
     () => formatWebCitations(text, citations, 'display', streaming),
@@ -75,31 +70,6 @@ export function AgentMessage({
       y: event.clientY,
       selectionText: window.getSelection()?.toString() ?? '',
     }).catch(() => addToast(t('conversation.selection.menuFailed'), 'error'))
-  }
-
-  function forkInto(mode: ThreadForkMode): void {
-    if (!threadId || !turnId) return
-    void runThreadFork({
-      threadId,
-      mode,
-      forkPoint: {
-        turnId,
-        ...(itemId ? { itemId } : {}),
-        position: 'after'
-      },
-      t
-    })
-  }
-
-  // Earlier turns are ambiguous about the working-tree state, so they prompt for local
-  // vs. worktree; the last turn and the no-worktree case have only one destination.
-  function handleForkClick(): void {
-    if (!threadId || !turnId) return
-    if (isLastTurn || !worktreeForkAvailable) {
-      forkInto('local')
-      return
-    }
-    setForkChoiceOpen(true)
   }
 
   return (
@@ -149,7 +119,7 @@ export function AgentMessage({
               transition: 'opacity 120ms ease'
             }}
           />
-          {forkAvailable && !streaming && (
+          {fork.available && !streaming && (
             <IconButton
               size={24}
               radius={6}
@@ -166,7 +136,7 @@ export function AgentMessage({
               }}
               onClick={(event) => {
                 event.stopPropagation()
-                handleForkClick()
+                fork.fork()
               }}
             />
           )}
@@ -198,15 +168,7 @@ export function AgentMessage({
           )}
         </div>
       )}
-      {forkChoiceOpen && (
-        <ForkChoiceDialog
-          onChoose={(mode) => {
-            setForkChoiceOpen(false)
-            forkInto(mode)
-          }}
-          onCancel={() => setForkChoiceOpen(false)}
-        />
-      )}
+      {fork.dialog}
     </div>
   )
 }

@@ -3,7 +3,7 @@ import { isThreadActionToolItem } from './threadToolDisplay'
 import { isVisibleUserMessage } from './visibleUserMessage'
 
 export type ChatGroupPart =
-  | { kind: 'bubble'; key: string; text: string; turnId: string; itemId: string }
+  | { kind: 'message'; key: string; item: ConversationItem; turnId: string; paragraphs: string[] }
   | { kind: 'cards'; key: string; turnId: string }
 
 export type ChatEntry =
@@ -14,7 +14,8 @@ export type ChatEntry =
   | { kind: 'failure'; key: string; turn: ConversationTurn }
 
 const GROUP_MS = 5 * 60_000
-const TIME_GAP_MS = 15 * 60_000
+const REPLY_TIME_GAP_MS = 10 * 60_000
+const PERSON_TIME_GAP_MS = 60 * 60_000
 
 function isChatMessage(item: ConversationItem): boolean {
   return item.type === 'agentMessage'
@@ -42,25 +43,31 @@ export function chatParagraphs(text: string): string[] {
   return blocks
 }
 
-/** Flattens turns into a messenger sequence: the person's messages, grouped reply bubbles, chat cards and time lines. */
+/** Flattens turns into a messenger sequence of the person's messages, grouped replies, chat cards, and time lines. */
 export function buildChatEntries(
   turns: readonly ConversationTurn[],
   hiddenTurnIds: ReadonlySet<string>,
-  gapIdBeforeTurn: ReadonlyMap<string, number>
+  gapIdBeforeTurn: ReadonlyMap<string, number>,
+  nowMs: number
 ): ChatEntry[] {
   const entries: ChatEntry[] = []
-  let lastMs: number | null = null
+  let previous: { role: 'person' | 'reply'; ms: number } | null = null
+  let spokeYet = false
   let group: Extract<ChatEntry, { kind: 'group' }> | null = null
   let groupMs = 0
 
-  const stamp = (at: string): void => {
+  const stamp = (role: 'person' | 'reply', at: string): void => {
     const ms = Date.parse(at)
     if (!Number.isFinite(ms)) return
-    if (lastMs === null || ms - lastMs >= TIME_GAP_MS) {
+    const shows = role === 'person'
+      ? (!spokeYet && nowMs - ms > PERSON_TIME_GAP_MS) || (previous?.role === 'reply' && ms - previous.ms > PERSON_TIME_GAP_MS)
+      : previous?.role === 'reply' && ms - previous.ms > REPLY_TIME_GAP_MS
+    if (shows) {
       entries.push({ kind: 'time', key: `time-${at}`, at })
       group = null
     }
-    lastMs = ms
+    if (role === 'person') spokeYet = true
+    previous = { role, ms }
   }
   const groupFor = (key: string, ms: number): Extract<ChatEntry, { kind: 'group' }> => {
     if (group && Number.isFinite(ms) && ms - groupMs <= GROUP_MS) return group
@@ -74,28 +81,26 @@ export function buildChatEntries(
     const gapId = gapIdBeforeTurn.get(turn.id)
     if (gapId !== undefined) {
       entries.push({ kind: 'gap', key: `gap-${gapId}`, gapId })
+      previous = null
       group = null
     }
     if (hiddenTurnIds.has(turn.id)) continue
     for (const item of turn.items) {
       const at = item.createdAt ?? turn.startedAt
       if (isVisibleUserMessage(item)) {
-        stamp(at)
+        stamp('person', at)
         entries.push({ kind: 'person', key: item.id, item })
         group = null
       } else if (isChatMessage(item)) {
-        stamp(at)
+        stamp('reply', at)
         const ms = Date.parse(at)
-        const target = groupFor(item.id, ms)
-        for (const [index, text] of chatParagraphs(item.text ?? '').entries()) {
-          target.parts.push({ kind: 'bubble', key: `${item.id}:${index}`, text, turnId: turn.id, itemId: item.id })
-        }
+        groupFor(item.id, ms).parts.push({ kind: 'message', key: item.id, item, turnId: turn.id, paragraphs: chatParagraphs(item.text ?? '') })
         groupMs = ms
       }
     }
     if (turn.items.some(isThreadActionToolItem)) {
-      const target = groupFor(`cards-${turn.id}`, Date.parse(turn.completedAt ?? turn.startedAt))
-      target.parts.push({ kind: 'cards', key: `cards-${turn.id}`, turnId: turn.id })
+      groupFor(`cards-${turn.id}`, Date.parse(turn.completedAt ?? turn.startedAt))
+        .parts.push({ kind: 'cards', key: `cards-${turn.id}`, turnId: turn.id })
     }
     if (turn.status === 'failed' && turn.error) {
       entries.push({ kind: 'failure', key: `failure-${turn.id}`, turn })

@@ -2224,6 +2224,7 @@ export const MESSAGES_ZH_HANS = {
   'conversation.imageGeneration.failed': '图片生成失败',
   'conversation.imageGeneration.noImageData': '图片生成完成但没有图片数据',
   'conversation.forkMessage': 'Fork',
+  'conversation.moreMessageActions': '更多消息操作',
   'conversation.editMessage': '编辑消息',
   'conversation.editTextarea': '编辑消息文本',
   'conversation.editSend': '发送',

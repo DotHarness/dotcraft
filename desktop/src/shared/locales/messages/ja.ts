@@ -1494,6 +1494,7 @@ export const MESSAGES_JA = {
   'conversation.imageGeneration.failed': '画像生成に失敗しました',
   'conversation.imageGeneration.noImageData': '画像生成は完了しましたが、画像データがありません',
   'conversation.forkMessage': 'Fork',
+  'conversation.moreMessageActions': 'その他のメッセージ操作',
   'conversation.editMessage': 'メッセージを編集',
   'conversation.editSend': '送信',
   'conversation.editSending': '送信中...',

@@ -1494,6 +1494,7 @@ export const MESSAGES_DE = {
   'conversation.imageGeneration.failed': 'Bildgenerierung fehlgeschlagen',
   'conversation.imageGeneration.noImageData': 'Die Bildgenerierung wurde ohne Bilddaten abgeschlossen',
   'conversation.forkMessage': 'Fork',
+  'conversation.moreMessageActions': 'Weitere Nachrichtenaktionen',
   'conversation.editMessage': 'Nachricht bearbeiten',
   'conversation.editSend': 'Senden',
   'conversation.editSending': 'Wird gesendet...',

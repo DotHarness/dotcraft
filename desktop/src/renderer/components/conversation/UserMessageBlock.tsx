@@ -3,7 +3,7 @@ import { SentContextAttachments } from './SentContextAttachments'
 import css from './UserMessageBlock.module.css'
 import { displayAsyncQuestionReply, parseAsyncQuestionReply } from '../../utils/asyncQuestions'
 import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
-import { Image as ImageIcon, Pencil } from 'lucide-react'
+import { Copy, Image as ImageIcon, Pencil } from 'lucide-react'
 import { Textarea } from '../ui/Input'
 import { useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
@@ -30,7 +30,8 @@ import { ReferencePathContextMenu } from './ReferencePathContextMenu'
 import { FileRefChip } from './FileRefChip'
 import { SkillRefIcon } from './SkillRefIcon'
 import { InlineReferenceLink } from './InlineReferenceLink'
-import type { ContextMenuPosition } from '../ui/ContextMenu'
+import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
+import { MessageHoverTray } from './MessageHoverTray'
 import { Button } from '../ui/Button'
 
 interface UserMessageBlockProps {
@@ -53,6 +54,8 @@ interface UserMessageBlockProps {
   onEditTextChange?: (text: string) => void
   onCancelEdit?: () => void
   onSubmitEdit?: () => void
+  /** `chat` floats the actions beside the bubble instead of reserving a row under it. */
+  presentation?: 'chat'
 }
 
 /**
@@ -78,7 +81,8 @@ export function UserMessageBlock({
   editSubmitDisabled = false,
   onEditTextChange,
   onCancelEdit,
-  onSubmitEdit
+  onSubmitEdit,
+  presentation
 }: UserMessageBlockProps): JSX.Element {
   const projected = useMemo(() => nativeInputParts ? projectInputParts(nativeInputParts) : null, [nativeInputParts])
   const images = projected?.images ?? persistedImages
@@ -127,7 +131,9 @@ export function UserMessageBlock({
       : []
     : segments
   const sentTime = formatMessageTime(createdAt)
-  const actionsVisible = hovered || focusedWithin
+  const [chatMenu, setChatMenu] = useState<ContextMenuPosition | null>(null)
+  const actionsVisible = hovered || focusedWithin || chatMenu !== null
+  const chat = presentation === 'chat'
 
   useEffect(() => {
     if (!editing) return
@@ -182,7 +188,13 @@ export function UserMessageBlock({
             setFocusedWithin(false)
           }
         }}
+        onContextMenu={chat ? (event) => {
+          if (event.defaultPrevented || window.getSelection()?.toString()) return
+          event.preventDefault()
+          setChatMenu({ x: event.clientX, y: event.clientY })
+        } : undefined}
         style={{
+          position: 'relative',
           alignSelf: 'flex-end',
           width: editing ? 'min(100%, var(--conversation-reading-width))' : undefined,
           maxWidth: editing
@@ -404,7 +416,13 @@ export function UserMessageBlock({
             </>
           ) : null}
         </div>
-        {!editing && (
+        {chat && !editing && (
+          <MessageHoverTray side="start" visible={actionsVisible && displayText.length > 0}>
+            <MessageCopyButton getText={() => displayText} visible={actionsVisible} wrapperStyle={{ position: 'static', display: 'inline-flex' }} />
+          </MessageHoverTray>
+        )}
+        {chat && sentAsGoal && <div style={{ marginTop: '8px', alignSelf: 'flex-end' }}><SentAsGoalMarker /></div>}
+        {!chat && !editing && (
           <div
             style={{
               minHeight: '24px',
@@ -466,6 +484,20 @@ export function UserMessageBlock({
           </div>
         )}
       </div>
+      {chatMenu && (
+        <ContextMenu
+          position={chatMenu}
+          onClose={() => setChatMenu(null)}
+          items={[{
+            label: t('conversation.copyMessage'),
+            icon: <Copy size={14} aria-hidden />,
+            onClick: () => {
+              setChatMenu(null)
+              void navigator.clipboard.writeText(displayText)
+            }
+          }]}
+        />
+      )}
       {imagePreview.overlay}
     </>
   )

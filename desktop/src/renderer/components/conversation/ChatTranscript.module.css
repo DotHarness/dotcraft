@@ -50,3 +50,12 @@
   min-width: min(360px, 100%);
   margin: 4px 0;
 }
+
+.message {
+  position: relative;
+  display: flex;
+  max-width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}

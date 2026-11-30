@@ -1494,6 +1494,7 @@ export const MESSAGES_FR = {
   'conversation.imageGeneration.failed': "Échec de la génération d'image",
   'conversation.imageGeneration.noImageData': "La génération s'est terminée sans données d'image",
   'conversation.forkMessage': 'Fork',
+  'conversation.moreMessageActions': 'Autres actions du message',
   'conversation.editMessage': 'Modifier le message',
   'conversation.editSend': 'Envoyer',
   'conversation.editSending': 'Envoi...',

@@ -1494,6 +1494,7 @@ export const MESSAGES_KO = {
   'conversation.imageGeneration.failed': '이미지 생성 실패',
   'conversation.imageGeneration.noImageData': '이미지 생성이 완료되었지만 이미지 데이터가 없습니다',
   'conversation.forkMessage': 'Fork',
+  'conversation.moreMessageActions': '추가 메시지 작업',
   'conversation.editMessage': '메시지 편집',
   'conversation.editSend': '보내기',
   'conversation.editSending': '보내는 중...',

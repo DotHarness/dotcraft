@@ -2268,6 +2268,7 @@ export const MESSAGES_EN = {
   'conversation.imageGeneration.failed': 'Image generation failed',
   'conversation.imageGeneration.noImageData': 'Image generation completed without image data',
   'conversation.forkMessage': 'Fork',
+  'conversation.moreMessageActions': 'More message actions',
   'conversation.editMessage': 'Edit message',
   'conversation.editTextarea': 'Edit message text',
   'conversation.editSend': 'Send',
