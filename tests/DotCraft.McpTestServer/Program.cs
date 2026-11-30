@@ -11,13 +11,13 @@ if (args.Contains("environment"))
     return;
 }
 
+var legacy = args.Contains("legacy");
 if (args.Contains("stateful"))
 {
-    await StatefulMcpFixture.RunAsync();
+    await StatefulMcpFixture.RunAsync(legacy);
     return;
 }
 
-var legacy = args.Contains("legacy");
 if (args.Contains("http"))
 {
     var builder = WebApplication.CreateBuilder(args);

@@ -71,17 +71,18 @@ public static class McpFixtureProtocol
     {
         var owner = parameters["arguments"]!["owner"]!.GetValue<string>();
         var count = parameters["arguments"]?["count"]?.GetValue<int>() ?? 1;
-        if (parameters["inputResponses"] is JsonObject responses)
+        var responses = parameters["inputResponses"] as JsonObject;
+        if (responses is not null && parameters["requestState"]?.GetValue<string>() != owner)
+            throw new InvalidOperationException("Continuation state belongs to another call.");
+        if (responses is not null || count == 0)
         {
-            if (parameters["requestState"]?.GetValue<string>() != owner)
-                throw new InvalidOperationException("Continuation state belongs to another call.");
-            var answers = new JsonArray(responses.Select(pair => pair.Value?["content"]?["answer"]?.DeepClone()).ToArray());
+            var answers = new JsonArray(responses?.Select(pair => pair.Value?["content"]?["answer"]?.DeepClone()).ToArray() ?? []);
             return new JsonObject
             {
                 ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = $"{owner}:{answers.ToJsonString()}" }),
                 ["structuredContent"] = new JsonObject
                 {
-                    ["owner"] = owner, ["answers"] = answers,
+                    ["owner"] = owner, ["answers"] = answers, ["pid"] = Environment.ProcessId,
                     ["clientCapabilities"] = parameters["_meta"]?["io.modelcontextprotocol/clientCapabilities"]?.DeepClone()
                 }
             };

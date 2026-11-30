@@ -4,7 +4,7 @@ namespace DotCraft.McpTestServer;
 
 internal static class StatefulMcpFixture
 {
-    public static async Task RunAsync()
+    public static async Task RunAsync(bool legacy)
     {
         var session = Guid.NewGuid().ToString("N");
         var value = 0;
@@ -15,7 +15,7 @@ internal static class StatefulMcpFixture
             if (request["id"] is null) continue;
             JsonObject? result = method switch
             {
-                "server/discover" => new JsonObject
+                "server/discover" when !legacy => new JsonObject
                 {
                     ["type"] = "complete", ["supportedVersions"] = new JsonArray("2026-07-28"),
                     ["capabilities"] = new JsonObject { ["tools"] = new JsonObject() },

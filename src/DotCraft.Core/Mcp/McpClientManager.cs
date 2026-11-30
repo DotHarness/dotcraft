@@ -77,6 +77,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
     private bool _disposed;
     internal IMcpElicitationHandler? ElicitationHandler { get; }
     internal Func<CancellationToken, Task>? WaitForRuntimeRefresh { get; init; }
+    internal McpStdioConnectionPool? StdioConnectionPool { get; init; }
 
     public IReadOnlyList<AITool> Tools => Volatile.Read(ref _toolsSnapshot);
 

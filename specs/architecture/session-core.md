@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.15.1 |
+| **Version** | 0.16.0 |
 | **Status** | Living |
-| **Date** | 2026-11-29 |
+| **Date** | 2026-11-30 |
 
 Purpose: Define the **server-managed** session model (Thread / Turn / Item), including lifecycle, persistence, event semantics, approval semantics, and adapter boundaries.
 
@@ -1197,7 +1197,7 @@ Connection ownership and reconciliation follow [Tool Architecture §12](tools-ar
 
 - **Prepare**: thread creation/resume or execution preparation waits for effective server startup to settle and publishes ready tools. Individual server failures do not block agent construction. `GetThread` and history reads do not connect servers; explicit MCP discovery may prepare connections.
 - **Retain**: Turn completion/cancellation and agent rebuilds preserve unchanged connections in the loaded runtime.
-- **Release**: archive, deletion, idle unloading, and host shutdown cancel owned startup/operations and await local connection cleanup, including clients created during shutdown. Builds and release share the thread's agent lock. Loading a released runtime creates new sessions, without restoring server memory state.
+- **Release**: archive, deletion, idle unloading, and host shutdown cancel the thread's startup waits and operations, release its MCP leases, and await their cleanup. Builds and release share the thread's agent lock. Loading a released runtime acquires new leases.
 
 ### 12.5 Connection-Scoped Extension Capabilities
 

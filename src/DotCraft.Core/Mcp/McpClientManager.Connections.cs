@@ -11,10 +11,10 @@ public sealed partial class McpClientManager
             .GroupBy(static server => server.Name, StringComparer.OrdinalIgnoreCase)
             .Select(static group => group.First())
             .ToArray();
-        var identities = new Dictionary<string, McpConnectionIdentity>(StringComparer.OrdinalIgnoreCase);
+        var connections = new Dictionary<string, (McpConnectionIdentity Identity, McpStdioLaunch? Launch)>(
+            StringComparer.OrdinalIgnoreCase);
         foreach (var config in configs)
-            identities.Add(config.Name, await McpConnectionIdentity.CreateAsync(config, _userDataPath, cancellationToken)
-                .ConfigureAwait(false));
+            connections.Add(config.Name, await PrepareConnectionAsync(config, cancellationToken).ConfigureAwait(false));
         var clientsToDispose = new List<IAsyncDisposable>();
         var statuses = new List<McpServerStatusSnapshot>();
         Task cleanup;
@@ -23,7 +23,7 @@ public sealed partial class McpClientManager
         try
         {
             ThrowIfDisposed();
-            foreach (var name in _servers.Keys.Where(name => !identities.ContainsKey(name)).ToArray())
+            foreach (var name in _servers.Keys.Where(name => !connections.ContainsKey(name)).ToArray())
             {
                 var removed = _servers[name];
                 _servers.Remove(name);
@@ -33,11 +33,12 @@ public sealed partial class McpClientManager
 
             foreach (var config in configs)
             {
+                var (identity, launch) = connections[config.Name];
                 if (_servers.TryGetValue(config.Name, out var state)
-                    && CanReuseConnection(state, identities[config.Name], config))
+                    && CanReuseConnection(state, identity, config))
                 {
                     state.Config = config;
-                    state.ConnectionIdentity = identities[config.Name];
+                    state.ConnectionIdentity = identity;
                     state.Status.Origin = config.Origin.Clone();
                     continue;
                 }
@@ -47,10 +48,10 @@ public sealed partial class McpClientManager
                     CancelStartupUnsafe(state);
                     CollectClientUnsafe(state, clientsToDispose);
                 }
-                state = CreateServerState(config, identities[config.Name]);
+                state = CreateServerState(config, identity);
                 _servers[config.Name] = state;
                 if (config.Enabled)
-                    StartConnectInBackgroundUnsafe(state);
+                    StartConnectInBackgroundUnsafe(state, launch);
                 else
                     statuses.Add(CloneStatus(state.Status));
             }
@@ -70,8 +71,7 @@ public sealed partial class McpClientManager
     public async Task<McpServerStatusSnapshot> UpsertAsync(McpServerConfig config, CancellationToken cancellationToken = default)
     {
         var clone = config.Clone();
-        var identity = await McpConnectionIdentity.CreateAsync(clone, _userDataPath, cancellationToken)
-            .ConfigureAwait(false);
+        var (identity, launch) = await PrepareConnectionAsync(clone, cancellationToken).ConfigureAwait(false);
         var clientsToDispose = new List<IAsyncDisposable>();
         McpServerStatusSnapshot status;
         Task cleanup;
@@ -90,7 +90,7 @@ public sealed partial class McpClientManager
             _servers[clone.Name] = state;
             status = CloneStatus(state.Status);
             if (clone.Enabled)
-                StartConnectInBackgroundUnsafe(state);
+                StartConnectInBackgroundUnsafe(state, launch);
             RebuildToolIndexUnsafe();
             cleanup = DisposeRetiredClientsUnsafe(clientsToDispose);
         }
@@ -126,6 +126,16 @@ public sealed partial class McpClientManager
         }
         await cleanup;
         return true;
+    }
+
+    private async ValueTask<(McpConnectionIdentity Identity, McpStdioLaunch? Launch)> PrepareConnectionAsync(
+        McpServerConfig config, CancellationToken cancellationToken)
+    {
+        var launch = StdioConnectionPool is not null && config.Enabled && config.NormalizedTransport == "stdio"
+            ? McpStdioLaunch.Capture(config) : null;
+        var identity = await McpConnectionIdentity.CreateAsync(config, _userDataPath, cancellationToken, launch)
+            .ConfigureAwait(false);
+        return (identity, launch);
     }
 
     private ServerRuntimeState CreateServerState(McpServerConfig config, McpConnectionIdentity identity) => new()
@@ -164,9 +174,10 @@ public sealed partial class McpClientManager
             TrackBackgroundTaskUnsafe(cancellation.CancelAsync());
     }
 
-    private void StartConnectInBackgroundUnsafe(ServerRuntimeState state)
+    private void StartConnectInBackgroundUnsafe(ServerRuntimeState state, McpStdioLaunch? launch)
     {
         var config = state.Config.Clone();
+        var identity = state.ConnectionIdentity;
         var generation = state.Generation;
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCts.Token);
         state.StartupCancellation = cancellation;
@@ -174,7 +185,7 @@ public sealed partial class McpClientManager
         {
             try
             {
-                await ConnectServerAsync(config, generation, cancellation.Token);
+                await ConnectServerAsync(config, identity, launch, generation, cancellation.Token);
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
@@ -201,7 +212,9 @@ public sealed partial class McpClientManager
         TrackBackgroundTaskUnsafe(task);
     }
 
-    private async Task ConnectServerAsync(McpServerConfig config, long generation, CancellationToken lifetimeToken)
+    private async Task ConnectServerAsync(
+        McpServerConfig config, McpConnectionIdentity identity, McpStdioLaunch? launch,
+        long generation, CancellationToken lifetimeToken)
     {
         IAsyncDisposable? client = null;
         try
@@ -212,7 +225,9 @@ public sealed partial class McpClientManager
             try
             {
                 using var timeoutCts = CreateStartupTimeoutToken(config, lifetimeToken);
-                result = await _connectServer(config, timeoutCts.Token);
+                result = StdioConnectionPool is { } pool && launch is not null
+                    ? await pool.ConnectAsync(identity.Configuration, config, launch, ElicitationHandler, timeoutCts.Token)
+                    : await _connectServer(config, timeoutCts.Token);
                 client = result.Client;
                 if (result.RecoveredFromStaleSession)
                     _logger?.LogInformation("MCP connection to {ServerName} recovered from stale session during startup/listTools", config.Name);

@@ -6,11 +6,11 @@
 
 MCP server 可以来自工作区配置、插件或 thread。状态条目的 `origin` 会标识来源，并在适用时给出拥有它的插件或 thread。
 
-每个 thread 拥有自己的 MCP 连接，包括继承自工作区或插件配置的 server。同一个已加载 thread 的不同 Turn 复用会话，其他 thread 分别建立会话。
+每个 thread 独立管理 MCP 工具目录和调用。如果配置与启动环境一致，多个 thread 可以共用一个协商到 MCP `2026-07-28` 的本地 stdio server。通过 `initialize` 协商的 server 则为每个 thread 单独启动。
 
 检查或控制某个 thread 的 MCP 运行时时，传入该 thread ID。支持省略它的管理调用会选择工作区管理运行时，而不是当前对话。运行时 `name` 是 resource、tool 和 OAuth 调用要使用的标识符，`declaredName` 是来源配置中的名称。
 
-卸载或关闭 thread 的运行时会释放连接。重新加载后会建立新会话，不会恢复 server 的内存状态。连接隔离不代表凭据或应用状态独立，server 仍可能使用共享账号或浏览器 profile。
+卸载或关闭 thread 的运行时会释放它的 server 连接。共享进程会一直运行，直到最后一个 thread 释放它。需要为每个 thread 保留独立状态的工具，不能依赖共享进程中的 server 内存来隔离状态。
 
 ## 检查运行时状态
 

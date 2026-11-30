@@ -6,11 +6,11 @@ Use the SDK MCP runtime surface to inspect the servers visible to a thread, read
 
 An MCP server can come from workspace configuration, a plugin, or a thread. Status entries include an `origin` that identifies the source and, where applicable, the plugin or thread that owns it.
 
-Each thread owns its MCP connections, including servers inherited from workspace or plugin configuration. Turns in the same loaded thread reuse those sessions; other threads establish separate sessions.
+Each thread owns its MCP tool catalog and invocations. Threads with matching configuration and launch environments can share a local stdio server that negotiates MCP `2026-07-28`. Servers that negotiate through `initialize` run separately for each thread.
 
 Pass the thread ID to inspect or control that thread's MCP runtime. Omitting it on supported management calls selects the workspace management runtime, not the current conversation. The runtime `name` is the identifier to pass to resource, tool, and OAuth calls; `declaredName` is the name from its source configuration.
 
-Unloading or closing the thread's runtime releases its connections. Loading it again creates new sessions, without restoring server memory state. Connection isolation does not imply separate credentials or application state: a server may still use a shared account or browser profile.
+Unloading or closing a thread runtime releases its server connections. A shared process stays up until its last thread releases it. Tools that need per-thread state cannot rely on separate server memory when the process is shared.
 
 ## Inspect runtime status
 
