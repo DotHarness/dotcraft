@@ -135,7 +135,6 @@ export function createConductorProactiveController(host: DesktopPluginHost): Con
         key: CONDUCTOR_KEY,
         prompt: buildConductorCheckInPrompt(host.environment.locale, reason),
         requireExistingTurns: true,
-        silentReplyToken: SILENT_REPLY_TOKEN,
         notificationTitle: 'Conductor'
       })
       if (!result.started) return false

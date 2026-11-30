@@ -109,7 +109,6 @@ export function createDesktopPluginThreads(
         threadId: record.threadId,
         prompt: request.prompt,
         requireExistingTurns: request.requireExistingTurns,
-        silentReplyToken: request.silentReplyToken,
         notificationTitle: request.notificationTitle
       })
     },

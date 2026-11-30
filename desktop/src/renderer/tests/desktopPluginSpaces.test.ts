@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DesktopPluginHost } from '@dotcraft/plugin'
 import { validateActivation } from '../plugins/desktopPluginValidation'
 import { publishDesktopPluginGeneration, withdrawDesktopPluginGeneration } from '../plugins/desktopPluginRegistry'
+import { useLinkedChatsStore } from '../stores/linkedChatsStore'
 import { useOwnedThreadsStore } from '../stores/ownedThreadsStore'
 import { beginPendingThreadArchive, endPendingThreadArchive } from '../stores/pendingThreadArchives'
-import { leaveSpace, resolveActiveSpace, startSpaceTracking, useSpaceStore } from '../stores/spaceStore'
+import { leaveSpace, resolveActiveSpace, selectSpace, startSpaceTracking, useSpaceStore } from '../stores/spaceStore'
 import { useThreadStore } from '../stores/threadStore'
 import { useUIStore } from '../stores/uiStore'
 import type { OwnedThreadRecord } from '../../shared/ownedThreads'
@@ -28,7 +29,8 @@ const RECORD: OwnedThreadRecord = {
 afterEach(() => {
   withdrawDesktopPluginGeneration('oratorio')
   useOwnedThreadsStore.getState().setRecords([])
-  useSpaceStore.setState({ returnTo: null, outside: null, entering: false, last: {} })
+  useSpaceStore.setState({ returnTo: null, outside: null, entering: false, last: {}, visiting: null })
+  useLinkedChatsStore.setState({ byParent: {} })
 })
 
 describe('Desktop extension spaces', () => {
@@ -84,6 +86,41 @@ describe('Desktop extension spaces', () => {
     stop()
 
     expect(useSpaceStore.getState().returnTo).toEqual(target)
+  })
+
+  it('keeps the space open on a chat its thread follows until the space row is selected', async () => {
+    const open = vi.fn(() => { useThreadStore.getState().setActiveThreadId(RECORD.threadId) })
+    const generation = validateActivation('oratorio', '1.0.0', 'r1', host, {
+      spaces: [{ id: 'oratorio', label, views: [], sidebar: component, open }]
+    })
+    publishDesktopPluginGeneration(generation)
+    useOwnedThreadsStore.getState().setRecords([RECORD])
+    useLinkedChatsStore.getState().setLinkedChats(RECORD.threadId, [{
+      threadId: 'followed', projectId: 'p', projectName: 'Project', workspacePath: '/p', title: 'Followed', status: 'running', followed: true, createdAt: ''
+    }])
+    useUIStore.getState().setActiveMainView('conversation')
+    useThreadStore.getState().setActiveThreadId(RECORD.threadId)
+    const stop = startSpaceTracking()
+    const target = { projectKey: null, location: { kind: 'agents' as const } }
+    useSpaceStore.setState({ returnTo: target })
+    const current = () => resolveActiveSpace(generation.spaces, useUIStore.getState().activeMainView,
+      useThreadStore.getState().activeThreadId, [RECORD], useSpaceStore.getState().visiting)
+
+    useThreadStore.getState().setActiveThreadId('followed')
+    await Promise.resolve()
+    expect(current()).toMatchObject({ location: { kind: 'thread', threadId: 'followed' } })
+    expect(useSpaceStore.getState().returnTo).toEqual(target)
+
+    selectSpace(generation.spaces[0])
+    await Promise.resolve()
+    expect(open).toHaveBeenCalledOnce()
+    expect(current()).toMatchObject({ location: { kind: 'thread', threadId: RECORD.threadId } })
+
+    useThreadStore.getState().setActiveThreadId('elsewhere')
+    await Promise.resolve()
+    stop()
+    expect(current()).toBeNull()
+    expect(useSpaceStore.getState().returnTo).toBeNull()
   })
 
   it('goes back to where the space was entered from when its thread is archived', async () => {

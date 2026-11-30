@@ -93,7 +93,7 @@ export class DesktopOwnedThreads {
             config: { ...(thread.configuration ?? {}), ...ownedConfig(request.config) }
           })
         }
-        return this.save({ ...record, space: request.space ?? null, title: request.title, fingerprint })
+        return this.save(withSilentReplyToken({ ...record, space: request.space ?? null, title: request.title, fingerprint }, request))
       }
     }
 
@@ -106,7 +106,7 @@ export class DesktopOwnedThreads {
     })
     const threadId = result.thread?.id
     if (!threadId) throw new Error('thread/start returned no thread.')
-    return this.save({
+    return this.save(withSilentReplyToken({
       pluginId: request.pluginId,
       key: request.key,
       space: request.space ?? null,
@@ -114,7 +114,7 @@ export class DesktopOwnedThreads {
       threadId,
       workspacePath: connection.workspacePath,
       fingerprint
-    })
+    }, request))
   }
 
   private save(record: OwnedThreadRecord): OwnedThreadRecord {
@@ -137,6 +137,11 @@ export class DesktopOwnedThreads {
       console.warn('[ownedThreads] failed to save owned threads', error)
     }
   }
+}
+
+function withSilentReplyToken(record: OwnedThreadRecord, request: OwnedThreadRequest): OwnedThreadRecord {
+  const { silentReplyToken: _previous, ...rest } = record
+  return request.silentReplyToken ? { ...rest, silentReplyToken: request.silentReplyToken } : rest
 }
 
 function stripPaused(record: OwnedThreadRecord): OwnedThreadRecord {

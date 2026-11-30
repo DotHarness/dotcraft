@@ -362,6 +362,8 @@ export interface DesktopPluginOwnedThreadRequest {
   readonly space?: string;
   readonly title: string;
   readonly config: DesktopPluginOwnedThreadConfig;
+  /** A background check-in that replies with exactly this token stays silent and leaves no turn in the transcript. */
+  readonly silentReplyToken?: string;
 }
 
 export interface DesktopPluginOwnedThread {
@@ -392,7 +394,6 @@ export interface DesktopPluginBackgroundCheckInRequest {
   readonly key: string;
   readonly prompt: string;
   readonly requireExistingTurns?: boolean;
-  readonly silentReplyToken?: string;
   readonly notificationTitle?: string;
 }
 

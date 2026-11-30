@@ -13,6 +13,7 @@ export interface OwnedThreadRequest {
   space?: string
   title: string
   config: OwnedThreadConfig
+  silentReplyToken?: string
 }
 
 export interface OwnedThreadRecord {
@@ -23,6 +24,7 @@ export interface OwnedThreadRecord {
   threadId: string
   workspacePath: string
   fingerprint: string
+  silentReplyToken?: string
   paused?: boolean
 }
 
@@ -48,7 +50,6 @@ export interface BackgroundCheckInRequest {
   threadId: string
   prompt: string
   requireExistingTurns?: boolean
-  silentReplyToken?: string
   notificationTitle?: string
 }
 
@@ -60,6 +61,11 @@ export interface BackgroundCheckInResult {
 export interface ConnectedProjectEvent {
   id: string
   workspacePath: string
+}
+
+export function isSilentReplyToken(text: string | null | undefined, token: string): boolean {
+  const unwrapped = text?.trim().replace(/^`+/, '').replace(/`+$/, '').trim()
+  return unwrapped === token
 }
 
 let ownedThreadIds: ReadonlySet<string> = new Set()

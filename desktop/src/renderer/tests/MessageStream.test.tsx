@@ -4,8 +4,9 @@ import { LocaleProvider } from '../contexts/LocaleContext'
 import { MessageStream } from '../components/conversation/MessageStream'
 import { useConversationStore } from '../stores/conversationStore'
 import { useThreadStore } from '../stores/threadStore'
+import { useOwnedThreadsStore } from '../stores/ownedThreadsStore'
 import { useProvidersStore } from '../stores/providersStore'
-import { wireTurnToConversationTurn } from '../types/conversation'
+import { wireTurnToConversationTurn, type ConversationTurn } from '../types/conversation'
 import { installDesktopApiMock } from './desktopApiMock'
 
 const appServerSendRequest = vi.fn()
@@ -153,6 +154,26 @@ describe('MessageStream', () => {
     renderWithLocale(<MessageStream />)
 
     expect(screen.getByRole('group', { name: 'sonnet', exact: true })).toBeInTheDocument()
+  })
+
+  it('leaves out a background check-in that replied with the silent token', () => {
+    useOwnedThreadsStore.getState().setRecords([{
+      pluginId: 'conductor', key: 'conductor', space: 'conductor', title: 'Conductor', threadId: 'thread-1',
+      workspacePath: 'X:\\fixtures\\workspace', fingerprint: '', silentReplyToken: 'DONT_NOTIFY'
+    }])
+    const checkIn = (id: string, reply: string): ConversationTurn => ({
+      id, threadId: 'thread-1', status: 'completed', startedAt: '2026-01-01T00:00:00Z', items: [
+        { id: `${id}-kickoff`, type: 'userMessage', status: 'completed', triggerKind: 'kickoff', text: 'Check in' },
+        { id: `${id}-reply`, type: 'agentMessage', status: 'completed', text: reply }
+      ]
+    })
+    useConversationStore.getState().setTurns([checkIn('silent', '`DONT_NOTIFY`'), checkIn('briefing', 'Two chats need you.')])
+
+    renderWithLocale(<MessageStream />)
+
+    expect(screen.queryByText(/DONT_NOTIFY/)).toBeNull()
+    expect(screen.getByText('Two chats need you.')).toBeInTheDocument()
+    act(() => useOwnedThreadsStore.getState().setRecords([]))
   })
 
   it('sends inline edited text by rolling back before turn/start', async () => {

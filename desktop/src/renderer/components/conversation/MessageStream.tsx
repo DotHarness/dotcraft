@@ -8,6 +8,7 @@ import { useConversationStore } from '../../stores/conversationStore'
 import { useConnectionStore } from '../../stores/connectionStore'
 import { runningTurnFiles } from '../../stores/turnDiffs'
 import { useThreadStore } from '../../stores/threadStore'
+import { useOwnedThreadsStore } from '../../stores/ownedThreadsStore'
 import { useThreadHistoryStore, type HistoryGap } from '../../stores/threadHistoryStore'
 import { useUIStore } from '../../stores/uiStore'
 import { ConversationFindSurface } from '../../find/ConversationFindSurface'
@@ -28,7 +29,7 @@ import { getTurnContextHandoff } from '../../types/contextHandoff'
 import { getSpawnedFromThreadId } from '../../utils/subAgentThreads'
 import { findSupersededRetryTurnIds } from '../../utils/failedTurnResume'
 import { isVisibleQueuedInput, isVisibleUserMessage } from '../../utils/visibleUserMessage'
-import { isEmptyCompletedTurn } from '../../utils/turnPresentation'
+import { isEmptyCompletedTurn, isSilentCheckInTurn } from '../../utils/turnPresentation'
 import { estimateQueuedInputDockHeightPx } from './queuedInputDockLayout'
 import { TurnNavigation } from './turnNavigation/TurnNavigation'
 import { ConversationAsides } from './conversationAside/ConversationAside'
@@ -92,16 +93,23 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey }: Message
     [historyGaps]
   )
   const threadStartLoaded = historyHeadLoaded && turns.length > 0 && !gapIdBeforeTurn.has(turns[0].id)
-  const supersededRetryTurnIds = useMemo(() => findSupersededRetryTurnIds(turns), [turns])
+  const silentReplyToken = useOwnedThreadsStore((s) => s.records.find((record) => record.threadId === activeThreadId)?.silentReplyToken)
+  const hiddenTurnIds = useMemo(() => {
+    const hidden = new Set(findSupersededRetryTurnIds(turns))
+    if (silentReplyToken) {
+      for (const turn of turns) if (isSilentCheckInTurn(turn, silentReplyToken)) hidden.add(turn.id)
+    }
+    return hidden
+  }, [turns, silentReplyToken])
   const turnDiffs = useConversationStore((s) => s.turnDiffs)
-  const visibleTurns = useMemo(() => turns.filter((turn) => !supersededRetryTurnIds.has(turn.id)
+  const visibleTurns = useMemo(() => turns.filter((turn) => !hiddenTurnIds.has(turn.id)
     && (!isEmptyCompletedTurn(turn, (turnDiffs.get(turn.id)?.files.length ?? 0) > 0)
-      || turn.items.some(isVisibleUserMessage))), [turns, turnDiffs, supersededRetryTurnIds])
+      || turn.items.some(isVisibleUserMessage))), [turns, turnDiffs, hiddenTurnIds])
   const visibleTurnIds = useMemo(() => new Set(visibleTurns.map((turn) => turn.id)), [visibleTurns])
   const responses = useMemo(() => placeResponses(
-    turns.filter((turn) => !supersededRetryTurnIds.has(turn.id)),
+    turns.filter((turn) => !hiddenTurnIds.has(turn.id)),
     { shown: (turn) => visibleTurnIds.has(turn.id), separated: (turn) => gapIdBeforeTurn.has(turn.id) }
-  ), [turns, supersededRetryTurnIds, visibleTurnIds, gapIdBeforeTurn])
+  ), [turns, hiddenTurnIds, visibleTurnIds, gapIdBeforeTurn])
   const threadList = useThreadStore((s) => s.threadList)
   const threadOrigin = useMemo(() => {
     const self = threadList.find((t) => t.id === activeThreadId)

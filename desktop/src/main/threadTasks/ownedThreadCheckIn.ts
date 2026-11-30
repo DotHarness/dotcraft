@@ -1,5 +1,6 @@
 import type { Notification } from 'electron'
 import {
+  isSilentReplyToken,
   PROJECT_CONNECTED_CHANNEL,
   type BackgroundCheckInRequest,
   type BackgroundCheckInResult,
@@ -40,13 +41,6 @@ function stateFor(ctx: DesktopWindowRuntime): OwnedThreadNotificationState {
     states.set(ctx, state)
   }
   return state
-}
-
-export function isSilentReplyToken(text: string | null | undefined, token: string): boolean {
-  const trimmed = text?.trim()
-  if (!trimmed) return true
-  const unwrapped = trimmed.replace(/^`+/, '').replace(/`+$/, '').trim()
-  return unwrapped === token
 }
 
 export function formatOwnedNotificationPreview(text: string): string {
@@ -177,8 +171,8 @@ export async function startOwnedThreadBackgroundCheckIn(
     )
     const state = stateFor(ctx)
     if (request.notificationTitle) state.titleByThreadId.set(record.threadId, request.notificationTitle)
-    if (started.turn?.id && request.silentReplyToken) {
-      state.silentTokensByTurnId.set(started.turn.id, request.silentReplyToken)
+    if (started.turn?.id && record.silentReplyToken) {
+      state.silentTokensByTurnId.set(started.turn.id, record.silentReplyToken)
     }
     return { started: true, turnId: started.turn?.id }
   } catch {
@@ -247,7 +241,7 @@ async function handleOwnedTurnCompleted(
     )
     ?.payload?.text
 
-  if (silentToken && isSilentReplyToken(reply, silentToken)) {
+  if (silentToken && (!reply?.trim() || isSilentReplyToken(reply, silentToken))) {
     const threadRead = await entry.client.sendRequest<{
       thread?: { readState?: { revision?: string; firstUnread?: unknown } }
     }>('thread/read', { threadId: record.threadId })

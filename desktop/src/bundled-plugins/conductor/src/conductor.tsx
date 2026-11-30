@@ -15,7 +15,7 @@ import {
   useConductorThread,
   type ConductorLifecycleHooks
 } from './conductor-lifecycle'
-import { CONDUCTOR_KEY } from './conductor-proactive'
+import { CONDUCTOR_KEY, SILENT_REPLY_TOKEN } from './conductor-proactive'
 import conductorInstructions from './prompts/conductor.md?raw'
 import { ConductorIcon } from './ConductorIcon'
 import { conductorLocalizedText, translateConductor, useConductorI18n } from './conductor-i18n'
@@ -34,6 +34,7 @@ export async function openConductor(host: DesktopPluginHost): Promise<void> {
     key: CONDUCTOR_KEY,
     space: SPACE_ID,
     title: translateConductor(host.environment.locale, 'conductor'),
+    silentReplyToken: SILENT_REPLY_TOKEN,
     config: {
       developerInstructions: CONDUCTOR_INSTRUCTIONS,
       approvalPolicy: 'autoApprove'
@@ -138,7 +139,7 @@ function FollowedChatStatus({ state, waitingLabel }: { state: DesktopPluginLinke
   return null
 }
 
-function ConductorSpaceSidebar({ host }: DesktopPluginSpaceSidebarProps): JSX.Element | null {
+function ConductorSpaceSidebar({ host, location }: DesktopPluginSpaceSidebarProps): JSX.Element | null {
   const { t } = useConductorI18n()
   const conductor = useConductorThread(host)
   const linkedChats = useConductorLinkedChats(host, conductor?.threadId)
@@ -151,6 +152,7 @@ function ConductorSpaceSidebar({ host }: DesktopPluginSpaceSidebarProps): JSX.El
           key={`${chat.projectId}:${chat.threadId}`}
           type="button"
           className="cnd-following__row"
+          aria-current={location.kind === 'thread' && location.threadId === chat.threadId ? 'page' : undefined}
           onClick={() => void host.navigation.openThread(chat.threadId, chat.workspacePath)}
         >
           <span className="cnd-following__meta">

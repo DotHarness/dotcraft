@@ -7,7 +7,7 @@ import { compareContribution, resolveDesktopPluginLabel, useDesktopPluginRegistr
 import { useConnectionStore } from '../../stores/connectionStore'
 import { useOwnedThreadsStore } from '../../stores/ownedThreadsStore'
 import { useSidebarDestinationsStore } from '../../stores/sidebarDestinationsStore'
-import { enterSpace, leaveSpace, useActiveSpace } from '../../stores/spaceStore'
+import { selectSpace, useActiveSpace } from '../../stores/spaceStore'
 import { useUIStore } from '../../stores/uiStore'
 import { resolveDesktopPluginIcon } from '../desktopPlugins/DesktopPluginIcon'
 import { toContextMenuEntry } from '../desktopPlugins/DesktopPluginMenu'
@@ -65,17 +65,14 @@ export function useSidebarDestinations(): { pinned: SidebarDestination[]; more: 
           status: owned && !(active && space.viewKeys.length > 0) ? (
             <ThreadStatusIndicator
               threadId={owned.threadId}
-              active={active}
+              active={active && activeSpace.location.kind === 'thread' && activeSpace.location.threadId === owned.threadId}
               unreadVariant="count"
               includeLinkedChats
             />
           ) : undefined,
           active,
           testId: `nav-space-${space.pluginId}-${space.id}`,
-          select: () => {
-            if (active) void leaveSpace()
-            else enterSpace(space)
-          },
+          select: () => selectSpace(space),
           space
         }
       }

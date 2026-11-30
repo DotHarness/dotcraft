@@ -140,9 +140,6 @@ export function registerThreadTasksIpc(host: ThreadTasksIpcHost, ipc: WindowIpcM
     const threadId = requireString(record.threadId, 'threadId')
     const prompt = requireString(record.prompt, 'prompt')
     const requireExistingTurns = typeof record.requireExistingTurns === 'boolean' ? record.requireExistingTurns : undefined
-    const silentReplyToken = typeof record.silentReplyToken === 'string' && record.silentReplyToken.trim()
-      ? record.silentReplyToken.trim()
-      : undefined
     const notificationTitle = typeof record.notificationTitle === 'string' && record.notificationTitle.trim()
       ? record.notificationTitle.trim()
       : undefined
@@ -150,7 +147,6 @@ export function registerThreadTasksIpc(host: ThreadTasksIpcHost, ipc: WindowIpcM
       threadId,
       prompt,
       requireExistingTurns,
-      silentReplyToken,
       notificationTitle
     })) ?? { started: false }
   })
@@ -209,6 +205,7 @@ function readOwnedThreadRequest(value: unknown): OwnedThreadRequest {
     key: requireString(record.key, 'key'),
     ...(typeof record.space === 'string' && record.space.trim() ? { space: record.space.trim() } : {}),
     title: requireString(record.title, 'title'),
+    ...(typeof record.silentReplyToken === 'string' && record.silentReplyToken.trim() ? { silentReplyToken: record.silentReplyToken.trim() } : {}),
     config: {
       developerInstructions: typeof config.developerInstructions === 'string' ? config.developerInstructions : '',
       ...(approvalPolicy ? { approvalPolicy } : {})
