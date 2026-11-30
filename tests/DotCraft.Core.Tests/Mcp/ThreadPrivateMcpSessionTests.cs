@@ -56,8 +56,6 @@ public sealed partial class ThreadPrivateMcpSessionTests
         var forkState = await harness.CallAsync(fork.Id);
         Assert.Equal(0, forkState.GetProperty("value").GetInt32());
         Assert.NotEqual(first.GetProperty("session").GetString(), forkState.GetProperty("session").GetString());
-        var manager = (await harness.Sessions.GetEffectiveMcpRuntimeAsync(parent.Id))!;
-        Assert.Equal(plugin ? "plugin" : "workspace", Assert.Single(await manager.ListConfigsAsync()).Origin.Kind);
     }
 
     [Fact]
@@ -188,7 +186,7 @@ public sealed partial class ThreadPrivateMcpSessionTests
             [AIFunctionFactory.Create(() => "ok", "local")];
     }
 
-    private sealed class Harness : IAsyncDisposable
+    internal sealed class Harness : IAsyncDisposable
     {
         private readonly string _root;
         private readonly WorkspaceStateDatabase _database;
@@ -206,17 +204,18 @@ public sealed partial class ThreadPrivateMcpSessionTests
         }
 
         public static async Task<Harness> CreateAsync(
-            bool plugin = false, IToolSnapshotFinalizer? finalizer = null, IChatClient? chatClient = null)
+            bool plugin = false, IToolSnapshotFinalizer? finalizer = null, IChatClient? chatClient = null,
+            McpServerConfig? server = null, IMcpElicitationHandler? elicitationHandler = null)
         {
             var root = Path.Combine(Path.GetTempPath(), $"thread-mcp-{Guid.NewGuid():N}");
             Directory.CreateDirectory(root);
-            var server = new McpServerConfig
+            server ??= new McpServerConfig
             {
                 Name = plugin ? "plugin:fixture:state" : "state", Command = "dotnet",
-                Arguments = [McpFixtureProcess.AssemblyPath, "stateful"], ToolApprovalMode = McpToolApprovalMode.Approve,
+                Arguments = [McpFixtureProcess.AssemblyPath, "stateful", "legacy"], ToolApprovalMode = McpToolApprovalMode.Approve,
                 Origin = plugin ? McpServerOrigin.Plugin("fixture", "Fixture", "state") : McpServerOrigin.Workspace()
             };
-            var workspace = new McpClientManager();
+            var workspace = new McpClientManager(elicitationHandler: elicitationHandler);
             await workspace.ConnectAsync([server]);
             await workspace.WaitForStartupCompletionAsync();
             var status = Assert.Single(await workspace.ListStatusesAsync());
@@ -247,13 +246,14 @@ public sealed partial class ThreadPrivateMcpSessionTests
             return new Harness(root, workspace, database, store, factory, sessions, server.Name);
         }
 
-        public Task<SessionThread> StartAsync(bool ephemeral = false, bool profileOnly = false) => Sessions.CreateThreadAsync(
-            new SessionIdentity { ChannelName = "test", UserId = "user", WorkspacePath = _root },
-            new ThreadConfiguration
-            {
-                Mode = "agent", ApprovalPolicy = ApprovalPolicy.AutoApprove,
-                UseToolProfileOnly = profileOnly, ToolProfile = profileOnly ? "local" : null
-            }, ephemeral: ephemeral);
+        public Task<SessionThread> StartAsync(bool ephemeral = false, bool profileOnly = false, McpServerConfig[]? servers = null) =>
+            Sessions.CreateThreadAsync(
+                new SessionIdentity { ChannelName = "test", UserId = "user", WorkspacePath = _root },
+                new ThreadConfiguration
+                {
+                    Mode = "agent", ApprovalPolicy = ApprovalPolicy.AutoApprove, McpServers = servers,
+                    UseToolProfileOnly = profileOnly, ToolProfile = profileOnly ? "local" : null
+                }, ephemeral: ephemeral);
 
         public async Task<JsonElement> CallAsync(string threadId, int? value = null, string? serverName = null)
         {

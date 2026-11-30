@@ -82,6 +82,12 @@ public sealed partial class McpElicitationInvocationTests
         var result = await call.WaitAsync(Deadline);
         var structured = JsonSerializer.SerializeToElement(result.StructuredContent);
         Assert.Equal(new[] { "first", "second" }, structured.GetProperty("answers").EnumerateArray().Select(value => value.GetString()));
+        var capabilities = structured.GetProperty("clientCapabilities");
+        var elicitation = capabilities.GetProperty("elicitation");
+        Assert.True(elicitation.TryGetProperty("form", out _));
+        Assert.True(elicitation.TryGetProperty("url", out _));
+        var extension = capabilities.GetProperty("extensions").GetProperty(McpAppMetadataParser.ExtensionIdentifier);
+        Assert.Equal(McpAppMetadataParser.HtmlMimeType, Assert.Single(extension.GetProperty("mimeTypes").EnumerateArray()).GetString());
     }
 
     [Fact]
@@ -231,15 +237,9 @@ public sealed partial class McpElicitationInvocationTests
         var structured = JsonSerializer.SerializeToElement(result.StructuredContent);
         Assert.Equal(owner, structured.GetProperty("owner").GetString());
         Assert.Equal(answer, Assert.Single(structured.GetProperty("answers").EnumerateArray()).GetString());
-        var capabilities = structured.GetProperty("clientCapabilities");
-        var elicitation = capabilities.GetProperty("elicitation");
-        Assert.True(elicitation.TryGetProperty("form", out _));
-        Assert.True(elicitation.TryGetProperty("url", out _));
-        var extension = capabilities.GetProperty("extensions").GetProperty(McpAppMetadataParser.ExtensionIdentifier);
-        Assert.Equal(McpAppMetadataParser.HtmlMimeType, Assert.Single(extension.GetProperty("mimeTypes").EnumerateArray()).GetString());
     }
 
-    private sealed class InputHandler(bool answerImmediately = false) : IMcpElicitationHandler
+    internal sealed class InputHandler(bool answerImmediately = false) : IMcpElicitationHandler
     {
         private readonly Channel<PendingInput> _inputs = Channel.CreateUnbounded<PendingInput>();
         private int _count;
@@ -258,7 +258,7 @@ public sealed partial class McpElicitationInvocationTests
         public async Task<PendingInput> ReadAsync() => await _inputs.Reader.ReadAsync().AsTask().WaitAsync(Deadline);
     }
 
-    private sealed record PendingInput(ToolInvocationContext Context, string ServerName, ElicitRequestParams Request, CancellationToken CancellationToken)
+    internal sealed record PendingInput(ToolInvocationContext Context, string ServerName, ElicitRequestParams Request, CancellationToken CancellationToken)
     {
         public TaskCompletionSource<ElicitResult> Response { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public void Answer(string answer) => Response.TrySetResult(new ElicitResult

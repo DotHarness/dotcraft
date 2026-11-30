@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.15.1 |
+| Version | 0.16.0 |
 | Status | Living |
-| Date | 2026-11-28 |
+| Date | 2026-11-30 |
 | Scope | Agent tools, authority binding, execution, session projection, and interactive presentation |
 
 ## 1. Purpose
@@ -431,7 +431,9 @@ MCP registrations are governed by the thread's MCP policy (server selection and 
 
 ### 12.2 Runtime and control surface
 
-Each thread that uses MCP owns its connections, including inherited workspace/plugin servers. Child threads and forks inherit configuration, not live clients. Connections span Turns and agent rebuilds; their lifecycle follows [Session Core §12.4](session-core.md#124-mcp-lifecycle). Profile-only tasks do not start servers they cannot use.
+Each thread that uses MCP owns its tool catalog, call authority, and connection leases. Child threads and forks inherit configuration and acquire their own leases. Leases span Turns and agent rebuilds as described in [Session Core §12.4](session-core.md#124-mcp-lifecycle). Profile-only tasks do not start servers they cannot use.
+
+Threads in the same workspace host share a local stdio process when the server negotiates MCP `2026-07-28`, connection identity and effective launch inputs match, and startup does not require thread-specific input. Servers using `initialize` keep independent processes. A shared connection does not isolate server application state stored in the process. Request continuations and cancellation belong to the issuing thread. Concurrent acquisitions can share a startup without letting one thread's cancellation interrupt other owners. An independent launch after sharing is declined gets its own startup timeout and remains subject to the acquiring thread's cancellation. The host stops the process when its last lease is released. Preparation replaces a terminated connection without replaying its tool calls. If a shared connection terminates during tool discovery, the joining thread reports the failure for that attempt and acquires a connection on its next preparation.
 
 After a successful plugin contribution change, AppServer marks loaded active threads' MCP runtimes for background refresh and continues plugin finalization. Each thread coalesces refresh requests and reconciles its MCP connections independently of model Agent construction. MCP use waits for requested refresh work; subsequent Agent construction publishes the updated tool snapshot. Refresh startup does not occupy the thread command dispatcher, and thread release cancels and awaits its refresh work.
 
@@ -439,6 +441,7 @@ Stdio launch environments inherit the host environment, forward configured `EnvV
 present in the host, and then apply explicit `EnvironmentVariables` values. Explicit values take
 precedence over forwarded values. Environment names are case-insensitive on Windows and
 case-sensitive on other platforms. Connection identity uses the same effective environment merge.
+On Unix, the filesystem resolves the startup working directory, including symbolic links followed by `..`.
 
 Reconciliation retains available connections with matching transport, effective environment/working directory, endpoint, and authentication inputs. Call policy and timeout changes do not replace ready connections. Removed, disabled, changed, or closed connections are released or replaced.
 

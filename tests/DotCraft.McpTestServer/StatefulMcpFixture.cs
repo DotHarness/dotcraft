@@ -1,10 +1,11 @@
+using System.IO.Pipes;
 using System.Text.Json.Nodes;
 
 namespace DotCraft.McpTestServer;
 
 internal static class StatefulMcpFixture
 {
-    public static async Task RunAsync()
+    public static async Task RunAsync(bool legacy, string? initializeGate)
     {
         var session = Guid.NewGuid().ToString("N");
         var value = 0;
@@ -13,9 +14,16 @@ internal static class StatefulMcpFixture
             var request = JsonNode.Parse(line)!.AsObject();
             var method = request["method"]?.GetValue<string>();
             if (request["id"] is null) continue;
+            if (method == "initialize" && initializeGate is not null)
+            {
+                await using var gate = new NamedPipeClientStream(".", initializeGate, PipeDirection.In, PipeOptions.Asynchronous);
+                await gate.ConnectAsync();
+                if (await gate.ReadAsync(new byte[1]) == 0)
+                    return;
+            }
             JsonObject? result = method switch
             {
-                "server/discover" => new JsonObject
+                "server/discover" when !legacy => new JsonObject
                 {
                     ["type"] = "complete", ["supportedVersions"] = new JsonArray("2026-07-28"),
                     ["capabilities"] = new JsonObject { ["tools"] = new JsonObject() },

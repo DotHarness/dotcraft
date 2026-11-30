@@ -8,6 +8,8 @@ namespace DotCraft.Sessions;
 
 public sealed partial class SessionService
 {
+    private readonly McpStdioConnectionPool _threadStdioConnections = new();
+
     public Action<string, McpServerStatusSnapshot>? ThreadMcpStatusChangedForBroadcast { get; set; }
 
     public async Task<McpClientManager?> GetEffectiveMcpRuntimeAsync(
@@ -94,7 +96,8 @@ public sealed partial class SessionService
                 var threadManager = new McpClientManager(dotCraftPaths, loggerFactory?.CreateLogger<McpClientManager>(),
                     workspaceManager?.ElicitationHandler)
                 {
-                    WaitForRuntimeRefresh = ct => threadRuntimeState.McpRefresh.WaitAsync(ct)
+                    WaitForRuntimeRefresh = ct => threadRuntimeState.McpRefresh.WaitAsync(ct),
+                    StdioConnectionPool = _threadStdioConnections
                 };
                 threadRuntimeState.McpManager = threadManager;
                 threadRuntimeState.McpStatusHandler = (sender, args) =>

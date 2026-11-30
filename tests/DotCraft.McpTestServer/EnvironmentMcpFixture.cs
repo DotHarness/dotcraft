@@ -40,7 +40,7 @@ internal static class EnvironmentMcpFixture
 
     private static JsonObject ReadEnvironment(JsonObject request)
     {
-        var values = new JsonObject();
+        var values = new JsonObject { ["cwd"] = Environment.CurrentDirectory };
         foreach (var name in request["params"]!["arguments"]!["names"]!.AsArray())
         {
             var key = name!.GetValue<string>();

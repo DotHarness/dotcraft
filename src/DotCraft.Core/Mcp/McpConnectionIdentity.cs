@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -7,9 +6,12 @@ namespace DotCraft.Mcp;
 internal readonly record struct McpConnectionIdentity(string Configuration, string? Credentials)
 {
     public static async ValueTask<McpConnectionIdentity> CreateAsync(
-        McpServerConfig config, string? userDataPath, CancellationToken cancellationToken)
+        McpServerConfig config, string? userDataPath, CancellationToken cancellationToken,
+        McpStdioLaunch? stdioLaunch = null)
     {
-        var configuration = CreateConfiguration(config);
+        if (config.NormalizedTransport == "stdio")
+            stdioLaunch ??= McpStdioLaunch.Capture(config);
+        var configuration = CreateConfiguration(config, stdioLaunch);
         string? credentials = null;
         if (config.Enabled && userDataPath is not null && McpProtocolClientFactory.IsOAuthCandidate(config))
         {
@@ -27,10 +29,10 @@ internal readonly record struct McpConnectionIdentity(string Configuration, stri
         return new McpConnectionIdentity(configuration, credentials);
     }
 
-    private static string CreateConfiguration(McpServerConfig config)
+    private static string CreateConfiguration(McpServerConfig config, McpStdioLaunch? stdioLaunch)
     {
         object inputs;
-        if (config.NormalizedTransport == "streamableHttp")
+        if (stdioLaunch is null)
         {
             var headers = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
             foreach (var pair in config.Headers)
@@ -51,21 +53,16 @@ internal readonly record struct McpConnectionIdentity(string Configuration, stri
         }
         else
         {
-            var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-            var environment = new Dictionary<string, string?>(comparer);
-            foreach (DictionaryEntry pair in Environment.GetEnvironmentVariables())
-                environment[(string)pair.Key] = (string?)pair.Value;
-            foreach (var pair in McpStdioEnvironment.CreateOverlay(config))
-                environment[pair.Key] = pair.Value;
             inputs = new
             {
-                config.Command,
-                config.Arguments,
-                config.Cwd,
-                CwdBase = string.IsNullOrWhiteSpace(config.Cwd) || !Path.IsPathFullyQualified(config.Cwd)
-                    ? Environment.CurrentDirectory : null,
-                Environment = environment.OrderBy(static pair => pair.Key, comparer).Select(static pair =>
-                    KeyValuePair.Create(OperatingSystem.IsWindows() ? pair.Key.ToUpperInvariant() : pair.Key, pair.Value)).ToArray()
+                stdioLaunch.Command,
+                stdioLaunch.Arguments,
+                stdioLaunch.Cwd,
+                stdioLaunch.CwdBase,
+                Environment = stdioLaunch.EnvironmentVariables.OrderBy(static pair => pair.Key, McpStdioEnvironment.NameComparer)
+                    .Select(static pair => KeyValuePair.Create(
+                        OperatingSystem.IsWindows() ? pair.Key.ToUpperInvariant() : pair.Key, pair.Value))
+                    .ToArray()
             };
         }
 

@@ -1,18 +1,24 @@
+using System.Collections;
+
 namespace DotCraft.Mcp;
 
 internal static class McpStdioEnvironment
 {
-    public static Dictionary<string, string?> CreateOverlay(McpServerConfig config)
+    internal static StringComparer NameComparer { get; } =
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    public static Dictionary<string, string?> Capture(McpServerConfig config)
     {
-        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        var environment = new Dictionary<string, string?>(comparer);
-        foreach (var name in config.EnvVars.Where(static name => !string.IsNullOrWhiteSpace(name)))
+        var environment = new Dictionary<string, string?>(NameComparer);
+        foreach (DictionaryEntry pair in Environment.GetEnvironmentVariables())
+            environment[(string)pair.Key] = (string?)pair.Value;
+        foreach (var (name, value) in config.EnvironmentVariables)
         {
-            if (Environment.GetEnvironmentVariable(name) is { } value)
+            if (value is null)
+                environment.Remove(name);
+            else
                 environment[name] = value;
         }
-        foreach (var (name, value) in config.EnvironmentVariables)
-            environment[name] = value;
         return environment;
     }
 }

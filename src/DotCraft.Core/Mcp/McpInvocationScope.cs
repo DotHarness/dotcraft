@@ -82,13 +82,15 @@ internal sealed class McpInvocationScope : IDisposable
         string serverName,
         ActiveInvocationTable? activeInvocations,
         ElicitRequestParams? request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action? onUnattributedInput)
     {
-        var invocation = Current.Value
-            ?? TryResolveActiveInvocation(activeInvocations, request)
-            ?? throw new McpElicitationUnavailableException("unattributed");
-        if (request is null)
+        var invocation = Current.Value ?? TryResolveActiveInvocation(activeInvocations, request);
+        if (invocation is null || request is null)
+        {
+            onUnattributedInput?.Invoke();
             throw new McpElicitationUnavailableException("unattributed");
+        }
         if (IsApprovalElicitation(request)
             && invocation.Context.TurnServices?.GetApprovalPolicy?.Invoke() == ApprovalPolicy.Deny)
             return new ElicitResult { Action = "decline" };

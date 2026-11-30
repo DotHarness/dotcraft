@@ -12,7 +12,9 @@ internal static class McpProtocolClientFactory
         IMcpElicitationHandler? elicitationHandler,
         ClientOAuthOptions? oauthOptions,
         string? userDataPath,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        McpStdioLaunch? stdioLaunch = null,
+        Action? declineSharing = null)
     {
         // Connection readers must not inherit an invocation that happened to create this client.
         using var connectionScope = new McpInvocationScope(null, null);
@@ -68,24 +70,18 @@ internal static class McpProtocolClientFactory
         }
         else
         {
-            if (string.IsNullOrWhiteSpace(server.Command))
+            var launch = stdioLaunch ?? McpStdioLaunch.Capture(server);
+            if (string.IsNullOrWhiteSpace(launch.Command))
                 throw new InvalidOperationException($"MCP server '{server.Name}' has transport 'stdio' but no Command configured.");
-
-            var environmentVariables = McpStdioEnvironment.CreateOverlay(server);
-            var isDotNetAssembly = server.Command.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
-            var command = isDotNetAssembly ? ResolveDotNetHost() : server.Command;
-            List<string>? arguments = isDotNetAssembly
-                ? [server.Command, .. server.Arguments]
-                : server.Arguments is { Count: > 0 } ? server.Arguments : null;
 
             var options = new StdioClientTransportOptions
             {
-                Command = command,
+                Command = launch.Command,
                 Name = server.Name,
-                Arguments = arguments,
-                EnvironmentVariables = environmentVariables.Count > 0 ? environmentVariables : null,
-                InheritEnvironmentVariables = true,
-                WorkingDirectory = string.IsNullOrWhiteSpace(server.Cwd) ? null : server.Cwd
+                Arguments = launch.Arguments,
+                EnvironmentVariables = launch.EnvironmentVariables,
+                InheritEnvironmentVariables = false,
+                WorkingDirectory = launch.WorkingDirectory
             };
 
             transport = new StdioClientTransport(options);
@@ -93,9 +89,13 @@ internal static class McpProtocolClientFactory
 
         var activeInvocations = new McpInvocationScope.ActiveInvocationTable();
         var clientOptions = CreateClientOptions((request, ct) =>
-            McpInvocationScope.HandleAsync(elicitationHandler, server.Name, activeInvocations, request, ct));
+            McpInvocationScope.HandleAsync(elicitationHandler, server.Name, activeInvocations, request, ct, declineSharing));
         var client = await McpClient.CreateAsync(transport, clientOptions, cancellationToken: cancellationToken);
-        McpInvocationScope.AttachClient(client, activeInvocations);
+        if (declineSharing is null || client.NegotiatedProtocolVersion != "2026-07-28")
+        {
+            McpInvocationScope.AttachClient(client, activeInvocations);
+            declineSharing?.Invoke();
+        }
         return client;
     }
 
