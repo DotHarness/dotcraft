@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.14.0 |
+| **Version** | 0.16.1 |
 | **Status** | Living |
-| **Date** | 2026-11-21 |
+| **Date** | 2026-12-01 |
 | **Parent Specs** | [Session Core](session-core.md), [Prompt Composition](prompt-composition.md), [OpenAI Subscription Auth](openai-subscription-auth.md) |
 
 Purpose: define the per-protocol contract DotCraft must satisfy for the provider's prompt cache to hit, and the empirical hit-rate envelope each protocol is expected to deliver. This is a design document — it constrains what the runtime emits on the wire, not how it builds the request internally.
@@ -111,13 +111,13 @@ prompt/input/tool drift.
 |--------|---------|
 | Cache routing | Explicit `cache_control: { type: "ephemeral", ttl: "5m" }` breakpoints |
 | Threshold | Provider-side per-segment minimum; below the minimum the marker is ignored |
-| Required client work | Place breakpoints on the system prompt and on stable snapshot prefixes |
+| Required client work | Mark the system prompt and one conversation or snapshot breakpoint |
 
 Breakpoint placement contract:
 
-1. **System prompt** — marked at the end of the system message so the entire system prompt is cached as one segment.
-2. **Snapshot prefix** — marked at the last message of a captured snapshot so successive maintenance forks reuse the snapshot segment.
-3. **Maintenance fork cache mode** — maintenance forks are one-shot and execute no tools. They use `readOnlyPrefix`: they mark only the reusable system / snapshot prefix, do not mark the appended maintenance task tail, and do not commit remembered breakpoints.
+1. **System prompt** — mark the end of the system message so the entire system prompt is cached as one segment.
+2. **Ordinary sampling** — place at most one breakpoint in the conversation, on the latest eligible text or tool-result block. As messages are appended, the breakpoint moves forward without retaining earlier conversation breakpoints.
+3. **Maintenance forks** — these one-shot requests execute no tools and use `readOnlyPrefix`. They mark only the reusable system prompt and the end of the captured snapshot, not the appended maintenance task. They do not commit remembered breakpoints.
 
 Anthropic cache markers are provider-visible content-block annotations. They never split, duplicate,
 reorder, or otherwise change the semantic shape of messages. Tool results for a single assistant

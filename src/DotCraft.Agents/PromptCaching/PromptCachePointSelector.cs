@@ -34,7 +34,7 @@ public static class PromptCachePointSelector
 
         var selected = maintenance is not null
             ? SelectMaintenance(candidates, remembered, maintenance)
-            : SelectStablePrefix(candidates, remembered);
+            : SelectConversationTail(candidates, remembered);
         return selected.Values.OrderBy(static point => point.Candidate.Sequence).ToArray();
     }
 
@@ -59,7 +59,7 @@ public static class PromptCachePointSelector
         return selected;
     }
 
-    private static Dictionary<string, SelectedCachePoint> SelectStablePrefix(
+    private static Dictionary<string, SelectedCachePoint> SelectConversationTail(
         IReadOnlyList<CachePointCandidate> candidates,
         HashSet<string> remembered)
     {
@@ -68,18 +68,6 @@ public static class PromptCachePointSelector
         var latestTail = FindLatestConversationTail(candidates);
         if (latestTail is not null)
             AddSelected(selected, latestTail, remembered.Contains(latestTail.Hash), latest: true);
-
-        foreach (var candidate in candidates.Where(candidate => remembered.Contains(candidate.Hash))
-                     .OrderByDescending(static candidate => candidate.Sequence))
-        {
-            AddSelected(selected, candidate, remembered: true, latest: false);
-            if (selected.Count >= MaxCacheBreakpoints)
-                break;
-        }
-
-        AddLatest(selected, candidates, remembered, ChatRole.User);
-        AddLatest(selected, candidates, remembered, ChatRole.Assistant);
-        AddLatest(selected, candidates, remembered, ChatRole.Tool);
         return selected;
     }
 

@@ -127,7 +127,7 @@ public sealed class AnthropicPromptCachingChatClientTests : IDisposable
     }
 
     [Fact]
-    public void Prepare_AnthropicNative_MarksTextAndToolResultWithSdkCacheControl()
+    public void Prepare_AnthropicNative_MarksOnlyLastGroupedToolResultWithSdkCacheControl()
     {
         var client = CreateClient("claude-opus-4-1");
         var firstResult = new FunctionResultContent("call_1", "first");
@@ -147,8 +147,8 @@ public sealed class AnthropicPromptCachingChatClientTests : IDisposable
             tool
         ], null);
 
-        AssertAnthropicCacheControl(AssertLastTextContent(prepared.Messages[0]), expectedTtl: null);
-        AssertAnthropicCacheControl(AssertLastTextContent(prepared.Messages[1]), expectedTtl: null);
+        AssertNoCacheControl(AssertLastTextContent(prepared.Messages[0]));
+        AssertNoCacheControl(AssertLastTextContent(prepared.Messages[1]));
         Assert.Equal(3, prepared.Messages.Count);
         Assert.Equal(ChatRole.Tool, prepared.Messages[2].Role);
         Assert.Equal(2, prepared.Messages[2].Contents.Count);
@@ -176,34 +176,6 @@ public sealed class AnthropicPromptCachingChatClientTests : IDisposable
 
         var text = AssertLastTextContent(Assert.Single(prepared.Messages));
         AssertAnthropicCacheControl(text, expectedTtl);
-    }
-
-    [Fact]
-    public async Task Prepare_AnthropicNative_WithRememberedTail_PreservesSystemAndCapsAtFourBreakpoints()
-    {
-        var capture = new CaptureChatClient();
-        var client = CreateClient("claude-opus-4-1", capture: capture);
-        var options = new ChatOptions { Instructions = "stable system prompt" };
-
-        await client.GetResponseAsync([
-            new ChatMessage(ChatRole.User, "hello"),
-            new ChatMessage(ChatRole.Assistant, "assistant one"),
-            new ChatMessage(ChatRole.Tool, (IList<AIContent>)[new FunctionResultContent("call_1", "tool one")])
-        ], options);
-
-        var prepared = client.Prepare([
-            new ChatMessage(ChatRole.User, "hello"),
-            new ChatMessage(ChatRole.Assistant, "assistant one"),
-            new ChatMessage(ChatRole.Tool, (IList<AIContent>)[new FunctionResultContent("call_1", "tool one")]),
-            new ChatMessage(ChatRole.Assistant, "assistant two"),
-            new ChatMessage(ChatRole.Tool, (IList<AIContent>)[new FunctionResultContent("call_2", "tool two")])
-        ], options);
-
-        Assert.True(prepared.PendingCachePoints.Count <= 4);
-        Assert.Contains(prepared.PendingCachePoints, p => p.Trace.Role == ChatRole.System.Value);
-        Assert.Contains(prepared.PendingCachePoints, p => p.Trace.Role == ChatRole.Tool.Value && p.Trace.Latest);
-        Assert.Contains(prepared.PendingCachePoints, p => p.Trace.Remembered);
-        Assert.Equal(2, prepared.LlmCallIndex);
     }
 
     [Fact]
@@ -280,34 +252,47 @@ public sealed class AnthropicPromptCachingChatClientTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task GetResponseAsync_SerializesUserAndToolResultCacheControl(bool beta)
+    public async Task GetResponseAsync_MovesTheOnlyConversationBreakpointToTheLatestToolResultOrUser(bool beta)
     {
         var handler = new AnthropicCaptureHandler();
         var client = beta ? CreateAnthropicBetaNativeHttpClient(handler) : CreateAnthropicNativeHttpClient(handler);
+        var options = new ChatOptions { Instructions = "stable system prompt" };
+        var history = new List<ChatMessage> { new(ChatRole.User, "hello") };
 
-        await client.GetResponseAsync([
-            new ChatMessage(ChatRole.User, "hello"),
-            new ChatMessage(ChatRole.Assistant, (IList<AIContent>)[
-                new FunctionCallContent("call_1", "ReadFile", new Dictionary<string, object?>())
-            ]),
-            new ChatMessage(ChatRole.Tool, (IList<AIContent>)[
-                new FunctionResultContent("call_1", "result text")
-            ])
-        ]);
+        await AssertWireBreakpointsAsync("text", "hello");
 
-        Assert.NotNull(handler.LastRequestJson);
-        using var document = JsonDocument.Parse(handler.LastRequestJson!);
-        var root = document.RootElement;
-        var messages = root.GetProperty("messages");
-        Assert.Equal("user", messages[0].GetProperty("role").GetString());
-        var userText = messages[0].GetProperty("content")[0];
-        Assert.Equal("text", userText.GetProperty("type").GetString());
-        Assert.Equal("hello", userText.GetProperty("text").GetString());
-        AssertWireCacheControl(userText, expectedTtl: null);
+        foreach (var callId in new[] { "call_1", "call_2" })
+        {
+            history.AddRange([
+                new ChatMessage(ChatRole.Assistant, (IList<AIContent>)[
+                    new TextContent("Checking the file."),
+                    new FunctionCallContent(callId, "ReadFile", new Dictionary<string, object?>())
+                ]),
+                new ChatMessage(ChatRole.Tool, (IList<AIContent>)[
+                    new FunctionResultContent(callId, "result text")
+                ])
+            ]);
+            await AssertWireBreakpointsAsync("tool_use_id", callId);
+        }
 
-        var toolResult = FindFirstContentBlock(root, "tool_result");
-        Assert.Equal("call_1", toolResult.GetProperty("tool_use_id").GetString());
-        AssertWireCacheControl(toolResult, expectedTtl: null);
+        history.Add(new ChatMessage(ChatRole.Assistant, "done"));
+        history.Add(new ChatMessage(ChatRole.User, "next request"));
+
+        await AssertWireBreakpointsAsync("text", "next request");
+
+        async Task AssertWireBreakpointsAsync(string property, string value)
+        {
+            await client.GetResponseAsync(history, options);
+            Assert.NotNull(handler.LastRequestJson);
+            using var document = JsonDocument.Parse(handler.LastRequestJson!);
+            var root = document.RootElement;
+            AssertWireCacheControl(Assert.Single(root.GetProperty("system").EnumerateArray()), expectedTtl: null);
+            var marker = Assert.Single(
+                root.GetProperty("messages").EnumerateArray().SelectMany(message => message.GetProperty("content").EnumerateArray()),
+                block => block.TryGetProperty(WireCacheControlKey, out _));
+            Assert.Equal(value, marker.GetProperty(property).GetString());
+            AssertWireCacheControl(marker, expectedTtl: null);
+        }
     }
 
     [Theory]
@@ -377,27 +362,6 @@ public sealed class AnthropicPromptCachingChatClientTests : IDisposable
     }
 
     [Fact]
-    public async Task RollingBreakpoints_NewUserTurnPreservesPreviousTailBridge()
-    {
-        var capture = new CaptureChatClient();
-        var client = CreateClient("claude-opus-4-1", capture: capture);
-
-        await client.GetResponseAsync([
-            new ChatMessage(ChatRole.User, "hello"),
-            new ChatMessage(ChatRole.Assistant, "assistant one")
-        ]);
-
-        await client.GetResponseAsync([
-            new ChatMessage(ChatRole.User, "hello"),
-            new ChatMessage(ChatRole.Assistant, "assistant one"),
-            new ChatMessage(ChatRole.User, "next request")
-        ]);
-
-        AssertAnthropicCacheControl(AssertLastTextContent(capture.LastMessages![1]), expectedTtl: null);
-        AssertAnthropicCacheControl(AssertLastTextContent(capture.LastMessages![2]), expectedTtl: null);
-    }
-
-    [Fact]
     public async Task RollingBreakpoints_CompactedPrefixMarksSystemAndLatestUser()
     {
         var capture = new CaptureChatClient();
@@ -416,44 +380,6 @@ public sealed class AnthropicPromptCachingChatClientTests : IDisposable
         var systemText = AssertLastTextContent(capture.LastMessages![0]);
         AssertAnthropicCacheControl(systemText, expectedTtl: null);
         AssertAnthropicCacheControl(AssertLastTextContent(capture.LastMessages![1]), expectedTtl: null);
-    }
-
-    [Fact]
-    public async Task RollingBreakpoints_ContinuousEmptyAssistantToolLoopsKeepBridgeAndLatestToolResult()
-    {
-        var capture = new CaptureChatClient();
-        var client = CreateClient("claude-opus-4-1", capture: capture);
-        var firstTool = new ChatMessage(ChatRole.Tool, (IList<AIContent>)[
-            new FunctionResultContent("call_1", "first result")
-        ]);
-
-        await client.GetResponseAsync([
-            new ChatMessage(ChatRole.User, "hello"),
-            new ChatMessage(ChatRole.Assistant, (IList<AIContent>)[
-                new FunctionCallContent("call_1", "ReadFile", new Dictionary<string, object?>())
-            ]),
-            firstTool
-        ]);
-
-        var secondTool = new ChatMessage(ChatRole.Tool, (IList<AIContent>)[
-            new FunctionResultContent("call_2", "second result")
-        ]);
-        await client.GetResponseAsync([
-            new ChatMessage(ChatRole.User, "hello"),
-            new ChatMessage(ChatRole.Assistant, (IList<AIContent>)[
-                new FunctionCallContent("call_1", "ReadFile", new Dictionary<string, object?>())
-            ]),
-            firstTool,
-            new ChatMessage(ChatRole.Assistant, (IList<AIContent>)[
-                new FunctionCallContent("call_2", "ReadFile", new Dictionary<string, object?>())
-            ]),
-            secondTool
-        ]);
-
-        var restoredTool = Assert.IsType<FunctionResultContent>(Assert.Single(capture.LastMessages![2].Contents));
-        var latestTool = Assert.IsType<FunctionResultContent>(Assert.Single(capture.LastMessages![4].Contents));
-        AssertAnthropicCacheControl(restoredTool, expectedTtl: null);
-        AssertAnthropicCacheControl(latestTool, expectedTtl: null);
     }
 
     [Fact]
@@ -547,33 +473,30 @@ public sealed class AnthropicPromptCachingChatClientTests : IDisposable
     {
         var store = new TraceStore();
         var collector = new TraceCollector(store);
-        var capture = new CaptureChatClient();
         using var diagnostics = UseDiagnostics(collector);
-        var client = CreateClient(
-            "claude-opus-4-1",
-            capture: capture,
-            sessionKey: "thread_1");
+        var client = CreateClient("claude-opus-4-1", sessionKey: "thread_1");
+        ChatMessage[] messages = [new(ChatRole.User, "shared prefix")];
 
-        await client.GetResponseAsync([new ChatMessage(ChatRole.User, "shared prefix")]);
+        await client.GetResponseAsync(messages);
 
         using (PromptCacheStateScope.Use(
                    "thread_1:maintenance:memory_consolidation:turn_1",
                    traceSessionKey: "thread_1"))
         {
-            await client.GetResponseAsync([
-                new ChatMessage(ChatRole.User, "shared prefix"),
-                new ChatMessage(ChatRole.User, "fork tail")
-            ]);
+            await client.GetResponseAsync(messages);
         }
 
-        await client.GetResponseAsync([
-            new ChatMessage(ChatRole.User, "shared prefix"),
-            new ChatMessage(ChatRole.User, "main tail")
-        ]);
+        await client.GetResponseAsync(messages);
 
-        AssertAnthropicCacheControl(AssertLastTextContent(capture.LastMessages![0]), expectedTtl: null);
-        AssertAnthropicCacheControl(AssertLastTextContent(capture.LastMessages![1]), expectedTtl: null);
-        Assert.Equal(3, store.GetEvents("thread_1").Count(e => e.Type == TraceEventType.PromptCachePoint));
+        var remembered = store.GetEvents("thread_1")
+            .Where(e => e.Type == TraceEventType.PromptCachePoint)
+            .Select(e =>
+            {
+                using var document = JsonDocument.Parse(e.MetadataJson!);
+                var point = Assert.Single(document.RootElement.GetProperty("points").EnumerateArray());
+                return point.GetProperty("Remembered").GetBoolean();
+            }).ToArray();
+        Assert.Equal([false, false, true], remembered);
         Assert.Empty(store.GetEvents("thread_1:maintenance:memory_consolidation:turn_1"));
     }
 
@@ -647,8 +570,7 @@ public sealed class AnthropicPromptCachingChatClientTests : IDisposable
         };
         return new AnthropicPromptCachingChatClient(
             anthropicClient.AsIChatClient(model),
-            model,
-            sessionKeyAccessor: () => Guid.NewGuid().ToString("N"));
+            model);
     }
 
     private static AnthropicPromptCachingChatClient CreateAnthropicBetaNativeHttpClient(
@@ -662,8 +584,7 @@ public sealed class AnthropicPromptCachingChatClientTests : IDisposable
         };
         return new AnthropicPromptCachingChatClient(
             anthropicClient.Beta.AsIChatClient(model),
-            model,
-            sessionKeyAccessor: () => Guid.NewGuid().ToString("N"));
+            model);
     }
 
     private static void AssertNoCacheControl(AIContent content) =>
@@ -688,23 +609,6 @@ public sealed class AnthropicPromptCachingChatClientTests : IDisposable
             Assert.False(cacheControl.TryGetProperty("ttl", out _));
         else
             Assert.Equal(expectedTtl, cacheControl.GetProperty("ttl").GetString());
-    }
-
-    private static JsonElement FindFirstContentBlock(JsonElement root, string type)
-    {
-        foreach (var message in root.GetProperty("messages").EnumerateArray())
-        {
-            foreach (var block in message.GetProperty("content").EnumerateArray())
-            {
-                if (block.TryGetProperty("type", out var blockType) &&
-                    string.Equals(blockType.GetString(), type, StringComparison.Ordinal))
-                {
-                    return block;
-                }
-            }
-        }
-
-        throw new InvalidOperationException($"Content block '{type}' was not found.");
     }
 
     private static async Task AssertAnthropicGroupedToolResultWireAsync(
