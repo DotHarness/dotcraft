@@ -173,9 +173,15 @@ public sealed class ModelServicePluginTests : IDisposable
         builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
         builder.Services.AddSingleton<Action>(() => _toolProjected.TrySetResult());
-        builder.Services.AddDotCraftModelPluginRuntime(scope.Config, scope.Paths, [pluginsRoot ?? Path.Combine(_root, "installed")], allowed,
-            createCredentialStore: (backend, provider) => new ProviderCredentialStore(
-                Path.Combine(scope.Paths.Data.RootPath, "custom-vault"), backend, provider));
+        var roots = new[] { pluginsRoot ?? Path.Combine(_root, "installed") };
+        IProviderCredentialStore CreateCredentialStore(string backend, string provider) =>
+            new ProviderCredentialStore(Path.Combine(scope.Paths.Data.RootPath, "custom-vault"), backend, provider);
+        if (allowed is null)
+            builder.Services.AddDotCraftModelPluginRuntime(scope.Config, scope.Paths, roots,
+                createCredentialStore: CreateCredentialStore);
+        else
+            builder.Services.AddDotCraftModelPluginRuntime(scope.Config, scope.Paths, roots, allowed,
+                createCredentialStore: CreateCredentialStore);
         builder.Services.AddSingleton<IModelServiceAccess>(services =>
             new EmbeddedAccess(scope.Config, services.GetRequiredService<ModelBackendResolver>()));
         builder.Services.AddDotCraftModelService();

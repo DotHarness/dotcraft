@@ -79,7 +79,10 @@ explicit discovery and trust inputs. The official service scopes plugin enableme
 data, and credentials to its own state rather than inheriting the operator's workspace. Embedded
 hosts bind those inputs and the provider credential store to their own authority and
 provider-instance scope. Candidate plugins and dependencies must pass the host's admission policy
-before activation. Trust grants apply to accepted contents, not just a plugin name.
+before activation. Trust grants apply to accepted contents, not just a plugin name. An embedded
+host may omit the plugin ID allow-list (or pass `null`) to discover all bundles under its
+configured plugin roots, while an empty list discovers none. Discovery still requires content
+trust before activation.
 
 The standalone CLI discovers installed bundles beneath `<state>/plugins`. Only IDs explicitly supplied with
 `--plugin <id>` can activate, including dependencies. `plugin trust <id>` grants trust to the accepted
@@ -97,7 +100,8 @@ account Usage are management operations, separate from per-request inference acc
 supplies its own account Usage reader. A Usage contribution can supply it for an authorized native
 API-key provider. Worker inference credentials never grant management access. Revocation prevents
 new calls and stops work owned by the active plugin generation. Hosts can restart to apply package
-or settings changes. Custom chat clients without native HTTP routes are outside the remote inference
+or settings changes, or reconcile installed bundle mutations explicitly through the plugin runtime
+coordinator. Custom chat clients without native HTTP routes are outside the remote inference
 boundary.
 
 OpenAI authorization, exchange, refresh, and revocation have one implementation in DotCraft.
