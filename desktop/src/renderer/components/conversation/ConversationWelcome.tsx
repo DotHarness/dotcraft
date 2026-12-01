@@ -65,6 +65,7 @@ import { setThreadCreator } from '../../stores/creatorModeStore'
 import { GoalComposePill } from './GoalComposePill'
 import { FileSearchPopover } from './FileSearchPopover'
 import { useComposerThreadReferences } from './useComposerThreadReferences'
+import { useComposerBrowserMentions } from './useComposerBrowserMentions'
 import { AttachmentStrip } from './AttachmentStrip'
 import { ComposerContextAttachments } from './ComposerContextAttachments'
 import { ComposerCommandTrigger } from './ComposerCommandTrigger'
@@ -221,6 +222,7 @@ function ConversationWelcomeCore({
   const { providerId, modelName, reasoningConfig, speedValue, modelLoading, modelCatalog, hydrateDraft } = modelControls
   const richRef = useRef<RichInputAreaHandle>(null)
   const threadReferences = useComposerThreadReferences(null, richRef)
+  const browserMentions = useComposerBrowserMentions(richRef)
   const voiceRecording = useVoiceStore((state) => state.recording?.threadId === voiceThreadId)
   const voiceIntent = useVoiceStore((state) => voiceProcessingIntent(state.snapshot, state.finalizing, voiceThreadId))
   const voiceProcessing = voiceIntent != null
@@ -1123,6 +1125,7 @@ function ConversationWelcomeCore({
                         setMentionDismissed(true)
                       }}
                       threadMentions={threadReferences.mentions}
+                      browserMentions={browserMentions}
                     />
                     <RichInputArea
                       ref={richRef}

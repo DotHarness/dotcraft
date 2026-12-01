@@ -4,22 +4,6 @@ export interface BrowserUseCapabilityInfo {
   docs: string
 }
 
-export interface BrowserUseBackendProfile {
-  id: 'iab' | 'extension'
-  name: string
-  browserCapabilities: BrowserUseCapabilityInfo[]
-  tabCapabilities: BrowserUseCapabilityInfo[]
-  unsupportedDocs: string[]
-  notes: string[]
-  presentsInViewer: boolean
-  enforcesNavigationPolicy: boolean
-  separatesUserTabs: boolean
-}
-
-function viewportCapability(description: string): BrowserUseCapabilityInfo {
-  return { id: 'viewport', description, docs: 'docs/capabilities/browser/viewport.md' }
-}
-
 const PAGE_ASSETS_CAPABILITY: BrowserUseCapabilityInfo = {
   id: 'pageAssets',
   description: 'Inventory and bundle file assets observed in the current rendered page state.',
@@ -33,11 +17,11 @@ const NOTES = [
   'Text and JSON browser results are capped at 1MB; screenshots are exempt.'
 ]
 
-export const IAB_BACKEND_PROFILE: BrowserUseBackendProfile = {
-  id: 'iab',
+export const IAB_BACKEND_PROFILE = {
+  id: 'iab' as const,
   name: 'DotCraft In-App Browser',
   browserCapabilities: [
-    viewportCapability('Set or reset the embedded browser viewport size.'),
+    { id: 'viewport', description: 'Set or reset the embedded browser viewport size.', docs: 'docs/capabilities/browser/viewport.md' },
     {
       id: 'visibility',
       description: 'Show or hide the embedded browser surface.',
@@ -46,20 +30,5 @@ export const IAB_BACKEND_PROFILE: BrowserUseBackendProfile = {
   ],
   tabCapabilities: [PAGE_ASSETS_CAPABILITY],
   unsupportedDocs: UNSUPPORTED_DOCS,
-  notes: NOTES,
-  presentsInViewer: true,
-  enforcesNavigationPolicy: true,
-  separatesUserTabs: false
-}
-
-export const CHROME_BACKEND_PROFILE: BrowserUseBackendProfile = {
-  id: 'extension',
-  name: 'Chrome',
-  browserCapabilities: [viewportCapability('Set or reset the Chrome tab viewport size.')],
-  tabCapabilities: [PAGE_ASSETS_CAPABILITY],
-  unsupportedDocs: UNSUPPORTED_DOCS,
-  notes: NOTES,
-  presentsInViewer: false,
-  enforcesNavigationPolicy: false,
-  separatesUserTabs: true
+  notes: NOTES
 }

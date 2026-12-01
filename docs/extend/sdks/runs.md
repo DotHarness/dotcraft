@@ -130,6 +130,7 @@ var result = await thread.RunAsync([
 | `image` | Base64 `data:image/...` URL | `imageDataUrlPart` |
 | `localImage` | Image path readable by AppServer | `localImagePart` |
 | `skillRef` | Skill reference | `skillRefPart` |
+| `mentionRef` | Plugin mention, such as `plugin://<plugin>@<marketplace>` | `mentionRefPart` |
 
 .NET constructs the generated `InputPart` contract directly. High-level clients do not convert leading `$skill` or `@file` text into structured parts.
 

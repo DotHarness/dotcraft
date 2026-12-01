@@ -518,6 +518,14 @@ export class NodeReplMcpServer {
       this.computerManager.clearThreadApprovals(threadId)
       this.threads.delete(threadId)
       this.replManager.reset(threadId, { preserveBrowserTabs: false })
+      if (effectiveTurnId) {
+        this.browserManagers.handleTurnNotification(
+          'turn/completed',
+          { threadId, turnId: effectiveTurnId },
+          route?.binding.workspacePath,
+          { isSubagent: true }
+        )
+      }
       if (effectiveTurnId && route) {
         void route.binding.releaseBrowserTurn(threadId, effectiveTurnId).catch(console.warn)
       }

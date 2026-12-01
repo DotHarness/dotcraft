@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.10.3 |
+| **Version** | 0.16.1 |
 | **Status** | Living |
-| **Date** | 2026-11-07 |
+| **Date** | 2026-12-01 |
 
 Purpose: define the durable architecture for DotCraft Skills, including discovery, prompt loading,
 authoring, installation, client access, and remote use.
@@ -128,6 +128,11 @@ Always-loaded instructions stay in base instructions and are pinned until compac
 A native `skillRef` input identifies a Skill by name. Input materialization resolves the Skill's
 current path but does not inline the instructions into the user message. Always-loaded Skills are
 already present in context and do not need a `SkillView` call.
+
+A native `mentionRef` input selects a plugin by its key. When that plugin is installed and enabled,
+materialization adds a `<skill>` block with the name and path of each of its enabled Skills, in the
+same form as a `skillRef`, after a statement that the user selected the plugin. A mention of a
+missing or disabled plugin keeps only the statement.
 
 ## 5. Authoring and changing Skills
 

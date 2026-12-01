@@ -2,6 +2,7 @@ import { app } from 'electron'
 import { join, normalize } from 'path'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { normalizeLocale, type AppLocale } from '../shared/locales'
+import { normalizeBrowserMentions, type BrowserMentionSettings } from '../shared/chromeSetup'
 import { normalizeSshMachines, type SshMachine } from '../shared/sshMachines'
 import type { CreatedSatelliteInvite, SatelliteThreadRoute } from '../shared/satellites'
 export type { CreatedSatelliteInvite, SatelliteThreadRoute } from '../shared/satellites'
@@ -171,6 +172,7 @@ export interface AppSettings extends SidebarThreadOrderSettings {
   browserUse?: BrowserUseSettings
   linkPreferences?: LinkPreferences
   computerUse?: ComputerUseSettings
+  browserMentions?: BrowserMentionSettings
   notifications?: NotificationSettings
   profile?: ProfileSettings
   voice?: VoiceSettings
@@ -633,6 +635,7 @@ export function loadSettings(): AppSettings {
       raw.browserUse = normalizeBrowserUseSettings(raw)
       raw.linkPreferences = normalizeLinkPreferences(raw.linkPreferences)
       raw.computerUse = normalizeComputerUseSettings(raw)
+      raw.browserMentions = normalizeBrowserMentions(raw.browserMentions)
       raw.notifications = normalizeNotificationSettings(raw)
       raw.showThinkingContent = normalizeShowThinkingContent(raw)
       raw.newTaskPrompt = normalizeNewTaskPromptSetting(raw)
@@ -705,6 +708,7 @@ export function saveSettings(settings: AppSettings): void {
     settings.browserUse = normalizeBrowserUseSettings(settings)
     settings.linkPreferences = normalizeLinkPreferences(settings.linkPreferences)
     settings.computerUse = normalizeComputerUseSettings(settings)
+    settings.browserMentions = normalizeBrowserMentions(settings.browserMentions)
     settings.notifications = normalizeNotificationSettings(settings)
     settings.showThinkingContent = normalizeShowThinkingContent(settings)
     settings.newTaskPrompt = normalizeNewTaskPromptSetting(settings)

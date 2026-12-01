@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.14.0 |
+| **Version** | 0.16.1 |
 | **Status** | Living |
-| **Date** | 2026-11-21 |
+| **Date** | 2026-12-01 |
 | **Related Specs** | [Unified SDK Specification](sdk.md), [AppServer Protocol](../protocols/appserver-protocol.md), [AppServer Protocol Contracts and SDK Generation](protocol-contract-generation.md), [Hub Architecture](../architecture/hub-architecture.md), [External Channel Adapter](../protocols/external-channel-adapter.md), [Session Core](../architecture/session-core.md), [Plugin Architecture](../architecture/plugin-architecture.md) |
 
 Purpose: Define the TypeScript binding, package contract, Node.js runtime requirements, channel runtime, and compatibility strategy for `@dotcraft/sdk`.
@@ -191,7 +191,7 @@ type RunInput =
 
 ### 10.2 Input Part Helpers
 
-`textPart(text)`, `imageDataUrlPart(dataUrl)`, `localImagePart(path, options?)`, and `skillRefPart(name)` produce the AppServer wire shape.
+`textPart(text)`, `imageDataUrlPart(dataUrl)`, `localImagePart(path, options?)`, `skillRefPart(name)`, and `mentionRefPart(name, path)` produce the AppServer wire shape.
 
 ### 10.3 Slash Commands and Skills
 

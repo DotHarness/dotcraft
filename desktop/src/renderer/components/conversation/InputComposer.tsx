@@ -61,6 +61,7 @@ import { AttachmentStrip } from './AttachmentStrip'
 import { ComposerContextAttachments } from './ComposerContextAttachments'
 import { FileSearchPopover } from './FileSearchPopover'
 import { useComposerThreadReferences } from './useComposerThreadReferences'
+import { useComposerBrowserMentions } from './useComposerBrowserMentions'
 import { mentionedThreadIds } from '../../utils/threadReferences'
 import { CommandSearchPopover, type SlashSystemActionInfo } from './CommandSearchPopover'
 import { useSlashSkills } from './useSlashSkills'
@@ -268,6 +269,7 @@ function InputComposerCore({
   const [hydratedThreadId, setHydratedThreadId] = useState<string | null>(null)
   const [appliedPrefillRequestId, setAppliedPrefillRequestId] = useState<number | null>(null)
   const threadReferences = useComposerThreadReferences(threadId, richRef)
+  const browserMentions = useComposerBrowserMentions(richRef)
   const sendInFlightRef = useRef(false)
   const pendingModeChangeRef = useRef<Promise<unknown> | null>(null)
   const applyingHistoryRef = useRef(false)
@@ -1789,6 +1791,7 @@ function InputComposerCore({
                   setMentionDismissed(true)
                 }}
                 threadMentions={threadReferences.mentions}
+                browserMentions={browserMentions}
               />
               <RichInputArea
                 ref={richRef}

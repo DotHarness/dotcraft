@@ -1,11 +1,12 @@
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { PassThrough } from 'node:stream'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 type Frame = Record<string, any>
 
-const { createNativeRelay, createRelayServer, encodeFrame, FrameDecoder } = await import(
+const { bridgePipePath, createNativeBridge, createBridgeServer, encodeFrame, FrameDecoder, startNativeHost, MAX_NATIVE_MESSAGE_BYTES } = await import(
   new URL('../../../resources/plugins/dotcraft-bundled/plugins/chrome/scripts/native-host.mjs', import.meta.url).href
 )
 
@@ -16,14 +17,14 @@ afterEach(async () => {
 })
 
 function testPipePath(): string {
-  const name = `dotcraft-chrome-test-${process.pid}-${Math.random().toString(36).slice(2)}`
+  const name = `dotcraft-native-host-test-${process.pid}-${Math.random().toString(36).slice(2)}`
   return process.platform === 'win32' ? `\\\\.\\pipe\\${name}` : path.join(os.tmpdir(), `${name}.sock`)
 }
 
-async function startRelay() {
+async function startBridge() {
   const toExtension: Frame[] = []
   const extensionWaiters: Array<(message: Frame) => void> = []
-  const relay = createNativeRelay({
+  const bridge = createNativeBridge({
     sendNative: (message: Frame) => {
       toExtension.push(message)
       extensionWaiters.shift()?.(message)
@@ -31,11 +32,11 @@ async function startRelay() {
     openSettings: async () => undefined
   })
   const pipePath = testPipePath()
-  const server = createRelayServer(relay, pipePath)
+  const server = createBridgeServer(bridge, pipePath)
   servers.push(server)
   await new Promise<void>((resolve) => server.listen(pipePath, resolve))
   return {
-    relay,
+    bridge,
     toExtension,
     nextExtensionMessage: () => new Promise<Frame>((resolve) => extensionWaiters.push(resolve)),
     async connect() {
@@ -49,90 +50,103 @@ async function startRelay() {
 
 async function connectClient(pipePath: string) {
   const socket = net.createConnection(pipePath)
-  await new Promise<void>((resolve) => socket.once('connect', resolve))
+  await new Promise<void>((resolve, reject) => {
+    socket.once('connect', resolve)
+    socket.once('error', reject)
+  })
   const decoder = new FrameDecoder()
-  const frames: Frame[] = []
   const waiters: Array<(frame: Frame) => void> = []
   socket.on('data', (chunk) => {
-    for (const frame of decoder.push(chunk)) {
-      frames.push(frame)
-      waiters.shift()?.(frame)
-    }
+    for (const frame of decoder.push(chunk)) waiters.shift()?.(JSON.parse(frame))
   })
   return {
-    socket,
-    frames,
-    send: (frame: Frame) => socket.write(encodeFrame(frame)),
+    send: (frame: Frame | string) => socket.write(encodeFrame(frame)),
     next: () => new Promise<Frame>((resolve) => waiters.push(resolve)),
     close: () => new Promise<void>((resolve) => { socket.once('close', () => resolve()); socket.end() })
   }
 }
 
-describe('Chrome native host relay', () => {
-  it('routes responses to the requesting client when ids collide', async () => {
-    const host = await startRelay()
+describe('Browser extension native host bridge', () => {
+  it('wraps frames per connection and routes extension frames back to the named connection', async () => {
+    const host = await startBridge()
     const first = await host.connect()
     const second = await host.connect()
 
     const firstForward = host.nextExtensionMessage()
-    first.send({ id: 1, method: 'tabs.list', params: {} })
+    first.send({ jsonrpc: '2.0', id: 1, method: 'getTabs', params: { session_id: 's1' } })
     const forwardedFirst = await firstForward
     const secondForward = host.nextExtensionMessage()
-    second.send({ id: 1, method: 'hello' })
+    second.send({ jsonrpc: '2.0', id: 1, method: 'getInfo' })
     const forwardedSecond = await secondForward
 
-    expect(forwardedFirst).toEqual({ type: 'relay-request', id: forwardedFirst.id, method: 'tabs.list', params: {} })
-    expect(forwardedSecond).toMatchObject({ type: 'relay-request', method: 'hello', params: {} })
-    expect(forwardedSecond.id).not.toBe(forwardedFirst.id)
+    expect(forwardedFirst).toEqual({
+      connection: expect.any(Number),
+      message: { jsonrpc: '2.0', id: 1, method: 'getTabs', params: { session_id: 's1' } }
+    })
+    expect(forwardedSecond.connection).not.toBe(forwardedFirst.connection)
 
     const secondReply = second.next()
-    host.relay.handleExtensionMessage({ type: 'relay-response', id: forwardedSecond.id, result: { protocolVersion: 4 } })
-    expect(await secondReply).toEqual({ id: 1, result: { protocolVersion: 4 } })
-    const firstReply = first.next()
-    host.relay.handleExtensionMessage({ type: 'relay-response', id: forwardedFirst.id, error: { message: 'TabStale: gone' } })
-    expect(await firstReply).toEqual({ id: 1, error: { message: 'TabStale: gone' } })
+    const firstEvent = first.next()
+    host.bridge.handleExtensionMessage({ connection: forwardedSecond.connection, message: { jsonrpc: '2.0', id: 1, result: { type: 'extension' } } })
+    host.bridge.handleExtensionMessage({
+      connection: forwardedFirst.connection,
+      message: { jsonrpc: '2.0', method: 'onCDPEvent', params: { source: { tabId: 3 }, method: 'Page.loadEventFired', params: {} } }
+    })
 
-    await Promise.all([first.close(), second.close()])
-  })
+    expect(await secondReply).toEqual({ jsonrpc: '2.0', id: 1, result: { type: 'extension' } })
+    expect(await firstEvent).toMatchObject({ method: 'onCDPEvent', params: { source: { tabId: 3 } } })
 
-  it('broadcasts extension events to every client', async () => {
-    const host = await startRelay()
-    const first = await host.connect()
-    const second = await host.connect()
-    const events = Promise.all([first.next(), second.next()])
-
-    host.relay.handleExtensionMessage({ type: 'relay-event', event: 'debugger.detached', params: { tabId: 3, reason: 'canceled_by_user' } })
-
-    expect(await events).toEqual([
-      { event: 'debugger.detached', params: { tabId: 3, reason: 'canceled_by_user' } },
-      { event: 'debugger.detached', params: { tabId: 3, reason: 'canceled_by_user' } }
-    ])
-    await Promise.all([first.close(), second.close()])
-  })
-
-  it('releases the extension when the last client disconnects', async () => {
-    const host = await startRelay()
-    const first = await host.connect()
-    const second = await host.connect()
-
+    const closed = host.nextExtensionMessage()
     await first.close()
-    expect(host.toExtension).toEqual([])
-    const released = host.nextExtensionMessage()
+    expect(await closed).toEqual({ connection: forwardedFirst.connection, closed: true })
     await second.close()
-
-    expect(await released).toEqual({ type: 'clients-released' })
   })
 
-  it('fails pending requests once the extension port ends', async () => {
-    const host = await startRelay()
+  it('answers oversized and malformed requests without forwarding them', async () => {
+    const host = await startBridge()
     const client = await host.connect()
-    const forwarded = host.nextExtensionMessage()
-    client.send({ id: 7, method: 'debugger.send', params: { tabId: 1, method: 'Page.enable' } })
-    await forwarded
 
-    const pending = client.next()
-    host.relay.extensionEnded()
-    expect(await pending).toEqual({ id: 7, error: { message: 'BridgeDisconnected: the DotCraft Chrome extension disconnected.' } })
+    const oversized = client.next()
+    client.send({ jsonrpc: '2.0', id: 9, method: 'executeCdp', params: { blob: 'x'.repeat(MAX_NATIVE_MESSAGE_BYTES) } })
+    expect(await oversized).toMatchObject({ jsonrpc: '2.0', id: 9, error: { code: -32602, message: expect.stringMatching(/^InvalidArgument:/) } })
+
+    const malformed = client.next()
+    client.send('{not json')
+    expect(await malformed).toMatchObject({ id: null, error: { code: -32700 } })
+
+    expect(host.toExtension).toEqual([])
     await client.close()
+  })
+
+  it('keeps its UNIX socket path within the 103-byte limit under a macOS temp directory', () => {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
+    const tmpdir = vi.spyOn(os, 'tmpdir').mockReturnValue('/var/folders/zz/zyxvpxvq6csfxvn_n0000000000000gn/T')
+    try {
+      const socketPath = bridgePipePath(99999)
+      expect(socketPath.endsWith('.sock')).toBe(true)
+      expect(Buffer.byteLength(socketPath)).toBeLessThanOrEqual(103)
+    } finally {
+      tmpdir.mockRestore()
+      Object.defineProperty(process, 'platform', platform)
+    }
+  })
+
+  it('removes its pipe and exits when the native messaging port closes', async () => {
+    const input = new PassThrough()
+    const output = new PassThrough()
+    const exit = vi.fn()
+    const pipePath = testPipePath()
+    const exited = new Promise<void>((resolve) => exit.mockImplementation(() => resolve()))
+    const server = startNativeHost({ input, output, exit, pipePath })
+    await new Promise<void>((resolve) => server.once('listening', resolve))
+    const client = await connectClient(pipePath)
+
+    input.end()
+    await exited
+
+    expect(exit).toHaveBeenCalledWith(0)
+    await expect(connectClient(pipePath)).rejects.toThrow()
+    await client.close().catch(() => {})
   })
 })

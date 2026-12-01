@@ -11,6 +11,8 @@ namespace DotCraft.AppServer;
 internal sealed class InputMaterializationService(
     SkillsLoader? skillsLoader)
 {
+    private const string PluginMentionPrefix = "plugin://";
+
     public SessionInputMaterializationResult Materialize(IReadOnlyList<SessionInputPart> input)
     {
         var nativeParts = NormalizeInputParts(input);
@@ -54,6 +56,17 @@ internal sealed class InputMaterializationService(
                     var name = NormalizeSkillName(part.Name);
                     if (!string.IsNullOrWhiteSpace(name))
                         normalized.Add(part with { Name = name });
+                    break;
+                }
+                case "mentionRef":
+                {
+                    var name = part.Name?.Trim();
+                    var path = part.Path?.Trim();
+                    if (!string.IsNullOrEmpty(name)
+                        && path?.StartsWith(PluginMentionPrefix, StringComparison.Ordinal) == true)
+                    {
+                        normalized.Add(part with { Name = name, Path = path });
+                    }
                     break;
                 }
                 case "fileRef":
@@ -110,7 +123,7 @@ internal sealed class InputMaterializationService(
                     Type = "text",
                     Text = loaded == null
                         ? SessionWireMapper.BuildDisplayText([part])
-                        : FormatSkillContext(loaded)
+                        : FormatSkillContext(loaded.Name, loaded.Path)
                 };
                 yield break;
             }
@@ -121,10 +134,26 @@ internal sealed class InputMaterializationService(
                     Text = SessionWireMapper.BuildFileRefText(part)
                 };
                 yield break;
+            case "mentionRef":
+                yield return new SessionInputPart
+                {
+                    Type = "text",
+                    Text = FormatPluginMention(part.Name!, part.Path!)
+                };
+                yield break;
             default:
                 yield return part;
                 yield break;
         }
+    }
+
+    private string FormatPluginMention(string name, string path)
+    {
+        var pluginKey = path[PluginMentionPrefix.Length..].Split('?', 2)[0];
+        var skills = skillsLoader?.ListPluginSkills(pluginKey) ?? [];
+        var lines = new List<string> { $"The user selected the `{name}` plugin ({path})." };
+        lines.AddRange(skills.Select(skill => FormatSkillContext(skill.Name, skill.Path)));
+        return string.Join("\n", lines);
     }
 
     private static string? NormalizeSkillName(string? name)
@@ -134,12 +163,12 @@ internal sealed class InputMaterializationService(
         return name.Trim().TrimStart('/', '$');
     }
 
-    private static string FormatSkillContext(SkillsLoader.LoadedSkill skill)
+    private static string FormatSkillContext(string name, string path)
     {
         return $"""
                 <skill>
-                <name>{EscapeXml(skill.Name)}</name>
-                <path>{EscapeXml(skill.Path)}</path>
+                <name>{EscapeXml(name)}</name>
+                <path>{EscapeXml(path)}</path>
                 </skill>
                 """;
     }

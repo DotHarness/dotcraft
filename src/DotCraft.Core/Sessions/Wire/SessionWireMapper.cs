@@ -297,6 +297,7 @@ public static class SessionWireMapper
             "text" => new TextContent(part.Text ?? string.Empty),
             "skillRef" => new TextContent(BuildSkillRefText(part)),
             "fileRef" => new TextContent(BuildFileRefText(part)),
+            "mentionRef" => new TextContent(BuildMentionRefText(part)),
             "image" => SessionInputPartResolver.ResolvePersistedImage(part.Url),
             "localImage" when part.Path is { } path => new TextContent($"[localImage:{path}]"),
             _ => new TextContent(part.Text ?? string.Empty)
@@ -319,6 +320,7 @@ public static class SessionWireMapper
                 "text" => part.Text ?? string.Empty,
                 "skillRef" => $"${part.Name?.TrimStart('/', '$') ?? string.Empty}",
                 "fileRef" => $"@{(part.DisplayPath ?? part.Path ?? string.Empty)}",
+                "mentionRef" => BuildMentionRefText(part),
                 _ => string.Empty
             });
         }
@@ -384,6 +386,8 @@ public static class SessionWireMapper
         var name = part.Name?.Trim().TrimStart('/') ?? string.Empty;
         return string.IsNullOrWhiteSpace(name) ? string.Empty : $"${name}";
     }
+
+    private static string BuildMentionRefText(SessionInputPart part) => $"@{part.Name}";
 
     public static string BuildFileRefText(SessionInputPart part)
     {

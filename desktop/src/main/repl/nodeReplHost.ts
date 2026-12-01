@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import nodeProcess from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { checkChromeSetup, resolveChromePluginRoot, runChromeSetupScript } from '../chromeSetup'
+import { checkBrowserSetup, parseBrowserSetupRequest, resolveChromePluginRoot, runChromeSetupScript } from '../chromeSetup'
 
 function resolveBrowserClientPath(): string {
   const dev = join(app.getAppPath(), 'resources', 'browser', 'scripts', 'browser-client.mjs')
@@ -28,11 +28,15 @@ export function createReplHostContext(workspacePath: string, browserSession: Rec
   }
 }
 
-export async function handleChromeHostCall(method: string, workspacePath: string): Promise<unknown> {
+export async function handleChromeHostCall(method: string, value: unknown, workspacePath: string): Promise<unknown> {
+  const run = (script: string) => {
+    const { browser } = parseBrowserSetupRequest(value)
+    return runChromeSetupScript(workspacePath, script, [...(browser ? ['--browser', browser] : []), '--json'])
+  }
   switch (method) {
-    case 'chrome.checkSetup': return await checkChromeSetup(workspacePath)
-    case 'chrome.checkExtension': return await runChromeSetupScript(workspacePath, 'check-extension-installed.js', ['--json'])
-    case 'chrome.checkNativeHost': return await runChromeSetupScript(workspacePath, 'check-native-host-manifest.js', ['--json'])
+    case 'chrome.checkSetup': return await checkBrowserSetup(workspacePath, parseBrowserSetupRequest(value).browser)
+    case 'chrome.checkExtension': return await run('check-extension-installed.js')
+    case 'chrome.checkNativeHost': return await run('check-native-host-manifest.js')
     default: throw new Error(`Unknown Node REPL host method: ${method}`)
   }
 }

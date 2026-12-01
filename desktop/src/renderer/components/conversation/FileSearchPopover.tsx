@@ -9,6 +9,10 @@ import { searchThreadMentions, threadMentionTitle } from '../../utils/threadRefe
 import { ActionTooltip } from '../ui/ActionTooltip'
 import { FileTypeIcon } from '../ui/FileTypeIcon'
 import type { ThreadMentionSource } from './useComposerThreadReferences'
+import type { BrowserMentionSource } from './useComposerBrowserMentions'
+import { BROWSER_MENTION_NAMES } from '../../utils/browserMentions'
+import { BROWSER_LOGO_URLS } from '../ui/browserLogos'
+import type { BrowserFamily } from '../../../shared/chromeSetup'
 import { useThreadContentSearch } from './useThreadContentSearch'
 import {
   MentionRowIcon,
@@ -34,7 +38,10 @@ export interface FileMatch {
 
 type IndexStatus = 'empty' | 'building' | 'ready'
 
-type MentionEntry = { kind: 'file'; file: FileMatch } | { kind: 'thread'; thread: ThreadSummary }
+type MentionEntry =
+  | { kind: 'file'; file: FileMatch }
+  | { kind: 'thread'; thread: ThreadSummary }
+  | { kind: 'browser'; family: BrowserFamily }
 
 interface FileSearchPopoverProps {
   query: string
@@ -44,6 +51,7 @@ interface FileSearchPopoverProps {
   onComplete: (query: string) => void
   onDismiss: () => void
   threadMentions?: ThreadMentionSource
+  browserMentions?: BrowserMentionSource
 }
 
 export function FileSearchPopover({
@@ -53,7 +61,8 @@ export function FileSearchPopover({
   onSelect,
   onComplete,
   onDismiss,
-  threadMentions
+  threadMentions,
+  browserMentions
 }: FileSearchPopoverProps): JSX.Element | null {
   const t = useT()
   const threadList = useThreadStore((s) => s.threadList)
@@ -76,7 +85,20 @@ export function FileSearchPopover({
       : searchThreadMentions(threadList.filter((thread) => !isOwnedThreadId(thread.id)), query, excludedKey.split('\0'), contentSearch.threads),
     [contentSearch.threads, excludedKey, query, threadList]
   )
-  const entries = useMemo(() => mergeMentionEntries(files, threads, query), [files, query, threads])
+  const browserEntries = useMemo<MentionEntry[]>(() => {
+    const q = query.trim().toLowerCase()
+    return (browserMentions?.browsers ?? [])
+      .filter((family) => BROWSER_MENTION_NAMES[family].toLowerCase().includes(q))
+      .map((family) => ({ kind: 'browser', family }))
+  }, [browserMentions?.browsers, query])
+  const entries = useMemo(
+    () => [...browserEntries, ...mergeMentionEntries(files, threads, query)],
+    [browserEntries, files, query, threads]
+  )
+  const loadBrowsers = browserMentions?.load
+  useEffect(() => {
+    if (visible) loadBrowsers?.()
+  }, [loadBrowsers, visible])
   const entryCount = entries.length
 
   const clearPoll = useCallback((): void => {
@@ -175,14 +197,15 @@ export function FileSearchPopover({
         e.preventDefault()
         e.stopPropagation()
         const entry = entries[highlight]
-        if (entry?.kind === 'thread') threadMentions?.onSelect(entry.thread)
+        if (entry?.kind === 'browser') browserMentions?.onSelect(entry.family)
+        else if (entry?.kind === 'thread') threadMentions?.onSelect(entry.thread)
         else if (entry && e.key === 'Tab' && entry.file.kind === 'dir') onComplete(fileReferencePath(entry.file))
         else if (entry) onSelect(fileReferencePath(entry.file))
       }
     }
     window.addEventListener('keydown', onKey, true)
     return () => { window.removeEventListener('keydown', onKey, true) }
-  }, [visible, entryCount, entries, highlight, onSelect, onComplete, onDismiss, threadMentions])
+  }, [visible, entryCount, entries, highlight, onSelect, onComplete, onDismiss, threadMentions, browserMentions])
 
   if (!visible) return null
 
@@ -209,7 +232,25 @@ export function FileSearchPopover({
       {!loading && entryCount === 0 && indexStatus !== 'building' && query.trim() === '' && (
         <div style={mentionEmptyStyle}>{t(threadMentions ? 'fileSearch.hintWithChats' : 'fileSearch.hint')}</div>
       )}
-      {entries.map((entry, i) => entry.kind === 'thread' ? (
+      {entries.map((entry, i) => entry.kind === 'browser' ? (
+        <button
+          key={`browser:${entry.family}`}
+          type="button"
+          role="option"
+          data-entry-index={i}
+          aria-selected={i === highlight}
+          onMouseEnter={() => { setHighlight(i) }}
+          onClick={() => { browserMentions?.onSelect(entry.family) }}
+          className="dotcraft-sidebar-row-radius"
+          style={mentionRowStyle(i === highlight)}
+        >
+          <MentionRowIcon>
+            <img src={BROWSER_LOGO_URLS[entry.family]} alt="" width={16} height={16} />
+          </MentionRowIcon>
+          <span style={mentionRowNameStyle}>{BROWSER_MENTION_NAMES[entry.family]}</span>
+          <span style={mentionRowDescStyle}>{t('fileSearch.browserDetail')}</span>
+        </button>
+      ) : entry.kind === 'thread' ? (
         <button
           key={`thread:${entry.thread.id}`}
           type="button"
@@ -290,14 +331,16 @@ function fileReferencePath(file: FileMatch): string {
   return file.kind === 'dir' ? `${file.relativePath}/` : file.relativePath
 }
 
-function mergeMentionEntries(files: FileMatch[], threads: ThreadSummary[], query: string): MentionEntry[] {
-  const fileEntries: MentionEntry[] = files.map((file) => ({ kind: 'file', file }))
-  const threadEntries: MentionEntry[] = threads.map((thread) => ({ kind: 'thread', thread }))
+type SearchEntry = Exclude<MentionEntry, { kind: 'browser' }>
+
+function mergeMentionEntries(files: FileMatch[], threads: ThreadSummary[], query: string): SearchEntry[] {
+  const fileEntries: SearchEntry[] = files.map((file) => ({ kind: 'file', file }))
+  const threadEntries: SearchEntry[] = threads.map((thread) => ({ kind: 'thread', thread }))
   if (!query.trim()) return [...fileEntries, ...threadEntries].slice(0, MAX_RESULTS)
-  const score = (entry: MentionEntry): number => Math.max(1, entry.kind === 'file'
+  const score = (entry: SearchEntry): number => Math.max(1, entry.kind === 'file'
     ? Math.max(fuzzyScore(entry.file.name, query), fuzzyScore(entry.file.relativePath, query))
     : fuzzyScore(threadMentionTitle(entry.thread), query))
-  const merged: MentionEntry[] = []
+  const merged: SearchEntry[] = []
   let fileIndex = 0
   let threadIndex = 0
   while (merged.length < MAX_RESULTS && (fileIndex < fileEntries.length || threadIndex < threadEntries.length)) {

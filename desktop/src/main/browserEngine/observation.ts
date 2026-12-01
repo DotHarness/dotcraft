@@ -1,3 +1,6 @@
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+
 declare const window: any
 declare const document: any
 declare const location: any
@@ -7,7 +10,19 @@ type HTMLIFrameElement = any
 type Document = any
 type ShadowRoot = any
 
-export function browserObservationSource(playwrightSource: string): string {
+let observationScript: string | undefined
+
+// Loaded on first use so the Node REPL process starts without resolving playwright-core.
+export function browserObservationScript(): string {
+  if (observationScript) return observationScript
+  const require = createRequire(import.meta.url)
+  const playwrightCoreRoot = dirname(require.resolve('playwright-core/package.json'))
+  const { source } = require(join(playwrightCoreRoot, 'lib/generated/injectedScriptSource.js')) as { source: string }
+  observationScript = browserObservationSource(source)
+  return observationScript
+}
+
+function browserObservationSource(playwrightSource: string): string {
   return `(() => {
     const module = { exports: {} };
     ${playwrightSource}

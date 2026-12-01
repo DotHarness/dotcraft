@@ -2,26 +2,26 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.13.0 |
+| **Version** | 0.16.1 |
 | **Status** | Living |
-| **Date** | 2026-11-18 |
+| **Date** | 2026-12-01 |
 | **Parent Specs** | [Node REPL](node-repl.md) |
 
-Purpose: define the behavior contract for DotCraft Desktop's browser automation runtime and its embedded in-app browser backend. The runtime is exposed to AppServer as `desktop-iab` and presents a browser-use compatible `iab` backend inside the thread-bound Node REPL. The [Chrome backend](chrome-browser-runtime.md) reuses the same client, primitives, page operations, and lifecycle; this spec owns them for both backends.
+Purpose: define the behavior contract for DotCraft Desktop's browser automation runtime and its embedded in-app browser backend. The runtime is exposed to AppServer as `desktop-iab` and presents a browser-use compatible `iab` backend inside the thread-bound Node REPL. Page semantics run in a page engine inside the Node REPL task process, next to the browser client, and drive every backend through backend primitives. The in-app backend serves those primitives plus in-app commands: capture-surface screenshots, visibility, viewport, virtual cursor, input focus isolation, and domain approval. Extension backends, defined by [Browser Extension Runtime](browser-extension-runtime.md), reuse the same client, page engine, and primitives. This spec owns them for every backend.
 
 ## 1. Scope
 
 This spec covers:
 
 - Desktop embedded browser automation exposed through `NodeReplJs`.
-- Browser client loading, native pipe backend discovery, framed JSON-RPC transport, command lifecycle, cancellation, diagnostics, and cleanup semantics.
+- Browser client loading, the page engine, native pipe backend discovery, framed JSON-RPC transport, command lifecycle, cancellation, diagnostics, and cleanup semantics.
 - Tab identity, ownership, navigation, screenshots, DOM access, Playwright-compatible helpers, coordinate input, DOM-CUA, and capability behavior.
 - Viewer behavior that makes agent browser actions observable without stealing unrelated user focus.
 
 This spec does not define:
 
 - General user browsing UX unrelated to agent automation.
-- Chrome-specific profile differences, relay transport, extension, and native host setup; see [Chrome Browser Runtime](chrome-browser-runtime.md).
+- Extension backends, the native host bridge, and extension setup. [Browser Extension Runtime](browser-extension-runtime.md) defines them.
 - Automation against hidden profile data such as cookies, passwords, local storage, browser history, or cache databases.
 - A model-visible browser API beyond the documented browser-use compatibility subset.
 
@@ -39,13 +39,14 @@ This spec does not define:
 
 The [Node REPL contract](node-repl.md) owns evaluation, lexical state, imports, task-process isolation and outer cancellation. Browser command failures reject only the command promise and preserve that environment.
 
-The runtime has five layers:
+The runtime has six layers:
 
 1. **Desktop MCP mounting**: Desktop runs an in-process `node_repl` Streamable HTTP MCP server and attaches it to local threads via runtime-only `additionalMcpServers` whenever a local Node REPL plugin (`browser`, `chrome`, or on Windows `computer`) is enabled. AppServer invokes `NodeReplJs` via standard MCP `tools/call` carrying `_meta["dotcraft/callContext"]` (`threadId`, `turnId`, `callId`, `workspacePath`, `isSubagent`, `parentThreadId`).
 2. **Desktop Node REPL manager**: routes each bound thread to a lazy persistent utility process while the Desktop connection is active, exposes `nodeRepl` and `dotcraft` (including `dotcraft.browserClientPath` and the active `dotcraft.browserSession`), and preserves REPL state across recoverable browser errors. It never pre-installs `agent`, `agent.browser`, `agent.browsers`, or `browser` globals; the browser client owns those APIs.
-3. **DotCraft browser client**: provides `setupBrowserRuntime()`, discovers backends through `nodeRepl.nativePipe`, and returns an agent exposing `agent.browsers`, browser and tab handles, capabilities, and browser-use helpers. The in-app backend appears as `iab` and the Chrome backend as `extension`.
-4. **Desktop IAB backend server**: runs in the Desktop main process, listens on a local native pipe, speaks length-prefixed JSON-RPC, and maps backend commands to viewer tabs, page CDP sessions, Desktop browser policy, virtual cursor state, and diagnostics.
-5. **Viewer browser surface**: hosts in-app browser tabs as persistent page guests. Tab creation waits for guest readiness, including hidden automation tabs. Switching tasks or hiding the panel changes presentation without closing protected pages. [Thread Panels](desktop-thread-panels.md) defines browser snapshot restoration, detached-page suspension budgets, source-connection routing and file-authority isolation; ordinary inactive pages may suspend after checkpointing, while active automation remains protected. Explicit tab closure removes its durable entry; window closure disposes live pages after preserving snapshots. Ordinary menus never hide the page, and page viewport dimensions remain available while automation runs in the background. The viewer shows automation state, session name, last action hints, and the virtual cursor (§12), and keeps user focus stable after the initial agent-created tab open.
+3. **DotCraft browser client**: provides `setupBrowserRuntime()`, discovers backends through `nodeRepl.nativePipe`, and returns an agent exposing `agent.browsers`, browser and tab handles, capabilities, and browser-use helpers. The in-app backend appears as `iab` and an extension backend by its browser family, such as `chrome`. The client sends page commands to the page engine and every other command straight to the backend.
+4. **Page engine**: runs in the Node REPL task process and implements locators, DOM snapshots, frame routing, DOM-CUA node info, focused-frame evaluation, load-state waits, navigation failure reporting during waits, the virtual clipboard, tabs content, and dev logs. It opens its own connection to each backend the client discovered and uses only backend primitives (§7). Its state lasts as long as the task process.
+5. **Desktop IAB backend server**: runs in the Desktop main process, listens on a local native pipe, speaks length-prefixed JSON-RPC, and maps backend primitives to viewer tabs, page CDP sessions, Desktop browser policy, virtual cursor state, screenshots, and diagnostics. It holds no page semantics.
+6. **Viewer browser surface**: hosts in-app browser tabs as persistent page guests. Tab creation waits for guest readiness, including hidden automation tabs. Switching tasks or hiding the panel changes presentation without closing protected pages. [Thread Panels](desktop-thread-panels.md) defines browser snapshot restoration, detached-page suspension budgets, source-connection routing and file-authority isolation; ordinary inactive pages may suspend after checkpointing, while active automation remains protected. Explicit tab closure removes its durable entry; window closure disposes live pages after preserving snapshots. Ordinary menus never hide the page, and page viewport dimensions remain available while automation runs in the background. The viewer shows automation state, session name, last action hints, and the virtual cursor (§12), and keeps user focus stable after the initial agent-created tab open.
 
 ## 4. MCP Integration and Session Metadata
 
@@ -53,11 +54,11 @@ Desktop mounts its local `node_repl` MCP server onto local threads through runti
 
 Rules:
 
-- Inside Node REPL the in-app backend id is `iab` and the Chrome backend id is `extension`.
-- `browserSession.sessionId` is the isolation key and normally equals `threadId` from `_meta["dotcraft/callContext"]`. `turnId` is forwarded when known, and `isSubagent: true` marks SubAgent threads.
+- Inside Node REPL the in-app backend id is `iab` and an extension backend's id is its browser family.
+- `browserSession.sessionId` is the isolation key and normally equals `threadId` from `_meta["dotcraft/callContext"]`. `turnId` is forwarded when known, and `isSubagent: true` marks SubAgent threads. Backend commands from a SubAgent thread carry `is_subagent: true`.
 - `evaluationId` changes for every Node REPL evaluation and drives command cancellation and late-result suppression.
 - Bundled `browser`, `chrome`, and `computer` plugins declare `Stop`, `Interrupt`, and `SubagentStop` `mcp_tool` hooks invoking the app-only `node_repl` tool `turn_ended` (`skipIfDormant: true`), so turn cleanup and SubAgent disposal run idempotently without custom AppServer RPCs.
-- The backend `getInfo` result includes `metadata.dotcraftSessionId` equal to the active `browserSession.sessionId`, so the browser client selects the current session's backend.
+- The in-app backend `getInfo` result includes `metadata.dotcraftSessionId` equal to the active `browserSession.sessionId`, so the browser client selects the current session's backend.
 - Missing `sessionId` or `evaluationId` fails backend commands with `SessionMetadataMissing`.
 
 ## 5. Node REPL Environment
@@ -66,7 +67,8 @@ Desktop provides the browser client with:
 
 | Global | Requirement |
 |--------|-------------|
-| `nodeRepl.nativePipe.createConnection(path)` | Opens a connection only to DotCraft-owned browser-use native pipes. |
+| `nodeRepl.nativePipe.createConnection(path)` | Opens a connection only to pipes in the DotCraft browser-use namespace (§6). |
+| `nodeRepl.browser.execute(path, command)` | Runs a page command in the page engine against the backend on a browser-use namespace pipe, bound to the calling evaluation. |
 | `nodeRepl.env` | Browser-client environment toggles. |
 | `nodeRepl.tmpDir` | Platform temp directory used for pipe discovery. |
 | `nodeRepl.write(value)` | Writes explicit text output to the evaluation logs. |
@@ -88,18 +90,20 @@ Default browser-client environment:
 
 ## 6. Native Pipe Transport
 
-Each backend listens on its own local pipe in the Desktop process:
+Every backend listens on its own local pipe in one browser-use namespace: the Windows pipe name prefix `dotcraft-browser-use-`, and the `<tempdir>/dotcraft-browser-use/` directory on macOS/Linux. The Desktop in-app backend uses:
 
 | Platform | Address Shape |
 |----------|---------------|
 | Windows | `\\.\pipe\dotcraft-browser-use-dotcraft-<pid>-<nonce>` |
 | macOS/Linux | `<tempdir>/dotcraft-browser-use/dotcraft-<pid>-<nonce>.sock` |
 
+Extension backend pipes use the shapes in [Browser Extension Runtime](browser-extension-runtime.md#7-native-host-bridge).
+
 Rules:
 
-- The browser client discovers the address; on macOS/Linux it scans `<tempdir>/dotcraft-browser-use/` for matching sockets.
+- The browser client discovers addresses by listing the namespace. A candidate that does not answer `getInfo` within 2 seconds is skipped.
 - Connections use 4-byte little-endian length-prefixed frames carrying JSON-RPC 2.0 requests, responses, and notifications. There is no newline-delimited JSON or TCP port.
-- `nodeRepl.nativePipe.createConnection` rejects paths outside the DotCraft-owned browser-use pipe namespace.
+- `nodeRepl.nativePipe.createConnection` rejects paths outside the browser-use namespace.
 - Pipe paths never appear in diagnostics or UI.
 
 Example exchange:
@@ -122,19 +126,22 @@ The backend implements the primitives the browser-use client expects. Public Jav
 | Method | Requirement |
 |--------|-------------|
 | `ping` | Health check for discovery and reconnect. |
-| `getInfo` | Returns backend id `iab`, protocol metadata, safe capabilities, and `metadata.dotcraftSessionId`. |
+| `getInfo` | Returns the backend id, type, name, safe capabilities, and backend metadata. The in-app backend returns id `iab`, `metadata.dotcraftSessionId`, and declares capture-surface screenshots. |
 | `getTabs` | Lists tabs owned by the current session. |
 | `getUserTabs` | Lists claimable user tabs with safe title, URL, and recency metadata only. |
 | `getUserHistory` | Always fails with `UnsupportedApi`; Desktop never reads browser history. |
 | `claimUserTab` | Adopts a tab from the latest `getUserTabs` result for the same session. |
-| `createTab` | Creates a viewer browser tab and returns a backend tab id. |
+| `createTab` | Creates a viewer browser tab and returns a backend tab id. A `hidden` tab is not listed, presented, or selected. |
 | `finalizeTabs` | Applies typed keep, release, and close rules. |
 | `nameSession` | Updates viewer automation session labels. |
 | `attach` / `detach` | Manages top-level CDP attachment for a tab. |
 | `attachTarget` / `detachTarget` | Manages target-scoped CDP sessions for frames and related targets. |
-| `executeCdp` | Runs a CDP command with timeout, cancellation, and result-size limits. |
+| `executeCdp` | Runs a CDP command with timeout, cancellation, and result-size limits. A `passive` command leaves the tab's automation state unchanged. |
 | `moveMouse` | Moves the virtual cursor only; never dispatches page input. |
-| `executeUnhandledCommand` | Handles backend-specific commands the browser client does not implement directly (§10). |
+| `executeUnhandledCommand` | Handles backend-specific commands (§10). |
+| `turnEnded` | Applies turn cleanup (§8) for one session. Extension backends serve it. In-app turn cleanup runs in Desktop (§13). |
+
+The page engine reaches a backend only through these primitives, the CDP events the backend forwards, and the `tab_state` command every backend serves, which reports a tab's URL, title, loading state, and the latest main-frame navigation failure. On its first command for a tab in a task process, the engine attaches the tab, re-arms frame auto-attachment so it learns every out-of-process frame, and enables the page and runtime CDP domains. Its own CDP commands are passive and carry the calling evaluation's session metadata.
 
 Backend tab ids are stable numeric ids scoped to the browser session, independent of viewer tab ids. Website guests use the workspace's persistent profile; local file-preview guests use a window-owned private session. The initial target URL selects the profile even when a tab starts at `about:blank`. Navigating an existing automation handle or CDP target across these categories is rejected with guidance to create a new tab, rather than replacing its identity or granting website guests local-file access. Explicit `file:` navigation is normalized to the local viewer protocol and uses the owning window's existing workspace or external-file grants; it never grants access to an arbitrary filesystem path merely because automation requested it.
 
@@ -190,12 +197,14 @@ API shape:
 - `browser.tabs.list()` and `browser.user.openTabs()` return serializable `TabInfo` objects; callers use `browser.tabs.get(info.id)` or `browser.user.claimTab(info)` to obtain handles.
 - `browser.tabs.selected()` returns the active automation tab handle or `undefined`; it never creates a tab.
 - `tabs.new(url?)` is a Desktop IAB extension; with a URL it performs exactly one backend navigation.
-- `tab.screenshot()` uses the dedicated backend screenshot command; raw `Page.captureScreenshot` remains a low-level primitive.
+- `tab.screenshot()` uses the backend's capture-surface screenshot command when the backend declares one, and page engine CDP capture otherwise. Raw `Page.captureScreenshot` remains a low-level primitive.
 - `waitForLoadState` observes the backend load state; it is never a client-side no-op. Navigation and wait APIs consume real CDP events.
 
 Supported subset: `tabs.new/selected/list/get/content/finalize`, `browser.user.openTabs/claimTab`, browser `visibility` and `viewport` capabilities, `tab.goto/back/forward/reload/title/url`, screenshots, virtual clipboard `readText/writeText/read/write`, `playwright.evaluate(fnOrExpression, arg?, options?)`, `domSnapshot`, `waitForURL`, `waitForLoadState`, `waitForTimeout`, `expectNavigation`, common locator reads and actions, cached `locator.all()`, `locator.filter/and/or`, scoped `locator(selector, options)`, `getByRole/Text/Label/Placeholder/TestId`, `frameLocator` for same-origin, cross-origin, and out-of-process frames, coordinate CUA, DOM-CUA, `pageAssets.list/bundle`, and page-defined WebMCP tools through `tab.capabilities.get("webmcp")` when the current page advertises them. Playwright-compatible helpers are backed by CDP primitives; a helper that cannot be implemented safely is not claimed as supported.
 
-`executeUnhandledCommand` handles only commands the bundled client sends: tab marks, browser visibility and viewport, tabs content, dev logs, screenshots, clipboard, DOM snapshot, load-state waits, locator operations, DOM-CUA node info, focused-frame evaluation, and tab close/back/forward/reload. Every other command type, including `tab_content_export`, fails with `UnsupportedApi`.
+The page engine handles the page commands the bundled client sends: tabs content, dev logs, clipboard, DOM snapshot, load-state waits, locator operations, DOM-CUA node info, focused-frame evaluation, and screenshots for backends without a capture surface. Backend `executeUnhandledCommand` handles only backend-specific commands. For the in-app backend these are tab marks, browser visibility and viewport, capture-surface screenshots, tab state, and tab close/back/forward/reload. Back, forward, and reload resolve once the tab stops loading. Every other command type, including `tab_content_export`, fails with `UnsupportedApi`.
+
+Dev logs list console API calls and uncaught exceptions from a tab's top document. Recording starts at the page engine's first command for that tab in the current task process and includes what the current document logged before that command.
 
 Restricted capabilities:
 
@@ -232,6 +241,7 @@ Screenshot rules:
 - Screenshots work on empty, loading, or error pages and never require body text.
 - Viewport screenshots never change the page's layout size; image dimensions equal the CSS viewport used by coordinate input.
 - Screenshots are JPEG at quality 80 and only return frames produced after the request, within the operation deadline.
+- A backend without a capture surface is captured by the page engine with `Page.captureScreenshot`, clipped to the CSS visual viewport, the CSS content size for full-page screenshots, or the requested crop, at the scale that keeps image pixels equal to CSS pixels.
 - A visible tab in a shown, unminimized window is captured in place. Any other tab is painted on an invisible, non-interactive capture surface at its current layout size, without changing panel visibility or focus.
 - Full-page and cropped screenshots, including low-level `Page.captureScreenshot` with `captureBeyondViewport` and a clip, use a capture surface no smaller than the current layout size, so a small crop does not reflow the page.
 - Visible pages and active automation are not background-throttled.
@@ -279,8 +289,8 @@ DOM-CUA node rules:
 
 | Level | Owner | Effect |
 |-------|-------|--------|
-| Evaluation timeout/cancel | Desktop Node REPL manager | Cancels backend commands, then terminates the task process under the Node REPL contract. |
-| Browser command timeout/cancel | Browser client/backend | Fails only the current browser promise and preserves thread REPL state. |
+| Evaluation timeout/cancel | Desktop Node REPL manager | Cancels backend commands, then terminates the task process under the Node REPL contract, which stops page engine work. |
+| Browser command timeout/cancel | Browser client, page engine, backend | Fails only the current browser promise and preserves thread REPL state. |
 
 Rules:
 
@@ -288,7 +298,10 @@ Rules:
 - `CommandTimeout` errors include safe structured data such as operation, command type, CDP method, tab id, and URL summary when available.
 - Operations that cannot safely overlap on one page or CDP session run through an ordered per-tab queue.
 - MCP `notifications/cancelled` and outer evaluation timeout first cancel pending backend commands for the matching `evaluationId`, and late results are ignored.
-- Debugger CDP events and detachment are forwarded as `onCDPEvent` notifications with `{ tabId, sessionId? }` source metadata.
+- The page engine binds each page command to the evaluation that issued it. Once that evaluation ends, the engine sends no further primitives for the command and drops results that arrive later.
+- When a pipe connection closes, the backend cancels that connection's pending commands.
+- Debugger CDP events and detachment, including detachment the backend requested, are forwarded as `onCDPEvent` notifications with `{ tabId, sessionId? }` source metadata.
+- In-app turn cleanup runs in the Desktop process through the `turn_ended` hook (§4) and terminal turn notifications. The same events send `turnEnded` to every extension backend in the namespace, which ignores sessions it does not know.
 - Recoverable browser errors never clear `browser`, `tab`, or unrelated user-defined bindings.
 - Outer process ownership and recovery follow [Node REPL](node-repl.md#process-ownership-and-cancellation).
 

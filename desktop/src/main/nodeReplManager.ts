@@ -240,7 +240,7 @@ export class NodeReplManager {
               emitImage: async (image) => { await browserRuntime!.display(image) }
             })
           }
-          return await handleChromeHostCall(method, workspacePath)
+          return await handleChromeHostCall(method, value, workspacePath)
         })
       })(), timer, timeoutMs, abortController.signal, () => runtime.phase)
       const collected = browserRuntime?.collect()

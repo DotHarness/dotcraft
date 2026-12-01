@@ -130,6 +130,7 @@ var result = await thread.RunAsync([
 | `image` | Base64 `data:image/...` URL | `imageDataUrlPart` |
 | `localImage` | AppServer 可读取的图片路径 | `localImagePart` |
 | `skillRef` | Skill 引用 | `skillRefPart` |
+| `mentionRef` | 插件提及，例如 `plugin://<plugin>@<marketplace>` | `mentionRefPart` |
 
 .NET 直接构造生成的 `InputPart` contract。高层 client 不会把以 `$skill` 或 `@file` 开头的文本自动转换为结构化 part。
 

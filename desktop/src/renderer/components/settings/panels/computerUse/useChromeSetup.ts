@@ -1,74 +1,76 @@
 import { useCallback, useState } from 'react'
 
-import type { ChromeSetupStatus } from '../../../../../preload/api'
+import type { BrowserFamily, BrowserSetupResult } from '../../../../../shared/chromeSetup'
 import { useT } from '../../../../contexts/LocaleContext'
+import { useBrowserControlStore } from '../../../../stores/browserControlStore'
 import { addToast } from '../../../../stores/toastStore'
-import { setupResultOk, setupResultText } from './chromeSetup'
+import { BROWSER_NAMES, setupResultOk, setupResultText } from './chromeSetup'
+
+export interface BrowserSetupBusy {
+  browser: BrowserFamily
+  action: 'open' | 'nativeHost'
+}
 
 export interface ChromeSetup {
-  status: ChromeSetupStatus | null
+  result: BrowserSetupResult | null
   loading: boolean
+  busy: BrowserSetupBusy | null
   reload: () => Promise<void>
-  nativeHostInstalling: boolean
-  installNativeHost: () => Promise<void>
-  opening: boolean
-  openChrome: (url?: string) => Promise<void>
+  installNativeHost: (browser: BrowserFamily) => Promise<void>
+  openBrowser: (browser: BrowserFamily, page?: 'extensions') => Promise<void>
 }
 
 export function useChromeSetup(): ChromeSetup {
   const t = useT()
-  const [status, setStatus] = useState<ChromeSetupStatus | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [nativeHostInstalling, setNativeHostInstalling] = useState(false)
-  const [opening, setOpening] = useState(false)
+  const result = useBrowserControlStore((s) => s.setup)
+  const loading = useBrowserControlStore((s) => s.setupLoading)
+  const loadSetup = useBrowserControlStore((s) => s.loadSetup)
+  const [busy, setBusy] = useState<BrowserSetupBusy | null>(null)
 
   const reload = useCallback(async (): Promise<void> => {
-    if (!window.api.chrome?.checkSetup) return
-    setLoading(true)
     try {
-      setStatus(await window.api.chrome.checkSetup())
+      await loadSetup()
     } catch (err) {
       addToast(t('settings.chrome.checkFailed', { error: errorMessage(err) }), 'error')
-    } finally {
-      setLoading(false)
     }
-  }, [t])
+  }, [loadSetup, t])
 
-  async function installNativeHost(): Promise<void> {
+  async function installNativeHost(browser: BrowserFamily): Promise<void> {
     if (!window.api.chrome?.installNativeHost) return
-    setNativeHostInstalling(true)
+    setBusy({ browser, action: 'nativeHost' })
     try {
-      const result = await window.api.chrome.installNativeHost()
-      if (!setupResultOk(result)) {
-        throw new Error(setupResultText(result, 'error') || setupResultText(result, 'stderr') || 'Chrome connection component install failed.')
+      const outcome = await window.api.chrome.installNativeHost({ browser })
+      if (!setupResultOk(outcome)) {
+        throw new Error(setupResultText(outcome, 'error') || setupResultText(outcome, 'stderr') || 'Native host install failed.')
       }
       addToast(t('settings.chrome.nativeHostInstalled'), 'success')
       await reload()
     } catch (err) {
       addToast(t('settings.chrome.nativeHostInstallFailed', { error: errorMessage(err) }), 'error')
     } finally {
-      setNativeHostInstalling(false)
+      setBusy(null)
     }
   }
 
-  async function openChrome(url?: string): Promise<void> {
-    if (!window.api.chrome?.openChrome) return
-    setOpening(true)
+  async function openBrowser(browser: BrowserFamily, page?: 'extensions'): Promise<void> {
+    if (!window.api.chrome?.openBrowser) return
+    const name = BROWSER_NAMES[browser].short
+    setBusy({ browser, action: 'open' })
     try {
-      const result = await window.api.chrome.openChrome({ url })
-      if (!setupResultOk(result)) {
-        throw new Error(setupResultText(result, 'error') || 'Google Chrome was not found.')
+      const outcome = await window.api.chrome.openBrowser({ browser, page })
+      if (!setupResultOk(outcome)) {
+        throw new Error(setupResultText(outcome, 'error') || `${BROWSER_NAMES[browser].full} was not found.`)
       }
-      addToast(t('settings.chrome.opened'), 'success')
+      addToast(t('settings.chrome.opened', { name }), 'success')
       await reload()
     } catch (err) {
-      addToast(t('settings.chrome.openFailed', { error: errorMessage(err) }), 'error')
+      addToast(t('settings.chrome.openFailed', { name, error: errorMessage(err) }), 'error')
     } finally {
-      setOpening(false)
+      setBusy(null)
     }
   }
 
-  return { status, loading, reload, nativeHostInstalling, installNativeHost, opening, openChrome }
+  return { result, loading, busy, reload, installNativeHost, openBrowser }
 }
 
 function errorMessage(err: unknown): string {

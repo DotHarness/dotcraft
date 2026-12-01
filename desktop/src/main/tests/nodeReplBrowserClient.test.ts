@@ -13,7 +13,7 @@ vi.mock('electron', () => ({
   BrowserWindow: vi.fn()
 }))
 
-const workerFixture = createReplWorkerFixture()
+const workerFixture = createReplWorkerFixture({ passThroughBrowserEngine: true })
 afterAll(() => workerFixture.dispose())
 
 type FakeBrowser = ReturnType<typeof createFakeBrowserManager>
@@ -66,17 +66,14 @@ ${body}`)
     browserManagers.length = 0
   })
 
-  it('loads the browser client without installing user globals and reports a missing Chrome backend', async () => {
+  it('loads the browser client without installing user globals', async () => {
     const result = await evaluate(createFakeBrowserManager(), `
       const { setupBrowserRuntime } = await import(dotcraft.browserClientPath)
       const agent = await setupBrowserRuntime()
       const browser = await agent.browsers.get("iab")
       await nodeRepl.emitImage({ mediaType: "image/png", dataBase64: "BAUG" })
-      let chromeError = ''
-      try { await agent.browsers.get("extension") } catch (error) { chromeError = error.message }
       JSON.stringify({
         browsers: await agent.browsers.list(),
-        chromeError,
         nameSession: typeof browser.nameSession,
         tabsContent: typeof browser.tabs.content,
         globalAgent: typeof globalThis.agent
@@ -87,7 +84,6 @@ ${body}`)
     expect(result.images).toEqual([{ mediaType: 'image/png', dataBase64: 'BAUG' }])
     const payload = JSON.parse(result.resultText!)
     expect(payload.browsers[0]).toMatchObject({ id: 'iab', name: 'DotCraft Browser', type: 'iab' })
-    expect(payload.chromeError).toMatch(/^BridgeDisconnected:/)
     expect(payload).toMatchObject({
       nameSession: 'function',
       tabsContent: 'function',

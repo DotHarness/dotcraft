@@ -322,6 +322,7 @@ ACP client 可以通过 DotCraft 的私有 ACP extension 暴露 client-owned Run
 - `text`：普通用户文本。
 - `skillRef`：结构化 skill 引用。
 - `fileRef`：结构化文件引用。
+- `mentionRef`：插件提及，包含显示用的 `name` 和 `plugin://<plugin>@<marketplace>` 路径。模型会得知用户选择了该插件，并获得它的 skills。
 - `image`：使用 base64 `data:image/...` URL 编码的内联图片。服务端会拒绝 HTTP 和 HTTPS 图片 URL。客户端应先下载远程图片，再提交 data URL 或 `localImage`。
 - `localImage`：本地图片路径和可选 MIME 信息。
 

@@ -5,6 +5,7 @@ import { stringifyComposerDraftSegments } from '../components/conversation/richI
 import { splitMessageComments } from '../../shared/messageComments'
 import { projectInputParts } from './inputPresentation'
 import { splitThreadMentions } from './threadReferences'
+import { browserFamilyFromMentionPath } from './browserMentions'
 import { loadLocalImageDataUrl } from '../components/conversation/imagePreview/galleryImages'
 import { isVisibleUserMessage } from './visibleUserMessage'
 import { parseAsyncQuestionReply } from './asyncQuestions'
@@ -72,6 +73,11 @@ function inputPartsToComposerSegments(parts: InputPart[]): ComposerDraftSegment[
           segments.push({ type: 'skill', skillName: part.name.trim() })
         }
         break
+      case 'mentionRef': {
+        const family = browserFamilyFromMentionPath(part.path)
+        if (family) segments.push({ type: 'browser', family })
+        break
+      }
       default:
         break
     }

@@ -13,10 +13,10 @@ public sealed record SessionInputPart
     /// <summary>Gets plain text content.</summary>
     public string? Text { get; init; }
 
-    /// <summary>Gets a referenced skill name.</summary>
+    /// <summary>Gets a referenced skill name or a mention's display name.</summary>
     public string? Name { get; init; }
 
-    /// <summary>Gets a canonical file or local-image path.</summary>
+    /// <summary>Gets a canonical file or local-image path, or a mention's <c>plugin://</c> path.</summary>
     public string? Path { get; init; }
 
     /// <summary>Gets the path presented to the user.</summary>

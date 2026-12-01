@@ -1,8 +1,11 @@
-import { FILE_REF_CLASS, SKILL_REF_CLASS, THREAD_REF_CLASS, isRefElement } from './richInputConstants'
+import { BROWSER_REF_CLASS, FILE_REF_CLASS, SKILL_REF_CLASS, THREAD_REF_CLASS, isRefElement } from './richInputConstants'
 import { CHAT_ICON_SVG, REMOVE_ICON_SVG, SKILL_ICON_SVG } from './refIconSvgs'
 import { paintFileRefIcon, referenceBaseName } from './fileRefIconDom'
 import type { ComposerDraftSegment } from '../../types/composerDraft'
 import { formatThreadMention, splitThreadMentions } from '../../utils/threadReferences'
+import { BROWSER_MENTION_NAMES, formatBrowserMention, splitBrowserMentions } from '../../utils/browserMentions'
+import { BROWSER_LOGO_URLS } from '../ui/browserLogos'
+import { isBrowserFamily } from '../../../shared/chromeSetup'
 import { getSkillIconUrl } from '../../utils/skillIcon'
 
 type RefType = Exclude<ComposerDraftSegment, { type: 'text' }>['type']
@@ -55,6 +58,16 @@ export function createRefSpan(kind: RefType, value: string, title = value): HTML
     label.textContent = referenceBaseName(value)
     paintFileRefIcon(icon, value, 14)
     span.title = value
+  } else if (kind === 'browser' && isBrowserFamily(value)) {
+    span.className = `${BROWSER_REF_CLASS} dc-ref dc-ref-plugin`
+    span.setAttribute('data-browser-family', value)
+    label.textContent = BROWSER_MENTION_NAMES[value]
+    const img = document.createElement('img')
+    img.className = 'dc-ref-skill-image'
+    img.src = BROWSER_LOGO_URLS[value]
+    img.alt = ''
+    icon.replaceChildren(img)
+    span.title = `@${BROWSER_MENTION_NAMES[value]}`
   } else if (kind === 'thread') {
     span.className = `${THREAD_REF_CLASS} dc-ref dc-ref-thread`
     span.setAttribute('data-thread-id', value)
@@ -105,6 +118,11 @@ export function collectComposerDraftSegments(root: HTMLElement): ComposerDraftSe
       if (skillName) out.push({ type: 'skill', skillName })
       return
     }
+    if (node.classList.contains(BROWSER_REF_CLASS)) {
+      const family = node.getAttribute('data-browser-family')
+      if (isBrowserFamily(family)) out.push({ type: 'browser', family })
+      return
+    }
     if (node.classList.contains(THREAD_REF_CLASS)) {
       const threadId = node.getAttribute('data-thread-id') ?? ''
       if (threadId) out.push({ type: 'thread', threadId, title: node.getAttribute('data-thread-title') ?? threadId })
@@ -130,6 +148,7 @@ export function stringifyComposerDraftSegments(segments: ComposerDraftSegment[])
     if (seg.type === 'text') out += seg.value
     else if (seg.type === 'file') out += `@${seg.relativePath}`
     else if (seg.type === 'thread') out += formatThreadMention(seg.threadId, seg.title)
+    else if (seg.type === 'browser') out += formatBrowserMention(seg.family)
     else out += serializeSkillMarker(seg.skillName)
   }
   return out
@@ -159,6 +178,11 @@ export function buildEditorFragmentFromSegments(
     }
     if (seg.type === 'thread') {
       frag.appendChild(createRefSpan('thread', seg.threadId, seg.title))
+      if (addSpacers) frag.appendChild(document.createTextNode('\u00a0'))
+      continue
+    }
+    if (seg.type === 'browser') {
+      frag.appendChild(createRefSpan('browser', seg.family))
       if (addSpacers) frag.appendChild(document.createTextNode('\u00a0'))
       continue
     }
@@ -255,7 +279,11 @@ export function parseComposerTextWithCatalog(
 ): ComposerDraftSegment[] {
   const skills = skillCatalogSet(catalog.skills)
   return splitThreadMentions(text).flatMap((piece) => (
-    piece.type === 'thread' ? [piece] : parseRefsWithCatalog(piece.value, skills)
+    piece.type === 'thread'
+      ? [piece]
+      : splitBrowserMentions(piece.value).flatMap((part) => (
+        part.type === 'browser' ? [part] : parseRefsWithCatalog(part.value, skills)
+      ))
   ))
 }
 
@@ -334,6 +362,10 @@ function serializeRef(el: HTMLElement): string {
   if (el.classList.contains(THREAD_REF_CLASS)) {
     const threadId = el.getAttribute('data-thread-id') ?? ''
     return threadId ? formatThreadMention(threadId, el.getAttribute('data-thread-title') ?? threadId) : ''
+  }
+  if (el.classList.contains(BROWSER_REF_CLASS)) {
+    const family = el.getAttribute('data-browser-family')
+    return isBrowserFamily(family) ? formatBrowserMention(family) : ''
   }
   const skill = el.getAttribute('data-skill') ?? ''
   return skill ? serializeSkillMarker(skill) : ''

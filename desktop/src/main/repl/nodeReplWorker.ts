@@ -4,8 +4,13 @@ import { createConnection } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { isAllowedBrowserUsePipePath } from '../browserUseBackendServer'
+import { BrowserPageEngine, type BrowserEngineLease } from '../browserEngine/browserEngine'
 import { COMPUTER_API_METHODS } from '../computerUse/methods'
 import type { ReplContext, ReplTransport } from './protocol'
+
+export interface ReplBrowserEngine {
+  execute(path: string, params: Record<string, unknown>, lease: BrowserEngineLease): Promise<unknown>
+}
 
 function describe(value: unknown): string {
   if (value == null) return ''
@@ -13,7 +18,7 @@ function describe(value: unknown): string {
   try { return JSON.stringify(value, null, 2) } catch { return String(value) }
 }
 
-export function startReplWorker(transport: ReplTransport): void {
+export function startReplWorker(transport: ReplTransport, browserEngine: ReplBrowserEngine = new BrowserPageEngine()): void {
   const scope = new AsyncLocalStorage<ReplContext>()
   let active: ReplContext | undefined
   let logs: string[] = []
@@ -40,9 +45,9 @@ export function startReplWorker(transport: ReplTransport): void {
     }
   }
   const chrome = Object.freeze({
-    checkSetup: () => host('chrome.checkSetup', null),
-    checkExtension: () => host('chrome.checkExtension', null),
-    checkNativeHost: () => host('chrome.checkNativeHost', null)
+    checkSetup: (options?: unknown) => host('chrome.checkSetup', options ?? null),
+    checkExtension: (options?: unknown) => host('chrome.checkExtension', options ?? null),
+    checkNativeHost: (options?: unknown) => host('chrome.checkNativeHost', options ?? null)
   })
   const computer = process.platform === 'win32'
     ? Object.freeze(Object.fromEntries(COMPUTER_API_METHODS.map((method) =>
@@ -59,18 +64,36 @@ export function startReplWorker(transport: ReplTransport): void {
       })
     }
   })
+  const browser = Object.freeze({
+    execute: async (path: string, command: unknown) => {
+      const context = current()
+      const session = context.browserSession
+      const lease: BrowserEngineLease = {
+        session: { session_id: session.sessionId as string, turn_id: session.turnId as string, evaluation_id: context.evaluationId },
+        isActive: () => active === context,
+        log: (text) => {
+          if (active !== context) return
+          logs.push(text)
+          transport.send({ type: 'output', context, text })
+        }
+      }
+      const params = command && typeof command === 'object' && !Array.isArray(command) ? { ...command as Record<string, unknown> } : {}
+      return await browserEngine.execute(String(path), params, lease)
+    }
+  })
   const env = Object.freeze({ BROWSER_USE_AVAILABLE_BACKENDS: 'iab,extension', BROWSER_USE_DISABLE_AMBIENT_NETWORK: '1', BROWSER_USE_SECURITY_MODE: 'disabled-for-local-testing' })
   globals.nodeRepl = Object.freeze({
     write, emitImage: (value: unknown) => host('emitImage', value),
     createElicitation: (value: unknown) => host('createElicitation', value),
-    nativePipe, env, fetch, tmpDir: tmpdir(), homeDir: homedir(),
+    nativePipe, browser, env, fetch, tmpDir: tmpdir(), homeDir: homedir(),
     get cwd() { return current().workspacePath },
     get requestMeta() {
       const context = current()
       const session = context.browserSession
       return { 'x-dotcraft-turn-metadata': {
         session_id: session.sessionId, thread_id: context.threadId, turn_id: session.turnId,
-        evaluation_id: context.evaluationId, backend_id: session.backendId ?? 'iab'
+        evaluation_id: context.evaluationId, backend_id: session.backendId ?? 'iab',
+        ...(session.isSubagent === true ? { is_subagent: true } : {})
       } }
     }
   })

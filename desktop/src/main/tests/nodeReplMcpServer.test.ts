@@ -334,6 +334,12 @@ describe('NodeReplMcpServer', () => {
     expect(computerManager.handleTurnEnded).toHaveBeenCalledWith('sub-thread', 'sub-turn')
     expect(computerManager.clearThreadApprovals).toHaveBeenCalledWith('sub-thread')
     expect(replManager.reset).toHaveBeenCalledWith('sub-thread', { preserveBrowserTabs: false })
+    expect(browserManagers.handleTurnNotification).toHaveBeenLastCalledWith(
+      'turn/completed',
+      { threadId: 'sub-thread', turnId: 'sub-turn' },
+      '/workspace/a',
+      { isSubagent: true }
+    )
   })
 
   it('rejects reusing an active thread id from a different workspace route', async () => {

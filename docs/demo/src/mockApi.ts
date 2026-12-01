@@ -343,15 +343,9 @@ const explicitApi = {
     getGithubIdentity: async () => null
   },
   chrome: {
-    checkSetup: async () => ({
-      extension: null,
-      nativeHost: null,
-      chromeRunning: null,
-      installedBrowsers: null,
-      bridge: null
-    }),
+    checkSetup: async () => ({}),
     installNativeHost: async () => ({}),
-    openChrome: async () => ({})
+    openBrowser: async () => ({})
   },
   desktopPlugins: {
     registerModule: async () => ({ entryUrl: '', styleUrls: [] }),

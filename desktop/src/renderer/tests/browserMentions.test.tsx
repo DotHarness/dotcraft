@@ -1,0 +1,75 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { LocaleProvider } from '../contexts/LocaleContext'
+import { FileSearchPopover } from '../components/conversation/FileSearchPopover'
+import { segmentsFromNativeInputParts } from '../components/conversation/parseUserMessageSegments'
+import { parseComposerTextWithCatalog, stringifyComposerDraftSegments } from '../components/conversation/richInputSerialization'
+import { buildComposerInputParts } from '../utils/composeInputParts'
+import { buildComposerHistory } from '../utils/composerHistory'
+import { createOptimisticUserMessage } from '../utils/inputPresentation'
+import type { ComposerDraftSegment } from '../types/composerDraft'
+import type { ConversationTurn } from '../types/conversation'
+import { installDesktopApiMock } from './desktopApiMock'
+
+const segments: ComposerDraftSegment[] = [
+  { type: 'browser', family: 'edge' },
+  { type: 'text', value: ' check the order status' }
+]
+
+describe('browser mentions', () => {
+  it('sends a browser chip as a mentionRef naming the browser family', () => {
+    const { inputParts } = buildComposerInputParts({ text: '', segments })
+
+    expect(inputParts).toEqual([
+      { type: 'mentionRef', name: 'Edge', path: 'plugin://chrome@dotcraft-bundled?browserFamily=edge' },
+      { type: 'text', text: ' check the order status' }
+    ])
+    expect(segmentsFromNativeInputParts(inputParts)[0]).toEqual({ type: 'browserRef', family: 'edge' })
+  })
+
+  it('shows a mention of another plugin by its name', () => {
+    expect(segmentsFromNativeInputParts([{ type: 'mentionRef', name: 'Demo', path: 'plugin://demo@market' }]))
+      .toEqual([{ type: 'text', value: '@Demo' }])
+  })
+
+  it('restores the chip from history and from its serialized link', () => {
+    const { inputParts } = buildComposerInputParts({ text: '', segments })
+    const turn: ConversationTurn = {
+      id: 'turn',
+      threadId: 'thread',
+      status: 'completed',
+      startedAt: '2026-12-01T00:00:00Z',
+      items: [createOptimisticUserMessage(inputParts, '', 'message')]
+    }
+
+    expect(buildComposerHistory([turn], 'thread')[0]!.segments).toEqual(segments)
+    expect(parseComposerTextWithCatalog(stringifyComposerDraftSegments(segments), {})).toEqual(segments)
+  })
+
+  it('lists matching browsers above files and selects one with Enter', async () => {
+    installDesktopApiMock({
+      settings: { get: async () => ({ locale: 'en' }) },
+      workspace: { searchFiles: async () => ({ files: [], indexStatus: 'ready' }) }
+    })
+    const onSelect = vi.fn()
+    render(
+      <LocaleProvider>
+        <FileSearchPopover
+          query="ed"
+          visible
+          workspacePath="/workspace"
+          onSelect={vi.fn()}
+          onComplete={vi.fn()}
+          onDismiss={vi.fn()}
+          browserMentions={{ browsers: ['chrome', 'edge'], load: vi.fn(), onSelect }}
+        />
+      </LocaleProvider>
+    )
+
+    const options = await screen.findAllByRole('option')
+    expect(options.map((option) => option.textContent)).toEqual(['EdgeBrowser'])
+
+    act(() => { fireEvent.keyDown(window, { key: 'Enter' }) })
+    expect(onSelect).toHaveBeenCalledWith('edge')
+  })
+})

@@ -1,3 +1,4 @@
+using DotCraft.Plugins;
 using DotCraft.Sessions;
 
 namespace DotCraft.Skills;
@@ -31,6 +32,14 @@ public sealed partial class SkillsLoader
 
         return entries;
     }
+
+    /// <summary>Lists the enabled skills an installed, enabled plugin contributes, matched by its plugin key.</summary>
+    public IReadOnlyList<SkillInfo> ListPluginSkills(string pluginKey) =>
+        ListSkills()
+            .Where(skill => skill.Enabled
+                            && skill.PluginKey is { } key
+                            && PluginIds.KeysEqual(key, pluginKey))
+            .ToArray();
 
     private void MarkChanged() => Interlocked.Increment(ref _revision);
 

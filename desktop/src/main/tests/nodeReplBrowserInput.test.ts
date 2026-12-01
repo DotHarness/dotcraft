@@ -13,7 +13,7 @@ vi.mock('electron', () => ({
   BrowserWindow: vi.fn()
 }))
 
-const workerFixture = createReplWorkerFixture()
+const workerFixture = createReplWorkerFixture({ passThroughBrowserEngine: true })
 afterAll(() => workerFixture.dispose())
 
 type FakeBrowser = ReturnType<typeof createFakeBrowserManager>

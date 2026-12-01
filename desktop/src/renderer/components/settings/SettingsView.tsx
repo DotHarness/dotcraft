@@ -299,7 +299,6 @@ export function SettingsView({
   const [clearingBrowserCookies, setClearingBrowserCookies] = useState(false)
   const [browserUseInstallOpen, setBrowserUseInstallOpen] = useState(false)
   const [browserUseInstalling, setBrowserUseInstalling] = useState(false)
-  const [chromeDetailRequested, setChromeDetailRequested] = useState(false)
   const [baselineConnection, setBaselineConnection] = useState<{
     binarySource: BinarySource
     binaryPath: string
@@ -831,7 +830,6 @@ export function SettingsView({
   useEffect(() => {
     if (openChromeSettingsSeq <= 0) return
     setActiveSettingsTab('computerControl')
-    setChromeDetailRequested(true)
   }, [openChromeSettingsSeq])
 
   useEffect(() => {
@@ -1909,10 +1907,7 @@ export function SettingsView({
             )}
 
             {activeSettingsTab === 'computerControl' && (
-              <ComputerUsePanel
-                chromeDetailRequested={chromeDetailRequested}
-                onChromeDetailRequestHandled={() => setChromeDetailRequested(false)}
-              />
+              <ComputerUsePanel />
             )}
 
             {activeSettingsTab === 'usage' && (

@@ -6,7 +6,8 @@ import { basename, dirname, join, resolve } from 'node:path'
 
 const FRAME_HEADER_BYTES = 4
 const MAX_FRAME_BYTES = 16 * 1024 * 1024
-const WINDOWS_PIPE_PREFIX = '\\\\.\\pipe\\dotcraft-browser-use-dotcraft-'
+export const WINDOWS_PIPE_ROOT = '\\\\.\\pipe\\'
+const WINDOWS_NAMESPACE_PREFIX = `${WINDOWS_PIPE_ROOT}dotcraft-browser-use-`
 const UNIX_PIPE_DIR = 'dotcraft-browser-use'
 
 export interface BrowserUseBackendRequestHandler {
@@ -82,13 +83,13 @@ interface JsonRpcRequest {
   params?: unknown
 }
 
-function browserUsePipeDirectory(): string {
+export function browserUsePipeDirectory(): string {
   return join(tmpdir(), UNIX_PIPE_DIR)
 }
 
 export function createBrowserUsePipePath(nonce = randomBytes(8).toString('hex')): string {
   if (platform() === 'win32') {
-    return `${WINDOWS_PIPE_PREFIX}${process.pid}-${nonce}`
+    return `${WINDOWS_NAMESPACE_PREFIX}dotcraft-${process.pid}-${nonce}`
   }
   return join(browserUsePipeDirectory(), `dotcraft-${process.pid}-${nonce}.sock`)
 }
@@ -100,13 +101,11 @@ export function isAllowedBrowserUsePipePath(
   if (!path) return false
   if (currentPlatform === 'win32') {
     const normalized = path.replace(/\//g, '\\').toLowerCase()
-    return normalized.startsWith(WINDOWS_PIPE_PREFIX) && normalized.length > WINDOWS_PIPE_PREFIX.length
+    return normalized.startsWith(WINDOWS_NAMESPACE_PREFIX) && normalized.length > WINDOWS_NAMESPACE_PREFIX.length
   }
 
   const resolvedPath = resolve(path)
-  const allowedDir = resolve(tmpdir(), UNIX_PIPE_DIR)
-  return dirname(resolvedPath) === allowedDir &&
-    /^dotcraft-[^/\\]+\.sock$/.test(basename(resolvedPath))
+  return dirname(resolvedPath) === resolve(browserUsePipeDirectory()) && /^[^/\\]+\.sock$/.test(basename(resolvedPath))
 }
 
 export function encodeBrowserUseBackendFrame(payload: unknown): Buffer {
@@ -240,9 +239,12 @@ export class BrowserUseBackendServer {
 
   private handleSocket(socket: Socket): void {
     const decoder = new BrowserUseBackendFrameDecoder()
+    const pending = new Set<AbortController>()
     this.sockets.add(socket)
     socket.once('close', () => {
       this.sockets.delete(socket)
+      for (const controller of pending) controller.abort()
+      pending.clear()
     })
     socket.on('error', () => {
       this.sockets.delete(socket)
@@ -257,12 +259,12 @@ export class BrowserUseBackendServer {
         return
       }
       for (const frame of frames) {
-        void this.handleFrame(socket, frame)
+        void this.handleFrame(socket, frame, pending)
       }
     })
   }
 
-  private async handleFrame(socket: Socket, frame: string): Promise<void> {
+  private async handleFrame(socket: Socket, frame: string, pending: Set<AbortController>): Promise<void> {
     let request: JsonRpcRequest
     try {
       request = JSON.parse(frame) as JsonRpcRequest
@@ -289,11 +291,14 @@ export class BrowserUseBackendServer {
       cancel: () => abortController.abort()
     }
 
+    pending.add(abortController)
     try {
       const result = await this.handler.handleBrowserUseBackendRequest(request.method, params, context)
       if (hasId && !context.signal.aborted) this.writeResponse(socket, id, result)
     } catch (error) {
       if (hasId && !context.signal.aborted) this.writeError(socket, id, error)
+    } finally {
+      pending.delete(abortController)
     }
   }
 

@@ -3,12 +3,21 @@ import { execFile } from 'child_process'
 import { existsSync, readFileSync } from 'fs'
 import { homedir } from 'os'
 import { join } from 'path'
-import { ChromeRelayClient, chromeRelayPipeCandidates } from './chrome/chromeRelayClient'
-import type { ChromeSetupCheckStatus, ChromeSetupStatus } from '../shared/chromeSetup'
-export type { ChromeSetupCheckStatus, ChromeSetupStatus } from '../shared/chromeSetup'
+import { probeExtensionBackends } from './browserUseExtensionBackends'
+import { browserSetupStatus, installedBrowserFamilies } from './browserSetupChecks'
+import {
+  BROWSER_FAMILIES,
+  isBrowserFamily,
+  type BrowserFamily,
+  type BrowserNativeHostRequest,
+  type BrowserOpenRequest,
+  type BrowserSetupRequest,
+  type BrowserSetupResult
+} from '../shared/chromeSetup'
 
-export interface ChromeOpenRequest {
-  url?: string
+interface BrowserDescriptor {
+  displayName: string
+  extensionsUrl: string
 }
 
 export function resolveBundledChromePluginRoot(): string {
@@ -40,13 +49,14 @@ function chromeScriptPath(workspacePath: string | undefined, scriptName: string)
   return join(resolveChromePluginRoot(workspacePath), 'scripts', scriptName)
 }
 
-function chromeExtensionMetadataPath(workspacePath?: string): string {
-  return chromeScriptPath(workspacePath, 'extension-id.json')
+function readBrowserDescriptor(workspacePath: string | undefined, browser: BrowserFamily): BrowserDescriptor {
+  const descriptors = JSON.parse(readFileSync(chromeScriptPath(workspacePath, 'browsers.json'), 'utf8')) as Record<BrowserFamily, BrowserDescriptor>
+  return descriptors[browser]
 }
 
 function readChromeExtensionId(workspacePath?: string): string | null {
   try {
-    const metadata = JSON.parse(readFileSync(chromeExtensionMetadataPath(workspacePath), 'utf8')) as { extensionId?: unknown }
+    const metadata = JSON.parse(readFileSync(chromeScriptPath(workspacePath, 'extension-id.json'), 'utf8')) as { extensionId?: unknown }
     const extensionId = typeof metadata.extensionId === 'string' ? metadata.extensionId.trim() : ''
     return /^[a-z]{32}$/i.test(extensionId) ? extensionId : null
   } catch {
@@ -54,9 +64,10 @@ function readChromeExtensionId(workspacePath?: string): string | null {
   }
 }
 
-export function resolveChromeExtensionManagementUrl(workspacePath?: string): string {
+function extensionManagementUrl(workspacePath: string | undefined, browser: BrowserFamily): string {
+  const { extensionsUrl } = readBrowserDescriptor(workspacePath, browser)
   const extensionId = readChromeExtensionId(workspacePath)
-  return extensionId ? `chrome://extensions/?id=${encodeURIComponent(extensionId)}` : 'chrome://extensions'
+  return extensionId ? `${extensionsUrl}/?id=${encodeURIComponent(extensionId)}` : extensionsUrl
 }
 
 function resolveNodeRuntime(): { command: string; env: NodeJS.ProcessEnv } {
@@ -107,167 +118,68 @@ export function runChromeSetupScript(
   })
 }
 
-export async function checkChromeSetup(workspacePath?: string): Promise<ChromeSetupStatus> {
-  const [extensionRaw, nativeHostRaw, chromeRunningRaw, installedBrowsersRaw, backendRaw] = await Promise.all([
-    runChromeSetupScript(workspacePath, 'check-extension-installed.js', ['--json']),
-    runChromeSetupScript(workspacePath, 'check-native-host-manifest.js', ['--json']),
-    runChromeSetupScript(workspacePath, 'chrome-is-running.js', ['--check', '--json']),
-    runChromeSetupScript(workspacePath, 'installed-browsers.js', ['--check', '--json']),
-    checkChromeBridge()
-  ])
-  return {
-    extension: normalizeSetupCheck('extension', extensionRaw),
-    nativeHost: normalizeSetupCheck('nativeHost', nativeHostRaw),
-    chromeRunning: normalizeSetupCheck('chromeRunning', chromeRunningRaw),
-    installedBrowsers: normalizeSetupCheck('installedBrowsers', installedBrowsersRaw),
-    backend: normalizeSetupCheck('backend', backendRaw)
-  }
-}
-
-async function checkChromeBridge(): Promise<unknown> {
-  const candidates = await chromeRelayPipeCandidates()
-  const disconnected = (error: string) => ({
-    ok: false,
-    code: 'backendDisconnected',
-    candidateCount: candidates.length,
-    error,
-    action: 'clickExtensionRefresh'
-  })
-  if (candidates.length === 0) return disconnected('Chrome backend native pipe was not discovered.')
-  const client = new ChromeRelayClient({ listPipes: async () => candidates })
-  try {
-    const info = await client.request<{ protocolVersion?: number }>('hello', {}, 2_000)
-    return { ok: true, code: 'backendConnected', candidateCount: candidates.length, protocolVersion: info?.protocolVersion }
-  } catch (error) {
-    return disconnected(normalizeBridgeError(error))
-  } finally {
-    client.close()
-  }
-}
-
-function normalizeBridgeError(error: unknown): string {
-  if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') {
-    return error.message
-  }
-  return typeof error === 'string' ? error : 'Chrome backend is not connected.'
-}
-
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value != null && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
     : null
 }
 
-function numberField(record: Record<string, unknown> | null, key: string): number | undefined {
-  const value = record?.[key]
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+function requireBrowserFamily(value: unknown): BrowserFamily {
+  if (isBrowserFamily(value)) return value
+  throw new Error(`Unsupported browser: ${String(value)}. Use ${BROWSER_FAMILIES.join(' or ')}.`)
 }
 
-function stringField(record: Record<string, unknown> | null, key: string): string | undefined {
-  const value = record?.[key]
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
-
-function booleanField(record: Record<string, unknown> | null, key: string): boolean | undefined {
-  const value = record?.[key]
-  return typeof value === 'boolean' ? value : undefined
-}
-
-function setupSafeDetails(kind: string, record: Record<string, unknown> | null): ChromeSetupCheckStatus['safeDetails'] | undefined {
-  const details: Record<string, string | number | boolean> = {}
-  if (kind === 'backend') {
-    const protocolVersion = numberField(record, 'protocolVersion')
-    const candidateCount = numberField(record, 'candidateCount')
-    const backendId = stringField(record, 'backendId')
-    if (protocolVersion != null) details.protocolVersion = protocolVersion
-    if (candidateCount != null) details.candidateCount = candidateCount
-    if (backendId) details.backendId = backendId
-  }
-  if (kind === 'chromeRunning') {
-    const processCount = numberField(record, 'processCount')
-    if (processCount != null) details.processCount = processCount
-  }
-  if (kind === 'installedBrowsers') {
-    const browsers = record?.browsers
-    if (Array.isArray(browsers)) details.browserCount = browsers.length
-  }
-  if (kind === 'nativeHost') {
-    for (const key of ['exists', 'hostExists', 'wrapperValid']) {
-      const value = booleanField(record, key)
-      if (value != null) details[key] = value
-    }
-  }
-  return Object.keys(details).length > 0 ? details : undefined
-}
-
-function normalizeSetupCheck(kind: string, value: unknown): ChromeSetupCheckStatus {
+export function parseBrowserSetupRequest(value: unknown): BrowserSetupRequest {
+  if (value == null) return {}
   const record = asRecord(value)
-  const ok = record?.ok === true
-  const code = stringField(record, 'code')
+  if (!record) throw new Error('Expected { browser } with browser set to chrome or edge.')
+  return record.browser === undefined ? {} : { browser: requireBrowserFamily(record.browser) }
+}
 
-  if (kind === 'installedBrowsers') {
-    return {
-      ok,
-      code: code ?? (ok ? 'chromeInstalled' : 'chromeMissing'),
-      message: ok ? 'Google Chrome is installed.' : 'Google Chrome was not found.',
-      action: ok ? undefined : 'installChrome',
-      safeDetails: setupSafeDetails(kind, record)
-    }
-  }
-  if (kind === 'extension') {
-    return {
-      ok,
-      code: code ?? (ok ? 'extensionReady' : 'extensionNotReady'),
-      message: ok ? 'DotCraft Chrome extension is ready.' : 'DotCraft Chrome extension is not ready.',
-      action: ok ? undefined : 'openExtensions'
-    }
-  }
-  if (kind === 'nativeHost') {
-    const message = stringField(record, 'message')
-    return {
-      ok,
-      code: code ?? (ok ? 'nativeHostReady' : 'nativeHostMissing'),
-      message: message ?? (ok ? 'Chrome Native Host is installed.' : 'Chrome Native Host needs to be installed or repaired.'),
-      action: ok ? undefined : 'repairNativeHost',
-      safeDetails: setupSafeDetails(kind, record)
-    }
-  }
-  if (kind === 'chromeRunning') {
-    return {
-      ok,
-      code: code ?? (ok ? 'chromeRunning' : 'chromeNotRunning'),
-      message: ok ? 'Chrome is running.' : 'Chrome is not running.',
-      action: ok ? undefined : 'openChrome',
-      safeDetails: setupSafeDetails(kind, record)
-    }
-  }
+export function parseBrowserOpenRequest(value: unknown): BrowserOpenRequest {
+  const record = asRecord(value)
   return {
-    ok,
-    code: code ?? (ok ? 'backendConnected' : 'backendDisconnected'),
-    message: ok ? 'Chrome backend is connected.' : 'Chrome backend is disconnected.',
-    action: ok ? undefined : 'clickExtensionRefresh',
-    safeDetails: setupSafeDetails('backend', record)
+    browser: requireBrowserFamily(record?.browser),
+    ...(record?.page === 'extensions' ? { page: 'extensions' as const } : {}),
+    ...(typeof record?.url === 'string' ? { url: record.url } : {})
   }
 }
 
-export async function installChromeNativeHost(workspacePath?: string): Promise<unknown> {
-  return runChromeSetupScript(workspacePath, 'installManifest.mjs', [])
+export function parseBrowserNativeHostRequest(value: unknown): BrowserNativeHostRequest {
+  return { browser: requireBrowserFamily(asRecord(value)?.browser) }
 }
 
-export async function openChromeWindow(
-  workspacePath: string | undefined,
-  request: ChromeOpenRequest = {}
-): Promise<unknown> {
-  const url = normalizeChromeOpenUrl(request.url, workspacePath)
-  return runChromeSetupScript(workspacePath, 'open-chrome-window.js', ['--json', url])
+export async function checkBrowserSetup(workspacePath: string | undefined, browser?: BrowserFamily): Promise<BrowserSetupResult> {
+  const [installedRaw, backends] = await Promise.all([
+    runChromeSetupScript(workspacePath, 'installed-browsers.js', ['--json']),
+    probeExtensionBackends()
+  ])
+  const installed = installedBrowserFamilies(installedRaw)
+  const families = browser ? [browser] : BROWSER_FAMILIES.filter((family) => installed.has(family))
+  const entries = await Promise.all(families.map(async (family) => {
+    const args = ['--browser', family, '--json']
+    const [extension, nativeHost, running] = await Promise.all([
+      runChromeSetupScript(workspacePath, 'check-extension-installed.js', args),
+      runChromeSetupScript(workspacePath, 'check-native-host-manifest.js', args),
+      runChromeSetupScript(workspacePath, 'chrome-is-running.js', args)
+    ])
+    const { displayName } = readBrowserDescriptor(workspacePath, family)
+    const scripts = { installed: installed.has(family), extension, nativeHost, running }
+    return [family, browserSetupStatus(family, displayName, scripts, backends)] as const
+  }))
+  return Object.fromEntries(entries)
 }
 
-function normalizeChromeOpenUrl(value?: string, workspacePath?: string): string {
+export async function installBrowserNativeHost(workspacePath: string | undefined, request: BrowserNativeHostRequest): Promise<unknown> {
+  return runChromeSetupScript(workspacePath, 'installManifest.mjs', ['--browser', request.browser])
+}
+
+export async function openBrowserWindow(workspacePath: string | undefined, request: BrowserOpenRequest): Promise<unknown> {
+  const url = request.page === 'extensions' ? extensionManagementUrl(workspacePath, request.browser) : normalizeOpenUrl(request.url)
+  return runChromeSetupScript(workspacePath, 'open-chrome-window.js', ['--browser', request.browser, '--json', url])
+}
+
+function normalizeOpenUrl(value?: string): string {
   const trimmed = value?.trim()
-  if (!trimmed) return 'about:blank'
-  if (trimmed === 'about:blank') return trimmed
-  if (/^https?:\/\//i.test(trimmed)) return trimmed
-  if (/^chrome:\/\/extensions\/?$/i.test(trimmed)) return resolveChromeExtensionManagementUrl(workspacePath)
-  if (/^chrome:\/\/extensions(?:\/|\?|$)/i.test(trimmed)) return trimmed
-  return 'about:blank'
+  return trimmed && /^https?:\/\//i.test(trimmed) ? trimmed : 'about:blank'
 }

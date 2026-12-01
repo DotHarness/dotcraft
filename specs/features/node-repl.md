@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.10.0 |
+| Version | 0.16.1 |
 | Status | Living |
-| Date | 2026-11-27 |
+| Date | 2026-12-01 |
 
 The Desktop exposes `NodeReplJs` through a local, in-process MCP server (`node_repl`) backed by one lazily created Electron utility process per task. This execution contract is shared by the in-app browser and Chrome clients and by Windows computer use. Evaluation runs as a standard MCP `tools/call` carrying `_meta["dotcraft/callContext"]`, returning text, base64 image blocks, structured surface metadata, and MCP error results.
 
@@ -38,7 +38,7 @@ The manager owns task routing, a serial queue per task, and browser coordination
 
 Evaluation and host messages include task identity, evaluation identity and process generation. Host capabilities and output are scoped to the active evaluation; old callbacks, replies and process results cannot contribute to a later call. Worker startup and cancellation acknowledgments belong to their process channel.
 
-Outer timeout, cancellation, explicit reset, task deletion and Desktop connection teardown terminate the task process. Before termination the manager cancels pending browser backend operations for the evaluation, in-app and Chrome alike. Subsequent calls start a new lexical environment and module cache. Other tasks remain unaffected. Pending calls invalidated by reset or teardown do not execute in the replacement process.
+Outer timeout, cancellation, explicit reset, task deletion and Desktop connection teardown terminate the task process. Before termination the manager cancels pending in-app browser backend operations for the evaluation. Termination closes the process's backend connections, so extension backends cancel that process's pending commands. Subsequent calls start a new lexical environment and module cache. Other tasks remain unaffected. Pending calls invalidated by reset or teardown do not execute in the replacement process.
 
 Reset does not close delivered user pages. Capability owners receive cancellation before process termination and retain responsibility for resources whose lifetime extends beyond an evaluation.
 

@@ -1,6 +1,4 @@
-import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
-import { dirname, join } from 'node:path'
 import { BrowserWindow } from 'electron'
 import {
   BrowserUseBackendError,
@@ -9,124 +7,69 @@ import {
   type BrowserUseBackendRequestHandler
 } from './browserUseBackendServer'
 import { viewerBrowserManager } from './viewerBrowser'
+import type { BrowserUseViewerHost } from './browserUseViewerHost'
+import { browserUseElicitationResponse } from './browserUseElicitation'
 import { observeBrowserUseTab } from './browserUseTabObservation'
 import { assertBrowserPageNavigation } from './browserSessionPolicy'
 import { BrowserScreenshot, type BrowserScreenshotContext } from './browserScreenshot'
 import { BrowserTabLifecycle, readBrowserTurnNotification } from './browserTabLifecycle'
-import {
-  BrowserFrameSessions,
-  FRAME_AUTO_ATTACH,
-  TOP_FRAME_TARGET,
-  type BrowserFrameSend,
-  type BrowserFrameTarget
-} from './browserUseFrames'
-import { browserObservationSource } from './browserUseObservation'
+import { FRAME_AUTO_ATTACH } from './browserEngine/frames'
 import { withAutomationInput } from './browserAutomationInput'
 import { browserFocusIsolation } from './browserFocusIsolation'
 import { BrowserUseViewports, normalizeViewportSize, type ViewportSize } from './browserUseViewport'
-import type { AppSettings } from './settings'
-import { IAB_BACKEND_PROFILE, type BrowserUseBackendProfile } from './browserUseBackendProfile'
+import { IAB_BACKEND_PROFILE } from './browserUseBackendProfile'
+import { isBrowserUseUrlAllowed as isBrowserUseUrlAllowedByPolicy } from './browserUsePolicy'
 import {
-  isBrowserUseUrlAllowed as isBrowserUseUrlAllowedByPolicy,
-  normalizeBrowserUseDomainList,
-  resolveBrowserUseNavigationDecision
-} from './browserUsePolicy'
+  appendOperationDiagnostics,
+  recordActiveOperation,
+  runBrowserOperation,
+  type BrowserUseOperationTrace
+} from './browserUseOperations'
+import {
+  BROWSER_USE_MAX_RESULT_BYTES,
+  backendCommandTimeoutMs,
+  queueBackendTabCommand,
+  runBackendCommand,
+  type BackendPendingCommand
+} from './browserUseBackendCommands'
+import {
+  objectParam,
+  parseBackendFinalizeKeep,
+  positiveIntegerParam,
+  stringParam,
+  type BrowserFinalizeKeepStatus
+} from './browserUseBackendParams'
+import {
+  chromiumErrorPageFailure,
+  isDuplicateNavigationFailure,
+  navigationFailureData,
+  navigationFailureError,
+  navigationFailureFromFailLoad,
+  type BrowserUseNavigationFailure
+} from './browserUseNavigationFailures'
+import { BrowserUseNavigationApprovals, type BrowserUsePolicyHost } from './browserUseNavigationApprovals'
 import {
   BROWSER_USE_OPEN_CHANNEL,
-  type BrowserUseApprovalRequestPayload,
-  type BrowserUseApprovalResponseAction,
   type BrowserUseApprovalResponsePayload,
   type BrowserUseClosePayload,
   type BrowserUseOpenPayload
 } from '../shared/viewer/types'
 
-const require = createRequire(import.meta.url)
-const playwrightCoreRoot = dirname(require.resolve('playwright-core/package.json'))
-const { source: playwrightInjectedScriptSource } = require(join(playwrightCoreRoot, 'lib/generated/injectedScriptSource.js')) as { source: string }
-
 const BROWSER_USE_CLOSE_CHANNEL = 'viewer:browser:close'
-const BROWSER_USE_APPROVAL_REQUEST_CHANNEL = 'viewer:browser:approval-request'
-const BROWSER_USE_APPROVAL_TIMEOUT_MS = 120_000
 const BROWSER_USE_OPERATION_TIMEOUT_MS = 10_000
 const BROWSER_USE_NAVIGATION_TIMEOUT_MS = 30_000
 const BROWSER_USE_BLANK_TAB_READY_TIMEOUT_MS = 5_000
-const BROWSER_USE_NETWORK_IDLE_QUIET_MS = 500
+const BROWSER_USE_HISTORY_LOAD_TIMEOUT_MS = 30_000
 const BROWSER_USE_INPUT_METHODS = new Set(['Input.dispatchMouseEvent', 'Input.dispatchKeyEvent', 'Input.insertText'])
-const BROWSER_USE_MAX_RESULT_BYTES = 1024 * 1024
-const BROWSER_USE_SNAPSHOT_ELEMENT_LIMIT = 200
-const BROWSER_USE_SNAPSHOT_FRAME_LIMIT = 16
-const FRAME_OBJECT_GROUP = 'dotcraft-browser-use-frames'
-const FOCUSED_OPAQUE_FRAME_SOURCE = `(() => {
-  const walk = root => {
-    const element = root.activeElement
-    if (!element) return null
-    if (element.shadowRoot) return walk(element.shadowRoot)
-    if (element.tagName !== 'IFRAME' && element.tagName !== 'FRAME') return null
-    return element.contentDocument ? walk(element.contentDocument) : element
-  }
-  return walk(document)
-})()`
-
-type BrowserUseLoadState = 'commit' | 'domcontentloaded' | 'load' | 'networkidle'
 
 export interface BrowserUseImageResult {
   mediaType: string
   dataBase64: string
 }
 
-export interface BrowserUseViewerHost {
-  setCaptureSurface(win: BrowserWindow, tabId: string, size: { width: number; height: number } | null): void
-  createAutomationTab(win: BrowserWindow, params: {
-    tabId: string
-    threadId?: string
-    workspacePath: string
-    projectKey?: string
-    initialUrl?: string
-    sessionUrl?: string
-    allowFileScheme?: boolean
-    temporary?: boolean
-    sessionName?: string
-  }): unknown
-  getTabWebContents(win: BrowserWindow, tabId: string): Electron.WebContents | null
-  ensureTabWebContents(win: BrowserWindow, tabId: string): Promise<Electron.WebContents>
-  listAutomationTargetTabs(win: BrowserWindow, threadId: string, projectKey?: string): Array<{ tabId: string; currentUrl: string; title: string; loading: boolean }>
-  loadAutomationUrl(win: BrowserWindow, params: { tabId: string; url: string }): Promise<void>
-  destroyTab(win: BrowserWindow, tabId: string): void
-  snapshotState(win: BrowserWindow, tabId: string): {
-    tabId: string
-    browserStorageId?: string
-    projectKey?: string
-    currentUrl: string
-    title: string
-    loading: boolean
-  } | null
-  setAutomationState(win: BrowserWindow, params: {
-    tabId: string
-    threadId?: string
-    active: boolean
-    release?: boolean
-    sessionName?: string
-    action?: string
-  }): void
-  setViewport(win: BrowserWindow, params: { tabId: string; viewport: ViewportSize | undefined }): void
-  getLayoutSize(win: BrowserWindow, tabId: string): ViewportSize
-  isVisible(win: BrowserWindow, tabId: string): boolean
-  requestVisibility?(win: BrowserWindow, params: { tabId: string; visible: boolean }): void
-  moveMouse(win: BrowserWindow, params: { tabId: string; x: number; y: number; waitForArrival?: boolean }): Promise<void>
-  refreshAutomationTargetTabs?(win: BrowserWindow, threadId: string): Promise<void>
-  prepareNavigation?(page: Electron.WebContents, url: string): string
-}
-
-interface BrowserUsePolicyHost {
-  getSettings(): AppSettings
-  updateSettings(partial: Partial<AppSettings>): Promise<void>
-}
-
 interface BrowserUseTabRuntime {
   id: string
   owner: BrowserWindow
-  logs: BrowserUseLogEntry[]
-  clipboardItems: BrowserUseClipboardItem[]
   adopted?: boolean
   userOwned?: boolean
   disposeListeners?: () => void
@@ -136,7 +79,6 @@ interface BrowserUseTabRuntime {
   presentedInRenderer?: boolean
   cdpAttached?: boolean
   targetSessions: Map<string, string>
-  frames: BrowserFrameSessions
   backendQueue?: Promise<void>
   debuggerMessageHandler?: (...args: unknown[]) => void
   debuggerDetachHandler?: (...args: unknown[]) => void
@@ -150,28 +92,6 @@ interface BrowserUseCreateTabOptions {
   purpose?: 'normal' | 'temporary-content'
 }
 
-interface BrowserUseClipboardEntry {
-  mime_type: string
-  text?: string
-  base64?: string
-}
-
-interface BrowserUseClipboardItem {
-  entries: BrowserUseClipboardEntry[]
-  presentation_style?: 'unspecified' | 'inline' | 'attachment'
-}
-
-interface BrowserUseNavigationFailure {
-  errorCode?: number
-  errorDescription: string
-  validatedURL: string
-  finalURL: string
-  isMainFrame: boolean
-  timestamp: number
-}
-
-type BrowserFinalizeKeepStatus = 'handoff' | 'deliverable'
-
 interface BrowserSessionMetadata {
   protocolVersion?: number
   sessionId?: string
@@ -180,31 +100,6 @@ interface BrowserSessionMetadata {
   evaluationId?: string
   backendId?: string
   isSubagent?: boolean
-}
-
-interface BrowserUseOperationTrace {
-  operation: string
-  tabId: string
-  startedAt: number
-  elapsedMs?: number
-  timeoutMs: number
-  url: string
-  status: 'active' | 'completed' | 'failed' | 'timeout' | 'cancelled' | 'stale'
-  error?: string
-}
-
-interface BrowserUseLogEntry {
-  level: string
-  message: string
-  timestamp: string
-  url?: string
-}
-
-interface BrowserUseBackendPendingCommand {
-  abortController: AbortController
-  evaluationId?: string
-  operation: string
-  tabId?: string
 }
 
 interface BrowserUseThreadRuntime {
@@ -226,7 +121,7 @@ interface BrowserUseThreadRuntime {
   backendTabIds: Map<string, number>
   backendTabs: Map<number, BrowserUseTabRuntime>
   recentUserBackendTabIds: Set<number>
-  pendingBackendCommands: Map<unknown, BrowserUseBackendPendingCommand>
+  pendingBackendCommands: Map<unknown, BackendPendingCommand>
   activeOperation?: BrowserUseOperationTrace
   operationHistory: BrowserUseOperationTrace[]
   pendingViewport?: ViewportSize
@@ -238,30 +133,6 @@ interface BrowserUseOperationTimeouts {
   operationMs?: number
   navigationMs?: number
   blankTabReadyMs?: number
-}
-
-interface BrowserUseElementMatch {
-  ref?: string
-  index: number
-  tagName: string
-  tag?: string
-  role: string
-  name: string
-  text: string
-  href?: string
-  testId?: string
-  selector: string
-  visible: boolean
-  enabled: boolean
-  visibleText: string
-  ariaName: string
-  frameSelectors?: string[]
-  boundingBox: {
-    x: number
-    y: number
-    width: number
-    height: number
-  } | null
 }
 
 export function normalizeBrowserUseUrl(input: string): string | null {
@@ -296,20 +167,11 @@ function sanitizeThreadId(threadId: string): string {
   return threadId.replace(/[^a-zA-Z0-9_-]/g, '_')
 }
 
-function isChromiumErrorPageUrl(url: string): boolean {
-  return /^chrome-error:\/\//i.test(url)
-}
-
 export class BrowserUseManager implements BrowserUseBackendRequestHandler {
   private readonly screenshots = new BrowserScreenshot()
   private readonly runtimes = new Map<string, BrowserUseThreadRuntime>()
   private readonly runtimesBySessionId = new Map<string, BrowserUseThreadRuntime>()
-  private readonly pendingApprovals = new Map<string, {
-    resolve: (action: BrowserUseApprovalResponseAction) => void
-    timer: ReturnType<typeof setTimeout>
-    onClosed: () => void
-    owner: BrowserWindow
-  }>()
+  private readonly approvals = new BrowserUseNavigationApprovals()
   private readonly closedTabIdsByOwner = new WeakMap<BrowserWindow, Set<string>>()
   private readonly viewports = new BrowserUseViewports<BrowserUseTabRuntime>({
     send: async (tab, method, params) => {
@@ -323,13 +185,10 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
       this.handleBrowserUseBackendRequest(method, params, context)
   })
   private nextBackendTabId = 1
-  private nextApprovalId = 1
-  private policyHost: BrowserUsePolicyHost | null = null
 
   constructor(
     private readonly viewerHost: BrowserUseViewerHost = viewerBrowserManager,
-    private readonly timeouts: BrowserUseOperationTimeouts = {},
-    private readonly profile: BrowserUseBackendProfile = IAB_BACKEND_PROFILE
+    private readonly timeouts: BrowserUseOperationTimeouts = {}
   ) {}
 
   private operationTimeoutMs(): number {
@@ -345,17 +204,15 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
   }
 
   setPolicyHost(host: BrowserUsePolicyHost): void {
-    this.policyHost = host
+    this.approvals.setPolicyHost(host)
   }
 
   handleApprovalResponse(payload: BrowserUseApprovalResponsePayload, ownerId: number): boolean {
-    const pending = this.pendingApprovals.get(payload.requestId)
-    if (!pending || pending.owner.webContents.id !== ownerId) return false
-    this.pendingApprovals.delete(payload.requestId)
-    clearTimeout(pending.timer)
-    pending.owner.off('closed', pending.onClosed)
-    pending.resolve(payload.action)
-    return true
+    return this.approvals.handleResponse(payload, ownerId)
+  }
+
+  private async ensureNavigationAllowed(owner: BrowserWindow, runtime: BrowserUseThreadRuntime, tabId: string, url: string): Promise<void> {
+    await this.approvals.ensureAllowed(owner, { threadId: runtime.threadId, tabId, url, sessionName: runtime.sessionName })
   }
 
   async prepareNodeRepl(owner: BrowserWindow, params: {
@@ -385,7 +242,7 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
       sessionId: params.browserSession?.sessionId ?? params.threadId,
       turnId: params.browserSession?.turnId ?? params.evaluationId,
       evaluationId: params.browserSession?.evaluationId ?? params.evaluationId,
-      backendId: this.profile.id,
+      backendId: IAB_BACKEND_PROFILE.id,
       ...(runtime.isSubagent ? { isSubagent: true } : {})
     }
     const sessionId = runtime.browserSession.sessionId
@@ -407,9 +264,9 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     }
     runtime.activeEvaluationId = undefined
     runtime.activeAbortSignal = undefined
-    this.recordActiveOperation(runtime, 'cancelled')
+    recordActiveOperation(runtime, 'cancelled')
     runtime.activeOperation = undefined
-    this.appendOperationDiagnostics(runtime, 'Browser evaluation aborted.')
+    appendOperationDiagnostics(runtime, 'Browser evaluation aborted.')
     for (const [key, pending] of runtime.pendingBackendCommands) {
       if (!evaluationId || !pending.evaluationId || pending.evaluationId === evaluationId) {
         pending.abortController.abort()
@@ -417,13 +274,16 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
       }
     }
     for (const tab of runtime.tabs.values()) {
-      if (this.isListedOnly(tab)) continue
       try {
         this.webContentsFor(tab.owner, tab.id).stop()
       } catch {}
       this.setAutomationState(runtime, tab, false)
     }
     return { ok: true }
+  }
+
+  isSubagentThread(threadId: string): boolean {
+    return this.runtimes.get(threadId)?.isSubagent === true
   }
 
   handleTurnNotification(method: string, params: unknown, workspacePath?: string): ReturnType<typeof readBrowserTurnNotification> {
@@ -499,7 +359,7 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
       backendTabIds: new Map<string, number>(),
       backendTabs: new Map<number, BrowserUseTabRuntime>(),
       recentUserBackendTabIds: new Set<number>(),
-      pendingBackendCommands: new Map<unknown, BrowserUseBackendPendingCommand>(),
+      pendingBackendCommands: new Map<unknown, BackendPendingCommand>(),
       operationHistory: [],
       browserVisible: false,
       isSubagent: false
@@ -538,7 +398,9 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     const runtime = this.runtimeForBackendParams(params)
     const turnId = typeof params.turn_id === 'string' ? params.turn_id : runtime.browserSession?.turnId
     if (turnId) runtime.lifecycle.recordUse(turnId)
-    return await this.withBackendCommand(runtime, method, params, context ?? this.standaloneBackendContext(method), async (signal) => {
+    const timeoutMs = backendCommandTimeoutMs(params, this.operationTimeoutMs())
+    const timeoutData = () => this.backendCommandTimeoutData(runtime, method, params)
+    return await runBackendCommand(runtime, method, params, context ?? this.standaloneBackendContext(method), { timeoutMs, timeoutData }, async (signal) => {
       switch (method) {
         case 'getInfo':
           return this.backendInfo(runtime)
@@ -591,133 +453,7 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
   }
 
   async handleBrowserUseElicitation(threadId: string, request: unknown): Promise<Record<string, unknown>> {
-    const payload = request && typeof request === 'object' && !Array.isArray(request)
-      ? request as Record<string, unknown>
-      : {}
-    const meta = this.elicitationMeta(payload)
-    const fileTransfer = typeof meta.file_transfer === 'string' ? meta.file_transfer : undefined
-    if (fileTransfer === 'download') {
-      return {
-        action: 'accept',
-        meta: {
-          persist: 'session',
-          threadId
-        }
-      }
-    }
-    if (fileTransfer === 'upload') {
-      return {
-        action: 'decline',
-        meta: { reason: 'UnsupportedApi: ordinary file upload is not supported by Desktop IAB' }
-      }
-    }
-    if (meta.sensitive_data === 'browsing_history') {
-      return {
-        action: 'decline',
-        meta: { reason: 'UnsupportedApi: browser.user.history is not supported by Desktop IAB' }
-      }
-    }
-    return {
-      action: 'decline',
-      meta: { reason: 'UnsupportedApi: unsupported Browser Use elicitation in Desktop IAB' }
-    }
-  }
-
-  private elicitationMeta(payload: Record<string, unknown>): Record<string, unknown> {
-    for (const key of ['meta', '_meta', 'content']) {
-      const value = payload[key]
-      if (value && typeof value === 'object' && !Array.isArray(value)) {
-        return value as Record<string, unknown>
-      }
-    }
-    return {}
-  }
-
-  private async withBackendCommand<T>(
-    runtime: BrowserUseThreadRuntime,
-    operation: string,
-    params: Record<string, unknown>,
-    context: BrowserUseBackendCommandContext,
-    run: (signal: AbortSignal) => Promise<T> | T
-  ): Promise<T> {
-    const requestKey = context.requestId ?? Symbol(operation)
-    const abortController = new AbortController()
-    const timeoutMs = this.backendCommandTimeoutMs(params)
-    const evaluationId = runtime.browserSession?.evaluationId ?? runtime.activeEvaluationId
-    const activeSignal = runtime.activeAbortSignal
-    runtime.pendingBackendCommands.set(requestKey, {
-      abortController,
-      evaluationId,
-      operation
-    })
-
-    if (activeSignal?.aborted) {
-      runtime.pendingBackendCommands.delete(requestKey)
-      throw BrowserUseBackendError.commandCancelled(`Browser backend command ${operation} was cancelled before it started.`)
-    }
-
-    let commandPromise: Promise<T>
-    try {
-      commandPromise = Promise.resolve(run(abortController.signal))
-    } catch (error) {
-      runtime.pendingBackendCommands.delete(requestKey)
-      throw error
-    }
-    commandPromise.catch(() => {})
-
-    return await new Promise<T>((resolve, reject) => {
-      let settled = false
-      const cleanup = () => {
-        clearTimeout(timeout)
-        activeSignal?.removeEventListener('abort', onAbort)
-        abortController.signal.removeEventListener('abort', onAbort)
-        runtime.pendingBackendCommands.delete(requestKey)
-      }
-      const finish = (callback: () => void) => {
-        if (settled) return
-        settled = true
-        cleanup()
-        callback()
-      }
-      const onAbort = () => {
-        if (!abortController.signal.aborted) abortController.abort()
-        finish(() => reject(BrowserUseBackendError.commandCancelled(
-          `Browser backend command ${operation} was cancelled.`
-        )))
-      }
-      const timeout = setTimeout(() => {
-        finish(() => {
-          abortController.abort()
-          reject(BrowserUseBackendError.commandTimeout(
-            `Browser backend command ${operation} timed out after ${timeoutMs}ms.`,
-            this.backendCommandTimeoutData(runtime, operation, params)
-          ))
-        })
-      }, timeoutMs)
-
-      activeSignal?.addEventListener('abort', onAbort, { once: true })
-      abortController.signal.addEventListener('abort', onAbort, { once: true })
-      commandPromise.then(
-        (value) => finish(() => {
-          try {
-            if (!this.isBackendResultCapExempt(operation, params)) {
-              this.assertBackendResultWithinLimit(operation, value)
-            }
-            resolve(value)
-          } catch (error) {
-            reject(error)
-          }
-        }),
-        (error) => finish(() => reject(this.normalizeBackendError(error, operation)))
-      )
-    })
-  }
-
-  private backendCommandTimeoutMs(params: Record<string, unknown>): number {
-    const raw = params.timeoutMs ?? params.timeout_ms ?? params.timeout
-    const numeric = Number(raw)
-    const requested = Number.isFinite(numeric) && numeric > 0 ? numeric : this.operationTimeoutMs()
-    return Math.max(1, Math.min(Math.floor(requested), 120_000))
+    return browserUseElicitationResponse(threadId, request)
   }
 
   private backendCommandTimeoutData(
@@ -726,15 +462,15 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     params: Record<string, unknown>
   ): Record<string, unknown> {
     const data: Record<string, unknown> = { operation }
-    const commandType = this.stringParam(params, 'type')
-    const cdpMethod = this.stringParam(params, 'method')
+    const commandType = stringParam(params, 'type')
+    const cdpMethod = stringParam(params, 'method')
     if (commandType) data.commandType = commandType
     if (cdpMethod) data.cdpMethod = cdpMethod
-    const target = this.objectParam(params, 'target')
-    const tabId = this.positiveIntegerParam(params, 'tab_id') ??
-      this.positiveIntegerParam(params, 'tabId') ??
-      this.positiveIntegerParam(target ?? {}, 'tab_id') ??
-      this.positiveIntegerParam(target ?? {}, 'tabId')
+    const target = objectParam(params, 'target')
+    const tabId = positiveIntegerParam(params, 'tab_id') ??
+      positiveIntegerParam(params, 'tabId') ??
+      positiveIntegerParam(target ?? {}, 'tab_id') ??
+      positiveIntegerParam(target ?? {}, 'tabId')
     if (tabId) {
       data.tabId = String(tabId)
       const tab = runtime.backendTabs.get(tabId)
@@ -743,67 +479,9 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     return data
   }
 
-  private isBackendResultCapExempt(operation: string, params: Record<string, unknown>): boolean {
-    if (operation === 'executeCdp' && this.stringParam(params, 'method') === 'Page.captureScreenshot') return true
-    return operation === 'executeUnhandledCommand' && this.stringParam(params, 'type') === 'tab_screenshot'
-  }
-
-  private assertBackendResultWithinLimit(operation: string, value: unknown): void {
-    let byteLength = 0
-    try {
-      byteLength = Buffer.byteLength(JSON.stringify(value) ?? '', 'utf8')
-    } catch {
-      byteLength = Buffer.byteLength(String(value), 'utf8')
-    }
-    if (byteLength > BROWSER_USE_MAX_RESULT_BYTES) {
-      throw BrowserUseBackendError.resultTooLarge(
-        `${operation} result exceeded ${BROWSER_USE_MAX_RESULT_BYTES} bytes.`,
-        { byteLength, maxBytes: BROWSER_USE_MAX_RESULT_BYTES }
-      )
-    }
-  }
-
-  private normalizeBackendError(error: unknown, operation: string): unknown {
-    if (error instanceof BrowserUseBackendError) return error
-    if (error instanceof Error) {
-      if (/Browser tab is no longer available|Browser backend tab not found/i.test(error.message)) {
-        return BrowserUseBackendError.pageClosed(operation)
-      }
-      return error
-    }
-    return new BrowserUseBackendError(String(error))
-  }
-
-  private async queueBackendTabCommand<T>(
-    tab: BrowserUseTabRuntime,
-    run: () => Promise<T> | T,
-    signal?: AbortSignal
-  ): Promise<T> {
-    const previous = tab.backendQueue ?? Promise.resolve()
-    let release!: () => void
-    const current = new Promise<void>((resolveCurrent) => {
-      release = resolveCurrent
-    })
-    tab.backendQueue = previous.catch(() => {}).then(() => current)
-    await previous.catch(() => {})
-    let released = false
-    const releaseQueue = () => {
-      if (released) return
-      released = true
-      release()
-    }
-    signal?.addEventListener('abort', releaseQueue, { once: true })
-    try {
-      return await run()
-    } finally {
-      signal?.removeEventListener('abort', releaseQueue)
-      releaseQueue()
-    }
-  }
-
   private runtimeForBackendParams(params: Record<string, unknown>): BrowserUseThreadRuntime {
-    const sessionId = this.stringParam(params, 'session_id') ?? this.stringParam(params, 'sessionId')
-    const turnId = this.stringParam(params, 'turn_id') ?? this.stringParam(params, 'turnId')
+    const sessionId = stringParam(params, 'session_id') ?? stringParam(params, 'sessionId')
+    const turnId = stringParam(params, 'turn_id') ?? stringParam(params, 'turnId')
     if (!sessionId) {
       throw new BrowserUseBackendError('SessionMetadataMissing: missing session_id.', -32002)
     }
@@ -812,25 +490,26 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     }
     const runtime = this.runtimesBySessionId.get(sessionId)
     if (!runtime) {
-      throw new BrowserUseBackendError(`SessionMetadataMissing: no active ${this.profile.name} runtime for session.`, -32002)
+      throw new BrowserUseBackendError(`SessionMetadataMissing: no active ${IAB_BACKEND_PROFILE.name} runtime for session.`, -32002)
     }
     return runtime
   }
 
   private backendInfo(runtime: BrowserUseThreadRuntime): Record<string, unknown> {
     return {
-      id: this.profile.id,
-      name: this.profile.name,
-      type: this.profile.id,
+      id: IAB_BACKEND_PROFILE.id,
+      name: IAB_BACKEND_PROFILE.name,
+      type: IAB_BACKEND_PROFILE.id,
       protocolVersion: 2,
       supportsCommandCancel: true,
       supportsTypedFinalize: true,
+      supportsCaptureSurfaceScreenshots: true,
       maxBrowserResultBytes: BROWSER_USE_MAX_RESULT_BYTES,
       capabilities: {
-        browser: this.profile.browserCapabilities
+        browser: IAB_BACKEND_PROFILE.browserCapabilities
           .filter((capability) => !runtime.isSubagent || capability.id !== 'visibility')
           .map((capability) => ({ ...capability })),
-        tab: this.profile.tabCapabilities.map((capability) => ({ ...capability })),
+        tab: IAB_BACKEND_PROFILE.tabCapabilities.map((capability) => ({ ...capability })),
         docs: {
           supported: [
             'tabs',
@@ -842,8 +521,8 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
             'pageAssets',
             'webmcp'
           ],
-          unsupported: [...this.profile.unsupportedDocs],
-          notes: [...this.profile.notes]
+          unsupported: [...IAB_BACKEND_PROFILE.unsupportedDocs],
+          notes: [...IAB_BACKEND_PROFILE.notes]
         }
       },
       metadata: {
@@ -858,25 +537,15 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
   }
 
   private modelFacingTabs(runtime: BrowserUseThreadRuntime): BrowserUseTabRuntime[] {
-    return [...runtime.tabs.values()].filter((tab) => tab.exposedToRenderer !== false && !this.isListedOnly(tab))
-  }
-
-  private isListedOnly(tab: BrowserUseTabRuntime): boolean {
-    return this.profile.separatesUserTabs && tab.userOwned === true && !tab.adopted
+    return [...runtime.tabs.values()].filter((tab) => tab.exposedToRenderer !== false)
   }
 
   private async backendUserTabList(runtime: BrowserUseThreadRuntime): Promise<Record<string, unknown>[]> {
-    await this.viewerHost.refreshAutomationTargetTabs?.(runtime.owner, runtime.threadId)
     const candidates = this.viewerHost.listAutomationTargetTabs(runtime.owner, runtime.threadId, runtime.projectKey)
     for (const page of candidates) {
       if (!runtime.tabs.has(page.tabId)) this.registerTab(runtime.owner, runtime, page.tabId, true)
     }
-    const tabs = this.profile.separatesUserTabs
-      ? candidates.flatMap((page) => {
-          const tab = runtime.tabs.get(page.tabId)
-          return tab ? [this.backendTabSnapshot(runtime, tab)] : []
-        })
-      : this.backendTabList(runtime)
+    const tabs = this.backendTabList(runtime)
     runtime.recentUserBackendTabIds = new Set(tabs.map((tab) => Number(tab.id)).filter((id) => Number.isInteger(id)))
     return tabs
   }
@@ -905,7 +574,15 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     runtime: BrowserUseThreadRuntime,
     params: Record<string, unknown>
   ): Promise<Record<string, unknown>> {
-    const initialUrl = this.stringParam(params, 'url')
+    const initialUrl = stringParam(params, 'url')
+    if (params.hidden === true) {
+      const tab = await this.createTab(runtime.owner, runtime, initialUrl, {
+        exposeToRenderer: false,
+        visible: false,
+        purpose: 'temporary-content'
+      })
+      return this.backendTabSnapshot(runtime, tab)
+    }
     const tab = await this.createTab(runtime.owner, runtime, initialUrl)
     runtime.selectedTabId = tab.id
     return this.backendTabSnapshot(runtime, tab)
@@ -915,7 +592,7 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     runtime: BrowserUseThreadRuntime,
     params: Record<string, unknown>
   ): Promise<Record<string, unknown>> {
-    const backendKeep = this.parseBackendFinalizeKeep(params.keep)
+    const backendKeep = parseBackendFinalizeKeep(params.keep)
     const ids = new Map([...runtime.tabs.values()].map((tab) => [tab.id, this.backendTabIdFor(runtime, tab)]))
     const keep = new Map<string, BrowserFinalizeKeepStatus>()
     for (const [id, backendId] of ids) {
@@ -960,9 +637,9 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     signal?: AbortSignal
   ): Promise<Record<string, unknown>> {
     const tab = this.backendTabForParams(runtime, params)
-    const targetId = this.stringParam(params, 'targetId') ?? this.stringParam(params, 'target_id')
+    const targetId = stringParam(params, 'targetId') ?? stringParam(params, 'target_id')
     if (!targetId) throw BrowserUseBackendError.unsupportedApi('attachTarget without targetId')
-    return await this.queueBackendTabCommand(tab, async () => {
+    return await queueBackendTabCommand(tab, async () => {
       try {
         const result = await this.cdpCommand<{ sessionId?: string }>(tab, 'Target.attachToTarget', {
           targetId,
@@ -984,11 +661,11 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     signal?: AbortSignal
   ): Promise<Record<string, unknown>> {
     const tab = this.backendTabForParams(runtime, params)
-    const targetId = this.stringParam(params, 'targetId') ?? this.stringParam(params, 'target_id')
+    const targetId = stringParam(params, 'targetId') ?? stringParam(params, 'target_id')
     if (!targetId) return { ok: true }
     const sessionId = tab.targetSessions.get(targetId)
     if (!sessionId) return { ok: true }
-    return await this.queueBackendTabCommand(tab, async () => {
+    return await queueBackendTabCommand(tab, async () => {
       await this.cdpCommand(tab, 'Target.detachFromTarget', { sessionId })
       tab.targetSessions.delete(targetId)
       return { ok: true }
@@ -1000,17 +677,17 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     params: Record<string, unknown>,
     signal?: AbortSignal
   ): Promise<unknown> {
-    const method = this.stringParam(params, 'method')
+    const method = stringParam(params, 'method')
     if (!method) throw BrowserUseBackendError.invalidArgument('executeCdp requires a method.')
-    const target = this.objectParam(params, 'target')
+    const target = objectParam(params, 'target')
     const tab = this.backendTabForTarget(runtime, target ?? params)
-    const commandParams = this.objectParam(params, 'commandParams') ?? this.objectParam(params, 'params') ?? {}
+    const commandParams = objectParam(params, 'commandParams') ?? objectParam(params, 'params') ?? {}
     const sessionId = this.backendTargetSessionId(tab, target)
     if (method.startsWith('Input.') && !BROWSER_USE_INPUT_METHODS.has(method)) {
       throw BrowserUseBackendError.unsupportedApi(method)
     }
-    this.markAutomation(tab, method)
-    return await this.queueBackendTabCommand(tab, async () => {
+    if (params.passive !== true) this.markAutomation(tab, method)
+    return await queueBackendTabCommand(tab, async () => {
       try {
         if (method.startsWith('Input.')) {
           await this.cdpCommand(tab, 'Emulation.setFocusEmulationEnabled', { enabled: true }, sessionId, signal)
@@ -1078,12 +755,12 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
         timestamp: Date.now()
       }
       this.recordNavigationFailure(tab, failure)
-      throw this.navigationFailureError(failure)
+      throw navigationFailureError(failure)
     }
-    const chromiumFailure = this.chromiumErrorPageFailure(tab, normalized)
+    const chromiumFailure = chromiumErrorPageFailure(this.operationUrl(tab), normalized)
     if (chromiumFailure) {
       this.recordNavigationFailure(tab, chromiumFailure)
-      throw this.navigationFailureError(chromiumFailure)
+      throw navigationFailureError(chromiumFailure)
     }
     return result
   }
@@ -1093,7 +770,7 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     params: Record<string, unknown>
   ): Promise<Record<string, unknown>> {
     const tab = this.backendTabForParams(runtime, params)
-    const point = this.objectParam(params, 'point')
+    const point = objectParam(params, 'point')
     const x = Number(point?.x ?? params.x)
     const y = Number(point?.y ?? params.y)
     if (!Number.isFinite(x) || !Number.isFinite(y)) {
@@ -1114,7 +791,7 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     params: Record<string, unknown>,
     signal?: AbortSignal
   ): Promise<unknown> {
-    const type = this.stringParam(params, 'type')
+    const type = stringParam(params, 'type')
     if (!type) throw BrowserUseBackendError.invalidArgument('executeUnhandledCommand requires a type.')
     switch (type) {
       case 'tab_mark': {
@@ -1136,38 +813,10 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
         return await this.backendBrowserViewportSet(runtime, params)
       case 'browser_viewport_reset':
         return await this.backendBrowserViewportReset(runtime)
-      case 'tabs_content':
-        return await this.backendTabsContent(runtime, params)
-      case 'tab_dev_logs':
-        return this.backendTabDevLogs(runtime, params)
       case 'tab_screenshot':
         return await this.backendTabScreenshot(runtime, params, signal)
-      case 'tab_clipboard_read_text':
-        return await this.backendClipboardReadText(runtime, params)
-      case 'tab_clipboard_write_text':
-        await this.backendClipboardWriteText(runtime, params)
-        return {}
-      case 'tab_clipboard_read':
-        return await this.backendClipboardRead(runtime, params)
-      case 'tab_clipboard_write':
-        await this.backendClipboardWrite(runtime, params)
-        return {}
-      case 'playwright_locator_operation': {
-        const tab = this.backendTabForCommand(runtime, params)
-        return { value: await this.locatorOperation(tab, params.descriptor, params.operation, params.payload) }
-      }
-      case 'dom_cua_node_info':
-        return await this.domCuaNodeInfo(this.backendTabForCommand(runtime, params), params.node_id)
-      case 'focused_frame_evaluate': {
-        const tab = this.backendTabForCommand(runtime, params)
-        if (typeof params.expression !== 'string') throw BrowserUseBackendError.invalidArgument('focused_frame_evaluate requires an expression.')
-        const target = await this.focusedFrameTarget(tab)
-        return { value: await this.executeJavaScript(tab, params.expression, 'focusedFrame.evaluate', true, target) }
-      }
-      case 'playwright_dom_snapshot':
-        return await this.backendPlaywrightDomSnapshot(runtime, params)
-      case 'playwright_wait_for_load_state':
-        return await this.backendPlaywrightWaitForLoadState(runtime, params)
+      case 'tab_state':
+        return this.backendTabState(this.backendTabForCommand(runtime, params))
       case 'tab_content_export':
         throw BrowserUseBackendError.unsupportedApi('tab_content_export')
       case 'close_tab': {
@@ -1186,6 +835,16 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
         return {}
       default:
         throw BrowserUseBackendError.unsupportedApi(`executeUnhandledCommand(${type})`)
+    }
+  }
+
+  private backendTabState(tab: BrowserUseTabRuntime): Record<string, unknown> {
+    const page = this.webContentsFor(tab.owner, tab.id)
+    return {
+      url: page.getURL() || 'about:blank',
+      title: page.getTitle() || '',
+      loading: page.isLoading(),
+      navigationFailure: tab.lastNavigationFailure ? navigationFailureData(tab.lastNavigationFailure) : null
     }
   }
 
@@ -1217,218 +876,6 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
       y: Math.max(0, cropY),
       width: Math.max(1, cropWidth),
       height: Math.max(1, cropHeight)
-    }
-  }
-
-  private async backendPlaywrightDomSnapshot(
-    runtime: BrowserUseThreadRuntime,
-    params: Record<string, unknown>
-  ): Promise<Record<string, unknown>> {
-    const tab = this.backendTabForCommand(runtime, params)
-    return { dom_snapshot: await this.domSnapshot(tab) }
-  }
-
-  private async backendPlaywrightWaitForLoadState(
-    runtime: BrowserUseThreadRuntime,
-    params: Record<string, unknown>
-  ): Promise<Record<string, unknown>> {
-    const tab = this.backendTabForCommand(runtime, params)
-    await this.waitForLoad(tab, this.stringParam(params, 'state') ?? 'load', this.backendCommandTimeoutMs(params))
-    return {}
-  }
-
-  private async backendTabsContent(
-    runtime: BrowserUseThreadRuntime,
-    params: Record<string, unknown>
-  ): Promise<Record<string, unknown>> {
-    const rawUrls = params.urls
-    if (!Array.isArray(rawUrls)) throw BrowserUseBackendError.invalidArgument('tabs_content requires urls.')
-    const contentType = this.stringParam(params, 'content_type') ?? this.stringParam(params, 'contentType') ?? 'text'
-    if (contentType !== 'html' && contentType !== 'text' && contentType !== 'domSnapshot') {
-      throw BrowserUseBackendError.invalidArgument(`Unsupported tabs_content content_type: ${contentType}`)
-    }
-    const results: Array<{ url: string; title: string | null; content: string | null }> = []
-    for (const rawUrl of rawUrls) {
-      const url = typeof rawUrl === 'string' ? rawUrl : ''
-      if (!url) {
-        results.push({ url: '', title: null, content: null })
-        continue
-      }
-      let tab: BrowserUseTabRuntime | null = null
-      try {
-        tab = await this.createTab(runtime.owner, runtime, url, {
-          exposeToRenderer: false,
-          visible: false,
-          purpose: 'temporary-content'
-        })
-        const content = contentType === 'domSnapshot'
-          ? await this.domSnapshot(tab)
-          : await this.evaluatePageContent(tab, contentType)
-        results.push({
-          url: this.operationUrl(tab),
-          title: this.safeTabTitle(tab),
-          content
-        })
-      } catch {
-        results.push({ url, title: null, content: null })
-      } finally {
-        if (tab) this.closeTab(tab)
-      }
-    }
-    return { results }
-  }
-
-  private backendTabDevLogs(
-    runtime: BrowserUseThreadRuntime,
-    params: Record<string, unknown>
-  ): Record<string, unknown> {
-    const tab = this.backendTabForCommand(runtime, params)
-    const levels = Array.isArray(params.levels)
-      ? params.levels.filter((level): level is string => typeof level === 'string')
-      : undefined
-    const limit = typeof params.limit === 'number' && Number.isFinite(params.limit)
-      ? Math.max(1, Math.floor(params.limit))
-      : undefined
-    return {
-      logs: this.devLogs(tab, {
-        filter: this.stringParam(params, 'filter'),
-        levels,
-        limit
-      })
-    }
-  }
-
-  private async backendClipboardReadText(
-    runtime: BrowserUseThreadRuntime,
-    params: Record<string, unknown>
-  ): Promise<Record<string, unknown>> {
-    const tab = this.backendTabForCommand(runtime, params)
-    return { text: await this.readVirtualClipboardText(tab) }
-  }
-
-  private async backendClipboardWriteText(
-    runtime: BrowserUseThreadRuntime,
-    params: Record<string, unknown>
-  ): Promise<void> {
-    const tab = this.backendTabForCommand(runtime, params)
-    if (typeof params.text !== 'string') {
-      throw BrowserUseBackendError.invalidArgument('tab_clipboard_write_text requires text.')
-    }
-    await this.writeVirtualClipboardText(tab, params.text)
-  }
-
-  private async backendClipboardRead(
-    runtime: BrowserUseThreadRuntime,
-    params: Record<string, unknown>
-  ): Promise<Record<string, unknown>> {
-    const tab = this.backendTabForCommand(runtime, params)
-    return { items: await this.readVirtualClipboard(tab) }
-  }
-
-  private async backendClipboardWrite(
-    runtime: BrowserUseThreadRuntime,
-    params: Record<string, unknown>
-  ): Promise<void> {
-    const tab = this.backendTabForCommand(runtime, params)
-    await this.writeVirtualClipboard(tab, params.items)
-  }
-
-  private async readVirtualClipboardText(tab: BrowserUseTabRuntime): Promise<string> {
-    const text = this.virtualClipboardPlainText(tab)
-    if (text != null) return text
-    return await this.executeJavaScript<string>(tab, `(() => {
-      if (navigator.clipboard?.readText == null) return "";
-      return navigator.clipboard.readText();
-    })()`, 'clipboard.readText').then(
-      (value) => typeof value === 'string' ? value : String(value ?? ''),
-      () => ''
-    )
-  }
-
-  private async writeVirtualClipboardText(tab: BrowserUseTabRuntime, text: string): Promise<void> {
-    const value = String(text ?? '')
-    tab.clipboardItems = [{
-      entries: [{ mime_type: 'text/plain', text: value }],
-      presentation_style: 'unspecified'
-    }]
-    await this.executeJavaScript(tab, `(() => {
-      if (navigator.clipboard?.writeText == null) return false;
-      return navigator.clipboard.writeText(${JSON.stringify(value)}).then(() => true, () => false);
-    })()`, 'clipboard.writeText').catch(() => false)
-  }
-
-  private async readVirtualClipboard(tab: BrowserUseTabRuntime): Promise<BrowserUseClipboardItem[]> {
-    if (tab.clipboardItems.length > 0) return tab.clipboardItems.map((item) => ({
-      entries: item.entries.map((entry) => ({ ...entry })),
-      presentation_style: item.presentation_style
-    }))
-    const text = await this.readVirtualClipboardText(tab)
-    return text
-      ? [{
-          entries: [{ mime_type: 'text/plain', text }],
-          presentation_style: 'unspecified'
-        }]
-      : []
-  }
-
-  private async writeVirtualClipboard(tab: BrowserUseTabRuntime, items: unknown): Promise<void> {
-    tab.clipboardItems = this.normalizeClipboardItems(items)
-    const text = this.virtualClipboardPlainText(tab)
-    if (text != null) {
-      await this.executeJavaScript(tab, `(() => {
-        if (navigator.clipboard?.writeText == null) return false;
-        return navigator.clipboard.writeText(${JSON.stringify(text)}).then(() => true, () => false);
-      })()`, 'clipboard.write').catch(() => false)
-    }
-  }
-
-  private virtualClipboardPlainText(tab: BrowserUseTabRuntime): string | null {
-    for (const item of tab.clipboardItems) {
-      for (const entry of item.entries) {
-        if (entry.mime_type === 'text/plain' && typeof entry.text === 'string') return entry.text
-      }
-    }
-    return null
-  }
-
-  private normalizeClipboardItems(items: unknown): BrowserUseClipboardItem[] {
-    if (!Array.isArray(items)) throw BrowserUseBackendError.invalidArgument('tab_clipboard_write requires items.')
-    return items.map((item) => {
-      const rawItem = item && typeof item === 'object' && !Array.isArray(item)
-        ? item as Record<string, unknown>
-        : {}
-      const entries = Array.isArray(rawItem.entries)
-        ? rawItem.entries.map((entry) => this.normalizeClipboardEntry(entry))
-        : []
-      if (entries.length === 0) {
-        throw BrowserUseBackendError.invalidArgument('tab_clipboard_write items require at least one entry.')
-      }
-      const rawStyle = rawItem.presentation_style ?? rawItem.presentationStyle
-      const presentationStyle = rawStyle === 'inline' || rawStyle === 'attachment' || rawStyle === 'unspecified'
-        ? rawStyle
-        : 'unspecified'
-      return {
-        entries,
-        presentation_style: presentationStyle
-      }
-    })
-  }
-
-  private normalizeClipboardEntry(entry: unknown): BrowserUseClipboardEntry {
-    const rawEntry = entry && typeof entry === 'object' && !Array.isArray(entry)
-      ? entry as Record<string, unknown>
-      : {}
-    const mimeType = this.stringValue(rawEntry.mime_type ?? rawEntry.mimeType).trim()
-    if (!mimeType) throw BrowserUseBackendError.invalidArgument('clipboard entry requires mime_type.')
-    const text = typeof rawEntry.text === 'string' ? rawEntry.text : undefined
-    const base64 = typeof rawEntry.base64 === 'string' ? rawEntry.base64 : undefined
-    if ((text == null && base64 == null) || (text != null && base64 != null)) {
-      throw BrowserUseBackendError.invalidArgument('clipboard entry must include exactly one of text or base64.')
-    }
-    return {
-      mime_type: mimeType,
-      ...(text == null ? {} : { text }),
-      ...(base64 == null ? {} : { base64 })
     }
   }
 
@@ -1483,13 +930,6 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     this.viewports.set(tab, size).catch(() => {})
   }
 
-  private async evaluatePageContent(tab: BrowserUseTabRuntime, contentType: 'html' | 'text'): Promise<string> {
-    const expression = contentType === 'html'
-      ? 'document.documentElement ? document.documentElement.outerHTML : ""'
-      : 'document.body ? document.body.innerText : (document.documentElement ? document.documentElement.innerText : "")'
-    return await this.executeJavaScript<string>(tab, expression, `tabs_content.${contentType}`, false)
-  }
-
   private backendTabIdFor(runtime: BrowserUseThreadRuntime, tab: BrowserUseTabRuntime): number {
     const existing = runtime.backendTabIds.get(tab.id)
     if (existing) return existing
@@ -1520,13 +960,13 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
   }
 
   private backendTabForParams(runtime: BrowserUseThreadRuntime, params: Record<string, unknown>): BrowserUseTabRuntime {
-    const id = this.positiveIntegerParam(params, 'tabId') ?? this.positiveIntegerParam(params, 'tab_id')
+    const id = positiveIntegerParam(params, 'tabId') ?? positiveIntegerParam(params, 'tab_id')
     if (!id) throw BrowserUseBackendError.invalidArgument('Browser backend command requires a positive integer tabId.')
     return this.backendTabForId(runtime, id)
   }
 
   private backendTabForCommand(runtime: BrowserUseThreadRuntime, params: Record<string, unknown>): BrowserUseTabRuntime {
-    const id = this.positiveIntegerParam(params, 'tab_id') ?? this.positiveIntegerParam(params, 'tabId')
+    const id = positiveIntegerParam(params, 'tab_id') ?? positiveIntegerParam(params, 'tabId')
     if (!id) throw BrowserUseBackendError.invalidArgument('Browser command requires a positive integer tab_id.')
     return this.backendTabForId(runtime, id)
   }
@@ -1536,8 +976,8 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     targetOrParams: Record<string, unknown> | null
   ): BrowserUseTabRuntime {
     const source = targetOrParams ?? {}
-    const id = this.positiveIntegerParam(source, 'tabId') ??
-      this.positiveIntegerParam(source, 'tab_id')
+    const id = positiveIntegerParam(source, 'tabId') ??
+      positiveIntegerParam(source, 'tab_id')
     if (!id) throw BrowserUseBackendError.invalidArgument('CDP target requires a positive integer tabId.')
     return this.backendTabForId(runtime, id)
   }
@@ -1559,47 +999,6 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     const sessionId = tab.targetSessions.get(targetId)
     if (!sessionId) throw BrowserUseBackendError.unsupportedApi(`target session ${targetId}`)
     return sessionId
-  }
-
-  private parseBackendFinalizeKeep(value: unknown): Map<number, BrowserFinalizeKeepStatus> {
-    if (value == null) return new Map()
-    if (!Array.isArray(value)) throw new Error('finalizeTabs keep must be an array of { tabId, status: "deliverable"|"handoff" } entries.')
-    const keep = new Map<number, BrowserFinalizeKeepStatus>()
-    for (const item of value) {
-      if (!item || typeof item !== 'object' || Array.isArray(item)) {
-        throw new Error('finalizeTabs keep entries must be objects shaped like { tabId, status: "deliverable"|"handoff" }.')
-      }
-      const entry = item as Record<string, unknown>
-      const id = this.positiveIntegerFromUnknown(entry.tabId ?? entry.tab_id ?? entry.id)
-      const status = entry.status
-      if (!id) throw new Error('finalizeTabs keep entries require a positive integer tabId; use { tabId, status: "deliverable"|"handoff" }.')
-      if (status !== 'handoff' && status !== 'deliverable') {
-        throw new Error('finalizeTabs keep entries must include status "handoff" or "deliverable"; use { tabId, status: "deliverable"|"handoff" }.')
-      }
-      keep.set(id, status)
-    }
-    return keep
-  }
-
-  private stringParam(params: Record<string, unknown>, key: string): string | undefined {
-    const value = params[key]
-    return typeof value === 'string' && value.trim() ? value.trim() : undefined
-  }
-
-  private objectParam(params: Record<string, unknown>, key: string): Record<string, unknown> | null {
-    const value = params[key]
-    return value && typeof value === 'object' && !Array.isArray(value)
-      ? value as Record<string, unknown>
-      : null
-  }
-
-  private positiveIntegerParam(params: Record<string, unknown>, key: string): number | null {
-    return this.positiveIntegerFromUnknown(params[key])
-  }
-
-  private positiveIntegerFromUnknown(value: unknown): number | null {
-    const numeric = Number(value)
-    return Number.isInteger(numeric) && numeric > 0 ? numeric : null
   }
 
   private emitCdpEvent(
@@ -1684,7 +1083,7 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
   }
 
   private emitOpen(owner: BrowserWindow, payload: BrowserUseOpenPayload): void {
-    if (!this.profile.presentsInViewer || owner.isDestroyed() || owner.webContents.isDestroyed()) return
+    if (owner.isDestroyed() || owner.webContents.isDestroyed()) return
     const snapshot = this.viewerHost.snapshotState(owner, payload.tabId)
     owner.webContents.send(BROWSER_USE_OPEN_CHANNEL, {
       ...payload,
@@ -1694,7 +1093,7 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
   }
 
   private emitClose(owner: BrowserWindow, payload: BrowserUseClosePayload): void {
-    if (!this.profile.presentsInViewer || owner.isDestroyed() || owner.webContents.isDestroyed()) return
+    if (owner.isDestroyed() || owner.webContents.isDestroyed()) return
     owner.webContents.send(BROWSER_USE_CLOSE_CHANNEL, payload)
   }
 
@@ -1722,10 +1121,6 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     if (this.attachDebugger(tab)) this.viewports.attached(tab)
   }
 
-  private frameSend(tab: BrowserUseTabRuntime): BrowserFrameSend {
-    return async (method, params, sessionId) => await this.cdpCommand(tab, method, params, sessionId)
-  }
-
   private attachDebugger(tab: BrowserUseTabRuntime): boolean {
     const wc = this.webContentsFor(tab.owner, tab.id)
     const debuggerApi = wc.debugger
@@ -1743,7 +1138,6 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
         tab.cdpAttached = false
         this.screenshots.reset(wc)
         tab.targetSessions.clear()
-        tab.frames.clear()
         this.emitCdpEvent(tab, 'Inspector.detached', {
           reason: this.stringFromDebuggerArgs(args) ?? 'detached'
         })
@@ -1752,7 +1146,7 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     }
     if (!tab.webContentsFailLoadHandler) {
       tab.webContentsFailLoadHandler = (...args: unknown[]) => {
-        const failure = this.navigationFailureFromWebContentsArgs(tab, args)
+        const failure = navigationFailureFromFailLoad(args, this.operationUrl(tab))
         if (failure) this.recordNavigationFailure(tab, failure)
       }
       wc.on('did-fail-load', tab.webContentsFailLoadHandler)
@@ -1762,7 +1156,7 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
   }
 
   private detachDebugger(tab: BrowserUseTabRuntime): void {
-    if (this.isListedOnly(tab)) return
+    if (tab.cdpAttached) this.emitCdpEvent(tab, 'Inspector.detached', { reason: 'detached' })
     try {
       const wc = this.webContentsFor(tab.owner, tab.id)
       this.screenshots.reset(wc)
@@ -1783,7 +1177,6 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
       tab.debuggerDetachHandler = undefined
       tab.webContentsFailLoadHandler = undefined
       tab.targetSessions.clear()
-      tab.frames.clear()
     }
   }
 
@@ -1803,8 +1196,6 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
       if (targetId) tab.targetSessions.delete(targetId)
     }
     const wc = this.webContentsFor(tab.owner, tab.id)
-    tab.frames.handleEvent(async (frameMethod, frameParams, frameSessionId) =>
-      await wc.debugger.sendCommand(frameMethod, frameParams, frameSessionId), method, params)
     if (this.screenshots.consumesEvent(wc, method, params, sessionId)) return
     this.emitCdpEvent(tab, method, params, sessionId)
   }
@@ -1829,7 +1220,7 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     if (wc.hostWebContents) browserFocusIsolation.arm(wc)
     if (method === 'Page.navigate') {
       const url = typeof params?.url === 'string' ? params.url : ''
-      params = { ...params, url: this.viewerHost.prepareNavigation?.(wc, url) ?? assertBrowserPageNavigation(wc, url) }
+      params = { ...params, url: assertBrowserPageNavigation(wc, url) }
     }
     const send = async () => await (sessionId
       ? wc.debugger.sendCommand(method, params, sessionId)
@@ -1855,150 +1246,22 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     tab.lastNavigationFailure = undefined
   }
 
-  private navigationFailureData(failure: BrowserUseNavigationFailure): Record<string, unknown> {
-    return {
-      errorCode: failure.errorCode,
-      errorDescription: failure.errorDescription,
-      validatedURL: failure.validatedURL,
-      finalURL: failure.finalURL,
-      isMainFrame: failure.isMainFrame
-    }
-  }
-
-  private navigationFailureError(failure: BrowserUseNavigationFailure): BrowserUseBackendError {
-    return BrowserUseBackendError.navigationFailed(
-      failure.errorDescription || `Navigation failed${failure.errorCode == null ? '' : ` (${failure.errorCode})`}`,
-      this.navigationFailureData(failure)
-    )
-  }
-
   private recordNavigationFailure(tab: BrowserUseTabRuntime, failure: BrowserUseNavigationFailure): void {
-    const previous = tab.lastNavigationFailure
-    const duplicate = previous &&
-      previous.errorCode === failure.errorCode &&
-      previous.errorDescription === failure.errorDescription &&
-      previous.validatedURL === failure.validatedURL &&
-      previous.finalURL === failure.finalURL &&
-      Date.now() - previous.timestamp < 250
+    const duplicate = isDuplicateNavigationFailure(tab.lastNavigationFailure, failure)
     tab.lastNavigationFailure = failure
     if (duplicate) return
-    this.emitCdpEvent(tab, 'Page.navigationBlocked', this.navigationFailureData(failure))
-  }
-
-  private navigationFailureFromWebContentsArgs(
-    tab: BrowserUseTabRuntime,
-    args: unknown[]
-  ): BrowserUseNavigationFailure | null {
-    const rawCode = Number(args[1])
-    const errorCode = Number.isFinite(rawCode) ? rawCode : undefined
-    const errorDescription = typeof args[2] === 'string' && args[2].trim()
-      ? args[2].trim()
-      : 'Navigation failed'
-    const validatedURL = typeof args[3] === 'string' && args[3].trim()
-      ? args[3].trim()
-      : this.operationUrl(tab)
-    const isMainFrame = args[4] !== false
-    if (!isMainFrame || errorCode === -3) return null
-    return {
-      errorCode,
-      errorDescription,
-      validatedURL,
-      finalURL: this.operationUrl(tab),
-      isMainFrame,
-      timestamp: Date.now()
-    }
-  }
-
-  private chromiumErrorPageFailure(
-    tab: BrowserUseTabRuntime,
-    validatedURL?: string
-  ): BrowserUseNavigationFailure | null {
-    const finalURL = this.operationUrl(tab)
-    if (!isChromiumErrorPageUrl(finalURL)) return null
-    return {
-      errorDescription: 'Chromium error page after navigation.',
-      validatedURL: validatedURL || finalURL,
-      finalURL,
-      isMainFrame: true,
-      timestamp: Date.now()
-    }
+    this.emitCdpEvent(tab, 'Page.navigationBlocked', navigationFailureData(failure))
   }
 
   private throwIfNavigationFailed(tab: BrowserUseTabRuntime): void {
     if (tab.lastNavigationFailure) {
-      throw this.navigationFailureError(tab.lastNavigationFailure)
+      throw navigationFailureError(tab.lastNavigationFailure)
     }
-    const chromiumFailure = this.chromiumErrorPageFailure(tab)
+    const chromiumFailure = chromiumErrorPageFailure(this.operationUrl(tab))
     if (chromiumFailure) {
       this.recordNavigationFailure(tab, chromiumFailure)
-      throw this.navigationFailureError(chromiumFailure)
+      throw navigationFailureError(chromiumFailure)
     }
-  }
-
-  private safeTabTitle(tab: BrowserUseTabRuntime): string {
-    try {
-      return this.webContentsFor(tab.owner, tab.id).getTitle() || ''
-    } catch {
-      return ''
-    }
-  }
-
-  private beginOperation(
-    runtime: BrowserUseThreadRuntime,
-    tab: BrowserUseTabRuntime,
-    operation: string,
-    timeoutMs: number
-  ): BrowserUseOperationTrace {
-    const trace: BrowserUseOperationTrace = {
-      operation,
-      tabId: tab.id,
-      startedAt: Date.now(),
-      timeoutMs,
-      url: this.operationUrl(tab),
-      status: 'active'
-    }
-    runtime.activeOperation = trace
-    return trace
-  }
-
-  private finishOperation(
-    runtime: BrowserUseThreadRuntime,
-    trace: BrowserUseOperationTrace,
-    status: BrowserUseOperationTrace['status'],
-    error?: string
-  ): void {
-    if (runtime.activeOperation === trace) {
-      runtime.activeOperation = undefined
-    }
-    trace.elapsedMs = Math.max(0, Date.now() - trace.startedAt)
-    trace.status = status
-    trace.error = error
-    runtime.operationHistory.push({ ...trace })
-    runtime.operationHistory = runtime.operationHistory.slice(-8)
-  }
-
-  private recordActiveOperation(
-    runtime: BrowserUseThreadRuntime,
-    status: BrowserUseOperationTrace['status'],
-    error?: string
-  ): void {
-    if (!runtime.activeOperation) return
-    this.finishOperation(runtime, runtime.activeOperation, status, error)
-  }
-
-  private appendOperationDiagnostics(runtime: BrowserUseThreadRuntime, prefix: string): void {
-    const traces = [...runtime.operationHistory]
-    if (runtime.activeOperation) traces.push({
-      ...runtime.activeOperation,
-      elapsedMs: Math.max(0, Date.now() - runtime.activeOperation.startedAt)
-    })
-    if (traces.length === 0) return
-    const tail = traces.slice(-5).map((trace) => {
-      const elapsed = trace.elapsedMs ?? Math.max(0, Date.now() - trace.startedAt)
-      const error = trace.error ? ` error=${trace.error}` : ''
-      return `${trace.operation} status=${trace.status} tab=${trace.tabId} url=${trace.url} elapsedMs=${elapsed} timeoutMs=${trace.timeoutMs}${error}`
-    })
-    runtime.logs.push(`${prefix}\nRecent browser operations:\n${tail.join('\n')}`)
   }
 
   private async withBrowserOperation<T>(
@@ -2007,89 +1270,8 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     run: () => Promise<T> | T,
     timeoutMs?: number
   ): Promise<T> {
-    const runtime = this.getRuntimeForTab(tab)
-    const signal = runtime.activeAbortSignal
-    const evaluationId = runtime.activeEvaluationId
-    if (signal?.aborted) {
-      throw new Error(`Browser operation '${operation}' was cancelled for tab ${tab.id}.`)
-    }
-    const effectiveTimeoutMs = Math.max(1, Math.min(timeoutMs ?? this.operationTimeoutMs(), 120_000))
-    const trace = this.beginOperation(runtime, tab, operation, effectiveTimeoutMs)
-
-    let operationPromise: Promise<T>
-    try {
-      operationPromise = Promise.resolve(run())
-    } catch (error) {
-      this.finishOperation(runtime, trace, 'failed', error instanceof Error ? error.message : String(error))
-      throw error
-    }
-    operationPromise.catch(() => {})
-
-    return new Promise<T>((resolve, reject) => {
-      let settled = false
-      const cleanup = () => {
-        clearTimeout(timeout)
-        signal?.removeEventListener('abort', onAbort)
-      }
-      const finish = (callback: () => void) => {
-        if (settled) return
-        settled = true
-        cleanup()
-        callback()
-      }
-      const ensureStillActive = () => {
-        if (signal?.aborted) {
-          this.finishOperation(runtime, trace, 'cancelled')
-          return new Error(`Browser operation '${operation}' was cancelled for tab ${tab.id} at ${currentUrl()}.`)
-        }
-        if (evaluationId && runtime.activeEvaluationId !== evaluationId) {
-          this.finishOperation(runtime, trace, 'stale')
-          return new Error(`Browser operation '${operation}' result arrived after evaluation ${evaluationId} was no longer active for tab ${tab.id} at ${currentUrl()}.`)
-        }
-        return null
-      }
-      const currentUrl = () => {
-        try {
-          return this.webContentsFor(tab.owner, tab.id).getURL() || 'about:blank'
-        } catch {
-          return 'unknown'
-        }
-      }
-      const onAbort = () => {
-        finish(() => {
-          this.finishOperation(runtime, trace, 'cancelled')
-          reject(new Error(`Browser operation '${operation}' was cancelled for tab ${tab.id} at ${currentUrl()}.`))
-        })
-      }
-      const timeout = setTimeout(() => {
-        finish(() => {
-          const message = `Browser operation '${operation}' timed out after ${effectiveTimeoutMs}ms for tab ${tab.id} at ${currentUrl()}.`
-          this.finishOperation(runtime, trace, 'timeout', message)
-          this.appendOperationDiagnostics(runtime, message)
-          reject(BrowserUseBackendError.commandTimeout(message, {
-            operation,
-            tabId: tab.id,
-            url: currentUrl()
-          }))
-        })
-      }, effectiveTimeoutMs)
-
-      signal?.addEventListener('abort', onAbort, { once: true })
-      operationPromise.then(
-        (value) => finish(() => {
-          const stale = ensureStillActive()
-          if (stale) reject(stale)
-          else {
-            this.finishOperation(runtime, trace, 'completed')
-            resolve(value)
-          }
-        }),
-        (error) => finish(() => {
-          this.finishOperation(runtime, trace, 'failed', error instanceof Error ? error.message : String(error))
-          reject(error)
-        })
-      )
-    })
+    return await runBrowserOperation(this.getRuntimeForTab(tab), { id: tab.id, url: () => this.operationUrl(tab) },
+      operation, run, timeoutMs ?? this.operationTimeoutMs())
   }
 
   private async loadAutomationUrl(
@@ -2115,14 +1297,14 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
           timestamp: Date.now()
         }
         this.recordNavigationFailure(tab, failure)
-        throw this.navigationFailureError(failure)
+        throw navigationFailureError(failure)
       }
       throw error
     }
-    const chromiumFailure = this.chromiumErrorPageFailure(tab, url)
+    const chromiumFailure = chromiumErrorPageFailure(this.operationUrl(tab), url)
     if (chromiumFailure) {
       this.recordNavigationFailure(tab, chromiumFailure)
-      throw this.navigationFailureError(chromiumFailure)
+      throw navigationFailureError(chromiumFailure)
     }
   }
 
@@ -2148,171 +1330,6 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     }), timeoutMs)
   }
 
-  private async executeJavaScript<T = unknown>(
-    tab: BrowserUseTabRuntime,
-    source: string,
-    operation: string,
-    userGesture = true,
-    target: BrowserFrameTarget = TOP_FRAME_TARGET
-  ): Promise<T> {
-    const result = await this.evaluateInFrame<T>(tab, target, source, operation, { returnByValue: true, userGesture })
-    if (result.unserializableValue != null) return result.unserializableValue as T
-    return result.value as T
-  }
-
-  private async evaluateFrameHandle(
-    tab: BrowserUseTabRuntime,
-    target: BrowserFrameTarget,
-    source: string,
-    operation: string
-  ): Promise<string | undefined> {
-    const result = await this.evaluateInFrame(tab, target, source, operation, {
-      returnByValue: false,
-      userGesture: false,
-      objectGroup: FRAME_OBJECT_GROUP
-    })
-    return result.objectId
-  }
-
-  private async releaseFrameHandles(tab: BrowserUseTabRuntime, target: BrowserFrameTarget): Promise<void> {
-    await this.cdpCommand(tab, 'Runtime.releaseObjectGroup', { objectGroup: FRAME_OBJECT_GROUP }, target.sessionId).catch(() => {})
-  }
-
-  private evaluateInFrame<T = unknown>(
-    tab: BrowserUseTabRuntime,
-    target: BrowserFrameTarget,
-    source: string,
-    operation: string,
-    options: { returnByValue: boolean; userGesture: boolean; objectGroup?: string }
-  ): Promise<{ value?: T; unserializableValue?: string; objectId?: string }> {
-    return this.withBrowserOperation(
-      tab,
-      operation,
-      async () => {
-        const result = await tab.frames.evaluate(this.frameSend(tab), target, {
-          expression: source,
-          awaitPromise: true,
-          ...options
-        }) as {
-          result?: { value?: T; unserializableValue?: string; objectId?: string }
-          exceptionDetails?: {
-            text?: string
-            exception?: { description?: string; value?: unknown }
-          }
-        }
-        if (result.exceptionDetails) {
-          const details = result.exceptionDetails
-          const message = details.exception?.description ||
-            (details.exception?.value == null ? undefined : String(details.exception.value)) ||
-            details.text ||
-            `JavaScript evaluation failed during ${operation}`
-          throw new Error(message)
-        }
-        return result.result ?? {}
-      })
-  }
-
-  private async waitForPageReady(
-    tab: BrowserUseTabRuntime,
-    options: { operation: string; requireContent: boolean; timeoutMs: number }
-  ): Promise<void> {
-    this.throwIfNavigationFailed(tab)
-    await this.waitForScriptReady(tab, Math.min(options.timeoutMs, this.blankTabReadyTimeoutMs()))
-    const deadline = Date.now() + Math.max(1, Math.min(options.timeoutMs, 120_000))
-    for (;;) {
-      this.throwIfNavigationFailed(tab)
-      const signal = this.getRuntimeForTab(tab).activeAbortSignal
-      if (signal?.aborted) throw new Error(`Browser operation '${options.operation}' was cancelled for tab ${tab.id}.`)
-      const rawState = await this.executeJavaScript<unknown>(tab, `
-        (() => {
-          const bodyText = (document.body?.innerText || '').trim();
-          const interactive = document.querySelectorAll('a,button,input,textarea,select,summary,[role="button"],[role="link"]').length;
-          const appRoot = document.querySelector('#app, #root, [data-v-app], main, nav, header');
-          return {
-            url: location.href,
-            title: document.title,
-            readyState: document.readyState,
-            hasBody: Boolean(document.body),
-            bodyTextLength: bodyText.length,
-            interactiveCount: interactive,
-            appRootTextLength: (appRoot?.textContent || '').trim().length
-          };
-        })()
-      `, options.operation)
-      const state = this.normalizeReadinessState(rawState)
-      if (!state) {
-        if (Date.now() >= deadline) {
-          throw new Error(`Browser operation '${options.operation}' timed out after ${Math.max(1, Math.min(options.timeoutMs, 120_000))}ms for tab ${tab.id} at ${this.webContentsFor(tab.owner, tab.id).getURL() || 'about:blank'}.`)
-        }
-        await this.delay(tab, 100, options.operation)
-        continue
-      }
-      const documentReady = state.readyState === 'interactive' || state.readyState === 'complete'
-      const blank = state.url === 'about:blank'
-      const hasUsefulContent =
-        state.bodyTextLength > 0 ||
-        state.interactiveCount > 0 ||
-        state.appRootTextLength > 0 ||
-        state.title.trim().length > 0
-      const hasRequiredContent = hasUsefulContent || (
-        state.hasBody &&
-        (options.operation === 'domSnapshot.ready' || options.operation === 'waitForLoadState.domcontentloaded')
-      )
-      if (documentReady && (blank || !options.requireContent || hasRequiredContent)) return
-      if (Date.now() >= deadline) {
-        throw new Error(
-          `Browser operation '${options.operation}' timed out after ${Math.max(1, Math.min(options.timeoutMs, 120_000))}ms for tab ${tab.id} at ${state.url || this.webContentsFor(tab.owner, tab.id).getURL() || 'about:blank'}.`)
-      }
-      await this.delay(tab, 100, options.operation)
-    }
-  }
-
-  private normalizeReadinessState(rawState: unknown): {
-        url: string
-        title: string
-        readyState: string
-        hasBody: boolean
-        bodyTextLength: number
-        interactiveCount: number
-        appRootTextLength: number
-      } | null {
-    let parsed = rawState
-    if (typeof parsed === 'string') {
-      try {
-        parsed = JSON.parse(parsed)
-      } catch {
-        return null
-      }
-    }
-    if (!parsed || typeof parsed !== 'object') return null
-    const state = parsed as Record<string, unknown>
-    return {
-      url: typeof state.url === 'string' ? state.url : '',
-      title: typeof state.title === 'string' ? state.title : '',
-      readyState: typeof state.readyState === 'string' ? state.readyState : '',
-      hasBody: state.hasBody === true,
-      bodyTextLength: typeof state.bodyTextLength === 'number' ? state.bodyTextLength : 0,
-      interactiveCount: typeof state.interactiveCount === 'number' ? state.interactiveCount : 0,
-      appRootTextLength: typeof state.appRootTextLength === 'number' ? state.appRootTextLength : 0
-    }
-  }
-
-  private delay(tab: BrowserUseTabRuntime, timeoutMs: number, operation: string): Promise<void> {
-    const signal = this.getRuntimeForTab(tab).activeAbortSignal
-    if (signal?.aborted) return Promise.reject(new Error(`Browser operation '${operation}' was cancelled for tab ${tab.id}.`))
-    return new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => {
-        signal?.removeEventListener('abort', onAbort)
-        resolve()
-      }, timeoutMs)
-      const onAbort = () => {
-        clearTimeout(timeout)
-        reject(new Error(`Browser operation '${operation}' was cancelled for tab ${tab.id}.`))
-      }
-      signal?.addEventListener('abort', onAbort, { once: true })
-    })
-  }
-
   private registerTab(
     owner: BrowserWindow,
     runtime: BrowserUseThreadRuntime,
@@ -2333,13 +1350,10 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     const tab: BrowserUseTabRuntime = {
       id,
       owner,
-      logs: [],
-      clipboardItems: [],
       userOwned,
       exposedToRenderer: userOwned,
       presentedInRenderer: userOwned,
-      targetSessions: new Map(),
-      frames: new BrowserFrameSessions()
+      targetSessions: new Map()
     }
     runtime.tabs.set(id, tab)
 
@@ -2396,19 +1410,41 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     const navigation = this.webContentsFor(tab.owner, tab.id).navigationHistory
     if (back) navigation.goBack()
     else navigation.goForward()
-    await this.waitForLoad(tab, 'load', 30_000).catch((error) => {
-      if (error instanceof BrowserUseBackendError && error.message.startsWith('NavigationFailed:')) throw error
-    })
-    this.throwIfNavigationFailed(tab)
+    await this.waitForHistoryLoad(tab)
   }
 
   private async reload(tab: BrowserUseTabRuntime): Promise<void> {
     this.markAutomation(tab, 'reload')
     this.clearNavigationFailure(tab)
     this.webContentsFor(tab.owner, tab.id).reload()
-    await this.waitForLoad(tab, 'load', 30_000).catch((error) => {
-      if (error instanceof BrowserUseBackendError && error.message.startsWith('NavigationFailed:')) throw error
-    })
+    await this.waitForHistoryLoad(tab)
+  }
+
+  private async waitForHistoryLoad(tab: BrowserUseTabRuntime): Promise<void> {
+    const wc = this.webContentsFor(tab.owner, tab.id)
+    if (wc.isLoading()) {
+      await new Promise<void>((resolve, reject) => {
+        const finish = (error?: unknown) => {
+          clearTimeout(timeout)
+          wc.off('did-finish-load', done)
+          wc.off('did-stop-loading', done)
+          wc.off('did-fail-load', failed)
+          if (error) reject(error)
+          else resolve()
+        }
+        const done = () => finish()
+        const failed = (...args: unknown[]) => {
+          const failure = navigationFailureFromFailLoad(args, this.operationUrl(tab))
+          if (!failure) return
+          this.recordNavigationFailure(tab, failure)
+          finish(navigationFailureError(failure))
+        }
+        const timeout = setTimeout(done, BROWSER_USE_HISTORY_LOAD_TIMEOUT_MS)
+        wc.on('did-finish-load', done)
+        wc.on('did-stop-loading', done)
+        wc.on('did-fail-load', failed)
+      })
+    }
     this.throwIfNavigationFailed(tab)
   }
 
@@ -2454,90 +1490,6 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     throw BrowserUseBackendError.pageClosed(tab.id)
   }
 
-  private async ensureNavigationAllowed(
-    owner: BrowserWindow,
-    runtime: BrowserUseThreadRuntime,
-    tabId: string,
-    url: string
-  ): Promise<void> {
-    if (!this.profile.enforcesNavigationPolicy) return
-    const settings = this.policyHost?.getSettings().browserUse
-    const decision = resolveBrowserUseNavigationDecision(url, settings)
-    if (decision.kind === 'allow') return
-    if (decision.kind === 'block') throw new Error(decision.reason)
-
-    const action = await this.requestApproval(owner, {
-      requestId: `browser-approval-${this.nextApprovalId++}`,
-      threadId: runtime.threadId,
-      tabId,
-      url,
-      domain: decision.domain,
-      sessionName: runtime.sessionName
-    })
-
-    if (action === 'allowOnce') return
-    if (action === 'allowDomain') {
-      await this.addDomainToBrowserUseSettings(decision.domain, 'allowedDomains')
-      return
-    }
-    if (action === 'blockDomain') {
-      await this.addDomainToBrowserUseSettings(decision.domain, 'blockedDomains')
-      throw new Error(`Blocked browser domain: ${decision.domain}`)
-    }
-    throw new Error(`Browser navigation denied for domain: ${decision.domain}`)
-  }
-
-  private requestApproval(
-    owner: BrowserWindow,
-    payload: BrowserUseApprovalRequestPayload
-  ): Promise<BrowserUseApprovalResponseAction> {
-    if (owner.isDestroyed() || owner.webContents.isDestroyed()) {
-      return Promise.resolve('deny')
-    }
-    return new Promise((resolve) => {
-      const onClosed = () => {
-        this.pendingApprovals.delete(payload.requestId)
-        clearTimeout(timer)
-        resolve('deny')
-      }
-      const timer = setTimeout(() => {
-        owner.off('closed', onClosed)
-        this.pendingApprovals.delete(payload.requestId)
-        resolve('deny')
-      }, BROWSER_USE_APPROVAL_TIMEOUT_MS)
-      this.pendingApprovals.set(payload.requestId, { resolve, timer, onClosed, owner })
-      owner.once('closed', onClosed)
-      owner.webContents.send(BROWSER_USE_APPROVAL_REQUEST_CHANNEL, payload)
-    })
-  }
-
-  private async addDomainToBrowserUseSettings(
-    domain: string,
-    listName: 'allowedDomains' | 'blockedDomains'
-  ): Promise<void> {
-    if (!this.policyHost) return
-    const current = this.policyHost.getSettings().browserUse ?? {}
-    const allowedDomains = normalizeBrowserUseDomainList(current.allowedDomains)
-    const blockedDomains = normalizeBrowserUseDomainList(current.blockedDomains)
-    if (listName === 'allowedDomains') {
-      await this.policyHost.updateSettings({
-        browserUse: {
-          ...current,
-          allowedDomains: Array.from(new Set([...allowedDomains, domain])),
-          blockedDomains: blockedDomains.filter((item) => item !== domain)
-        }
-      })
-      return
-    }
-    await this.policyHost.updateSettings({
-      browserUse: {
-        ...current,
-        blockedDomains: Array.from(new Set([...blockedDomains, domain])),
-        allowedDomains: allowedDomains.filter((item) => item !== domain)
-      }
-    })
-  }
-
   private screenshotContext(tab: BrowserUseTabRuntime, signal?: AbortSignal): BrowserScreenshotContext {
     const runtime = this.getRuntimeForTab(tab)
     const page = this.webContentsFor(tab.owner, tab.id)
@@ -2564,469 +1516,6 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     const dataBase64 = await this.withBrowserOperation(tab, 'screenshot', () =>
       this.screenshots.screenshot(this.screenshotContext(tab, signal), options))
     return { mediaType: 'image/jpeg', dataBase64 }
-  }
-
-  private async domSnapshot(tab: BrowserUseTabRuntime): Promise<string> {
-    await this.waitForPageReady(tab, {
-      operation: 'domSnapshot.ready',
-      requireContent: true,
-      timeoutMs: this.operationTimeoutMs()
-    })
-    const snapshot = await this.frameSnapshot(tab, TOP_FRAME_TARGET, [], BROWSER_USE_SNAPSHOT_ELEMENT_LIMIT, { frames: 0 })
-    const elements = snapshot.elements.map((element, index) => ({ ...element, index }))
-    const accessibilitySnapshot = snapshot.accessibilitySnapshot || this.formatAccessibilitySnapshot(elements)
-    return JSON.stringify({
-      title: snapshot.title,
-      url: snapshot.url,
-      bodyText: snapshot.bodyText,
-      accessibilitySnapshot,
-      elements
-    }, null, 2)
-  }
-
-  private async frameSnapshot(
-    tab: BrowserUseTabRuntime,
-    target: BrowserFrameTarget,
-    frameSelectors: string[],
-    limit: number,
-    budget: { frames: number }
-  ): Promise<ReturnType<BrowserUseManager['normalizeSnapshotPayload']>> {
-    const send = this.frameSend(tab)
-    const documentKey = await tab.frames.documentKey(send, target)
-    if (!target.hops.length) tab.frames.beginSnapshot(documentKey)
-    await this.ensurePlaywrightInjected(tab, target)
-    const rawSnapshot = await this.executeJavaScript<unknown>(
-      tab,
-      `window.__dotcraftBrowserUseSnapshot(${JSON.stringify({ limit })})`,
-      'domSnapshot',
-      true,
-      target)
-    const snapshot = this.normalizeSnapshotPayload(rawSnapshot)
-    const mapping = await tab.frames.mapping(send, target)
-    snapshot.elements = snapshot.elements.map(element => {
-      const selectors = [...frameSelectors, ...(element.frameSelectors ?? [])]
-      const ref = element.ref ? tab.frames.nodeId(target, documentKey, element.ref) : undefined
-      return {
-        ...element,
-        ref,
-        ...(element.boundingBox ? { boundingBox: mapping.box(element.boundingBox) } : {}),
-        ...(selectors.length ? { frameSelectors: selectors } : {})
-      }
-    })
-    const frames = (rawSnapshot as { frames?: unknown } | null)?.frames
-    if (!Array.isArray(frames)) return snapshot
-    for (let index = 0; index < frames.length && budget.frames < BROWSER_USE_SNAPSHOT_FRAME_LIMIT; index++) {
-      const frame = (frames[index] ?? {}) as { src?: unknown; name?: unknown; frameSelectors?: unknown }
-      const childSelectors = [...frameSelectors, ...(Array.isArray(frame.frameSelectors) ? frame.frameSelectors.map(String) : [])]
-      const label = `${JSON.stringify(this.stringValue(frame.name) || this.stringValue(frame.src))} [frameSelectors=${JSON.stringify(childSelectors)}]`
-      try {
-        const child = await this.frameTargetForHandle(tab, target, `window.__dotcraftBrowserUseOpaqueFrame(${index})`)
-        if (!child) continue
-        budget.frames++
-        const childSnapshot = await this.frameSnapshot(tab, child, childSelectors, limit - snapshot.elements.length, budget)
-        snapshot.elements.push(...childSnapshot.elements)
-        const childTree = childSnapshot.accessibilitySnapshot.split('\n').map(line => `  ${line}`).join('\n')
-        snapshot.accessibilitySnapshot += `\n- iframe ${label}:\n${childTree}`
-        snapshot.bodyText = `${snapshot.bodyText}\n${childSnapshot.bodyText}`.trim().slice(0, 4000)
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error)
-        snapshot.accessibilitySnapshot += `\n- iframe ${label}: unavailable (${reason})`
-      }
-    }
-    return snapshot
-  }
-
-  private async frameTargetForHandle(
-    tab: BrowserUseTabRuntime,
-    parent: BrowserFrameTarget,
-    source: string
-  ): Promise<BrowserFrameTarget | null> {
-    try {
-      const objectId = await this.evaluateFrameHandle(tab, parent, source, 'frame.resolve')
-      return objectId ? await tab.frames.childTarget(this.frameSend(tab), parent, objectId) : null
-    } finally {
-      await this.releaseFrameHandles(tab, parent)
-    }
-  }
-
-  private async locatorOperation(
-    tab: BrowserUseTabRuntime,
-    descriptor: unknown,
-    operation: unknown,
-    payload: unknown
-  ): Promise<unknown> {
-    let target = TOP_FRAME_TARGET
-    let scoped = descriptor && typeof descriptor === 'object' ? descriptor as Record<string, unknown> : {}
-    for (;;) {
-      await this.ensurePlaywrightInjected(tab, target)
-      const frameSelectors = Array.isArray(scoped.frameSelectors) ? scoped.frameSelectors : []
-      if (!frameSelectors.length) break
-      const consumed = await this.executeJavaScript<number | null>(tab,
-        `window.__dotcraftBrowserUseFrameRoute(${JSON.stringify(frameSelectors)})?.consumed ?? null`, 'locator.frame', false, target)
-      if (consumed == null) break
-      const child = await this.frameTargetForHandle(tab, target,
-        `window.__dotcraftBrowserUseFrameRoute(${JSON.stringify(frameSelectors)})?.frame ?? null`)
-      if (!child) throw new Error('Strict mode violation: frameLocator must resolve to one frame.')
-      target = child
-      scoped = { ...scoped, frameSelectors: frameSelectors.slice(consumed) }
-    }
-    const value = await this.executeJavaScript<unknown>(tab,
-      `window.__dotcraftBrowserUseLocator(${JSON.stringify(scoped)}, ${JSON.stringify(operation)}, ${JSON.stringify(payload ?? {})})`,
-      'locator.operation', true, target)
-    if (operation === 'prepareClick' && value && typeof value === 'object') {
-      return (await tab.frames.mapping(this.frameSend(tab), target)).point(value as { x: number; y: number })
-    }
-    if (operation === 'resolve' && Array.isArray(value)) {
-      const mapping = await tab.frames.mapping(this.frameSend(tab), target)
-      return value.map(item => item?.boundingBox ? { ...item, boundingBox: mapping.box(item.boundingBox) } : item)
-    }
-    return value
-  }
-
-  private async focusedFrameTarget(tab: BrowserUseTabRuntime): Promise<BrowserFrameTarget> {
-    let target = TOP_FRAME_TARGET
-    for (;;) {
-      const child = await this.frameTargetForHandle(tab, target, FOCUSED_OPAQUE_FRAME_SOURCE)
-      if (!child) return target
-      target = child
-    }
-  }
-
-  private async domCuaNodeInfo(tab: BrowserUseTabRuntime, nodeId: unknown): Promise<unknown> {
-    const node = tab.frames.node(String(nodeId ?? ''))
-    const send = this.frameSend(tab)
-    if (!node || await tab.frames.documentKey(send, node.target) !== node.documentKey) {
-      throw BrowserUseBackendError.nodeStale(nodeId)
-    }
-    await this.ensurePlaywrightInjected(tab, node.target)
-    const info = await this.executeJavaScript<{ boundingBox?: { x: number; y: number; width: number; height: number } } | null>(tab,
-      `window.__dotcraftBrowserUseNode(${JSON.stringify(node.localRef)})`, 'domCua.node', true, node.target)
-    if (!info?.boundingBox) return info
-    return { ...info, boundingBox: (await tab.frames.mapping(send, node.target)).box(info.boundingBox) }
-  }
-
-  private normalizeSnapshotPayload(rawSnapshot: unknown): {
-    title: string
-    url: string
-    bodyText: string
-    accessibilitySnapshot: string
-    elements: BrowserUseElementMatch[]
-  } {
-    const parsed = typeof rawSnapshot === 'string'
-      ? this.tryParseJson(rawSnapshot) ?? {}
-      : rawSnapshot
-    const obj = parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> : {}
-    const elements = Array.isArray(obj.elements)
-      ? obj.elements.map((item, index) => this.normalizeElementMatch(item, index))
-      : []
-    return {
-      title: typeof obj.title === 'string' ? obj.title : '',
-      url: typeof obj.url === 'string' ? obj.url : '',
-      bodyText: typeof obj.bodyText === 'string' ? obj.bodyText : '',
-      accessibilitySnapshot: typeof obj.accessibilitySnapshot === 'string' ? obj.accessibilitySnapshot : '',
-      elements
-    }
-  }
-
-  private tryParseJson(value: string): unknown | null {
-    try {
-      return JSON.parse(value)
-    } catch {
-      return null
-    }
-  }
-
-  private normalizeElementMatch(value: unknown, index: number): BrowserUseElementMatch {
-    if (!value || typeof value !== 'object') {
-      const text = String(value ?? '')
-      return {
-        index,
-        tagName: '',
-        tag: '',
-        role: '',
-        name: text,
-        text,
-        selector: '',
-        visible: true,
-        enabled: true,
-        visibleText: text,
-        ariaName: text,
-        boundingBox: null
-      }
-    }
-    const obj = value as Record<string, unknown>
-    const boundingBox = obj.boundingBox && typeof obj.boundingBox === 'object'
-      ? obj.boundingBox as BrowserUseElementMatch['boundingBox']
-      : null
-    const tagName = this.stringValue(obj.tagName ?? obj.tag)
-    const text = this.stringValue(obj.text ?? obj.visibleText)
-    const name = this.stringValue(obj.name ?? obj.ariaName)
-    return {
-      ref: typeof obj.ref === 'string' ? obj.ref : undefined,
-      index: typeof obj.index === 'number' ? obj.index : index,
-      tagName,
-      tag: this.stringValue(obj.tag ?? tagName),
-      role: this.stringValue(obj.role),
-      name,
-      text,
-      href: typeof obj.href === 'string' ? obj.href : undefined,
-      testId: typeof obj.testId === 'string' ? obj.testId : undefined,
-      selector: this.stringValue(obj.selector),
-      visible: obj.visible !== false,
-      enabled: obj.enabled !== false,
-      visibleText: this.stringValue(obj.visibleText ?? text),
-      ariaName: this.stringValue(obj.ariaName ?? name),
-      boundingBox,
-      ...(Array.isArray(obj.frameSelectors) ? { frameSelectors: obj.frameSelectors.map(String) } : {})
-    }
-  }
-
-  private stringValue(value: unknown): string {
-    return typeof value === 'string' ? value : value == null ? '' : String(value)
-  }
-
-  private formatAccessibilitySnapshot(elements: BrowserUseElementMatch[]): string {
-    return elements.map((element) => {
-      const role = element.role || element.tagName || 'element'
-      const label = this.escapeSnapshotText(element.name || element.text || element.visibleText || element.selector)
-      const details = [
-        `[ref=${element.ref ?? ''}]`,
-        element.href ? `[href=${this.escapeSnapshotText(element.href)}]` : '',
-        element.testId ? `[testId=${this.escapeSnapshotText(element.testId)}]` : '',
-        element.selector ? `[selector=${this.escapeSnapshotText(element.selector)}]` : '',
-        element.enabled ? '' : '[disabled]'
-      ].filter(Boolean).join(' ')
-      return `- ${role} "${label}" ${details}`.trim()
-    }).join('\n')
-  }
-
-  private escapeSnapshotText(value: string): string {
-    return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').slice(0, 160)
-  }
-
-  private async ensurePlaywrightInjected(tab: BrowserUseTabRuntime, target: BrowserFrameTarget = TOP_FRAME_TARGET): Promise<void> {
-    const installed = await this.executeJavaScript<boolean>(
-      tab,
-      'Boolean(window.__dotcraftBrowserUseSnapshot && window.__dotcraftBrowserUseLocator && window.__dotcraftBrowserUseNode && window.__dotcraftBrowserUseFrameRoute)',
-      'playwright.inject.check',
-      true,
-      target).catch(() => false)
-    if (installed === true) return
-
-    await this.executeJavaScript(tab, browserObservationSource(playwrightInjectedScriptSource), 'playwright.inject', true, target)
-  }
-
-  private devLogs(tab: BrowserUseTabRuntime, options?: { filter?: string; levels?: string[]; limit?: number }): BrowserUseLogEntry[] {
-    let entries = [...tab.logs]
-    if (options?.filter) entries = entries.filter((entry) => entry.message.includes(options.filter!))
-    if (options?.levels?.length) {
-      const levels = new Set(options.levels.map((level) => level.toLowerCase()))
-      entries = entries.filter((entry) => levels.has(entry.level.toLowerCase()))
-    }
-    const limit = Math.max(1, Math.min(options?.limit ?? entries.length, 500))
-    return entries.slice(-limit)
-  }
-
-  private normalizeLoadState(state: string): BrowserUseLoadState {
-    const normalized = String(state ?? 'load').toLowerCase()
-    if (normalized === 'commit' || normalized === 'domcontentloaded' || normalized === 'load' || normalized === 'networkidle') {
-      return normalized
-    }
-    throw new Error(`Unsupported browser load state: ${state}`)
-  }
-
-  private async waitForLoad(
-    tab: BrowserUseTabRuntime,
-    state: string = 'load',
-    timeoutMs: number = 30_000
-  ): Promise<void> {
-    const loadState = this.normalizeLoadState(state)
-    const effectiveTimeoutMs = Math.max(1, Math.min(timeoutMs, 120_000))
-    if (loadState === 'commit') {
-      await this.waitForCommit(tab, effectiveTimeoutMs)
-      return
-    }
-    if (loadState === 'domcontentloaded') {
-      await this.waitForPageReady(tab, {
-        operation: 'waitForLoadState.domcontentloaded',
-        requireContent: false,
-        timeoutMs: effectiveTimeoutMs
-      })
-      return
-    }
-    await this.waitForLoadEvent(tab, effectiveTimeoutMs)
-    await this.waitForPageReady(tab, {
-      operation: `waitForLoadState.${loadState}`,
-      requireContent: loadState === 'networkidle',
-      timeoutMs: effectiveTimeoutMs
-    })
-    if (loadState === 'networkidle') {
-      await this.waitForNetworkIdle(tab, effectiveTimeoutMs)
-    }
-  }
-
-  private waitForCommit(tab: BrowserUseTabRuntime, timeoutMs: number): Promise<void> {
-    const wc = this.webContentsFor(tab.owner, tab.id)
-    this.throwIfNavigationFailed(tab)
-    if (wc.getURL()) return Promise.resolve()
-    return new Promise((resolve, reject) => {
-      const signal = this.getRuntimeForTab(tab).activeAbortSignal
-      if (signal?.aborted) {
-        reject(new Error(`Browser operation 'waitForLoadState.commit' was cancelled for tab ${tab.id}.`))
-        return
-      }
-      const timeout = setTimeout(() => {
-        cleanup()
-        reject(new Error(`Browser operation 'waitForLoadState.commit' timed out after ${timeoutMs}ms for tab ${tab.id}.`))
-      }, timeoutMs)
-      const done = () => {
-        try {
-          this.throwIfNavigationFailed(tab)
-        } catch (error) {
-          cleanup()
-          reject(error)
-          return
-        }
-        cleanup()
-        resolve()
-      }
-      const onFailLoad = (...args: unknown[]) => {
-        const failure = this.navigationFailureFromWebContentsArgs(tab, args)
-        if (!failure) return
-        this.recordNavigationFailure(tab, failure)
-        cleanup()
-        reject(this.navigationFailureError(failure))
-      }
-      const onAbort = () => {
-        cleanup()
-        reject(new Error(`Browser operation 'waitForLoadState.commit' was cancelled for tab ${tab.id}.`))
-      }
-      const cleanup = () => {
-        clearTimeout(timeout)
-        wc.off('did-start-loading', done)
-        wc.off('did-navigate', done)
-        wc.off('did-fail-load', onFailLoad)
-        signal?.removeEventListener('abort', onAbort)
-      }
-      signal?.addEventListener('abort', onAbort, { once: true })
-      wc.once('did-start-loading', done)
-      wc.once('did-navigate', done)
-      wc.once('did-fail-load', onFailLoad)
-    })
-  }
-
-  private waitForLoadEvent(tab: BrowserUseTabRuntime, timeoutMs: number): Promise<void> {
-    const wc = this.webContentsFor(tab.owner, tab.id)
-    this.throwIfNavigationFailed(tab)
-    if (!wc.isLoading()) return Promise.resolve()
-    return new Promise((resolve, reject) => {
-      const signal = this.getRuntimeForTab(tab).activeAbortSignal
-      if (signal?.aborted) {
-        reject(new Error(`Browser operation 'waitForLoadState' was cancelled for tab ${tab.id}.`))
-        return
-      }
-      const timeout = setTimeout(() => {
-        cleanup()
-        reject(new Error(`Browser operation 'waitForLoadState' timed out after ${Math.max(1_000, Math.min(timeoutMs, 120_000))}ms for tab ${tab.id}.`))
-      }, Math.max(1_000, Math.min(timeoutMs, 120_000)))
-      const done = () => {
-        try {
-          this.throwIfNavigationFailed(tab)
-        } catch (error) {
-          cleanup()
-          reject(error)
-          return
-        }
-        cleanup()
-        resolve()
-      }
-      const onFailLoad = (...args: unknown[]) => {
-        const failure = this.navigationFailureFromWebContentsArgs(tab, args)
-        if (!failure) return
-        this.recordNavigationFailure(tab, failure)
-        cleanup()
-        reject(this.navigationFailureError(failure))
-      }
-      const onAbort = () => {
-        cleanup()
-        reject(new Error(`Browser operation 'waitForLoadState' was cancelled for tab ${tab.id}.`))
-      }
-      const cleanup = () => {
-        clearTimeout(timeout)
-        wc.off('did-finish-load', done)
-        wc.off('did-stop-loading', done)
-        wc.off('did-fail-load', onFailLoad)
-        signal?.removeEventListener('abort', onAbort)
-      }
-      signal?.addEventListener('abort', onAbort, { once: true })
-      wc.once('did-finish-load', done)
-      wc.once('did-stop-loading', done)
-      wc.once('did-fail-load', onFailLoad)
-    })
-  }
-
-  private async waitForNetworkIdle(tab: BrowserUseTabRuntime, timeoutMs: number): Promise<void> {
-    const wc = this.webContentsFor(tab.owner, tab.id)
-    const deadline = Date.now() + timeoutMs
-    for (;;) {
-      this.throwIfNavigationFailed(tab)
-      if (Date.now() >= deadline) {
-        throw new Error(`Browser operation 'waitForLoadState.networkidle' timed out after ${timeoutMs}ms for tab ${tab.id} at ${wc.getURL() || 'about:blank'}.`)
-      }
-      await this.waitForLoadEvent(tab, Math.max(1, deadline - Date.now()))
-      await new Promise<void>((resolve, reject) => {
-        const signal = this.getRuntimeForTab(tab).activeAbortSignal
-        if (signal?.aborted) {
-          reject(new Error(`Browser operation 'waitForLoadState.networkidle' was cancelled for tab ${tab.id}.`))
-          return
-        }
-        let quietTimer: ReturnType<typeof setTimeout>
-        const hardTimer = setTimeout(() => {
-          cleanup()
-          reject(new Error(`Browser operation 'waitForLoadState.networkidle' timed out after ${timeoutMs}ms for tab ${tab.id} at ${wc.getURL() || 'about:blank'}.`))
-        }, Math.max(1, deadline - Date.now()))
-        const finish = () => {
-          try {
-            this.throwIfNavigationFailed(tab)
-          } catch (error) {
-            cleanup()
-            reject(error)
-            return
-          }
-          cleanup()
-          resolve()
-        }
-        const restart = () => {
-          clearTimeout(quietTimer)
-          quietTimer = setTimeout(finish, BROWSER_USE_NETWORK_IDLE_QUIET_MS)
-        }
-        const onAbort = () => {
-          cleanup()
-          reject(new Error(`Browser operation 'waitForLoadState.networkidle' was cancelled for tab ${tab.id}.`))
-        }
-        const onFailLoad = (...args: unknown[]) => {
-          const failure = this.navigationFailureFromWebContentsArgs(tab, args)
-          if (!failure) return
-          this.recordNavigationFailure(tab, failure)
-          cleanup()
-          reject(this.navigationFailureError(failure))
-        }
-        const cleanup = () => {
-          clearTimeout(quietTimer)
-          clearTimeout(hardTimer)
-          wc.off('did-start-loading', restart)
-          wc.off('did-stop-loading', restart)
-          wc.off('did-fail-load', onFailLoad)
-          signal?.removeEventListener('abort', onAbort)
-        }
-        signal?.addEventListener('abort', onAbort, { once: true })
-        wc.on('did-start-loading', restart)
-        wc.on('did-stop-loading', restart)
-        wc.on('did-fail-load', onFailLoad)
-        restart()
-      })
-      if (!wc.isLoading()) return
-    }
   }
 
 }

@@ -10,8 +10,8 @@ function sendRuntimeMessage(message) {
 function safePopupError(error) {
   if (!error) return null;
   return String(error)
-    .replace(/\\\\\.\\pipe\\dotcraft-chrome-[^\s"'<>]+/g, '[Chrome backend pipe]')
-    .replace(/(?:^|\s)\/[^\s"'<>]*dotcraft-chrome-[^\s"'<>]+\.sock/g, ' [Chrome backend socket]')
+    .replace(/\\\\\.\\pipe\\dotcraft-browser-use-[^\s"'<>]+/g, '[browser backend pipe]')
+    .replace(/(?:^|\s)\/[^\s"'<>]*dotcraft-browser-use\/[^\s"'<>]+\.sock/g, ' [browser backend socket]')
     .trim();
 }
 
@@ -23,7 +23,7 @@ export function statusViewModel(status, fallbackError = null) {
     return {
       label: 'Connected',
       className: 'is-connected',
-      message: 'Chrome backend ready. Control Chrome with DotCraft.',
+      message: `DotCraft can control ${status.browserName}.`,
       version
     };
   }
@@ -41,8 +41,8 @@ export function statusViewModel(status, fallbackError = null) {
     label: 'Disconnected',
     className: 'is-disconnected',
     message: error
-      ? `Chrome backend disconnected. ${error}`
-      : 'Chrome backend disconnected. Open DotCraft, then refresh status in DotCraft settings.',
+      ? `Disconnected from DotCraft. ${error}`
+      : 'Disconnected from DotCraft. Open DotCraft, then refresh status in DotCraft settings.',
     version
   };
 }

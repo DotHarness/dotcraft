@@ -3,7 +3,14 @@ import { translate } from '../shared/locales'
 import type { BrowserRestoreIntent, BrowserUseApprovalResponsePayload } from '../shared/viewer/types'
 import { registerBrowserFeedbackIpc } from './browserFeedbackIpc'
 import { browserUseManager } from './browserUseManager'
-import { checkChromeSetup, installChromeNativeHost, openChromeWindow, type ChromeOpenRequest } from './chromeSetup'
+import {
+  checkBrowserSetup,
+  installBrowserNativeHost,
+  openBrowserWindow,
+  parseBrowserNativeHostRequest,
+  parseBrowserOpenRequest,
+  parseBrowserSetupRequest
+} from './chromeSetup'
 import { mainLocale, type WindowIpcContext } from './ipcBridgeContracts'
 import { registerDevServersHandlers } from './devServers/devServersIpc'
 import { registerProjectActionsHandlers } from './projectActions/projectActionsIpc'
@@ -159,16 +166,16 @@ export function registerViewerBrowserHandlers(context: WindowIpcContext): () => 
     }
   })
 
-  handleSafe('chrome:check-setup', async () => {
-    return checkChromeSetup(workspacePath)
+  handleSafe('chrome:check-setup', async (_event, params: unknown) => {
+    return checkBrowserSetup(workspacePath, parseBrowserSetupRequest(params).browser)
   })
 
-  handleSafe('chrome:install-native-host', async () => {
-    return installChromeNativeHost(workspacePath)
+  handleSafe('chrome:install-native-host', async (_event, params: unknown) => {
+    return installBrowserNativeHost(workspacePath, parseBrowserNativeHostRequest(params))
   })
 
-  handleSafe('chrome:open', async (_event, params?: ChromeOpenRequest) => {
-    return openChromeWindow(workspacePath, params)
+  handleSafe('chrome:open', async (_event, params: unknown) => {
+    return openBrowserWindow(workspacePath, parseBrowserOpenRequest(params))
   })
   return () => {
     disposeProjectActions()
