@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "conductor",
-  "version": "0.16.0",
+  "version": "0.16.1",
   "displayName": "Conductor",
   "description": "Hand out and follow work across all of your projects from one conversation.",
   "capabilities": ["desktop"],
