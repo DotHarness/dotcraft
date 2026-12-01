@@ -114,6 +114,9 @@ internal sealed class AppServerManagedPluginRefresher(
     public Task<IAsyncDisposable?> SuspendPluginMcpAsync(string pluginRoot, CancellationToken ct) =>
         runtimeConfig.SuspendPluginMcpAsync(pluginRoot, ct);
 
+    public async Task<IAsyncDisposable?> SuspendPluginHooksAsync(string pluginRoot, CancellationToken ct) =>
+        hookRunner == null ? null : await hookRunner.SuspendPluginHooksAsync(pluginRoot, ct).ConfigureAwait(false);
+
     public async Task<PluginDiagnostic?> QuiesceRootBackedContributionsAsync(
         string pluginId,
         CancellationToken ct)

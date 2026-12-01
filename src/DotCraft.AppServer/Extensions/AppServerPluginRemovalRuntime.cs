@@ -12,9 +12,16 @@ internal sealed class AppServerPluginRemovalRuntime(
 {
     internal sealed record Preparation(
         bool Ready,
-        IAsyncDisposable? McpSuspension,
+        IReadOnlyList<IAsyncDisposable> Suspensions,
         IReadOnlyList<string> AffectedPluginIds,
-        IReadOnlyList<PluginDiagnostic> Diagnostics);
+        IReadOnlyList<PluginDiagnostic> Diagnostics)
+    {
+        public async Task ReleaseSuspensionsAsync()
+        {
+            foreach (var suspension in Suspensions)
+                await suspension.DisposeAsync().ConfigureAwait(false);
+        }
+    }
 
     internal sealed record Resumption(
         PluginDiscoveryResult Discovery,
@@ -24,21 +31,26 @@ internal sealed class AppServerPluginRemovalRuntime(
     public async Task<Preparation> PrepareAsync(string pluginId, string pluginRoot, CancellationToken ct)
     {
         PluginRuntimeMutationResult? quiesce = null;
-        IAsyncDisposable? suspension = null;
+        var suspensions = new List<IAsyncDisposable>();
         PluginDiagnostic? failure;
         try
         {
             quiesce = dotnetRuntime == null
                 ? null
-                : await dotnetRuntime.QuiesceForMutationAsync(pluginId, ct).ConfigureAwait(false);
+                : await dotnetRuntime.QuiesceForMutationAsync(pluginId, ct, cleanupWaitCancellation: ct)
+                    .ConfigureAwait(false);
             if (quiesce?.Outcome == PluginRuntimeMutationOutcome.NotApplied)
-                return new(false, null, quiesce.AffectedPluginIds, quiesce.Diagnostics);
+                return new(false, [], quiesce.AffectedPluginIds,
+                    ct.IsCancellationRequested ? [ReleaseFailed(pluginId)] : quiesce.Diagnostics);
 
-            suspension = await refresher.SuspendPluginMcpAsync(pluginRoot, ct).ConfigureAwait(false);
+            if (await refresher.SuspendPluginHooksAsync(pluginRoot, ct).ConfigureAwait(false) is { } hooks)
+                suspensions.Add(hooks);
+            if (await refresher.SuspendPluginMcpAsync(pluginRoot, ct).ConfigureAwait(false) is { } mcp)
+                suspensions.Add(mcp);
             failure = await refresher.QuiesceRootBackedContributionsAsync(pluginId, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             if (failure == null)
-                return new(true, suspension, quiesce?.AffectedPluginIds ?? [], []);
+                return new(true, suspensions, quiesce?.AffectedPluginIds ?? [], []);
         }
         catch (Exception exception)
         {
@@ -46,9 +58,9 @@ internal sealed class AppServerPluginRemovalRuntime(
             failure = ReleaseFailed(pluginId);
         }
 
-        var prepared = new Preparation(false, suspension, quiesce?.AffectedPluginIds ?? [], [failure]);
+        var prepared = new Preparation(false, suspensions, quiesce?.AffectedPluginIds ?? [], [failure]);
         var recovered = await ResumeAsync(pluginId, prepared, committed: false).ConfigureAwait(false);
-        return new(false, null, recovered.AffectedPluginIds, [failure, .. recovered.Diagnostics]);
+        return new(false, [], recovered.AffectedPluginIds, [failure, .. recovered.Diagnostics]);
     }
 
     public async Task<Resumption> ResumeAsync(string pluginId, Preparation prepared, bool committed)
@@ -58,8 +70,7 @@ internal sealed class AppServerPluginRemovalRuntime(
         PluginDiscoveryResult? discovery = null;
         try
         {
-            if (prepared.McpSuspension != null)
-                await prepared.McpSuspension.DisposeAsync().ConfigureAwait(false);
+            await prepared.ReleaseSuspensionsAsync().ConfigureAwait(false);
             if (dotnetRuntime != null)
                 mutation = await dotnetRuntime.ReconcileAfterMutationAsync(pluginId).ConfigureAwait(false);
         }

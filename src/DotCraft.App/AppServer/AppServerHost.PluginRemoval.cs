@@ -36,11 +36,12 @@ public sealed partial class AppServerHost
                 await management.RunMutationAsync(async token =>
                 {
                     var refresher = CreateManagedPluginRefresher();
+                    var installation = PluginInstallationPath.Normalize(pluginRoot);
                     var matching = refresher.RefreshPluginRuntime().Plugins.Any(plugin =>
                         plugin.Installed
-                        && plugin.SourceKind == PluginDiscoverySourceKind.UserGlobal
                         && PluginIds.EqualsCanonical(plugin.Manifest.Id, pluginId)
-                        && Path.GetRelativePath(pluginRoot, plugin.Manifest.RootPath) == ".");
+                        && PluginInstallationPath.Comparer.Equals(
+                            installation, PluginInstallationPath.Normalize(plugin.Manifest.RootPath)));
 
                     if (!matching)
                     {
@@ -59,8 +60,7 @@ public sealed partial class AppServerHost
                     await release.Task;
                     if (stopping.IsCancellationRequested)
                     {
-                        if (local.McpSuspension != null)
-                            await local.McpSuspension.DisposeAsync();
+                        await local.ReleaseSuspensionsAsync();
                         return true;
                     }
 

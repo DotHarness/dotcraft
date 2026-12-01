@@ -1,17 +1,14 @@
+using DotCraft.Plugins;
+
 namespace DotCraft.Mcp;
 
 internal sealed class McpPluginConnections
 {
-    private static readonly StringComparer PathComparer =
-        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private readonly object _gate = new();
-    private readonly Dictionary<string, Installation> _installations = new(PathComparer);
-
-    internal static string NormalizeRoot(string root) =>
-        Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+    private readonly Dictionary<string, Installation> _installations = new(PluginInstallationPath.Comparer);
 
     internal static bool BelongsTo(McpServerConfig config, string root) =>
-        PathComparer.Equals(config.Origin.PluginRoot, root);
+        PluginInstallationPath.Comparer.Equals(config.Origin.PluginRoot, root);
 
     public bool IsSuspended(McpServerConfig config)
     {
@@ -43,7 +40,7 @@ internal sealed class McpPluginConnections
     public async Task<IAsyncDisposable> SuspendAsync(string pluginRoot, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var root = NormalizeRoot(pluginRoot);
+        var root = PluginInstallationPath.Normalize(pluginRoot);
         Reservation[] connections;
 
         lock (_gate)

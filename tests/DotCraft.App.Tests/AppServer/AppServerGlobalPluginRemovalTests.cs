@@ -7,6 +7,7 @@ using DotCraft.Configuration;
 using DotCraft.Hosting;
 using DotCraft.McpTestServer;
 using DotCraft.Modules;
+using DotCraft.Plugins;
 using DotCraft.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -19,23 +20,36 @@ public sealed class AppServerGlobalPluginRemovalTests
 {
     private const string PluginId = "removal-fixture";
 
-    [Fact]
-    public async Task Remove_StopsPeerMcpProcessBeforeDeletingSharedInstallation()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Remove_StopsPeerMcpProcessFromExplicitInstallationRoot(bool useAlias)
     {
         var root = Path.Combine(Path.GetTempPath(), $"dotcraft-plugin-removal-{Guid.NewGuid():N}");
         var userData = Path.Combine(root, "user-data");
         var peerWorkspace = Path.Combine(root, "peer");
         var callerWorkspace = Path.Combine(root, "caller");
         var pluginRoot = Path.Combine(userData, "plugins", PluginId);
-        var pipeName = $"dotcraft-mcp-started-{Guid.NewGuid():N}";
+        var pipeName = $"dc-mcp-{Guid.NewGuid():N}";
+        if (!OperatingSystem.IsWindows())
+            pipeName = $"/tmp/{pipeName}";
 
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = deadline.Token;
+        string? alias = null;
         try
         {
-            var peerConfig = WriteWorkspaceConfig(peerWorkspace, []);
-            var callerConfig = WriteWorkspaceConfig(callerWorkspace, [PluginId]);
             WritePlugin(pluginRoot, pipeName);
+            var peerPluginRoot = pluginRoot;
+            if (useAlias)
+            {
+                peerPluginRoot = Path.Combine(root, "linked-installation");
+                await CreateDirectoryAliasAsync(peerPluginRoot, pluginRoot, ct);
+                alias = peerPluginRoot;
+            }
+
+            var peerConfig = WriteWorkspaceConfig(peerWorkspace, [], [peerPluginRoot]);
+            var callerConfig = WriteWorkspaceConfig(callerWorkspace, [PluginId], []);
             await File.WriteAllTextAsync(Path.Combine(userData, "config.json"), "{}", ct);
 
             await using var readyPipe = new NamedPipeServerStream(
@@ -45,8 +59,13 @@ public sealed class AppServerGlobalPluginRemovalTests
             await pipeReady;
             using var reader = new StreamReader(readyPipe);
             using var ready = JsonDocument.Parse(Assert.IsType<string>(await reader.ReadLineAsync(ct)));
-            Assert.Equal(".", Path.GetRelativePath(pluginRoot, ready.RootElement.GetProperty("cwd").GetString()!));
+            Assert.Equal(".", Path.GetRelativePath(
+                PluginInstallationPath.Normalize(pluginRoot),
+                PluginInstallationPath.Normalize(ready.RootElement.GetProperty("cwd").GetString()!)));
             using var mcp = Process.GetProcessById(ready.RootElement.GetProperty("pid").GetInt32());
+
+            using var peerView = await peer.Wire.SendRequestAsync("plugin/view", new { id = PluginId }, ct: ct);
+            Assert.Equal("explicit", Result(peerView).GetProperty("plugin").GetProperty("source").GetString());
 
             await using var caller = await RunningHost.StartAsync(callerWorkspace, userData, ct);
             using var view = await caller.Wire.SendRequestAsync("plugin/view", new { id = PluginId }, ct: ct);
@@ -76,6 +95,8 @@ public sealed class AppServerGlobalPluginRemovalTests
         }
         finally
         {
+            if (alias != null)
+                Directory.Delete(alias);
             Directory.Delete(root, recursive: true);
         }
     }
@@ -86,7 +107,26 @@ public sealed class AppServerGlobalPluginRemovalTests
         return response.RootElement.GetProperty("result");
     }
 
-    private static string WriteWorkspaceConfig(string workspace, string[] disabledPlugins)
+    private static async Task CreateDirectoryAliasAsync(string link, string target, CancellationToken ct)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateSymbolicLink(link, target);
+            return;
+        }
+
+        using var junction = Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c mklink /J \"{link}\" \"{target}\"")
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        })!;
+        await junction.WaitForExitAsync(ct);
+        Assert.True(junction.ExitCode == 0, await junction.StandardError.ReadToEndAsync(ct));
+    }
+
+    private static string WriteWorkspaceConfig(string workspace, string[] disabledPlugins, string[] pluginRoots)
     {
         var craft = Path.Combine(workspace, ".craft");
         Directory.CreateDirectory(craft);
@@ -103,7 +143,8 @@ public sealed class AppServerGlobalPluginRemovalTests
               "Memory": { "Personal": false },
               "Plugins": {
                 "DisableDefaultPluginRegistry": true,
-                "DisabledPlugins": {{JsonSerializer.Serialize(disabledPlugins)}}
+                "DisabledPlugins": {{JsonSerializer.Serialize(disabledPlugins)}},
+                "PluginRoots": {{JsonSerializer.Serialize(pluginRoots)}}
               }
             }
             """;

@@ -492,7 +492,8 @@ public sealed class AppServerPluginMutationConcurrencyTests : IDisposable
 
         public Task<PluginRuntimeMutationResult> QuiesceForMutationAsync(
             string pluginId,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken = default,
+            CancellationToken cleanupWaitCancellation = default) =>
             Task.FromResult(Result(pluginId));
 
         public Task<PluginRuntimeMutationResult> ReconcileAfterMutationAsync(
@@ -579,7 +580,8 @@ public sealed class AppServerPluginMutationConcurrencyTests : IDisposable
 
         public Task<PluginRuntimeMutationResult> QuiesceForMutationAsync(
             string pluginId,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            CancellationToken cleanupWaitCancellation = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             Publish(pluginId, DotNetExtensionRuntimeState.Stopped, generationId: null);

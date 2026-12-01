@@ -54,6 +54,7 @@ public static class PluginMcpServerLoader
 
         var path = manifest.InlineMcpServers != null ? manifest.ManifestPath : manifest.McpServersPath;
         var pluginFingerprint = ManagedPluginMarker.TryRead(manifest.RootPath)?.Fingerprint;
+        var installation = PluginInstallationPath.Normalize(manifest.RootPath);
         var result = new List<McpServerConfig>();
         foreach (var server in parsed)
         {
@@ -75,7 +76,7 @@ public static class PluginMcpServerLoader
                 manifest.Interface?.DisplayName ?? manifest.DisplayName,
                 declaredName,
                 pluginFingerprint);
-            clone.Origin.PluginRoot = McpPluginConnections.NormalizeRoot(manifest.RootPath);
+            clone.Origin.PluginRoot = installation;
             if (clone.NormalizedTransport == "stdio")
                 ExpandLaunchConfiguration(clone, manifest.RootPath, pluginDataPath, manifest.IsForeign);
             if (!string.IsNullOrWhiteSpace(clone.Cwd))

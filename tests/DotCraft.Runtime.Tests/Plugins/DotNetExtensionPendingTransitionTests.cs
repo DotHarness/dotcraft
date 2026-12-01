@@ -176,53 +176,81 @@ public sealed class DotNetExtensionPendingTransitionTests : IDisposable
         Assert.True(order.IndexOf("consumer-cleanup-finish") < order.IndexOf("provider-dispose"));
     }
 
-    [Fact]
-    public async Task TimedOutQuiesce_IsNotAppliedAndRestoresTheEnabledPluginAfterCleanup()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TimedOutQuiesce_IsNotAppliedAndRestoresTheEnabledPluginAfterCleanup(bool useRemovalDeadline)
     {
         const string pluginId = "pending-quiesce";
+        var cleanupStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseCleanup = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _harness.Services = CreateServiceProvider(
+            (typeof(TaskCompletionSource[]), new[] { cleanupStarted, releaseCleanup }));
         WritePlugin(
             _harness.PluginRoot(pluginId),
             pluginId,
             "PendingQuiesce.Plugin",
             """
             using System;
-            using System.IO;
             using System.Threading;
             using System.Threading.Tasks;
             using DotCraft.Plugins;
             namespace PendingQuiesce;
-            public sealed class Plugin : IDotCraftPlugin
+            public sealed class Plugin : IDotCraftPlugin, IDisposable
             {
+                private TaskCompletionSource[] _signals;
                 public ValueTask ActivateAsync(IPluginActivationContext context, CancellationToken cancellationToken)
                 {
-                    var release = Path.Combine(context.DataRoot, "cleanup-release");
-                    context.Lifetime.Run(async stopping =>
-                    {
-                        try { await Task.Delay(Timeout.InfiniteTimeSpan, stopping); }
-                        catch (OperationCanceledException)
-                        {
-                            while (!File.Exists(release))
-                                await Task.Delay(10);
-                        }
-                    });
+                    _signals = (TaskCompletionSource[])context.Services.GetService(typeof(TaskCompletionSource[]));
                     return ValueTask.CompletedTask;
+                }
+
+                public void Dispose()
+                {
+                    _signals[0].TrySetResult();
+                    _signals[1].Task.GetAwaiter().GetResult();
                 }
             }
             """);
-        await using var manager = _harness.CreateManager(cleanupTimeout: TimeSpan.FromMilliseconds(100));
-        await manager.StartAsync(CancellationToken.None);
-        var firstGeneration = Plugin(manager, pluginId).GenerationId!;
+        var runtimeTimeout = useRemovalDeadline ? TimeSpan.FromSeconds(30) : TimeSpan.FromMilliseconds(100);
+        using var deadline = new CancellationTokenSource();
+        using var testTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var deadlineToken = useRemovalDeadline ? deadline.Token : CancellationToken.None;
+        var ct = testTimeout.Token;
+        await using var manager = _harness.CreateManager(cleanupTimeout: runtimeTimeout);
+        var restored = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            await manager.StartAsync(ct);
+            var firstGeneration = Assert.IsType<string>(Plugin(manager, pluginId).GenerationId);
+            manager.SnapshotChanged += (_, args) =>
+            {
+                if (args.Snapshot.Plugins.Any(plugin =>
+                    plugin.PluginId == pluginId && plugin.State == DotNetExtensionRuntimeState.Active
+                    && plugin.GenerationId != firstGeneration))
+                {
+                    restored.TrySetResult();
+                }
+            };
 
-        var quiesce = await manager.QuiesceForMutationAsync(pluginId);
+            var operation = Task.Run(() => manager.QuiesceForMutationAsync(pluginId, deadlineToken, deadlineToken), ct);
+            await cleanupStarted.Task.WaitAsync(ct);
+            if (useRemovalDeadline)
+                deadline.Cancel();
 
-        Assert.Equal(PluginRuntimeMutationOutcome.NotApplied, quiesce.Outcome);
-        Assert.Contains(quiesce.Diagnostics, diagnostic => diagnostic.Code == "PluginOperationIncomplete");
-        AssertState(Plugin(manager, pluginId), DotNetExtensionRuntimeState.Deactivating);
-        Assert.Equal(firstGeneration, Plugin(manager, pluginId).GenerationId);
+            var quiesce = await operation.WaitAsync(ct);
+            Assert.Equal(PluginRuntimeMutationOutcome.NotApplied, quiesce.Outcome);
+            Assert.Contains(quiesce.Diagnostics, diagnostic => diagnostic.Code == "PluginOperationIncomplete");
+            var draining = Plugin(manager, pluginId);
+            AssertState(draining, DotNetExtensionRuntimeState.Deactivating);
+            Assert.Equal(firstGeneration, draining.GenerationId);
+        }
+        finally
+        {
+            releaseCleanup.TrySetResult();
+        }
 
-        File.WriteAllText(_harness.DataPath(pluginId, "cleanup-release"), "release");
-        var restored = await WaitForDifferentGenerationAsync(manager, pluginId, firstGeneration);
-        AssertState(restored, DotNetExtensionRuntimeState.Active);
+        await restored.Task.WaitAsync(ct);
     }
 
     private static async Task<DotNetExtensionRuntimeInfo> WaitForDifferentGenerationAsync(

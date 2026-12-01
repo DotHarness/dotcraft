@@ -72,7 +72,7 @@ internal sealed partial class DotNetExtensionRuntimeManager
 
                 WithdrawTrustRevokedRoutes(withdrawn);
                 foreach (var (pluginId, node) in revoked)
-                    await StopClosureAsync(pluginId, node, CancellationToken.None).ConfigureAwait(false);
+                    await StopClosureAsync(pluginId, node).ConfigureAwait(false);
 
                 await ReplanAllAsync(affected, CancellationToken.None).ConfigureAwait(false);
                 PublishSnapshot();

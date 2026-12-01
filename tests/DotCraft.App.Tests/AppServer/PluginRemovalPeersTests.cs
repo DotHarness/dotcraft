@@ -89,9 +89,10 @@ public sealed class PluginRemovalPeersTests : IDisposable
             return null;
         }, token);
 
-        var peerId = Path.GetFileNameWithoutExtension(Assert.Single(Directory.GetFiles(PeerDirectory, "*.peer")));
+        var peerId = Guid.ParseExact(Path.GetFileNameWithoutExtension(
+            Assert.Single(Directory.GetFiles(PeerDirectory, "*.peer"))), "N");
         using (var client = new NamedPipeClientStream(
-            ".", $"dotcraft-plugin-removal-{peerId}", PipeDirection.InOut, PipeOptions.Asynchronous))
+            ".", PluginRemovalPeers.PipeName(peerId), PipeDirection.InOut, PipeOptions.Asynchronous))
         {
             await client.ConnectAsync(token);
             var line = JsonSerializer.Serialize(new { PluginId = "fixture", PluginRoot });
@@ -108,6 +109,23 @@ public sealed class PluginRemovalPeersTests : IDisposable
     }
 
     [Fact]
+    public async Task Quiesce_WhenPeerUnregistersDuringConnect_SkipsIt()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var token = timeout.Token;
+        await using var initiator = await StartAsync(NotInUse, token);
+        var registrationPath = Path.Combine(PeerDirectory, $"{Guid.NewGuid():N}.peer");
+        using var registration = new FileStream(
+            registrationPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+
+        var removal = initiator.QuiesceAsync("fixture", PluginRoot, token);
+        Assert.False(removal.IsCompleted);
+        registration.Dispose();
+
+        await using var transaction = await removal;
+    }
+
+    [Fact]
     public async Task Quiesce_WhenLivePeerNeverConfirms_CancellationDoesNotTreatItAsStale()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -115,7 +133,7 @@ public sealed class PluginRemovalPeersTests : IDisposable
         await using var initiator = await StartAsync(NotInUse, token);
         var id = Guid.NewGuid();
         using var connection = new NamedPipeServerStream(
-            $"dotcraft-plugin-removal-{id:N}", PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+            PluginRemovalPeers.PipeName(id), PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         using var registration = new FileStream(
             Path.Combine(PeerDirectory, $"{id:N}.peer"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
         using var canceled = CancellationTokenSource.CreateLinkedTokenSource(token);

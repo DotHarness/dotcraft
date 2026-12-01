@@ -49,7 +49,7 @@ internal sealed partial class DotNetExtensionRuntimeManager
 
             var affected = ReplanIdsFor(canonicalId);
             _nodes.TryGetValue(canonicalId, out var oldNode);
-            if (!await StopClosureAsync(canonicalId, oldNode, cancellationToken).ConfigureAwait(false))
+            if (!await StopClosureAsync(canonicalId, oldNode).ConfigureAwait(false))
             {
                 return AuthoringResult(
                     PluginRuntimeMutationOutcome.NotApplied,

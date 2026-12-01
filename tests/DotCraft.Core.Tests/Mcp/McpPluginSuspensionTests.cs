@@ -1,4 +1,5 @@
 using DotCraft.Mcp;
+using DotCraft.Plugins;
 using Xunit;
 
 namespace DotCraft.Tests.Mcp;
@@ -91,7 +92,7 @@ public sealed class McpPluginSuspensionTests
     private static McpServerConfig PluginServer()
     {
         var origin = McpServerOrigin.Plugin("fixture", null, "state");
-        origin.PluginRoot = McpPluginConnections.NormalizeRoot(Path.GetTempPath());
+        origin.PluginRoot = PluginInstallationPath.Normalize(Path.GetTempPath());
         return new McpServerConfig { Name = "fixture:state", Command = "fixture", Origin = origin };
     }
 

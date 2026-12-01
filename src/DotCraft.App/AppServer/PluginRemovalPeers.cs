@@ -12,6 +12,7 @@ internal sealed class PluginRemovalPeers : IAsyncDisposable
     private const string Release = "release";
     private const string Released = "released";
     private const string Rejected = "rejected";
+    private const int ConnectProbeMilliseconds = 250;
     private static readonly TimeSpan RegistrationWait = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan ReleaseWait = TimeSpan.FromSeconds(5);
 
@@ -110,7 +111,7 @@ internal sealed class PluginRemovalPeers : IAsyncDisposable
                 if (Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out var id) && id != _id
                     && IsLiveRegistration(path))
                 {
-                    lease.Peers.Add(new PeerConnection(id));
+                    lease.Peers.Add(new PeerConnection(id, () => IsLiveRegistration(path)));
                 }
             }
 
@@ -301,7 +302,9 @@ internal sealed class PluginRemovalPeers : IAsyncDisposable
     private static FileStream OpenRegistrationAndRemovalGate(string directory) =>
         new(Path.Combine(directory, "gate"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 
-    private static string PipeName(Guid id) => $"dotcraft-plugin-removal-{id:N}";
+    internal static string PipeName(Guid id) => OperatingSystem.IsWindows()
+        ? $"dotcraft-plugin-removal-{id:N}"
+        : $"/tmp/dotcraft-plugin-removal-{id:N}";
 
     private static NamedPipeServerStream CreateListener(Guid id) => new(
         PipeName(id), PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte,
@@ -312,7 +315,7 @@ internal sealed class PluginRemovalPeers : IAsyncDisposable
 
     private sealed record PrepareRequest(string PluginId, string PluginRoot);
 
-    private sealed class PeerConnection(Guid id) : IDisposable
+    private sealed class PeerConnection(Guid id, Func<bool> isLiveRegistration) : IDisposable
     {
         private readonly NamedPipeClientStream _pipe = new(
             ".", PipeName(id), PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
@@ -324,13 +327,29 @@ internal sealed class PluginRemovalPeers : IAsyncDisposable
         {
             try
             {
-                await _pipe.ConnectAsync(cancellationToken).ConfigureAwait(false);
+                while (true)
+                {
+                    try
+                    {
+                        await _pipe.ConnectAsync(ConnectProbeMilliseconds, cancellationToken).ConfigureAwait(false);
+                        break;
+                    }
+                    catch (TimeoutException)
+                    {
+                        if (!isLiveRegistration())
+                            return;
+                    }
+                }
+
                 _reader = new StreamReader(_pipe, Encoding.UTF8, leaveOpen: true);
                 await WriteLineAsync(_pipe, request, cancellationToken).ConfigureAwait(false);
                 if (await _reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) != Ready)
                     throw new IOException("The workspace did not confirm releasing the plugin.");
 
                 _ready = true;
+            }
+            catch (IOException) when (!isLiveRegistration())
+            {
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
             {

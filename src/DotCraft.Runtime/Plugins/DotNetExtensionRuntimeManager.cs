@@ -132,7 +132,7 @@ internal sealed partial class DotNetExtensionRuntimeManager :
             }
             else
             {
-                await StopClosureAsync(pluginId, node, cancellationToken).ConfigureAwait(false);
+                await StopClosureAsync(pluginId, node).ConfigureAwait(false);
                 await ReplanAllAsync(new HashSet<string>(StringComparer.OrdinalIgnoreCase), cancellationToken)
                     .ConfigureAwait(false);
             }
@@ -154,7 +154,7 @@ internal sealed partial class DotNetExtensionRuntimeManager :
             // Shutdown must drain live calls even if a mutation left teardown pending.
             foreach (var node in StopOrder(_nodes.Values))
             {
-                while (!await StopNodeAsync(node, DotNetExtensionRuntimeState.Stopped, cancellationToken)
+                while (!await StopNodeAsync(node, DotNetExtensionRuntimeState.Stopped)
                            .ConfigureAwait(false))
                 {
                     var teardown = node.PendingTeardown!;

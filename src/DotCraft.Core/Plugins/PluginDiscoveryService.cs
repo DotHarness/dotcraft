@@ -249,7 +249,8 @@ public sealed class PluginDiscoveryService(
         foreach (var (root, sourceKind) in roots)
         {
             var fullRoot = Path.GetFullPath(root);
-            if (!Directory.Exists(fullRoot))
+            var pluginRoots = ExpandRoot(fullRoot);
+            if (pluginRoots == null)
             {
                 diagnostics.Add(PluginDiagnostic.Info(
                     "PluginRootMissing",
@@ -258,7 +259,7 @@ public sealed class PluginDiscoveryService(
                 continue;
             }
 
-            foreach (var pluginRoot in ExpandRoot(fullRoot))
+            foreach (var pluginRoot in pluginRoots)
             {
                 var fullPluginRoot = Path.GetFullPath(pluginRoot);
                 if (!candidateRoots.Add(fullPluginRoot))
@@ -271,18 +272,22 @@ public sealed class PluginDiscoveryService(
         return candidates;
     }
 
-    private static IEnumerable<string> ExpandRoot(string root)
+    private static IEnumerable<string>? ExpandRoot(string root)
     {
+        if (!Directory.Exists(root))
+            return null;
         if (PluginManifestParser.IsValidPluginRoot(root))
-        {
-            yield return root;
-            yield break;
-        }
+            return [root];
 
-        foreach (var child in Directory.GetDirectories(root).OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
+        try
         {
-            if (PluginManifestParser.IsValidPluginRoot(child))
-                yield return child;
+            return Directory.GetDirectories(root)
+                .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
+                .Where(PluginManifestParser.IsValidPluginRoot);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return null;
         }
     }
 
