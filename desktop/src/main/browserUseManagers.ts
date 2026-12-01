@@ -1,50 +1,47 @@
 import type { BrowserWindow } from 'electron'
 import { BrowserUseManager, browserUseManager, type BrowserUseImageResult } from './browserUseManager'
-import { CHROME_BACKEND_PROFILE } from './browserUseBackendProfile'
-import { ChromeBrowserHost } from './chrome/chromeBrowserHost'
+import { notifyExtensionTurnEnded } from './browserUseExtensionBackends'
+import { readBrowserTurnNotification } from './browserTabLifecycle'
 
 type PrepareParams = Parameters<BrowserUseManager['prepareNodeRepl']>[1]
 
-export class BrowserUseManagerSet {
-  constructor(private readonly managers: BrowserUseManager[]) {}
+export class BrowserUseRuntime {
+  constructor(
+    private readonly manager: BrowserUseManager,
+    private readonly notifyExtensions: typeof notifyExtensionTurnEnded = notifyExtensionTurnEnded
+  ) {}
 
   async prepareNodeRepl(owner: BrowserWindow, params: PrepareParams): Promise<{
     display: (imageLike: unknown) => Promise<void>
     collect: () => { images: BrowserUseImageResult[]; logs: string[] }
   }> {
-    const runtimes = await Promise.all(this.managers.map((manager) => manager.prepareNodeRepl(owner, params)))
-    return {
-      display: runtimes[0].display,
-      collect: () => {
-        const collected = runtimes.map((runtime) => runtime.collect())
-        return {
-          images: collected.flatMap((item) => item.images),
-          logs: collected.flatMap((item) => item.logs)
-        }
-      }
-    }
+    return await this.manager.prepareNodeRepl(owner, params)
   }
 
   abortEvaluation(threadId: string, evaluationId?: string): { ok: boolean } {
-    const results = this.managers.map((manager) => manager.abortEvaluation(threadId, evaluationId))
-    return { ok: results.some((result) => result.ok) }
+    return this.manager.abortEvaluation(threadId, evaluationId)
   }
 
   reset(threadId: string, options?: { preserveTabs?: boolean }): { ok: boolean } {
-    const results = this.managers.map((manager) => manager.reset(threadId, options))
-    return { ok: results.some((result) => result.ok) }
+    return this.manager.reset(threadId, options)
   }
 
-  handleTurnNotification(method: string, params: unknown, workspacePath?: string): ReturnType<BrowserUseManager['handleTurnNotification']> {
-    let turn: ReturnType<BrowserUseManager['handleTurnNotification']>
-    for (const manager of this.managers) turn = manager.handleTurnNotification(method, params, workspacePath) ?? turn
+  handleTurnNotification(
+    method: string,
+    params: unknown,
+    workspacePath?: string,
+    options: { isSubagent?: boolean } = {}
+  ): ReturnType<BrowserUseManager['handleTurnNotification']> {
+    const parsed = readBrowserTurnNotification(method, params)
+    const isSubagent = options.isSubagent === true || (parsed ? this.manager.isSubagentThread(parsed.threadId) : false)
+    const turn = this.manager.handleTurnNotification(method, params, workspacePath)
+    if (turn?.terminal) void this.notifyExtensions(turn.threadId, turn.turnId, isSubagent)
     return turn
   }
 
   async handleBrowserUseElicitation(threadId: string, request: unknown): Promise<Record<string, unknown>> {
-    return await this.managers[0].handleBrowserUseElicitation(threadId, request)
+    return await this.manager.handleBrowserUseElicitation(threadId, request)
   }
 }
 
-export const chromeBrowserUseManager = new BrowserUseManager(new ChromeBrowserHost(), {}, CHROME_BACKEND_PROFILE)
-export const browserUseManagers = new BrowserUseManagerSet([browserUseManager, chromeBrowserUseManager])
+export const browserUseManagers = new BrowserUseRuntime(browserUseManager)

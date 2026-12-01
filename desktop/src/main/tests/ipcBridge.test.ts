@@ -37,9 +37,8 @@ vi.mock('child_process', () => ({
   execFile: execFileMock
 }))
 
-vi.mock('../chrome/chromeRelayClient', () => ({
-  chromeRelayPipeCandidates: vi.fn().mockResolvedValue([]),
-  ChromeRelayClient: vi.fn()
+vi.mock('../browserUseExtensionBackends', () => ({
+  probeExtensionBackends: vi.fn().mockResolvedValue({ candidateCount: 0, families: [] })
 }))
 
 vi.mock('electron', () => ({
@@ -572,110 +571,6 @@ describe('registerIpcHandlers', () => {
       path: path.join('C:\\Users\\tester', 'My App 2'),
       gitInitialized: false
     })
-  })
-
-  it('chrome:check-setup runs Chrome setup checks and backend discovery', async () => {
-    execFileMock.mockImplementation((_command, args, _options, callback: ExecFileCallback) => {
-      const script = String((args as string[])[0])
-      if (script.endsWith('check-extension-installed.js')) callback(null, '{"ok":true,"extensionId":"abc"}', '')
-      else if (script.endsWith('check-native-host-manifest.js')) callback(null, '{"ok":true,"exists":true,"hostExists":true,"wrapperValid":true}', '')
-      else if (script.endsWith('chrome-is-running.js')) callback(null, '{"ok":true,"processCount":1}', '')
-      else if (script.endsWith('installed-browsers.js')) callback(null, '{"ok":true,"browsers":[]}', '')
-      else callback(new Error(`Unexpected script: ${script}`), '', '')
-      return null
-    })
-    const handlers = registerHandlersForTest()
-    const checkSetup = handlers.get('chrome:check-setup')!
-
-    const result = await checkSetup({})
-
-    expect(result).toEqual({
-      extension: { ok: true, code: 'extensionReady', message: 'DotCraft Chrome extension is ready.' },
-      nativeHost: {
-        ok: true,
-        code: 'nativeHostReady',
-        message: 'Chrome Native Host is installed.',
-        safeDetails: { exists: true, hostExists: true, wrapperValid: true }
-      },
-      chromeRunning: { ok: true, code: 'chromeRunning', message: 'Chrome is running.', safeDetails: { processCount: 1 } },
-      installedBrowsers: { ok: true, code: 'chromeInstalled', message: 'Google Chrome is installed.', safeDetails: { browserCount: 0 } },
-      backend: {
-        ok: false,
-        code: 'backendDisconnected',
-        message: 'Chrome backend is disconnected.',
-        action: 'clickExtensionRefresh',
-        safeDetails: { candidateCount: 0 }
-      }
-    })
-    const scripts = execFileMock.mock.calls.map(([, args]) => String((args as string[])[0]).split(/[\\/]/).at(-1))
-    expect(scripts).toEqual([
-      'check-extension-installed.js',
-      'check-native-host-manifest.js',
-      'chrome-is-running.js',
-      'installed-browsers.js'
-    ])
-    const [command, , options] = execFileMock.mock.calls[0]!
-    expect(command).toBe(process.execPath)
-    expect((options as { env?: NodeJS.ProcessEnv }).env?.ELECTRON_RUN_AS_NODE).toBe('1')
-  })
-
-  it('chrome:check-setup marks an old native host wrapper as repairable without leaking paths', async () => {
-    execFileMock.mockImplementation((_command, args, _options, callback: ExecFileCallback) => {
-      const script = String((args as string[])[0])
-      if (script.endsWith('check-extension-installed.js')) callback(null, '{"ok":true}', '')
-      else if (script.endsWith('check-native-host-manifest.js')) {
-        callback(null, '{"ok":false,"code":"nativeHostNeedsRepair","exists":true,"hostExists":true,"wrapperValid":false,"manifestPath":"C:\\\\secret\\\\host.json","hostPath":"C:\\\\secret\\\\host.cmd"}', '')
-      } else if (script.endsWith('chrome-is-running.js')) callback(null, '{"ok":true}', '')
-      else if (script.endsWith('installed-browsers.js')) callback(null, '{"ok":true,"browsers":[]}', '')
-      else callback(new Error(`Unexpected script: ${script}`), '', '')
-      return null
-    })
-    const handlers = registerHandlersForTest()
-    const checkSetup = handlers.get('chrome:check-setup')!
-
-    const result = await checkSetup({}) as { nativeHost: Record<string, unknown> }
-
-    expect(result.nativeHost).toEqual({
-      ok: false,
-      code: 'nativeHostNeedsRepair',
-      message: 'Chrome Native Host needs to be installed or repaired.',
-      action: 'repairNativeHost',
-      safeDetails: { exists: true, hostExists: true, wrapperValid: false }
-    })
-    expect(JSON.stringify(result.nativeHost)).not.toContain('C:\\secret')
-  })
-
-  it('chrome:install-native-host runs only the bundled installer and chrome:open forwards only normalized targets', async () => {
-    execFileMock.mockImplementation((_command, args, _options, callback: ExecFileCallback) => {
-      callback(null, '{"ok":true,"manifestPath":"host.json"}', '')
-      return null
-    })
-    const handlers = registerHandlersForTest()
-    const installNativeHost = handlers.get('chrome:install-native-host')!
-
-    const result = await installNativeHost({})
-
-    expect(result).toEqual({ ok: true, manifestPath: 'host.json' })
-    expect(execFileMock).toHaveBeenCalledOnce()
-    const args = execFileMock.mock.calls[0]![1] as string[]
-    expect(args[0]).toMatch(/installManifest\.mjs$/)
-    expect(args.slice(1)).toEqual([])
-
-    execFileMock.mockClear()
-    execFileMock.mockImplementation((_command, _args, _options, callback: ExecFileCallback) => {
-      callback(null, '{"ok":true,"opened":true}', '')
-      return null
-    })
-    const openChrome = handlers.get('chrome:open')!
-
-    await openChrome({}, { url: 'chrome://extensions' })
-    await openChrome({}, { url: 'file:///C:/secret.txt' })
-
-    expect(execFileMock).toHaveBeenCalledTimes(2)
-    const firstArgs = execFileMock.mock.calls[0]![1] as string[]
-    const secondArgs = execFileMock.mock.calls[1]![1] as string[]
-    expect(firstArgs.at(-1)).toBe('chrome://extensions/?id=pekajfcokkicggfjmickmkngmmoojlda')
-    expect(secondArgs.at(-1)).toBe('about:blank')
   })
 
   it('rejects unsafe open target requests, then opens existing paths at their position and reveals them', async () => {

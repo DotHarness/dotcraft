@@ -14,7 +14,7 @@ import { SettingsEmptyRow, SettingsGroup } from '../../SettingsGroup'
 import { SettingsPanelShell } from '../../SettingsPanelShell'
 import { AlwaysAllowedAppsGroup } from './AlwaysAllowedAppsGroup'
 import { ChromeDetailPage } from './ChromeDetailPage'
-import { chromeSetupSummary, chromeStatusTone } from './chromeSetup'
+import { BROWSER_NAMES, browserSetupSummary, chromeStatusTone, installedBrowsers } from './chromeSetup'
 import { ComputerUseControlRow } from './ComputerUseControlRow'
 import { useChromeSetup } from './useChromeSetup'
 import styles from './ComputerUsePanel.module.css'
@@ -143,12 +143,34 @@ export function ComputerUsePanel({
 
   function renderChromeDetail(): JSX.Element | string {
     if (!chromePlugin?.installed) return chromePlugin ? pluginSubtitle(chromePlugin) : ''
-    const checking = chromeSetup.loading && chromeSetup.status == null
-    const summary = chromeSetupSummary(chromeSetup.status, t)
+    if (chromeSetup.result == null) {
+      return (
+        <span className={styles.status}>
+          <StatusIndicator tone={chromeSetup.loading ? 'pending' : 'neutral'} />
+          {chromeSetup.loading ? t('settings.loading') : t('settings.chrome.status.notChecked')}
+        </span>
+      )
+    }
+    const browsers = installedBrowsers(chromeSetup.result)
+    if (browsers.length === 0) {
+      return (
+        <span className={styles.status}>
+          <StatusIndicator tone="error" />
+          {t('settings.chrome.status.noBrowser')}
+        </span>
+      )
+    }
     return (
-      <span className={styles.status}>
-        <StatusIndicator tone={checking ? 'pending' : chromeStatusTone(summary.tone)} />
-        {checking ? t('settings.loading') : summary.label}
+      <span className={styles.statusList}>
+        {browsers.map(([browser, status]) => {
+          const summary = browserSetupSummary(status, t)
+          return (
+            <span key={browser} className={styles.status}>
+              <StatusIndicator tone={chromeStatusTone(summary.tone)} />
+              {t('settings.chrome.browserStatus', { name: BROWSER_NAMES[browser].short, status: summary.label })}
+            </span>
+          )
+        })}
       </span>
     )
   }

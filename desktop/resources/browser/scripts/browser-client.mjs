@@ -18,16 +18,20 @@ import {
   scrollAt
 } from './browser-input.mjs'
 import { modifierMask } from './browser-keys.mjs'
+import {
+  BackendApi,
+  discoverBackends,
+  extensionDisconnectedMessage,
+  missingBrowserError,
+  normalizeInfo,
+  turnMetadata
+} from './browser-backends.mjs'
 import { Buffer } from 'node:buffer'
-import { mkdir, mkdtemp, readdir, writeFile } from 'node:fs/promises'
-import { tmpdir, platform } from 'node:os'
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-const FRAME_HEADER_BYTES = 4
 const MAX_RESULT_BYTES = 1024 * 1024
-const REQUEST_META_KEY = 'x-dotcraft-turn-metadata'
-const PIPE_DIR_NAME = 'dotcraft-browser-use'
-const WINDOWS_PIPE_PREFIX = '\\\\.\\pipe\\dotcraft-browser-use'
 const READONLY_EVALUATE_ERROR = 'ReadonlyEvaluateViolation'
 const WEBMCP_UNAVAILABLE_ERROR = 'Capability is not available: webmcp'
 const WEBMCP_CAPABILITY = {
@@ -195,275 +199,11 @@ function readOnlyEvaluateExpression(source) {
   })()`
 }
 
-function frameMessage(payload) {
-  const body = Buffer.from(JSON.stringify(payload), 'utf8')
-  const frame = Buffer.allocUnsafe(FRAME_HEADER_BYTES + body.byteLength)
-  frame.writeUInt32LE(body.byteLength, 0)
-  body.copy(frame, FRAME_HEADER_BYTES)
-  return frame
-}
-
-class FrameDecoder {
-  buffer = Buffer.alloc(0)
-
-  push(chunk) {
-    if (chunk?.byteLength > 0) {
-      this.buffer = Buffer.concat([
-        this.buffer,
-        Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength)
-      ])
-    }
-    const messages = []
-    for (;;) {
-      if (this.buffer.byteLength < FRAME_HEADER_BYTES) break
-      const length = this.buffer.readUInt32LE(0)
-      if (length > 16 * 1024 * 1024) throw new Error('Browser backend frame exceeds the maximum allowed size.')
-      const frameLength = FRAME_HEADER_BYTES + length
-      if (this.buffer.byteLength < frameLength) break
-      messages.push(JSON.parse(this.buffer.subarray(FRAME_HEADER_BYTES, frameLength).toString('utf8')))
-      this.buffer = this.buffer.subarray(frameLength)
-    }
-    return messages
-  }
-}
-
-class BrowserClientError extends Error {
-  constructor(error) {
-    const details = asObject(error)
-    const message = typeof details.message === 'string' && details.message
-      ? details.message
-      : String(error)
-    super(message)
-    this.name = 'BrowserClientError'
-    if (details.code != null) this.code = details.code
-    if (details.data != null) this.data = details.data
-    const category = /^([A-Za-z][A-Za-z0-9_]*):/.exec(message)?.[1]
-    if (category) this.category = category
-  }
-}
-
-class RpcTransport {
-  constructor(socket) {
-    this.socket = socket
-    this.decoder = new FrameDecoder()
-    this.nextId = 1
-    this.pending = new Map()
-    this.eventHandlers = new Map()
-    socket.on?.('data', (chunk) => this.handleData(chunk))
-    socket.on?.('error', (error) => this.closePending(error))
-    socket.on?.('close', () => this.closePending(new Error('native pipe closed before response')))
-  }
-
-  request(method, params = {}) {
-    const id = this.nextId++
-    const payload = { jsonrpc: '2.0', id, method, params }
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject })
-      try {
-        this.socket.write(frameMessage(payload))
-      } catch (error) {
-        this.pending.delete(id)
-        reject(error)
-      }
-    })
-  }
-
-  on(method, handler) {
-    const current = this.eventHandlers.get(method) ?? []
-    current.push(handler)
-    this.eventHandlers.set(method, current)
-    return () => this.eventHandlers.set(method, (this.eventHandlers.get(method) ?? []).filter((item) => item !== handler))
-  }
-
-  async close() {
-    await new Promise((resolve) => {
-      try {
-        this.socket.end(resolve)
-      } catch {
-        resolve()
-      }
-    })
-  }
-
-  handleData(chunk) {
-    let messages
-    try {
-      messages = this.decoder.push(chunk)
-    } catch (error) {
-      this.closePending(error)
-      return
-    }
-    for (const message of messages) this.handleMessage(message)
-  }
-
-  handleMessage(message) {
-    if (message?.id != null) {
-      const pending = this.pending.get(message.id)
-      if (!pending) return
-      this.pending.delete(message.id)
-      if (message.error) {
-        pending.reject(new BrowserClientError(message.error))
-      } else {
-        pending.resolve(message.result)
-      }
-      return
-    }
-    if (typeof message?.method === 'string') {
-      for (const handler of this.eventHandlers.get(message.method) ?? []) {
-        Promise.resolve().then(() => handler(message.params)).catch(() => {})
-      }
-    }
-  }
-
-  closePending(error) {
-    for (const pending of this.pending.values()) pending.reject(error)
-    this.pending.clear()
-  }
-}
-
-class BackendApi {
-  constructor(transport, getTurnMetadata) {
-    this.transport = transport
-    this.getTurnMetadata = getTurnMetadata
-  }
-
-  addEventListener(method, handler) {
-    return this.transport.on(method, handler)
-  }
-
-  async close() {
-    await this.transport.close()
-  }
-
-  request(method, params = {}) {
-    return this.transport.request(method, method === 'ping' ? params : { ...params, ...this.sessionParams() })
-  }
-
-  ping() { return this.request('ping') }
-  getInfo() { return this.request('getInfo') }
-  getTabs() { return this.request('getTabs') }
-  getUserTabs() { return this.request('getUserTabs') }
-  getUserHistory(params) { return this.request('getUserHistory', params) }
-  claimUserTab(tabId) { return this.request('claimUserTab', { tabId: Number(tabId) }) }
-  createTab(params = {}) { return this.request('createTab', params) }
-  finalizeTabs(keep) { return this.request('finalizeTabs', { keep }) }
-  nameSession(name) { return this.request('nameSession', { name }) }
-  attach(tabId) { return this.request('attach', { tabId: Number(tabId) }) }
-  detach(tabId) { return this.request('detach', { tabId: Number(tabId) }) }
-  attachTarget(tabId, targetId) { return this.request('attachTarget', { tabId: Number(tabId), targetId }) }
-  detachTarget(tabId, targetId) { return this.request('detachTarget', { tabId: Number(tabId), targetId }) }
-  moveMouse(params) { return this.request('moveMouse', params) }
-  executeUnhandledCommand(params) { return this.request('executeUnhandledCommand', params) }
-  executeCdp(target, method, commandParams = {}, timeoutMs) {
-    return this.request('executeCdp', { target, method, commandParams, timeoutMs })
-  }
-
-  sessionParams() {
-    const metadata = asObject(this.getTurnMetadata())
-    const sessionId = metadata.session_id ?? metadata.sessionId
-    const turnId = metadata.turn_id ?? metadata.turnId ?? metadata.evaluation_id ?? metadata.evaluationId
-    if (typeof sessionId !== 'string' || !sessionId) throw new Error('Missing required browser session_id')
-    if (typeof turnId !== 'string' || !turnId) throw new Error('Missing required browser turn_id')
-    return {
-      session_id: sessionId,
-      turn_id: turnId,
-      evaluation_id: metadata.evaluation_id ?? metadata.evaluationId
-    }
-  }
-}
-
-function turnMetadata(globals) {
-  const fromRequest = globals?.nodeRepl?.requestMeta?.[REQUEST_META_KEY]
-  if (fromRequest && typeof fromRequest === 'object') return fromRequest
-  const session = globals?.dotcraft?.browserSession
-  if (!session || typeof session !== 'object') return null
-  return {
-    session_id: session.sessionId,
-    thread_id: session.threadId,
-    turn_id: session.turnId ?? session.evaluationId,
-    evaluation_id: session.evaluationId,
-    backend_id: session.backendId ?? 'iab'
-  }
-}
-
-async function candidatePipePaths(globals) {
-  if (platform() === 'win32') {
-    const root = '\\\\.\\pipe\\'
-    try {
-      return (await readdir(root))
-        .map((name) => `${root}${name}`)
-        .filter((candidate) => candidate.toLowerCase().startsWith(WINDOWS_PIPE_PREFIX))
-    } catch {
-      return []
-    }
-  }
-  const dir = path.join(globals?.nodeRepl?.tmpDir ?? tmpdir(), PIPE_DIR_NAME)
-  try {
-    return (await readdir(dir)).map((name) => path.join(dir, name)).filter((candidate) => /[/\\]dotcraft-[^/\\]+\.sock$/.test(candidate))
-  } catch {
-    return []
-  }
-}
-
-async function connectCandidate(globals, candidate, getTurnMetadata) {
-  const socket = await globals.nodeRepl.nativePipe.createConnection(candidate)
-  const transport = new RpcTransport(socket)
-  const api = new BackendApi(transport, getTurnMetadata)
-  try {
-    const info = await api.getInfo()
-    return { api, info }
-  } catch (error) {
-    await api.close().catch(() => {})
-    throw error
-  }
-}
-
-const BACKEND_TYPES = new Set(['iab', 'extension'])
-
-async function discoverBackends(globals, getTurnMetadata) {
-  const sessionId = getTurnMetadata()?.session_id
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    const paths = await candidatePipePaths(globals)
-    const discovered = []
-    for (const candidate of paths) {
-      try {
-        const backend = await connectCandidate(globals, candidate, getTurnMetadata)
-        const info = asObject(backend.info)
-        const metadata = asObject(info.metadata)
-        if (!BACKEND_TYPES.has(info.type ?? info.id)) {
-          await backend.api.close().catch(() => {})
-          continue
-        }
-        if (sessionId && metadata.dotcraftSessionId && metadata.dotcraftSessionId !== sessionId) {
-          await backend.api.close().catch(() => {})
-          continue
-        }
-        discovered.push(backend)
-      } catch {
-        // Discovery is best-effort across stale or foreign pipe candidates.
-      }
-    }
-    if (discovered.length > 0) return discovered
-    await sleep(25)
-  }
-  return []
-}
-
-function normalizeInfo(info) {
-  const raw = asObject(info)
-  const type = BACKEND_TYPES.has(raw.type ?? raw.id) ? String(raw.type ?? raw.id) : 'iab'
-  return {
-    ...raw,
-    id: type,
-    type,
-    name: String(raw.name ?? 'DotCraft Browser'),
-    metadata: asObject(raw.metadata),
-    capabilities: {
-      browser: asArray(asObject(raw.capabilities).browser),
-      tab: asArray(asObject(raw.capabilities).tab),
-      docs: asObject(asObject(raw.capabilities).docs)
-    }
-  }
+function createBrowserHandle(globals, backend, getTurnMetadata) {
+  const info = normalizeInfo(backend.info)
+  const api = new BackendApi(globals, backend, getTurnMetadata)
+  if (info.type === 'extension') backend.transport.closeMessage = extensionDisconnectedMessage(info)
+  return new BrowserHandle(api, info, globals)
 }
 
 function tabIdOf(tabLike) {
@@ -627,8 +367,8 @@ class BrowserHandle {
     this.api = api
     this.info = normalizeInfo(info)
     this.globals = globals
-    this.browserId = this.info.type
-    this.id = this.info.type
+    this.browserId = this.info.id
+    this.id = this.info.id
     this.name = this.info.name
     this.tabs = this.createTabsApi()
     this.user = this.createUserApi()
@@ -1390,7 +1130,7 @@ class WebMcpCapability {
 
 export async function setupBrowserRuntime(options = {}) {
   const globals = options.globals ?? globalThis
-  if (!globals.nodeRepl?.nativePipe?.createConnection) {
+  if (!globals.nodeRepl?.nativePipe?.createConnection || !globals.nodeRepl?.browser?.execute) {
     throw new Error('privileged native pipe bridge is not available; DotCraft browser client is not trusted')
   }
   const getTurnMetadata = () => turnMetadata(globals)
@@ -1398,31 +1138,58 @@ export async function setupBrowserRuntime(options = {}) {
   if (discovered.length === 0) {
     throw new Error('IabBackendUnavailable: failed to discover DotCraft Desktop browser backends.')
   }
-  const browsers = discovered.map(({ api, info }) => new BrowserHandle(api, info, globals))
-    .sort((left, right) => Number(right.id === 'iab') - Number(left.id === 'iab'))
   const requested = options.backend ? String(options.backend) : null
-  const available = requested ? browsers.filter((browser) => browser.id === requested || browser.info.type === requested) : browsers
+  const matchesRequest = (browser) => !requested || browser.id === requested || browser.info.type === requested
+  const available = []
+  const adopt = async (backends, accept) => {
+    for (const backend of backends) {
+      const browser = createBrowserHandle(globals, backend, getTurnMetadata)
+      if (matchesRequest(browser) && accept(browser)) available.push(browser)
+      else await backend.transport.close().catch(() => {})
+    }
+    available.sort((left, right) => Number(right.id === 'iab') - Number(left.id === 'iab'))
+  }
+  await adopt(discovered, () => true)
   if (available.length === 0) throw new Error(`Browser backend not found: ${requested}`)
+  const select = (key) => available.find((browser) => browser.id === key ||
+    (key === 'browser' && browser.id === 'iab') ||
+    (key === 'extension' && browser.info.type === 'extension'))
+  const forgetClosed = () => {
+    for (let index = available.length - 1; index >= 0; index -= 1) {
+      if (available[index].api.closed) available.splice(index, 1)
+    }
+  }
+  const rediscover = async () => {
+    const known = new Set(available.map((browser) => browser.api.candidate))
+    await adopt(await discoverBackends(globals, getTurnMetadata, 1),
+      (browser) => browser.info.type === 'extension' && !known.has(browser.api.candidate))
+  }
   const agent = {}
   agent.browsers = {
     list: async () => available.map((browser) => ({
       id: browser.id,
       name: browser.name,
       type: browser.info.type,
+      ...(browser.info.family ? { family: browser.info.family } : {}),
       metadata: browser.info.metadata,
       capabilities: browser.info.capabilities
     })),
     get: async (id) => {
       const key = String(id ?? '')
-      const found = available.find((browser) => browser.id === key || (key === 'browser' && browser.id === 'iab'))
+      forgetClosed()
+      let found = select(key)
       if (!found) {
-        const ids = available.map((browser) => browser.id).join(', ')
-        if (key === 'extension') throw new Error(`BridgeDisconnected: Chrome backend is not available. Available browser ids: ${ids}.`)
-        throw new Error(`Browser not found: ${id}. Available browser ids: ${ids}.`)
+        await rediscover()
+        found = select(key)
       }
+      if (!found) throw missingBrowserError(key, available)
       return found
     },
-    describeApi: () => ['list()', ...available.map((browser) => `get("${browser.id}")`)]
+    describeApi: () => [
+      'list()',
+      ...available.map((browser) => `get("${browser.id}")`),
+      ...(available.some((browser) => browser.info.type === 'extension') ? ['get("extension")'] : [])
+    ]
   }
   agent.documentation = { get: async (name) => browserTopic(available[0].info, String(name)) }
   agent.browser = available[0]

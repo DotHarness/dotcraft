@@ -1,0 +1,52 @@
+{
+  "chrome": {
+    "displayName": "Google Chrome",
+    "extensionsUrl": "chrome://extensions",
+    "windows": {
+      "commands": ["chrome.exe"],
+      "installPaths": [["Google", "Chrome", "Application", "chrome.exe"]],
+      "processNames": ["chrome.exe"],
+      "userDataDir": ["Google", "Chrome", "User Data"],
+      "nativeMessagingRegistryKey": "HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts"
+    },
+    "macos": {
+      "commands": [],
+      "installPaths": [["Google Chrome.app", "Contents", "MacOS", "Google Chrome"]],
+      "processNames": ["Google Chrome"],
+      "userDataDir": ["Library", "Application Support", "Google", "Chrome"],
+      "nativeMessagingDir": ["Library", "Application Support", "Google", "Chrome", "NativeMessagingHosts"]
+    },
+    "linux": {
+      "commands": ["google-chrome", "google-chrome-stable"],
+      "installPaths": [["opt", "google", "chrome", "chrome"]],
+      "processNames": ["chrome"],
+      "userDataDir": [".config", "google-chrome"],
+      "nativeMessagingDir": [".config", "google-chrome", "NativeMessagingHosts"]
+    }
+  },
+  "edge": {
+    "displayName": "Microsoft Edge",
+    "extensionsUrl": "edge://extensions",
+    "windows": {
+      "commands": ["msedge.exe"],
+      "installPaths": [["Microsoft", "Edge", "Application", "msedge.exe"]],
+      "processNames": ["msedge.exe"],
+      "userDataDir": ["Microsoft", "Edge", "User Data"],
+      "nativeMessagingRegistryKey": "HKCU\\Software\\Microsoft\\Edge\\NativeMessagingHosts"
+    },
+    "macos": {
+      "commands": [],
+      "installPaths": [["Microsoft Edge.app", "Contents", "MacOS", "Microsoft Edge"]],
+      "processNames": ["Microsoft Edge"],
+      "userDataDir": ["Library", "Application Support", "Microsoft Edge"],
+      "nativeMessagingDir": ["Library", "Application Support", "Microsoft Edge", "NativeMessagingHosts"]
+    },
+    "linux": {
+      "commands": ["microsoft-edge", "microsoft-edge-stable"],
+      "installPaths": [["opt", "microsoft", "msedge", "msedge"]],
+      "processNames": ["msedge"],
+      "userDataDir": [".config", "microsoft-edge"],
+      "nativeMessagingDir": [".config", "microsoft-edge", "NativeMessagingHosts"]
+    }
+  }
+}

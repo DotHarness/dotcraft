@@ -223,8 +223,8 @@ import type {
 export type * from '../shared/projectActions'
 import type { DevServerList, DevServerScope, DevServerSnapshot, DevServerStartResult } from '../shared/devServers'
 export type * from '../shared/devServers'
-import type { ChromeSetupStatus } from '../shared/chromeSetup'
-export type { ChromeSetupCheckStatus, ChromeSetupStatus } from '../shared/chromeSetup'
+import type { BrowserNativeHostRequest, BrowserOpenRequest, BrowserSetupRequest, BrowserSetupResult } from '../shared/chromeSetup'
+export type * from '../shared/chromeSetup'
 import type { GitHeadInspection } from '../shared/gitHead'
 import type { GitApplyPatchOptions, GitApplyPatchResult } from '../shared/gitApply'
 import type { VisualizationCaptureRect, VisualizationCaptureResult } from '../shared/visualization'
@@ -832,15 +832,15 @@ const api = {
   },
 
   chrome: {
-    checkSetup(): Promise<ChromeSetupStatus> {
-      return ipcRenderer.invoke('chrome:check-setup')
+    checkSetup(params?: BrowserSetupRequest): Promise<BrowserSetupResult> {
+      return ipcRenderer.invoke('chrome:check-setup', params)
     },
 
-    installNativeHost(): Promise<unknown> {
-      return ipcRenderer.invoke('chrome:install-native-host')
+    installNativeHost(params: BrowserNativeHostRequest): Promise<unknown> {
+      return ipcRenderer.invoke('chrome:install-native-host', params)
     },
 
-    openChrome(params?: { url?: string }): Promise<unknown> {
+    openBrowser(params: BrowserOpenRequest): Promise<unknown> {
       return ipcRenderer.invoke('chrome:open', params)
     }
   },

@@ -16,16 +16,14 @@ vi.mock('fs', () => ({
   }
 }))
 
-import { existsSync, readFileSync } from 'fs'
-import { resolveBundledChromePluginRoot, resolveChromeExtensionManagementUrl, resolveChromePluginRoot } from '../chromeSetup'
+import { existsSync } from 'fs'
+import { resolveBundledChromePluginRoot, resolveChromePluginRoot } from '../chromeSetup'
 
 describe('chrome plugin root resolution', () => {
   const mockExistsSync = existsSync as ReturnType<typeof vi.fn>
-  const mockReadFileSync = readFileSync as ReturnType<typeof vi.fn>
 
   beforeEach(() => {
     vi.clearAllMocks()
-    mockReadFileSync.mockReturnValue('{"extensionId":"pekajfcokkicggfjmickmkngmmoojlda"}')
   })
 
   it('prefers an installed workspace chrome plugin and falls back to the desktop-bundled root', () => {
@@ -37,15 +35,5 @@ describe('chrome plugin root resolution', () => {
     expect(resolveChromePluginRoot(workspace)).toBe(installed)
     mockExistsSync.mockImplementation((candidate: string) => candidate === bundled)
     expect(resolveChromePluginRoot(workspace)).toBe(bundled)
-  })
-
-  it('builds the Chrome extension detail URL from bundled metadata, else the extensions page', () => {
-    mockExistsSync.mockReturnValue(false)
-    expect(resolveChromeExtensionManagementUrl()).toBe('chrome://extensions/?id=pekajfcokkicggfjmickmkngmmoojlda')
-
-    mockReadFileSync.mockImplementation(() => {
-      throw new Error('missing metadata')
-    })
-    expect(resolveChromeExtensionManagementUrl()).toBe('chrome://extensions')
   })
 })

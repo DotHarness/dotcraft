@@ -107,11 +107,15 @@ describe('BrowserUseBackendServer', () => {
 
   it('allows only DotCraft browser-use pipe namespaces', () => {
     expect(isAllowedBrowserUsePipePath('\\\\.\\pipe\\dotcraft-browser-use-dotcraft-123-abc', 'win32')).toBe(true)
-    expect(isAllowedBrowserUsePipePath('\\\\.\\pipe\\dotcraft-browser-use-other-123', 'win32')).toBe(false)
+    expect(isAllowedBrowserUsePipePath('\\\\.\\pipe\\dotcraft-browser-use-extension-123-abc', 'win32')).toBe(true)
+    expect(isAllowedBrowserUsePipePath('\\\\.\\pipe\\dotcraft-browser-use-', 'win32')).toBe(false)
+    expect(isAllowedBrowserUsePipePath('\\\\.\\pipe\\other-123', 'win32')).toBe(false)
 
     const allowedUnix = join(tmpdir(), 'dotcraft-browser-use', 'dotcraft-123-abc.sock')
+    const extensionUnix = join(tmpdir(), 'dotcraft-browser-use', 'extension-123-abc.sock')
     const rejectedUnix = join(tmpdir(), 'dotcraft-browser-use-dotcraft-123-abc.sock')
     expect(isAllowedBrowserUsePipePath(allowedUnix, 'linux')).toBe(true)
+    expect(isAllowedBrowserUsePipePath(extensionUnix, 'linux')).toBe(true)
     expect(isAllowedBrowserUsePipePath(rejectedUnix, 'linux')).toBe(false)
   })
 
@@ -131,5 +135,25 @@ describe('BrowserUseBackendServer', () => {
     if (process.platform !== 'win32') {
       expect(existsSync(address)).toBe(false)
     }
+  })
+
+  it('cancels pending commands when their connection closes', async () => {
+    let received!: (signal: AbortSignal) => void
+    const pending = new Promise<AbortSignal>((resolveSignal) => { received = resolveSignal })
+    const server = new BrowserUseBackendServer({
+      async handleBrowserUseBackendRequest(_method, _params, context) {
+        received(context.signal)
+        return await new Promise(() => {})
+      }
+    })
+    servers.push(server)
+    const socket = await connect(await server.ensureStarted())
+    socket.write(encodeBrowserUseBackendFrame({ jsonrpc: '2.0', id: 1, method: 'executeCdp', params: {} }))
+    const signal = await pending
+
+    expect(signal.aborted).toBe(false)
+    socket.destroy()
+    await new Promise<void>((resolveAbort) => signal.addEventListener('abort', () => resolveAbort(), { once: true }))
+    expect(signal.aborted).toBe(true)
   })
 })

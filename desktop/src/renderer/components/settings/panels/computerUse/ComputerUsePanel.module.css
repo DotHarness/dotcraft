@@ -51,6 +51,11 @@
   vertical-align: top;
 }
 
+.statusList {
+  display: inline-flex;
+  gap: 12px;
+}
+
 .controlActions {
   display: flex;
   flex-shrink: 0;

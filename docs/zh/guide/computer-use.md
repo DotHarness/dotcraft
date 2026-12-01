@@ -65,6 +65,13 @@ DotCraft 操作期间，如果你动了鼠标或键盘，它会先让开，不�
 
 DotCraft 不操作密码管理器、安全或杀毒软件、登录和凭据对话框，也不操作 DotCraft 本身。它不会在终端或“运行”对话框里输入命令，不会更改安全、隐私、账户或系统保护设置，也不会替你回应系统的权限提示。登录界面或权限提示挡住任务时，它会停下来请你处理。
 
-## 网站和 Chrome
+## 在 Chrome 和 Edge 中处理网站
 
-处理网站时，DotCraft 使用浏览器工具，不使用电脑操控。想让它在你自己的 Chrome 里工作，沿用你已登录的账号和已安装的扩展，在同一个设置页里打开 **Chrome**，再选择 **管理** 查看连接状态。
+处理网站时，DotCraft 使用浏览器工具，不使用电脑操控。它也可以在你自己的 Google Chrome 或 Microsoft Edge 里工作，沿用你已登录的账号和已安装的扩展。Chrome 和 Edge 加载的是同一个 DotCraft 扩展：
+
+1. 在同一个设置页里打开 **Chrome**（同时适用于 Chrome 和 Edge），再选择 **管理**。每个已安装的浏览器在这里各自显示连接状态。
+2. 选择 **打开扩展管理**，Chrome 会打开 `chrome://extensions`，Edge 会打开 `edge://extensions`，然后打开 **开发者模式**（Edge 中为 **开发人员模式**）。
+3. 选择 **加载已解压的扩展程序**（Edge 中为 **加载解压缩的扩展**），选中 DotCraft 安装目录下的 `resources/plugins/dotcraft-bundled/plugins/chrome/extension` 文件夹。在 macOS 上，`resources` 文件夹是 `DotCraft.app/Contents/Resources`。
+4. 回到 DotCraft，如果状态提示需要修复 Host，就先修复，然后刷新状态，直到显示 **已连接**。
+
+两个浏览器都已连接时，在请求里说明要用哪一个。没有说明时，DotCraft 使用已连接的那个。

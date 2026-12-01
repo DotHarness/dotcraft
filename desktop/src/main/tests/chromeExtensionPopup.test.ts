@@ -16,11 +16,11 @@ afterEach(() => {
 it('reports connection problems without native pipe paths', async () => {
   vi.stubGlobal('chrome', { runtime: { getManifest: () => ({ version: '0.2.0' }) } })
   const { statusViewModel } = await importPopup()
-  const pipeError = 'Failed to open \\\\.\\pipe\\dotcraft-chrome-123-secret'
+  const pipeError = 'Failed to open \\\\.\\pipe\\dotcraft-browser-use-extension-123-secret'
 
   for (const state of ['reconnecting', 'disconnected']) {
     const view = statusViewModel({ state, connected: false, error: pipeError })
-    expect(view.message).toContain('[Chrome backend pipe]')
-    expect(view.message).not.toContain('dotcraft-chrome-123-secret')
+    expect(view.message).toContain('[browser backend pipe]')
+    expect(view.message).not.toContain('dotcraft-browser-use-extension-123-secret')
   }
 })

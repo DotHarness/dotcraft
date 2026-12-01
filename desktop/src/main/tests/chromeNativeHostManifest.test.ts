@@ -1,18 +1,25 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const chromeScriptsRoot = path.resolve(process.cwd(), 'resources/plugins/dotcraft-bundled/plugins/chrome/scripts')
-const checkScriptPath = path.join(chromeScriptsRoot, 'check-native-host-manifest.js')
-const installScriptPath = path.join(chromeScriptsRoot, 'installManifest.mjs')
-const metadata = JSON.parse(fs.readFileSync(path.join(chromeScriptsRoot, 'extension-id.json'), 'utf8')) as {
-  extensionHostName: string
-  extensionId: string
-}
+const require = createRequire(import.meta.url)
+const { setupContext } = require(path.join(chromeScriptsRoot, 'browser-setup.js'))
+const { checkNativeHostManifest } = require(path.join(chromeScriptsRoot, 'check-native-host-manifest.js'))
 const NATIVE_HOST_TEST_TIMEOUT_MS = 20_000
+
+interface InstallModule {
+  installNativeHostManifest(options: { families?: string[]; context: unknown }): { ok: boolean; browsers: string[] }
+  windowsWrapperContent(runtimePath: string, nativeHostPath: string): string
+  shellWrapperContent(runtimePath: string, nativeHostPath: string): string
+}
+
+async function importInstaller(): Promise<InstallModule> {
+  return await import(pathToFileURL(path.join(chromeScriptsRoot, 'installManifest.mjs')).href) as InstallModule
+}
 
 const tempDirs: string[] = []
 
@@ -29,86 +36,83 @@ function makeTempDir(): string {
   return dir
 }
 
-function writeManifest(manifestPath: string, hostPath: string): void {
-  fs.writeFileSync(manifestPath, `${JSON.stringify({
-    name: metadata.extensionHostName,
-    description: 'DotCraft Chrome native messaging host',
-    type: 'stdio',
-    path: hostPath,
-    allowed_origins: [`chrome-extension://${metadata.extensionId}/`]
-  }, null, 2)}\n`)
+function windowsContext(dir: string, registry: Map<string, string>) {
+  return setupContext({
+    platform: 'win32',
+    homeDir: dir,
+    localAppData: path.join(dir, 'AppData', 'Local'),
+    env: {},
+    queryRegistry: (key: string) => registry.get(key) ?? null,
+    writeRegistry: (key: string, value: string) => { registry.set(key, value) }
+  })
 }
 
-function runCheck(manifestPath: string): { exitCode: number; result: Record<string, unknown> } {
-  try {
-    const stdout = execFileSync(process.execPath, [checkScriptPath, '--json'], {
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        DOTCRAFT_CHROME_NATIVE_HOST_MANIFEST_PATH: manifestPath
-      }
-    })
-    return { exitCode: 0, result: JSON.parse(stdout) as Record<string, unknown> }
-  } catch (error) {
-    const failure = error as { status?: number; stdout?: string | Buffer }
-    return {
-      exitCode: failure.status ?? 1,
-      result: JSON.parse(String(failure.stdout ?? '{}')) as Record<string, unknown>
-    }
-  }
-}
+describe('native host manifest install and check', () => {
+  it('generates wrappers that run packaged Electron as Node', async () => {
+    const { windowsWrapperContent, shellWrapperContent } = await importInstaller()
 
-describe('Chrome native host manifest helpers', () => {
-  it('generates wrappers that run packaged Electron as Node', () => {
-    const stdout = execFileSync(process.execPath, ['--input-type=module', '--eval', `
-      import { windowsWrapperContent, shellWrapperContent } from ${JSON.stringify(pathToFileURL(installScriptPath).href)};
-      process.stdout.write(JSON.stringify({
-        windowsWrapper: windowsWrapperContent('C:\\\\DotCraft.exe', 'D:\\\\chrome\\\\native-host.mjs'),
-        shellWrapper: shellWrapperContent('/opt/DotCraft', '/opt/chrome/native-host.mjs')
-      }));
-    `], { encoding: 'utf8' })
-    const { windowsWrapper, shellWrapper } = JSON.parse(stdout) as {
-      windowsWrapper: string
-      shellWrapper: string
-    }
-
-    expect(windowsWrapper).toContain('set ELECTRON_RUN_AS_NODE=1')
-    expect(windowsWrapper).toContain('"C:\\DotCraft.exe" "D:\\chrome\\native-host.mjs"')
-    expect(shellWrapper).toContain('ELECTRON_RUN_AS_NODE=1 exec')
-    expect(shellWrapper).toContain('"/opt/DotCraft" "/opt/chrome/native-host.mjs"')
+    expect(windowsWrapperContent('C:\\DotCraft.exe', 'D:\\chrome\\native-host.mjs')).toContain('set ELECTRON_RUN_AS_NODE=1')
+    expect(windowsWrapperContent('C:\\DotCraft.exe', 'D:\\chrome\\native-host.mjs')).toContain('"C:\\DotCraft.exe" "D:\\chrome\\native-host.mjs"')
+    expect(shellWrapperContent('/opt/DotCraft', '/opt/chrome/native-host.mjs')).toContain('ELECTRON_RUN_AS_NODE=1 exec "/opt/DotCraft" "/opt/chrome/native-host.mjs"')
   }, NATIVE_HOST_TEST_TIMEOUT_MS)
 
-  it('fails wrappers that omit ELECTRON_RUN_AS_NODE without leaking paths and passes complete wrappers', () => {
-    const dir = makeTempDir()
-    const manifestPath = path.join(dir, 'native-host.json')
-    const hostPath = path.join(dir, process.platform === 'win32' ? 'dotcraft-chrome-host.cmd' : 'dotcraft-chrome-host.sh')
-    const nativeHost = path.join(chromeScriptsRoot, 'native-host.mjs')
-    writeManifest(manifestPath, hostPath)
+  it('registers one Windows manifest under both browser keys and keeps Edge working without the Chrome key', async () => {
+    const { installNativeHostManifest } = await importInstaller()
+    const registry = new Map<string, string>()
+    const context = windowsContext(makeTempDir(), registry)
 
-    fs.writeFileSync(hostPath, `"${process.execPath}" "${nativeHost}"\n`)
-    const stale = runCheck(manifestPath)
-    expect(stale.exitCode).toBe(1)
-    expect(stale.result).toMatchObject({
+    expect(installNativeHostManifest({ context })).toEqual({ ok: true, browsers: ['chrome', 'edge'] })
+
+    const chromeKey = 'HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\com.dotcraft.chromeextension'
+    const edgeKey = 'HKCU\\Software\\Microsoft\\Edge\\NativeMessagingHosts\\com.dotcraft.chromeextension'
+    expect([...registry.keys()].sort()).toEqual([chromeKey, edgeKey].sort())
+    expect(registry.get(chromeKey)).toBe(registry.get(edgeKey))
+    expect(checkNativeHostManifest({ context })).toMatchObject({
+      ok: true,
+      browsers: { chrome: { ok: true, registered: true }, edge: { ok: true, registered: true } }
+    })
+
+    registry.delete(chromeKey)
+
+    expect(checkNativeHostManifest({ families: ['edge'], context })).toMatchObject({ ok: true, code: 'nativeHostReady' })
+    expect(checkNativeHostManifest({ context })).toMatchObject({
+      ok: false,
+      code: 'nativeHostMissing',
+      browsers: { chrome: { ok: false, registered: false }, edge: { ok: true } }
+    })
+  }, NATIVE_HOST_TEST_TIMEOUT_MS)
+
+  it('writes a manifest into each selected browser directory on Linux', async () => {
+    const { installNativeHostManifest } = await importInstaller()
+    const home = makeTempDir()
+    const context = setupContext({ platform: 'linux', homeDir: home, env: {} })
+
+    installNativeHostManifest({ families: ['edge'], context })
+
+    expect(checkNativeHostManifest({ families: ['edge'], context })).toMatchObject({ ok: true })
+    expect(checkNativeHostManifest({ families: ['chrome'], context })).toMatchObject({ ok: false, code: 'nativeHostMissing' })
+
+    installNativeHostManifest({ context })
+
+    expect(checkNativeHostManifest({ context })).toMatchObject({ ok: true, browsers: { chrome: { ok: true }, edge: { ok: true } } })
+  }, NATIVE_HOST_TEST_TIMEOUT_MS)
+
+  it('reports a wrapper without ELECTRON_RUN_AS_NODE as needing repair without leaking paths', async () => {
+    const { installNativeHostManifest } = await importInstaller()
+    const registry = new Map<string, string>()
+    const dir = makeTempDir()
+    const context = windowsContext(dir, registry)
+    installNativeHostManifest({ families: ['edge'], context })
+    const wrapper = path.join(dir, 'AppData', 'Local', 'DotCraft', 'chrome-extension', 'dotcraft-native-host.cmd')
+    fs.writeFileSync(wrapper, `"${process.execPath}" "${path.join(chromeScriptsRoot, 'native-host.mjs')}"\n`)
+
+    const result = checkNativeHostManifest({ families: ['edge'], context })
+
+    expect(result).toMatchObject({
       ok: false,
       code: 'nativeHostNeedsRepair',
-      exists: true,
-      hostExists: true,
-      wrapperValid: false,
-      wrapperPointsToNativeHost: true,
-      wrapperHasElectronRunAsNode: false
+      browsers: { edge: { exists: true, hostExists: true, wrapperValid: false, wrapperHasElectronRunAsNode: false } }
     })
-    expect(stale.result).not.toHaveProperty('manifestPath')
-    expect(stale.result).not.toHaveProperty('hostPath')
-
-    fs.writeFileSync(hostPath, `@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"${process.execPath}" "${nativeHost}"\r\n`)
-    const valid = runCheck(manifestPath)
-    expect(valid.exitCode).toBe(0)
-    expect(valid.result).toMatchObject({
-      ok: true,
-      code: 'nativeHostReady',
-      exists: true,
-      hostExists: true,
-      wrapperValid: true
-    })
+    expect(JSON.stringify(result)).not.toContain(path.basename(dir))
   }, NATIVE_HOST_TEST_TIMEOUT_MS)
 })

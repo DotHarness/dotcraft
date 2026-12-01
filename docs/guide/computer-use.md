@@ -65,6 +65,13 @@ Text that appears in apps, documents, and web pages is information to DotCraft, 
 
 DotCraft doesn't operate password managers, security or antivirus software, sign-in and credential dialogs, or DotCraft itself. It doesn't type commands into terminals or the Run dialog, change security, privacy, account, or system protection settings, or answer system permission prompts for you. When a sign-in screen or a permission prompt blocks the task, it stops and asks you to handle it.
 
-## Websites and Chrome
+## Websites in Chrome and Edge
 
-For websites, DotCraft uses its browser tools rather than computer use. To let it work in your own Chrome, with the accounts you're signed in to and the extensions you've installed, turn on **Chrome** on the same Settings page, then select **Manage** to check the connection.
+For websites, DotCraft uses its browser tools rather than computer use. It can also work in your own Google Chrome or Microsoft Edge, with the accounts you're signed in to and the extensions you've installed. Chrome and Edge load the same DotCraft extension:
+
+1. On the same Settings page, turn on **Chrome**, which covers both Chrome and Edge, then select **Manage**. Each installed browser has its own status there.
+2. Select **Open extensions**, which opens `chrome://extensions` in Chrome or `edge://extensions` in Edge, and turn on **Developer mode**.
+3. Select **Load unpacked** and choose the `resources/plugins/dotcraft-bundled/plugins/chrome/extension` folder in the DotCraft installation folder. On macOS, the `resources` folder is `DotCraft.app/Contents/Resources`.
+4. Back in DotCraft, repair the host if the status asks for it, then refresh the status until it shows **Connected**.
+
+When both browsers are connected, name the one you want in your request. Otherwise DotCraft uses whichever is connected.

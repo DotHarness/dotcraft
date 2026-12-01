@@ -21,6 +21,7 @@ import {
 import { resolveBrowserUseNavigationDecision } from '../browserUsePolicy'
 import { bindBrowserPageSession } from '../browserSessionPolicy'
 import { isAutomationInput } from '../browserAutomationInput'
+import { BROWSER_ENGINE_COMMANDS, BrowserPageEngine, type EngineBackend } from '../browserEngine/browserEngine'
 
 const activeManagers = new Set<BrowserUseManager>()
 
@@ -214,21 +215,47 @@ async function openSession(
   const session = { session_id: threadId, turn_id: 'turn-1' }
   const call = (method: string, params: Record<string, unknown> = {}) =>
     manager.handleBrowserUseBackendRequest(method, { ...session, ...params })
-  const command = (type: string, params: Record<string, unknown> = {}) =>
-    call('executeUnhandledCommand', { type, ...params }) as Promise<Record<string, unknown>>
+  const engineLogs: string[] = []
+  const engine = new BrowserPageEngine({
+    connect: async () => inProcessBackend(manager),
+    timeouts: (manager as unknown as { timeouts: { operationMs?: number; blankTabReadyMs?: number } }).timeouts
+  })
+  const lease = { session: { ...session, evaluation_id: 'eval-1' }, isActive: () => true, log: (text: string) => engineLogs.push(text) }
+  const command = (type: string, params: Record<string, unknown> = {}) => (BROWSER_ENGINE_COMMANDS.has(type)
+    ? engine.execute('in-process', { type, ...params }, lease)
+    : call('executeUnhandledCommand', { type, ...params })) as Promise<Record<string, unknown>>
+  const collect = () => {
+    const collected = runtime.collect()
+    return { ...collected, logs: [...collected.logs, ...engineLogs] }
+  }
   const createTab = async (url?: string, params: Record<string, unknown> = {}) =>
     await call('createTab', { ...(url ? { url } : {}), ...params }) as { id: number; url: string }
   const navigate = (tab: { id: number }, url: string) =>
     call('executeCdp', { target: { tabId: tab.id }, method: 'Page.navigate', commandParams: { url } })
   const domSnapshot = async (tab: { id: number }, params: Record<string, unknown> = {}) =>
     String((await command('playwright_dom_snapshot', { tab_id: tab.id, ...params })).dom_snapshot)
-  return { call, command, createTab, navigate, domSnapshot, collect: runtime.collect }
+  return { call, command, createTab, navigate, domSnapshot, collect }
 }
 
 function backendServerOf(manager: BrowserUseManager) {
   return (manager as unknown as {
     backendServer: { sendNotification: (method: string, params: Record<string, unknown>) => void }
   }).backendServer
+}
+
+function inProcessBackend(manager: BrowserUseManager): EngineBackend {
+  const server = backendServerOf(manager)
+  const listeners: Array<(method: string, params: Record<string, unknown>) => void> = []
+  const notify = server.sendNotification.bind(server)
+  server.sendNotification = (method, params) => {
+    notify(method, params)
+    for (const listener of listeners) listener(method, params)
+  }
+  return {
+    request: async (method, params) => await manager.handleBrowserUseBackendRequest(method, params),
+    onEvent: (listener) => { listeners.push(listener) },
+    onClose: () => {}
+  }
 }
 
 describe('browser URL policy', () => {
@@ -404,7 +431,7 @@ describe('BrowserUseManager IAB backend', () => {
     const error = await domSnapshot(tab, { timeoutMs: 5_000 }).catch((reason: Error) => reason)
 
     expect((error as Error).message).toContain("Browser operation 'domSnapshot.ready' timed out")
-    expect((error as Error).message).toContain('browser-thread-timeout-')
+    expect((error as Error).message).toContain(`for tab ${tab.id} at`)
     expect((error as Error).message).toContain('about:blank')
     expect(collect().logs.join('\n')).toContain('Recent browser operations')
     expect(collect().logs.join('\n')).toContain('domSnapshot.ready')
@@ -873,29 +900,6 @@ describe('BrowserUseManager IAB backend', () => {
       metadata: { dotcraftSessionId: 'thread-info' }
     })
     expect(Object.keys(info.metadata as Record<string, unknown>)).toEqual(['dotcraftSessionId'])
-  })
-
-  it('returns normalized dev logs', async () => {
-    const wc = createFakeWebContents()
-    const { command, createTab } = await openSession(new BrowserUseManager(createFakeHost(wc)), createFakeOwner(), 'thread-dev-logs')
-    const created = await createTab()
-    ;(wc as unknown as EventEmitter).emit('console-message', {}, 2, 'warning from page')
-    ;(wc as unknown as EventEmitter).emit('console-message', {}, 3, 'error from page')
-
-    const result = await command('tab_dev_logs', {
-      tab_id: created.id,
-      filter: 'warning',
-      levels: ['warn'],
-      limit: 5
-    })
-
-    expect(result).toMatchObject({
-      logs: [{
-        level: 'warn',
-        message: 'warning from page',
-        url: 'about:blank'
-      }]
-    })
   })
 
   it('returns browser.tabs.content results through temporary tabs', async () => {
