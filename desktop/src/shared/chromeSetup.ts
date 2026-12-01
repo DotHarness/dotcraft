@@ -6,6 +6,15 @@ export function isBrowserFamily(value: unknown): value is BrowserFamily {
   return typeof value === 'string' && (BROWSER_FAMILIES as readonly string[]).includes(value)
 }
 
+/** Browsers whose composer mention is turned off. A browser absent from the map shows its mention. */
+export type BrowserMentionSettings = Partial<Record<BrowserFamily, false>>
+
+export function normalizeBrowserMentions(value: unknown): BrowserMentionSettings | undefined {
+  if (value == null || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const off = BROWSER_FAMILIES.filter((family) => (value as Record<string, unknown>)[family] === false)
+  return off.length > 0 ? Object.fromEntries(off.map((family) => [family, false])) as BrowserMentionSettings : undefined
+}
+
 export type BrowserSetupCode =
   | 'browserInstalled'
   | 'browserMissing'

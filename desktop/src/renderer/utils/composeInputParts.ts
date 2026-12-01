@@ -4,6 +4,7 @@ import type { ComposerDraftSegment } from '../types/composerDraft'
 import type { ComposerFileAttachment, ImageAttachment, InputPart } from '../types/conversation'
 import { stringifyComposerDraftSegments } from '../components/conversation/richInputSerialization'
 import { buildThreadReferencesContext, formatThreadMention, mentionedThreadIds } from './threadReferences'
+import { BROWSER_MENTION_NAMES, browserMentionPath } from './browserMentions'
 
 interface BuildComposerInputPartsArgs {
   text: string
@@ -39,6 +40,8 @@ function segmentsToInputParts(segments: ComposerDraftSegment[]): InputPart[] {
           : []
       case 'thread':
         return [{ type: 'text', text: formatThreadMention(segment.threadId, segment.title) } satisfies InputPart]
+      case 'browser':
+        return [{ type: 'mentionRef', name: BROWSER_MENTION_NAMES[segment.family], path: browserMentionPath(segment.family) } satisfies InputPart]
       default:
         return []
     }

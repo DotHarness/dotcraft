@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.10.0 |
+| **Version** | 0.16.1 |
 | **Status** | Draft |
-| **Date** | 2026-11-27 |
+| **Date** | 2026-12-01 |
 | **Parent Specs** | [Desktop Node REPL](node-repl.md), [Plugin Architecture](../architecture/plugin-architecture.md) |
 
 Purpose: define how DotCraft Desktop lets the agent observe and operate native desktop applications on the user's Windows computer through the thread-bound Node REPL.
@@ -171,7 +171,10 @@ For each gated call, Desktop main:
 - Screenshots produced by `get_window_state` appear in the `NodeReplJs` tool result image output.
 - A `NodeReplJs` call that used `dotcraft.computer` is shown as computer use even when the browser plugin registered the tool ([Desktop Node REPL](node-repl.md)).
 - The computer use approval card asks whether DotCraft may use the named application and offers the three choices in Section 7.
-- Settings › Computer use offers the control toggles (Any app, Chrome) and the always-allowed application list.
+- Settings › Computer use offers the Any app toggle, one row per installed supported browser, and the always-allowed application list.
+- A browser row shows the browser's logo, full name, and connection status. Its button installs or turns on the browser extension plugin when that plugin is not ready, opens the browser's extension page when the extension is missing, and otherwise opens the browser's page. Once the extension is ready the row shows a toggle that shows or hides that browser in the composer `@` menu, and turning it off does not turn the plugin off. Without a supported browser the group says so.
+- A browser's page lists the browser, the DotCraft extension, the connection component, and the connection, each with its state and, when it is not ready, the action that fixes it: open the browser, open its extension page, or install or repair the connection component.
+- Opening settings from the extension popup shows Settings › Computer use.
 
 ## 10. Packaging
 

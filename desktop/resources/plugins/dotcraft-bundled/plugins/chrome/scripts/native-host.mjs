@@ -10,7 +10,7 @@ const PIPE_NAME_PREFIX = 'dotcraft-browser-use-extension-';
 const UNIX_PIPE_DIR = 'dotcraft-browser-use';
 const MAX_FRAME_BYTES = 16 * 1024 * 1024;
 export const MAX_NATIVE_MESSAGE_BYTES = 1024 * 1024;
-const DOTCRAFT_CHROME_SETTINGS_URL = 'dotcraft://settings/computer-control/chrome';
+const DOTCRAFT_CHROME_SETTINGS_URL = 'dotcraft://settings/computer-control';
 
 export function encodeFrame(message) {
   const body = Buffer.from(typeof message === 'string' ? message : JSON.stringify(message), 'utf8');

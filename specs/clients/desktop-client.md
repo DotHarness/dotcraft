@@ -4,7 +4,7 @@
 |-------|-------|
 | **Version** | 0.16.1 |
 | **Status** | Living |
-| **Date** | 2026-11-29 |
+| **Date** | 2026-12-01 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
 | **Related Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Plugin Architecture](../architecture/plugin-architecture.md), [Hub Architecture](../architecture/hub-architecture.md), [Device Gateway](../protocols/device-gateway.md), [Remote Tool Host](../architecture/remote-tool-host.md), [Goal Design](../features/goal.md), [Session Import](../features/session-import.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
@@ -872,6 +872,15 @@ A user can point the model at earlier chats of the current workspace from the we
 - Choosing a chat or dropping a sidebar chat inserts a thread chip that serializes to `[@Title](thread://<threadId>)`; sent messages render it as a chip that opens the thread.
 - Submission adds one `threadReferences` context ahead of the prompt, listing each mentioned thread once (excluding the target thread) under a header telling the model to call `ReadThread` first. Rendering and history restoration ignore that context; inline links restore the chips.
 - If the draft mentions a thread while the tools are unavailable, submission is refused and the draft kept.
+
+### 5.15.1 Browser Mentions
+
+A user can name the browser the agent should use by mentioning it in a local workspace composer.
+
+- The `@` menu lists Chrome and Edge above chats and files when the bundled browser extension plugin is installed and enabled, the browser is installed, and its mention is turned on in Settings › Computer use. Mentions are on by default. Remote workspace composers offer no browsers.
+- A query filters browsers by their short name.
+- Choosing a browser inserts a chip with the browser's logo that serializes to `[@Edge](plugin://chrome@dotcraft-bundled?browserFamily=edge)`. Submission sends it as a `mentionRef` input part with the browser's short name and that path.
+- Sent messages, queued messages, and drafts restore the chip from the `mentionRef` part or the serialized link.
 
 ### 5.16 Turn Navigation
 

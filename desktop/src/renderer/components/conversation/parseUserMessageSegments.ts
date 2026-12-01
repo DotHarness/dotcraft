@@ -1,6 +1,8 @@
 import { resolveConversationLink } from '../../../shared/viewer/linkResolver'
 import type { InputPart } from '../../types/conversation'
 import { splitThreadMentions } from '../../utils/threadReferences'
+import { browserFamilyFromMentionPath, splitBrowserMentions } from '../../utils/browserMentions'
+import type { BrowserFamily } from '../../../shared/chromeSetup'
 import { serializeSkillMarker } from './richInputSerialization'
 
 export type UserMessageSegment =
@@ -9,6 +11,7 @@ export type UserMessageSegment =
   | { type: 'fileRef'; relativePath: string; targetPath?: string }
   | { type: 'skillRef'; skillName: string }
   | { type: 'threadRef'; threadId: string; title: string }
+  | { type: 'browserRef'; family: BrowserFamily }
 
 interface Match {
   type: 'file' | 'url' | 'skill'
@@ -137,7 +140,9 @@ function findNextSkillRef(text: string, from: number): Match | null {
 export function parseUserMessageSegments(text: string): UserMessageSegment[] {
   return splitThreadMentions(text).flatMap((piece): UserMessageSegment[] => piece.type === 'thread'
     ? [{ type: 'threadRef', threadId: piece.threadId, title: piece.title }]
-    : parseMarkerSegments(piece.value))
+    : splitBrowserMentions(piece.value).flatMap((part): UserMessageSegment[] => part.type === 'browser'
+      ? [{ type: 'browserRef', family: part.family }]
+      : parseMarkerSegments(part.value)))
 }
 
 function parseMarkerSegments(text: string): UserMessageSegment[] {
@@ -196,6 +201,11 @@ export function segmentsFromNativeInputParts(parts: InputPart[]): UserMessageSeg
       case 'skillRef':
         out.push({ type: 'skillRef', skillName: part.name })
         break
+      case 'mentionRef': {
+        const family = browserFamilyFromMentionPath(part.path)
+        if (family) out.push({ type: 'browserRef', family })
+        break
+      }
       default:
         break
     }

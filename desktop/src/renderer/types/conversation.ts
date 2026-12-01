@@ -280,6 +280,7 @@ export type InputPart =
   | { type: 'contextRef'; context: ComposerContextRecord | ThreadReferencesContext }
   | { type: 'text'; text: string }
   | { type: 'skillRef'; name: string }
+  | { type: 'mentionRef'; name: string; path: string }
   | { type: 'fileRef'; path: string; displayPath?: string }
   | { type: 'image'; url: string }
   | { type: 'localImage'; path: string; mimeType?: string; fileName?: string }
@@ -469,6 +470,11 @@ function mapInputPart(raw: unknown): InputPart | null {
     case 'skillRef': {
       const name = typeof part.name === 'string' ? part.name.trim() : ''
       return name ? { type: 'skillRef', name } : null
+    }
+    case 'mentionRef': {
+      const name = typeof part.name === 'string' ? part.name.trim() : ''
+      const path = typeof part.path === 'string' ? part.path.trim() : ''
+      return name && path ? { type: 'mentionRef', name, path } : null
     }
     case 'fileRef': {
       const path = typeof part.path === 'string' ? part.path.trim() : ''

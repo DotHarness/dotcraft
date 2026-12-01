@@ -28,6 +28,8 @@ import { ActionTooltip } from '../ui/ActionTooltip'
 import { IconButton } from '../ui/IconButton'
 import { ReferencePathContextMenu } from './ReferencePathContextMenu'
 import { FileRefChip } from './FileRefChip'
+import { BROWSER_LOGO_URLS } from '../ui/browserLogos'
+import { BROWSER_MENTION_NAMES } from '../../utils/browserMentions'
 import { SkillRefIcon } from './SkillRefIcon'
 import { InlineReferenceLink } from './InlineReferenceLink'
 import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
@@ -351,6 +353,11 @@ export function UserMessageBlock({
                 </InlineReferenceLink>
               ) : seg.type === 'threadRef' ? (
                 <ThreadRefChip key={`r-${idx}-${seg.threadId}`} threadId={seg.threadId} title={seg.title} />
+              ) : seg.type === 'browserRef' ? (
+                <span key={`b-${idx}-${seg.family}`} className="dc-ref dc-ref-plugin dc-message-ref">
+                  <img className="dc-ref-skill-image" src={BROWSER_LOGO_URLS[seg.family]} alt="" />
+                  {BROWSER_MENTION_NAMES[seg.family]}
+                </span>
               ) : (
                 <SkillRefChip key={`s-${idx}-${seg.skillName}`} skillName={seg.skillName} />
               )

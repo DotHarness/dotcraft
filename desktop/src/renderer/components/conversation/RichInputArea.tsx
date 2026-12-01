@@ -21,6 +21,7 @@ import {
   type ComposerRefCatalog
 } from './richInputSerialization'
 import type { ComposerDraftSegment } from '../../types/composerDraft'
+import type { BrowserFamily } from '../../../shared/chromeSetup'
 import { usePetEditorBridge } from '../desktopPet/editorBridge'
 import { useRichInputSelectionReferences } from './useRichInputSelectionReferences'
 import { useSkillRefIcons } from './useSkillRefIcons'
@@ -30,7 +31,7 @@ const MAX_TEXT_LEN = 100_000
 const PLACEHOLDER = 'Ask DotCraft anything…'
 const EMPTY_REF_CATALOG: ComposerRefCatalog = {}
 
-type RefType = 'file' | 'skill' | 'thread'
+type RefType = 'file' | 'skill' | 'thread' | 'browser'
 type RichInputContent = string | { text?: string; segments?: ComposerDraftSegment[] }
 type SelectionRange = { start: number; end: number }
 
@@ -50,6 +51,7 @@ export interface RichInputAreaHandle {
   insertSkillTag: (skillName: string) => void
   insertThreadTag: (threadId: string, title: string) => void
   insertThreadTagAtSelection: (threadId: string, title: string) => void
+  insertBrowserTag: (family: BrowserFamily) => void
   /** Replace editor content from stored draft data. */
   setContent: (content: RichInputContent) => void
   /** Replace editor content with plain text (used for composer prefill). */
@@ -682,6 +684,17 @@ export const RichInputArea = forwardRef(function RichInputArea(
       [replaceQueryRangeWithRef]
     )
 
+    const insertBrowserTag = useCallback(
+      (family: BrowserFamily): void => {
+        const el = editorRef.current
+        if (!el) return
+        const parsed = parseAtQuery(textBeforeCaretForTriggers(el))
+        if (!parsed) return
+        replaceQueryRangeWithRef('browser', family, parsed, '@')
+      },
+      [replaceQueryRangeWithRef]
+    )
+
     const { insertFileTagAtSelection, insertThreadTagAtSelection } = useRichInputSelectionReferences({
       editorRef,
       disabled,
@@ -801,6 +814,7 @@ export const RichInputArea = forwardRef(function RichInputArea(
         insertSkillTag,
         insertThreadTag,
         insertThreadTagAtSelection,
+        insertBrowserTag,
         setContent,
         setPlainText
       }),
@@ -820,6 +834,7 @@ export const RichInputArea = forwardRef(function RichInputArea(
         insertSkillTag,
         insertThreadTag,
         insertThreadTagAtSelection,
+        insertBrowserTag,
         setContent,
         setPlainText
       ]

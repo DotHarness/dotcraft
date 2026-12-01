@@ -15,6 +15,7 @@ import {
 } from './stores/conversationStore'
 import { useUIStore } from './stores/uiStore'
 import { useComposerPreferencesStore } from './stores/composerPreferencesStore'
+import { useBrowserControlStore } from './stores/browserControlStore'
 import { useLinkPreferencesStore } from './stores/linkPreferencesStore'
 import { useSidebarThreadOrderStore } from './stores/sidebarThreadOrderStore'
 import { useSidebarSectionsStore } from './stores/sidebarSectionsStore'
@@ -639,6 +640,7 @@ export function App(): JSX.Element {
         applyTheme(resolveTheme(s.theme))
         useUIStore.getState().setShowThinkingContent(s.showThinkingContent === true)
         useComposerPreferencesStore.getState().hydrate(s)
+        useBrowserControlStore.getState().hydrate(s)
         useLinkPreferencesStore.getState().hydrate(s)
         usePetStore.getState().hydrate(s)
         useSidebarThreadOrderStore.getState().hydrate(s)

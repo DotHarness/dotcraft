@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 
 import type { BrowserFamily, BrowserSetupResult } from '../../../../../shared/chromeSetup'
 import { useT } from '../../../../contexts/LocaleContext'
+import { useBrowserControlStore } from '../../../../stores/browserControlStore'
 import { addToast } from '../../../../stores/toastStore'
 import { BROWSER_NAMES, setupResultOk, setupResultText } from './chromeSetup'
 
@@ -21,21 +22,18 @@ export interface ChromeSetup {
 
 export function useChromeSetup(): ChromeSetup {
   const t = useT()
-  const [result, setResult] = useState<BrowserSetupResult | null>(null)
-  const [loading, setLoading] = useState(false)
+  const result = useBrowserControlStore((s) => s.setup)
+  const loading = useBrowserControlStore((s) => s.setupLoading)
+  const loadSetup = useBrowserControlStore((s) => s.loadSetup)
   const [busy, setBusy] = useState<BrowserSetupBusy | null>(null)
 
   const reload = useCallback(async (): Promise<void> => {
-    if (!window.api.chrome?.checkSetup) return
-    setLoading(true)
     try {
-      setResult(await window.api.chrome.checkSetup())
+      await loadSetup()
     } catch (err) {
       addToast(t('settings.chrome.checkFailed', { error: errorMessage(err) }), 'error')
-    } finally {
-      setLoading(false)
     }
-  }, [t])
+  }, [loadSetup, t])
 
   async function installNativeHost(browser: BrowserFamily): Promise<void> {
     if (!window.api.chrome?.installNativeHost) return

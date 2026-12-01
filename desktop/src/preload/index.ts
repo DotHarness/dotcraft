@@ -223,7 +223,7 @@ import type {
 export type * from '../shared/projectActions'
 import type { DevServerList, DevServerScope, DevServerSnapshot, DevServerStartResult } from '../shared/devServers'
 export type * from '../shared/devServers'
-import type { BrowserNativeHostRequest, BrowserOpenRequest, BrowserSetupRequest, BrowserSetupResult } from '../shared/chromeSetup'
+import type { BrowserMentionSettings, BrowserNativeHostRequest, BrowserOpenRequest, BrowserSetupRequest, BrowserSetupResult } from '../shared/chromeSetup'
 export type * from '../shared/chromeSetup'
 import type { GitHeadInspection } from '../shared/gitHead'
 import type { GitApplyPatchOptions, GitApplyPatchResult } from '../shared/gitApply'
@@ -1623,6 +1623,7 @@ const api = {
       computerUse?: {
         alwaysAllowedApps?: Array<{ id: string; displayName: string }>
       }
+      browserMentions?: BrowserMentionSettings
       notifications?: {
         taskCompletionMode?: TaskCompletionNotificationMode
         approvalRequests?: boolean
@@ -1721,6 +1722,7 @@ const api = {
       computerUse?: {
         alwaysAllowedApps?: Array<{ id: string; displayName: string }>
       }
+      browserMentions?: BrowserMentionSettings
       notifications?: {
         taskCompletionMode?: TaskCompletionNotificationMode
         approvalRequests?: boolean

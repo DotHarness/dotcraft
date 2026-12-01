@@ -19,7 +19,7 @@ export function isChromeSettingsDeepLink(_ctx: DesktopWindowRuntime, value: stri
     return (
       parsed.protocol === 'dotcraft:' &&
       parsed.hostname === 'settings' &&
-      parsed.pathname.replace(/\/+$/, '') === '/computer-control/chrome'
+      parsed.pathname.replace(/\/+$/, '') === '/computer-control'
     )
   } catch {
     return false

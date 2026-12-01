@@ -69,9 +69,8 @@ DotCraft 不操作密码管理器、安全或杀毒软件、登录和凭据对�
 
 处理网站时，DotCraft 使用浏览器工具，不使用电脑操控。它也可以在你自己的 Google Chrome 或 Microsoft Edge 里工作，沿用你已登录的账号和已安装的扩展。Chrome 和 Edge 加载的是同一个 DotCraft 扩展：
 
-1. 在同一个设置页里打开 **Chrome**（同时适用于 Chrome 和 Edge），再选择 **管理**。每个已安装的浏览器在这里各自显示连接状态。
-2. 选择 **打开扩展管理**，Chrome 会打开 `chrome://extensions`，Edge 会打开 `edge://extensions`，然后打开 **开发者模式**（Edge 中为 **开发人员模式**）。
-3. 选择 **加载已解压的扩展程序**（Edge 中为 **加载解压缩的扩展**），选中 DotCraft 安装目录下的 `resources/plugins/dotcraft-bundled/plugins/chrome/extension` 文件夹。在 macOS 上，`resources` 文件夹是 `DotCraft.app/Contents/Resources`。
-4. 回到 DotCraft，如果状态提示需要修复 Host，就先修复，然后刷新状态，直到显示 **已连接**。
+1. 在同一个设置页里，每个已安装的浏览器各有一行。点这一行的 **安装**，直到它变成 **管理**：第一次会安装浏览器插件，第二次会打开扩展页，Chrome 是 `chrome://extensions`，Edge 是 `edge://extensions`。
+2. 在扩展页打开 **开发者模式**（Edge 中为 **开发人员模式**），选择 **加载已解压的扩展程序**（Edge 中为 **加载解压缩的扩展**），选中 DotCraft 安装目录下的 `resources/plugins/dotcraft-bundled/plugins/chrome/extension` 文件夹。在 macOS 上，`resources` 文件夹是 `DotCraft.app/Contents/Resources`。
+3. 回到 DotCraft，点浏览器那一行的 **管理**，查看每一步的状态。如果提示修复连接组件就先修复，然后刷新状态，直到显示 **已连接**。
 
-两个浏览器都已连接时，在请求里说明要用哪一个。没有说明时，DotCraft 使用已连接的那个。
+要指定浏览器，在输入框里输入 **@** 再选 **Chrome** 或 **Edge**，或者在请求里直接说明。没有指定时，DotCraft 使用已连接的那个。浏览器那一行的开关控制它是否出现在 **@** 列表里。
