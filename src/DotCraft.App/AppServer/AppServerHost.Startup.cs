@@ -57,10 +57,21 @@ public sealed partial class AppServerHost
             var runtimeEventsCleanupRequired = false;
             using var startupSyncCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var startupSyncTask = Task.CompletedTask;
+            var pluginRemovalReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
             try
             {
                 LogStartupStage("workspace-lock");
+                if (runtime.Paths.UserData.RootPath is { } userDataPath)
+                {
+                    var stopping = startupSyncCts.Token;
+                    _pluginRemovalPeers = await PluginRemovalPeers.StartAsync(userDataPath,
+                        async (pluginId, pluginRoot, token) =>
+                        {
+                            await pluginRemovalReady.Task.WaitAsync(token);
+                            return await PreparePeerPluginRemovalAsync(pluginId, pluginRoot, stopping, token);
+                        }, _logger, cancellationToken);
+                }
                 await runtime.StartAsync(moduleRegistry, cancellationToken);
                 runtimeStarted = true;
                 LogStartupStage("runtime-start");
@@ -84,6 +95,7 @@ public sealed partial class AppServerHost
                 LogStartupStage("appserver-feature-start");
                 runtimeEventsCleanupRequired = true;
                 SubscribeRuntimeEvents();
+                pluginRemovalReady.TrySetResult();
                 startupSyncTask = StartPluginStartupSync(startupSyncCts.Token);
 
                 LogStartupStage("subscriptions-and-background-sync");
@@ -105,6 +117,7 @@ public sealed partial class AppServerHost
             finally
             {
                 startupSyncCts.Cancel();
+                pluginRemovalReady.TrySetCanceled();
                 try
                 {
                     await startupSyncTask;
@@ -148,7 +161,16 @@ public sealed partial class AppServerHost
         }
         finally
         {
-            workspaceLock.DeleteAfterDispose();
+            try
+            {
+                if (_pluginRemovalPeers is { } peers)
+                    await peers.DisposeAsync();
+            }
+            finally
+            {
+                _pluginRemovalPeers = null;
+                workspaceLock.DeleteAfterDispose();
+            }
         }
 
         AnsiConsole.MarkupLine("[grey][[AppServer]][/] AppServer stopped");

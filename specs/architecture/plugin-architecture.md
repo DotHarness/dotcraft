@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.15.1 |
+| **Version** | 0.16.1 |
 | **Status** | Living |
-| **Date** | 2026-11-28 |
+| **Date** | 2026-12-01 |
 
 Purpose: define the durable architecture for DotCraft plugins, including plugin-contained skills and
 workflows, local plugin manifests, plugin-bundled MCP servers, client-facing plugin metadata, and the
@@ -442,11 +442,19 @@ prevent unrelated plugins, thread reads, or mode changes from working; an occupi
 update failure, not a reason to stop other workspaces.
 
 `plugin/remove` removes an installed plugin directory from the user-global root (removing it from
-every workspace) or from the workspace-local root, including user-owned plugins. It first renames
-the directory into `<DataPath>/tmp` on the same volume, then cleans up best-effort; a failure before
-the rename leaves the plugin intact. Removed built-in and registry plugins remain visible in the
-installable catalog while their source is configured. Disabling is distinct: a disabled plugin
-stays on disk and can be re-enabled.
+every workspace) or from the workspace-local root, including user-owned plugins. For a user-global
+installation, workspace AppServers sharing that installation cooperate to stop using its root
+before removal. The operation blocks new use of that installation until it finishes and waits for
+its root-backed runtime contributions to release the directory. A workspace-local installation
+only needs its own workspace to release the root. This temporary suspension does not change any
+workspace's enablement settings or suspend a different installation of the same plugin.
+
+Once released, the directory is renamed into `<DataPath>/tmp` on the same volume, then cleaned up
+best-effort. If release or rename fails, the installation stays intact and the affected workspace
+runtimes resume from their existing settings. After a successful rename, affected workspace runtimes
+refresh their plugin state without reopening the installation. Removed built-in and registry
+plugins remain visible in the installable catalog while their source is configured. Disabling is
+distinct: a disabled plugin stays on disk and can be re-enabled.
 
 ## 7. TypeScript Channel Modules
 

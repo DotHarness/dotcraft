@@ -75,6 +75,7 @@ public static class PluginMcpServerLoader
                 manifest.Interface?.DisplayName ?? manifest.DisplayName,
                 declaredName,
                 pluginFingerprint);
+            clone.Origin.PluginRoot = McpPluginConnections.NormalizeRoot(manifest.RootPath);
             if (clone.NormalizedTransport == "stdio")
                 ExpandLaunchConfiguration(clone, manifest.RootPath, pluginDataPath, manifest.IsForeign);
             if (!string.IsNullOrWhiteSpace(clone.Cwd))

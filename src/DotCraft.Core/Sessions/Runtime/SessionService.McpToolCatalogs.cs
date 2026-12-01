@@ -9,6 +9,13 @@ namespace DotCraft.Sessions;
 public sealed partial class SessionService
 {
     private readonly McpStdioConnectionPool _threadStdioConnections = new();
+    private readonly McpPluginConnections _threadPluginConnections = new();
+
+    private McpPluginConnections PluginMcpConnections =>
+        agentFactory.RuntimeContext.McpClientManager?.PluginConnections ?? _threadPluginConnections;
+
+    public Task<IAsyncDisposable> SuspendPluginMcpAsync(string pluginRoot, CancellationToken cancellationToken) =>
+        PluginMcpConnections.SuspendAsync(pluginRoot, cancellationToken);
 
     public Action<string, McpServerStatusSnapshot>? ThreadMcpStatusChangedForBroadcast { get; set; }
 
@@ -97,7 +104,8 @@ public sealed partial class SessionService
                     workspaceManager?.ElicitationHandler)
                 {
                     WaitForRuntimeRefresh = ct => threadRuntimeState.McpRefresh.WaitAsync(ct),
-                    StdioConnectionPool = _threadStdioConnections
+                    StdioConnectionPool = _threadStdioConnections,
+                    PluginConnections = PluginMcpConnections
                 };
                 threadRuntimeState.McpManager = threadManager;
                 threadRuntimeState.McpStatusHandler = (sender, args) =>

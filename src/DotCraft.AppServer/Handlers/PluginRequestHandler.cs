@@ -29,7 +29,8 @@ internal sealed partial class PluginRequestHandler(
         broadcastPluginSnapshotUpdated,
     AppServerPluginManagementState managementState,
     ILogger? logger,
-    ChannelPluginWorkspace? channelPlugins = null) : IAppServerDomainHandler
+    ChannelPluginWorkspace? channelPlugins = null,
+    Func<string, string, CancellationToken, Task<IAsyncDisposable>>? quiescePluginRemovalPeers = null) : IAppServerDomainHandler
 {
     public void RegisterMethods(AppServerMethodTable table)
     {
@@ -309,132 +310,6 @@ internal sealed partial class PluginRequestHandler(
             result,
             [pluginId, .. (runtimeMutation?.AffectedPluginIds ?? [])],
             deliveryToken);
-    }
-
-    private async Task<AppServerTypedResult<Contract.PluginOperationResult>> HandlePluginRemoveAsync(
-        AppServerTypedRequest<Contract.PluginRemoveParams> request,
-        CancellationToken ct)
-    {
-        if (string.IsNullOrEmpty(workspaceCraftPath))
-            throw AppServerErrors.MethodNotFound(Protocol.AppServer.AppServerMethodNames.PluginRemove);
-
-        var pluginId = RequireLifecyclePluginId(request.Params.Id);
-        var before = RefreshPluginRuntime();
-        var beforePlugin = before.Plugins.FirstOrDefault(candidate => PluginIds.EqualsCanonical(candidate.Manifest.Id, pluginId));
-        if (beforePlugin == null)
-            throw AppServerErrors.InvalidParams($"Plugin '{pluginId}' was not found.");
-        if (!beforePlugin.Installed)
-            return AppServerTypedResult<Contract.PluginOperationResult>.FromResult(
-                BuildOperationResult(before, pluginId, "noChange", [], []));
-        if (!beforePlugin.Removable)
-            throw AppServerErrors.InvalidParams($"Plugin '{pluginId}' cannot be removed by DotCraft.");
-
-        var pluginRoot = Path.GetFullPath(beforePlugin.Manifest.RootPath);
-        var dataPath = PluginDataPath(PluginScope(beforePlugin));
-        if (beforePlugin.SourceKind is not (PluginDiscoverySourceKind.Workspace or PluginDiscoverySourceKind.UserGlobal)
-            || !IsStrictPathWithin(pluginRoot, Path.GetFullPath(Path.Combine(dataPath, "plugins"))))
-            throw AppServerErrors.InvalidParams($"Plugin '{pluginId}' cannot be removed by DotCraft.");
-        var commitToken = EnterMutationCommit(ct);
-
-        var quiesce = dotnetRuntime == null
-            ? null
-            : await dotnetRuntime.QuiesceForMutationAsync(pluginId, commitToken).ConfigureAwait(false);
-        if (quiesce?.Outcome == PluginRuntimeMutationOutcome.NotApplied)
-        {
-            AdvancePluginSnapshotRevision();
-            var quiesceResult = BuildOperationResult(
-                RefreshPluginRuntime(),
-                pluginId,
-                "notApplied",
-                quiesce.AffectedPluginIds,
-                quiesce.Diagnostics);
-            return await WriteWithSnapshotInvalidationAsync(
-                request.Message,
-                quiesceResult,
-                [pluginId, .. quiesce.AffectedPluginIds],
-                ct).ConfigureAwait(false);
-        }
-
-        var contributionFailure = await managedPluginRefresher.QuiesceRootBackedContributionsAsync(pluginId, commitToken).ConfigureAwait(false);
-        if (contributionFailure != null)
-        {
-            var recovery = dotnetRuntime == null
-                ? null
-                : await dotnetRuntime.ReconcileAfterMutationAsync(pluginId, commitToken).ConfigureAwait(false);
-            var affectedPluginIds = (quiesce?.AffectedPluginIds ?? [])
-                .Concat(recovery?.AffectedPluginIds ?? [])
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-            AdvancePluginSnapshotRevision();
-            return await WriteWithSnapshotInvalidationAsync(
-                request.Message,
-                BuildOperationResult(
-                    RefreshPluginRuntime(),
-                    pluginId,
-                    "notApplied",
-                    affectedPluginIds,
-                    [contributionFailure]),
-                [pluginId, .. affectedPluginIds],
-                ct).ConfigureAwait(false);
-        }
-
-        try
-        {
-            PluginDirectoryDeleter.Delete(pluginRoot, Path.Combine(dataPath, "tmp"));
-        }
-        catch
-        {
-            var recovery = dotnetRuntime == null
-                ? null
-                : await dotnetRuntime.ReconcileAfterMutationAsync(pluginId, commitToken).ConfigureAwait(false);
-            await managedPluginRefresher.RestoreRootBackedContributionsAsync(commitToken).ConfigureAwait(false);
-            var affectedPluginIds = (quiesce?.AffectedPluginIds ?? [])
-                .Concat(recovery?.AffectedPluginIds ?? [])
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-            AdvancePluginSnapshotRevision();
-            return await WriteWithSnapshotInvalidationAsync(
-                request.Message,
-                BuildOperationResult(
-                    RefreshPluginRuntime(),
-                    pluginId,
-                    "notApplied",
-                    affectedPluginIds,
-                    [PluginDiagnostic.Error(
-                        "PluginFilesystemCommitFailed",
-                        "The plugin directory could not be deleted.",
-                        pluginId,
-                        parameters: new Dictionary<string, System.Text.Json.JsonElement>
-                        {
-                            ["operation"] = System.Text.Json.JsonSerializer.SerializeToElement("remove"),
-                            ["phase"] = System.Text.Json.JsonSerializer.SerializeToElement("delete")
-                        })]),
-                [pluginId, .. affectedPluginIds],
-                ct).ConfigureAwait(false);
-        }
-
-        PublishPluginRevision(dataPath);
-
-        var runtimeMutation = dotnetRuntime == null
-            ? null
-            : await dotnetRuntime.ReconcileAfterMutationAsync(pluginId, commitToken).ConfigureAwait(false);
-
-        var discovery = await FinalizePluginContributionRefreshAsync(
-            Protocol.AppServer.AppServerMethodNames.PluginRemove,
-            commitToken).ConfigureAwait(false);
-
-        AdvancePluginSnapshotRevision();
-        var result = BuildOperationResult(
-            discovery,
-            pluginId,
-            "applied",
-            runtimeMutation?.AffectedPluginIds ?? quiesce?.AffectedPluginIds ?? [],
-            runtimeMutation?.Diagnostics ?? []);
-        return await WriteWithLifecycleNotificationsAsync(
-            request.Message,
-            result,
-            [pluginId, .. (runtimeMutation?.AffectedPluginIds ?? quiesce?.AffectedPluginIds ?? [])],
-            ct);
     }
 
     private static string RequireLifecyclePluginId(Protocol.Optional<string> value)

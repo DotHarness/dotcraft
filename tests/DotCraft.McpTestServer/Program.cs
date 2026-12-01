@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.IO.Pipes;
 using System.Net;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using DotCraft.McpTestServer;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -14,6 +16,15 @@ if (args.Contains("environment"))
 var legacy = args.Contains("legacy");
 if (args.Contains("stateful"))
 {
+    var started = Array.IndexOf(args, "--started-pipe");
+    if (started >= 0)
+    {
+        await using var pipe = new NamedPipeClientStream(".", args[started + 1], PipeDirection.Out, PipeOptions.Asynchronous);
+        await pipe.ConnectAsync();
+        await using var writer = new StreamWriter(pipe);
+        await writer.WriteLineAsync(JsonSerializer.Serialize(new { pid = Environment.ProcessId, cwd = Environment.CurrentDirectory }));
+    }
+
     var gate = Array.IndexOf(args, "--initialize-gate");
     await StatefulMcpFixture.RunAsync(legacy, gate < 0 ? null : args[gate + 1]);
     return;

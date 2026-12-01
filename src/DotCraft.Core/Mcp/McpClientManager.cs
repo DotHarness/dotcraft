@@ -349,7 +349,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
         try
         {
             using var timeoutCts = CreateStartupTimeoutToken(config, cancellationToken);
-            var result = await _connectServer(config, timeoutCts.Token);
+            var result = await ConnectWithPluginOwnershipAsync(config, timeoutCts.Token);
             client = result.Client;
             status.StartupState = "ready";
             status.ToolCount = result.Tools.Count(tool => config.ContributesTool(tool.Name));
@@ -424,7 +424,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
         try
         {
             ThrowIfDisposed();
-            if (!_servers.TryGetValue(serverName, out var state))
+            if (!_servers.TryGetValue(serverName, out var state) || PluginConnections.IsSuspended(state.Config))
                 throw new KeyNotFoundException($"MCP server '{serverName}' was not found.");
             if (expectedGeneration.HasValue && state.Generation != expectedGeneration.Value)
             {
@@ -502,7 +502,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
                 toolName);
 
             using var timeoutCts = CreateStartupTimeoutToken(config, _lifetimeCts.Token);
-            var result = await _connectServer(config, timeoutCts.Token);
+            var result = await ConnectWithPluginOwnershipAsync(config, timeoutCts.Token);
             client = result.Client;
             var applyResult = await ApplyStaleSessionRefreshResultAsync(
                 config,

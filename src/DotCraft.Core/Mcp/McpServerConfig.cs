@@ -20,6 +20,9 @@ public sealed class McpServerOrigin
     public string? PluginFingerprint { get; set; }
 
     [JsonIgnore]
+    internal string? PluginRoot { get; set; }
+
+    [JsonIgnore]
     public bool IsPlugin => string.Equals(Kind, "plugin", StringComparison.OrdinalIgnoreCase);
 
     [JsonIgnore]
@@ -55,7 +58,8 @@ public sealed class McpServerOrigin
             PluginDisplayName = PluginDisplayName,
             DeclaredName = DeclaredName,
             ThreadId = ThreadId,
-            PluginFingerprint = PluginFingerprint
+            PluginFingerprint = PluginFingerprint,
+            PluginRoot = PluginRoot
         };
 }
 

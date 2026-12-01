@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.15.1 |
+| **Version** | 0.16.1 |
 | **Status** | Living |
-| **Date** | 2026-11-29 |
+| **Date** | 2026-12-01 |
 | **Parent Spec** | [Session Core](../architecture/session-core.md) (Section 20) |
 | **Related Specs** | [Plugin Architecture](../architecture/plugin-architecture.md), [.NET Extension Runtime](../architecture/dotnet-extensions.md), [Context Compaction](../architecture/context-compaction.md), [Tool Architecture](../architecture/tools-architecture.md) |
 
@@ -1543,7 +1543,7 @@ Params `path` (absolute path of a plugin root with a manifest that [Plugin Archi
 
 Params `id`. Deletes only removable directories inside `<craft-home>/plugins` (removing it from every workspace) or the workspace `.craft/plugins`, including managed catalog installs and `installLocal` plugins; explicit external roots are rejected. An uninstalled catalog entry returns `noChange`.
 
-Before deleting, the server quiesces the plugin's in-process generation and its consumers (consumers first) and its root-backed contributions (MCP and LSP processes, hooks, workflows). If quiescing or deletion fails, the root is unchanged, the runtime is reconciled back, and the result is `notApplied` with `PluginContributionQuiesceFailed` or `PluginFilesystemCommitFailed`.
+Before deleting, the server quiesces the plugin's in-process generation and its consumers (consumers first) and its root-backed contributions (MCP and LSP processes, hooks, workflows), following the installation scope in [Plugin Architecture](../architecture/plugin-architecture.md). The initiating client sends one request and does not coordinate other workspaces. If release cannot be confirmed within the removal deadline or the filesystem commit fails, the result is `notApplied` with `PluginContributionQuiesceFailed` or `PluginFilesystemCommitFailed`. The operation diagnostic distinguishes a directory sharing conflict from other filesystem errors.
 
 #### `plugin/setEnabled`
 

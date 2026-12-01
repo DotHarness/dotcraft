@@ -72,6 +72,7 @@ internal readonly record struct McpConnectionIdentity(string Configuration, stri
             config.Enabled,
             Transport = config.NormalizedTransport,
             Origin = config.Origin.Kind,
+            PluginRoot = OperatingSystem.IsWindows() ? config.Origin.PluginRoot?.ToUpperInvariant() : config.Origin.PluginRoot,
             PluginFingerprint = config.NormalizedTransport == "stdio" ? config.Origin.PluginFingerprint : null,
             Inputs = inputs
         });

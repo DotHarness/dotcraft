@@ -23,6 +23,11 @@ public sealed partial class McpClientManager
         try
         {
             ThrowIfDisposed();
+            foreach (var config in configs)
+            {
+                if (PluginConnections.IsSuspended(config))
+                    connections.Remove(config.Name);
+            }
             foreach (var name in _servers.Keys.Where(name => !connections.ContainsKey(name)).ToArray())
             {
                 var removed = _servers[name];
@@ -33,7 +38,9 @@ public sealed partial class McpClientManager
 
             foreach (var config in configs)
             {
-                var (identity, launch) = connections[config.Name];
+                if (!connections.TryGetValue(config.Name, out var prepared))
+                    continue;
+                var (identity, launch) = prepared;
                 if (_servers.TryGetValue(config.Name, out var state)
                     && CanReuseConnection(state, identity, config))
                 {
@@ -50,10 +57,10 @@ public sealed partial class McpClientManager
                 }
                 state = CreateServerState(config, identity);
                 _servers[config.Name] = state;
-                if (config.Enabled)
-                    StartConnectInBackgroundUnsafe(state, launch);
-                else
+                if (!config.Enabled)
                     statuses.Add(CloneStatus(state.Status));
+                else if (!TryStartConnectInBackgroundUnsafe(state, launch))
+                    _servers.Remove(config.Name);
             }
             RebuildToolIndexUnsafe();
             cleanup = DisposeRetiredClientsUnsafe(clientsToDispose);
@@ -80,17 +87,18 @@ public sealed partial class McpClientManager
         try
         {
             ThrowIfDisposed();
+            var state = CreateServerState(clone, identity);
+            if (clone.Enabled ? !TryStartConnectInBackgroundUnsafe(state, launch) : PluginConnections.IsSuspended(clone))
+                throw new InvalidOperationException("The MCP server's plugin installation is unavailable.");
+
             if (_servers.TryGetValue(clone.Name, out var existing))
             {
                 CancelStartupUnsafe(existing);
                 CollectClientUnsafe(existing, clientsToDispose);
             }
 
-            var state = CreateServerState(clone, identity);
             _servers[clone.Name] = state;
             status = CloneStatus(state.Status);
-            if (clone.Enabled)
-                StartConnectInBackgroundUnsafe(state, launch);
             RebuildToolIndexUnsafe();
             cleanup = DisposeRetiredClientsUnsafe(clientsToDispose);
         }
@@ -175,9 +183,12 @@ public sealed partial class McpClientManager
             TrackBackgroundTaskUnsafe(cancellation.CancelAsync());
     }
 
-    private void StartConnectInBackgroundUnsafe(ServerRuntimeState state, McpStdioLaunch? launch)
+    private bool TryStartConnectInBackgroundUnsafe(ServerRuntimeState state, McpStdioLaunch? launch)
     {
         var config = state.Config.Clone();
+        if (!PluginConnections.TryReserve(this, config, out var reservation))
+            return false;
+
         var identity = state.ConnectionIdentity;
         var generation = state.Generation;
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCts.Token);
@@ -186,7 +197,7 @@ public sealed partial class McpClientManager
         {
             try
             {
-                await ConnectServerAsync(config, identity, launch, generation, cancellation.Token);
+                await ConnectServerAsync(config, identity, launch, generation, reservation, cancellation.Token);
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
@@ -211,11 +222,12 @@ public sealed partial class McpClientManager
             }
         }, CancellationToken.None);
         TrackBackgroundTaskUnsafe(task);
+        return true;
     }
 
     private async Task ConnectServerAsync(
         McpServerConfig config, McpConnectionIdentity identity, McpStdioLaunch? launch,
-        long generation, CancellationToken lifetimeToken)
+        long generation, McpPluginConnections.Reservation? reservation, CancellationToken lifetimeToken)
     {
         IAsyncDisposable? client = null;
         try
@@ -236,7 +248,7 @@ public sealed partial class McpClientManager
                     using var timeout = StartTimeout();
                     result = await _connectServer(config, timeout.Token);
                 }
-                client = result.Client;
+                client = AttachPluginOwnership(result.Client, ref reservation);
                 if (result.RecoveredFromStaleSession)
                     _logger?.LogInformation("MCP connection to {ServerName} recovered from stale session during startup/listTools", config.Name);
                 status = CreateStatus(config, "ready");
@@ -280,6 +292,7 @@ public sealed partial class McpClientManager
         {
             if (client is not null)
                 await DisposeClientAsync(client);
+            reservation?.Dispose();
         }
     }
 }

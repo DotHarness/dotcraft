@@ -104,4 +104,5 @@ public sealed record AppServerConnectionServices
 
     /// <summary>Workspace-scoped state used to coordinate plugin management across connections.</summary>
     public AppServerPluginManagementState PluginManagementState { get; init; } = new();
+    internal Func<string, string, CancellationToken, Task<IAsyncDisposable>>? QuiescePluginRemovalPeers { get; init; }
 }

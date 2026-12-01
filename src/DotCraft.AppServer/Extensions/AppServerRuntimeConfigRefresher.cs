@@ -29,6 +29,11 @@ internal sealed class AppServerRuntimeConfigRefresher(
             ? mcpRuntime.RefreshMcpRuntimesAsync(ct)
             : Task.CompletedTask;
 
+    public async Task<IAsyncDisposable?> SuspendPluginMcpAsync(string pluginRoot, CancellationToken ct) =>
+        sessionService is IThreadMcpRuntimeService mcpRuntime
+            ? await mcpRuntime.SuspendPluginMcpAsync(pluginRoot, ct).ConfigureAwait(false)
+            : null;
+
     public void InvalidateThreadAgents()
     {
         if (sessionService is IThreadAgentRefreshService refreshService)
