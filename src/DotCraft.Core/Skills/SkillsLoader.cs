@@ -185,6 +185,7 @@ public sealed partial class SkillsLoader
                     skillFile,
                     "plugin",
                     source.PluginId,
+                    source.PluginKey,
                     source.PluginDisplayName);
             }
         }
@@ -238,6 +239,7 @@ public sealed partial class SkillsLoader
         string skillFile,
         string source,
         string? pluginId = null,
+        string? pluginKey = null,
         string? pluginDisplayName = null)
     {
         if (skills.Any(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)))
@@ -249,6 +251,7 @@ public sealed partial class SkillsLoader
             Path = skillFile,
             Source = source,
             PluginId = pluginId,
+            PluginKey = pluginKey,
             PluginDisplayName = pluginDisplayName
         };
 
@@ -677,6 +680,8 @@ public sealed partial class SkillsLoader
 
         public string? PluginId { get; set; }
 
+        public string? PluginKey { get; set; }
+
         public string? PluginDisplayName { get; set; }
 
         /// <summary>
@@ -687,11 +692,13 @@ public sealed partial class SkillsLoader
 
     /// <summary>Identifies a plugin-contained skill directory and its owning plugin root.</summary>
     /// <param name="PluginId">Canonical plugin id.</param>
+    /// <param name="PluginKey">Installed plugin key, <c>plugin@marketplace</c> for marketplace plugins.</param>
     /// <param name="PluginDisplayName">User-facing plugin name.</param>
     /// <param name="SkillsPath">Validated plugin skill directory.</param>
     /// <param name="PluginRoot">Validated owning plugin root.</param>
     public sealed record PluginSkillSource(
         string PluginId,
+        string PluginKey,
         string PluginDisplayName,
         string SkillsPath,
         string PluginRoot);

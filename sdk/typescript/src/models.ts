@@ -66,6 +66,10 @@ export function skillRefPart(name: string): InputPart {
   return { type: "skillRef", name };
 }
 
+export function mentionRefPart(name: string, path: string): InputPart {
+  return { type: "mentionRef", name, path };
+}
+
 export function fileRefPart(path: string, displayPath?: string): InputPart {
   return {
     type: "fileRef",

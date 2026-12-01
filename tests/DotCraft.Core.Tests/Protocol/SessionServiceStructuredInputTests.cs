@@ -34,7 +34,7 @@ public sealed class SessionServiceStructuredInputTests : SessionServiceRuntimeSi
         var user = Assert.Single(saved!.Turns.SelectMany(turn => turn.Items).Select(item => item.Payload).OfType<UserMessagePayload>(), payload => payload.ClientUserMessageId == snapshot.ClientUserMessageId);
         Assert.Equal(snapshot.NativeInputParts, user.NativeInputParts);
         Assert.Equal(snapshot.MaterializedInputParts, user.MaterializedInputParts);
-        Assert.Equal(3, user.NativeInputParts!.Count);
+        Assert.Equal(4, user.NativeInputParts!.Count);
     }
 
     [Fact]
@@ -93,9 +93,17 @@ public sealed class SessionServiceStructuredInputTests : SessionServiceRuntimeSi
         return new SessionInputSnapshot
         {
             ClientUserMessageId = Guid.NewGuid().ToString(),
-            NativeInputParts = contexts.Select(context => new SessionInputPart { Type = "contextRef", Context = context }).ToArray(),
-            MaterializedInputParts = contexts.SelectMany(SessionContextMaterializer.Materialize).ToArray(),
-            DisplayText = ""
+            NativeInputParts =
+            [
+                .. contexts.Select(context => new SessionInputPart { Type = "contextRef", Context = context }),
+                new SessionInputPart { Type = "mentionRef", Name = "Edge", Path = "plugin://demo@market?browserFamily=edge" }
+            ],
+            MaterializedInputParts =
+            [
+                .. contexts.SelectMany(SessionContextMaterializer.Materialize),
+                new SessionInputPart { Type = "text", Text = "The user selected the `Edge` plugin (plugin://demo@market?browserFamily=edge)." }
+            ],
+            DisplayText = "@Edge"
         };
     }
 }

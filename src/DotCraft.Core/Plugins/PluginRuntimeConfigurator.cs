@@ -52,6 +52,7 @@ public static class PluginRuntimeConfigurator
             .Where(plugin => plugin.Installed && plugin.Enabled)
             .SelectMany(plugin => plugin.Manifest.SkillsPaths.Select(skillsPath => new SkillsLoader.PluginSkillSource(
                 plugin.Manifest.Id,
+                plugin.Key,
                 plugin.Manifest.Interface?.DisplayName ?? plugin.Manifest.DisplayName,
                 skillsPath,
                 plugin.Manifest.RootPath)))

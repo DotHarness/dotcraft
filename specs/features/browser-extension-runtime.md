@@ -128,7 +128,7 @@ The browser client discovers every backend in the namespace. When a requested ba
 
 A family or `extension` request with no connected backend fails with `BridgeDisconnected` naming the browser. `agent.browsers.list()` returns every backend with its `id`, `name`, `type`, `family`, and capabilities.
 
-The bundled extension skill selects once per task. When the user names Chrome or Edge, it uses exactly that family and, when that family is unavailable, says so instead of substituting another browser. Otherwise it uses `extension`.
+The bundled extension skill selects once per task. When the user names Chrome or Edge, it uses exactly that family and, when that family is unavailable, says so instead of substituting another browser. A mention of the extension plugin whose path carries `browserFamily=chrome` or `browserFamily=edge` names that browser. Otherwise it uses `extension`.
 
 ## 10. Connection Recovery
 

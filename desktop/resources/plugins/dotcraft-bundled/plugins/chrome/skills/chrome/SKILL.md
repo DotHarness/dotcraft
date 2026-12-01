@@ -25,7 +25,7 @@ const browser = await agent.browsers.get("extension");
 nodeRepl.write(await browser.documentation());
 ```
 
-Select the browser once per task and keep it for the task. When the user names Chrome or Edge, pass exactly `"chrome"` or `"edge"` to `agent.browsers.get`. If that browser is unavailable, tell the user it needs the DotCraft extension and point them to **Settings › Computer use**. Do not substitute another browser. Otherwise pass `"extension"` for the first connected browser. Do not call `agent.browsers.list()` first.
+Select the browser once per task and keep it for the task. When the user names Chrome or Edge, pass exactly `"chrome"` or `"edge"` to `agent.browsers.get`. If that browser is unavailable, tell the user it needs the DotCraft extension and point them to **Settings › Computer use**. Do not substitute another browser. A browser mention whose path has `browserFamily=chrome` or `browserFamily=edge` names that browser. Otherwise pass `"extension"` for the first connected browser. Do not call `agent.browsers.list()` first.
 
 The documentation contains the supported API, the operating guidance, and the safety and confirmation policy for browser actions. Read the output in full in one go. Do not assign it to a variable, slice it, or summarize it; only if the tool output reports truncation, read the missing part before acting. Do not reread it on later turns while the browser binding is valid.
 

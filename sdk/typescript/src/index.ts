@@ -47,6 +47,7 @@ export {
   fileRefPart,
   imageDataUrlPart,
   localImagePart,
+  mentionRefPart,
   skillRefPart,
   textPart,
 } from "./models.js";

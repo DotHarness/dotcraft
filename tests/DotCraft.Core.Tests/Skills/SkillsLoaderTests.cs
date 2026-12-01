@@ -74,7 +74,7 @@ public sealed class SkillsLoaderTests : IDisposable
               icon_large: "../../assets/shared.svg"
             """);
         loader.SetPluginSkillSources([
-            new SkillsLoader.PluginSkillSource("demo-plugin", "Demo Plugin", skillsPath, pluginRoot)
+            new SkillsLoader.PluginSkillSource("demo-plugin", "demo-plugin", "Demo Plugin", skillsPath, pluginRoot)
         ]);
 
         var info = loader.GetSkillInterface("demo-skill");
@@ -234,7 +234,7 @@ public sealed class SkillsLoaderTests : IDisposable
         var pluginRoot = Path.Combine(_tempRoot, "plugin");
         var pluginSkills = Path.Combine(pluginRoot, "skills");
         var loader = new SkillsLoader(_tempRoot, workspaceSharedSkillsPaths: [nearShared, farShared]);
-        loader.SetPluginSkillSources([new SkillsLoader.PluginSkillSource("demo-plugin", "Demo Plugin", pluginSkills, pluginRoot)]);
+        loader.SetPluginSkillSources([new SkillsLoader.PluginSkillSource("demo-plugin", "demo-plugin", "Demo Plugin", pluginSkills, pluginRoot)]);
         WriteSkill(loader.WorkspaceSkillsPath, "craft-wins", "Craft instructions");
         WriteSkill(nearShared, "craft-wins", "Shared instructions");
         WriteSkill(nearShared, "nearest-wins", "Near instructions");

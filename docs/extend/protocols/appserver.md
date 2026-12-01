@@ -322,6 +322,7 @@ Response:
 - `text`: plain user text.
 - `skillRef`: structured skill reference.
 - `fileRef`: structured file reference.
+- `mentionRef`: plugin mention with a display `name` and a `plugin://<plugin>@<marketplace>` path. The model learns the user selected that plugin and gets its skills.
 - `image`: inline image encoded as a base64 `data:image/...` URL. HTTP and HTTPS image URLs are rejected; download remote images in the client and submit a data URL or `localImage` instead.
 - `localImage`: local image path with optional MIME metadata.
 
