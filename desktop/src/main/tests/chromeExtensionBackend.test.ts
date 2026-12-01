@@ -189,6 +189,45 @@ describe('Chrome extension backend', () => {
     expect(fake.chrome.debugger.attach).toHaveBeenCalledTimes(2)
   })
 
+  it('reports CommandCancelled when the command rejects before the user-cancel detach arrives', async () => {
+    const fake = await createFakeExtensionBackend(USER_TABS)
+    const a = session('thread-a')
+    await fake.call(1, 'getUserTabs', a)
+    await fake.call(1, 'claimUserTab', { ...a, tabId: 1 })
+    fake.setCdp((_target, method) => {
+      if (method !== 'Runtime.evaluate') return {}
+      fake.attached.delete(1)
+      setTimeout(() => fake.chrome.debugger.onDetach.fire({ tabId: 1 }, 'canceled_by_user'), 5)
+      throw new Error('Detached while handling command.')
+    })
+
+    const result = await fake.request(1, 'executeCdp', { ...a, target: { tabId: 1 }, method: 'Runtime.evaluate' })
+
+    expect(result.error).toMatchObject({ code: -32011 })
+    expect(fake.events(1)).toContainEqual({ source: { tabId: 1 }, method: 'Inspector.detached', params: { reason: 'canceled_by_user' } })
+  })
+
+  it('detects a Chromium error page when reloading a tab the page engine has not prepared', async () => {
+    const fake = await createFakeExtensionBackend(USER_TABS)
+    const a = session('thread-a')
+    await fake.call(1, 'getUserTabs', a)
+    await fake.call(1, 'claimUserTab', { ...a, tabId: 1 })
+    let pageEvents = false
+    fake.setCdp((target, method) => {
+      if (method === 'Page.enable') pageEvents = true
+      if (method === 'Page.reload' && pageEvents) {
+        fake.chrome.debugger.onEvent.fire({ tabId: target.tabId }, 'Page.frameNavigated', {
+          frame: { id: 'main', url: 'chrome-error://chromewebdata/', unreachableUrl: 'https://offline.example.test/' }
+        })
+      }
+      return {}
+    })
+
+    const reloaded = await fake.request(1, 'executeUnhandledCommand', { ...a, type: 'navigate_tab_reload', tab_id: 1 })
+
+    expect(reloaded.error).toMatchObject({ code: -32012, data: { validatedURL: 'https://offline.example.test/' } })
+  })
+
   it('releases every tab and forgets sessions when the native port closes', async () => {
     const fake = await createFakeExtensionBackend(USER_TABS)
     const a = session('thread-a')

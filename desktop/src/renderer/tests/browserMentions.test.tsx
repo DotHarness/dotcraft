@@ -27,6 +27,11 @@ describe('browser mentions', () => {
     expect(segmentsFromNativeInputParts(inputParts)[0]).toEqual({ type: 'browserRef', family: 'edge' })
   })
 
+  it('shows a mention of another plugin by its name', () => {
+    expect(segmentsFromNativeInputParts([{ type: 'mentionRef', name: 'Demo', path: 'plugin://demo@market' }]))
+      .toEqual([{ type: 'text', value: '@Demo' }])
+  })
+
   it('restores the chip from history and from its serialized link', () => {
     const { inputParts } = buildComposerInputParts({ text: '', segments })
     const turn: ConversationTurn = {

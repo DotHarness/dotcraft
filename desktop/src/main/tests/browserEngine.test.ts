@@ -253,6 +253,32 @@ describe('browser page engine over backend primitives', () => {
       .rejects.toThrow(/^ResultTooLarge:/)
   })
 
+  it('fails tabs content with BridgeDisconnected when the browser goes away mid-batch', async () => {
+    const backend = new FakePrimitiveBackend(({ method, commandParams }) => {
+      const expression = String(commandParams.expression ?? '')
+      if (method !== 'Runtime.evaluate') return {}
+      if (expression.includes('document.body.innerText')) throw new Error('BridgeDisconnected: the browser backend disconnected.')
+      return readyPage(expression) ?? value(null)
+    })
+    const engine = engineFor(backend)
+
+    await expect(engine.execute('pipe', { type: 'tabs_content', urls: ['https://a.example/', 'https://b.example/'], content_type: 'text' }, lease()))
+      .rejects.toThrow(/^BridgeDisconnected:/)
+  })
+
+  it('closes a tabs content tab whose page could not be prepared', async () => {
+    const backend = new FakePrimitiveBackend(({ method }) => {
+      if (method === 'Page.enable') throw new Error('Debugger is not attached to the tab.')
+      return {}
+    })
+    const engine = engineFor(backend)
+
+    const result = await engine.execute('pipe', { type: 'tabs_content', urls: ['https://a.example/'], content_type: 'text' }, lease())
+
+    expect(result).toEqual({ results: [{ url: 'https://a.example/', title: null, content: null }] })
+    expect(backend.calls).toContainEqual(expect.objectContaining({ method: 'executeUnhandledCommand', params: expect.objectContaining({ type: 'close_tab', tab_id: 2 }) }))
+  })
+
   it('re-prepares a tab after the backend reports its debugger detached without duplicating replayed logs', async () => {
     let backend!: FakePrimitiveBackend
     backend = new FakePrimitiveBackend(({ method }) => {

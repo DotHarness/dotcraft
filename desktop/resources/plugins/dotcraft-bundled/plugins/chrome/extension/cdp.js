@@ -101,9 +101,9 @@ export function createCdp(ctx) {
     } catch (error) {
       const message = errorMessage(error);
       if (!/not attached|detached/i.test(message)) throw error;
-      record.attached = false;
       await delay(DETACH_SETTLE_MS);
       if (record.detachReason === 'canceled_by_user') throw stoppedByUser();
+      record.attached = false;
       throw errors.debuggerUnavailable(message);
     }
   }
@@ -210,6 +210,7 @@ export function createCdp(ctx) {
   async function goHistory(record, command, offset) {
     const back = offset < 0;
     return await queued(record, command, async () => {
+      await send(record, 'Page.enable');
       record.navigationFailure = null;
       const history = await send(record, 'Page.getNavigationHistory');
       const entry = history.entries?.[(history.currentIndex ?? -1) + offset];
@@ -225,6 +226,7 @@ export function createCdp(ctx) {
 
   async function reload(record, command) {
     return await queued(record, command, async () => {
+      await send(record, 'Page.enable');
       record.navigationFailure = null;
       await send(record, 'Page.reload');
       await waitForLoad(record, command.signal);

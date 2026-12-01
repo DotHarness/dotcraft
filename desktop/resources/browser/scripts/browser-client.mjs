@@ -1160,20 +1160,24 @@ export async function setupBrowserRuntime(options = {}) {
     }
   }
   const rediscover = async () => {
-    const known = new Set(available.map((browser) => browser.api.candidate))
-    await adopt(await discoverBackends(globals, getTurnMetadata, 1),
-      (browser) => browser.info.type === 'extension' && !known.has(browser.api.candidate))
+    const backends = await discoverBackends(globals, getTurnMetadata, 1)
+    forgetClosed()
+    await adopt(backends, (browser) => browser.info.type === 'extension' &&
+      !available.some((known) => known.api.candidate === browser.api.candidate))
   }
   const agent = {}
   agent.browsers = {
-    list: async () => available.map((browser) => ({
-      id: browser.id,
-      name: browser.name,
-      type: browser.info.type,
-      ...(browser.info.family ? { family: browser.info.family } : {}),
-      metadata: browser.info.metadata,
-      capabilities: browser.info.capabilities
-    })),
+    list: async () => {
+      await rediscover()
+      return available.map((browser) => ({
+        id: browser.id,
+        name: browser.name,
+        type: browser.info.type,
+        ...(browser.info.family ? { family: browser.info.family } : {}),
+        metadata: browser.info.metadata,
+        capabilities: browser.info.capabilities
+      }))
+    },
     get: async (id) => {
       const key = String(id ?? '')
       forgetClosed()

@@ -90,6 +90,7 @@ export async function tabsContent(
       results.push({ url: snapshot.url || 'about:blank', title: snapshot.title, content })
     } catch (error) {
       if (error instanceof BrowserUseBackendError && error.message.startsWith('ResultTooLarge:')) throw error
+      if (error instanceof Error && error.message.startsWith('BridgeDisconnected:')) throw error
       results.push({ url, title: null, content: null })
     } finally {
       if (tab) await closeTab(tab).catch(() => {})

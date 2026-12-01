@@ -100,7 +100,7 @@ The browser starts the native host when the extension connects its native messag
 | Platform | Address Shape |
 |----------|---------------|
 | Windows | `\\.\pipe\dotcraft-browser-use-extension-<pid>-<nonce>` |
-| macOS/Linux | `<tempdir>/dotcraft-browser-use/extension-<pid>-<nonce>.sock` |
+| macOS/Linux | `<tempdir>/dotcraft-browser-use/extension-<nonce>.sock` |
 
 Pipe connections speak the same framed JSON-RPC as every browser-use backend. Several Node REPL processes can connect at once, so the host assigns each pipe connection an id and wraps every frame it forwards as `{ connection, message }`, in both directions. The extension answers on the connection that asked, and sends CDP events and detach notifications to the connections that attached the tab, explicitly or through a CDP command. When a pipe connection closes, the host tells the extension, which cancels that connection's pending commands. When the native messaging port closes, the host removes its pipe and exits.
 
@@ -126,7 +126,7 @@ The browser client discovers every backend in the namespace. When a requested ba
 | `get("chrome")`, `get("edge")` | The first connected backend of that family. |
 | `get("extension")` | The first connected extension backend of any family. |
 
-A family or `extension` request with no connected backend fails with `BridgeDisconnected` naming the browser. `agent.browsers.list()` returns every backend with its `id`, `name`, `type`, `family`, and capabilities.
+A family or `extension` request with no connected backend fails with `BridgeDisconnected` naming the browser. `agent.browsers.list()` discovers newly connected extension backends, drops closed ones, and returns every backend with its `id`, `name`, `type`, `family`, and capabilities.
 
 The bundled extension skill selects once per task. When the user names Chrome or Edge, it uses exactly that family and, when that family is unavailable, says so instead of substituting another browser. A mention of the extension plugin whose path carries `browserFamily=chrome` or `browserFamily=edge` names that browser. Otherwise it uses `extension`.
 

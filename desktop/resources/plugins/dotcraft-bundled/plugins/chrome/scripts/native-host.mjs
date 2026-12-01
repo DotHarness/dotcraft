@@ -40,7 +40,7 @@ export class FrameDecoder {
 
 export function bridgePipePath(pid = process.pid, nonce = randomBytes(8).toString('hex')) {
   if (process.platform === 'win32') return `\\\\.\\pipe\\${PIPE_NAME_PREFIX}${pid}-${nonce}`;
-  return path.join(os.tmpdir(), UNIX_PIPE_DIR, `extension-${pid}-${nonce}.sock`);
+  return path.join(os.tmpdir(), UNIX_PIPE_DIR, `extension-${nonce}.sock`);
 }
 
 function errorMessage(error) {

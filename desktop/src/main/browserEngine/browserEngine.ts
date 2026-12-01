@@ -99,7 +99,12 @@ export class BrowserPageEngine {
       return await tabsContent(params, async (url) => {
         const created = await call('createTab', { url, hidden: true }) as { id?: unknown }
         const tab = tabFor(Number(created.id))
-        await this.ensureReady(tab)
+        try {
+          await this.ensureReady(tab)
+        } catch (error) {
+          await tab.command('close_tab').catch(() => {})
+          throw error
+        }
         return tab
       }, async (tab) => {
         await tab.command('close_tab')

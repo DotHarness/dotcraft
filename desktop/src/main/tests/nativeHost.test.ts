@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 type Frame = Record<string, any>
 
-const { createNativeBridge, createBridgeServer, encodeFrame, FrameDecoder, startNativeHost, MAX_NATIVE_MESSAGE_BYTES } = await import(
+const { bridgePipePath, createNativeBridge, createBridgeServer, encodeFrame, FrameDecoder, startNativeHost, MAX_NATIVE_MESSAGE_BYTES } = await import(
   new URL('../../../resources/plugins/dotcraft-bundled/plugins/chrome/scripts/native-host.mjs', import.meta.url).href
 )
 
@@ -116,6 +116,20 @@ describe('Browser extension native host bridge', () => {
 
     expect(host.toExtension).toEqual([])
     await client.close()
+  })
+
+  it('keeps its UNIX socket path within the 103-byte limit under a macOS temp directory', () => {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
+    const tmpdir = vi.spyOn(os, 'tmpdir').mockReturnValue('/var/folders/zz/zyxvpxvq6csfxvn_n0000000000000gn/T')
+    try {
+      const socketPath = bridgePipePath(99999)
+      expect(socketPath.endsWith('.sock')).toBe(true)
+      expect(Buffer.byteLength(socketPath)).toBeLessThanOrEqual(103)
+    } finally {
+      tmpdir.mockRestore()
+      Object.defineProperty(process, 'platform', platform)
+    }
   })
 
   it('removes its pipe and exits when the native messaging port closes', async () => {

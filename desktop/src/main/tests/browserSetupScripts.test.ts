@@ -14,7 +14,7 @@ afterEach(() => {
   while (tempDirs.length > 0) fs.rmSync(tempDirs.pop()!, { recursive: true, force: true })
 })
 
-function userDataDir(extensionState: number | null): string {
+function userDataDir(extensionSetting: Record<string, unknown> | null): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dotcraft-browser-setup-'))
   tempDirs.push(root)
   fs.writeFileSync(path.join(root, 'Local State'), JSON.stringify({ profile: { last_used: 'Profile 2' } }))
@@ -22,9 +22,9 @@ function userDataDir(extensionState: number | null): string {
     fs.mkdirSync(path.join(root, profile))
     fs.writeFileSync(path.join(root, profile, 'Preferences'), '{}')
   }
-  if (extensionState != null) {
+  if (extensionSetting != null) {
     fs.writeFileSync(path.join(root, 'Profile 2', 'Secure Preferences'), JSON.stringify({
-      extensions: { settings: { [extensionId]: { state: extensionState } } }
+      extensions: { settings: { [extensionId]: extensionSetting } }
     }))
   }
   return root
@@ -40,17 +40,19 @@ function runScript(script: string, args: string[], env: Record<string, string> =
 
 describe('browser setup scripts', () => {
   it('checks the DotCraft extension in the selected Edge profile', () => {
-    const enabled = runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir(1) })
-    const disabled = runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir(0) })
+    const enabled = runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir({ state: 1 }) })
+    const disabled = runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir({ state: 0 }) })
+    const disabledByReason = runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir({ disable_reasons: [1] }) })
     const missing = runScript('check-extension-installed.js', ['--browser', 'edge'], { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir(null) })
 
     expect(enabled).toMatchObject({ status: 0, result: { ok: true, browser: 'edge', installed: true, enabled: true, profile: 'Profile 2' } })
     expect(disabled).toMatchObject({ status: 1, result: { ok: false, installed: true, enabled: false } })
+    expect(disabledByReason).toMatchObject({ status: 1, result: { ok: false, installed: true, enabled: false } })
     expect(missing).toMatchObject({ status: 2, result: { ok: false, installed: false } })
   }, SCRIPT_TIMEOUT_MS)
 
   it('opens only the selected browser\'s extension page in its last used profile', () => {
-    const env = { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir(1) }
+    const env = { DOTCRAFT_EDGE_USER_DATA_DIR: userDataDir({ state: 1 }) }
 
     const edgePage = runScript('open-chrome-window.js', ['--browser', 'edge', '--dry-run', 'edge://extensions/?id=x'], env)
     const chromePage = runScript('open-chrome-window.js', ['--browser', 'edge', '--dry-run', 'chrome://extensions'], env)

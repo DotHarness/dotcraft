@@ -118,6 +118,34 @@ it('finds an extension backend connected after setup and again after it restarts
   expect(reconnected).toEqual(['Second'])
 })
 
+it('lists extension backends that connect or disconnect after setup', async () => {
+  const browserManager = createFakeBrowserManager()
+  const manager = new NodeReplManager(browserManager as never, workerFixture.fork)
+  cleanups.push(() => browserManager.closeBackendForTests(), () => manager.disposeAll())
+  const owner = { isDestroyed: () => false, webContents: { id: 1 } } as Electron.BrowserWindow
+  const run = async (code: string) => {
+    const result = await manager.evaluate(owner, { threadId: 'list-thread', code })
+    expect(result.error).toBeUndefined()
+    return result.resultText ? JSON.parse(result.resultText) : undefined
+  }
+  const families = `JSON.stringify((await agent.browsers.list()).filter((entry) => entry.type === 'extension').map((entry) => entry.family))`
+
+  await run(`
+    const { setupBrowserRuntime } = await import(dotcraft.browserClientPath)
+    const agent = await setupBrowserRuntime()
+    JSON.stringify(null)
+  `)
+  const edge = await startFakeExtension('Edge tab', 'edge')
+  cleanups.push(() => edge.close())
+  const connected = await run(families)
+  await run(`await agent.browsers.get('edge'); JSON.stringify(null)`)
+  await edge.close()
+  const disconnected = await run(`await new Promise((resolve) => setTimeout(resolve, 50)); ${families}`)
+
+  expect(connected).toContain('edge')
+  expect(disconnected).not.toContain('edge')
+})
+
 it('names a missing browser family in a BridgeDisconnected error', async () => {
   const { missingBrowserError } = await import('../../../resources/browser/scripts/browser-backends.mjs')
   const available = [{ id: 'iab' }, { id: 'edge' }]

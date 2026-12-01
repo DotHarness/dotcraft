@@ -203,7 +203,7 @@ export function segmentsFromNativeInputParts(parts: InputPart[]): UserMessageSeg
         break
       case 'mentionRef': {
         const family = browserFamilyFromMentionPath(part.path)
-        if (family) out.push({ type: 'browserRef', family })
+        out.push(family ? { type: 'browserRef', family } : { type: 'text', value: `@${part.name}` })
         break
       }
       default:

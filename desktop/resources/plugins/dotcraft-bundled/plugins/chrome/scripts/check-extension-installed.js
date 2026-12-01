@@ -33,7 +33,10 @@ const profileDir = path.join(root, profile);
 const versions = extensionVersionDirs(profileDir, metadata.extensionId);
 const setting = extensionSetting(profileDir, metadata.extensionId);
 const installed = versions.length > 0 || setting != null;
-const enabled = installed && setting?.state !== 0;
+const disableReasons = Array.isArray(setting?.disable_reasons)
+  ? setting.disable_reasons
+  : setting?.disable_reasons ? [setting.disable_reasons] : [];
+const enabled = installed && setting?.state !== 0 && disableReasons.length === 0;
 const result = {
   ok: installed && enabled,
   browser: family,

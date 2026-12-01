@@ -55,6 +55,12 @@ export function ComputerUsePanel(): JSX.Element {
     void reloadSetup()
   }, [detail, reloadSetup])
 
+  useEffect(() => {
+    const onFocus = (): void => { void reloadSetup() }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [reloadSetup])
+
   async function turnPluginOn(plugin: PluginEntry): Promise<boolean> {
     if (!plugin.installed) {
       const result = await installPlugin(plugin.id)
