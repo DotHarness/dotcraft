@@ -19,7 +19,7 @@ public static class ModelPluginRuntimeRegistration
         AppConfig config,
         DotCraftPaths paths,
         IReadOnlyList<string> pluginRoots,
-        IReadOnlyCollection<string> allowedPluginIds,
+        IReadOnlyCollection<string>? allowedPluginIds = null,
         IDotNetExtensionTrustStore? trustStore = null,
         Func<string, string, IProviderCredentialStore>? createCredentialStore = null)
     {
@@ -27,7 +27,6 @@ public static class ModelPluginRuntimeRegistration
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(pluginRoots);
-        ArgumentNullException.ThrowIfNull(allowedPluginIds);
         if (config.ModelService is not null)
             throw new ArgumentException("The model plugin host requires local provider configuration.", nameof(config));
         if (services.Any(descriptor => descriptor.ServiceType == typeof(IDotNetExtensionRuntimeCoordinator)
@@ -37,7 +36,7 @@ public static class ModelPluginRuntimeRegistration
         var roots = pluginRoots.Select(path => Path.GetFullPath(path, paths.WorkspacePath))
             .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .ToArray();
-        var allowedIds = allowedPluginIds.Select(pluginId =>
+        var allowedIds = allowedPluginIds?.Select(pluginId =>
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(pluginId);
             return PluginIds.Canonicalize(pluginId);

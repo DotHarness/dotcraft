@@ -34,11 +34,7 @@ public sealed class ModelServicePluginTests : IDisposable
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var ct = deadline.Token;
-        var pluginRoot = Path.Combine(_root, "installed", PluginId);
-        Directory.CreateDirectory(pluginRoot);
-        File.WriteAllText(Path.Combine(pluginRoot, "settings.schema.json"), HttpBackendPluginFixture.Settings);
-        DotNetExtensionTestBundle.WritePluginBundle(pluginRoot, PluginId, "HttpFixture.Plugin", HttpBackendPluginFixture.Source,
-            settings: "./settings.schema.json");
+        WriteFixturePlugin(Path.Combine(_root, "installed"));
 
         var first = Setup("first", "first-model");
         var second = Setup("second", "second-model");
@@ -100,6 +96,7 @@ public sealed class ModelServicePluginTests : IDisposable
         await using (var notAllowed = Build(second, [], upstream))
         {
             await notAllowed.StartAsync(ct);
+            Assert.Empty(notAllowed.Services.GetRequiredService<IDotNetExtensionRuntimeCoordinator>().Snapshot.Plugins);
             Assert.Empty(notAllowed.Services.GetRequiredService<ModelBackendResolver>().GetBackendRegistrations());
             await notAllowed.StopAsync(ct);
         }
@@ -115,6 +112,39 @@ public sealed class ModelServicePluginTests : IDisposable
         Assert.Equal("backend_unavailable", Assert.Single(unavailable.Headers.GetValues(ModelServiceProtocol.ErrorHeader)));
         await service.StopAsync(ct);
         Assert.False(_toolProjected.Task.IsCompleted);
+    }
+
+    [Fact]
+    public async Task OmittedAllowListDiscoversPluginsAddedAtRuntime()
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ct = deadline.Token;
+        var pluginsRoot = Path.Combine(_root, "dynamic");
+        Directory.CreateDirectory(pluginsRoot);
+        var scope = Setup("dynamic-scope", "dynamic-model");
+        using var upstream = new BlockingUpstream("secret");
+        await using var service = Build(scope, null, upstream, pluginsRoot);
+        await service.StartAsync(ct);
+
+        var runtime = service.Services.GetRequiredService<IDotNetExtensionRuntimeCoordinator>();
+        var resolver = service.Services.GetRequiredService<ModelBackendResolver>();
+        Assert.Empty(runtime.Snapshot.Plugins);
+
+        WriteFixturePlugin(pluginsRoot);
+        Assert.Equal(PluginRuntimeMutationOutcome.Applied, (await runtime.ReconcileAfterMutationAsync(PluginId, ct)).Outcome);
+        Assert.NotEqual(PluginRuntimeMutationOutcome.NotApplied, (await runtime.TrustAsync(PluginId, ct)).Outcome);
+        Assert.Equal(PluginId, Assert.Single(resolver.GetBackendRegistrations()).PluginId);
+
+        await service.StopAsync(ct);
+    }
+
+    private static void WriteFixturePlugin(string pluginsRoot)
+    {
+        var pluginRoot = Path.Combine(pluginsRoot, PluginId);
+        Directory.CreateDirectory(pluginRoot);
+        File.WriteAllText(Path.Combine(pluginRoot, "settings.schema.json"), HttpBackendPluginFixture.Settings);
+        DotNetExtensionTestBundle.WritePluginBundle(pluginRoot, PluginId, "HttpFixture.Plugin", HttpBackendPluginFixture.Source,
+            settings: "./settings.schema.json");
     }
 
     private (AppConfig Config, DotCraftPaths Paths) Setup(string name, string model)
@@ -136,15 +166,22 @@ public sealed class ModelServicePluginTests : IDisposable
         }, DotCraftPaths.Create(path, path));
     }
 
-    private WebApplication Build((AppConfig Config, DotCraftPaths Paths) scope, string[] allowed, HttpMessageHandler upstream)
+    private WebApplication Build((AppConfig Config, DotCraftPaths Paths) scope, string[]? allowed, HttpMessageHandler upstream,
+        string? pluginsRoot = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
         builder.Services.AddSingleton<Action>(() => _toolProjected.TrySetResult());
-        builder.Services.AddDotCraftModelPluginRuntime(scope.Config, scope.Paths, [Path.Combine(_root, "installed")], allowed,
-            createCredentialStore: (backend, provider) => new ProviderCredentialStore(
-                Path.Combine(scope.Paths.Data.RootPath, "custom-vault"), backend, provider));
+        var roots = new[] { pluginsRoot ?? Path.Combine(_root, "installed") };
+        IProviderCredentialStore CreateCredentialStore(string backend, string provider) =>
+            new ProviderCredentialStore(Path.Combine(scope.Paths.Data.RootPath, "custom-vault"), backend, provider);
+        if (allowed is null)
+            builder.Services.AddDotCraftModelPluginRuntime(scope.Config, scope.Paths, roots,
+                createCredentialStore: CreateCredentialStore);
+        else
+            builder.Services.AddDotCraftModelPluginRuntime(scope.Config, scope.Paths, roots, allowed,
+                createCredentialStore: CreateCredentialStore);
         builder.Services.AddSingleton<IModelServiceAccess>(services =>
             new EmbeddedAccess(scope.Config, services.GetRequiredService<ModelBackendResolver>()));
         builder.Services.AddDotCraftModelService();
