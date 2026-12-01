@@ -104,6 +104,25 @@ describe('linked chat registry', () => {
     expect(new DesktopLinkedChats(filePath).list(otherParent)).toEqual([])
   })
 
+  it('tracks whether a linked chat is unread from its read receipt and persists it', async () => {
+    const filePath = statePath()
+    const chats = new DesktopLinkedChats(filePath, undefined, undefined, IMMEDIATE)
+    const child = appServer(CHILD)
+    Object.assign(child.state.header, { readState: { revision: '1', firstUnread: { turnId: 'done' } } })
+    chats.link(PARENT, CHILD)
+    chats.connected(child.connection)
+    await settle()
+    expect(chats.find(PARENT, CHILD.threadId)?.unread).toBe(true)
+    expect(new DesktopLinkedChats(filePath).find(PARENT, CHILD.threadId)?.unread).toBe(true)
+
+    chats.handleNotification(child.connection, 'thread/readState/changed', {
+      threadId: CHILD.threadId,
+      readState: { revision: '2', firstUnread: null }
+    })
+    expect(chats.find(PARENT, CHILD.threadId)?.unread).toBeUndefined()
+    expect(new DesktopLinkedChats(filePath).find(PARENT, CHILD.threadId)?.unread).toBeUndefined()
+  })
+
   it('does not deliver reports to a parent archived while Desktop was disconnected', async () => {
     const { chats, parent, child } = await fixture()
     chats.disconnected(parent.connection)

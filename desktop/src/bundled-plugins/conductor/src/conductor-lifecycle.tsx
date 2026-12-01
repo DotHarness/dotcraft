@@ -12,7 +12,7 @@ import { translateConductor, useConductorI18n } from './conductor-i18n'
 import './conductor-paused.css'
 
 export interface ConductorLifecycleHooks {
-  readonly proactive?: Pick<ConductorProactiveController, 'runCheckIn' | 'reset'>
+  readonly proactive?: Pick<ConductorProactiveController, 'runCheckIn'>
 }
 
 export function useConductorThread(host: DesktopPluginHost): DesktopPluginOwnedThread | null {
@@ -47,10 +47,7 @@ export async function toggleConductorPaused(
   }
 }
 
-export async function confirmAndArchiveConductor(
-  host: DesktopPluginHost,
-  hooks?: ConductorLifecycleHooks
-): Promise<boolean> {
+export async function confirmAndArchiveConductor(host: DesktopPluginHost): Promise<boolean> {
   const locale = host.environment.locale
   const confirmed = await host.ui.confirm({
     title: translateConductor(locale, 'conductorArchiveConfirmTitle'),
@@ -61,9 +58,7 @@ export async function confirmAndArchiveConductor(
   })
   if (!confirmed) return false
   try {
-    const archived = await host.threads.archiveOwned(CONDUCTOR_KEY)
-    if (archived) hooks?.proactive?.reset()
-    return archived
+    return await host.threads.archiveOwned(CONDUCTOR_KEY)
   } catch (error) {
     host.ui.showToast({
       message: translateConductor(locale, 'conductorActionFailed', {
@@ -95,7 +90,7 @@ export function buildConductorMenuEntries(
       icon: <Archive size={14} aria-hidden />,
       danger: true,
       onSelect: () => {
-        void confirmAndArchiveConductor(host, hooks)
+        void confirmAndArchiveConductor(host)
       }
     }
   ]

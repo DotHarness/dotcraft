@@ -39,7 +39,7 @@ export function ThreadStatusIndicator({
   })
   const linkedWaiting = includeLinkedChats ? resolveLinkedWaitingStatus(linkedChats) : null
   const waiting = ownWaiting ?? linkedWaiting
-  const linkedFailed = includeLinkedChats && linkedChats.some((chat) => chat.status === 'failed')
+  const linkedFailed = includeLinkedChats && linkedChats.some((chat) => chat.status === 'failed' && chat.unread)
   const running = turnStarted || isThreadRuntimeActive(runtime)
 
   if (ownedThread?.paused) {

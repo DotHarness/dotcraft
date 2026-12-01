@@ -42,6 +42,7 @@ export function installConductorTestHost(overrides: Partial<DesktopPluginHost> =
       findOwned: () => null,
       onOwnedChange: () => () => undefined,
       setOwnedPaused: async () => null,
+      recordCheckIn: async () => null,
       archiveOwned: async () => false,
       listRunningThreads: async () => ({ activeThreads: [], recentFinished: [] }),
       startBackgroundCheckIn: async () => ({ started: false }),

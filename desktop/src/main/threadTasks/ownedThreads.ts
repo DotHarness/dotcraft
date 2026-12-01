@@ -61,6 +61,14 @@ export class DesktopOwnedThreads {
     return null
   }
 
+  recordCheckIn(threadId: string, fingerprint: string): OwnedThreadRecord | null {
+    for (const record of this.records.values()) {
+      if (record.threadId !== threadId) continue
+      return this.save({ ...record, lastCheckIn: { checkedAt: new Date().toISOString(), fingerprint } })
+    }
+    return null
+  }
+
   removeByThreadId(threadId: string): OwnedThreadRecord | null {
     for (const [key, record] of this.records.entries()) {
       if (record.threadId !== threadId) continue

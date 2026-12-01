@@ -11,5 +11,6 @@ export interface LinkedChatSummary {
   status: LinkedChatStatus
   waitingFor?: LinkedChatWait
   followed?: true
+  unread?: true
   createdAt: string
 }

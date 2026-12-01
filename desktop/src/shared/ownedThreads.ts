@@ -30,6 +30,12 @@ export interface OwnedThreadRecord {
   silentReplyToken?: string
   presentation?: OwnedThreadPresentation
   paused?: boolean
+  lastCheckIn?: OwnedThreadCheckIn
+}
+
+export interface OwnedThreadCheckIn {
+  checkedAt: string
+  fingerprint: string
 }
 
 export interface RunningThreadDigest {

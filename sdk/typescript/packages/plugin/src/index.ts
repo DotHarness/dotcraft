@@ -82,6 +82,7 @@ export type {
   DesktopPluginBackgroundTaskOpenContext,
   DesktopPluginThreads,
   DesktopPluginOwnedThread,
+  DesktopPluginOwnedThreadCheckIn,
   DesktopPluginOwnedThreadConfig,
   DesktopPluginOwnedThreadRequest,
   DesktopPluginRunningThreadDigest,

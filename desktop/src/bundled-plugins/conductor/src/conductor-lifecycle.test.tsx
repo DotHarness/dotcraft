@@ -57,11 +57,10 @@ describe('Conductor lifecycle', () => {
     useThreadStore.setState({ activeThreadId: null, activeThread: null })
   })
 
-  it('builds Pause/Resume and Archive entries and triggers resume check-in and archive reset', async () => {
+  it('builds Pause/Resume and Archive entries and triggers resume check-in', async () => {
     const setOwnedPaused = vi.fn(async () => ({ ...CONDUCTOR_RECORD, paused: undefined }))
     const archiveOwned = vi.fn(async () => true)
     const runCheckIn = vi.fn(async () => true)
-    const reset = vi.fn()
     installDesktopApiMock({
       settings: { get: async () => ({ locale: 'en' }) as never },
       threadTasks: { setOwnedPaused, archiveOwned }
@@ -78,7 +77,7 @@ describe('Conductor lifecycle', () => {
         wrap: () => () => undefined
       } as never
     })
-    const hooks = { proactive: { runCheckIn, reset } }
+    const hooks = { proactive: { runCheckIn } }
 
     const entries = buildConductorMenuEntries(host, hooks)
     expect(entries.map((entry) => ('label' in entry ? entry.label : ''))).toEqual(['Resume', 'Archive'])
@@ -104,12 +103,11 @@ describe('Conductor lifecycle', () => {
     expect(setOwnedPaused).toHaveBeenCalledWith(CONDUCTOR_RECORD.threadId, false)
     await vi.waitFor(() => expect(runCheckIn).toHaveBeenCalledWith('resume'))
 
-    const archivePromise = confirmAndArchiveConductor(host, hooks)
+    const archivePromise = confirmAndArchiveConductor(host)
     const confirmButton = await screen.findByRole('button', { name: 'Archive' })
     fireEvent.click(confirmButton)
     await expect(archivePromise).resolves.toBe(true)
     expect(archiveOwned).toHaveBeenCalledWith(CONDUCTOR_RECORD.threadId)
-    expect(reset).toHaveBeenCalledTimes(1)
     expect(useOwnedThreadsStore.getState().records).toEqual([])
     disposeComposer()
   })

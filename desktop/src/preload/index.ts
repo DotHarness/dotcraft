@@ -1450,6 +1450,9 @@ const api = {
     setOwnedPaused(threadId: string, paused: boolean): Promise<OwnedThreadRecord | null> {
       return ipcRenderer.invoke('threadTasks:owned-set-paused', { threadId, paused })
     },
+    recordOwnedCheckIn(threadId: string, fingerprint: string): Promise<OwnedThreadRecord | null> {
+      return ipcRenderer.invoke('threadTasks:owned-record-check-in', { threadId, fingerprint })
+    },
     archiveOwned(threadId: string): Promise<boolean> {
       return ipcRenderer.invoke('threadTasks:owned-archive', threadId)
     },

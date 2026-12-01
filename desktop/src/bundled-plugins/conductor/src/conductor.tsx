@@ -108,7 +108,12 @@ function useConductorLinkedChats(host: DesktopPluginHost, threadId: string | und
   return chats
 }
 
-function FollowedChatStatus({ state, waitingLabel }: { state: DesktopPluginLinkedChat['state']; waitingLabel: string }): JSX.Element | null {
+function FollowedChatStatus({ chat, open, waitingLabel }: {
+  chat: DesktopPluginLinkedChat
+  open: boolean
+  waitingLabel: string
+}): JSX.Element | null {
+  const { state } = chat
   if (state === 'waiting') {
     return (
       <span className="dc-status-badge" data-size="compact" data-tone="warning">
@@ -123,6 +128,7 @@ function FollowedChatStatus({ state, waitingLabel }: { state: DesktopPluginLinke
       </span>
     )
   }
+  if (open || !chat.unread) return null
   if (state === 'failed') {
     return (
       <span className="dc-status-indicator">
@@ -148,23 +154,26 @@ function ConductorSpaceSidebar({ host, location }: DesktopPluginSpaceSidebarProp
   return (
     <div className="cnd-following">
       <div className="cnd-following__heading">{t('following')}</div>
-      {linkedChats.map((chat) => (
-        <button
-          key={`${chat.projectId}:${chat.threadId}`}
-          type="button"
-          className="cnd-following__row"
-          aria-current={location.kind === 'thread' && location.threadId === chat.threadId ? 'page' : undefined}
-          onClick={() => void host.navigation.openThread(chat.threadId, chat.workspacePath)}
-        >
-          <span className="cnd-following__meta">
-            <span className="cnd-following__title">{chat.title}</span>
-            <span className="cnd-following__project">{chat.projectName}</span>
-          </span>
-          <span className="cnd-following__status">
-            <FollowedChatStatus state={chat.state} waitingLabel={t('waitingOnYou')} />
-          </span>
-        </button>
-      ))}
+      {linkedChats.map((chat) => {
+        const open = location.kind === 'thread' && location.threadId === chat.threadId
+        return (
+          <button
+            key={`${chat.projectId}:${chat.threadId}`}
+            type="button"
+            className="cnd-following__row"
+            aria-current={open ? 'page' : undefined}
+            onClick={() => void host.navigation.openThread(chat.threadId, chat.workspacePath)}
+          >
+            <span className="cnd-following__meta">
+              <span className="cnd-following__title">{chat.title}</span>
+              <span className="cnd-following__project">{chat.projectName}</span>
+            </span>
+            <span className="cnd-following__status">
+              <FollowedChatStatus chat={chat} open={open} waitingLabel={t('waitingOnYou')} />
+            </span>
+          </button>
+        )
+      })}
     </div>
   )
 }

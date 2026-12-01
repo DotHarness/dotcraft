@@ -39,7 +39,11 @@ export interface LinkedTurn {
 }
 
 export interface ThreadHeaderResult {
-  thread?: { status?: string; displayName?: string | null; runtime?: RuntimeSnapshot }
+  thread?: { status?: string; displayName?: string | null; runtime?: RuntimeSnapshot; readState?: ReadStateWire | null }
+}
+
+interface ReadStateWire {
+  firstUnread?: unknown
 }
 
 interface ProjectConnection {
@@ -233,9 +237,14 @@ export class DesktopLinkedChats {
   handleNotification(connection: LinkedChatConnection, method: string, params: unknown): void {
     if (this.primary(connection.projectId)?.connection !== connection) return
     if (method !== 'thread/status/changed' && method !== 'thread/deleted' &&
-      method !== 'thread/archived' && method !== 'thread/renamed') return
+      method !== 'thread/archived' && method !== 'thread/renamed' && method !== 'thread/readState/changed') return
 
-    const event = params as { threadId?: string; displayName?: string | null; runtime?: RuntimeSnapshot } | null
+    const event = params as {
+      threadId?: string
+      displayName?: string | null
+      runtime?: RuntimeSnapshot
+      readState?: ReadStateWire | null
+    } | null
     if (!event?.threadId) return
     const ref = { threadId: event.threadId, projectId: connection.projectId, workspacePath: connection.workspacePath }
     if (method === 'thread/deleted' || method === 'thread/archived') {
@@ -246,6 +255,8 @@ export class DesktopLinkedChats {
       if (!sameChat(link.child, ref)) continue
       if (method === 'thread/renamed') {
         this.rename(link, event.displayName)
+      } else if (method === 'thread/readState/changed') {
+        if (event.readState) this.setUnread(link, event.readState)
       } else if (event.runtime) {
         const state = this.observation(link)
         this.acceptRuntime(link, state, event.runtime)
@@ -335,6 +346,7 @@ export class DesktopLinkedChats {
               return
             }
             if (title === link.child.title) this.rename(link, thread?.displayName)
+            if (thread?.readState) this.setUnread(link, thread.readState)
             if (revision === state.revision) {
               state.runtime = undefined
               if (thread?.runtime) this.acceptRuntime(link, state, thread.runtime)
@@ -441,6 +453,14 @@ export class DesktopLinkedChats {
       this.stageWait(link, latest.id, 'planConfirmation', finalReply(latest))
     }
     this.updateStatus(link, state)
+  }
+
+  private setUnread(link: StoredLinkedChat, readState: ReadStateWire): void {
+    const unread = readState.firstUnread != null
+    if (Boolean(link.unread) === unread) return
+    if (unread) link.unread = true
+    else delete link.unread
+    this.store.save()
   }
 
   private updateStatus(link: StoredLinkedChat, state: Observation): void {

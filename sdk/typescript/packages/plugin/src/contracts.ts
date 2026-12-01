@@ -372,6 +372,13 @@ export interface DesktopPluginOwnedThread {
   readonly threadId: string;
   readonly workspacePath: string;
   readonly paused?: boolean;
+  /** The plugin's last recorded proactive check, kept across reloads and restarts. */
+  readonly lastCheckIn?: DesktopPluginOwnedThreadCheckIn;
+}
+
+export interface DesktopPluginOwnedThreadCheckIn {
+  readonly checkedAt: string;
+  readonly fingerprint: string;
 }
 
 export interface DesktopPluginRunningThreadDigest {
@@ -413,6 +420,8 @@ export interface DesktopPluginLinkedChat {
   readonly workspacePath: string;
   readonly title: string;
   readonly state: DesktopPluginLinkedChatState;
+  /** Follows the chat's server read receipt, so it clears once the person reads the chat anywhere. */
+  readonly unread: boolean;
   readonly createdAt: string;
 }
 
@@ -425,6 +434,7 @@ export interface DesktopPluginThreads {
     listener: (thread: DesktopPluginOwnedThread | null) => void,
   ): DesktopPluginDispose;
   setOwnedPaused(key: string, paused: boolean): Promise<DesktopPluginOwnedThread | null>;
+  recordCheckIn(key: string, fingerprint: string): Promise<DesktopPluginOwnedThread | null>;
   archiveOwned(key: string): Promise<boolean>;
   listRunningThreads(options?: {
     readonly excludeThreadId?: string;

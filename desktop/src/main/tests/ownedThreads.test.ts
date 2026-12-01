@@ -119,4 +119,18 @@ describe('DesktopOwnedThreads', () => {
     expect(reopened.removeByThreadId(created.threadId)).toMatchObject({ threadId: created.threadId })
     expect(new DesktopOwnedThreads(path).list()).toEqual([])
   })
+
+  it('keeps the last recorded check-in across restarts and later ensure calls', async () => {
+    const path = statePath()
+    const server = appServer()
+    const owned = new DesktopOwnedThreads(path)
+    const created = await owned.ensure(REQUEST, server.connection)
+    expect(created.lastCheckIn).toBeUndefined()
+
+    const recorded = owned.recordCheckIn(created.threadId, 'seen')
+    expect(recorded?.lastCheckIn).toMatchObject({ fingerprint: 'seen' })
+
+    const reopened = new DesktopOwnedThreads(path)
+    expect((await reopened.ensure(REQUEST, server.connection)).lastCheckIn).toEqual(recorded?.lastCheckIn)
+  })
 })

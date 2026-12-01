@@ -4,7 +4,7 @@
 | --- | --- |
 | Version | 0.17.0 |
 | Status | Living |
-| Date | 2026-11-30 |
+| Date | 2026-12-01 |
 | Parent Specs | [Plugin Architecture](plugin-architecture.md), [Tool Architecture](tools-architecture.md) |
 
 ## Overview
@@ -461,11 +461,13 @@ interface DesktopPluginOwnedThread {
   readonly threadId: string
   readonly workspacePath: string
   readonly paused?: boolean
+  readonly lastCheckIn?: { readonly checkedAt: string; readonly fingerprint: string }
 }
 ```
 
 - Desktop records each owned thread per plugin and key in its per-user state. A later call returns the recorded thread while it exists, and creates a new one when it was deleted. `threads.findOwned(key)` returns the recorded thread without creating one, or `null`, so a plugin can recognize its thread before the person opens it. `threads.onOwnedChange(key, listener)` notifies whenever that key's owned thread is created, updated, paused/resumed, or removed.
 - `threads.setOwnedPaused(key, paused)` persists the paused flag on the owned record. While paused, Desktop holds incoming linked-chat reports for that thread and rejects background check-in requests for it. Resuming flushes held reports.
+- `threads.recordCheckIn(key, fingerprint)` stores the current time and the plugin's fingerprint as the owned record's `lastCheckIn`, so a plugin can tell what its last proactive check saw across reloads, workspace switches, and restarts. Archiving the owned thread drops it with the record.
 - `threads.archiveOwned(key)` archives the owned thread on its AppServer, removes the owned record, clears linked chats for that parent thread while leaving child chats intact, and leaves the active space if it was open.
 - `threads.listRunningThreads({ excludeThreadId?, finishedSinceMs? })` aggregates active/waiting threads and recently finished unread threads across currently connected projects without starting any LLM turn. `workspaces.onProjectConnected(listener)` notifies when a workspace project connection becomes ready.
 - `threads.startBackgroundCheckIn({ key, prompt, requireExistingTurns?, notificationTitle? })` starts a hidden kickoff turn on the plugin's owned thread when it is not paused, archived, or busy (and has at least one turn when `requireExistingTurns` is not `false`). When the turn replies with nothing or with exactly the owned thread's `silentReplyToken` (such as `DONT_NOTIFY`), Desktop marks it read and suppresses OS notifications, and the conversation leaves out a completed turn that has no message from the person and replies with that token. For non-silent replies on any owned thread while the window is unfocused, Desktop posts a deduplicated OS notification that opens the thread on click and clears once read.
@@ -477,7 +479,7 @@ interface DesktopPluginOwnedThread {
 
 ### Linked chats
 
-`threads.linked(parentThreadId)` returns the chats Desktop follows for a thread ([Desktop client, Following chats](../clients/desktop-client.md#514-desktop-runtime-thread-tools)), newest first. `threads.onLinkedChange(parentThreadId, listener)` notifies with the complete list when a chat is linked or removed, or its title or state changes.
+`threads.linked(parentThreadId)` returns the chats Desktop follows for a thread ([Desktop client, Following chats](../clients/desktop-client.md#514-desktop-runtime-thread-tools)), newest first. `threads.onLinkedChange(parentThreadId, listener)` notifies with the complete list when a chat is linked or removed, or its title, state, or read state changes.
 
 ```ts
 interface DesktopPluginLinkedChat {
@@ -487,11 +489,12 @@ interface DesktopPluginLinkedChat {
   readonly workspacePath: string
   readonly title: string
   readonly state: "idle" | "working" | "waiting" | "done" | "failed" | "stopped"
+  readonly unread: boolean
   readonly createdAt: string
 }
 ```
 
-`state` is the product reading Desktop shows on the chat's card: `waiting` means the chat needs the person's approval, input, or plan confirmation.
+`state` is the product reading Desktop shows on the chat's card: `waiting` means the chat needs the person's approval, input, or plan confirmation. `unread` follows the chat's server read receipt ([Thread Read State](../features/thread-read-state.md)) and becomes `false` once the person reads the chat anywhere, so an indicator for a finished chat can clear while its `state` stays `done` or `failed`.
 
 ### SubAgent state
 

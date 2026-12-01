@@ -82,7 +82,7 @@ export function registerThreadTasksIpc(host: ThreadTasksIpcHost, ipc: WindowIpcM
 
   ipc.handle('threadTasks:linked-chats', (_event, value: unknown): LinkedChatSummary[] => {
     const threadId = requireString(value, 'threadId')
-    return (host.tasks.linkedChats?.listForThread(threadId) ?? []).map(({ child, status, waitingFor, followed, createdAt }) => ({
+    return (host.tasks.linkedChats?.listForThread(threadId) ?? []).map(({ child, status, waitingFor, followed, unread, createdAt }) => ({
       threadId: child.threadId,
       projectId: child.projectId,
       projectName: child.projectName,
@@ -91,6 +91,7 @@ export function registerThreadTasksIpc(host: ThreadTasksIpcHost, ipc: WindowIpcM
       status,
       ...(waitingFor ? { waitingFor } : {}),
       ...(followed ? { followed } : {}),
+      ...(unread ? { unread } : {}),
       createdAt
     }))
   })
@@ -119,6 +120,13 @@ export function registerThreadTasksIpc(host: ThreadTasksIpcHost, ipc: WindowIpcM
     const threadId = requireString(record.threadId, 'threadId')
     if (typeof record.paused !== 'boolean') throw new Error('paused must be a boolean.')
     return host.setOwnedThreadPaused?.(threadId, record.paused) ?? null
+  })
+
+  ipc.handle('threadTasks:owned-record-check-in', (_event, params: unknown): OwnedThreadRecord | null => {
+    const record = isRecord(params) ? params : {}
+    const threadId = requireString(record.threadId, 'threadId')
+    if (typeof record.fingerprint !== 'string') throw new Error('fingerprint must be a string.')
+    return host.ownedThreads.recordCheckIn(threadId, record.fingerprint)
   })
 
   ipc.handle('threadTasks:owned-archive', async (_event, value: unknown): Promise<boolean> => {

@@ -21,6 +21,7 @@ export interface LinkedChat {
   status: LinkedChatStatus
   followed?: true
   waitingFor?: LinkedChatWait
+  unread?: true
   createdAt: string
 }
 
@@ -47,8 +48,16 @@ export function linkedChatRefKey(ref: LinkedChatRef): string {
   return JSON.stringify([ref.projectId, ref.threadId])
 }
 
-export function viewLinkedChat({ parent, child, status, followed, waitingFor, createdAt }: StoredLinkedChat): LinkedChat {
-  return { parent: { ...parent }, child: { ...child }, status, ...(followed ? { followed } : {}), ...(waitingFor ? { waitingFor } : {}), createdAt }
+export function viewLinkedChat({ parent, child, status, followed, waitingFor, unread, createdAt }: StoredLinkedChat): LinkedChat {
+  return {
+    parent: { ...parent },
+    child: { ...child },
+    status,
+    ...(followed ? { followed } : {}),
+    ...(waitingFor ? { waitingFor } : {}),
+    ...(unread ? { unread } : {}),
+    createdAt
+  }
 }
 
 function linkKey({ parent, child }: Pick<LinkedChat, 'parent' | 'child'>): string {

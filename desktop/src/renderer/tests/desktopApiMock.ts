@@ -99,6 +99,7 @@ export function installDesktopApiMock(overrides: ApiOverrides<Api>): Api {
       onLinkedChatsChanged: () => () => undefined,
       listOwned: async () => [],
       setOwnedPaused: async () => null,
+      recordOwnedCheckIn: async () => null,
       archiveOwned: async () => true,
       listRunningThreads: async () => ({ activeThreads: [], recentFinished: [] }),
       startOwnedCheckIn: async () => ({ started: false }),

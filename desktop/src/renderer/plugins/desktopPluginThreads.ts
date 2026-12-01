@@ -28,6 +28,7 @@ function toPluginChat(chat: LinkedChatSummary): DesktopPluginLinkedChat {
     workspacePath: chat.workspacePath,
     title: chat.title,
     state: STATE[chat.status],
+    unread: chat.unread === true,
     createdAt: chat.createdAt
   })
 }
@@ -36,7 +37,8 @@ function toOwnedThread(record: OwnedThreadRecord): DesktopPluginOwnedThread {
   return Object.freeze({
     threadId: record.threadId,
     workspacePath: record.workspacePath,
-    ...(record.paused ? { paused: true } : {})
+    ...(record.paused ? { paused: true } : {}),
+    ...(record.lastCheckIn ? { lastCheckIn: Object.freeze({ ...record.lastCheckIn }) } : {})
   })
 }
 
@@ -78,6 +80,15 @@ export function createDesktopPluginThreads(
       const record = findRecord(key)
       if (!record) return null
       const updated = await window.api.threadTasks.setOwnedPaused(record.threadId, paused)
+      if (!updated) return null
+      const store = useOwnedThreadsStore.getState()
+      store.setRecords(store.records.map((candidate) => (candidate.threadId === updated.threadId ? updated : candidate)))
+      return toOwnedThread(updated)
+    },
+    async recordCheckIn(key, fingerprint) {
+      const record = findRecord(key)
+      if (!record) return null
+      const updated = await window.api.threadTasks.recordOwnedCheckIn(record.threadId, fingerprint)
       if (!updated) return null
       const store = useOwnedThreadsStore.getState()
       store.setRecords(store.records.map((candidate) => (candidate.threadId === updated.threadId ? updated : candidate)))
