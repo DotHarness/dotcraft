@@ -28,7 +28,7 @@ public sealed partial class SessionServiceTurnAdmissionTests
         Assert.NotNull(admitted.Events);
         Assert.Empty(admitted.Turn.Items);
         var events = await DrainAsync(admitted.Events!);
-        Assert.Single(events.Where(e => e.EventType == SessionEventType.TurnStarted));
+        Assert.Single(events, e => e.EventType == SessionEventType.TurnStarted);
         Assert.Contains(events, e => e.EventType == SessionEventType.TurnCompleted);
         Assert.Equal("selected-model", Assert.Single(h.Provider.Requests).Model);
         var saved = await h.Store.LoadThreadAsync(thread.Id);
@@ -86,7 +86,7 @@ public sealed partial class SessionServiceTurnAdmissionTests
         }
         finally { h.Provider.Release.TrySetResult(); }
         var events = await drain.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.Single(events.Where(e => e.EventType == SessionEventType.TurnStarted));
+        Assert.Single(events, e => e.EventType == SessionEventType.TurnStarted);
         Assert.Contains(events, e => e.ItemPayload?.AsUserMessage?.ClientUserMessageId == "guidance-id");
         Assert.All(h.Provider.Requests, request => Assert.Equal("initial-model", request.Model));
 
@@ -268,7 +268,7 @@ public sealed partial class SessionServiceTurnAdmissionTests
         Assert.False(steered.Started);
         Assert.Equal(admitted.Turn.Id, steered.Turn.Id);
         var events = await drain.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.Single(events.Where(item => item.EventType == SessionEventType.ApprovalRequested));
+        Assert.Single(events, item => item.EventType == SessionEventType.ApprovalRequested);
         var response = Assert.Single(events, item => item.EventType == SessionEventType.ItemCompleted
             && item.ItemPayload?.Type == ItemType.ApprovalResponse);
         Assert.Equal(approved, response.ItemPayload!.AsApprovalResponse!.Decision.IsApproved());

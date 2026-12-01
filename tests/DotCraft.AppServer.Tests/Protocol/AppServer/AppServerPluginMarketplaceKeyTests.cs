@@ -103,10 +103,10 @@ public sealed partial class AppServerPluginManagementTests
         });
     }
 
-    private static string?[] SharedKeys(JsonElement list) =>
+    private static string[] SharedKeys(JsonElement list) =>
         list.GetProperty("plugins").EnumerateArray()
             .Where(plugin => plugin.GetProperty("id").GetString() == "shared")
-            .Select(plugin => plugin.GetProperty("key").GetString())
+            .Select(plugin => plugin.GetProperty("key").GetString()!)
             .Order(StringComparer.Ordinal)
             .ToArray();
 }

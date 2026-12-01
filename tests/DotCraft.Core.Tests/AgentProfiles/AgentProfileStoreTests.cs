@@ -356,6 +356,7 @@ Review.
             RuntimeConfig(),
             document.RootElement);
 
+        Assert.NotNull(resolved.CodeModeExcludedNamespaces);
         Assert.Equal(["client_user"], resolved.CodeModeExcludedNamespaces);
     }
 

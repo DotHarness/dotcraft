@@ -171,9 +171,9 @@ public sealed class OpenAIModelCatalogOAuthTests : IDisposable
         otherStore.Save(loginA);
         Assert.Equal("model-a", Assert.Single((await ModelProviderCatalog.FetchAsync(config, registry)).Models).Id);
 
-        var expected = switchOnRetry
-            ? new[] { ("Bearer token-a", accountA), ("Bearer token-b", accountB), ("Bearer token-a", accountA) }
-            : new[] { ("Bearer token-a", accountA), ("Bearer token-b", accountB) };
+        (string?, string)[] expected = switchOnRetry
+            ? [("Bearer token-a", accountA), ("Bearer token-b", accountB), ("Bearer token-a", accountA)]
+            : [("Bearer token-a", accountA), ("Bearer token-b", accountB)];
         Assert.Equal(expected, handler.Requests.Select(request =>
             (request.Authorization, request.Headers[OpenAIAuthConstants.AccountIdHeader])));
 

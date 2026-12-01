@@ -279,7 +279,7 @@ public sealed class HubDashboardTests : IDisposable
         await using var hub = await MobileHubFixture.StartAsync(_profile, SatelliteHubFixture.GetAvailablePort());
         var result = await hub.JsonAsync(HttpMethod.Get, "/dashboard/api/workspaces");
         var names = result.GetProperty("workspaces").EnumerateArray()
-            .Select(workspace => workspace.GetProperty("name").GetString())
+            .Select(workspace => workspace.GetProperty("name").GetString()!)
             .Order(StringComparer.Ordinal)
             .ToArray();
 
