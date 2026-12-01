@@ -103,6 +103,8 @@ Use the [development guide's validation entry points](.agents/skills/dotcraft-de
 
 Breaking changes are allowed: older saved threads, configuration, clients, and hosts may stop working after a change. Do not flag missing backward compatibility; flag added aliases, legacy parsers, or migration code instead. The one exception is the current release's workspace data upgrade under `src/DotCraft.Core/Persistence/Upgrades/` (session-core.md §9.1.1), which the next release deletes.
 
+Report only realistic defects under normal use or plausible setups. Do not flag low-probability edge cases that rely on stacked preconditions or tight concurrent timing, or request defensive complexity that outweighs the risk.
+
 ## Go Deeper
 
 - Runtime boundaries: `specs/architecture/runtime-module-boundaries.md`
