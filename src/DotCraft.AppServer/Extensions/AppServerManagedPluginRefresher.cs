@@ -111,6 +111,12 @@ internal sealed class AppServerManagedPluginRefresher(
         return discovery;
     }
 
+    public Task<IAsyncDisposable?> SuspendPluginMcpAsync(string pluginRoot, CancellationToken ct) =>
+        runtimeConfig.SuspendPluginMcpAsync(pluginRoot, ct);
+
+    public async Task<IAsyncDisposable?> SuspendPluginHooksAsync(string pluginRoot, CancellationToken ct) =>
+        hookRunner == null ? null : await hookRunner.SuspendPluginHooksAsync(pluginRoot, ct).ConfigureAwait(false);
+
     public async Task<PluginDiagnostic?> QuiesceRootBackedContributionsAsync(
         string pluginId,
         CancellationToken ct)
@@ -129,6 +135,7 @@ internal sealed class AppServerManagedPluginRefresher(
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
+            logger?.LogWarning(exception, "Could not stop root-backed contributions for plugin {PluginId}", pluginId);
             failure = PluginDiagnostic.Error(
                 "PluginContributionQuiesceFailed",
                 "The plugin's root-backed contributions could not be stopped.",
@@ -155,6 +162,12 @@ internal sealed class AppServerManagedPluginRefresher(
         {
         }
         return failure;
+    }
+
+    public async Task RestoreAfterRemovalFailureAsync()
+    {
+        await RestoreRootBackedContributionsAsync(CancellationToken.None).ConfigureAwait(false);
+        await runtimeConfig.RefreshMcpRuntimesAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
     public async Task RestoreRootBackedContributionsAsync(CancellationToken ct)

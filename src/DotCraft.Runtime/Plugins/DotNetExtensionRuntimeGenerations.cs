@@ -204,7 +204,7 @@ internal sealed partial class DotNetExtensionRuntimeManager
     private async Task<bool> StopNodeAsync(
         PluginRuntimeNode node,
         DotNetExtensionRuntimeState completedState,
-        CancellationToken _)
+        CancellationToken cleanupWaitCancellation = default)
     {
         if (node.PendingTeardown != null)
         {
@@ -213,7 +213,7 @@ internal sealed partial class DotNetExtensionRuntimeManager
             node.State = DotNetExtensionRuntimeState.Deactivating;
             node.Blockers = [];
             PublishSnapshot();
-            return await AwaitPendingTeardownAsync(node, node.PendingTeardown).ConfigureAwait(false);
+            return await AwaitPendingTeardownAsync(node, node.PendingTeardown, cleanupWaitCancellation).ConfigureAwait(false);
         }
 
         if (node.Generation == null)
@@ -237,21 +237,23 @@ internal sealed partial class DotNetExtensionRuntimeManager
         var teardown = generation.BeginCleanup();
         node.PendingTeardown = teardown;
         node.PendingTeardownCompletedState = completedState;
-        return await AwaitPendingTeardownAsync(node, teardown).ConfigureAwait(false);
+        return await AwaitPendingTeardownAsync(node, teardown, cleanupWaitCancellation).ConfigureAwait(false);
     }
 
     private async Task<bool> AwaitPendingTeardownAsync(
         PluginRuntimeNode node,
-        Task<PluginGenerationRemnant> teardown)
+        Task<PluginGenerationRemnant> teardown,
+        CancellationToken cleanupWaitCancellation = default)
     {
         try
         {
-            var remnant = await teardown.WaitAsync(_options.CleanupTimeout).ConfigureAwait(false);
+            var remnant = await teardown.WaitAsync(_options.CleanupTimeout, cleanupWaitCancellation).ConfigureAwait(false);
             CompletePendingTeardown(node, teardown, remnant);
             PublishSnapshot();
             return true;
         }
-        catch (TimeoutException)
+        catch (Exception exception) when (exception is TimeoutException
+            || exception is OperationCanceledException && cleanupWaitCancellation.IsCancellationRequested)
         {
             var generationId = node.GenerationId ?? node.Snapshot.Manifest.Id;
             if (!node.Diagnostics.Any(diagnostic =>

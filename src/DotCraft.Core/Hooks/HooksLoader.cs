@@ -227,6 +227,7 @@ public sealed class HooksLoader
         List<string> warnings,
         ref int displayOrder)
     {
+        var installationRoot = pluginRoot is null ? null : PluginInstallationPath.Normalize(pluginRoot);
         foreach (var eventName in HookKeys.ValidEventNames)
         {
             if (!sourceConfig.Hooks.TryGetValue(eventName, out var groups) || groups.Count == 0)
@@ -337,6 +338,7 @@ public sealed class HooksLoader
                         SourcePath = sourcePath,
                         Source = source,
                         PluginId = pluginId,
+                        PluginRoot = installationRoot,
                         EnvironmentVariables = environment
                     };
 

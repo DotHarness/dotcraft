@@ -14,7 +14,7 @@ internal sealed partial class DotNetExtensionRuntimeManager
                 || !string.Equals(node.GenerationId, generationId, StringComparison.Ordinal))
                 return;
 
-            await StopClosureAsync(pluginId, node, CancellationToken.None).ConfigureAwait(false);
+            await StopClosureAsync(pluginId, node).ConfigureAwait(false);
             if (node.PendingTeardown != null)
                 node.PendingTeardownCompletedState = DotNetExtensionRuntimeState.Faulted;
             if (_pendingStopClosures.ContainsKey(pluginId))
@@ -158,8 +158,8 @@ internal sealed partial class DotNetExtensionRuntimeManager
     private async Task<bool> StopClosureAsync(
         string selectedPluginId,
         PluginRuntimeNode? selected,
-        CancellationToken cancellationToken,
-        DotNetExtensionRuntimeState selectedCompletedState = DotNetExtensionRuntimeState.Stopped)
+        DotNetExtensionRuntimeState selectedCompletedState = DotNetExtensionRuntimeState.Stopped,
+        CancellationToken cleanupWaitCancellation = default)
     {
         var closureIds = ReplanIdsFor(selectedPluginId);
         var ordered = StopOrder(_nodes.Values.Where(node => closureIds.Contains(node.Snapshot.Manifest.Id)));
@@ -168,7 +168,7 @@ internal sealed partial class DotNetExtensionRuntimeManager
             var completedState = ReferenceEquals(node, selected)
                 ? selectedCompletedState
                 : DotNetExtensionRuntimeState.Blocked;
-            if (!await StopNodeAsync(node, completedState, cancellationToken).ConfigureAwait(false))
+            if (!await StopNodeAsync(node, completedState, cleanupWaitCancellation).ConfigureAwait(false))
             {
                 _pendingStopClosures[selectedPluginId] = selectedCompletedState;
                 PublishSnapshot();
@@ -190,7 +190,6 @@ internal sealed partial class DotNetExtensionRuntimeManager
             if (!await StopClosureAsync(
                     request.Key,
                     selected,
-                    CancellationToken.None,
                     request.Value)
                 .ConfigureAwait(false))
             {

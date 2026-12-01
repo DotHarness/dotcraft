@@ -169,7 +169,10 @@ public sealed class SetupImportConcurrencyTests : IDisposable
 
         public Task SetEnabledAsync(string pluginId, bool enabled, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
-        public Task<CorePlugins.PluginRuntimeMutationResult> QuiesceForMutationAsync(string pluginId, CancellationToken cancellationToken = default) =>
+        public Task<CorePlugins.PluginRuntimeMutationResult> QuiesceForMutationAsync(
+            string pluginId,
+            CancellationToken cancellationToken = default,
+            CancellationToken cleanupWaitCancellation = default) =>
             Record("quiesce", pluginId);
 
         public Task<CorePlugins.PluginRuntimeMutationResult> ReconcileAfterMutationAsync(string pluginId, CancellationToken cancellationToken = default) =>

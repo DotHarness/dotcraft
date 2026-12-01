@@ -89,7 +89,7 @@ internal sealed partial class DotNetExtensionRuntimeManager
             if (!HasAuthoringExecutionQualification(canonicalId, node.Snapshot.DotnetFingerprint))
             {
                 WithdrawTrustRevokedRoutes(affected);
-                await StopClosureAsync(canonicalId, node, cancellationToken).ConfigureAwait(false);
+                await StopClosureAsync(canonicalId, node).ConfigureAwait(false);
             }
             await ReplanAllAsync(new HashSet<string>(StringComparer.OrdinalIgnoreCase), cancellationToken)
                 .ConfigureAwait(false);

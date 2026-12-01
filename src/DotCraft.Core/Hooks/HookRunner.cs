@@ -121,7 +121,7 @@ public sealed class HookRewakeRequest
 /// </list>
 /// </para>
 /// </summary>
-public sealed class HookRunner
+public sealed partial class HookRunner
 {
     private HookDiscoveryResult _snapshot;
     private readonly string _workspacePath;
@@ -380,6 +380,9 @@ public sealed class HookRunner
         HookEvent evt, HookEntry hookEntry, HookInput input, HookToolView tool, CancellationToken ct)
     {
         var result = new HookResult();
+        if (!TryBeginHook(hookEntry, out var invocation))
+            return result;
+        using var running = invocation;
         string? tempScript = null;
 
         try
@@ -457,7 +460,13 @@ public sealed class HookRunner
             }
             catch (OperationCanceledException)
             {
-                try { process.Kill(entireProcessTree: true); } catch { /* best effort */ }
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                    if (invocation != null)
+                        await process.WaitForExitAsync().ConfigureAwait(false);
+                }
+                catch { }
                 if (ct.IsCancellationRequested)
                     throw;
                 result.StdErr = $"Hook timed out after {hookEntry.Timeout} seconds";
@@ -556,6 +565,10 @@ public sealed class HookRunner
         CancellationToken ct)
     {
         var result = new HookResult();
+        if (!TryBeginHook(hookEntry, out var invocation))
+            return result;
+        using var running = invocation;
+
         if (McpExecutor is null)
         {
             WriteDebug($"[Hooks] Warning: no MCP executor configured for mcp_tool hook '{hookEntry.Server}.{hookEntry.Tool}'");

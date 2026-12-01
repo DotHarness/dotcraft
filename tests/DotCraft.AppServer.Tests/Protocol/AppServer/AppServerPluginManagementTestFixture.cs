@@ -85,7 +85,8 @@ public sealed partial class AppServerPluginManagementTests : IDisposable
 
         public Task<PluginRuntimeMutationResult> QuiesceForMutationAsync(
             string pluginId,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken = default,
+            CancellationToken cleanupWaitCancellation = default) =>
             Task.FromResult(Result(PluginRuntimeMutationOutcome.Applied, pluginId));
 
         public Task<PluginRuntimeMutationResult> ReconcileAfterMutationAsync(

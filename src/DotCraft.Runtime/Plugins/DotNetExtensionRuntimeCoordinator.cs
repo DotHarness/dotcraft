@@ -6,36 +6,46 @@ internal sealed partial class DotNetExtensionRuntimeManager
 {
     public async Task<PluginRuntimeMutationResult> QuiesceForMutationAsync(
         string pluginId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        CancellationToken cleanupWaitCancellation = default)
     {
         ThrowIfDisposed();
         var canonicalId = PluginIds.Canonicalize(pluginId);
-        await _mutationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _mutationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cleanupWaitCancellation.IsCancellationRequested)
+        {
+            return Incomplete([canonicalId]);
+        }
+
         try
         {
             var affected = ReplanIdsFor(canonicalId);
+            if (cleanupWaitCancellation.IsCancellationRequested)
+                return Incomplete(affected);
+
             _nodes.TryGetValue(canonicalId, out var selected);
             var completed = await StopClosureAsync(
-                    canonicalId,
-                    selected,
-                    cancellationToken)
+                    canonicalId, selected, cleanupWaitCancellation: cleanupWaitCancellation)
                 .ConfigureAwait(false);
             PublishSnapshot();
-            if (!completed)
-            {
-                return NotApplied(
-                    canonicalId,
-                    "PluginOperationIncomplete",
-                    "Plugin cleanup is still in progress.",
-                    affected);
-            }
-
-            return Result(PluginRuntimeMutationOutcome.Applied, canonicalId, affected, []);
+            return completed
+                ? Result(PluginRuntimeMutationOutcome.Applied, canonicalId, affected, [])
+                : Incomplete(affected);
         }
         finally
         {
             _mutationLock.Release();
         }
+
+        PluginRuntimeMutationResult Incomplete(IEnumerable<string> affected) =>
+            Result(PluginRuntimeMutationOutcome.NotApplied, canonicalId, affected,
+                [PluginDiagnostic.Error(
+                    "PluginOperationIncomplete",
+                    "Plugin cleanup did not complete before the deadline.",
+                    canonicalId)]);
     }
 
     public async Task<PluginRuntimeMutationResult> ReconcileAfterMutationAsync(

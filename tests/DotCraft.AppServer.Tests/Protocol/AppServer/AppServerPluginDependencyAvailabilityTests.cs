@@ -131,7 +131,8 @@ public sealed class AppServerPluginDependencyAvailabilityTests : IDisposable
 
         public Task<PluginRuntimeMutationResult> QuiesceForMutationAsync(
             string pluginId,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken = default,
+            CancellationToken cleanupWaitCancellation = default) =>
             MutationResult();
 
         public Task<PluginRuntimeMutationResult> ReconcileAfterMutationAsync(

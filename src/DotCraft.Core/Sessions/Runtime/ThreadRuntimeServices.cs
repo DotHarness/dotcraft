@@ -100,6 +100,9 @@ public interface IThreadMcpRuntimeService
     /// <summary>Requests background MCP refresh for loaded active threads.</summary>
     Task RefreshMcpRuntimesAsync(CancellationToken cancellationToken = default);
 
+    Task<IAsyncDisposable> SuspendPluginMcpAsync(string pluginRoot, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("Plugin MCP suspension is not supported by this session service.");
+
     /// <summary>Returns the runtime composed from thread-selected user configuration.</summary>
     Task<McpClientManager?> GetEffectiveMcpRuntimeAsync(
         string threadId,

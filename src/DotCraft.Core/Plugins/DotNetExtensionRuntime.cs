@@ -93,8 +93,8 @@ public sealed record PluginRuntimeMutationResult(
     IReadOnlyList<PluginDiagnostic> Diagnostics);
 
 /// <summary>Host lifecycle boundary consumed by AppServer without depending on the runtime implementation.</summary>
-/// <remarks>Cancellation applies while waiting to enter a transition. Once admitted, lifecycle work
-/// settles under Host-owned activation and cleanup deadlines.</remarks>
+/// <remarks>Request cancellation applies only to admission. Host-owned deadlines bound lifecycle
+/// waits without cancelling admitted teardown.</remarks>
 public interface IDotNetExtensionRuntimeCoordinator
 {
     /// <summary>Gets the current runtime snapshot.</summary>
@@ -109,7 +109,8 @@ public interface IDotNetExtensionRuntimeCoordinator
     /// <summary>Stops a plugin and its dependents so its installed bytes can be mutated.</summary>
     Task<PluginRuntimeMutationResult> QuiesceForMutationAsync(
         string pluginId,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        CancellationToken cleanupWaitCancellation = default);
 
     /// <summary>Re-admits a mutated bundle and restores the previously stopped closure.</summary>
     Task<PluginRuntimeMutationResult> ReconcileAfterMutationAsync(

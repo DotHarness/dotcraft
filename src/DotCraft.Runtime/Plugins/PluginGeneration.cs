@@ -309,13 +309,16 @@ internal sealed class PluginGeneration
     {
         lock (_gate)
         {
-            return _cleanupTask ??= CleanupCoreAsync();
+            if (_cleanupTask != null)
+                return _cleanupTask;
+
+            WithdrawRouting();
+            return _cleanupTask = Task.Run(CleanupCoreAsync);
         }
     }
 
     private async Task<PluginGenerationRemnant> CleanupCoreAsync()
     {
-        WithdrawRouting();
         var errors = new List<string>();
         if (_routeWithdrawalError is { } withdrawalError)
             errors.Add(withdrawalError);

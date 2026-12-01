@@ -87,7 +87,7 @@ internal sealed partial class DotNetExtensionRuntimeManager
                         && previous.Settings?.GetRawText() == bundle.Settings.GetRawText()
                         && previous.State == DotNetExtensionRuntimeState.Active)
                         continue;
-                    if (!await StopClosureAsync(bundle.PluginId, previous, cancellationToken).ConfigureAwait(false))
+                    if (!await StopClosureAsync(bundle.PluginId, previous).ConfigureAwait(false))
                         throw new InvalidOperationException("The previous plugin generation is still draining.");
                     _bundleStore.DeleteAccepted(previous.Snapshot.ContentRoot);
                     _nodes.Remove(bundle.PluginId);
@@ -112,7 +112,7 @@ internal sealed partial class DotNetExtensionRuntimeManager
         {
             foreach (var (bundle, snapshot) in accepted)
                 if (_nodes.TryGetValue(bundle.PluginId, out var node) && ReferenceEquals(node.Snapshot, snapshot))
-                    await StopClosureAsync(bundle.PluginId, node, CancellationToken.None).ConfigureAwait(false);
+                    await StopClosureAsync(bundle.PluginId, node).ConfigureAwait(false);
             throw;
         }
         finally

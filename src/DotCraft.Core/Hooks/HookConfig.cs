@@ -102,6 +102,8 @@ public sealed class HookEntry
     /// </summary>
     [JsonIgnore]
     public string? PluginId { get; set; }
+
+    internal string? PluginRoot { get; set; }
 }
 
 /// <summary>
