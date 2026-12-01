@@ -21,8 +21,7 @@ internal static class PluginFixtureFiles
         var projectRoot = Path.Combine(workspace, ".craft", "plugin-projects", "package.source");
         var sourceRoot = Path.Combine(projectRoot, "src");
         Directory.CreateDirectory(sourceRoot);
-        var hostRoot = Path.GetDirectoryName(typeof(IDotCraftPlugin).Assembly.Location)!;
-        File.Copy(Path.Combine(hostRoot, "Fixtures", "Plugin.cs"), Path.Combine(sourceRoot, "Plugin.cs"));
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Plugin.cs"), Path.Combine(sourceRoot, "Plugin.cs"));
         WriteManifest(Path.Combine(projectRoot, "plugin"), "package.source");
     }
 

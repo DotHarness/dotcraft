@@ -409,9 +409,10 @@ Generator diagnostics keep stable codes and relative source locations with `phas
 generation error fails preparation before emit.
 
 The host carries its matching generator, compiler runtime, and compilation reference pack, so
-authoring works in single-file deployments without SDK lookup, restore, or network access.
-Host-declared shared assemblies (§3) are added as references from the files the Host loaded them
-from, and `Inspect` searches them with the public plugin API.
+authoring works in single-file deployments without SDK lookup, restore, or network access,
+including in-memory single-file hosts that do not extract managed assemblies to disk.
+Host-declared shared assemblies (§3) are added as references from the assemblies loaded by the
+Host, and `Inspect` searches them with the public plugin API.
 
 The stable `CSharp` tool namespace follows the Host's configured tool-loading strategy and
 exposes two operations:

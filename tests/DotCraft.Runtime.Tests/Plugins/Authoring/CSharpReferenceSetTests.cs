@@ -1,7 +1,9 @@
-using DotCraft.CSharp;
 using System.Collections.Frozen;
+using System.IO.Compression;
+using DotCraft.CSharp;
 using DotCraft.Runtime;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
 
 namespace DotCraft.Tests.Runtime.Plugins.Authoring;
@@ -101,5 +103,67 @@ public sealed class CSharpReferenceSetTests(
 
         Assert.Contains(missingFile, error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(root, error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void LoadFromArchive_LoadsInMemoryReferencesAndXmlDocumentation()
+    {
+        using var archiveStream = CreateReferencePackArchive();
+        var hostContract = typeof(Assert).Assembly;
+        var declared = new[] { hostContract.GetName().Name! }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+        var references = CSharpReferenceSet.LoadFromArchive(archiveStream, declared);
+
+        var names = references.References
+            .Select(static reference => Path.GetFileNameWithoutExtension(reference.Display ?? string.Empty))
+            .ToArray();
+
+        Assert.Contains("DotCraft.Core", names);
+        Assert.Contains("DotCraft.Agents", names);
+        Assert.Contains("System.Runtime", names);
+        Assert.Contains(hostContract.GetName().Name!, names);
+
+        var inspector = new CSharpApiInspector(references);
+        var symbols = inspector.Inspect("DotCraft.Plugins.IDotCraftPlugin");
+        var pluginInterface = Assert.Single(symbols, symbol => symbol.Signature == "public interface DotCraft.Plugins.IDotCraftPlugin");
+        Assert.False(string.IsNullOrWhiteSpace(pluginInterface.Summary));
+
+        var compilation = CSharpCompilation.Create(
+            "InMemoryArchiveProbe",
+            [CSharpSyntaxTree.ParseText("""
+                using System.Threading;
+                using System.Threading.Tasks;
+                using DotCraft.Plugins;
+                using DotCraft.Agents;
+                public sealed class ProbePlugin : IDotCraftPlugin
+                {
+                    public ValueTask ActivateAsync(IPluginActivationContext context, CancellationToken cancellationToken)
+                    {
+                        _ = typeof(ChatClientAgent);
+                        return ValueTask.CompletedTask;
+                    }
+                }
+                """)],
+            references.References,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var pe = new MemoryStream();
+        var emit = compilation.Emit(pe);
+        Assert.True(emit.Success, string.Join(Environment.NewLine, emit.Diagnostics));
+    }
+
+    private MemoryStream CreateReferencePackArchive()
+    {
+        var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var path in Directory.EnumerateFiles(fixture.ReferencesRoot, "*.dll"))
+                archive.CreateEntryFromFile(path, "refs/" + Path.GetFileName(path));
+
+            archive.CreateEntryFromFile(Path.Combine(fixture.Root, "DotCraft.Core.xml"), "DotCraft.Core.xml");
+            archive.CreateEntryFromFile(Path.Combine(fixture.Root, "DotCraft.Agents.xml"), "DotCraft.Agents.xml");
+        }
+
+        stream.Position = 0;
+        return stream;
     }
 }

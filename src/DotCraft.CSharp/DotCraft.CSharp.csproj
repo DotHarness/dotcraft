@@ -7,6 +7,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>DotCraft.CSharp</RootNamespace>
   </PropertyGroup>
 
@@ -28,6 +29,7 @@
   <ItemGroup>
     <None Include="$(DotCraftGeneratorsAssemblyPath)" Pack="true" PackagePath="lib/net10.0" Visible="false" />
     <None Include="buildTransitive/DotCraft.CSharp.props" Pack="true" PackagePath="buildTransitive/DotCraft.CSharp.props" />
+    <None Include="buildTransitive/DotCraft.CSharp.targets" Pack="true" PackagePath="buildTransitive/DotCraft.CSharp.targets" />
   </ItemGroup>
 
   <ItemGroup>

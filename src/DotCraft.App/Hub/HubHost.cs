@@ -530,13 +530,7 @@ public sealed class HubHost : IDotCraftHost
     {
         var candidate = _dotcraftBin;
         if (string.IsNullOrWhiteSpace(candidate))
-        {
-            var processPath = Environment.ProcessPath;
-            candidate = !string.IsNullOrWhiteSpace(processPath) &&
-                        Path.GetFileNameWithoutExtension(processPath).Equals("dotcraft", StringComparison.OrdinalIgnoreCase)
-                ? processPath
-                : typeof(HubHost).Assembly.Location;
-        }
+            candidate = DotCraftBinaryPath.TryResolveCurrent();
 
         if (string.IsNullOrWhiteSpace(candidate))
             return null;

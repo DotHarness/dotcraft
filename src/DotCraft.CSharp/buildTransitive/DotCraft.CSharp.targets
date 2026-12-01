@@ -1,0 +1,62 @@
+<Project>
+  <Target Name="EmbedDotCraftAuthoringReferencePack"
+          AfterTargets="ResolveReferences"
+          BeforeTargets="PrepareResources"
+          Condition="'$(PublishSingleFile)' == 'true'">
+    <PropertyGroup>
+      <_DotCraftAuthoringPackStage>$(IntermediateOutputPath)dotcraft-authoring-pack</_DotCraftAuthoringPackStage>
+      <_DotCraftAuthoringPackArchive>$(IntermediateOutputPath)DotCraft.AuthoringReferencePack.zip</_DotCraftAuthoringPackArchive>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <_DotCraftAuthoringBclRef Include="@(ReferencePath)"
+                                Condition="'%(ReferencePath.NuGetPackageId)' == 'Microsoft.NETCore.App.Ref'
+                                           and '%(ReferencePath.Extension)' == '.dll'
+                                           and (
+                                             $([System.String]::Copy('%(ReferencePath.Filename)').StartsWith('System', System.StringComparison.OrdinalIgnoreCase))
+                                             or $([System.String]::Copy('%(ReferencePath.Filename)').StartsWith('Microsoft.Win32', System.StringComparison.OrdinalIgnoreCase))
+                                             or '%(ReferencePath.Filename)' == 'Microsoft.CSharp'
+                                             or $([System.String]::Copy('%(ReferencePath.Filename)').StartsWith('Microsoft.VisualBasic', System.StringComparison.OrdinalIgnoreCase))
+                                             or '%(ReferencePath.Filename)' == 'netstandard'
+                                             or '%(ReferencePath.Filename)' == 'mscorlib'
+                                           )" />
+      <_DotCraftAuthoringApiRef Include="@(ReferencePath)"
+                                Condition="'%(ReferencePath.Filename)' == 'DotCraft.Core'
+                                           or '%(ReferencePath.Filename)' == 'DotCraft.Agents'" />
+      <_DotCraftAuthoringApiXmlCandidate Include="@(_DotCraftAuthoringApiRef->'%(RootDir)%(Directory)%(Filename).xml')" />
+      <_DotCraftAuthoringApiXml Include="@(_DotCraftAuthoringApiXmlCandidate)"
+                                Condition="Exists('%(FullPath)')" />
+    </ItemGroup>
+
+    <RemoveDir Directories="$(_DotCraftAuthoringPackStage)" Condition="Exists('$(_DotCraftAuthoringPackStage)')" />
+    <MakeDir Directories="$(_DotCraftAuthoringPackStage)\refs" />
+    <Copy SourceFiles="@(_DotCraftAuthoringBclRef)"
+          DestinationFolder="$(_DotCraftAuthoringPackStage)\refs"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_DotCraftAuthoringApiXml)"
+          DestinationFolder="$(_DotCraftAuthoringPackStage)"
+          SkipUnchangedFiles="true" />
+    <ZipDirectory SourceDirectory="$(_DotCraftAuthoringPackStage)"
+                  DestinationFile="$(_DotCraftAuthoringPackArchive)"
+                  Overwrite="true" />
+
+    <ItemGroup>
+      <EmbeddedResource Include="$(_DotCraftAuthoringPackArchive)"
+                        LogicalName="DotCraft.AuthoringReferencePack.zip" />
+      <FileWrites Include="$(_DotCraftAuthoringPackArchive)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="PruneEmbeddedDotCraftAuthoringPublishFiles"
+          AfterTargets="ComputeResolvedFilesToPublishList"
+          BeforeTargets="_ComputeFilesToBundle;PrepareForBundle"
+          Condition="'$(PublishSingleFile)' == 'true'">
+    <ItemGroup>
+      <_DotCraftEmbeddedAuthoringPublishFiles Include="@(ResolvedFileToPublish)"
+                                              Condition="$([System.String]::Copy('%(RelativePath)').Replace('\', '/').StartsWith('refs/', System.StringComparison.OrdinalIgnoreCase))
+                                                         or '%(Filename)%(Extension)' == 'DotCraft.Core.xml'
+                                                         or '%(Filename)%(Extension)' == 'DotCraft.Agents.xml'" />
+      <ResolvedFileToPublish Remove="@(_DotCraftEmbeddedAuthoringPublishFiles)" />
+    </ItemGroup>
+  </Target>
+</Project>

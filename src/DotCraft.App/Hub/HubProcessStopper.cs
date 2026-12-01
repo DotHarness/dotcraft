@@ -104,7 +104,7 @@ internal static class HubProcessStopper
             var hostPath = executable;
             if (Path.GetExtension(executable).Equals(".dll", StringComparison.OrdinalIgnoreCase))
             {
-                if (!SamePath(executable, typeof(HubProcessStopper).Assembly.Location)
+                if (!SamePath(executable, DotCraftBinaryPath.GetAssemblyLocation())
                     || Environment.ProcessPath is not { } currentHost)
                     return false;
                 hostPath = currentHost;

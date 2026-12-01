@@ -211,14 +211,20 @@ try {
     $singleFileOutput = Join-Path $probeRoot 'single-file-output'
     Invoke-Dotnet (@('publish', $consumerProject, '--configuration', $Configuration,
         '--runtime', $RuntimeIdentifier, '--self-contained', 'true', '--output', $singleFileOutput,
-        '-p:PublishSingleFile=true', '-p:IncludeAllContentForSelfExtract=true',
+        '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
         '-p:EnableCompressionInSingleFile=true', "-p:RestoreConfigFile=$nugetConfig") + $packageProperties)
+    foreach ($unexpected in @('refs', 'DotCraft.Core.xml', 'DotCraft.Agents.xml')) {
+        if (Test-Path -LiteralPath (Join-Path $singleFileOutput $unexpected)) {
+            throw "Single-file publish output should embed authoring reference pack rather than emit loose $unexpected."
+        }
+    }
     $executableName = if ($IsWindows) { 'DotCraft.Harness.Consumer.exe' } else { 'DotCraft.Harness.Consumer' }
     & (Join-Path $singleFileOutput $executableName) $pluginOutput
-    if ($LASTEXITCODE -ne 0) { throw "Extracted single-file consumer failed with exit code $LASTEXITCODE." }
-    $extractedCore = @(Get-ChildItem -LiteralPath $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR -Filter 'DotCraft.Core.dll' -File -Recurse)
-    if ($extractedCore.Count -ne 1) { throw 'Expected one extracted single-file host reference pack.' }
-    Assert-AuthoringReferencePack $extractedCore[0].DirectoryName
+    if ($LASTEXITCODE -ne 0) { throw "In-memory single-file consumer failed with exit code $LASTEXITCODE." }
+    if (Test-Path -LiteralPath $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR) {
+        $extractedCore = @(Get-ChildItem -LiteralPath $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR -Filter 'DotCraft.Core.dll' -File -Recurse)
+        if ($extractedCore.Count -ne 0) { throw 'In-memory single-file consumer should not extract DotCraft.Core.dll to disk.' }
+    }
     $completed = $true
     Write-Host "Validated $($catalog.Count) DotCraft packages $($packageVersion): shapes, dependency budgets, Harness hosting, and single-file authoring."
 }

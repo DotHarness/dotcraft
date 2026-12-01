@@ -38,21 +38,9 @@ internal static class HubLauncher
             ? Path.GetFullPath(dotcraftBin)
             : dotcraftBin;
 
-    public static string CurrentBinary()
-    {
-        var processPath = Environment.ProcessPath;
-        if (!string.IsNullOrWhiteSpace(processPath)
-            && Path.GetFileNameWithoutExtension(processPath).Equals("dotcraft", StringComparison.OrdinalIgnoreCase))
-        {
-            return processPath;
-        }
-
-        var assemblyPath = typeof(HubLauncher).Assembly.Location;
-        if (!string.IsNullOrWhiteSpace(assemblyPath) && File.Exists(assemblyPath))
-            return assemblyPath;
-
-        return processPath ?? throw new HubClientException("hubUnavailable", "Cannot determine dotcraft binary path.");
-    }
+    public static string CurrentBinary() =>
+        DotCraftBinaryPath.TryResolveCurrent()
+        ?? throw new HubClientException("hubUnavailable", "Cannot determine dotcraft binary path.");
 
     private static void Start(string dotcraftBin, string workingDirectory, params string[] args)
     {

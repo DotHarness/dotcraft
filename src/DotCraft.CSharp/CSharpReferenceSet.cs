@@ -1,4 +1,7 @@
 using System.Globalization;
+using System.IO.Compression;
+using System.Reflection;
+using System.Reflection.Metadata;
 using System.Xml.Linq;
 using DotCraft.Plugins;
 using DotCraft.Runtime;
@@ -8,6 +11,7 @@ namespace DotCraft.CSharp;
 
 internal sealed class CSharpReferenceSet
 {
+    private const string EmbeddedReferencePackResourceName = "DotCraft.AuthoringReferencePack.zip";
     private const string CoreAssemblyName = "DotCraft.Core";
     private const string AgentsAssemblyName = "DotCraft.Agents";
 
@@ -23,14 +27,16 @@ internal sealed class CSharpReferenceSet
 
     public IReadOnlyList<MetadataReference> References { get; }
 
-    /// <summary>Loads the reference pack shipped beside the current extracted Host.</summary>
+    /// <summary>Loads the reference pack shipped beside or embedded inside the running Host.</summary>
     public static CSharpReferenceSet LoadCurrentHost(IReadOnlySet<string> hostSharedAssemblies)
     {
         var hostApiAssemblyPath = typeof(IDotCraftPlugin).Assembly.Location;
-        if (string.IsNullOrWhiteSpace(hostApiAssemblyPath))
-            throw new InvalidOperationException("The current Host assembly has no extracted location.");
+        if (!string.IsNullOrWhiteSpace(hostApiAssemblyPath))
+            return Load(hostApiAssemblyPath, hostSharedAssemblies);
 
-        return Load(hostApiAssemblyPath, hostSharedAssemblies);
+        using var archive = Assembly.GetEntryAssembly()?.GetManifestResourceStream(EmbeddedReferencePackResourceName)
+            ?? throw new FileNotFoundException("The DotCraft authoring reference pack is missing.");
+        return LoadFromArchive(archive, hostSharedAssemblies);
     }
 
     internal static CSharpReferenceSet Load(string hostApiAssemblyPath, IReadOnlySet<string> hostSharedAssemblies)
@@ -60,8 +66,114 @@ internal sealed class CSharpReferenceSet
         return new CSharpReferenceSet(Array.AsReadOnly(references), hostSharedAssemblies);
     }
 
+    internal static CSharpReferenceSet LoadFromArchive(
+        Stream archiveStream,
+        IReadOnlySet<string> hostSharedAssemblies)
+    {
+        ArgumentNullException.ThrowIfNull(archiveStream);
+
+        using var archive = new ZipArchive(archiveStream, ZipArchiveMode.Read, leaveOpen: true);
+        var documentationByAssembly = new Dictionary<string, DocumentationProvider>(StringComparer.OrdinalIgnoreCase);
+        var referencesByAssembly = new Dictionary<string, MetadataReference>(StringComparer.OrdinalIgnoreCase);
+        var hasBclReferences = false;
+
+        foreach (var entry in archive.Entries)
+        {
+            if (string.IsNullOrEmpty(entry.Name))
+                continue;
+
+            var normalized = entry.FullName.Replace('\\', '/');
+            if (normalized.StartsWith("refs/", StringComparison.OrdinalIgnoreCase)
+                && normalized.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            {
+                var assemblyName = Path.GetFileNameWithoutExtension(entry.Name);
+                if (!IsBclReference(assemblyName))
+                    continue;
+
+                hasBclReferences = true;
+                referencesByAssembly[assemblyName] = CreateReferenceFromZipEntry(entry);
+            }
+            else if (!normalized.Contains('/')
+                     && normalized.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+            {
+                var assemblyName = Path.GetFileNameWithoutExtension(entry.Name);
+                using var entryStream = entry.Open();
+                documentationByAssembly[assemblyName] = XmlDocumentationProvider.FromStream(assemblyName, entryStream);
+            }
+        }
+
+        if (!hasBclReferences)
+            throw new DirectoryNotFoundException("The DotCraft authoring reference pack is missing.");
+
+        RequireDocumentation(documentationByAssembly, CoreAssemblyName);
+        RequireDocumentation(documentationByAssembly, AgentsAssemblyName);
+
+        AddRequiredHostAssembly(referencesByAssembly, documentationByAssembly, CoreAssemblyName);
+        AddRequiredHostAssembly(referencesByAssembly, documentationByAssembly, AgentsAssemblyName);
+
+        foreach (var sharedName in PluginHostAssemblies.SharedPackageAssemblies)
+        {
+            if (PluginHostAssemblies.TryResolveShared(sharedName) is { } sharedAssembly)
+                AddResolvedHostAssembly(referencesByAssembly, documentationByAssembly, sharedName, sharedAssembly);
+        }
+
+        foreach (var declaredName in hostSharedAssemblies)
+            AddRequiredHostAssembly(referencesByAssembly, documentationByAssembly, declaredName);
+
+        var ordered = referencesByAssembly
+            .OrderBy(static pair => pair.Key, StringComparer.Ordinal)
+            .Select(static pair => pair.Value)
+            .ToArray();
+
+        return new CSharpReferenceSet(Array.AsReadOnly(ordered), hostSharedAssemblies);
+    }
+
     internal bool IsPluginApiAssembly(string assemblyName) =>
         IsHostPluginApiAssembly(assemblyName) || _hostSharedAssemblies.Contains(assemblyName);
+
+    private static void AddRequiredHostAssembly(
+        Dictionary<string, MetadataReference> references,
+        Dictionary<string, DocumentationProvider> documentationByAssembly,
+        string assemblyName)
+    {
+        var assembly = PluginHostAssemblies.TryResolveShared(assemblyName)
+            ?? throw new FileNotFoundException(
+                $"The DotCraft authoring reference pack is missing {assemblyName}.dll.");
+        AddResolvedHostAssembly(references, documentationByAssembly, assemblyName, assembly);
+    }
+
+    private static void AddResolvedHostAssembly(
+        Dictionary<string, MetadataReference> references,
+        Dictionary<string, DocumentationProvider> documentationByAssembly,
+        string assemblyName,
+        Assembly assembly)
+    {
+        documentationByAssembly.TryGetValue(assemblyName, out var documentation);
+        references[assemblyName] = CreateReferenceFromAssembly(assembly, documentation);
+    }
+
+    private static MetadataReference CreateReferenceFromZipEntry(ZipArchiveEntry entry)
+    {
+        using var entryStream = entry.Open();
+        using var buffer = new MemoryStream();
+        entryStream.CopyTo(buffer);
+        return MetadataReference.CreateFromImage(buffer.ToArray(), filePath: entry.Name);
+    }
+
+    private static unsafe MetadataReference CreateReferenceFromAssembly(
+        Assembly assembly,
+        DocumentationProvider? documentation)
+    {
+        if (!assembly.TryGetRawMetadata(out var blob, out var length))
+            throw new InvalidOperationException(
+                $"Assembly '{assembly.GetName().Name}' does not expose raw metadata.");
+
+        // Raw metadata pointers for default-context assemblies stay valid for the process lifetime.
+        var metadata = AssemblyMetadata.Create(ModuleMetadata.CreateFromMetadata((nint)blob, length));
+        return metadata.GetReference(
+            documentation: documentation,
+            display: assembly.GetName().Name + ".dll");
+    }
 
     private static bool IsHostContractReference(string path) =>
         IsHostPluginApiAssembly(Path.GetFileNameWithoutExtension(path));
@@ -92,7 +204,7 @@ internal sealed class CSharpReferenceSet
     {
         var documentationPath = Path.ChangeExtension(assemblyPath, ".xml");
         var documentation = File.Exists(documentationPath)
-            ? new FileDocumentationProvider(documentationPath)
+            ? XmlDocumentationProvider.FromFile(documentationPath)
             : null;
 
         return MetadataReference.CreateFromFile(assemblyPath, documentation: documentation);
@@ -105,21 +217,43 @@ internal sealed class CSharpReferenceSet
                 $"The DotCraft authoring reference pack is missing {assemblyName}{extension}.");
     }
 
-    private sealed class FileDocumentationProvider : DocumentationProvider
+    private static void RequireDocumentation(
+        Dictionary<string, DocumentationProvider> documentationByAssembly,
+        string assemblyName)
     {
-        private readonly string _path;
+        if (!documentationByAssembly.ContainsKey(assemblyName))
+            throw new FileNotFoundException(
+                $"The DotCraft authoring reference pack is missing {assemblyName}.xml.");
+    }
+
+    private sealed class XmlDocumentationProvider : DocumentationProvider
+    {
+        private readonly string _key;
         private readonly Lazy<IReadOnlyDictionary<string, string>> _documentation;
 
-        public FileDocumentationProvider(string path)
+        private XmlDocumentationProvider(string key, Lazy<IReadOnlyDictionary<string, string>> documentation)
         {
-            _path = path;
-            _documentation = new Lazy<IReadOnlyDictionary<string, string>>(
-                () => LoadDocumentation(path),
-                LazyThreadSafetyMode.ExecutionAndPublication);
+            _key = key;
+            _documentation = documentation;
         }
 
-        private static IReadOnlyDictionary<string, string> LoadDocumentation(string path) =>
-            XDocument.Load(path)
+        public static XmlDocumentationProvider FromFile(string path) =>
+            new(
+                path,
+                new Lazy<IReadOnlyDictionary<string, string>>(
+                    () => LoadDocumentation(XDocument.Load(path)),
+                    LazyThreadSafetyMode.ExecutionAndPublication));
+
+        public static XmlDocumentationProvider FromStream(string assemblyName, Stream stream)
+        {
+            var members = LoadDocumentation(XDocument.Load(stream));
+            return new(
+                "memory:" + assemblyName,
+                new Lazy<IReadOnlyDictionary<string, string>>(() => members));
+        }
+
+        private static IReadOnlyDictionary<string, string> LoadDocumentation(XDocument document) =>
+            document
                 .Descendants("member")
                 .ToDictionary(
                     static member => (string)member.Attribute("name")!,
@@ -134,9 +268,9 @@ internal sealed class CSharpReferenceSet
             _documentation.Value.GetValueOrDefault(documentationMemberID);
 
         public override bool Equals(object? obj) =>
-            obj is FileDocumentationProvider other
-            && string.Equals(_path, other._path, StringComparison.Ordinal);
+            obj is XmlDocumentationProvider other
+            && string.Equals(_key, other._key, StringComparison.Ordinal);
 
-        public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(_path);
+        public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(_key);
     }
 }

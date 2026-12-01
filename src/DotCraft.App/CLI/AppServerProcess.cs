@@ -419,21 +419,9 @@ public sealed class AppServerProcess : IAsyncDisposable
         return (process, null);
     }
 
-    private static string ResolveCurrentDotCraftBinary()
-    {
-        var processPath = Environment.ProcessPath;
-        if (!string.IsNullOrWhiteSpace(processPath)
-            && Path.GetFileNameWithoutExtension(processPath).Equals("dotcraft", StringComparison.OrdinalIgnoreCase))
-        {
-            return processPath;
-        }
-
-        var assemblyPath = typeof(AppServerProcess).Assembly.Location;
-        if (!string.IsNullOrWhiteSpace(assemblyPath) && File.Exists(assemblyPath))
-            return assemblyPath;
-
-        return processPath ?? throw new InvalidOperationException("Cannot determine dotcraft executable path.");
-    }
+    private static string ResolveCurrentDotCraftBinary() =>
+        DotCraftBinaryPath.TryResolveCurrent()
+        ?? throw new InvalidOperationException("Cannot determine dotcraft executable path.");
 
     private static string DescribeStartInfo(ProcessStartInfo psi)
         => psi.ArgumentList.Count == 0

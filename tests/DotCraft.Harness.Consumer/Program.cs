@@ -54,6 +54,16 @@ try
         await AssertEcho(sessions, first, workspacePath, "PackageBinary", "binary");
         await AssertEnvelope(sessions, first, "PackageBinary", "package.binary");
 
+        var inspect = await RunToolTurn(sessions, first, "CSharp", "Inspect", "DotCraft.Plugins.IDotCraftPlugin");
+        Ensure(inspect.Result.Success, "Authoring API inspection failed: " + inspect.Result.Result);
+        using (var document = JsonDocument.Parse(inspect.Result.Result))
+        {
+            var matched = document.RootElement.EnumerateArray().Any(symbol =>
+                symbol.GetProperty("signature").GetString() == "public interface DotCraft.Plugins.IDotCraftPlugin"
+                && !string.IsNullOrWhiteSpace(symbol.GetProperty("summary").GetString()));
+            Ensure(matched, "Authoring API inspection did not return XML documentation: " + inspect.Result.Result);
+        }
+
         var build = await RunToolTurn(sessions, first, "CSharp", "Build", "package.source");
         Ensure(build.Result.Success, "Authoring tool failed: " + build.Result.Result);
         using (var document = JsonDocument.Parse(build.Result.Result))

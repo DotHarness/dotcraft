@@ -140,32 +140,15 @@
           BeforeTargets="_ComputeFilesToBundle;PrepareForBundle"
           Condition="'$(PublishSingleFile)' == 'true'">
     <ItemGroup>
-      <!-- CSharpReferenceSet requires Core and Agents XML docs. -->
       <_UnusedPublishFiles Include="@(ResolvedFileToPublish)"
                            Condition="'%(Extension)' == '.xml'
-                                      and '%(Filename)' != 'DotCraft.Core'
-                                      and '%(Filename)' != 'DotCraft.Agents'" />
-
-      <!-- Matches CSharpReferenceSet.IsBclReference, excluding non-BCL PowerShell refs. -->
-      <_UnusedPublishFiles Include="@(ResolvedFileToPublish)"
-                           Condition="($([System.String]::Copy('%(RelativePath)').Replace('\', '/').StartsWith('refs/', System.StringComparison.OrdinalIgnoreCase)))
-                                      and (
-                                        (
-                                          !$([System.String]::Copy('%(Filename)').StartsWith('System', System.StringComparison.OrdinalIgnoreCase))
-                                          and !$([System.String]::Copy('%(Filename)').StartsWith('Microsoft.Win32', System.StringComparison.OrdinalIgnoreCase))
-                                          and '%(Filename)' != 'Microsoft.CSharp'
-                                          and !$([System.String]::Copy('%(Filename)').StartsWith('Microsoft.VisualBasic', System.StringComparison.OrdinalIgnoreCase))
-                                          and '%(Filename)' != 'netstandard'
-                                          and '%(Filename)' != 'mscorlib'
-                                        )
-                                        or '%(Filename)' == 'System.Management.Automation'
-                                        or '%(Filename)' == 'System.DirectoryServices'
-                                        or '%(Filename)' == 'System.Management'
-                                        or '%(Filename)' == 'System.Windows.Extensions'
-                                      )" />
+                                      or '%(Filename)%(Extension)' == 'build.manifest'
+                                      or '%(Filename)%(Extension)' == 'build.manifest.sig'" />
 
       <ResolvedFileToPublish Remove="@(_UnusedPublishFiles)" />
     </ItemGroup>
   </Target>
+
+  <Import Project="..\DotCraft.CSharp\buildTransitive\DotCraft.CSharp.targets" />
 
 </Project>

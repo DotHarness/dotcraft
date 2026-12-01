@@ -55,6 +55,7 @@ internal sealed class FakeChatClient : IChatClient
         Dictionary<string, object?> arguments = command[2] switch
         {
             "Build" => new() { ["pluginId"] = command[3] },
+            "Inspect" => new() { ["query"] = command[3] },
             "Echo" => new()
             {
                 ["request"] = new Dictionary<string, object?> { ["value"] = command[3], ["mode"] = "upperCase" }
