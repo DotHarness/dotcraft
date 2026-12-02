@@ -50,6 +50,7 @@ export default defineConfig({
       '@shikijs/themes',
       'diff',
       'dompurify',
+      'emojibase-data',
       'mermaid',
       '@dnd-kit/core',
       '@dnd-kit/sortable',
