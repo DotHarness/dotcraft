@@ -151,4 +151,48 @@ describe('Subagent background task tree', () => {
     )
     expect(screen.getByRole('status', { name: 'Task count' })).toHaveTextContent('3')
   })
+
+  it('scopes custom task stopping state to the owning thread when parent and child share a task id', async () => {
+    const parentTask = {
+      taskId: 'shared_1', kind: 'job', displayName: 'Job',
+      ownerThreadId: 'root', label: 'Parent job', status: 'running',
+      callId: 'call_root_job', startedAt: '2026-12-02T13:00:00Z'
+    }
+    const childTask = {
+      taskId: 'shared_1', kind: 'job', displayName: 'Job',
+      ownerThreadId: 'child', label: 'Child job', status: 'running',
+      callId: 'call_child_job', startedAt: '2026-12-02T13:00:01Z'
+    }
+    let resolveStop!: (value: unknown) => void
+    const pendingStop = new Promise((resolve) => { resolveStop = resolve })
+    const baseImpl = request.getMockImplementation()!
+    request.mockImplementation(async (connection, method, params) => {
+      if (method === 'backgroundTask/list') {
+        return { tasks: params.threadId === 'child' ? [childTask] : params.threadId === 'grandchild' ? [{ ...parentTask, ownerThreadId: 'grandchild', label: 'Grandchild job' }] : [] }
+      }
+      if (method === 'backgroundTask/stop') return pendingStop
+      return baseImpl(connection, method, params)
+    })
+
+    render(<LocaleProvider loadSettings={false}><Count /><Tasks /></LocaleProvider>)
+    act(() => {
+      notify('backgroundTask/changed', { threadId: 'child' })
+      notify('backgroundTask/changed', { threadId: 'grandchild' })
+    })
+    await screen.findByRole('button', { name: /Child job/ })
+    await screen.findByRole('button', { name: /Grandchild job/ })
+    const stops = screen.getAllByRole('button', { name: 'Stop background task' })
+    expect(stops).toHaveLength(2)
+
+    fireEvent.click(stops[0])
+    await waitFor(() => expect(stops[0]).toHaveAttribute('aria-busy', 'true'))
+    expect(stops[1]).not.toHaveAttribute('aria-busy', 'true')
+
+    await act(async () => { resolveStop({ task: { ...childTask, status: 'stopped' } }) })
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Stop background task' })).toHaveLength(1))
+    expect(request).toHaveBeenCalledWith(
+      source.connectionKey, 'backgroundTask/stop', { threadId: 'child', taskId: 'shared_1' }, undefined,
+      { connectionId: source.connectionId }
+    )
+  })
 })

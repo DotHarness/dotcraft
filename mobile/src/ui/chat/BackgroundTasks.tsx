@@ -214,7 +214,7 @@ function Section({
           <Icon name="chevronDown" size={16} color={colors.textSecondary} />
         </View>
       </Pressable>
-      {open ? tasks.map((task) => <TaskCard key={`${task.kind}:${task.id}`} task={task} onStop={onStop} />) : null}
+      {open ? tasks.map((task) => <TaskCard key={`${task.ownerThreadId}:${task.kind}:${task.id}`} task={task} onStop={onStop} />) : null}
     </View>
   )
 }

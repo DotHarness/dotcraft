@@ -201,6 +201,84 @@ public sealed partial class SessionTaskNotificationTests
         Assert.Empty(await harness.Service.ListCustomBackgroundTasksAsync(harness.ThreadId));
     }
 
+    [Fact]
+    public async Task CustomBackgroundTaskKind_IsolatesPluginCancellationAndLeavesStoppingUnsettled()
+    {
+        var registry = new ContributionRegistry();
+        var customKind = new FakeCustomTaskKind();
+        var cancellingKind = new CancellingListTaskKind();
+        var stoppingKind = new SlowStoppingTaskKind();
+        using var h1 = registry.Add<IBackgroundTaskKind>(cancellingKind);
+        using var h2 = registry.Add<IBackgroundTaskKind>(customKind);
+        using var h3 = registry.Add<IBackgroundTaskKind>(stoppingKind);
+        await using var harness = await CreateHarnessAsync(contributions: registry);
+
+        var healthy = customKind.AddRunning(harness.ThreadId, "job_ok", "Build bundle");
+        var listed = await harness.Service.ListCustomBackgroundTasksAsync(harness.ThreadId);
+        Assert.Equal(healthy.TaskId, Assert.Single(listed).Task.TaskId);
+
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            harness.Service.ListCustomBackgroundTasksAsync(harness.ThreadId, ct: cancelled.Token));
+
+        var slow = stoppingKind.AddRunning(harness.ThreadId, "slow_1", "Slow job");
+        var stopped = await harness.Service.StopCustomBackgroundTaskAsync(harness.ThreadId, slow.TaskId);
+        Assert.Equal(BackgroundTaskStatus.Stopping, stopped.Task.Status);
+        Assert.False(slow.Latch!.Notified);
+        Assert.True(slow.Latch.TryClaimNotification());
+    }
+
+    private sealed class CancellingListTaskKind : IBackgroundTaskKind
+    {
+        public string Kind => "cancelling_list";
+
+        public Task<BackgroundTask?> FindAsync(BackgroundTaskCaller caller, string taskId, CancellationToken ct) =>
+            Task.FromResult<BackgroundTask?>(null);
+
+        public Task<IReadOnlyList<BackgroundTask>> ListAsync(BackgroundTaskCaller caller, CancellationToken ct) =>
+            throw new OperationCanceledException("plugin unloading");
+
+        public Task StopAsync(BackgroundTask task, CancellationToken ct) => Task.CompletedTask;
+    }
+
+    private sealed class SlowStoppingTaskKind : IBackgroundTaskKind
+    {
+        private readonly Dictionary<string, BackgroundTask> _tasks = new(StringComparer.Ordinal);
+
+        public string Kind => "slow";
+
+        public string? TaskIdPrefix => "slow_";
+
+        public BackgroundTask AddRunning(string threadId, string taskId, string label)
+        {
+            var task = new BackgroundTask
+            {
+                TaskId = taskId,
+                Kind = Kind,
+                OwnerThreadId = threadId,
+                Label = label,
+                Status = BackgroundTaskStatus.Running,
+                Latch = new BackgroundTaskLatch()
+            };
+            _tasks[taskId] = task;
+            return task;
+        }
+
+        public Task<BackgroundTask?> FindAsync(BackgroundTaskCaller caller, string taskId, CancellationToken ct) =>
+            Task.FromResult(_tasks.TryGetValue(taskId, out var task) && task.OwnerThreadId == caller.Thread.Id ? task : null);
+
+        public Task<IReadOnlyList<BackgroundTask>> ListAsync(BackgroundTaskCaller caller, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<BackgroundTask>>([]);
+
+        public Task StopAsync(BackgroundTask task, CancellationToken ct)
+        {
+            if (_tasks.TryGetValue(task.TaskId, out var current))
+                _tasks[task.TaskId] = current with { Status = BackgroundTaskStatus.Stopping };
+            return Task.CompletedTask;
+        }
+    }
+
     private sealed class ThrowingListTaskKind : IBackgroundTaskKind
     {
         public string Kind => "broken_list";

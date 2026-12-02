@@ -98,7 +98,7 @@ public sealed class BackgroundTaskRegistry
             {
                 listed = await kind.ListAsync(caller, ct).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 _logger?.LogWarning(ex, "Background task kind '{Kind}' failed while listing tasks.", kind.Kind);
                 continue;
@@ -194,7 +194,7 @@ public sealed class BackgroundTaskRegistry
         }
 
         var current = await ReadAsync(kind, caller, task).ConfigureAwait(false);
-        var settled = current.Status != BackgroundTaskStatus.Running;
+        var settled = current.Status is not (BackgroundTaskStatus.Running or BackgroundTaskStatus.Stopping);
         if (latch != null && latch.EndStop(settled) && !settled)
         {
             current = await ReadAsync(kind, caller, task).ConfigureAwait(false);

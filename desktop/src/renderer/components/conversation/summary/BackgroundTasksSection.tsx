@@ -54,6 +54,10 @@ function elapsed(startedAt: string | null, now: number): string | undefined {
   return Number.isFinite(start) ? formatDurationShort(now - start) : undefined
 }
 
+function customTaskKey(ownerThreadId: string, taskId: string): string {
+  return `${ownerThreadId}\0${taskId}`
+}
+
 function CustomTaskRow({ services, threadId, task, now, stopping, onStop }: {
   services: SummaryServices
   threadId: string
@@ -66,7 +70,7 @@ function CustomTaskRow({ services, threadId, task, now, stopping, onStop }: {
   const presenter = useDesktopPluginBackgroundTaskPresenter(task.kind)
   const triggerKind: BackgroundTaskKind = `task:${task.kind}`
   const label = task.label || task.displayName
-  const isStopping = stopping === task.taskId || task.status === 'stopping'
+  const isStopping = stopping === customTaskKey(task.ownerThreadId, task.taskId) || task.status === 'stopping'
   const onClick = task.ownerThreadId !== threadId
     ? () => openSubAgent(threadId, task.ownerThreadId)
     : presenter?.open
@@ -158,7 +162,7 @@ export function BackgroundTasksSection({ services, threadId, terminals: ownTermi
     t('summary.stopWorkflowFailed')
   )
   const stopCustomTask = (ownerThreadId: string, taskId: string): void => void settle(
-    taskId,
+    customTaskKey(ownerThreadId, taskId),
     () => ownerThreadId === threadId ? stopSummaryCustomTask(services, threadId, taskId) : stopSubAgentCustomTask(ownerThreadId, taskId),
     t('summary.stopBackgroundTaskFailed')
   )
@@ -209,7 +213,7 @@ export function BackgroundTasksSection({ services, threadId, terminals: ownTermi
       })}
       {customTasks.map((task) => (
         <CustomTaskRow
-          key={task.taskId}
+          key={customTaskKey(task.ownerThreadId, task.taskId)}
           services={services}
           threadId={threadId}
           task={task}
