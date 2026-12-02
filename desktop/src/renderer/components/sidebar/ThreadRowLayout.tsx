@@ -1,6 +1,7 @@
 import type { CSSProperties, HTMLAttributes, ReactNode } from 'react'
 import { CornerDownRight } from 'lucide-react'
 import { SIDEBAR_ROW_MIN_HEIGHT } from './sidebarNavRowStyles'
+import { MAX_NEST_DEPTH } from './linkedChatNesting'
 
 /**
  * Shared by the foreground `ThreadEntry` and the secondary `ReadonlyThreadRow`
@@ -23,6 +24,7 @@ const subAgentMarkerStyle: CSSProperties = {
 
 export interface ThreadRowLayoutProps {
   subAgentDepth?: number
+  nestDepth?: number
   isSubAgent?: boolean
   /** Reserve the pin-column inset instead of indenting by depth. */
   canPin?: boolean
@@ -66,6 +68,7 @@ export interface ThreadRowLayoutProps {
  */
 export function ThreadRowLayout({
   subAgentDepth = 0,
+  nestDepth = 0,
   isSubAgent = false,
   canPin = false,
   subAgentLabel,
@@ -92,6 +95,7 @@ export function ThreadRowLayout({
   containerStyle,
   containerProps
 }: ThreadRowLayoutProps): JSX.Element {
+  const nestIndent = Math.min(nestDepth, MAX_NEST_DEPTH)
   const paddingLeft = threadRowPaddingLeft({ canPin, subAgentDepth })
   const gridColumns = badge
     ? `minmax(0, 1fr) ${badgeColumn} ${statusColumn}`
@@ -129,6 +133,15 @@ export function ThreadRowLayout({
         </span>
       )}
       {leading}
+      {nestIndent > 0 && (
+        <span
+          aria-hidden="true"
+          style={{
+            width: `calc(${nestIndent} * (var(--sidebar-leading-slot-width) + var(--sidebar-leading-gap)) - var(--sidebar-leading-gap))`,
+            flexShrink: 0
+          }}
+        />
+      )}
       {mainOverride ?? (
         <div
           data-testid={gridTestId}

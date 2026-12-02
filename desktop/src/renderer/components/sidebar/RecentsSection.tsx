@@ -12,6 +12,7 @@ import { ReadonlyThreadRow } from './ReadonlyThreadRow'
 import { ThreadEntry } from './ThreadEntry'
 import { ThreadListRow } from './ThreadListRow'
 import type { ThreadDropPlacement } from './threadOrdering'
+import type { NestedFamily } from './linkedChatNesting'
 import { projectIdentity } from './projectThreads'
 import { newSectionMenuItem } from './sections/moveToSectionMenu'
 import { SidebarSectionDropTarget } from './sections/SidebarSectionDropTarget'
@@ -30,6 +31,8 @@ export interface RecentsRow {
   project: WorkspaceProjectSummary
   interactive: boolean
   pinned: boolean
+  nestDepth?: number
+  nestedFamily?: NestedFamily<ThreadSummary>
 }
 
 export function RecentsSection({
@@ -140,13 +143,19 @@ export function RecentsSection({
                 listId="recents"
                 threadId={row.thread.id}
                 home={row.project.kind === 'chat'}
-                reorderable={reorderEnabled && !row.pinned}
+                reorderable={reorderEnabled && !row.pinned && !row.nestDepth}
                 onMove={onMove}
               >
                 {row.interactive ? (
-                  <ThreadEntry thread={row.thread} />
+                  <ThreadEntry thread={row.thread} nestDepth={row.nestDepth} nestedFamily={row.nestedFamily} />
                 ) : (
-                  <ReadonlyThreadRow thread={row.thread} project={row.project} pinned={row.pinned} />
+                  <ReadonlyThreadRow
+                    thread={row.thread}
+                    project={row.project}
+                    pinned={row.pinned}
+                    nestDepth={row.nestDepth}
+                    nestedFamily={row.nestedFamily}
+                  />
                 )}
               </ThreadListRow>
             ))}

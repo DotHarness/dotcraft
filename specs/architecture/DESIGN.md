@@ -2037,7 +2037,12 @@ Sidebar section labels, project icon slots, and section-level empty states share
 an origin 16px from the rail edge. Project names, top-level chat titles,
 project-level empty states, loading skeleton titles, and Show more/Show less
 labels share the 42px text origin: 16px plus an 18px leading slot and an 8px gap.
-Loading and empty states keep that slot even when they have no icon.
+Loading and empty states keep that slot even when they have no icon. A chat
+nested under the chat that started it keeps its pin slot in the leading column
+and indents its title by one leading slot plus its gap per level. Nesting adds
+no connector line or glyph. The parent carries the family's one mark: a 14px
+chevron in `--text-dimmed`, 2px after its title text rather than with the
+trailing marks, pointing down while unfolded and to the inline end while folded.
 
 A sidebar thread title that does not fit fades out over its last 16px instead of
 ending in an ellipsis; a title that fits is never masked. Resting on the row

@@ -77,7 +77,7 @@ function ChatRow({ chat, busy, disabled, onUnfollow }: {
       meta={outcome}
       title={`${chat.title} · ${chat.projectName}`}
       onClick={() => void openThread(chat.threadId, chat.projectId)}
-      trailing={chat.followed ? (
+      trailing={
         <IconButton
           size={24}
           icon={busy ? <Spinner size={14} /> : <Unlink {...ACTION_GLYPH} />}
@@ -87,7 +87,7 @@ function ChatRow({ chat, busy, disabled, onUnfollow }: {
           aria-busy={busy || undefined}
           onClick={onUnfollow}
         />
-      ) : undefined}
+      }
     />
   )
 }

@@ -159,11 +159,46 @@ describe('following an existing chat', () => {
     await settle()
     expect(parent.notify).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ status: 'completed', result: 'New result' }))
 
-    reopened.unfollow(reopened.list(PARENT)[0])
+    reopened.unlink(reopened.list(PARENT)[0])
     runtime(reopened, child, { activeTurnId: 'later', waitingOnInput: true })
     await settle()
     expect(parent.notify).toHaveBeenCalledTimes(1)
     expect(new DesktopLinkedChats(filePath).list(PARENT)).toEqual([])
+  })
+
+  it('detaches a chat started here so its parent is no longer reported to', async () => {
+    const filePath = statePath()
+    const { chats, parent, child } = await fixture(filePath)
+    runtime(chats, child, { activeTurnId: 'running', running: true })
+    expect(chats.startedLinks()).toHaveLength(1)
+    expect(chats.holdsConnection(child.connection)).toBe(true)
+
+    expect(chats.detach({ threadId: CHILD.threadId, projectId: CHILD.projectId })).toBe(true)
+    child.state.turns = [turn('running', 'completed', [agentMessage('Done')])]
+    runtime(chats, child, { running: false })
+    await settle()
+
+    expect(parent.notify).not.toHaveBeenCalled()
+    expect(chats.startedLinks()).toEqual([])
+    expect(chats.holdsConnection(child.connection)).toBe(false)
+    expect(new DesktopLinkedChats(filePath).list(PARENT)).toEqual([])
+    expect(chats.detach({ threadId: CHILD.threadId, projectId: CHILD.projectId })).toBe(false)
+  })
+
+  it('remembers a removed link until the chat is followed again or archived', async () => {
+    const filePath = statePath()
+    const { chats, child } = await fixture(filePath)
+    chats.detach({ threadId: CHILD.threadId, projectId: CHILD.projectId })
+    expect(new DesktopLinkedChats(filePath).wasStopped(PARENT, CHILD)).toBe(true)
+    expect(chats.stoppedChildren(PARENT.threadId)).toEqual([{ threadId: CHILD.threadId, projectId: CHILD.projectId, workspacePath: CHILD.workspacePath }])
+
+    chats.follow(PARENT, CHILD)
+    expect(chats.wasStopped(PARENT, CHILD)).toBe(false)
+    chats.unlink(chats.list(PARENT)[0])
+    expect(chats.wasStopped(PARENT, CHILD)).toBe(true)
+
+    chats.handleNotification(child.connection, 'thread/archived', { threadId: CHILD.threadId })
+    expect(new DesktopLinkedChats(filePath).wasStopped(PARENT, CHILD)).toBe(false)
   })
 
   it('blocks a report cycle through started and followed chats', () => {

@@ -139,9 +139,7 @@ async function changeThreadFollow(
   const existing = linkedChats.find(parent, threadId, projectId)
   if (!follow) {
     if (!existing) return ok('This chat was not followed.', { threadId, following: false, changed: false })
-    if (!linkedChats.unfollow(existing)) {
-      return followResult(existing.child, 'Still following a chat started here', true, false)
-    }
+    linkedChats.unlink(existing)
     return followResult(existing.child, 'Stopped following', false, true)
   }
   if (existing) return followResult(existing.child, 'Already following', true, false)
@@ -512,7 +510,7 @@ function formatThreadSummaryLine(thread: JsonObject): string {
   const state = formatThreadSummaryState(thread)
   const linkLabel = thread.linked === true
     ? (thread.startedHere === true ? ' (started here)' : ' (followed)')
-    : ''
+    : thread.stoppedFollowing === true ? ' (stopped following)' : ''
   return `- ${thread.id}: ${title} [${state}]${thread.projectName ? ` · ${thread.projectName}` : ''}${linkLabel}`
 }
 

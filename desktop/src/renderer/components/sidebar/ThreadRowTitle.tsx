@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type JSX } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react'
 import { Split } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { ActionTooltip } from '../ui/ActionTooltip'
@@ -9,10 +9,12 @@ const LEFT_FADE_PX = 8
 export function ThreadRowTitle({
   title,
   worktreeBranch,
+  besideTitle,
   onVisibilityChange
 }: {
   title: string
   worktreeBranch?: string | null
+  besideTitle?: ReactNode
   onVisibilityChange?: (onScreen: boolean) => void
 }): JSX.Element {
   const t = useT()
@@ -48,7 +50,7 @@ export function ThreadRowTitle({
   const worktreeLabel = worktreeBranch ? t('threadHeader.worktreeBadge', { branch: worktreeBranch }) : null
 
   return (
-    <span className="dc-thread-name">
+    <span className="dc-thread-name" data-beside-title={besideTitle ? 'true' : undefined}>
       <span
         ref={outerRef}
         className="dc-thread-title"
@@ -64,6 +66,7 @@ export function ThreadRowTitle({
           {title}
         </span>
       </span>
+      {besideTitle}
       {worktreeLabel && (
         <ActionTooltip label={worktreeLabel} placement="top">
           <span className="dc-thread-worktree-mark" role="img" aria-label={worktreeLabel}>

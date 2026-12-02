@@ -15,6 +15,8 @@ import type { WorkspaceProjectSummary } from '../../../shared/workspaceProjects'
 import type { SidebarThreadSortMode } from '../../../shared/sidebarThreadOrder'
 import { normalizeWorkspaceProjectKey } from '../../../shared/workspaceProjectKey'
 import { ThreadEntry } from './ThreadEntry'
+import { foldNestedEntries, nestStartedChats, nestedRootCount, previewNestedEntries } from './linkedChatNesting'
+import { useLinkedChatsStore, useLinkedChatStartsTracking } from '../../stores/linkedChatsStore'
 import { ReadonlyThreadRow } from './ReadonlyThreadRow'
 import { useSyncSecondaryProjectAutomations } from './ThreadScheduledTask'
 import { workspacePathName } from './ThreadEntryDetails'
@@ -98,6 +100,7 @@ export function ThreadList({
     projectSort,
     projectOrder,
     collapsedProjectIds,
+    foldedThreadIds,
     setRecentsSort,
     setProjectsSort,
     setPinnedSort,
@@ -113,6 +116,16 @@ export function ThreadList({
   const [expandedThreadLists, setExpandedThreadLists] = useState<Set<string>>(() => new Set())
   // The selector allocates an array, so Zustand needs shallow equality for a stable snapshot.
   const filteredThreads = useThreadStore(useShallow(selectFilteredThreads))
+  useLinkedChatStartsTracking()
+  const linkedChatStarts = useLinkedChatsStore((state) => state.startsByThread)
+  const startedFrom = (threadId: string): string | undefined => linkedChatStarts.get(threadId)?.parentThreadId
+  const foldedThreads = new Set(foldedThreadIds)
+  const nestThreads = (threads: ThreadSummary[]) => foldNestedEntries(
+    nestStartedChats(threads, (thread) => thread.id, startedFrom),
+    (thread) => thread.id,
+    (threadId) => foldedThreads.has(threadId),
+    activeThreadId
+  )
   const dragActive = useDragDropStore((s) => s.active)
   const dragHintTitle =
     dragActive?.kind === 'automation-task' ? dragActive.title : null
@@ -329,19 +342,21 @@ export function ThreadList({
           }
         }
       }
-      const ordered = orderThreadsBySortMode(
+      const { visible, families } = nestThreads(orderThreadsBySortMode(
         [...candidates.values()].map((candidate) => candidate.thread),
         mode,
         manualOrder
-      )
+      ))
       return [
         ...pinnedRows,
-        ...ordered.map((thread) => {
+        ...visible.map(({ item: thread, depth }) => {
           const candidate = candidates.get(thread.id)!
           return {
             ...candidate,
             key: `${projectIdentity(candidate.project)}:${thread.id}`,
-            pinned: false
+            pinned: false,
+            nestDepth: depth,
+            nestedFamily: families.get(thread.id)
           }
         })
       ]
@@ -370,7 +385,7 @@ export function ThreadList({
 
     const recentsRows = buildRecentsRows(searchQuery, recentsSort, recentsOrder)
     const recentsReorderIds = topLevelThreadIds(
-      recentsRows.filter((row) => !row.pinned).map((row) => row.thread)
+      recentsRows.filter((row) => !row.pinned && !row.nestDepth).map((row) => row.thread)
     )
     const recentsSortable =
       buildRecentsRows('', recentsSort, recentsOrder).filter((row) => !row.pinned).length > 1
@@ -401,24 +416,22 @@ export function ThreadList({
       const detailThreads = foregroundListMatchesProject
         ? orderSubAgentsAfterParents(visibleProjectThreads(threadList))
         : orderSubAgentsAfterParents(filterProjectThreads(project, ''))
-      const projectThreads = orderSubAgentsAfterParents(orderThreadsBySortMode(
+      const { visible: projectEntries, families: projectFamilies } = nestThreads(orderSubAgentsAfterParents(orderThreadsBySortMode(
         excludePinnedThreadTrees(rawProjectThreads, projectExcludedIds),
         projectsSort,
         projectOrders[projectOrderKey(projectKey)] ?? []
-      ))
-      const projectReorderIds = topLevelThreadIds(projectThreads)
+      )))
+      const projectReorderIds = topLevelThreadIds(projectEntries.filter((entry) => entry.depth === 0).map((entry) => entry.item))
       const reorderEnabled = projectsSort === 'manual' && !searching
       const threadListExpanded = searching || expandedThreadLists.has(orderKey)
-      const threadListTruncatable = projectThreads.length > PROJECT_THREAD_PREVIEW_COUNT
-      const visibleThreads = threadListExpanded || !threadListTruncatable
-        ? projectThreads
-        : projectThreads.filter((thread, index) =>
-          index < PROJECT_THREAD_PREVIEW_COUNT || thread.id === activeThreadId
-        )
+      const threadListTruncatable = nestedRootCount(projectEntries) > PROJECT_THREAD_PREVIEW_COUNT
+      const visibleEntries = threadListExpanded || !threadListTruncatable
+        ? projectEntries
+        : previewNestedEntries(projectEntries, PROJECT_THREAD_PREVIEW_COUNT, (thread) => thread.id, activeThreadId)
       const activity = getProjectActivity(detailThreads)
       const showProjectThreadSkeleton =
         openingProject &&
-        (foregroundOpening || project.state === 'connecting' || (projectThreads.length === 0 && !project.threadListLoaded))
+        (foregroundOpening || project.state === 'connecting' || (projectEntries.length === 0 && !project.threadListLoaded))
       const collapsed = cold || (!showProjectThreadSkeleton && collapsedProjectKeys.has(orderKey))
       return (
         <ProjectListItem
@@ -458,22 +471,27 @@ export function ThreadList({
                       : t('projectsRail.noChats')}
                   />
                 )}
-                {projectThreads.length > 0 && (
+                {projectEntries.length > 0 && (
                   <div role="list" aria-label={project.name || project.path}>
-                    {visibleThreads.map((thread) => (
+                    {visibleEntries.map(({ item: thread, depth }) => (
                       <ThreadListRow
                         key={thread.id}
                         listId={`project:${projectKey}`}
                         threadId={thread.id}
-                        reorderable={reorderEnabled}
+                        reorderable={reorderEnabled && depth === 0}
                         onMove={(movedId, targetId, placement) =>
                           setProjectOrder(projectKey, moveThreadId(projectReorderIds, movedId, targetId, placement))
                         }
                       >
                         {isForeground ? (
-                          <ThreadEntryWrapper thread={thread} />
+                          <ThreadEntry thread={thread} nestDepth={depth} nestedFamily={projectFamilies.get(thread.id)} />
                         ) : (
-                          <ReadonlyThreadRow thread={thread} project={project} />
+                          <ReadonlyThreadRow
+                            thread={thread}
+                            project={project}
+                            nestDepth={depth}
+                            nestedFamily={projectFamilies.get(thread.id)}
+                          />
                         )}
                       </ThreadListRow>
                     ))}

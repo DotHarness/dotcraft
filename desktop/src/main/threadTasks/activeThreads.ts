@@ -119,7 +119,10 @@ async function listProjectActiveThreads(
       activeState: active.activeState,
       ...(active.waitingFor ? { waitingFor: active.waitingFor } : {}),
       linked: Boolean(link),
-      ...(link ? { startedHere: !link.followed } : {})
+      ...(link ? { startedHere: !link.followed } : {}),
+      ...(!link && options.parent && options.linkedChats?.wasStopped(options.parent, { threadId: id, projectId: project.id })
+        ? { stoppedFollowing: true }
+        : {})
     })
   }
   return items

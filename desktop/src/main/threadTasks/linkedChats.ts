@@ -122,12 +122,31 @@ export class DesktopLinkedChats {
     return 'followed'
   }
 
-  unfollow(link: LinkedChat): boolean {
+  unlink(link: Pick<LinkedChat, 'parent' | 'child'>): boolean {
     const stored = this.store.get(link)
-    if (!this.store.removeFollow(link)) return false
-    if (stored) this.clearPendingWaits(stored)
+    if (!stored) return false
+    this.store.removeLink(link)
+    this.clearPendingWaits(stored)
     this.onConnectionNeedsChanged?.()
     return true
+  }
+
+  detach(child: Pick<LinkedChatRef, 'threadId' | 'projectId'>): boolean {
+    const link = this.store.all().find((candidate) => !candidate.followed &&
+      candidate.child.threadId === child.threadId && candidate.child.projectId === child.projectId)
+    return link ? this.unlink(link) : false
+  }
+
+  wasStopped(parent: LinkedChatRef, child: Pick<LinkedChatRef, 'threadId' | 'projectId'>): boolean {
+    return this.store.wasStopped(parent, child)
+  }
+
+  stoppedChildren(parentThreadId: string): Array<Pick<LinkedChatRef, 'threadId' | 'projectId'>> {
+    return this.store.stoppedChildren(parentThreadId)
+  }
+
+  startedLinks(): Array<Pick<LinkedChat, 'parent' | 'child'>> {
+    return this.store.all().filter((link) => !link.followed).map(({ parent, child }) => ({ parent: { ...parent }, child: { ...child } }))
   }
 
   removeForParent(parentThreadId: string): boolean {

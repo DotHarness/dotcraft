@@ -304,7 +304,7 @@ export function buildDesktopThreadDynamicTools(local = true): DynamicToolSpec[] 
     {
       namespace: DESKTOP_THREAD_TOOL_NAMESPACE,
       name: 'UnfollowThread',
-      description: 'Stop following a chat added with FollowThread.',
+      description: 'Stop automatic reports from a chat this chat started or follows. The chat keeps running.',
       inputSchema: {
         type: 'object',
         properties: { threadId: { type: 'string' }, project: PROJECT_PROPERTY },

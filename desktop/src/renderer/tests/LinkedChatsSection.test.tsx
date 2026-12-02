@@ -30,14 +30,14 @@ afterEach(() => {
 })
 
 describe('Linked chats Summary section', () => {
-  it('offers Stop following only for followed chats and removes the row once unfollowed', async () => {
+  it('offers Stop following for started and followed chats and removes the row once unfollowed', async () => {
     const host = show([chat('started', 'Started here', false), chat('followed', 'Followed chat', true)], { ok: true })
     const buttons = screen.getAllByRole('button', { name: 'Stop following' })
-    expect(buttons).toHaveLength(1)
+    expect(buttons).toHaveLength(2)
     fireEvent.click(buttons[0])
-    await waitFor(() => expect(screen.queryByText('Followed chat')).toBeNull())
-    expect(host.unfollowLinkedChat).toHaveBeenCalledWith({ threadId: 'parent', childThreadId: 'followed', projectId: 'project' })
-    expect(screen.getByText('Started here')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByText('Started here')).toBeNull())
+    expect(host.unfollowLinkedChat).toHaveBeenCalledWith({ threadId: 'parent', childThreadId: 'started', projectId: 'project' })
+    expect(screen.getByText('Followed chat')).toBeTruthy()
   })
 
   it('keeps the row and reports a failed unfollow', async () => {

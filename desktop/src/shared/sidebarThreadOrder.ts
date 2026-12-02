@@ -15,6 +15,7 @@ export interface SidebarThreadOrderSettings {
   projectSort?: SidebarThreadSortMode
   projectOrder?: string[]
   collapsedProjectIds?: string[]
+  foldedThreadIds?: string[]
 }
 
 export function normalizeSidebarThreadSortMode(

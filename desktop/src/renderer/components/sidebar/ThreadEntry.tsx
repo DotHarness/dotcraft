@@ -6,7 +6,7 @@ import { useConnectionStore } from '../../stores/connectionStore'
 import { useLocale, useT } from '../../contexts/LocaleContext'
 import { formatRelativeTime } from '../../utils/relativeTime'
 import { Input } from '../ui/Input'
-import type { ContextMenuPosition } from '../ui/ContextMenu'
+import type { ContextMenuItem, ContextMenuPosition } from '../ui/ContextMenu'
 import { ContextMenu } from '../ui/ContextMenu'
 import { useConfirmDialog } from '../ui/ConfirmDialog'
 import { Spinner } from '../ui/Spinner'
@@ -38,12 +38,17 @@ import { buildWorkspaceOpenDeepLink } from '../../../shared/desktopDeepLink'
 import { buildOpenInSubmenu, useOpenTargets } from '../../utils/openTargets'
 import { useMoveToSectionMenuEntry } from './sections/moveToSectionMenu'
 import { useSidebarSectionDrag } from './sections/sidebarSectionDrag'
+import { NestedChatsToggle, useLinkedChatRow } from './linkedChatRow'
+import type { NestedFamily } from './linkedChatNesting'
+import { projectIdentity } from './projectThreads'
 
 interface ThreadEntryProps {
   thread: ThreadSummary
+  nestDepth?: number
+  nestedFamily?: NestedFamily<ThreadSummary>
 }
 
-export function ThreadEntry({ thread }: ThreadEntryProps): JSX.Element {
+export function ThreadEntry({ thread, nestDepth = 0, nestedFamily }: ThreadEntryProps): JSX.Element {
   const locale = useLocale()
   const t = useT()
   const {
@@ -108,6 +113,7 @@ export function ThreadEntry({ thread }: ThreadEntryProps): JSX.Element {
   const openRoot = project?.remote
     ? null
     : thread.effectiveWorkspacePath?.trim() || thread.workspacePath?.trim() || null
+  const linkedChat = useLinkedChatRow(thread, project ? projectIdentity(project) : identityPath)
   const scheduledTasks = useForegroundThreadScheduledTasks(thread, isSubAgent)
   const originConnectionKey = useConnectionStore((s) => s.status === 'connected' ? s.connectionKey : null)
   const originConnectionId = useConnectionStore((s) => s.connectionId)
@@ -125,7 +131,8 @@ export function ThreadEntry({ thread }: ThreadEntryProps): JSX.Element {
     origin,
     scheduledTasks: scheduledTasks.automations,
     scheduledTasksInteractive: true,
-    onScreen
+    onScreen,
+    startedFrom: linkedChat.startedFrom
   })
   const rowPull = threadDetails.rowPull
   const canPin = !isSubAgent && thread.status !== 'archived'
@@ -279,6 +286,7 @@ export function ThreadEntry({ thread }: ThreadEntryProps): JSX.Element {
       <ThreadRowLayout
         isSubAgent={isSubAgent}
         subAgentDepth={subAgentDepth}
+        nestDepth={nestDepth}
         canPin={canPin}
         subAgentLabel={t('threadEntry.subAgent')}
         hoverable={!renaming && !dragKind}
@@ -291,6 +299,7 @@ export function ThreadEntry({ thread }: ThreadEntryProps): JSX.Element {
           <ThreadRowTitle
             title={displayName}
             worktreeBranch={thread.worktree?.branchName?.trim() || null}
+            besideTitle={nestedFamily ? <NestedChatsToggle threadId={thread.id} family={nestedFamily} /> : undefined}
             onVisibilityChange={setOnScreen}
           />
         }
@@ -531,6 +540,7 @@ export function ThreadEntry({ thread }: ThreadEntryProps): JSX.Element {
           deepLinkWorkspacePath={deepLinkWorkspacePath}
           openRoot={openRoot}
           allowLifecycleActions={!isSubAgent}
+          detachItem={linkedChat.detachItem}
         />
       )}
     </>
@@ -567,6 +577,7 @@ interface ThreadEntryContextMenuProps {
   deepLinkWorkspacePath: string | null
   openRoot: string | null
   allowLifecycleActions: boolean
+  detachItem: ContextMenuItem | null
 }
 
 function ThreadEntryContextMenu({
@@ -577,7 +588,8 @@ function ThreadEntryContextMenu({
   thread,
   deepLinkWorkspacePath,
   openRoot,
-  allowLifecycleActions
+  allowLifecycleActions,
+  detachItem
 }: ThreadEntryContextMenuProps): JSX.Element {
   const t = useT()
   const openTargets = useOpenTargets(openRoot, openRoot != null)
@@ -665,6 +677,7 @@ function ThreadEntryContextMenu({
             ]
           : []),
         ...(moveToSection ? [moveToSection] : []),
+        ...(detachItem ? [detachItem] : []),
         {
           label: t('threadEntry.rename'),
           icon: <Pencil size={14} aria-hidden />,

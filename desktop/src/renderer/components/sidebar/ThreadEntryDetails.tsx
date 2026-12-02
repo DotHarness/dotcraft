@@ -68,7 +68,8 @@ export function useThreadEntryDetails({
   origin,
   scheduledTasks,
   scheduledTasksInteractive = false,
-  onScreen = false
+  onScreen = false,
+  startedFrom
 }: {
   thread: ThreadSummary
   project?: WorkspaceProjectSummary | null
@@ -78,6 +79,7 @@ export function useThreadEntryDetails({
   scheduledTasks?: readonly AutomationDefinition[]
   scheduledTasksInteractive?: boolean
   onScreen?: boolean
+  startedFrom?: ReactNode
 }): { content: JSX.Element; onOpen: () => void; pull: ForgePullSummary | null; rowPull: ForgePullSummary | null } {
   const recordedBranch = thread.gitInfo?.branch?.trim() || null
   const recordedOrigin = thread.gitInfo?.originUrl?.trim() || null
@@ -146,6 +148,7 @@ export function useThreadEntryDetails({
             <span>{projectName}</span>
           </div>
         )}
+        {startedFrom}
         {checking ? (
           <div className="sidebar-entry-details-row" aria-busy="true" aria-label="Git">
             <GitBranch size={14} strokeWidth={1.8} aria-hidden />

@@ -14,3 +14,10 @@ export interface LinkedChatSummary {
   unread?: true
   createdAt: string
 }
+
+export interface LinkedChatStart {
+  threadId: string
+  projectId: string
+  parentThreadId: string
+  parentProjectId: string
+}

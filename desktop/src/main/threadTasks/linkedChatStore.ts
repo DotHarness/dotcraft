@@ -60,22 +60,35 @@ export function viewLinkedChat({ parent, child, status, followed, waitingFor, un
   }
 }
 
-function linkKey({ parent, child }: Pick<LinkedChat, 'parent' | 'child'>): string {
+function refOf({ threadId, projectId, workspacePath }: LinkedChatRef): LinkedChatRef {
+  return { threadId, projectId, workspacePath }
+}
+
+function linkKey({ parent, child }: { parent: Pick<LinkedChatRef, 'threadId' | 'projectId'>; child: Pick<LinkedChatRef, 'threadId' | 'projectId'> }): string {
   return JSON.stringify([parent.projectId, parent.threadId, child.projectId, child.threadId])
+}
+
+/** A removed link, kept so the caller does not follow that chat again unasked. */
+interface StoppedLink {
+  parent: LinkedChatRef
+  child: LinkedChatRef
 }
 
 export class LinkedChatStore {
   private readonly links = new Map<string, StoredLinkedChat>()
+  private readonly stopped = new Map<string, StoppedLink>()
 
   constructor(private readonly filePath: string | null, private readonly onSaved?: () => void) {
     if (!filePath) return
     try {
-      const { links } = JSON.parse(readFileSync(filePath, 'utf8')) as { links: StoredLinkedChat[] }
+      const { links, stopped } = JSON.parse(readFileSync(filePath, 'utf8')) as { links: StoredLinkedChat[]; stopped: StoppedLink[] }
       for (const link of links) {
         if (Array.isArray(link.pending)) this.links.set(linkKey(link), link)
       }
+      for (const link of stopped) this.stopped.set(linkKey(link), link)
     } catch {
       this.links.clear()
+      this.stopped.clear()
     }
   }
 
@@ -95,6 +108,7 @@ export class LinkedChatStore {
     const key = linkKey({ parent, child })
     const existing = this.links.get(key)
     if (existing) return existing
+    this.stopped.delete(key)
     const link: StoredLinkedChat = {
       parent: { ...parent },
       child: { ...child },
@@ -108,12 +122,19 @@ export class LinkedChatStore {
     return link
   }
 
-  removeFollow(link: LinkedChat): boolean {
+  removeLink(link: Pick<LinkedChat, 'parent' | 'child'>): void {
     const key = linkKey(link)
-    if (!this.links.get(key)?.followed) return false
     this.links.delete(key)
+    this.stopped.set(key, { parent: refOf(link.parent), child: refOf(link.child) })
     this.save()
-    return true
+  }
+
+  wasStopped(parent: LinkedChatRef, child: Pick<LinkedChatRef, 'threadId' | 'projectId'>): boolean {
+    return this.stopped.has(linkKey({ parent, child }))
+  }
+
+  stoppedChildren(parentThreadId: string): Array<Pick<LinkedChatRef, 'threadId' | 'projectId'>> {
+    return [...this.stopped.values()].filter(({ parent }) => parent.threadId === parentThreadId).map(({ child }) => child)
   }
 
   wouldCycle(parent: LinkedChatRef, child: LinkedChatRef): boolean {
@@ -139,10 +160,12 @@ export class LinkedChatStore {
   remove(ref: LinkedChatRef): boolean {
     let changed = false
     const key = linkedChatRefKey(ref)
-    for (const [id, link] of this.links) {
-      if (linkedChatRefKey(link.parent) !== key && linkedChatRefKey(link.child) !== key) continue
-      this.links.delete(id)
-      changed = true
+    for (const links of [this.links, this.stopped]) {
+      for (const [id, link] of links) {
+        if (linkedChatRefKey(link.parent) !== key && linkedChatRefKey(link.child) !== key) continue
+        links.delete(id)
+        changed = true
+      }
     }
     if (changed) this.save()
     return changed
@@ -150,10 +173,12 @@ export class LinkedChatStore {
 
   removeForParent(parentThreadId: string): boolean {
     let changed = false
-    for (const [id, link] of this.links) {
-      if (link.parent.threadId !== parentThreadId) continue
-      this.links.delete(id)
-      changed = true
+    for (const links of [this.links, this.stopped]) {
+      for (const [id, link] of links) {
+        if (link.parent.threadId !== parentThreadId) continue
+        links.delete(id)
+        changed = true
+      }
     }
     if (changed) this.save()
     return changed
@@ -165,7 +190,7 @@ export class LinkedChatStore {
     try {
       mkdirSync(dirname(this.filePath), { recursive: true })
       const temporary = `${this.filePath}.tmp`
-      writeFileSync(temporary, JSON.stringify({ links: this.all() }), 'utf8')
+      writeFileSync(temporary, JSON.stringify({ links: this.all(), stopped: [...this.stopped.values()] }), 'utf8')
       renameSync(temporary, this.filePath)
     } catch (error) {
       console.warn('[linkedChats] failed to save linked chats', error)

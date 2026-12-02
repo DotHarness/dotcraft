@@ -399,6 +399,7 @@ function normalizeSidebarThreadOrderSettings(settings: AppSettings): void {
   settings.projectSort = normalizeSidebarThreadSortMode(settings.projectSort, 'manual')
   settings.projectOrder = normalizeProjectKeyList(settings.projectOrder)
   settings.collapsedProjectIds = normalizeProjectKeyList(settings.collapsedProjectIds)
+  settings.foldedThreadIds = normalizeManualThreadOrder(settings.foldedThreadIds)
 }
 
 export function normalizeShowInMenuBar(settings: AppSettings): boolean | undefined {

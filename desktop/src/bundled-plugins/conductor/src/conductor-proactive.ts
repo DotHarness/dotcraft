@@ -53,7 +53,7 @@ export function buildConductorCheckInPrompt(locale: string, reason: ConductorChe
       : 'The person returned to DotCraft after being away'
   return [
     `${arrival} (interface locale: ${locale}).`,
-    'Check active chats across running projects with ListThreads (activeOnly: true) and follow the ones you do not follow yet with FollowThread.',
+    'Check active chats across running projects with ListThreads (activeOnly: true) and follow the ones you do not follow yet with FollowThread, except chats marked stoppedFollowing.',
     'Also check recent unread completed chats in running projects with ListThreads and ReadThread as needed so newly finished work is not missed.',
     'Chats you already follow report on their own, so do not repeat what you have already told the person.',
     `If there is something new worth telling the person, reply concisely in ${locale} in 1-3 lines, listing chats waiting on the person first and summarizing completed, failed, or running updates.`,

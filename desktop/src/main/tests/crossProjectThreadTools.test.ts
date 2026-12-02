@@ -187,6 +187,17 @@ describe('cross-project Desktop thread tools', () => {
     expect(connect).toHaveBeenCalledOnce()
   })
 
+  it('unfollows a chat started here without contacting it', async () => {
+    const { call, target, links } = fixture()
+    links.link(parent, child)
+    const args = { threadId: child.threadId, project: library.id }
+
+    expect(await call('UnfollowThread', args)).toMatchObject({ structuredContent: { following: false, changed: true } })
+    expect(await call('ListThreads', { linked: true })).toMatchObject({ structuredContent: { threads: [] } })
+    expect(await call('StopThread', args)).toMatchObject({ errorCode: 'NotLinked' })
+    expect(target).not.toHaveBeenCalled()
+  })
+
   it('stops the active turn only in a linked chat, and makes no interrupt request for idle chats', async () => {
     const { call, target, connect, links } = fixture()
     expect(await call('StopThread', { threadId: child.threadId, project: library.id })).toMatchObject({ errorCode: 'NotLinked' })
@@ -237,6 +248,8 @@ describe('cross-project Desktop thread tools', () => {
     }))
     const links = new DesktopLinkedChats(null)
     links.follow(parent, { threadId: 'app-run', projectId: appProject.id, workspacePath: appProject.path, projectName: appProject.name, title: 'Refactor' })
+    links.link(parent, { threadId: 'app-wait', projectId: appProject.id, workspacePath: appProject.path, projectName: appProject.name, title: 'Needs OK' })
+    links.detach({ threadId: 'app-wait', projectId: appProject.id })
     const tasks = new DesktopThreadTasks({ linkedChats: links, store: new ThreadTaskStore(null), getNewTaskPrompt: () => 'ask' })
     const result = await handleDesktopRuntimeThreadToolCall(
       { sendRequest: chatsSend },
@@ -257,7 +270,7 @@ describe('cross-project Desktop thread tools', () => {
       totalMatched: 3,
       nextCursor: null,
       threads: [
-        { id: 'app-wait', project: appProject.id, projectName: appProject.name, activeState: 'needsUser', waitingFor: 'approval', linked: false },
+        { id: 'app-wait', project: appProject.id, projectName: appProject.name, activeState: 'needsUser', waitingFor: 'approval', linked: false, stoppedFollowing: true },
         { id: 'app-run', project: appProject.id, projectName: appProject.name, activeState: 'working', linked: true, startedHere: false },
         { id: 'chat-bg', project: chats.id, projectName: chats.name, activeState: 'working', linked: false }
       ]

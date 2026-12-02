@@ -1,5 +1,5 @@
 import type { TextContextMenuRequest } from '../shared/textContextMenu'
-import type { LinkedChatSummary } from '../shared/linkedChats'
+import type { LinkedChatStart, LinkedChatSummary } from '../shared/linkedChats'
 import {
   LINKED_CHATS_CHANGED_CHANNEL,
   OWNED_THREADS_CHANGED_CHANNEL,
@@ -1435,6 +1435,12 @@ const api = {
     },
     unfollowLinkedChat(params: { threadId: string; childThreadId: string; projectId: string }): Promise<ThreadTaskActionResult> {
       return ipcRenderer.invoke('threadTasks:unfollow-linked-chat', params)
+    },
+    linkedChatStarts(): Promise<LinkedChatStart[]> {
+      return ipcRenderer.invoke('threadTasks:linked-chat-starts')
+    },
+    detachLinkedChat(params: { threadId: string; projectId: string }): Promise<ThreadTaskActionResult> {
+      return ipcRenderer.invoke('threadTasks:detach-linked-chat', params)
     },
     onLinkedChatsChanged(listener: () => void): UnsubscribeFn {
       const wrapped = (): void => listener()

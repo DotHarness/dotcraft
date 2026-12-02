@@ -29,6 +29,8 @@ import { useRememberRowSelection, useThreadRowSelected } from './threadRowSelect
 import { openProjectThread } from './projectConnectionActions'
 import { useMoveToSectionMenuEntry } from './sections/moveToSectionMenu'
 import { useSidebarSectionDrag } from './sections/sidebarSectionDrag'
+import { NestedChatsToggle, useLinkedChatRow } from './linkedChatRow'
+import type { NestedFamily } from './linkedChatNesting'
 
 function toggleWorkspacePin(
   workspacePath: string,
@@ -47,11 +49,15 @@ function toggleWorkspacePin(
 export function ReadonlyThreadRow({
   thread,
   project,
-  pinned = false
+  pinned = false,
+  nestDepth = 0,
+  nestedFamily
 }: {
   thread: ThreadSummary
   project: WorkspaceProjectSummary
   pinned?: boolean
+  nestDepth?: number
+  nestedFamily?: NestedFamily<ThreadSummary>
   variant?: 'project' | 'pinned'
 }): JSX.Element {
   const locale = useLocale()
@@ -67,6 +73,7 @@ export function ReadonlyThreadRow({
   const subAgent = isSubAgentThread(thread)
   const showUnreadDot = !running && !waiting && !subAgent && isThreadUnread(thread)
   const [onScreen, setOnScreen] = useState(false)
+  const linkedChat = useLinkedChatRow(thread, projectIdentity(project))
   const scheduledTasks = useSecondaryThreadScheduledTasks(thread, project, subAgent)
   const origin = useThreadOriginBadge({
     thread,
@@ -83,7 +90,8 @@ export function ReadonlyThreadRow({
     relativeTime,
     origin,
     scheduledTasks: scheduledTasks.automations,
-    onScreen
+    onScreen,
+    startedFrom: linkedChat.startedFrom
   })
   const rowProjectKey = projectIdentity(project)
   const subAgentDepth = getSubAgentDepth(thread)
@@ -179,6 +187,7 @@ export function ReadonlyThreadRow({
       <ThreadRowLayout
         isSubAgent={subAgent}
         subAgentDepth={subAgentDepth}
+        nestDepth={nestDepth}
         canPin={!subAgent}
         subAgentLabel={t('threadEntry.subAgent')}
         rowTestId={`project-thread-entry-${rowProjectKey}-${thread.id}`}
@@ -225,6 +234,7 @@ export function ReadonlyThreadRow({
           <ThreadRowTitle
             title={displayName}
             worktreeBranch={thread.worktree?.branchName?.trim() || null}
+            besideTitle={nestedFamily ? <NestedChatsToggle threadId={thread.id} family={nestedFamily} /> : undefined}
             onVisibilityChange={setOnScreen}
           />
         }
@@ -282,7 +292,9 @@ export function ReadonlyThreadRow({
         position={contextMenu}
         onClose={() => setContextMenu(null)}
         items={[
-          ...(moveToSection ? [moveToSection, { type: 'separator' as const }] : []),
+          ...(moveToSection ? [moveToSection] : []),
+          ...(linkedChat.detachItem ? [linkedChat.detachItem] : []),
+          ...(moveToSection || linkedChat.detachItem ? [{ type: 'separator' as const }] : []),
           {
             label: t('threadEntry.copySessionId'),
             icon: <Copy size={14} aria-hidden />,

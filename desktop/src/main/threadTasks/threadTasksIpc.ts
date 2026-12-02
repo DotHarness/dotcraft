@@ -12,7 +12,7 @@ import {
 } from '../../shared/threadTasks'
 import type { ThreadTaskConnection } from './childThreads'
 import { callingThread } from './threadProjects'
-import type { LinkedChatSummary } from '../../shared/linkedChats'
+import type { LinkedChatStart, LinkedChatSummary } from '../../shared/linkedChats'
 import type {
   BackgroundCheckInRequest,
   BackgroundCheckInResult,
@@ -105,8 +105,26 @@ export function registerThreadTasksIpc(host: ThreadTasksIpcHost, ipc: WindowIpcM
     const linkedChats = host.tasks.linkedChats
     if (!connection || !linkedChats) return { ok: false, error: NOT_CONNECTED }
     const link = linkedChats.find(callingThread(connection, threadId), childThreadId, projectId)
-    if (!link) return { ok: true }
-    return linkedChats.unfollow(link) ? { ok: true } : { ok: false, error: 'Only followed chats can be unfollowed.' }
+    if (link) linkedChats.unlink(link)
+    return { ok: true }
+  })
+
+  ipc.handle('threadTasks:linked-chat-starts', (): LinkedChatStart[] =>
+    (host.tasks.linkedChats?.startedLinks() ?? []).map(({ parent, child }) => ({
+      threadId: child.threadId,
+      projectId: child.projectId,
+      parentThreadId: parent.threadId,
+      parentProjectId: parent.projectId
+    })))
+
+  ipc.handle('threadTasks:detach-linked-chat', (_event, params: unknown): ThreadTaskActionResult => {
+    const record = isRecord(params) ? params : {}
+    const threadId = requireString(record.threadId, 'threadId')
+    const projectId = requireString(record.projectId, 'projectId')
+    const linkedChats = host.tasks.linkedChats
+    if (!linkedChats) return { ok: false, error: NOT_CONNECTED }
+    linkedChats.detach({ threadId, projectId })
+    return { ok: true }
   })
 
   ipc.handle('threadTasks:owned-list', (): OwnedThreadRecord[] => host.ownedThreads.list())

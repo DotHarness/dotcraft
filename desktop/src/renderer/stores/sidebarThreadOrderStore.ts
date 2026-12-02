@@ -19,6 +19,7 @@ interface SidebarThreadOrderState {
   projectSort: SidebarThreadSortMode
   projectOrder: string[]
   collapsedProjectIds: string[]
+  foldedThreadIds: string[]
   hydrate(settings: SidebarThreadOrderSettings): void
   setRecentsSort(mode: SidebarThreadSortMode, snapshot?: string[]): void
   setProjectsSort(mode: SidebarThreadSortMode, snapshots?: Record<string, string[]>): void
@@ -30,6 +31,7 @@ interface SidebarThreadOrderState {
   setProjectSort(mode: SidebarThreadSortMode, snapshot?: string[]): void
   setProjectListOrder(projectKeys: string[]): void
   setProjectsCollapsed(projectKeys: string[], collapsed: boolean): void
+  setThreadFolded(threadId: string, folded: boolean): void
 }
 
 function persist(partial: SidebarThreadOrderSettings): void {
@@ -53,6 +55,7 @@ export const useSidebarThreadOrderStore = create<SidebarThreadOrderState>((set, 
   projectSort: 'manual',
   projectOrder: [],
   collapsedProjectIds: [],
+  foldedThreadIds: [],
 
   hydrate(settings) {
     set({
@@ -65,7 +68,8 @@ export const useSidebarThreadOrderStore = create<SidebarThreadOrderState>((set, 
       projectOrders: normalizeThreadOrderByProject(settings.threadOrderByProject) ?? {},
       projectSort: settings.projectSort === 'updated' ? 'updated' : 'manual',
       projectOrder: normalizeProjectKeyList(settings.projectOrder) ?? [],
-      collapsedProjectIds: normalizeProjectKeyList(settings.collapsedProjectIds) ?? []
+      collapsedProjectIds: normalizeProjectKeyList(settings.collapsedProjectIds) ?? [],
+      foldedThreadIds: normalizeManualThreadOrder(settings.foldedThreadIds) ?? []
     })
   },
 
@@ -146,5 +150,12 @@ export const useSidebarThreadOrderStore = create<SidebarThreadOrderState>((set, 
       : current.filter((key) => !keys.has(key))
     set({ collapsedProjectIds: next })
     persist({ collapsedProjectIds: next })
+  },
+
+  setThreadFolded(threadId, folded) {
+    const current = get().foldedThreadIds
+    const next = folded ? [...new Set([...current, threadId])] : current.filter((id) => id !== threadId)
+    set({ foldedThreadIds: next })
+    persist({ foldedThreadIds: next })
   }
 }))

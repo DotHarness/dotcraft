@@ -88,6 +88,8 @@ export async function collectRunningThreadsSnapshot(
   const recentFinished: RecentFinishedThreadDigest[] = []
   const excludeThreadId = options?.excludeThreadId
   const finishedSinceMs = options?.finishedSinceMs
+  const stopped = new Set((excludeThreadId ? ctx.app?.tasks?.linkedChats?.stoppedChildren(excludeThreadId) ?? [] : [])
+    .map(({ threadId, projectId }) => JSON.stringify([projectId, threadId])))
 
   await Promise.allSettled(
     projects.map(async (project) => {
@@ -100,6 +102,7 @@ export async function collectRunningThreadsSnapshot(
       })
       for (const thread of result.data ?? []) {
         if (!thread.id || (excludeThreadId && thread.id === excludeThreadId)) continue
+        if (stopped.has(JSON.stringify([project.id, thread.id]))) continue
         const classified = classifyActiveThread(thread)
         if (classified) {
           activeThreads.push({
