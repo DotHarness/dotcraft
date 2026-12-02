@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useLocale, useT } from '../../contexts/LocaleContext'
 import { useDismissOnViewportChange, type PopupAnchor } from '../ui/anchoredPopup'
 import { ActionTooltip } from '../ui/ActionTooltip'
+import { Input } from '../ui/Input'
 import {
   DEFAULT_PROJECT_APPEARANCE,
   PROJECT_COLORS,
@@ -187,28 +188,37 @@ export function ProjectAppearancePicker({ anchor, appearance, onChange, onClose,
           </button>
         )}
       </div>
-      <input
-        ref={searchRef}
-        type="search"
+      <div
         className={styles.search}
-        value={query}
-        placeholder={searchLabel}
-        aria-label={searchLabel}
-        autoComplete="off"
-        spellCheck={false}
-        onChange={(event) => setQuery(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return
-          if (event.key === 'ArrowDown') {
-            event.preventDefault()
-            focusGridCell(0)
-          } else if (event.key === 'Enter') {
-            event.preventDefault()
-            if (kind === 'icon' && icons[0]) pickIcon(icons[0])
-            if (kind === 'emoji' && firstEmojiRef.current) pickEmoji(firstEmojiRef.current)
-          }
+        onMouseDown={(event) => {
+          if (event.target !== event.currentTarget) return
+          event.preventDefault()
+          searchRef.current?.focus()
         }}
-      />
+      >
+        <Input
+          bare
+          ref={searchRef}
+          type="search"
+          className={styles.searchInput}
+          value={query}
+          placeholder={searchLabel}
+          aria-label={searchLabel}
+          autoComplete="off"
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'ArrowDown') {
+              event.preventDefault()
+              focusGridCell(0)
+            } else if (event.key === 'Enter') {
+              event.preventDefault()
+              if (kind === 'icon' && icons[0]) pickIcon(icons[0])
+              if (kind === 'emoji' && firstEmojiRef.current) pickEmoji(firstEmojiRef.current)
+            }
+          }}
+        />
+      </div>
       {kind === 'emoji' ? (
         <ProjectEmojiGrid
           query={query}
