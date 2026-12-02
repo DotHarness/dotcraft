@@ -123,6 +123,10 @@ export async function stopSubAgentWorkflow(threadId: string, runId: string): Pro
   await taskControls(threadId).stopWorkflow(runId)
 }
 
+export async function stopSubAgentCustomTask(threadId: string, taskId: string): Promise<void> {
+  await taskControls(threadId).stopCustomTask(taskId)
+}
+
 export function clearSubAgentTaskActivity(parentThreadId: string): void {
   observations.get(parentThreadId)?.dispose()
   observations.delete(parentThreadId)

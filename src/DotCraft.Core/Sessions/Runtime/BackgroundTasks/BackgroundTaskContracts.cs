@@ -87,6 +87,8 @@ public sealed record BackgroundTask
     public BackgroundTaskLatch? Latch { get; init; }
 }
 
+public sealed record CustomBackgroundTask(BackgroundTask Task, string DisplayName);
+
 public sealed record BackgroundTaskCaller(SessionThread Thread, string RootThreadId);
 
 /// <summary>

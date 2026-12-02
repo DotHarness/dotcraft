@@ -10,10 +10,17 @@ import { SheetHeader, SheetLayer } from '../Sheet'
 import { metrics, type, useTheme } from '../theme'
 import { useNow } from '../useNow'
 
-const KIND: Record<BackgroundTask['kind'], { icon: IconName; label: MessageId }> = {
-  shell: { icon: 'squareTerminal', label: 'tasks.kind.shell' },
-  agent: { icon: 'bot', label: 'tasks.kind.agent' },
-  workflow: { icon: 'workflow', label: 'tasks.kind.workflow' },
+const KIND_ICON: Record<BackgroundTask['kind'], IconName> = {
+  shell: 'squareTerminal',
+  agent: 'bot',
+  workflow: 'workflow',
+  custom: 'layers',
+}
+
+const KIND_LABEL: Record<Exclude<BackgroundTask['kind'], 'custom'>, MessageId> = {
+  shell: 'tasks.kind.shell',
+  agent: 'tasks.kind.agent',
+  workflow: 'tasks.kind.workflow',
 }
 
 export function runningTasksLabel(t: I18n['t'], count: number): string {
@@ -64,6 +71,7 @@ function TaskDetail({ task }: { task: BackgroundTask }) {
       </Txt>
     )
   }
+  if (task.kind === 'custom') return null
   const text = task.kind === 'agent' ? task.role : t(task.agents === 1 ? 'tasks.agentsOne' : 'tasks.agentsMany', { count: task.agents })
   return text ? (
     <Txt variant="meta" tone="secondary">
@@ -82,7 +90,7 @@ function TaskCard({ task, onStop }: { task: BackgroundTask; onStop: (task: Backg
   const now = useNow(running)
   const span = elapsed(task, now)
   const time = span !== null ? duration(span, { live: running }) : null
-  const kind = t(KIND[task.kind].label)
+  const kind = task.kind === 'custom' ? task.displayName : t(KIND_LABEL[task.kind])
   const meta = [
     ...(task.status === 'stopped' ? [t('tasks.stopped')] : task.status === 'failed' ? [t('state.failed')] : []),
     ...(task.kind === 'agent' && task.model ? [task.model] : []),
@@ -102,7 +110,7 @@ function TaskCard({ task, onStop }: { task: BackgroundTask; onStop: (task: Backg
   const body = (
     <>
       <View style={styles.kind}>
-        <Icon name={KIND[task.kind].icon} size={18} color={colors.textSecondary} strokeWidth={1.6} />
+        <Icon name={KIND_ICON[task.kind]} size={18} color={colors.textSecondary} strokeWidth={1.6} />
       </View>
       <View style={styles.cardText}>
         <Txt style={styles.title}>{task.title}</Txt>
@@ -143,6 +151,8 @@ function TaskCard({ task, onStop }: { task: BackgroundTask; onStop: (task: Backg
             </Pressable>
           ) : null}
         </View>
+      ) : task.kind === 'custom' ? (
+        <View style={styles.cardHead}>{body}</View>
       ) : (
         <Pressable
           accessibilityRole="button"
@@ -204,7 +214,7 @@ function Section({
           <Icon name="chevronDown" size={16} color={colors.textSecondary} />
         </View>
       </Pressable>
-      {open ? tasks.map((task) => <TaskCard key={`${task.kind}:${task.id}`} task={task} onStop={onStop} />) : null}
+      {open ? tasks.map((task) => <TaskCard key={`${task.ownerThreadId}:${task.kind}:${task.id}`} task={task} onStop={onStop} />) : null}
     </View>
   )
 }

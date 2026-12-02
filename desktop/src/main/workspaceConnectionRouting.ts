@@ -38,6 +38,7 @@ export const SECONDARY_THREAD_NOTIFICATION_METHODS = new Set([
   'terminal/completed',
   'terminal/cleaned',
   'workflow/run/updated',
+  'backgroundTask/changed',
   'subagent/graph/changed'
 ])
 

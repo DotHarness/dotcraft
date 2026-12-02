@@ -4951,6 +4951,8 @@ export const MESSAGES_EN = {
   'summary.backgroundTerminal': 'Background terminal',
   'summary.stopBackgroundTerminal': 'Stop background terminal',
   'summary.stopBackgroundTerminalFailed': 'Unable to stop background terminal',
+  'summary.stopBackgroundTask': 'Stop background task',
+  'summary.stopBackgroundTaskFailed': 'Unable to stop background task',
   'worktreeCreation.title': "Preparing a worktree",
   'worktreeCreation.failedTitle': "Environment setup failed",
   'worktreeCreation.step.createWorktree': "Creating worktree",

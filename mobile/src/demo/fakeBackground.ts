@@ -36,10 +36,21 @@ export interface FakeWorkflowRun {
   agentCount: number
 }
 
+export interface FakeCustomTask {
+  taskId: string
+  kind: string
+  displayName: string
+  ownerThreadId: string
+  label: string
+  status: 'running' | 'stopping' | 'completed' | 'failed' | 'stopped'
+  startedAt?: string
+}
+
 export interface FakeBackgroundSeed {
   terminals?: FakeTerminal[]
   agents?: FakeAgent[]
   workflows?: FakeWorkflowRun[]
+  customTasks?: FakeCustomTask[]
 }
 
 type Outcome = { result?: unknown; error?: { code: number; message: string }; after?: () => void }
@@ -134,6 +145,7 @@ export class FakeBackground {
   readonly terminals: FakeTerminal[]
   readonly agents: FakeAgent[]
   readonly workflows: FakeWorkflowRun[]
+  readonly customTasks: FakeCustomTask[]
 
   constructor(
     seed: FakeBackgroundSeed,
@@ -142,6 +154,7 @@ export class FakeBackground {
     this.terminals = seed.terminals ?? []
     this.agents = seed.agents ?? []
     this.workflows = seed.workflows ?? []
+    this.customTasks = seed.customTasks ?? []
   }
 
   handle(method: string, params: Record<string, unknown>): Outcome | null {
@@ -189,6 +202,21 @@ export class FakeBackground {
         if (!run) return { error: { code: -32602, message: 'workflow_run_not_found' } }
         if (run.status === 'running' || run.status === 'paused') Object.assign(run, { status: 'stopped', completedAt: stamp() })
         return { result: { run: runBody(run) }, after: () => this.updated(run, 'control') }
+      }
+      case 'backgroundTask/list': {
+        const runningOnly = params.runningOnly !== false
+        const tasks = this.customTasks.filter((entry) =>
+          entry.ownerThreadId === params.threadId && (!runningOnly || entry.status === 'running' || entry.status === 'stopping'))
+        return { result: { tasks: tasks.map((entry) => ({ ...entry })) } }
+      }
+      case 'backgroundTask/stop': {
+        const task = this.customTasks.find((entry) => entry.taskId === params.taskId && entry.ownerThreadId === params.threadId)
+        if (!task) return { error: { code: -32600, message: 'Unknown custom background task.' } }
+        if (task.status === 'running' || task.status === 'stopping') task.status = 'stopped'
+        return {
+          result: { task: { ...task } },
+          after: () => this.host.notify(task.ownerThreadId, 'backgroundTask/changed', { threadId: task.ownerThreadId }),
+        }
       }
       default:
         return null
@@ -246,5 +274,17 @@ export class FakeBackground {
     if (!terminal || terminal.status !== 'running') return
     Object.assign(terminal, { status: 'completed', exitCode: 0, completedAt: stamp() })
     this.host.notify(terminal.threadId, 'terminal/completed', { terminal: terminalBody(terminal) })
+  }
+
+  startCustomTask(task: FakeCustomTask): void {
+    this.customTasks.push(task)
+    this.host.notify(task.ownerThreadId, 'backgroundTask/changed', { threadId: task.ownerThreadId })
+  }
+
+  finishCustomTask(taskId: string, status: 'completed' | 'failed' = 'completed'): void {
+    const task = this.customTasks.find((entry) => entry.taskId === taskId)
+    if (!task || task.status !== 'running') return
+    task.status = status
+    this.host.notify(task.ownerThreadId, 'backgroundTask/changed', { threadId: task.ownerThreadId })
   }
 }

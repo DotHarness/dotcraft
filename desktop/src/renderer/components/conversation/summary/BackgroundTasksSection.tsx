@@ -6,12 +6,15 @@ import { IconButton } from '../../ui/IconButton'
 import { Spinner } from '../../ui/Spinner'
 import { formatDurationShort } from '../../../utils/formatDurationShort'
 import { formatShellCommandSummary } from '../../../utils/toolCallDisplay'
-import type { SummaryTerminal, SummaryWorkflow } from './feed'
+import { useDesktopPluginBackgroundTaskPresenter } from '../../../plugins/desktopPluginBackgroundTasks'
+import { openBackgroundTask, type BackgroundTaskKind } from '../../../utils/backgroundTaskNavigation'
+import { TaskWakeIcon } from '../TaskWakeIcon'
+import type { SummaryCustomTask, SummaryTerminal, SummaryWorkflow } from './feed'
 import type { SummaryServices } from './summaryServices'
 import { GLYPH, Row, Section } from './SummaryRows'
-import { stopSummaryTerminal, stopSummaryWorkflow } from './store'
+import { stopSummaryCustomTask, stopSummaryTerminal, stopSummaryWorkflow } from './store'
 import { useSubAgentTaskTree } from '../../../hooks/useSubAgentTaskTree'
-import { stopSubAgentTerminal, stopSubAgentWorkflow } from '../../../stores/subAgentTaskActivity'
+import { stopSubAgentCustomTask, stopSubAgentTerminal, stopSubAgentWorkflow } from '../../../stores/subAgentTaskActivity'
 import { openSubAgent } from '../../../utils/subAgentNavigation'
 
 const STOP_GLYPH = { size: 14, strokeWidth: 1.75 } as const
@@ -51,11 +54,59 @@ function elapsed(startedAt: string | null, now: number): string | undefined {
   return Number.isFinite(start) ? formatDurationShort(now - start) : undefined
 }
 
-export function BackgroundTasksSection({ services, threadId, terminals: ownTerminals, workflows: ownWorkflows, workflowCalls }: {
+function customTaskKey(ownerThreadId: string, taskId: string): string {
+  return `${ownerThreadId}\0${taskId}`
+}
+
+function CustomTaskRow({ services, threadId, task, now, stopping, onStop }: {
+  services: SummaryServices
+  threadId: string
+  task: SummaryCustomTask & { ownerThreadId: string }
+  now: number
+  stopping: string | null
+  onStop: () => void
+}): JSX.Element {
+  const t = useT()
+  const presenter = useDesktopPluginBackgroundTaskPresenter(task.kind)
+  const triggerKind: BackgroundTaskKind = `task:${task.kind}`
+  const label = task.label || task.displayName
+  const isStopping = stopping === customTaskKey(task.ownerThreadId, task.taskId) || task.status === 'stopping'
+  const onClick = task.ownerThreadId !== threadId
+    ? () => openSubAgent(threadId, task.ownerThreadId)
+    : presenter?.open
+      ? () => openBackgroundTask(threadId, triggerKind, task.taskId, label, undefined, {
+          label,
+          status: task.status,
+          presenter
+        })
+      : task.callId
+        ? () => services.navigation.revealToolCall(threadId, task.callId!)
+        : undefined
+  return (
+    <Row
+      leading={<TaskWakeIcon kind={triggerKind} presenter={presenter} {...GLYPH} />}
+      label={label}
+      title={label}
+      meta={elapsed(task.startedAt, now)}
+      onClick={onClick}
+      trailing={(
+        <StopButton
+          label={t('summary.stopBackgroundTask')}
+          busy={isStopping}
+          disabled={stopping !== null || task.status === 'stopping'}
+          onClick={onStop}
+        />
+      )}
+    />
+  )
+}
+
+export function BackgroundTasksSection({ services, threadId, terminals: ownTerminals, workflows: ownWorkflows, customTasks: ownCustomTasks = [], workflowCalls }: {
   services: SummaryServices
   threadId: string
   terminals: readonly SummaryTerminal[]
   workflows: readonly SummaryWorkflow[]
+  customTasks?: readonly SummaryCustomTask[]
   workflowCalls: ReadonlyMap<string, string>
 }): JSX.Element | null {
   const t = useT()
@@ -68,6 +119,10 @@ export function BackgroundTasksSection({ services, threadId, terminals: ownTermi
     ...ownWorkflows.map(workflow => ({ ...workflow, ownerThreadId: threadId })),
     ...owners.flatMap(owner => owner.workflows.map(workflow => ({ ...workflow, ownerThreadId: owner.threadId })))
   ]
+  const customTasks = [
+    ...ownCustomTasks.map(task => ({ ...task, ownerThreadId: threadId })),
+    ...owners.flatMap(owner => owner.customTasks.map(task => ({ ...task, ownerThreadId: owner.threadId })))
+  ]
   const [stopping, setStopping] = useState<string | null>(null)
   const operation = useRef<symbol | null>(null)
   const scope = services.appServer.connectionKey()
@@ -76,8 +131,8 @@ export function BackgroundTasksSection({ services, threadId, terminals: ownTermi
     setStopping(null)
     return () => { operation.current = null }
   }, [services, threadId, scope])
-  const now = useNow(terminals.length > 0 || workflows.length > 0)
-  if (terminals.length === 0 && workflows.length === 0) return null
+  const now = useNow(terminals.length > 0 || workflows.length > 0 || customTasks.length > 0)
+  if (terminals.length === 0 && workflows.length === 0 && customTasks.length === 0) return null
 
   const settle = async (id: string, work: () => Promise<unknown>, failure: string): Promise<void> => {
     if (operation.current !== null) return
@@ -106,12 +161,17 @@ export function BackgroundTasksSection({ services, threadId, terminals: ownTermi
     () => ownerThreadId === threadId ? stopSummaryWorkflow(services, threadId, runId) : stopSubAgentWorkflow(ownerThreadId, runId),
     t('summary.stopWorkflowFailed')
   )
+  const stopCustomTask = (ownerThreadId: string, taskId: string): void => void settle(
+    customTaskKey(ownerThreadId, taskId),
+    () => ownerThreadId === threadId ? stopSummaryCustomTask(services, threadId, taskId) : stopSubAgentCustomTask(ownerThreadId, taskId),
+    t('summary.stopBackgroundTaskFailed')
+  )
   const reveal = (ownerThreadId: string, callId: string | null | undefined): (() => void) | undefined =>
     ownerThreadId !== threadId ? () => openSubAgent(threadId, ownerThreadId)
       : callId ? () => services.navigation.revealToolCall(threadId, callId) : undefined
 
   return (
-    <Section sectionKey="background-tasks" title={t('summary.backgroundTasks')} count={workflows.length + terminals.length}>
+    <Section sectionKey="background-tasks" title={t('summary.backgroundTasks')} count={workflows.length + terminals.length + customTasks.length}>
       {workflows.map((workflow) => (
         <Row
           key={workflow.runId}
@@ -151,6 +211,17 @@ export function BackgroundTasksSection({ services, threadId, terminals: ownTermi
           />
         )
       })}
+      {customTasks.map((task) => (
+        <CustomTaskRow
+          key={customTaskKey(task.ownerThreadId, task.taskId)}
+          services={services}
+          threadId={threadId}
+          task={task}
+          now={now}
+          stopping={stopping}
+          onStop={() => stopCustomTask(task.ownerThreadId, task.taskId)}
+        />
+      ))}
     </Section>
   )
 }

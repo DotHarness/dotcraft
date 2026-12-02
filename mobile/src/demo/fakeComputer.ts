@@ -369,6 +369,7 @@ export class FakeComputer {
               manualCompaction: true,
               workspaceConfigManagement: true,
               backgroundTerminals: true,
+              backgroundTasks: true,
               subAgentSessions: true,
               extensions: { dynamicWorkflows: { version: 1, list: true, read: true, pause: true, stop: true, resume: true, notifications: true } },
             },

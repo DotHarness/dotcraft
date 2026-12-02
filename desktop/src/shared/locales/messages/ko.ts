@@ -4907,6 +4907,8 @@ export const MESSAGES_KO = {
   'summary.backgroundTerminal': '백그라운드 터미널',
   'summary.stopBackgroundTerminal': '백그라운드 터미널 중지',
   'summary.stopBackgroundTerminalFailed': '백그라운드 터미널을 중지할 수 없습니다',
+  'summary.stopBackgroundTask': '백그라운드 작업 중지',
+  'summary.stopBackgroundTaskFailed': '백그라운드 작업을 중지할 수 없습니다',
   'worktreeCreation.title': "작업 트리를 준비하는 중",
   'worktreeCreation.failedTitle': "환경 설정 실패",
   'worktreeCreation.step.createWorktree': "작업 트리를 만드는 중",

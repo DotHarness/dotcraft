@@ -2,9 +2,11 @@ import type { DesktopPluginSubAgent } from '@dotcraft/plugin'
 import { readHistoryPreview, THREAD_OPENING_PAGE } from '../../../utils/threadHistory'
 import { diffTotals, rolledBackTurns, toSummaryItem, type FileChanges, type SummaryItem } from './sources'
 import type { SummaryServices } from './summaryServices'
+import type { SummaryCustomTask } from './customTaskFeed'
 import type { SummaryTerminal } from './terminalFeed'
 import { retainThreadTaskFeed } from '../../../stores/threadTaskFeed'
 
+export type { SummaryCustomTask } from './customTaskFeed'
 export type { SummaryTerminal } from './terminalFeed'
 
 export interface SummaryFeed {
@@ -12,6 +14,7 @@ export interface SummaryFeed {
   refreshTerminals(): Promise<void>
   stopWorkflow(runId: string): Promise<void>
   stopTerminal(sessionId: string): Promise<void>
+  stopCustomTask(taskId: string): Promise<void>
 }
 
 export interface SummaryAutomation {
@@ -43,6 +46,7 @@ export interface SummaryState {
   readonly items: readonly SummaryItem[]
   readonly turnDiffs: ReadonlyMap<string, FileChanges>
   readonly terminals: readonly SummaryTerminal[]
+  readonly customTasks: readonly SummaryCustomTask[]
 }
 
 const TURN_PAGE_LIMIT = 100
@@ -66,7 +70,8 @@ export function startSummaryFeed(
     plan: null,
     items: [],
     turnDiffs: new Map(),
-    terminals: []
+    terminals: [],
+    customTasks: []
   }
 
   const publish = (patch: Partial<SummaryState>): void => {
@@ -252,6 +257,7 @@ export function startSummaryFeed(
     refreshTerminals: async () => { await tasks.refresh() },
     stopWorkflow: tasks.stopWorkflow,
     stopTerminal: tasks.stopTerminal,
+    stopCustomTask: tasks.stopCustomTask,
     stop() {
       disposed = true
       stopSubAgents()

@@ -1,6 +1,6 @@
-import type { BackgroundTerminalSnapshot, SubAgentChild, WorkflowRunSummary } from '@dotcraft/sdk/contracts'
+import type { BackgroundTaskSummary, BackgroundTerminalSnapshot, SubAgentChild, WorkflowRunSummary } from '@dotcraft/sdk/contracts'
 
-export type TaskSource = 'shell' | 'agent' | 'workflow'
+export type TaskSource = 'shell' | 'agent' | 'workflow' | 'custom'
 
 export type TaskStatus = 'running' | 'completed' | 'failed' | 'stopped'
 
@@ -18,6 +18,7 @@ export type BackgroundTask =
   | (TaskBase & { kind: 'shell'; output: string | null })
   | (TaskBase & { kind: 'agent'; agentPath: string | null; open: boolean; role: string | null; model: string | null; activeTurnId: string | null; tokens: number | null; reconciling?: boolean })
   | (TaskBase & { kind: 'workflow'; agents: number })
+  | (TaskBase & { kind: 'custom'; displayName: string })
 
 export type TaskSources = Partial<Record<TaskSource, BackgroundTask[]>>
 
@@ -38,6 +39,13 @@ const WORKFLOW_STATUS: Record<string, TaskStatus> = {
   running: 'running',
   paused: 'running',
   succeeded: 'completed',
+  stopped: 'stopped',
+}
+
+const CUSTOM_STATUS: Record<string, TaskStatus> = {
+  running: 'running',
+  stopping: 'running',
+  completed: 'completed',
   stopped: 'stopped',
 }
 
@@ -101,6 +109,21 @@ export function workflowTask(run: WorkflowRunSummary): BackgroundTask {
   }
 }
 
+export function customTask(task: BackgroundTaskSummary): BackgroundTask {
+  const status = CUSTOM_STATUS[task.status] ?? 'failed'
+  return {
+    kind: 'custom',
+    id: task.taskId,
+    ownerThreadId: task.ownerThreadId,
+    title: task.label || task.displayName,
+    status,
+    startedAt: task.startedAt ?? null,
+    endedAt: null,
+    stop: task.status === 'running' ? task.taskId : null,
+    displayName: task.displayName,
+  }
+}
+
 export function upsertTask(tasks: BackgroundTask[] | undefined, task: BackgroundTask): BackgroundTask[] {
   const list = tasks ?? []
   return list.some((entry) => entry.id === task.id) ? list.map((entry) => (entry.id === task.id ? task : entry)) : [task, ...list]
@@ -123,7 +146,7 @@ function time(value: string | null): number {
 }
 
 export function chatTasks(sources: TaskSources | undefined): { running: BackgroundTask[]; completed: BackgroundTask[] } {
-  const all = [...(sources?.shell ?? []), ...(sources?.agent ?? []), ...(sources?.workflow ?? [])]
+  const all = [...(sources?.shell ?? []), ...(sources?.agent ?? []), ...(sources?.workflow ?? []), ...(sources?.custom ?? [])]
   return {
     running: all.filter((task) => task.status === 'running').sort((left, right) => time(right.startedAt) - time(left.startedAt)),
     completed: all

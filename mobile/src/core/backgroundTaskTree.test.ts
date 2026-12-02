@@ -83,6 +83,21 @@ describe('background task trees', () => {
     await harness.link().stopTask(key, tasks().running.find((task) => task.id === 'run_grandchild')!)
     expect(computer.calls.filter((call) => call.method === 'workflow/run/stop').map((call) => call.params)).toEqual([{ threadId: grandchild, runId: 'run_grandchild' }])
     expect(chatTasks(state().tasks[chatKey(project.id, grandchild)]).completed.find((task) => task.id === 'run_grandchild')?.status).toBe('stopped')
+
+    computer.background.startCustomTask({
+      taskId: 'job_grandchild',
+      kind: 'job',
+      displayName: 'Job',
+      ownerThreadId: grandchild,
+      label: 'Build child bundle',
+      status: 'running',
+      startedAt: new Date().toISOString(),
+    })
+    await waitFor(() => tasks().running.some((task) => task.id === 'job_grandchild'))
+    const descendantCustom = tasks().running.find((task) => task.id === 'job_grandchild')!
+    await harness.link().stopTask(key, descendantCustom)
+    expect(computer.calls.filter((call) => call.method === 'backgroundTask/stop').map((call) => call.params)).toEqual([{ threadId: grandchild, taskId: 'job_grandchild' }])
+    expect(chatTasks(state().tasks[chatKey(project.id, grandchild)]).completed.find((task) => task.id === 'job_grandchild')?.status).toBe('stopped')
   })
 
   it('reconciles unopened descendants when reopening the parent and reconnecting', async () => {

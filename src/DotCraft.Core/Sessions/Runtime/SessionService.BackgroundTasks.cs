@@ -30,6 +30,26 @@ public sealed partial class SessionService
             ct,
             BackgroundTaskRegistry.UserStopOrigin).ConfigureAwait(false);
 
+    public async Task<IReadOnlyList<CustomBackgroundTask>> ListCustomBackgroundTasksAsync(
+        string threadId,
+        bool runningOnly = true,
+        CancellationToken ct = default) =>
+        await BackgroundTasks.ListCustomAsync(
+            await UserTaskCallerAsync(threadId, ct).ConfigureAwait(false),
+            runningOnly,
+            ct).ConfigureAwait(false);
+
+    public async Task<CustomBackgroundTask> StopCustomBackgroundTaskAsync(string threadId, string taskId, CancellationToken ct = default)
+    {
+        var stopped = await BackgroundTasks.StopCustomAsync(
+            await UserTaskCallerAsync(threadId, ct).ConfigureAwait(false),
+            taskId,
+            ct,
+            BackgroundTaskRegistry.UserStopOrigin).ConfigureAwait(false);
+        PublishBackgroundWorkChanged(threadId);
+        return stopped;
+    }
+
     public bool HasBackgroundWork(string threadId) =>
         BackgroundTasks.RunningOwnerThreadIds()
             .Any(ownerId => SelfAndAncestors(ownerId).Contains(threadId, StringComparer.Ordinal));

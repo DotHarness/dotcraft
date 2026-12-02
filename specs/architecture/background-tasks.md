@@ -27,8 +27,9 @@ protocol.
 - One execution runtime. Terminals run in the background terminal runtime, SubAgents in Session Core
   SubAgent control, Workflows in the Dynamic Workflow service.
 - A shared task id format. Each kind uses its own id.
-- A unified AppServer `task/*` protocol. `terminal/*`, `subagent/*`, and `workflow/run/*` are the
-  client contracts.
+- Replacing built-in client protocols with a unified `task/*` contract. `terminal/*`, `subagent/*`,
+  and `workflow/run/*` remain the client contracts for built-in kinds. `backgroundTask/*` exposes
+  contributed custom `IBackgroundTaskKind` tasks.
 - Line-level output monitoring (a Monitor tool).
 - The shared discussion board and the Agent mailbox.
 
@@ -261,10 +262,13 @@ notification starts finishes it.
 
 ## 6. Clients
 
-Clients control built-in tasks through `terminal/*`, `subagent/*`, and `workflow/run/*`, and stop a
-SubAgent by interrupting the child thread's active turn with `turn/interrupt`, which leaves it open
-as the model's `TaskStop` does. `subagent/close` closes the child. A Turn started by a task
-notification (including `task:<kind>` notifications from plugins) is presented inline by its task
+Clients control built-in tasks through `terminal/*`, `subagent/*`, and `workflow/run/*`, and
+contributed custom `IBackgroundTaskKind` tasks through `backgroundTask/list`, `backgroundTask/stop`,
+and `backgroundTask/changed` ([AppServer Protocol §19A.5](../protocols/appserver-protocol.md#19a5-custom-background-tasks)).
+Clients stop a SubAgent by interrupting the child thread's active turn with `turn/interrupt`, which
+leaves it open as the model's `TaskStop` does. `subagent/close` closes the child. Stopping a custom
+task through `backgroundTask/stop` uses user-stop semantics (`UserStopOrigin`). A Turn started by a
+task notification (including `task:<kind>` notifications from plugins) is presented inline by its task
 origin rather than as a user message, and identifies the tool call that started the task when known.
 When no client plugin registers custom presentation for `<kind>`, clients fall back to generic
 background-task presentation and `TaskStop` rendering. SubAgent activity presentation follows

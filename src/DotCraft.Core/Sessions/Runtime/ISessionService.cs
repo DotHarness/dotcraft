@@ -355,6 +355,15 @@ public interface ISessionService : IBackgroundTaskNotifications
     Task<BackgroundTask> StopBackgroundTaskAsync(string threadId, string taskId, CancellationToken ct = default) =>
         throw new NotSupportedException("Background tasks are not supported by this session service.");
 
+    Task<IReadOnlyList<CustomBackgroundTask>> ListCustomBackgroundTasksAsync(
+        string threadId,
+        bool runningOnly = true,
+        CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<CustomBackgroundTask>>([]);
+
+    Task<CustomBackgroundTask> StopCustomBackgroundTaskAsync(string threadId, string taskId, CancellationToken ct = default) =>
+        throw new NotSupportedException("Background tasks are not supported by this session service.");
+
     /// <summary>
     /// Removes Turns from the end of a Thread without reverting tool side effects.
     /// </summary>

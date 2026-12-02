@@ -13,6 +13,9 @@
     "automations": {
       "type": "boolean"
     },
+    "backgroundTasks": {
+      "type": "boolean"
+    },
     "backgroundTerminals": {
       "type": "boolean"
     },

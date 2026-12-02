@@ -4932,6 +4932,8 @@ export const MESSAGES_ZH_HANS = {
   'summary.backgroundTerminal': '后台终端',
   'summary.stopBackgroundTerminal': '停止后台终端',
   'summary.stopBackgroundTerminalFailed': '无法停止后台终端',
+  'summary.stopBackgroundTask': '停止后台任务',
+  'summary.stopBackgroundTaskFailed': '无法停止后台任务',
   'worktreeCreation.title': "正在准备工作树",
   'worktreeCreation.failedTitle': "环境设置失败",
   'worktreeCreation.step.createWorktree': "正在创建工作树",

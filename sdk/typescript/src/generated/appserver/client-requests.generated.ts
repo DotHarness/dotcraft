@@ -25,6 +25,8 @@ export interface ClientRequestMethods {
   "automation/runs/list": { params: Models.AutomationIdParams; result: Models.AutomationRunsResult };
   "automation/runs/read": { params: Models.AutomationRunReadParams; result: Models.AutomationRunsResult };
   "automation/update": { params: Models.AutomationUpdateParams; result: Models.AutomationReadResult };
+  "backgroundTask/list": { params: Models.BackgroundTaskListParams; result: Models.BackgroundTaskListResult };
+  "backgroundTask/stop": { params: Models.BackgroundTaskStopParams; result: Models.BackgroundTaskStopResult };
   "channel/configOptionAvailability": { params: Models.ChannelConfigOptionAvailabilityParams; result: Models.ChannelConfigOptionAvailabilityResult };
   "channel/list": { params: Models.RpcEmpty; result: Models.ChannelListResult };
   "channel/logs": { params: Models.ChannelLogsParams; result: Models.ChannelLogsResult };

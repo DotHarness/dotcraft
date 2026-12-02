@@ -586,6 +586,47 @@ export interface AutomationUpdatedNotification {
   [key: string]: unknown;
 }
 
+export interface BackgroundTaskChangedNotification {
+  threadId: string;
+  [key: string]: unknown;
+}
+
+export interface BackgroundTaskListParams {
+  runningOnly?: boolean | null;
+  threadId: string;
+  [key: string]: unknown;
+}
+
+export interface BackgroundTaskListResult {
+  tasks: BackgroundTaskSummary[];
+  [key: string]: unknown;
+}
+
+export interface BackgroundTaskStopParams {
+  taskId: string;
+  threadId: string;
+  [key: string]: unknown;
+}
+
+export interface BackgroundTaskStopResult {
+  task: BackgroundTaskSummary;
+  [key: string]: unknown;
+}
+
+export interface BackgroundTaskSummary {
+  callId?: string | null;
+  displayName: string;
+  kind: string;
+  kindStatus?: string | null;
+  label: string;
+  ownerThreadId: string;
+  startedAt?: string | null;
+  status: string;
+  taskId: string;
+  turnId?: string | null;
+  [key: string]: unknown;
+}
+
 export interface BackgroundTerminalSnapshot {
   backgroundReason?: string | null;
   callId?: string | null;
@@ -3040,6 +3081,7 @@ export interface ServerCapabilities {
   agentProfileManagement?: boolean;
   approvalFlow?: boolean;
   automations?: boolean;
+  backgroundTasks?: boolean;
   backgroundTerminals?: boolean;
   channelManagement?: boolean;
   channelStatus?: boolean;

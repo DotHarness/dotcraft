@@ -59,6 +59,8 @@ public partial class TestableSessionService : ISessionService, IThreadAgentRefre
     public Func<SessionThread, ThreadSummaryRuntime>? RuntimeSnapshotHandler { get; set; }
     public Func<string, CancellationToken, Task<ThreadRecoveryPackage>>? ExportThreadRecoveryHandler { get; set; }
     public Func<string, string, CancellationToken, Task<string>>? RestoreThreadRecoveryHandler { get; set; }
+    public Func<string, bool, CancellationToken, Task<IReadOnlyList<CustomBackgroundTask>>>? ListCustomBackgroundTasksHandler { get; set; }
+    public Func<string, string, CancellationToken, Task<CustomBackgroundTask>>? StopCustomBackgroundTaskHandler { get; set; }
     public IReadOnlyList<string> RefreshedThreadAgents => _refreshedThreadAgents;
     private readonly List<string> _refreshedThreadAgents = new();
 
@@ -204,6 +206,20 @@ public partial class TestableSessionService : ISessionService, IThreadAgentRefre
         CancellationToken ct = default) =>
         RestoreThreadRecoveryHandler?.Invoke(packagePath, expectedThreadId, ct)
         ?? throw new NotSupportedException("Thread recovery restore is not configured for this test.");
+
+    public Task<IReadOnlyList<CustomBackgroundTask>> ListCustomBackgroundTasksAsync(
+        string threadId,
+        bool runningOnly = true,
+        CancellationToken ct = default) =>
+        ListCustomBackgroundTasksHandler?.Invoke(threadId, runningOnly, ct)
+        ?? Task.FromResult<IReadOnlyList<CustomBackgroundTask>>([]);
+
+    public Task<CustomBackgroundTask> StopCustomBackgroundTaskAsync(
+        string threadId,
+        string taskId,
+        CancellationToken ct = default) =>
+        StopCustomBackgroundTaskHandler?.Invoke(threadId, taskId, ct)
+        ?? throw new KeyNotFoundException($"'{taskId}' matches no custom background task you own.");
 
     public VisualizationWidgetState? GetVisualizationWidgetState(string threadId, string path)
         => _store.VisualizationWidgetStates.Load(threadId, path);

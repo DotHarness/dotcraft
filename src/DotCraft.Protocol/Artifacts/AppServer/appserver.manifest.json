@@ -2840,6 +2840,191 @@
       "variants": []
     },
     {
+      "id": "core.BackgroundTaskChangedNotification",
+      "name": "BackgroundTaskChangedNotification",
+      "module": "core",
+      "kind": "object",
+      "schema": "schemas/core/BackgroundTaskChangedNotification.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "threadId",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "core.BackgroundTaskListParams",
+      "name": "BackgroundTaskListParams",
+      "module": "core",
+      "kind": "object",
+      "schema": "schemas/core/BackgroundTaskListParams.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "runningOnly",
+          "type": "boolean",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "threadId",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "core.BackgroundTaskListResult",
+      "name": "BackgroundTaskListResult",
+      "module": "core",
+      "kind": "object",
+      "schema": "schemas/core/BackgroundTaskListResult.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "tasks",
+          "type": "array<core.BackgroundTaskSummary>",
+          "required": true,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "core.BackgroundTaskStopParams",
+      "name": "BackgroundTaskStopParams",
+      "module": "core",
+      "kind": "object",
+      "schema": "schemas/core/BackgroundTaskStopParams.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "taskId",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "threadId",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "core.BackgroundTaskStopResult",
+      "name": "BackgroundTaskStopResult",
+      "module": "core",
+      "kind": "object",
+      "schema": "schemas/core/BackgroundTaskStopResult.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "task",
+          "type": "core.BackgroundTaskSummary",
+          "required": true,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "core.BackgroundTaskSummary",
+      "name": "BackgroundTaskSummary",
+      "module": "core",
+      "kind": "object",
+      "schema": "schemas/core/BackgroundTaskSummary.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "callId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "displayName",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "kindStatus",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "ownerThreadId",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "startedAt",
+          "type": "date-time",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "taskId",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "turnId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
       "id": "core.BackgroundTerminalSnapshot",
       "name": "BackgroundTerminalSnapshot",
       "module": "core",
@@ -15021,6 +15206,13 @@
         },
         {
           "name": "automations",
+          "type": "boolean",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "backgroundTasks",
           "type": "boolean",
           "required": false,
           "nullable": false,
@@ -27275,6 +27467,62 @@
       "errors": [],
       "since": "1",
       "specRef": "specs/features/automations-lifecycle.md",
+      "stability": "stable"
+    },
+    {
+      "name": "backgroundTask/changed",
+      "descriptorMember": "BackgroundTaskChanged",
+      "kind": "notification",
+      "direction": "serverToClient",
+      "paramsType": "core.BackgroundTaskChangedNotification",
+      "resultType": "core.RpcEmpty",
+      "module": "core",
+      "capability": "backgroundTasks",
+      "scope": "thread",
+      "notificationOptOut": true,
+      "errors": [],
+      "since": "1",
+      "specRef": "specs/protocols/appserver-protocol.md",
+      "stability": "stable"
+    },
+    {
+      "name": "backgroundTask/list",
+      "descriptorMember": "BackgroundTaskList",
+      "kind": "request",
+      "direction": "clientToServer",
+      "paramsType": "core.BackgroundTaskListParams",
+      "resultType": "core.BackgroundTaskListResult",
+      "module": "core",
+      "capability": "backgroundTasks",
+      "scope": "thread",
+      "notificationOptOut": false,
+      "errors": [
+        "InvalidParams",
+        "InvalidRequest",
+        "MethodNotFound"
+      ],
+      "since": "1",
+      "specRef": "specs/protocols/appserver-protocol.md",
+      "stability": "stable"
+    },
+    {
+      "name": "backgroundTask/stop",
+      "descriptorMember": "BackgroundTaskStop",
+      "kind": "request",
+      "direction": "clientToServer",
+      "paramsType": "core.BackgroundTaskStopParams",
+      "resultType": "core.BackgroundTaskStopResult",
+      "module": "core",
+      "capability": "backgroundTasks",
+      "scope": "thread",
+      "notificationOptOut": false,
+      "errors": [
+        "InvalidParams",
+        "InvalidRequest",
+        "MethodNotFound"
+      ],
+      "since": "1",
+      "specRef": "specs/protocols/appserver-protocol.md",
       "stability": "stable"
     },
     {

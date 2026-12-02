@@ -1,6 +1,6 @@
 import type { SubAgentChild, TerminalLifecycleNotification, ThreadRuntimeState } from '@dotcraft/sdk/contracts'
 import type { DotCraftWireClient } from '@dotcraft/sdk/wire'
-import { agentTask, mergeAgents, terminalTask, upsertTask, workflowTask, type BackgroundTask, type TaskSource } from './backgroundTasks'
+import { agentTask, customTask, mergeAgents, terminalTask, upsertTask, workflowTask, type BackgroundTask, type TaskSource } from './backgroundTasks'
 import { chatKey, type ComputerAction, type ComputerState } from './state'
 import type { Store } from './store'
 import { TerminalTaskSnapshots } from './terminalTaskSnapshots'
@@ -29,6 +29,7 @@ export class BackgroundTaskSync {
     if (capabilities?.backgroundTerminals) this.sources.push('shell')
     if (capabilities?.subAgentSessions) this.sources.push('agent')
     if (workflows?.list) this.sources.push('workflow')
+    if (capabilities?.backgroundTasks) this.sources.push('custom')
     this.canStopWorkflows = workflows?.stop === true
     this.register()
   }
@@ -92,6 +93,11 @@ export class BackgroundTaskSync {
     if (this.sources.includes('workflow')) {
       this.client.on('workflow/run/updated', ({ threadId }) => {
         if (this.active && this.known(threadId)) void this.refresh(threadId, 'workflow').catch(() => undefined)
+      })
+    }
+    if (this.sources.includes('custom')) {
+      this.client.on('backgroundTask/changed', ({ threadId }) => {
+        if (this.active && this.known(threadId)) void this.refresh(threadId, 'custom').catch(() => undefined)
       })
     }
   }
@@ -223,6 +229,11 @@ export class BackgroundTaskSync {
           cursor = page.nextCursor ?? undefined
         } while (cursor)
         if (!this.loads.get(`workflow:${threadId}`)?.dirty) this.set(threadId, source, runs.map((run) => this.workflowTask(run)))
+        return
+      }
+      case 'custom': {
+        const { tasks } = await this.client.request('backgroundTask/list', { threadId, runningOnly: false })
+        if (!this.loads.get(`custom:${threadId}`)?.dirty) this.set(threadId, source, tasks.map(customTask))
       }
     }
   }
@@ -282,6 +293,11 @@ export class BackgroundTaskSync {
       case 'workflow': {
         const { run } = await this.client.request('workflow/run/stop', { threadId, runId: task.stop })
         this.set(threadId, 'workflow', upsertTask(this.tasksOf(threadId, 'workflow'), this.workflowTask(run)))
+        return
+      }
+      case 'custom': {
+        const { task: updated } = await this.client.request('backgroundTask/stop', { threadId, taskId: task.stop })
+        this.set(threadId, 'custom', upsertTask(this.tasksOf(threadId, 'custom'), customTask(updated)))
       }
     }
   }

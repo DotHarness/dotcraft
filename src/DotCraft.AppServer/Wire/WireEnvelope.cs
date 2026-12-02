@@ -344,6 +344,9 @@ public sealed class ServerCapabilitySnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool SubAgentSessions { get; set; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool BackgroundTasks { get; set; }
+
     /// <summary>
     /// Server supports MCP runtime status methods/notifications.
     /// </summary>

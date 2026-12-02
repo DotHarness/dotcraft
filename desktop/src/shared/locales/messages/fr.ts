@@ -4908,6 +4908,8 @@ export const MESSAGES_FR = {
   'summary.backgroundTerminal': 'Terminal en arrière-plan',
   'summary.stopBackgroundTerminal': 'Arrêter le terminal en arrière-plan',
   'summary.stopBackgroundTerminalFailed': 'Impossible d’arrêter le terminal en arrière-plan',
+  'summary.stopBackgroundTask': 'Arrêter la tâche en arrière-plan',
+  'summary.stopBackgroundTaskFailed': 'Impossible d’arrêter la tâche en arrière-plan',
   'worktreeCreation.title': "Préparation d’un worktree",
   'worktreeCreation.failedTitle': "Échec de la configuration de l’environnement",
   'worktreeCreation.step.createWorktree': "Création du worktree",

@@ -82,6 +82,7 @@ internal static class InitializeContractMapper
         ToolCatalog = value.ToolCatalog,
         AgentProfileManagement = value.AgentProfileManagement,
         SubAgentSessions = value.SubAgentSessions,
+        BackgroundTasks = value.BackgroundTasks,
         McpStatus = value.McpStatus,
         HooksManagement = value.HooksManagement,
         UsageTelemetry = value.UsageTelemetry,
