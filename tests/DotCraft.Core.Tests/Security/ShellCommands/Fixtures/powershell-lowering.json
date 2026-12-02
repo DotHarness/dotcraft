@@ -442,5 +442,23 @@
     "expected": null,
     "literals": [["Remove-Item", "build", "-Force"]],
     "note": "Stop-parsing ends at the pipe, so the block after it still runs."
+  },
+  {
+    "script": "$t = @'\n\"@\n'@\nRemove-Item build -Force",
+    "expected": null,
+    "literals": [["Remove-Item", "build", "-Force"]],
+    "note": "A line starting with the other quote type does not end a here-string."
+  },
+  {
+    "script": "$p=Start-Process https://example.com",
+    "expected": null,
+    "literals": [["Start-Process", "https://example.com"]],
+    "note": "A command assigned without spaces around '=' reaches literal extraction."
+  },
+  {
+    "script": "$p =Start-Process https://example.com",
+    "expected": null,
+    "literals": [["Start-Process", "https://example.com"]],
+    "note": "A command glued to the assignment operator keeps its name."
   }
 ]

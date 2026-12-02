@@ -131,6 +131,18 @@ internal static class PowerShellLiteralCommandReader
                     continue;
                 }
 
+                // At statement start, `$x=Start-Process ...` assigns the command that starts right after the '='.
+                if (c == '=' && dynamicAt == 0)
+                {
+                    if (_segment.TrueForAll(typeName => typeName.StartsWith('[')))
+                    {
+                        Flush();
+                        _index++;
+                    }
+
+                    break;
+                }
+
                 if (c == '$' || (c == '@' && value.Length == 0))
                 {
                     MarkDynamic(value, ref dynamicAt);
@@ -175,17 +187,23 @@ internal static class PowerShellLiteralCommandReader
                 return;
 
             var word = value.ToString();
-            var stopsParsing = !quoted && dynamicAt < 0 && word == "--%"
-                && _segment.Count > 0 && (char.IsLetter(_segment[0][0]) || _segment[0][0] is '_' or '.' or '/' or '\\')
+            var stopsParsing = !quoted && dynamicAt < 0 && word == "--%" && _segment.Count > 0
                 && (At(_index) is not { } after || char.IsWhiteSpace(after) || after is ';' or '|' or '&' or '(' or ')' or '{' or '}' or ',');
             AddWord(word, dynamicAt);
 
-            // After the stop-parsing token, the rest of the line up to a pipe or chain is one verbatim argument.
+            // After the stop-parsing token, the rest of the line up to a pipe or chain is verbatim text.
+            // PowerShell does not always honor the token, so the text is read both as arguments and as commands.
             if (stopsParsing)
             {
+                var verbatimStart = _index;
                 while (_index < script.Length && script[_index] is not ('|' or '\n' or '\r')
                        && !(script[_index] == '&' && At(_index + 1) == '&'))
                     _index++;
+
+                var verbatim = script[verbatimStart.._index];
+                _segment.AddRange(verbatim.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+                if (depth < MaxNestingDepth)
+                    new Reader(verbatim, commands, depth + 1).Run();
             }
         }
 
@@ -204,8 +222,12 @@ internal static class PowerShellLiteralCommandReader
                 return;
 
             // After an expression that was dropped, an assignment operator introduces the command it assigns.
-            if (_segment.Count == 0 && AssignmentOperators.Contains(word))
-                return;
+            if (_segment.Count == 0 && AssignmentOperators.FirstOrDefault(op => word.StartsWith(op, StringComparison.Ordinal)) is { } assignment)
+            {
+                word = word[assignment.Length..];
+                if (word.Length == 0)
+                    return;
+            }
 
             if (_segment.Count == 0 && (word == "." || PowerShellSyntax.IsStatementKeyword(word)))
                 return;
@@ -307,7 +329,7 @@ internal static class PowerShellLiteralCommandReader
             while (_index < script.Length)
             {
                 var c = script[_index];
-                if (PowerShellSyntax.IsNewline(script[_index - 1]) && PowerShellSyntax.IsQuote(c) && At(_index + 1) == '@')
+                if (PowerShellSyntax.IsNewline(script[_index - 1]) && IsClosingQuote(c, expandable) && At(_index + 1) == '@')
                 {
                     _index += 2;
                     return;
@@ -477,10 +499,11 @@ internal static class PowerShellLiteralCommandReader
 
     private static int HereStringEnd(string script, int at)
     {
+        var expandable = PowerShellSyntax.IsDoubleQuote(script[at + 1]);
         var i = at + 2;
         while (i < script.Length)
         {
-            if (PowerShellSyntax.IsNewline(script[i - 1]) && PowerShellSyntax.IsQuote(script[i])
+            if (PowerShellSyntax.IsNewline(script[i - 1]) && IsClosingQuote(script[i], expandable)
                 && i + 1 < script.Length && script[i + 1] == '@')
                 return i + 2;
 

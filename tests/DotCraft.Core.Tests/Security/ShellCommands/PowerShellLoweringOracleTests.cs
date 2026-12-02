@@ -29,7 +29,8 @@ public sealed class PowerShellLoweringOracleTests
         "begin", "using", "trap", "return", "#requires", "\u2018a\u2019", "\u201Ca\u201D", "a\u201Cb",
         "a@b", "a\u00A0b", "a\u200Bb", "x:y", ":x", "%", "a=b", "=", "+=", "a\u2013b", "\u2013", "\u20135",
         "\u2013-x", "--glob='*.cs'", "a\"b\"c", "a'b''c'", "-x\"a b\"", "-Path:x\"y\"", "a\"$x\"", "--%\"x\"",
-        "\u2013x\"y\"", "1\"2\"", "a:\"b\"", "a\"b\"`e", "[a\"b\"]"
+        "\u2013x\"y\"", "1\"2\"", "a:\"b\"", "a\"b\"`e", "[a\"b\"]",
+        "$x=Remove-Item", "$x=Start-Process", "=Start-Process", "$x+=del", "@'\n\"@\n'@", "@\"\n'@\n\"@"
     ];
 
     private static readonly string[] Separators =
