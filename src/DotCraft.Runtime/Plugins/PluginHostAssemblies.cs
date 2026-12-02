@@ -26,7 +26,6 @@ public static class PluginHostAssemblies
         "ModelContextProtocol",
         "ModelContextProtocol.Core",
         "ReverseMarkdown",
-        "System.Management.Automation",
         "TimeZoneConverter",
         "YamlDotNet"
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
