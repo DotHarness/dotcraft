@@ -394,5 +394,53 @@
     "script": "   ",
     "expected": null,
     "note": "A blank script has nothing to lower."
+  },
+  {
+    "script": "del (Get-Item build) -Force",
+    "expected": null,
+    "literals": [["del", "-Force"], ["Get-Item", "build"]],
+    "note": "A parenthesized argument runs first, and the outer command keeps its later words."
+  },
+  {
+    "script": "Get-ChildItem *.log | ForEach-Object { Remove-Item $_ -Force }",
+    "expected": null,
+    "literals": [["Remove-Item", "-Force"]],
+    "note": "A command inside a script block reaches literal extraction without its variable argument."
+  },
+  {
+    "script": "foreach ($f in $files) { Remove-Item $f -Force }",
+    "expected": null,
+    "literals": [["Remove-Item", "-Force"]],
+    "note": "A loop body reaches literal extraction."
+  },
+  {
+    "script": "Remove-Item build -Force:$true",
+    "expected": null,
+    "literals": [["Remove-Item", "build", "-Force"]],
+    "note": "A parameter keeps its name when its attached argument is a variable."
+  },
+  {
+    "script": "Remove-Item build 2>&1 -Force",
+    "expected": null,
+    "literals": [["Remove-Item", "build", "-Force"]],
+    "note": "A stream merge does not split the command."
+  },
+  {
+    "script": "Write-Output \"$(Remove-Item build -Force)\"",
+    "expected": null,
+    "literals": [["Remove-Item", "build", "-Force"]],
+    "note": "A subexpression inside an expandable string reaches literal extraction."
+  },
+  {
+    "script": "$result = Remove-Item build -Force",
+    "expected": null,
+    "literals": [["Remove-Item", "build", "-Force"]],
+    "note": "An assignment's right-hand command reaches literal extraction."
+  },
+  {
+    "script": "echo --% ; #x | { Remove-Item build -Force }",
+    "expected": null,
+    "literals": [["Remove-Item", "build", "-Force"]],
+    "note": "Stop-parsing ends at the pipe, so the block after it still runs."
   }
 ]

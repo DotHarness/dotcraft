@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.9.1 |
+| Version | 0.16.2 |
 | Status | Living |
-| Date | 2026-10-19 |
+| Date | 2026-12-02 |
 | Owner | DotCraft.Core |
 
 ## 1. Purpose
@@ -68,21 +68,28 @@ Plain lowering fails closed: any construct not listed as accepted makes the scri
 
 ### 5.1 PowerShell family
 
-The lowerer parses with the PowerShell language parser in process; no PowerShell process starts during lowering.
+The lowerer is a hand-written scanner for a small literal subset of PowerShell. It neither starts a PowerShell process nor loads the PowerShell language assemblies, so the kernel runs on any .NET host.
 
-Plain lowering accepts a script only when all of the following hold:
+Plain lowering accepts scripts made only of commands joined by `|`, `&&`, `||`, `;`, and newlines. A newline directly after `|`, `&&`, or `||` continues the pipeline, and a backtick before a line break between words continues the line. Line comments and block comments produce no words, except that a comment starting with `requires` makes the script opaque.
 
-- The parser reports no errors.
-- Every AST node is one of `ScriptBlockAst`, `NamedBlockAst`, `PipelineChainAst`, `PipelineAst`, `CommandAst`, `StringConstantExpressionAst`, `CommandParameterAst`.
-- Script requirements, `using` statements, `param`, `dynamicparam`, `begin`, `process`, `clean` blocks, and traps in the end block are all absent. These regions execute code that the statement list does not show.
-- Every command uses the plain invocation form (no `&` or `.` operator) and has no redirections.
-- No word is the stop-parsing token `--%`.
+A command name is a bare word that starts with a letter, `_`, `/`, `\`, `./`, `.\`, or `..`, contains no escape, is not numeric, and is not a statement keyword (`if`, `foreach`, `param`, `begin`, `using`, `trap`, `return`, `exit`, and the rest of the language's statement keywords). An argument is one of:
 
-Words are the parser's constant values, so escapes and Unicode quote or dash aliases carry their real runtime value. A parameter lowers to `-Name`; a parameter with an attached argument (`-Name:value`) lowers to `-Name:` followed by the argument value. A numeric literal is accepted only when its runtime value is spelled exactly as written (`100`, not `01`, `0x10`, `1kb`, or `1e3`).
+- a bare word whose escapes resolve to their runtime value (`` `e ``, `` `n ``, `` `u{68} ``, `` `" `` and the other defined escapes, while any other escaped letter or digit is opaque)
+- a single-quoted string, with `''` standing for one quote
+- a double-quoted string with no `$`, its escapes resolved and `""` standing for one quote
+- a verbatim (`@'`) or expandable (`@"`) here-string under the same rules, whose header line ends after the opening quote and whose terminator starts its own line
+- a parameter `-Name`, or `-Name:` followed by a literal word or string attached without whitespace, which lowers to `-Name:` and then the argument. An en dash, em dash, or horizontal bar in place of the leading dash lowers to `-`
+- a decimal integer spelled as it runs (`100`, not `01`, `0x10`, `1kb`, `1.0`, or `1e3`).
 
-Literal extraction walks every command in the tree, including those nested in script blocks and expressions, and collects its constant words in order.
+Typographic quotes delimit strings like plain quotes. Quoted parts inside a bare word join it into one string (`--filter="Name~X"` lowers to `--filter=Name~X`), except where PowerShell splits the word first: after a lone `.`, at a `:` outside the quotes, and at `.` or `[` or an escape in a parameter-shaped prefix. After a bare `--`, dashed words are plain text.
+
+Everything else is opaque, including variables, subexpressions, groups, script blocks, arrays, splatting, redirections, the `&` and `.` invocation operators, background jobs, the stop-parsing token `--%`, a quoted word followed directly by more text, an empty word, and whitespace other than spaces, tabs, and line breaks.
 
 Pipeline chains (`&&`, `||`) are accepted even though Windows PowerShell 5.1 rejects them at parse time; a script the launched shell cannot parse does not run.
+
+Literal extraction tokenizes the whole script with PowerShell's quoting, escapes, and comments. It splits commands at `; | & &&` and line breaks, reads groups, script blocks, and `$(...)` subexpressions, including those inside expandable strings, as their own commands while the enclosing command keeps collecting after them, and after a stop-parsing token treats the rest of the line up to `|` or `&&` as verbatim text. A leading statement keyword, dot-source operator, or assignment operator is skipped, redirection targets are dropped, and a parameter whose attached argument is not literal keeps its name. Words with unresolved expansion are dropped rather than guessed.
+
+The PowerShell language parser remains the test oracle: plain lowering must never accept a script that the parser reads as different words, and literal extraction must find every dangerous command in a script the parser reads without errors.
 
 ### 5.2 Posix family
 
