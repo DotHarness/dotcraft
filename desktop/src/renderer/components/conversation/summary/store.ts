@@ -61,6 +61,10 @@ export function stopSummaryWorkflow(services: SummaryServices, threadId: string,
   return entryFor(services, threadId).feed!.stopWorkflow(runId)
 }
 
+export function stopSummaryCustomTask(services: SummaryServices, threadId: string, taskId: string): Promise<void> {
+  return entryFor(services, threadId).feed!.stopCustomTask(taskId)
+}
+
 function useSummaryScope(services: SummaryServices): string {
   const subscribe = useCallback((changed: () => void) => services.appServer.onConnectionChange(changed), [services])
   const snapshot = useCallback(() => services.appServer.connectionKey(), [services])
@@ -94,11 +98,12 @@ export interface RunningWork {
   readonly othersKind: RunningOtherKind
 }
 
-export function runningWorkOf(subagents: number, workflows: number, shells: number): RunningWork {
-  const others = workflows + shells
-  const othersKind: RunningOtherKind = workflows > 0 && shells === 0 ? 'workflow'
-    : shells > 0 && workflows === 0 ? 'shell'
-      : 'task'
+export function runningWorkOf(subagents: number, workflows: number, shells: number, customTasks = 0): RunningWork {
+  const others = workflows + shells + customTasks
+  const othersKind: RunningOtherKind = customTasks > 0 ? 'task'
+    : workflows > 0 && shells === 0 ? 'workflow'
+      : shells > 0 && workflows === 0 ? 'shell'
+        : 'task'
   return { total: subagents + others, subagents, others, othersKind }
 }
 
@@ -110,6 +115,6 @@ export function useRunningWork(services: SummaryServices, threadId: string | nul
     void tasks.ensure()
     return tasks.release
   }, [services, threadId, scope])
-  const { activeAgents, workflows, terminals } = useSubAgentTaskTree(threadId)
-  return runningWorkOf(activeAgents, workflows, turnRunning ? terminals : 0)
+  const { activeAgents, workflows, terminals, customTasks } = useSubAgentTaskTree(threadId)
+  return runningWorkOf(activeAgents, workflows, turnRunning ? terminals : 0, customTasks)
 }

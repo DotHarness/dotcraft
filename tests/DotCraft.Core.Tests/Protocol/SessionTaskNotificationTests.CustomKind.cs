@@ -165,6 +165,55 @@ public sealed partial class SessionTaskNotificationTests
         Assert.Equal(0, agentKind.FindCalls);
     }
 
+    [Fact]
+    public async Task CustomBackgroundTaskKind_ListCustomAndStopCustom_IsolatesFailuresExcludesBuiltInsAndUsesUserStopOrigin()
+    {
+        var registry = new ContributionRegistry();
+        var customKind = new FakeCustomTaskKind();
+        using var failing = registry.Add<IBackgroundTaskKind>(new ThrowingListTaskKind());
+        using var healthy = registry.Add<IBackgroundTaskKind>(customKind);
+        await using var harness = await CreateHarnessAsync(contributions: registry);
+
+        var signals = new List<(string ThreadId, SessionThreadRuntimeSignal Signal)>();
+        harness.Service.ThreadRuntimeSignalForBroadcast = (threadId, signal, _) => signals.Add((threadId, signal));
+
+        var running = customKind.AddRunning(harness.ThreadId, "job_running", "Build bundle");
+        customKind.AddCompleted(harness.ThreadId, "job_done", "Old build");
+
+        var activeOnly = await harness.Service.ListCustomBackgroundTasksAsync(harness.ThreadId);
+        var only = Assert.Single(activeOnly);
+        Assert.Equal(running.TaskId, only.Task.TaskId);
+        Assert.Equal("Job", only.DisplayName);
+
+        var allCustom = await harness.Service.ListCustomBackgroundTasksAsync(harness.ThreadId, runningOnly: false);
+        Assert.Equal(2, allCustom.Count);
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            harness.Service.StopCustomBackgroundTaskAsync(harness.ThreadId, "term_0123456789ab"));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            harness.Service.StopCustomBackgroundTaskAsync(harness.ThreadId, "/root/worker"));
+
+        var stopped = await harness.Service.StopCustomBackgroundTaskAsync(harness.ThreadId, running.TaskId);
+        Assert.Equal("Job", stopped.DisplayName);
+        Assert.Equal(BackgroundTaskStatus.Stopped, stopped.Task.Status);
+        Assert.True(BackgroundTaskLatch.IsUserStop(stopped.Task.Status, running.Latch));
+        Assert.Contains(signals, item => item.ThreadId == harness.ThreadId && item.Signal == SessionThreadRuntimeSignal.BackgroundWorkChanged);
+        Assert.Empty(await harness.Service.ListCustomBackgroundTasksAsync(harness.ThreadId));
+    }
+
+    private sealed class ThrowingListTaskKind : IBackgroundTaskKind
+    {
+        public string Kind => "broken_list";
+
+        public Task<BackgroundTask?> FindAsync(BackgroundTaskCaller caller, string taskId, CancellationToken ct) =>
+            Task.FromResult<BackgroundTask?>(null);
+
+        public Task<IReadOnlyList<BackgroundTask>> ListAsync(BackgroundTaskCaller caller, CancellationToken ct) =>
+            throw new InvalidOperationException("list failed");
+
+        public Task StopAsync(BackgroundTask task, CancellationToken ct) => Task.CompletedTask;
+    }
+
     private sealed class ThrowingRunningQueryTaskKind : IBackgroundTaskKind
     {
         public string Kind => "broken";
@@ -228,6 +277,23 @@ public sealed partial class SessionTaskNotificationTests
                 KindStatus = "running",
                 StartedAt = DateTimeOffset.UtcNow,
                 Latch = new BackgroundTaskLatch()
+            };
+            _tasks[taskId] = task;
+            return task;
+        }
+
+        public BackgroundTask AddCompleted(string threadId, string taskId, string label)
+        {
+            var task = new BackgroundTask
+            {
+                TaskId = taskId,
+                Kind = Kind,
+                OwnerThreadId = threadId,
+                Label = label,
+                Status = BackgroundTaskStatus.Completed,
+                KindStatus = "completed",
+                StartedAt = DateTimeOffset.UtcNow.AddMinutes(-1),
+                EndedAt = DateTimeOffset.UtcNow
             };
             _tasks[taskId] = task;
             return task;

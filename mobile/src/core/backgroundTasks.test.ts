@@ -30,7 +30,7 @@ async function openReview(newerRuns = 0, prepare: (computer: ReturnType<typeof c
   await waitFor(() => state().link === 'online' && !state().syncing)
   const key = Object.values(state().chats).find((chat) => chat.title === 'Review the release branch')!.key
   harness.link().openChat(key)
-  await waitFor(() => Object.keys(state().tasks[key] ?? {}).length === 3)
+  await waitFor(() => Object.keys(state().tasks[key] ?? {}).length === 4)
   const tasks = () => chatTasks(state().tasks[key])
   return { computer, harness, key, tasks }
 }
@@ -73,7 +73,7 @@ describe('background tasks', () => {
     await waitFor(() => state().link === 'online' && !state().syncing)
     const key = Object.values(state().chats).find((chat) => chat.title === 'Check the API against its docs')!.key
     harness.link().openChat(key)
-    await waitFor(() => Object.keys(state().tasks[key] ?? {}).length === 3)
+    await waitFor(() => Object.keys(state().tasks[key] ?? {}).length === 4)
     const { running, completed } = chatTasks(state().tasks[key])
     expect(running.map((task) => task.id)).toEqual(expect.arrayContaining(['term_api_dev', 'thread_schema_auditor']))
     expect(completed.map((task) => [task.id, task.status])).toEqual(
@@ -122,5 +122,43 @@ describe('background tasks', () => {
     expect(computer.calls.filter((call) => call.method === 'workflow/run/stop').map((call) => call.params)).toEqual([
       { threadId: harness.computerState().chats[key].threadId, runId: 'run_review' },
     ])
+  })
+
+  it('syncs custom background tasks on backgroundTask/changed and stops them via backgroundTask/stop', async () => {
+    const { computer, harness, key, tasks } = await openReview()
+    const threadId = harness.computerState().chats[key].threadId
+    computer.background.startCustomTask({
+      taskId: 'job_1',
+      kind: 'job',
+      displayName: 'Job',
+      ownerThreadId: threadId,
+      label: 'Build bundle',
+      status: 'running',
+      startedAt: new Date().toISOString(),
+    })
+
+    await waitFor(() => tasks().running.some((task) => task.id === 'job_1'))
+    const runningCustom = tasks().running.find((task) => task.id === 'job_1')!
+    expect(runningCustom).toMatchObject({ kind: 'custom', displayName: 'Job', title: 'Build bundle', stop: 'job_1' })
+
+    computer.background.startCustomTask({
+      taskId: 'job_2',
+      kind: 'job',
+      displayName: 'Job',
+      ownerThreadId: threadId,
+      label: 'Run check',
+      status: 'running',
+      startedAt: new Date().toISOString(),
+    })
+    await waitFor(() => tasks().running.some((task) => task.id === 'job_2'))
+
+    await harness.link().stopTask(key, runningCustom)
+    await waitFor(() => tasks().completed.some((task) => task.id === 'job_1' && task.status === 'stopped'))
+    expect(computer.calls.filter((call) => call.method === 'backgroundTask/stop').map((call) => call.params)).toEqual([
+      { threadId, taskId: 'job_1' },
+    ])
+
+    computer.background.finishCustomTask('job_2')
+    await waitFor(() => tasks().completed.some((task) => task.id === 'job_2' && task.status === 'completed'))
   })
 })

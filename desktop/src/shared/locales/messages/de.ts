@@ -4907,6 +4907,8 @@ export const MESSAGES_DE = {
   'summary.backgroundTerminal': 'Hintergrundterminal',
   'summary.stopBackgroundTerminal': 'Hintergrundterminal beenden',
   'summary.stopBackgroundTerminalFailed': 'Hintergrundterminal konnte nicht beendet werden',
+  'summary.stopBackgroundTask': 'Hintergrundaufgabe beenden',
+  'summary.stopBackgroundTaskFailed': 'Hintergrundaufgabe konnte nicht beendet werden',
   'worktreeCreation.title': "Worktree wird vorbereitet",
   'worktreeCreation.failedTitle': "Einrichtung der Umgebung fehlgeschlagen",
   'worktreeCreation.step.createWorktree': "Worktree wird erstellt",

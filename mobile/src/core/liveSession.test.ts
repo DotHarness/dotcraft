@@ -253,7 +253,7 @@ describe('background tasks during a live session', () => {
     const key = chatKey(state(), 'Review the release branch')
     const threadId = state().chats[key].threadId
     harness.link().openChat(key)
-    await waitFor(() => Object.keys(state().tasks[key] ?? {}).length === 3)
+    await waitFor(() => Object.keys(state().tasks[key] ?? {}).length === 4)
     harness.link().closeChat(key)
     for (const chat of live(state())) computer.endTurn(chat.threadId, 'completed')
     await waitFor(() => live(state()).length === 0)

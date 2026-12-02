@@ -295,7 +295,7 @@ resting frame while focused or typing, and the caret is the focus cue. No field 
   running line while its turn runs and afterwards reads as a started (or stopped) background
   terminal; `SpawnAgent`, `SendMessage`, `ListAgents`, and `TaskStop` read as Desktop labels them,
   and `TaskStop` opens to the subagent's last message when its result carries one.
-- **Background tasks** are the chat's work that outlives its turns, from three sources, each used
+- **Background tasks** are the chat's work that outlives its turns, from four sources, each used
   only when `initialize` reports its capability:
   - Background shell commands (`capabilities.backgroundTerminals`): `terminal/list` for the thread,
     keeping sessions whose canonical `isBackground` state confirms handoff, including handoff during
@@ -312,6 +312,9 @@ resting frame while focused or typing, and the caret is the focus cue. No field 
   - Workflow runs (`capabilities.extensions.dynamicWorkflows`): `workflow/run/list` for the thread,
     reread on `workflow/run/updated`; paused runs count as running; Stop calls `workflow/run/stop`
     when the run's controls allow it and the capability lists `stop`.
+  - Custom background tasks (`capabilities.backgroundTasks`): `backgroundTask/list` for the thread
+    with `runningOnly: false`, reread on `backgroundTask/changed`. Running and stopping tasks count
+    as running. Stop calls `backgroundTask/stop` on the owning thread.
 
   The phone loads a chat's tasks and recursively discovers its open SubAgent descendants when it
   opens or attaches to the chat. The existing Running Tasks entry and task sheet aggregate the chat's

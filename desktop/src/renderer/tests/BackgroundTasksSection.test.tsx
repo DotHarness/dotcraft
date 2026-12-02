@@ -4,6 +4,7 @@ import { BackgroundTasksSection } from '../components/conversation/summary/Backg
 import { disposeSummaryFeeds, useRunningWork, useSummaryState } from '../components/conversation/summary/store'
 import type { SummaryServices } from '../components/conversation/summary/summaryServices'
 import { LocaleProvider } from '../contexts/LocaleContext'
+import { clearDesktopPluginBackgroundTaskPresenters, registerDesktopPluginBackgroundTaskPresenter } from '../plugins/desktopPluginBackgroundTasks'
 import { workflowRunsFor, selectWorkflowRunEntry } from '../stores/workflowRunCache'
 
 function deferred<T>() {
@@ -19,6 +20,7 @@ function terminal(sessionId: string, status = 'running') {
 
 function createHost(ids: string[]) {
   let terminals = ids.map((id) => terminal(id))
+  const notifications = new Map<string, Set<(params: unknown) => void>>()
   const pending = new Map(ids.map((id) => [id, deferred<{ terminal: ReturnType<typeof terminal> }>()]))
   const request = vi.fn(async (method: string, params: { sessionId?: string }) => {
     if (method === 'terminal/list') return { terminals }
@@ -27,13 +29,27 @@ function createHost(ids: string[]) {
     return {}
   })
   const showError = vi.fn()
+  const revealToolCall = vi.fn()
   const services = {
-    appServer: { request, connectionKey: () => 'workspace', onConnectionChange: () => () => undefined, onNotification: () => () => undefined },
+    appServer: {
+      request,
+      connectionKey: () => 'workspace',
+      onConnectionChange: () => () => undefined,
+      onNotification(method: string, listener: (params: unknown) => void) {
+        const set = notifications.get(method) ?? new Set()
+        set.add(listener)
+        notifications.set(method, set)
+        return () => set.delete(listener)
+      }
+    },
     subagents: { list: () => [], onChange: () => () => undefined },
-    navigation: { revealToolCall: vi.fn() },
+    navigation: { revealToolCall },
     ui: { showError }
   } as unknown as SummaryServices
-  return { services, request, showError, pending, setTerminals: (next: typeof terminals) => { terminals = next } }
+  const notify = (method: string, params: unknown) => {
+    for (const listener of notifications.get(method) ?? []) listener(params)
+  }
+  return { services, request, showError, revealToolCall, pending, notify, setTerminals: (next: typeof terminals) => { terminals = next } }
 }
 
 function Tasks({ services }: { services: SummaryServices }) {
@@ -42,7 +58,7 @@ function Tasks({ services }: { services: SummaryServices }) {
   return <>
     <output aria-label="Running tasks">{count}</output>
     <BackgroundTasksSection services={services} threadId="thread-1" terminals={state?.terminals ?? []}
-      workflows={state?.workflows ?? []} workflowCalls={new Map()} />
+      workflows={state?.workflows ?? []} customTasks={state?.customTasks ?? []} workflowCalls={new Map()} />
   </>
 }
 
@@ -51,7 +67,7 @@ function show(services: SummaryServices) {
 }
 
 const stopButtons = () => screen.queryAllByRole('button', { name: 'Stop background terminal' })
-afterEach(() => { cleanup(); disposeSummaryFeeds() })
+afterEach(() => { cleanup(); disposeSummaryFeeds(); clearDesktopPluginBackgroundTaskPresenters() })
 
 describe('Background task stop controls', () => {
   it('settles a Workflow from its stop response and ignores an older read without an invalidation', async () => {
@@ -124,5 +140,55 @@ describe('Background task stop controls', () => {
     view.unmount()
     await act(async () => { host.pending.get('a')!.reject(new Error('Denied')) })
     expect(host.showError).not.toHaveBeenCalled()
+  })
+
+  it('lists, refreshes, opens, and stops custom background tasks with presenter and callId fallback', async () => {
+    const host = createHost([])
+    const open = vi.fn()
+    registerDesktopPluginBackgroundTaskPresenter('runner', 'runner', { open })
+    let tasks = [{
+      taskId: 'runner_1', kind: 'runner', displayName: 'Runner',
+      ownerThreadId: 'thread-1', label: 'Build bundle', status: 'running',
+      callId: 'call_runner_1', startedAt: '2026-12-02T13:00:00Z'
+    }]
+    host.request.mockImplementation(async (method, params: { threadId?: string; taskId?: string }) => {
+      if (method === 'backgroundTask/list') return { tasks }
+      if (method === 'backgroundTask/stop') {
+        const target = tasks.find((entry) => entry.taskId === params.taskId)!
+        tasks = tasks.filter((entry) => entry.taskId !== params.taskId)
+        return { task: { ...target, status: 'stopped' } }
+      }
+      return {}
+    })
+
+    show(host.services)
+    const firstRow = await screen.findByRole('button', { name: /Build bundle/ })
+    expect(screen.getByRole('status', { name: 'Running tasks' }).textContent).toBe('1')
+
+    fireEvent.click(firstRow)
+    expect(open).toHaveBeenCalledWith({
+      threadId: 'thread-1', kind: 'runner', taskId: 'runner_1', label: 'Build bundle', status: 'running'
+    })
+
+    tasks = [
+      ...tasks,
+      {
+        taskId: 'job_2', kind: 'job', displayName: 'Job',
+        ownerThreadId: 'thread-1', label: 'Run check', status: 'running',
+        callId: 'call_job_2', startedAt: '2026-12-02T13:00:05Z'
+      }
+    ]
+    act(() => { host.notify('backgroundTask/changed', { threadId: 'thread-1' }) })
+    const secondRow = await screen.findByRole('button', { name: /Run check/ })
+    expect(screen.getByRole('status', { name: 'Running tasks' }).textContent).toBe('2')
+
+    fireEvent.click(secondRow)
+    expect(host.revealToolCall).toHaveBeenCalledWith('thread-1', 'call_job_2')
+
+    const customStops = screen.getAllByRole('button', { name: 'Stop background task' })
+    fireEvent.click(customStops[0])
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Stop background task' })).toHaveLength(1))
+    expect(host.request).toHaveBeenCalledWith('backgroundTask/stop', { threadId: 'thread-1', taskId: 'runner_1' })
+    expect(screen.getByRole('status', { name: 'Running tasks' }).textContent).toBe('1')
   })
 })

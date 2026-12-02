@@ -132,6 +132,7 @@ export function SummaryPanel({
             threadId={threadId}
             terminals={state.terminals}
             workflows={state.workflows}
+            customTasks={state.customTasks}
             workflowCalls={workflowCalls}
           />
         ) : null}
@@ -180,8 +181,8 @@ export function SummaryPanel({
         threadId={threadId}
         terminals={state.terminals}
         workflows={state.workflows}
+        customTasks={state.customTasks}
         workflowCalls={workflowCalls}
-
       />
 
       {state.automations.length > 0 ? (

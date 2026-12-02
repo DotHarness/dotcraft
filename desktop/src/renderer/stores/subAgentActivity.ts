@@ -43,9 +43,11 @@ export function projectThreadActivity(threadId: string | null, sources: Activity
   const activeAgents = children.filter(child => childIsWorking(child, sources)).length
   const terminals = new Set<string>()
   const workflows = new Set<string>()
+  const customTasks = new Set<string>()
   for (const owner of [...owners, ...(threadId && ownTasks ? [{ threadId, ...ownTasks }] : [])]) {
     for (const terminal of owner.terminals) terminals.add(owner.threadId + '\0' + terminal.sessionId)
     for (const workflow of owner.workflows) workflows.add(owner.threadId + '\0' + workflow.runId)
+    for (const task of owner.customTasks) customTasks.add(owner.threadId + '\0' + task.taskId)
   }
   return {
     children,
@@ -54,6 +56,7 @@ export function projectThreadActivity(threadId: string | null, sources: Activity
     activeAgents,
     workflows: workflows.size,
     terminals: terminals.size,
-    count: activeAgents + workflows.size + terminals.size
+    customTasks: customTasks.size,
+    count: activeAgents + workflows.size + terminals.size + customTasks.size
   }
 }

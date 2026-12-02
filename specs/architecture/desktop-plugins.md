@@ -593,16 +593,17 @@ A tool renderer receives its exact `presentationId`, options, arguments, result,
 ### Background task presentation
 
 `backgroundTasks.register(kind, presenter)` registers optional client presentation for a custom
-background task kind (`task:<kind>` wake notices and `TaskStop` rows for `<kind>`). Registration is
-generation-owned. A later registration for the same kind wins until disposed, and built-in kinds
+background task kind (`task:<kind>` wake notices, `TaskStop` rows, and running rows in the
+conversation Summary's Background tasks section for `<kind>`). Registration is generation-owned.
+A later registration for the same kind wins until disposed, and built-in kinds
 (`shell`, `agent`, `workflow`, `thread`) are reserved.
 
 A presenter may supply:
 
-- `icon`: a component rendering the kind's icon at a given size.
+- `icon`: a component rendering the kind's icon at a given size (used in wake notices and Summary rows).
 - `formatWakeLabel(context)`: localized text for a task wake line or turn-origin tooltip.
 - `formatStopLabel(context)`: localized text for a `TaskStop` row.
-- `open(context)`: click handler for a task wake line or turn-origin button (such as calling `host.navigation.revealToolCall`).
+- `open(context)`: click handler for a task wake line, turn-origin button, or Summary row (when omitted on a Summary row, Desktop falls back to revealing the originating `callId` when present).
 
 When no presenter is registered or a callback omits a value, Desktop falls back to generic
 background-task presentation without treating the notification as a user message.

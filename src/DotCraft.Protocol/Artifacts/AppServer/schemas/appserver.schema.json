@@ -2323,6 +2323,162 @@
         "removed"
       ]
     },
+    "BackgroundTaskChangedNotification": {
+      "title": "BackgroundTaskChangedNotification",
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "threadId"
+      ]
+    },
+    "BackgroundTaskListParams": {
+      "title": "BackgroundTaskListParams",
+      "type": "object",
+      "properties": {
+        "runningOnly": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "threadId"
+      ]
+    },
+    "BackgroundTaskListResult": {
+      "title": "BackgroundTaskListResult",
+      "type": "object",
+      "properties": {
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BackgroundTaskSummary"
+          }
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "tasks"
+      ]
+    },
+    "BackgroundTaskStopParams": {
+      "title": "BackgroundTaskStopParams",
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "taskId",
+        "threadId"
+      ]
+    },
+    "BackgroundTaskStopResult": {
+      "title": "BackgroundTaskStopResult",
+      "type": "object",
+      "properties": {
+        "task": {
+          "$ref": "#/$defs/BackgroundTaskSummary"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "task"
+      ]
+    },
+    "BackgroundTaskSummary": {
+      "title": "BackgroundTaskSummary",
+      "type": "object",
+      "properties": {
+        "callId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "kindStatus": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "ownerThreadId": {
+          "type": "string"
+        },
+        "startedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "taskId": {
+          "type": "string"
+        },
+        "turnId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "displayName",
+        "kind",
+        "label",
+        "ownerThreadId",
+        "status",
+        "taskId"
+      ]
+    },
     "BackgroundTerminalSnapshot": {
       "title": "BackgroundTerminalSnapshot",
       "type": "object",
@@ -12221,6 +12377,9 @@
           "type": "boolean"
         },
         "automations": {
+          "type": "boolean"
+        },
+        "backgroundTasks": {
           "type": "boolean"
         },
         "backgroundTerminals": {

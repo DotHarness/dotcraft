@@ -76,6 +76,7 @@ internal sealed class InitializeRequestHandler(
             AgentProfileManagement = true,
             ToolCatalog = true,
             SubAgentSessions = true,
+            BackgroundTasks = true,
             McpStatus = services.McpClientManager != null,
             HooksManagement = !string.IsNullOrWhiteSpace(workspaceCraftPath),
             UsageTelemetry = services.UsageAnalytics != null,

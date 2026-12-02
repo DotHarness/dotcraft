@@ -121,4 +121,34 @@ describe('Subagent background task tree', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stop workflow' }))
     await waitFor(() => expect(detail.queryByRole('button')).toBeNull())
   })
+
+  it('aggregates custom background tasks from descendants and routes stop to the owning subagent', async () => {
+    const customTask = {
+      taskId: 'job_child_1', kind: 'job', displayName: 'Job',
+      ownerThreadId: 'child', label: 'Build child bundle', status: 'running',
+      callId: 'call_child_job', startedAt: '2026-12-02T13:00:00Z'
+    }
+    const baseImpl = request.getMockImplementation()!
+    request.mockImplementation(async (connection, method, params) => {
+      if (method === 'backgroundTask/list') return { tasks: params.threadId === 'child' ? [customTask] : [] }
+      if (method === 'backgroundTask/stop') return { task: { ...customTask, status: 'stopped' } }
+      return baseImpl(connection, method, params)
+    })
+
+    render(<LocaleProvider loadSettings={false}><Count /><Tasks /></LocaleProvider>)
+    act(() => { notify('backgroundTask/changed', { threadId: 'child' }) })
+    const row = await screen.findByRole('button', { name: /Build child bundle/ })
+    await waitFor(() => expect(screen.getByRole('status', { name: 'Task count' })).toHaveTextContent('4'))
+
+    fireEvent.click(row)
+    expect(useSubAgentStore.getState().selectedChildByParent.get('root')).toBe('child')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop background task' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop background task' })).toBeNull())
+    expect(request).toHaveBeenCalledWith(
+      source.connectionKey, 'backgroundTask/stop', { threadId: 'child', taskId: 'job_child_1' }, undefined,
+      { connectionId: source.connectionId }
+    )
+    expect(screen.getByRole('status', { name: 'Task count' })).toHaveTextContent('3')
+  })
 })

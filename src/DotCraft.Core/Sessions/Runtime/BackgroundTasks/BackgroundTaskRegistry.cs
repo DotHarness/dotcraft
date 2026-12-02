@@ -85,6 +85,37 @@ public sealed class BackgroundTaskRegistry
             .ToArray();
     }
 
+    public async Task<IReadOnlyList<CustomBackgroundTask>> ListCustomAsync(
+        BackgroundTaskCaller caller,
+        bool runningOnly = true,
+        CancellationToken ct = default)
+    {
+        var tasks = new List<CustomBackgroundTask>();
+        foreach (var kind in CurrentSnapshot().CustomKinds)
+        {
+            IReadOnlyList<BackgroundTask> listed;
+            try
+            {
+                listed = await kind.ListAsync(caller, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger?.LogWarning(ex, "Background task kind '{Kind}' failed while listing tasks.", kind.Kind);
+                continue;
+            }
+            foreach (var task in listed)
+            {
+                if (runningOnly && task.Status is not (BackgroundTaskStatus.Running or BackgroundTaskStatus.Stopping))
+                    continue;
+                tasks.Add(new CustomBackgroundTask(task, kind.DisplayName));
+            }
+        }
+        return tasks
+            .OrderByDescending(static entry => entry.Task.StartedAt ?? DateTimeOffset.MinValue)
+            .ThenBy(static entry => entry.Task.TaskId, StringComparer.Ordinal)
+            .ToArray();
+    }
+
     public IEnumerable<string> RunningOwnerThreadIds()
     {
         foreach (var kind in CurrentSnapshot().AllKinds)
@@ -115,6 +146,38 @@ public sealed class BackgroundTaskRegistry
         string origin = ModelStopOrigin)
     {
         var (kind, task) = await FindWithKindAsync(caller, taskId, ct).ConfigureAwait(false);
+        return await StopCoreAsync(kind, caller, task, ct, origin).ConfigureAwait(false);
+    }
+
+    public async Task<CustomBackgroundTask> StopCustomAsync(
+        BackgroundTaskCaller caller,
+        string taskId,
+        CancellationToken ct = default,
+        string origin = UserStopOrigin)
+    {
+        var id = taskId?.Trim();
+        if (string.IsNullOrEmpty(id))
+            throw new ArgumentException("taskId is required.", nameof(taskId));
+        foreach (var kind in CurrentSnapshot().CustomKinds)
+        {
+            if (!kind.CanHandleTaskId(id))
+                continue;
+            if (await kind.FindAsync(caller, id, ct).ConfigureAwait(false) is { } found)
+            {
+                var stopped = await StopCoreAsync(kind, caller, found, ct, origin).ConfigureAwait(false);
+                return new CustomBackgroundTask(stopped, kind.DisplayName);
+            }
+        }
+        throw new KeyNotFoundException($"'{id}' matches no custom background task you own.");
+    }
+
+    private static async Task<BackgroundTask> StopCoreAsync(
+        IBackgroundTaskKind kind,
+        BackgroundTaskCaller caller,
+        BackgroundTask task,
+        CancellationToken ct,
+        string origin)
+    {
         var latch = task.Latch;
         latch?.BeginStop(origin);
         try
@@ -172,7 +235,8 @@ public sealed class BackgroundTaskRegistry
         var all = byKind.Values.ToArray();
         byKind.TryGetValue(BackgroundTaskKinds.Agent, out var agentKind);
         var nonAgent = all.Where(static k => !string.Equals(k.Kind, BackgroundTaskKinds.Agent, StringComparison.Ordinal)).ToArray();
-        return new KindSnapshot(byKind, all, nonAgent, agentKind);
+        var custom = all.Where(static k => BackgroundTaskKinds.IsValidCustomKind(k.Kind)).ToArray();
+        return new KindSnapshot(byKind, all, nonAgent, custom, agentKind);
     }
 
     private static async Task<BackgroundTask> ReadAsync(IBackgroundTaskKind kind, BackgroundTaskCaller caller, BackgroundTask task) =>
@@ -182,5 +246,6 @@ public sealed class BackgroundTaskRegistry
         Dictionary<string, IBackgroundTaskKind> ByKind,
         IBackgroundTaskKind[] AllKinds,
         IBackgroundTaskKind[] NonAgentKinds,
+        IBackgroundTaskKind[] CustomKinds,
         IBackgroundTaskKind? AgentKind);
 }

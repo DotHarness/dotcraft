@@ -1,3 +1,4 @@
+import { createCustomTaskFeed } from '../components/conversation/summary/customTaskFeed'
 import { createTerminalFeed } from '../components/conversation/summary/terminalFeed'
 import type { SummaryItem } from '../components/conversation/summary/sources'
 import type { SessionItem } from '@dotcraft/sdk/contracts'
@@ -13,6 +14,7 @@ export interface ThreadTaskFeed {
   observeCommandExecution(item: Pick<SessionItem, 'type' | 'payload' | 'turnId'>, turnId?: string | null): void
   stopTerminal(sessionId: string): Promise<void>
   stopWorkflow(runId: string): Promise<void>
+  stopCustomTask(taskId: string): Promise<void>
   release(): void
 }
 
@@ -40,7 +42,7 @@ export function retainThreadTaskFeed(provider: WorkflowRunClient, threadId: stri
   owners.set(threadId, token)
   let disposed = false
   let generation = 0
-  let tasks: SubAgentTasks = { terminals: [], workflows: [] }
+  let tasks: SubAgentTasks = { terminals: [], workflows: [], customTasks: [] }
   let loaded = false
   let workflowsLoaded = false
   let inFlight: Promise<boolean> | null = null
@@ -54,6 +56,10 @@ export function retainThreadTaskFeed(provider: WorkflowRunClient, threadId: stri
   }
   const terminals = createTerminalFeed({ appServer: client }, threadId, values => {
     tasks = { ...tasks, terminals: values }
+    publish()
+  })
+  const customTasks = createCustomTaskFeed({ appServer: client }, threadId, values => {
+    tasks = { ...tasks, customTasks: values }
     publish()
   })
   const workflows = workflowRunsFor(client)
@@ -77,7 +83,8 @@ export function retainThreadTaskFeed(provider: WorkflowRunClient, threadId: stri
         queued = false
         const terminalRead = terminals.refresh()
         const workflowRead = workflowsLoaded ? workflows.getState().refresh(threadId) : workflows.getState().list(threadId)
-        const values = await Promise.all([terminalRead, workflowRead])
+        const customTaskRead = customTasks.refresh()
+        const values = await Promise.all([terminalRead, workflowRead, customTaskRead])
         workflowsLoaded ||= values[1]
         if (!current() || started !== generation) return false
         success = values.every(Boolean)
@@ -120,6 +127,7 @@ export function retainThreadTaskFeed(provider: WorkflowRunClient, threadId: stri
       observeCommandExecution: terminals.observeCommandExecution,
       stopTerminal: terminals.stop,
       stopWorkflow: runId => workflows.getState().stop(threadId, runId),
+      stopCustomTask: customTasks.stop,
       release() {
         entry.users -= 1
         if (entry.users > 0) return
@@ -130,6 +138,7 @@ export function retainThreadTaskFeed(provider: WorkflowRunClient, threadId: stri
     dispose() {
       disposed = true
       terminals.dispose()
+      customTasks.dispose()
       stopWorkflows()
       stopConnection()
       ownedClient?.dispose()

@@ -828,7 +828,7 @@ A workspace-level broadcast of a thread's aggregated **runtime snapshot**, deliv
 - `busy`: the thread cannot start a new turn because a turn, approval, input request, or blocking maintenance is active.
 - `maintenanceKind`: current blocking maintenance (`"compacting"`), omitted when none.
 - `queuePaused`: the latest Turn was cancelled, so queued input waits for `turn/queue/start` ([5.2.6](#526-turnqueuestart)).
-- `hasBackgroundWork`: a SubAgent or Workflow run the thread owns is still working ([Background Tasks §5.4](../architecture/background-tasks.md#54-background-work)). Background terminals do not count.
+- `hasBackgroundWork`: a SubAgent, Workflow run, or contributed custom `IBackgroundTaskKind` task the thread owns is still working ([Background Tasks §5.4](../architecture/background-tasks.md#54-background-work)). Background terminals do not count.
 
 Emitted when the snapshot changes because a turn starts or ends, an approval or user-input request is created or resolved, plan confirmation is set or cleared, maintenance starts or completes, or the thread's background work starts or ends. The server should emit only on effective change; duplicates are allowed and the latest payload replaces the cached snapshot. Clients ignore unknown `runtime` fields.
 
@@ -1715,6 +1715,22 @@ With the client's `backgroundTerminals` capability the server emits `terminal/st
 - `terminal/outputDelta` also carries the delta text, decoded without added line endings, at most 8 KiB per delta on character boundaries. Writes may be coalesced; clients concatenate in order and must not depend on line boundaries.
 - Each terminal publishes at most 10,000 data deltas and at most `Tools.Shell.Background.OutputMaxBytes` bytes (64 MiB default); a slow consumer may also exhaust its bounded queue. At a limit, data deltas stop while the process continues and `outputPath` stays complete. `terminal/completed` is always published after accepted output is flushed and carries the final bounded snapshot.
 - `terminal/stalled` reports a running terminal whose output stopped at what looks like an interactive prompt ([Tool Architecture](../architecture/tools-architecture.md#74-shell-execution)); it is published once until more output arrives.
+
+### 19A.5 Custom Background Tasks
+
+Contributed plugin `IBackgroundTaskKind` tasks ([Background Tasks](../architecture/background-tasks.md)) are exposed through `backgroundTask/*` under server capability `backgroundTasks`. Built-in kinds (`shell`, `agent`, `workflow`) stay on `terminal/*`, `subagent/*`, and `workflow/run/*` and are excluded from `backgroundTask/*`.
+
+#### `BackgroundTaskSummary` Wire DTO
+
+Each summary carries `taskId`, custom `kind` (without the `task:` prefix), `displayName` (from `IBackgroundTaskKind.DisplayName`), `ownerThreadId`, `label`, `status` (`running`, `stopping`, `completed`, `failed`, `stopped`), and optional `kindStatus`, `turnId`, `callId`, and `startedAt`.
+
+#### Requests and Notifications
+
+| Method | Params | Result / Semantics |
+|--------|--------|--------------------|
+| `backgroundTask/list` | `threadId`, `runningOnly?` (default `true`) | `{ tasks }`. Lists custom tasks owned by `threadId`. When `runningOnly` is true, includes `running` and `stopping` tasks. Faulty or unloading plugin kinds are isolated and omitted rather than failing the request. |
+| `backgroundTask/stop` | `threadId`, `taskId` | `{ task }`. Stops a custom task owned by `threadId` using user-stop semantics and returns its settled or `stopping` summary. Unknown or non-custom ids fail with not-found. |
+| `backgroundTask/changed` | `{ threadId }` | Server → client opt-out notification emitted whenever background work changes for `threadId` (including overlapping custom tasks where `hasBackgroundWork` stays `true` and plugin reloads). Respects hidden-thread filtering. Clients refresh through `backgroundTask/list`. |
 
 ## 19B. Remote Tool Host Routing Methods
 

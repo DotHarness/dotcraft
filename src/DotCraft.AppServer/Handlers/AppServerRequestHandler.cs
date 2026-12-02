@@ -163,6 +163,7 @@ public sealed class AppServerRequestHandler(
     [
         new InitializeRequestHandler(connection, services, _capabilityContributors, ThreadProjector, ThreadBinder.SupportsDynamicTools),
         new TerminalRequestHandler(services.BackgroundTerminalService, sessionService),
+        new BackgroundTaskRequestHandler(sessionService),
         new RemoteToolHostRequestHandler(services.RemoteToolHostClient, sessionService),
         new DreamsRequestHandler(services.DreamsService, services.AppConfigMonitor, services.WorkspaceCraftPath),
         new SkillsRequestHandler(services.SkillsLoader, services.ContextPageManager, services.AppConfigMonitor, services.WorkspaceCraftPath),

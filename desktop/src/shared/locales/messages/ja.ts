@@ -4907,6 +4907,8 @@ export const MESSAGES_JA = {
   'summary.backgroundTerminal': 'バックグラウンドターミナル',
   'summary.stopBackgroundTerminal': 'バックグラウンドターミナルを停止',
   'summary.stopBackgroundTerminalFailed': 'バックグラウンドターミナルを停止できません',
+  'summary.stopBackgroundTask': 'バックグラウンドタスクを停止',
+  'summary.stopBackgroundTaskFailed': 'バックグラウンドタスクを停止できません',
   'worktreeCreation.title': "worktree を準備しています",
   'worktreeCreation.failedTitle': "環境のセットアップに失敗しました",
   'worktreeCreation.step.createWorktree': "worktree を作成しています",

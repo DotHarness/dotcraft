@@ -48,7 +48,7 @@ describe('Summary feed cache', () => {
     const second = renderHook(() => useSummaryState(services, 'thread-1'))
     expect(second.result.current?.ready).toBe(true)
     await settle()
-    expect(request.mock.calls.slice(reads).map(([method]) => method)).toEqual(['terminal/list', 'workflow/run/list'])
+    expect(request.mock.calls.slice(reads).map(([method]) => method)).toEqual(['terminal/list', 'workflow/run/list', 'backgroundTask/list'])
     second.unmount()
   })
 
@@ -96,6 +96,22 @@ describe('Summary feed cache', () => {
     await settle()
     expect(running.result.current).toBe(1)
     expect(ended.result.current).toBe(0)
+  })
+
+  it('counts running custom background tasks even after the turn ends', async () => {
+    const { services, request } = createHost()
+    request.mockImplementation(async (method) => {
+      if (method === 'backgroundTask/list') return {
+        tasks: [{
+          taskId: 'job_1', kind: 'job', displayName: 'Job',
+          ownerThreadId: 'thread-1', label: 'Build bundle', status: 'running'
+        }]
+      }
+      return {}
+    })
+    const idle = renderHook(() => useRunningWork(services, 'thread-1', false))
+    await settle()
+    expect(idle.result.current).toEqual({ total: 1, subagents: 0, others: 1, othersKind: 'task' })
   })
 
   it('keeps worktree updates live and isolates cached threads by the Main-owned connection key', async () => {

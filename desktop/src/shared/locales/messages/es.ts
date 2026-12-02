@@ -4908,6 +4908,8 @@ export const MESSAGES_ES = {
   'summary.backgroundTerminal': 'Terminal en segundo plano',
   'summary.stopBackgroundTerminal': 'Detener terminal en segundo plano',
   'summary.stopBackgroundTerminalFailed': 'No se pudo detener la terminal en segundo plano',
+  'summary.stopBackgroundTask': 'Detener tarea en segundo plano',
+  'summary.stopBackgroundTaskFailed': 'No se pudo detener la tarea en segundo plano',
   'worktreeCreation.title': "Preparando un worktree",
   'worktreeCreation.failedTitle': "No se pudo configurar el entorno",
   'worktreeCreation.step.createWorktree': "Creando el worktree",

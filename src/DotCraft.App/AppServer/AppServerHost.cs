@@ -781,6 +781,9 @@ public sealed partial class AppServerHost(
 
     private void OnThreadRuntimeSignal(string threadId, SessionThreadRuntimeSignal signal, SessionTurn? turn)
     {
+        if (signal == SessionThreadRuntimeSignal.BackgroundWorkChanged)
+            BroadcastBackgroundTaskChanged(threadId);
+
         var thread = runtime.SessionService.TryGetLoadedThread(threadId);
         if (thread is null)
             return;
@@ -792,6 +795,22 @@ public sealed partial class AppServerHost(
                 connection => _hiddenThreads.Accepts(threadId, connection))
             && !(signal == SessionThreadRuntimeSignal.TurnCompleted && snapshot.HasBackgroundWork))
             RequestHubTurnNotification(threadId, signal);
+    }
+
+    private void BroadcastBackgroundTaskChanged(string threadId)
+    {
+        var parameters = new Contract.BackgroundTaskChangedNotification { ThreadId = threadId };
+        foreach (var (transport, connection) in _activeTransports)
+        {
+            if (!connection.ShouldSendNotification(Contract.AppServerRpc.BackgroundTaskChanged.Name)
+                || !_hiddenThreads.Accepts(threadId, connection))
+                continue;
+            _ = Task.Run(async () =>
+            {
+                try { await transport.NotifyContractAsync(Contract.AppServerRpc.BackgroundTaskChanged, parameters, CancellationToken.None); }
+                catch { _activeTransports.TryRemove(transport, out _); }
+            });
+        }
     }
 
     private void RequestHubTurnNotification(string threadId, SessionThreadRuntimeSignal signal)
