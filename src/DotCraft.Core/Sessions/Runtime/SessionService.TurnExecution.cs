@@ -65,7 +65,8 @@ public sealed partial class SessionService
         var inheritsForkContext = thread.ForkedFromId is not null || isFullHistorySubAgent;
         var isPromptSuggestion = CacheSharingFork.PurposeOf(thread) == ThreadForkPurpose.PromptSuggestion;
 
-        var hasUserInput = content.Count > 0 || !string.IsNullOrWhiteSpace(inputSnapshot?.DisplayText);
+        var isGoalContinuation = string.Equals(triggerInfo?.Kind, "goal", StringComparison.Ordinal);
+        var hasUserInput = !isGoalContinuation && (content.Count > 0 || !string.IsNullOrWhiteSpace(inputSnapshot?.DisplayText));
         var userItem = !hasUserInput ? null : new SessionItem
         {
             Id = SessionIdGenerator.NewItemId(NextItemSeq()),
@@ -941,7 +942,7 @@ public sealed partial class SessionService
                 EnsureHookRewakeHandler();
 
                 var stopHookActive = string.Equals(turnContext.Trigger?.Kind, "hook", StringComparison.Ordinal);
-                var promptHookContext = IsTaskNotificationTriggerKind(turnContext.Trigger?.Kind)
+                var promptHookContext = IsTaskNotificationTriggerKind(turnContext.Trigger?.Kind) || isGoalContinuation
                     ? new HookResult()
                     : await RunPromptLifecycleHookAsync(
                         HookEvent.UserPromptSubmit,

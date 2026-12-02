@@ -323,13 +323,7 @@ public sealed partial class SessionService
                 });
 
                 var input = new List<AIContent> { new TextContent(BuildGoalContinuationPrompt(goal)) };
-                var snapshot = new SessionInputSnapshot
-                {
-                    DisplayText = "Goal continuation",
-                    NativeInputParts = [new SessionInputPart { Type = "text", Text = "Goal continuation" }],
-                    MaterializedInputParts = [new SessionInputPart { Type = "text", Text = "Goal continuation" }]
-                };
-                _ = owner.SubmitInputAsync(threadId, input, inputSnapshot: snapshot, ct: CancellationToken.None);
+                _ = owner.SubmitInputAsync(threadId, input, inputSnapshot: null, ct: CancellationToken.None);
             }
             catch (Exception ex)
             {

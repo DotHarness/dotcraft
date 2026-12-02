@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { GitBranch } from 'lucide-react'
+import { GitBranch, Target } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { addToast } from '../../stores/toastStore'
 import { useTypewriterReveal } from '../../hooks/useTypewriterReveal'
@@ -14,6 +14,8 @@ import { formatMessageTime } from '../../utils/messageTime'
 import { useMessageFork } from './useMessageFork'
 import { DesktopPluginMessageActions } from '../desktopPlugins/DesktopPluginActions'
 import { formatWebCitations, NO_WEB_CITATION_SOURCES, type WebCitationSources } from '../../utils/webCitations'
+import type { ThreadGoal } from '../../types/thread'
+import { formatDuration } from '../../utils/threadGoal'
 
 interface AgentMessageProps {
   text: string
@@ -28,6 +30,7 @@ interface AgentMessageProps {
   /** Whether this message belongs to the latest turn (forks straight to local). */
   isLastTurn?: boolean
   readOnly?: boolean
+  completedGoal?: ThreadGoal | null
   afterContent?: ReactNode
 }
 
@@ -44,6 +47,7 @@ export function AgentMessage({
   showFooter = true,
   isLastTurn = false,
   readOnly = false,
+  completedGoal = null,
   afterContent
 }: AgentMessageProps): JSX.Element {
   const t = useT()
@@ -107,6 +111,33 @@ export function AgentMessage({
             userSelect: 'none'
           }}
         >
+          {completedGoal && !streaming && (
+            <>
+              <span
+                data-testid="agent-message-goal-achieved"
+                className="dc-message-state"
+                style={{
+                  color: 'var(--text-tertiary)',
+                  gap: '5px'
+                }}
+              >
+                <Target size={13} strokeWidth={1.9} aria-hidden />
+                <span>{t('goal.achieved.footer', { duration: formatDuration(completedGoal.timeUsedSeconds) })}</span>
+              </span>
+              <span
+                aria-hidden
+                style={{
+                  width: '1px',
+                  height: '12px',
+                  marginInline: '2px',
+                  background: 'var(--border-subtle)',
+                  opacity: actionsVisible ? 1 : 0,
+                  transition: 'opacity 120ms ease',
+                  flexShrink: 0
+                }}
+              />
+            </>
+          )}
           <MessageCopyButton
             getText={() => assistantMessageCopyText(copyText)}
             visible={actionsVisible && text.length > 0}

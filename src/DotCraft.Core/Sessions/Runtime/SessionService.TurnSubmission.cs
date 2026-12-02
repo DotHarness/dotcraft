@@ -58,6 +58,28 @@ public sealed partial class SessionService
             ValidateTurnAdmission(thread, messages);
             if (inputSnapshot?.Mode is { } mode)
                 await CommitThreadModeAsync(thread, mode, callerCt);
+            if (inputSnapshot?.SentAsGoal == true && Goals.Enabled && !thread.Ephemeral)
+            {
+                var goalObjective = (inputSnapshot.DisplayText
+                    ?? string.Concat(content.OfType<TextContent>().Select(static t => t.Text))).Trim();
+                if (!string.IsNullOrWhiteSpace(goalObjective))
+                {
+                    var existingGoal = await Persistence.GetThreadGoalAsync(thread.Id, callerCt);
+                    if (existingGoal is not { Status: ThreadGoalStatus.Active }
+                        || !string.Equals(existingGoal.Objective, goalObjective, StringComparison.Ordinal))
+                    {
+                        await Goals.SetAsync(
+                            thread.Id,
+                            new ThreadGoalUpdate
+                            {
+                                Objective = goalObjective,
+                                Status = ThreadGoalStatus.Active
+                            },
+                            GoalSetMode.UpsertOrUpdate,
+                            callerCt);
+                    }
+                }
+            }
             var configuration = thread.Configuration == null
                 ? new ThreadConfiguration()
                 : ThreadConfigurationCloner.Clone(thread.Configuration);

@@ -127,9 +127,25 @@ export function applyThreadLifecycleNotification(
     }
 
     case 'thread/goal/updated': {
-      const pp = p as { threadId?: string; goal?: ThreadGoal }
+      const pp = p as { threadId?: string; turnId?: string | null; goal?: ThreadGoal }
       if (pp.goal) {
-        useThreadStore.getState().setThreadGoal(pp.goal)
+        const threads = useThreadStore.getState()
+        const prevCompleted = threads.completedGoalSnapshots.get(pp.goal.threadId)
+        const shouldAutoClear = pp.goal.status === 'complete' && prevCompleted?.goal.updatedAt !== pp.goal.updatedAt
+        threads.setThreadGoal(pp.goal, typeof pp.turnId === 'string' ? pp.turnId : undefined)
+        if (shouldAutoClear) {
+          const target = getThreadConnection(pp.goal.threadId)
+          const clearRequest = target
+            ? window.api.appServer.sendConnectionRequest(
+                target.connectionKey,
+                'thread/goal/clear',
+                { threadId: pp.goal.threadId },
+                undefined,
+                { connectionId: target.connectionId }
+              )
+            : window.api.appServer.sendRequest('thread/goal/clear', { threadId: pp.goal.threadId })
+          void clearRequest.catch(() => {})
+        }
       }
       return true
     }

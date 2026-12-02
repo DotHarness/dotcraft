@@ -134,6 +134,11 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
   const hasFileChanges = useTranscriptTurnHasFileChanges(turn.id)
   const awaitingTasks = useThreadStore((state) =>
     isLastVisibleTurn && state.runtimeSnapshots.get(turn.threadId)?.hasBackgroundWork === true)
+  const completedGoalEntry = useThreadStore((state) => state.completedGoalSnapshots.get(turn.threadId))
+  const completedGoalForTurn = completedGoalEntry && !isRunning
+    && (completedGoalEntry.turnId ? completedGoalEntry.turnId === turn.id : isLastVisibleTurn)
+    ? completedGoalEntry.goal
+    : null
   const activeItemId =
     activeItemIdOverride !== undefined ? activeItemIdOverride : activeItemIdFromStore
   const citationSources = useWebCitationSources(turn, streamingMessage)
@@ -287,6 +292,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
               isLastTurn={isLastTurn}
               readOnly={readOnly}
               showFooter={isFooterMessage && !awaitingTasks}
+              completedGoal={isFooterMessage ? completedGoalForTurn : null}
               afterContent={isFooterMessage
                 ? <>{item.questions && <AsyncQuestionAnswerButton item={item} turn={turn} />}{turnCompletionContent}{replyStatusSeat}</>
                 : item.questions ? <AsyncQuestionAnswerButton item={item} turn={turn} /> : undefined}

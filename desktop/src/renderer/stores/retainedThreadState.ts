@@ -58,6 +58,8 @@ type RetainedActions = Pick<
   | 'setThreadGoal'
   | 'clearThreadGoal'
   | 'hydrateThreadGoal'
+  | 'markGoalResumePrompt'
+  | 'dismissGoalResumePrompt'
   | 'releaseRetainedThread'
 >
 
@@ -165,12 +167,23 @@ export function retainedThreadActions(
       }))
     },
 
-    setThreadGoal(goal) {
+    setThreadGoal(goal, turnId) {
       set((state) => {
         const goalSnapshots = new Map(state.goalSnapshots)
         goalSnapshots.set(goal.threadId, goal)
+        const completedGoalSnapshots = new Map(state.completedGoalSnapshots)
+        const pendingGoalResumePrompts = new Map(state.pendingGoalResumePrompts)
+        if (goal.status === 'complete') {
+          completedGoalSnapshots.set(goal.threadId, { goal, ...(turnId ? { turnId } : {}) })
+          pendingGoalResumePrompts.delete(goal.threadId)
+        } else {
+          completedGoalSnapshots.delete(goal.threadId)
+          if (goal.status === 'active') pendingGoalResumePrompts.delete(goal.threadId)
+        }
         return {
           goalSnapshots,
+          completedGoalSnapshots,
+          pendingGoalResumePrompts,
           threadList: state.threadList.map((thread) => (thread.id === goal.threadId ? { ...thread, goal } : thread)),
           activeThread: state.activeThread?.id === goal.threadId ? { ...state.activeThread, goal } : state.activeThread
         }
@@ -181,8 +194,11 @@ export function retainedThreadActions(
       set((state) => {
         const goalSnapshots = new Map(state.goalSnapshots)
         goalSnapshots.delete(threadId)
+        const pendingGoalResumePrompts = new Map(state.pendingGoalResumePrompts)
+        pendingGoalResumePrompts.delete(threadId)
         return {
           goalSnapshots,
+          pendingGoalResumePrompts,
           threadList: state.threadList.map((thread) => (thread.id === threadId ? { ...thread, goal: null } : thread)),
           activeThread: state.activeThread?.id === threadId ? { ...state.activeThread, goal: null } : state.activeThread
         }
@@ -198,17 +214,47 @@ export function retainedThreadActions(
       _get().setThreadGoal(goal)
     },
 
+    markGoalResumePrompt(threadId, updatedAt) {
+      set((state) => {
+        if (state.dismissedGoalResumePrompts.get(threadId) === updatedAt) return state
+        const pendingGoalResumePrompts = new Map(state.pendingGoalResumePrompts)
+        pendingGoalResumePrompts.set(threadId, updatedAt)
+        return { pendingGoalResumePrompts }
+      })
+    },
+
+    dismissGoalResumePrompt(threadId, updatedAt) {
+      set((state) => {
+        const pendingGoalResumePrompts = new Map(state.pendingGoalResumePrompts)
+        pendingGoalResumePrompts.delete(threadId)
+        const dismissedGoalResumePrompts = new Map(state.dismissedGoalResumePrompts)
+        if (updatedAt !== undefined) dismissedGoalResumePrompts.set(threadId, updatedAt)
+        return { pendingGoalResumePrompts, dismissedGoalResumePrompts }
+      })
+    },
+
     releaseRetainedThread(threadId) {
       set((state) => {
         const parkedApprovals = new Map(state.parkedApprovals)
         const parkedUserInputs = new Map(state.parkedUserInputs)
         const runtimeSnapshots = new Map(state.runtimeSnapshots)
         const goalSnapshots = new Map(state.goalSnapshots)
+        const completedGoalSnapshots = new Map(state.completedGoalSnapshots)
+        const pendingGoalResumePrompts = new Map(state.pendingGoalResumePrompts)
+        const dismissedGoalResumePrompts = new Map(state.dismissedGoalResumePrompts)
         const runningTurnThreadIds = new Set(state.runningTurnThreadIds)
         const pendingApprovalThreadIds = new Set(state.pendingApprovalThreadIds)
         const pendingUserInputThreadIds = new Set(state.pendingUserInputThreadIds)
         const pendingPlanConfirmationThreadIds = new Set(state.pendingPlanConfirmationThreadIds)
-        for (const map of [parkedApprovals, parkedUserInputs, runtimeSnapshots, goalSnapshots]) map.delete(threadId)
+        for (const map of [
+          parkedApprovals,
+          parkedUserInputs,
+          runtimeSnapshots,
+          goalSnapshots,
+          completedGoalSnapshots,
+          pendingGoalResumePrompts,
+          dismissedGoalResumePrompts
+        ]) map.delete(threadId)
         for (const values of [
           runningTurnThreadIds,
           pendingApprovalThreadIds,
@@ -221,6 +267,9 @@ export function retainedThreadActions(
           parkedUserInputs,
           runtimeSnapshots,
           goalSnapshots,
+          completedGoalSnapshots,
+          pendingGoalResumePrompts,
+          dismissedGoalResumePrompts,
           runningTurnThreadIds,
           pendingApprovalThreadIds,
           pendingUserInputThreadIds,

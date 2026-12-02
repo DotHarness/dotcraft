@@ -1,0 +1,40 @@
+.compactModal {
+  --dc-modal-width: 440px;
+}
+
+.editModal {
+  --dc-modal-width: 480px;
+}
+
+.subtitle {
+  margin: -12px 0 14px;
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-prose-line-height);
+  color: var(--text-secondary);
+}
+
+.previewCard {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: var(--type-body-size);
+  line-height: 1.45;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  white-space: pre-wrap;
+}
+
+.textarea {
+  min-height: 92px;
+  max-height: 220px;
+  resize: none;
+}
+
+.footer {
+  margin-top: 18px;
+}

@@ -42,6 +42,7 @@ interface QueuedInputDockProps {
   onQueueResume?: () => void
   editingQueuedInputId?: string | null
   paused?: boolean
+  attachedAbove?: boolean
 }
 
 /** The inputs queued behind the running turn, shown above the composer. */
@@ -55,7 +56,8 @@ export function QueuedInputDock({
   onQueueSendNow,
   onQueueResume,
   editingQueuedInputId = null,
-  paused = false
+  paused = false,
+  attachedAbove = false
 }: QueuedInputDockProps): JSX.Element | null {
   const t = useT()
   const queuedIds = useMemo(() => queuedInputs.map((item) => item.id), [queuedInputs])
@@ -82,7 +84,7 @@ export function QueuedInputDock({
   }
 
   return (
-    <div data-testid="subagent-dock" style={dockFrameStyle}>
+    <div data-testid="subagent-dock" style={attachedAbove ? dockFrameAttachedAboveStyle : dockFrameStyle}>
       <div style={dockHeaderStyle}>
         <div style={headerStaticStyle}>
           <DockTitle title={title} paused={paused} />
@@ -379,6 +381,11 @@ const dockFrameStyle: CSSProperties = {
   boxShadow: 'var(--background-activity-dock-shadow)',
   overflow: 'hidden',
   pointerEvents: 'auto'
+}
+
+const dockFrameAttachedAboveStyle: CSSProperties = {
+  ...dockFrameStyle,
+  margin: '0 auto'
 }
 
 

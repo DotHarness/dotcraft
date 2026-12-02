@@ -1,0 +1,119 @@
+.frame {
+  width: calc(100% - 40px);
+  max-width: none;
+  margin: 0 auto -1px;
+  border-top: 1px solid var(--composer-input-border);
+  border-right: 1px solid var(--composer-input-border);
+  border-bottom: 0 solid transparent;
+  border-left: 1px solid var(--composer-input-border);
+  border-radius: 16px 16px 0 0;
+  background: var(--background-activity-dock-background);
+  backdrop-filter: var(--glass-blur-soft);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  box-shadow: var(--background-activity-dock-shadow);
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.attachedBelow {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.row {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 5px 12px;
+}
+
+.mainButton {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 2px 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mainButton:hover:not(:disabled) .status {
+  color: var(--text-primary);
+}
+
+.mainButton:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
+  outline-offset: 1px;
+}
+
+.mainButton:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.status {
+  flex-shrink: 0;
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-line-height);
+  font-weight: var(--type-ui-emphasis-weight);
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.objectiveWrap {
+  min-width: 0;
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.objective {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-line-height);
+  color: var(--text-secondary);
+}
+
+.metric {
+  flex-shrink: 0;
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-line-height);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.actionSpinner {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-tertiary);
+}

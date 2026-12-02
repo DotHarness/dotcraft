@@ -686,6 +686,88 @@ public sealed class SessionServiceGoalTests : IDisposable
         Assert.Equal(5, goal.TokensUsed.TotalTokens);
     }
 
+    [Fact]
+    public async Task AutoContinuation_DoesNotCreateUserMessageItem()
+    {
+        var chatClient = new CompleteGoalChatClient(completeOnCall: 2);
+        await using var agentFactory = CreateAgentFactory(chatClient, config =>
+            config.Goals = new AppConfig.GoalsConfig { AutoContinueEnabled = true });
+        var service = new SessionService(
+            agentFactory,
+            agentFactory.CreateDefaultAgent(),
+            new SessionPersistenceService(new ThreadStore(_tempDir)),
+            new SessionGate());
+        var completedGoal = new TaskCompletionSource<ThreadGoal>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        service.ThreadGoalUpdatedForBroadcast = (goal, _) =>
+        {
+            if (goal.Status == ThreadGoalStatus.Complete)
+                completedGoal.TrySetResult(goal);
+        };
+
+        var thread = await service.CreateThreadAsync(new SessionIdentity
+        {
+            ChannelName = "test",
+            UserId = "user1",
+            WorkspacePath = _tempDir
+        });
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("initial request")]));
+
+        await service.SetThreadGoalAsync(
+            thread.Id,
+            new ThreadGoalUpdate { Objective = "Continue silently" });
+
+        var goal = await completedGoal.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(ThreadGoalStatus.Complete, goal.Status);
+
+        var turns = await service.ReadThreadTurnsAsync(thread.Id, ThreadHistorySortDirection.Ascending).ToListAsync();
+        Assert.Equal(2, turns.Count);
+        Assert.NotNull(turns[0].Input);
+        Assert.Null(turns[1].Input);
+        Assert.DoesNotContain(turns[1].Items, item => item.Type == ItemType.UserMessage);
+    }
+
+    [Fact]
+    public async Task SubmitInputAsync_SentAsGoal_OnIdleExistingThread_SetsActiveGoalWithoutDuplicateTurn()
+    {
+        var chatClient = new CompleteGoalChatClient(completeOnCall: 2);
+        await using var agentFactory = CreateAgentFactory(chatClient, config =>
+            config.Goals = new AppConfig.GoalsConfig { AutoContinueEnabled = true });
+        var service = new SessionService(
+            agentFactory,
+            agentFactory.CreateDefaultAgent(),
+            new SessionPersistenceService(new ThreadStore(_tempDir)),
+            new SessionGate());
+
+        var thread = await service.CreateThreadAsync(new SessionIdentity
+        {
+            ChannelName = "test",
+            UserId = "user1",
+            WorkspacePath = _tempDir
+        });
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("earlier turn")]));
+
+        await DrainAsync(service.SubmitInputAsync(
+            thread.Id,
+            [new TextContent("Find a loader plan and finish it")],
+            inputSnapshot: new SessionInputSnapshot
+            {
+                DisplayText = "Find a loader plan and finish it",
+                SentAsGoal = true
+            }));
+
+        var turns = await service.ReadThreadTurnsAsync(thread.Id, ThreadHistorySortDirection.Ascending).ToListAsync();
+        Assert.Equal(2, turns.Count);
+        var goalPayload = Assert.IsType<UserMessagePayload>(turns[1].Input!.Payload);
+        Assert.True(goalPayload.SentAsGoal);
+        Assert.Equal("Find a loader plan and finish it", goalPayload.Text);
+
+        var goal = await service.GetThreadGoalAsync(thread.Id);
+        Assert.NotNull(goal);
+        Assert.Equal("Find a loader plan and finish it", goal.Objective);
+        Assert.Equal(ThreadGoalStatus.Complete, goal.Status);
+    }
+
     private SessionService CreateService(AgentFactory agentFactory, IChatClient chatClient)
     {
         var defaultAgent = chatClient.AsAIAgent();

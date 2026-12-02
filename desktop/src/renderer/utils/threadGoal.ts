@@ -89,29 +89,36 @@ export function isThreadGoal(value: unknown): value is ThreadGoal {
       || goal.status === 'complete')
 }
 
-export function formatGoalUsage(goal: ThreadGoal): string {
-  const total = Math.max(0, Math.trunc(goal.tokensUsed ?? 0))
-  if (typeof goal.tokenBudget === 'number' && Number.isFinite(goal.tokenBudget) && goal.tokenBudget > 0) {
-    return `${formatNumber(total)} / ${formatNumber(goal.tokenBudget)} tokens`
+export function isResumableGoalStatus(status: ThreadGoal['status']): boolean {
+  return status === 'paused' || status === 'blocked' || status === 'usageLimited' || status === 'budgetLimited'
+}
+
+export function formatGoalCompactTokens(used: number, budget: number, locale?: string): string {
+  const formatter = new Intl.NumberFormat(locale, {
+    notation: 'compact',
+    maximumFractionDigits: 1
+  })
+  return `${formatter.format(Math.max(0, Math.trunc(used)))} / ${formatter.format(Math.max(0, Math.trunc(budget)))}`
+}
+
+export function formatGoalRailProgress(goal: ThreadGoal, nowMs: number, locale?: string): string {
+  const hasBudget = typeof goal.tokenBudget === 'number' && Number.isFinite(goal.tokenBudget) && goal.tokenBudget > 0
+  if (hasBudget && (goal.status === 'active' || goal.status === 'budgetLimited')) {
+    return formatGoalCompactTokens(goal.tokensUsed ?? 0, goal.tokenBudget!, locale)
   }
-  if (total > 0) {
-    return `${formatNumber(total)} tokens`
-  }
-  if (goal.timeUsedSeconds > 0) {
-    return formatDuration(goal.timeUsedSeconds)
-  }
-  return ''
+  const baseSeconds = Math.max(0, Math.trunc(goal.timeUsedSeconds ?? 0))
+  const liveDelta = goal.status === 'active' && Number.isFinite(goal.updatedAt)
+    ? Math.max(0, Math.floor((nowMs - goal.updatedAt * 1000) / 1000))
+    : 0
+  return formatDuration(baseSeconds + liveDelta)
 }
 
 export function formatDuration(seconds: number): string {
   const total = Math.max(0, Math.trunc(seconds))
   const hours = Math.floor(total / 3600)
   const minutes = Math.floor((total % 3600) / 60)
+  const secs = total % 60
   if (hours > 0) return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`
-  if (minutes > 0) return `${minutes}m`
+  if (minutes > 0) return secs > 0 ? `${minutes}m ${secs}s` : `${minutes}m`
   return `${total}s`
-}
-
-function formatNumber(value: number): string {
-  return value.toLocaleString()
 }

@@ -40,6 +40,9 @@ interface ThreadStoreState {
   pendingPlanConfirmationThreadIds: Set<string>
 
   goalSnapshots: Map<string, ThreadGoal>
+  completedGoalSnapshots: Map<string, { goal: ThreadGoal; turnId?: string }>
+  pendingGoalResumePrompts: Map<string, number>
+  dismissedGoalResumePrompts: Map<string, number>
   hiddenThreadIds: Set<string>
 
   pinnedThreadIds: string[]
@@ -70,9 +73,11 @@ interface ThreadStoreActions {
   clearParkedUserInput(threadId: string): void
   applyRuntimeSnapshot(threadId: string, runtime: ThreadRuntimeSnapshot, options: ApplyRuntimeSnapshotOptions): void
   setThreadReadState(threadId: string, readState: ThreadReadState): void
-  setThreadGoal(goal: ThreadGoal): void
+  setThreadGoal(goal: ThreadGoal, turnId?: string): void
   clearThreadGoal(threadId: string): void
   hydrateThreadGoal(threadId: string, goal: ThreadGoal | null | undefined): void
+  markGoalResumePrompt(threadId: string, updatedAt: number): void
+  dismissGoalResumePrompt(threadId: string, updatedAt?: number): void
   hydratePinnedThreadIds(workspacePath: string, threadIds: string[]): void
   togglePinnedThread(threadId: string): void
   removePinnedThread(threadId: string): void
@@ -100,6 +105,9 @@ const initialState: ThreadStoreState = {
   pendingUserInputThreadIds: new Set<string>(),
   pendingPlanConfirmationThreadIds: new Set<string>(),
   goalSnapshots: new Map<string, ThreadGoal>(),
+  completedGoalSnapshots: new Map<string, { goal: ThreadGoal; turnId?: string }>(),
+  pendingGoalResumePrompts: new Map<string, number>(),
+  dismissedGoalResumePrompts: new Map<string, number>(),
   hiddenThreadIds: new Set<string>(),
   pinnedThreadIds: [],
   pinnedThreadWorkspacePath: null
@@ -631,6 +639,9 @@ export const useThreadStore = create<ThreadStore>((set, _get) => ({
       pendingUserInputThreadIds: new Set<string>(),
       pendingPlanConfirmationThreadIds: new Set<string>(),
       goalSnapshots: new Map<string, ThreadGoal>(),
+      completedGoalSnapshots: new Map<string, { goal: ThreadGoal; turnId?: string }>(),
+      pendingGoalResumePrompts: new Map<string, number>(),
+      dismissedGoalResumePrompts: new Map<string, number>(),
       hiddenThreadIds: new Set<string>(),
       pinnedThreadIds: [],
       pinnedThreadWorkspacePath: null

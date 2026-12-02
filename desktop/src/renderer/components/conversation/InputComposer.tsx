@@ -25,7 +25,7 @@ import {
   type ThreadComposerDraft,
   type ThreadComposerDraftInput
 } from '../../stores/composerDraftStore'
-import type { ThreadGoal } from '../../types/thread'
+
 import type { ComposerDraftSegment } from '../../types/composerDraft'
 import type {
   ComposerFileAttachment,
@@ -50,7 +50,7 @@ import { useComposerImageAttachmentRequest } from './useComposerImageAttachmentR
 import { buildComposerInputParts } from '../../utils/composeInputParts'
 import { compactThreadContext } from '../../utils/manualCompaction'
 import { interruptTurn } from '../../utils/interruptTurn'
-import { buildGoalObjective, extractGoal, parseGoalSlashCommand, type GoalSlashCommand } from '../../utils/threadGoal'
+import { buildGoalObjective, parseGoalSlashCommand, type GoalSlashCommand } from '../../utils/threadGoal'
 import { useComposerAttachments } from './useComposerAttachments'
 import { captureComposerAttachmentTarget, prepareComposerAttachments, describeComposerAttachmentError } from '../../utils/prepareComposerAttachments'
 import { droppedWebLink, insertDroppedLink } from './composerLinkDrop'
@@ -67,8 +67,10 @@ import { CommandSearchPopover, type SlashSystemActionInfo } from './CommandSearc
 import { useSlashSkills } from './useSlashSkills'
 import { CREATOR_SYSTEM_ACTION_ID, isCreatorSlashCommand, useThreadComposerCreator } from './useComposerCreator'
 import { useSubagentChatSignal } from '../featureGuides/guides'
-import { GoalControlPopover } from './GoalControlPopover'
 import { GoalComposePill } from './GoalComposePill'
+import { ThreadGoalRail } from './ThreadGoalRail'
+import { GoalEditDialog, GoalReplaceConfirmDialog, GoalResumeConfirmDialog } from './GoalDialogs'
+import { useThreadGoalControls } from './useThreadGoalControls'
 import { ModelPicker, type ReasoningQuickValue } from './ModelPicker'
 import type { InferenceSpeedWire, ModelCatalogItem } from '../../stores/modelCatalogStore'
 import { useProviderSummary } from '../../stores/providersStore'
@@ -81,7 +83,6 @@ import { SideChatFeatureGuide } from '../featureGuides/SideChatFeatureGuide'
 import { useQueuedInputEditing } from './useQueuedInputEditing'
 import { usePausedQueueActions } from './usePausedQueueActions'
 import {
-  COMPOSER_FOOTER_CONTROL_HEIGHT,
   ComposerCustomProfileLabel,
   ComposerPlanModeLabel,
   ComposerShell,
@@ -91,9 +92,8 @@ import { ComposerSubmitButton } from './ComposerSubmitButton'
 import { ProfilePickerPopover } from './ProfilePickerPopover'
 import { ComposerWorkspaceFooter } from './ComposerWorkspaceFooter'
 import { useResolvedProfileName } from '../../stores/agentProfileNameStore'
-import { ActionTooltip } from '../ui/ActionTooltip'
 import { ACTION_SHORTCUTS } from '../ui/shortcutKeys'
-import { useChoiceDialog, useConfirmDialog } from '../ui/ConfirmDialog'
+import { useChoiceDialog } from '../ui/ConfirmDialog'
 import { ConversationColumn } from './ConversationColumn'
 import { resolveComposerMascotEffectState } from './composerMascotEffectState'
 import { ComposerVoiceInputStatus, VoiceInputControl } from './VoiceInputControl'
@@ -254,10 +254,8 @@ function InputComposerCore({
   const [commandQuery, setCommandQuery] = useState<string | null>(null)
   const [skillQuery, setSkillQuery] = useState<string | null>(null)
   const [skillDismissed, setSkillDismissed] = useState(false)
-  const [goalPopoverOpen, setGoalPopoverOpen] = useState(false)
   const [goalComposeMode, setGoalComposeMode] = useState(false)
   const [profilePickerOpen, setProfilePickerOpen] = useState(false)
-  const [goalBusy, setGoalBusy] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const [dragOverThread, setDragOverThread] = useState(false)
   const [editorFocused, setEditorFocused] = useState(false)
@@ -328,21 +326,21 @@ function InputComposerCore({
   const threadMode = useConversationStore((s) => s.threadMode)
   const setThreadMode = useConversationStore((s) => s.setThreadMode)
   const composerPrefill = useUIStore((s) => isSideChat ? null : s.composerPrefill)
-  const currentGoal = useThreadStore((s) => s.goalSnapshots.get(threadId) ?? null)
+  const canUseCommandPicker = capabilities?.commandManagement === true
+  const canUseSkillPicker = capabilities?.skillsManagement === true
+  const canUseThreadGoals = ownsThreadControls && capabilities?.threadGoals === true
+  const goalControls = useThreadGoalControls({ threadId, canUseThreadGoals })
+  const currentGoal = goalControls.currentGoal
+  const showGoalRail = canUseThreadGoals && !isAgentBuilder && currentGoal != null && currentGoal.status !== 'complete'
   const activeTurn = hasSubmitOverride
     ? runtime?.turns[runtime.turns.length - 1]
     : turns.find((turn) => turn.id === activeTurnId) ?? turns[turns.length - 1]
   const asyncQuestions = useComposerAsyncQuestions(activeTurn)
-  const hasBackgroundActivityDock = visibleQueuedInputs.length > 0
+  const hasBackgroundActivityDock = visibleQueuedInputs.length > 0 || showGoalRail
   const locale = useLocale()
-  const confirm = useConfirmDialog()
   const choose = useChoiceDialog()
   const activeMainView = useUIStore((s) => s.activeMainView)
   const desktopCommandContributions = useDesktopPluginRegistry((s) => s.commands)
-
-  const canUseCommandPicker = capabilities?.commandManagement === true
-  const canUseSkillPicker = capabilities?.skillsManagement === true
-  const canUseThreadGoals = ownsThreadControls && capabilities?.threadGoals === true
   const canUseManualCompaction = ownsThreadControls && capabilities?.manualCompaction === true
   const turnsLength = turns.length
   const canCompactCurrentThread = canUseManualCompaction && turnsLength > 0 && turnStatus === 'idle' && !isMaintenanceActive
@@ -653,7 +651,7 @@ function InputComposerCore({
   }, [threadId, initialDraft, applyComposerSnapshot, isSideChat])
 
   const handleHistoryNavigate = useCallback((direction: 'previous' | 'next'): boolean => {
-    if (showMentionPopover || showCommandPopover || showSkillPopover || goalPopoverOpen) {
+    if (showMentionPopover || showCommandPopover || showSkillPopover || goalControls.editDialogOpen) {
       return false
     }
     const historyCount = composerHistory.length
@@ -696,7 +694,7 @@ function InputComposerCore({
     applyComposerSnapshot,
     captureComposerDraft,
     composerHistory,
-    goalPopoverOpen,
+    goalControls.editDialogOpen,
     historyCursor,
     showMentionPopover,
     showSkillPopover,
@@ -799,156 +797,28 @@ function InputComposerCore({
     }
   }, [canUseCommandPicker, reloadCommands, turnStatus])
 
-  const ensureCurrentGoal = useCallback(async (target = captureComposerAttachmentTarget(threadId)): Promise<ThreadGoal | null> => {
-    if (currentGoal) return currentGoal
-    const raw = await target.request('thread/goal/get', { threadId })
-    const goal = extractGoal(raw)
-    if (goal) {
-      useThreadStore.getState().setThreadGoal(goal)
-    } else {
-      useThreadStore.getState().clearThreadGoal(threadId)
-    }
-    return goal
-  }, [currentGoal, threadId])
-
-  const showGoalUnavailable = useCallback((): void => {
-    addToast(t('goal.toast.unsupported'), 'warning')
-  }, [t])
-
-  const setGoalObjective = useCallback(async (objective: string, target = captureComposerAttachmentTarget(threadId)): Promise<boolean> => {
-    if (!canUseThreadGoals) {
-      showGoalUnavailable()
-      return false
-    }
-    const trimmedObjective = objective.trim()
-    if (!trimmedObjective) {
-      addToast(t('goal.toast.emptyObjective'), 'warning')
-      return false
-    }
-
-    setGoalBusy(true)
-    try {
-      const existing = await ensureCurrentGoal(target)
-      const replacing =
-        existing != null &&
-        existing.status !== 'complete' &&
-        existing.objective.trim() !== trimmedObjective
-      if (replacing) {
-        const accepted = await confirm({
-          title: t('goal.replaceConfirm.title'),
-          message: t('goal.replaceConfirm.message', {
-            current: existing.objective,
-            next: trimmedObjective
-          }),
-          confirmLabel: t('goal.replaceConfirm.confirm'),
-          cancelLabel: t('goal.action.cancel')
-        })
-        if (!accepted) return false
-      }
-
-      const result = await target.request('thread/goal/set', {
-        threadId,
-        objective: trimmedObjective
-      })
-      const goal = extractGoal(result)
-      if (goal) {
-        useThreadStore.getState().setThreadGoal(goal)
-      }
-      return true
-    } catch (err) {
-      addToast(t('goal.toast.updateFailed', { error: err instanceof Error ? err.message : String(err) }), 'error')
-      try {
-        await ensureCurrentGoal()
-      } catch {}
-      return false
-    } finally {
-      setGoalBusy(false)
-    }
-  }, [canUseThreadGoals, confirm, ensureCurrentGoal, showGoalUnavailable, t, threadId])
-
-  const updateGoalStatus = useCallback(async (status: 'active' | 'paused'): Promise<boolean> => {
-    if (!canUseThreadGoals) {
-      showGoalUnavailable()
-      return false
-    }
-    setGoalBusy(true)
-    try {
-      const existing = await ensureCurrentGoal()
-      if (!existing) {
-        addToast(t('goal.toast.noCurrent'), 'warning')
-        return false
-      }
-      const result = await window.api.appServer.sendRequest('thread/goal/set', {
-        threadId,
-        status
-      })
-      const goal = extractGoal(result)
-      if (goal) {
-        useThreadStore.getState().setThreadGoal(goal)
-      }
-      return true
-    } catch (err) {
-      addToast(t('goal.toast.updateFailed', { error: err instanceof Error ? err.message : String(err) }), 'error')
-      try {
-        await ensureCurrentGoal()
-      } catch {}
-      return false
-    } finally {
-      setGoalBusy(false)
-    }
-  }, [canUseThreadGoals, ensureCurrentGoal, showGoalUnavailable, t, threadId])
-
-  const clearGoal = useCallback(async (): Promise<boolean> => {
-    if (!canUseThreadGoals) {
-      showGoalUnavailable()
-      return false
-    }
-    setGoalBusy(true)
-    try {
-      await window.api.appServer.sendRequest('thread/goal/clear', { threadId })
-      useThreadStore.getState().clearThreadGoal(threadId)
-      return true
-    } catch (err) {
-      addToast(t('goal.toast.updateFailed', { error: err instanceof Error ? err.message : String(err) }), 'error')
-      try {
-        await ensureCurrentGoal()
-      } catch {}
-      return false
-    } finally {
-      setGoalBusy(false)
-    }
-  }, [canUseThreadGoals, ensureCurrentGoal, showGoalUnavailable, t, threadId])
-
-  const executeGoalCommand = useCallback(async (command: GoalSlashCommand): Promise<boolean> => {
-    if (!canUseThreadGoals) {
-      showGoalUnavailable()
-      return false
-    }
-    if (command.kind === 'show') {
-      setGoalPopoverOpen(true)
-      try {
-        await ensureCurrentGoal()
-      } catch {
-        // Showing an empty panel is still useful when refresh fails.
-      }
-      return true
-    }
-    if (command.kind === 'set') return setGoalObjective(command.objective)
-    if (command.kind === 'pause') return updateGoalStatus('paused')
-    if (command.kind === 'resume') return updateGoalStatus('active')
-    return clearGoal()
-  }, [canUseThreadGoals, clearGoal, ensureCurrentGoal, setGoalObjective, showGoalUnavailable, updateGoalStatus])
+  const { executeGoalCommand, showGoalUnavailable } = goalControls
 
   const enterGoalComposeMode = useCallback((): void => {
     if (!canUseThreadGoals) {
       showGoalUnavailable()
       return
     }
+    if (ownsThreadControls && !hasProfile && threadMode === 'plan') {
+      void setComposerMode('agent')
+    }
     setGoalComposeMode(true)
     window.setTimeout(() => richRef.current?.focus(), 0)
-  }, [canUseThreadGoals, showGoalUnavailable])
+  }, [canUseThreadGoals, hasProfile, ownsThreadControls, setComposerMode, showGoalUnavailable, threadMode])
 
-  const sendGoalFromComposer = useCallback(async (draftOverride?: ThreadComposerDraftInput): Promise<void> => {
+  const sendGoalFromComposer = useCallback(async (
+    draftOverride?: ThreadComposerDraftInput,
+    options?: { skipReplaceConfirm?: boolean }
+  ): Promise<void> => {
+    if (!canUseThreadGoals) {
+      showGoalUnavailable()
+      return
+    }
     const text = draftOverride?.text ?? richRef.current?.getText() ?? ''
     const segments = draftOverride?.segments ?? richRef.current?.getSegments() ?? []
     const inputFiles = draftOverride?.files ?? files
@@ -959,21 +829,35 @@ function InputComposerCore({
       return
     }
     if (sendInFlightRef.current) return
+    const target = captureComposerAttachmentTarget(threadId)
+    if (!options?.skipReplaceConfirm) {
+      try {
+        if (await goalControls.needsReplaceConfirmation(objective, target)) {
+          const snapshotDraft: ThreadComposerDraftInput = { ...draftOverride, text, segments, files: inputFiles, images: inputImages }
+          goalControls.requestReplaceConfirmation(objective, async () => {
+            await sendGoalFromComposer(snapshotDraft, { skipReplaceConfirm: true })
+          })
+          return
+        }
+      } catch (err) {
+        addToast(t('goal.toast.updateFailed', { error: err instanceof Error ? err.message : String(err) }), 'error')
+        return
+      }
+    }
     sendInFlightRef.current = true
     let submission: ComposerDraftSnapshot = { ...captureComposerDraft(), ...draftOverride, text, segments, files: inputFiles, images: inputImages }
-    const target = captureComposerAttachmentTarget(threadId)
     try {
       clearComposerForSubmission()
       const prepared = await prepareComposerAttachments({ threadId, workspacePath, files: inputFiles, images: inputImages, target })
       submission = { ...submission, files: prepared.files, images: prepared.images }
       objective = buildGoalObjective({ text, segments, ...prepared })
       const modelSettings = await captureTurnSettings?.()
-      const ok = await setGoalObjective(objective, target)
-      if (!ok) {
-        restoreComposerSubmission(submission)
-        return
-      }
       if (isBusyForInput) {
+        const ok = await goalControls.commitGoalObjective(objective, target, 'edit')
+        if (!ok) {
+          restoreComposerSubmission(submission)
+          return
+        }
         const { inputParts } = buildComposerInputParts({ text: objective })
         await enqueueTurn({
           identityWorkspacePath: workspacePath,
@@ -985,6 +869,7 @@ function InputComposerCore({
           sentAsGoal: true
         })
       } else {
+        // Idle turn/start with sentAsGoal sets the goal atomically so auto-continuation cannot race this turn.
         await startTurnWithOptimisticUI({
           threadId,
           workspacePath: effectiveFileWorkspacePath,
@@ -1012,7 +897,7 @@ function InputComposerCore({
     } finally {
       sendInFlightRef.current = false
     }
-  }, [captureTurnSettings, files, images, remoteWorkspace, setGoalObjective, clearComposerForSubmission, restoreComposerSubmission, isBusyForInput, threadId, effectiveFileWorkspacePath, workspacePath, locale, onOptimisticEcho, t])
+  }, [canUseThreadGoals, captureComposerDraft, captureTurnSettings, clearComposerForSubmission, effectiveFileWorkspacePath, files, goalControls, images, isBusyForInput, locale, onOptimisticEcho, restoreComposerSubmission, showGoalUnavailable, t, threadId, workspacePath])
 
   const { saveDataUrlAsTemp, onPasteImage, attachDroppedFiles } = useComposerAttachments({ remoteWorkspace, images, setImages, setFiles, t })
 
@@ -1621,12 +1506,11 @@ function InputComposerCore({
     if (goalComposeMode) {
       setGoalComposeMode(false)
     } else if (currentGoal) {
-      setGoalPopoverOpen(true)
-      void ensureCurrentGoal().catch(() => {})
+      goalControls.openEditDialog()
     } else {
       enterGoalComposeMode()
     }
-  }, [currentGoal, enterGoalComposeMode, ensureCurrentGoal, goalComposeMode, compactCurrentThread, creatorControls, reloadSkills, sendMessage, toggleMode, t, threadId])
+  }, [currentGoal, enterGoalComposeMode, goalComposeMode, goalControls, compactCurrentThread, creatorControls, reloadSkills, sendMessage, toggleMode, t, threadId])
 
   const onSelectSkill = useCallback((skillName: string): void => {
     richRef.current?.insertSkillTag(skillName)
@@ -1692,7 +1576,19 @@ function InputComposerCore({
             onQueueResume={queuePaused ? () => { void resumeQueue() } : undefined}
             paused={queuePaused}
             editingQueuedInputId={queuedEditing.editingQueuedInputId}
+            attachedAbove={showGoalRail}
           />
+          {showGoalRail && currentGoal && (
+            <ThreadGoalRail
+              goal={currentGoal}
+              busyAction={goalControls.goalBusyAction}
+              attachedBelow={visibleQueuedInputs.length > 0}
+              onEdit={goalControls.openEditDialog}
+              onPause={() => { void goalControls.updateGoalStatus('paused') }}
+              onResume={() => { void goalControls.updateGoalStatus('active') }}
+              onClear={() => { void goalControls.clearGoal() }}
+            />
+          )}
           <SideChatFeatureGuide
             queuedInputs={visibleQueuedInputs}
             onSendInSideChat={canOpenSideChat && !queuePaused ? (id: string) => { void sendQueuedInputInSideChat(id) } : undefined}
@@ -1730,17 +1626,26 @@ function InputComposerCore({
         editor={
           <div style={{ position: 'relative' }}>
             <div style={{ position: 'relative', minWidth: 0 }}>
-              <GoalControlPopover
-                visible={goalPopoverOpen}
+              <GoalEditDialog
+                visible={goalControls.editDialogOpen}
                 goal={currentGoal}
-                busy={goalBusy}
-                onSetObjective={setGoalObjective}
-                onPause={() => updateGoalStatus('paused')}
-                onResume={() => updateGoalStatus('active')}
-                onClear={clearGoal}
-                onDismiss={() => {
-                  setGoalPopoverOpen(false)
-                }}
+                busy={goalControls.goalBusy}
+                onSave={(objective) => goalControls.commitGoalObjective(objective, undefined, 'edit')}
+                onDismiss={goalControls.closeEditDialog}
+              />
+              <GoalReplaceConfirmDialog
+                visible={goalControls.pendingReplacement != null}
+                nextObjective={goalControls.pendingReplacement?.nextObjective ?? ''}
+                busy={goalControls.goalBusy}
+                onConfirm={goalControls.confirmPendingReplacement}
+                onCancel={goalControls.cancelPendingReplacement}
+              />
+              <GoalResumeConfirmDialog
+                visible={goalControls.resumePromptOpen}
+                goal={currentGoal}
+                busy={goalControls.goalBusy}
+                onResume={goalControls.confirmResumePrompt}
+                onDismiss={goalControls.dismissResumePrompt}
               />
               <ProfilePickerPopover
                 visible={profilePickerOpen}
@@ -1899,35 +1804,13 @@ function InputComposerCore({
                 {creatorControls.pill}
               </>
             ) : null}
-            goal={!compactVoiceFooter ? (
-              canUseThreadGoals && !isAgentBuilder && (
-                goalComposeMode ? (
-                    <GoalComposePill
-                      label={t('goal.system.label')}
-                      title={t('goal.compose.active')}
-                      ariaLabel={t('goal.compose.exit')}
-                      onExit={() => setGoalComposeMode(false)}
-                    />
-                  ) : currentGoal ? (
-                    <ActionTooltip label={currentGoal.objective} placement="top">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setGoalPopoverOpen(true)
-                          void ensureCurrentGoal().catch(() => {})
-                        }}
-                        className="dc-composer-pill"
-                        aria-haspopup="dialog"
-                        aria-expanded={goalPopoverOpen}
-                        aria-label={t('goal.pill.aria', { status: t(`goal.status.${currentGoal.status}`) })}
-                        style={goalPillStyle}
-                      >
-                        <Target size={13} aria-hidden />
-                        <span>{t(`goal.pill.${currentGoal.status}`)}</span>
-                      </button>
-                    </ActionTooltip>
-                  ) : null
-                )
+            goal={!compactVoiceFooter && canUseThreadGoals && !isAgentBuilder && goalComposeMode ? (
+              <GoalComposePill
+                label={t('goal.system.label')}
+                title={t('goal.compose.active')}
+                ariaLabel={t('goal.compose.exit')}
+                onExit={() => setGoalComposeMode(false)}
+              />
             ) : null}
           />
         }
@@ -2026,22 +1909,4 @@ function parseSystemSlashCommand(text: string): { kind: 'plan' | 'agent' | 'comp
   if (trimmed === '/compact') return { kind: 'compact' }
   if (trimmed === '/reload-skills') return { kind: 'reloadSkills' }
   return null
-}
-
-const goalPillStyle: CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 6,
-  maxWidth: 260,
-  minHeight: COMPOSER_FOOTER_CONTROL_HEIGHT,
-  border: 'none',
-  borderRadius: 999,
-  color: 'var(--composer-footer-text)',
-  cursor: 'pointer',
-  fontSize: 'var(--type-ui-size)',
-  lineHeight: 'var(--type-ui-line-height)',
-  fontWeight: 'var(--type-ui-emphasis-weight)',
-  padding: '0 8px',
-  overflow: 'hidden',
-  whiteSpace: 'nowrap'
 }

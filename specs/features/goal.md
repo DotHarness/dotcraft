@@ -215,10 +215,11 @@ Errors use standard AppServer codes: capability-unsupported when goals are disab
 
 Clients that expose slash commands support `/goal` (show summary, or usage when none), `/goal <objective>` (set or replace after confirmation), `/goal pause`, `/goal resume`, and `/goal clear`. Buttons or menus may replace commands.
 
-- Before a thread exists, a client may create the thread, call `thread/goal/set`, then submit the objective as the first normal `turn/start` so history shows it as the first user message. Control commands are not queued before a thread exists.
+- Before a thread exists, a client may create the thread, call `thread/goal/set`, then submit the objective as the first normal `turn/start` so history shows it as the first user message. On an existing idle thread, submitting a normal `turn/start` with `sentAsGoal = true` establishes or replaces the active goal atomically before turn admission so idle continuation does not race the user turn. Control commands are not queued before a thread exists.
 - Interactive clients confirm before changing an unfinished objective.
 - A compact status shows `tokensUsed / tokenBudget` when budgeted, otherwise elapsed time. The detailed summary shows status, objective, elapsed time, usage, budget, and status-appropriate actions.
 - After `thread/resume` with a paused goal, interactive clients may offer to resume (setting `status = "active"`) or leave it paused.
+- When a goal reaches `complete`, interactive clients may show the completion summary on the final assistant message and call `thread/goal/clear` to dismiss the active composer bar.
 - A client that badges the message which established the goal MUST read the persisted `sentAsGoal` marker and never match message text to the mutable objective.
 
 ## 10. Automations

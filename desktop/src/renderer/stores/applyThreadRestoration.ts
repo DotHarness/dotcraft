@@ -7,6 +7,7 @@ import { wireTurnToConversationTurn } from '../types/conversation'
 import { runtimeSnapshotFromThread } from '../utils/threadRuntime'
 import { normalizeRemoteFileTransferProgress } from '../utils/remoteToolHostDisplay'
 import { mergeRestoredTurns } from './turnItemsHydration'
+import { isResumableGoalStatus } from '../utils/threadGoal'
 
 export type ThreadResumeResult = ClientRequestMethods['thread/resume']['result']
 
@@ -75,6 +76,9 @@ export function applyThreadRestoration(result: ThreadResumeResult): void {
   }
   threads.upsertThreads([thread])
   threads.setActiveThread({ ...thread, turns: [] })
+  if (thread.goal && isResumableGoalStatus(thread.goal.status)) {
+    threads.markGoalResumePrompt(threadId, thread.goal.updatedAt)
+  }
   threads.applyRuntimeSnapshot(threadId, runtime, {
     isDesktopOrigin: thread.originChannel?.toLowerCase() === 'dotcraft-desktop'
   })

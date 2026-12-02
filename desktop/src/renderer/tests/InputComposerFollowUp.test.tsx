@@ -212,7 +212,7 @@ describe('InputComposer follow-up routing', () => {
     setLocalProject()
     useConversationStore.setState({ turnStatus: status, activeTurnId: status === 'running' ? 'turn-123' : null })
     useConnectionStore.setState({ capabilities: { threadGoals: true } })
-    let setGoal!: (result: unknown) => void
+    let setGoal: ((result: unknown) => void) | undefined
     sendRequest.mockImplementation((method: string) => {
       if (method === 'thread/goal/get') return Promise.resolve({ goal: null })
       if (method === 'thread/goal/set') return new Promise((resolve) => { setGoal = resolve })
@@ -222,13 +222,17 @@ describe('InputComposer follow-up routing', () => {
     await enterGoalMode()
     fireEvent.keyDown(draft('Finish this objective'), { key: 'Enter', code: 'Enter' })
 
-    await waitFor(() => expect(setGoal).toBeDefined())
-    expect(onOptimisticEcho).not.toHaveBeenCalled()
-    await act(async () => setGoal({}))
     if (status === 'idle') {
-      await waitFor(() => expect(sendRequest).toHaveBeenCalledWith('turn/start', expect.objectContaining({ sentAsGoal: true })))
+      await waitFor(() => expect(sendRequest).toHaveBeenCalledWith('turn/start', expect.objectContaining({
+        sentAsGoal: true,
+        input: [{ type: 'text', text: 'Finish this objective' }]
+      })))
+      expect(sendRequest).not.toHaveBeenCalledWith('thread/goal/set', expect.anything())
       expect(onOptimisticEcho).toHaveBeenCalledTimes(1)
     } else {
+      await waitFor(() => expect(setGoal).toBeDefined())
+      expect(onOptimisticEcho).not.toHaveBeenCalled()
+      await act(async () => setGoal?.({}))
       await waitFor(() => expect(sendRequest).toHaveBeenCalledWith('turn/enqueue', expect.objectContaining({
         sentAsGoal: true, clientUserMessageId: expect.any(String), input: [{ type: 'text', text: 'Finish this objective' }]
       })))
@@ -443,12 +447,13 @@ describe('InputComposer follow-up routing', () => {
       text: 'Voice goal', segments: [{ type: 'text', value: 'Voice goal' }], files: [],
       images: [{ tempPath: 'C:/temp/voice.png', dataUrl: 'data:image/png;base64,bm90ZXM=', fileName: 'voice.png', mimeType: 'image/png', source: 'client' }]
     }))
-    const goal = sendRequest.mock.calls.find(([method]) => method === 'thread/goal/set')?.[1].objective
+    const turnStart = sendRequest.mock.calls.find(([method]) => method === 'turn/start')?.[1]
+    expect(turnStart?.sentAsGoal).toBe(true)
+    const goal = turnStart?.input?.[0]?.text
     expect(goal).toContain('Voice goal')
     expect(goal).toContain('.craft')
     expect(goal).not.toContain('C:/temp/voice.png')
-    const input = sendRequest.mock.calls.find(([method]) => method === 'turn/start')?.[1].input
-    expect(input).toEqual([{ type: 'text', text: goal }])
+    expect(sendRequest).not.toHaveBeenCalledWith('thread/goal/set', expect.anything())
     expect(readLocalFile).toHaveBeenCalledWith({ path: 'C:/temp/voice.png' })
   })
 
