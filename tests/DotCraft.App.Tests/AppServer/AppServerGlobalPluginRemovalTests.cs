@@ -95,7 +95,8 @@ public sealed class AppServerGlobalPluginRemovalTests
         }
         finally
         {
-            if (alias != null)
+            // Recursive deletion cannot remove a dangling Windows junction.
+            if (OperatingSystem.IsWindows() && alias != null)
                 Directory.Delete(alias);
             Directory.Delete(root, recursive: true);
         }
