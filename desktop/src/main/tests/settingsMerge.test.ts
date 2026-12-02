@@ -105,4 +105,25 @@ describe('mergeUpdatedSettings', () => {
       'c:/ws::thread-2': ['turn-2:user-2']
     })
   })
+
+  it('merges project icons by key and clears a project set back to the default folder', () => {
+    const current: AppSettings = {
+      projectAppearances: {
+        'c:/projects/a': { color: 'green', marker: { kind: 'icon', icon: 'flask' } },
+        'c:/projects/b': { color: 'blue', marker: { kind: 'icon', icon: 'book' } }
+      }
+    }
+
+    const next = mergeUpdatedSettings(current, {
+      projectAppearances: {
+        'c:/projects/b': { color: 'default', marker: { kind: 'icon', icon: 'folder' } },
+        'c:/projects/c': { color: 'default', marker: { kind: 'icon', icon: 'terminal' } }
+      }
+    })
+
+    expect(next.projectAppearances).toEqual({
+      'c:/projects/a': { color: 'green', marker: { kind: 'icon', icon: 'flask' } },
+      'c:/projects/c': { color: 'default', marker: { kind: 'icon', icon: 'terminal' } }
+    })
+  })
 })

@@ -12,6 +12,10 @@
   color: var(--text-tertiary);
 }
 
+.glyph[data-cold][data-marked] > :first-child {
+  opacity: 0.55;
+}
+
 .coldBadge {
   position: absolute;
   right: 0;

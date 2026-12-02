@@ -116,6 +116,14 @@
   --error-text: #f87171;
   --info-text: #7ba7f8;
 
+  --project-color-red: #fa423e;
+  --project-color-orange: #ee7c37;
+  --project-color-yellow: #f8d45d;
+  --project-color-green: #53b559;
+  --project-color-blue: #3a83f7;
+  --project-color-purple: #c9b1f6;
+  --project-color-pink: #f6c8c6;
+
   --diff-add-bg: color-mix(in srgb, var(--success) 15%, transparent);
   --diff-remove-bg: color-mix(in srgb, var(--error) 15%, transparent);
   --diff-add-word-bg: color-mix(in srgb, var(--success) 34%, transparent);

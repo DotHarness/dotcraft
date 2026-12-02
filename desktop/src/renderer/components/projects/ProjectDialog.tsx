@@ -7,6 +7,8 @@ import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
 import { IconButton } from '../ui/IconButton'
+import type { ProjectAppearance } from '../../../shared/projectAppearance'
+import { ProjectAppearanceButton } from './ProjectAppearanceButton'
 import styles from './ProjectDialog.module.css'
 
 export interface FolderEntry {
@@ -19,6 +21,7 @@ export interface ProjectDialogResult {
   name: string
   /** Ordered folders; index 0 is the primary. Empty means "start from scratch". */
   folders: FolderEntry[]
+  appearance: ProjectAppearance | null
 }
 
 export interface ProjectDeviceOption {
@@ -34,6 +37,7 @@ interface ProjectDialogProps {
   onSubmitRemote?: (deviceId: string, path: string) => void
   initialName: string
   initialFolders: FolderEntry[]
+  initialAppearance?: ProjectAppearance | null
   busy: boolean
   removeProjectDisabled?: boolean
   onSubmit: (result: ProjectDialogResult) => void
@@ -63,6 +67,7 @@ export function ProjectDialog({
   onSubmitRemote,
   initialName,
   initialFolders,
+  initialAppearance = null,
   busy,
   removeProjectDisabled = false,
   onSubmit,
@@ -72,6 +77,7 @@ export function ProjectDialog({
   const t = useT()
   const [name, setName] = useState(initialName)
   const [folders, setFolders] = useState<FolderEntry[]>(initialFolders)
+  const [appearance, setAppearance] = useState<ProjectAppearance | null>(initialAppearance)
   const [picking, setPicking] = useState(false)
   const [deviceId, setDeviceId] = useState(THIS_COMPUTER)
   const [remotePath, setRemotePath] = useState('')
@@ -99,8 +105,8 @@ export function ProjectDialog({
       onSubmitRemote?.(remoteDevice.id, remotePath.trim())
       return
     }
-    onSubmit({ name: name.trim() || primaryName, folders })
-  }, [busy, canSubmit, folders, name, onSubmit, onSubmitRemote, primaryName, remoteDevice, remotePath])
+    onSubmit({ name: name.trim() || primaryName, folders, appearance })
+  }, [appearance, busy, canSubmit, folders, name, onSubmit, onSubmitRemote, primaryName, remoteDevice, remotePath])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
@@ -211,20 +217,30 @@ export function ProjectDialog({
         <label className={styles.label} htmlFor="project-name">
           {t('addProject.nameLabel')}
         </label>
-        <Input
-          id="project-name"
-          ref={nameRef}
-          value={name}
-          disabled={busy}
-          onChange={(event) => setName(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && canSubmit) {
-              event.preventDefault()
-              submit()
-            }
-          }}
-          placeholder={primaryName || t('addProject.defaultName')}
-        />
+        <div className={`dc-input-with-action ${styles.nameField}`} data-disabled={busy ? '' : undefined}>
+          <ProjectAppearanceButton
+            appearance={appearance}
+            projectName={name.trim() || primaryName}
+            disabled={busy}
+            onChange={setAppearance}
+          />
+          <Input
+            id="project-name"
+            ref={nameRef}
+            bare
+            className="dc-input-with-action__input"
+            value={name}
+            disabled={busy}
+            onChange={(event) => setName(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && canSubmit) {
+                event.preventDefault()
+                submit()
+              }
+            }}
+            placeholder={primaryName || t('addProject.defaultName')}
+          />
+        </div>
         {!name.trim() && primaryName && (
           <p className={styles.hint}>{t('addProject.nameDefaultHint', { name: primaryName })}</p>
         )}

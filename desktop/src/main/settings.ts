@@ -36,6 +36,7 @@ import {
 } from '../shared/sidebarThreadOrder'
 import { normalizeSidebarDestinationPins, type SidebarDestinationPins } from '../shared/sidebarDestinations'
 import { forgetProjectInSidebarSections, normalizeSidebarSections, type SidebarSection } from '../shared/sidebarSections'
+import { normalizeProjectAppearances, type ProjectAppearance } from '../shared/projectAppearance'
 import { normalizeNewTabShortcuts, type NewTabShortcuts } from '../shared/newTabShortcuts'
 import type { NewTaskPromptMode } from '../shared/threadTasks'
 import type {
@@ -180,6 +181,7 @@ export interface AppSettings extends SidebarThreadOrderSettings {
   pinnedThreadIdsByWorkspace?: Record<string, string[]>
   /** Desktop-local pinned project identities (normalized local paths or remote ids). */
   pinnedProjectIds?: string[]
+  projectAppearances?: Record<string, ProjectAppearance>
   sidebarSections?: SidebarSection[]
   newTabShortcuts?: NewTabShortcuts
   remoteHosts?: SshMachine[]
@@ -669,6 +671,7 @@ export function loadSettings(): AppSettings {
       raw.voice = normalizeVoiceSettings(raw)
       raw.pinnedThreadIdsByWorkspace = normalizePinnedThreadIdsByWorkspace(raw)
       raw.pinnedProjectIds = normalizePinnedProjectIds(raw)
+      raw.projectAppearances = normalizeProjectAppearances(raw.projectAppearances)
       raw.sidebarSections = normalizeSidebarSections(raw.sidebarSections)
       raw.newTabShortcuts = normalizeNewTabShortcuts(raw.newTabShortcuts)
       raw.localProjectDetails = normalizeLocalProjectDetails(raw)
@@ -742,6 +745,7 @@ export function saveSettings(settings: AppSettings): void {
     settings.voice = normalizeVoiceSettings(settings)
     settings.pinnedThreadIdsByWorkspace = normalizePinnedThreadIdsByWorkspace(settings)
     settings.pinnedProjectIds = normalizePinnedProjectIds(settings)
+    settings.projectAppearances = normalizeProjectAppearances(settings.projectAppearances)
     settings.sidebarSections = normalizeSidebarSections(settings.sidebarSections)
     settings.newTabShortcuts = normalizeNewTabShortcuts(settings.newTabShortcuts)
     settings.localProjectDetails = normalizeLocalProjectDetails(settings)
@@ -792,5 +796,10 @@ export function forgetLocalProject(settings: AppSettings, path: string): void {
   delete allDetails[normalizeWorkspaceProjectKey(path)]
   settings.localProjectDetails = Object.keys(allDetails).length > 0 ? allDetails : undefined
   settings.pinnedProjectIds = settings.pinnedProjectIds?.filter((projectId) => !sameWorkspaceProjectKey(projectId, path))
+  if (settings.projectAppearances) {
+    const appearances = { ...settings.projectAppearances }
+    delete appearances[normalizeWorkspaceProjectKey(path)]
+    settings.projectAppearances = Object.keys(appearances).length > 0 ? appearances : undefined
+  }
   settings.sidebarSections = forgetProjectInSidebarSections(settings.sidebarSections, path)
 }

@@ -114,6 +114,7 @@ import type { ApplicationMenuSnapshot } from '../shared/applicationMenu'
 import type { PetSettings } from '../shared/pet'
 import type { SidebarThreadSortMode } from '../shared/sidebarThreadOrder'
 import type { SidebarSection } from '../shared/sidebarSections'
+import type { ProjectAppearance } from '../shared/projectAppearance'
 import type { NewTabShortcuts } from '../shared/newTabShortcuts'
 import { BROWSER_USE_OPEN_CHANNEL } from '../shared/viewer/types'
 import type {
@@ -1644,6 +1645,7 @@ const api = {
       }
       pinnedThreadIdsByWorkspace?: Record<string, string[]>
       pinnedProjectIds?: string[]
+      projectAppearances?: Record<string, ProjectAppearance>
       sidebarSections?: SidebarSection[]
       newTabShortcuts?: NewTabShortcuts
       /** Keyed `<workspace>::<threadId>`; pruned by age and count when persisted. */
@@ -1743,6 +1745,7 @@ const api = {
       }
       pinnedThreadIdsByWorkspace?: Record<string, string[]>
       pinnedProjectIds?: string[]
+      projectAppearances?: Record<string, ProjectAppearance>
       sidebarSections?: SidebarSection[]
       newTabShortcuts?: NewTabShortcuts
       /** Keyed `<workspace>::<threadId>`; pruned by age and count when persisted. */

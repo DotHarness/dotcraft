@@ -15,6 +15,10 @@
   line-height: var(--type-secondary-line-height);
 }
 
+.nameField > button {
+  border-right: 1px solid var(--border-subtle);
+}
+
 .hint {
   margin: 0 2px;
   color: var(--text-dimmed);

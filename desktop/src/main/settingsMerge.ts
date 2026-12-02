@@ -2,6 +2,7 @@ import type { AppSettings } from './settings'
 import { normalizeLocale } from '../shared/locales'
 import { mergeOpenTargetPreferences } from '../shared/openTargets'
 import { normalizeComposerTextDrafts } from '../shared/composerTextDrafts'
+import { normalizeProjectAppearances } from '../shared/projectAppearance'
 
 export function mergeUpdatedSettings(current: AppSettings, partial: Partial<AppSettings>): Partial<AppSettings> {
   const next: Partial<AppSettings> = { ...partial }
@@ -82,6 +83,13 @@ export function mergeUpdatedSettings(current: AppSettings, partial: Partial<AppS
       ...(current.projectActionPreferences ?? {}),
       ...partial.projectActionPreferences
     }
+  }
+
+  if (partial.projectAppearances !== undefined) {
+    next.projectAppearances = normalizeProjectAppearances({
+      ...(current.projectAppearances ?? {}),
+      ...partial.projectAppearances
+    })
   }
 
   if (partial.turnBookmarksByThread !== undefined) {

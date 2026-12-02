@@ -85,7 +85,8 @@
   color: var(--text-primary);
   box-shadow: var(--tooltip-shadow);
   pointer-events: none;
-  animation: sidebar-entry-details-in 120ms ease-out both;
+  /* backwards, not both: a resting transform would clip a picker mounted inside the card. */
+  animation: sidebar-entry-details-in 120ms ease-out backwards;
 }
 
 .sidebar-entry-details-card[data-side='right'] {

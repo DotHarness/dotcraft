@@ -65,6 +65,14 @@ html[data-theme="light"] {
   --error-text: #b91c1c;
   --info-text: #1d4ed8;
 
+  --project-color-red: #e0362f;
+  --project-color-orange: #dd6414;
+  --project-color-yellow: #c08a00;
+  --project-color-green: #2f9a45;
+  --project-color-blue: #2f6fe4;
+  --project-color-purple: #8a5cf0;
+  --project-color-pink: #d9508a;
+
   --diff-add-bg: color-mix(in srgb, var(--success) 12%, transparent);
   --diff-remove-bg: color-mix(in srgb, var(--error) 10%, transparent);
   --diff-add-word-bg: color-mix(in srgb, var(--success) 28%, transparent);

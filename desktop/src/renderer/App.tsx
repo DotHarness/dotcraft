@@ -19,6 +19,7 @@ import { useBrowserControlStore } from './stores/browserControlStore'
 import { useLinkPreferencesStore } from './stores/linkPreferencesStore'
 import { useSidebarThreadOrderStore } from './stores/sidebarThreadOrderStore'
 import { useSidebarSectionsStore } from './stores/sidebarSectionsStore'
+import { useProjectAppearanceStore } from './stores/projectAppearanceStore'
 import { useNewTabShortcutsStore } from './stores/newTabShortcutsStore'
 import { useSidebarDestinationsStore } from './stores/sidebarDestinationsStore'
 import { hydrateSummaryPinned } from './components/conversation/summary/view'
@@ -645,6 +646,7 @@ export function App(): JSX.Element {
         usePetStore.getState().hydrate(s)
         useSidebarThreadOrderStore.getState().hydrate(s)
         useSidebarSectionsStore.getState().hydrate(s)
+        useProjectAppearanceStore.getState().hydrate(s)
         useNewTabShortcutsStore.getState().hydrate(s)
         useSidebarDestinationsStore.getState().hydrate(s)
         hydrateSummaryPinned(s.summaryHidden !== true)

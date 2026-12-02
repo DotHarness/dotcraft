@@ -27,6 +27,8 @@ import { archiveProjectThreads } from '../../utils/archiveProjectThreads'
 import type { WorkspaceProjectSummary } from '../../../shared/workspaceProjects'
 import { normalizeWorkspaceProjectKey } from '../../../shared/workspaceProjectKey'
 import { ProjectGlyph } from './ProjectGlyph'
+import { ProjectAppearanceButton } from '../projects/ProjectAppearanceButton'
+import { useProjectAppearance, useProjectAppearanceStore } from '../../stores/projectAppearanceStore'
 import { useAddProjectFlow } from '../projects/AddProject'
 import { SIDEBAR_ROW_MIN_HEIGHT } from './sidebarNavRowStyles'
 import { SidebarEntryDetailsCard } from './SidebarEntryDetailsCard'
@@ -106,9 +108,20 @@ export function ProjectHeader({
     await window.api.settings.set({ pinnedProjectIds: next })
   }
 
+  const appearanceKey = isRemoteProject(project) ? null : projectIdentity(project)
+  const appearance = useProjectAppearance(appearanceKey)
+
   const projectDetailsContent = (
     <>
       <div className="sidebar-entry-details-header">
+        {appearanceKey && (
+          <ProjectAppearanceButton
+            inline
+            appearance={appearance}
+            projectName={label}
+            onChange={(next) => useProjectAppearanceStore.getState().setAppearance(appearanceKey, next)}
+          />
+        )}
         <span className="sidebar-entry-details-title" title={label}>{label}</span>
         <IconButton
           icon={<Pin size={14} fill={project.pinned ? 'currentColor' : 'none'} aria-hidden />}

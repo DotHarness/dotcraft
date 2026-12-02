@@ -58,19 +58,24 @@ describe('settings normalization', () => {
     })).toBeUndefined()
   })
 
-  it('forgets the pin and details of a removed local project', () => {
+  it('forgets the pin, details, and icon of a removed local project', () => {
     const settings = {
       localProjectDetails: {
         'c:/fixtures/sample-project': { name: 'Sample' },
         'c:/fixtures/other': { name: 'Other' }
       },
-      pinnedProjectIds: ['c:/fixtures/sample-project/', 'remote:servers:studio:sample-project']
+      pinnedProjectIds: ['c:/fixtures/sample-project/', 'remote:servers:studio:sample-project'],
+      projectAppearances: {
+        'c:/fixtures/sample-project': { color: 'green' as const, marker: { kind: 'icon' as const, icon: 'flask' as const } },
+        'c:/fixtures/other': { color: 'default' as const, marker: { kind: 'icon' as const, icon: 'book' as const } }
+      }
     }
 
     forgetLocalProject(settings, 'C:\\fixtures\\sample-project')
 
     expect(settings.pinnedProjectIds).toEqual(['remote:servers:studio:sample-project'])
     expect(settings.localProjectDetails).toEqual({ 'c:/fixtures/other': { name: 'Other' } })
+    expect(settings.projectAppearances).toEqual({ 'c:/fixtures/other': { color: 'default', marker: { kind: 'icon', icon: 'book' } } })
   })
 
   it('normalizes pinned thread ids by workspace path, merging legacy key variants', () => {

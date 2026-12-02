@@ -1,0 +1,210 @@
+.picker {
+  position: fixed;
+  /* Above the modal scrim, so the picker also opens from the project dialog. */
+  z-index: 10001;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 292px;
+  box-sizing: border-box;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--glass-surface-strong);
+  box-shadow: var(--glass-shadow-soft);
+  color: var(--text-primary);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pill {
+  height: 26px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--type-secondary-size);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.pill:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.pill[aria-pressed='true'] {
+  background: var(--bg-active);
+  color: var(--text-primary);
+}
+
+.search {
+  width: 100%;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 9px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--type-secondary-size);
+  outline: none;
+  transition: border-color 120ms ease;
+}
+
+.search::placeholder {
+  color: var(--text-dimmed);
+}
+
+.search:focus {
+  border-color: var(--border-active);
+}
+
+.search::-webkit-search-cancel-button {
+  display: none;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(8, 32px);
+  gap: 3px;
+  justify-content: space-between;
+}
+
+.tip {
+  display: inline-flex;
+}
+
+.cell,
+.swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.cell {
+  border-radius: 8px;
+}
+
+.swatch {
+  border-radius: 999px;
+}
+
+.cell:hover,
+.swatch:hover {
+  background: var(--bg-hover);
+}
+
+.cell[aria-pressed='true'],
+.swatch[aria-pressed='true'] {
+  background: var(--bg-active);
+}
+
+.cell:focus-visible,
+.swatch:focus-visible,
+.pill:focus-visible,
+.category:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
+  outline-offset: -2px;
+}
+
+.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 70px;
+  color: var(--text-dimmed);
+  font-size: var(--type-secondary-size);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.swatchDot {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+}
+
+.emojiScroll {
+  height: 214px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.emojiGrid {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.emojiStatus {
+  height: 214px;
+}
+
+.sectionHeading {
+  padding: 6px 2px 4px;
+  color: var(--text-dimmed);
+  font-size: var(--type-hint-size);
+  line-height: var(--type-hint-line-height);
+}
+
+.emojiCell {
+  width: 100%;
+  font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.category {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.category:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.category[aria-current='true'] {
+  background: var(--bg-active);
+  color: var(--text-primary);
+}

@@ -3,9 +3,13 @@ import { useT } from '../../contexts/LocaleContext'
 import { connectPairedComputers, usePairedComputersStore } from '../../stores/pairedComputersStore'
 import { useSshMachinesStore } from '../../stores/sshMachinesStore'
 import { addToast } from '../../stores/toastStore'
+import { useProjectAppearanceStore } from '../../stores/projectAppearanceStore'
 import { canAddProject } from '../settings/panels/ssh/sshMachinePresentation'
 import { openDeviceProject } from '../sidebar/sshRemoteProject'
+import { projectIdentity } from '../sidebar/projectThreads'
 import type { WorkspaceProjectSummary } from '../../../shared/workspaceProjects'
+import type { ProjectAppearance } from '../../../shared/projectAppearance'
+import { normalizeWorkspaceProjectKey } from '../../../shared/workspaceProjectKey'
 import { ProjectDialog, type FolderEntry, type ProjectDialogResult } from './ProjectDialog'
 
 /**
@@ -26,6 +30,7 @@ interface DialogState {
   mode: 'create' | 'edit'
   name: string
   folders: FolderEntry[]
+  appearance: ProjectAppearance | null
   project: WorkspaceProjectSummary | null
   active: boolean
 }
@@ -64,11 +69,12 @@ export function useAddProjectFlow(): AddProjectFlow {
   ], [computers, machines])
 
   const beginCreate = useCallback((): void => {
-    setState({ mode: 'create', name: '', folders: [], project: null, active: false })
+    setState({ mode: 'create', name: '', folders: [], appearance: null, project: null, active: false })
   }, [])
 
   const beginEdit = useCallback((project: WorkspaceProjectSummary, active: boolean): void => {
-    setState({ mode: 'edit', name: project.name ?? '', folders: toFolderEntries(project), project, active })
+    const appearance = useProjectAppearanceStore.getState().appearances[normalizeWorkspaceProjectKey(projectIdentity(project))] ?? null
+    setState({ mode: 'edit', name: project.name ?? '', folders: toFolderEntries(project), appearance, project, active })
   }, [])
 
   const close = useCallback((): void => {
@@ -80,10 +86,12 @@ export function useAddProjectFlow(): AddProjectFlow {
     setBusy(true)
     try {
       const secondaryFolders = result.folders.slice(1).map((f) => f.path)
+      const setAppearance = useProjectAppearanceStore.getState().setAppearance
       if (state.mode === 'create') {
         if (result.folders.length === 0) {
           const { path, gitInitialized } = await window.api.workspace.createLocalProject({ name: result.name.trim() })
           if (!gitInitialized) addToast(t('addProject.gitUnavailable'), 'warning')
+          if (result.appearance) setAppearance(path, result.appearance)
           await window.api.workspace.switch(path)
         } else {
           const { path } = await window.api.workspace.saveLocalProject({
@@ -91,15 +99,18 @@ export function useAddProjectFlow(): AddProjectFlow {
             secondaryFolders,
             name: result.name.trim() || undefined
           })
+          if (result.appearance) setAppearance(path, result.appearance)
           await window.api.workspace.switch(path)
         }
       } else if (state.project) {
+        const projectPath = state.project.identityWorkspacePath ?? state.project.path
         await window.api.workspace.saveLocalProject({
-          projectPath: state.project.identityWorkspacePath ?? state.project.path,
+          projectPath,
           primaryFolder: result.folders[0].path,
           secondaryFolders,
           name: result.name.trim() || undefined
         })
+        if (result.appearance !== state.appearance) setAppearance(projectIdentity(state.project), result.appearance)
       }
       setState(null)
     } catch (err) {
@@ -152,6 +163,7 @@ export function useAddProjectFlow(): AddProjectFlow {
       onSubmitRemote={(deviceId, path) => { void submitRemote(deviceId, path) }}
       initialName={state.name}
       initialFolders={state.folders}
+      initialAppearance={state.appearance}
       busy={busy}
       removeProjectDisabled={state.active}
       onSubmit={(result) => { void submit(result) }}

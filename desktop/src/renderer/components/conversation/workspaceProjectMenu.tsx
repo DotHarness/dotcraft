@@ -5,6 +5,8 @@ import { useWorkspaceProjectsStore } from '../../stores/workspaceProjectsStore'
 import type { WorkspaceProjectSummary } from '../../../shared/workspaceProjects'
 import { isDefaultChatWorkspacePathCandidate } from '../../../shared/defaultChatWorkspace'
 import { normalizeWorkspaceProjectKey } from '../../../shared/workspaceProjectKey'
+import { useProjectAppearance } from '../../stores/projectAppearanceStore'
+import { ProjectMarkerIcon } from '../projects/ProjectMarker'
 import {
   FooterMenuButton,
   FooterMenuDivider,
@@ -29,9 +31,16 @@ export function projectLabel(project: WorkspaceProjectSummary): string {
   return project.name || workspaceSlug(project.path)
 }
 
+function LocalProjectIcon({ project }: { project: WorkspaceProjectSummary }): JSX.Element {
+  const appearance = useProjectAppearance(projectIdentity(project))
+  return appearance
+    ? <ProjectMarkerIcon appearance={appearance} size={14} strokeWidth={1.8} />
+    : <Folder size={14} strokeWidth={1.8} aria-hidden />
+}
+
 export function projectIcon(project: WorkspaceProjectSummary): ReactNode {
   if (project.kind !== 'remote') {
-    return <Folder size={14} strokeWidth={1.8} aria-hidden />
+    return <LocalProjectIcon project={project} />
   }
   if (project.remote?.source === 'device') return <Monitor size={14} strokeWidth={1.8} aria-hidden />
   return project.remote?.source === 'servers' || project.remote?.source === 'ssh'

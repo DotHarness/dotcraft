@@ -31,6 +31,13 @@ colors:
   warning-text: "var(--warning-text)"
   error-text: "var(--error-text)"
   info-text: "var(--info-text)"
+  project-color-red: "var(--project-color-red)"
+  project-color-orange: "var(--project-color-orange)"
+  project-color-yellow: "var(--project-color-yellow)"
+  project-color-green: "var(--project-color-green)"
+  project-color-blue: "var(--project-color-blue)"
+  project-color-purple: "var(--project-color-purple)"
+  project-color-pink: "var(--project-color-pink)"
   ref-skill: "var(--ref-skill)"
   git-merged: "var(--git-merged)"
   permission-full-access: "var(--permission-full-access)"
@@ -263,6 +270,12 @@ data-visualization palette: four hues in a fixed order, stepped per theme and
 validated for color-vision deficiency, plus a neutral for the folded remainder.
 Assign them in order, fold everything past the kept series into the neutral, and
 keep chart text, axes, and legends on `--text-*` and `--border-*` tokens.
+
+`--project-color-red`, `-orange`, `-yellow`, `-green`, `-blue`, `-purple`, and
+`-pink` color a project icon the person chose. They identify a project, never a
+state, and appear only on that icon and its swatch. Each theme steps them so the
+pale hues still read on a light surface. **Default** is not a hue: the icon
+follows its title's text color.
 
 ### Code token colors
 
@@ -660,6 +673,10 @@ opening a thread in another project never dims and relights the row. A project
 title uses `--text-primary` while its workspace is started and `--text-secondary`
 only while it is stopped. Local and remote project icons use `--text-primary`
 while started, matching the project title, and `--text-tertiary` while stopped.
+A local project may replace its folder with an emoji, or with an icon and color
+from a fixed set. The folder keeps its open and closed shapes. A colored icon or
+an emoji keeps its color while stopped, at reduced opacity, and the stopped and
+error badges sit on it as on the folder.
 Connecting and healthy projects show no status badge. Foreground and background
 project folders share one presentation, without a selected background, brighter
 icon, or accent ring. Loading details remain available in the sidebar's hover
@@ -1151,7 +1168,10 @@ Mirroring happens inside an axis, never across it. A row's action rail sets the
 axis once for all its actions. Menus and popovers opened by those controls are
 places the pointer travels to and keep their own positioning. Any menu, including
 a row's context menu, is a layer above the row: opening it closes the row's
-details card and tooltips, and they stay closed until the menu does.
+details card and tooltips, and they stay closed until the menu does. A picker
+opened from inside a details card, such as a project's icon picker, belongs to the
+card instead: the card stays open while the pointer is on it, and Escape closes
+the picker before the card.
 
 A tooltip opens after a 300ms hover, or at once on keyboard focus. Entering a
 control while another tooltip is open or within 400ms of one closing skips the
