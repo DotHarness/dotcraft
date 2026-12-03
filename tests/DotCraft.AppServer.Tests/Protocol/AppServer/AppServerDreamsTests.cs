@@ -68,9 +68,9 @@ public sealed class AppServerDreamsTests : IDisposable
     }
 
     [Fact]
-    public async Task DreamsRun_WhenDisabled_ReturnsStatusWithoutStartingARun()
+    public async Task DreamsRun_WhenMemoryIsOff_ReportsDisabledWithoutStartingARun()
     {
-        _workspace.Config.Dreams.Enabled = false;
+        _workspace.Config.Memory.Enabled = false;
         var runner = new FakeDreamsRunner();
         await using var service = _workspace.CreateService(runner);
         using var harness = CreateHarness(service);
@@ -78,6 +78,7 @@ public sealed class AppServerDreamsTests : IDisposable
 
         var result = await RequestAsync(harness, Methods.DreamsRun, new { });
 
+        Assert.False(result.GetProperty("enabled").GetBoolean());
         Assert.False(result.GetProperty("running").GetBoolean());
         Assert.Equal(JsonValueKind.Null, result.GetProperty("lastRun").ValueKind);
         Assert.Empty(runner.Inputs);

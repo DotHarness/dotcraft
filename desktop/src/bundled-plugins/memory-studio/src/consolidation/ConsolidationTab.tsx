@@ -89,7 +89,8 @@ export function RunDetail({ runId, onArchived }: { runId: string; onArchived(): 
     <div className={styles.review}>
       {error ? <Notice tone="error">{error}</Notice> : null}
       {status ? <StatusLabel tone={status.tone}>{t(status.key)}</StatusLabel> : null}
-      {run?.summary || run?.message ? <div className={styles.summary}>{run.summary || run.message}</div> : null}
+      {run?.status === 'failed' && run.message ? <Notice tone="error">{run.message}</Notice> : null}
+      {run && (run.summary || (run.status !== 'failed' && run.message)) ? <div className={styles.summary}>{run.summary || run.message}</div> : null}
       {run?.changes?.indexChanged ? <Notice>{t('dreams.indexChanged')}</Notice> : null}
       {detail && files.length === 0 ? <EmptyState title={t('dreams.noChanges')} /> : <FileChangeList files={files} />}
       {run && run.status !== 'running' ? (

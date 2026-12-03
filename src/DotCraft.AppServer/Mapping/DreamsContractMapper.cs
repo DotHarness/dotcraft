@@ -11,7 +11,7 @@ public static class DreamsContractMapper
         var state = service.LoadLatestState();
         return new Contract.DreamsStatusResult
         {
-            Enabled = config.Enabled,
+            Enabled = service.Enabled,
             Interval = FormatInterval(config.Interval),
             MinSessionsSinceLastRun = config.MinSessionsSinceLastRun,
             NextRunAt = service.NextRunAt,

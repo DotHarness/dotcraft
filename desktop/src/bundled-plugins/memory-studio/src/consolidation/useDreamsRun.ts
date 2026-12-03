@@ -1,11 +1,10 @@
 import type { DesktopPluginHost } from '@dotcraft/plugin'
 import type { DreamsStatusResult } from '@dotcraft/sdk/contracts'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { errorMessage } from '../data/rpc'
 import { useT } from '../i18n'
 
 const POLL_MS = 1500
-const POLL_LIMIT = 12
 
 export interface DreamsRun {
   enabled: boolean
@@ -17,9 +16,14 @@ export function useDreamsRun(host: DesktopPluginHost, workspacePath: string | nu
   const t = useT()
   const [status, setStatus] = useState<DreamsStatusResult | null>(null)
   const [starting, setStarting] = useState(false)
+  const wasRunning = useRef(false)
+  const reportOutcome = useRef(false)
 
   useEffect(() => {
     let live = true
+    wasRunning.current = false
+    reportOutcome.current = false
+    setStatus(null)
     const load = (): void => {
       host.appServer.request('dreams/status', {}).then((next) => { if (live) setStatus(next) }, () => undefined)
     }
@@ -30,28 +34,43 @@ export function useDreamsRun(host: DesktopPluginHost, workspacePath: string | nu
     return () => { live = false; stop() }
   }, [host, workspacePath])
 
+  const running = status?.running === true
+  useEffect(() => {
+    if (!running) return
+    let live = true
+    const timer = window.setInterval(() => {
+      host.appServer.request('dreams/status', {}).then((next) => { if (live) setStatus(next) }, () => undefined)
+    }, POLL_MS)
+    return () => { live = false; window.clearInterval(timer) }
+  }, [host, workspacePath, running])
+
+  useEffect(() => {
+    if (!status) return
+    const settled = wasRunning.current && !status.running
+    wasRunning.current = status.running === true
+    if (!settled) return
+    onSettled()
+    if (!reportOutcome.current) return
+    reportOutcome.current = false
+    const outcome = status.lastRun?.status
+    if (outcome === 'failed') host.ui.showToast({ tone: 'error', message: t('dreams.runFailed'), description: status.lastRun?.message ?? undefined })
+    else if (outcome === 'skipped') host.ui.showToast({ tone: 'neutral', message: t('dreams.runSkipped') })
+    else if (outcome === 'succeeded') host.ui.showToast({ tone: 'success', message: t('dreams.runDone') })
+  }, [host, onSettled, status, t])
+
   const run = useCallback(async (): Promise<void> => {
     if (starting) return
     setStarting(true)
     try {
-      let next = await host.appServer.request('dreams/run', {})
+      const next = await host.appServer.request('dreams/run', {})
+      reportOutcome.current = next.running === true
       setStatus(next)
-      for (let attempt = 0; next.running && attempt < POLL_LIMIT; attempt++) {
-        await new Promise((resolve) => setTimeout(resolve, POLL_MS))
-        next = await host.appServer.request('dreams/status', {})
-        setStatus(next)
-      }
-      const outcome = next.lastRun?.status
-      if (outcome === 'failed') host.ui.showToast({ tone: 'error', message: t('dreams.runFailed'), description: next.lastRun?.message ?? undefined })
-      else if (outcome === 'skipped') host.ui.showToast({ tone: 'neutral', message: t('dreams.runSkipped') })
-      else if (outcome === 'succeeded') host.ui.showToast({ tone: 'success', message: t('dreams.runDone') })
     } catch (error) {
       host.ui.showToast({ tone: 'error', message: t('dreams.runFailed'), description: errorMessage(error) })
     } finally {
       setStarting(false)
-      onSettled()
     }
-  }, [host, onSettled, starting, t])
+  }, [host, starting, t])
 
-  return { enabled: status?.enabled === true, running: starting || status?.running === true, run }
+  return { enabled: status?.enabled === true, running: starting || running, run }
 }

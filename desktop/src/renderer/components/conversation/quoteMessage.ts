@@ -20,5 +20,6 @@ export function quoteMessageInComposer(message: DesktopPluginAssistantMessageMod
     selectedText: message.text,
     comment: prefilled ? '' : prompt
   })
-  if (open && !prefilled) focusComposer()
+  if (sideChat) useSideChatStore.getState().requestFocus(sideChat.key)
+  else if (open && !prefilled) focusComposer()
 }

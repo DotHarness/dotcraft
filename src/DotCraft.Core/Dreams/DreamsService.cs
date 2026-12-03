@@ -62,7 +62,8 @@ public sealed partial class DreamsService : IAsyncDisposable
     /// <summary>The next scheduled check, or null while the scheduler is stopped.</summary>
     public DateTimeOffset? NextRunAt => _loopTask == null ? null : _nextCheckAt;
 
-    private bool Enabled => _config.Dreams.Enabled && _config.Memory.Enabled;
+    /// <summary>Whether runs are accepted: Dreams and memory are both on.</summary>
+    public bool Enabled => _config.Dreams.Enabled && _config.Memory.Enabled;
 
     public Task StartAsync(CancellationToken cancellationToken = default)
     {

@@ -2493,7 +2493,7 @@ Non-obvious fields: `scope` (omitted for the workspace store); `status` (`runnin
 
 ### 27.2 `dreams/status`
 
-Params none. Result: Dreams configuration (`enabled`, `interval`, `minSessionsSinceLastRun`), `nextRunAt`, `running`, and `lastRun` (`null` if Dreams never ran).
+Params none. Result: `enabled` (true only while Dreams and memory are both on), `interval`, `minSessionsSinceLastRun`, `nextRunAt`, `running`, and `lastRun` (`null` if Dreams never ran).
 
 ### 27.3 `dreams/run`
 
