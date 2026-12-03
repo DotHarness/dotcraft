@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DotCraft.AppServer;
 using DotCraft.Common;
 using DotCraft.Hub;
@@ -9,7 +10,8 @@ internal static class ExecConnection
     public static async Task<WebSocketClientConnection> ConnectAsync(
         CliConfig cliConfig,
         string workspacePath,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool requireThreadComposition = false)
     {
         WebSocketClientConnection connection;
         if (!string.IsNullOrWhiteSpace(cliConfig.AppServerUrl))
@@ -32,12 +34,20 @@ internal static class ExecConnection
                     "Hub did not return an AppServer WebSocket endpoint.");
             }
 
-            connection = await WebSocketClientConnection.ConnectAsync(new Uri(wsUrl), token: null, ct).ConfigureAwait(false);
+            var endpoint = new Uri(wsUrl);
+            if (requireThreadComposition)
+            {
+                endpoint = new UriBuilder(endpoint)
+                {
+                    Path = endpoint.AbsolutePath.TrimEnd('/') + "/thread-composition"
+                }.Uri;
+            }
+            connection = await WebSocketClientConnection.ConnectAsync(endpoint, token: null, ct).ConfigureAwait(false);
         }
 
         try
         {
-            using var _ = await connection.Wire.InitializeAsync(
+            using var initialization = await connection.Wire.InitializeAsync(
                 clientName: "dotcraft-cli",
                 clientVersion: AppVersion.Informational,
                 approvalSupport: false,
@@ -46,6 +56,9 @@ internal static class ExecConnection
                 commandExecutionStreaming: true,
                 toolExecutionLifecycle: true,
                 ct: ct).ConfigureAwait(false);
+            if (requireThreadComposition && !SupportsThreadComposition(initialization.RootElement))
+                throw new InvalidOperationException("The AppServer connection does not support custom system prompts or tool selection.");
+
             return connection;
         }
         catch
@@ -54,4 +67,12 @@ internal static class ExecConnection
             throw;
         }
     }
+
+    private static bool SupportsThreadComposition(JsonElement response) =>
+        response.TryGetProperty("result", out var result)
+        && result.ValueKind == JsonValueKind.Object
+        && result.TryGetProperty("capabilities", out var capabilities)
+        && capabilities.ValueKind == JsonValueKind.Object
+        && capabilities.TryGetProperty("threadComposition", out var supported)
+        && supported.ValueKind == JsonValueKind.True;
 }

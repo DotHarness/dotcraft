@@ -17,6 +17,7 @@ internal sealed partial class ThreadRequestHandler
         CancellationToken ct)
     {
         var p = request.Params;
+        ThreadCompositionRequest.RejectMisplacedComposition(p);
         var dynamicTools = WorktreeContractMapper.ToDynamicTools(p.DynamicTools);
         var additionalContext = WorktreeContractMapper.ToAdditionalContext(p.AdditionalContext);
         var additionalMcpServers = ThreadConfigurationContractMapper.FromAdditionalMcpServers(p.AdditionalMcpServers);

@@ -25,7 +25,7 @@ public sealed partial class SessionService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(threadId);
         var thread = await GetOrLoadThreadAsync(threadId, cancellationToken).ConfigureAwait(false);
-        if (thread.Status != ThreadStatus.Active)
+        if (thread.Status != ThreadStatus.Active || thread.Composition?.InheritTools == false)
             return null;
         var runtime = _runtimeRegistry.SetThread(thread);
         await runtime.McpRefresh.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -60,6 +60,14 @@ public sealed partial class SessionService
         await InvokeThreadCommandAsync(threadId, async commandCt =>
         {
             var thread = await GetOrLoadThreadAsync(threadId, commandCt).ConfigureAwait(false);
+            if (thread.Composition is not null)
+            {
+                if (normalized.Length > 0)
+                    throw new InvalidOperationException($"Explicitly composed Thread '{threadId}' does not accept additional MCP servers.");
+
+                return;
+            }
+
             var runtime = _runtimeRegistry.SetThread(thread);
             using (await AcquireThreadAgentLockAsync(threadId, commandCt).ConfigureAwait(false))
             {
@@ -85,6 +93,9 @@ public sealed partial class SessionService
         ThreadConfiguration config,
         CancellationToken ct)
     {
+        if (thread.Composition?.InheritTools == false)
+            return null;
+
         var workspaceManager = agentFactory.RuntimeContext.McpClientManager;
         var additionalMcpServers = config.UseToolProfileOnly ? [] : threadRuntimeState.GetAdditionalMcpServers();
         var inheritedMcpServers = !config.UseToolProfileOnly && config.McpServers is null && workspaceManager is not null

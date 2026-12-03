@@ -58,7 +58,8 @@ public static class SessionServiceFactory
             runtimeRefreshers: sp.GetServices<ISessionRuntimeRefresher>(),
             toolSnapshotFinalizers: sp.GetServices<IToolSnapshotFinalizer>(),
             backgroundTaskKinds: sp.GetServices<IBackgroundTaskKind>(),
-            mcpToolCatalogContributors: sp.GetServices<IMcpToolCatalogContributor>());
+            mcpToolCatalogContributors: sp.GetServices<IMcpToolCatalogContributor>(),
+            threadToolSources: sp.GetService<ThreadToolSourceCatalog>());
         sessionService.ThreadTitleGenerator = new ModelThreadTitleGenerator(
             agentFactory.RuntimeContext.ChatClientRegistry,
             () => appConfigMonitor?.Current ?? agentFactory.RuntimeContext.Config);

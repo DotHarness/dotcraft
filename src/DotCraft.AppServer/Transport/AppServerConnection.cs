@@ -12,6 +12,10 @@ public sealed class AppServerConnection
     /// <summary>Process-local identity for this transport connection.</summary>
     public Guid ConnectionId { get; } = Guid.NewGuid();
 
+    public bool AllowThreadComposition { get; init; }
+
+    internal bool CanSetThreadComposition => AllowThreadComposition && !IsChannelAdapter;
+
     private volatile bool _isInitialized;
     private volatile bool _isClientReady;
     private volatile bool _isClosed;

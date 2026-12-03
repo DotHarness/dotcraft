@@ -366,6 +366,7 @@ public sealed partial class SessionService
             try
             {
                 thread = await owner.GetOrLoadThreadAsync(threadId, ct);
+                owner.EnsureThreadCompositionAvailable(thread);
                 IReadOnlyList<QueuedTurnInput> queueSnapshot;
                 using (await owner.AcquireThreadQueueLockAsync(threadId, ct))
                 {

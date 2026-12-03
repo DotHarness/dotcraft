@@ -482,20 +482,17 @@ public sealed class AgentFactory : IAsyncDisposable
             instructions);
     }
 
-    /// <summary>
-    /// Creates an agent with a transitional mixed surface. Source-backed declarations use the
-    /// dispatcher while unrelated provider-hosted functions keep their
-    /// existing invocation path.
-    /// </summary>
     public ChatClientAgent CreateAgentWithToolsAndSnapshot(
         List<AITool> tools,
         EffectiveToolSnapshot snapshot,
         ToolPlanningContext planningContext,
         AgentModeManager? modeManager,
         AgentRuntimeContext toolContext,
-        string? instructions = null)
+        string? instructions = null,
+        string? appendSystemPrompt = null)
     {
-        PrepareSnapshotDeferredTools(snapshot, toolContext, tools);
+        if (!planningContext.HasExactTools)
+            PrepareSnapshotDeferredTools(snapshot, toolContext, tools);
         return BuildAgent(
             tools,
             modeManager,
@@ -508,7 +505,10 @@ public sealed class AgentFactory : IAsyncDisposable
                 cancellationToken),
             snapshot.ModelHiddenDefinitions
                 .Concat(snapshot.DeferredDefinitions.Values.SelectMany(static group => group))
-                .Select(definition => snapshot.ProviderFlatNames[definition.Name]));
+                .Select(definition => snapshot.ProviderFlatNames[definition.Name]),
+            planningContext.HasExactTools,
+            planningContext.ReplacesSystemPrompt,
+            appendSystemPrompt);
     }
 
     private void PrepareSnapshotDeferredTools(
@@ -558,7 +558,10 @@ public sealed class AgentFactory : IAsyncDisposable
         AgentRuntimeContext ctx,
         string? instructions = null,
         Func<FunctionInvocationContext, CancellationToken, ValueTask<object?>>? functionInvoker = null,
-        IEnumerable<string>? indirectToolNames = null)
+        IEnumerable<string>? indirectToolNames = null,
+        bool hasExactTools = false,
+        bool replaceDefaultPrompt = false,
+        string? appendSystemPrompt = null)
     {
         // Snapshot-backed declarations execute through ToolDispatcher, which owns the
         // common policy and hook pipeline. Keep client-side evaluators only
@@ -567,7 +570,7 @@ public sealed class AgentFactory : IAsyncDisposable
         tools = SortTools(ToolSchemaSanitizer.SanitizeTools(tools));
         LastCreatedTools = tools;
 
-        var deferredRegistry = ctx.DeferredToolActivationIndex;
+        var deferredRegistry = hasExactTools ? null : ctx.DeferredToolActivationIndex;
         var runtime = ctx.ModelRuntime ?? ctx.ChatClientRegistry.ResolveMainRuntime(
             ctx.Config,
             ctx.EffectiveProviderId,
@@ -591,7 +594,7 @@ public sealed class AgentFactory : IAsyncDisposable
         var streamOptOutTools = BuildStreamOptOutToolNames(
             tools, deferredRegistry?.DeferredTools.Values);
         var promptCaching = ctx.Config.PromptCaching;
-        var warmsPromptCache = promptCaching.Warming
+        var warmsPromptCache = !replaceDefaultPrompt && promptCaching.Warming
             && string.Equals(runtime.Protocol, ModelProviderProtocols.Anthropic, StringComparison.Ordinal)
             && promptCaching.ShouldApply(runtime.Model);
         var pipelineContext = new ChatPipelineContext(ctx.CurrentThreadId)
@@ -653,17 +656,19 @@ public sealed class AgentFactory : IAsyncDisposable
         }
 
         var configuredChatClient = ChatMiddlewareCatalog.Compose(
-            ctx.Contributions,
+            hasExactTools || replaceDefaultPrompt ? null : ctx.Contributions,
             requestAdaptedChatClient,
             pipelineContext,
             _logger);
         var chatOptions = CreateChatOptions(tools, ctx.EffectiveReasoning, runtime, instructions);
+        if (replaceDefaultPrompt)
+            chatOptions.Instructions = ThreadCompositionContextProvider.JoinInstructions(instructions, appendSystemPrompt);
 
         AgentPromptInputs? promptInputs = null;
         Func<AIContextProvider>? createBuiltInProvider = null;
 
         // Custom instructions: compose no context pipeline so ChatOptions.Instructions is the system prompt (e.g. commit-suggest).
-        if (string.IsNullOrWhiteSpace(instructions))
+        if (!replaceDefaultPrompt && string.IsNullOrWhiteSpace(instructions))
         {
             var callableToolNames = Array.AsReadOnly(
                 tools.Select(static tool => tool.Name)
@@ -727,6 +732,17 @@ public sealed class AgentFactory : IAsyncDisposable
                 },
                 _logger);
 
+        if (hasExactTools || (!replaceDefaultPrompt && !string.IsNullOrEmpty(appendSystemPrompt)))
+        {
+            contextProviders =
+            [
+                .. contextProviders ?? [],
+                new ThreadCompositionContextProvider(
+                    replaceDefaultPrompt ? null : appendSystemPrompt,
+                    hasExactTools ? tools : null)
+            ];
+        }
+
         return new ChatClientAgent(
             configuredChatClient,
             new ChatClientAgentOptions
@@ -748,6 +764,10 @@ public sealed class AgentFactory : IAsyncDisposable
         var canonicalName = ResolveInvocationToolName(snapshot, invocation.CallContent);
         if (canonicalName is null)
         {
+            if (planningContext.HasExactTools)
+                return StreamingFunctionInvokingChatClient.CreateToolFailureResult(
+                    invocation.CallContent.CallId, "The tool is not available in this Turn.", ToolErrorCodes.NotFound);
+
             if (ProviderFunctionCallMetadata.TryGetNamespace(
                     invocation.CallContent,
                     out var unresolvedNamespace))
@@ -781,6 +801,9 @@ public sealed class AgentFactory : IAsyncDisposable
 
         var invocationThreadId = executionContext?.ThreadId ?? planningContext.ThreadId;
         var invocationTurnId = executionContext?.TurnId ?? planningContext.TurnId;
+        using var hookFeedback = planningContext.HasExactTools || planningContext.ReplacesSystemPrompt
+            ? StreamingToolFeedbackRuntimeScope.Set(static _ => { })
+            : null;
         var result = await _toolDispatcher.DispatchAsync(
             snapshot,
             canonicalName.Value,

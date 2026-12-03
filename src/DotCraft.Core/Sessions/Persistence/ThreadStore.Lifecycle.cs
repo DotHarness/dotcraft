@@ -83,6 +83,7 @@ public sealed partial class ThreadStore
         thread.CreatedAt = header.CreatedAt;
         thread.LastActiveAt = header.LastActiveAt;
         thread.Metadata = header.Metadata;
+        thread.Composition = header.Composition;
         return thread;
     }
 }

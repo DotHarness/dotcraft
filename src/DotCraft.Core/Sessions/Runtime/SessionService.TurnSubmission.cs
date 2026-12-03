@@ -51,6 +51,7 @@ public sealed partial class SessionService
             throw new InvalidOperationException($"Thread '{thread.Id}' runtime was replaced before Turn admission.");
         if (_runtimeRegistry.IsPendingPermanentDeletion(thread.Id))
             throw new InvalidOperationException($"Thread '{thread.Id}' is being permanently deleted and cannot accept a new Turn.");
+        EnsureThreadCompositionAvailable(thread);
 
         var turnContext = admittedContext;
         if (turnContext is null)
@@ -122,6 +123,9 @@ public sealed partial class SessionService
             throw new InvalidOperationException($"Thread '{threadId}' requires client-managed history, but no messages were provided.");
         if (thread.HistoryMode == HistoryMode.Server && messages is { Length: > 0 })
             throw new InvalidOperationException($"Thread '{threadId}' uses server-managed history and does not accept client-supplied messages.");
+        if (thread.Composition?.InheritPrompt == false && messages?.Any(message =>
+                message.Role == ChatRole.System || message.Role == new ChatRole("developer")) == true)
+            throw new ArgumentException("Explicit Thread history cannot include system or developer messages.", nameof(messages));
     }
 
     private static SessionInputSnapshot? CloneInputSnapshot(SessionInputSnapshot? source) =>

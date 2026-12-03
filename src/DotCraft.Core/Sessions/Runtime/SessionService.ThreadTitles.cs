@@ -13,6 +13,7 @@ public sealed partial class SessionService
     {
         var generator = ThreadTitleGenerator;
         if (generator == null
+            || thread.Composition?.InheritPrompt == false
             || thread.OmittedTurnCount != 0
             || thread.Turns.Count(static turn =>
                 !string.Equals(turn.Input?.AsUserMessage?.TriggerKind, TurnTriggerInfo.KickoffKind, StringComparison.Ordinal)) != 1

@@ -45,6 +45,35 @@ var recentThreads = await sessions.FindThreadsAsync(
     ct: cancellationToken);
 ```
 
+## Use an explicit Thread composition
+
+For an application that supplies its own system prompt and tools, register the tool sources in the Harness options at startup. Use the same [`IToolSource`](./tools-approvals) contract as other Harness tools. This registration does not expose the source to ordinary Threads.
+
+```csharp
+builder.Services.AddDotCraftHarness(appConfig, options =>
+{
+    options.WorkspacePath = workspacePath;
+    options.AddThreadToolSource<InventoryToolSource>();
+});
+```
+
+After starting the Host, pass a composition when you create the Thread. Use the registered source's `SourceId`:
+
+```csharp
+var thread = await sessions.CreateThreadAsync(
+    identity,
+    composition: new ThreadComposition
+    {
+        SystemPrompt = "Answer questions about the current inventory.",
+        ToolSources = ["inventory"]
+    },
+    ct: cancellationToken);
+```
+
+An empty composition starts with no system prompt and no tools. Omitting the composition uses DotCraft's ordinary defaults. An explicit Thread does not inherit workspace instructions, skills, or discovered tools. Its tool calls still follow the host's authorization and approval rules.
+
+DotCraft saves the composition with the Thread. Register the same sources when you restart the Host to continue the conversation. A missing source prevents execution but does not prevent reading the saved history.
+
 ## Attach shared memory stores
 
 A Thread keeps its own memory store. To let several Threads share knowledge, such as what every agent of a team should know, attach up to eight stores beside it in the Thread configuration. Each attachment has an `Id`, a `Name`, a `Description` the model uses to decide what belongs there, and an access of `read` or `readWrite`:

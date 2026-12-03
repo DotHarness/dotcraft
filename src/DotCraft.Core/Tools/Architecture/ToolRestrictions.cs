@@ -43,9 +43,7 @@ public sealed record ToolRestrictionEdit
 public static class ToolRestrictionApplier
 {
     /// <summary>
-    /// Applies the ordered restrictions. Masking removes the registration outright so the dispatcher
-    /// answers <c>NotFound</c> for every audience; runtime-managed tools are exempt, and restrictions
-    /// may never empty the surface.
+    /// Masked registrations cannot be dispatched. Restrictions cannot mask runtime-managed tools or empty an ordinary Thread's tool surface.
     /// </summary>
     public static IReadOnlyList<ToolRegistration> Apply(
         IReadOnlyList<ToolRegistration> registrations,
@@ -85,7 +83,7 @@ public static class ToolRestrictionApplier
         if (!edited)
             return registrations;
 
-        if (maskedAny && kept.Count == 0)
+        if (maskedAny && kept.Count == 0 && !planning.HasExactTools)
         {
             logger?.LogWarning(
                 "Tool restrictions masked every tool of thread '{ThreadId}' and were discarded; an empty tool surface is fatal to the turn.",

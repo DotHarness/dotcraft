@@ -14,6 +14,8 @@ public sealed partial class SessionService
         CancellationToken ct = default)
     {
         var thread = await GetOrLoadThreadAsync(threadId, ct);
+        if (thread.Composition?.InheritPrompt == false)
+            return [];
         var snapshot = ResolveAgentInstructions(thread);
         RecordAgentInstructionsSnapshot(thread.Id, snapshot);
         return snapshot.Sources;

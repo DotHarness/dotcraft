@@ -55,7 +55,8 @@ public sealed partial class SessionService
             resourcesReleased = true;
             await WakeForAgentMessagesAsync(thread.Id, CancellationToken.None).ConfigureAwait(false);
             await TryStartNextQueuedTurnAsync(thread.Id, CancellationToken.None).ConfigureAwait(false);
-            await MaybeContinueGoalIfIdleAsync(thread.Id, CancellationToken.None).ConfigureAwait(false);
+            if (thread.Composition?.InheritPrompt != false)
+                await MaybeContinueGoalIfIdleAsync(thread.Id, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

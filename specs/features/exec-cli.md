@@ -34,7 +34,6 @@ A typical caller is another coding agent driving DotCraft from its shell tool: i
 - No structured-output schema.
 - No running outside a DotCraft workspace.
 - No MCP server.
-- No AppServer protocol additions. Exec uses existing methods and fields only.
 - No job store, job listing, or result cache.
 - No agent profile or provider selection.
 
@@ -60,10 +59,15 @@ dotcraft exec interrupt [-C DIR] [--remote URL [--token TOKEN]] THREAD_ID
 | `-m, --model <id>` | yes | yes | Model on the workspace's default provider. With `resume`, it replaces the thread's model for this Turn and later ones. |
 | `-i, --image <file>[,<file>…]` | yes | yes | Attach local images to the prompt. Repeatable, and also accepts a comma-separated list. Relative paths resolve against the current directory, not against `--cd`. A missing file is a usage error. |
 | `--auto-approve` | yes | yes | Set the thread's approval policy to `autoApprove` (§7). With `resume`, it changes the thread's policy for this Turn and later ones. |
+| `--system-prompt <text>` | yes | no | Replace the system prompt and automatic instruction context. Empty disables the system prompt. Omission keeps the ordinary prompt. |
+| `--append-system-prompt <text>` | yes | no | Append to the chosen ordinary or replaced prompt. |
+| `--tools <names>` | yes | no | Select exact active built-in tools by comma-separated name. Empty or `none` disables all tools. `default` or omission keeps the ordinary selection. |
 | `--ephemeral` | yes | no | Create the thread with `ephemeral: true`. It is not persisted and cannot be resumed after the AppServer exits. |
 | `--json` | yes | yes | Write the JSONL event stream (§6.3) to stdout instead of the final message. |
 | `-o, --output-last-message <file>` | yes | yes | Also write the final message to this file (§6.2). |
 | `--remote <url>`, `--token <token>` | yes | yes | Connect to this AppServer instead of going through the Hub. |
+
+Overrides are independent and persisted with the new Thread. Exec requires `capabilities.threadComposition` before sending a composition and `compositionApplied: true` before starting its Turn. `resume` uses the stored composition.
 
 With `resume`, `-m` and `--auto-approve` take effect through `thread/config/update` before the Turn starts. Exec reads the thread's configuration with `thread/read` and writes it back with only those values changed. For `-m`, it keeps the provider and clears `reasoning` and `speed`, so the new model starts from its own defaults.
 

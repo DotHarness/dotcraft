@@ -12494,6 +12494,9 @@
         "subAgentSessions": {
           "type": "boolean"
         },
+        "threadComposition": {
+          "type": "boolean"
+        },
         "threadFork": {
           "type": "boolean"
         },
@@ -15129,6 +15132,46 @@
       },
       "additionalProperties": true
     },
+    "ThreadCompositionParams": {
+      "title": "ThreadCompositionParams",
+      "type": "object",
+      "properties": {
+        "appendSystemPrompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "systemPrompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tools": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
     "ThreadConfigUpdateParams": {
       "title": "ThreadConfigUpdateParams",
       "type": "object",
@@ -17672,6 +17715,16 @@
             }
           ]
         },
+        "composition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThreadCompositionParams"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "config": {
           "anyOf": [
             {
@@ -17771,6 +17824,9 @@
       "title": "ThreadStartResult",
       "type": "object",
       "properties": {
+        "compositionApplied": {
+          "type": "boolean"
+        },
         "instructionSources": {
           "type": "array",
           "items": {

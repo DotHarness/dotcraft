@@ -172,6 +172,10 @@ public sealed class ServerCapabilities : ExtensibleJsonObject
     [JsonPropertyName("threadManagement")]
     public bool ThreadManagement { get; init; }
 
+    [JsonPropertyName("threadComposition")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ThreadComposition { get; init; }
+
     [JsonPropertyName("dynamicToolRebind")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool DynamicToolRebind { get; init; }
@@ -463,6 +467,10 @@ public sealed class ThreadStartParams : ExtensibleJsonObject
     [JsonPropertyName("config")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ThreadConfiguration? Config { get; init; }
+
+    [JsonPropertyName("composition")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ThreadCompositionParams? Composition { get; init; }
 
     [JsonPropertyName("cwd")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -1312,6 +1320,10 @@ public sealed class ThreadStartResult : ExtensibleJsonObject
 {
     [JsonPropertyName("thread")]
     public required SessionThread Thread { get; init; }
+
+    [JsonPropertyName("compositionApplied")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CompositionApplied { get; init; }
 
     /// <summary>Ordered absolute logical paths that contributed to the thread instruction snapshot.</summary>
     [JsonPropertyName("instructionSources")]

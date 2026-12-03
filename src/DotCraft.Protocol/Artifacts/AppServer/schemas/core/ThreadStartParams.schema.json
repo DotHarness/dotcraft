@@ -40,6 +40,16 @@
         }
       ]
     },
+    "composition": {
+      "anyOf": [
+        {
+          "$ref": "./ThreadCompositionParams.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "config": {
       "anyOf": [
         {

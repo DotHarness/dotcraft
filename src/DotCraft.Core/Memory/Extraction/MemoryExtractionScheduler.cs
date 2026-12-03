@@ -212,7 +212,8 @@ public sealed class MemoryExtractionScheduler : ITurnLifecycleContributor, IThre
     }
 
     private static bool IsEligible(SessionThread thread) =>
-        thread.Configuration is { MemoryAutoExtract: true, MemoryEnabled: not false }
+        thread.Composition?.InheritPrompt != false
+        && thread.Configuration is { MemoryAutoExtract: true, MemoryEnabled: not false }
         && !ThreadVisibility.IsHidden(thread)
         && ToolPlanningThreadClassifier.Classify(thread) != ToolPlanningThreadKind.SubAgentChild;
 

@@ -45,7 +45,7 @@ public sealed partial class SessionService
         string? workspacePath,
         string? triggerKind)
     {
-        if (hookRunner == null)
+        if (hookRunner == null || thread.Composition?.InheritPrompt == false)
             return;
 
         EnsureHookRewakeHandler();
@@ -75,7 +75,7 @@ public sealed partial class SessionService
 
     private async Task RunSessionEndHookAsync(SessionThread thread)
     {
-        if (hookRunner == null)
+        if (hookRunner == null || thread.Composition?.InheritPrompt == false)
             return;
 
         EnsureHookRewakeHandler();
@@ -99,6 +99,36 @@ public sealed partial class SessionService
         {
             logger?.LogWarning(ex, "SessionEnd hook failed for thread {ThreadId}", thread.Id);
         }
+    }
+
+    private async Task<(string? BlockMessage, string? Reminder, string? SessionStartContext)> PrepareTurnPromptHooksAsync(
+        SessionThread thread,
+        string turnId,
+        string workspacePath,
+        string text,
+        string? triggerKind,
+        bool isGoalContinuation,
+        CancellationToken ct)
+    {
+        if (thread.Composition?.InheritPrompt == false || hookRunner is null)
+            return default;
+
+        EnsureHookRewakeHandler();
+        var stopHookActive = string.Equals(triggerKind, "hook", StringComparison.Ordinal);
+        var submitted = IsTaskNotificationTriggerKind(triggerKind) || isGoalContinuation
+            ? new HookResult()
+            : await RunPromptLifecycleHookAsync(
+                HookEvent.UserPromptSubmit, thread.Id, turnId, workspacePath, text, stopHookActive, ct);
+        if (submitted.Blocked)
+            return ($"Prompt blocked by hook: {submitted.BlockReason ?? "no reason given"}", null, null);
+
+        var prepared = await RunPromptLifecycleHookAsync(
+            HookEvent.PrePrompt, thread.Id, turnId, workspacePath, text, stopHookActive, ct);
+        if (prepared.Blocked)
+            return ($"Prompt blocked by hook: {prepared.BlockReason ?? "no reason given"}", null, null);
+
+        var start = await RunSessionStartHookOnceAsync(thread.Id, turnId, workspacePath, stopHookActive, ct);
+        return (null, BuildPromptHookReminder(submitted, prepared), ExtractHookContext(start));
     }
 
     private async Task<HookResult> RunPromptLifecycleHookAsync(

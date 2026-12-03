@@ -30,7 +30,8 @@ public sealed class CliHost(
             _connection = await ExecConnection.ConnectAsync(
                 config.GetSection<CliConfig>("CLI"),
                 paths.WorkspacePath,
-                signal.Token).ConfigureAwait(false);
+                signal.Token,
+                requireThreadComposition: request.Composition != null).ConfigureAwait(false);
             var wire = _connection.Wire;
             var threadId = await ResolveThreadAsync(wire, request, signal.Token).ConfigureAwait(false);
             json?.ThreadStarted(threadId);
@@ -41,6 +42,10 @@ public sealed class CliHost(
         catch (OperationCanceledException) when (signal.IsRequested)
         {
             await FailAsync("DotCraft exec cancelled.", json).ConfigureAwait(false);
+        }
+        catch (ExecUsageException ex)
+        {
+            await FailAsync(ex.Message, json, exitCode: 2).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -171,10 +176,10 @@ public sealed class CliHost(
         }
     }
 
-    private static async Task FailAsync(string message, ExecJsonEvents? json)
+    private static async Task FailAsync(string message, ExecJsonEvents? json, int exitCode = 1)
     {
         json?.Error(message);
         await Console.Error.WriteLineAsync(message).ConfigureAwait(false);
-        Environment.ExitCode = 1;
+        Environment.ExitCode = exitCode;
     }
 }

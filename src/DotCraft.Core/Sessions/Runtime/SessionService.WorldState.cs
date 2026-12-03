@@ -156,6 +156,9 @@ public sealed partial class SessionService
         string? sessionStartHookContext,
         CancellationToken ct)
     {
+        if (thread.Composition?.InheritPrompt == false)
+            return [];
+
         var hasActivePlan = agentFactory.PlanStore?.HasActivePlan(thread.Id) == true;
         var goal = GoalsEnabled
             ? await persistence.GetThreadGoalAsync(thread.Id, ct).ConfigureAwait(false)

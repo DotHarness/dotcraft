@@ -3117,6 +3117,7 @@ export interface ServerCapabilities {
   skillsManagement?: boolean;
   sourceControlManagement?: boolean;
   subAgentSessions?: boolean;
+  threadComposition?: boolean;
   threadFork?: boolean;
   threadGoals?: boolean;
   threadMaintenanceInterrupt?: boolean;
@@ -3774,6 +3775,13 @@ export interface ThreadCompactStartResponse {
   [key: string]: unknown;
 }
 
+export interface ThreadCompositionParams {
+  appendSystemPrompt?: string | null;
+  systemPrompt?: string | null;
+  tools?: string[] | null;
+  [key: string]: unknown;
+}
+
 export interface ThreadConfigUpdateParams {
   config?: ThreadConfiguration;
   threadId?: string;
@@ -4318,6 +4326,7 @@ export interface ThreadStartParams {
   additionalContext?: Record<string, RuntimeAdditionalContextEntry> | null;
   additionalMcpServers?: ThreadMcpServerConfig[] | null;
   chat?: ChannelChat | null;
+  composition?: ThreadCompositionParams | null;
   config?: ThreadConfiguration | null;
   cwd?: string | null;
   displayName?: string | null;
@@ -4331,6 +4340,7 @@ export interface ThreadStartParams {
 }
 
 export interface ThreadStartResult {
+  compositionApplied?: boolean;
   instructionSources: string[];
   thread: SessionThread;
   [key: string]: unknown;

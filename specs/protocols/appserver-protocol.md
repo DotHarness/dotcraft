@@ -175,6 +175,7 @@ The surface id is the channel of every Turn the connection starts, enqueues, or 
 | Capability | Gates |
 |-------|-------------|
 | `threadManagement` | Thread CRUD. |
+| `threadComposition` | The connection can supply `composition` on `thread/start` through an authorized listener. |
 | `threadFork` / `sideChat` | `thread/fork`; side-chat forks through `thread/fork.sideChat`. |
 | `threadGoals` | The full goal contract: `thread/goal/*`, goal notifications, prompt-visible goal context, accounting, budget transitions, and goal tools. Automatic idle continuation still depends on server config. |
 | `manualCompaction` | `thread/compact/start`. |
@@ -245,6 +246,8 @@ Create a thread. The server generates the id and persists initial state unless t
 
 - `identity` (required): the `SessionIdentity` (`channelName`, `userId`, `channelContext`, `workspacePath`) that owns the thread; see [Session Core, Section 4.1.4](../architecture/session-core.md#414-sessionidentity).
 - `config`: `ThreadConfiguration` ([Section 4.1.1](#411-threadconfiguration-wire-shape)); null means workspace defaults.
+- `composition`: [Thread Composition](../architecture/thread-composition.md) request, authorized by server policy and gated by `capabilities.threadComposition`. Optional `systemPrompt` replaces the base prompt, `appendSystemPrompt` appends to the chosen base, and `tools` selects exact active built-in tool names. Absence inherits the corresponding default. A supplied empty prompt removes the default instructions and a supplied empty array disables all tools. An empty object is invalid. The server rejects composition combined with Agent Profile, additional context, dynamic tools, or additional MCP servers. The success result includes `compositionApplied: true` when a composition was accepted, without returning prompt text. This request is not accepted by configuration update or resume.
+  - The Hub-managed loopback WebSocket listener offers this capability on its authenticated `/ws/thread-composition` endpoint, not on `/ws` used by the mobile relay. A self-hosted WebSocket listener offers it only when its host enables `AppServer.WebSocket.AllowThreadComposition` and requires a valid token. Client names and thread identity do not grant the capability. Channel adapter connections cannot use it.
 - `dynamicTools`: Runtime Dynamic Tools ([Section 4.1.0](#410-runtime-dynamic-tools)).
 - `additionalContext`: Runtime additional context ([Section 4.1.0.2](#4102-runtime-additional-context)); requires `capabilities.runtimeAdditionalContext`.
 - `additionalMcpServers`: Runtime-only additive MCP servers (`ThreadMcpServerConfig[]`) merged on top of inherited workspace/plugin or configured thread MCP servers for this thread's live runtime without being persisted to thread state. SubAgent child threads inherit their parent's current `additionalMcpServers` in memory.

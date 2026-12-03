@@ -28,7 +28,8 @@ public interface ISessionService : IBackgroundTaskNotifications
         ThreadSource? source = null,
         bool ephemeral = false,
         IReadOnlyList<ThreadDynamicToolDeclaration>? dynamicToolDeclarations = null,
-        IReadOnlyList<DotCraft.Mcp.McpServerConfig>? additionalMcpServers = null);
+        IReadOnlyList<DotCraft.Mcp.McpServerConfig>? additionalMcpServers = null,
+        ThreadComposition? composition = null);
 
     Task<SessionThread> ForkThreadAsync(
         string threadId,

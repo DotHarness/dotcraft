@@ -95,6 +95,9 @@ public sealed class SessionThread
     /// </summary>
     public ThreadConfiguration? Configuration { get; set; }
 
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ThreadComposition? Composition { get; internal set; }
+
     public IReadOnlyList<ThreadDynamicToolDeclaration> DynamicToolDeclarations { get; set; } = [];
 
     private volatile List<SessionTurn> _turns = [];

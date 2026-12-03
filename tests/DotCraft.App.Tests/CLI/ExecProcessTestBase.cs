@@ -122,6 +122,9 @@ public sealed record ExecFakeAppServerOptions
     public Func<string, IReadOnlyList<JsonObject>> TurnNotifications { get; init; } =
         threadId => [ExecWire.Completed(threadId, "done")];
 
+    public bool AdvertiseThreadComposition { get; init; }
+    public bool CompositionApplied { get; init; }
+    public string? ThreadCompositionError { get; init; }
     public string? TurnStartError { get; init; }
     public IReadOnlyList<string> ListedThreadIds { get; init; } = [];
     public JsonObject? ThreadConfiguration { get; init; }
@@ -200,6 +203,13 @@ public sealed class ExecFakeAppServer : IAsyncDisposable
 
     private JsonObject? Error(string method, string threadId)
     {
+        if (method == "thread/start" && _options.ThreadCompositionError is { } detail)
+            return new JsonObject
+            {
+                ["code"] = -32602,
+                ["message"] = "Invalid params",
+                ["data"] = new JsonObject { ["detail"] = detail }
+            };
         if (method == "turn/start" && _options.TurnStartError != null)
             return new JsonObject { ["code"] = -32010, ["message"] = _options.TurnStartError };
         if (method == "thread/read" && _options.KnownThreadIds is { } known && !known.Contains(threadId))
@@ -209,8 +219,8 @@ public sealed class ExecFakeAppServer : IAsyncDisposable
 
     private JsonObject Result(string method, string threadId) => method switch
     {
-        "initialize" => new JsonObject { ["serverInfo"] = new JsonObject { ["name"] = "fake", ["version"] = "1" } },
-        "thread/start" => new JsonObject { ["thread"] = new JsonObject { ["id"] = "thread_1" } },
+        "initialize" => InitializeResult(),
+        "thread/start" => ThreadStartResult(),
         "thread/list" => new JsonObject
         {
             ["data"] = new JsonArray(_options.ListedThreadIds.Select(JsonNode? (listed) => new JsonObject { ["id"] = listed }).ToArray())
@@ -236,6 +246,22 @@ public sealed class ExecFakeAppServer : IAsyncDisposable
         "turn/start" => new JsonObject { ["turn"] = new JsonObject { ["id"] = "turn_1", ["threadId"] = threadId } },
         _ => new JsonObject()
     };
+
+    private JsonObject InitializeResult()
+    {
+        var result = new JsonObject { ["serverInfo"] = new JsonObject { ["name"] = "fake", ["version"] = "1" } };
+        if (_options.AdvertiseThreadComposition)
+            result["capabilities"] = new JsonObject { ["threadComposition"] = true };
+        return result;
+    }
+
+    private JsonObject ThreadStartResult()
+    {
+        var result = new JsonObject { ["thread"] = new JsonObject { ["id"] = "thread_1" } };
+        if (_options.CompositionApplied)
+            result["compositionApplied"] = true;
+        return result;
+    }
 
     private static async Task<JsonNode?> ReceiveAsync(WebSocket socket)
     {

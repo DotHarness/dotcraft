@@ -18,8 +18,31 @@ public sealed partial class SessionService
             ThreadSource? source,
             bool ephemeral,
             IReadOnlyList<ThreadDynamicToolDeclaration> dynamicToolDeclarations,
-            IReadOnlyList<DotCraft.Mcp.McpServerConfig>? additionalMcpServers = null)
+            IReadOnlyList<DotCraft.Mcp.McpServerConfig>? additionalMcpServers,
+            ThreadComposition? composition)
         {
+            if (composition != null)
+            {
+                ValidateExplicitThreadConfiguration(config);
+                if (dynamicToolDeclarations.Count > 0 || additionalMcpServers is { Count: > 0 } || source?.SubAgent != null)
+                    throw new ArgumentException("An explicit Thread cannot inherit additional tool sources.", nameof(composition));
+                owner._threadToolSources.Resolve(composition.ToolSources);
+            }
+
+            if (source?.SubAgent?.ParentThreadId is { } parentId
+                && owner._runtimeRegistry.TryGetThread(parentId, out var parent))
+                ThrowIfExplicitCompositionFork(parent);
+
+            using var idLease = threadId == null ? null : await owner.AcquireRequestedThreadIdAsync(threadId, ct);
+            if (threadId != null)
+            {
+                var existing = owner._runtimeRegistry.TryGetThread(threadId, out var cached)
+                    ? cached
+                    : await owner.Persistence.LoadThreadWorkingSetAsync(threadId, ct).ConfigureAwait(false);
+                if (existing != null && (composition != null || existing.Composition != null))
+                    throw new InvalidOperationException($"Thread '{threadId}' already exists. Reopen it instead of replacing its composition.");
+            }
+
             await owner.RefreshRuntimeResourcesAsync(ct).ConfigureAwait(false);
             var capturedConfig = owner.CaptureThreadConfigurationForNewThread(config);
             capturedConfig = ThreadWorkspaceResolver.Apply(
@@ -38,6 +61,7 @@ public sealed partial class SessionService
                 LastActiveAt = DateTimeOffset.UtcNow,
                 HistoryMode = historyMode,
                 Configuration = capturedConfig,
+                Composition = composition,
                 DynamicToolDeclarations = dynamicToolDeclarations,
                 DisplayName = displayName,
                 Source = source ?? ThreadSource.User(),
@@ -109,6 +133,7 @@ public sealed partial class SessionService
             options ??= new ThreadForkOptions();
             var normalizedThreadId = NormalizeRequiredThreadId(threadId);
             var source = await LoadForkSourceThreadAsync(normalizedThreadId, options.Path, ct);
+            ThrowIfExplicitCompositionFork(source);
             if (options.Purpose == ThreadForkPurpose.SideChat)
             {
                 if (!options.Ephemeral || options.ForkPoint is not null)

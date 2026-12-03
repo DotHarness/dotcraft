@@ -15464,6 +15464,13 @@
           "const": null
         },
         {
+          "name": "threadComposition",
+          "type": "boolean",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
           "name": "threadFork",
           "type": "boolean",
           "required": false,
@@ -18704,6 +18711,38 @@
       "variants": []
     },
     {
+      "id": "core.ThreadCompositionParams",
+      "name": "ThreadCompositionParams",
+      "module": "core",
+      "kind": "object",
+      "schema": "schemas/core/ThreadCompositionParams.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "appendSystemPrompt",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "systemPrompt",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "tools",
+          "type": "array<string>",
+          "required": false,
+          "nullable": true,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
       "id": "core.ThreadConfigUpdateParams",
       "name": "ThreadConfigUpdateParams",
       "module": "core",
@@ -21342,6 +21381,13 @@
           "const": null
         },
         {
+          "name": "composition",
+          "type": "core.ThreadCompositionParams",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
           "name": "config",
           "type": "core.ThreadConfiguration",
           "required": false,
@@ -21415,6 +21461,13 @@
       "schema": "schemas/core/ThreadStartResult.schema.json",
       "additionalProperties": true,
       "fields": [
+        {
+          "name": "compositionApplied",
+          "type": "boolean",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
         {
           "name": "instructionSources",
           "type": "array<string>",

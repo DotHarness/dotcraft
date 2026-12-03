@@ -8,6 +8,12 @@ public sealed partial class ThreadStore
         SessionThread thread,
         string normalizedWorkspace)
     {
+        if (thread.Composition != null)
+        {
+            throw RecoveryFailure(
+                ThreadRecoveryErrorCodes.PackageIncompatible,
+                "Explicitly composed Threads do not support recovery export.");
+        }
         if (thread.Ephemeral || thread.HistoryMode != HistoryMode.Server)
         {
             throw RecoveryFailure(

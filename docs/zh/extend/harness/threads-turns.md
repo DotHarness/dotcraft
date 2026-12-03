@@ -45,6 +45,35 @@ var recentThreads = await sessions.FindThreadsAsync(
     ct: cancellationToken);
 ```
 
+## 显式指定 Thread 的提示词与工具
+
+如果应用需要自己提供系统提示词和工具，在启动时通过 Harness 选项注册工具来源。工具仍使用现有的 [`IToolSource`](./tools-approvals) 契约。这样注册的工具来源不会出现在普通 Thread 中。
+
+```csharp
+builder.Services.AddDotCraftHarness(appConfig, options =>
+{
+    options.WorkspacePath = workspacePath;
+    options.AddThreadToolSource<InventoryToolSource>();
+});
+```
+
+启动 Host 后，在创建 Thread 时传入组合配置。工具来源使用注册时的 `SourceId`：
+
+```csharp
+var thread = await sessions.CreateThreadAsync(
+    identity,
+    composition: new ThreadComposition
+    {
+        SystemPrompt = "Answer questions about the current inventory.",
+        ToolSources = ["inventory"]
+    },
+    ct: cancellationToken);
+```
+
+传入空的组合配置时，Thread 不使用系统提示词或工具。不传则沿用 DotCraft 的默认配置。显式配置的 Thread 不继承 workspace 指令、技能或自动发现的工具，但工具调用仍遵循宿主的授权和审批规则。
+
+DotCraft 会随 Thread 保存这份配置。重启 Host 后，注册相同的工具来源即可继续对话。缺少工具来源时，仍可读取历史，但不能执行新的 Turn。
+
 ## 挂载共享记忆库
 
 每个 Thread 都有自己的记忆库。要让多个 Thread 共享知识，比如一个团队的所有 agent 都应该知道的内容，可以在 Thread 配置里在它旁边挂载最多八个记忆库。每个挂载项包含 `Id`、`Name`、供模型判断哪些内容该存进去的 `Description`，以及访问权限 `read` 或 `readWrite`：

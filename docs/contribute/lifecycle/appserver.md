@@ -58,6 +58,9 @@ dotcraft exec --remote ws://server:9100/ws --token my-secret "Summarize this wor
 | `-m, --model <id>` | Model on the workspace's default provider. With `resume`, it also applies to the thread's later tasks |
 | `-i, --image <file>` | Attach local images. Repeat the option or pass a comma-separated list. Relative paths resolve against the current directory, not `--cd` |
 | `--auto-approve` | Approve every operation on the thread that needs approval. With `resume`, it also applies to the thread's later tasks |
+| `--system-prompt <text>` | Replace the system prompt for a new conversation. Pass an empty string to disable default instructions |
+| `--append-system-prompt <text>` | Append text to the default or replacement prompt for a new conversation |
+| `--tools <names>` | Select built-in tools by exact, comma-separated names for a new conversation. Use `none` or an empty string for no tools, or `default` to keep the ordinary selection |
 | `--ephemeral` | Create a thread that is not persisted. `exec` only, not `resume` |
 | `--json` | Write the event stream to stdout as JSON Lines instead of the final answer |
 | `-o, --output-last-message <file>` | Also write the final answer to this file |
@@ -80,6 +83,17 @@ Exit codes: `0` when the task completed, `1` when it failed or exec could not ru
 Exec never prompts for approval. Operations that need approval follow the thread's approval policy, and a new exec thread uses the workspace's default policy. When the workspace default is `autoApprove`, those operations run. Otherwise they are declined, the task continues, and the exit code follows the task's outcome. With `--auto-approve`, the thread's approval policy becomes `autoApprove`, except for commands that the safety rules forbid.
 
 Exec waits for the task with no time limit of its own. Ctrl+C asks the AppServer to stop the task, waits until it stops, and exits `1`. A task whose exec was killed keeps running on the AppServer. `dotcraft exec interrupt <thread-id>` stops it and exits `0` whether it stopped a task or found none running, or `1` when the thread does not exist or the AppServer cannot be reached. A Hub that exec started keeps running after exec exits, even when exec's whole process tree is killed.
+
+### Custom instructions and tools
+
+Set the system prompt and tool selection independently. If you specify only the prompt, the ordinary tools stay available. If you specify only the tools, the ordinary prompt stays in use. The positional prompt or stdin is still the task input.
+
+```bash
+dotcraft exec --system-prompt "Summarize changes without editing files." --tools ReadFile,GrepFiles "Summarize the code"
+dotcraft exec --tools=none "Explain this idea without using tools"
+```
+
+These options only apply when starting a conversation. `exec resume` keeps the saved settings. Tool selection does not change approval rules. For a self-hosted AppServer, enable `AppServer.WebSocket.AllowThreadComposition` and connect with a valid token.
 
 ### `--json` events
 

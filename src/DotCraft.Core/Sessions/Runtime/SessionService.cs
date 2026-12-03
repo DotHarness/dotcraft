@@ -105,7 +105,8 @@ public sealed partial class SessionService(
     IEnumerable<ISessionRuntimeRefresher>? runtimeRefreshers = null,
     IEnumerable<IToolSnapshotFinalizer>? toolSnapshotFinalizers = null,
     IEnumerable<IBackgroundTaskKind>? backgroundTaskKinds = null,
-    IEnumerable<IMcpToolCatalogContributor>? mcpToolCatalogContributors = null)
+    IEnumerable<IMcpToolCatalogContributor>? mcpToolCatalogContributors = null,
+    ThreadToolSourceCatalog? threadToolSources = null)
     : ISessionService, IThreadAgentRefreshService, IThreadToolDispatchService, IThreadToolSnapshotService, IThreadToolSnapshotChangeSource, IThreadMcpRuntimeService, IThreadSystemNoticeService, IThreadForkToolBindingService, INativeSubAgentForkMaterializationService, IToolInvocationRecorder, ISubAgentThreadLifecycleService, ISubAgentCommunicationRuntimeProvider
 {
     private sealed record PreparedContextTokenEstimate(
@@ -139,6 +140,7 @@ public sealed partial class SessionService(
     private MaintenanceCoordinator? _maintenanceCoordinator;
     private static readonly AsyncLocal<bool> SuppressGoalBroadcastContext = new();
     private readonly IAppConfigMonitor? _appConfigMonitor = appConfigMonitor;
+    private readonly ThreadToolSourceCatalog _threadToolSources = threadToolSources ?? new([]);
     private readonly bool _hasExplicitDefaultAgent = defaultAgent != null;
     private ChatClientAgent? _defaultAgent = defaultAgent;
     private string DataPath => persistence.DataPath;
@@ -355,9 +357,10 @@ public sealed partial class SessionService(
         ThreadSource? source = null,
         bool ephemeral = false,
         IReadOnlyList<ThreadDynamicToolDeclaration>? dynamicToolDeclarations = null,
-        IReadOnlyList<DotCraft.Mcp.McpServerConfig>? additionalMcpServers = null)
+        IReadOnlyList<DotCraft.Mcp.McpServerConfig>? additionalMcpServers = null,
+        ThreadComposition? composition = null)
         => await ThreadCreation.CreateAsync(identity, config, historyMode, threadId, displayName, ct, source, ephemeral,
-            ThreadDynamicToolDeclaration.Freeze(dynamicToolDeclarations), additionalMcpServers);
+            ThreadDynamicToolDeclaration.Freeze(dynamicToolDeclarations), additionalMcpServers, composition);
 
     public bool IsHiddenThread(string threadId) =>
         _runtimeRegistry.TryGetThread(threadId, out var thread) && ThreadVisibility.IsHidden(thread);
@@ -877,6 +880,7 @@ public sealed partial class SessionService(
         var thread = await GetOrLoadThreadAsync(threadId, cancellationToken).ConfigureAwait(false);
         if (thread.Status != ThreadStatus.Active)
             throw new InvalidOperationException($"Thread '{threadId}' is not active.");
+        EnsureThreadCompositionAvailable(thread);
         var runtime = _runtimeRegistry.SetThread(thread);
         await runtime.McpRefresh.WaitAsync(cancellationToken).ConfigureAwait(false);
         var activeTurn = thread.Turns.LastOrDefault(static turn =>
