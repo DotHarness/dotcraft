@@ -213,6 +213,28 @@ public sealed class SessionServiceContextUsageSnapshotTests : IDisposable
     }
 
     [Fact]
+    public async Task TryGetContextUsageSnapshot_ReturnsNull_WhenSavedProviderIsRemoved()
+    {
+        const string threadId = "thread-removed-provider";
+        await using (var agentFactory = CreateAgentFactory(AppConfigTestFactory.CreateAnthropic(providerId: "secondary")))
+        {
+            var service = CreateSessionService(agentFactory);
+            await service.CreateThreadAsync(
+                CreateIdentity(),
+                new ThreadConfiguration { ProviderId = "secondary", Model = "claude-sonnet-4-5" },
+                threadId: threadId);
+        }
+        var store = new ThreadStore(_tempDir);
+        await store.SaveContextUsageTokensAsync(threadId, 34_000);
+        var header = await store.LoadThreadAsync(threadId);
+
+        await using var restartedFactory = CreateAgentFactory(AppConfigTestFactory.CreateOpenAI());
+        var restarted = CreateSessionService(restartedFactory);
+
+        Assert.Null(restarted.TryGetContextUsageSnapshot(header!));
+    }
+
+    [Fact]
     public async Task UpdateThreadConfigurationAsync_ReturnsToAuto_WhenModelChanges()
     {
         const string threadId = "thread-window-model";

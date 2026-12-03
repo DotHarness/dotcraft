@@ -312,6 +312,73 @@ public sealed class AppServerThreadModelSnapshotTests : IDisposable
             profileConfiguration.GetProperty("toolPolicy").GetProperty("deny")[0].GetString());
     }
 
+    [Fact]
+    public async Task ThreadRead_OmitsContextUsage_WhenSavedProviderIsRemoved()
+    {
+        const string threadId = "thread-removed-provider";
+        var store = new ThreadStore(_tempDir);
+        await using (var initialFactory = CreateAgentFactory(AppConfigTestFactory.CreateAnthropic(providerId: "secondary")))
+        {
+            var initialService = new SessionService(
+                initialFactory,
+                initialFactory.CreateAgentForMode(AgentMode.Agent),
+                new SessionPersistenceService(store),
+                new SessionGate());
+            await initialService.CreateThreadAsync(
+                new SessionIdentity
+                {
+                    ChannelName = "appserver",
+                    UserId = "test-user",
+                    WorkspacePath = _tempDir
+                },
+                new ThreadConfiguration { ProviderId = "secondary", Model = "claude-sonnet-4-5" },
+                threadId: threadId);
+        }
+        await store.SaveContextUsageTokensAsync(threadId, 34_000);
+
+        var config = AppConfigTestFactory.CreateOpenAI();
+        config.GlobalConfigPath = Path.Combine(_tempDir, "global", "config.json");
+        var monitor = new AppConfigMonitor(config);
+        await using var agentFactory = CreateAgentFactory(config);
+        var service = new SessionService(
+            agentFactory,
+            agentFactory.CreateAgentForMode(AgentMode.Agent),
+            new SessionPersistenceService(store),
+            new SessionGate(),
+            appConfigMonitor: monitor);
+        var transport = new InMemoryTransport();
+        var connection = new AppServerConnection();
+        var handler = new AppServerRequestHandler(
+            service,
+            connection,
+            transport,
+            new ModuleRegistryChannelListContributor(new ModuleRegistry()),
+            new AppServerConnectionServices
+            {
+                ServerVersion = "0.0.1-test",
+                WorkspaceCraftPath = _craftPath,
+                HostWorkspacePath = _tempDir,
+                MemoryStore = new MemoryStore(_tempDir),
+                AppConfigMonitor = monitor,
+                Configuration = CreateConfiguration(monitor, service),
+                SkillsLoader = new SkillsLoader(_tempDir),
+            });
+
+        await InitializeAsync(handler, transport);
+
+        var readRequest = InMemoryTransport.BuildRequest(
+            DotCraft.Protocol.AppServer.AppServerMethodNames.ThreadRead,
+            new { threadId },
+            id: 30);
+        await ExecuteRequestAsync(handler, transport, readRequest);
+        var readResponse = await ReadResponseForIdAsync(transport, 30);
+        var readThread = readResponse.RootElement.GetProperty("result").GetProperty("thread");
+        Assert.Equal(threadId, readThread.GetProperty("id").GetString());
+        Assert.Equal("secondary", GetThreadProviderId(readThread));
+        Assert.True(
+            !readThread.TryGetProperty("contextUsage", out var readUsage) || readUsage.ValueKind == JsonValueKind.Null);
+    }
+
     private ConfigurationService CreateConfiguration(IAppConfigMonitor monitor, SessionService service)
     {
         var configuration = new ConfigurationService(
