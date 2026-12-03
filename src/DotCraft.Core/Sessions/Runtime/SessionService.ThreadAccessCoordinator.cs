@@ -7,7 +7,7 @@ public sealed partial class SessionService
 {
     private sealed partial class ThreadAccessCoordinator(SessionService owner)
     {
-        public ContextUsageSnapshot? TryGetContextUsageSnapshot(string threadId)
+        public ContextUsageSnapshot? TryGetContextUsageSnapshot(string threadId, SessionThread? thread = null)
         {
             if (string.IsNullOrWhiteSpace(threadId))
                 return null;
@@ -19,7 +19,8 @@ public sealed partial class SessionService
                     threadId,
                     snapshot.Tokens,
                     snapshot.Source,
-                    snapshot.IsEstimate);
+                    snapshot.IsEstimate,
+                    thread is null ? null : owner.GetCompactionPipelineForThread(threadId, thread));
         }
 
         public ThreadSummaryRuntime GetRuntimeSnapshot(SessionThread thread)

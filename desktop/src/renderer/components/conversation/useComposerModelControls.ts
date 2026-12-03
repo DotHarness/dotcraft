@@ -20,6 +20,7 @@ import type { ReasoningQuickValue } from './ModelPicker'
 import { readInferenceSpeed } from './modelSpeed'
 import { modelSettingsFromConfiguration, type TurnModelSettings } from '../../utils/turnModelSettings'
 import { useT } from '../../contexts/LocaleContext'
+import { refreshThreadContextUsage } from '../../utils/threadContextUsage'
 import { applyModelCompatibility, applyPreferenceToThreadConfig, deleteCaseInsensitiveField, readThreadSpeed, readWorkspacePreference, resolveReasoningFromConfiguration, setCaseInsensitiveField } from './composerModelConfiguration'
 
 
@@ -227,6 +228,7 @@ export function useComposerModelControls({
         }
         setModelName(nextModel)
         setReasoningConfig(resolveReasoningFromConfiguration(existingConfig))
+        void refreshThreadContextUsage(activeThread.id).catch(() => {})
       } catch (err) {
         if (!isCurrent()) return
         const msg = err instanceof Error ? err.message : String(err)
@@ -293,6 +295,7 @@ export function useComposerModelControls({
       setModelName(nextModel)
       setReasoningConfig(resolveReasoningFromConfiguration(existingConfig))
       setSpeedValue(readThreadSpeed(existingConfig))
+      void refreshThreadContextUsage(activeThread.id).catch(() => {})
     } catch (err) {
       if (!isCurrent()) return
       await loadModels(false, providerId)

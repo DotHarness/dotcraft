@@ -252,6 +252,10 @@ export function Select<T extends string = string>({
   }, [open, updatePosition])
 
   useEffect(() => {
+    if (disabled) setOpen(false)
+  }, [disabled])
+
+  useEffect(() => {
     if (!open) {
       setActiveIndex(selectedEnabledIndex)
     }
@@ -301,7 +305,7 @@ export function Select<T extends string = string>({
 
   const selectOption = (index: number): void => {
     const option = options[index]
-    if (!option || option.disabled) return
+    if (disabled || !option || option.disabled) return
     closeMenu()
     void applyValueChange(option.value)
   }

@@ -11,6 +11,7 @@ import { installDesktopApiMock } from './desktopApiMock'
 import { activateTestWorkspace, testWorkspaceScope } from './workspaceResourceFixtures'
 import type { Thread, ThreadConfigurationWire } from '../types/thread'
 import { useToastStore } from '../stores/toastStore'
+import { useConversationStore } from '../stores/conversationStore'
 
 const listModels = vi.fn()
 const sendRequest = vi.fn()
@@ -115,6 +116,25 @@ describe('useComposerModelControls catalog loading', () => {
       pending.resolve({})
       await expect(capture).resolves.toMatchObject({ providerId: 'openai', model: 'next-model' })
     })
+  })
+
+  it('takes the new model context usage after a model switch', async () => {
+    listModels.mockImplementation(async (providerId) => ({ success: true, providerId, models: [{ id: 'next-model' }] }))
+    const usage = { tokens: 1_000, contextWindow: 180_000, autoCompactThreshold: 167_000, warningThreshold: 147_000, errorThreshold: 157_000, percentLeft: 0.99, autoContextWindow: 180_000 }
+    const original = sendRequest.getMockImplementation()!
+    let switched = false
+    sendRequest.mockImplementation(async (method: string, ...args: unknown[]) => {
+      if (method === 'thread/config/update') switched = true
+      if (method === 'thread/read' && switched) return { thread: { configuration: { providerId: 'openai', model: 'next-model' }, contextUsage: usage } }
+      return original(method, ...args)
+    })
+    useConversationStore.getState().setContextUsage({ ...usage, contextWindow: 400_000, autoContextWindow: 400_000 })
+    render(<LocaleProvider><Probe /></LocaleProvider>)
+    await waitFor(() => expect(controls?.providerId).toBe('openai'))
+
+    await act(async () => controls!.onModelChange('next-model'))
+
+    await waitFor(() => expect(useConversationStore.getState().contextUsage?.autoContextWindow).toBe(180_000))
   })
 
   it('refuses to capture the previous selection after a failed update', async () => {

@@ -1,9 +1,9 @@
-import { useConversationStore } from '../../../stores/conversationStore'
 import { useThreadStore } from '../../../stores/threadStore'
-import type { ContextUsageSnapshotWire, ThreadConfigurationWire } from '../../../types/thread'
+import type { ThreadConfigurationWire } from '../../../types/thread'
+import { refreshThreadContextUsage } from '../../../utils/threadContextUsage'
 import { setCaseInsensitiveField } from '../composerModelConfiguration'
 
-type ThreadReadResult = { thread?: { configuration?: ThreadConfigurationWire | null; contextUsage?: ContextUsageSnapshotWire | null } }
+type ThreadReadResult = { thread?: { configuration?: ThreadConfigurationWire | null } }
 
 export async function setThreadAutoCompactWindow(threadId: string, tokens: number | null): Promise<void> {
   const { setActiveThread } = useThreadStore.getState()
@@ -24,8 +24,5 @@ export async function setThreadAutoCompactWindow(threadId: string, tokens: numbe
     throw error
   }
 
-  const refreshed = (await window.api.appServer.sendRequest('thread/read', { threadId })) as ThreadReadResult
-  if (useThreadStore.getState().activeThreadId === threadId && refreshed.thread?.contextUsage) {
-    useConversationStore.getState().setContextUsage(refreshed.thread.contextUsage)
-  }
+  await refreshThreadContextUsage(threadId)
 }

@@ -108,6 +108,7 @@ export function ContextSection({ services, threadId }: { services: SummaryServic
         <ContextDetail
           breakdown={breakdown}
           usedTokens={used}
+          contextTokens={usage.tokens}
           contextWindow={contextWindow}
           autoCompactThreshold={usage.autoCompactThreshold}
           canCompact={canCompact}
@@ -151,6 +152,7 @@ function seriesColor(row: ContextRow): string {
 function ContextDetail({
   breakdown,
   usedTokens,
+  contextTokens,
   contextWindow,
   autoCompactThreshold,
   canCompact,
@@ -162,6 +164,7 @@ function ContextDetail({
 }: {
   breakdown: BreakdownResult
   usedTokens: number
+  contextTokens: number
   contextWindow: number
   autoCompactThreshold: number
   canCompact: boolean
@@ -208,7 +211,7 @@ function ContextDetail({
         {bufferTokens > 0 ? <span data-kind="buffer" style={{ width: share(bufferTokens) }} /> : null}
       </div>
 
-      {windowChoice ? <AutoCompactWindowRow choice={windowChoice} usedTokens={usedTokens} running={running} onChange={onWindowChange} /> : null}
+      {windowChoice ? <AutoCompactWindowRow choice={windowChoice} usedTokens={contextTokens} running={running} onChange={onWindowChange} /> : null}
 
       {breakdown.status === 'loading' ? (
         <div className="conversation-summary-context__loading" aria-label={t('summary.context.loading')}>

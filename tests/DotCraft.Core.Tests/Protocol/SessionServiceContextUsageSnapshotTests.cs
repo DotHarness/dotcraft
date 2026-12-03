@@ -163,6 +163,31 @@ public sealed class SessionServiceContextUsageSnapshotTests : IDisposable
     }
 
     [Fact]
+    public async Task TryGetContextUsageSnapshot_UsesTheHeaderWindowWithoutLoadingTheThread()
+    {
+        const string threadId = "thread-window-cold";
+        var config = AppConfigTestFactory.CreateOpenAI(model: "gpt-5.5");
+        ModelCatalog.ApplyToConfig(config, globalConfigPath: null, workspaceConfigPath: null);
+        await using (var agentFactory = CreateAgentFactory(config))
+        {
+            var service = CreateSessionService(agentFactory);
+            var thread = await service.CreateThreadAsync(CreateIdentity(),
+                new ThreadConfiguration { Model = "gpt-5.5" }, threadId: threadId);
+            await service.UpdateThreadConfigurationAsync(threadId, WithWindow(thread.Configuration!, 300_000));
+        }
+        var store = new ThreadStore(_tempDir);
+        await store.SaveContextUsageTokensAsync(threadId, 34_000);
+        var header = await store.LoadThreadAsync(threadId);
+
+        await using var restartedFactory = CreateAgentFactory(AppConfigTestFactory.CreateOpenAI());
+        var restarted = CreateSessionService(restartedFactory);
+        var snapshot = restarted.TryGetContextUsageSnapshot(header!);
+
+        Assert.Equal(300_000, snapshot!.ContextWindow);
+        Assert.Equal(902_000, snapshot.AutoContextWindow);
+    }
+
+    [Fact]
     public async Task UpdateThreadConfigurationAsync_ReturnsToAuto_WhenModelChanges()
     {
         const string threadId = "thread-window-model";

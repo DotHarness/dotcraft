@@ -525,6 +525,9 @@ public interface ISessionService : IBackgroundTaskNotifications
 
     ContextUsageSnapshot? TryGetContextUsageSnapshot(string threadId);
 
+    /// <summary>Measures against this header's model and window, so the thread need not be loaded.</summary>
+    ContextUsageSnapshot? TryGetContextUsageSnapshot(SessionThread thread) => TryGetContextUsageSnapshot(thread.Id);
+
     ContextUsageBreakdown? TryGetContextUsageBreakdown(string threadId) => null;
 
     ThreadSummaryRuntime GetThreadRuntimeSnapshot(SessionThread thread) =>

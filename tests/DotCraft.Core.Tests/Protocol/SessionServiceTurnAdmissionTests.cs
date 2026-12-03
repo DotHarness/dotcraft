@@ -78,6 +78,27 @@ public sealed partial class SessionServiceTurnAdmissionTests
     }
 
     [Fact]
+    public async Task RunningTurn_KeepsTheWindowCapturedAtAdmission()
+    {
+        await using var h = new AdmissionHarness(blockRequests: true);
+        h.Provider.ReportedContextTokens = 1_000;
+        var thread = await h.CreateThreadAsync();
+        var admitted = await h.Service.StartOrSteerTurnAsync(thread.Id, [new TextContent("go")]);
+        var drain = DrainAsync(admitted.Events!);
+        await h.Provider.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var windowed = ThreadConfigurationCloner.Clone(thread.Configuration!);
+        windowed.AutoCompactWindow = 300_000;
+        await h.Service.UpdateThreadConfigurationAsync(thread.Id, windowed).WaitAsync(TimeSpan.FromSeconds(10));
+        h.Provider.Release.TrySetResult();
+
+        var events = await drain.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var usage = events.Select(e => e.UsageDeltaPayload?.ContextUsage).Last(u => u is not null)!;
+        Assert.Equal(usage.AutoContextWindow, usage.ContextWindow);
+        Assert.NotEqual(300_000, usage.ContextWindow);
+    }
+
+    [Fact]
     public async Task ActiveSubmission_SteersOnceAndRetainsTheActiveConfiguration()
     {
         await using var h = new AdmissionHarness(blockRequests: true);

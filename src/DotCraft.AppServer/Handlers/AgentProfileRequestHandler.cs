@@ -529,6 +529,7 @@ internal sealed class AgentProfileRequestHandler(
         refreshed.Extensions = current.Extensions;
         refreshed.CustomTools = current.CustomTools;
         refreshed.AutomationTaskDirectory = current.AutomationTaskDirectory;
+        refreshed.AutoCompactWindow = current.AutoCompactWindow;
     }
 
     private void ValidateRuntimeConfiguration(ThreadConfiguration config)
