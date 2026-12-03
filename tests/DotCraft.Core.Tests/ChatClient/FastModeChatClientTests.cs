@@ -65,7 +65,7 @@ public sealed class FastModeChatClientTests
                 Model = "claude-opus-4-8",
                 MaxTokens = 1024,
                 Messages = [],
-                Betas = [AnthropicBeta.PromptCaching2024_07_31]
+                Betas = [AnthropicBeta.McpClient2025_11_20]
             }
         };
 
@@ -74,7 +74,7 @@ public sealed class FastModeChatClientTests
 
         Assert.Equal("fast", raw.Speed?.ToString().Trim('"'));
         var betas = raw.Betas?.Select(static beta => beta.ToString().Trim('"')).ToArray() ?? [];
-        Assert.Contains("prompt-caching-2024-07-31", betas);
+        Assert.Contains("mcp-client-2025-11-20", betas);
         Assert.Single(betas, beta => beta == "fast-mode-2026-02-01");
     }
 

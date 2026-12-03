@@ -133,8 +133,6 @@ internal sealed class AnthropicProviderContentChatClient(
     {
         if (content.RawRepresentation is BetaServerToolUseBlock serverToolUse)
         {
-            // Anthropic 12.42 projects response blocks to hosted-tool content, but its request
-            // mapper only accepts BetaContentBlockParam. Rehydrate the raw block for pause_turn.
             var requestBlock = JsonSerializer.SerializeToNode(serverToolUse.RawData)?.AsObject()
                                ?? new JsonObject();
             if (content.AdditionalProperties?.TryGetValue(ServerToolInputProperty, out var input) == true
@@ -143,14 +141,11 @@ internal sealed class AnthropicProviderContentChatClient(
                 requestBlock["input"] = JsonNode.Parse(inputElement.GetRawText());
             }
 
-            return new AIContent
-            {
-                AdditionalProperties = content.AdditionalProperties,
-                Annotations = content.Annotations,
-                RawRepresentation = new BetaContentBlockParam(
-                    JsonSerializer.SerializeToElement(requestBlock))
-            };
+            return AsRequestBlock(content, JsonSerializer.SerializeToElement(requestBlock));
         }
+
+        if (content.RawRepresentation is BetaWebSearchToolResultBlock webSearchResult)
+            return AsRequestBlock(content, JsonSerializer.SerializeToElement(webSearchResult.RawData));
 
         if (content is DeferredToolReferenceContent reference)
         {
@@ -187,6 +182,13 @@ internal sealed class AnthropicProviderContentChatClient(
 
         return content;
     }
+
+    private static AIContent AsRequestBlock(AIContent content, JsonElement block) => new()
+    {
+        AdditionalProperties = content.AdditionalProperties,
+        Annotations = content.Annotations,
+        RawRepresentation = new BetaContentBlockParam(block)
+    };
 
     private static object? RewriteResult(object? result)
     {

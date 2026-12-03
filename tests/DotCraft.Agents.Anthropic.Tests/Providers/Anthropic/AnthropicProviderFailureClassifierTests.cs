@@ -40,18 +40,23 @@ public sealed class AnthropicProviderFailureClassifierTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Sdk_error_code_preserves_quota_signal_and_diagnostics(bool streaming)
+    [InlineData(false, "organization_spend_limit_exceeded")]
+    [InlineData(true, "organization_spend_limit_exceeded")]
+    [InlineData(false, "contract_spend_limit_reached")]
+    [InlineData(true, "contract_spend_limit_reached")]
+    public async Task Sdk_error_code_preserves_quota_signal_and_diagnostics(bool streaming, string code)
     {
         var exception = await SdkError(streaming, "rate_limit_error", "Please try again in 3s.",
-            "organization_spend_limit_exceeded");
+            code, HttpStatusCode.TooManyRequests);
 
         var failure = AnthropicProviderFailureClassifier.Instance.Classify(exception);
 
         Assert.Equal(ProviderFailureKind.UsageLimitExceeded, failure.Kind);
-        Assert.Equal("organization_spend_limit_exceeded", failure.ProviderErrorCode);
+        Assert.Equal(code, failure.ProviderErrorCode);
+        Assert.Equal(streaming ? null : 429, failure.HttpStatus);
+        Assert.Equal(streaming ? "req_body" : "req_header", failure.RequestId);
         Assert.Null(failure.ServerRetryAfter);
+        Assert.True(failure.IsTerminal);
         Assert.False(failure.AllowsTransportReplay);
     }
 

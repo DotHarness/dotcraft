@@ -44,22 +44,93 @@ public sealed class AnthropicSdkResponseTests
         Assert.True(JsonElement.DeepEquals(schema, format.GetProperty("schema")));
     }
 
-    private static IChatClient Client(HttpClient http)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Paused_server_tool_preserves_unknown_result_error_on_continuation(bool streaming)
     {
-        var runtime = new EffectiveModelRuntime("test", "test-model", ModelProviderProtocols.Anthropic,
-            "Test", "test-key", "https://example.invalid", 10, 1024,
-            ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.Anthropic));
-        return new AnthropicClientProvider(new Transport(http)).CreateChatClient(runtime);
+        const string toolUse = """{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{"query":"test"}}""";
+        const string toolResult = """
+            {"type":"web_search_tool_result","tool_use_id":"srvtoolu_1","content":{"type":"web_search_tool_result_error","error_code":"future_search_error"}}
+            """;
+        var pausedMessage = streaming
+            ? $$$$"""
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_pause","type":"message","role":"assistant","model":"test-model","content":[],"stop_reason":null,"usage":{"input_tokens":12,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{{{{toolUse}}}} }
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":1,"content_block":{{{{toolResult}}}} }
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":1}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"pause_turn"},"usage":{"output_tokens":8}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+                """ + "\n\n"
+            : $$$$"""
+                {"id":"msg_pause","type":"message","role":"assistant","model":"test-model",
+                 "content":[{{{{toolUse}}}},{{{{toolResult}}}}],
+                 "stop_reason":"pause_turn","usage":{"input_tokens":12,"output_tokens":8}}
+                """;
+        using var handler = new ResponseHandler(streaming, firstMessage: pausedMessage);
+        using var http = new HttpClient(handler);
+        using var client = Client(http);
+        ChatMessage prompt = new(ChatRole.User, "Probe");
+
+        var paused = await Send(client, streaming, messages: [prompt]);
+
+        Assert.Equal("pause_turn", paused.FinishReason?.Value);
+        var result = Assert.Single(Assert.Single(paused.Messages).Contents.OfType<WebSearchToolResultContent>());
+        var error = Assert.IsType<ErrorContent>(Assert.Single(result.Outputs!));
+        Assert.Equal("future_search_error", error.ErrorCode);
+
+        await Send(client, streaming, messages: [prompt, .. paused.Messages]);
+
+        var replay = handler.Request.GetProperty("messages")[1].GetProperty("content");
+        Assert.Equal("srvtoolu_1", replay[0].GetProperty("id").GetString());
+        Assert.Equal("srvtoolu_1", replay[1].GetProperty("tool_use_id").GetString());
+        Assert.Equal("future_search_error", replay[1].GetProperty("content").GetProperty("error_code").GetString());
     }
+
+    [Fact]
+    public async Task Fast_mode_sends_the_expected_beta_header()
+    {
+        using var handler = new ResponseHandler(streaming: false);
+        using var http = new HttpClient(handler);
+        using var client = Client(http);
+        using var scope = ProviderPipelineOptionsScope.Push(new(Runtime, null, null, false, "Fast", false, null));
+
+        await Send(client, streaming: false);
+
+        Assert.Equal("fast", handler.Request.GetProperty("speed").GetString());
+        Assert.Contains("fast-mode-2026-02-01", handler.BetaHeaders);
+    }
+
+    private static readonly EffectiveModelRuntime Runtime = new("test", "test-model", ModelProviderProtocols.Anthropic,
+        "Test", "test-key", "https://example.invalid", 10, 1024,
+        ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.Anthropic));
+
+    private static IChatClient Client(HttpClient http) =>
+        new AnthropicClientProvider(new Transport(http)).CreateChatClient(Runtime);
 
     private sealed class Transport(HttpClient client) : IProviderHttpTransport
     {
         public HttpClient CreateClient(string providerId, Uri providerEndpoint) => client;
     }
 
-    private static async Task<ChatResponse> Send(IChatClient client, bool streaming, ChatOptions? options = null)
+    private static async Task<ChatResponse> Send(
+        IChatClient client, bool streaming, ChatOptions? options = null, ChatMessage[]? messages = null)
     {
-        ChatMessage[] messages = [new(ChatRole.User, "Probe")];
+        messages ??= [new(ChatRole.User, "Probe")];
         if (!streaming)
             return await client.GetResponseAsync(messages, options);
         var updates = new List<ChatResponseUpdate>();
@@ -68,15 +139,19 @@ public sealed class AnthropicSdkResponseTests
         return updates.ToChatResponse();
     }
 
-    private sealed class ResponseHandler(bool streaming) : HttpMessageHandler
+    private sealed class ResponseHandler(bool streaming, string? firstMessage = null) : HttpMessageHandler
     {
+        private string? _firstMessage = firstMessage;
+
         public JsonElement Request { get; private set; }
+        public string[] BetaHeaders { get; private set; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            BetaHeaders = request.Headers.TryGetValues("anthropic-beta", out var betas) ? betas.ToArray() : [];
             Request = JsonSerializer.Deserialize<JsonElement>(await request.Content!.ReadAsStringAsync(cancellationToken));
             const string message = """{"id":"msg_1","type":"message","role":"assistant","model":"test-model","content":[],"stop_reason":"end_turn","usage":{"input_tokens":12,"output_tokens":8,"output_tokens_details":{"thinking_tokens":5}}}""";
-            var body = streaming
+            var body = _firstMessage ?? (streaming
                 ? """
                     event: message_start
                     data: {"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"test-model","content":[],"stop_reason":null,"usage":{"input_tokens":12,"output_tokens":0}}}
@@ -87,7 +162,8 @@ public sealed class AnthropicSdkResponseTests
                     event: message_stop
                     data: {"type":"message_stop"}
                     """ + "\n\n"
-                : message;
+                : message);
+            _firstMessage = null;
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(body, Encoding.UTF8, streaming ? "text/event-stream" : "application/json")
