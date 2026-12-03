@@ -64,15 +64,17 @@ export function resolveActiveSpace(
   open: OpenSpaceContext | null = null
 ): ActiveSpace | null {
   if (activeMainView === 'conversation') {
-    const record = activeThreadId ? records.find((candidate) => candidate.threadId === activeThreadId && candidate.space) : undefined
+    const threadId = open?.pendingThreadId ?? activeThreadId
+    if (!threadId) return null
+    const record = records.find((candidate) => candidate.threadId === threadId && candidate.space)
     const space = record && spaces.find((candidate) => candidate.pluginId === record.pluginId && candidate.id === record.space)
-    if (space && record) return { space, location: { kind: 'thread', threadId: record.threadId } }
+    if (space) return { space, location: { kind: 'thread', threadId } }
     const openSpace = open?.spaceKey ? spaces.find((candidate) => candidate.spaceKey === open.spaceKey) : undefined
     const owned = openSpace && records.find((candidate) => candidate.pluginId === openSpace.pluginId && candidate.space === openSpace.id)
     const linked = owned ? open?.linkedChats[owned.threadId] : undefined
-    const threadId = [open?.pendingThreadId, activeThreadId]
-      .find((id) => id && linked?.some((chat) => chat.threadId === id))
-    return openSpace && threadId ? { space: openSpace, location: { kind: 'thread', threadId } } : null
+    return openSpace && linked?.some((chat) => chat.threadId === threadId)
+      ? { space: openSpace, location: { kind: 'thread', threadId } }
+      : null
   }
   for (const space of spaces) {
     const index = space.viewKeys.indexOf(activeMainView as DesktopPluginMainView)
