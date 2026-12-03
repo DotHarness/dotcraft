@@ -62,10 +62,10 @@ set `MaxContextWindow` to `-1` in the workspace to clear an inherited limit. The
 model capacity. Summary reserves and safety buffers are deducted afterward, so this value is not
 the exact automatic-compaction trigger. Reasoning effort does not change the budget.
 
-To compact every chat sooner, pick a size under **Auto-compact at** in Desktop's **Settings › General**, or set
-`Compaction.AutoCompactWindow`. Unlike `MaxContextWindow`, it is the window compaction works within,
-so 400000 compacts as a chat set to 400K does. It applies to chats on **Auto** when the model's window
-is larger.
+To lower the window for chats on **Auto**, pick a size under **Auto-compact at** in Desktop's **Settings › General**,
+or set `Compaction.AutoCompactWindow`. Unlike `MaxContextWindow`, this sets the effective window,
+and only when the model's Auto window is larger. A subscription provider can still trigger
+compaction earlier.
 
 To change the window for one chat in Desktop, pick a size under **Auto-compact at** in the **Context**
 section of the **Summary**. **Auto** is the window described above. A picked size replaces it for that
