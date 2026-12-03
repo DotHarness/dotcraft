@@ -348,7 +348,9 @@ foreach ($target in $targets) {
             if ($target.ContainsKey("UpdateLinkedDesktopPlugin") -and $target.UpdateLinkedDesktopPlugin) {
                 $linkedDesktopPlugin = "../sdk/typescript/packages/plugin"
                 Update-NpmLockWorkspaceVersion -Path $absolutePath -WorkspacePath $linkedDesktopPlugin -NewVersion $Version
-                Update-NpmLockWorkspaceDependencyVersion -Path $absolutePath -WorkspacePath $linkedDesktopPlugin -Dependency "@dotcraft/sdk" -NewVersion $Version
+                foreach ($dependency in $pluginDependencies) {
+                    Update-NpmLockWorkspaceDependencyVersion -Path $absolutePath -WorkspacePath $linkedDesktopPlugin -Dependency $dependency -NewVersion $Version
+                }
             }
             if ($target.ContainsKey("SyncPluginDependencyWorkspace")) {
                 foreach ($dependency in $pluginDependencies) {
