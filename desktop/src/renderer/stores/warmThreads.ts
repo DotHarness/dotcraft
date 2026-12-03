@@ -13,6 +13,7 @@ export interface WarmThread {
   thread: Thread
   target: ThreadObservationTarget
   viewedAt: number
+  defaultWindowVersion: number
 }
 
 export interface WarmThreads {

@@ -45,7 +45,12 @@ public static class ModelCatalog
         if (compaction.AutoCompactWindow is > 0 and var preferred && preferred < compaction.AutoContextWindow)
         {
             compaction.AutoContextWindow = preferred;
-            windowOverride ??= preferred;
+            if (windowOverride is null)
+            {
+                if (compaction.ProviderBudget is not null)
+                    compaction.AutoCompactTriggerCeiling = compaction.AutoCompactThreshold();
+                windowOverride = preferred;
+            }
         }
         if (windowOverride is > 0 and var window)
         {

@@ -36,6 +36,8 @@ public sealed class CompactionConfig
 
     internal int AutoContextWindow { get; set; }
 
+    internal int? AutoCompactTriggerCeiling { get; set; }
+
     /// <summary>A positive value caps the catalog window; -1 uses the full catalog capacity.</summary>
     [ConfigField(Ignore = true)]
     public int MaxContextWindow { get; set; } = -1;
@@ -154,6 +156,7 @@ public sealed class CompactionConfig
         ContextWindow = ContextWindow,
         ProviderBudget = ProviderBudget,
         AutoContextWindow = AutoContextWindow,
+        AutoCompactTriggerCeiling = AutoCompactTriggerCeiling,
         MaxContextWindow = MaxContextWindow,
         AutoCompactWindow = AutoCompactWindow,
         SummaryReserveTokens = SummaryReserveTokens,
@@ -188,6 +191,8 @@ public sealed class CompactionConfig
             var provider = Math.Min(WindowPercentage(90), budget.AutoCompactTokenLimit ?? int.MaxValue);
             threshold = Math.Min(threshold, Math.Min(provider, EffectiveContextWindow()));
         }
+        if (AutoCompactTriggerCeiling is { } ceiling)
+            threshold = Math.Min(threshold, ceiling);
         return Math.Max(1, threshold);
     }
 

@@ -64,6 +64,32 @@ it('offers 400K between turns and sets it for the chat', async () => {
   expect(useFeatureGuideStore.getState().settings?.guides.autoCompact).toMatchObject({ settled: true })
 })
 
+it('keeps the guide retryable when saving fails and ignores repeat clicks while saving', async () => {
+  let rejectWrite!: (error: Error) => void
+  let writes = 0
+  sendRequest.mockImplementation((method: string) => {
+    if (method === 'thread/read') return Promise.resolve({ thread: { configuration: { model: 'large' } } })
+    writes += 1
+    if (writes === 1) return new Promise((_resolve, reject) => { rejectWrite = reject })
+    return Promise.resolve({})
+  })
+
+  render(wrap())
+  const button = screen.getByRole('button', { name: 'Use 400k' })
+  fireEvent.click(button)
+  await waitFor(() => expect(writes).toBe(1))
+  fireEvent.click(button)
+  expect(writes).toBe(1)
+
+  await act(async () => { rejectWrite(new Error('network')) })
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Use 400k' })).not.toBeDisabled())
+  expect(useFeatureGuideStore.getState().settings?.guides.autoCompact?.settled).not.toBe(true)
+
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Use 400k' })))
+  await waitFor(() => expect(writes).toBe(2))
+  expect(useFeatureGuideStore.getState().settings?.guides.autoCompact).toMatchObject({ settled: true })
+})
+
 it('waits while a turn runs', () => {
   render(wrap(true))
   expect(screen.queryByRole('dialog')).toBeNull()

@@ -188,6 +188,27 @@ public sealed class SessionServiceContextUsageSnapshotTests : IDisposable
     }
 
     [Fact]
+    public void ResolveCompactionConfig_DefaultAutoCompactWindow_KeepsEarlierSubscriptionTriggerAsCeiling()
+    {
+        var config = AppConfigTestFactory.CreateOpenAI(model: "gpt-5.5");
+        config.Compaction.AutoCompactWindow = 500_000;
+        var budget = new ProviderContextBudget(530_000);
+
+        var lowered = ModelCatalog.ResolveCompactionConfig(config, "gpt-5.5", reportedCapacity: 1_000_000, providerBudget: budget);
+        Assert.Equal(500_000, lowered.EffectiveContextWindow());
+        Assert.Equal(477_000, lowered.AutoCompactThreshold());
+
+        var perChat = ModelCatalog.ResolveCompactionConfig(config, "gpt-5.5", reportedCapacity: 1_000_000, providerBudget: budget, windowOverride: 500_000);
+        Assert.Equal(500_000, perChat.EffectiveContextWindow());
+        Assert.Equal(487_000, perChat.AutoCompactThreshold());
+
+        config.Compaction.AutoCompactWindow = 400_000;
+        var tighter = ModelCatalog.ResolveCompactionConfig(config, "gpt-5.5", reportedCapacity: 1_000_000, providerBudget: budget);
+        Assert.Equal(400_000, tighter.EffectiveContextWindow());
+        Assert.Equal(387_000, tighter.AutoCompactThreshold());
+    }
+
+    [Fact]
     public async Task TryGetContextUsageSnapshot_UsesTheHeaderWindowWithoutLoadingTheThread()
     {
         const string threadId = "thread-window-cold";

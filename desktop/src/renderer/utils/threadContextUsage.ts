@@ -2,8 +2,25 @@ import { useConversationStore } from '../stores/conversationStore'
 import { useThreadStore } from '../stores/threadStore'
 import type { ContextUsageSnapshotWire } from '../types/thread'
 
-export async function refreshThreadContextUsage(threadId: string): Promise<void> {
-  const read = (await window.api.appServer.sendRequest('thread/read', { threadId })) as {
+let autoCompactDefaultVersion = 0
+
+export function getAutoCompactDefaultVersion(): number {
+  return autoCompactDefaultVersion
+}
+
+export function noteAutoCompactDefaultChanged(): void {
+  autoCompactDefaultVersion += 1
+}
+
+export async function refreshThreadContextUsage(
+  threadId: string,
+  connection?: { connectionKey: string; connectionId: string }
+): Promise<void> {
+  const read = (connection
+    ? await window.api.appServer.sendConnectionRequest(
+      connection.connectionKey, 'thread/read', { threadId }, undefined, { connectionId: connection.connectionId }
+    )
+    : await window.api.appServer.sendRequest('thread/read', { threadId })) as {
     thread?: { contextUsage?: ContextUsageSnapshotWire | null }
   }
   if (useThreadStore.getState().activeThreadId === threadId && read.thread?.contextUsage) {

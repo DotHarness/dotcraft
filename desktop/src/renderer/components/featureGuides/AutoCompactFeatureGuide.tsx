@@ -1,4 +1,4 @@
-import { useEffect, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { useT } from '../../contexts/LocaleContext'
 import { useConfig, readConfigValue } from '../../stores/configStore'
 import { useConversationStore } from '../../stores/conversationStore'
@@ -19,7 +19,7 @@ const MIN_USED_TOKENS = 200_000
 const MAX_USED_TOKENS = 300_000
 let eligibleMounts = 0
 
-export function AutoCompactGuideCard({ onUse, onClose, style }: { onUse: () => void; onClose: () => void; style?: CSSProperties }): JSX.Element {
+export function AutoCompactGuideCard({ onUse, onClose, saving = false, style }: { onUse: () => void; onClose: () => void; saving?: boolean; style?: CSSProperties }): JSX.Element {
   const t = useT()
   const size = formatCompactCount(RECOMMENDED_WINDOW_TOKENS)
   return (
@@ -33,6 +33,7 @@ export function AutoCompactGuideCard({ onUse, onClose, style }: { onUse: () => v
       title={t('featureGuides.autoCompact.title')}
       body={t('featureGuides.autoCompact.body', { size })}
       primaryLabel={t('featureGuides.autoCompact.action', { size })}
+      primaryBusy={saving}
       onPrimary={onUse}
       onClose={onClose}
     />
@@ -46,10 +47,11 @@ export function AutoCompactFeatureGuide({ running }: { running: boolean }): JSX.
   const usage = useConversationStore((state) => state.contextUsage)
   const config = useConfig()
   const active = useFeatureGuideStore((state) => state.active === 'autoCompact')
+  const [saving, setSaving] = useState(false)
   const auto = usage?.autoContextWindow ?? 0
   const eligible = !running
     && thread != null
-    && thread.configuration?.autoCompactWindow == null
+    && (saving || thread.configuration?.autoCompactWindow == null)
     && config != null
     && readConfigValue(config, 'Compaction.AutoCompactWindow') == null
     && auto > RECOMMENDED_WINDOW_TOKENS && auto <= MAX_AUTO_TOKENS
@@ -71,12 +73,15 @@ export function AutoCompactFeatureGuide({ running }: { running: boolean }): JSX.
   if (!active || !eligible || thread == null) return null
   const threadId = thread.id
   const use = async (): Promise<void> => {
-    useFeatureGuideStore.getState().close('autoCompact', true)
+    if (saving) return
+    setSaving(true)
     try {
       await setThreadAutoCompactWindow(threadId, RECOMMENDED_WINDOW_TOKENS)
     } catch (error) {
       useToastStore.getState().addToast(t('summary.context.windowFailed', { error: error instanceof Error ? error.message : String(error) }), 'error')
       return
+    } finally {
+      setSaving(false)
     }
     useToastStore.getState().showToast({
       message: t('featureGuides.autoCompact.done', { size: formatCompactCount(RECOMMENDED_WINDOW_TOKENS) }),
@@ -91,6 +96,7 @@ export function AutoCompactFeatureGuide({ running }: { running: boolean }): JSX.
   return (
     <AutoCompactGuideCard
       style={GUIDE_STYLE}
+      saving={saving}
       onUse={() => { void use() }}
       onClose={() => useFeatureGuideStore.getState().close('autoCompact', false)}
     />

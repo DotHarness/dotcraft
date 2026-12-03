@@ -3,7 +3,7 @@ import { useT } from '../../../../contexts/LocaleContext'
 import { useConfigSetting } from '../../../../stores/configStore'
 import { useThreadStore } from '../../../../stores/threadStore'
 import { formatCompactCount } from '../../../../utils/formatCompactCount'
-import { refreshThreadContextUsage } from '../../../../utils/threadContextUsage'
+import { noteAutoCompactDefaultChanged, refreshThreadContextUsage } from '../../../../utils/threadContextUsage'
 import { AUTO_COMPACT_WINDOWS } from '../../../conversation/summary/autoCompactWindow'
 import { SettingsRow } from '../../SettingsGroup'
 import { SettingsSelect } from '../../ui/SettingsSelect'
@@ -22,8 +22,10 @@ export function AutoCompactWindowSettingsRow(): JSX.Element {
   const change = async (next: string): Promise<void> => {
     if (next === value) return
     const saved = await setting.set(next === AUTO ? null : Number(next))
+    if (!saved) return
+    noteAutoCompactDefaultChanged()
     const threadId = useThreadStore.getState().activeThreadId
-    if (saved && threadId) void refreshThreadContextUsage(threadId).catch(() => {})
+    if (threadId) void refreshThreadContextUsage(threadId).catch(() => {})
   }
 
   return (
