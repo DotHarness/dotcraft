@@ -132,7 +132,7 @@ export const messages: Record<MessageKey, string> = {
   'dreams.runDone': '梦境运行完成',
   'dreams.runSkipped': '没有需要整理的新内容',
   'dreams.runFailed': '梦境运行失败',
-  'dreams.runOff': '在设置中开启梦境后才能运行。',
+  'dreams.runOff': '在设置中开启记忆和梦境后才能运行。',
   'dreams.archive': '归档',
   'dreams.archiveTitle': '归档此次运行？',
   'dreams.archiveMessage': '它会从梦境列表中移除，记忆保持不变。',

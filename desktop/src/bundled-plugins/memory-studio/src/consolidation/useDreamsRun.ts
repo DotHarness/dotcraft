@@ -65,12 +65,13 @@ export function useDreamsRun(host: DesktopPluginHost, workspacePath: string | nu
       const next = await host.appServer.request('dreams/run', {})
       reportOutcome.current = next.running === true
       setStatus(next)
+      if (!next.running) onSettled()
     } catch (error) {
       host.ui.showToast({ tone: 'error', message: t('dreams.runFailed'), description: errorMessage(error) })
     } finally {
       setStarting(false)
     }
-  }, [host, starting, t])
+  }, [host, onSettled, starting, t])
 
   return { enabled: status?.enabled === true, running: starting || running, run }
 }

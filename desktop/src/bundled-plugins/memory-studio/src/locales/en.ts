@@ -130,7 +130,7 @@ export const messages = {
   'dreams.runDone': 'Dreams run complete',
   'dreams.runSkipped': 'Nothing new to organize',
   'dreams.runFailed': 'Dreams run failed',
-  'dreams.runOff': 'Turn on Dreams in Settings to run it.',
+  'dreams.runOff': 'Turn on Memory and Dreams in Settings to run it.',
   'dreams.archive': 'Archive',
   'dreams.archiveTitle': 'Archive this run?',
   'dreams.archiveMessage': 'It leaves the Dreams list. Memory stays as it is.',

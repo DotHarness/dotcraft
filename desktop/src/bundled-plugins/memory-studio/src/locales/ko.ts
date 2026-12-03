@@ -132,7 +132,7 @@ export const messages: Record<MessageKey, string> = {
   'dreams.runDone': '꿈 실행을 마쳤습니다',
   'dreams.runSkipped': '정리할 새 내용이 없습니다',
   'dreams.runFailed': '꿈 실행에 실패했습니다',
-  'dreams.runOff': '설정에서 꿈을 켜면 실행할 수 있습니다.',
+  'dreams.runOff': '설정에서 메모리와 꿈을 켜면 실행할 수 있습니다.',
   'dreams.archive': '보관',
   'dreams.archiveTitle': '이 실행을 보관할까요?',
   'dreams.archiveMessage': '꿈 목록에서 빠집니다. 기억은 그대로 유지됩니다.',

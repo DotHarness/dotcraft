@@ -132,7 +132,7 @@ export const messages: Record<MessageKey, string> = {
   'dreams.runDone': 'Träume-Lauf abgeschlossen',
   'dreams.runSkipped': 'Nichts Neues zu ordnen',
   'dreams.runFailed': 'Träume-Lauf fehlgeschlagen',
-  'dreams.runOff': 'Aktiviere Träume in den Einstellungen, um sie auszuführen.',
+  'dreams.runOff': 'Aktiviere Erinnerungen und Träume in den Einstellungen, um sie auszuführen.',
   'dreams.archive': 'Archivieren',
   'dreams.archiveTitle': 'Diesen Lauf archivieren?',
   'dreams.archiveMessage': 'Er verschwindet aus der Träume-Liste. Das Gedächtnis bleibt unverändert.',

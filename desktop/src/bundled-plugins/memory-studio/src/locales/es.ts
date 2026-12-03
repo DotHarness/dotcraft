@@ -132,7 +132,7 @@ export const messages: Record<MessageKey, string> = {
   'dreams.runDone': 'Ejecución de Sueños completada',
   'dreams.runSkipped': 'No hay nada nuevo que organizar',
   'dreams.runFailed': 'La ejecución de Sueños falló',
-  'dreams.runOff': 'Activa Sueños en Ajustes para ejecutarlo.',
+  'dreams.runOff': 'Activa Memoria y Sueños en Ajustes para ejecutarlo.',
   'dreams.archive': 'Archivar',
   'dreams.archiveTitle': '¿Archivar esta ejecución?',
   'dreams.archiveMessage': 'Sale de la lista de Sueños. La memoria no cambia.',
