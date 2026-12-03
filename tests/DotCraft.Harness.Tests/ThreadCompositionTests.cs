@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using DotCraft.Agents;
 using DotCraft.Configuration;
@@ -229,13 +230,25 @@ public sealed partial class ThreadCompositionTests : IDisposable
     {
         public int Selected;
         public int Ordinary;
+        public ConcurrentDictionary<string, byte> OpenGameThreads { get; } = new();
     }
 
-    private sealed class GameToolSource(ToolCalls calls) : AIFunctionToolSource
+    private sealed class GameToolSource(ToolCalls calls) : AIFunctionToolSource, IThreadScopedToolSource
     {
         public override string SourceId => "game";
         protected override IEnumerable<AIFunction> CreateFunctions(ToolPlanningContext context) =>
-            [AIFunctionFactory.Create(() => { Interlocked.Increment(ref calls.Selected); return "north hall"; }, "game_look")];
+            [AIFunctionFactory.Create(() =>
+            {
+                calls.OpenGameThreads.TryAdd(context.ThreadId, 0);
+                Interlocked.Increment(ref calls.Selected);
+                return "north hall";
+            }, "game_look")];
+
+        public ValueTask ReleaseThreadAsync(string threadId, CancellationToken cancellationToken = default)
+        {
+            calls.OpenGameThreads.TryRemove(threadId, out _);
+            return ValueTask.CompletedTask;
+        }
     }
 
     private sealed class OrdinaryToolSource(ToolCalls calls) : AIFunctionToolSource

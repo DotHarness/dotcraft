@@ -59,8 +59,7 @@ public sealed partial class SessionService
             var displayText = !string.IsNullOrWhiteSpace(queued.DisplayText)
                 ? queued.DisplayText
                 : SessionWireMapper.BuildDisplayText(queued.NativeInputParts);
-            var hook = thread.Composition?.InheritPrompt == false
-                || string.Equals(queued.TriggerKind, SubAgentSessionControl.SubAgentFollowupTriggerKind, StringComparison.Ordinal)
+            var hook = string.Equals(queued.TriggerKind, SubAgentSessionControl.SubAgentFollowupTriggerKind, StringComparison.Ordinal)
                 || IsTaskNotification(queued)
                 ? new HookResult()
                 : await RunPromptLifecycleHookAsync(
@@ -175,6 +174,7 @@ public sealed partial class SessionService
             var messages = new List<ChatMessage>();
             var inputs = new List<TurnModelHistory.StagedInput>();
             var items = new List<SessionItem>();
+            var inheritPrompt = thread.Composition?.InheritPrompt != false;
             foreach (var guidance in admitted)
             {
                 var item = CreateGuidanceItem(turn, guidance, nextItemSeq());
@@ -182,7 +182,10 @@ public sealed partial class SessionService
                 items.Add(item);
                 inputs.Add(new TurnModelHistory.StagedInput(message, item.Id, [guidance.Input.Id]));
                 messages.Add(message);
-                if (thread.Composition?.InheritPrompt != false && guidance.Input.TriggerKind is null)
+                if (!inheritPrompt)
+                    continue;
+
+                if (guidance.Input.TriggerKind is null)
                     messages.Add(new ChatMessage(ChatRole.User, TaskListReminders.MidTurnInput));
                 if (ExtractHookContext(guidance.Hook) is { } hookContext)
                 {

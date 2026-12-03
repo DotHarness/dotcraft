@@ -110,7 +110,7 @@ public sealed partial class SessionService
         bool isGoalContinuation,
         CancellationToken ct)
     {
-        if (thread.Composition?.InheritPrompt == false || hookRunner is null)
+        if (hookRunner is null)
             return default;
 
         EnsureHookRewakeHandler();
@@ -126,6 +126,8 @@ public sealed partial class SessionService
             HookEvent.PrePrompt, thread.Id, turnId, workspacePath, text, stopHookActive, ct);
         if (prepared.Blocked)
             return ($"Prompt blocked by hook: {prepared.BlockReason ?? "no reason given"}", null, null);
+        if (thread.Composition?.InheritPrompt == false)
+            return default;
 
         var start = await RunSessionStartHookOnceAsync(thread.Id, turnId, workspacePath, stopHookActive, ct);
         return (null, BuildPromptHookReminder(submitted, prepared), ExtractHookContext(start));

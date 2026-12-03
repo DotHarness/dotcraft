@@ -106,7 +106,8 @@ public sealed record CommandLineArgs
             {
                 Host = host ?? "127.0.0.1",
                 Port = port ?? 9100,
-                Token = Token
+                Token = Token,
+                AllowThreadComposition = config.GetSection<AppServerConfig>("AppServer").WebSocket.AllowThreadComposition
             };
         }
         config.SetSection("AppServer", appServer);

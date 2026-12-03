@@ -208,8 +208,10 @@ public sealed class SessionServiceRunningInputHistoryTests : SessionServiceRunti
             item.AsUserMessage is { DeliveryMode: "guidance", Text: "pending steer" });
     }
 
-    [Fact]
-    public async Task RunningInput_BlockingUserPromptSubmitHookDropsTheSteer()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunningInput_BlockingUserPromptSubmitHookDropsTheSteer(bool replacePrompt)
     {
         SessionService service = null!;
         SessionThread thread = null!;
@@ -225,7 +227,8 @@ public sealed class SessionServiceRunningInputHistoryTests : SessionServiceRunti
         });
         await using var factory = CreateAgentFactory(model);
         service = CreatePromptHookService(factory, model, BlockAfterFirstRunCommand("prompt-hook-ran", "steer denied"));
-        thread = await service.CreateThreadAsync(MakeIdentity());
+        thread = await service.CreateThreadAsync(MakeIdentity(), composition:
+            replacePrompt ? ThreadComposition.ForClientOverrides("Answer directly.", null, null) : null);
         await service.RefreshThreadAgentAsync(thread.Id);
 
         var events = await CollectAsync(service.SubmitInputAsync(thread.Id, [new TextContent("start")]));
@@ -266,8 +269,10 @@ public sealed class SessionServiceRunningInputHistoryTests : SessionServiceRunti
         Assert.DoesNotContain(events, evt => evt.SystemEventPayload?.Kind == "guidanceBlocked");
     }
 
-    [Fact]
-    public async Task RunningInput_UserPromptSubmitContextFollowsTheSteer()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunningInput_HookContextFollowsSteerOnlyWithInheritedPrompt(bool replacePrompt)
     {
         SessionService service = null!;
         SessionThread thread = null!;
@@ -279,14 +284,23 @@ public sealed class SessionServiceRunningInputHistoryTests : SessionServiceRunti
                 return HistoryBoundaryClient.Tool();
             }
             var steer = Array.FindIndex(messages.ToArray(), message => message.Text.Contains("steer with context", StringComparison.Ordinal));
-            Assert.True(steer >= 0 && steer + 2 < messages.Count);
-            Assert.Equal(ChatRole.User, messages[steer + 2].Role);
-            Assert.Contains("STEER_HOOK_CONTEXT", messages[steer + 2].Text, StringComparison.Ordinal);
+            Assert.True(steer >= 0);
+            if (replacePrompt)
+            {
+                Assert.DoesNotContain(messages, message => message.Text.Contains("STEER_HOOK_CONTEXT", StringComparison.Ordinal));
+            }
+            else
+            {
+                Assert.True(steer + 2 < messages.Count);
+                Assert.Equal(ChatRole.User, messages[steer + 2].Role);
+                Assert.Contains("STEER_HOOK_CONTEXT", messages[steer + 2].Text, StringComparison.Ordinal);
+            }
             return new TextContent("done");
         });
         await using var factory = CreateAgentFactory(model);
         service = CreatePromptHookService(factory, model, AdditionalContextCommand("STEER_HOOK_CONTEXT"));
-        thread = await service.CreateThreadAsync(MakeIdentity());
+        thread = await service.CreateThreadAsync(MakeIdentity(), composition:
+            replacePrompt ? ThreadComposition.ForClientOverrides("Answer directly.", null, null) : null);
         await service.RefreshThreadAgentAsync(thread.Id);
 
         await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("start")]));
