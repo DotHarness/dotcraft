@@ -104,7 +104,7 @@ public sealed partial class SessionService
     private async Task EnsurePerThreadAgentIfMissingAsync(
         string threadId, SessionThread thread, CancellationToken ct, EffectiveModelRuntime? modelRuntime = null)
     {
-        if (_runtimeRegistry.TryGetRuntime(threadId, out var mcpRuntime))
+        if (thread.Composition?.InheritTools != false && _runtimeRegistry.TryGetRuntime(threadId, out var mcpRuntime))
             await mcpRuntime.McpRefresh.WaitAsync(ct).ConfigureAwait(false);
         var cacheThreadAgent = _forcePerThreadAgents || RequiresPerThreadAgent(thread, modelRuntime is not null)
             || (modelRuntime is not null && HasThreadAgent(threadId));
@@ -126,7 +126,7 @@ public sealed partial class SessionService
                 var dialectChanged = modelRuntime is { } model
                     && (cachedRuntime?.AgentResponsesDialect is not { } dialect
                         || dialect != (model.UseResponsesLite, model.SupportsFreeformTools));
-                if (!HasThreadAgent(threadId) || snapshotMissing || dialectChanged)
+                if (!HasThreadAgent(threadId) || snapshotMissing || dialectChanged || thread.Composition?.BuiltInTools is { Count: > 0 })
                     SetThreadAgent(threadId, await BuildAgentForThreadAsync(thread, ct, modelRuntime));
                 return;
             }
@@ -145,7 +145,8 @@ public sealed partial class SessionService
 
     private bool RequiresPerThreadAgent(SessionThread thread, bool subscription = false)
     {
-        if ((subscription && !_hasExplicitDefaultAgent)
+        if (thread.Composition != null
+            || (subscription && !_hasExplicitDefaultAgent)
             || agentFactory.RuntimeContext.McpClientManager != null
             || agentFactory.ToolSources.Any(source => source is IThreadScopedToolSource)
             || pluginToolSourceProviders?.Any() == true
@@ -314,6 +315,11 @@ public sealed partial class SessionService
         var threadId = thread.Id;
         var threadRuntimeState = _runtimeRegistry.SetThread(thread);
         EnsureMcpRuntimeOwner(thread, threadRuntimeState);
+        var composition = thread.Composition;
+        var inheritPrompt = composition?.InheritPrompt != false;
+        var inheritTools = composition?.InheritTools != false;
+        var selectBuiltIns = composition?.RequestedToolNames != null || composition?.BuiltInTools != null;
+        var hasBuiltInSelections = composition?.RequestedToolNames is { Count: > 0 } || composition?.BuiltInTools is { Count: > 0 };
         var config = thread.Configuration ?? new ThreadConfiguration();
         var mode = config.Mode.Equals("plan", StringComparison.OrdinalIgnoreCase)
             ? AgentMode.Plan
@@ -340,13 +346,15 @@ public sealed partial class SessionService
             var craftPath = Path.Combine(config.WorkspaceOverride, Path.GetFileName(DataPath));
             Directory.CreateDirectory(craftPath);
 
-            var scopedSkills = new SkillsLoader(
-                craftPath,
-                baseCtx.SkillsLoader.UserSkillsPath,
-                baseCtx.SkillsLoader.SharedSkillsPath is null
-                    ? null
-                    : SkillsLoader.FindWorkspaceSharedSkillsPaths(config.WorkspaceOverride),
-                baseCtx.SkillsLoader.SharedSkillsPath);
+            var scopedSkills = !inheritPrompt
+                ? baseCtx.SkillsLoader
+                : new SkillsLoader(
+                    craftPath,
+                    baseCtx.SkillsLoader.UserSkillsPath,
+                    baseCtx.SkillsLoader.SharedSkillsPath is null
+                        ? null
+                        : SkillsLoader.FindWorkspaceSharedSkillsPaths(config.WorkspaceOverride),
+                    baseCtx.SkillsLoader.SharedSkillsPath);
 
             scopedContext = new AgentRuntimeContext(baseCtx)
             {
@@ -381,19 +389,21 @@ public sealed partial class SessionService
         scopedContext = new AgentRuntimeContext(scopedContext ?? threadBaseContext)
         {
             ModelRuntime = runtime.IsChatGptOAuth ? runtime : null,
-            MemoryStore = ResolveMemoryStore(config),
-            AttachedMemoryStores = MemoryScopes.AttachedStores(config, DataPath),
-            MemoryEnabled = config.MemoryEnabled ?? true,
-            MemoryPersonal = config.MemoryPersonal ?? true
+            MemoryStore = inheritPrompt ? ResolveMemoryStore(config) : baseCtx.MemoryStore,
+            AttachedMemoryStores = inheritPrompt ? MemoryScopes.AttachedStores(config, DataPath) : [],
+            MemoryEnabled = inheritPrompt && (config.MemoryEnabled ?? true),
+            MemoryPersonal = inheritPrompt && (config.MemoryPersonal ?? true)
         };
 
         var toolContext = CloneContextWithWorkspace(
             scopedContext,
             ThreadWorkspaceResolver.Resolve(thread));
-        threadRuntimeState.SkillCatalogLoader = toolContext.SkillsLoader;
+        threadRuntimeState.SkillCatalogLoader = inheritPrompt ? toolContext.SkillsLoader : null;
         threadRuntimeState.SkillCatalog = null;
 
-        toolContext = await PrepareMcpToolContextAsync(thread, threadRuntimeState, config, toolContext, ct);
+        toolContext = inheritTools
+            ? await PrepareMcpToolContextAsync(thread, threadRuntimeState, config, toolContext, ct)
+            : CloneContextWithMcpManager(toolContext, null);
 
         toolContext.DeferredToolActivationIndex = null;
         var capabilityPolicy = new ThreadCapabilityPolicyEvaluator(config, toolContext);
@@ -401,38 +411,13 @@ public sealed partial class SessionService
         toolContext.ToolCallPolicy = capabilityPolicy.EvaluateCall;
         toolContext.ToolInvocationPolicy = capabilityPolicy.EvaluateInvocation;
 
-        var snapshotSources = config.UseToolProfileOnly
-            ? agentFactory.GetToolSources(thread.Id)
-                .Where(static source => source is UserCoordinationToolSource)
-                .ToList()
-            : agentFactory.GetToolSources(thread.Id).ToList();
-        AddMcpToolSource(snapshotSources, toolContext, currentConfig, config.UseToolProfileOnly);
-        if (!config.UseToolProfileOnly && pluginToolSourceProviders is not null)
-        {
-            snapshotSources.AddRange(
-                pluginToolSourceProviders.SelectMany(provider => provider.CreateToolSourcesForThread(thread)));
-        }
-        if (!config.UseToolProfileOnly && !string.IsNullOrWhiteSpace(config.AgentBuilderTargetId))
-        {
-            snapshotSources.Add(new AgentProfileBuilderToolSource(
-                toolContext.SkillsLoader,
-                toolContext.McpClientManager,
-                toolContext.BotPath,
-                dotCraftPaths?.UserData.RootPath));
-        }
-        if (!string.IsNullOrEmpty(config.ToolProfile))
-        {
-            if (toolProfileRegistry == null
-                || !toolProfileRegistry.TryGet(config.ToolProfile, out var profileSources)
-                || profileSources == null)
-            {
-                throw new InvalidOperationException($"Tool profile '{config.ToolProfile}' is not registered.");
-            }
+        var snapshotSources = inheritTools
+            ? ResolveOrdinaryToolSources(thread, config, currentConfig, toolContext)
+            : hasBuiltInSelections
+                ? agentFactory.GetToolSources(thread.Id)
+                : _threadToolSources.Resolve(composition!.ToolSources);
 
-            snapshotSources.AddRange(profileSources);
-        }
-
-        if (snapshotSources.Any(static source => source is CoreToolSource))
+        if (inheritTools && snapshotSources.Any(static source => source is CoreToolSource))
         {
             config.SubAgentModelCatalogSnapshot = await SubAgentModelCatalogSnapshots.CreateAsync(
                 currentConfig,
@@ -467,19 +452,23 @@ public sealed partial class SessionService
             toolContext.ToolLocation,
             config.CodeModeExcludedNamespaces,
             threadRuntimeState.FileVersions,
-            thread.DynamicToolDeclarations);
-        var toolSnapshot = await agentFactory.BuildToolSnapshotAsync(
-            snapshotSources,
-            planningContext,
-            toolContext,
-            ct);
+            inheritTools ? thread.DynamicToolDeclarations : [])
+        {
+            HasExactTools = !inheritTools,
+            ReplacesSystemPrompt = !inheritPrompt
+        };
+        var toolSnapshot = inheritTools || hasBuiltInSelections
+            ? await agentFactory.BuildToolSnapshotAsync(snapshotSources, planningContext, toolContext, ct)
+            : await agentFactory.BuildToolSnapshotAsync(snapshotSources, planningContext, ct);
         capabilityPolicy.SetRuntimeManagedTools(toolSnapshot);
         RecordWithheldTools(thread.Id, capabilityPolicy, toolSnapshot);
         toolSnapshot = toolSnapshot.WithModelExposure(definition =>
             toolSnapshot.Registrations.TryGetValue(definition.Name, out var registration)
             && capabilityPolicy.AllowsRegistrationExposure(registration)
             && capabilityPolicy.AllowsTool(AgentFactory.ProjectSnapshotDefinition(toolSnapshot, definition)));
-        if (!config.UseToolProfileOnly)
+        if (selectBuiltIns)
+            toolSnapshot = SelectBuiltInTools(thread, composition!, toolSnapshot, currentConfig.EnabledTools);
+        if (inheritTools && !config.UseToolProfileOnly)
         {
             foreach (var finalizer in _toolSnapshotFinalizers)
             {
@@ -498,7 +487,7 @@ public sealed partial class SessionService
             new EffectiveToolSnapshotChangedEventArgs(thread.Id, toolSnapshot.Revision));
         var snapshotTools = AgentFactory.ProjectSnapshotTools(toolSnapshot);
 
-        if (config.UseToolProfileOnly && snapshotTools.Count == 0)
+        if (inheritTools && config.UseToolProfileOnly && snapshotTools.Count == 0)
             throw new InvalidOperationException("UseToolProfileOnly requires a registered ToolProfile with at least one tool.");
 
         ApplyThreadToolFilters(snapshotTools, capabilityPolicy);
@@ -508,8 +497,48 @@ public sealed partial class SessionService
             planningContext,
             mm,
             toolContext,
-            config.UseToolProfileOnly ? config.AgentInstructions : null);
+            !inheritPrompt ? composition!.SystemPrompt : config.UseToolProfileOnly ? config.AgentInstructions : null,
+            appendSystemPrompt: composition?.AppendSystemPrompt);
         return (agent, runtime.IsChatGptOAuth ? (runtime.UseResponsesLite, runtime.SupportsFreeformTools) : null);
+    }
+
+    private IReadOnlyList<IToolSource> ResolveOrdinaryToolSources(
+        SessionThread thread,
+        ThreadConfiguration config,
+        AppConfig currentConfig,
+        AgentRuntimeContext toolContext)
+    {
+        var snapshotSources = config.UseToolProfileOnly
+            ? agentFactory.GetToolSources(thread.Id)
+                .Where(static source => source is UserCoordinationToolSource)
+                .ToList()
+            : agentFactory.GetToolSources(thread.Id).ToList();
+        AddMcpToolSource(snapshotSources, toolContext, currentConfig, config.UseToolProfileOnly);
+        if (!config.UseToolProfileOnly && pluginToolSourceProviders is not null)
+        {
+            snapshotSources.AddRange(
+                pluginToolSourceProviders.SelectMany(provider => provider.CreateToolSourcesForThread(thread)));
+        }
+        if (!config.UseToolProfileOnly && !string.IsNullOrWhiteSpace(config.AgentBuilderTargetId))
+        {
+            snapshotSources.Add(new AgentProfileBuilderToolSource(
+                toolContext.SkillsLoader,
+                toolContext.McpClientManager,
+                toolContext.BotPath,
+                dotCraftPaths?.UserData.RootPath));
+        }
+        if (!string.IsNullOrEmpty(config.ToolProfile))
+        {
+            if (toolProfileRegistry == null
+                || !toolProfileRegistry.TryGet(config.ToolProfile, out var profileSources)
+                || profileSources == null)
+            {
+                throw new InvalidOperationException($"Tool profile '{config.ToolProfile}' is not registered.");
+            }
+
+            snapshotSources.AddRange(profileSources);
+        }
+        return snapshotSources;
     }
 
     private static bool CanSpawn(EffectiveToolSnapshot snapshot, ThreadCapabilityPolicyEvaluator policy) =>

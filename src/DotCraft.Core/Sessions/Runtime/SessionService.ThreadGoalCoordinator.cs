@@ -350,6 +350,7 @@ public sealed partial class SessionService
 
         private bool IsThreadIdleForContinuation(SessionThread thread) =>
             thread.Status == ThreadStatus.Active
+            && thread.Composition?.InheritPrompt != false
             && !IsPlanMode(thread)
             && thread.HistoryMode == HistoryMode.Server
             && thread.TurnCount > 0

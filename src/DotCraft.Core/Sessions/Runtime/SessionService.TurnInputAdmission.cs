@@ -18,7 +18,7 @@ public sealed partial class SessionService
     {
         using (await AcquireThreadQueueLockAsync(thread.Id, ct))
             return thread.QueuedInputs.Any(input =>
-                IsPendingGuidance(input, turnId));
+                IsPendingGuidance(input, turnId) && IsGuidanceAllowed(thread, input));
     }
 
     private async Task<bool> HasPendingInstantInterruptAsync(SessionThread thread, string turnId, CancellationToken ct)
@@ -26,9 +26,13 @@ public sealed partial class SessionService
         using (await AcquireThreadQueueLockAsync(thread.Id, ct))
             return thread.QueuedInputs.Any(input =>
                 IsPendingGuidance(input, turnId)
+                && IsGuidanceAllowed(thread, input)
                 && !string.Equals(input.TriggerKind, SubAgentSessionControl.SubAgentFollowupTriggerKind, StringComparison.Ordinal)
                 && !IsTaskNotification(input));
     }
+
+    private static bool IsGuidanceAllowed(SessionThread thread, QueuedTurnInput input) =>
+        thread.Composition?.InheritPrompt != false || string.IsNullOrEmpty(input.TriggerKind);
 
     private async Task<IReadOnlyList<PreparedGuidance>> PrepareGuidanceInputsAsync(
         ThreadRuntime runtime, SessionTurn turn, CancellationToken drainCt, bool queuedTaskNotificationsOnly = false)
@@ -115,7 +119,8 @@ public sealed partial class SessionService
             }
 
             pending = queue
-                .Where(input => IsPendingGuidance(input, turnId) && (!queuedTaskNotificationsOnly || IsTaskNotification(input)))
+                .Where(input => IsPendingGuidance(input, turnId) && IsGuidanceAllowed(thread, input)
+                                && (!queuedTaskNotificationsOnly || IsTaskNotification(input)))
                 .ToList();
         }
         if (cleanupSnapshot != null)
@@ -169,6 +174,7 @@ public sealed partial class SessionService
             var messages = new List<ChatMessage>();
             var inputs = new List<TurnModelHistory.StagedInput>();
             var items = new List<SessionItem>();
+            var inheritPrompt = thread.Composition?.InheritPrompt != false;
             foreach (var guidance in admitted)
             {
                 var item = CreateGuidanceItem(turn, guidance, nextItemSeq());
@@ -176,6 +182,9 @@ public sealed partial class SessionService
                 items.Add(item);
                 inputs.Add(new TurnModelHistory.StagedInput(message, item.Id, [guidance.Input.Id]));
                 messages.Add(message);
+                if (!inheritPrompt)
+                    continue;
+
                 if (guidance.Input.TriggerKind is null)
                     messages.Add(new ChatMessage(ChatRole.User, TaskListReminders.MidTurnInput));
                 if (ExtractHookContext(guidance.Hook) is { } hookContext)

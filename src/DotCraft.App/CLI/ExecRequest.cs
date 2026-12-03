@@ -1,4 +1,5 @@
 using System.Text;
+using DotCraft.Protocol.AppServer;
 
 namespace DotCraft.CLI;
 
@@ -14,6 +15,7 @@ public sealed record ExecRequest
     public string? OutputLastMessagePath { get; init; }
     public string? ResumeThreadId { get; init; }
     public bool ResumeLast { get; init; }
+    internal ThreadCompositionParams? Composition { get; init; }
 }
 
 internal sealed class ExecUsageException(string message) : Exception(message);

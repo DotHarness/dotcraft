@@ -16,6 +16,7 @@ public sealed partial class SessionService
 
             if (thread.Status == ThreadStatus.Archived)
                 throw new InvalidOperationException($"Thread '{threadId}' is archived and cannot be resumed.");
+            owner.EnsureThreadCompositionAvailable(thread);
 
             if (!wasLoaded)
             {

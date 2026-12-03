@@ -176,8 +176,12 @@ internal sealed partial class CoreTestableSessionService : ISessionService, IThr
         ThreadSource? source = null,
         bool ephemeral = false,
         IReadOnlyList<ThreadDynamicToolDeclaration>? dynamicToolDeclarations = null,
-        IReadOnlyList<DotCraft.Mcp.McpServerConfig>? additionalMcpServers = null)
+        IReadOnlyList<DotCraft.Mcp.McpServerConfig>? additionalMcpServers = null,
+        ThreadComposition? composition = null)
     {
+        if (composition != null)
+            throw new NotSupportedException("Explicit Thread composition is not available in this test double.");
+
         var thread = new SessionThread
         {
             Id = threadId ?? SessionIdGenerator.NewThreadId(),

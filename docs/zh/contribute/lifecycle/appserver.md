@@ -58,6 +58,9 @@ dotcraft exec --remote ws://server:9100/ws --token my-secret "总结当前工作
 | `-m, --model <id>` | 使用工作区默认 Provider 下的该模型。搭配 `resume` 时，线程后续任务也使用该模型 |
 | `-i, --image <file>` | 附加本地图片。可重复指定，也可传入逗号分隔的列表。相对路径基于当前目录解析，而不是 `--cd` |
 | `--auto-approve` | 自动批准该线程上所有需要审批的操作。搭配 `resume` 时，线程后续任务也照此执行 |
+| `--system-prompt <text>` | 替换新对话的系统提示词。传空字符串可关闭默认指令 |
+| `--append-system-prompt <text>` | 在新对话的默认或自定义提示词后追加文本 |
+| `--tools <names>` | 按逗号分隔的精确名称为新对话选择内置工具。`none` 或空字符串表示不使用工具，`default` 表示保留默认选择 |
 | `--ephemeral` | 创建不持久化的线程。仅用于 `exec`，`resume` 不支持 |
 | `--json` | 以 JSON Lines 形式把事件流写入 stdout，代替最终回答 |
 | `-o, --output-last-message <file>` | 同时把最终回答写入该文件 |
@@ -80,6 +83,17 @@ git diff | dotcraft exec "审查这次改动"
 exec 从不弹出审批。需要审批的操作按线程的审批策略处理，exec 新建的线程沿用工作区的默认策略。工作区默认策略为 `autoApprove` 时，这些操作会被执行。否则会被拒绝，任务继续执行，退出码取决于任务结果。使用 `--auto-approve` 时，线程的审批策略变为 `autoApprove`，但安全规则禁止的命令仍然禁止。
 
 exec 等待任务结束，自身不设时限。按 Ctrl+C 会请求 AppServer 停止任务，等任务停止后以 `1` 退出。exec 被直接杀掉时，任务仍在 AppServer 上继续运行，可用 `dotcraft exec interrupt <thread-id>` 停止。停止了任务或没有正在运行的任务时退出码为 `0`，线程不存在或无法连接 AppServer 时为 `1`。exec 启动的 Hub 在 exec 退出后继续运行，即使 exec 的整个进程树被杀掉也是如此。
+
+### 自定义指令和工具
+
+系统提示词和工具可以分别指定。只指定提示词时，仍可使用默认工具。只指定工具时，仍使用默认提示词。位置参数或 stdin 传入的内容仍然是任务输入。
+
+```bash
+dotcraft exec --system-prompt "Summarize changes without editing files." --tools ReadFile,GrepFiles "Summarize the code"
+dotcraft exec --tools=none "Explain this idea without using tools"
+```
+
+这些参数只用于开始新对话。`exec resume` 沿用已保存的配置。选择工具不会更改审批规则。连接自托管 AppServer 时，请启用 `AppServer.WebSocket.AllowThreadComposition`，并使用有效的 token。
 
 ### `--json` 事件
 

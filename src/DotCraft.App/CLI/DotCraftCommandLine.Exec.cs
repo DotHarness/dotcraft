@@ -1,5 +1,6 @@
 using System.CommandLine;
 using System.CommandLine.Parsing;
+using DotCraft.Protocol.AppServer;
 
 namespace DotCraft.CLI;
 
@@ -10,12 +11,14 @@ public static partial class DotCraftCommandLine
         var options = new ExecOptions();
         var prompt = ExecPromptArgument();
         var ephemeral = Flag("--ephemeral", "Create a thread that is not persisted.");
+        var composition = new ExecCompositionOptions();
         var command = new Command("exec", "Run one agent task non-interactively.")
         {
             prompt,
             ephemeral
         };
         options.AddTo(command);
+        composition.AddTo(command);
         command.Subcommands.Add(CreateExecResumeCommand());
         command.Subcommands.Add(CreateExecInterruptCommand());
         command.SetAction((parseResult, cancellationToken) => RunExecAsync(
@@ -24,7 +27,8 @@ public static partial class DotCraftCommandLine
             [prompt],
             parseResult.GetValue(prompt) ?? [],
             cancellationToken,
-            ephemeral: parseResult.GetValue(ephemeral)));
+            ephemeral: parseResult.GetValue(ephemeral),
+            compositionOptions: composition));
         return command;
     }
 
@@ -81,13 +85,15 @@ public static partial class DotCraftCommandLine
         CancellationToken cancellationToken,
         bool ephemeral = false,
         string? resumeThreadId = null,
-        bool resumeLast = false)
+        bool resumeLast = false,
+        ExecCompositionOptions? compositionOptions = null)
     {
         ExecRequest request;
         try
         {
             if (FindUnrecognizedOption(parseResult, positional) is { } unrecognized)
                 throw new ExecUsageException($"Unrecognized option '{unrecognized}'.");
+            var composition = compositionOptions?.Read(parseResult);
             var images = ExecInput.ResolveImages(parseResult.GetValue(options.Images) ?? []);
             var prompt = await ExecInput.ResolvePromptAsync(promptTokens, cancellationToken);
             var workspace = Path.GetFullPath(parseResult.GetValue(options.WorkspaceDirectory) ?? Directory.GetCurrentDirectory());
@@ -104,7 +110,8 @@ public static partial class DotCraftCommandLine
                     ? Path.GetFullPath(output)
                     : null,
                 ResumeThreadId = resumeThreadId,
-                ResumeLast = resumeLast
+                ResumeLast = resumeLast,
+                Composition = composition
             };
         }
         catch (ExecUsageException ex)
@@ -188,6 +195,40 @@ public static partial class DotCraftCommandLine
         }
 
         return null;
+    }
+
+    private sealed class ExecCompositionOptions
+    {
+        private readonly Option<string?> _systemPrompt =
+            StringOption("--system-prompt", "Replace the system prompt. Pass an empty string to remove the default instructions.");
+        private readonly Option<string?> _appendSystemPrompt =
+            StringOption("--append-system-prompt", "Append text to the selected system prompt.");
+        private readonly Option<string?> _tools =
+            StringOption("--tools", "Select comma-separated built-in tool names. Empty or none disables all tools. Default keeps the ordinary selection.");
+
+        public void AddTo(Command command)
+        {
+            _systemPrompt.HelpName = _appendSystemPrompt.HelpName = "text";
+            _tools.HelpName = "names";
+            command.Options.Add(_systemPrompt);
+            command.Options.Add(_appendSystemPrompt);
+            command.Options.Add(_tools);
+        }
+
+        public ThreadCompositionParams? Read(ParseResult result)
+        {
+            var systemPrompt = result.GetValue(_systemPrompt);
+            var appendSystemPrompt = result.GetValue(_appendSystemPrompt);
+            string[]? tools = result.GetValue(_tools)?.Trim() switch
+            {
+                null or "default" => null,
+                "" or "none" => [],
+                var selection => selection.Split(',', StringSplitOptions.TrimEntries)
+            };
+            return systemPrompt is null && appendSystemPrompt is null && tools is null
+                ? null
+                : new ThreadCompositionParams { SystemPrompt = systemPrompt, AppendSystemPrompt = appendSystemPrompt, Tools = tools };
+        }
     }
 
     private sealed class ExecOptions

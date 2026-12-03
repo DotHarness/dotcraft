@@ -222,6 +222,7 @@ internal sealed partial class ThreadRolloutStore
                 Metadata = new Dictionary<string, string>(thread.Metadata),
                 HistoryMode = thread.HistoryMode,
                 Configuration = thread.Configuration,
+                Composition = thread.Composition,
                 DynamicToolDeclarations = thread.DynamicToolDeclarations,
                 ProviderHistorySchemaVersion = thread.ProviderHistorySchemaVersion,
                 TurnSequenceHighWatermark = thread.TurnSequenceHighWatermark

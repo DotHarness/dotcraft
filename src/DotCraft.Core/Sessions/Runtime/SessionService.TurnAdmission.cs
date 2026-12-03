@@ -101,6 +101,7 @@ public sealed partial class SessionService
             throw new InvalidOperationException($"Thread '{threadId}' cannot accept input in its current runtime.");
         if (runtime.Thread.Status != ThreadStatus.Active)
             throw new InvalidOperationException($"Thread '{threadId}' is not Active (current status: {runtime.Thread.Status}). Cannot submit input.");
+        EnsureThreadCompositionAvailable(runtime.Thread);
         return runtime;
     }
 

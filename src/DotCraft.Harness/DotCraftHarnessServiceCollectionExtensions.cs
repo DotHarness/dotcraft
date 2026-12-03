@@ -2,6 +2,7 @@ using DotCraft.Agents;
 using DotCraft.Agents.Remote;
 using DotCraft.Configuration;
 using DotCraft.Runtime;
+using DotCraft.Tools;
 using DotCraft.Workspaces;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -30,6 +31,16 @@ public static class DotCraftHarnessServiceCollectionExtensions
             appConfig.Providers.Clear();
         var runtimeOptions = CreateRuntimeOptions(appConfig, harnessOptions);
         var paths = DotCraftPathResolver.Resolve(runtimeOptions);
+        if (harnessOptions.ThreadToolSourceTypes.Count > 0)
+        {
+            var sourceTypes = harnessOptions.ThreadToolSourceTypes.ToArray();
+            foreach (var sourceType in sourceTypes)
+                services.TryAddSingleton(sourceType);
+
+            services.AddSingleton(sp => new ThreadToolSourceCatalog(
+                sourceTypes.Select(sourceType => (IToolSource)sp.GetRequiredService(sourceType))));
+        }
+
         return AddDotCraftHarness(services, runtimeOptions, paths, harnessOptions.RefreshModelServiceCatalog);
     }
 

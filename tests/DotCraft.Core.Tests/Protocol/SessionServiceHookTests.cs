@@ -57,8 +57,10 @@ public sealed class SessionServiceHookTests : IDisposable
         Assert.Equal(1, Occurrences(second, "FIRST_SESSION_START_OUTPUT"));
     }
 
-    [Fact]
-    public async Task SubmitInputAsync_InjectsUserPromptSubmitAdditionalContextIntoPrompt()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SubmitInputAsync_PromptHookContextRequiresInheritedPrompt(bool replacePrompt)
     {
         var marker = "USER_PROMPT_SUBMIT_CONTEXT";
         File.WriteAllText(
@@ -70,29 +72,35 @@ public sealed class SessionServiceHookTests : IDisposable
             agentFactory,
             chatClient,
             CreateRunner(HookEvent.UserPromptSubmit, TestHookCommands.PrintFile("hook-output.json")));
-        var thread = await CreateThreadAsync(service);
+        var thread = await CreateThreadAsync(service, replacePrompt);
 
         await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("hello")]));
 
         var text = RequestText(Assert.Single(chatClient.CapturedRequests));
-        Assert.Contains(marker, text);
-        Assert.DoesNotContain("hookSpecificOutput", text);
+        if (replacePrompt)
+            Assert.DoesNotContain(marker, text);
+        else
+            Assert.Contains(marker, text);
     }
 
-    [Fact]
-    public async Task SubmitInputAsync_UserPromptSubmitExitTwoBlocksBeforeAgent()
+    [Theory]
+    [InlineData(HookEvent.UserPromptSubmit, false)]
+    [InlineData(HookEvent.UserPromptSubmit, true)]
+    [InlineData(HookEvent.PrePrompt, true)]
+    public async Task SubmitInputAsync_PromptHookExitTwoBlocksBeforeAgent(HookEvent hook, bool replacePrompt)
     {
         var chatClient = new CapturingChatClient("ok");
         await using var agentFactory = CreateAgentFactory(chatClient);
         var service = CreateService(
             agentFactory,
             chatClient,
-            CreateRunner(HookEvent.UserPromptSubmit, TestHookCommands.StderrAndExit("prompt denied", 2)));
-        var thread = await CreateThreadAsync(service);
+            CreateRunner(hook, TestHookCommands.StderrAndExit("prompt denied", 2)));
+        var thread = await CreateThreadAsync(service, replacePrompt);
 
         await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("hello")]));
 
         Assert.Empty(chatClient.CapturedRequests);
+        Assert.Equal(TurnStatus.Failed, Assert.Single(thread.Turns).Status);
     }
 
     [Fact]
@@ -246,13 +254,13 @@ public sealed class SessionServiceHookTests : IDisposable
         return new HookRunner(config, _tempDir);
     }
 
-    private async Task<SessionThread> CreateThreadAsync(SessionService service) =>
-        await service.CreateThreadAsync(new SessionIdentity
+    private Task<SessionThread> CreateThreadAsync(SessionService service, bool replacePrompt = false) =>
+        service.CreateThreadAsync(new SessionIdentity
         {
             ChannelName = "test",
             UserId = "user1",
             WorkspacePath = _tempDir
-        });
+        }, composition: replacePrompt ? new ThreadComposition { SystemPrompt = "Answer directly." } : null);
 
     private static string MessageText(ChatMessage message) =>
         string.Concat(message.Contents.OfType<TextContent>().Select(content => content.Text));

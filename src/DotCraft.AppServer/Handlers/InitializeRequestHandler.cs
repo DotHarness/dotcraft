@@ -95,7 +95,7 @@ internal sealed class InitializeRequestHandler(
                 Version = services.ServerVersion,
                 ProtocolVersion = "1"
             },
-            Capabilities = InitializeContractMapper.ToContract(capabilities),
+            Capabilities = InitializeContractMapper.ToContract(capabilities, connection.CanSetThreadComposition),
             DashboardUrl = services.DashboardUrl
         };
         return Task.FromResult(AppServerTypedResult<Contract.InitializeResult>.FromResult(result));

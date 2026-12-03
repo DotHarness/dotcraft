@@ -87,6 +87,8 @@ internal sealed class ThreadOpenedPayload
 
     public ThreadConfiguration? Configuration { get; init; }
 
+    public ThreadComposition? Composition { get; init; }
+
     public IReadOnlyList<ThreadDynamicToolDeclaration> DynamicToolDeclarations { get; init; } = [];
 
     public int ProviderHistorySchemaVersion { get; init; }

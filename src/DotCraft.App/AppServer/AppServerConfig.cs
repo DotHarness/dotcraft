@@ -72,4 +72,7 @@ public sealed class WebSocketServerConfig
     /// </summary>
     [ConfigField(Sensitive = true, Hint = "Required when Host is not loopback (127.0.0.1 / ::1)")]
     public string? Token { get; set; }
+
+    [ConfigField(Hint = "Allow authenticated WebSocket clients of a self-hosted AppServer to set a thread composition.")]
+    public bool AllowThreadComposition { get; set; }
 }

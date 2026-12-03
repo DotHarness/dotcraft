@@ -16,6 +16,7 @@ public sealed partial class SessionService
             ArgumentNullException.ThrowIfNull(options);
             var sourceThreadId = NormalizeRequiredThreadId(options.SourceThreadId);
             var source = await owner.GetOrLoadThreadAsync(sourceThreadId, ct);
+            ThrowIfExplicitCompositionFork(source);
             ThrowIfWorktreeIdentityMovesStateWorkspace(source, options.Identity);
 
             var sourceExecutionWorkspace = ThreadWorkspaceResolver.Resolve(source).Cwd;

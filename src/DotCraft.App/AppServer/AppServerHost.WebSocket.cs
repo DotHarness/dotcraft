@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.WebSockets;
 using DotCraft.Channels;
 using DotCraft.GenerativeUi;
@@ -97,7 +98,9 @@ public sealed partial class AppServerHost
         ChannelHostRegistry? channelRegistry = null)
     {
         var isLoopback = wsConfig.Host is "127.0.0.1" or "::1" or "[::1]" or "localhost";
-        if (!isLoopback && string.IsNullOrEmpty(wsConfig.Token))
+        var token = wsConfig.Token;
+        var authenticated = !string.IsNullOrEmpty(token);
+        if (!isLoopback && !authenticated)
             throw new InvalidOperationException(
                 "WebSocket listener bound to a non-loopback address requires a bearer token (AppServer.WebSocket.Token).");
 
@@ -116,12 +119,30 @@ public sealed partial class AppServerHost
             KeepAliveInterval = TimeSpan.FromSeconds(30)
         });
 
-        app.Map("/ws", async context =>
+        var managed = ManagedAppServerEnvironment.IsManaged;
+        var allowSelfHostedComposition = !managed && authenticated && wsConfig.AllowThreadComposition;
+        app.Map("/ws", (HttpContext context) => HandleWebSocketAsync(context, allowSelfHostedComposition));
+        if (managed && isLoopback && authenticated)
         {
-            if (!string.IsNullOrEmpty(wsConfig.Token))
+            app.Map("/ws/thread-composition", async (HttpContext context) =>
+            {
+                var peer = context.Connection.RemoteIpAddress;
+                if (peer is null || !IPAddress.IsLoopback(peer.IsIPv4MappedToIPv6 ? peer.MapToIPv4() : peer))
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return;
+                }
+
+                await HandleWebSocketAsync(context, allowThreadComposition: true);
+            });
+        }
+
+        async Task HandleWebSocketAsync(HttpContext context, bool allowThreadComposition)
+        {
+            if (authenticated)
             {
                 var supplied = context.Request.Query["token"].FirstOrDefault();
-                if (!string.Equals(supplied, wsConfig.Token, StringComparison.Ordinal))
+                if (!string.Equals(supplied, token, StringComparison.Ordinal))
                 {
                     context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                     await context.Response.WriteAsync("Unauthorized");
@@ -137,7 +158,7 @@ public sealed partial class AppServerHost
             }
 
             using WebSocket ws = await context.WebSockets.AcceptWebSocketAsync();
-            var wsConnection = new AppServerConnection();
+            var wsConnection = new AppServerConnection { AllowThreadComposition = allowThreadComposition };
             await using var wsTransport = new WebSocketTransport(ws, _logger, wsConnection.ConnectionId);
             wsTransport.Start();
             _activeTransports.TryAdd(wsTransport, wsConnection);
@@ -234,7 +255,7 @@ public sealed partial class AppServerHost
                 RemovePluginNotificationQueue(wsTransport);
                 _threadRuntimeNotifications.RemoveTransport(wsTransport);
             }
-        });
+        }
 
         app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));
         app.MapGet("/readyz", () => Results.Ok(new { status = "ok" }));

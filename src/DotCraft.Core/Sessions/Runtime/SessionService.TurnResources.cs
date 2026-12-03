@@ -13,6 +13,7 @@ public sealed partial class SessionService
     private async Task<TurnExecutionResources> CaptureTurnExecutionResourcesAsync(ThreadRuntime runtime, CancellationToken ct)
     {
         await RefreshRuntimeResourcesAsync(ct).ConfigureAwait(false);
+        var isExplicit = runtime.Thread.Composition is not null;
         var context = agentFactory.RuntimeContext;
         var config = _appConfigMonitor?.Current ?? context.Config;
         var providerId = runtime.Thread.Configuration?.ProviderId;
@@ -30,7 +31,7 @@ public sealed partial class SessionService
         var modelRuntime = usesSubscription
             ? context.ChatClientRegistry.ResolveMainRuntime(config, providerId, runtime.Thread.Configuration?.Model)
             : null;
-        if (!_hasExplicitDefaultAgent || _forcePerThreadAgents || runtime.ToolSnapshotDirty
+        if (isExplicit || !_hasExplicitDefaultAgent || _forcePerThreadAgents || runtime.ToolSnapshotDirty
             || (modelRuntime is not null && runtime.Agent is not null))
             await EnsurePerThreadAgentIfMissingAsync(runtime.Thread.Id, runtime.Thread, ct, modelRuntime).ConfigureAwait(false);
         TurnExecutionResources resources;
@@ -38,13 +39,16 @@ public sealed partial class SessionService
         {
             if (!_runtimeRegistry.IsCurrent(runtime.Thread.Id, runtime))
                 throw new InvalidOperationException($"Thread '{runtime.Thread.Id}' runtime was replaced during Turn admission.");
+            var agent = runtime.Agent ?? (isExplicit
+                ? throw new InvalidOperationException("The explicit Thread has no resolved agent.")
+                : DefaultAgent);
             resources = new(
-                runtime.Agent ?? DefaultAgent,
+                agent,
                 runtime.LatestToolSnapshot,
                 runtime.ToolLocation,
                 runtime.SubAgentModels,
                 modelRuntime,
-                modelRuntime is null ? null : agentFactory.GetCompactionPipeline(runtime.Thread.Id, config, modelRuntime));
+                runtime.Thread.Composition?.InheritPrompt == false || modelRuntime is null ? null : agentFactory.GetCompactionPipeline(runtime.Thread.Id, config, modelRuntime));
         }
         return resources;
     }

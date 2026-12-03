@@ -24,15 +24,17 @@ public sealed partial class SessionService
         CancellationToken callerCt)
     {
         var thread = admittedRuntime.Thread;
+        var isExplicit = thread.Composition?.InheritPrompt == false;
         var threadId = thread.Id;
 
         var channelInfo = turnContext.Channel;
         var turnOriginChannel = channelInfo?.Channel ?? thread.OriginChannel;
         var turnChannelContext = channelInfo?.DefaultDeliveryTarget ?? thread.ChannelContext;
         var triggerInfo = turnContext.Trigger;
-        var transientMcpAppContext = triggerInfo?.Kind == "mcpApp" && inputSnapshot?.QueuedInputId is { } queuedInputId
-            ? McpAppTransientContexts?.TakeForQueuedInput(queuedInputId) ?? []
-            : McpAppTransientContexts?.TakeForThread(threadId) ?? [];
+        var transientMcpAppContext = isExplicit ? []
+            : triggerInfo?.Kind == "mcpApp" && inputSnapshot?.QueuedInputId is { } queuedInputId
+                ? McpAppTransientContexts?.TakeForQueuedInput(queuedInputId) ?? []
+                : McpAppTransientContexts?.TakeForThread(threadId) ?? [];
         var lastActivityBeforeTurn = thread.LastActiveAt;
 
         var turnSeq = SessionIdGenerator.ReserveNextTurnSequence(thread);
@@ -161,7 +163,7 @@ public sealed partial class SessionService
             // Keep the linked token alive for the background task, not just admission.
             using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(callerCt, cts.Token);
             var executionCt = linkedCts.Token;
-            var boardInbox = RegisterBoardInbox(thread, turn.Id, executionCt);
+            var boardInbox = isExplicit ? null : RegisterBoardInbox(thread, turn.Id, executionCt);
 
             IDisposable? gateLock = null;
             IDisposable? approvalOverride = null;
@@ -269,6 +271,16 @@ public sealed partial class SessionService
                 Func<CancellationToken, Task<IReadOnlyList<ChatMessage>>> drainWorldStateAsync,
                 CancellationToken drainCt)
             {
+                if (boardInbox is null)
+                {
+                    if (boundary == StreamingGuidanceBoundary.TurnStart)
+                        return [];
+
+                    var explicitGuidance = await PrepareGuidanceInputsAsync(admittedRuntime, turn, drainCt);
+                    return await AdmitGuidanceInputsAsync(admittedRuntime, turn, eventChannel, NextItemSeq,
+                        FinalizeStreamingAgentMessage, FinalizeStreamingReasoning, turnModelHistory!, explicitGuidance, drainCt);
+                }
+
                 if (boundary == StreamingGuidanceBoundary.TurnStart)
                 {
                     var notifications = await PrepareGuidanceInputsAsync(
@@ -455,7 +467,7 @@ public sealed partial class SessionService
                 ChatOptions? requestOptions,
                 CancellationToken compactionCt)
             {
-                if (isPromptSuggestion || session is null || tokenTracker is null || modelVisibleHistory.Count == 0)
+                if (isExplicit || isPromptSuggestion || session is null || tokenTracker is null || modelVisibleHistory.Count == 0)
                     return null;
 
                 var preparedEstimate = PrepareContextTokenEstimate(
@@ -880,15 +892,15 @@ public sealed partial class SessionService
                 }
                 if (TrySnapshotInMemoryHistory(session, out var persistedHistory))
                     turnCommitter.PersistedModelHistoryCount = persistedHistory.Count;
-                await RestoreWorldStateBaselineAsync(thread, executionCt);
+                if (!isExplicit)
+                    await RestoreWorldStateBaselineAsync(thread, executionCt);
 
                 var threadContextCarrier = ResolveThreadContextCarrier(thread, modelRuntime);
-                var guidanceChange = NativeSubAgentGuidance.Reconcile(
+                var replacesPersistedHistory = !isExplicit && NativeSubAgentGuidance.Reconcile(
                     thread,
                     session,
                     threadContextCarrier,
-                    _subAgentGuidanceProviders);
-                var replacesPersistedHistory = guidanceChange is NativeSubAgentGuidanceChange.Replaced;
+                    _subAgentGuidanceProviders) is NativeSubAgentGuidanceChange.Replaced;
                 if (replacesPersistedHistory)
                 {
                     var replacementTokens = MessageTokenEstimator.Estimate(session);
@@ -919,7 +931,7 @@ public sealed partial class SessionService
                 var runtimeModeManager = GetOrCreateModeManager(threadId, turnMode);
                 var hasActivePlan = agentFactory.PlanStore?.HasActivePlan(threadId) == true;
                 ThreadGoal? threadGoalForContext = null;
-                if (GoalsEnabled)
+                if (!isExplicit && GoalsEnabled)
                 {
                     threadGoalForContext = await persistence.GetThreadGoalAsync(threadId, executionCt);
                     if (threadGoalForContext is { Status: ThreadGoalStatus.Active or ThreadGoalStatus.BudgetLimited }
@@ -939,43 +951,15 @@ public sealed partial class SessionService
                     }
                 }
 
-                EnsureHookRewakeHandler();
-
                 var stopHookActive = string.Equals(turnContext.Trigger?.Kind, "hook", StringComparison.Ordinal);
-                var promptHookContext = IsTaskNotificationTriggerKind(turnContext.Trigger?.Kind) || isGoalContinuation
-                    ? new HookResult()
-                    : await RunPromptLifecycleHookAsync(
-                        HookEvent.UserPromptSubmit,
-                        threadId,
-                        turn.Id,
-                        turnContext.Workspace.Cwd,
-                        text,
-                        stopHookActive,
-                        executionCt);
-                if (promptHookContext.Blocked)
+                var promptHooks = await PrepareTurnPromptHooksAsync(
+                    thread, turn.Id, turnContext.Workspace.Cwd, text, turnContext.Trigger?.Kind, isGoalContinuation, executionCt);
+                if (promptHooks.BlockMessage is { } blockMessage)
                 {
-                    var errorMsg = $"Prompt blocked by hook: {promptHookContext.BlockReason ?? "no reason given"}";
-                    await FailAndPersistTurnAsync(errorMsg, "hook_blocked");
+                    await FailAndPersistTurnAsync(blockMessage, "hook_blocked");
                     return;
                 }
-
-                var prePromptHookContext = await RunPromptLifecycleHookAsync(
-                    HookEvent.PrePrompt,
-                    threadId,
-                    turn.Id,
-                    turnContext.Workspace.Cwd,
-                    text,
-                    stopHookActive,
-                    executionCt);
-                if (prePromptHookContext.Blocked)
-                {
-                    var errorMsg = $"Prompt blocked by hook: {prePromptHookContext.BlockReason ?? "no reason given"}";
-                    await FailAndPersistTurnAsync(errorMsg, "hook_blocked");
-                    return;
-                }
-
-                var sessionStartHook = await RunSessionStartHookOnceAsync(threadId, turn.Id, turnContext.Workspace.Cwd, stopHookActive, executionCt);
-                sessionStartHookContext = ExtractHookContext(sessionStartHook);
+                sessionStartHookContext = promptHooks.SessionStartContext;
 
                 IList<AIContent> modelInputContent = content;
                 if (transientMcpAppContext.Count > 0)
@@ -988,7 +972,7 @@ public sealed partial class SessionService
                     ];
                 }
 
-                if (BuildPromptHookReminder(promptHookContext, prePromptHookContext) is { } promptHookReminder)
+                if (promptHooks.Reminder is { } promptHookReminder)
                     modelInputContent = [.. modelInputContent, new TextContent(promptHookReminder)];
 
                 sessionApproval = new SessionApprovalService(
@@ -1085,7 +1069,7 @@ public sealed partial class SessionService
 
                 var userMessage = new ChatMessage(
                     ChatRole.User,
-                    modelInputContent.AppendRuntimeContext(
+                    isExplicit ? modelInputContent : modelInputContent.AppendRuntimeContext(
                         turn.Initiator,
                         thread.WorkspacePath,
                         threadGoalForContext,
@@ -1136,7 +1120,7 @@ public sealed partial class SessionService
                             (remove, discard, toolCt) => Worktrees.ExitAsync(threadId, remove, discard, toolLocation, toolCt),
                             () => toolLocation.Directory)
                         : null,
-                    Goal = GoalsEnabled && turnMode != AgentMode.Plan && isTopLevelThread
+                    Goal = !isExplicit && GoalsEnabled && turnMode != AgentMode.Plan && isTopLevelThread
                         ? new GoalToolRuntimeContext(this, threadId, turn.Id)
                         : null
                 };
@@ -1211,7 +1195,7 @@ public sealed partial class SessionService
                         : null);
 
                 // Keep this Turn's context and input behind the checkpoint so rollback preserves the compacted history.
-                if (thread.HistoryMode != HistoryMode.Client
+                if (!isExplicit && thread.HistoryMode != HistoryMode.Client
                     && (!inheritsForkContext || admittedRuntime.LastPromptRequest is not null)
                     && TrySnapshotInMemoryHistory(session, out var preTurnHistory)
                     && preTurnHistory.Count > 0)
@@ -1236,23 +1220,25 @@ public sealed partial class SessionService
                         executionCt);
                 }
 
-                SideChatBoundary.Reconcile(thread, session, threadContextCarrier);
-
-                var worldStateUpdate = BuildWorldStateUpdate(
-                    thread,
-                    turn.Id,
-                    turnContext.Workspace.Cwd,
-                    toolLocation.Current,
-                    session,
-                    threadContextCarrier,
-                    runtimeModeManager,
-                    hasActivePlan,
-                    threadGoalForContext,
-                    sessionStartHookContext,
-                    turnContext.Channel?.Surface);
-                foreach (var worldStateItem in worldStateUpdate.Items)
-                    session.Add(worldStateItem);
-                CommitWorldStateUpdate(threadId, turn.Id, worldStateUpdate, runtimeModeManager);
+                if (!isExplicit)
+                {
+                    SideChatBoundary.Reconcile(thread, session, threadContextCarrier);
+                    var worldStateUpdate = BuildWorldStateUpdate(
+                        thread,
+                        turn.Id,
+                        turnContext.Workspace.Cwd,
+                        toolLocation.Current,
+                        session,
+                        threadContextCarrier,
+                        runtimeModeManager,
+                        hasActivePlan,
+                        threadGoalForContext,
+                        sessionStartHookContext,
+                        turnContext.Channel?.Surface);
+                    foreach (var worldStateItem in worldStateUpdate.Items)
+                        session.Add(worldStateItem);
+                    CommitWorldStateUpdate(threadId, turn.Id, worldStateUpdate, runtimeModeManager);
+                }
 
                 try
                 {
@@ -1483,7 +1469,7 @@ public sealed partial class SessionService
                     return;
                 }
 
-                if (hookRunner != null)
+                if (!isExplicit && hookRunner != null)
                 {
                     EnsureHookRewakeHandler();
                     var isSubagent = IsSubAgentThread(thread);
@@ -1503,7 +1489,7 @@ public sealed partial class SessionService
 
                 {
                     var compactionPipeline = admittedCompactionPipeline ?? GetCompactionPipelineForThread(threadId, thread);
-                    if (compactionPipeline.PostTurnCompactionEnabled
+                    if (!isExplicit && compactionPipeline.PostTurnCompactionEnabled
                         && !executionCt.IsCancellationRequested
                         && !HasPendingQueuedInput(thread)
                         && TrySnapshotInMemoryHistory(session, out var postTurnHistory))
@@ -1665,7 +1651,7 @@ public sealed partial class SessionService
 
                 // Compaction prepares history for the next user request; this failed Turn is not replayed.
                 var reactiveMessage = classifiedProviderFailure?.Message ?? ex.Message;
-                if (!isPromptSuggestion && session is not null
+                if (!isExplicit && !isPromptSuggestion && session is not null
                     && (classifiedProviderFailure?.Kind == ProviderFailureKind.ContextWindowExceeded
                         || classifiedProviderFailure?.ProviderErrorCode is null && CompactionErrors.IsPromptTooLong(ex)))
                 {
@@ -1855,8 +1841,11 @@ public sealed partial class SessionService
             }
             finally
             {
-                boardInbox.Dispose();
-                _boardInboxes.TryRemove(new KeyValuePair<string, BoardTurnInbox>(threadId, boardInbox));
+                if (boardInbox is not null)
+                {
+                    boardInbox.Dispose();
+                    _boardInboxes.TryRemove(new KeyValuePair<string, BoardTurnInbox>(threadId, boardInbox));
+                }
                 RecordPromptSuggestionOutcome(thread, turn);
                 turnModelHistory?.AbortPending();
                 sessionApproval?.Close();

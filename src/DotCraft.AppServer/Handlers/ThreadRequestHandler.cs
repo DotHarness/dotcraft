@@ -73,6 +73,7 @@ internal sealed partial class ThreadRequestHandler(
     {
         var msg = request.Message;
         var p = request.Params;
+        var composition = ThreadCompositionRequest.Resolve(connection, p);
         var dynamicTools = WorktreeContractMapper.ToDynamicTools(p.DynamicTools);
         var additionalContext = WorktreeContractMapper.ToAdditionalContext(p.AdditionalContext);
         var additionalMcpServers = ThreadConfigurationContractMapper.FromAdditionalMcpServers(p.AdditionalMcpServers);
@@ -112,11 +113,14 @@ internal sealed partial class ThreadRequestHandler(
                 source: spawnSource,
                 ephemeral: p.Ephemeral ?? false,
                 dynamicToolDeclarations: dynamicToolDeclarations,
-                additionalMcpServers: additionalMcpServers);
+                additionalMcpServers: additionalMcpServers,
+                composition: composition);
         }
-        catch
+        catch (Exception exception)
         {
             threadBinder.UnbindThreadRuntimeInputs(threadId);
+            if (composition != null && exception is ArgumentException)
+                throw AppServerErrors.InvalidParams(exception.Message);
             throw;
         }
 
@@ -131,7 +135,8 @@ internal sealed partial class ThreadRequestHandler(
                 new Contract.ThreadStartResult
                 {
                     Thread = AppServerContractMapper.ToContract(startedWire),
-                    InstructionSources = instructionSources
+                    InstructionSources = instructionSources,
+                    CompositionApplied = composition != null
                 },
                 Contract.AppServerRpc.ThreadStarted,
                 new Contract.ThreadNotification { Thread = AppServerContractMapper.ToContract(startedWire) },
@@ -531,6 +536,7 @@ internal sealed partial class ThreadRequestHandler(
         var p = request.Params;
         var threadId = Require(p.ThreadId, "'threadId' is required.");
         var contractConfig = Require(p.Config, "'config' is required.");
+        ThreadCompositionRequest.RejectMisplacedComposition(p, contractConfig);
         var current = await sessionService.GetThreadAsync(threadId, ct);
         var config = ThreadConfigurationContractMapper.FromContract(contractConfig, current.Configuration);
         ValidateRuntimeConfiguration(config);

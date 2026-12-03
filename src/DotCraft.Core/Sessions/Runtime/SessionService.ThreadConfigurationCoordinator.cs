@@ -19,6 +19,8 @@ public sealed partial class SessionService
         {
             MemoryScopes.ValidateAttachments(config.MemoryStores);
             var thread = await owner.GetOrLoadThreadAsync(threadId, ct);
+            if (thread.Composition != null)
+                ValidateExplicitThreadConfiguration(config);
             using (await owner.AcquireThreadAgentLockAsync(threadId, ct))
             {
                 var previous = thread.Configuration;

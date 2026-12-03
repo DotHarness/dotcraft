@@ -18,6 +18,8 @@ public sealed partial class SessionService
             var thread = GetLoadedThreadForAdmission(threadId);
             if (thread.Status != ThreadStatus.Active)
                 throw new InvalidOperationException($"Thread '{threadId}' is not Active (current status: {thread.Status}). Cannot compact context.");
+            if (thread.Composition?.InheritPrompt == false)
+                throw new InvalidOperationException($"Explicitly composed Thread '{threadId}' does not support context compaction.");
             if (thread.HistoryMode != HistoryMode.Server)
                 throw new InvalidOperationException($"Thread '{threadId}' uses client-managed history and cannot be compacted by Session Core.");
             if (thread.TurnCount == 0)

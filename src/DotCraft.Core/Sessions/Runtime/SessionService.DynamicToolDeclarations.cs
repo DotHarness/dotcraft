@@ -21,6 +21,13 @@ public sealed partial class SessionService : IThreadDynamicToolDeclarationServic
                     return null;
 
                 var thread = runtime.Thread;
+                if (thread.Composition != null)
+                {
+                    if (captured.Count > 0)
+                        throw new InvalidOperationException("Explicitly composed Threads do not accept additional dynamic tools.");
+                    return null;
+                }
+
                 var active = thread.Turns.LastOrDefault(static turn =>
                     turn.Status is TurnStatus.Running or TurnStatus.WaitingApproval or TurnStatus.WaitingInput);
                 if (active is not null && runtime.TryGetTurn(active.Id, out var turnRuntime)

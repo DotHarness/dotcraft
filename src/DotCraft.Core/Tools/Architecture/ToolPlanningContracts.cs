@@ -94,4 +94,7 @@ public sealed class ToolPlanningContext
     public IReadOnlySet<string> CodeModeExcludedNamespaces { get; }
     public ThreadFileVersions? FileVersions { get; }
     public IReadOnlyList<ThreadDynamicToolDeclaration> DynamicToolDeclarations { get; }
+
+    internal bool HasExactTools { get; init; }
+    internal bool ReplacesSystemPrompt { get; init; }
 }

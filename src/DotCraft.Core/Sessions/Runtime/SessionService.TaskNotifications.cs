@@ -63,9 +63,12 @@ public sealed partial class SessionService : IBackgroundTaskNotifications
         return queuedId;
     }
 
-    private async Task<(string QueuedId, bool Wake, bool Added)> EnqueueTaskNotificationAsync(
+    private async Task<(string? QueuedId, bool Wake, bool Added)> EnqueueTaskNotificationAsync(
         BackgroundTaskEnding ending, CancellationToken ct, string? inputId = null, string? project = null)
     {
+        if (_runtimeRegistry.TryGetThread(ending.OwnerThreadId, out var ownerThread) && ownerThread.Composition?.InheritPrompt == false)
+            return (null, false, false);
+
         var triggerKind = TaskNotificationTriggerKind(ending.Kind);
         var effectiveInputId = inputId
             ?? (!string.IsNullOrWhiteSpace(ending.NotificationId)

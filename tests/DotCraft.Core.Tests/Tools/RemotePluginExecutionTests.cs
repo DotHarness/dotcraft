@@ -1,16 +1,65 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using DotCraft.RemoteTools;
+using DotCraft.Agents;
+using DotCraft.Configuration;
+using DotCraft.Memory;
 using DotCraft.Plugins;
+using DotCraft.RemoteTools;
 using DotCraft.Runtime;
+using DotCraft.Security;
+using DotCraft.Sessions;
+using DotCraft.Skills;
 using DotCraft.Tests.Runtime.Plugins;
 using DotCraft.Tools;
+using Microsoft.Extensions.AI;
 using Xunit;
 
 namespace DotCraft.Tests.Tools;
 
 public sealed class RemotePluginExecutionTests
 {
+    [Fact]
+    public async Task PromptReplacementStillPreparesRemotePluginForTheTurn()
+    {
+        using var harness = new PluginRuntimeHarness();
+        RemotePluginFixture.Write(harness, deferred: false);
+        await using var manager = harness.CreateManager();
+        await manager.StartAsync(default);
+        using var home = new TemporaryDirectory();
+        using var workspace = new TemporaryDirectory();
+        await using var server = new RemoteToolHostTestServer(Setup(home.Path, workspace.Path));
+        await using var client = server.CreateClient();
+        var craftPath = Path.Combine(harness.Workspace, ".craft");
+        var recorder = new ToolInvocationRecorderRouter();
+        using var model = new RemotePluginCallModel();
+        await using var factory = new AgentFactory(
+            craftPath, harness.Workspace, AppConfigTestFactory.CreateOpenAI(),
+            new MemoryStore(craftPath), new SkillsLoader(craftPath), new AutoApproveApprovalService(),
+            blacklist: null, chatClientRegistry: TestModelProviderRegistry.Create(), chatClient: model,
+            toolDispatcher: new ToolDispatcher(recorder: recorder),
+            toolSources: [manager.ToolSource], remoteToolHostClient: client);
+        await using var store = new ThreadStore(craftPath);
+        await using var service = new SessionService(factory, defaultAgent: null, new SessionPersistenceService(store), new SessionGate());
+        recorder.Bind(service);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ct = deadline.Token;
+        var thread = await service.CreateThreadAsync(
+            new SessionIdentity { ChannelName = "test", UserId = "user", WorkspacePath = harness.Workspace },
+            ct: ct, composition: ThreadComposition.ForClientOverrides("Use the probe to read its inventory.", null, null));
+        await client.ConnectAsync(thread.Id, server.PeerId, "repo", ct);
+
+        await foreach (var _ in service.SubmitInputAsync(thread.Id, [new TextContent("Read the inventory.")], ct: ct))
+        {
+        }
+
+        var turn = Assert.Single((await service.GetThreadAsync(thread.Id, ct)).Turns);
+        Assert.Equal(TurnStatus.Completed, turn.Status);
+        var result = Assert.Single(turn.Items.Select(item => item.Payload).OfType<ToolResultPayload>());
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Equal(workspace.Path, result.StructuredContent?["workspace"]?.GetValue<string>());
+    }
+
     [Fact]
     public async Task Connect_PreparesAcceptedBundleDependenciesAndResources_WithoutPreinstallation()
     {
@@ -258,6 +307,42 @@ public sealed class RemotePluginExecutionTests
     private static ValueTask<ToolExecutionResult> InvokeAsync(EffectiveToolSnapshot snapshot, string threadId, string operation) =>
         new ToolDispatcher().DispatchAsync(snapshot, new("Probe", "Run"), new JsonObject { ["operation"] = operation },
             new(threadId, "turn", Guid.NewGuid().ToString("N"), ToolInvocationAudience.Model));
+
+    private sealed class RemotePluginCallModel : IChatClient
+    {
+        private bool _called;
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            if (!_called)
+            {
+                _called = true;
+                var probe = Assert.Single(options?.Tools ?? [], tool => tool.Name.Contains("Probe", StringComparison.OrdinalIgnoreCase));
+                yield return new ChatResponseUpdate(ChatRole.Assistant,
+                [
+                    new FunctionCallContent("probe", probe.Name, new Dictionary<string, object?>
+                    {
+                        ["operation"] = "read",
+                        ["target"] = "remote"
+                    })
+                ]);
+            }
+            else
+            {
+                yield return new ChatResponseUpdate(ChatRole.Assistant, "Inventory read.") { FinishReason = ChatFinishReason.Stop };
+            }
+            await Task.CompletedTask;
+        }
+
+        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+        public void Dispose() { }
+    }
 
     private sealed class Owner(params bool[] decisions) : IRemoteToolApprovalPresenter
     {

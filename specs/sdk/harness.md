@@ -58,7 +58,8 @@ The Harness facade registers one Runtime and Session graph together with the bui
 providers and the Core configuration schema. Lower-level Runtime and provider registration APIs
 remain available to hosts that need explicit composition. Hosts may add AppServer or optional
 features to the same service collection; those additions project or extend the existing Runtime and
-never create a second session kernel.
+never create a second session kernel. Hosts that choose the complete model prompt and tool sources
+use [Thread Composition](../architecture/thread-composition.md) through the same session service.
 
 Harness supports one optional remote model-service connection for the entire runtime. It selects the
 remote HTTP transport for the built-in providers, preserving their protocol and history

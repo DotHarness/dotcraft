@@ -9,6 +9,8 @@ public sealed partial class SessionService
         CancellationToken ct)
     {
         var thread = await GetOrLoadThreadAsync(threadId, ct).ConfigureAwait(false);
+        if (thread.Composition?.InheritPrompt == false)
+            throw new InvalidOperationException("Explicitly composed Threads do not accept implicit triggered input.");
         QueuedTurnInput queued;
         IReadOnlyList<QueuedTurnInput> queueSnapshot;
         SessionTurn? activeTurn;

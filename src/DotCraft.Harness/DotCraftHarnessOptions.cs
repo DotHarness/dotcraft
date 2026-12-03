@@ -1,9 +1,12 @@
 using DotCraft.Agents.Remote;
+using DotCraft.Tools;
 
 namespace DotCraft.Harness;
 
 public sealed class DotCraftHarnessOptions
 {
+    internal List<Type> ThreadToolSourceTypes { get; } = [];
+
     public ModelServiceConnection? ModelService { get; set; }
     public ModelServiceCatalog? InitialModelServiceCatalog { get; set; }
     public bool RefreshModelServiceCatalog { get; set; } = true;
@@ -18,4 +21,8 @@ public sealed class DotCraftHarnessOptions
     public bool DisablePersonalMemory { get; set; }
 
     public IReadOnlyList<string> PluginSharedAssemblies { get; set; } = [];
+
+    /// <summary>Registers a tool source for explicitly composed Threads, not for the ordinary tool catalog.</summary>
+    public void AddThreadToolSource<TSource>() where TSource : class, IToolSource =>
+        ThreadToolSourceTypes.Add(typeof(TSource));
 }

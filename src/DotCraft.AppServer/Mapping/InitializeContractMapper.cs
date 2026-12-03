@@ -39,9 +39,10 @@ internal static class InitializeContractMapper
         };
     }
 
-    public static Contract.ServerCapabilities ToContract(ServerCapabilitySnapshot value) => new()
+    public static Contract.ServerCapabilities ToContract(ServerCapabilitySnapshot value, bool canSetThreadComposition) => new()
     {
         ThreadManagement = value.ThreadManagement,
+        ThreadComposition = canSetThreadComposition,
         ThreadGoals = value.ThreadGoals,
         ThreadFork = value.ThreadFork,
         SideChat = value.SideChat,

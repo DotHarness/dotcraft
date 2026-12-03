@@ -11,19 +11,34 @@ internal static class ExecThreads
 
     public static async Task<string> StartAsync(AppServerWireClient wire, ExecRequest request, CancellationToken ct)
     {
-        var result = await RequestAsync(wire, AppServerMethodNames.ThreadStart, new
+        JsonElement result;
+        try
         {
-            identity = Identity,
-            config = request.Model is null && !request.AutoApprove
-                ? null
-                : new
-                {
-                    model = request.Model,
-                    approvalPolicy = request.AutoApprove ? AutoApprovePolicy : null
-                },
-            historyMode = "server",
-            ephemeral = request.Ephemeral ? true : (bool?)null
-        }, ct).ConfigureAwait(false);
+            result = await RequestAsync(wire, AppServerMethodNames.ThreadStart, new
+            {
+                identity = Identity,
+                config = request.Model is null && !request.AutoApprove
+                    ? null
+                    : new
+                    {
+                        model = request.Model,
+                        approvalPolicy = request.AutoApprove ? AutoApprovePolicy : null
+                    },
+                historyMode = "server",
+                ephemeral = request.Ephemeral ? true : (bool?)null,
+                composition = request.Composition
+            }, ct).ConfigureAwait(false);
+        }
+        catch (ExecRequestException ex) when (request.Composition is not null && ex.Code == AppServerErrors.InvalidParamsCode)
+        {
+            throw new ExecUsageException(ex.Detail ?? ex.Message);
+        }
+
+        if (request.Composition is not null && (!result.TryGetProperty("compositionApplied", out var acknowledgment)
+            || acknowledgment.ValueKind != JsonValueKind.True))
+        {
+            throw new InvalidOperationException("The AppServer did not confirm that the thread composition was applied. No turn was started.");
+        }
 
         return result.GetProperty("thread").GetProperty("id").GetString()
             ?? throw new InvalidOperationException("AppServer returned a thread with no id.");
@@ -111,16 +126,21 @@ internal static class ExecThreads
                 ? m.GetString()
                 : null;
             var code = error.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.Number && c.TryGetInt32(out var value) ? value : 0;
+            var detail = error.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
+                && data.TryGetProperty("detail", out var detailValue) && detailValue.ValueKind == JsonValueKind.String
+                ? detailValue.GetString()
+                : null;
             throw new ExecRequestException(code, string.IsNullOrWhiteSpace(message)
                 ? $"AppServer request '{method}' failed."
-                : message);
+                : message, detail);
         }
 
         return response.RootElement.GetProperty("result").Clone();
     }
 }
 
-internal sealed class ExecRequestException(int code, string message) : InvalidOperationException(message)
+internal sealed class ExecRequestException(int code, string message, string? detail) : InvalidOperationException(message)
 {
     public int Code { get; } = code;
+    public string? Detail { get; } = detail;
 }

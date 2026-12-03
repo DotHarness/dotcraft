@@ -4,6 +4,9 @@
   "title": "ThreadStartResult",
   "type": "object",
   "properties": {
+    "compositionApplied": {
+      "type": "boolean"
+    },
     "instructionSources": {
       "type": "array",
       "items": {

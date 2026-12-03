@@ -37,6 +37,8 @@ items in both dialects.
 This document owns prompt layers. [Session Core](session-core.md) owns their durable history and
 thread lifecycle; provider adapters serialize the resulting ordered content.
 
+A [Thread Composition](thread-composition.md) can replace or append to the system prompt independently of tool selection. Default instructions for a Thread with an exact tool list are generated for its effective tool snapshot.
+
 ## 2. Base Instruction Pipeline
 
 Ordinary generated agents build base instructions from stable sections in this order:

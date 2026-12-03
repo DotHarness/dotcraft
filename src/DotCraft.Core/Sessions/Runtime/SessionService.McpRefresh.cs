@@ -10,7 +10,7 @@ public sealed partial class SessionService
         cancellationToken.ThrowIfCancellationRequested();
         foreach (var runtime in _runtimeRegistry.Values)
         {
-            if (runtime.Thread.Status != ThreadStatus.Active || runtime.Commands.IsClosed)
+            if (runtime.Thread.Composition?.InheritTools == false || runtime.Thread.Status != ThreadStatus.Active || runtime.Commands.IsClosed)
                 continue;
             runtime.MarkToolSnapshotDirty();
             runtime.McpRefresh.Request(
