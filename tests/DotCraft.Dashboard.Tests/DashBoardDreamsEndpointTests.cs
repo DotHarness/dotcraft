@@ -39,7 +39,7 @@ public sealed class DashBoardDreamsEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task DreamsEndpoints_RunReviewApplyRestoreAndArchive()
+    public async Task DreamsEndpoints_RunAppliesThenDetailAndArchive()
     {
         await using var service = CreateService();
         await using var app = await CreateDashboardAppAsync(service);
@@ -49,9 +49,7 @@ public sealed class DashBoardDreamsEndpointTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, started.StatusCode);
         var runId = await WaitForFinishedRunAsync(service);
 
-        using var status = await ReadJsonAsync(http, "/dashboard/api/dreams/status");
-        Assert.Equal(1, status.RootElement.GetProperty("pendingCount").GetInt32());
-        Assert.False(status.RootElement.GetProperty("autoApply").GetBoolean());
+        Assert.Equal("Deploy on Thursdays.", await File.ReadAllTextAsync(Path.Combine(_store, "deploy.md")));
 
         using var details = await ReadJsonAsync(http, $"/dashboard/api/dreams/runs/{runId}");
         var file = Assert.Single(details.RootElement.GetProperty("files").EnumerateArray());
@@ -60,36 +58,10 @@ public sealed class DashBoardDreamsEndpointTests : IDisposable
         Assert.Equal("Deploy on Thursdays.", file.GetProperty("candidate").GetString());
         Assert.Contains("deploy.md", details.RootElement.GetProperty("manifest").GetString(), StringComparison.Ordinal);
 
-        using var applied = await http.PostAsync($"/dashboard/api/dreams/runs/{runId}/apply", content: null);
-        Assert.Equal(HttpStatusCode.OK, applied.StatusCode);
-        Assert.Equal("Deploy on Thursdays.", await File.ReadAllTextAsync(Path.Combine(_store, "deploy.md")));
-
-        using var restored = await http.PostAsync($"/dashboard/api/dreams/runs/{runId}/restore", content: null);
-        Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
-        Assert.Equal(DreamsReviewStatuses.Discarded, service.LoadRun(runId)!.ReviewStatus);
-        Assert.Equal("Deploy on Fridays.", await File.ReadAllTextAsync(Path.Combine(_store, "deploy.md")));
-
         using var archived = await http.PostAsync($"/dashboard/api/dreams/runs/{runId}/archive", content: null);
         Assert.Equal(HttpStatusCode.OK, archived.StatusCode);
         using var runs = await ReadJsonAsync(http, "/dashboard/api/dreams/runs");
         Assert.Equal(runId, Assert.Single(runs.RootElement.GetProperty("runs").EnumerateArray()).GetProperty("id").GetString());
-    }
-
-    [Fact]
-    public async Task DreamsApply_WhenTheStoreChanged_ReturnsConflict()
-    {
-        await using var service = CreateService();
-        await using var app = await CreateDashboardAppAsync(service);
-        using var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
-        await service.RequestRunAsync();
-        var runId = await WaitForFinishedRunAsync(service);
-        File.WriteAllText(Path.Combine(_store, "deploy.md"), "Edited by the user.");
-
-        using var applied = await http.PostAsync($"/dashboard/api/dreams/runs/{runId}/apply", content: null);
-
-        Assert.Equal(HttpStatusCode.Conflict, applied.StatusCode);
-        Assert.Equal(DreamsReviewStatuses.Pending, service.LoadRun(runId)!.ReviewStatus);
-        Assert.Equal("Edited by the user.", await File.ReadAllTextAsync(Path.Combine(_store, "deploy.md")));
     }
 
     [Fact]
@@ -105,7 +77,6 @@ public sealed class DashBoardDreamsEndpointTests : IDisposable
         using var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
         await service.RequestRunAsync();
         var first = await WaitForFinishedRunAsync(service);
-        service.ApplyRun(first);
         await service.RequestRunAsync();
         var second = await WaitForFinishedRunAsync(service, first);
         service.ArchiveRun(second);

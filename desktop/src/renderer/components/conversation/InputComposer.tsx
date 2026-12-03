@@ -1,4 +1,5 @@
 import { savePlainComposerDraft } from '../../utils/plainComposerDraft'
+import type { ComposerWindow } from './composerFocus'
 import { hasPendingPastedText, usePastedText } from './usePastedText'
 import { buildComposerHistory, queuedInputToComposerDraft, linearLengthOfComposerEntry, type ComposerHistoryEntry, type ComposerDraftSnapshot } from '../../utils/composerHistory'
 import { useComposerContextStore } from '../../stores/composerContextStore'
@@ -767,15 +768,20 @@ function InputComposerCore({
     const focus = (): void => {
       richRef.current?.focus()
     }
-    const setTextAndFocus = (value: string): void => {
-      richRef.current?.setPlainText(value)
+    const prefill = (value: string): boolean => {
+      const rich = richRef.current
+      if (!value || !rich || rich.getText().trim()) return false
+      rich.setPlainText(value)
+      rich.setSelectionRange({ start: value.length, end: value.length })
       setTimeout(() => richRef.current?.focus(), 0)
+      return true
     }
-    ;(window as Window & { __inputComposerFocus?: () => void }).__inputComposerFocus = focus
-    ;(window as Window & { __inputComposerSetText?: (v: string) => void }).__inputComposerSetText = setTextAndFocus
+    const composerWindow = window as ComposerWindow
+    composerWindow.__inputComposerFocus = focus
+    composerWindow.__inputComposerPrefill = prefill
     return () => {
-      delete (window as Window & { __inputComposerFocus?: () => void }).__inputComposerFocus
-      delete (window as Window & { __inputComposerSetText?: (v: string) => void }).__inputComposerSetText
+      delete composerWindow.__inputComposerFocus
+      delete composerWindow.__inputComposerPrefill
     }
   }, [isSideChat])
 

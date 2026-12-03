@@ -53,15 +53,13 @@ DotCraft usually saves memory while it replies. To catch what it missed, turn on
 
 ## Dreams
 
-![Reviewing a Dreams run](https://github.com/DotHarness/resources/raw/master/dotcraft/docs/dreams.webp)
+![A Dreams run](https://github.com/DotHarness/resources/raw/master/dotcraft/docs/dreams.webp)
 
 Over time, memory collects duplicates and facts that no longer hold. Dreams tidies it in the background: it merges duplicates, fixes facts that no longer match the workspace, and keeps `MEMORY.md` short. It also checks memory against `AGENTS.md`, and when the two disagree, `AGENTS.md` wins. If a memory is clearly newer than `AGENTS.md`, Dreams keeps it and flags it in the run's summary for you to check. Dreams never edits `AGENTS.md`.
 
-Turn it on in Desktop under **Settings → Personalization → Dreams**. Dreams then runs on its own while DotCraft is running, at most once a day by default, and only after several chats have used memory since the last run. Under **Manage**, change the frequency or choose **Run now** to tidy memory right away.
+Turn it on in Desktop under **Settings → Personalization → Dreams**. Dreams then runs on its own while DotCraft is running, at most once a day by default, and only after several chats have used memory since the last run. While it is on, **Dreams frequency** appears below it. To tidy memory right away, choose **Run now** in the Dreams view of the Memory Studio plugin.
 
-Each run proposes a change to memory, and memory stays as it is until you apply it. In the run list under **Manage**, choose **Review** to open the run in Dashboard, compare each changed file before and after, then apply or discard it. If you change your mind after applying, Dashboard can restore memory to how it was before the run, as long as memory hasn't changed since. If memory changed while a run was working, its result can't be applied; run Dreams again.
-
-To let each run take effect without review, turn on **Auto-update Dreams** under **Manage**. Runs already waiting for review still wait for you.
+Each run updates memory as soon as it finishes. To see what a run changed, open it in the Dreams view of the Memory Studio plugin, or in [Dashboard](../self-hosting/observability), and compare each changed file before and after. If memory changed while a run was working, the run leaves memory as it is and the next run tries again.
 
 ## Give an agent its own memory
 
@@ -78,4 +76,4 @@ To forget one thing, ask DotCraft to forget it, or delete its file and its line 
 ## Related docs
 
 - [Skills](./skills) — memory keeps facts, skills keep methods: a workflow that worked gets reused next time
-- [Observability](../self-hosting/observability) — review Dreams runs and session traces in Dashboard
+- [Observability](../self-hosting/observability) — see Dreams runs and session traces in Dashboard

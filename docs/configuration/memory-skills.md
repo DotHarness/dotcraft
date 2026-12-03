@@ -24,7 +24,6 @@ The three switches apply to chats created after the change. The other settings a
 | `Dreams.Enabled` | Runs Dreams on a schedule to tidy memory. Requires `Memory.Enabled` | `false` |
 | `Dreams.Interval` | Minimum time since a memory was last tidied before a scheduled run | `24:00:00` |
 | `Dreams.MinSessionsSinceLastRun` | Minimum chats that used a memory and completed a turn since it was last tidied before a scheduled run | `3` |
-| `Dreams.AutoApply` | Applies each later successful run without review. Runs already waiting for review are unaffected | `false` |
 | `Dreams.StartupDelay` | Delay before the first scheduled check after AppServer starts | `00:05:00` |
 | `ConsolidationModel` | Top-level key. Model for Dreams runs. Empty uses the main model | Empty |
 

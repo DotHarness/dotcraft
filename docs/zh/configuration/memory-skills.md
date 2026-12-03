@@ -24,7 +24,6 @@
 | `Dreams.Enabled` | 按计划运行梦境来整理记忆，依赖 `Memory.Enabled` | `false` |
 | `Dreams.Interval` | 一份记忆距上次整理至少要隔多久，才会进行计划运行 | `24:00:00` |
 | `Dreams.MinSessionsSinceLastRun` | 一份记忆自上次整理以来，至少要有多少个对话用过它并完成一轮，才会进行计划运行 | `3` |
-| `Dreams.AutoApply` | 之后每次成功运行的结果不经审阅直接应用，已在等待审阅的运行不受影响 | `false` |
 | `Dreams.StartupDelay` | AppServer 启动后，第一次计划检查前的等待时间 | `00:05:00` |
 | `ConsolidationModel` | 顶层配置项。梦境运行使用的模型，空值使用主模型 | 空 |
 

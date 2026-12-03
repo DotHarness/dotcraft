@@ -14,9 +14,6 @@ public sealed class DreamsConfig
     [ConfigField(Hint = "Minimum time since a store's last consolidation before a scheduled Dreams run.")]
     public TimeSpan Interval { get; set; } = TimeSpan.FromHours(24);
 
-    [ConfigField(Hint = "Automatically apply successful Dreams runs.")]
-    public bool AutoApply { get; set; }
-
     [ConfigField(Min = 1, Hint = "Minimum conversations that used a store since its last consolidation before a scheduled Dreams run.")]
     public int MinSessionsSinceLastRun { get; set; } = 3;
 

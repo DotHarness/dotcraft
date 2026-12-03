@@ -12,15 +12,8 @@ import { renderPanel } from './panel.js';
 import { DREAMS_FILTERS, detailOpen, detailSkeleton, dreamChangeSummary, dreamRunCard, dreamRunDetail, dreamStatus, dreamTitle } from './dreams-view.js';
 
 const DONE = {
-  apply: 'Changes applied to memory.',
-  restore: 'Memory restored to how it was before this run.',
-  discard: 'Run discarded. Memory is unchanged.',
   archive: 'Run archived.',
   cancel: 'Cancel requested.'
-};
-const CONFLICT = {
-  apply: 'Memory changed after this run started, so its result wasn’t applied. Run Dreams again to consolidate the current memory.',
-  restore: 'Memory changed after this run was applied, so it no longer matches the run’s result and wasn’t restored.'
 };
 const BUSY_REASON = 'Runs can’t be deleted while one is in progress.';
 
@@ -41,7 +34,7 @@ function runList() {
   return `<ul class="dash-select-list" aria-label="Dreams runs">${visible.map(run => {
     const status = dreamStatus(run);
     const changes = dreamChangeSummary(run);
-    return `<li><button type="button" class="dash-select-row" data-action="select-dream-run" data-run="${esc(run.id)}"${run.id === dreams.selectedId ? ' aria-current="true"' : ''}${run.reviewStatus === 'archived' ? ' data-faded' : ''}>
+    return `<li><button type="button" class="dash-select-row" data-action="select-dream-run" data-run="${esc(run.id)}"${run.id === dreams.selectedId ? ' aria-current="true"' : ''}${run.archived ? ' data-faded' : ''}>
       <span class="dash-select-row__mark">${statusIndicator(status.tone, status.label)}</span>
       <span class="dash-select-row__text">
         <span class="dash-select-row__title">${esc(dreamTitle(run))}</span>
@@ -56,7 +49,7 @@ function detail() {
   if (dreams.detailLoading) return detailSkeleton();
   const data = dreams.details?.run?.id === dreams.selectedId ? dreams.details : null;
   const run = data?.run ?? dreams.runs.find(candidate => candidate.id === dreams.selectedId);
-  return run ? dreamRunDetail(run, data) : emptyState('moon', 'Select a run to review');
+  return run ? dreamRunDetail(run, data) : emptyState('moon', 'Select a run');
 }
 
 function render() {
@@ -80,10 +73,9 @@ function render() {
             change: 'set-dreams-filter',
             options: [
               { value: 'all', label: `All runs (${count('all')})` },
-              { value: 'pending', label: `Needs review (${count('pending')})` },
               { value: 'applied', label: `Applied (${count('applied')})` },
               { value: 'archived', label: `Archived (${count('archived')})` },
-              { value: 'other', label: `Discarded, failed, or skipped (${count('other')})` }
+              { value: 'other', label: `Failed or skipped (${count('other')})` }
             ]
           })}
           ${iconButton('trash2', 'Delete all runs', { tone: 'danger', disabled: deleteBlocked(), disabledReason: BUSY_REASON, attributes: { 'data-action': 'delete-all-dream-runs' } })}
@@ -113,7 +105,7 @@ async function refreshDreams() {
   dreams.status = status ?? {};
   dreams.runs = Array.isArray(list?.runs) ? list.runs : [];
   if (!dreams.runs.some(run => run.id === dreams.selectedId)) {
-    dreams.selectedId = (dreams.runs.find(run => run.reviewStatus === 'pending' && run.status !== 'running') ?? dreams.runs[0])?.id ?? null;
+    dreams.selectedId = dreams.runs[0]?.id ?? null;
   }
   if (dreams.selectedId) await loadRun(dreams.selectedId);
   else render();
@@ -145,8 +137,7 @@ async function runAction(runId, action) {
     await requestJson(`/dreams/runs/${encodeURIComponent(runId)}/${action}`, 'POST');
     showToast(DONE[action], 'success');
   } catch (error) {
-    if (error.status === 409 && CONFLICT[action]) showToast(CONFLICT[action], 'error', 10000);
-    else showToast(error.message, 'error');
+    showToast(error.message, 'error');
   }
   await refreshDreams();
 }
@@ -198,20 +189,10 @@ function openRunMenu(anchor, runId) {
   const run = dreams.runs.find(candidate => candidate.id === runId);
   if (!run) return;
   const items = [];
-  if (run.reviewStatus === 'applied') items.push({ label: 'Restore memory…', iconName: 'rotateCcw', onSelect: () => restoreRun(runId) });
-  if (run.status !== 'running' && run.reviewStatus !== 'archived') items.push({ label: 'Archive', iconName: 'archive', onSelect: () => runAction(runId, 'archive') });
+  if (run.status !== 'running' && !run.archived) items.push({ label: 'Archive', iconName: 'archive', onSelect: () => runAction(runId, 'archive') });
   if (items.length) items.push('separator');
   items.push({ label: 'Delete run…', iconName: 'trash2', danger: true, disabled: deleteBlocked(), title: BUSY_REASON, onSelect: () => deleteRuns(runId) });
   openMenu(anchor, items, { align: 'right' });
-}
-
-async function restoreRun(runId) {
-  const confirmed = await confirmDialog({
-    title: 'Restore memory?',
-    message: 'Memory goes back to how it was before this run, and the run is marked discarded.',
-    confirmLabel: 'Restore'
-  });
-  if (confirmed) await runAction(runId, 'restore');
 }
 
 registerPanel('dreams', refreshDreams);

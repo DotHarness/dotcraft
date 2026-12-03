@@ -5,26 +5,20 @@ import { button, chevron, esc, facts, icon, iconButton, kv, mono, errorNotice, s
 const CHANGE_LABEL = { added: 'New', updated: 'Edited', deleted: 'Removed' };
 
 export const DREAMS_FILTERS = {
-  pending: run => run.reviewStatus === 'pending',
-  applied: run => run.reviewStatus === 'applied',
-  archived: run => run.reviewStatus === 'archived',
-  other: run => !['pending', 'applied', 'archived'].includes(run.reviewStatus ?? '')
+  applied: run => !run.archived && run.status === 'succeeded',
+  archived: run => Boolean(run.archived),
+  other: run => !run.archived && !['succeeded', 'running'].includes(run.status)
 };
 
 export const detailOpen = new Map();
 
 export function dreamStatus(run) {
   if (run.status === 'running') return { tone: 'pending', label: 'Running' };
+  if (run.archived) return { tone: 'neutral', label: 'Archived' };
   if (run.status === 'failed') return { tone: 'error', label: 'Failed' };
   if (run.status === 'skipped') return { tone: 'neutral', label: 'Skipped' };
   if (run.status === 'canceled') return { tone: 'neutral', label: 'Canceled' };
-  switch (run.reviewStatus) {
-    case 'pending': return { tone: 'warning', label: 'Needs review' };
-    case 'applied': return { tone: 'success', label: run.autoApplied ? 'Applied automatically' : 'Applied' };
-    case 'discarded': return { tone: 'neutral', label: 'Discarded' };
-    case 'archived': return { tone: 'neutral', label: 'Archived' };
-    default: return { tone: 'neutral', label: 'Finished' };
-  }
+  return { tone: 'success', label: 'Applied' };
 }
 
 export function dreamTitle(run) {
@@ -121,7 +115,6 @@ export function dreamRunCard(run) {
 export function dreamRunDetail(run, data) {
   const files = Array.isArray(data?.files) ? data.files : [];
   const running = run.status === 'running';
-  const pending = run.reviewStatus === 'pending' && !running;
   const failed = run.errorType || (run.message && run.status === 'failed');
   return `<article class="dash-dream-detail" aria-label="${esc(dreamTitle(run))}">
     <header class="dash-dream-detail__head">
@@ -131,8 +124,6 @@ export function dreamRunDetail(run, data) {
       <div class="dash-dream-detail__actions">
         ${run.threadId ? button('Open trace', { variant: 'ghost', size: 'sm', iconName: 'externalLink', attributes: { 'data-action': 'open-thread', 'data-thread': run.threadId } }) : ''}
         ${running ? button('Cancel run', { size: 'sm', attributes: { 'data-action': 'dream-action', 'data-op': 'cancel', 'data-run': run.id } }) : ''}
-        ${pending ? button('Discard', { variant: 'outline', size: 'sm', attributes: { 'data-action': 'dream-action', 'data-op': 'discard', 'data-run': run.id } }) : ''}
-        ${pending ? button('Apply to memory', { variant: 'primary', size: 'sm', attributes: { 'data-action': 'dream-action', 'data-op': 'apply', 'data-run': run.id } }) : ''}
         ${iconButton('ellipsis', 'More actions', { iconSize: 16, attributes: { 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-action': 'open-dream-menu', 'data-run': run.id } })}
       </div>
     </header>

@@ -1,12 +1,13 @@
 import { Button, CatalogPage, CatalogToolbarButton, Skeleton, type CatalogPageProps, type DesktopPluginViewProps } from '@dotcraft/plugin'
-import { CircleDot, Clock, Database, Plus, RefreshCw, Settings, Tag } from 'lucide-react'
+import { CircleDot, Clock, Database, Play, Plus, RefreshCw, Settings, Tag } from 'lucide-react'
 import { useEffect, useMemo, useState, type JSX } from 'react'
-import { ConsolidationTab, RunReview, useRunTitle, type RunFilters } from './consolidation/ConsolidationTab'
+import { ConsolidationTab, RunDetail, useRunTitle, type RunFilters } from './consolidation/ConsolidationTab'
 import type { RunStatusFilter } from './consolidation/dreamRuns'
+import { useDreamsRun } from './consolidation/useDreamsRun'
 import { errorMessage } from './data/rpc'
 import { clearStore, type MemoryStore } from './data/stores'
 import { ALL, EntriesTab, UNTYPED, useStoreLabel, type AgeFilter, type EntryFilters } from './entries/EntriesTab'
-import { useDreamRuns, useMemoryFs, usePolicyState, useStores, useWorkspaceName, type Loaded } from './hooks/useMemoryData'
+import { useDreamRuns, useMemoryFs, usePolicyState, useStores, useWorkspaceName, useWorkspacePath, type Loaded } from './hooks/useMemoryData'
 import { useT } from './i18n'
 import { Notice } from './shared/ui'
 import { onMemoryChanged, openMemoryDialog } from './state/memoryDialog'
@@ -32,8 +33,9 @@ export function MemoryView({ host }: DesktopPluginViewProps): JSX.Element {
   const stores = useStores(host)
   const policy = usePolicyState(host)
   const dreams = useDreamRuns(host)
+  const dreamsRun = useDreamsRun(host, useWorkspacePath(host), dreams.reload)
   const [tab, setTab] = useState<Tab>('entries')
-  const [reviewRunId, setReviewRunId] = useState<string | null>(null)
+  const [openRunId, setOpenRunId] = useState<string | null>(null)
   const [filters, setFilters] = useState<EntryFilters>({ query: '', store: ALL, type: ALL, age: 'all' })
   const [runFilters, setRunFilters] = useState<RunFilters>({ query: '', store: ALL, status: 'all' })
 
@@ -75,8 +77,8 @@ export function MemoryView({ host }: DesktopPluginViewProps): JSX.Element {
     }
   }
   const tabLabel = (value: Tab): string => value === 'dreams' ? t('tab.dreams') : t('view.title')
-  const reviewedRun = reviewRunId ? dreams.value?.find((run) => run.id === reviewRunId) : undefined
-  const runPageTitle = reviewedRun ? runTitle(reviewedRun) : t('tab.dreams')
+  const openRun = openRunId ? dreams.value?.find((run) => run.id === openRunId) : undefined
+  const runPageTitle = openRun ? runTitle(openRun) : t('tab.dreams')
 
   const actions = (
     <>
@@ -86,7 +88,19 @@ export function MemoryView({ host }: DesktopPluginViewProps): JSX.Element {
         label={t('view.settings')}
         onClick={() => host.navigation.openSettingsSection('personalization')}
       />
-      {writableStore ? (
+      {tab === 'dreams' ? (
+        <Button
+          variant="primary"
+          size="toolbar"
+          iconLeft={<Play size={15} aria-hidden />}
+          title={dreamsRun.enabled ? undefined : t('dreams.runOff')}
+          disabled={!dreamsRun.enabled}
+          loading={dreamsRun.running}
+          onClick={() => void dreamsRun.run()}
+        >
+          {t('dreams.runNow')}
+        </Button>
+      ) : writableStore ? (
         <Button
           variant="primary"
           size="toolbar"
@@ -107,13 +121,13 @@ export function MemoryView({ host }: DesktopPluginViewProps): JSX.Element {
     onValueChange
   })
 
-  const chrome: Pick<CatalogPageProps, 'title' | 'tabs' | 'breadcrumb' | 'actions' | 'search' | 'filters'> = reviewRunId
+  const chrome: Pick<CatalogPageProps, 'title' | 'tabs' | 'breadcrumb' | 'actions' | 'search' | 'filters'> = openRunId
     ? {
         title: runPageTitle,
         breadcrumb: {
           parentLabel: tabLabel('dreams'),
           currentLabel: runPageTitle,
-          onBack: () => setReviewRunId(null)
+          onBack: () => setOpenRunId(null)
         }
       }
     : {
@@ -177,9 +191,7 @@ export function MemoryView({ host }: DesktopPluginViewProps): JSX.Element {
                 value: runFilters.status,
                 options: [
                   { value: 'all', label: t('dreams.filter.anyStatus') },
-                  { value: 'pending', label: t('dreams.status.pending') },
                   { value: 'applied', label: t('dreams.status.applied') },
-                  { value: 'discarded', label: t('dreams.status.discarded') },
                   { value: 'failed', label: t('dreams.status.failed') }
                 ],
                 onValueChange: (status: string) => setRunFilters((previous) => ({ ...previous, status: status as RunStatusFilter }))
@@ -190,7 +202,7 @@ export function MemoryView({ host }: DesktopPluginViewProps): JSX.Element {
       }
 
   const body = (): JSX.Element => {
-    if (reviewRunId) return <RunReview runId={reviewRunId} onChanged={refresh} />
+    if (openRunId) return <RunDetail runId={openRunId} onArchived={() => { setOpenRunId(null); dreams.reload() }} />
     if (tab === 'dreams') {
       return (
         <LoadState loaded={dreams} unsupported={t('unsupported.dreams')}>
@@ -199,7 +211,7 @@ export function MemoryView({ host }: DesktopPluginViewProps): JSX.Element {
               runs={runs}
               stores={storeList}
               filters={runFilters}
-              onOpen={(runId) => setReviewRunId(runId)}
+              onOpen={(runId) => setOpenRunId(runId)}
             />
           )}
         </LoadState>

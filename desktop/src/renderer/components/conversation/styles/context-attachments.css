@@ -361,6 +361,12 @@ button.dc-context-attachment__title {
 .dc-feedback-value {
   margin-top: 2px;
 }
+.dc-feedback-value--quote {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
 .dc-feedback-annotation__actions {
   display: flex;
   flex-shrink: 0;

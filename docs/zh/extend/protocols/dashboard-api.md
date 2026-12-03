@@ -140,9 +140,9 @@ fingerprint 同时覆盖内容和有序来源。等价快照会去重。该诊�
 
 ### `GET /dashboard/api/dreams/status`
 
-返回工作区的 Dreams 设置（`enabled`、`interval`、`autoApply`、`minSessionsSinceLastRun`）、`running`、`nextRunAt`、最近一次运行 `lastRun`（Dreams 从未运行时为 `null`），以及等待审阅的运行数 `pendingCount`。
+返回工作区的 Dreams 设置（`enabled`、`interval`、`minSessionsSinceLastRun`）、`running`、`nextRunAt`，以及最近一次运行 `lastRun`（Dreams 从未运行时为 `null`）。
 
-一次运行包含 `id`、`scope`（工作区记忆 store 不带此字段，否则是某个 Agent Profile 自有 store 的 scope）、`status`（`running`、`succeeded`、`skipped`、`failed` 或 `canceled`）、`trigger`（`manual` 或 `scheduled`）、时间戳、`changes`（这次运行新增、更新和删除的记忆文件，以及 `MEMORY.md` 是否变化）、`reviewStatus`（`pending`、`applied`、`discarded` 或 `archived`）、`autoApplied`、`summary`、`errorType` 和 `message`，以及内部的 `threadId` 和 `turnId`。完整字段见 [AppServer 协议规范](https://github.com/DotHarness/dotcraft/blob/main/specs/protocols/appserver-protocol.md#271-run-object)。
+一次运行包含 `id`、`scope`（工作区记忆 store 不带此字段，否则是某个 Agent Profile 自有 store 的 scope）、`status`（`running`、`succeeded`、`skipped`、`failed` 或 `canceled`）、`trigger`（`manual` 或 `scheduled`）、时间戳、`changes`（这次运行新增、更新和删除的记忆文件，以及 `MEMORY.md` 是否变化）、`archived`、`summary`、`errorType` 和 `message`（运行期间记忆有变化、因此没有应用时为 `storeChanged`），以及内部的 `threadId` 和 `turnId`。完整字段见 [AppServer 协议规范](https://github.com/DotHarness/dotcraft/blob/main/specs/protocols/appserver-protocol.md#271-run-object)。
 
 ### `GET /dashboard/api/dreams/runs`
 
@@ -150,7 +150,7 @@ fingerprint 同时覆盖内容和有序来源。等价快照会去重。该诊�
 
 ### `GET /dashboard/api/dreams/runs/{runId}`
 
-以 `{ run, files, manifest }` 返回单次运行及其审阅材料。`files` 列出这次运行改动的每个文件（包括 `MEMORY.md`），带有 `name`、`change`（`added`、`updated` 或 `deleted`）、运行开始时的 `baseline` 文本和提议的 `candidate` 文本。新增文件没有 `baseline`，删除的文件没有 `candidate`。`manifest` 是这次运行的输入清单 Markdown，没有时为空字符串。run 不存在时返回 `404 Not Found`。
+以 `{ run, files, manifest }` 返回单次运行及其改动。`files` 列出这次运行改动的每个文件（包括 `MEMORY.md`），带有 `name`、`change`（`added`、`updated` 或 `deleted`）、运行开始时的 `baseline` 文本和运行写出的 `candidate` 文本。新增文件没有 `baseline`，删除的文件没有 `candidate`。`manifest` 是这次运行的输入清单 Markdown，没有时为空字符串。run 不存在时返回 `404 Not Found`。
 
 ### `POST /dashboard/api/dreams/run`
 
@@ -160,17 +160,14 @@ fingerprint 同时覆盖内容和有序来源。等价快照会去重。该诊�
 
 ### `POST /dashboard/api/dreams/runs/{runId}/{action}`
 
-对单次运行执行审阅动作，返回更新后的 `{ run }`。
+对单次运行执行动作，返回更新后的 `{ run }`。
 
 | `action` | 适用于 | 效果 |
 |----------|--------|------|
-| `apply` | pending 的运行 | 用这次运行的 candidate 替换 store 的记忆文件和 `MEMORY.md`，前提是 store 仍与运行的 baseline 一致 |
-| `restore` | applied 的运行 | 写回这次运行的 baseline，前提是 store 仍与运行的 candidate 一致。运行随之变为 `discarded` |
-| `discard` | pending 的运行 | 把运行标记为 `discarded`，store 保持不变 |
 | `archive` | 未在运行的运行 | 把运行标记为 `archived`，AppServer 默认列表不再显示它。运行文件、内部线程和 trace 都保留 |
 | `cancel` | 正在运行的运行 | 尽力取消这次运行 |
 
-运行开始后 store 有变化时，`apply` 返回 `409 Conflict` 和 `code: "storeChanged"`，并把这个错误记在运行上，运行保持 pending，store 不受影响。store 与运行结果不再一致时，`restore` 同样返回 `409 Conflict`。错误返回 `{ error, code }`。run 不存在时返回 `404 Not Found`，动作未知或运行状态不符时返回 `400 Bad Request`。
+错误返回 `{ error }`。run 不存在时返回 `404 Not Found`，动作未知或运行状态不符时返回 `400 Bad Request`。
 
 ### `DELETE /dashboard/api/dreams/runs/{runId}`
 

@@ -8,14 +8,12 @@ function HookHost(props: {
   change: ConfigChangedPayload | null
   changeSeq: number
   mcpEnabled?: boolean
-  reloadDreamsStatus?: () => Promise<void> | void
   reloadMcpData?: () => Promise<void> | void
 }): JSX.Element {
   useSettingsWorkspaceConfigChangeEffects({
     change: props.change,
     changeSeq: props.changeSeq,
     mcpEnabled: props.mcpEnabled ?? false,
-    reloadDreamsStatus: props.reloadDreamsStatus,
     reloadMcpData: props.reloadMcpData ?? vi.fn()
   })
 
@@ -31,8 +29,6 @@ beforeEach(() => {
 
 describe('useSettingsWorkspaceConfigChangeEffects', () => {
   it('does not replay an already-seen event on initial mount', () => {
-    const reloadDreamsStatus = vi.fn()
-
     render(
       <HookHost
         change={{
@@ -41,11 +37,9 @@ describe('useSettingsWorkspaceConfigChangeEffects', () => {
           changedAt: '2026-04-19T10:15:03Z'
         }}
         changeSeq={1}
-        reloadDreamsStatus={reloadDreamsStatus}
       />
     )
 
-    expect(reloadDreamsStatus).not.toHaveBeenCalled()
     expect(refreshConfig).not.toHaveBeenCalled()
   })
 
@@ -117,46 +111,18 @@ describe('useSettingsWorkspaceConfigChangeEffects', () => {
     })
   })
 
-  it('reloads Dreams status when a Dreams or memory key path changes', async () => {
-    const reloadDreamsStatus = vi.fn()
-    const { rerender } = render(<HookHost change={null} changeSeq={0} reloadDreamsStatus={reloadDreamsStatus} />)
-
-    rerender(
-      <HookHost
-        change={{ source: 'config/value/write', regions: ['Dreams.Interval'], changedAt: '2026-04-19T10:15:03Z' }}
-        changeSeq={1}
-        reloadDreamsStatus={reloadDreamsStatus}
-      />
-    )
-    rerender(
-      <HookHost
-        change={{ source: 'config/value/write', regions: ['Memory.Enabled'], changedAt: '2026-04-19T10:15:04Z' }}
-        changeSeq={2}
-        reloadDreamsStatus={reloadDreamsStatus}
-      />
-    )
-
-    await waitFor(() => {
-      expect(reloadDreamsStatus).toHaveBeenCalledTimes(2)
-    })
-    expect(refreshConfig).not.toHaveBeenCalled()
-  })
-
-  it('refreshes configuration and Dreams status on the memory domain tag', async () => {
-    const reloadDreamsStatus = vi.fn()
-    const { rerender } = render(<HookHost change={null} changeSeq={0} reloadDreamsStatus={reloadDreamsStatus} />)
+  it('refreshes configuration on the memory domain tag', async () => {
+    const { rerender } = render(<HookHost change={null} changeSeq={0} />)
 
     rerender(
       <HookHost
         change={{ source: 'memory/reset', regions: ['memory'], changedAt: '2026-04-19T10:15:03Z' }}
         changeSeq={1}
-        reloadDreamsStatus={reloadDreamsStatus}
       />
     )
 
     await waitFor(() => {
       expect(refreshConfig).toHaveBeenCalledTimes(1)
-      expect(reloadDreamsStatus).toHaveBeenCalledTimes(1)
     })
   })
 })

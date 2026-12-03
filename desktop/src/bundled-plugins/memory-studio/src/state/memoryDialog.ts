@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from 'react'
 
 export type MemoryDialogRequest =
-  | { id: number; mode: 'new'; body: string; storeKey?: string }
+  | { id: number; mode: 'new'; storeKey?: string }
   | { id: number; mode: 'existing'; fileName: string; storeKey?: string; path?: string; storeId?: string | null; workspacePath?: string | null }
 
 export type OpenMemoryDialogOptions =
-  | { mode: 'new'; body?: string; storeKey?: string }
+  | { mode: 'new'; storeKey?: string }
   | { mode: 'existing'; fileName: string; storeKey?: string; path?: string; storeId?: string | null; workspacePath?: string | null }
 
 let nextId = 1
@@ -15,7 +15,7 @@ const changeListeners = new Set<() => void>()
 
 export function openMemoryDialog(options: OpenMemoryDialogOptions): void {
   current = options.mode === 'new'
-    ? { id: nextId++, mode: 'new', body: options.body ?? '', storeKey: options.storeKey }
+    ? { id: nextId++, mode: 'new', storeKey: options.storeKey }
     : {
         id: nextId++,
         mode: 'existing',

@@ -35,7 +35,7 @@ public sealed class DreamsStateStore(string dreamsDirectory)
             return Directory.EnumerateDirectories(_runsDir)
                 .Select(directory => Read(Path.Combine(directory, "state.json")))
                 .OfType<DreamsRunState>()
-                .Where(state => includeArchived || state.ReviewStatus != DreamsReviewStatuses.Archived)
+                .Where(state => includeArchived || !state.Archived)
                 .OrderByDescending(static state => state.StartedAt)
                 .ToArray();
         }

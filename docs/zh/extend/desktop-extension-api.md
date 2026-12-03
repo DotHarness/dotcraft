@@ -701,6 +701,7 @@ await host.navigation.openThread(assistant.threadId, assistant.workspacePath);
 | `openAutomation(automationId)` | Automations 视图中的该自动化任务。 |
 | `openSkill(name)` | Skills 视图中的该技能。 |
 | `startChat({ prompt, skill? })` | 当前工作区中的新对话，提示词已填入输入框。技能已安装时，提示词前会带上该技能。用户发送前不会发出任何内容。 |
+| `quoteMessage(message, prompt?)` | 消息所在的对话，整条助手回复作为批注引用到输入框；输入框为空时填入提示词，已有草稿时提示词作为批注评论附上。用户发送前不会发出任何内容。 |
 | `revealToolCall(threadId, callId)` | 该 thread，并滚动到这个 call id 对应的工具调用，展开后短暂高亮。后台终端的 `callId` 指向启动它的命令。 |
 | `openExternal(url)` | 在用户默认浏览器中打开 http(s) URL，或在 Desktop 内处理 `dotcraft:` 链接。其他 scheme 会被拒绝。 |
 | `openPath(path, options?)` | 用其他已安装的应用打开本地文件或文件夹。见[用其他应用打开路径](#用其他应用打开路径)。 |

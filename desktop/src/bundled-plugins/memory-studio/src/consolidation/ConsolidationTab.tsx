@@ -1,14 +1,14 @@
 import { Button } from '@dotcraft/plugin'
 import type { DreamsGetResult, DreamsRunState } from '@dotcraft/sdk/contracts'
-import { Moon } from 'lucide-react'
+import { Archive, Moon } from 'lucide-react'
 import { useEffect, useState, type JSX } from 'react'
-import { errorCode, errorMessage } from '../data/rpc'
+import { errorMessage } from '../data/rpc'
 import type { MemoryStore } from '../data/stores'
 import { ALL, useStoreLabel } from '../entries/EntriesTab'
 import { useLocale, useT, type MessageKey } from '../i18n'
 import { memoryStudioHost } from '../runtime'
 import { EmptyState, FileChangeList, formatDateTime, Notice, StatusIndicator, StatusLabel, type FileChange, type StatusTone } from '../shared/ui'
-import { changeCount, isPendingReview, matchesRunSearch, matchesRunStatus, orderRuns, type RunStatusFilter } from './dreamRuns'
+import { changeCount, matchesRunSearch, matchesRunStatus, orderRuns, type RunStatusFilter } from './dreamRuns'
 import styles from './consolidation.module.css'
 
 export interface RunFilters {
@@ -18,15 +18,12 @@ export interface RunFilters {
 }
 
 function runStatus(run: DreamsRunState): { key: MessageKey; tone: StatusTone } {
-  if (isPendingReview(run)) return { key: 'dreams.status.pending', tone: 'warning' }
-  if (run.reviewStatus === 'applied') return { key: 'dreams.status.applied', tone: 'neutral' }
-  if (run.reviewStatus === 'discarded') return { key: 'dreams.status.discarded', tone: 'neutral' }
   switch (run.status) {
     case 'running': return { key: 'dreams.status.running', tone: 'pending' }
     case 'failed': return { key: 'dreams.status.failed', tone: 'error' }
     case 'skipped': return { key: 'dreams.status.skipped', tone: 'neutral' }
     case 'canceled': return { key: 'dreams.status.canceled', tone: 'neutral' }
-    default: return { key: 'dreams.status.succeeded', tone: 'neutral' }
+    default: return { key: 'dreams.status.applied', tone: 'neutral' }
   }
 }
 
@@ -49,12 +46,11 @@ export function useRunTitle(stores: readonly MemoryStore[]): (run: DreamsRunStat
   return (run) => `${storeName(run)} · ${formatDateTime(locale, run.startedAt)}`
 }
 
-export function RunReview({ runId, onChanged }: { runId: string; onChanged(): void }): JSX.Element {
+export function RunDetail({ runId, onArchived }: { runId: string; onArchived(): void }): JSX.Element {
   const t = useT()
   const [detail, setDetail] = useState<DreamsGetResult | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState<'apply' | 'discard' | null>(null)
-  const [revision, setRevision] = useState(0)
+  const [archiving, setArchiving] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -63,25 +59,21 @@ export function RunReview({ runId, onChanged }: { runId: string; onChanged(): vo
       (failure: unknown) => { if (!cancelled) setError(errorMessage(failure)) }
     )
     return () => { cancelled = true }
-  }, [runId, revision])
+  }, [runId])
 
-  const act = async (action: 'apply' | 'discard'): Promise<void> => {
+  const archive = async (): Promise<void> => {
     const host = memoryStudioHost()
-    if (action === 'discard') {
-      const confirmed = await host.ui.confirm({ title: t('dreams.discardTitle'), message: t('dreams.discardMessage'), confirmLabel: t('dreams.discard'), danger: true })
-      if (!confirmed) return
-    }
-    setBusy(action)
+    const confirmed = await host.ui.confirm({ title: t('dreams.archiveTitle'), message: t('dreams.archiveMessage'), confirmLabel: t('dreams.archive') })
+    if (!confirmed) return
+    setArchiving(true)
     setError(null)
     try {
-      await host.appServer.request(action === 'apply' ? 'dreams/apply' : 'dreams/discard', { runId })
-      host.ui.showToast({ tone: 'success', message: t(action === 'apply' ? 'dreams.applied' : 'dreams.discarded') })
-      onChanged()
-      setRevision((value) => value + 1)
+      await host.appServer.request('dreams/archive', { runId })
+      host.ui.showToast({ tone: 'success', message: t('dreams.archived') })
+      onArchived()
     } catch (failure) {
-      setError(errorCode(failure) === 'storeChanged' ? t('dreams.storeChanged') : errorMessage(failure))
-    } finally {
-      setBusy(null)
+      setError(`${t('dreams.archiveFailed')}: ${errorMessage(failure)}`)
+      setArchiving(false)
     }
   }
 
@@ -97,14 +89,12 @@ export function RunReview({ runId, onChanged }: { runId: string; onChanged(): vo
     <div className={styles.review}>
       {error ? <Notice tone="error">{error}</Notice> : null}
       {status ? <StatusLabel tone={status.tone}>{t(status.key)}</StatusLabel> : null}
-      {run?.summary ? <div className={styles.summary}>{run.summary}</div> : null}
+      {run?.summary || run?.message ? <div className={styles.summary}>{run.summary || run.message}</div> : null}
       {run?.changes?.indexChanged ? <Notice>{t('dreams.indexChanged')}</Notice> : null}
       {detail && files.length === 0 ? <EmptyState title={t('dreams.noChanges')} /> : <FileChangeList files={files} />}
-      {run && isPendingReview(run) ? (
+      {run && run.status !== 'running' ? (
         <div className={styles.actions}>
-          <span className={styles.spacer} />
-          <Button variant="danger" disabled={busy != null} loading={busy === 'discard'} onClick={() => void act('discard')}>{t('dreams.discard')}</Button>
-          <Button variant="primary" disabled={busy != null} loading={busy === 'apply'} onClick={() => void act('apply')}>{t('dreams.apply')}</Button>
+          <Button variant="ghost" iconLeft={<Archive size={14} aria-hidden />} loading={archiving} onClick={() => void archive()}>{t('dreams.archive')}</Button>
         </div>
       ) : null}
     </div>

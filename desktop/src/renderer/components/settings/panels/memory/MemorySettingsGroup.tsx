@@ -4,6 +4,8 @@ import { ActionTooltip } from '../../../ui/ActionTooltip'
 import { Button } from '../../../ui/Button'
 import { PillSwitch } from '../../../ui/PillSwitch'
 import { SettingsGroup, SettingsRow } from '../../SettingsGroup'
+import { SettingsSelect } from '../../ui/SettingsSelect'
+import { formatDreamsIntervalOption } from './dreamsModel'
 import type { DreamsSettings } from './useDreamsSettings'
 
 interface MemoryToggle {
@@ -17,7 +19,6 @@ interface MemorySettingsGroupProps {
   autoExtractToggle: MemoryToggle | null
   personalToggle: MemoryToggle | null
   dreams: DreamsSettings | null
-  onManageDreams: () => void
   deleteMemories: {
     deleting: boolean
     onDelete: () => void
@@ -29,7 +30,6 @@ export function MemorySettingsGroup({
   autoExtractToggle,
   personalToggle,
   dreams,
-  onManageDreams,
   deleteMemories
 }: MemorySettingsGroupProps): JSX.Element {
   const t = useT()
@@ -97,24 +97,39 @@ export function MemorySettingsGroup({
           label={t('settings.personalization.dreams')}
           description={t('settings.personalization.dreamsHint')}
           control={
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Button aria-label={t('settings.personalization.dreamsManageAria')} onClick={onManageDreams}>
-                {t('settings.personalization.dreamsManage')}
-              </Button>
-              <ActionTooltip
-                label=""
-                disabledReason={memoryEnabled ? undefined : t('settings.personalization.memory.requiredForDreams')}
-              >
-                <PillSwitch
-                  checked={dreams.enabled}
-                  disabled={!memoryEnabled || dreams.settingsBusy}
-                  aria-label={t('settings.personalization.dreams')}
-                  onChange={(checked) => {
-                    void dreams.toggleEnabled(checked)
-                  }}
-                />
-              </ActionTooltip>
-            </div>
+            <ActionTooltip
+              label=""
+              disabledReason={memoryEnabled ? undefined : t('settings.personalization.memory.requiredForDreams')}
+            >
+              <PillSwitch
+                checked={dreams.enabled}
+                disabled={!memoryEnabled || dreams.settingsBusy}
+                aria-label={t('settings.personalization.dreams')}
+                onChange={(checked) => {
+                  void dreams.toggleEnabled(checked)
+                }}
+              />
+            </ActionTooltip>
+          }
+        />
+      )}
+      {dreams?.enabled && (
+        <SettingsRow
+          label={t('settings.personalization.dreamsInterval')}
+          description={t('settings.personalization.dreamsIntervalHint')}
+          control={
+            <SettingsSelect
+              ariaLabel={t('settings.personalization.dreamsInterval')}
+              value={dreams.interval}
+              disabled={!memoryEnabled || dreams.settingsBusy}
+              onValueChange={(next) => {
+                void dreams.changeInterval(next)
+              }}
+              options={dreams.intervalOptions.map((optionValue) => ({
+                value: optionValue,
+                label: formatDreamsIntervalOption(optionValue, t)
+              }))}
+            />
           }
         />
       )}

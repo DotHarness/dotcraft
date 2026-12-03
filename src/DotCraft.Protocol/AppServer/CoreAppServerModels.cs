@@ -913,9 +913,9 @@ public sealed class DreamsRunResult : ExtensibleJsonObject
 
 public sealed class DreamsRunState : ExtensibleJsonObject
 {
-    [JsonPropertyName("autoApplied")]
+    [JsonPropertyName("archived")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public Optional<bool> AutoApplied { get; init; }
+    public Optional<bool> Archived { get; init; }
 
     [JsonPropertyName("candidateThreadCount")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -957,10 +957,6 @@ public sealed class DreamsRunState : ExtensibleJsonObject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<string?> Message { get; init; }
 
-    [JsonPropertyName("reviewStatus")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public Optional<string?> ReviewStatus { get; init; }
-
     [JsonPropertyName("scope")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<string?> Scope { get; init; }
@@ -1001,10 +997,6 @@ public sealed class DreamsStatusParams : ExtensibleJsonObject
 
 public sealed class DreamsStatusResult : ExtensibleJsonObject
 {
-    [JsonPropertyName("autoApply")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public Optional<bool> AutoApply { get; init; }
-
     [JsonPropertyName("enabled")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<bool> Enabled { get; init; }

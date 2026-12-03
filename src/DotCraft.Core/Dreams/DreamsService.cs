@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace DotCraft.Dreams;
 
 /// <summary>
-/// Runs Dreams for a workspace: scheduled and manual consolidation of its memory stores, one run at a time, and their review.
+/// Runs Dreams for a workspace: scheduled and manual consolidation of its memory stores, one run at a time.
 /// </summary>
 public sealed partial class DreamsService : IAsyncDisposable
 {
@@ -219,7 +219,7 @@ public sealed partial class DreamsService : IAsyncDisposable
         await _runGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            lock (_reviewSync)
+            lock (_runsSync)
             {
                 clearStores();
                 _artifacts.ClearAll();
@@ -317,10 +317,16 @@ public sealed partial class DreamsService : IAsyncDisposable
             var candidate = DreamsStoreFiles.Read(input.CandidateDirectory);
             state.Changes = DreamsStoreFiles.Diff(baseline, candidate);
             state.Summary = result.Summary;
+            if (state.Changes.Any)
+            {
+                if (!DreamsStoreFiles.TryReplace(store.Directory, baseline, candidate))
+                    return Fail(state, held, DreamsConstants.StoreChangedErrorType, StoreChangedMessage);
+                NotifyStoreChanged();
+            }
+
             Settle(held, commit: true);
             held = null;
-            Review(state, store, baseline, candidate);
-            return Finish(state, DreamsRunStatuses.Succeeded, state.Message);
+            return Finish(state, DreamsRunStatuses.Succeeded, null);
         }
         catch (OperationCanceledException) when (runCts.IsCancellationRequested)
         {
@@ -362,34 +368,6 @@ public sealed partial class DreamsService : IAsyncDisposable
             threads,
             state.Instructions,
             policy);
-    }
-
-    private void Review(
-        DreamsRunState state,
-        DreamsStore store,
-        IReadOnlyDictionary<string, byte[]> baseline,
-        IReadOnlyDictionary<string, byte[]> candidate)
-    {
-        if (state.Changes is not { Any: true })
-        {
-            state.ReviewStatus = DreamsReviewStatuses.Applied;
-            return;
-        }
-
-        state.ReviewStatus = DreamsReviewStatuses.Pending;
-        if (!_config.Dreams.AutoApply)
-            return;
-
-        if (DreamsStoreFiles.TryReplace(store.Directory, baseline, candidate))
-        {
-            state.ReviewStatus = DreamsReviewStatuses.Applied;
-            state.AutoApplied = true;
-            NotifyStoreChanged();
-        }
-        else
-        {
-            RecordStoreChanged(state);
-        }
     }
 
     private static void Record(DreamsRunState state, DreamsGenerationResult result)

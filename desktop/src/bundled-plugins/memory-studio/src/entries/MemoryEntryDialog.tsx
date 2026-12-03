@@ -98,8 +98,7 @@ export function MemoryEntryDialog({ host, request, onClose }: {
   const [snapshot, setSnapshot] = useState<EntrySnapshot | null>(null)
   const [fields, setFields] = useState<MemoryFileFields>(() => ({
     ...EMPTY_FIELDS,
-    name: isNew ? '' : memoryName(request.fileName),
-    body: isNew ? request.body : ''
+    name: isNew ? '' : memoryName(request.fileName)
   }))
   const [loaded, setLoaded] = useState<MemoryFileFields | null>(null)
   const [bodyMode, setBodyMode] = useState<BodyMode>(isNew ? 'edit' : 'preview')
@@ -325,7 +324,7 @@ export function MemoryEntryDialog({ host, request, onClose }: {
   return (
     <ModalDialog
       titleId={titleId}
-      width={500}
+      width={600}
       onDismiss={busy ? undefined : onClose}
       onSubmit={() => { if (canSave && snapshot) void save(snapshot) }}
       bodyClassName={styles.body}

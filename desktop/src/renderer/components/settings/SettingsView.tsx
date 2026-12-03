@@ -77,7 +77,6 @@ import controlRowStyles from './panels/computerUse/ComputerUsePanel.module.css'
 import { showPluginInstalledToast } from '../plugins/pluginToasts'
 
 import { SettingsSelect } from './ui/SettingsSelect'
-import { DreamsPanel } from './panels/memory/DreamsPanel'
 import { MemorySettingsGroup } from './panels/memory/MemorySettingsGroup'
 import { useDreamsSettings } from './panels/memory/useDreamsSettings'
 import { ImageGenerationSettingsGroup } from './panels/imageGeneration/ImageGenerationSettingsGroup'
@@ -266,7 +265,6 @@ export function SettingsView({
   const setShowThinkingContent = useUIStore((s) => s.setShowThinkingContent)
   const capabilities = useConnectionStore((s) => s.capabilities)
   const setExpectedRestart = useConnectionStore((s) => s.setExpectedRestart)
-  const dashboardUrl = useConnectionStore((s) => s.dashboardUrl)
   const plugins = usePluginStore((s) => s.plugins)
   const activeDesktopPluginSettingsPage = useDesktopPluginRegistry((state) =>
     state.settingsPages.find((entry) => entry.settingsKey === activeSettingsTab) ?? null)
@@ -375,12 +373,7 @@ export function SettingsView({
   const { providers, providersManagedRemotely, providersLoading, providersReady, providerError, providerBackends, reloadProviders } =
     useSettingsProviderResources(providerManagementEnabled)
   const personalizationAvailable = configManagementEnabled || memoryManagementEnabled || dreamsCapabilityEnabled
-  const dreams = useDreamsSettings({
-    available: dreamsCapabilityEnabled,
-    personalizationActive: activeSettingsTab === 'personalization',
-    dreamsPageActive: activeSettingsTab === 'dreams',
-    dashboardUrl
-  })
+  const dreams = useDreamsSettings()
   const browserUsePlugin = findPluginEntry(plugins, 'browser') ?? null
   const browserUsePluginReady = !pluginManagementEnabled || browserUsePlugin?.installed === true
   const selectedProvider = providers.find((provider) => provider.id === selectedProviderId) ?? null
@@ -801,7 +794,6 @@ export function SettingsView({
     change: workspaceConfigChange,
     changeSeq: workspaceConfigChangeSeq,
     mcpEnabled,
-    reloadDreamsStatus: dreams.reloadStatus,
     reloadMcpData: async () => {
       await Promise.all([reloadMcpServers(), reloadMcpStatuses()])
     }
@@ -869,11 +861,6 @@ export function SettingsView({
     setVersion(typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.1.0')
   }, [isMac])
 
-  useEffect(() => {
-    if (dreamsCapabilityEnabled || activeSettingsTab !== 'dreams') return
-    runWithoutAppNavigationRecording(() => setActiveSettingsTab('personalization'))
-    replaceCurrentAppNavigationLocation()
-  }, [activeSettingsTab, dreamsCapabilityEnabled])
 
   useEffect(() => {
     let cancelled = false
@@ -1704,7 +1691,6 @@ export function SettingsView({
                         }
                       : null}
                     dreams={dreamsCapabilityEnabled ? dreams : null}
-                    onManageDreams={() => setActiveSettingsTab('dreams')}
                     deleteMemories={memoryManagementEnabled
                       ? {
                           deleting: resettingMemory,
@@ -1719,17 +1705,6 @@ export function SettingsView({
               </GeneralPanel>
             )}
 
-            {dreamsCapabilityEnabled && activeSettingsTab === 'dreams' && (
-              <GeneralPanel>
-                <DreamsPanel
-                  dreams={dreams}
-                  memoryEnabled={memoryEnabled}
-                  dashboardUrl={dashboardUrl}
-                  locale={locale}
-                  onBack={() => setActiveSettingsTab('personalization')}
-                />
-              </GeneralPanel>
-            )}
 
             {activeSettingsTab === 'connections' && (
               <ConnectionsPanel

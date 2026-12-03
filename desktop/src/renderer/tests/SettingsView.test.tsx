@@ -170,20 +170,10 @@ describe('SettingsView', () => {
       PromptSuggestions: { Enabled: true },
       Memory: { Enabled: true, AutoExtract: false },
       Skills: { IncludeSharedSkills: true },
-      Dreams: { Enabled: true, Interval: '1.00:00:00', AutoApply: false },
+      Dreams: { Enabled: true, Interval: '1.00:00:00' },
       Permissions: { DefaultApprovalPolicy: 'default' },
       Tools: { CodeMode: { Mode: 'Only' }, ImageGeneration: { Enabled: true, Provider: null } }
     }
-    const dreamsStatus = {
-      enabled: true,
-      interval: '24:00:00',
-      autoApply: false,
-      minSessionsSinceLastRun: 3,
-      nextRunAt: null,
-      running: false,
-      lastRun: null as any
-    }
-    const dreamRuns: any[] = []
 
     settingsGet.mockResolvedValue({ locale: 'en', connectionMode: 'stdio' })
     settingsSet.mockResolvedValue(undefined)
@@ -204,39 +194,8 @@ describe('SettingsView', () => {
         for (const edit of edits) writeServerConfig(edit.keyPath, edit.value)
         return { status: 'ok', version: 'sha256:test', filePath: 'C:\\sample\\workspace\\.craft\\config.json' }
       }
-      if (method === 'dreams/status') {
-        return { ...dreamsStatus }
-      }
-      if (method === 'dreams/run') {
-        const runNumber = dreamRuns.length + 1
-        const run = {
-          id: runNumber === 1 ? 'dream_20260511000000_test' : `dream_20260511000000_test_${runNumber}`,
-          status: 'succeeded',
-          trigger: 'manual',
-          startedAt: '2026-05-11T00:00:00Z',
-          endedAt: '2026-05-11T00:00:02Z',
-          candidateThreadCount: 2,
-          evidenceThreadIds: ['thread-one'],
-          evidenceSearchCount: 1,
-          evidenceReadCount: 1,
-          changes: { added: [], updated: ['package-manager.md'], deleted: ['old-build-note.md'], indexChanged: true },
-          reviewStatus: 'pending',
-          autoApplied: false,
-          summary: 'Merged two package-manager memories.',
-          threadId: 'thread_dream_fake',
-          turnId: 'turn_dream_fake'
-        }
-        dreamsStatus.lastRun = run
-        dreamRuns.unshift(run)
-        return { ...dreamsStatus }
-      }
       if (method === 'dreams/list') {
-        return { runs: dreamRuns.filter((run) => run.reviewStatus !== 'archived') }
-      }
-      if (method === 'dreams/archive') {
-        const run = dreamRuns.find((item) => item.id === params?.runId) ?? null
-        if (run != null) run.reviewStatus = 'archived'
-        return { run }
+        return { runs: [] }
       }
       if (method === 'channel/list') {
         return { channels: [] }
@@ -314,59 +273,6 @@ describe('SettingsView', () => {
 
     await waitFor(() => {
       expect(appServerRestartManaged).toHaveBeenCalledOnce()
-    })
-  })
-
-  it('archives all Dreams runs sequentially and warns when only some succeed', async () => {
-    const confirm = vi.fn().mockResolvedValue(true)
-    ;(window as Window & { __confirmDialog?: unknown }).__confirmDialog = confirm
-    const defaultSendRequest = appServerSendRequest.getMockImplementation()
-    appServerSendRequest.mockImplementation(async (method: string, params?: Record<string, unknown>) => {
-      if (method === 'dreams/archive' && params?.runId === 'dream_20260511000000_test_2') {
-        throw new Error('archive denied')
-      }
-      return defaultSendRequest?.(method, params)
-    })
-    useConnectionStore.setState({
-      status: 'connected',
-      capabilities: {
-        workspaceConfigManagement: true,
-        memoryManagement: true,
-        dreams: true
-      }
-    })
-
-    renderView()
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Personalization' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Manage Dreams' }))
-    const runNow = await screen.findByRole('button', { name: 'Run now' })
-    fireEvent.click(runNow)
-    await waitFor(() => {
-      expect(appServerSendRequest.mock.calls.filter(([method]) => method === 'dreams/run')).toHaveLength(1)
-    })
-    fireEvent.click(runNow)
-    await waitFor(() => {
-      expect(appServerSendRequest.mock.calls.filter(([method]) => method === 'dreams/run')).toHaveLength(2)
-    })
-
-    fireEvent.click(screen.getByRole('button', { name: 'Archive all' }))
-
-    await waitFor(() => {
-      expect(confirm).toHaveBeenCalledOnce()
-      expect(appServerSendRequest).toHaveBeenCalledWith('dreams/archive', {
-        runId: 'dream_20260511000000_test_2'
-      }, 20_000)
-      expect(appServerSendRequest).toHaveBeenCalledWith('dreams/archive', {
-        runId: 'dream_20260511000000_test'
-      }, 20_000)
-      expect(useToastStore.getState().toasts).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            type: 'warning'
-          })
-        ])
-      )
     })
   })
 

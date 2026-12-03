@@ -42,7 +42,7 @@ The **Instructions** filter shows the `AGENTS.md` content the session actually c
 
 ### Check automation and dream runs
 
-**Automations** lists the automation definitions AppServer hosts, along with their current activity. **Dreams** is where you review the memory changes each Dreams run proposes, file by file, and apply or discard them. If an applied run turns out wrong, restore the memory it replaced.
+**Automations** lists the automation definitions AppServer hosts, along with their current activity. **Dreams** lists each Dreams run and shows, file by file, how it changed memory.
 
 ## Consume the events yourself
 

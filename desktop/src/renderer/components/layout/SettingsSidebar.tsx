@@ -29,9 +29,6 @@ export function SettingsSidebar({ localImport = false }: { localImport?: boolean
   const locale = useLocale()
   const capabilities = useConnectionStore((s) => s.capabilities)
   const activeSettingsTab = useUIStore((s) => s.activeSettingsTab)
-  const activeSidebarTab = activeSettingsTab === 'dreams'
-    ? 'personalization'
-    : activeSettingsTab
   const setActiveSettingsTab = useUIStore((s) => s.setActiveSettingsTab)
   const [query, setQuery] = useState('')
   const [highlight, setHighlight] = useState(-1)
@@ -121,7 +118,7 @@ export function SettingsSidebar({ localImport = false }: { localImport?: boolean
             )
           })
         ) : tabs.map((tab, index) => {
-          const active = activeSidebarTab === tab.id
+          const active = activeSettingsTab === tab.id
           const TabIcon = tab.icon
           const showGroupLabel = index === 0 || tabs[index - 1].group !== tab.group
           return (

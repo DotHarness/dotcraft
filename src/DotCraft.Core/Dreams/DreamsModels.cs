@@ -13,14 +13,6 @@ public static class DreamsRunStatuses
     public const string Canceled = "canceled";
 }
 
-public static class DreamsReviewStatuses
-{
-    public const string Pending = "pending";
-    public const string Applied = "applied";
-    public const string Discarded = "discarded";
-    public const string Archived = "archived";
-}
-
 /// <summary>A consolidatable memory store; <see cref="Scope"/> is null for the workspace store.</summary>
 public sealed record DreamsStore(string? Scope, string Directory);
 
@@ -83,10 +75,7 @@ public sealed class DreamsRunChanges
 /// <summary>One file that differs between a run's baseline and candidate; an added file has no baseline and a deleted file no candidate.</summary>
 public sealed record DreamsFileChange(string Name, string Change, string? Baseline, string? Candidate);
 
-public sealed record DreamsRunReview(DreamsRunState Run, IReadOnlyList<DreamsFileChange> Files);
-
-/// <summary>Raised when a store no longer matches the files a review action expects.</summary>
-public sealed class DreamsStoreChangedException(string message) : InvalidOperationException(message);
+public sealed record DreamsRunDetail(DreamsRunState Run, IReadOnlyList<DreamsFileChange> Files);
 
 public sealed class DreamsRunState
 {
@@ -121,10 +110,7 @@ public sealed class DreamsRunState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DreamsRunChanges? Changes { get; set; }
 
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? ReviewStatus { get; set; }
-
-    public bool AutoApplied { get; set; }
+    public bool Archived { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Summary { get; set; }
