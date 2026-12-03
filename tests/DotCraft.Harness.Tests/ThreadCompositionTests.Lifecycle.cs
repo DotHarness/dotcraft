@@ -31,34 +31,4 @@ public sealed partial class ThreadCompositionTests
             await host.StopAsync(deadline.Token);
         }
     }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ArchivingOrDeletingReleasesSelectedToolSourceResources(bool delete)
-    {
-        using var model = new RecordingClient(requestTools: true);
-        using var host = CreateHost(model);
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await host.StartAsync(deadline.Token);
-        try
-        {
-            var sessions = host.Services.GetRequiredService<ISessionService>();
-            var thread = await sessions.CreateThreadAsync(Identity(), composition: new() { ToolSources = ["game"] }, ct: deadline.Token);
-            await CompleteAsync(sessions, thread.Id, "Where am I?", deadline.Token);
-            var openThreads = host.Services.GetRequiredService<ToolCalls>().OpenGameThreads;
-            Assert.True(openThreads.ContainsKey(thread.Id));
-
-            if (delete)
-                await sessions.DeleteThreadPermanentlyAsync(thread.Id, deadline.Token);
-            else
-                Assert.True(await sessions.ArchiveThreadAsync(thread.Id, deadline.Token));
-
-            Assert.False(openThreads.ContainsKey(thread.Id));
-        }
-        finally
-        {
-            await host.StopAsync(deadline.Token);
-        }
-    }
 }

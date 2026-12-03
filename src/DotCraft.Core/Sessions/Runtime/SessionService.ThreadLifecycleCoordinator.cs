@@ -231,7 +231,7 @@ public sealed partial class SessionService
                         await runtime.ReleaseMcpAsync();
                 }
                 owner.ToolDispatchPolicyRegistry?.Remove(thread.Id);
-                await ReleaseToolResourcesAsync(thread.Id, thread.Composition, ct);
+                await owner.AgentFactory.ReleaseThreadToolResourcesAsync(thread.Id, ct);
                 owner.ForgetContextPages(thread.Id);
             }
             finally
@@ -376,7 +376,7 @@ public sealed partial class SessionService
                 // Hidden-thread deletion is delivered only to connections still subscribed at broadcast time.
                 if (closeBroker)
                     await removedRuntime.DisposeAsync(closeSubscribers: false);
-                await ReleaseToolResourcesAsync(threadId, deletingThread?.Composition, ct);
+                await owner.AgentFactory.ReleaseThreadToolResourcesAsync(threadId, ct);
 
                 if (deletingThread?.Ephemeral != true)
                     await owner.Persistence.DeleteThreadCascadeAsync(threadId, ct);
@@ -398,10 +398,6 @@ public sealed partial class SessionService
             // Strictly after the deleting observation above, so a thread-scoped contributor still sees its own thread's deletion.
             owner.ContributionLifecycle.ReleaseThreadContributions(threadId);
         }
-
-        private ValueTask ReleaseToolResourcesAsync(string threadId, ThreadComposition? composition, CancellationToken ct) =>
-            owner.AgentFactory.ReleaseThreadToolResourcesAsync(threadId,
-                owner._threadToolSources.GetRegisteredScopedSources(composition?.ToolSources ?? []), ct);
 
         private void PublishThreadStatusChanged(string threadId, ThreadStatus previousStatus, ThreadStatus newStatus)
         {

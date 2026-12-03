@@ -158,14 +158,11 @@ public sealed class AgentFactory : IAsyncDisposable
     }
 
     /// <summary>Releases resources owned by thread-scoped sources.</summary>
-    public ValueTask ReleaseThreadToolResourcesAsync(string threadId, CancellationToken cancellationToken = default) =>
-        ReleaseThreadToolResourcesAsync(threadId, [], cancellationToken);
-
-    internal async ValueTask ReleaseThreadToolResourcesAsync(string threadId,
-        IEnumerable<IThreadScopedToolSource> selectedSources, CancellationToken cancellationToken)
+    public async ValueTask ReleaseThreadToolResourcesAsync(
+        string threadId,
+        CancellationToken cancellationToken = default)
     {
-        var sources = GetToolSources(threadId).OfType<IThreadScopedToolSource>().Concat(selectedSources);
-        foreach (var source in sources.Distinct<IThreadScopedToolSource>(ReferenceEqualityComparer.Instance))
+        foreach (var source in GetToolSources(threadId).OfType<IThreadScopedToolSource>())
             await source.ReleaseThreadAsync(threadId, cancellationToken).ConfigureAwait(false);
     }
 

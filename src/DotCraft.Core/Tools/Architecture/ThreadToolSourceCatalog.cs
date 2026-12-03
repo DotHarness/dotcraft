@@ -40,13 +40,4 @@ public sealed class ThreadToolSourceCatalog
 
         return sources;
     }
-
-    internal IEnumerable<IThreadScopedToolSource> GetRegisteredScopedSources(IReadOnlyList<string> sourceIds)
-    {
-        foreach (var id in sourceIds)
-        {
-            if (_sources.TryGetValue(id, out var source) && source is IThreadScopedToolSource scoped)
-                yield return scoped;
-        }
-    }
 }
