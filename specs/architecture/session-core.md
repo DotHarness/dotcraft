@@ -1146,7 +1146,7 @@ Model preference:
 - Changing provider or preference on an existing thread atomically replaces those values and keeps the rest of the configuration.
 - A server-managed thread also captures its memory scope and workspace memory switch at creation.
 
-Context capacity is resolved per operation from the effective model's merged catalog (global and workspace catalogs override built-in entries). A positive `Compaction.MaxContextWindow` caps it; the default `-1` uses the catalog window. A thread's `AutoCompactWindow` replaces that resolved window ([Model Options §5](../features/model-options.md#5-context-window)). Changing the thread's provider or model resets it to Auto, and a SubAgent child keeps it only when it runs the parent's model. Running Turns keep their captured capacity; model and window changes affect queued and future work.
+Context capacity is resolved per operation from the effective model's merged catalog (global and workspace catalogs override built-in entries). A positive `Compaction.MaxContextWindow` caps it; the default `-1` uses the catalog window. `Compaction.AutoCompactWindow` lowers the resulting Auto window to that effective size. A thread's `AutoCompactWindow` replaces that resolved window ([Model Options §5](../features/model-options.md#5-context-window)). Changing the thread's provider or model resets it to Auto, and a SubAgent child keeps it only when it runs the parent's model. Running Turns keep their captured capacity; model and window changes affect queued and future work.
 
 Workspace resolution:
 

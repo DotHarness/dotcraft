@@ -42,6 +42,11 @@ public static class ModelCatalog
             compaction.ProviderBudget = providerBudget;
         }
         compaction.AutoContextWindow = compaction.EffectiveContextWindow();
+        if (compaction.AutoCompactWindow is > 0 and var preferred && preferred < compaction.AutoContextWindow)
+        {
+            compaction.AutoContextWindow = preferred;
+            windowOverride ??= preferred;
+        }
         if (windowOverride is > 0 and var window)
         {
             // The override is the effective window, so the summary reserve sits above it.

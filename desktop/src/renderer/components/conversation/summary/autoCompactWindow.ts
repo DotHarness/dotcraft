@@ -1,7 +1,7 @@
 export const AUTO_COMPACT_WINDOWS = [1_000_000, 500_000, 400_000, 300_000] as const
 
 const FIT_MARGIN_TOKENS = 50_000
-const RECOMMEND_ABOVE_TOKENS = 200_000
+export const RECOMMENDED_WINDOW_TOKENS = 400_000
 
 export interface AutoCompactWindowChoice {
   readonly tokens: number | null
@@ -11,10 +11,10 @@ export interface AutoCompactWindowChoice {
 export interface AutoCompactWindowOption {
   readonly tokens: number
   readonly tooSmall: boolean
+  readonly recommended: boolean
 }
 
 export interface AutoCompactWindowMenu {
-  readonly autoRecommended: boolean
   readonly autoTooSmall: boolean
   readonly sizes: readonly AutoCompactWindowOption[]
 }
@@ -27,10 +27,12 @@ export function autoCompactWindowMenu(choice: AutoCompactWindowChoice, usedToken
   const sizes = new Set<number>(AUTO_COMPACT_WINDOWS)
   if (choice.tokens !== null) sizes.add(choice.tokens)
   return {
-    autoRecommended: (choice.tokens ?? choice.autoTokens) > RECOMMEND_ABOVE_TOKENS,
     autoTooSmall: choice.tokens !== null && tooSmall(choice.autoTokens, usedTokens),
     sizes: [...sizes]
       .sort((a, b) => b - a)
-      .map((tokens) => ({ tokens, tooSmall: tokens !== choice.tokens && tooSmall(tokens, usedTokens) }))
+      .map((tokens) => {
+        const small = tokens !== choice.tokens && tooSmall(tokens, usedTokens)
+        return { tokens, tooSmall: small, recommended: tokens === RECOMMENDED_WINDOW_TOKENS && choice.autoTokens > tokens && choice.autoTokens <= 1_000_000 && !small }
+      })
   }
 }

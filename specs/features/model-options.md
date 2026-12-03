@@ -309,6 +309,11 @@ window. Where both a subscription limit and a local reserve or buffer rule apply
 result wins without subtracting both margins. Model and catalog changes apply to subsequent
 requests and maintenance work, not to a request already running.
 
+`Compaction.AutoCompactWindow` (at least 100,000) is the default auto-compact size in global or
+workspace config. It is an effective window, as a thread's size is, and only lowers Auto: when the
+resolved effective window is larger, Auto becomes exactly that value, with the same effect as a
+thread size. Unset is Auto. Workspace values override global values.
+
 A thread's `autoCompactWindow` overrides this result for that thread, so a gateway whose real
 window differs from the catalog can be matched. The effective window becomes exactly that value,
 above or below the resolved one, and the client budget, `maxInputTokens`, and subscription ceiling

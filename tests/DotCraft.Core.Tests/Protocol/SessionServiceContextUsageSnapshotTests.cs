@@ -162,6 +162,31 @@ public sealed class SessionServiceContextUsageSnapshotTests : IDisposable
         Assert.Equal(expectedAuto, auto.AutoContextWindow);
     }
 
+    [Theory]
+    [InlineData(400_000, 400_000, 387_000)]
+    [InlineData(1_000_000, 902_000, 889_000)]
+    public async Task TryGetContextUsageSnapshot_LowersAutoToTheDefaultAutoCompactWindow(
+        int preferred, int expectedAuto, int expectedThreshold)
+    {
+        const string threadId = "thread-default-window";
+        var config = AppConfigTestFactory.CreateOpenAI(model: "gpt-5.5");
+        ModelCatalog.ApplyToConfig(config, globalConfigPath: null, workspaceConfigPath: null);
+        await using var agentFactory = CreateAgentFactory(config);
+        var service = CreateSessionService(agentFactory);
+        var thread = await service.CreateThreadAsync(CreateIdentity(),
+            new ThreadConfiguration { Model = "gpt-5.5" }, threadId: threadId);
+
+        config.Compaction.AutoCompactWindow = preferred;
+
+        var snapshot = service.TryGetContextUsageSnapshot(threadId);
+        Assert.Equal(expectedAuto, snapshot!.ContextWindow);
+        Assert.Equal(expectedAuto, snapshot.AutoContextWindow);
+        Assert.Equal(expectedThreshold, snapshot.AutoCompactThreshold);
+
+        await service.UpdateThreadConfigurationAsync(threadId, WithWindow(thread.Configuration!, 500_000));
+        Assert.Equal(500_000, service.TryGetContextUsageSnapshot(threadId)!.ContextWindow);
+    }
+
     [Fact]
     public async Task TryGetContextUsageSnapshot_UsesTheHeaderWindowWithoutLoadingTheThread()
     {

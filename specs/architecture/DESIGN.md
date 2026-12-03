@@ -2283,8 +2283,9 @@ Content beside the conversation stays quieter than the conversation itself.
   and free space are neutral tints. Tools loaded only when needed close the list as
   ordinary rows marked "(deferred)" with "—" for share. The always-loaded built-in
   tools are "System tools". The size menu offers "Auto (window)" first, the
-  model's catalog window and marked "Recommended" above 200K, then 1M, 500K, 400K
-  and 300K and any custom size, largest first. Sizes may exceed Auto, for a backend
+  model's catalog window under the Settings limit, then 1M, 500K, 400K and 300K
+  and any custom size, largest first. 400K is marked "Recommended" when Auto is
+  above it and at most 1M, and 400K is not too small. Sizes may exceed Auto, for a backend
   whose real window differs from the catalog. A size within 50K of the current usage
   is disabled with a muted "Too small". While a turn runs the menu is disabled with
   "Available when this turn finishes". The row is absent when the server offers no

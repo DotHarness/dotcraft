@@ -32,6 +32,7 @@ const SECTION_ENTRIES: SectionEntry[] = [
   { panel: 'general', key: 'settings.group.agent', keywords: 'permissions approval code mode skills' },
   { panel: 'general', key: 'settings.permissions.workspaceDefault.label', keywords: 'approval permissions full access' },
   { panel: 'general', key: 'settings.codeMode.label', keywords: 'tools' },
+  { panel: 'general', key: 'settings.autoCompactWindow.label', keywords: 'context compaction window tokens' },
   { panel: 'general', key: 'settings.personalization.sharedSkills', keywords: 'skills' },
   { panel: 'appearance', key: 'settings.appearance.mode.label', keywords: 'theme dark light' },
   { panel: 'appearance', key: 'settings.appearance.accent.label', keywords: 'color' },

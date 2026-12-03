@@ -40,6 +40,10 @@ public sealed class CompactionConfig
     [ConfigField(Ignore = true)]
     public int MaxContextWindow { get; set; } = -1;
 
+    /// <summary>The default auto-compact size: an effective window that lowers Auto when Auto is larger.</summary>
+    [ConfigField(Min = 100_000, FieldType = "number", Hint = "Default auto-compact size in tokens for chats set to Auto. Only lowers a model's window.", Reload = ReloadBehavior.Hot, HasReload = true)]
+    public int? AutoCompactWindow { get; set; }
+
     /// <summary>
     /// Tokens reserved for the summary output so auto-compact triggers before
     /// the prefix + expected summary exceed the window.
@@ -151,6 +155,7 @@ public sealed class CompactionConfig
         ProviderBudget = ProviderBudget,
         AutoContextWindow = AutoContextWindow,
         MaxContextWindow = MaxContextWindow,
+        AutoCompactWindow = AutoCompactWindow,
         SummaryReserveTokens = SummaryReserveTokens,
         SummaryMaxOutputTokens = SummaryMaxOutputTokens,
         AutoCompactBufferTokens = AutoCompactBufferTokens,

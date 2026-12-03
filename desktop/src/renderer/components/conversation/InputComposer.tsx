@@ -81,6 +81,7 @@ import { ContextUsageRing } from './ContextUsageRing'
 import { ApprovalPolicyPicker } from './ApprovalPolicyPicker'
 import { QueuedInputDock } from './QueuedInputDock'
 import { SideChatFeatureGuide } from '../featureGuides/SideChatFeatureGuide'
+import { AutoCompactFeatureGuide } from '../featureGuides/AutoCompactFeatureGuide'
 import { useQueuedInputEditing } from './useQueuedInputEditing'
 import { usePausedQueueActions } from './usePausedQueueActions'
 import {
@@ -1823,7 +1824,12 @@ function InputComposerCore({
         footerAction={
           <ComposerToolbarTrailingSlots
             context={desktopPluginSurfaceContext}
-            contextUsage={!compactVoiceFooter && !hasSubmitOverride ? <ContextUsageRing /> : null}
+            contextUsage={!compactVoiceFooter && !hasSubmitOverride ? (
+              <span style={{ position: 'relative', display: 'inline-flex' }}>
+                <ContextUsageRing />
+                {!isSideChat && <AutoCompactFeatureGuide running={isRunning || isWaitingApproval || isWaitingInput} />}
+              </span>
+            ) : null}
             model={!compactVoiceFooter && !isSideChat ? (
               <ModelPicker
                 providerId={providerId}

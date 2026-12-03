@@ -1,3 +1,4 @@
+import { useFeatureGuideStore } from '../../../stores/featureGuideStore'
 import { useThreadStore } from '../../../stores/threadStore'
 import type { ThreadConfigurationWire } from '../../../types/thread'
 import { refreshThreadContextUsage } from '../../../utils/threadContextUsage'
@@ -24,5 +25,6 @@ export async function setThreadAutoCompactWindow(threadId: string, tokens: numbe
     throw error
   }
 
+  useFeatureGuideStore.getState().settle('autoCompact')
   await refreshThreadContextUsage(threadId)
 }

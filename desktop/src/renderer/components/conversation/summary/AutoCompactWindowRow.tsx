@@ -38,14 +38,13 @@ export function AutoCompactWindowRow({
       value: AUTO,
       disabled: menu.autoTooSmall,
       label: optionLabel(t('summary.context.windowAuto', { tokens: formatCompactCount(choice.autoTokens) }), {
-        recommended: menu.autoRecommended,
         tooSmall: menu.autoTooSmall
       })
     },
-    ...menu.sizes.map(({ tokens, tooSmall }) => ({
+    ...menu.sizes.map(({ tokens, tooSmall, recommended }) => ({
       value: String(tokens),
       disabled: tooSmall,
-      label: optionLabel(formatCompactCount(tokens), { tooSmall })
+      label: optionLabel(formatCompactCount(tokens), { recommended, tooSmall })
     }))
   ]
 
