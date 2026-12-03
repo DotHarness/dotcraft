@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.16.0 |
+| **Version** | 0.16.3 |
 | **Status** | Living |
 | **Date** | 2026-11-30 |
 
@@ -1126,7 +1126,8 @@ ThreadConfiguration
 ├── DeveloperInstructions: string?                  // Starting application's instructions, a thread context item
 ├── ApprovalPolicy: default|prompt|autoApprove|deny // Thread-scoped approval behavior
 ├── AutomationTaskDirectory: string?                // Local automation task directory
-└── RequireApprovalOutsideWorkspace: bool?          // Outside-workspace file and shell boundary behavior
+├── RequireApprovalOutsideWorkspace: bool?          // Outside-workspace file and shell boundary behavior
+└── AutoCompactWindow: int?                         // Effective context window override; null is Auto
 ```
 
 Approval fields:
@@ -1145,7 +1146,7 @@ Model preference:
 - Changing provider or preference on an existing thread atomically replaces those values and keeps the rest of the configuration.
 - A server-managed thread also captures its memory scope and workspace memory switch at creation.
 
-Context capacity is resolved per operation from the effective model's merged catalog (global and workspace catalogs override built-in entries). A positive `Compaction.MaxContextWindow` caps it; the default `-1` uses the catalog window. Running Turns keep their captured capacity; model changes affect queued and future work.
+Context capacity is resolved per operation from the effective model's merged catalog (global and workspace catalogs override built-in entries). A positive `Compaction.MaxContextWindow` caps it; the default `-1` uses the catalog window. A thread's `AutoCompactWindow` replaces that resolved window ([Model Options §5](../features/model-options.md#5-context-window)). Changing the thread's provider or model resets it to Auto, and a SubAgent child keeps it only when it runs the parent's model. Running Turns keep their captured capacity; model and window changes affect queued and future work.
 
 Workspace resolution:
 

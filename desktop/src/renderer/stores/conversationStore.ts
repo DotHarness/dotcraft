@@ -97,6 +97,7 @@ export interface ContextUsage {
   errorThreshold: number
   percentLeft: number
   severity: ContextUsageSeverity
+  autoContextWindow?: number
 }
 
 interface ContextUsageSnapshotInput {
@@ -108,6 +109,7 @@ interface ContextUsageSnapshotInput {
   percentLeft: number
   source?: string | null
   isEstimate?: boolean
+  autoContextWindow?: number | null
 }
 
 interface PendingToolCompletionEntry {
@@ -428,14 +430,7 @@ interface ConversationActions {
   ): void
   clearStreamRetry(turnId: string): void
   /** Replace contextUsage from thread/read / thread/started / thread/resumed. */
-  setContextUsage(snapshot: {
-    tokens: number
-    contextWindow: number
-    autoCompactThreshold: number
-    warningThreshold: number
-    errorThreshold: number
-    percentLeft: number
-  } | null): void
+  setContextUsage(snapshot: ContextUsageSnapshotInput | null): void
   setMaintenanceKind(kind: MaintenanceKind | string | null | undefined): void
   setPendingMessage(msg: PendingComposerMessage | null): void
   setQueuedInputs(inputs: QueuedTurnInput[]): void
@@ -1357,7 +1352,8 @@ function toContextUsage(snapshot: ContextUsageSnapshotInput): ContextUsage {
     warningThreshold: Math.max(0, Math.trunc(snapshot.warningThreshold ?? 0)),
     errorThreshold: Math.max(0, Math.trunc(snapshot.errorThreshold ?? 0)),
     percentLeft: clampPercent(snapshot.percentLeft ?? 0),
-    severity: computeSeverity(tokens, snapshot)
+    severity: computeSeverity(tokens, snapshot),
+    ...(snapshot.autoContextWindow ? { autoContextWindow: Math.trunc(snapshot.autoContextWindow) } : {})
   }
 }
 

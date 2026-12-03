@@ -30,6 +30,7 @@ export function readThreadSpeed(config: Record<string, unknown>): InferenceSpeed
 }
 
 export function applyModelCompatibility(config: Record<string, unknown>, model: ModelCatalogItem | null): void {
+  deleteCaseInsensitiveField(config, 'autoCompactWindow')
   const reasoningKey = Object.keys(config).find(key => key.toLowerCase() === 'reasoning')
   if (reasoningKey && config[reasoningKey] && typeof config[reasoningKey] === 'object' && model?.reasoning) {
     const current = readReasoningObject(config[reasoningKey]) ?? DEFAULT_REASONING_CONFIG

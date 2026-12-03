@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.14.0 |
+| **Version** | 0.16.3 |
 | **Status** | Living |
 | **Date** | 2026-11-23 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md) |
@@ -308,6 +308,12 @@ Usable-window and automatic-compaction limits are calculated independently from 
 window. Where both a subscription limit and a local reserve or buffer rule apply, the tighter
 result wins without subtracting both margins. Model and catalog changes apply to subsequent
 requests and maintenance work, not to a request already running.
+
+A thread's `autoCompactWindow` overrides this result for that thread, so a gateway whose real
+window differs from the catalog can be matched. The effective window becomes exactly that value,
+above or below the resolved one, and the client budget, `maxInputTokens`, and subscription ceiling
+no longer apply. Reserve and buffer rules still derive the compaction thresholds from it. Unset is
+Auto, the resolved window. Changing the thread's provider or model resets it to Auto.
 
 `model/list.contextWindow` is the resolved numeric capacity. The context usage snapshot's
 `contextWindow` is the effective denominator after the client budget, reserve, and buffer rules. Model catalog

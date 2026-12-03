@@ -61,4 +61,9 @@ set `MaxContextWindow` to `-1` in the workspace to clear an inherited limit. The
 model capacity. Summary reserves and safety buffers are deducted afterward, so this value is not
 the exact automatic-compaction trigger. Reasoning effort does not change the budget.
 
+To change the window for one chat in Desktop, pick a size under **Auto-compact at** in the **Context**
+section of the **Summary**. **Auto** is the window described above. A picked size replaces it for that
+chat and may be larger, for example when a gateway serves a model with a bigger window than the
+catalog lists. Switching the chat's model returns it to **Auto**.
+
 A model's context window comes from the [model capability catalog](./models#model-capability-catalog).

@@ -196,6 +196,7 @@ public sealed partial class SessionService
         {
             Tokens = threshold.Tokens,
             ContextWindow = pipeline.EffectiveContextWindow,
+            AutoContextWindow = pipeline.AutoContextWindow,
             AutoCompactThreshold = threshold.AutoThreshold,
             WarningThreshold = threshold.WarningThreshold,
             ErrorThreshold = threshold.ErrorThreshold,

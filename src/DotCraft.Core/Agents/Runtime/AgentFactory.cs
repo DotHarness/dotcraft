@@ -221,20 +221,22 @@ public sealed class AgentFactory : IAsyncDisposable
         string sessionKey,
         string? providerIdOverride = null,
         string? modelOverride = null,
-        AppConfig? configOverride = null)
+        AppConfig? configOverride = null,
+        int? windowOverride = null)
     {
         var effectiveConfig = configOverride ?? _config;
         var runtime = _chatClientRegistry.ResolveMainRuntime(effectiveConfig, providerIdOverride, modelOverride);
-        return GetCompactionPipeline(sessionKey, effectiveConfig, runtime);
+        return GetCompactionPipeline(sessionKey, effectiveConfig, runtime, windowOverride);
     }
 
     internal CompactionPipeline GetCompactionPipeline(
         string sessionKey,
         AppConfig effectiveConfig,
-        EffectiveModelRuntime runtime)
+        EffectiveModelRuntime runtime,
+        int? windowOverride = null)
     {
         var compactionConfig = ModelCatalog.ResolveCompactionConfig(
-            effectiveConfig, runtime.Model, runtime.ModelMetadata?.ContextWindow, runtime.ContextBudget);
+            effectiveConfig, runtime.Model, runtime.ModelMetadata?.ContextWindow, runtime.ContextBudget, windowOverride);
         var key = CompactionPipelineKey.From(
             string.IsNullOrWhiteSpace(sessionKey) ? string.Empty : sessionKey.Trim(),
             runtime,

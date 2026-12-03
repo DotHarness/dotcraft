@@ -58,6 +58,7 @@ public static partial class SubAgentSessionControl
             child.Reasoning = ThreadConfigurationCloner.CloneNullableReasoningConfig(preference.Reasoning);
             child.Speed = preference.Speed;
         }
+        ThreadAutoCompactWindow.ResetOnModelChange(parentConfiguration, child, runtimeConfig);
 
         child.SubAgentRoleInstructions = NormalizeOptional(role.Instructions);
         child.OverrideBasePrompt = role.OverrideBasePrompt;

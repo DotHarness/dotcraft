@@ -5,6 +5,8 @@ import { formatCompactCount } from '../../../utils/formatCompactCount'
 import { Button } from '../../ui/Button'
 import { DisclosureChevron } from '../../ui/DisclosureChevron'
 import { Skeleton } from '../../ui/Skeleton'
+import { AutoCompactWindowRow } from './AutoCompactWindowRow'
+import type { AutoCompactWindowChoice } from './autoCompactWindow'
 import { buildContextBreakdownView, type ContextBreakdownCategory, type ContextRow } from './contextBreakdown'
 import type { SummaryContextState, SummaryServices } from './summaryServices'
 import { Section } from './SummaryRows'
@@ -71,7 +73,7 @@ export function ContextSection({ services, threadId }: { services: SummaryServic
   const t = useT()
   const { contextExpanded, contextReveal, sectionExpanded } = useSummaryView()
   const sectionOpen = sectionExpanded.context ?? true
-  const { usage, running, canCompact } = useContextState(services, threadId)
+  const { usage, running, canCompact, window: windowChoice } = useContextState(services, threadId)
   const available = usage !== null && usage.contextWindow > 0
   const breakdown = useBreakdown(services, threadId, available && sectionOpen && contextExpanded, running ? 'running' : String(usage?.tokens))
   const sectionRef = useRef<HTMLElement>(null)
@@ -109,6 +111,9 @@ export function ContextSection({ services, threadId }: { services: SummaryServic
           contextWindow={contextWindow}
           autoCompactThreshold={usage.autoCompactThreshold}
           canCompact={canCompact}
+          running={running}
+          windowChoice={windowChoice}
+          onWindowChange={(tokens) => services.context.setWindow(threadId, tokens)}
           onCompact={() => void services.context.compact(threadId)}
           onOpenFile={(path) => void services.navigation.openFile(path)}
         />
@@ -149,6 +154,9 @@ function ContextDetail({
   contextWindow,
   autoCompactThreshold,
   canCompact,
+  running,
+  windowChoice,
+  onWindowChange,
   onCompact,
   onOpenFile
 }: {
@@ -157,6 +165,9 @@ function ContextDetail({
   contextWindow: number
   autoCompactThreshold: number
   canCompact: boolean
+  running: boolean
+  windowChoice: AutoCompactWindowChoice | null
+  onWindowChange: (tokens: number | null) => Promise<void>
   onCompact: () => void
   onOpenFile: (path: string) => void
 }): JSX.Element {
@@ -196,6 +207,8 @@ function ContextDetail({
         <span className="conversation-summary-context__rest" />
         {bufferTokens > 0 ? <span data-kind="buffer" style={{ width: share(bufferTokens) }} /> : null}
       </div>
+
+      {windowChoice ? <AutoCompactWindowRow choice={windowChoice} usedTokens={usedTokens} running={running} onChange={onWindowChange} /> : null}
 
       {breakdown.status === 'loading' ? (
         <div className="conversation-summary-context__loading" aria-label={t('summary.context.loading')}>

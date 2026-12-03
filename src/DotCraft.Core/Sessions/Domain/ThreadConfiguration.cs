@@ -149,6 +149,9 @@ public sealed class ThreadConfiguration
     /// <summary>Overrides <c>Tools.File.RequireApprovalOutsideWorkspace</c> for this thread. False rejects outside-workspace operations without prompting.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? RequireApprovalOutsideWorkspace { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? AutoCompactWindow { get; set; }
 }
 
 public sealed class SubAgentModelCatalogSnapshot

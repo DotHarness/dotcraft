@@ -7,6 +7,9 @@
     "autoCompactThreshold": {
       "type": "integer"
     },
+    "autoContextWindow": {
+      "type": "integer"
+    },
     "contextWindow": {
       "type": "integer"
     },

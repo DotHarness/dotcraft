@@ -49,7 +49,8 @@ internal static class ThreadConfigurationCloner
         OverrideBasePrompt = source.OverrideBasePrompt,
         ApprovalPolicy = source.ApprovalPolicy,
         AutomationTaskDirectory = source.AutomationTaskDirectory,
-        RequireApprovalOutsideWorkspace = source.RequireApprovalOutsideWorkspace
+        RequireApprovalOutsideWorkspace = source.RequireApprovalOutsideWorkspace,
+        AutoCompactWindow = source.AutoCompactWindow
     };
 
     internal static AppConfig.ReasoningConfig CloneReasoningConfig(AppConfig.ReasoningConfig source) => new()

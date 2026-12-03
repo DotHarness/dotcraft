@@ -34,6 +34,8 @@ public sealed class CompactionConfig
 
     internal ProviderContextBudget? ProviderBudget { get; set; }
 
+    internal int AutoContextWindow { get; set; }
+
     /// <summary>A positive value caps the catalog window; -1 uses the full catalog capacity.</summary>
     [ConfigField(Ignore = true)]
     public int MaxContextWindow { get; set; } = -1;
@@ -147,6 +149,7 @@ public sealed class CompactionConfig
         ReactiveCompactEnabled = ReactiveCompactEnabled,
         ContextWindow = ContextWindow,
         ProviderBudget = ProviderBudget,
+        AutoContextWindow = AutoContextWindow,
         MaxContextWindow = MaxContextWindow,
         SummaryReserveTokens = SummaryReserveTokens,
         SummaryMaxOutputTokens = SummaryMaxOutputTokens,

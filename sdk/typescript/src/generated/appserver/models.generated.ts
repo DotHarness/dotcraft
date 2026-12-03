@@ -1084,6 +1084,7 @@ export interface ContextUsageItem {
 
 export interface ContextUsageSnapshot {
   autoCompactThreshold?: number;
+  autoContextWindow?: number;
   contextWindow?: number;
   errorThreshold?: number;
   isEstimate?: boolean;
@@ -3796,6 +3797,7 @@ export interface ThreadConfiguration {
   agentProfileSource?: string | null;
   allowedAgentControlTools?: string[] | null;
   approvalPolicy?: string;
+  autoCompactWindow?: number | null;
   automationTaskDirectory?: string | null;
   codeModeExcludedNamespaces?: string[] | null;
   customTools?: string[] | null;

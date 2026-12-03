@@ -129,6 +129,8 @@ public sealed class CompactionPipeline
     /// </summary>
     public int EffectiveContextWindow => _config.EffectiveContextWindow();
 
+    public int AutoContextWindow => _config.AutoContextWindow;
+
     public bool PostTurnCompactionEnabled => _config.AutoCompactEnabled && _config.PostTurnCompactThreshold() > 0;
 
     /// <summary>

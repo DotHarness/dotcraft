@@ -105,6 +105,8 @@ public sealed record ContextUsageSnapshot
 
     public int ContextWindow { get; init; }
 
+    public int AutoContextWindow { get; init; }
+
     /// <summary>
     /// Token count at which auto-compact runs (<c>CompactionConfig.AutoCompactThreshold()</c>).
     /// </summary>

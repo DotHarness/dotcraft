@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.16.1 |
+| **Version** | 0.16.3 |
 | **Status** | Living |
 | **Date** | 2026-12-01 |
 | **Parent Spec** | [Session Core](../architecture/session-core.md) (Section 20) |
@@ -318,6 +318,7 @@ A request carrying `chat` from a connection without `capabilities.channelAdapter
 | `reasoning` | Effort (`low` … `ultra`) and output (`none`, `summary`, `full`); absent falls back to workspace defaults. |
 | `speed` | `standard`, `fast`, or `ultrafast`. New threads capture the workspace value; absent means `standard`. Changes affect future and queued turns, not a running request. |
 | `requireApprovalOutsideWorkspace` | `true` routes outside-workspace file/shell operations through approval; `false` rejects them without prompting; omitted uses workspace defaults. |
+| `autoCompactWindow` | Effective context window for the thread, in tokens (at least 100000). It replaces the window resolved for the model and may exceed it ([Model Options §5](../features/model-options.md#5-context-window)). Omitted or null is Auto. Changing the thread's `providerId` or `model`, by update or turn settings, resets it to Auto, and a SubAgent keeps its parent's value only on the parent's model. Applies to queued and future work, not a running request. |
 
 Approval policy:
 
@@ -437,7 +438,7 @@ Read the current Thread header without resuming it. Params: `threadId`. Result: 
 
 - `readState`: the thread's `ThreadReadState` ([4.19](#419-threadreadstateupdate)); omitted for a thread without a receipt or when receipts are unavailable.
 - `plan`: the current persisted plan for the thread, in the `plan/updated` shape; clients use it to restore plan UI after switching threads.
-- `contextUsage`: context-window occupancy, not cumulative billing. `tokens` (approximate occupancy), `contextWindow` (effective denominator after budget and reserve rules, not the raw catalog window), `autoCompactThreshold`, `warningThreshold`, `errorThreshold`, `percentLeft` (0.0-1.0), and optional `source` and `isEstimate`. It also appears on `thread/start` and `thread/resume` results and matching notifications. New threads report `tokens = 0`; a thread without persisted occupancy omits it. Accounting follows [Session Core](../architecture/session-core.md#52-turn-lifecycle); replacement estimates follow [Context Compaction](../architecture/context-compaction.md#context-usage).
+- `contextUsage`: context-window occupancy, not cumulative billing. `tokens` (approximate occupancy), `contextWindow` (effective denominator after budget and reserve rules, not the raw catalog window), `autoCompactThreshold`, `warningThreshold`, `errorThreshold`, `percentLeft` (0.0-1.0), `autoContextWindow` (the effective window Auto gives the thread's model, equal to `contextWindow` when `autoCompactWindow` is unset), and optional `source` and `isEstimate`. It also appears on `thread/start` and `thread/resume` results and matching notifications. New threads report `tokens = 0`; a thread without persisted occupancy omits it. Accounting follows [Session Core](../architecture/session-core.md#52-turn-lifecycle); replacement estimates follow [Context Compaction](../architecture/context-compaction.md#context-usage).
 
 ### 4.4.1 `thread/turns/list`
 

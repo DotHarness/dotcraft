@@ -24,6 +24,7 @@ public sealed partial class SessionService
             || settings.Reasoning is not null || settings.Speed.HasValue))
         {
             ApplyTurnModelSettings(candidate, settings);
+            ThreadAutoCompactWindow.ResetOnModelChange(current, candidate, _appConfigMonitor?.Current ?? agentFactory.RuntimeContext.Config);
         }
         if (mode is not null)
             candidate.Mode = mode;

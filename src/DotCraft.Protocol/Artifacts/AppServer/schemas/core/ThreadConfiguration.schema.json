@@ -90,6 +90,16 @@
     "approvalPolicy": {
       "type": "string"
     },
+    "autoCompactWindow": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "automationTaskDirectory": {
       "anyOf": [
         {
