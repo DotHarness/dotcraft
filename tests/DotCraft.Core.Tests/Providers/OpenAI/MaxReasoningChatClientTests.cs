@@ -20,7 +20,7 @@ public sealed class MaxReasoningChatClientTests
     [InlineData(true, ModelReasoningEffort.Ultra, null, "max")]
     [InlineData(false, ModelReasoningEffort.Max, ReasoningEffort.High, "high")]
     [InlineData(true, ModelReasoningEffort.ExtraHigh, null, "xhigh")]
-    public async Task ChatCompletions_SendsEffectiveEffort(bool streaming, ModelReasoningEffort effort,
+    public async Task ChatCompletions_SendsEffectiveEffortWithStructuredOutput(bool streaming, ModelReasoningEffort effort,
         ReasoningEffort? explicitEffort, string expected)
     {
         using var handler = new CaptureHandler(streaming);
@@ -31,7 +31,12 @@ public sealed class MaxReasoningChatClientTests
             Endpoint = new Uri("https://provider.invalid/v1")
         });
         using var client = new OpenAIMaxReasoningChatClient(sdk.GetChatClient("test-model").AsIChatClient());
-        var options = new ChatOptions();
+        var schema = JsonSerializer.Deserialize<JsonElement>(
+            """{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"],"additionalProperties":false}""");
+        var options = new ChatOptions
+        {
+            ResponseFormat = new ChatResponseFormatJson(schema, "answer")
+        };
         new AppConfig.ReasoningConfig { Enabled = true, Effort = effort }.ApplyTo(options);
         if (explicitEffort != null)
             options.Reasoning!.Effort = explicitEffort;
@@ -46,6 +51,9 @@ public sealed class MaxReasoningChatClientTests
         }
         using var body = JsonDocument.Parse(handler.Body!);
         Assert.Equal(expected, body.RootElement.GetProperty("reasoning_effort").GetString());
+        var format = body.RootElement.GetProperty("response_format");
+        Assert.Equal("json_schema", format.GetProperty("type").GetString());
+        Assert.True(JsonElement.DeepEquals(schema, format.GetProperty("json_schema").GetProperty("schema")));
         Assert.DoesNotContain("dotcraft.reasoningEffort", handler.Body!);
     }
 

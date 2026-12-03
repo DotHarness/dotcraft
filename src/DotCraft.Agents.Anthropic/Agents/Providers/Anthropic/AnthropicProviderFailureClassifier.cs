@@ -49,7 +49,7 @@ internal sealed class AnthropicProviderFailureClassifier : IProviderFailureClass
     {
         if (code == "context_length_exceeded")
             return ProviderFailureKind.ContextWindowExceeded;
-        if (ProviderFailureParsing.LooksLikeQuotaExhausted(code))
+        if (code == "contract_spend_limit_reached" || ProviderFailureParsing.LooksLikeQuotaExhausted(code))
             return ProviderFailureKind.UsageLimitExceeded;
         if (code == "insufficient_system_resource")
             return ProviderFailureKind.ServerOverloaded;

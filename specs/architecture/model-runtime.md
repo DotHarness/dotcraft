@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.14.0 |
+| Version | 0.15.0 |
 | Status | Living |
-| Date | 2026-11-21 |
+| Date | 2026-12-03 |
 | Parent Spec | [Session Core](session-core.md) |
 
 ## 1. Overview
@@ -349,7 +349,8 @@ history, tool schema, retry timing, or wire request.
   provider-neutral layer does not re-derive it from message text.
 - Anthropic classification uses structured error types and codes before HTTP status. Unrelated
   exception text does not override structured errors. Transport failures retain their
-  provider-neutral classification.
+  provider-neutral classification. Anthropic `contract_spend_limit_reached` is terminal quota
+  exhaustion in both HTTP errors and stream error frames.
 - An invalid-request failure that a gateway wraps in a server error, such as a Bedrock
   `ValidationException` inside a 502, is classified as invalid-request and is not retried.
 - A rejection naming an unknown model, such as OpenAI `model_not_found` or Anthropic

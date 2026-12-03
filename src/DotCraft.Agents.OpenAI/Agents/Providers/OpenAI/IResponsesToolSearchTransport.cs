@@ -25,9 +25,10 @@ internal sealed class SdkResponsesToolSearchTransport(ResponsesClient responsesC
         CreateResponseOptions options,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        await foreach (var update in responsesClient
-                           .CreateResponseStreamingAsync(options, cancellationToken)
-                           .ConfigureAwait(false))
+        await using var stream = await responsesClient
+            .CreateResponseStreamingAsync(options, cancellationToken)
+            .ConfigureAwait(false);
+        await foreach (var update in stream.WithCancellation(cancellationToken).ConfigureAwait(false))
         {
             yield return update;
         }
