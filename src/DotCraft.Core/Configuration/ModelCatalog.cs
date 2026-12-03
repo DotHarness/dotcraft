@@ -26,7 +26,8 @@ public static class ModelCatalog
         AppConfig config,
         string? model,
         int? reportedCapacity = null,
-        ProviderContextBudget? providerBudget = null)
+        ProviderContextBudget? providerBudget = null,
+        int? windowOverride = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         var compaction = config.Compaction.Clone();
@@ -39,6 +40,23 @@ public static class ModelCatalog
         {
             compaction.ContextWindow = Math.Min(compaction.ContextWindow, providerBudget.MaxContextWindow);
             compaction.ProviderBudget = providerBudget;
+        }
+        compaction.AutoContextWindow = compaction.EffectiveContextWindow();
+        if (compaction.AutoCompactWindow is > 0 and var preferred && preferred < compaction.AutoContextWindow)
+        {
+            compaction.AutoContextWindow = preferred;
+            if (windowOverride is null)
+            {
+                if (compaction.ProviderBudget is not null)
+                    compaction.AutoCompactTriggerCeiling = compaction.AutoCompactThreshold();
+                windowOverride = preferred;
+            }
+        }
+        if (windowOverride is > 0 and var window)
+        {
+            // The override is the effective window, so the summary reserve sits above it.
+            compaction.ContextWindow = window + compaction.SummaryReserveTokens;
+            compaction.ProviderBudget = null;
         }
         return compaction;
     }

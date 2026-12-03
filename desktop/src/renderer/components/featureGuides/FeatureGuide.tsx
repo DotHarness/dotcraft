@@ -67,11 +67,12 @@ export function FeatureGuideCoachmark({
   title,
   body,
   primaryLabel,
+  primaryBusy = false,
   onPrimary,
   onClose,
   className,
   style
-}: FeatureGuideContent & { className?: string; style?: CSSProperties }): JSX.Element {
+}: FeatureGuideContent & { primaryBusy?: boolean; className?: string; style?: CSSProperties }): JSX.Element {
   const t = useT()
   const titleId = useId()
   useEscape(onClose)
@@ -85,7 +86,7 @@ export function FeatureGuideCoachmark({
       </div>
       <div className={styles.coachmarkFooter}>
         <Button variant="ghost" size="sm" onClick={onClose}>{t('featureGuides.notNow')}</Button>
-        <Button variant="primary" size="sm" onClick={onPrimary}>{primaryLabel}</Button>
+        <Button variant="primary" size="sm" loading={primaryBusy} disabled={primaryBusy} onClick={onPrimary}>{primaryLabel}</Button>
       </div>
     </section>
   )

@@ -4419,6 +4419,9 @@
         "autoCompactThreshold": {
           "type": "integer"
         },
+        "autoContextWindow": {
+          "type": "integer"
+        },
         "contextWindow": {
           "type": "integer"
         },
@@ -15261,6 +15264,16 @@
         },
         "approvalPolicy": {
           "type": "string"
+        },
+        "autoCompactWindow": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "automationTaskDirectory": {
           "anyOf": [

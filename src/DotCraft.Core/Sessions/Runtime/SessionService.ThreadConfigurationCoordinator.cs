@@ -18,6 +18,7 @@ public sealed partial class SessionService
         public async Task UpdateAsync(string threadId, ThreadConfiguration config, CancellationToken ct)
         {
             MemoryScopes.ValidateAttachments(config.MemoryStores);
+            ThreadAutoCompactWindow.Validate(config.AutoCompactWindow);
             var thread = await owner.GetOrLoadThreadAsync(threadId, ct);
             if (thread.Composition != null)
                 ValidateExplicitThreadConfiguration(config);
@@ -37,6 +38,8 @@ public sealed partial class SessionService
                 thread.Configuration.MemoryEnabled = previous?.MemoryEnabled;
                 thread.Configuration.MemoryAutoExtract = previous?.MemoryAutoExtract;
                 thread.Configuration.MemoryPersonal = previous?.MemoryPersonal;
+                ThreadAutoCompactWindow.ResetOnModelChange(previous, thread.Configuration,
+                    owner._appConfigMonitor?.Current ?? owner.AgentFactory.RuntimeContext.Config);
                 owner.SetThreadAgent(threadId, await owner.BuildAgentForThreadAsync(thread, ct));
                 await owner.PersistThreadWithMaterializationAsync(thread, ct);
                 owner.ThreadUpdatedForBroadcast?.Invoke(thread);

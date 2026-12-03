@@ -86,6 +86,7 @@ public sealed partial class SessionServiceTurnAdmissionTests
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string? FailingModel { get; set; }
         public string? BlockedModel { get; set; }
+        public long? ReportedContextTokens { get; set; }
         public TaskCompletionSource Blocked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public IReadOnlyCollection<string> Protocols => [ModelProviderProtocols.OpenAIChatCompletions];
         public IChatClient CreateChatClient(EffectiveModelRuntime runtime) => new Client(this, runtime, blockRequests, requestApprovals);
@@ -119,6 +120,12 @@ public sealed partial class SessionServiceTurnAdmissionTests
                 }
                 else
                     yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextContent("ok")]);
+                if (owner.ReportedContextTokens is { } contextTokens)
+                {
+                    var usage = new UsageContent(new UsageDetails());
+                    ProviderContextUsage.Attach(usage, new(contextTokens));
+                    yield return new ChatResponseUpdate(ChatRole.Assistant, [usage]);
+                }
             }
 
             public object? GetService(Type type, object? serviceKey = null) => null;

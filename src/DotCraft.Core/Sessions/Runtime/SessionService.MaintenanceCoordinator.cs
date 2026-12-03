@@ -398,7 +398,8 @@ public sealed partial class SessionService
                 threadId,
                 thread?.Configuration?.ProviderId,
                 thread?.Configuration?.Model,
-                owner._appConfigMonitor?.Current ?? owner.AgentFactory.RuntimeContext.Config);
+                owner._appConfigMonitor?.Current ?? owner.AgentFactory.RuntimeContext.Config,
+                thread?.Configuration?.AutoCompactWindow);
 
         public CompactionCoordinator GetCompactionCoordinatorForThread(string threadId)
         {
@@ -423,7 +424,7 @@ public sealed partial class SessionService
                 config,
                 thread.Configuration?.ProviderId,
                 thread.Configuration?.Model);
-            pipeline ??= owner.AgentFactory.GetCompactionPipeline(threadId, config, runtime);
+            pipeline ??= owner.AgentFactory.GetCompactionPipeline(threadId, config, runtime, thread.Configuration?.AutoCompactWindow);
             if (!runtime.IsOpenAIResponses
                 || !runtime.IsChatGptOAuth
                 || thread.HistoryMode != HistoryMode.Server

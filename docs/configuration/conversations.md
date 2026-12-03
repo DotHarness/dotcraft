@@ -31,6 +31,7 @@ This setting can be changed in **Settings → Personalization**. A prompt sugges
 | `Compaction.AutoCompactEnabled` | Enables threshold-based auto compaction | `true` |
 | `Compaction.ReactiveCompactEnabled` | Enables reactive compaction for `prompt_too_long` errors | `true` |
 | `Compaction.MaxContextWindow` | Client context budget in tokens. `-1` uses the model catalog window; a positive value caps it | `-1` |
+| `Compaction.AutoCompactWindow` | Default auto-compact size in tokens, at least `100000`. It only lowers a model's window. Omit for Auto | not set |
 | `Compaction.SummaryReserveTokens` | Tokens reserved for summary output | `20000` |
 | `Compaction.SummaryMaxOutputTokens` | Maximum output tokens for a compaction summary request | `12000` |
 | `Compaction.AutoCompactBufferTokens` | Token buffer below the hard limit that triggers auto compaction | `13000` |
@@ -60,5 +61,15 @@ Omitting the setting uses the model catalog window. Workspace settings override 
 set `MaxContextWindow` to `-1` in the workspace to clear an inherited limit. The budget cannot increase
 model capacity. Summary reserves and safety buffers are deducted afterward, so this value is not
 the exact automatic-compaction trigger. Reasoning effort does not change the budget.
+
+To lower the window for chats on **Auto**, pick a size under **Auto-compact at** in Desktop's **Settings › General**,
+or set `Compaction.AutoCompactWindow`. Unlike `MaxContextWindow`, this sets the effective window,
+and only when the model's Auto window is larger. A subscription provider can still trigger
+compaction earlier.
+
+To change the window for one chat in Desktop, pick a size under **Auto-compact at** in the **Context**
+section of the **Summary**. **Auto** is the window described above. A picked size replaces it for that
+chat and may be larger, for example when a gateway serves a model with a bigger window than the
+catalog lists. Switching the chat's model returns it to **Auto**.
 
 A model's context window comes from the [model capability catalog](./models#model-capability-catalog).

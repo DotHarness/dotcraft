@@ -31,6 +31,7 @@
 | `Compaction.AutoCompactEnabled` | 启用基于阈值的自动压缩 | `true` |
 | `Compaction.ReactiveCompactEnabled` | 启用对 `prompt_too_long` 错误的反应式压缩 | `true` |
 | `Compaction.MaxContextWindow` | 客户端上下文预算（token）。`-1` 使用模型目录窗口，正数限制使用窗口 | `-1` |
+| `Compaction.AutoCompactWindow` | 默认的自动压缩大小（token），至少 `100000`，只会调低模型窗口。不设置即为自动 | 不设置 |
 | `Compaction.SummaryReserveTokens` | 为摘要输出预留的 Token | `20000` |
 | `Compaction.SummaryMaxOutputTokens` | 压缩摘要请求的最大输出 Token 数 | `12000` |
 | `Compaction.AutoCompactBufferTokens` | 低于硬上限多少 Token 时触发自动压缩 | `13000` |
@@ -59,5 +60,13 @@
 未填写时使用模型目录窗口。工作区配置覆盖全局配置，在工作区将 `MaxContextWindow` 设为 `-1`
 可清除继承的限制。预算不能扩大模型容量。摘要预留和安全缓冲会在预算基础上继续扣除，
 因此该值不是自动压缩的精确触发点。思考程度不会改变这个预算。
+
+要调低处于**自动**的对话窗口，在 Desktop 的**设置 › 通用**中从**自动压缩于**选择大小，或设置
+`Compaction.AutoCompactWindow`。它与 `MaxContextWindow` 不同，直接设置有效窗口本身，
+且只在模型的自动窗口更大时生效。订阅类模型提供方仍可能更早触发压缩。
+
+在 Desktop 中只修改一个对话的窗口时，在**摘要**的**上下文**一栏中，从**自动压缩于**选择大小。
+**自动**就是上文所述的窗口。选择的大小会替换这个对话的窗口，也可以更大，例如网关背后模型的实际
+窗口大于目录记录的值。切换这个对话的模型后会回到**自动**。
 
 模型的上下文窗口来自[模型能力目录](./models#模型能力目录)。

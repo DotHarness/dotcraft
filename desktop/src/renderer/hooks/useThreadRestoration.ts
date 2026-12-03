@@ -20,6 +20,7 @@ import {
   finishThreadRestoration,
 } from '../stores/threadRestoration'
 import { readThreadHistoryHead, THREAD_OPENING_PAGE } from '../utils/threadHistory'
+import { getAutoCompactDefaultVersion, refreshThreadContextUsage } from '../utils/threadContextUsage'
 import { describeAppServerError } from '../utils/appServerErrorText'
 import { startPendingWelcomeTurn } from '../utils/startPendingWelcomeTurn'
 import {
@@ -119,7 +120,12 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
       if (previous.ready && oldHeader?.id === previous.threadId && !isHiddenThread(oldHeader)
         && isThreadObservationCurrent(previous.target)) {
         parkThreadInteractiveRequests(previous.threadId)
-        for (const evicted of warm.keep({ thread: oldHeader, target: previous.target, viewedAt: Date.now() })) {
+        for (const evicted of warm.keep({
+          thread: oldHeader,
+          target: previous.target,
+          viewedAt: Date.now(),
+          defaultWindowVersion: getAutoCompactDefaultVersion()
+        })) {
           release(evicted)
         }
       } else {
@@ -162,6 +168,10 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
         goal: threads.goalSnapshots.get(activeThreadId) ?? null
       })
       activateParkedInteractiveRequests(activeThreadId)
+      if (cached.thread.configuration?.autoCompactWindow == null
+        && cached.defaultWindowVersion !== getAutoCompactDefaultVersion()) {
+        void refreshThreadContextUsage(activeThreadId, target).catch(() => {})
+      }
       return
     }
     const threadId = activeThreadId

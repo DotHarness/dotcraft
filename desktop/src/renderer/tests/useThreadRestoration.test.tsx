@@ -14,6 +14,7 @@ import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
 import { applyThreadNotification } from '../stores/threadNotifications'
 import { applyThreadServerRequest } from '../stores/threadServerRequests'
 import { getThreadConnection } from '../stores/threadConnectionStore'
+import { noteAutoCompactDefaultChanged } from '../utils/threadContextUsage'
 
 vi.mock('../utils/startPendingWelcomeTurn', () => ({ startPendingWelcomeTurn: vi.fn() }))
 
@@ -348,6 +349,35 @@ describe('thread restoration', () => {
       { connectionId: 'connection-1', attachmentOwner: 'warm' })
     expect(getThreadConversation('thread-0')).toBeUndefined()
     expect(getThreadConversation('thread-1')).toBeDefined()
+  })
+
+  it('refreshes a warm Auto thread context usage after the default auto-compact window changes', async () => {
+    renderHook(() => useThreadRestoration(props))
+    await select('thread-0')
+    await act(async () => respond('thread-0'))
+    await select('thread-1')
+    await act(async () => respond('thread-1'))
+
+    const updatedUsage = {
+      tokens: 40_000, contextWindow: 400_000, autoContextWindow: 400_000,
+      autoCompactThreshold: 387_000, warningThreshold: 367_000, errorThreshold: 377_000, percentLeft: 0.9
+    }
+    sendRequest.mockClear()
+    sendRequest.mockImplementation((method, params, _timeout, options) => {
+      if (method === 'thread/read') return Promise.resolve({ thread: { ...thread(params.threadId), contextUsage: updatedUsage } })
+      if (method === 'thread/resume') {
+        return new Promise((resolve, reject) => requests.push({
+          threadId: params.threadId, apply: options.onResponse, resolve, reject
+        }))
+      }
+      return Promise.resolve({})
+    })
+
+    noteAutoCompactDefaultChanged()
+    await select('thread-0')
+
+    await waitFor(() => expect(useConversationStore.getState().contextUsage?.autoContextWindow).toBe(400_000))
+    expect(sendRequest).toHaveBeenCalledWith('thread/read', { threadId: 'thread-0' }, undefined, { connectionId: 'connection-1' })
   })
 
   it('discards stale connection results even when their thread id matches', async () => {

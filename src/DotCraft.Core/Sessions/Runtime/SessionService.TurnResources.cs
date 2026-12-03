@@ -48,7 +48,9 @@ public sealed partial class SessionService
                 runtime.ToolLocation,
                 runtime.SubAgentModels,
                 modelRuntime,
-                runtime.Thread.Composition?.InheritPrompt == false || modelRuntime is null ? null : agentFactory.GetCompactionPipeline(runtime.Thread.Id, config, modelRuntime));
+                runtime.Thread.Composition?.InheritPrompt == false ? null : agentFactory.GetCompactionPipeline(runtime.Thread.Id, config,
+                    modelRuntime ?? context.ChatClientRegistry.ResolveMainRuntime(config, providerId, runtime.Thread.Configuration?.Model),
+                    runtime.Thread.Configuration?.AutoCompactWindow));
         }
         return resources;
     }

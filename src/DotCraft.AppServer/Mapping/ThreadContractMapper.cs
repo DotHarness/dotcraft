@@ -115,6 +115,7 @@ internal static class ThreadContractMapper
     {
         Tokens = value.Tokens,
         ContextWindow = value.ContextWindow,
+        AutoContextWindow = value.AutoContextWindow,
         AutoCompactThreshold = value.AutoCompactThreshold,
         WarningThreshold = value.WarningThreshold,
         ErrorThreshold = value.ErrorThreshold,

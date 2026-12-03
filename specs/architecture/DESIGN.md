@@ -1,5 +1,5 @@
 ---
-version: "0.16.1"
+version: "0.16.3"
 name: "DotCraft Desktop"
 description: "Quiet operational desktop UI for repeated agent work."
 colors:
@@ -2274,13 +2274,22 @@ Content beside the conversation stays quieter than the conversation itself.
   folders collapsed by default.
 - **Summary context.** The Context section is one row with no leading glyph (the
   composer ring already shows usage): "n% used", and used / window tokens as meta
-  with a reveal chevron. Open, it shows an 8px segmented bar and one flat legend at
+  with a reveal chevron. Open, it shows an 8px segmented bar, an "Auto-compact at"
+  row with a frameless size menu and one secondary hint line, and one flat legend at
   secondary size, largest first, with swatches on the section's left edge: the four
   largest categories take
   `--chart-series-1` to `-4` and the rest share `--chart-series-other`; tokens added
   since the breakdown was measured are a hatched neutral; the auto-compact reserve
   and free space are neutral tints. Tools loaded only when needed close the list as
-  ordinary rows marked "(on demand)" with "—" for share. Only a row with parts (MCP
+  ordinary rows marked "(deferred)" with "—" for share. The always-loaded built-in
+  tools are "System tools". The size menu offers "Auto (window)" first, the
+  model's catalog window under the Settings limit, then 1M, 500K, 400K and 300K
+  and any custom size, largest first. 400K is marked "Recommended" when Auto is
+  above it and at most 1M, and 400K is not too small. Sizes may exceed Auto, for a backend
+  whose real window differs from the catalog. A size within 50K of the current usage
+  is disabled with a muted "Too small". While a turn runs the menu is disabled with
+  "Available when this turn finishes". The row is absent when the server offers no
+  per-thread size. Only a row with parts (MCP
   servers, instruction and memory files) opens, from a chevron after its name; a
   file path keeps its head and file name around a middle ellipsis. A footer gives the room left before auto-compaction and a
   secondary Compact button.

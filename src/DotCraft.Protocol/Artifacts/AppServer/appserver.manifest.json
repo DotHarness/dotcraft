@@ -5265,6 +5265,13 @@
           "const": null
         },
         {
+          "name": "autoContextWindow",
+          "type": "integer",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
           "name": "contextWindow",
           "type": "integer",
           "required": false,
@@ -18822,6 +18829,13 @@
           "type": "string",
           "required": false,
           "nullable": false,
+          "const": null
+        },
+        {
+          "name": "autoCompactWindow",
+          "type": "integer",
+          "required": false,
+          "nullable": true,
           "const": null
         },
         {

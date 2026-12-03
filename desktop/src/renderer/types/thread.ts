@@ -145,6 +145,7 @@ export interface ThreadConfigurationWire {
   speed?: InferenceSpeedWire
   Speed?: InferenceSpeedWire
   approvalPolicy?: ApprovalPolicyWire
+  autoCompactWindow?: number | null
   [key: string]: unknown
 }
 
@@ -170,6 +171,7 @@ export interface ContextUsageSnapshotWire {
   percentLeft: number
   source?: string | null
   isEstimate?: boolean
+  autoContextWindow?: number | null
 }
 
 export type ThreadPlanTodoStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled'

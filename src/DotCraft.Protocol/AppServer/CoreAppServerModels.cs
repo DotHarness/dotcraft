@@ -772,6 +772,10 @@ public sealed class ContextUsageSnapshot : ExtensibleJsonObject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<int> AutoCompactThreshold { get; init; }
 
+    [JsonPropertyName("autoContextWindow")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<int> AutoContextWindow { get; init; }
+
     [JsonPropertyName("contextWindow")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<int> ContextWindow { get; init; }
@@ -4820,6 +4824,10 @@ public sealed class ThreadConfiguration : ExtensibleJsonObject
     [JsonPropertyName("approvalPolicy")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<string> ApprovalPolicy { get; init; }
+
+    [JsonPropertyName("autoCompactWindow")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<int?> AutoCompactWindow { get; init; }
 
     [JsonPropertyName("automationTaskDirectory")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

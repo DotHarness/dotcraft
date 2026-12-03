@@ -62,7 +62,8 @@ internal static class ThreadConfigurationContractMapper
         OverrideBasePrompt = value.OverrideBasePrompt,
         ApprovalPolicy = WireString(value.ApprovalPolicy),
         AutomationTaskDirectory = OmitIfNull(value.AutomationTaskDirectory),
-        RequireApprovalOutsideWorkspace = OmitIfNull(value.RequireApprovalOutsideWorkspace)
+        RequireApprovalOutsideWorkspace = OmitIfNull(value.RequireApprovalOutsideWorkspace),
+        AutoCompactWindow = OmitIfNull(value.AutoCompactWindow)
     };
 
     public static Domain.ThreadConfiguration FromContract(Contract.ThreadConfiguration value, Domain.ThreadConfiguration? existing = null) => new()
@@ -102,7 +103,8 @@ internal static class ThreadConfigurationContractMapper
         OverrideBasePrompt = ValueOrDefault(value.OverrideBasePrompt),
         ApprovalPolicy = ParseEnum(ValueOrDefault(value.ApprovalPolicy), Domain.ApprovalPolicy.Default),
         AutomationTaskDirectory = ValueOrDefault(value.AutomationTaskDirectory),
-        RequireApprovalOutsideWorkspace = ValueOrDefault(value.RequireApprovalOutsideWorkspace)
+        RequireApprovalOutsideWorkspace = ValueOrDefault(value.RequireApprovalOutsideWorkspace),
+        AutoCompactWindow = ValueOrDefault(value.AutoCompactWindow)
     };
 
     private static Contract.ThreadMcpServerConfig ToContract(McpServerConfig value) => new()

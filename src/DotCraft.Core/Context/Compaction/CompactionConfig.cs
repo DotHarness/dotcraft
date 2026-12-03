@@ -34,9 +34,17 @@ public sealed class CompactionConfig
 
     internal ProviderContextBudget? ProviderBudget { get; set; }
 
+    internal int AutoContextWindow { get; set; }
+
+    internal int? AutoCompactTriggerCeiling { get; set; }
+
     /// <summary>A positive value caps the catalog window; -1 uses the full catalog capacity.</summary>
     [ConfigField(Ignore = true)]
     public int MaxContextWindow { get; set; } = -1;
+
+    /// <summary>The default auto-compact size: an effective window that lowers Auto when Auto is larger.</summary>
+    [ConfigField(Min = 100_000, FieldType = "number", Hint = "Default auto-compact size in tokens for chats set to Auto. Only lowers a model's window.", Reload = ReloadBehavior.Hot, HasReload = true)]
+    public int? AutoCompactWindow { get; set; }
 
     /// <summary>
     /// Tokens reserved for the summary output so auto-compact triggers before
@@ -147,7 +155,10 @@ public sealed class CompactionConfig
         ReactiveCompactEnabled = ReactiveCompactEnabled,
         ContextWindow = ContextWindow,
         ProviderBudget = ProviderBudget,
+        AutoContextWindow = AutoContextWindow,
+        AutoCompactTriggerCeiling = AutoCompactTriggerCeiling,
         MaxContextWindow = MaxContextWindow,
+        AutoCompactWindow = AutoCompactWindow,
         SummaryReserveTokens = SummaryReserveTokens,
         SummaryMaxOutputTokens = SummaryMaxOutputTokens,
         AutoCompactBufferTokens = AutoCompactBufferTokens,
@@ -180,6 +191,8 @@ public sealed class CompactionConfig
             var provider = Math.Min(WindowPercentage(90), budget.AutoCompactTokenLimit ?? int.MaxValue);
             threshold = Math.Min(threshold, Math.Min(provider, EffectiveContextWindow()));
         }
+        if (AutoCompactTriggerCeiling is { } ceiling)
+            threshold = Math.Min(threshold, ceiling);
         return Math.Max(1, threshold);
     }
 

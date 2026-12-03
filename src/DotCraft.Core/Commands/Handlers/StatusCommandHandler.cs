@@ -17,7 +17,7 @@ public sealed class StatusCommandHandler : ICommandHandler
         var thread = await sessions.GetThreadAsync(context.SessionId);
         var active = CommandThreads.ActiveTurn(thread);
         var tasks = await sessions.ListBackgroundTasksAsync(thread.Id);
-        var usage = sessions.TryGetContextUsageSnapshot(thread.Id);
+        var usage = sessions.TryGetContextUsageSnapshot(thread);
         var pendingApprovals = active == null
             ? 0
             : Math.Max(0, active.Items.Count(static item => item.Type == ItemType.ApprovalRequest)

@@ -38,9 +38,11 @@ import { showToast } from '../../../stores/toastStore'
 import { openActiveThreadFile, openExternalUrl, revealToolCall } from '../../../utils/desktopNavigation'
 import { openAutomationTab } from '../AutomationCard'
 import { compactThreadContext } from '../../../utils/manualCompaction'
+import { setThreadAutoCompactWindow } from './threadAutoCompactWindow'
 import { openSkill } from '../../../utils/openSkill'
 import { loadLocalImageDataUrl } from '../imagePreview/galleryImages'
 import { viewerRootsFor } from '../../../utils/viewerRoots'
+import type { AutoCompactWindowChoice } from './autoCompactWindow'
 import {
   onThreadWorktreeEnvironmentChange,
   setThreadWorktreeEnvironment,
@@ -52,6 +54,7 @@ export interface SummaryContextState {
   readonly usage: ContextUsage | null
   readonly running: boolean
   readonly canCompact: boolean
+  readonly window: AutoCompactWindowChoice | null
 }
 
 export interface SummaryServices {
@@ -87,6 +90,7 @@ export interface SummaryServices {
     state(threadId: string): SummaryContextState
     onChange(threadId: string, listener: (state: SummaryContextState) => void): () => void
     compact(threadId: string): Promise<void>
+    setWindow(threadId: string, tokens: number | null): Promise<void>
   }
   readonly navigation: {
     openDetailPanel(tab: SystemDetailTab): void
@@ -145,7 +149,13 @@ export const desktopSummaryServices: SummaryServices = {
       let last = contextState(threadId)
       const notify = (): void => {
         const next = contextState(threadId)
-        if (next.usage === last.usage && next.running === last.running && next.canCompact === last.canCompact) return
+        if (
+          next.usage === last.usage
+          && next.running === last.running
+          && next.canCompact === last.canCompact
+          && next.window?.tokens === last.window?.tokens
+          && next.window?.autoTokens === last.window?.autoTokens
+        ) return
         last = next
         listener(next)
       }
@@ -154,6 +164,17 @@ export const desktopSummaryServices: SummaryServices = {
     },
     async compact(threadId) {
       await compactThreadContext(threadId, (key, vars) => translate(readDesktopPluginEnvironment().locale, key, vars))
+    },
+    async setWindow(threadId, tokens) {
+      try {
+        await setThreadAutoCompactWindow(threadId, tokens)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        showToast({
+          message: translate(readDesktopPluginEnvironment().locale, 'summary.context.windowFailed', { error: message }),
+          type: 'error'
+        })
+      }
     }
   },
   navigation: {
@@ -193,11 +214,14 @@ export const desktopSummaryServices: SummaryServices = {
 
 function contextState(threadId: string): SummaryContextState {
   const conversation = useConversationStore.getState()
-  if (useThreadStore.getState().activeThreadId !== threadId) return { usage: null, running: false, canCompact: false }
+  const { activeThreadId, activeThread } = useThreadStore.getState()
+  if (activeThreadId !== threadId) return { usage: null, running: false, canCompact: false, window: null }
   const idle = conversation.turnStatus === 'idle' && conversation.maintenanceKind == null
+  const autoTokens = conversation.contextUsage?.autoContextWindow
   return {
     usage: conversation.contextUsage,
     running: !idle,
-    canCompact: idle && conversation.turns.length > 0 && useConnectionStore.getState().capabilities?.manualCompaction === true
+    canCompact: idle && conversation.turns.length > 0 && useConnectionStore.getState().capabilities?.manualCompaction === true,
+    window: autoTokens ? { tokens: activeThread?.configuration?.autoCompactWindow ?? null, autoTokens } : null
   }
 }

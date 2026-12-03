@@ -27,7 +27,7 @@ internal sealed class AppServerThreadWireProjector(
         if (filterToolExecutions)
             wire = FilterToolExecutionItemsForConnection(wire);
         return await EnrichAsync(
-            WithRuntimeSnapshot(WithContextUsage(wire, thread.Id), thread),
+            WithRuntimeSnapshot(WithContextUsage(wire, thread), thread),
             thread,
             ct);
     }
@@ -39,7 +39,7 @@ internal sealed class AppServerThreadWireProjector(
         {
             Runtime = snapshot.PersistedRuntime.ToWireRuntimeState()
         };
-        wire = await WithPlanAsync(WithContextUsage(wire, thread.Id), thread.Id, ct);
+        wire = await WithPlanAsync(WithContextUsage(wire, thread), thread.Id, ct);
         wire = wire with { ReadState = await sessionService.GetThreadReadStateAsync(thread, ct) };
         return await EnrichAsync(wire, thread, ct);
     }
@@ -119,9 +119,9 @@ internal sealed class AppServerThreadWireProjector(
             .Select(entry => (entry.TurnId, entry.Item.ToWire()))
             .ToList();
 
-    public SessionWireThread WithContextUsage(SessionWireThread wire, string threadId)
+    public SessionWireThread WithContextUsage(SessionWireThread wire, SessionThread thread)
     {
-        var snapshot = sessionService.TryGetContextUsageSnapshot(threadId);
+        var snapshot = sessionService.TryGetContextUsageSnapshot(thread);
         return snapshot is null ? wire : wire with { ContextUsage = snapshot };
     }
 

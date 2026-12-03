@@ -265,6 +265,61 @@ Body.
     }
 
     [Fact]
+    public async Task RefreshThread_KeepsAutoCompactWindowOnTheSameModel()
+    {
+        using var harness = new AppServerTestHarness(workspaceCraftPath: _workspaceCraftPath);
+        await harness.InitializeAsync();
+
+        await harness.ExecuteRequestAsync(harness.BuildRequest(DotCraft.Protocol.AppServer.AppServerMethodNames.AgentProfileUpsert, new
+        {
+            id = "stable-reviewer",
+            source = "workspace",
+            rawContent = PinnedProfileMarkdown("stable-reviewer", "gpt-pinned", "fast")
+        }));
+        await harness.Transport.ReadNextSentAsync();
+
+        await harness.ExecuteRequestAsync(harness.BuildRequest(DotCraft.Protocol.AppServer.AppServerMethodNames.ThreadStart, new
+        {
+            identity = new { channelName = "appserver", userId = "test_user", workspacePath = harness.Identity.WorkspacePath },
+            config = new { agentProfileId = "stable-reviewer" }
+        }));
+        string threadId;
+        System.Text.Json.Nodes.JsonObject windowed;
+        using (var startResponse = await harness.Transport.ReadNextSentAsync())
+        {
+            AppServerTestHarness.AssertIsSuccessResponse(startResponse);
+            var thread = startResponse.RootElement.GetProperty("result").GetProperty("thread");
+            threadId = thread.GetProperty("id").GetString()!;
+            windowed = System.Text.Json.Nodes.JsonNode.Parse(thread.GetProperty("configuration").GetRawText())!.AsObject();
+        }
+        await harness.Transport.ReadNextSentAsync();
+        windowed["autoCompactWindow"] = 300_000;
+        await harness.ExecuteRequestAsync(harness.BuildRequest(DotCraft.Protocol.AppServer.AppServerMethodNames.ThreadConfigUpdate, new
+        {
+            threadId,
+            config = windowed
+        }));
+        using (var updateResponse = await harness.Transport.ReadNextSentAsync())
+            AppServerTestHarness.AssertIsSuccessResponse(updateResponse);
+
+        await harness.ExecuteRequestAsync(harness.BuildRequest(DotCraft.Protocol.AppServer.AppServerMethodNames.AgentProfileRefreshThread, new
+        {
+            threadId
+        }));
+        using (var refreshResponse = await harness.Transport.ReadNextSentAsync())
+            AppServerTestHarness.AssertIsSuccessResponse(refreshResponse);
+
+        await harness.ExecuteRequestAsync(harness.BuildRequest(DotCraft.Protocol.AppServer.AppServerMethodNames.ThreadRead, new
+        {
+            threadId
+        }));
+        using var readResponse = await harness.Transport.ReadNextSentAsync();
+        AppServerTestHarness.AssertIsSuccessResponse(readResponse);
+        var config = readResponse.RootElement.GetProperty("result").GetProperty("thread").GetProperty("configuration");
+        Assert.Equal(300_000, config.GetProperty("autoCompactWindow").GetInt32());
+    }
+
+    [Fact]
     public async Task PinnedProfile_PersistsCompleteSnapshotThatSurvivesRefreshToInheritedProfile()
     {
         using var harness = new AppServerTestHarness(workspaceCraftPath: _workspaceCraftPath);

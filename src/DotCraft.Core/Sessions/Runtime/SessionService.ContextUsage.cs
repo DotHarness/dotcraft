@@ -15,6 +15,9 @@ public sealed partial class SessionService
     public ContextUsageSnapshot? TryGetContextUsageSnapshot(string threadId)
         => ThreadAccess.TryGetContextUsageSnapshot(threadId);
 
+    public ContextUsageSnapshot? TryGetContextUsageSnapshot(SessionThread thread)
+        => ThreadAccess.TryGetContextUsageSnapshot(thread.Id, thread);
+
     public ContextUsageBreakdown? TryGetContextUsageBreakdown(string threadId)
     {
         if (!_runtimeRegistry.TryGetRuntime(threadId, out var runtime)
@@ -196,6 +199,7 @@ public sealed partial class SessionService
         {
             Tokens = threshold.Tokens,
             ContextWindow = pipeline.EffectiveContextWindow,
+            AutoContextWindow = pipeline.AutoContextWindow,
             AutoCompactThreshold = threshold.AutoThreshold,
             WarningThreshold = threshold.WarningThreshold,
             ErrorThreshold = threshold.ErrorThreshold,

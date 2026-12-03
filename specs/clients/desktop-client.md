@@ -1031,6 +1031,10 @@ Every result opens by automation id and run id. Follow-ups locate the exact turn
 - Clicking a notification with a Desktop action opens its chat in the source project. Desktop prefers an existing window with the target project in the foreground, then a window with the project connected in the background. It brings the target project to the foreground and waits for the connection and conversation interface before selecting the chat. A job result with a chat target follows the same navigation. A job result without a target is informational.
 - On Windows, an actionable local chat notification can open its chat from the notification center even when Desktop has exited. A remote notification uses its source connection rather than interpreting a remote path as a local workspace.
 
+**Auto-compact**
+
+- Settings › General › Agent holds **Auto-compact at**: Auto, 1M, 500K, 400K, 300K, and a hand-set value when one is stored. It writes `Compaction.AutoCompactWindow` in the user layer, and Auto removes it. A size means what it means in a chat, and it applies to chats set to Auto only where it is below the model's Auto window, so it never raises a window ([Model Options §5](../features/model-options.md#5-context-window)). A chat's own size in Summary replaces it. Changes apply from the next request.
+
 **New tasks**
 
 - A personal setting chooses `newTaskPrompt` ([5.14](#514-desktop-runtime-thread-tools)): ask each time (default), always start a new chat, or always do it here. A failed save keeps the previous choice.
@@ -1118,6 +1122,7 @@ Desktop introduces a few signature features when they become useful, never on fi
 | Conductor | Readiness | the bundled Conductor plugin can be installed but is not, and three or more local projects were opened in the last seven days. Checked at the pause after switching projects, never at app start. Shows as a spotlight whose action installs Conductor and enters its space | the conductor space has been entered. It shares one record with that space's guide, and an installed but disabled Conductor never shows it |
 | Worktrees | Readiness | a new chat's composer in a local Git project can start in a worktree while another chat in that project is running, and no chat there has used a worktree. Shows above the Work locally control, and its action switches the new chat to a worktree | a new chat is switched to a worktree, or a chat in the project uses one |
 | Environments | Readiness | a new chat in a local Git project is set to start in a worktree, a chat there has already used a worktree, and the project has no environment. Shows above the Environment control, and its action opens environment setup | a project with an environment is seen |
+| Auto-compact | Readiness | an idle chat is set to Auto, Settings' Auto-compact at is Auto, the chat's Auto window is above 400K and at most 1M, and the chat holds 200K to 300K tokens. Shows above the composer's context ring, and its action sets the chat to 400K with a toast that offers Undo | any chat picks an auto-compact size |
 | Side chat | Friction | a second follow-up is queued in one app session while side chats are available. Shows above the queue while the turn runs, and its action sends the newest queued follow-up to a side chat | a side chat has been opened |
 | Plugin space | Readiness | the plugin that contributes a [space](../architecture/desktop-plugins.md#spaces) requests its declared guide. Shows beside the space's pinned sidebar entry | the space has been entered |
 | Find out why | Friction | a retried turn fails again, or turns fail in two different chats in one app session. Shows in place of the mascot's error bubble, and its action starts the same diagnosis | a diagnosis has been started |

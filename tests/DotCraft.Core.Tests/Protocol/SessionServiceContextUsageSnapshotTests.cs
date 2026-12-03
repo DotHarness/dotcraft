@@ -132,6 +132,174 @@ public sealed class SessionServiceContextUsageSnapshotTests : IDisposable
         Assert.Equal(expectedThreshold, snapshot.AutoCompactThreshold);
     }
 
+    [Theory]
+    [InlineData(-1, 1_000_000, 902_000, 987_000)]
+    [InlineData(-1, 300_000, 902_000, 287_000)]
+    [InlineData(256_000, 400_000, 236_000, 387_000)]
+    public async Task TryGetContextUsageSnapshot_UsesThreadAutoCompactWindow(
+        int budget, int window, int expectedAuto, int expectedThreshold)
+    {
+        const string threadId = "thread-window";
+        var config = AppConfigTestFactory.CreateOpenAI(model: "gpt-5.5");
+        config.Compaction.MaxContextWindow = budget;
+        ModelCatalog.ApplyToConfig(config, globalConfigPath: null, workspaceConfigPath: null);
+        await using var agentFactory = CreateAgentFactory(config);
+        var service = CreateSessionService(agentFactory);
+        var thread = await service.CreateThreadAsync(CreateIdentity(),
+            new ThreadConfiguration { Model = "gpt-5.5" }, threadId: threadId);
+
+        await service.UpdateThreadConfigurationAsync(threadId, WithWindow(thread.Configuration!, window));
+
+        var snapshot = service.TryGetContextUsageSnapshot(threadId);
+        Assert.NotNull(snapshot);
+        Assert.Equal(window, snapshot!.ContextWindow);
+        Assert.Equal(expectedAuto, snapshot.AutoContextWindow);
+        Assert.Equal(expectedThreshold, snapshot.AutoCompactThreshold);
+
+        await service.UpdateThreadConfigurationAsync(threadId, WithWindow(thread.Configuration!, null));
+        var auto = service.TryGetContextUsageSnapshot(threadId);
+        Assert.Equal(expectedAuto, auto!.ContextWindow);
+        Assert.Equal(expectedAuto, auto.AutoContextWindow);
+    }
+
+    [Theory]
+    [InlineData(400_000, 400_000, 387_000)]
+    [InlineData(1_000_000, 902_000, 889_000)]
+    public async Task TryGetContextUsageSnapshot_LowersAutoToTheDefaultAutoCompactWindow(
+        int preferred, int expectedAuto, int expectedThreshold)
+    {
+        const string threadId = "thread-default-window";
+        var config = AppConfigTestFactory.CreateOpenAI(model: "gpt-5.5");
+        ModelCatalog.ApplyToConfig(config, globalConfigPath: null, workspaceConfigPath: null);
+        await using var agentFactory = CreateAgentFactory(config);
+        var service = CreateSessionService(agentFactory);
+        var thread = await service.CreateThreadAsync(CreateIdentity(),
+            new ThreadConfiguration { Model = "gpt-5.5" }, threadId: threadId);
+
+        config.Compaction.AutoCompactWindow = preferred;
+
+        var snapshot = service.TryGetContextUsageSnapshot(threadId);
+        Assert.Equal(expectedAuto, snapshot!.ContextWindow);
+        Assert.Equal(expectedAuto, snapshot.AutoContextWindow);
+        Assert.Equal(expectedThreshold, snapshot.AutoCompactThreshold);
+
+        await service.UpdateThreadConfigurationAsync(threadId, WithWindow(thread.Configuration!, 500_000));
+        Assert.Equal(500_000, service.TryGetContextUsageSnapshot(threadId)!.ContextWindow);
+    }
+
+    [Fact]
+    public void ResolveCompactionConfig_DefaultAutoCompactWindow_KeepsEarlierSubscriptionTriggerAsCeiling()
+    {
+        var config = AppConfigTestFactory.CreateOpenAI(model: "gpt-5.5");
+        config.Compaction.AutoCompactWindow = 500_000;
+        var budget = new ProviderContextBudget(530_000);
+
+        var lowered = ModelCatalog.ResolveCompactionConfig(config, "gpt-5.5", reportedCapacity: 1_000_000, providerBudget: budget);
+        Assert.Equal(500_000, lowered.EffectiveContextWindow());
+        Assert.Equal(477_000, lowered.AutoCompactThreshold());
+
+        var perChat = ModelCatalog.ResolveCompactionConfig(config, "gpt-5.5", reportedCapacity: 1_000_000, providerBudget: budget, windowOverride: 500_000);
+        Assert.Equal(500_000, perChat.EffectiveContextWindow());
+        Assert.Equal(487_000, perChat.AutoCompactThreshold());
+
+        config.Compaction.AutoCompactWindow = 400_000;
+        var tighter = ModelCatalog.ResolveCompactionConfig(config, "gpt-5.5", reportedCapacity: 1_000_000, providerBudget: budget);
+        Assert.Equal(400_000, tighter.EffectiveContextWindow());
+        Assert.Equal(387_000, tighter.AutoCompactThreshold());
+    }
+
+    [Fact]
+    public async Task TryGetContextUsageSnapshot_UsesTheHeaderWindowWithoutLoadingTheThread()
+    {
+        const string threadId = "thread-window-cold";
+        var config = AppConfigTestFactory.CreateOpenAI(model: "gpt-5.5");
+        ModelCatalog.ApplyToConfig(config, globalConfigPath: null, workspaceConfigPath: null);
+        await using (var agentFactory = CreateAgentFactory(config))
+        {
+            var service = CreateSessionService(agentFactory);
+            var thread = await service.CreateThreadAsync(CreateIdentity(),
+                new ThreadConfiguration { Model = "gpt-5.5" }, threadId: threadId);
+            await service.UpdateThreadConfigurationAsync(threadId, WithWindow(thread.Configuration!, 300_000));
+        }
+        var store = new ThreadStore(_tempDir);
+        await store.SaveContextUsageTokensAsync(threadId, 34_000);
+        var header = await store.LoadThreadAsync(threadId);
+
+        await using var restartedFactory = CreateAgentFactory(AppConfigTestFactory.CreateOpenAI());
+        var restarted = CreateSessionService(restartedFactory);
+        var snapshot = restarted.TryGetContextUsageSnapshot(header!);
+
+        Assert.Equal(300_000, snapshot!.ContextWindow);
+        Assert.Equal(902_000, snapshot.AutoContextWindow);
+    }
+
+    [Fact]
+    public async Task TryGetContextUsageSnapshot_ReturnsNull_WhenSavedProviderIsRemoved()
+    {
+        const string threadId = "thread-removed-provider";
+        await using (var agentFactory = CreateAgentFactory(AppConfigTestFactory.CreateAnthropic(providerId: "secondary")))
+        {
+            var service = CreateSessionService(agentFactory);
+            await service.CreateThreadAsync(
+                CreateIdentity(),
+                new ThreadConfiguration { ProviderId = "secondary", Model = "claude-sonnet-4-5" },
+                threadId: threadId);
+        }
+        var store = new ThreadStore(_tempDir);
+        await store.SaveContextUsageTokensAsync(threadId, 34_000);
+        var header = await store.LoadThreadAsync(threadId);
+
+        await using var restartedFactory = CreateAgentFactory(AppConfigTestFactory.CreateOpenAI());
+        var restarted = CreateSessionService(restartedFactory);
+
+        Assert.Null(restarted.TryGetContextUsageSnapshot(header!));
+    }
+
+    [Fact]
+    public async Task UpdateThreadConfigurationAsync_ReturnsToAuto_WhenModelChanges()
+    {
+        const string threadId = "thread-window-model";
+        await using var agentFactory = CreateAgentFactory();
+        var service = CreateSessionService(agentFactory);
+        var thread = await service.CreateThreadAsync(CreateIdentity(), threadId: threadId);
+        await service.UpdateThreadConfigurationAsync(threadId, WithWindow(thread.Configuration!, 500_000));
+
+        var switched = WithWindow(thread.Configuration!, 500_000);
+        switched.Model = "provider/glm-5.1";
+        await service.UpdateThreadConfigurationAsync(threadId, switched);
+
+        Assert.Null((await service.GetThreadAsync(threadId)).Configuration!.AutoCompactWindow);
+        var snapshot = service.TryGetContextUsageSnapshot(threadId);
+        Assert.Equal(snapshot!.AutoContextWindow, snapshot.ContextWindow);
+    }
+
+    [Fact]
+    public async Task AutoCompactWindow_RejectsSizesBelowTheMinimum()
+    {
+        await using var agentFactory = CreateAgentFactory();
+        var service = CreateSessionService(agentFactory);
+        var thread = await service.CreateThreadAsync(CreateIdentity(), threadId: "thread-window-min");
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.UpdateThreadConfigurationAsync(thread.Id, WithWindow(thread.Configuration!, 99_999)));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateThreadAsync(CreateIdentity(),
+            new ThreadConfiguration { AutoCompactWindow = 50_000 }, threadId: "thread-window-small"));
+    }
+
+    private SessionIdentity CreateIdentity() => new()
+    {
+        WorkspacePath = _tempDir,
+        ChannelName = "desktop",
+        UserId = "user"
+    };
+
+    private static ThreadConfiguration WithWindow(ThreadConfiguration source, int? window)
+    {
+        var config = ThreadConfigurationCloner.Clone(source);
+        config.AutoCompactWindow = window;
+        return config;
+    }
+
     [Fact]
     public async Task TryGetContextUsageSnapshot_UsesPersistedUsage_WhenTrackerExists()
     {

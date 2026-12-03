@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DotCraft.Configuration;
 using ContextUsageSnapshot = DotCraft.Sessions.Wire.ContextUsageSnapshot;
 
 namespace DotCraft.Sessions;
@@ -7,19 +8,28 @@ public sealed partial class SessionService
 {
     private sealed partial class ThreadAccessCoordinator(SessionService owner)
     {
-        public ContextUsageSnapshot? TryGetContextUsageSnapshot(string threadId)
+        public ContextUsageSnapshot? TryGetContextUsageSnapshot(string threadId, SessionThread? thread = null)
         {
             if (string.IsNullOrWhiteSpace(threadId))
                 return null;
 
             var snapshot = owner.Persistence.LoadContextUsageSnapshot(threadId);
-            return snapshot is null
-                ? null
-                : owner.CreateContextUsageSnapshot(
+            if (snapshot is null)
+                return null;
+
+            try
+            {
+                return owner.CreateContextUsageSnapshot(
                     threadId,
                     snapshot.Tokens,
                     snapshot.Source,
-                    snapshot.IsEstimate);
+                    snapshot.IsEstimate,
+                    thread is null ? null : owner.GetCompactionPipelineForThread(threadId, thread));
+            }
+            catch (ModelProviderConfigurationException ex) when (ex.ErrorCode == ModelCatalogErrorCode.ProviderNotConfigured)
+            {
+                return null;
+            }
         }
 
         public ThreadSummaryRuntime GetRuntimeSnapshot(SessionThread thread)

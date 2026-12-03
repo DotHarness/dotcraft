@@ -34,6 +34,22 @@ public sealed class ConfigurationServiceApplyTests
     }
 
     [Fact]
+    public async Task Write_DefaultAutoCompactWindow_AppliesLiveAndClearsToAuto()
+    {
+        using var fixture = new ConfigurationServiceFixture();
+        var compaction = fixture.Monitor.Current.Compaction;
+
+        await fixture.Service.WriteAsync([ConfigurationServiceFixture.Edit("Compaction.AutoCompactWindow", "400000")], null, null, "test");
+        Assert.Equal(400_000, compaction.AutoCompactWindow);
+
+        await Assert.ThrowsAsync<ConfigWriteException>(() => fixture.Service.WriteAsync(
+            [ConfigurationServiceFixture.Edit("Compaction.AutoCompactWindow", "50000")], null, null, "test"));
+
+        await fixture.Service.WriteAsync([ConfigurationServiceFixture.Edit("Compaction.AutoCompactWindow", null)], null, null, "test");
+        Assert.Null(compaction.AutoCompactWindow);
+    }
+
+    [Fact]
     public async Task Write_RunsEachSubsystemHandlerOnceWithItsChangedKeyPaths()
     {
         using var fixture = new ConfigurationServiceFixture();
@@ -119,6 +135,7 @@ public sealed class ConfigurationServiceApplyTests
     {
         string[] useTimeFields =
         [
+            "Compaction.AutoCompactWindow",
             "Desktop.CustomFileHandlers",
             "InstantInterruptEnabled",
             "Memory.AutoExtract",
