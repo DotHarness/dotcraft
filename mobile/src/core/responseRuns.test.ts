@@ -19,6 +19,12 @@ const read = (turnId: string, callId: string): HistoryItem[] => [
 const commandEnded = (turnId: string): HistoryItem =>
   item(turnId, 'userMessage', { text: 'Background command finished', deliveryMode: 'queued', triggerKind: 'terminal', triggerLabel: 'npm test', triggerRefId: 'term_1', triggerStatus: 'completed' })
 
+const subagentEnded = (turnId: string): HistoryItem =>
+  item(turnId, 'userMessage', { text: 'Subagent reviewer finished', deliveryMode: 'queued', triggerKind: 'subagent', triggerLabel: 'reviewer', triggerRefId: '/root/reviewer', triggerStatus: 'completed' })
+
+const threadReported = (turnId: string): HistoryItem =>
+  item(turnId, 'userMessage', { text: 'Chat Fix login completed', deliveryMode: 'queued', triggerKind: 'thread', triggerLabel: 'Fix login', triggerRefId: 'thread-child', triggerStatus: 'completed' })
+
 function history(items: HistoryItem[], turns: [id: string, startSecond: number, seconds: number][]): ChatHistory {
   const at = (second: number): string => new Date(Date.UTC(2026, 9, 4, 9, 0, second)).toISOString()
   return {
@@ -110,25 +116,48 @@ describe('responses spanning turns', () => {
     expect(process(build(ended({ deliveryMode: 'queued', triggerStatus: 'failed' })))).toMatchObject({ kind: 'tool', verb: 'agentInterrupted', subject: 'reviewer' })
   })
 
-  it('continues a response whose earlier turn already replied', () => {
+  it('continues a response whose earlier turn already replied when woken by background work', () => {
     const items = [
       item('t1', 'userMessage', { text: 'Clean up' }),
       ...read('t1', 'r1'),
       item('t1', 'toolCall', { toolName: 'EditFile', callId: 'e1', arguments: { path: 'a.ts' }, source: { kind: 'CoreNative', sourceId: 'core-native' }, presentation: { presentationId: 'core.file-write', options: { operation: 'edit' } } }),
       item('t1', 'toolResult', { toolName: 'EditFile', callId: 'e1', result: 'ok', structuredContent: { kind: 'fileChange', changes: [{ path: 'a.ts', kind: 'update', additions: 2, deletions: 1 }] } }),
-      item('t1', 'agentMessage', { text: 'Started the build.', phase: 'final' }),
-      commandEnded('t2'),
+      item('t1', 'agentMessage', { text: 'Started the reviewer.', phase: 'final' }),
+      subagentEnded('t2'),
       ...read('t2', 'r2'),
-      item('t2', 'agentMessage', { text: 'The build passed.', phase: 'final' }),
+      item('t2', 'agentMessage', { text: 'The review passed.', phase: 'final' }),
     ]
 
     const transcript = buildTranscript(history(items, [['t1', 0, 10], ['t2', 30, 5]]))
 
     expect(transcript.map((entry) => entry.kind)).toEqual(['user', 'activity', 'assistant'])
     const activity = transcript[1] as Extract<(typeof transcript)[number], { kind: 'activity' }>
-    expect(activity.children.find((entry) => entry.kind === 'assistant')).toMatchObject({ text: 'Started the build.', copy: false, changes: [] })
-    expect(activity.children.filter((entry) => entry.kind === 'wake')).toMatchObject([{ origin: { task: 'terminal', label: 'npm test' } }])
-    expect(transcript[2]).toMatchObject({ text: 'The build passed.', copy: true, changes: [{ turnId: 't1', added: 2, removed: 1 }] })
+    expect(activity.children.find((entry) => entry.kind === 'assistant')).toMatchObject({ text: 'Started the reviewer.', copy: false, changes: [] })
+    expect(activity.children.filter((entry) => entry.kind === 'tool' && entry.verb === 'agentFinished')).toMatchObject([{ subject: 'reviewer' }])
+    expect(transcript[2]).toMatchObject({ text: 'The review passed.', copy: true, changes: [{ turnId: 't1', added: 2, removed: 1 }] })
+  })
+
+  it.each([
+    ['background command', commandEnded, 'terminal'],
+    ['linked-chat report', threadReported, 'thread'],
+  ])('opens a peer response instead of reopening a replied turn when woken by %s', (_label, makeWake, expectedTask) => {
+    const items = [
+      item('t1', 'userMessage', { text: 'Clean up' }),
+      ...read('t1', 'r1'),
+      item('t1', 'toolCall', { toolName: 'EditFile', callId: 'e1', arguments: { path: 'a.ts' }, source: { kind: 'CoreNative', sourceId: 'core-native' }, presentation: { presentationId: 'core.file-write', options: { operation: 'edit' } } }),
+      item('t1', 'toolResult', { toolName: 'EditFile', callId: 'e1', result: 'ok', structuredContent: { kind: 'fileChange', changes: [{ path: 'a.ts', kind: 'update', additions: 2, deletions: 1 }] } }),
+      item('t1', 'agentMessage', { text: 'Started the background work.', phase: 'final' }),
+      makeWake('t2'),
+      ...read('t2', 'r2'),
+      item('t2', 'agentMessage', { text: 'Finished cleanly.', phase: 'final' }),
+    ]
+
+    const transcript = buildTranscript(history(items, [['t1', 0, 10], ['t2', 30, 5]]))
+
+    expect(transcript.map((entry) => entry.kind)).toEqual(['user', 'activity', 'assistant', 'activity', 'assistant'])
+    expect(transcript[2]).toMatchObject({ text: 'Started the background work.', copy: true, changes: [{ turnId: 't1', added: 2, removed: 1 }] })
+    expect(transcript[3]).toMatchObject({ status: 'worked', origin: { task: expectedTask } })
+    expect(transcript[4]).toMatchObject({ text: 'Finished cleanly.', copy: true, changes: [] })
   })
 
   it.each(['failed', 'cancelled'])('retains earlier successful changes when a continuation is %s', (status) => {
@@ -139,7 +168,7 @@ describe('responses spanning turns', () => {
       item('t1', 'userMessage', { text: 'Update the files' }),
       edit('t1', 'a.ts'),
       item('t1', 'agentMessage', { text: 'Waiting for verification.', phase: 'final' }),
-      commandEnded('t2'),
+      subagentEnded('t2'),
       edit('t2', 'b.ts'),
       item('t2', 'agentMessage', { text: 'Verification interrupted.', phase: 'final' }),
     ], [['t1', 0, 10], ['t2', 30, 5]])
@@ -163,7 +192,7 @@ describe('responses spanning turns', () => {
       item('t1', 'toolResult', { structuredContent: { kind: 'fileChange', changes: [{ path: 'a.ts', additions: 1, deletions: 0 }] } }),
       item('t1', 'agentMessage', { text: 'Waiting for a worker.', phase: 'final' }),
     ]
-    const wake = [commandEnded('t2'), ...read('t2', 'r2')]
+    const wake = [subagentEnded('t2'), ...read('t2', 'r2')]
     const projector = createTranscriptProjector()
     const options = { todoPlan, hasBackgroundWork: true }
     const activeTodo = { live: true, todos: [{ id: 'verify', status: 'in_progress', activeForm: 'Verifying' }] }

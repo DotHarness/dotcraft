@@ -17,7 +17,9 @@ export interface TurnPiece {
 }
 
 function continues(previous: TurnPiece | undefined, piece: TurnPiece): boolean {
-  return !!previous?.completed && piece.wake !== null && !piece.entries.some((entry) => entry.kind === 'user' && !entry.added)
+  if (!previous?.completed || piece.wake === null) return false
+  if (piece.entries.some((entry) => entry.kind === 'user' && !entry.added)) return false
+  return (piece.wake.task !== 'terminal' && piece.wake.task !== 'thread') || !previous.replied
 }
 
 function elapsed(activity: ActivityEntry | undefined): number {

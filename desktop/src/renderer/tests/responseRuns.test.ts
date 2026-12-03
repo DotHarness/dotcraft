@@ -9,6 +9,9 @@ const tool: ConversationItem = { id: 'tool', type: 'toolCall', status: 'complete
 const reply: ConversationItem = { id: 'reply', type: 'agentMessage', status: 'completed', phase: 'final', text: 'Done', createdAt: at(2) }
 const mailbox: ConversationItem = { id: 'mail', type: 'userMessage', status: 'completed', deliveryMode: 'queued', triggerKind: 'subagentMailbox', triggerLabel: 'helper', triggerRefId: '/root/helper', text: 'SubAgent message from /root/helper' }
 const commandEnded: ConversationItem = { id: 'ended', type: 'userMessage', status: 'completed', deliveryMode: 'queued', triggerKind: 'terminal', triggerLabel: 'npm test', triggerStatus: 'completed', triggerRefId: 'call-1' }
+const subagentEnded: ConversationItem = { id: 'subagent-ended', type: 'userMessage', status: 'completed', deliveryMode: 'queued', triggerKind: 'subagent', triggerLabel: 'reviewer', triggerStatus: 'completed', triggerRefId: '/root/reviewer' }
+const workflowEnded: ConversationItem = { id: 'workflow-ended', type: 'userMessage', status: 'completed', deliveryMode: 'queued', triggerKind: 'workflow', triggerLabel: 'release-check', triggerStatus: 'succeeded', triggerRefId: 'run-1' }
+const threadReported: ConversationItem = { id: 'thread-reported', type: 'userMessage', status: 'completed', deliveryMode: 'queued', triggerKind: 'thread', triggerLabel: 'Fix login', triggerStatus: 'completed', triggerRefId: 'thread-child' }
 
 function turn(id: string, items: ConversationItem[], startSeconds: number, seconds: number, status: ConversationTurn['status'] = 'completed'): ConversationTurn {
   return { id, threadId: 'thread', status, startedAt: at(startSeconds), completedAt: at(startSeconds + seconds), items }
@@ -29,14 +32,43 @@ describe('response placement', () => {
     expect(placements.get('answered')).toEqual({ leading: [asked, mailed], absorbed: false })
   })
 
-  it('continues a response whose earlier turn already replied', () => {
+  it.each([
+    ['subagent', subagentEnded],
+    ['subagent mailbox', mailbox],
+    ['workflow', workflowEnded]
+  ])('continues a response whose earlier turn already replied when woken by %s', (_label, wake) => {
     const asked = turn('asked', [prompt, tool, reply], 0, 10)
-    const later = turn('later', [commandEnded, tool], 60, 4)
+    const later = turn('later', [wake, tool], 60, 4)
 
     const placements = placeResponses([asked, later], all)
 
     expect(placements.get('asked')).toEqual({ leading: [], absorbed: true })
     expect(placements.get('later')).toEqual({ leading: [asked], absorbed: false })
+  })
+
+  it.each([
+    ['background command', commandEnded],
+    ['linked-chat report', threadReported]
+  ])('starts a peer response instead of reopening a replied turn when woken by %s', (_label, wake) => {
+    const asked = turn('asked', [prompt, tool, reply], 0, 10)
+    const later = turn('later', [wake, tool], 60, 4)
+
+    const placements = placeResponses([asked, later], all)
+
+    expect(placements.get('asked')).toEqual({ leading: [], absorbed: false })
+    expect(placements.get('later')).toEqual({ leading: [], absorbed: false })
+  })
+
+  it('continues an unanswered response when woken by a background command or linked-chat report', () => {
+    const asked = turn('asked', [prompt, tool], 0, 10)
+    const byCommand = turn('by-command', [commandEnded, tool], 20, 4)
+    const byThread = turn('by-thread', [threadReported, reply], 30, 5)
+
+    const placements = placeResponses([asked, byCommand, byThread], all)
+
+    expect(placements.get('asked')).toEqual({ leading: [], absorbed: true })
+    expect(placements.get('by-command')).toEqual({ leading: [], absorbed: true })
+    expect(placements.get('by-thread')).toEqual({ leading: [asked, byCommand], absorbed: false })
   })
 
   it('starts a new response at a user message, an unfinished turn, or unloaded history', () => {

@@ -1524,10 +1524,15 @@ and how it ended, or only the subagent when it sent a message; the icon is a qui
 while the timing still toggles the disclosure. The boundary keeps its single row,
 so a woken turn reads as a peer of the turn above it.
 
-A woken turn that continues a response adds no boundary, even when the turn before it replied. A subagent
-ending takes the subagent ending row. A background command or workflow ending
-becomes a line inside the response's process: the same icon and the hover wording as
-visible text. A subagent's message adds no line there: subagents report often while
+A woken turn continues the previous completed response when that turn has not
+replied, or when the wake comes from background work that held the response open
+(a subagent, workflow, or custom background task). A background command or
+linked-chat report does not count as background work, so when the turn before it
+already replied and settled, it opens a peer response with its origin on the
+activity boundary instead of reopening the folded response above it. A woken turn
+that continues a response adds no boundary. A subagent ending takes the subagent
+ending row. A background command or workflow ending becomes a line inside the
+response's process: the same icon and the hover wording as visible text. A subagent's message adds no line there: subagents report often while
 the response is still working, so its work reads as part of the same process. The line is set as a tool row, with the same size, colour, icon size, and
 spacing.
 

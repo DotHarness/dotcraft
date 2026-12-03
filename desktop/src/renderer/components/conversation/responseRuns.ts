@@ -1,7 +1,7 @@
 import type { ConversationTurn } from '../../types/conversation'
 import { getTurnContextHandoff } from '../../types/contextHandoff'
 import { isVisibleUserMessage } from '../../utils/visibleUserMessage'
-import { getActivityElapsedMs, getTaskWake } from './turnActivityModel'
+import { getActivityElapsedMs, getTaskWake, getTurnActivityState } from './turnActivityModel'
 
 export interface ResponsePlacement {
   leading: readonly ConversationTurn[]
@@ -11,10 +11,11 @@ export interface ResponsePlacement {
 const SINGLE: ResponsePlacement = { leading: [], absorbed: false }
 
 function continuesResponse(previous: ConversationTurn, turn: ConversationTurn): boolean {
-  return previous.status === 'completed'
-    && getTaskWake(turn) != null
-    && !turn.items.some(isVisibleUserMessage)
-    && getTurnContextHandoff(turn) == null
+  if (previous.status !== 'completed') return false
+  const wake = getTaskWake(turn)
+  if (wake == null || turn.items.some(isVisibleUserMessage) || getTurnContextHandoff(turn) != null) return false
+  return (wake.kind !== 'terminal' && wake.kind !== 'thread')
+    || getTurnActivityState(previous, previous.items, false).finalIndex < 0
 }
 
 export function placeResponses(
