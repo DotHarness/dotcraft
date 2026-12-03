@@ -182,7 +182,6 @@ export function VoicePanel(): JSX.Element {
               onBeforeOpen={prepareDeviceMenu}
               options={deviceOptions}
               disabled={permissionBlocked}
-              style={{ width: 220 }}
               ariaLabel={t('settings.voice.microphone.input')}
             />
           )}

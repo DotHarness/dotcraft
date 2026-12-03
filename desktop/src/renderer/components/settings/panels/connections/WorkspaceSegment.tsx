@@ -41,7 +41,6 @@ export interface WorkspaceSegmentProps {
 }
 
 const BINARY_SOURCES: BinarySource[] = ['bundled', 'path', 'custom']
-const BINARY_SOURCE_MENU_MIN_WIDTH = 300
 
 const BINARY_SOURCE_KEYS: Record<BinarySource, { title: MessageKey; description: MessageKey; notFound: MessageKey }> = {
   bundled: {
@@ -169,7 +168,6 @@ export function WorkspaceSegment({
             <SettingsSelect
               id="settings-binary-source"
               value={binarySource}
-              menuMinWidth={BINARY_SOURCE_MENU_MIN_WIDTH}
               onValueChange={(source) => onBinarySourceChange(source as BinarySource)}
               options={BINARY_SOURCES.map((source) => ({
                 value: source,

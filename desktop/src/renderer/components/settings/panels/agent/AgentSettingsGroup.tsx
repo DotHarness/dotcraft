@@ -12,7 +12,6 @@ import { CodeModeSettingsRow } from '../codeMode/CodeModeSettingsRow'
 type VisibleApprovalPolicy = 'default' | 'autoApprove'
 
 const APPROVAL_SELECT_ID = 'settings-default-approval-policy'
-const APPROVAL_MENU_MIN_WIDTH = 288
 
 export function AgentSettingsGroup({
   configManagementEnabled,
@@ -72,8 +71,6 @@ export function AgentSettingsGroup({
             disabled={defaultApproval.pending}
             ariaLabel={t('settings.permissions.workspaceDefault.label')}
             onValueChange={(nextPolicy) => changeDefaultApprovalPolicy(nextPolicy as VisibleApprovalPolicy)}
-            style={{ width: '240px' }}
-            menuMinWidth={APPROVAL_MENU_MIN_WIDTH}
             options={[
               {
                 value: 'default',

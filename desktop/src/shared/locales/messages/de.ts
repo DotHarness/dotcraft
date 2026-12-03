@@ -1872,7 +1872,7 @@ export const MESSAGES_DE = {
   'settings.binarySource.label': 'Laufzeit',
   'settings.binarySource.hint': 'Wählen Sie, welche dotcraft-Programmdatei diesen Arbeitsbereich startet.',
   'settings.binarySource.pathLabel': 'Programmpfad',
-  'settings.binarySource.bundled': 'Im Lieferumfang enthalten (empfohlen)',
+  'settings.binarySource.bundled': 'Im Lieferumfang enthalten',
   'settings.binarySource.path': 'System PATH',
   'settings.binarySource.custom': 'Benutzerdefinierter Pfad',
   'settings.binarySource.bundledDesc': 'Verwenden Sie die in DotCraft eingebettete DotCraft-Binärdatei.',

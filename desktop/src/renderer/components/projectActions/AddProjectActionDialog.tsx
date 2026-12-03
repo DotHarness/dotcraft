@@ -175,7 +175,7 @@ function AddProjectActionDialog({
         </div>
         <div className={styles.field}>
           <label className={styles.label} htmlFor={iconId}>{t('projectActions.add.icon')}</label>
-          <Select id={iconId} value={icon} options={iconOptions} disabled={busy} onValueChange={setIcon} adaptiveWidth={false} />
+          <Select id={iconId} value={icon} options={iconOptions} disabled={busy} onValueChange={setIcon} />
         </div>
       </div>
       <div className={styles.field}>
@@ -198,7 +198,6 @@ function AddProjectActionDialog({
           options={platformOptions}
           disabled={busy}
           onValueChange={setPlatform}
-          adaptiveWidth={false}
         />
       </div>
     </ModalDialog>

@@ -133,7 +133,6 @@ export function DreamsPanel({ dreams, memoryEnabled, dashboardUrl, locale, onBac
               onValueChange={(next) => {
                 void dreams.changeInterval(next)
               }}
-              style={{ minWidth: '140px' }}
               options={dreams.intervalOptions.map((optionValue) => ({
                 value: optionValue,
                 label: formatDreamsIntervalOption(optionValue, t)

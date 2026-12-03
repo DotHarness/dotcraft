@@ -21,7 +21,6 @@ export function CodeModeSettingsRow(): JSX.Element {
           value={mode}
           disabled={setting.pending}
           ariaLabel={t('settings.codeMode.label')}
-          style={{ width: '240px' }}
           onValueChange={(next) => {
             if (next !== mode) void setting.set(next)
           }}

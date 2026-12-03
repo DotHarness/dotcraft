@@ -5,7 +5,7 @@ import { openTargetLabel, renderOpenTargetIcon, useOpenTargets } from '../../../
 import { SettingsRow } from '../SettingsGroup'
 import { SettingsSelect } from '../ui/SettingsSelect'
 
-export function DefaultOpenTargetRow({ width }: { width: string }): JSX.Element {
+export function DefaultOpenTargetRow(): JSX.Element {
   const t = useT()
   const view = useOpenTargets(null)
   const current = view.effective
@@ -32,7 +32,6 @@ export function DefaultOpenTargetRow({ width }: { width: string }): JSX.Element 
           value={current?.id ?? ''}
           disabled={view.targets.length === 0}
           onValueChange={(targetId) => { useOpenTargetsStore.getState().setGlobal(targetId) }}
-          style={{ width }}
           menuMaxHeight={320}
           options={options}
         />

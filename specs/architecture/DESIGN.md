@@ -1104,16 +1104,15 @@ The thread sidebar and thread-header overflow menus are the reference treatment.
 Active channel bindings show as a quiet pill beside the thread title (channel icon
 and chat name).
 
-Ordinary text-only field selects may widen toward the left when opened so the
-longest option is readable without a tooltip. The trigger finishes its width
-transition before the menu appears, so option text never reflows while visible;
-the width is capped to the viewport and extreme labels wrap. Rich options with
-icons or descriptions, and frameless toolbar selects, keep their width when opened.
-A settings select whose options have short labels sizes its trigger to the selected
-label instead of a fixed width. Reduced motion skips the staged animation. A rich
-menu may set a minimum width so each description stays on one line, opening past
-its trigger; one at the trailing edge of a settings row keeps its right edge on the
-trigger's.
+Field selects keep their trigger width fixed when opened, and the popup menu
+opens immediately at its own readable width, capped to the viewport. A select at
+the trailing edge of an inline settings row sizes its trigger to the selected
+label (bounded with an ellipsis for very long labels) using compact spacing
+between any leading icon, label, and chevron. Form-fill selects in stacked
+fields, dialogs, or multi-column rows fill their container. Trailing settings-row
+select menus right-align to the trigger's trailing edge and use preset minimum
+widths (220px for standard single-line options, 300px for options with
+descriptions) independent of the trigger width.
 
 ### Tooltips
 

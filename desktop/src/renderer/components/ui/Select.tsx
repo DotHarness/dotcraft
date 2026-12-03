@@ -46,8 +46,6 @@ export interface SelectProps<T extends string = string> {
   menuMaxHeight?: number
   menuMinWidth?: number
   appearance?: SelectAppearance
-  /** Text-only field selects expand to reveal their longest option by default. */
-  adaptiveWidth?: boolean
   menuAlign?: 'start' | 'end'
   triggerIcon?: ReactNode
   /** Shown when no option matches the value. */
@@ -56,24 +54,20 @@ export interface SelectProps<T extends string = string> {
 
 interface MenuPosition {
   top: number
-  left: number
-  width: number
+  left?: number
+  right?: number
+  width?: number
+  minWidth?: number
+  maxWidth: number
   maxHeight: number
-}
-
-type AdaptiveAnchor = 'left' | 'right'
-
-interface AdaptiveMetrics {
-  target: number
-  anchor: AdaptiveAnchor
-  edge: number
 }
 
 const VIEWPORT_INSET = 8
 const MENU_GAP = 6
-const MENU_MIN_WIDTH = 160
-const MENU_CHROME_WIDTH = 72
-const EXPAND_DURATION_MS = 180
+const FRAMELESS_MENU_MIN_WIDTH = 160
+const STANDARD_MENU_MIN_WIDTH = 220
+const RICH_MENU_MIN_WIDTH = 300
+const SINGLE_LINE_MENU_MAX_WIDTH = 320
 
 export function Select<T extends string = string>({
   id,
@@ -86,10 +80,9 @@ export function Select<T extends string = string>({
   style,
   valueProps,
   menuMaxHeight = 280,
-  menuMinWidth = MENU_MIN_WIDTH,
+  menuMinWidth,
   appearance = 'field',
-  adaptiveWidth,
-  menuAlign = 'start',
+  menuAlign,
   triggerIcon,
   placeholder
 }: SelectProps<T>): JSX.Element {
@@ -97,30 +90,22 @@ export function Select<T extends string = string>({
   const listboxId = `${id ?? reactId}-listbox`
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
-  const measureRef = useRef<HTMLSpanElement>(null)
   const openingRef = useRef(false)
-  const closedWidthRef = useRef(0)
-  const adaptiveTargetRef = useRef<number | null>(null)
-  const adaptiveAnchorRef = useRef<AdaptiveAnchor>('left')
-  const adaptiveEdgeRef = useRef<number | null>(null)
-  const revealFallbackRef = useRef<number | null>(null)
   const [open, setOpen] = useState(false)
   const [position, setPosition] = useState<MenuPosition | null>(null)
-  const [closedWidth, setClosedWidth] = useState<number | null>(null)
-  const [expandedWidth, setExpandedWidth] = useState<number | null>(null)
-  const [adaptiveAnchor, setAdaptiveAnchor] = useState<AdaptiveAnchor>('left')
-  const [menuReady, setMenuReady] = useState(true)
   const selectedIndex = options.findIndex((option) => option.value === value)
   const selectedOption = selectedIndex >= 0 ? options[selectedIndex] : placeholder === undefined ? options[0] : undefined
   const selectedEnabledIndex = selectedIndex >= 0 && !options[selectedIndex]?.disabled
     ? selectedIndex
     : firstEnabledIndex(options)
   const [activeIndex, setActiveIndex] = useState(selectedEnabledIndex)
-  const textLabels = options.map((option) => typeof option.label === 'string' ? option.label : null)
-  const standardOptions = textLabels.every((label) => label !== null)
-    && options.every((option) => !option.icon && !option.description)
-  const adaptive = (adaptiveWidth ?? appearance !== 'frameless') && standardOptions
-  const measurementKey = textLabels.join('\u0000')
+  const hasDescriptions = options.some((option) => option.description != null)
+  const effectiveMenuMinWidth = menuMinWidth
+    ?? (appearance === 'frameless'
+      ? FRAMELESS_MENU_MIN_WIDTH
+      : hasDescriptions
+        ? RICH_MENU_MIN_WIDTH
+        : STANDARD_MENU_MIN_WIDTH)
 
   const activeOptionId = open && activeIndex >= 0 ? `${listboxId}-option-${activeIndex}` : undefined
 
@@ -138,50 +123,6 @@ export function Select<T extends string = string>({
       return false
     }
   }, [onValueChange, options])
-
-  const cancelMenuReveal = useCallback(() => {
-    if (revealFallbackRef.current != null) {
-      window.clearTimeout(revealFallbackRef.current)
-      revealFallbackRef.current = null
-    }
-  }, [])
-
-  const measureAdaptiveTarget = useCallback((): AdaptiveMetrics | null => {
-    const trigger = triggerRef.current
-    if (!trigger || !adaptive) return null
-
-    const rect = trigger.getBoundingClientRect()
-    if (closedWidthRef.current <= 0 && rect.width > 0) {
-      closedWidthRef.current = rect.width
-      setClosedWidth(rect.width)
-    }
-    const baseWidth = closedWidthRef.current || rect.width
-    const longestLabel = Math.max(
-      0,
-      ...Array.from(measureRef.current?.children ?? []).map((node) =>
-        (node as HTMLElement).getBoundingClientRect().width)
-    )
-    const anchor = resolveAdaptiveAnchor(trigger)
-    const edge = anchor === 'left'
-      ? Math.max(VIEWPORT_INSET, rect.left)
-      : Math.min(window.innerWidth - VIEWPORT_INSET, rect.right)
-    const availableWidth = Math.max(
-      baseWidth,
-      anchor === 'left'
-        ? window.innerWidth - VIEWPORT_INSET - edge
-        : edge - VIEWPORT_INSET
-    )
-    const preferredWidth = Math.max(
-      baseWidth,
-      MENU_MIN_WIDTH,
-      Math.ceil(longestLabel + MENU_CHROME_WIDTH)
-    )
-    return {
-      target: Math.min(preferredWidth, availableWidth),
-      anchor,
-      edge
-    }
-  }, [adaptive])
 
   const updatePosition = useCallback(() => {
     const trigger = triggerRef.current
@@ -201,66 +142,56 @@ export function Select<T extends string = string>({
     const top = opensUp
       ? Math.max(VIEWPORT_INSET, rect.top - measuredHeight - MENU_GAP)
       : Math.min(window.innerHeight - VIEWPORT_INSET, rect.bottom + MENU_GAP)
-    const width = adaptive && adaptiveTargetRef.current != null
-      ? adaptiveTargetRef.current
-      : Math.min(Math.max(rect.width, menuMinWidth), window.innerWidth - VIEWPORT_INSET * 2)
-    const alignedLeft = width > rect.width && (menuAlign === 'end' || resolveAdaptiveAnchor(trigger) === 'right')
-      ? rect.right - width
-      : rect.left
-    const left = adaptive && adaptiveEdgeRef.current != null
-      ? adaptiveAnchorRef.current === 'left'
-        ? Math.max(
-            VIEWPORT_INSET,
-            Math.min(adaptiveEdgeRef.current, window.innerWidth - width - VIEWPORT_INSET)
-          )
-        : Math.max(
-            VIEWPORT_INSET,
-            Math.min(
-              adaptiveEdgeRef.current - width,
-              window.innerWidth - width - VIEWPORT_INSET
-            )
-          )
-      : Math.min(
-          Math.max(VIEWPORT_INSET, alignedLeft),
-          Math.max(VIEWPORT_INSET, window.innerWidth - width - VIEWPORT_INSET)
+
+    const viewportWidth = Math.max(FRAMELESS_MENU_MIN_WIDTH, window.innerWidth - VIEWPORT_INSET * 2)
+    const minWidth = Math.min(Math.max(rect.width, effectiveMenuMinWidth), viewportWidth)
+    const alignEnd = menuAlign === 'end' || (menuAlign === undefined && isTrailingSettingsRow(trigger))
+    const canAnchorRight = alignEnd && rect.right - VIEWPORT_INSET >= minWidth
+
+    let left: number | undefined
+    let right: number | undefined
+    let maxWidth: number
+
+    if (canAnchorRight) {
+      right = Math.max(VIEWPORT_INSET, window.innerWidth - rect.right)
+      const roomToLeft = Math.max(minWidth, window.innerWidth - right - VIEWPORT_INSET)
+      maxWidth = hasDescriptions
+        ? minWidth
+        : Math.min(Math.max(minWidth, SINGLE_LINE_MENU_MAX_WIDTH), roomToLeft)
+    } else {
+      left = Math.max(
+        VIEWPORT_INSET,
+        Math.min(
+          alignEnd ? rect.right - minWidth : rect.left,
+          window.innerWidth - minWidth - VIEWPORT_INSET
         )
-    const nextPosition = { top, left, width, maxHeight }
+      )
+      const roomToRight = Math.max(minWidth, window.innerWidth - left - VIEWPORT_INSET)
+      maxWidth = hasDescriptions
+        ? minWidth
+        : Math.min(Math.max(minWidth, SINGLE_LINE_MENU_MAX_WIDTH), roomToRight)
+    }
+
+    const nextPosition: MenuPosition = hasDescriptions
+      ? { top, left, right, width: minWidth, maxWidth, maxHeight }
+      : { top, left, right, minWidth, maxWidth, maxHeight }
+
     setPosition((current) => {
       if (
         current &&
         current.top === nextPosition.top &&
         current.left === nextPosition.left &&
+        current.right === nextPosition.right &&
         current.width === nextPosition.width &&
+        current.minWidth === nextPosition.minWidth &&
+        current.maxWidth === nextPosition.maxWidth &&
         current.maxHeight === nextPosition.maxHeight
       ) {
         return current
       }
       return nextPosition
     })
-  }, [adaptive, menuAlign, menuMaxHeight, menuMinWidth])
-
-  useLayoutEffect(() => {
-    if (!adaptive) {
-      closedWidthRef.current = 0
-      adaptiveTargetRef.current = null
-      adaptiveEdgeRef.current = null
-      setClosedWidth(null)
-      setExpandedWidth(null)
-      setMenuReady(true)
-      return
-    }
-    const trigger = triggerRef.current
-    const width = trigger?.getBoundingClientRect().width ?? 0
-    if (width > 0 && closedWidthRef.current <= 0) {
-      closedWidthRef.current = width
-      setClosedWidth(width)
-    }
-    if (trigger) {
-      const anchor = resolveAdaptiveAnchor(trigger)
-      adaptiveAnchorRef.current = anchor
-      setAdaptiveAnchor(anchor)
-    }
-  }, [adaptive])
+  }, [effectiveMenuMinWidth, hasDescriptions, menuAlign, menuMaxHeight])
 
   useLayoutEffect(() => {
     if (!open) return
@@ -280,165 +211,119 @@ export function Select<T extends string = string>({
     }
   }, [activeIndex, listboxId, open, position])
 
-  useLayoutEffect(() => {
-    if (!open || !adaptive) return
-    const metrics = measureAdaptiveTarget()
-    if (!metrics) return
-    adaptiveTargetRef.current = metrics.target
-    adaptiveAnchorRef.current = metrics.anchor
-    adaptiveEdgeRef.current = metrics.edge
-    setAdaptiveAnchor(metrics.anchor)
-    setExpandedWidth(metrics.target)
-    updatePosition()
-  }, [adaptive, measureAdaptiveTarget, measurementKey, open, updatePosition])
-
-  useEffect(() => {
-    if (!open || !adaptive) return
-    const trigger = triggerRef.current
-    const target = adaptiveTargetRef.current
-    if (!trigger || target == null) return
-
-    cancelMenuReveal()
-    setMenuReady(false)
-    const reducedMotionSetting = document.documentElement.getAttribute('data-reduce-motion')
-    const reducedMotion = reducedMotionSetting === 'on'
-      || (
-        reducedMotionSetting !== 'off'
-        && typeof window.matchMedia === 'function'
-        && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      )
-    if (reducedMotion || Math.abs(target - closedWidthRef.current) < 1) {
-      setMenuReady(true)
-      return
-    }
-
-    const handleTransitionEnd = (event: TransitionEvent): void => {
-      if (event.propertyName !== 'width') return
-      cancelMenuReveal()
-      setMenuReady(true)
-    }
-    trigger.addEventListener('transitionend', handleTransitionEnd)
-    revealFallbackRef.current = window.setTimeout(() => {
-      revealFallbackRef.current = null
-      setMenuReady(true)
-    }, EXPAND_DURATION_MS + 40)
-    return () => {
-      trigger.removeEventListener('transitionend', handleTransitionEnd)
-      cancelMenuReveal()
-    }
-  }, [adaptive, cancelMenuReveal, expandedWidth, open])
-
   useEffect(() => {
     if (!open) return
 
-    function handlePointerDown(event: MouseEvent): void {
-      const target = event.target as Node
+    const handlePointerDown = (event: MouseEvent): void => {
+      const target = event.target as Node | null
+      if (!target) return
       if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return
-      closeMenu()
+      setOpen(false)
     }
 
-    document.addEventListener('mousedown', handlePointerDown)
-    window.addEventListener('resize', updatePosition)
-    window.addEventListener('scroll', updatePosition, true)
+    const handleWindowKeyDown = (event: globalThis.KeyboardEvent): void => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      setOpen(false)
+      triggerRef.current?.focus()
+    }
+
+    const handleScroll = (event: Event): void => {
+      const target = event.target as Node | null
+      if (target && menuRef.current?.contains(target)) return
+      setOpen(false)
+    }
+
+    const handleResize = (): void => {
+      updatePosition()
+    }
+
+    document.addEventListener('mousedown', handlePointerDown, true)
+    document.addEventListener('keydown', handleWindowKeyDown, true)
+    window.addEventListener('scroll', handleScroll, true)
+    window.addEventListener('resize', handleResize)
     return () => {
-      document.removeEventListener('mousedown', handlePointerDown)
-      window.removeEventListener('resize', updatePosition)
-      window.removeEventListener('scroll', updatePosition, true)
+      document.removeEventListener('mousedown', handlePointerDown, true)
+      document.removeEventListener('keydown', handleWindowKeyDown, true)
+      window.removeEventListener('scroll', handleScroll, true)
+      window.removeEventListener('resize', handleResize)
     }
   }, [open, updatePosition])
 
   useEffect(() => {
-    if (open) return
-    setActiveIndex(selectedEnabledIndex)
+    if (!open) {
+      setActiveIndex(selectedEnabledIndex)
+    }
   }, [open, selectedEnabledIndex])
 
-  function openMenu(): void {
-    if (disabled || openingRef.current) return
-    const completeOpen = (): void => {
-      setActiveIndex(selectedEnabledIndex)
-      if (adaptive) {
-        const metrics = measureAdaptiveTarget()
-        if (metrics) {
-          adaptiveTargetRef.current = metrics.target
-          adaptiveAnchorRef.current = metrics.anchor
-          adaptiveEdgeRef.current = metrics.edge
-          setAdaptiveAnchor(metrics.anchor)
-          setExpandedWidth(metrics.target)
-        }
-        setMenuReady(false)
-      } else {
-        setMenuReady(true)
-      }
+  useEffect(() => {
+    if (!open) return
+    if (activeIndex >= 0 && activeIndex < options.length && !options[activeIndex]?.disabled) return
+    setActiveIndex(selectedEnabledIndex)
+  }, [activeIndex, open, options, selectedEnabledIndex])
+
+  const openMenu = (preferredIndex?: number): void => {
+    if (disabled || options.length === 0 || openingRef.current) return
+    const reveal = (): void => {
+      const nextIndex = preferredIndex ?? selectedEnabledIndex
+      setActiveIndex(nextIndex)
       setOpen(true)
     }
     if (!onBeforeOpen) {
-      completeOpen()
+      reveal()
       return
     }
-    openingRef.current = true
     try {
       const result = onBeforeOpen()
       if (result instanceof Promise) {
+        openingRef.current = true
         void result
-          .then((allowed) => { if (allowed !== false) completeOpen() })
+          .then((proceed) => {
+            if (proceed !== false) reveal()
+          })
           .catch(() => {})
-          .finally(() => { openingRef.current = false })
-      } else {
-        openingRef.current = false
-        if (result !== false) completeOpen()
+          .finally(() => {
+            openingRef.current = false
+          })
+        return
       }
+      if (result !== false) reveal()
     } catch {
-      openingRef.current = false
+      // Ignore opener hook errors so the control does not trap focus.
     }
   }
 
-  function closeMenu(): void {
-    cancelMenuReveal()
+  const closeMenu = (restoreFocus = true): void => {
     setOpen(false)
-    setMenuReady(false)
+    if (restoreFocus) triggerRef.current?.focus()
   }
 
-  function selectOption(index: number): void {
+  const selectOption = (index: number): void => {
     const option = options[index]
     if (!option || option.disabled) return
-
-    const completeSelection = (): void => {
-      closeMenu()
-      requestAnimationFrame(() => triggerRef.current?.focus())
-    }
-    const applied = applyValueChange(option.value)
-    if (applied instanceof Promise) {
-      void applied.then((success) => {
-        if (success) completeSelection()
-      })
-    } else if (applied) {
-      completeSelection()
-    }
+    closeMenu()
+    void applyValueChange(option.value)
   }
 
-  function moveActive(delta: 1 | -1): void {
-    const next = nextEnabledIndex(options, activeIndex, delta)
-    if (next >= 0) setActiveIndex(next)
-  }
-
-  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>): void {
+  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
     if (disabled) return
 
     switch (event.key) {
       case 'ArrowDown':
         event.preventDefault()
         if (!open) {
-          openMenu()
+          openMenu(selectedEnabledIndex)
         } else {
-          moveActive(1)
+          setActiveIndex((current) => nextEnabledIndex(options, current, 1))
         }
         break
       case 'ArrowUp':
         event.preventDefault()
         if (!open) {
-          openMenu()
+          openMenu(selectedEnabledIndex)
         } else {
-          moveActive(-1)
+          setActiveIndex((current) => nextEnabledIndex(options, current, -1))
         }
         break
       case 'Home':
@@ -478,13 +363,13 @@ export function Select<T extends string = string>({
         role="listbox"
         aria-label={ariaLabel}
         className="dc-settings-select-menu"
-        data-adaptive-select={adaptive ? 'true' : undefined}
-        data-adaptive-select-anchor={adaptive ? adaptiveAnchor : undefined}
-        data-adaptive-select-ready={adaptive ? String(menuReady) : undefined}
         style={{
           top: position.top,
           left: position.left,
-          width: position.width,
+          right: position.right,
+          width: position.width ?? 'max-content',
+          minWidth: position.minWidth,
+          maxWidth: position.maxWidth,
           maxHeight: position.maxHeight
         }}
       >
@@ -499,7 +384,7 @@ export function Select<T extends string = string>({
               option={option}
               selected={option.value === value}
               active={index === activeIndex}
-              showTooltip={!adaptive}
+              showTooltip
               onActivate={() => setActiveIndex(index)}
               onSelect={() => selectOption(index)}
             />
@@ -508,17 +393,9 @@ export function Select<T extends string = string>({
       </div>,
       document.body
     )
-  }, [activeIndex, adaptive, adaptiveAnchor, applyValueChange, ariaLabel, listboxId, menuReady, open, options, position, value])
+  }, [activeIndex, applyValueChange, ariaLabel, listboxId, open, options, position, value])
 
-  const triggerWidth = adaptive
-    ? open && expandedWidth != null
-      ? expandedWidth
-      : closedWidth ?? style?.width
-    : style?.width
-  const triggerStyle: CSSProperties = {
-    ...style,
-    ...(triggerWidth != null ? { width: triggerWidth } : {})
-  }
+  const leadingIcon = triggerIcon ?? selectedOption?.icon
 
   const trigger = (
     <button
@@ -536,6 +413,7 @@ export function Select<T extends string = string>({
       data-open={open || undefined}
       data-disabled={disabled || undefined}
       data-appearance={appearance}
+      data-has-icon={leadingIcon ? 'true' : undefined}
       className="dc-settings-select"
       onClick={() => {
         if (open) {
@@ -545,19 +423,21 @@ export function Select<T extends string = string>({
         }
       }}
       onKeyDown={handleKeyDown}
-      style={triggerStyle}
+      style={style}
     >
-      {(triggerIcon ?? selectedOption?.icon) && (
-        <span className="dc-settings-select__icon" aria-hidden="true">{triggerIcon ?? selectedOption?.icon}</span>
-      )}
-      <span
-        className={selectedOption || placeholder === undefined ? 'dc-settings-select__value' : 'dc-settings-select__value dc-settings-select__value--placeholder'}
-        {...valueProps}
-      >
-        {selectedOption?.label ?? placeholder ?? value}
+      <span className="dc-settings-select__content">
+        {leadingIcon && (
+          <span className="dc-settings-select__icon" aria-hidden="true">{leadingIcon}</span>
+        )}
+        <span
+          className={selectedOption || placeholder === undefined ? 'dc-settings-select__value' : 'dc-settings-select__value dc-settings-select__value--placeholder'}
+          {...valueProps}
+        >
+          {selectedOption?.label ?? placeholder ?? value}
+        </span>
       </span>
       <ChevronDown
-        size={15}
+        size={14}
         strokeWidth={1.8}
         className="dc-settings-select__chevron"
         aria-hidden="true"
@@ -565,48 +445,17 @@ export function Select<T extends string = string>({
     </button>
   )
 
-  const renderedTrigger = selectedOption?.tooltip && !adaptive
-        ? (
-            <ActionTooltip label={selectedOption.tooltip} placement="top" multiline>
-              {trigger}
-            </ActionTooltip>
-          )
-        : trigger
+  const renderedTrigger = selectedOption?.tooltip
+    ? (
+        <ActionTooltip label={selectedOption.tooltip} placement="top" multiline>
+          {trigger}
+        </ActionTooltip>
+      )
+    : trigger
 
-  if (!adaptive) {
-    return <>{renderedTrigger}{menu}</>
-  }
-
-  return (
-    <>
-      <span
-        className="dc-adaptive-select"
-        data-adaptive="true"
-        data-adaptive-anchor={adaptiveAnchor}
-        data-open={open || undefined}
-        style={{
-          width: closedWidth ?? style?.width,
-          maxWidth: style?.maxWidth ?? '100%'
-        }}
-      >
-        {renderedTrigger}
-        <span ref={measureRef} className="dc-adaptive-select__measure" aria-hidden="true">
-          {textLabels.map((label, index) => <span key={`${label}-${index}`}>{label}</span>)}
-        </span>
-      </span>
-      {menu}
-    </>
-  )
+  return <>{renderedTrigger}{menu}</>
 }
 
-function resolveAdaptiveAnchor(trigger: HTMLElement): AdaptiveAnchor {
-  const wrapper = trigger.closest<HTMLElement>('.dc-adaptive-select') ?? trigger
-  const row = trigger.closest<HTMLElement>('.dc-settings-row')
-  if (!wrapper || !row) return 'left'
-
-  const wrapperRect = wrapper.getBoundingClientRect()
-  const rowRect = row.getBoundingClientRect()
-  const leftGap = wrapperRect.left - rowRect.left
-  const rightGap = rowRect.right - wrapperRect.right
-  return rightGap < leftGap ? 'right' : 'left'
+function isTrailingSettingsRow(trigger: HTMLElement): boolean {
+  return trigger.closest('.dc-settings-row[data-orientation="inline"]') != null
 }

@@ -1914,7 +1914,7 @@ export const MESSAGES_ZH_HANS = {
   'settings.binarySource.label': '运行时',
   'settings.binarySource.hint': '选择启动此工作区所用的 dotcraft 程序。',
   'settings.binarySource.pathLabel': '程序路径',
-  'settings.binarySource.bundled': '内嵌版本（推荐）',
+  'settings.binarySource.bundled': '内嵌版本',
   'settings.binarySource.path': '系统 PATH',
   'settings.binarySource.custom': '自定义路径',
   'settings.binarySource.bundledDesc': '使用 DotCraft 内嵌的 dotcraft 可执行文件。',

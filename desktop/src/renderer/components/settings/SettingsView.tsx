@@ -177,8 +177,6 @@ interface McpTestResultWire {
   toolCount?: number
 }
 
-const SETTINGS_SELECT_WIDTH = '240px'
-
 const DEFAULT_WS_HOST = '127.0.0.1'
 const DEFAULT_WS_PORT = 9100
 
@@ -1440,7 +1438,6 @@ export function SettingsView({
                         onValueChange={(nextLocale) => {
                           void handleLocaleChange(nextLocale as AppLocale)
                         }}
-                        style={{ width: SETTINGS_SELECT_WIDTH }}
                         options={SUPPORTED_LOCALES.map((item) => ({
                           value: item.value,
                           label: item.nativeName
@@ -1449,7 +1446,7 @@ export function SettingsView({
                     }
                   />
 
-                  <DefaultOpenTargetRow width={SETTINGS_SELECT_WIDTH} />
+                  <DefaultOpenTargetRow />
 
                   <ChatsFolderRow />
 
@@ -1826,7 +1823,6 @@ export function SettingsView({
                             value={browserUseApprovalMode}
                             ariaLabel={t('settings.browserUse.approval')}
                             onValueChange={(mode) => void handleBrowserUseApprovalModeChange(mode as BrowserUseApprovalMode)}
-                            style={{ width: SETTINGS_SELECT_WIDTH }}
                             options={[
                               { value: 'alwaysAsk', label: t('settings.browserUse.approval.alwaysAsk') },
                               { value: 'askUnknown', label: t('settings.browserUse.approval.askUnknown') },

@@ -100,7 +100,6 @@ export function ImageGenerationSettingsGroup({
               options={options}
               disabled={!config.enabled || pending || (!providersLoading && !anyEligible)}
               ariaLabel={t('settings.llm.imageGeneration.provider')}
-              style={{ width: '240px' }}
               onValueChange={(providerId) => void providerSetting.set(providerId || null)}
             />
           </ActionTooltip>

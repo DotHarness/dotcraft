@@ -131,7 +131,6 @@ function DesignControlRow({ control, value, disabled, onChange }: {
             options={control.options}
             ariaLabel={control.label}
             disabled={disabled}
-            adaptiveWidth={false}
             style={{ width: 140 }}
             onValueChange={onChange}
           />

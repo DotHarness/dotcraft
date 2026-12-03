@@ -199,7 +199,6 @@ function AddChoiceRow({
               placeholder={loading ? t('composer.modelListLoading') : t('settings.llm.subAgentModels.chooseModel')}
               ariaLabel={t('settings.llm.subAgentModels.model')}
               style={{ width: '100%' }}
-              adaptiveWidth={false}
               menuMaxHeight={320}
               onValueChange={(model) => onAdd({ providerId, model })}
             />

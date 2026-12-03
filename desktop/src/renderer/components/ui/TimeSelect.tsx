@@ -37,7 +37,6 @@ export function TimeSelect({
   return (
     <Select
       appearance="frameless"
-      adaptiveWidth={false}
       disabled={disabled}
       menuMaxHeight={320}
       value={value}

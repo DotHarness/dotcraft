@@ -223,7 +223,6 @@ export function ModuleConfigForm({
                   onChange(applyValueChange(config, descriptor.key, nextValue))
                 }}
                 ariaLabel={displayLabel}
-                adaptiveWidth={false}
                 style={{ width: '100%' }}
                 options={selectOptions}
               />

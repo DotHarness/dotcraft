@@ -1874,7 +1874,7 @@ export const MESSAGES_KO = {
   'settings.binarySource.label': '런타임',
   'settings.binarySource.hint': '이 작업 공간을 시작할 dotcraft 실행 파일을 선택하세요.',
   'settings.binarySource.pathLabel': '실행 파일 경로',
-  'settings.binarySource.bundled': '번들(권장)',
+  'settings.binarySource.bundled': '번들',
   'settings.binarySource.path': '시스템 PATH',
   'settings.binarySource.custom': '맞춤 경로',
   'settings.binarySource.bundledDesc': 'DotCraft에 내장된 dotcraft 바이너리를 사용하세요.',

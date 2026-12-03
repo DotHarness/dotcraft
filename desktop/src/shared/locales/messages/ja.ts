@@ -1872,7 +1872,7 @@ export const MESSAGES_JA = {
   'settings.binarySource.label': 'ランタイム',
   'settings.binarySource.hint': 'このワークスペースを起動する dotcraft 実行ファイルを選択します。',
   'settings.binarySource.pathLabel': '実行ファイルのパス',
-  'settings.binarySource.bundled': 'バンドル（推奨）',
+  'settings.binarySource.bundled': 'バンドル',
   'settings.binarySource.path': 'システム PATH',
   'settings.binarySource.custom': 'カスタムパス',
   'settings.binarySource.bundledDesc': 'DotCraft 内に埋め込まれた dotcraft バイナリを使用します。',

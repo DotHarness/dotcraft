@@ -5,15 +5,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 7px 9px 7px 11px;
+  gap: 6px;
+  padding: 6px 9px 6px 12px;
   border: 1px solid var(--border-default);
   border-radius: var(--button-radius);
   background: var(--bg-secondary);
   color: var(--text-primary);
   font-size: 13px;
   font-weight: 500;
-  line-height: 1.25;
+  line-height: 18px;
   text-align: left;
   cursor: pointer;
   transition:
@@ -23,50 +23,19 @@
     opacity 120ms ease;
 }
 
+.dc-settings-select[data-has-icon="true"] {
+  padding-left: 8px;
+}
+
 /* The default padding is taller than the compact settings band, so it yields here and
    `min-height` sets the height. */
 .dc-settings-surface .dc-settings-select {
   padding-block: 4px;
 }
 
-.dc-adaptive-select {
-  position: relative;
-  display: inline-flex;
-  min-width: 0;
-  justify-content: flex-end;
-  vertical-align: middle;
-}
-
-.dc-adaptive-select[data-adaptive-anchor="left"] {
-  justify-content: flex-start;
-}
-
-.dc-adaptive-select[data-adaptive="true"] > .dc-settings-select {
-  flex: 0 0 auto;
-  transition:
-    width 180ms cubic-bezier(.2, .8, .2, 1),
-    background-color 120ms ease,
-    border-color 120ms ease,
-    box-shadow 120ms ease,
-    opacity 120ms ease;
-}
-
-.dc-adaptive-select__measure {
-  position: fixed;
-  top: -10000px;
-  left: -10000px;
-  visibility: hidden;
-  pointer-events: none;
-  font-family: var(--font-ui);
-  font-size: var(--type-ui-size);
-  font-weight: 600;
-  line-height: 1.25;
-  white-space: nowrap;
-}
-
-.dc-adaptive-select__measure > span {
-  display: block;
-  width: max-content;
+.dc-settings-row[data-orientation="inline"] .dc-settings-select {
+  width: auto;
+  max-width: min(260px, 45vw);
 }
 
 .dc-settings-select:hover:not(:disabled) {
@@ -105,6 +74,14 @@
   opacity: 0.62;
 }
 
+.dc-settings-select__content {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .dc-settings-select__icon {
   width: 16px;
   height: 16px;
@@ -140,6 +117,7 @@
 .dc-settings-select-menu {
   position: fixed;
   z-index: 10001;
+  box-sizing: border-box;
   padding: 5px;
   border: none;
   border-radius: 10px;
@@ -164,30 +142,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   user-select: none;
-}
-
-.dc-settings-select-menu[data-adaptive-select="true"] {
-  transform-origin: top right;
-  transition:
-    opacity 100ms ease-out,
-    transform 100ms ease-out;
-}
-
-.dc-settings-select-menu[data-adaptive-select="true"][data-adaptive-select-anchor="left"] {
-  transform-origin: top left;
-}
-
-.dc-settings-select-menu[data-adaptive-select="true"][data-adaptive-select-ready="false"] {
-  visibility: hidden;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-2px) scale(.985);
-}
-
-.dc-settings-select-menu[data-adaptive-select="true"][data-adaptive-select-ready="true"] {
-  visibility: visible;
-  opacity: 1;
-  transform: translateY(0) scale(1);
 }
 
 .dc-settings-select-option {
@@ -233,16 +187,9 @@
   color: inherit;
   font-size: 13px;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.dc-settings-select-menu[data-adaptive-select="true"] .dc-settings-select-option__label {
-  overflow: visible;
-  text-overflow: clip;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 .dc-settings-select-option__description {

@@ -96,6 +96,7 @@ export function SettingsRow({
     return (
       <div
         className="dc-settings-row"
+        data-orientation="block"
         onContextMenu={onContextMenu}
         style={{ ...rowStyle(), flexDirection: 'column', alignItems: 'stretch', gap: '10px', ...style }}
       >
@@ -116,7 +117,7 @@ export function SettingsRow({
   }
 
   return (
-    <div className="dc-settings-row" onContextMenu={onContextMenu} style={{ ...rowStyle(), alignItems: align, ...style }}>
+    <div className="dc-settings-row" data-orientation="inline" onContextMenu={onContextMenu} style={{ ...rowStyle(), alignItems: align, ...style }}>
       <div style={{ flex: 1, minWidth: 0 }}>
         {label && (
           <label data-settings-label htmlFor={htmlFor} style={settingsLabelStyle()}>

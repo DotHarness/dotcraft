@@ -82,7 +82,7 @@ export function AutomationScheduleEditor({
   )
 }
 
-export const rowSelectProps = { appearance: 'frameless', adaptiveWidth: false, menuAlign: 'end', menuMinWidth: 200 } as const
+export const rowSelectProps = { appearance: 'frameless', menuAlign: 'end', menuMinWidth: 200 } as const
 
 function SettingRow({ label, children }: { label: string; children: ReactNode }): JSX.Element {
   return <div className="dc-automation-setting-row"><span>{label}</span><div>{children}</div></div>

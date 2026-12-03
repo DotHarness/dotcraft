@@ -73,7 +73,6 @@ export function NotificationsSettingsGroup(): JSX.Element {
             onValueChange={(mode) => {
               void save({ taskCompletionMode: mode as TaskCompletionNotificationMode })
             }}
-            style={{ width: '240px' }}
             options={[
               {
                 value: 'whenUnfocused',

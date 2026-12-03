@@ -122,7 +122,7 @@ export function GenerativeUiSelect({ props }: ControlProps<'Select'>): JSX.Eleme
   return (
     <Field id={id} label={props.label}>
       <div className={styles.select}>
-        <Select id={id} value={value} options={options} disabled={props.disabled || inert} ariaLabel={props.label} adaptiveWidth={false} onValueChange={setValue} />
+        <Select id={id} value={value} options={options} disabled={props.disabled || inert} ariaLabel={props.label} onValueChange={setValue} />
       </div>
     </Field>
   )

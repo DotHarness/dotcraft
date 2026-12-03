@@ -1872,7 +1872,7 @@ export const MESSAGES_FR = {
   'settings.binarySource.label': 'Environnement d’exécution',
   'settings.binarySource.hint': 'Choisissez l’exécutable dotcraft qui démarre cet espace de travail.',
   'settings.binarySource.pathLabel': 'Chemin de l’exécutable',
-  'settings.binarySource.bundled': 'Regroupé (recommandé)',
+  'settings.binarySource.bundled': 'Regroupé',
   'settings.binarySource.path': 'Système PATH',
   'settings.binarySource.custom': 'Chemin personnalisé',
   'settings.binarySource.bundledDesc': 'Utilisez le binaire dotcraft intégré dans DotCraft.',

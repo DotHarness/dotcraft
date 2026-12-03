@@ -52,7 +52,6 @@ export function ProviderSelect({
       disabled={disabled}
       ariaLabel={ariaLabel}
       style={style}
-      adaptiveWidth={false}
       menuMinWidth={240}
       placeholder={t('settings.llm.chooseProvider')}
       triggerIcon={selected ? <ProviderPresetMark mark={providerPresetMark(selected)} pluginId={selected.pluginId} size={15} /> : undefined}

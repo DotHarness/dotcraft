@@ -1766,7 +1766,7 @@ export const MESSAGES_EN = {
   'settings.binarySource.label': 'Runtime',
   'settings.binarySource.hint': 'Choose which dotcraft executable starts this workspace.',
   'settings.binarySource.pathLabel': 'Executable path',
-  'settings.binarySource.bundled': 'Bundled (recommended)',
+  'settings.binarySource.bundled': 'Bundled',
   'settings.binarySource.path': 'System PATH',
   'settings.binarySource.custom': 'Custom path',
   'settings.binarySource.bundledDesc': 'Use the dotcraft binary embedded inside DotCraft.',

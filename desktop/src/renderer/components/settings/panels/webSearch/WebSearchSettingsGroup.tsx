@@ -18,7 +18,6 @@ import {
   isSearchProviderAuthenticated,
   normalizeSearchProvider
 } from './webSearchModel'
-import styles from './WebSearchSettingsGroup.module.css'
 
 type CredentialSource = 'Provider' | 'ApiKey'
 
@@ -132,19 +131,14 @@ export function WebSearchSettingsGroup({
         description={t('settings.llm.webSearch.serviceHint')}
         htmlFor="settings-web-search-provider"
         control={
-          <div className={styles.control}>
-            <SettingsSelect
-              id="settings-web-search-provider"
-              value={selected}
-              options={options}
-              adaptiveWidth={false}
-              menuMinWidth={280}
-              menuAlign="end"
-              disabled={service.pending}
-              ariaLabel={t('settings.llm.webSearch.service')}
-              onValueChange={(value) => void service.set(value)}
-            />
-          </div>
+          <SettingsSelect
+            id="settings-web-search-provider"
+            value={selected}
+            options={options}
+            disabled={service.pending}
+            ariaLabel={t('settings.llm.webSearch.service')}
+            onValueChange={(value) => void service.set(value)}
+          />
         }
       />
       {(selected === 'Exa' || selected === 'Auto') && (
@@ -185,19 +179,16 @@ export function WebSearchSettingsGroup({
               label={t('settings.llm.webSearch.deepSeekProvider')}
               description={t('settings.llm.webSearch.deepSeekProviderHint')}
               htmlFor="settings-web-search-deepseek-provider"
-              control={
-                <div className={styles.control}>
+                control={
                   <SettingsSelect
                     id="settings-web-search-deepseek-provider"
                     value={providerId}
                     options={providerOptions}
-                    adaptiveWidth={false}
                     disabled={provider.pending || providersLoading}
                     ariaLabel={t('settings.llm.webSearch.deepSeekProvider')}
                     onValueChange={(value) => void provider.set(value)}
                   />
-                </div>
-              }
+                }
             />
           )}
         </>
