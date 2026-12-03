@@ -1169,7 +1169,7 @@ export interface DreamsRunResult {
 }
 
 export interface DreamsRunState {
-  autoApplied?: boolean;
+  archived?: boolean;
   candidateThreadCount?: number;
   changes?: DreamsRunChanges | null;
   endedAt?: string | null;
@@ -1180,7 +1180,6 @@ export interface DreamsRunState {
   id?: string;
   inputManifestPath?: string | null;
   message?: string | null;
-  reviewStatus?: string | null;
   scope?: string | null;
   startedAt?: string;
   status?: string;
@@ -1197,7 +1196,6 @@ export interface DreamsStatusParams {
 }
 
 export interface DreamsStatusResult {
-  autoApply?: boolean;
   enabled?: boolean;
   interval?: string;
   lastRun?: DreamsRunState | null;

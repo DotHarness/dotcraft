@@ -16,6 +16,7 @@ import type {
 import { requestColorPickerDialog } from '../components/ui/ColorPickerDialog'
 import { loadLocalImageDataUrl } from '../components/conversation/imagePreview/galleryImages'
 import { stageChatDraft, stageSkillRequestInChat } from '../components/conversation/skillRequestDraft'
+import { quoteMessageInComposer } from '../components/conversation/quoteMessage'
 import { requestConfirmDialog } from '../components/ui/ConfirmDialog'
 import { normalizeWorkspaceProjectKey } from '../../shared/workspaceProjectKey'
 import { useConnectionStore } from '../stores/connectionStore'
@@ -272,6 +273,9 @@ export function createDesktopPluginHost(
         if (skill) return stageSkillRequestInChat(skill, prompt)
         stageChatDraft(prompt, [{ type: 'text', value: prompt }])
         return Promise.resolve()
+      },
+      quoteMessage(message, prompt) {
+        quoteMessageInComposer(message, prompt)
       },
       openExternal(url) {
         return openExternalUrl(url)

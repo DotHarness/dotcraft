@@ -705,6 +705,7 @@ Two more options shape how the thread reads. `presentation: "chat"` shows it as 
 | `openAutomation(automationId)` | That automation in the Automations view. |
 | `openSkill(name)` | That skill in the Skills view. |
 | `startChat({ prompt, skill? })` | A new chat in the current workspace with the prompt in the Composer, after a mention of the skill when it is installed. Nothing is sent until the user sends it. |
+| `quoteMessage(message, prompt?)` | The message's own chat, with the whole assistant message quoted in the Composer and the prompt filled in when the Composer is empty, or attached to the quote as its comment when a draft is already there. Nothing is sent until the user sends it. |
 | `revealToolCall(threadId, callId)` | That thread, scrolled to the tool call with that call id, opened and briefly highlighted. A background terminal's `callId` names the command that started it. |
 | `openExternal(url)` | An http(s) URL in the user's default browser, or a `dotcraft:` link inside Desktop. Other schemes are rejected. |
 | `openPath(path, options?)` | A local file or folder in another installed app. See [Open a path in another app](#open-a-path-in-another-app). |

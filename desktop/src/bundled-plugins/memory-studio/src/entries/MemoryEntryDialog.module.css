@@ -115,13 +115,16 @@ button.pill:focus-visible {
 }
 
 .bodySurface {
+  /* Leaves room for the header, pills, title, description and footer, so a typical memory reads without scrolling. */
+  --memory-body-max-height: max(200px, min(560px, calc(100vh - 340px)));
   position: relative;
   min-width: 0;
 }
 
 .textarea[data-multiline] {
-  min-height: 120px;
-  max-height: 260px;
+  field-sizing: content;
+  min-height: 200px;
+  max-height: var(--memory-body-max-height);
   padding: 12px 14px;
   line-height: 1.55;
   resize: none;
@@ -132,8 +135,8 @@ button.pill:focus-visible {
 }
 
 .previewBox {
-  min-height: 120px;
-  max-height: 260px;
+  min-height: 200px;
+  max-height: var(--memory-body-max-height);
   padding: 12px 40px 12px 14px;
   overflow-y: auto;
   border-radius: 10px;

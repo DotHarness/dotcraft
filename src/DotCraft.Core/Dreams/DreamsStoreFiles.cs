@@ -57,7 +57,7 @@ internal static partial class DreamsStoreFiles
         return changes;
     }
 
-    public static IReadOnlyList<DreamsFileChange> Review(IReadOnlyDictionary<string, byte[]> baseline, IReadOnlyDictionary<string, byte[]> candidate)
+    public static IReadOnlyList<DreamsFileChange> FileChanges(IReadOnlyDictionary<string, byte[]> baseline, IReadOnlyDictionary<string, byte[]> candidate)
     {
         var files = new List<DreamsFileChange>();
         foreach (var name in baseline.Keys.Union(candidate.Keys, StringComparer.OrdinalIgnoreCase)

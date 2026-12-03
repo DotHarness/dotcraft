@@ -4711,7 +4711,7 @@
       "title": "DreamsRunState",
       "type": "object",
       "properties": {
-        "autoApplied": {
+        "archived": {
           "type": "boolean"
         },
         "candidateThreadCount": {
@@ -4774,16 +4774,6 @@
           ]
         },
         "message": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "reviewStatus": {
           "anyOf": [
             {
               "type": "string"
@@ -4873,9 +4863,6 @@
       "title": "DreamsStatusResult",
       "type": "object",
       "properties": {
-        "autoApply": {
-          "type": "boolean"
-        },
         "enabled": {
           "type": "boolean"
         },

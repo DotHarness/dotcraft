@@ -6,7 +6,7 @@ using Xunit;
 
 namespace DotCraft.Tests.Dreams;
 
-public sealed class DreamsReviewTests : IDisposable
+public sealed class DreamsApplyTests : IDisposable
 {
     private readonly DreamsTestWorkspace _workspace = new();
     private readonly FakeDreamsRunner _runner = new();
@@ -16,7 +16,7 @@ public sealed class DreamsReviewTests : IDisposable
     private string Store => _workspace.WorkspaceStore;
 
     [Fact]
-    public async Task RunWithoutChanges_WritesTheManifestBaselineAndCandidateAndIsAppliedWithNothingToChange()
+    public async Task RunWithoutChanges_WritesTheManifestBaselineAndCandidate()
     {
         _workspace.WriteMemory("deploy", "Deploy on Fridays.", type: "feedback");
         await _workspace.SaveThreadAsync("thread_one");
@@ -25,10 +25,7 @@ public sealed class DreamsReviewTests : IDisposable
         var run = await RunAsync(service);
 
         Assert.Equal(DreamsRunStatuses.Succeeded, run.Status);
-        Assert.Equal(DreamsReviewStatuses.Applied, run.ReviewStatus);
-        Assert.False(run.AutoApplied);
         Assert.False(run.Changes!.Any);
-        Assert.Throws<InvalidOperationException>(() => service.ApplyRun(run.Id));
         var input = Assert.Single(_runner.Inputs);
         var manifest = await File.ReadAllTextAsync(run.InputManifestPath!);
         Assert.Contains("deploy.md", manifest, StringComparison.Ordinal);
@@ -44,7 +41,7 @@ public sealed class DreamsReviewTests : IDisposable
     }
 
     [Fact]
-    public async Task SucceededRunWithChanges_IsReviewableAndStaysPendingUntilApplied()
+    public async Task SucceededRun_AppliesItsCandidateToTheStore()
     {
         WriteStore();
         var monitor = new AppConfigMonitor(_workspace.Config);
@@ -55,120 +52,56 @@ public sealed class DreamsReviewTests : IDisposable
 
         var run = await RunAsync(service);
 
-        Assert.Equal(DreamsReviewStatuses.Pending, run.ReviewStatus);
+        Assert.Equal(DreamsRunStatuses.Succeeded, run.Status);
         Assert.Equal("Consolidated the store.", run.Summary);
         Assert.Equal(["added.md"], run.Changes!.Added);
         Assert.Equal(["kept.md"], run.Changes.Updated);
         Assert.Equal(["stale.md"], run.Changes.Deleted);
         Assert.True(run.Changes.IndexChanged);
-        Assert.Equal(["MEMORY.md", "kept.md", "stale.md"], FileNames(Store));
-        var review = service.GetRunReview(run.Id)!;
-        Assert.Equal(["added.md", "kept.md", "stale.md", "MEMORY.md"], review.Files.Select(static file => file.Name));
-        Assert.Equal(("added", null, "new fact"), (review.Files[0].Change, review.Files[0].Baseline, review.Files[0].Candidate));
-        Assert.Equal(("updated", "kept", "kept, merged"), (review.Files[1].Change, review.Files[1].Baseline, review.Files[1].Candidate));
-        Assert.Equal(("deleted", "stale", null), (review.Files[2].Change, review.Files[2].Baseline, review.Files[2].Candidate));
-
-        var applied = service.ApplyRun(run.Id)!;
-
-        Assert.Equal(DreamsReviewStatuses.Applied, applied.ReviewStatus);
-        Assert.False(applied.AutoApplied);
         Assert.Equal(["MEMORY.md", "added.md", "kept.md"], FileNames(Store));
         Assert.Equal("kept, merged", await File.ReadAllTextAsync(Path.Combine(Store, "kept.md")));
-        Assert.True(File.Exists(Path.Combine(Store, ConsolidationLock.FileName)));
+        Assert.NotNull(ConsolidationLock.LastConsolidatedAt(Store));
         Assert.Contains(changes, change => change.Regions.Contains(ConfigChangeRegions.Memory));
+        var detail = service.GetRunDetail(run.Id)!;
+        Assert.Equal(["added.md", "kept.md", "stale.md", "MEMORY.md"], detail.Files.Select(static file => file.Name));
+        Assert.Equal(("added", null, "new fact"), (detail.Files[0].Change, detail.Files[0].Baseline, detail.Files[0].Candidate));
+        Assert.Equal(("updated", "kept", "kept, merged"), (detail.Files[1].Change, detail.Files[1].Baseline, detail.Files[1].Candidate));
+        Assert.Equal(("deleted", "stale", null), (detail.Files[2].Change, detail.Files[2].Baseline, detail.Files[2].Candidate));
     }
 
     [Fact]
-    public async Task Apply_WhenTheStoreChangedAfterTheRunStarted_KeepsTheRunPending()
+    public async Task StoreChangedWhileTheRunWorked_FailsTheRunAndLeavesTheStore()
     {
         WriteStore();
-        _runner.Edit = EditCandidate;
-        await using var service = _workspace.CreateService(_runner);
-        var run = await RunAsync(service);
-        File.WriteAllText(Path.Combine(Store, "kept.md"), "edited by the user");
-
-        Assert.Throws<DreamsStoreChangedException>(() => service.ApplyRun(run.Id));
-
-        var pending = service.LoadRun(run.Id)!;
-        Assert.Equal(DreamsReviewStatuses.Pending, pending.ReviewStatus);
-        Assert.Equal(DreamsConstants.StoreChangedErrorType, pending.ErrorType);
-        Assert.Equal("edited by the user", await File.ReadAllTextAsync(Path.Combine(Store, "kept.md")));
-        Assert.True(File.Exists(Path.Combine(Store, "stale.md")));
-    }
-
-    [Fact]
-    public async Task AutoApply_AppliesNewRunsButNotRunsAlreadyPendingOrRacedByAStoreChange()
-    {
-        WriteStore();
-        _runner.Edit = EditCandidate;
-        await using var service = _workspace.CreateService(_runner);
-        var pending = await RunAsync(service);
-
-        _workspace.Config.Dreams.AutoApply = true;
-        _runner.Edit = input => File.WriteAllText(Path.Combine(input.CandidateDirectory, "kept.md"), "kept, automatically");
-        var autoApplied = await RunAsync(service);
-
-        Assert.Equal(DreamsReviewStatuses.Pending, service.LoadRun(pending.Id)!.ReviewStatus);
-        Assert.Equal(DreamsReviewStatuses.Applied, autoApplied.ReviewStatus);
-        Assert.True(autoApplied.AutoApplied);
-        Assert.Equal("kept, automatically", await File.ReadAllTextAsync(Path.Combine(Store, "kept.md")));
-        Assert.Throws<DreamsStoreChangedException>(() => service.ApplyRun(pending.Id));
-
         _runner.Edit = input =>
         {
-            File.WriteAllText(Path.Combine(input.CandidateDirectory, "kept.md"), "kept, again");
+            EditCandidate(input);
             File.WriteAllText(Path.Combine(Store, "concurrent.md"), "saved while the run worked");
         };
-        var raced = await RunAsync(service);
-
-        Assert.Equal(DreamsReviewStatuses.Pending, raced.ReviewStatus);
-        Assert.False(raced.AutoApplied);
-        Assert.Equal(DreamsConstants.StoreChangedErrorType, raced.ErrorType);
-        Assert.Equal("kept, automatically", await File.ReadAllTextAsync(Path.Combine(Store, "kept.md")));
-    }
-
-    [Fact]
-    public async Task Restore_WritesTheBaselineBackWhileTheStoreMatchesTheCandidate()
-    {
-        WriteStore();
-        _runner.Edit = EditCandidate;
         await using var service = _workspace.CreateService(_runner);
-        var first = await RunAsync(service);
-        service.ApplyRun(first.Id);
 
-        var restored = service.RestoreRun(first.Id)!;
+        var run = await RunAsync(service);
 
-        Assert.Equal(DreamsReviewStatuses.Discarded, restored.ReviewStatus);
-        Assert.Equal(["MEMORY.md", "kept.md", "stale.md"], FileNames(Store));
+        Assert.Equal(DreamsRunStatuses.Failed, run.Status);
+        Assert.Equal(DreamsConstants.StoreChangedErrorType, run.ErrorType);
+        Assert.Equal(["MEMORY.md", "concurrent.md", "kept.md", "stale.md"], FileNames(Store));
         Assert.Equal("kept", await File.ReadAllTextAsync(Path.Combine(Store, "kept.md")));
-
-        var second = await RunAsync(service);
-        service.ApplyRun(second.Id);
-        File.WriteAllText(Path.Combine(Store, "added.md"), "edited after apply");
-
-        Assert.Throws<DreamsStoreChangedException>(() => service.RestoreRun(second.Id));
-        Assert.Equal(DreamsReviewStatuses.Applied, service.LoadRun(second.Id)!.ReviewStatus);
-        Assert.Equal("edited after apply", await File.ReadAllTextAsync(Path.Combine(Store, "added.md")));
+        Assert.Null(ConsolidationLock.LastConsolidatedAt(Store));
     }
 
     [Fact]
-    public async Task DiscardArchiveAndDelete_RemoveRunsButNeverTouchTheStore()
+    public async Task ArchiveAndDelete_RemoveRunsButNeverTouchTheStore()
     {
         WriteStore();
         _runner.Edit = EditCandidate;
         await using var service = _workspace.CreateService(_runner);
-        var discarded = await RunAsync(service);
-        Assert.Equal(DreamsReviewStatuses.Discarded, service.DiscardRun(discarded.Id)!.ReviewStatus);
-        Assert.Throws<InvalidOperationException>(() => service.ApplyRun(discarded.Id));
-        Assert.Equal(DreamsReviewStatuses.Archived, service.ArchiveRun(discarded.Id)!.ReviewStatus);
-        Assert.DoesNotContain(service.ListRuns(), run => run.Id == discarded.Id);
-        Assert.Equal(["MEMORY.md", "kept.md", "stale.md"], FileNames(Store));
-        Assert.NotNull(service.DeleteRun(discarded.Id));
-        var first = await RunAsync(service);
-        service.ApplyRun(first.Id);
+        var archived = await RunAsync(service);
+        Assert.True(service.ArchiveRun(archived.Id)!.Archived);
+        Assert.DoesNotContain(service.ListRuns(), run => run.Id == archived.Id);
+        Assert.Contains(service.ListRuns(includeArchived: true), run => run.Id == archived.Id);
         var second = await RunAsync(service);
 
-        Assert.Equal(first.Id, service.DeleteRun(first.Id)!.Id);
+        Assert.Equal(archived.Id, service.DeleteRun(archived.Id)!.Id);
         Assert.Equal(second.Id, service.LoadLatestState()!.Id);
         Assert.Equal([second.Id], (await service.DeleteAllRunsAsync()).Select(static run => run.Id));
 
@@ -193,29 +126,6 @@ public sealed class DreamsReviewTests : IDisposable
         Assert.Empty(Directory.EnumerateFileSystemEntries(Store));
         Assert.True(Directory.Exists(_workspace.Artifacts.DreamsDirectoryPath));
         Assert.Empty(Directory.EnumerateFileSystemEntries(_workspace.Artifacts.DreamsDirectoryPath));
-    }
-
-    [Fact]
-    public async Task Reset_KeepsAnApplyFromRestoringClearedMemory()
-    {
-        await _workspace.SaveThreadAsync("thread_one");
-        _runner.Edit = input => File.WriteAllText(Path.Combine(input.CandidateDirectory, "added.md"), "new fact");
-        await using var service = _workspace.CreateService(_runner);
-        var run = await RunAsync(service);
-        Task<DreamsRunState?>? apply = null;
-        var appliedDuringReset = true;
-
-        await service.ResetAsync(() =>
-        {
-            MemoryScopes.ClearAll(new MemoryStore(_workspace.CraftPath));
-            apply = Task.Run(() => service.ApplyRun(run.Id));
-            appliedDuringReset = apply.Wait(TimeSpan.FromMilliseconds(200));
-        });
-
-        Assert.False(appliedDuringReset);
-        Assert.Null(await apply!);
-        Assert.Empty(Directory.EnumerateFileSystemEntries(Store));
-        Assert.Empty(service.ListRuns(includeArchived: true));
     }
 
     [Fact]

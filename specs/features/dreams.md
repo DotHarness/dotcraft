@@ -2,12 +2,12 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.14.0 |
+| **Version** | 0.17.0 |
 | **Status** | Living |
-| **Date** | 2026-11-20 |
+| **Date** | 2026-12-03 |
 | **Related Specs** | [Session Core](../architecture/session-core.md), [Memory](memory.md) |
 
-Purpose: Define **Dreams**, DotCraft's background consolidation of memory stores. A Dream Run reviews one [memory store](memory.md) together with the recent Threads that used it, and produces a consolidated version of that store. The new version is applied after review or automatically.
+Purpose: Define **Dreams**, DotCraft's background consolidation of memory stores. A Dream Run reviews one [memory store](memory.md) together with the recent Threads that used it, and replaces that store with a consolidated version when it succeeds.
 
 ## 1. Product Positioning
 
@@ -19,7 +19,7 @@ Dreams keeps memory accurate and compact while the host runs, without an open cl
 
 1. Keep each store accurate and compact: merge duplicates, correct facts that drifted from the workspace, use absolute dates, prune the index, and reconcile memory with `AGENTS.md`.
 2. Run while AppServer is running, even when no client is open.
-3. Keep every change reviewable: a run produces a candidate store, which review or `Dreams.AutoApply` applies.
+3. Keep every change inspectable: a run builds a candidate store beside the baseline and records which files it changed.
 4. Never overwrite memory that changed while a run was working.
 5. Make runs observable in Desktop, Dashboard traces, and diagnostics through Session Core Threads.
 
@@ -148,15 +148,9 @@ Before marking the run succeeded, Dreams validates the candidate. The index must
 
 Acquiring the consolidation lock records the start time as the store's last consolidation. A run that fails or is canceled restores the previous time, so the store becomes eligible again.
 
-### 6.6 Review and apply
+### 6.6 Apply
 
-A succeeded run whose candidate differs from its baseline is `pending`. A run without differences is applied with nothing to change.
-
-Applying replaces the store's memory files and index with the candidate's, but only while the store still matches the baseline, compared by file names and contents. If the store changed after the run started, applying fails with `storeChanged`, the run stays `pending`, and the store is untouched. The user then runs Dreams again.
-
-With `Dreams.AutoApply` set, a succeeded run applies itself under the same rule. Turning the setting on does not apply runs that are already pending. Discarding leaves the store unchanged.
-
-Dashboard may restore an applied run's baseline, under the mirror-image rule: only while the store still matches that run's candidate. A restored run becomes `discarded`, since its changes are no longer in effect.
+A run applies its candidate as it finishes, with no review step. Applying replaces the store's memory files and index with the candidate's, but only while the store still matches the baseline, compared by file names and contents. If the store changed while the run worked, the run fails with `storeChanged`, the store is untouched, and the consolidation lock time is restored so a later run can try again. A run whose candidate matches its baseline succeeds with nothing to change.
 
 ### 6.7 Archive and permanent deletion
 
@@ -171,12 +165,11 @@ Permanent deletion is Dashboard-only, through the endpoints in §11. It removes 
 | `Dreams.Enabled` | `false` | Enables scheduled Dreams for the workspace. |
 | `Dreams.Interval` | `24:00:00` | Minimum time since a store's last consolidation before a scheduled run. |
 | `Dreams.MinSessionsSinceLastRun` | `3` | Minimum eligible Threads that completed a Turn since a store's last consolidation before a scheduled run. |
-| `Dreams.AutoApply` | `false` | Applies future succeeded runs automatically. |
 | `Dreams.StartupDelay` | `00:05:00` | Delay before the first check after AppServer startup. |
 
 The model follows the top-level `ConsolidationModel` setting. Run state belongs in `.craft/dreams/`, not in configuration.
 
-A run's state records its id and store scope; its status (`running`, `succeeded`, `skipped`, `failed`, or `canceled`) and trigger (`manual` or `scheduled`); timestamps; the Threads listed in the manifest and those it actually searched or read, with evidence tool counts; the memory files the candidate added, updated, and deleted and whether the index changed; its review status (`pending`, `applied`, `discarded`, or `archived`) and whether `Dreams.AutoApply` applied it; its own summary; a failure or apply-conflict class and message; the Dream Run Thread and Turn, filled as soon as known; token usage when available; and the manifest path. `dreams/status` additionally reports `nextRunAt`, the next scheduled check.
+A run's state records its id and store scope; its status (`running`, `succeeded`, `skipped`, `failed`, or `canceled`) and trigger (`manual` or `scheduled`); timestamps; the Threads listed in the manifest and those it actually searched or read, with evidence tool counts; the memory files the candidate added, updated, and deleted and whether the index changed; whether it is archived; its own summary; a failure class, such as `storeChanged`, and message; the Dream Run Thread and Turn, filled as soon as known; token usage when available; and the manifest path. `dreams/status` additionally reports `nextRunAt`, the next scheduled check.
 
 ## 8. Agent Context Integration
 
@@ -191,11 +184,9 @@ Dreams is a workspace capability gated by `capabilities.dreams`. When it is abse
 | `dreams/status` | Read configuration, running state, `nextRunAt`, and the latest run. |
 | `dreams/run` | Request runs for every consolidatable store (§6.3). Returns the status snapshot. |
 | `dreams/create` | Request a run for one store, with optional `scope`, `threadIds`, `instructions`, and `model`. |
-| `dreams/get` | Read one run with its review material: the change summary and, per changed file, its baseline and candidate text. |
+| `dreams/get` | Read one run with the change summary and, per changed file, its baseline and candidate text. |
 | `dreams/list` | List recent runs; `includeArchived` adds archived runs. |
 | `dreams/cancel` | Cancel a running run, best-effort. |
-| `dreams/apply` | Apply a pending run (§6.6). A conflict returns `storeChanged`. |
-| `dreams/discard` | Discard a pending run. |
 | `dreams/archive` | Hide a run from default lists. |
 
 `dreams/run` does not start duplicate runs. A request made while Dreams is disabled returns the disabled status without starting a run. Clients observe progress by polling `dreams/status`; there is no completion notification.
@@ -204,44 +195,28 @@ Dreams settings are read and written through `config/read`, `config/value/write`
 
 ## 10. Desktop UX Contract
 
-Desktop presents Dreams as one row in the Memory group of Settings → Personalization, after the memory switches. The row holds the Dreams toggle and a **Manage** entry into the Dreams page.
-
-The Dreams page holds:
-
-- **Run now**;
-- the Auto-update toggle, backed by `Dreams.AutoApply`;
-- run frequency;
-- the last run status;
-- run history, with a **Review** action per run that opens Dashboard at `dashboardUrl#dreams/run/<runId>`.
+Desktop presents Dreams in the Memory group of Settings → Personalization, after the memory switches: the Dreams toggle, and while it is on, run frequency. Settings has no separate Dreams page. Running Dreams on demand, run history with each run's changes, and archiving belong to the optional Memory Studio plugin's Dreams view ([Memory Studio](memory-studio.md)). Settings does not link to it, because memory and Dreams work without it.
 
 Required behavior:
 
 - Hide Dreams controls when `capabilities.dreams` is false or absent.
-- While memory is disabled, show the Dreams toggle disabled with its stored value and a tooltip asking the user to enable memories.
-- Load `dreams/status` on entering the personalization settings surface or the Dreams page, and after saving Dreams settings.
-- Refresh status on `config/changed` whose `regions` contain `memory`, or whose key paths include a `Dreams.*` key or `Memory.Enabled`.
-- Disable **Run now** while a run is active, and poll `dreams/status` after `dreams/run` until it completes or the client times out.
-- Provide **Archive** and **Archive all** through `dreams/archive`. Desktop does not delete runs and does not show diffs or apply, discard, or cancel actions. Review happens in Dashboard, and the Review action is disabled with an explanation when no Dashboard URL is available.
-- Show concise succeeded, skipped, failed, and pending states.
+- While memory is disabled, show the Dreams toggle disabled with its stored value and a tooltip asking the user to enable memories; frequency is disabled too.
 
 ## 11. Dashboard UX Contract
 
-Dashboard owns detailed review and recovery.
+Dashboard owns run details and cleanup.
 
 - A Dreams page, deep-linked by `#dreams` and `#dreams/run/<runId>` on first load and on `hashchange`.
-- Summary first: current status, pending count, the auto-apply setting, and run records with their store, change summary, and trace links. Archived runs are listed with the others.
-- Detailed review in expandable areas: per-file diffs between baseline and candidate, the run summary, the input manifest, and error details.
-- Controls: Run now, cancel a running run, apply or discard a pending run, restore an applied run's baseline (§6.6), archive a non-running run, and permanently delete one or all runs. Delete requires irreversible-action confirmation.
+- Summary first: current status and run records with their store, change summary, and trace links. Archived runs are listed with the others.
+- Run details in expandable areas: per-file diffs between baseline and candidate, the run summary, the input manifest, and error details.
+- Controls: Run now, cancel a running run, archive a non-running run, and permanently delete one or all runs. Delete requires irreversible-action confirmation.
 
 | Endpoint | Purpose |
 |----------|---------|
 | `GET /dashboard/api/dreams/status` | Read status and the latest run. |
 | `GET /dashboard/api/dreams/runs` | List all runs, including archived ones. |
-| `GET /dashboard/api/dreams/runs/{runId}` | Read one run with its review material. |
+| `GET /dashboard/api/dreams/runs/{runId}` | Read one run with its changed files and manifest. |
 | `POST /dashboard/api/dreams/run` | Request manual runs. |
-| `POST /dashboard/api/dreams/runs/{runId}/apply` | Apply a pending run; `409 Conflict` on `storeChanged`. |
-| `POST /dashboard/api/dreams/runs/{runId}/restore` | Restore an applied run's baseline; `409 Conflict` when the store no longer matches its candidate. |
-| `POST /dashboard/api/dreams/runs/{runId}/discard` | Discard a pending run. |
 | `POST /dashboard/api/dreams/runs/{runId}/archive` | Archive a non-running run. |
 | `POST /dashboard/api/dreams/runs/{runId}/cancel` | Cancel a running run, best-effort. |
 | `DELETE /dashboard/api/dreams/runs/{runId}` | Permanently delete one non-running run. `404` when unknown, `409` when running. |

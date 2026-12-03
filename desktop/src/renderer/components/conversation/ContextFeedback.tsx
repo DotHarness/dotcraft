@@ -76,7 +76,7 @@ export function ContextFeedback({
                     <div className="dc-feedback-annotation__content">
                       <div>
                         <div className="dc-feedback-label">{t('composer.context.selectedTextLabel')}</div>
-                        <div className="dc-feedback-value">{reply.selectedText}</div>
+                        <div className="dc-feedback-value dc-feedback-value--quote">{reply.selectedText}</div>
                       </div>
                       {editing === reply.id ? (
                         <ContextCommentEditor

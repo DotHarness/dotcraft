@@ -7,7 +7,6 @@ export type SettingsTab =
   | 'pet'
   | 'voice'
   | 'personalization'
-  | 'dreams'
   | 'connections'
   | 'llmService'
   | 'import'

@@ -41,11 +41,9 @@ export interface ClientRequestMethods {
   "config/read": { params: Models.ConfigReadParams; result: Models.ConfigReadResult };
   "config/schema": { params: Models.ConfigSchemaParams; result: Models.ConfigSchemaResult };
   "config/value/write": { params: Models.ConfigValueWriteParams; result: Models.ConfigWriteResult };
-  "dreams/apply": { params: Models.DreamsRunIdParams; result: Models.DreamsRunResult };
   "dreams/archive": { params: Models.DreamsRunIdParams; result: Models.DreamsRunResult };
   "dreams/cancel": { params: Models.DreamsRunIdParams; result: Models.DreamsRunResult };
   "dreams/create": { params: Models.DreamsCreateParams; result: Models.DreamsRunResult };
-  "dreams/discard": { params: Models.DreamsRunIdParams; result: Models.DreamsRunResult };
   "dreams/get": { params: Models.DreamsRunIdParams; result: Models.DreamsGetResult };
   "dreams/list": { params: Models.DreamsListParams; result: Models.DreamsListResult };
   "dreams/run": { params: Models.DreamsRunParams; result: Models.DreamsStatusResult };

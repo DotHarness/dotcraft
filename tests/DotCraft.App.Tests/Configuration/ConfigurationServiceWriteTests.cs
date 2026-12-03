@@ -191,7 +191,7 @@ public sealed class ConfigurationServiceWriteTests
             return config.Dreams.Interval <= TimeSpan.Zero ? "Dreams interval must be positive." : null;
         });
 
-        await fixture.WriteAsync("Dreams.AutoApply", "true");
+        await fixture.WriteAsync("Dreams.MinSessionsSinceLastRun", "5");
         Assert.Equal(0, calls);
 
         var before = File.ReadAllBytes(fixture.UserPath);

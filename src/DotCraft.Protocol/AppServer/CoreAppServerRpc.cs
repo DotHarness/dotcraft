@@ -41,7 +41,6 @@ public static partial class AppServerRpc
 
 
 
-    public static readonly RpcRequest<DreamsRunIdParams, DreamsRunResult> DreamsApply = new("dreams/apply", RpcDirection.ClientToServer, "1", "specs/protocols/appserver-protocol.md", scope: "connection", capability: "dreams", errors: DreamsApplyErrors);
 
     public static readonly RpcRequest<DreamsRunIdParams, DreamsRunResult> DreamsArchive = new("dreams/archive", RpcDirection.ClientToServer, "1", "specs/protocols/appserver-protocol.md", scope: "connection", capability: "dreams", errors: CommonErrors);
 
@@ -49,7 +48,6 @@ public static partial class AppServerRpc
 
     public static readonly RpcRequest<DreamsCreateParams, DreamsRunResult> DreamsCreate = new("dreams/create", RpcDirection.ClientToServer, "1", "specs/protocols/appserver-protocol.md", scope: "connection", capability: "dreams", errors: CommonErrors);
 
-    public static readonly RpcRequest<DreamsRunIdParams, DreamsRunResult> DreamsDiscard = new("dreams/discard", RpcDirection.ClientToServer, "1", "specs/protocols/appserver-protocol.md", scope: "connection", capability: "dreams", errors: CommonErrors);
 
     public static readonly RpcRequest<DreamsRunIdParams, DreamsGetResult> DreamsGet = new("dreams/get", RpcDirection.ClientToServer, "1", "specs/protocols/appserver-protocol.md", scope: "connection", capability: "dreams", errors: CommonErrors);
 

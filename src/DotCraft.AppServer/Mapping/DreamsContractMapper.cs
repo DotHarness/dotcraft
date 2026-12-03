@@ -11,9 +11,8 @@ public static class DreamsContractMapper
         var state = service.LoadLatestState();
         return new Contract.DreamsStatusResult
         {
-            Enabled = config.Enabled,
+            Enabled = service.Enabled,
             Interval = FormatInterval(config.Interval),
-            AutoApply = config.AutoApply,
             MinSessionsSinceLastRun = config.MinSessionsSinceLastRun,
             NextRunAt = service.NextRunAt,
             Running = service.IsRunning,
@@ -42,8 +41,7 @@ public static class DreamsContractMapper
                 Deleted = new Protocol.Optional<IReadOnlyList<string>>(changes.Deleted),
                 IndexChanged = changes.IndexChanged
             },
-        ReviewStatus = state.ReviewStatus,
-        AutoApplied = state.AutoApplied,
+        Archived = state.Archived,
         Summary = state.Summary,
         ErrorType = state.ErrorType,
         Message = state.Message,
@@ -53,10 +51,10 @@ public static class DreamsContractMapper
         InputManifestPath = state.InputManifestPath
     };
 
-    public static Contract.DreamsGetResult ToContract(DreamsRunReview review) => new()
+    public static Contract.DreamsGetResult ToContract(DreamsRunDetail detail) => new()
     {
-        Run = ToContract(review.Run),
-        Files = new Protocol.Optional<IReadOnlyList<Contract.DreamsFileChange>>(review.Files
+        Run = ToContract(detail.Run),
+        Files = new Protocol.Optional<IReadOnlyList<Contract.DreamsFileChange>>(detail.Files
             .Select(static file => new Contract.DreamsFileChange
             {
                 Name = file.Name,

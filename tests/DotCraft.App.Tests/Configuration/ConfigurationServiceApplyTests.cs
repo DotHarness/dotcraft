@@ -52,7 +52,7 @@ public sealed class ConfigurationServiceApplyTests
         await fixture.Service.WriteAsync(
             [
                 ConfigurationServiceFixture.Edit("Dreams.Enabled", "true"),
-                ConfigurationServiceFixture.Edit("Dreams.AutoApply", "true"),
+                ConfigurationServiceFixture.Edit("Dreams.MinSessionsSinceLastRun", "5"),
                 ConfigurationServiceFixture.Edit("Memory.Enabled", "false"),
                 ConfigurationServiceFixture.Edit("InstantInterruptEnabled", "false")
             ],
@@ -63,7 +63,7 @@ public sealed class ConfigurationServiceApplyTests
         var call = Assert.Single(calls);
         Assert.Equal("dreams", call.Subsystem);
         Assert.Equal(
-            ["Dreams.AutoApply", "Dreams.Enabled", "Memory.Enabled"],
+            ["Dreams.Enabled", "Dreams.MinSessionsSinceLastRun", "Memory.Enabled"],
             call.KeyPaths.Order(StringComparer.Ordinal));
         Assert.False(fixture.Monitor.Current.Memory.Enabled);
         Assert.False(fixture.Monitor.Current.InstantInterruptEnabled);

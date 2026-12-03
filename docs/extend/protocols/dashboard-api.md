@@ -144,9 +144,9 @@ Replaces the workspace configuration file with the posted JSON object. A `***` v
 
 ### `GET /dashboard/api/dreams/status`
 
-Returns the workspace's Dreams settings (`enabled`, `interval`, `autoApply`, `minSessionsSinceLastRun`), `running`, `nextRunAt`, the latest run as `lastRun` (`null` when Dreams has never run), and `pendingCount`, the number of runs waiting for review.
+Returns the workspace's Dreams settings (`enabled`, `interval`, `minSessionsSinceLastRun`), `running`, `nextRunAt`, and the latest run as `lastRun` (`null` when Dreams has never run).
 
-A run carries `id`, `scope` (omitted for the workspace memory store, otherwise the scope of an Agent Profile's own store), `status` (`running`, `succeeded`, `skipped`, `failed`, or `canceled`), `trigger` (`manual` or `scheduled`), timestamps, `changes` (the memory files the run added, updated, and deleted, and whether `MEMORY.md` changed), `reviewStatus` (`pending`, `applied`, `discarded`, or `archived`), `autoApplied`, `summary`, `errorType` and `message`, and the internal `threadId` and `turnId`. The [AppServer protocol specification](https://github.com/DotHarness/dotcraft/blob/main/specs/protocols/appserver-protocol.md#271-run-object) lists every field.
+A run carries `id`, `scope` (omitted for the workspace memory store, otherwise the scope of an Agent Profile's own store), `status` (`running`, `succeeded`, `skipped`, `failed`, or `canceled`), `trigger` (`manual` or `scheduled`), timestamps, `changes` (the memory files the run added, updated, and deleted, and whether `MEMORY.md` changed), `archived`, `summary`, `errorType` and `message` (`storeChanged` when memory changed while the run worked, so nothing was applied), and the internal `threadId` and `turnId`. The [AppServer protocol specification](https://github.com/DotHarness/dotcraft/blob/main/specs/protocols/appserver-protocol.md#271-run-object) lists every field.
 
 ### `GET /dashboard/api/dreams/runs`
 
@@ -154,7 +154,7 @@ Returns `{ runs }` with every run, archived runs included.
 
 ### `GET /dashboard/api/dreams/runs/{runId}`
 
-Returns one run with its review material as `{ run, files, manifest }`. `files` lists each file the run changed, `MEMORY.md` included, with its `name`, `change` (`added`, `updated`, or `deleted`), the `baseline` text from when the run started, and the proposed `candidate` text. An added file has no `baseline` and a deleted file has no `candidate`. `manifest` is the run's input manifest as Markdown, or an empty string when there is none. Returns `404 Not Found` for an unknown run.
+Returns one run with its changes as `{ run, files, manifest }`. `files` lists each file the run changed, `MEMORY.md` included, with its `name`, `change` (`added`, `updated`, or `deleted`), the `baseline` text from when the run started, and the `candidate` text the run wrote. An added file has no `baseline` and a deleted file has no `candidate`. `manifest` is the run's input manifest as Markdown, or an empty string when there is none. Returns `404 Not Found` for an unknown run.
 
 ### `POST /dashboard/api/dreams/run`
 
@@ -164,17 +164,14 @@ Returns `{ run, status }`. `run` is the first requested run, or the active run w
 
 ### `POST /dashboard/api/dreams/runs/{runId}/{action}`
 
-Runs a review action on one run and returns `{ run }` with its updated state.
+Runs an action on one run and returns `{ run }` with its updated state.
 
 | `action` | Accepted for | Effect |
 |----------|--------------|--------|
-| `apply` | A pending run | Replaces the store's memory files and `MEMORY.md` with the run's candidate, only while the store still matches the run's baseline |
-| `restore` | An applied run | Writes the run's baseline back, only while the store still matches the run's candidate. The run becomes `discarded` |
-| `discard` | A pending run | Marks the run `discarded` and leaves the store unchanged |
 | `archive` | A run that is not running | Marks the run `archived`, which hides it from default AppServer lists. Its files, internal thread, and trace stay |
 | `cancel` | A running run | Cancels the run, best effort |
 
-When the store changed after the run started, `apply` returns `409 Conflict` with `code: "storeChanged"`, records that error on the run, and leaves the run pending and the store untouched. `restore` returns the same `409 Conflict` when the store no longer matches the run's result. Errors return `{ error, code }`. An unknown run returns `404 Not Found`, and an unknown action or a run in the wrong state returns `400 Bad Request`.
+Errors return `{ error }`. An unknown run returns `404 Not Found`, and an unknown action or a run in the wrong state returns `400 Bad Request`.
 
 ### `DELETE /dashboard/api/dreams/runs/{runId}`
 

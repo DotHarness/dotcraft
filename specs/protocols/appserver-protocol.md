@@ -1156,7 +1156,6 @@ Errors use the JSON-RPC 2.0 error object. `error.message` is always an English d
 | `-32101` | Remote workspace busy | `remoteToolHost/connect`: another Agent Host holds the folder lease; `error.data.params.owner` is `self` or `other`. |
 | `-32103` | File system | `fs/*`: blocked, missing, wrong kind, or too large; `error.data.code` names the case, `error.data.params.path` the path. |
 | `-32104` | Command execution | `command/exec`: program or directory missing, cannot start, or directory blocked. |
-| `-32105` | Dreams store changed | `dreams/apply`: memory store changed after the run started (`error.data.code = storeChanged`). |
 | `-32106` | Worktree environment | Worktree methods ([Section 4.17.7](#4177-environments)): `error.data.code` is `environmentInvalid`, `creationCancelled`, or `cleanupFailed`; `cleanupFailed` carries `error.data.params.path`, `exitCode`, and `outputTail`. |
 | `-32107` | Worktree in use | `thread/worktree/handoff` to local: another program holds the worktree folder; `error.data.params.path` is the folder. |
 
@@ -2486,15 +2485,15 @@ The personal store comes first when `Memory.Personal` is on, then the workspace 
 
 ## 27. Dreams Management Methods
 
-Dreams methods expose background consolidation of workspace memory stores and review of the results; the Dreams feature owns the product behavior. Each run consolidates one store into a candidate that replaces the store's files when applied. Model runs are Session-backed internal maintenance threads with one turn (`originChannel = "dreams"`, `dotcraft.internal = "dreams"`), hidden from `thread/list` unless `includeInternal`. Gated by `capabilities.dreams` (otherwise `-32601`).
+Dreams methods expose background consolidation of workspace memory stores; the Dreams feature owns the product behavior. Each run consolidates one store into a candidate that replaces the store's files when the run succeeds. Model runs are Session-backed internal maintenance threads with one turn (`originChannel = "dreams"`, `dotcraft.internal = "dreams"`), hidden from `thread/list` unless `includeInternal`. Gated by `capabilities.dreams` (otherwise `-32601`).
 
 ### 27.1 Run object
 
-Non-obvious fields: `scope` (omitted for the workspace store); `status` (`running`, `succeeded`, `skipped`, `failed`, `canceled`); `trigger` (`manual`, `scheduled`); `candidateThreadCount` (threads in the run manifest); `evidenceThreadIds` and evidence search/read counts; `changes` (`added`, `updated`, `deleted` memory file names and `indexChanged`); `reviewStatus` (`pending`, `applied`, `discarded`, `archived`); `autoApplied`; the run's own `summary`; `errorType` and `message` (`storeChanged` for an apply conflict); the internal `threadId`/`turnId`, filled as soon as known; `usage`; and `inputManifestPath`.
+Non-obvious fields: `scope` (omitted for the workspace store); `status` (`running`, `succeeded`, `skipped`, `failed`, `canceled`); `trigger` (`manual`, `scheduled`); `candidateThreadCount` (threads in the run manifest); `evidenceThreadIds` and evidence search/read counts; `changes` (`added`, `updated`, `deleted` memory file names and `indexChanged`); `archived`; the run's own `summary`; `errorType` and `message` (`storeChanged` when the store changed while the run worked); the internal `threadId`/`turnId`, filled as soon as known; `usage`; and `inputManifestPath`.
 
 ### 27.2 `dreams/status`
 
-Params none. Result: Dreams configuration (`enabled`, `interval`, `autoApply`, `minSessionsSinceLastRun`), `nextRunAt`, `running`, and `lastRun` (`null` if Dreams never ran).
+Params none. Result: `enabled` (true only while Dreams and memory are both on), `interval`, `minSessionsSinceLastRun`, `nextRunAt`, `running`, and `lastRun` (`null` if Dreams never ran).
 
 ### 27.3 `dreams/run`
 
@@ -2502,7 +2501,7 @@ Params none. Result: the `dreams/status` shape. Requests runs for every consolid
 
 - When enabled and idle, the server persists `running` for the first run, executes runs one at a time in the background, and returns quickly. With a run already active it returns the active status without duplicates. With Dreams or memory disabled it returns the disabled status.
 - Manual runs bypass interval and session thresholds but not the store's consolidation lock.
-- With `Dreams.AutoApply`, a succeeded run applies itself under the conflict rule of [Section 27.7](#277-review-actions) and records `autoApplied`; already pending runs are unchanged.
+- A run replaces the store's memory files and index with its candidate as it finishes, only while the store still matches the run's baseline; otherwise the run fails with `storeChanged` and the store is untouched. Applying emits a `memory`-region `config/changed`.
 - There is no progress or completion notification; clients poll `dreams/status`.
 
 ### 27.4 `dreams/create`
@@ -2517,12 +2516,10 @@ Params `runId`. Result `{ run, files }`: each changed file with `name`, `change`
 
 Params: optional `includeArchived`. Result `{ runs }`.
 
-### 27.7 Review Actions
+### 27.7 Run Actions
 
-`dreams/cancel`, `dreams/apply`, `dreams/discard`, and `dreams/archive` take `{ runId }` and return `{ run }`.
+`dreams/cancel` and `dreams/archive` take `{ runId }` and return `{ run }`.
 
-- `dreams/apply` replaces the store's memory files and index with the candidate only while the store still matches the run's baseline. Otherwise it fails with `-32105` (`storeChanged`), the run stays `pending`, and the store is untouched. Success emits a `memory`-region `config/changed`.
-- `dreams/discard` marks a pending run discarded without touching the store.
 - `dreams/archive` hides a run from default listing without deleting its files.
 - `dreams/cancel` is best-effort for running jobs.
 

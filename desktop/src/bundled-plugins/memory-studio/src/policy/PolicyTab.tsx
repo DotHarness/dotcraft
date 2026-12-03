@@ -69,15 +69,18 @@ export function PolicyTab({ state, onEdit, onChanged }: {
   return (
     <SettingsGroup
       title={t('policy.group.title')}
-      headerAction={hasCustomizations ? (
-        <IconButton
-          icon={<RotateCcw size={14} />}
-          label={t('policy.restoreAll')}
-          tooltipLabel={t('policy.restoreAll')}
-          disabled={busy}
-          onClick={() => void restoreAll()}
-        />
-      ) : undefined}
+      headerAction={(
+        // Holds its place while hidden, so the header keeps one height whether or not anything is customized.
+        <span style={{ display: 'inline-flex', visibility: hasCustomizations ? 'visible' : 'hidden' }} aria-hidden={!hasCustomizations}>
+          <IconButton
+            icon={<RotateCcw size={14} />}
+            label={t('policy.restoreAll')}
+            tooltipLabel={t('policy.restoreAll')}
+            disabled={busy || !hasCustomizations}
+            onClick={() => void restoreAll()}
+          />
+        </span>
+      )}
     >
       {row('types')}
       {row('saveGuidance')}

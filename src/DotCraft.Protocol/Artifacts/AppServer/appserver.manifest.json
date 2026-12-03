@@ -5659,7 +5659,7 @@
       "additionalProperties": true,
       "fields": [
         {
-          "name": "autoApplied",
+          "name": "archived",
           "type": "boolean",
           "required": false,
           "nullable": false,
@@ -5730,13 +5730,6 @@
         },
         {
           "name": "message",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "reviewStatus",
           "type": "string",
           "required": false,
           "nullable": true,
@@ -5819,13 +5812,6 @@
       "schema": "schemas/core/DreamsStatusResult.schema.json",
       "additionalProperties": true,
       "fields": [
-        {
-          "name": "autoApply",
-          "type": "boolean",
-          "required": false,
-          "nullable": false,
-          "const": null
-        },
         {
           "name": "enabled",
           "type": "boolean",
@@ -27882,27 +27868,6 @@
       "stability": "stable"
     },
     {
-      "name": "dreams/apply",
-      "descriptorMember": "DreamsApply",
-      "kind": "request",
-      "direction": "clientToServer",
-      "paramsType": "core.DreamsRunIdParams",
-      "resultType": "core.DreamsRunResult",
-      "module": "core",
-      "capability": "dreams",
-      "scope": "connection",
-      "notificationOptOut": false,
-      "errors": [
-        "InvalidParams",
-        "InvalidRequest",
-        "MethodNotFound",
-        "storeChanged"
-      ],
-      "since": "1",
-      "specRef": "specs/protocols/appserver-protocol.md",
-      "stability": "stable"
-    },
-    {
       "name": "dreams/archive",
       "descriptorMember": "DreamsArchive",
       "kind": "request",
@@ -27948,26 +27913,6 @@
       "kind": "request",
       "direction": "clientToServer",
       "paramsType": "core.DreamsCreateParams",
-      "resultType": "core.DreamsRunResult",
-      "module": "core",
-      "capability": "dreams",
-      "scope": "connection",
-      "notificationOptOut": false,
-      "errors": [
-        "InvalidParams",
-        "InvalidRequest",
-        "MethodNotFound"
-      ],
-      "since": "1",
-      "specRef": "specs/protocols/appserver-protocol.md",
-      "stability": "stable"
-    },
-    {
-      "name": "dreams/discard",
-      "descriptorMember": "DreamsDiscard",
-      "kind": "request",
-      "direction": "clientToServer",
-      "paramsType": "core.DreamsRunIdParams",
       "resultType": "core.DreamsRunResult",
       "module": "core",
       "capability": "dreams",

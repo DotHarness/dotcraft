@@ -35,11 +35,11 @@ internal static class DashBoardDreamsEndpoints
 
         endpoints.MapGet("/dashboard/api/dreams/runs/{runId}", (string runId) =>
         {
-            if (dreamsService.GetRunReview(runId.Trim()) is not { } review)
+            if (dreamsService.GetRunDetail(runId.Trim()) is not { } detail)
                 return NotFound();
 
-            var result = JsonSerializer.SerializeToNode(DreamsContractMapper.ToContract(review), DashBoardMiddleware.JsonOptions)!.AsObject();
-            result["manifest"] = ReadOptionalFile(review.Run.InputManifestPath);
+            var result = JsonSerializer.SerializeToNode(DreamsContractMapper.ToContract(detail), DashBoardMiddleware.JsonOptions)!.AsObject();
+            result["manifest"] = ReadOptionalFile(detail.Run.InputManifestPath);
             return Results.Json(result, DashBoardMiddleware.JsonOptions);
         });
 
@@ -60,9 +60,6 @@ internal static class DashBoardDreamsEndpoints
             {
                 DreamsRunState? state = action.ToLowerInvariant() switch
                 {
-                    "apply" => dreamsService.ApplyRun(id),
-                    "restore" => dreamsService.RestoreRun(id),
-                    "discard" => dreamsService.DiscardRun(id),
                     "archive" => dreamsService.ArchiveRun(id),
                     "cancel" => await dreamsService.CancelRunAsync(id, ctx.RequestAborted).ConfigureAwait(false),
                     _ => throw new ArgumentException($"Unknown Dreams action: {action}")
@@ -70,10 +67,6 @@ internal static class DashBoardDreamsEndpoints
                 return state == null
                     ? NotFound()
                     : Results.Json(new { run = DreamsContractMapper.ToContract(state) }, DashBoardMiddleware.JsonOptions);
-            }
-            catch (DreamsStoreChangedException ex)
-            {
-                return Error(ex.Message, StatusCodes.Status409Conflict, DreamsConstants.StoreChangedErrorType);
             }
             catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
             {
@@ -176,11 +169,7 @@ internal static class DashBoardDreamsEndpoints
 
     private static object BuildStatus(HttpContext ctx, DotCraftPaths paths, DreamsService dreamsService)
     {
-        var status = JsonSerializer.SerializeToNode(
-            DreamsContractMapper.ToStatus(dreamsService, ResolveConfig(ctx, paths)),
-            DashBoardMiddleware.JsonOptions)!.AsObject();
-        status["pendingCount"] = dreamsService.ListRuns().Count(static run => run.ReviewStatus == DreamsReviewStatuses.Pending);
-        return status;
+        return DreamsContractMapper.ToStatus(dreamsService, ResolveConfig(ctx, paths));
     }
 
     private static DreamsConfig ResolveConfig(HttpContext ctx, DotCraftPaths paths) =>
@@ -190,8 +179,8 @@ internal static class DashBoardDreamsEndpoints
 
     private static IResult NotFound() => Error("Dream run not found.", StatusCodes.Status404NotFound);
 
-    private static IResult Error(string message, int statusCode, string? code = null) =>
-        Results.Json(new { error = message, code }, DashBoardMiddleware.JsonOptions, statusCode: statusCode);
+    private static IResult Error(string message, int statusCode) =>
+        Results.Json(new { error = message }, DashBoardMiddleware.JsonOptions, statusCode: statusCode);
 
     private static string ReadOptionalFile(string? path) =>
         !string.IsNullOrWhiteSpace(path) && File.Exists(path) ? File.ReadAllText(path) : string.Empty;

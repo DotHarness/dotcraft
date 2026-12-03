@@ -328,6 +328,8 @@ export interface DesktopPluginNavigation {
   openSkill(name: string): void;
   /** Opens a new chat in the current workspace with the prompt in the Composer, after a mention of the skill when it is installed. Nothing is sent. */
   startChat(draft: DesktopPluginChatDraft): Promise<void>;
+  /** Quotes the whole assistant message into its thread's Composer with an optional prompt, without sending it. */
+  quoteMessage(message: DesktopPluginAssistantMessageModel, prompt?: string): void;
   revealToolCall(threadId: string, callId: string): void;
   onOpenUrl(listener: (url: string) => boolean): DesktopPluginDispose;
 }

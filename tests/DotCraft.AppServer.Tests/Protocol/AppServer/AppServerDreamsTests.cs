@@ -18,7 +18,6 @@ public sealed class AppServerDreamsTests : IDisposable
     public async Task DreamsStatus_ReportsCapabilityConfigurationAndNoRunBeforeTheFirst()
     {
         _workspace.Config.Dreams.Interval = TimeSpan.FromHours(12);
-        _workspace.Config.Dreams.AutoApply = true;
         _workspace.Config.Dreams.MinSessionsSinceLastRun = 4;
         await using var service = _workspace.CreateService(new FakeDreamsRunner());
         using var harness = CreateHarness(service);
@@ -29,7 +28,6 @@ public sealed class AppServerDreamsTests : IDisposable
 
         Assert.True(result.GetProperty("enabled").GetBoolean());
         Assert.Equal("12:00:00", result.GetProperty("interval").GetString());
-        Assert.True(result.GetProperty("autoApply").GetBoolean());
         Assert.Equal(4, result.GetProperty("minSessionsSinceLastRun").GetInt32());
         Assert.False(result.GetProperty("running").GetBoolean());
         Assert.Equal(JsonValueKind.Null, result.GetProperty("lastRun").ValueKind);
@@ -66,14 +64,13 @@ public sealed class AppServerDreamsTests : IDisposable
         Assert.Equal(1, lastRun.GetProperty("evidenceReadCount").GetInt32());
         Assert.Equal("thread_one", lastRun.GetProperty("evidenceThreadIds")[0].GetString());
         Assert.Equal("Consolidated the store.", lastRun.GetProperty("summary").GetString());
-        Assert.Equal(DreamsReviewStatuses.Applied, lastRun.GetProperty("reviewStatus").GetString());
         Assert.False(lastRun.TryGetProperty("scope", out _));
     }
 
     [Fact]
-    public async Task DreamsRun_WhenDisabled_ReturnsStatusWithoutStartingARun()
+    public async Task DreamsRun_WhenMemoryIsOff_ReportsDisabledWithoutStartingARun()
     {
-        _workspace.Config.Dreams.Enabled = false;
+        _workspace.Config.Memory.Enabled = false;
         var runner = new FakeDreamsRunner();
         await using var service = _workspace.CreateService(runner);
         using var harness = CreateHarness(service);
@@ -81,13 +78,14 @@ public sealed class AppServerDreamsTests : IDisposable
 
         var result = await RequestAsync(harness, Methods.DreamsRun, new { });
 
+        Assert.False(result.GetProperty("enabled").GetBoolean());
         Assert.False(result.GetProperty("running").GetBoolean());
         Assert.Equal(JsonValueKind.Null, result.GetProperty("lastRun").ValueKind);
         Assert.Empty(runner.Inputs);
     }
 
     [Fact]
-    public async Task DreamsLifecycle_CreateGetApplyAndArchive()
+    public async Task DreamsLifecycle_CreateAppliesThenGetAndArchive()
     {
         _workspace.WriteMemory("deploy", "Deploy on Fridays.");
         await _workspace.SaveThreadAsync("thread_one");
@@ -113,7 +111,9 @@ public sealed class AppServerDreamsTests : IDisposable
 
         var details = await RequestAsync(harness, Methods.DreamsGet, new { runId });
         var run = details.GetProperty("run");
-        Assert.Equal(DreamsReviewStatuses.Pending, run.GetProperty("reviewStatus").GetString());
+        Assert.Equal(DreamsRunStatuses.Succeeded, run.GetProperty("status").GetString());
+        Assert.Equal("Deploy on Thursdays.", await File.ReadAllTextAsync(Path.Combine(_workspace.WorkspaceStore, "deploy.md")));
+        Assert.Contains(changes, change => change.Regions.Contains(ConfigChangeRegions.Memory));
         Assert.Equal("deploy.md", run.GetProperty("changes").GetProperty("updated")[0].GetString());
         Assert.False(run.GetProperty("changes").GetProperty("indexChanged").GetBoolean());
         var file = Assert.Single(details.GetProperty("files").EnumerateArray());
@@ -125,41 +125,10 @@ public sealed class AppServerDreamsTests : IDisposable
         var listed = await RequestAsync(harness, Methods.DreamsList, new { });
         Assert.Contains(listed.GetProperty("runs").EnumerateArray(), item => item.GetProperty("id").GetString() == runId);
 
-        var applied = await RequestAsync(harness, Methods.DreamsApply, new { runId });
-        Assert.Equal(DreamsReviewStatuses.Applied, applied.GetProperty("run").GetProperty("reviewStatus").GetString());
-        Assert.Equal("Deploy on Thursdays.", await File.ReadAllTextAsync(Path.Combine(_workspace.WorkspaceStore, "deploy.md")));
-        Assert.Contains(changes, change => change.Regions.Contains(ConfigChangeRegions.Memory));
-
         var archived = await RequestAsync(harness, Methods.DreamsArchive, new { runId });
-        Assert.Equal(DreamsReviewStatuses.Archived, archived.GetProperty("run").GetProperty("reviewStatus").GetString());
+        Assert.True(archived.GetProperty("run").GetProperty("archived").GetBoolean());
         Assert.Empty((await RequestAsync(harness, Methods.DreamsList, new { })).GetProperty("runs").EnumerateArray());
         Assert.Single((await RequestAsync(harness, Methods.DreamsList, new { includeArchived = true })).GetProperty("runs").EnumerateArray());
-    }
-
-    [Fact]
-    public async Task DreamsApply_WhenTheStoreChanged_ReturnsStoreChangedAndKeepsTheRunPending()
-    {
-        _workspace.WriteMemory("deploy", "Deploy on Fridays.");
-        var runner = new FakeDreamsRunner
-        {
-            Edit = input => File.WriteAllText(Path.Combine(input.CandidateDirectory, "deploy.md"), "Deploy on Thursdays.")
-        };
-        await using var service = _workspace.CreateService(runner);
-        using var harness = CreateHarness(service);
-        await harness.InitializeAsync();
-        var runId = (await RequestAsync(harness, Methods.DreamsCreate, new { })).GetProperty("run").GetProperty("id").GetString()!;
-        await _workspace.WaitForRunAsync(run => run.Id == runId && !run.IsRunning);
-        File.WriteAllText(Path.Combine(_workspace.WorkspaceStore, "deploy.md"), "Edited by the user.");
-
-        await harness.ExecuteRequestAsync(harness.BuildRequest(Methods.DreamsApply, new { runId }));
-        var response = await harness.Transport.ReadNextSentAsync();
-
-        AppServerTestHarness.AssertIsErrorResponse(response, AppServerErrors.DreamsStoreChangedCode);
-        Assert.Equal("storeChanged", response.RootElement.GetProperty("error").GetProperty("data").GetProperty("code").GetString());
-        var run = (await RequestAsync(harness, Methods.DreamsGet, new { runId })).GetProperty("run");
-        Assert.Equal(DreamsReviewStatuses.Pending, run.GetProperty("reviewStatus").GetString());
-        Assert.Equal("storeChanged", run.GetProperty("errorType").GetString());
-        Assert.Equal("Edited by the user.", await File.ReadAllTextAsync(Path.Combine(_workspace.WorkspaceStore, "deploy.md")));
     }
 
     [Fact]
@@ -178,8 +147,7 @@ public sealed class AppServerDreamsTests : IDisposable
                 {
                   "edits": [
                     { "keyPath": "Dreams.Interval", "value": "12:00:00", "mergeStrategy": "replace" },
-                    { "keyPath": "Dreams.MinSessionsSinceLastRun", "value": 5, "mergeStrategy": "replace" },
-                    { "keyPath": "Dreams.AutoApply", "value": true, "mergeStrategy": "replace" }
+                    { "keyPath": "Dreams.MinSessionsSinceLastRun", "value": 5, "mergeStrategy": "replace" }
                   ]
                 }
                 """)));
@@ -187,7 +155,6 @@ public sealed class AppServerDreamsTests : IDisposable
         AppServerTestHarness.AssertIsSuccessResponse(await harness.Transport.ReadNextSentAsync());
         Assert.Equal(TimeSpan.FromHours(12), monitor.Current.Dreams.Interval);
         Assert.Equal(5, monitor.Current.Dreams.MinSessionsSinceLastRun);
-        Assert.True(monitor.Current.Dreams.AutoApply);
 
         await harness.ExecuteRequestAsync(harness.BuildRequest(
             Methods.ConfigValueWrite,

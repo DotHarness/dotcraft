@@ -4,9 +4,6 @@
   "title": "DreamsStatusResult",
   "type": "object",
   "properties": {
-    "autoApply": {
-      "type": "boolean"
-    },
     "enabled": {
       "type": "boolean"
     },

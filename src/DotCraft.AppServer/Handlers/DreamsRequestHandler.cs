@@ -7,7 +7,7 @@ using DreamsRunState = DotCraft.Dreams.DreamsRunState;
 namespace DotCraft.AppServer;
 
 /// <summary>
-/// Handles the <c>dreams/*</c> wire methods: status, run, create, get, list, cancel, archive, apply, discard.
+/// Handles the <c>dreams/*</c> wire methods: status, run, create, get, list, cancel, archive.
 /// </summary>
 internal sealed class DreamsRequestHandler(
     DreamsService? dreamsService,
@@ -23,8 +23,6 @@ internal sealed class DreamsRequestHandler(
         table.Map(Protocol.AppServer.AppServerRpc.DreamsList, HandleDreamsListAsync);
         table.Map(Protocol.AppServer.AppServerRpc.DreamsCancel, HandleDreamsCancelAsync);
         table.Map(Protocol.AppServer.AppServerRpc.DreamsArchive, HandleDreamsArchiveAsync);
-        table.Map(Protocol.AppServer.AppServerRpc.DreamsApply, HandleDreamsApplyAsync);
-        table.Map(Protocol.AppServer.AppServerRpc.DreamsDiscard, HandleDreamsDiscardAsync);
     }
 
     private Task<object?> HandleDreamsStatusAsync(AppServerTypedRequest<Contract.DreamsStatusParams> request, CancellationToken ct)
@@ -72,9 +70,9 @@ internal sealed class DreamsRequestHandler(
     private Task<object?> HandleDreamsGetAsync(AppServerTypedRequest<Contract.DreamsRunIdParams> request, CancellationToken ct)
     {
         _ = ct;
-        var review = RequireService().GetRunReview(NormalizeRunId(ValueOrDefault(request.Params.RunId)))
+        var detail = RequireService().GetRunDetail(NormalizeRunId(ValueOrDefault(request.Params.RunId)))
                      ?? throw AppServerErrors.InvalidParams("Dream run not found.");
-        return Task.FromResult<object?>(DreamsContractMapper.ToContract(review));
+        return Task.FromResult<object?>(DreamsContractMapper.ToContract(detail));
     }
 
     private Task<object?> HandleDreamsListAsync(AppServerTypedRequest<Contract.DreamsListParams> request, CancellationToken ct)
@@ -97,39 +95,13 @@ internal sealed class DreamsRequestHandler(
     private Task<object?> HandleDreamsArchiveAsync(AppServerTypedRequest<Contract.DreamsRunIdParams> request, CancellationToken ct)
     {
         _ = ct;
-        return Task.FromResult(Review(request, static (service, runId) => service.ArchiveRun(runId)));
-    }
-
-    private Task<object?> HandleDreamsApplyAsync(AppServerTypedRequest<Contract.DreamsRunIdParams> request, CancellationToken ct)
-    {
-        _ = ct;
-        try
-        {
-            return Task.FromResult(Review(request, static (service, runId) => service.ApplyRun(runId)));
-        }
-        catch (DreamsStoreChangedException ex)
-        {
-            throw AppServerErrors.DreamsStoreChanged(ex.Message);
-        }
-    }
-
-    private Task<object?> HandleDreamsDiscardAsync(AppServerTypedRequest<Contract.DreamsRunIdParams> request, CancellationToken ct)
-    {
-        _ = ct;
-        return Task.FromResult(Review(request, static (service, runId) => service.DiscardRun(runId)));
-    }
-
-    private object? Review(
-        AppServerTypedRequest<Contract.DreamsRunIdParams> request,
-        Func<DreamsService, string, DreamsRunState?> action)
-    {
         var service = RequireService();
         var runId = NormalizeRunId(ValueOrDefault(request.Params.RunId));
         try
         {
-            return RunResult(action(service, runId));
+            return Task.FromResult(RunResult(service.ArchiveRun(runId)));
         }
-        catch (InvalidOperationException ex) when (ex is not DreamsStoreChangedException)
+        catch (InvalidOperationException ex)
         {
             throw AppServerErrors.InvalidParams(ex.Message);
         }

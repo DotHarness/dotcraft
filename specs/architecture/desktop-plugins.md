@@ -522,6 +522,7 @@ interface DesktopPluginSubAgent {
 - `openAutomation(automationId)` opens that automation in the Automations view.
 - `openSkill(name)` opens that skill in the Skills view.
 - `startChat({ prompt, skill? })` opens a new chat in the current workspace with the prompt in the Composer, after a mention of the skill when it is installed. It sends nothing.
+- `quoteMessage(message, prompt?)` quotes a whole assistant message into its thread's Composer as an annotation, puts `prompt` in the Composer when it is empty and otherwise on the annotation as its comment, and focuses the Composer when that thread is open. Quoting the same message again replaces its quote. It sends nothing.
 - `revealToolCall(threadId, callId)` opens that thread and reveals the tool item with that call id; a background terminal's `callId` names the `Exec` call that started it.
 - `openMainView` is limited to the plugin's own main views.
 - `openPath(path, { target?, line?, column? })` opens a local path in another app ([Desktop client §5.17](../clients/desktop-client.md#517-open-in-another-app)). `target` is an id from `listOpenTargets()`, such as `fileManager` or `custom:<id>`; without it the path's default target is used. It rejects on a remote workspace or an unavailable target.
