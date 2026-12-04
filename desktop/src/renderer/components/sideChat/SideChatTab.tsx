@@ -7,7 +7,6 @@ import { useThreadStore } from '../../stores/threadStore'
 import { isSideChatRunning, useSideChatStore, type SideChat } from '../../stores/sideChatStore'
 import { addToast } from '../../stores/toastStore'
 import { useDetailPanelStore } from '../../stores/detailPanelStore'
-import { reopenSideChat } from '../../utils/sideChat'
 import { ApprovalDecisionComposer } from '../conversation/ApprovalDecisionComposer'
 import { InputComposer, type InputComposerSubmitPayload } from '../conversation/InputComposer'
 import type { ComposerRuntime } from '../conversation/useComposerRunState'
@@ -87,8 +86,12 @@ function SideChatView({ chat }: { chat: SideChat }): JSX.Element {
       {expired ? (
         <div className={styles.expired} role="status">
           <span>{t('sideChat.expired')}</span>
-          <Button size="sm" variant="secondary" onClick={() => reopenSideChat(chat, t)}>
-            {t('sideChat.startNew')}
+          <Button size="sm" variant="secondary" onClick={() => {
+            void useSideChatStore.getState().reconnect(chat.key).catch((error: unknown) => {
+              addToast(t('sideChat.openFailed', { error: error instanceof Error ? error.message : String(error) }), 'error')
+            })
+          }}>
+            {t('sideChat.reconnect')}
           </Button>
         </div>
       ) : approvalRequest ? (

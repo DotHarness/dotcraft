@@ -7,6 +7,7 @@ import { MessageOriginLine } from '../components/conversation/MessageOriginMarke
 import { SideChatMainMessageRow } from '../components/conversation/SideChatMainMessageRow'
 import { useSideChatStore, type SideChat } from '../stores/sideChatStore'
 import { useThreadStore } from '../stores/threadStore'
+import { useDetailPanelStore } from '../stores/detailPanelStore'
 import type { ConversationItem } from '../types/conversation'
 import { installDesktopApiMock } from './desktopApiMock'
 
@@ -18,7 +19,8 @@ const chat: SideChat = {
   executionWorkspaceOverride: undefined,
   threadId: 'thread-side',
   tabId: 'tab-side',
-  ordinal: 1,
+  label: 'Side chat',
+  createdAt: '2026-10-30T10:00:00.000Z',
   status: 'ready',
   turns: [],
   live: null,
@@ -55,13 +57,15 @@ beforeEach(() => {
 
 describe('side chat messages to the main thread', () => {
   it('opens the sending side chat from the origin marker while its tab is open', () => {
-    useSideChatStore.setState({ chats: new Map([[chat.key, chat]]) })
+    useDetailPanelStore.getState().onThreadSwitched(chat.parentThreadId)
+    const tabId = useDetailPanelStore.getState().openSideChat({ threadId: chat.parentThreadId, sideChatKey: chat.key, label: chat.label })
+    useSideChatStore.setState({ chats: new Map([[chat.key, { ...chat, tabId }]]) })
     render(<LocaleProvider><MessageOriginLine kind="sideChat" refId="thread-side" /></LocaleProvider>)
 
     fireEvent.click(screen.getByRole('button'))
 
     expect(useSideChatStore.getState().focusRequest?.key).toBe(chat.key)
-    expect(getRendererTestState().activeDetailTab).toMatchObject({ kind: 'viewer', id: chat.tabId })
+    expect(getRendererTestState().activeDetailTab).toMatchObject({ kind: 'viewer', id: tabId })
   })
 
   it('shows a static origin marker once the side chat is gone', () => {

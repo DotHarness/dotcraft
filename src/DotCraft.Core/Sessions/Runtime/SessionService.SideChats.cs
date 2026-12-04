@@ -79,23 +79,21 @@ public sealed partial class SessionService
 
     private async Task DeleteSideChatsAsync(string sourceThreadId, CancellationToken ct)
     {
-        var sourceId = sourceThreadId.Trim();
-        foreach (var runtime in _runtimeRegistry.Values)
+        var sideChats = await ListThreadsAsync(new ThreadListQuery
         {
-            var thread = runtime.Thread;
-            if (!string.Equals(thread.ForkedFromId, sourceId, StringComparison.Ordinal)
-                || CacheSharingFork.PurposeOf(thread) != ThreadForkPurpose.SideChat)
-            {
-                continue;
-            }
-
+            Identity = new SessionIdentity(),
+            AttachedToThreadId = sourceThreadId,
+            IncludeArchived = true
+        }, ct);
+        foreach (var sideChat in sideChats.Items)
+        {
             try
             {
-                await DeleteThreadPermanentlyAsync(thread.Id, ct);
+                await DeleteThreadPermanentlyAsync(sideChat.Id, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Logger?.LogWarning(ex, "Failed to delete side chat {SideChatId} of thread {ThreadId}.", thread.Id, sourceId);
+                Logger?.LogWarning(ex, "Failed to delete side chat {SideChatId} of thread {ThreadId}.", sideChat.Id, sourceThreadId);
             }
         }
     }

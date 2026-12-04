@@ -198,7 +198,6 @@ public sealed partial class SessionServiceNativeCompactionTests
             parentPrefix = InputItems(_provider.Requests[^1]);
             sideChat = await service.ForkThreadAsync(parent.Id, new ThreadForkOptions
             {
-                Ephemeral = true,
                 Purpose = ThreadForkPurpose.SideChat
             }, ct);
             _provider.ReasoningNextResponse = true;
@@ -251,7 +250,6 @@ public sealed partial class SessionServiceNativeCompactionTests
             parentPrefix = InputItems(_provider.Requests[^1]);
             fork = await service.ForkThreadAsync(parent.Id, new ThreadForkOptions
             {
-                Ephemeral = true,
                 Purpose = ThreadForkPurpose.SideChat
             }, deadline.Token);
         }

@@ -79,7 +79,7 @@ describe('side chats', () => {
   it('forks the whole thread, sends the first question, and keeps following its own events in the background', async () => {
     const key = await openSideChat('Where is Retry called?')
 
-    expect(sendRequest).toHaveBeenCalledWith('thread/fork', { threadId: 'parent', ephemeral: true, sideChat: true })
+    expect(sendRequest).toHaveBeenCalledWith('thread/fork', { threadId: 'parent', sideChat: true })
     const turnStart = sendRequest.mock.calls.find(([method]) => method === 'turn/start')?.[1] as Record<string, unknown>
     expect(turnStart).toMatchObject({ threadId: 'side-1', input: [{ type: 'text', text: 'Where is Retry called?' }] })
     const tab = useDetailPanelStore.getState().getThreadState('parent').tabs[0]
@@ -134,7 +134,7 @@ describe('side chats', () => {
     const key = await openSideChat('Check the shared code.')
 
     expect(sendRequest).toHaveBeenCalledWith('thread/fork', {
-      threadId: 'parent', ephemeral: true, sideChat: true, runtimeWorkspaceRoots: ['X:/app', 'X:/shared']
+      threadId: 'parent', sideChat: true, runtimeWorkspaceRoots: ['X:/app', 'X:/shared']
     })
     expect(sendRequest).toHaveBeenCalledWith('turn/start', expect.objectContaining({
       runtimeWorkspaceRoots: ['X:/app', 'X:/shared']
@@ -242,7 +242,7 @@ describe('side chats', () => {
     expect(chat(key).pendingApprovals).toEqual([])
   })
 
-  it('deletes the fork and cancels its requests when its tab closes', async () => {
+  it('keeps the side chat when its tab closes and only unsubscribes when released', async () => {
     const key = await openSideChat()
     useSideChatStore.getState().handleServerRequest('item/approval/request', 'bridge-1', {
       threadId: 'side-1', turnId: 'turn-1', requestId: 'request-1'
@@ -250,9 +250,57 @@ describe('side chats', () => {
 
     useDetailPanelStore.getState().closeTab('parent', chat(key).tabId)
 
+    expect(chat(key).pendingApprovals).toHaveLength(1)
+    useSideChatStore.getState().release(key)
+
     expect(useSideChatStore.getState().chats.has(key)).toBe(false)
     expect(sendServerResponse).toHaveBeenCalledWith('bridge-1', { decision: 'cancel' })
-    await vi.waitFor(() => expect(sendRequest).toHaveBeenCalledWith('thread/delete', { threadId: 'side-1' }))
+    await vi.waitFor(() => expect(sendRequest).toHaveBeenCalledWith('thread/unsubscribe', { threadId: 'side-1' }))
+    expect(sendRequest).not.toHaveBeenCalledWith('thread/delete', expect.anything())
+  })
+
+  it('reopens a saved side chat with only the turns after its fork boundary', async () => {
+    const turn = (id: string, items: unknown[] = []) => ({ id, threadId: 'side-1', status: 'completed', items })
+    sendRequest.mockImplementation(async (method: string) => {
+      if (method === 'thread/resume') return {
+        thread: { id: 'side-1' },
+        currentState: {},
+        initialTurnsPage: {
+          data: [
+            turn('own-2'),
+            turn('own-1'),
+            turn('copied-2', [{ id: 'notice', type: 'systemNotice', payload: { kind: 'forked' } }]),
+            turn('copied-1')
+          ]
+        }
+      }
+      return {}
+    })
+
+    await useSideChatStore.getState().show('parent', 'side-1', 'Side chat')
+
+    const [opened] = useSideChatStore.getState().chats.values()
+    expect(opened.turns.map((entry) => entry.id)).toEqual(['own-1', 'own-2'])
+    expect(useDetailPanelStore.getState().getThreadState('parent').tabs.map((tab) => tab.id)).toContain(opened.tabId)
+  })
+
+  it('archives a side chat, closes its tab, and drops it from the parent list', async () => {
+    useThreadStore.setState({ threadList: [{ id: 'parent', workspacePath: '/workspace-a' }] as never })
+    sendRequest.mockImplementation(async (method: string) => {
+      if (method === 'thread/fork') return { thread: { id: 'side-1' } }
+      if (method === 'thread/list') return { data: [{ id: 'side-1', displayName: null, createdAt: '2026-12-01T00:00:00Z' }] }
+      return {}
+    })
+    const key = await openSideChat()
+    await useSideChatStore.getState().discover('parent')
+    expect(sendRequest.mock.calls).toContainEqual(['thread/list', expect.objectContaining({ attachedToThreadId: 'parent' }), undefined, undefined])
+
+    await useSideChatStore.getState().archive('parent', 'side-1')
+
+    expect(sendRequest.mock.calls).toContainEqual(['thread/archive', { threadId: 'side-1' }, undefined, undefined])
+    expect(useSideChatStore.getState().chats.has(key)).toBe(false)
+    expect(useSideChatStore.getState().attached.get('parent')).toEqual([])
+    expect(useDetailPanelStore.getState().getThreadState('parent').tabs).toEqual([])
   })
 
   it('keeps using the connection it was opened on after the workspace switches', async () => {
@@ -262,8 +310,22 @@ describe('side chats', () => {
 
     expect(sendConnectionRequest).toHaveBeenCalledWith('workspace-a', 'thread/fork', expect.anything(), undefined, expect.objectContaining({ attachmentOwner: `sidechat:${key}` }))
     expect(sendConnectionRequest).toHaveBeenCalledWith('workspace-a', 'turn/start', expect.anything(), undefined, expect.objectContaining({ attachmentOwner: `sidechat:${key}` }))
+    useSideChatStore.getState().release(key)
     await vi.waitFor(() =>
-      expect(sendConnectionRequest).toHaveBeenCalledWith('workspace-a', 'thread/delete', { threadId: 'side-1' }, undefined, expect.objectContaining({ attachmentOwner: `sidechat:${key}` })))
+      expect(sendConnectionRequest).toHaveBeenCalledWith('workspace-a', 'thread/unsubscribe', { threadId: 'side-1' }, undefined, expect.objectContaining({ attachmentOwner: `sidechat:${key}` })))
+  })
+
+  it('resumes a side chat when its project becomes active again', async () => {
+    useConnectionStore.setState({ connectionKey: 'workspace-a', connectionId: 'connection-a' })
+    const key = await openSideChat()
+    sendRequest.mockClear()
+
+    useConnectionStore.setState({ connectionKey: 'workspace-b', connectionId: 'connection-b' })
+    expect(sendRequest).not.toHaveBeenCalledWith('thread/resume', expect.anything())
+    useConnectionStore.setState({ connectionKey: 'workspace-a', connectionId: 'connection-a' })
+
+    await vi.waitFor(() => expect(sendRequest).toHaveBeenCalledWith('thread/resume', expect.objectContaining({ threadId: 'side-1' })))
+    await vi.waitFor(() => expect(chat(key).status).toBe('ready'))
   })
 
   it('closes the tab when the server deletes the side chat', async () => {

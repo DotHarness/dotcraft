@@ -78,7 +78,7 @@ public sealed partial class SessionTaskNotificationTests
     {
         var sideChat = await harness.Service.ForkThreadAsync(
             harness.ThreadId,
-            new ThreadForkOptions { Ephemeral = true, Purpose = ThreadForkPurpose.SideChat });
+            new ThreadForkOptions { Purpose = ThreadForkPurpose.SideChat });
         return new SubAgentSessionContext
         {
             SessionService = harness.Service,

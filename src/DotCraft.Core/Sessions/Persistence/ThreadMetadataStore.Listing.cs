@@ -116,6 +116,20 @@ internal sealed partial class ThreadMetadataStore
             command.Parameters.AddWithValue("$excluded", JsonSerializer.Serialize(excludedThreadIds));
             predicates.Add("t.thread_id NOT IN (SELECT value FROM json_each($excluded))");
         }
+        if (query.AttachedToThreadId is { } attachedTo)
+        {
+            if (!query.IncludeArchived)
+                predicates.Add("t.status != 'Archived'");
+            command.Parameters.AddWithValue("$attachedTo", attachedTo);
+            command.Parameters.AddWithValue("$internalKey", "$.\"" + ThreadVisibility.InternalMetadataKey + "\"");
+            command.Parameters.AddWithValue("$sideChat", CacheSharingFork.InternalValue(ThreadForkPurpose.SideChat));
+            predicates.Add("""
+                t.forked_from_id = $attachedTo
+                AND json_extract(CASE WHEN json_valid(t.metadata_json) THEN t.metadata_json END, $internalKey) = $sideChat
+                """);
+            AddTextPredicates(command, query, predicates);
+            return string.Join(" AND ", predicates.Select(predicate => $"({predicate})"));
+        }
         if (!query.IncludeArchived)
         {
             predicates.Add("t.status != 'Archived'");
@@ -157,6 +171,12 @@ internal sealed partial class ThreadMetadataStore
             }
             predicates.Add($"({identity})");
         }
+        AddTextPredicates(command, query, predicates);
+        return string.Join(" AND ", predicates.Select(predicate => $"({predicate})"));
+    }
+
+    private static void AddTextPredicates(SqliteCommand command, ThreadListQuery query, List<string> predicates)
+    {
         if (!string.IsNullOrEmpty(query.ChannelName))
         {
             command.Parameters.AddWithValue("$channel", query.ChannelName);
@@ -171,6 +191,5 @@ internal sealed partial class ThreadMetadataStore
                  OR ordinal_contains(t.status, $query))
                 """);
         }
-        return string.Join(" AND ", predicates.Select(predicate => $"({predicate})"));
     }
 }

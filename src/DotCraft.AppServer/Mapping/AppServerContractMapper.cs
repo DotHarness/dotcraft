@@ -40,6 +40,7 @@ public static class AppServerContractMapper
         EffectiveWorkspacePath = value.EffectiveWorkspacePath,
         Path = value.Path,
         ForkedFromId = value.ForkedFromId,
+        AttachedToThreadId = value.AttachedToThreadId,
         ParentThreadId = value.ParentThreadId,
         Ephemeral = value.Ephemeral,
         Worktree = value.Worktree is null ? null : WorktreeContractMapper.ToContract(value.Worktree),

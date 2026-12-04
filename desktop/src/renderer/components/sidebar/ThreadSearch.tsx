@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Monitor } from 'lucide-react'
+import type { ThreadSearchResult } from '@dotcraft/sdk/contracts'
+import { MessagesSquare, Monitor } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
+import { useSideChatStore } from '../../stores/sideChatStore'
 import { useThreadStore } from '../../stores/threadStore'
+import { addToast } from '../../stores/toastStore'
 import { useUIStore } from '../../stores/uiStore'
 import { Input } from '../ui/Input'
 import type { ThreadSummary } from '../../types/thread'
@@ -54,6 +57,69 @@ export function ThreadSearch({ workspaceName }: ThreadSearchProps): JSX.Element 
   )
 }
 
+const CONTENT_SEARCH_DEBOUNCE_MS = 150
+const MAX_RESULTS = 9
+
+type SearchEntry =
+  | { kind: 'thread'; thread: ThreadSummary }
+  | { kind: 'sideChat'; id: string; parent: ThreadSummary; label: string }
+
+interface ContentMatch {
+  id: string
+  parentId: string | null
+  displayName: string | null
+}
+
+async function searchContents(term: string, accepts: (match: ContentMatch) => boolean): Promise<ContentMatch[]> {
+  const matches: ContentMatch[] = []
+  let shown = 0
+  let cursor: string | null = null
+  try {
+    do {
+      const page: ThreadSearchResult = await window.api.appServer.sendRequest('thread/search', {
+        searchTerm: term,
+        limit: MAX_RESULTS,
+        sortKey: 'lastActiveAt',
+        archived: false,
+        includeAttachedThreads: true,
+        ...(cursor ? { cursor } : {})
+      })
+      for (const { thread } of page.data) {
+        const match = { id: thread.id, parentId: thread.attachedToThreadId ?? null, displayName: thread.displayName?.trim() || null }
+        matches.push(match)
+        if (accepts(match)) shown++
+      }
+      cursor = page.nextCursor ?? null
+    } while (cursor && shown < MAX_RESULTS)
+  } catch {
+    return matches
+  }
+  return matches
+}
+
+function useContentMatches(query: string, accepts: (match: ContentMatch) => boolean): ContentMatch[] {
+  const term = query.trim()
+  const acceptsRef = useRef(accepts)
+  acceptsRef.current = accepts
+  const [answer, setAnswer] = useState<{ term: string; matches: ContentMatch[] }>({ term: '', matches: [] })
+
+  useEffect(() => {
+    if (!term) return
+    let current = true
+    const timer = setTimeout(() => {
+      void searchContents(term, (match) => acceptsRef.current(match)).then((matches) => {
+        if (current) setAnswer({ term, matches })
+      })
+    }, CONTENT_SEARCH_DEBOUNCE_MS)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [term])
+
+  return term && answer.term === term ? answer.matches : []
+}
+
 interface ThreadSearchDialogProps {
   workspaceName: string
   onClose: () => void
@@ -68,18 +134,29 @@ function ThreadSearchDialog({ workspaceName, onClose }: ThreadSearchDialogProps)
   const setActiveThreadId = useThreadStore((s) => s.setActiveThreadId)
   const setActiveMainView = useUIStore((s) => s.setActiveMainView)
 
-  const visibleThreads = useMemo(() => {
-    const visible = threadList
-      .filter((thread) => thread.status !== 'archived' && !isSubAgentThread(thread) && !isOwnedThreadId(thread.id))
-      .sort((a, b) => new Date(b.lastActiveAt).getTime() - new Date(a.lastActiveAt).getTime())
+  const visible = useMemo(() => threadList
+    .filter((thread) => thread.status !== 'archived' && !isSubAgentThread(thread) && !isOwnedThreadId(thread.id))
+    .sort((a, b) => new Date(b.lastActiveAt).getTime() - new Date(a.lastActiveAt).getTime()), [threadList])
+  const byId = useMemo(() => new Map(visible.map((thread) => [thread.id, thread])), [visible])
+  const contentMatches = useContentMatches(query, (match) => byId.has(match.parentId ?? match.id))
 
+  const visibleThreads = useMemo<SearchEntry[]>(() => {
     const trimmed = query.trim().toLowerCase()
-    const filtered = trimmed
+    const titled = trimmed
       ? visible.filter((thread) => (thread.displayName ?? '').toLowerCase().includes(trimmed))
       : visible
-
-    return filtered.slice(0, 9)
-  }, [query, threadList])
+    const entries: SearchEntry[] = titled.map((thread) => ({ kind: 'thread', thread }))
+    const seen = new Set(titled.map((thread) => thread.id))
+    for (const match of contentMatches) {
+      const parent = byId.get(match.parentId ?? match.id)
+      if (!parent || seen.has(match.id)) continue
+      seen.add(match.id)
+      entries.push(match.parentId
+        ? { kind: 'sideChat', id: match.id, parent, label: match.displayName ?? t('sideChat.tabTitle') }
+        : { kind: 'thread', thread: parent })
+    }
+    return entries.slice(0, MAX_RESULTS)
+  }, [byId, contentMatches, query, t, visible])
 
   useEffect(() => {
     inputRef.current?.focus()
@@ -126,11 +203,16 @@ function ThreadSearchDialog({ workspaceName, onClose }: ThreadSearchDialogProps)
     return () => window.removeEventListener('keydown', handleKeyDown, true)
   }, [highlighted, onClose, visibleThreads])
 
-  function openThread(thread: ThreadSummary | undefined): void {
-    if (!thread) return
-    setActiveThreadId(thread.id)
+  function openThread(entry: SearchEntry | undefined): void {
+    if (!entry) return
+    const parentId = entry.kind === 'thread' ? entry.thread.id : entry.parent.id
+    setActiveThreadId(parentId)
     setActiveMainView('conversation')
     onClose()
+    if (entry.kind !== 'sideChat') return
+    void useSideChatStore.getState().show(parentId, entry.id, entry.label).catch((error: unknown) => {
+      addToast(t('sideChat.openFailed', { error: error instanceof Error ? error.message : String(error) }), 'error')
+    })
   }
 
   const title = query.trim()
@@ -197,13 +279,14 @@ function ThreadSearchDialog({ workspaceName, onClose }: ThreadSearchDialogProps)
         </div>
 
         <div style={{ display: 'grid', gap: '2px' }}>
-          {visibleThreads.map((thread, index) => {
+          {visibleThreads.map((entry, index) => {
             const selected = highlighted === index
+            const sideChat = entry.kind === 'sideChat'
             return (
               <button
-                key={thread.id}
+                key={sideChat ? entry.id : entry.thread.id}
                 type="button"
-                onClick={() => openThread(thread)}
+                onClick={() => openThread(entry)}
                 onMouseEnter={() => setHighlighted(index)}
                 style={{
                   width: '100%',
@@ -223,9 +306,11 @@ function ThreadSearchDialog({ workspaceName, onClose }: ThreadSearchDialogProps)
                   lineHeight: 'var(--type-body-line-height)'
                 }}
               >
-                <Monitor size={17} strokeWidth={1.8} aria-hidden />
+                {sideChat
+                  ? <MessagesSquare size={17} strokeWidth={1.8} aria-hidden />
+                  : <Monitor size={17} strokeWidth={1.8} aria-hidden />}
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {thread.displayName ?? t('sidebar.newConversation')}
+                  {sideChat ? entry.label : entry.thread.displayName ?? t('sidebar.newConversation')}
                 </span>
                 <span
                   style={{
@@ -238,7 +323,7 @@ function ThreadSearchDialog({ workspaceName, onClose }: ThreadSearchDialogProps)
                     maxWidth: '140px'
                   }}
                 >
-                  {workspaceName}
+                  {sideChat ? entry.parent.displayName ?? t('sidebar.newConversation') : workspaceName}
                 </span>
                 <ShortcutBadge shortcut={['Mod', String(index + 1)]} />
               </button>

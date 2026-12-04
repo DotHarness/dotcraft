@@ -111,7 +111,8 @@ public sealed partial class SessionService
 
         string? provisionalThreadTitle = null;
         if (string.IsNullOrEmpty(thread.DisplayName)
-            && !string.Equals(triggerInfo?.Kind, TurnTriggerInfo.KickoffKind, StringComparison.Ordinal))
+            && !string.Equals(triggerInfo?.Kind, TurnTriggerInfo.KickoffKind, StringComparison.Ordinal)
+            && CacheSharingFork.PurposeOf(thread) != ThreadForkPurpose.SideChat)
         {
             provisionalThreadTitle = ThreadTitleText.CreateProvisionalTitle(text);
             if (provisionalThreadTitle != null)

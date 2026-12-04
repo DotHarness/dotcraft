@@ -24,7 +24,8 @@ internal static class CommandThreads
         ISessionService sessions,
         SessionThread current)
     {
-        var threads = await sessions.FindThreadsAsync(IdentityOf(current), includeArchived: true);
+        var threads = (await sessions.FindThreadsAsync(IdentityOf(current), includeArchived: true))
+            .Where(static thread => thread.AttachedToThreadId is null);
         return Number(threads, static thread => thread.CreatedAt, static thread => thread.Id);
     }
 

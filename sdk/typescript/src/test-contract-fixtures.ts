@@ -23,6 +23,7 @@ export function makeThread(
     originChannel,
     createdAt: now,
     lastActiveAt: now,
+    attachedToThreadId: null,
     ephemeral: false,
     historyMode: "server",
     metadata: {},

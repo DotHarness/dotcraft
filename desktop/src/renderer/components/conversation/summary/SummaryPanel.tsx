@@ -9,6 +9,7 @@ import { BackgroundTasksSection } from './BackgroundTasksSection'
 import { LinkedChatsSection } from './LinkedChatsSection'
 import { useOwnedThread } from '../../../stores/ownedThreadsStore'
 import { ServersSection } from './ServersSection'
+import { SideChatsSection } from './SideChatsSection'
 import { ContextSection } from './ContextSection'
 import { EnvironmentSection } from './EnvironmentSection'
 import type { SummaryAutomation, SummaryState } from './feed'
@@ -165,6 +166,8 @@ export function SummaryPanel({
           />
         </Section>
       ) : null}
+
+      <SideChatsSection threadId={threadId} />
 
       {state.subagents.length > 0 ? (
         <Section sectionKey="subagents" title={t('summary.subagents')} count={state.subagents.length}>

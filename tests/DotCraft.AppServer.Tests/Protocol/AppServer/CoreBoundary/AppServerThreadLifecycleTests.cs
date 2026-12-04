@@ -398,8 +398,39 @@ public sealed partial class AppServerThreadLifecycleTests : IDisposable
         Assert.False(thread.TryGetProperty("turns", out _));
     }
 
+    [Fact]
+    public async Task SideChat_IsAttachedOnTheWireAndListedOnlyThroughItsSource()
+    {
+        var source = await _h.Service.CreateThreadAsync(_h.Identity);
+        var sideChat = await _h.Service.CreateThreadAsync(_h.Identity);
+        sideChat.ForkedFromId = source.Id;
+        sideChat.Metadata[ThreadVisibility.InternalMetadataKey] = "side-chat";
+        await _h.Service.SeedThreadAsync(sideChat);
+
+        await _h.ExecuteRequestAsync(_h.BuildRequest(DotCraft.Protocol.AppServer.AppServerMethodNames.ThreadRead, new { threadId = sideChat.Id }));
+        var thread = (await _h.Transport.ReadNextSentAsync()).RootElement.GetProperty("result").GetProperty("thread");
+        Assert.Equal(source.Id, thread.GetProperty("attachedToThreadId").GetString());
+
+        var identity = new { channelName = _h.Identity.ChannelName, userId = _h.Identity.UserId, workspacePath = _h.Identity.WorkspacePath };
+        await _h.ExecuteRequestAsync(_h.BuildRequest(DotCraft.Protocol.AppServer.AppServerMethodNames.ThreadList, new { identity }));
+        var ordinary = (await _h.Transport.ReadNextSentAsync()).RootElement.GetProperty("result").GetProperty("data");
+        var listedSource = Assert.Single(ordinary.EnumerateArray());
+        Assert.Equal(source.Id, listedSource.GetProperty("id").GetString());
+        Assert.False(listedSource.TryGetProperty("attachedToThreadId", out _));
+
+        await _h.ExecuteRequestAsync(_h.BuildRequest(DotCraft.Protocol.AppServer.AppServerMethodNames.ThreadList, new
+        {
+            identity = new { channelName = "other", userId = "someone-else", workspacePath = _h.Identity.WorkspacePath },
+            attachedToThreadId = source.Id
+        }));
+        var attached = Assert.Single((await _h.Transport.ReadNextSentAsync()).RootElement
+            .GetProperty("result").GetProperty("data").EnumerateArray());
+        Assert.Equal(sideChat.Id, attached.GetProperty("id").GetString());
+        Assert.Equal(source.Id, attached.GetProperty("attachedToThreadId").GetString());
+    }
+
     [Theory]
-    [InlineData("persistent")]
+    [InlineData("ephemeral")]
     [InlineData("promptSuggestion")]
     [InlineData("forkPoint")]
     [InlineData("persistentPromptSuggestion")]
@@ -409,10 +440,10 @@ public sealed partial class AppServerThreadLifecycleTests : IDisposable
         AddCompletedTurn(source, "turn_001", "first");
         var msg = _h.BuildRequest(DotCraft.Protocol.AppServer.AppServerMethodNames.ThreadFork, conflict switch
         {
-            "persistent" => (object)new { threadId = source.Id, sideChat = true },
+            "ephemeral" => (object)new { threadId = source.Id, sideChat = true, ephemeral = true },
             "promptSuggestion" => new { threadId = source.Id, sideChat = true, ephemeral = true, promptSuggestion = true },
             "persistentPromptSuggestion" => new { threadId = source.Id, promptSuggestion = true, forkPoint = new { turnId = "turn_001" } },
-            _ => new { threadId = source.Id, sideChat = true, ephemeral = true, forkPoint = new { turnId = "turn_001" } }
+            _ => new { threadId = source.Id, sideChat = true, forkPoint = new { turnId = "turn_001" } }
         });
 
         await _h.ExecuteRequestAsync(msg);

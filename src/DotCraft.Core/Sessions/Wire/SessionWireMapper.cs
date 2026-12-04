@@ -60,6 +60,7 @@ public static class SessionWireMapper
             EffectiveWorkspacePath = workspace.Cwd,
             Path = ResolveThreadPath(thread, dataPath),
             ForkedFromId = thread.ForkedFromId,
+            AttachedToThreadId = CacheSharingFork.AttachedToThreadId(thread.ForkedFromId, thread.Metadata),
             ParentThreadId = thread.Source.SubAgent?.ParentThreadId,
             Ephemeral = thread.Ephemeral,
             Worktree = thread.Worktree,

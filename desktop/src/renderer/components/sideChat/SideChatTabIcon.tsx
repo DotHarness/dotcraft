@@ -1,18 +1,12 @@
 import { MessagesSquare } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
-import { isSideChatRunning, sideChatNeedsResponse, useSideChatStore } from '../../stores/sideChatStore'
+import { sideChatIndicator, useSideChatStore } from '../../stores/sideChatStore'
 import { Spinner } from '../ui/Spinner'
 import styles from './SideChat.module.css'
 
 export function SideChatTabIcon({ sideChatKey }: { sideChatKey: string }): JSX.Element {
   const t = useT()
-  const state = useSideChatStore((store) => {
-    const chat = store.chats.get(sideChatKey)
-    if (!chat) return 'idle'
-    if (sideChatNeedsResponse(chat)) return 'needsResponse'
-    if (isSideChatRunning(chat)) return 'running'
-    return chat.unread ? 'unread' : 'idle'
-  })
+  const state = useSideChatStore((store) => sideChatIndicator(store.chats.get(sideChatKey)))
   if (state === 'running') return <Spinner size={14} label={t('sideChat.running')} />
   return (
     <span className={styles.tabIcon}>

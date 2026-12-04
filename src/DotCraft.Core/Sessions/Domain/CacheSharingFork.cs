@@ -18,7 +18,16 @@ internal static class CacheSharingFork
 
     public static ThreadForkPurpose? PurposeOf(SessionThread thread)
     {
-        if (!thread.Ephemeral || !thread.Metadata.TryGetValue(ThreadVisibility.InternalMetadataKey, out var kind))
+        var purpose = PurposeOf(thread.Metadata);
+        return purpose == ThreadForkPurpose.SideChat || thread.Ephemeral ? purpose : null;
+    }
+
+    public static string? AttachedToThreadId(string? forkedFromId, IReadOnlyDictionary<string, string> metadata) =>
+        PurposeOf(metadata) == ThreadForkPurpose.SideChat ? forkedFromId : null;
+
+    private static ThreadForkPurpose? PurposeOf(IReadOnlyDictionary<string, string> metadata)
+    {
+        if (!metadata.TryGetValue(ThreadVisibility.InternalMetadataKey, out var kind))
             return null;
         foreach (var purpose in Enum.GetValues<ThreadForkPurpose>())
         {

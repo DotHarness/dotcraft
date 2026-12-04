@@ -12771,6 +12771,16 @@
       "title": "SessionThread",
       "type": "object",
       "properties": {
+        "attachedToThreadId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "channelContext": {
           "anyOf": [
             {
@@ -12986,6 +12996,7 @@
       },
       "additionalProperties": true,
       "required": [
+        "attachedToThreadId",
         "createdAt",
         "cwd",
         "effectiveWorkspacePath",
@@ -16205,6 +16216,16 @@
       "title": "ThreadListParams",
       "type": "object",
       "properties": {
+        "attachedToThreadId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "channelName": {
           "anyOf": [
             {
@@ -17433,6 +17454,16 @@
             }
           ]
         },
+        "includeAttachedThreads": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "limit": {
           "anyOf": [
             {
@@ -17860,6 +17891,16 @@
       "title": "ThreadSummary",
       "type": "object",
       "properties": {
+        "attachedToThreadId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "channelContext": {
           "anyOf": [
             {

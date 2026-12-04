@@ -24,6 +24,16 @@
         }
       ]
     },
+    "includeAttachedThreads": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "limit": {
       "anyOf": [
         {

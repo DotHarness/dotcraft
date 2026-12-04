@@ -4,6 +4,16 @@
   "title": "SessionThread",
   "type": "object",
   "properties": {
+    "attachedToThreadId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "channelContext": {
       "anyOf": [
         {
@@ -219,6 +229,7 @@
   },
   "additionalProperties": true,
   "required": [
+    "attachedToThreadId",
     "createdAt",
     "cwd",
     "effectiveWorkspacePath",

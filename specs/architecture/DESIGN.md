@@ -2268,6 +2268,11 @@ Content beside the conversation stays quieter than the conversation itself.
   name. An openable entry is one button across icon, name, and path. Tool uses,
   searches, and opened pages use the same disclosure treatment as transcript
   activity, collapsed by default.
+- **Summary side chats.** The Side chats section sits after the plan and before
+  subagents. Each row carries the side chat glyph, the tab title, and the same
+  trailing status as a sidebar thread row: a spinner while running, the
+  needs-response badge, or the unread dot. Archive is the trailing row action,
+  hidden until hover or focus like other row actions.
 - **Summary folder sections.** A multi-folder project's Summary sections are
   titled with the folder name and use the same collapsible section toggle as
   other sections, with the primary folder expanded by default and secondary

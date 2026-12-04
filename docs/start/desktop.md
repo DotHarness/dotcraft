@@ -26,7 +26,7 @@ A side chat answers a quick question without interrupting the main chat. Open on
 
 Select text in a reply and choose **Ask in side chat** to quote it there. A queued message can go to a side chat with **Send in side chat** instead of waiting for the current task. **Ctrl+/** moves between the main composer and the side chat.
 
-A side chat is for questions: it reads and answers, and changes files only when you ask it to. Approvals it needs appear in its own tab. Side chats are temporary: closing the tab deletes one. Nothing from a side chat reaches the main chat unless you ask it to pass something on; that message then appears in the main chat marked **Sent from a side chat**.
+A side chat is for questions: it reads and answers, and changes files only when you ask it to. Approvals it needs appear in its own tab. Side chats are saved: closing the tab only hides one. The chat's **Summary** lists its side chats, where you can reopen or archive them, and searching chats finds side chats too. Nothing from a side chat reaches the main chat unless you ask it to pass something on; that message then appears in the main chat marked **Sent from a side chat**.
 
 ## Keep several projects in one window
 

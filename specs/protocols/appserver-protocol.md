@@ -236,7 +236,7 @@ Thread methods correspond to `ISessionService` thread lifecycle operations in [S
 
 `thread/start` and `thread/fork` return `{ thread, instructionSources }`; `thread/resume` additionally returns required `currentState` and its requested `initialTurnsPage` (Section 4.2). `instructionSources` is the required ordered array of absolute logical paths used by the thread's stable `AGENTS.md` snapshot (`[]` when no file contributes). Thread notifications and worktree lifecycle results do not carry it.
 
-The `Thread` object carries lineage (`forkedFromId`), `ephemeral`, `worktree`, `gitInfo` (branch and credential-free `originUrl` last observed at a Turn start, [Session Core §4.1.1.6](../architecture/session-core.md#4116-git-context); `null` when unknown, omitted from summaries), `cwd`, `runtimeWorkspaceRoots`, and `effectiveWorkspacePath`. `cwd`/`effectiveWorkspacePath` is the root clients use for relative file, shell, Git, and editor surfaces; `runtimeWorkspaceRoots` is the full set of runtime content boundaries. Optional header state includes `queuedInputs`, `runtime`, `plan`, and `contextUsage` (see [Section 4.4](#44-threadread)).
+The `Thread` object carries lineage (`forkedFromId`, and `attachedToThreadId` for a side chat: the thread it belongs to, otherwise `null`), `ephemeral`, `worktree`, `gitInfo` (branch and credential-free `originUrl` last observed at a Turn start, [Session Core §4.1.1.6](../architecture/session-core.md#4116-git-context); `null` when unknown, omitted from summaries), `cwd`, `runtimeWorkspaceRoots`, and `effectiveWorkspacePath`. `cwd`/`effectiveWorkspacePath` is the root clients use for relative file, shell, Git, and editor surfaces; `runtimeWorkspaceRoots` is the full set of runtime content boundaries. Optional header state includes `queuedInputs`, `runtime`, `plan`, and `contextUsage` (see [Section 4.4](#44-threadread)).
 
 ### 4.1 `thread/start`
 
@@ -367,7 +367,7 @@ Create a thread from a source thread's persisted history. Requires `capabilities
 **Params**: `threadId`; optional `path` (restricted diagnostic rollout path that must resolve under the workspace `.craft/threads` tree and match `threadId`); `forkPoint` (`turnId`, optional `itemId`, `position` `after` (default) or `before`); `identity` (omitted fields inherit); `config` overrides applied after copying the source configuration; `displayName` (defaults to the source display name, else the first retained user message); `ephemeral`; `promptSuggestion`; `sideChat`.
 
 - `promptSuggestion` marks an ephemeral fork that predicts the next user message. It requires `ephemeral` and a full `after` boundary at the latest completed Turn with no `itemId`, and keeps the source's tool-planning role and provider cache routing identity.
-- `sideChat` requires `capabilities.sideChat`, `ephemeral`, no `forkPoint`, no `promptSuggestion`, and a source that is not itself a side chat.
+- `sideChat` requires `capabilities.sideChat`, no `ephemeral`, no `forkPoint`, no `promptSuggestion`, and a persistent top-level source: not a SubAgent child and not itself a side chat.
 
 Semantics:
 
@@ -376,14 +376,15 @@ Semantics:
 - A persistent `systemNotice` item with `kind = "forked"` and `sourceThreadId` marks the copied-history boundary.
 - The response and the `thread/started` broadcast contain only the new header; clients read copied history through the paged history methods.
 
-**Side chats** are temporary conversations beside the source for questions and light exploration:
+**Side chats** are saved conversations attached to the source for questions and light exploration:
 
 - Copies the source's complete history; when the source is running, the copy ends at an interrupted boundary while the source keeps running.
 - Keeps the source's configuration, approval policy, tool-planning role, and provider cache routing identity so it reuses the cached prompt prefix.
-- Hidden like other internal ephemeral threads: not listed or searched; workspace notifications reach only its subscribers.
+- Persisted and attached to the source (`attachedToThreadId`). Its display name starts empty and is never generated. `thread/name/set` names it.
+- Hidden like other internal threads: ordinary `thread/list` and `thread/search` omit it, and workspace notifications reach only its subscribers. `thread/list.attachedToThreadId` discovers a source's side chats, and `thread/search.includeAttachedThreads` searches them.
 - Before each Turn the server ensures the model-visible history contains a side-chat boundary (not a client-visible Item) that marks copied history as reference-only and asks for read-only help unless the user explicitly requests a change.
 - `SpawnAgent` fails with a tool error. `SendMessage` reaches only target `main`, which delivers the message to the source as input with `triggerKind = "sideChat"` and `triggerRefId` = the side chat id; the source never addresses a side chat.
-- Lives until `thread/delete`, until its source is archived or deleted, or until process exit. Clients delete side chats they no longer show.
+- Lives until deleted, and can be archived and unarchived like any thread. Archiving the source leaves its side chats in place, and deleting the source deletes them.
 
 ### 4.3 `thread/list`
 
@@ -396,6 +397,7 @@ List threads matching an identity.
 - `includeArchived` (default `false`).
 - `includeSubAgents` (default `false`): include session-backed SubAgent children; children of archived parents stay hidden unless `includeArchived`. Per-parent views use `subagent/children/list`.
 - `includeInternal` (default `false`): include DotCraft-owned helper threads (marked `dotcraft.internal` or with known internal origins). Diagnostics only.
+- `attachedToThreadId`: return only the side chats attached to this thread, ignoring `scope`, `identity` matching, `includeInternal`, and `crossChannelOrigins`. `includeArchived` still applies.
 - `crossChannelOrigins`: when non-empty, also return workspace threads whose `originChannel` is listed, ignoring `userId` and `channelContext`, including synthetic per-run identities ([Session Core §9.5](../architecture/session-core.md#95-cross-channel-resume-protocol)).
 - `channelName`: case-insensitive filter on `originChannel`.
 - `query`: case-insensitive text filter over id, display name, origin channel, status, and channel context.
@@ -416,11 +418,11 @@ List discoverable origin channel names that may appear in thread metadata. Param
 
 Search conversations of the server workspace's threads.
 
-**Params**: `searchTerm` (trimmed; empty → `InvalidParams`), `limit` (default 50, max 100), `cursor` (valid only with the same other params), `sortKey` (`createdAt` default, or `lastActiveAt`), `sortDirection` (`descending` default), `archived` (when `true`, only archived threads; otherwise only non-archived).
+**Params**: `searchTerm` (trimmed; empty → `InvalidParams`), `limit` (default 50, max 100), `cursor` (valid only with the same other params), `sortKey` (`createdAt` default, or `lastActiveAt`), `sortDirection` (`descending` default), `archived` (when `true`, only archived threads; otherwise only non-archived), `includeAttachedThreads` (default `false`: also search side chats, whose summaries carry `attachedToThreadId`).
 
 **Result**: `{ data: [{ thread: ThreadSummary, snippet }], nextCursor }`.
 
-The candidate set is what `thread/list` with `scope = "workspace"` finds, never including SubAgent or internal threads. A thread matches when a user or agent message contains the term as a case-insensitive fixed string. `snippet` is a whitespace-collapsed excerpt around the first match, with ellipses where it is cut.
+The candidate set is what `thread/list` with `scope = "workspace"` finds, never including SubAgent or internal threads other than side chats requested with `includeAttachedThreads`. A thread matches when a user or agent message contains the term as a case-insensitive fixed string. `snippet` is a whitespace-collapsed excerpt around the first match, with ellipses where it is cut.
 
 ### 4.3.3 `thread/searchOccurrences`
 
@@ -807,7 +809,7 @@ Event notifications are server-initiated JSON-RPC notifications that stream the 
 
 ### 6.1 Thread Notifications
 
-A thread is **hidden** when it is ephemeral or internal (DotCraft-owned helper threads marked with `dotcraft.internal` metadata or a known internal origin, and conversational Agent Builder threads). The workspace-level broadcasts below — `thread/started`, `thread/updated`, `thread/settings/updated`, `thread/renamed`, `thread/deleted`, `thread/archived`, `thread/unarchived`, `thread/status/changed`, and `thread/readState/changed` — reach a hidden thread's events only on connections subscribed to it; the creating connection already has the thread from its result. SubAgent child threads are not hidden. Turn and item notifications keep subscription rules.
+A thread is **hidden** when it is ephemeral or internal (DotCraft-owned helper threads marked with `dotcraft.internal` metadata or a known internal origin, side chats, and conversational Agent Builder threads). The workspace-level broadcasts below — `thread/started`, `thread/updated`, `thread/settings/updated`, `thread/renamed`, `thread/deleted`, `thread/archived`, `thread/unarchived`, `thread/status/changed`, and `thread/readState/changed` — reach a hidden thread's events only on connections subscribed to it; the creating connection already has the thread from its result. Lifecycle events of a hidden thread that is not loaded in the process, such as a side chat archived or deleted without being opened, may reach every connection, and clients ignore thread ids they do not know. SubAgent child threads are not hidden. Turn and item notifications keep subscription rules.
 
 | Notification | Params | Semantics |
 |--------------|--------|-----------|

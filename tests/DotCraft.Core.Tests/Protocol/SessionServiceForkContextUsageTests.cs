@@ -39,7 +39,7 @@ public sealed class SessionServiceForkContextUsageTests : SessionServiceRuntimeS
         await service.ResumeThreadAsync(parent.Id);
         var child = await service.ForkThreadAsync(parent.Id, new ThreadForkOptions
         {
-            Ephemeral = purpose is not null,
+            Ephemeral = purpose == ThreadForkPurpose.PromptSuggestion,
             Purpose = purpose,
             ForkPoint = purpose == ThreadForkPurpose.PromptSuggestion
                 ? new ThreadForkPoint { TurnId = parent.Turns[^1].Id }
