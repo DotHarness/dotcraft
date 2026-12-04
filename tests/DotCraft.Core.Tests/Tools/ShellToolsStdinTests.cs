@@ -58,6 +58,22 @@ public sealed class ShellToolsStdinTests : IDisposable
         Assert.Equal(input, Assert.Single(terminals.Writes));
     }
 
+    [Theory]
+    [InlineData(null, 30_000)]
+    [InlineData(100, 5_000)]
+    [InlineData(0, 5_000)]
+    [InlineData(15_000, 15_000)]
+    [InlineData(600_000, 300_000)]
+    public async Task WriteStdin_EmptyInputClampsYieldTimeMsToPreventTightPolling(int? requestedYieldMs, int expectedWaitMs)
+    {
+        var terminals = new StdinTerminalService(_root);
+        var tools = Tools(terminals, approve: false);
+
+        await tools.WriteStdin("term_1", string.Empty, yieldTimeMs: requestedYieldMs);
+
+        Assert.Equal(expectedWaitMs, Assert.Single(terminals.WaitMsCalls));
+    }
+
     public void Dispose()
     {
         foreach (var directory in new[] { _root, _outside })
@@ -98,6 +114,7 @@ public sealed class ShellToolsStdinTests : IDisposable
         private readonly ShellStdinSession _session = new(HostShell(), workingDirectory);
 
         public List<string> Writes { get; } = [];
+        public List<int> WaitMsCalls { get; } = [];
 
         public override ShellStdinSession? GetStdinSession(string sessionId) => _session;
 
@@ -110,6 +127,7 @@ public sealed class ShellToolsStdinTests : IDisposable
             CancellationToken ct = default)
         {
             Writes.Add(input);
+            WaitMsCalls.Add(waitMs);
             return Task.FromResult(new BackgroundTerminalSnapshot { SessionId = sessionId });
         }
 

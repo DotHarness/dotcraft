@@ -9,11 +9,11 @@ namespace DotCraft.Tests.Sessions.Protocol;
 public sealed partial class SubAgentSessionControlTests
 {
     [Theory]
+    [InlineData(null, "anthropic", "claude-test")]
     [InlineData("none", "anthropic", "claude-test")]
-    [InlineData("2", "anthropic", "claude-test")]
     [InlineData("all", "openai", "parent-model")]
     public async Task SpawnAgent_DefaultOnAnotherProvider_SwitchesOnlyIndependentChildren(
-        string forkTurns,
+        string? forkTurns,
         string expectedProvider,
         string expectedModel)
     {

@@ -208,6 +208,60 @@ public sealed class FullHistorySubAgentPrefixTests : IDisposable
         Assert.Null((await service.GetThreadAsync(parent.Id)).Worktree);
     }
 
+    [Theory]
+    [InlineData("explorer")]
+    [InlineData("worker")]
+    public async Task FullHistoryAnthropicChild_InheritsParentCacheBreakpoint_ForRole(string agentRole)
+    {
+        var inner = new RecordingChatClient();
+        var anthropicClient = new AnthropicPromptCachingChatClient(inner, "claude-sonnet-4-5");
+        await using var factory = CreateFactory(anthropicClient, ModelProviderProtocols.Anthropic, model: "claude-sonnet-4-5");
+        var service = CreateService(factory);
+        var parent = await CreateParentAsync(service);
+
+        await foreach (var _ in service.SubmitInputAsync(parent.Id, [new TextContent("parent turn 1")]))
+        {
+        }
+        await foreach (var _ in service.SubmitInputAsync(parent.Id, [new TextContent("parent turn 2")]))
+        {
+        }
+
+        var parentRequest = inner.Requests[^1];
+        Assert.Contains(parentRequest.Messages[^1].Contents.OfType<TextContent>(),
+            static text => text.AdditionalProperties?.ContainsKey("anthropic:cache_control") == true);
+
+        await SubAgentSessionControl.SpawnAgentAsync(
+            new SubAgentSessionContext
+            {
+                SessionService = service,
+                ParentThread = parent,
+                ParentTurnId = parent.Turns[^1].Id,
+                RootThreadId = parent.Id,
+                ParentModelHistory = parentRequest.Messages
+            },
+            new SubAgentSpawnOptions
+            {
+                AgentPrompt = "inspect the change",
+                TaskName = $"inspect_{agentRole}",
+                AgentRole = agentRole,
+                ForkTurns = "all",
+                MaxDepth = 1
+            },
+            waitForCompletion: true,
+            CancellationToken.None);
+
+        var childRequest = inner.Requests[^1];
+        Assert.Equal(parentRequest.Tools, childRequest.Tools);
+        Assert.Equal(parentRequest.Instructions, childRequest.Instructions);
+        Assert.True(childRequest.Messages.Count > parentRequest.Messages.Count);
+
+        var parentTailIndex = parentRequest.Messages.Count - 1;
+        Assert.Contains(childRequest.Messages[parentTailIndex].Contents.OfType<TextContent>(),
+            static text => text.AdditionalProperties?.ContainsKey("anthropic:cache_control") == true);
+        Assert.Contains(childRequest.Messages[^1].Contents.OfType<TextContent>(),
+            static text => text.AdditionalProperties?.ContainsKey("anthropic:cache_control") == true);
+    }
+
     private static string? WorktreeResult(RecordedRequest request) => request.Messages
         .SelectMany(static message => message.Contents)
         .OfType<FunctionResultContent>()
@@ -239,9 +293,10 @@ public sealed class FullHistorySubAgentPrefixTests : IDisposable
     private AgentFactory CreateFactory(
         IChatClient client,
         string protocol = ModelProviderProtocols.OpenAIChatCompletions,
-        IThreadSystemPromptContextProvider? clientContext = null)
+        IThreadSystemPromptContextProvider? clientContext = null,
+        string? model = null)
     {
-        var config = AppConfigTestFactory.CreateOpenAI();
+        var config = AppConfigTestFactory.CreateOpenAI(model: model ?? "gpt-test");
         foreach (var provider in config.Providers.Values)
             provider.Protocol = protocol;
         var craft = Path.Combine(_root, "craft");
@@ -314,7 +369,7 @@ public sealed class FullHistorySubAgentPrefixTests : IDisposable
     private sealed class RecordingProvider(IChatClient client) : IModelProvider
     {
         public IReadOnlyCollection<string> Protocols =>
-            [ModelProviderProtocols.OpenAIChatCompletions, ModelProviderProtocols.OpenAIResponses];
+            [ModelProviderProtocols.OpenAIChatCompletions, ModelProviderProtocols.OpenAIResponses, ModelProviderProtocols.Anthropic];
 
         public IChatClient CreateChatClient(EffectiveModelRuntime runtime) => client;
     }

@@ -200,16 +200,28 @@ public sealed class ContextUsageTokenCounterTests
     }
 
     [Fact]
-    public void ContextTokenUsageEstimator_UsesUnverifiedProviderHintButNotRawPersistedDisplayForAutoCompact()
+    public void ContextTokenUsageEstimator_FallsBackToMaxOfProviderAndRoughEstimate_AndKeepsAutoCompactEligible()
     {
-        var messages = new List<ChatMessage> { new(ChatRole.User, "short") };
+        var messages = new List<ChatMessage>
+        {
+            new(ChatRole.User, "short"),
+            new(ChatRole.User, [new DataContent(new byte[] { 1, 2, 3, 4 }, "image/png")])
+        };
         var rough = MessageTokenEstimator.Estimate(messages);
+        Assert.True(rough >= 2_000);
 
-        var providerEstimate = ContextTokenUsageEstimator.Estimate(
+        var providerHigher = ContextTokenUsageEstimator.Estimate(
             messages,
             memoryAnchor: null,
             persistedAnchor: null,
             latestContextTokens: rough + 1_000,
+            persistedDisplayTokens: 0,
+            requestFingerprint: "request-a");
+        var roughHigher = ContextTokenUsageEstimator.Estimate(
+            messages,
+            memoryAnchor: null,
+            persistedAnchor: null,
+            latestContextTokens: Math.Max(1, rough - 500),
             persistedDisplayTokens: 0,
             requestFingerprint: "request-a");
         var persistedEstimate = ContextTokenUsageEstimator.Estimate(
@@ -220,10 +232,16 @@ public sealed class ContextUsageTokenCounterTests
             persistedDisplayTokens: rough + 2_000,
             requestFingerprint: "request-a");
 
-        Assert.Equal("unverified_provider_context", providerEstimate.Source);
-        Assert.Equal(rough + 1_000, providerEstimate.Tokens);
-        Assert.False(providerEstimate.EligibleForAutoCompact);
-        Assert.False(providerEstimate.IsEstimate);
+        Assert.Equal("unverified_provider_context", providerHigher.Source);
+        Assert.Equal(rough + 1_000, providerHigher.Tokens);
+        Assert.True(providerHigher.EligibleForAutoCompact);
+        Assert.False(providerHigher.IsEstimate);
+
+        Assert.Equal("unverified_provider_context", roughHigher.Source);
+        Assert.Equal(rough, roughHigher.Tokens);
+        Assert.True(roughHigher.EligibleForAutoCompact);
+        Assert.True(roughHigher.IsEstimate);
+
         Assert.Equal("estimate", persistedEstimate.Source);
         Assert.Equal(rough, persistedEstimate.Tokens);
         Assert.True(persistedEstimate.EligibleForAutoCompact);
@@ -339,7 +357,7 @@ public sealed class ContextUsageTokenCounterTests
     }
 
     [Fact]
-    public void ContextTokenUsageEstimator_UsesPersistedProviderFallbackWithoutAutoCompact_WhenLegacyAnchorCannotBeVerified()
+    public void ContextTokenUsageEstimator_UsesMaxOfPersistedProviderAndRoughEstimate_WhenLegacyAnchorCannotBeVerified()
     {
         var messages = new List<ChatMessage>
         {
@@ -367,8 +385,38 @@ public sealed class ContextUsageTokenCounterTests
             persistedDisplayIsEstimate: false);
 
         Assert.Equal("persisted_provider_context", estimate.Source);
-        Assert.Equal(103_000, estimate.Tokens);
-        Assert.False(estimate.EligibleForAutoCompact);
-        Assert.False(estimate.IsEstimate);
+        Assert.Equal(rough, estimate.Tokens);
+        Assert.True(estimate.EligibleForAutoCompact);
+        Assert.True(estimate.IsEstimate);
+
+        var lineageFallback = ContextTokenUsageEstimator.Estimate(
+            messages,
+            memoryAnchor: anchor,
+            persistedAnchor: null,
+            latestContextTokens: 0,
+            persistedDisplayTokens: 0,
+            requestFingerprint: "request-after-memory",
+            contextUsageFingerprint: "context-shape",
+            baseInstructionsTokenEstimate: 1_125);
+
+        Assert.Equal("estimate_unverified_provider_lineage", lineageFallback.Source);
+        Assert.Equal(rough, lineageFallback.Tokens);
+        Assert.True(lineageFallback.EligibleForAutoCompact);
+        Assert.True(lineageFallback.IsEstimate);
+
+        var awaitingRequest = ContextTokenUsageEstimator.Estimate(
+            messages,
+            memoryAnchor: null,
+            persistedAnchor: anchor,
+            latestContextTokens: 0,
+            persistedDisplayTokens: 103_000,
+            requestFingerprint: null,
+            persistedDisplaySource: "provider_context",
+            persistedDisplayIsEstimate: false);
+
+        Assert.Equal("persisted_provider_context", awaitingRequest.Source);
+        Assert.Equal(103_000, awaitingRequest.Tokens);
+        Assert.False(awaitingRequest.EligibleForAutoCompact);
+        Assert.True(awaitingRequest.PreserveMeasuredDisplay);
     }
 }

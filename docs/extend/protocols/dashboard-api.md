@@ -108,7 +108,7 @@ Returns runtime summary, including session count, recent events, and module stat
 
 Returns sessions visible to Dashboard. Child sessions include `parentSessionKey`, `forkMode`, and `firstRequest`.
 
-`forkMode` is the SubAgent `forkTurns` value (`all`, `none`, or a positive integer string), the cache-sharing fork purpose (`promptSuggestion`, `memoryExtraction`, or `sideChat`), or `null` when it was not recorded. Only `all` and the fork purposes inherit the parent's cache prefix; `none` and turn counts start an independent context.
+`forkMode` is the SubAgent `forkTurns` value (`none` or `all`), the cache-sharing fork purpose (`promptSuggestion`, `memoryExtraction`, or `sideChat`), or `null` when it was not recorded. Only `all` and the fork purposes inherit the parent's cache prefix, while `none` starts an independent context.
 
 `firstRequest` holds `inputTokens` and `cachedInputTokens` from the child's first model request, or `null` before one completes.
 

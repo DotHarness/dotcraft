@@ -246,6 +246,34 @@ public sealed class BackgroundTerminalServiceTests : IAsyncLifetime
             terminal => terminal.Status == BackgroundTerminalStatus.Killed);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    public async Task StartAsync_RunInBackgroundWithoutPositiveYield_ReturnsImmediately(int? yieldTimeMs)
+    {
+        await using var defaultYieldService = new BackgroundTerminalService(
+            _tempDir,
+            new AppConfig.ShellBackgroundConfig { DefaultYieldTimeMs = 10_000 });
+        var startedAt = DateTimeOffset.UtcNow;
+
+        var started = await defaultYieldService.StartAsync(new BackgroundTerminalStartRequest
+        {
+            ThreadId = "thread_zero_wait",
+            Command = SleepCommand(),
+            WorkingDirectory = _tempDir,
+            RunInBackground = true,
+            YieldTimeMs = yieldTimeMs,
+            MaxOutputChars = 1000
+        });
+
+        var elapsed = DateTimeOffset.UtcNow - startedAt;
+        Assert.Equal(BackgroundTerminalStatus.Running, started.Status);
+        Assert.True(started.IsBackground);
+        Assert.Equal("runInBackground", started.BackgroundReason);
+        Assert.True(elapsed < TimeSpan.FromSeconds(5), $"Expected zero-wait handoff, took {elapsed}.");
+        await defaultYieldService.StopAsync(started.SessionId);
+    }
+
     [Fact]
     public async Task StartAsync_BackgroundCommand_SurvivesCallerCancellationDuringInitialYield()
     {

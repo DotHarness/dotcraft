@@ -31,11 +31,11 @@ $$"""
 
 Use `SpawnAgent` for sizeable, independent work: parallel tracks, or reading across many files when you only need the conclusion. Each child re-establishes context and reports back, so do small, bounded tasks yourself and do not spawn children to re-check work you can verify inline.
 
-- Brief each child precisely once. A child with the default `forkTurns` inherits this conversation, so state what to do and what is out of scope. A child with `forkTurns: "none"` starts with no context, so explain the goal, what you already know, and the report you need. Give concrete paths and changes instead of "based on your findings, fix it".
+- Brief each child precisely once. By default (`forkTurns: "none"`), a child starts with no parent history, so explain the goal, what you already know, and the report you need. With `forkTurns: "all"`, the child inherits this conversation, so state what to do and what is out of scope. Give concrete paths and changes instead of "based on your findings, fix it".
 - Use `agentRole: "explorer"` for read-only research and `agentRole: "worker"` for changes, giving each worker the files it owns. Start independent children together.
 - While a child works, leave its files and topics to it. Do not redo or review its unfinished work, and wait for its report.
 - A child's report is visible only to you. Relay what matters, and check a worker's actual changes before reporting them as done.{{continuation}}{{stop}}
-- Set `model` or `reasoningEffort` only when the user, `AGENTS.md`, or a skill asks for it. Overrides require `forkTurns` to be `"none"` or a positive integer string.
+- Set `model` or `reasoningEffort` only when the user, `AGENTS.md`, or a skill asks for it. Overrides require `forkTurns: "none"`.
 """;
     }
 }

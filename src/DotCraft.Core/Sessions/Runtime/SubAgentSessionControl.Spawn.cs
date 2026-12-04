@@ -42,6 +42,8 @@ public static partial class SubAgentSessionControl
         var inheritsFullHistory = string.Equals(forkTurns, "all", StringComparison.OrdinalIgnoreCase);
         if (options.InvocationModelOverride != null && inheritsFullHistory)
             throw new InvalidOperationException("Full-history subagents inherit the parent model and reasoning and do not accept overrides.");
+        if (inheritsFullHistory && roleConfig.OverrideBasePrompt)
+            throw new InvalidOperationException($"Subagent role '{role}' overrides the base prompt and cannot be used with forkTurns='all'.");
         var childConfiguration = ApplyRoleToChildConfiguration(
             context.ParentThread.Configuration,
             roleConfig,

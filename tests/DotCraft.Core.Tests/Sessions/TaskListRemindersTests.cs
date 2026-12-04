@@ -35,6 +35,23 @@ public sealed class TaskListRemindersTests
         Assert.True(TaskListReminders.IsStale(history));
     }
 
+    [Fact]
+    public void IsStale_RecognizesRecordedTodoWriteCallIds()
+    {
+        List<ChatMessage> history =
+        [
+            new(ChatRole.Assistant, [new FunctionCallContent("cm-1", "CodeMode")]),
+            .. Assistant(9)
+        ];
+        var recordedIds = new HashSet<string>(StringComparer.Ordinal) { "cm-1" };
+
+        Assert.True(TaskListReminders.IsStale(history));
+        Assert.False(TaskListReminders.IsStale(history, recordedIds));
+
+        history.Add(new ChatMessage(ChatRole.Assistant, "step"));
+        Assert.True(TaskListReminders.IsStale(history, recordedIds));
+    }
+
     private static IEnumerable<ChatMessage> Assistant(int count) =>
         Enumerable.Range(0, count).Select(static _ => new ChatMessage(ChatRole.Assistant, "step"));
 }

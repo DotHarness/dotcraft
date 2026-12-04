@@ -745,6 +745,49 @@ public sealed class AnthropicPromptCachingChatClientTests : IDisposable
         AssertWireCacheControl(secondResult, expectedTtl: null);
     }
 
+    [Fact]
+    public async Task TryInheritState_SeedsChildBreakpointsFromParent_WithoutMutatingParentState()
+    {
+        var activeThreadId = "thread-parent";
+        var capture = new CaptureChatClient();
+        var client = new AnthropicPromptCachingChatClient(capture, "claude-sonnet-4-5", () => activeThreadId);
+        var options = new ChatOptions { Instructions = "stable system prompt" };
+        var parentMessages = new[]
+        {
+            new ChatMessage(ChatRole.User, "parent turn 1"),
+            new ChatMessage(ChatRole.Assistant, "parent reply 1"),
+            new ChatMessage(ChatRole.User, "parent turn 2")
+        };
+
+        await client.GetResponseAsync(parentMessages, options);
+
+        Assert.True(client.TryInheritState("thread-parent", "thread-child"));
+        Assert.False(client.TryInheritState("thread-parent", "thread-child"));
+
+        activeThreadId = "thread-child";
+        var childMessages = new[]
+        {
+            parentMessages[0],
+            parentMessages[1],
+            parentMessages[2],
+            new ChatMessage(ChatRole.User, "child guidance"),
+            new ChatMessage(ChatRole.User, "child task")
+        };
+
+        var childPrepared = client.Prepare(childMessages, options);
+        AssertAnthropicCacheControl(AssertLastTextContent(childPrepared.Messages[0]), expectedTtl: null);
+        AssertAnthropicCacheControl(AssertLastTextContent(childPrepared.Messages[3]), expectedTtl: null);
+        AssertAnthropicCacheControl(AssertLastTextContent(childPrepared.Messages[5]), expectedTtl: null);
+        Assert.Contains(childPrepared.PendingCachePoints, point => point.Trace.MessageIndex == 3 && point.Trace.Remembered);
+
+        await client.GetResponseAsync(childMessages, options);
+
+        activeThreadId = "thread-parent";
+        var parentFollowUp = client.Prepare([.. parentMessages, new ChatMessage(ChatRole.Assistant, "parent reply 2"), new ChatMessage(ChatRole.User, "parent turn 3")], options);
+        Assert.Contains(parentFollowUp.PendingCachePoints, point => point.Trace.MessageIndex == 3 && point.Trace.Remembered);
+        Assert.DoesNotContain(parentFollowUp.PendingCachePoints, point => point.Trace.MessageIndex == 5 && point.Trace.Remembered);
+    }
+
     private static TextContent AssertLastTextContent(ChatMessage message) =>
         Assert.IsType<TextContent>(message.Contents.Last());
 

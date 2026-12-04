@@ -11,7 +11,7 @@ using Microsoft.Extensions.AI;
 
 namespace DotCraft.Agents;
 
-internal sealed class AnthropicPromptCachingChatClient : DelegatingChatClient
+internal sealed class AnthropicPromptCachingChatClient : DelegatingChatClient, IPromptCacheStateInheritance
 {
     internal const string PromptCachePointsDiagnostic = "prompt_cache.points";
     internal const string PromptCacheRequestDiagnostic = "prompt_cache.request";
@@ -31,6 +31,27 @@ internal sealed class AnthropicPromptCachingChatClient : DelegatingChatClient
     {
         _model = model;
         _sessionKeyAccessor = sessionKeyAccessor ?? ActiveThreadId;
+    }
+
+    public bool TryInheritState(string sourceStateKey, string targetStateKey)
+    {
+        if (string.IsNullOrWhiteSpace(sourceStateKey)
+            || string.IsNullOrWhiteSpace(targetStateKey)
+            || string.Equals(sourceStateKey, targetStateKey, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (!_cachePointStates.TryGetValue(sourceStateKey, out var sourceState))
+            return false;
+
+        var inheritedHashes = sourceState.GetHashes();
+        if (inheritedHashes.Count == 0)
+            return false;
+
+        var inherited = new CachePointState();
+        inherited.Replace(inheritedHashes);
+        return _cachePointStates.TryAdd(targetStateKey, inherited);
     }
 
     private static string? ActiveThreadId() =>

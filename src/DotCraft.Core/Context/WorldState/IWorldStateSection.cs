@@ -57,6 +57,12 @@ public sealed record WorldStateContext
     /// <summary>Reads the skills the Thread may use, or <c>null</c> when it composes no skill context.</summary>
     public Func<IReadOnlyList<SkillCatalogEntry>>? Skills { get; init; }
 
+    /// <summary>Whether the <c>SkillView</c> tool is available to the model. When false, the skills catalog includes file paths as a <c>ReadFile</c> fallback.</summary>
+    public bool SkillViewAvailable { get; init; } = true;
+
+    /// <summary>Effective model context window in tokens, used to scale context-proportional budgets such as the skills catalog.</summary>
+    public int? ContextWindowTokens { get; init; }
+
     /// <summary>The SubAgent model choices, or <c>null</c> when the Thread cannot spawn.</summary>
     public SubAgentModelCatalogSnapshot? SubAgentModels { get; init; }
 

@@ -61,7 +61,7 @@ public sealed class ShellTools
         [Description("The shell command to execute.")] string command,
         [Description("Optional working directory for the command.")] string? workingDir = null,
         [Description("Run the command in the background when you do not need its result right away. You will be notified when it finishes. Do not append '&'.")] bool runInBackground = false,
-        [Description("Maximum milliseconds to wait before returning a session ID for a still-running command. Commands that finish sooner return immediately. Omit this parameter to use the default.")] int? yieldTimeMs = null,
+        [Description("Maximum milliseconds to wait before returning a session ID for a still-running command. With runInBackground: true and no waitFor, omitting it returns immediately.")] int? yieldTimeMs = null,
         [Description("Maximum output characters to return in this tool result.")] int? maxOutputChars = null,
         [Description("Keep stdin open so WriteStdin can send input to the running process. This is pipe-based, not a full PTY.")] bool interactive = false,
         [Description("Optional shell override. Defaults to the shell reported in the environment context.")] string? shell = null,
@@ -76,8 +76,7 @@ public sealed class ShellTools
 
         if (!runInBackground && ShellDelayGuard.TryDetect(command, out var delay))
         {
-            var message = $"Blocked: {delay}. Run long-running commands with runInBackground: true. You will be notified when they finish. " +
-                          "If you need a deliberate delay, keep it under 2 seconds.";
+            var message = $"Blocked: {delay}. Run long-running commands with runInBackground: true. You will be notified when they finish.";
             return ToolExecutionResult.Failed(new ToolError(ToolErrorCodes.InputInvalid, message), message);
         }
 
@@ -119,14 +118,14 @@ public sealed class ShellTools
             cancellationToken);
     }
 
-    [Description("Write input to an interactive background command and return the output produced since your last read. You will be notified when the command finishes, so do not use this to wait for it.")]
+    [Description("Write input to an interactive background command and return recent output.")]
     [Tool(MaxResultChars = 30_000)]
     [ToolPresentation("core.shell", Operation = "writeStdin")]
     [ToolRpc]
     public async Task<ToolExecutionResult> WriteStdin(
         [Description("Background terminal session ID returned by Exec.")] string sessionId,
-        [Description("Characters to write to stdin. Include newlines when the process expects Enter.")] string input = "",
-        [Description("Milliseconds to wait before returning output. Defaults to 1000 after input. Empty input waits up to 30000 and returns when the process exits.")] int? yieldTimeMs = null,
+        [Description("Characters to write to stdin. Include newlines when the process expects Enter. Defaults to empty to read without writing.")] string input = "",
+        [Description("Milliseconds to wait before returning output. Defaults to 1000 after input, or 5000-300000 ms (default 30000) when input is empty.")] int? yieldTimeMs = null,
         [Description("Maximum output characters to return.")] int? maxOutputChars = null,
         [Description("Regular expression that ends the wait when matching new output appears.")] string? waitFor = null,
         CancellationToken cancellationToken = default)
@@ -144,14 +143,18 @@ public sealed class ShellTools
                     return ToolExecutionResult.Failed(new ToolError(ToolErrorCodes.AccessDenied, stdinGate.Error!), stdinGate.Error);
             }
 
+            var effectiveInput = input ?? string.Empty;
+            var effectiveWaitMs = effectiveInput.Length == 0
+                ? Math.Clamp(yieldTimeMs ?? 30_000, 5_000, 300_000)
+                : Math.Max(0, yieldTimeMs ?? 1000);
             var snapshot = await _backgroundTerminals.InteractAsync(
                 sessionId,
-                input,
-                yieldTimeMs ?? (input.Length == 0 ? 30_000 : 1000),
+                effectiveInput,
+                effectiveWaitMs,
                 maxOutputChars ?? _maxOutputLength,
                 waitPattern,
                 cancellationToken);
-            await EmitTerminalInteractionAsync(snapshot, input);
+            await EmitTerminalInteractionAsync(snapshot, effectiveInput);
             return SnapshotResult(snapshot, FormatInteraction(snapshot, waitPattern != null));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

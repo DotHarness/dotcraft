@@ -125,7 +125,7 @@ internal static class SubAgentModelCatalogSnapshots
     public static string Render(SubAgentModelCatalogSnapshot snapshot)
     {
         var builder = new StringBuilder(snapshot.DefaultModel is { } defaultModel
-            ? $"By default, children run on your current model with `forkTurns` `all` and on `{defaultModel}` with `forkTurns` `none` or a positive integer.\n"
+            ? $"By default, children run on `{defaultModel}` with `forkTurns` `none` and on your current model with `forkTurns` `all`.\n"
             : "By default, children run on your current model.\n");
 
         if (snapshot.Models.Count == 0)

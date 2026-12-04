@@ -32,11 +32,11 @@ public sealed partial class SessionService
             : AgentMode.Agent;
         var goal = GoalsEnabled ? await persistence.GetThreadGoalAsync(thread.Id, ct) : null;
         var carrier = ResolveThreadContextCarrier(thread, modelRuntime);
-        var update = BuildWorldStateUpdate(
+        var update = await BuildWorldStateUpdateAsync(
             thread, turnId, workspace.Cwd, workspace, previous, carrier,
             GetOrCreateModeManager(thread.Id, mode),
             agentFactory.PlanStore?.HasActivePlan(thread.Id) == true,
-            goal, sessionStartHookContext, clientSurface, forceFull: true);
+            goal, sessionStartHookContext, clientSurface, forceFull: true, ct: ct);
         var items = update.Items.ToList();
         var hookContextKind = WorldStateComposer.ItemKind(SessionStartHookSection.SectionId);
         if (string.IsNullOrWhiteSpace(sessionStartHookContext)

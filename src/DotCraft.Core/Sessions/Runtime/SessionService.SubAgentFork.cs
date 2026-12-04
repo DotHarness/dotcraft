@@ -47,6 +47,7 @@ public sealed partial class SessionService
         await PersistThreadWithMaterializationAsync(childThread, ct);
         InheritWorldStateBaseline(parentThread.Id, childThread.Id, forkHistory);
         var model = ResolveForkModel(childThread);
+        InheritPromptCacheState(parentThread, childThread, model);
         var inheritedTokens = await InheritForkContextUsageAsync(parentThread, childThread, model, forkHistory, ct);
         if (!childThread.Ephemeral)
         {

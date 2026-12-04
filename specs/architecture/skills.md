@@ -103,8 +103,14 @@ Prompt text is not the enforcement boundary.
 - routing guidance in base instructions, telling the Agent to call `SkillView` when a task matches
   a Skill. `ReadFile` is a fallback when `SkillView` is unavailable and remains valid for an
   explicitly referenced supporting file or diagnostics;
-- the catalog of enabled, permitted Skills, with name, description, location, and whether each is
-  always loaded, as the `skills` world-state section.
+- the catalog of enabled, permitted Skills, formatted as a single-line list (`- name: description`)
+  in the `skills` world-state section. Descriptions prefer `short_description` when present, are
+  capped at 250 characters per entry, and target a soft budget of 1% of the model context window
+  (8,000-character fallback) by evenly truncating descriptions or falling back to names only when
+  per-entry space drops below 20 characters. All skill entries remain listed in the names-only
+  fallback so discoverability is preserved even when names and fallback paths alone exceed the
+  budget. File locations are omitted when `SkillView` is available and included only as a
+  `ReadFile` fallback when `SkillView` is unavailable.
 
 Base instructions do not direct the Agent to create or revise Skills. Authoring guidance lives in the
 built-in `skill-creator` Skill, which the Agent selects like any other Skill (§5).
