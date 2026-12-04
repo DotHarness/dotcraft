@@ -72,6 +72,7 @@ interface ContentMatch {
 
 async function searchContents(term: string, accepts: (match: ContentMatch) => boolean): Promise<ContentMatch[]> {
   const matches: ContentMatch[] = []
+  let shown = 0
   let cursor: string | null = null
   try {
     do {
@@ -85,10 +86,11 @@ async function searchContents(term: string, accepts: (match: ContentMatch) => bo
       })
       for (const { thread } of page.data) {
         const match = { id: thread.id, parentId: thread.attachedToThreadId ?? null, displayName: thread.displayName?.trim() || null }
-        if (accepts(match)) matches.push(match)
+        matches.push(match)
+        if (accepts(match)) shown++
       }
       cursor = page.nextCursor ?? null
-    } while (cursor && matches.length < MAX_RESULTS)
+    } while (cursor && shown < MAX_RESULTS)
   } catch {
     return matches
   }

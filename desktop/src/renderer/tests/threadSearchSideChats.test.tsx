@@ -1,6 +1,6 @@
 import { getRendererTestState } from './panelTestState'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { translate } from '../../shared/locales'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { ThreadSearch } from '../components/sidebar/ThreadSearch'
@@ -46,6 +46,19 @@ describe('chat search', () => {
     expect(useThreadStore.getState().activeThreadId).toBe('thread-main')
     expect(getRendererTestState().activeMainView).toBe('conversation')
     expect(show).toHaveBeenCalledWith('thread-main', 'thread-side', translate('en', 'sideChat.tabTitle'))
+  })
+
+  it('shows a side chat match once its parent chat loads', async () => {
+    useThreadStore.setState({ threadList: [] })
+    render(<LocaleProvider><ThreadSearch workspaceName="workspace" /></LocaleProvider>)
+
+    fireEvent.click(screen.getByRole('button', { name: translate('en', 'threadSearch.open') }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'retry called' } })
+    await vi.waitFor(() => expect(sendRequest).toHaveBeenCalledWith('thread/search', expect.anything()))
+    act(() => useThreadStore.setState({ threadList: [parent] }))
+
+    expect(await screen.findByRole('button', { name: /Side chat/ })).toBeTruthy()
+    expect(sendRequest).toHaveBeenCalledTimes(1)
   })
 
   it('keeps paging until it finds matches it can show', async () => {
