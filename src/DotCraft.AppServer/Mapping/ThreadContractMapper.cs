@@ -19,6 +19,7 @@ internal static class ThreadContractMapper
         ChannelContext = value.ChannelContext,
         Source = ToContract(value.Source),
         ForkedFromId = value.ForkedFromId,
+        AttachedToThreadId = value.AttachedToThreadId,
         Ephemeral = value.Ephemeral,
         Worktree = Protocol.Optional<Contract.ThreadWorktreeInfo?>.FromValue(
             value.Worktree is null ? null : WorktreeContractMapper.ToContract(value.Worktree)),

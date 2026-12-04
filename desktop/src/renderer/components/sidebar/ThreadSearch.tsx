@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Monitor } from 'lucide-react'
+import { MessagesSquare, Monitor } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
+import { useSideChatStore } from '../../stores/sideChatStore'
 import { useThreadStore } from '../../stores/threadStore'
+import { addToast } from '../../stores/toastStore'
 import { useUIStore } from '../../stores/uiStore'
 import { Input } from '../ui/Input'
 import type { ThreadSummary } from '../../types/thread'
@@ -54,6 +56,50 @@ export function ThreadSearch({ workspaceName }: ThreadSearchProps): JSX.Element 
   )
 }
 
+const SIDE_CHAT_SEARCH_DEBOUNCE_MS = 150
+const SIDE_CHAT_SEARCH_LIMIT = 20
+const MAX_RESULTS = 9
+
+type SearchEntry =
+  | { kind: 'thread'; thread: ThreadSummary }
+  | { kind: 'sideChat'; id: string; parent: ThreadSummary; label: string }
+
+interface SideChatMatch {
+  id: string
+  parentId: string
+  displayName: string | null
+}
+
+function useSideChatMatches(query: string): SideChatMatch[] {
+  const term = query.trim()
+  const [answer, setAnswer] = useState<{ term: string; matches: SideChatMatch[] }>({ term: '', matches: [] })
+
+  useEffect(() => {
+    if (!term) return
+    let current = true
+    const timer = setTimeout(() => {
+      void window.api.appServer.sendRequest('thread/search', {
+        searchTerm: term,
+        limit: SIDE_CHAT_SEARCH_LIMIT,
+        sortKey: 'lastActiveAt',
+        archived: false,
+        includeAttachedThreads: true
+      }).then((result) => result.data.flatMap(({ thread }) => thread.attachedToThreadId
+        ? [{ id: thread.id, parentId: thread.attachedToThreadId, displayName: thread.displayName?.trim() || null }]
+        : []
+      ), () => []).then((matches) => {
+        if (current) setAnswer({ term, matches })
+      })
+    }, SIDE_CHAT_SEARCH_DEBOUNCE_MS)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [term])
+
+  return term && answer.term === term ? answer.matches : []
+}
+
 interface ThreadSearchDialogProps {
   workspaceName: string
   onClose: () => void
@@ -68,18 +114,25 @@ function ThreadSearchDialog({ workspaceName, onClose }: ThreadSearchDialogProps)
   const setActiveThreadId = useThreadStore((s) => s.setActiveThreadId)
   const setActiveMainView = useUIStore((s) => s.setActiveMainView)
 
-  const visibleThreads = useMemo(() => {
+  const sideChatMatches = useSideChatMatches(query)
+
+  const visibleThreads = useMemo<SearchEntry[]>(() => {
     const visible = threadList
       .filter((thread) => thread.status !== 'archived' && !isSubAgentThread(thread) && !isOwnedThreadId(thread.id))
       .sort((a, b) => new Date(b.lastActiveAt).getTime() - new Date(a.lastActiveAt).getTime())
 
     const trimmed = query.trim().toLowerCase()
-    const filtered = trimmed
+    const filtered: SearchEntry[] = (trimmed
       ? visible.filter((thread) => (thread.displayName ?? '').toLowerCase().includes(trimmed))
-      : visible
+      : visible).map((thread) => ({ kind: 'thread', thread }))
+    const parents = new Map(visible.map((thread) => [thread.id, thread]))
+    const sideChats: SearchEntry[] = sideChatMatches.flatMap((match) => {
+      const parent = parents.get(match.parentId)
+      return parent ? [{ kind: 'sideChat', id: match.id, parent, label: match.displayName ?? t('sideChat.tabTitle') }] : []
+    })
 
-    return filtered.slice(0, 9)
-  }, [query, threadList])
+    return [...filtered, ...sideChats].slice(0, MAX_RESULTS)
+  }, [query, sideChatMatches, t, threadList])
 
   useEffect(() => {
     inputRef.current?.focus()
@@ -126,11 +179,16 @@ function ThreadSearchDialog({ workspaceName, onClose }: ThreadSearchDialogProps)
     return () => window.removeEventListener('keydown', handleKeyDown, true)
   }, [highlighted, onClose, visibleThreads])
 
-  function openThread(thread: ThreadSummary | undefined): void {
-    if (!thread) return
-    setActiveThreadId(thread.id)
+  function openThread(entry: SearchEntry | undefined): void {
+    if (!entry) return
+    const parentId = entry.kind === 'thread' ? entry.thread.id : entry.parent.id
+    setActiveThreadId(parentId)
     setActiveMainView('conversation')
     onClose()
+    if (entry.kind !== 'sideChat') return
+    void useSideChatStore.getState().show(parentId, entry.id, entry.label).catch((error: unknown) => {
+      addToast(t('sideChat.openFailed', { error: error instanceof Error ? error.message : String(error) }), 'error')
+    })
   }
 
   const title = query.trim()
@@ -197,13 +255,14 @@ function ThreadSearchDialog({ workspaceName, onClose }: ThreadSearchDialogProps)
         </div>
 
         <div style={{ display: 'grid', gap: '2px' }}>
-          {visibleThreads.map((thread, index) => {
+          {visibleThreads.map((entry, index) => {
             const selected = highlighted === index
+            const sideChat = entry.kind === 'sideChat'
             return (
               <button
-                key={thread.id}
+                key={sideChat ? entry.id : entry.thread.id}
                 type="button"
-                onClick={() => openThread(thread)}
+                onClick={() => openThread(entry)}
                 onMouseEnter={() => setHighlighted(index)}
                 style={{
                   width: '100%',
@@ -223,9 +282,11 @@ function ThreadSearchDialog({ workspaceName, onClose }: ThreadSearchDialogProps)
                   lineHeight: 'var(--type-body-line-height)'
                 }}
               >
-                <Monitor size={17} strokeWidth={1.8} aria-hidden />
+                {sideChat
+                  ? <MessagesSquare size={17} strokeWidth={1.8} aria-hidden />
+                  : <Monitor size={17} strokeWidth={1.8} aria-hidden />}
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {thread.displayName ?? t('sidebar.newConversation')}
+                  {sideChat ? entry.label : entry.thread.displayName ?? t('sidebar.newConversation')}
                 </span>
                 <span
                   style={{
@@ -238,7 +299,7 @@ function ThreadSearchDialog({ workspaceName, onClose }: ThreadSearchDialogProps)
                     maxWidth: '140px'
                   }}
                 >
-                  {workspaceName}
+                  {sideChat ? entry.parent.displayName ?? t('sidebar.newConversation') : workspaceName}
                 </span>
                 <ShortcutBadge shortcut={['Mod', String(index + 1)]} />
               </button>

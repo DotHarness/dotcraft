@@ -25,13 +25,15 @@ internal sealed partial class ThreadRequestHandler
         };
         var ascending = ParseHistoryDirection(p.SortDirection) == ThreadHistorySortDirection.Ascending;
         var archived = p.Archived == true;
+        var includeAttached = p.IncludeAttachedThreads == true;
 
         var threads = (await sessionService.FindThreadsAsync(
                 new SessionIdentity { WorkspacePath = hostWorkspacePath ?? string.Empty },
                 includeArchived: archived,
                 ct: ct,
                 scope: ThreadDiscoveryScope.Workspace))
-            .Where(t => (t.Status == ThreadStatus.Archived) == archived && !ThreadVisibility.IsInternal(t));
+            .Where(t => (t.Status == ThreadStatus.Archived) == archived
+                && (!ThreadVisibility.IsInternal(t) || includeAttached && t.AttachedToThreadId is not null));
         var candidates = (ascending ? threads.OrderBy(sortKey) : threads.OrderByDescending(sortKey)).ToList();
 
         var matches = new List<Contract.ThreadSearchMatch>();

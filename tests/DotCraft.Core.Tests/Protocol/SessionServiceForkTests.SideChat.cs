@@ -1,4 +1,5 @@
 using DotCraft.Sessions;
+using DotCraft.Sessions.Wire;
 using Microsoft.Extensions.AI;
 using SessionItem = DotCraft.Sessions.SessionItem;
 using SessionThread = DotCraft.Sessions.SessionThread;
@@ -10,11 +11,7 @@ namespace DotCraft.Tests.Sessions.Protocol;
 
 public sealed partial class SessionServiceForkTests
 {
-    private static readonly ThreadForkOptions SideChatOptions = new()
-    {
-        Ephemeral = true,
-        Purpose = ThreadForkPurpose.SideChat
-    };
+    private static readonly ThreadForkOptions SideChatOptions = new() { Purpose = ThreadForkPurpose.SideChat };
 
     [Fact]
     public async Task ForkThreadAsync_SideChatReusesSourcePrefixWhileSourceTurnRuns()
@@ -27,7 +24,7 @@ public sealed partial class SessionServiceForkTests
         var parentMessages = chatClient.LastMessages.Select(MessageText).ToArray();
         var parentTools = chatClient.LastOptions?.Tools?.Select(tool => tool.Name).ToArray();
         var parentCacheKey = chatClient.LastPromptCacheKey;
-        AddRunningTurn(await service.GetThreadAsync(source.Id), "turn_running", "Now add a regression test");
+        AddRunningTurn(await service.GetThreadAsync(source.Id), "turn_002", "Now add a regression test");
 
         var sideChat = await service.ForkThreadAsync(source.Id, SideChatOptions);
         chatClient.ResponseText = "Retry is called from Send.";
@@ -59,18 +56,97 @@ public sealed partial class SessionServiceForkTests
         AddCompletedTurn(source, "turn_001", "first", "answer one");
         var sideChat = await service.ForkThreadAsync(source.Id, SideChatOptions);
 
-        await Assert.ThrowsAsync<ArgumentException>(() => service.ForkThreadAsync(source.Id, SideChatOptions with { Ephemeral = false }));
+        var ephemeralSource = await service.ForkThreadAsync(source.Id, new ThreadForkOptions { Ephemeral = true });
+        var child = await service.CreateThreadAsync(MakeIdentity(), source: ThreadSource.ForSubAgent(new SubAgentThreadSource
+        {
+            ParentThreadId = source.Id,
+            RootThreadId = source.Id,
+            Depth = 1,
+            AgentPath = "/root/worker"
+        }));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.ForkThreadAsync(source.Id, SideChatOptions with { Ephemeral = true }));
         await Assert.ThrowsAsync<ArgumentException>(() => service.ForkThreadAsync(source.Id, SideChatOptions with
         {
             ForkPoint = new ThreadForkPoint { TurnId = "turn_001" }
         }));
         await Assert.ThrowsAsync<ArgumentException>(() => service.ForkThreadAsync(sideChat.Id, SideChatOptions));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.ForkThreadAsync(ephemeralSource.Id, SideChatOptions));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.ForkThreadAsync(child.Id, SideChatOptions));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task SourceArchiveOrDeletion_DeletesItsSideChats(bool archive)
+    [Fact]
+    public async Task SideChat_IsPersistedUnnamedAndListedOnlyThroughItsSource()
+    {
+        var chatClient = new RecordingChatClient("answer");
+        await using var agentFactory = CreateAgentFactory(chatClient);
+        var service = CreateService(agentFactory, chatClient);
+        var source = await service.CreateThreadAsync(MakeIdentity(), displayName: "Source");
+        AddCompletedTurn(source, "turn_001", "first", "answer one");
+        await _store.SaveThreadAsync(source);
+        var sideChat = await service.ForkThreadAsync(source.Id, SideChatOptions);
+        var archivedSideChat = await service.ForkThreadAsync(source.Id, SideChatOptions);
+        await service.ArchiveThreadAsync(archivedSideChat.Id);
+        var branch = await service.ForkThreadAsync(source.Id, new ThreadForkOptions());
+        await DrainAsync(service.SubmitInputAsync(sideChat.Id, [new TextContent("Where is Retry called?")]));
+
+        var stored = await _store.LoadThreadAsync(sideChat.Id);
+        Assert.NotNull(stored);
+        Assert.False(stored.Ephemeral);
+        Assert.Null(stored.DisplayName);
+        Assert.Equal("turn_001", stored.Turns[0].Id);
+        var boundary = stored.Turns[0].Items[^1].AsSystemNotice;
+        Assert.Equal("forked", boundary?.Kind);
+        Assert.Equal(source.Id, boundary?.SourceThreadId);
+        Assert.Equal(source.Id, sideChat.ToWire().AttachedToThreadId);
+        Assert.Null(branch.ToWire().AttachedToThreadId);
+
+        var ordinary = await service.ListThreadsAsync(new ThreadListQuery { Identity = MakeIdentity() });
+        Assert.DoesNotContain(ordinary.Items, summary => summary.Id == sideChat.Id);
+        Assert.Contains(ordinary.Items, summary => summary.Id == branch.Id);
+        var attached = await service.ListThreadsAsync(new ThreadListQuery
+        {
+            Identity = new SessionIdentity { UserId = "someone-else" },
+            AttachedToThreadId = source.Id
+        });
+        Assert.Equal([sideChat.Id], attached.Items.Select(summary => summary.Id));
+        Assert.Equal(source.Id, Assert.Single(attached.Items).AttachedToThreadId);
+        var withArchived = await service.ListThreadsAsync(new ThreadListQuery
+        {
+            Identity = MakeIdentity(),
+            AttachedToThreadId = source.Id,
+            IncludeArchived = true
+        });
+        Assert.Equal(
+            new[] { sideChat.Id, archivedSideChat.Id }.Order(),
+            withArchived.Items.Select(summary => summary.Id).Order());
+    }
+
+    [Fact]
+    public async Task SideChat_KeepsItsBoundaryAfterRestart()
+    {
+        var chatClient = new RecordingChatClient("answer");
+        await using var agentFactory = CreateAgentFactory(chatClient);
+        var service = CreateService(agentFactory, chatClient);
+        var source = await service.CreateThreadAsync(MakeIdentity());
+        await DrainAsync(service.SubmitInputAsync(source.Id, [new TextContent("Fix the timeout")]));
+        var sideChat = await service.ForkThreadAsync(source.Id, SideChatOptions);
+        await DrainAsync(service.SubmitInputAsync(sideChat.Id, [new TextContent("Where is Retry called?")]));
+
+        var restarted = CreateService(agentFactory, chatClient);
+        await restarted.ResumeThreadAsync(sideChat.Id);
+        await DrainAsync(restarted.SubmitInputAsync(sideChat.Id, [new TextContent("How often?")]));
+
+        var messages = chatClient.LastMessages.ToArray();
+        var boundary = Assert.Single(
+            messages.Select((message, index) => (message, index)),
+            entry => ThreadContextItems.IsKind(entry.message, SideChatBoundary.Kind)).index;
+        Assert.True(boundary < Array.FindIndex(messages, message => MessageText(message).Contains("Where is Retry called?")));
+        Assert.Null((await restarted.GetThreadAsync(sideChat.Id)).DisplayName);
+    }
+
+    [Fact]
+    public async Task SourceArchive_KeepsItsSideChats()
     {
         await using var agentFactory = CreateAgentFactory();
         var service = CreateService(agentFactory);
@@ -78,17 +154,31 @@ public sealed partial class SessionServiceForkTests
         AddCompletedTurn(source, "turn_001", "first", "answer one");
         await _store.SaveThreadAsync(source);
         var sideChat = await service.ForkThreadAsync(source.Id, SideChatOptions);
-        var branch = await service.ForkThreadAsync(source.Id, new ThreadForkOptions { Ephemeral = true });
-        var deleted = new List<string>();
-        service.ThreadDeletedForBroadcast = deleted.Add;
 
-        if (archive)
-            await service.ArchiveThreadAsync(source.Id);
-        else
-            await service.DeleteThreadPermanentlyAsync(source.Id);
+        await service.ArchiveThreadAsync(source.Id);
 
-        Assert.Contains(sideChat.Id, deleted);
-        Assert.DoesNotContain(branch.Id, deleted);
+        Assert.Equal(ThreadStatus.Active, (await service.GetThreadAsync(sideChat.Id)).Status);
+    }
+
+    [Fact]
+    public async Task SourceDeletion_DeletesItsSideChatsIncludingUnloadedOnes()
+    {
+        await using var agentFactory = CreateAgentFactory();
+        var service = CreateService(agentFactory);
+        var source = await service.CreateThreadAsync(MakeIdentity());
+        AddCompletedTurn(source, "turn_001", "first", "answer one");
+        await _store.SaveThreadAsync(source);
+        var sideChat = await service.ForkThreadAsync(source.Id, SideChatOptions);
+        var archivedSideChat = await service.ForkThreadAsync(source.Id, SideChatOptions);
+        await service.ArchiveThreadAsync(archivedSideChat.Id);
+        var branch = await service.ForkThreadAsync(source.Id, new ThreadForkOptions());
+
+        var restarted = CreateService(agentFactory);
+        await restarted.DeleteThreadPermanentlyAsync(source.Id);
+
+        Assert.Null(await _store.LoadThreadAsync(sideChat.Id));
+        Assert.Null(await _store.LoadThreadAsync(archivedSideChat.Id));
+        Assert.NotNull(await _store.LoadThreadAsync(branch.Id));
     }
 
     [Fact]
@@ -118,7 +208,7 @@ public sealed partial class SessionServiceForkTests
 
     private static void AddRunningTurn(SessionThread thread, string turnId, string userText)
     {
-        var now = DateTimeOffset.UtcNow.AddSeconds(thread.Turns.Count);
+        var now = DateTimeOffset.UtcNow;
         var user = new SessionItem
         {
             Id = $"{turnId}_user",

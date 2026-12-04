@@ -38,7 +38,7 @@ Panel checkpoints are Desktop-local, versioned data under Electron userData. Onl
 
 On first presentation, restored file routes reuse explicit opening's canonical-path validation, exact-file authorization and current classification/size lookup in the owning foreground workspace before mounting content. Reopen intent and errors are transient; historical grants are not replayed. Unavailable files affect only their own tab and can be retried by explicitly reopening the file.
 
-Side Chats and other ephemeral surfaces without a reconstruction contract are not persisted. Restoring an interactive terminal never saves or replays command, environment, PID or pendingRun; shell profiles still have their ordinary startup effects. Inactive terminal descriptors do not eagerly start shells.
+Side chat tabs and ephemeral surfaces without a reconstruction contract are not persisted. A saved side chat reopens from the Summary. Restoring an interactive terminal never saves or replays command, environment, PID or pendingRun; shell profiles still have their ordinary startup effects. Inactive terminal descriptors do not eagerly start shells.
 
 A checkpoint preserves order, active tab, preferred open state, full view and existing layout values. Unsupported or unavailable routes cannot block thread recovery. The active tab falls back to a surviving route, or the launcher. Restoring a manually opened empty panel preserves its open preference.
 

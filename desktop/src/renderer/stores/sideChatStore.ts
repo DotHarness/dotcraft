@@ -1,4 +1,4 @@
-import type { ClientRequestMethods } from '@dotcraft/sdk/contracts'
+import type { ClientRequestMethods, ThreadSummary } from '@dotcraft/sdk/contracts'
 import type { AppServerConnectionSource, AppServerResponseOptions } from '../../shared/appServerBoundary'
 import { create } from 'zustand'
 import type { ComposerContextRecord } from '../../shared/composerContext'
@@ -14,7 +14,7 @@ import {
   type ComposerAttachmentTarget
 } from '../utils/prepareComposerAttachments'
 import { normalizeWorkspaceProjectKey } from '../../shared/workspaceProjectKey'
-import { registerThreadConnection, releaseThreadConnection } from './threadConnectionStore'
+import { registerThreadConnection, releaseThreadConnection, requestThreadConnection } from './threadConnectionStore'
 import { useThreadStore } from './threadStore'
 import { useComposerContextStore } from './composerContextStore'
 import { useComposerDraftStore } from './composerDraftStore'
@@ -25,6 +25,7 @@ import {
   appendLiveText,
   applyTranscriptEvent,
   isTerminalTurnEvent,
+  restoreTranscript,
   transcriptEventThreadId,
   type TranscriptLiveText
 } from './subAgentTranscriptEvents'
@@ -43,7 +44,8 @@ export interface SideChat {
   remoteWorkspace?: boolean
   threadId: string | null
   tabId: string
-  ordinal: number
+  label: string
+  createdAt: string
   status: SideChatStatus
   turns: ConversationTurn[]
   live: TranscriptLiveText | null
@@ -67,14 +69,27 @@ export interface OpenSideChatOptions {
   contexts?: ComposerContextRecord[]
 }
 
+export interface AttachedSideChat {
+  threadId: string
+  displayName: string | null
+  createdAt: string
+  running: boolean
+}
+
 interface SideChatStore {
   chats: Map<string, SideChat>
+  attached: Map<string, AttachedSideChat[]>
   focusRequest: { key: string; nonce: number } | null
   open(parentThreadId: string, options: OpenSideChatOptions): Promise<string | null>
+  show(parentThreadId: string, threadId: string, label: string): Promise<void>
+  reconnect(key: string): Promise<void>
+  discover(parentThreadId: string): Promise<void>
+  archive(parentThreadId: string, threadId: string): Promise<void>
   /** Starts a turn, or guides the running one. */
   send(key: string, input: SideChatPrompt): Promise<void>
   interrupt(key: string): Promise<void>
-  discard(key: string): void
+  /** Forgets a side chat locally and closes its tab, keeping the saved thread. */
+  release(key: string): void
   markRead(key: string): void
   requestFocus(key: string): void
   respondToApproval(key: string, bridgeId: string, decision: string): Promise<void>
@@ -99,6 +114,27 @@ export function isSideChatRunning(chat: SideChat): boolean {
 
 export function sideChatNeedsResponse(chat: SideChat): boolean {
   return chat.pendingApprovals.length > 0 || chat.pendingUserInput != null
+}
+
+export type SideChatIndicator = 'needsResponse' | 'running' | 'unread' | 'idle'
+
+export function sideChatIndicator(chat: SideChat | undefined): SideChatIndicator {
+  if (!chat) return 'idle'
+  if (sideChatNeedsResponse(chat)) return 'needsResponse'
+  if (isSideChatRunning(chat)) return 'running'
+  return chat.unread ? 'unread' : 'idle'
+}
+
+export function sideChatOrdinals(
+  chats: Map<string, SideChat>,
+  attached: readonly AttachedSideChat[],
+  parentThreadId: string
+): Map<string, number> {
+  const created = new Map<string, string>()
+  for (const entry of attached) created.set(entry.threadId, entry.createdAt)
+  for (const chat of sideChatsOf(chats, parentThreadId)) created.set(chat.threadId ?? chat.key, chat.createdAt)
+  const ordered = [...created].sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0]))
+  return new Map(ordered.map(([id], index) => [id, index + 1]))
 }
 
 export function sideChatsOf(chats: Map<string, SideChat>, parentThreadId: string): SideChat[] {
@@ -163,7 +199,8 @@ function onNotification(method: string, params: Record<string, unknown>): void {
   const key = chat.key
 
   if (method === 'thread/deleted') {
-    closeTab(chat)
+    useSideChatStore.getState().release(key)
+    forgetAttached(chat.parentThreadId, threadId!)
     return
   }
   if (method === 'item/agentMessage/delta' || method === 'item/reasoning/delta') {
@@ -235,11 +272,6 @@ function ensureListening(): void {
       return { chats }
     })
   })
-  useDetailPanelStore.subscribe(() => {
-    for (const chat of useSideChatStore.getState().chats.values()) {
-      if (!hasTab(chat)) useSideChatStore.getState().discard(chat.key)
-    }
-  })
 }
 
 async function request<M extends keyof ClientRequestMethods>(
@@ -280,7 +312,6 @@ async function forkSideChat(
     const workspaceUpdate = runtimeWorkspaceUpdateFor(identityWorkspacePath, cwd, executionWorkspaceOverride)
     const result = await request(key, 'thread/fork', {
       threadId: parentThreadId,
-      ephemeral: true,
       sideChat: true,
       ...workspaceUpdate
     }, (result) => {
@@ -307,59 +338,160 @@ async function forkSideChat(
     }
     return threadId
   } catch (error) {
-    const chat = useSideChatStore.getState().chats.get(key)
-    if (chat) closeTab(chat)
+    useSideChatStore.getState().release(key)
     throw error
+  }
+}
+
+interface ParentContext {
+  identityWorkspacePath: string | undefined
+  cwd: string | undefined
+  executionWorkspaceOverride: string | undefined
+  target: ComposerAttachmentTarget
+}
+
+function parentContext(parentThreadId: string): ParentContext {
+  const { activeThread, threadList } = useThreadStore.getState()
+  const parent = activeThread?.id === parentThreadId
+    ? activeThread
+    : threadList.find((candidate) => candidate.id === parentThreadId)
+  const identityWorkspacePath = parent?.workspacePath
+  const configuration = activeThread?.id === parentThreadId ? activeThread.configuration : undefined
+  return {
+    identityWorkspacePath,
+    cwd: configuration?.cwd ?? parent?.worktree?.sourceWorkspacePath ?? identityWorkspacePath,
+    executionWorkspaceOverride: configuration?.executionWorkspaceOverride ?? parent?.worktree?.path,
+    target: captureComposerAttachmentTarget(parentThreadId)
+  }
+}
+
+function addChat(
+  parentThreadId: string,
+  context: ParentContext,
+  init: { threadId: string | null; label: string; createdAt: string }
+): SideChat {
+  const key = crypto.randomUUID()
+  const tabId = useDetailPanelStore.getState().openSideChat({ threadId: parentThreadId, sideChatKey: key, label: init.label })
+  const chat: SideChat = {
+    key,
+    parentThreadId,
+    identityWorkspacePath: context.identityWorkspacePath,
+    cwd: context.cwd,
+    executionWorkspaceOverride: context.executionWorkspaceOverride,
+    source: context.target.source,
+    remoteWorkspace: context.target.remote,
+    threadId: init.threadId,
+    tabId,
+    label: init.label,
+    createdAt: init.createdAt,
+    status: 'starting',
+    turns: [],
+    live: null,
+    unread: false,
+    interruptingTurnId: null,
+    pendingApprovals: [],
+    pendingUserInput: null
+  }
+  useSideChatStore.setState((state) => ({ chats: new Map(state.chats).set(key, chat) }))
+  connectionByKey.set(key, captureSideChatConnection(context.target, key))
+  return chat
+}
+
+export function revealSideChat(chat: SideChat): void {
+  let tabId = chat.tabId
+  if (!hasTab(chat)) {
+    tabId = useDetailPanelStore.getState().openSideChat({
+      threadId: chat.parentThreadId, sideChatKey: chat.key, label: chat.label
+    })
+    update(chat.key, (current) => ({ ...current, tabId }))
+  }
+  useDetailPanelStore.getState().setActiveViewerTab(tabId)
+  useSideChatStore.getState().requestFocus(chat.key)
+}
+
+const HISTORY_PAGE_LIMIT = 20
+
+function hasForkBoundary(turn: { items?: unknown[] | null }): boolean {
+  const items = (turn.items ?? []) as { type?: string; payload?: { kind?: string } }[]
+  return items.some((item) => item.type === 'systemNotice' && item.payload?.kind === 'forked')
+}
+
+async function resumeSideChat(key: string, threadId: string): Promise<string> {
+  const result = await request(key, 'thread/resume', {
+    threadId,
+    initialTurnsPage: { limit: HISTORY_PAGE_LIMIT, itemsView: 'full' }
+  })
+  const pages = [...(result.initialTurnsPage?.data ?? [])]
+  let cursor = result.initialTurnsPage?.nextCursor ?? null
+  while (!pages.some(hasForkBoundary) && cursor) {
+    const page = await request(key, 'thread/turns/list', {
+      threadId, cursor, limit: HISTORY_PAGE_LIMIT, sortDirection: 'descending', itemsView: 'full'
+    })
+    pages.push(...(page.data ?? []))
+    cursor = page.nextCursor ?? null
+  }
+  const boundary = pages.findIndex(hasForkBoundary)
+  const own = boundary === -1 ? pages : pages.slice(0, boundary)
+  const timeline = restoreTranscript({ ...result, initialTurnsPage: { ...result.initialTurnsPage, data: own } })
+  const source = useSideChatStore.getState().chats.get(key)?.source
+  if (source) registerThreadConnection(threadId, {
+    ...source, threadId, workspaceKey: normalizeWorkspaceProjectKey(source.connectionKey), capabilities: null
+  })
+  update(key, (current) => ({
+    ...current,
+    status: 'ready',
+    turns: timeline.turns,
+    live: timeline.live,
+    interruptingTurnId: null
+  }))
+  return threadId
+}
+
+function attachedSideChat(summary: ThreadSummary): AttachedSideChat {
+  return {
+    threadId: summary.id,
+    displayName: summary.displayName?.trim() || null,
+    createdAt: summary.createdAt ?? '',
+    running: summary.runtime?.running === true
+  }
+}
+
+function forgetAttached(parentThreadId: string, threadId: string): void {
+  useSideChatStore.setState((state) => {
+    const current = state.attached.get(parentThreadId)
+    if (!current?.some((entry) => entry.threadId === threadId)) return state
+    return {
+      attached: new Map(state.attached).set(parentThreadId, current.filter((entry) => entry.threadId !== threadId))
+    }
+  })
+}
+
+function desktopIdentity(workspacePath: string) {
+  return {
+    channelName: 'dotcraft-desktop',
+    userId: 'local',
+    channelContext: `workspace:${workspacePath}`,
+    workspacePath
   }
 }
 
 export const useSideChatStore = create<SideChatStore>((set, get) => ({
   chats: new Map(),
+  attached: new Map(),
   focusRequest: null,
 
   async open(parentThreadId, { label, prompt, contexts }) {
     ensureListening()
-    const { activeThread, threadList } = useThreadStore.getState()
-    const parent = activeThread?.id === parentThreadId
-      ? activeThread
-      : threadList.find((candidate) => candidate.id === parentThreadId)
-    const identityWorkspacePath = parent?.workspacePath
-    const configuration = activeThread?.id === parentThreadId ? activeThread.configuration : undefined
-    const cwd = configuration?.cwd ?? parent?.worktree?.sourceWorkspacePath ?? identityWorkspacePath
-    const executionWorkspaceOverride = configuration?.executionWorkspaceOverride ?? parent?.worktree?.path
-    const key = crypto.randomUUID()
-    const target = captureComposerAttachmentTarget(parentThreadId)
-    const ordinal = Math.max(0, ...sideChatsOf(get().chats, parentThreadId).map((chat) => chat.ordinal)) + 1
-    const tabId = useDetailPanelStore.getState().openSideChat({ threadId: parentThreadId, sideChatKey: key, label: label(ordinal) })
+    const context = parentContext(parentThreadId)
+    const ordinal = sideChatOrdinals(get().chats, get().attached.get(parentThreadId) ?? [], parentThreadId).size + 1
+    const { key, tabId } = addChat(parentThreadId, context, {
+      threadId: null, label: label(ordinal), createdAt: new Date().toISOString()
+    })
     if (useDetailPanelStore.getState().currentThreadId === parentThreadId) {
       useDetailPanelStore.getState().setActiveViewerTab(tabId)
     }
-    set((state) => {
-      const chats = new Map(state.chats)
-      chats.set(key, {
-        key,
-        parentThreadId,
-        identityWorkspacePath,
-        cwd,
-        executionWorkspaceOverride,
-        source: target.source,
-        remoteWorkspace: target.remote,
-        threadId: null,
-        tabId,
-        ordinal,
-        status: 'starting',
-        turns: [],
-        live: null,
-        unread: false,
-        interruptingTurnId: null,
-        pendingApprovals: [],
-        pendingUserInput: null
-      })
-      return { chats }
-    })
     if (contexts?.length) useComposerContextStore.getState().setContexts(key, contexts)
-    connectionByKey.set(key, captureSideChatConnection(target, key))
-    const ready = forkSideChat(key, parentThreadId, identityWorkspacePath, cwd, executionWorkspaceOverride)
+    const ready = forkSideChat(key, parentThreadId, context.identityWorkspacePath, context.cwd, context.executionWorkspaceOverride)
     readyByKey.set(key, ready)
     get().requestFocus(key)
     if (prompt) await get().send(key, prompt)
@@ -438,7 +570,63 @@ export const useSideChatStore = create<SideChatStore>((set, get) => ({
     }
   },
 
-  discard(key) {
+  async show(parentThreadId, threadId, label) {
+    ensureListening()
+    const existing = chatByThread(threadId)
+    if (existing) {
+      revealSideChat(existing)
+      return
+    }
+    const entry = get().attached.get(parentThreadId)?.find((candidate) => candidate.threadId === threadId)
+    const chat = addChat(parentThreadId, parentContext(parentThreadId), {
+      threadId, label, createdAt: entry?.createdAt ?? new Date().toISOString()
+    })
+    revealSideChat(chat)
+    const ready = resumeSideChat(chat.key, threadId)
+    readyByKey.set(chat.key, ready)
+    try {
+      await ready
+    } catch (error) {
+      get().release(chat.key)
+      throw error
+    }
+  },
+
+  async reconnect(key) {
+    const chat = get().chats.get(key)
+    if (!chat?.threadId || chat.status !== 'expired') return
+    const context = parentContext(chat.parentThreadId)
+    update(key, (current) => ({ ...current, status: 'starting', source: context.target.source }))
+    connectionByKey.set(key, captureSideChatConnection(context.target, key))
+    const ready = resumeSideChat(key, chat.threadId)
+    readyByKey.set(key, ready)
+    try {
+      await ready
+    } catch (error) {
+      update(key, (current) => ({ ...current, status: 'expired' }))
+      throw error
+    }
+  },
+
+  async discover(parentThreadId) {
+    const workspacePath = parentContext(parentThreadId).identityWorkspacePath
+    if (!workspacePath) return
+    const result = await requestThreadConnection(parentThreadId, 'thread/list', {
+      identity: desktopIdentity(workspacePath),
+      attachedToThreadId: parentThreadId
+    })
+    const attached = result.data.map(attachedSideChat)
+    set((state) => ({ attached: new Map(state.attached).set(parentThreadId, attached) }))
+  },
+
+  async archive(parentThreadId, threadId) {
+    await requestThreadConnection(parentThreadId, 'thread/archive', { threadId })
+    const chat = chatByThread(threadId)
+    if (chat) get().release(chat.key)
+    forgetAttached(parentThreadId, threadId)
+  },
+
+  release(key) {
     const chat = get().chats.get(key)
     if (!chat) return
     set((state) => {
@@ -446,6 +634,7 @@ export const useSideChatStore = create<SideChatStore>((set, get) => ({
       chats.delete(key)
       return { chats }
     })
+    if (hasTab(chat)) closeTab(chat)
     clearTimeout(deltaTimers.get(key))
     deltaTimers.delete(key)
     pendingDeltas.delete(key)
@@ -457,7 +646,7 @@ export const useSideChatStore = create<SideChatStore>((set, get) => ({
     }
     const ready = readyByKey.get(key) ?? Promise.resolve(chat.threadId)
     readyByKey.delete(key)
-    void ready.then((threadId) => threadId ? request(key, 'thread/delete', { threadId }) : undefined, () => {})
+    void ready.then((threadId) => threadId ? request(key, 'thread/unsubscribe', { threadId }) : undefined, () => {})
       .catch(() => {})
       .finally(() => connectionByKey.delete(key))
   },
@@ -507,7 +696,7 @@ export const useSideChatStore = create<SideChatStore>((set, get) => ({
     for (const timer of deltaTimers.values()) clearTimeout(timer)
     deltaTimers.clear()
     pendingDeltas.clear()
-    for (const key of get().chats.keys()) get().discard(key)
-    set({ chats: new Map(), focusRequest: null })
+    for (const key of get().chats.keys()) get().release(key)
+    set({ chats: new Map(), attached: new Map(), focusRequest: null })
   }
 }))

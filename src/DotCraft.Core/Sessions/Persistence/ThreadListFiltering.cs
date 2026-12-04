@@ -32,6 +32,10 @@ internal static class ThreadListFiltering
         IReadOnlyDictionary<string, ThreadSummary> summaries,
         ThreadListQuery query)
     {
+        if (query.AttachedToThreadId is { } attachedTo)
+            return (query.IncludeArchived || summary.Status != ThreadStatus.Archived)
+                && summary.AttachedToThreadId == attachedTo
+                && MatchesText(summary, query);
         var child = string.Equals(summary.Source.Kind, ThreadSourceKinds.SubAgent, StringComparison.OrdinalIgnoreCase)
             || string.Equals(summary.OriginChannel, SubAgentThreadOrigin.ChannelName, StringComparison.OrdinalIgnoreCase);
         if (!query.IncludeArchived && summary.Status == ThreadStatus.Archived
@@ -55,6 +59,11 @@ internal static class ThreadListFiltering
             if (!identityMatches && !childMatches && !originMatches)
                 return false;
         }
+        return MatchesText(summary, query);
+    }
+
+    private static bool MatchesText(ThreadSummary summary, ThreadListQuery query)
+    {
         if (!string.IsNullOrEmpty(query.ChannelName)
             && !string.Equals(summary.OriginChannel, query.ChannelName, StringComparison.OrdinalIgnoreCase))
             return false;

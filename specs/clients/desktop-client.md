@@ -467,7 +467,7 @@ When a native product surface opens a Thread, it supplies the Thread id and cano
 **Summary**
 
 - The thread header carries a Summary toggle beside the Detail Panel toggle. When the conversation leaves room beside its reading column, the Summary is a card pinned there; the toggle pins and unpins it, and the choice persists across restarts (pinned by default). Without room, the toggle opens the Summary as a popover under the button that closes on Escape or an outside click.
-- The Summary lists, for the active thread: its plan or progress (opens Plan); its subagents with working and finished counts (opens Subagents); running workflows and background terminals, each with Stop, revealing the call that started them; automations that target the thread (opens the automation); the files, skills, MCP tools, and websites it used, plus web search, three at a time with View all (files, websites, and skills open); its context window usage; and its environment: the changed-line totals (opens Changes) and the workspace's project actions. A multi-folder project splits the totals by the project folder that contains each changed file. Sections with nothing to show are left out.
+- The Summary lists, for the active thread: its plan or progress (opens Plan); its side chats with needs-response, running, and unread states (shows the tab, Archive); its subagents with working and finished counts (opens Subagents); running workflows and background terminals, each with Stop, revealing the call that started them; automations that target the thread (opens the automation); the files, skills, MCP tools, and websites it used, plus web search, three at a time with View all (files, websites, and skills open); its context window usage; and its environment: the changed-line totals (opens Changes) and the workspace's project actions. A multi-folder project splits the totals by the project folder that contains each changed file. Sections with nothing to show are left out.
 - The Summary is Core content of the `conversation.aside.trailing` seat ([Desktop Extensions](../architecture/desktop-plugins.md)), so a Desktop extension can add to, wrap, or replace it there.
 
 **Tool rows**
@@ -632,23 +632,25 @@ If the request fails before being accepted, Desktop clears the stopping state an
 
 ### 5.11.2 Side Chat
 
-A side chat answers a quick question beside a thread without interrupting it. It is a hidden ephemeral fork created with `thread/fork.sideChat` ([AppServer §4.2.1](../protocols/appserver-protocol.md#421-threadfork)) and shown as a viewer panel tab of its parent. Desktop offers it when `capabilities.sideChat = true` for a non-archived top-level thread with at least one Turn. Every entry point, including the viewer panel's launcher and add-tab menu, is absent rather than disabled while that does not hold.
+A side chat answers a quick question beside a thread without interrupting it. It is a saved fork attached to its parent, created with `thread/fork.sideChat` ([AppServer §4.2.1](../protocols/appserver-protocol.md#421-threadfork)) and shown as a viewer panel tab of its parent. Desktop offers it when `capabilities.sideChat = true` for a non-archived top-level thread with at least one Turn. Every entry point, including the viewer panel's launcher and add-tab menu, is absent rather than disabled while that does not hold.
 
 **Entry points**: the thread header and a keyboard shortcut; the viewer panel; `/side` (empty) or `/side <question>` (sends the question with the composer's attachments and context as the first message, clearing the composer only once the side chat opens); selected assistant text (added as context to the latest side chat's composer without sending); and a queued follow-up (moved out of the queue and sent as a new side chat's first message, returned to the main composer on failure).
 
 **Panel**
 
-- Each side chat is a numbered tab that stays open while the user visits other threads. Inherited history is hidden, so the transcript starts empty.
+- Each side chat is a tab that stays open while the user visits other threads. It shows the side chat's display name, or "Side chat N" numbered by creation order among the parent's side chats. Inherited history is hidden: the transcript starts after the fork boundary, also when the side chat is reopened.
 - The composer omits controls that act on the parent thread (mode, goal, profile, model, permissions, thread commands); model, mode, and permissions follow the parent at fork time. `/side` is unavailable inside. A message sent while the side chat runs steers its running Turn.
 - Stop and Escape interrupt only the side chat's Turn when focus is there; elsewhere they keep acting on the main Turn.
 - Approvals and user-input requests from a side chat appear in its own composer, never the main conversation. Tabs indicate needs-response, running, and unread states.
+- The parent's Summary lists its unarchived side chats, discovered with `thread/list.attachedToThreadId` when the parent opens and joined by those opened since, with the same title and states. Selecting one shows its tab, reopening a closed one. Each row's Archive action archives the side chat and closes its tab. The section is hidden while the parent is archived, since its worktree may be released until it is unarchived.
+- The sidebar's chat search also matches side chat messages through `thread/search.includeAttachedThreads`, listing a side chat under its parent's title when the parent is listed. Selecting one opens the parent and shows the side chat's tab.
 
 **Lifecycle**
 
-- Closing a tab interrupts its Turn and deletes the fork with `thread/delete`, confirming first when it has messages.
-- A side chat uses the AppServer connection it was opened on for every request, so it is deleted on its own server even after a workspace switch.
-- Side chats are not restored after restart. When the connection is lost, open side chats become read-only and offer a new one.
-- Archiving or deleting the parent deletes its side chats on the server; Desktop closes their tabs on `thread/deleted`.
+- Closing a tab only closes it, without confirmation. The side chat is kept, a running Turn keeps running, and the Summary keeps showing its state.
+- A side chat uses the AppServer connection it was opened on for every request, even after a workspace switch.
+- Side chat tabs are not restored after restart. The Summary lists the saved side chats. When the connection is lost, open side chats become read-only and offer to reconnect, which reopens the same side chat.
+- Deleting the parent deletes its side chats on the server, and Desktop closes their tabs on `thread/deleted`. Archiving the parent keeps them, and they return with it when it is unarchived.
 - Nothing from a side chat enters the main thread automatically. Only a message its agent sends with `SendMessage` (target `main`) does; the side chat shows that call as a message sent to the main thread, and selecting it shows the main thread.
 
 ### 5.12 Manage Thread Goal

@@ -136,10 +136,10 @@ public sealed partial class SessionService
             ThrowIfExplicitCompositionFork(source);
             if (options.Purpose == ThreadForkPurpose.SideChat)
             {
-                if (!options.Ephemeral || options.ForkPoint is not null)
-                    throw new ArgumentException("A side chat must be ephemeral and copy the whole source thread.", nameof(options));
-                if (CacheSharingFork.PurposeOf(source) == ThreadForkPurpose.SideChat)
-                    throw new ArgumentException("A side chat cannot be forked from another side chat.", nameof(options));
+                if (options.Ephemeral || options.ForkPoint is not null)
+                    throw new ArgumentException("A side chat must be persistent and copy the whole source thread.", nameof(options));
+                if (source.Ephemeral || IsSubAgentThread(source) || CacheSharingFork.PurposeOf(source) == ThreadForkPurpose.SideChat)
+                    throw new ArgumentException("A side chat needs a persistent top-level source that is not itself a side chat.", nameof(options));
             }
             else if (options.Purpose is not null && (!options.Ephemeral
                 || options.ForkPoint is not { } forkPoint
@@ -200,7 +200,9 @@ public sealed partial class SessionService
                 HistoryMode = source.HistoryMode,
                 Configuration = config,
                 DynamicToolDeclarations = options.Purpose is not null ? source.DynamicToolDeclarations : [],
-                DisplayName = ResolveForkDisplayName(options.DisplayName, source, forkedTurns),
+                DisplayName = options.Purpose == ThreadForkPurpose.SideChat
+                    ? null
+                    : ResolveForkDisplayName(options.DisplayName, source, forkedTurns),
                 Source = CloneThreadSourceForFork(source.Source),
                 ForkedFromId = source.Id,
                 Ephemeral = options.Ephemeral,

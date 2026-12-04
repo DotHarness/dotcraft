@@ -152,6 +152,9 @@ public sealed class ThreadSummary
 
     public string? ForkedFromId { get; set; }
 
+    [JsonIgnore]
+    public string? AttachedToThreadId => CacheSharingFork.AttachedToThreadId(ForkedFromId, Metadata);
+
     public bool Ephemeral { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]

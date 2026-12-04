@@ -4,7 +4,7 @@ import type { ComposerDraftSegment } from '../types/composerDraft'
 import { useComposerContextStore } from '../stores/composerContextStore'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useConversationStore } from '../stores/conversationStore'
-import { sideChatsOf, useSideChatStore, type SideChat, type SideChatPrompt } from '../stores/sideChatStore'
+import { revealSideChat, sideChatsOf, useSideChatStore, type SideChat, type SideChatPrompt } from '../stores/sideChatStore'
 import { useThreadStore } from '../stores/threadStore'
 import { addToast } from '../stores/toastStore'
 import { useUIStore } from '../stores/uiStore'
@@ -49,16 +49,6 @@ export function openActiveSideChat(t: Translate): boolean {
   return true
 }
 
-export function reopenSideChat(chat: SideChat, t: Translate): void {
-  useDetailPanelStore.getState().closeTab(chat.parentThreadId, chat.tabId)
-  void openSideChat(chat.parentThreadId, t)
-}
-
-function showSideChat(chat: SideChat): void {
-  useDetailPanelStore.getState().setActiveViewerTab(chat.tabId)
-  useSideChatStore.getState().requestFocus(chat.key)
-}
-
 /** Finds the open side chat whose thread (or local key, before the fork exists) is `threadId`. */
 export function findSideChat(chats: Map<string, SideChat>, threadId: string | null | undefined): SideChat | null {
   if (!threadId) return null
@@ -70,7 +60,7 @@ export function findSideChat(chats: Map<string, SideChat>, threadId: string | nu
 
 export function showSideChatOfThread(threadId: string): void {
   const chat = findSideChat(useSideChatStore.getState().chats, threadId)
-  if (chat) showSideChat(chat)
+  if (chat) revealSideChat(chat)
 }
 
 export function showMainThreadOf(chat: SideChat): void {
@@ -84,7 +74,7 @@ function currentSideChat(parentThreadId: string): SideChat | null {
     .filter((chat) => chat.status !== 'expired')
   const active = useDetailPanelStore.getState().getCurrentPanel().activeDetailTab
   const shown = active.kind === 'viewer' ? chats.find((chat) => chat.tabId === active.id) : undefined
-  return shown ?? chats.sort((a, b) => b.ordinal - a.ordinal)[0] ?? null
+  return shown ?? chats.sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null
 }
 
 export function askInSideChat(parentThreadId: string, context: ComposerContextRecord, t: Translate): void {
@@ -94,7 +84,7 @@ export function askInSideChat(parentThreadId: string, context: ComposerContextRe
     return
   }
   useComposerContextStore.getState().addContext(chat.key, context)
-  showSideChat(chat)
+  revealSideChat(chat)
 }
 
 export function toggleSideChatFocus(): boolean {
@@ -105,7 +95,7 @@ export function toggleSideChatFocus(): boolean {
   const parentThreadId = useThreadStore.getState().activeThreadId
   const chat = parentThreadId ? currentSideChat(parentThreadId) : null
   if (!chat) return false
-  showSideChat(chat)
+  revealSideChat(chat)
   return true
 }
 

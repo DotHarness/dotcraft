@@ -172,7 +172,7 @@ describe('side chat attachments', () => {
     expect(calls('turn/start')[0][2]).toMatchObject({ input: [{
       type: 'localImage', path: '/canonical-project/.craft/attachments/images/kept.png', fileName: 'kept.png', mimeType: 'image/png'
     }] })
-    useSideChatStore.getState().discard(key!)
+    useSideChatStore.getState().release(key!)
     expect(getThreadConnection('side-1')).toBeUndefined()
   })
 })

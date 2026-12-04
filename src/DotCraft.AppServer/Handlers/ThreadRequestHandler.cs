@@ -156,8 +156,8 @@ internal sealed partial class ThreadRequestHandler(
         var sideChat = ValueOrDefault(p.SideChat) == true;
         if (promptSuggestion && ValueOrDefault(p.Ephemeral) != true)
             throw AppServerErrors.InvalidParams("'promptSuggestion' requires 'ephemeral' to be true.");
-        if (sideChat && (ValueOrDefault(p.Ephemeral) != true || promptSuggestion || ValueOrDefault(p.ForkPoint) != null))
-            throw AppServerErrors.InvalidParams("'sideChat' requires 'ephemeral' to be true and cannot be combined with 'promptSuggestion' or 'forkPoint'.");
+        if (sideChat && (ValueOrDefault(p.Ephemeral) == true || promptSuggestion || ValueOrDefault(p.ForkPoint) != null))
+            throw AppServerErrors.InvalidParams("'sideChat' cannot be combined with 'ephemeral', 'promptSuggestion', or 'forkPoint'.");
         var threadId = Require(p.ThreadId, "'threadId' is required.");
         var dynamicTools = WorktreeContractMapper.ToDynamicTools(ValueOrDefault(p.DynamicTools));
         var additionalContext = WorktreeContractMapper.ToAdditionalContext(ValueOrDefault(p.AdditionalContext));
@@ -238,6 +238,7 @@ internal sealed partial class ThreadRequestHandler(
             IncludeArchived = p.IncludeArchived ?? false,
             IncludeSubAgents = p.IncludeSubAgents ?? false,
             IncludeInternal = p.IncludeInternal ?? false,
+            AttachedToThreadId = p.AttachedToThreadId,
             CrossChannelOrigins = crossOrigins,
             ChannelName = p.ChannelName,
             Query = p.Query,

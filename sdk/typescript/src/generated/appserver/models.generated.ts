@@ -3188,6 +3188,7 @@ export interface SessionPlanTodo {
 }
 
 export interface SessionThread {
+  attachedToThreadId: string | null;
   channelContext?: string | null;
   configuration?: ThreadConfiguration | null;
   contextUsage?: ContextUsageSnapshot | null;
@@ -3989,6 +3990,7 @@ export interface ThreadItemsReadResult {
 }
 
 export interface ThreadListParams {
+  attachedToThreadId?: string | null;
   channelName?: string | null;
   crossChannelOrigins?: string[] | null;
   cursor?: string | null;
@@ -4269,6 +4271,7 @@ export interface ThreadSearchOccurrencesResult {
 export interface ThreadSearchParams {
   archived?: boolean | null;
   cursor?: string | null;
+  includeAttachedThreads?: boolean | null;
   limit?: number | null;
   searchTerm: string;
   sortDirection?: string | null;
@@ -4353,6 +4356,7 @@ export interface ThreadStatusChangedNotification {
 }
 
 export interface ThreadSummary {
+  attachedToThreadId?: string | null;
   channelContext?: string | null;
   createdAt?: string | null;
   displayName?: string | null;

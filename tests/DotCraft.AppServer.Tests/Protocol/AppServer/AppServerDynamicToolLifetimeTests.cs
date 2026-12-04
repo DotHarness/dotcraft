@@ -93,8 +93,12 @@ public sealed class AppServerDynamicToolLifetimeTests : IDisposable
         AssertInitialTools(original.Requests[0]);
 
         var phone = await host.ConnectAsync("dotcraft-mobile");
-        var fork = await phone.RequireResultAsync(Methods.ThreadFork, new { threadId, sideChat = true, ephemeral = true });
-        var forkId = fork.GetProperty("thread").GetProperty("id").GetString()!;
+        var fork = await phone.RequireResultAsync(Methods.ThreadFork, new { threadId, sideChat = true });
+        var forkThread = fork.GetProperty("thread");
+        var forkId = forkThread.GetProperty("id").GetString()!;
+        Assert.Equal(threadId, forkThread.GetProperty("attachedToThreadId").GetString());
+        Assert.False(forkThread.GetProperty("ephemeral").GetBoolean());
+        Assert.False(forkThread.TryGetProperty("displayName", out _));
 
         var continued = await host.RunTurnAsync(phone, forkId, DiscoverDeferred(), SaveNote());
         Assert.Equal(original.Requests[0], continued.Requests[0]);

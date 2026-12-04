@@ -474,7 +474,6 @@ public sealed partial class SessionService(
     {
         var archived = await ThreadLifecycle.ArchiveAsync(threadId, ct);
         McpAppTransientContexts?.ClearThread(threadId);
-        await DeleteSideChatsAsync(threadId, ct);
         return archived;
     }
 

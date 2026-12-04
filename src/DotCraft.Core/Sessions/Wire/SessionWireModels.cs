@@ -204,6 +204,9 @@ public sealed record SessionWireThread
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ForkedFromId { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public string? AttachedToThreadId { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ParentThreadId { get; init; }
 

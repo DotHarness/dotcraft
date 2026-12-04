@@ -10,7 +10,7 @@ internal static class SideChatBoundary
         """
         ## Side Chat
 
-        You are now in a side chat, a temporary conversation beside the main thread. Everything above this point was copied from the main thread as reference context, and the main thread may still be working on its task.
+        You are now in a side chat, a separate conversation beside the main thread. Everything above this point was copied from the main thread as reference context, and the main thread may still be working on its task.
 
         - Act only on messages sent after this point. Requests, plans, and tool calls above it belong to the main thread, so do not continue or complete them here.
         - Answer questions and explore without changing anything, such as reading files, searching, or running checks that leave the workspace untouched.

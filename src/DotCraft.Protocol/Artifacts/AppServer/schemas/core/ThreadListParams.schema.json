@@ -4,6 +4,16 @@
   "title": "ThreadListParams",
   "type": "object",
   "properties": {
+    "attachedToThreadId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "channelName": {
       "anyOf": [
         {

@@ -591,6 +591,10 @@ public sealed class ThreadListParams : ExtensibleJsonObject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? IncludeInternal { get; init; }
 
+    [JsonPropertyName("attachedToThreadId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AttachedToThreadId { get; init; }
+
     [JsonPropertyName("channelName")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ChannelName { get; init; }
@@ -639,6 +643,10 @@ public sealed class ThreadSearchParams : ExtensibleJsonObject
     [JsonPropertyName("archived")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? Archived { get; init; }
+
+    [JsonPropertyName("includeAttachedThreads")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IncludeAttachedThreads { get; init; }
 }
 
 /// <summary>Parameters for reading a thread.</summary>
@@ -1039,6 +1047,11 @@ public sealed class SessionThread : ExtensibleJsonObject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ForkedFromId { get; init; }
 
+    [JsonPropertyName("attachedToThreadId")]
+    [JsonRequired]
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public string? AttachedToThreadId { get; init; }
+
     [JsonPropertyName("parentThreadId")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ParentThreadId { get; init; }
@@ -1269,6 +1282,10 @@ public sealed class ThreadSummary : ExtensibleJsonObject
     [JsonPropertyName("forkedFromId")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ForkedFromId { get; init; }
+
+    [JsonPropertyName("attachedToThreadId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AttachedToThreadId { get; init; }
 
     [JsonPropertyName("ephemeral")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

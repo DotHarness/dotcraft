@@ -88,6 +88,24 @@ public sealed class AppServerThreadSearchTests : IDisposable
         Assert.Equal(thread.Id, match.GetProperty("thread").GetProperty("id").GetString());
     }
 
+    [Fact]
+    public async Task ThreadSearch_FindsSideChatsOnlyWhenAttachedThreadsAreIncluded()
+    {
+        var source = await SeedAsync(await _h.Service.CreateThreadAsync(_h.Identity, displayName: "Source"), "Fix the timeout", "Done.");
+        var sideChat = await _h.Service.CreateThreadAsync(_h.Identity);
+        sideChat.ForkedFromId = source.Id;
+        sideChat.Metadata[ThreadVisibility.InternalMetadataKey] = "side-chat";
+        await SeedAsync(sideChat, "Where is Retry called?", "In the client.");
+
+        var ordinary = await SearchAsync(new { searchTerm = "retry called" });
+        var attached = await SearchAsync(new { searchTerm = "retry called", includeAttachedThreads = true });
+
+        Assert.Empty(ordinary.GetProperty("data").EnumerateArray());
+        var match = Assert.Single(attached.GetProperty("data").EnumerateArray()).GetProperty("thread");
+        Assert.Equal(sideChat.Id, match.GetProperty("id").GetString());
+        Assert.Equal(source.Id, match.GetProperty("attachedToThreadId").GetString());
+    }
+
     private async Task<SessionThread> SeedAsync(SessionThread thread, string userText, string agentText)
     {
         var now = DateTimeOffset.UtcNow;

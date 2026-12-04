@@ -4,6 +4,16 @@
   "title": "ThreadSummary",
   "type": "object",
   "properties": {
+    "attachedToThreadId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "channelContext": {
       "anyOf": [
         {
