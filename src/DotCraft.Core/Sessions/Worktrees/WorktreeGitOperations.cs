@@ -37,6 +37,9 @@ internal static class WorktreeGitOperations
         CancellationToken ct,
         ILogger? logger)
     {
+        if (!Directory.Exists(sourceWorkspace))
+            throw new InvalidOperationException($"Source workspace '{sourceWorkspace}' does not exist.");
+
         var result = await GitProcessRunner.RunAsync(
             sourceWorkspace,
             ["rev-parse", "--show-toplevel"],

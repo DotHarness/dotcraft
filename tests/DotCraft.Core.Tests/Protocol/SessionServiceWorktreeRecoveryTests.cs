@@ -392,6 +392,20 @@ public sealed class SessionServiceWorktreeRecoveryTests : SessionServiceWorktree
             Assert.NotNull(snapshot.Thread.Worktree);
             Assert.Equal(worktree.BranchName, snapshot.Thread.Worktree!.BranchName);
             Assert.Equal(worktree.Path, snapshot.Thread.Configuration?.ExecutionWorkspaceOverride);
+
+            var status = await service.GetWorktreeStatusAsync(thread.Id);
+            Assert.False(status.IsGitWorktree);
+            Assert.False(status.BranchExists);
+
+            var handoff = await service.HandoffThreadWorktreeAsync(new WorktreeHandoffOptions
+            {
+                ThreadId = thread.Id,
+                Mode = WorktreeHandoffModes.Local
+            });
+            Assert.Equal(WorktreeHandoffModes.Local, handoff.Mode);
+            Assert.Equal(WorktreeDirtyHandoffStatuses.Skipped, handoff.DirtyHandoff?.Status);
+            Assert.Null(handoff.Thread.Worktree);
+            Assert.Null(handoff.Thread.Configuration?.ExecutionWorkspaceOverride);
         }
         finally
         {
