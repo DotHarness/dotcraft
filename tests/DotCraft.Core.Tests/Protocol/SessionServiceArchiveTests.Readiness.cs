@@ -1,6 +1,7 @@
 using DotCraft.Sessions;
 using DotCraft.Tests.Tools;
 using DotCraft.Tools.BackgroundTerminals;
+using Microsoft.Extensions.AI;
 using Xunit;
 
 namespace DotCraft.Tests.Sessions.Protocol;
@@ -56,6 +57,56 @@ public sealed partial class SessionServiceArchiveTests
                 Scope = ThreadDiscoveryScope.Workspace,
                 IncludeArchived = true
             })).Items.Where(thread => thread.Status == ThreadStatus.Archived).Select(thread => thread.Id).ToArray();
+    }
+
+    [Theory]
+    [InlineData("root")]
+    [InlineData("child")]
+    public async Task RootCleanupFailure_LeavesPreparedChildActiveAndAllowsRetry(string loadedId)
+    {
+        await SeedAsync("root", 1);
+        await SeedAsync("child", 1, parentId: "root");
+        await SeedAsync("closed", 1, parentId: "root", closed: true);
+        var timeout = TimeSpan.FromSeconds(10);
+        var resources = new ThreadResources();
+        var failRootCleanup = true;
+        var terminals = new StubBackgroundTerminalService
+        {
+            CleanHandler = (id, _) => id == "root" && failRootCleanup
+                ? Task.FromException<IReadOnlyList<BackgroundTerminalSnapshot>>(new InvalidOperationException("Root terminal cleanup failed."))
+                : Task.FromResult<IReadOnlyList<BackgroundTerminalSnapshot>>([])
+        };
+        var chat = new RecordingChatClient();
+        await using var store = new ThreadStore(CraftPath);
+        await using var factory = CreateFactory(chat, resources);
+        await using var service = CreateService(factory, chat, store, terminals);
+        var loaded = await service.GetThreadAsync(loadedId);
+        await service.ArchiveSubAgentTreeForCloseAsync("closed").WaitAsync(timeout);
+        resources.Released.Clear();
+        var announced = new List<string>();
+        service.ThreadStatusChangedForBroadcast = (id, _, status) =>
+        {
+            if (status == ThreadStatus.Archived)
+                announced.Add(id);
+        };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.ArchiveThreadAsync("root").WaitAsync(timeout));
+
+        Assert.Empty(announced);
+        Assert.Equal(["child"], resources.Released);
+        Assert.Equal(ThreadStatus.Active, loaded.Status);
+        Assert.Equal(ThreadStatus.Active, (await store.ReadThreadSnapshotAsync("root")).Thread.Status);
+        Assert.Equal(ThreadStatus.Active, (await store.ReadThreadSnapshotAsync("child")).Thread.Status);
+        Assert.Equal(ThreadStatus.Archived, (await store.ReadThreadSnapshotAsync("closed")).Thread.Status);
+
+        await service.GetThreadAsync("child").WaitAsync(timeout);
+        var followUp = service.SubmitInputAsync("child", [new TextContent("follow-up")]).ToListAsync().AsTask();
+        Assert.Contains(await followUp.WaitAsync(timeout), e => e.EventType == SessionEventType.TurnCompleted);
+
+        failRootCleanup = false;
+        Assert.True(await service.ArchiveThreadAsync("root").WaitAsync(timeout));
+        Assert.Equal(["child", "root"], announced);
     }
 
     [Theory]

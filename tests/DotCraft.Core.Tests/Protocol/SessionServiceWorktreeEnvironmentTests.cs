@@ -409,6 +409,34 @@ public sealed class SessionServiceWorktreeEnvironmentTests : SessionServiceWorkt
     }
 
     [Fact]
+    public async Task DeleteThreadPermanentlyAsync_WhenCleanupTimesOut_DeletesThreadAndKeepsWorktree()
+    {
+        await using var agentFactory = CreateAgentFactory();
+        await using var service = CreateService(agentFactory);
+        const string branch = "dotcraft/env-cleanup-timeout";
+        var started = Path.Combine(_tempDir, ".craft", "cleanup-started");
+        var environmentPath = WriteEnvironment(new
+        {
+            cleanup = new
+            {
+                script = IsWindows
+                    ? $"Set-Content -LiteralPath '{started}' -Value started\nStart-Sleep -Seconds 90"
+                    : $": > '{started}'\nsleep 90"
+            }
+        });
+        var result = await CreateWithEnvironmentAsync(service, branch, environmentPath);
+
+        using var testDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await service.DeleteThreadPermanentlyAsync(result.Thread.Id, testDeadline.Token)
+            .WaitAsync(TimeSpan.FromSeconds(70));
+
+        Assert.True(File.Exists(started));
+        Assert.False(_store.ThreadExists(result.Thread.Id));
+        Assert.True(Directory.Exists(result.Worktree.Path));
+        Assert.Equal(0, RunGitExitCode(_tempDir, "rev-parse", "--verify", $"refs/heads/{branch}"));
+    }
+
+    [Fact]
     public async Task HandoffToLocal_WithFailingCleanupChangesNothing()
     {
         await using var agentFactory = CreateAgentFactory();

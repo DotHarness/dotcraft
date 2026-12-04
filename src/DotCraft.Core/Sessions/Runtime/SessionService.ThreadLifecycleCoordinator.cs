@@ -73,40 +73,37 @@ public sealed partial class SessionService
 
         private Task ArchiveTreeAsync(SessionThread root, bool loaded, CancellationToken ct)
         {
-            var worktrees = new List<(SessionThread Thread, bool Loaded)>();
+            var subtree = new List<(SessionThread Thread, bool Loaded)>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { root.Id };
             var interruptedTurn = false;
-            return ArchiveBranchAsync(root, loaded, ct, isRoot: true);
+            return VisitBranchAsync(root, loaded, ct, archiveCt => PrepareAndCommitArchiveAsync(subtree, interruptedTurn, archiveCt));
 
-            async Task ArchiveBranchAsync(SessionThread thread, bool threadLoaded, CancellationToken commandCt, bool isRoot = false)
+            async Task VisitBranchAsync(
+                SessionThread thread, bool threadLoaded, CancellationToken commandCt, Func<CancellationToken, Task> next)
             {
-                var previousStatus = thread.Status;
-                var needsArchive = previousStatus != ThreadStatus.Archived;
+                var needsArchive = thread.Status != ThreadStatus.Archived;
                 if (needsArchive)
                     interruptedTurn |= InterruptArchiveTurns(thread);
-
                 var children = await owner.Persistence.ListSubAgentChildrenAsync(thread.Id, includeClosed: true, commandCt);
-                foreach (var child in children)
+                await VisitChildrenAsync(0, commandCt);
+
+                Task VisitChildrenAsync(int index, CancellationToken subtreeCt)
                 {
-                    if (seen.Add(child.ChildThreadId))
-                        await owner.WithThreadForLifecycleAsync(child.ChildThreadId,
-                            (childThread, childLoaded, childCt) => ArchiveBranchAsync(childThread, childLoaded, childCt), commandCt);
+                    for (; index < children.Count; index++)
+                    {
+                        var childId = children[index].ChildThreadId;
+                        if (!seen.Add(childId))
+                            continue;
+
+                        // Hold each child's lifecycle gate through cleanup and commit of the subtree.
+                        return owner.WithThreadForLifecycleAsync(childId, (childThread, childLoaded, childCt) =>
+                            VisitBranchAsync(childThread, childLoaded, childCt, nextCt => VisitChildrenAsync(index + 1, nextCt)), subtreeCt);
+                    }
+
+                    if (needsArchive)
+                        subtree.Add((thread, threadLoaded));
+                    return next(subtreeCt);
                 }
-
-                if (needsArchive && thread.Worktree != null)
-                    worktrees.Add((thread, threadLoaded));
-
-                IReadOnlyList<(SessionThread Thread, bool Loaded)> worktreesToRelease =
-                    isRoot && !interruptedTurn ? worktrees : [];
-                if (!needsArchive)
-                {
-                    await ReleaseArchiveWorktreesAsync(worktreesToRelease, commandCt);
-                    return;
-                }
-
-                await CleanAndCommitArchiveAsync(thread, threadLoaded, worktreesToRelease, commandCt);
-                await owner.RunSessionEndHookAsync(thread);
-                PublishThreadStatusChanged(thread.Id, previousStatus, thread.Status);
             }
         }
 
@@ -223,45 +220,62 @@ public sealed partial class SessionService
             return result;
         }
 
-        private async Task CleanAndCommitArchiveAsync(
-            SessionThread thread, bool loaded, IReadOnlyList<(SessionThread Thread, bool Loaded)> worktrees, CancellationToken ct)
+        private async Task PrepareAndCommitArchiveAsync(
+            List<(SessionThread Thread, bool Loaded)> subtree, bool interruptedTurn, CancellationToken ct)
         {
-            await StopThreadTerminalsForArchiveAsync(thread.Id, ct);
-            await owner.AgentFactory.ReleaseThreadToolResourcesAsync(thread.Id, ct);
+            if (subtree.Count == 0)
+                return;
 
-            using (await owner.AcquireThreadAgentLockAsync(thread.Id, ct))
+            var agentLocks = new Queue<(ThreadRuntime? Runtime, IDisposable AgentLock)>();
+            try
             {
-                owner.ClearThreadAgentCaches(thread.Id);
-                owner._runtimeRegistry.TryGetRuntime(thread.Id, out var runtime);
-                try
+                foreach (var (thread, _) in subtree)
                 {
+                    await StopThreadTerminalsForArchiveAsync(thread.Id, ct);
+                    await owner.AgentFactory.ReleaseThreadToolResourcesAsync(thread.Id, ct);
+
+                    // Keep out callers that can rebuild the MCP runtime without using the dispatcher.
+                    var agentLock = await owner.AcquireThreadAgentLockAsync(thread.Id, ct);
+                    owner._runtimeRegistry.TryGetRuntime(thread.Id, out var runtime);
+                    agentLocks.Enqueue((runtime, agentLock));
+                    owner.ClearThreadAgentCaches(thread.Id);
                     if (runtime != null)
                         await runtime.ReleaseMcpAsync();
                     owner.ToolDispatchPolicyRegistry?.Remove(thread.Id);
                     owner.ForgetContextPages(thread.Id);
                     owner.McpAppTransientContexts?.ClearThread(thread.Id);
+                }
 
-                    await ReleaseArchiveWorktreesAsync(worktrees, ct);
+                if (!interruptedTurn)
+                {
+                    foreach (var (thread, loaded) in subtree)
+                        await owner.Worktrees.ReleaseOnArchiveAsync(thread, loaded, ct);
+                }
+
+                foreach (var (thread, loaded) in subtree)
+                {
                     ct.ThrowIfCancellationRequested();
+                    var previousStatus = thread.Status;
                     if (thread.Ephemeral)
                         thread.Status = ThreadStatus.Archived;
                     else
                         await owner.Persistence.SetStoredThreadStatusAsync(
                             thread, ThreadStatus.Archived, requireRollout: !loaded || owner.IsMaterialized(thread.Id), ct);
-                }
-                finally
-                {
-                    if (thread.Status != ThreadStatus.Archived && runtime != null)
-                        runtime.McpRefresh = new ThreadMcpRefresh();
+                    agentLocks.Dequeue().AgentLock.Dispose();
+
+                    await owner.RunSessionEndHookAsync(thread);
+                    PublishThreadStatusChanged(thread.Id, previousStatus, thread.Status);
                 }
             }
-        }
-
-        private async Task ReleaseArchiveWorktreesAsync(
-            IReadOnlyList<(SessionThread Thread, bool Loaded)> worktrees, CancellationToken ct)
-        {
-            foreach (var (thread, loaded) in worktrees)
-                await owner.Worktrees.ReleaseOnArchiveAsync(thread, loaded, ct);
+            finally
+            {
+                foreach (var (runtime, agentLock) in agentLocks)
+                {
+                    if (runtime is not null && runtime.Thread.Status != ThreadStatus.Archived)
+                        runtime.McpRefresh = new ThreadMcpRefresh();
+                    agentLock.Dispose();
+                }
+            }
         }
 
         private bool InterruptArchiveTurns(SessionThread thread)
