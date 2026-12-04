@@ -99,7 +99,7 @@ internal sealed class DreamsRequestHandler(
         var runId = NormalizeRunId(ValueOrDefault(request.Params.RunId));
         try
         {
-            return Task.FromResult(RunResult(service.ArchiveRun(runId)));
+            return Task.FromResult<object?>(RunResult(service.ArchiveRun(runId)));
         }
         catch (InvalidOperationException ex)
         {

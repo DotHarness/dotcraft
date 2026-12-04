@@ -181,7 +181,16 @@ public sealed class AppServerDynamicToolLifetimeTests : IDisposable
             cleared.Requests[0]);
     }
 
-    public void Dispose() => Directory.Delete(_workspace, recursive: true);
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(_workspace, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+    }
 
     private static RuntimeDynamicToolDeclarationSpec[] Declarations(string directDescription = "Save a note") =>
     [
@@ -350,6 +359,7 @@ public sealed class AppServerDynamicToolLifetimeTests : IDisposable
         {
             _clients.Remove(client);
             client.Connection.MarkClosed();
+            await client.Connection.CompleteThreadNotificationsAsync();
             _dynamicTools.UnbindTransport(client.Transport);
             foreach (var threadId in _generativeUi.UnbindConnection(client.Connection))
                 await _sessions.RefreshThreadAgentAsync(threadId);
@@ -360,6 +370,7 @@ public sealed class AppServerDynamicToolLifetimeTests : IDisposable
         {
             foreach (var client in _clients.ToArray())
                 await DisconnectAsync(client);
+            await _sessions.DisposeAsync();
             await _factory.DisposeAsync();
             await _store.DisposeAsync();
             _database.Dispose();
