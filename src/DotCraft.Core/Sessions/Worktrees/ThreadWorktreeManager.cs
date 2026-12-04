@@ -296,9 +296,13 @@ internal static class ThreadWorktreeManager
             NormalizeAbsolutePath(targetWorkspace, nameof(targetWorkspace)),
             ct,
             logger).ConfigureAwait(false);
-        if (!IsValidLinkedWorktree(worktreePath, targetRoot))
+        var isLinkedWorktree = IsValidLinkedWorktree(worktreePath);
+        if (isLinkedWorktree && !IsValidLinkedWorktree(worktreePath, targetRoot))
+            throw new InvalidOperationException("The worktree belongs to a different repository than the local workspace.");
+
+        if (!isLinkedWorktree)
         {
-            await TryRemoveRemnantDirectoryAndPruneAsync(worktree, dataPath, targetRoot, logger).ConfigureAwait(false);
+            await TryRemoveEmptyRemnantAndPruneAsync(worktree, dataPath, targetRoot, logger).ConfigureAwait(false);
             Skip<string>(progress, WorktreeHandoffSteps.StashSourceChanges);
             Skip<string>(progress, WorktreeHandoffSteps.DetachWorktreeBranch);
             Skip<string>(progress, WorktreeHandoffSteps.CheckoutLocalBranch);
@@ -533,7 +537,7 @@ internal static class ThreadWorktreeManager
         string repositoryRoot;
         try
         {
-            repositoryRoot = await ResolveRepositoryRootAsync(SourceWorkspace(worktree), ct, logger).ConfigureAwait(false);
+            repositoryRoot = await ResolveStableRepositoryRootAsync(worktree, ct, logger).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -586,6 +590,30 @@ internal static class ThreadWorktreeManager
         }
     }
 
+    public static async Task<string> ResolveStableRepositoryRootAsync(
+        ThreadWorktreeInfo worktree,
+        CancellationToken ct,
+        ILogger? logger = null)
+    {
+        var primary = SourceWorkspace(worktree);
+        if (Directory.Exists(primary))
+        {
+            try
+            {
+                return await ResolveRepositoryRootAsync(primary, ct, logger).ConfigureAwait(false);
+            }
+            catch (InvalidOperationException) when (!string.IsNullOrWhiteSpace(worktree.WorkspacePath)
+                                                    && !string.Equals(worktree.WorkspacePath, primary, StringComparison.OrdinalIgnoreCase))
+            {
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(worktree.WorkspacePath) && Directory.Exists(worktree.WorkspacePath))
+            return await ResolveRepositoryRootAsync(worktree.WorkspacePath, ct, logger).ConfigureAwait(false);
+
+        return await ResolveRepositoryRootAsync(primary, ct, logger).ConfigureAwait(false);
+    }
+
     public static async Task CheckOutAgainAsync(
         ThreadWorktreeInfo worktree,
         string dataPath,
@@ -593,48 +621,85 @@ internal static class ThreadWorktreeManager
         ILogger? logger = null)
     {
         var worktreePath = EnsureManagedWorktreePath(worktree, NormalizeAbsolutePath(dataPath, nameof(dataPath)));
-        var repositoryRoot = await ResolveRepositoryRootAsync(SourceWorkspace(worktree), ct, logger).ConfigureAwait(false);
-        if (IsValidLinkedWorktree(worktreePath, repositoryRoot))
+        if (IsValidLinkedWorktree(worktreePath))
             return;
 
+        var repositoryRoot = await ResolveStableRepositoryRootAsync(worktree, ct, logger).ConfigureAwait(false);
+        string? movedRemnantPath = null;
         if (Directory.Exists(worktreePath))
         {
             try
             {
-                Directory.Delete(worktreePath, recursive: true);
+                if (!Directory.EnumerateFileSystemEntries(worktreePath).Any())
+                {
+                    Directory.Delete(worktreePath, recursive: false);
+                }
+                else
+                {
+                    var suffix = Guid.NewGuid().ToString("N")[..6];
+                    movedRemnantPath = $"{worktreePath}.remnant-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{suffix}";
+                    Directory.Move(worktreePath, movedRemnantPath);
+                    logger?.LogWarning(
+                        "Preserved non-empty remnant directory from {Source} at {Backup} before restoring worktree branch {Branch}.",
+                        worktreePath,
+                        movedRemnantPath,
+                        worktree.BranchName);
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 throw new InvalidOperationException(
-                    $"Failed to remove leftover directory '{worktreePath}' before restoring worktree branch '{worktree.BranchName}': {ex.Message}",
+                    $"Failed to move leftover directory '{worktreePath}' aside before restoring worktree branch '{worktree.BranchName}': {ex.Message}",
                     ex);
             }
         }
 
-        await TryRunGitAsync(repositoryRoot, ["worktree", "prune"], ct, logger).ConfigureAwait(false);
-        Directory.CreateDirectory(Path.GetDirectoryName(worktreePath)!);
-        await RunGitRequiredAsync(
-            repositoryRoot,
-            ["worktree", "add", worktreePath, worktree.BranchName],
-            GitWorktreeTimeout,
-            $"Failed to check out branch '{worktree.BranchName}' again",
-            ct,
-            logger).ConfigureAwait(false);
-        await CopyIncludedFilesAsync(repositoryRoot, worktreePath, ct, logger).ConfigureAwait(false);
+        try
+        {
+            await TryRunGitAsync(repositoryRoot, ["worktree", "prune"], ct, logger).ConfigureAwait(false);
+            Directory.CreateDirectory(Path.GetDirectoryName(worktreePath)!);
+            await RunGitRequiredAsync(
+                repositoryRoot,
+                ["worktree", "add", worktreePath, worktree.BranchName],
+                GitWorktreeTimeout,
+                $"Failed to check out branch '{worktree.BranchName}' again",
+                ct,
+                logger).ConfigureAwait(false);
+            await CopyIncludedFilesAsync(repositoryRoot, worktreePath, ct, logger).ConfigureAwait(false);
+        }
+        catch
+        {
+            if (movedRemnantPath != null && !Directory.Exists(worktreePath) && Directory.Exists(movedRemnantPath))
+            {
+                try
+                {
+                    Directory.Move(movedRemnantPath, worktreePath);
+                }
+                catch (Exception restoreEx) when (restoreEx is IOException or UnauthorizedAccessException)
+                {
+                    logger?.LogWarning(restoreEx, "Could not move preserved remnant {Backup} back to {Path}.", movedRemnantPath, worktreePath);
+                }
+            }
+
+            throw;
+        }
     }
 
-    public static async Task TryRemoveRemnantDirectoryAndPruneAsync(
+    public static async Task TryRemoveEmptyRemnantAndPruneAsync(
         ThreadWorktreeInfo worktree,
         string dataPath,
         string repositoryRoot,
         ILogger? logger = null)
     {
         var worktreePath = EnsureManagedWorktreePath(worktree, NormalizeAbsolutePath(dataPath, nameof(dataPath)));
-        if (Directory.Exists(worktreePath) && !IsValidLinkedWorktree(worktreePath, repositoryRoot))
+        if (Directory.Exists(worktreePath) && !IsValidLinkedWorktree(worktreePath))
         {
             try
             {
-                Directory.Delete(worktreePath, recursive: true);
+                if (!Directory.EnumerateFileSystemEntries(worktreePath).Any())
+                    Directory.Delete(worktreePath, recursive: false);
+                else
+                    logger?.LogWarning("Preserved non-empty remnant worktree directory {Path} on disk during detach.", worktreePath);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -784,7 +849,7 @@ internal static class ThreadWorktreeManager
         string repositoryRoot;
         try
         {
-            repositoryRoot = await ResolveRepositoryRootAsync(SourceWorkspace(worktree), ct, logger).ConfigureAwait(false);
+            repositoryRoot = await ResolveStableRepositoryRootAsync(worktree, ct, logger).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
         {

@@ -479,8 +479,26 @@ public sealed partial class SessionService
                 var status = await ThreadWorktreeManager.GetStatusAsync(thread.Id, worktree, ct, owner.Logger);
                 if (!status.Exists || !status.IsGitWorktree || status.HasUncommittedChanges)
                     return;
-                if (await owner.WorktreeEnvironments.TryCleanUpAsync(worktree, thread.Id, ct))
-                    await ThreadWorktreeManager.RemoveCheckoutAsync(worktree, owner.DataPath, ct, owner.Logger);
+
+                var liveBranch = await WorktreeGitOperations.GitReadAsync(
+                    worktree.Path,
+                    ["branch", "--show-current"],
+                    ct,
+                    owner.Logger);
+                if (string.IsNullOrWhiteSpace(liveBranch))
+                    return;
+
+                var effectiveWorktree = worktree;
+                if (!string.Equals(liveBranch, worktree.BranchName, StringComparison.Ordinal))
+                {
+                    effectiveWorktree = worktree with { BranchName = liveBranch };
+                    thread.Worktree = effectiveWorktree;
+                    if (!thread.Ephemeral)
+                        await owner.PersistThreadWithMaterializationAsync(thread, ct);
+                }
+
+                if (await owner.WorktreeEnvironments.TryCleanUpAsync(effectiveWorktree, thread.Id, ct))
+                    await ThreadWorktreeManager.RemoveCheckoutAsync(effectiveWorktree, owner.DataPath, ct, owner.Logger);
             }, thread.Id);
         }
 
@@ -512,16 +530,10 @@ public sealed partial class SessionService
             if (thread.Worktree is not { } worktree)
                 return false;
 
-            var sourceWorkspace = !string.IsNullOrWhiteSpace(worktree.SourceWorkspacePath)
-                ? worktree.SourceWorkspacePath
-                : worktree.WorkspacePath;
-            var repositoryRoot = await WorktreeGitOperations.ResolveRepositoryRootAsync(
-                WorktreeGitOperations.NormalizeAbsolutePath(sourceWorkspace, nameof(sourceWorkspace)),
-                ct,
-                owner.Logger);
-            if (WorktreeGitOperations.IsValidLinkedWorktree(worktree.Path, repositoryRoot))
+            if (WorktreeGitOperations.IsValidLinkedWorktree(worktree.Path))
                 return false;
 
+            var repositoryRoot = await ThreadWorktreeManager.ResolveStableRepositoryRootAsync(worktree, ct, owner.Logger);
             if (!await WorktreeGitOperations.BranchExistsAsync(repositoryRoot, worktree.BranchName, ct, owner.Logger))
             {
                 if (!detachIfBranchMissing)
@@ -530,7 +542,7 @@ public sealed partial class SessionService
                         $"Worktree branch '{worktree.BranchName}' no longer exists. Detach this conversation back to the local workspace to continue.");
                 }
 
-                await ThreadWorktreeManager.TryRemoveRemnantDirectoryAndPruneAsync(
+                await ThreadWorktreeManager.TryRemoveEmptyRemnantAndPruneAsync(
                     worktree,
                     owner.DataPath,
                     repositoryRoot,

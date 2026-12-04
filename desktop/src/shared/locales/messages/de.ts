@@ -2342,7 +2342,7 @@ export const MESSAGES_DE = {
   'workspaceFooter.detachLocalSuccessDescription': 'Dieser Chat läuft jetzt in {{workspace}}.',
   'workspaceFooter.detachLocalCheckout': 'Lokaler Checkout',
   'workspaceFooter.detachLocalCheckoutUnchanged': 'Bleibt unverändert',
-  'workspaceFooter.detachLocalNotice': 'Verbliebene nicht verfolgte Ordner des entfernten Worktrees werden automatisch bereinigt.',
+  'workspaceFooter.detachLocalNotice': 'Leere Restordner werden automatisch entfernt, und verbleibende Dateien auf der Festplatte bleiben erhalten.',
   'worktreeRecovery.cleanedUpTitle': 'Worktree bereinigt',
   'worktreeRecovery.cleanedUpBody': 'Der Worktree dieses Chats wurde entfernt, um Speicherplatz zu sparen',
   'worktreeRecovery.missingTitle': 'Aktuelles Arbeitsverzeichnis fehlt',

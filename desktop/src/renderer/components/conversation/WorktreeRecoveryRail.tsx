@@ -60,15 +60,20 @@ export function WorktreeRecoveryRail({
               {t('worktreeRecovery.detachCta')}
             </Button>
           ) : (
-            <Button
-              size="sm"
-              variant="primary"
-              iconLeft={<RotateCcw size={13} />}
-              loading={busy}
-              onClick={onRestore}
-            >
-              {t('worktreeRecovery.restoreCta')}
-            </Button>
+            <>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={onDetach}>
+                {t('worktreeRecovery.detachCta')}
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                iconLeft={<RotateCcw size={13} />}
+                loading={busy}
+                onClick={onRestore}
+              >
+                {t('worktreeRecovery.restoreCta')}
+              </Button>
+            </>
           )}
         </div>
       </div>

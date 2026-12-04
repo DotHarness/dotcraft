@@ -2342,7 +2342,7 @@ export const MESSAGES_JA = {
   'workspaceFooter.detachLocalSuccessDescription': 'このチャットは現在 {{workspace}} で実行されています。',
   'workspaceFooter.detachLocalCheckout': 'ローカルチェックアウト',
   'workspaceFooter.detachLocalCheckoutUnchanged': '変更なし',
-  'workspaceFooter.detachLocalNotice': '削除済み worktree に残った未追跡フォルダは自動的に整理されます。',
+  'workspaceFooter.detachLocalNotice': '空の残存フォルダは自動的に削除され、ディスク上に残っているファイルは保持されます。',
   'worktreeRecovery.cleanedUpTitle': 'Worktree は整理されました',
   'worktreeRecovery.cleanedUpBody': 'ディスク容量を節約するため、このチャットの worktree は削除されました',
   'worktreeRecovery.missingTitle': '現在の作業ディレクトリが見つかりません',

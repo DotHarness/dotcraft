@@ -3308,7 +3308,7 @@ export const MESSAGES_ZH_HANS = {
   'workspaceFooter.detachLocalSuccessDescription': '此对话现在运行在 {{workspace}}。',
   'workspaceFooter.detachLocalCheckout': '本地检出',
   'workspaceFooter.detachLocalCheckoutUnchanged': '保持当前分支不变',
-  'workspaceFooter.detachLocalNotice': '已移除 worktree 中残留的未跟踪目录会自动清理。',
+  'workspaceFooter.detachLocalNotice': '空的残余目录会自动清理，磁盘上残留的文件会被保留。',
   'worktreeRecovery.cleanedUpTitle': 'Worktree 已清理',
   'worktreeRecovery.cleanedUpBody': '此对话的 worktree 已被移除以释放磁盘空间',
   'worktreeRecovery.missingTitle': '当前工作目录缺失',

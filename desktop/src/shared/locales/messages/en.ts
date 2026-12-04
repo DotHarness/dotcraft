@@ -3365,7 +3365,7 @@ export const MESSAGES_EN = {
   'workspaceFooter.detachLocalSuccessDescription': 'This chat is now running in {{workspace}}.',
   'workspaceFooter.detachLocalCheckout': 'Local checkout',
   'workspaceFooter.detachLocalCheckoutUnchanged': 'Stays unchanged',
-  'workspaceFooter.detachLocalNotice': 'Any leftover untracked folder from the removed worktree is cleaned up automatically.',
+  'workspaceFooter.detachLocalNotice': 'Empty leftover folders are removed automatically, and any remaining files on disk are kept.',
   'worktreeRecovery.cleanedUpTitle': 'Worktree cleaned up',
   'worktreeRecovery.cleanedUpBody': 'This chat’s worktree was removed to save disk space',
   'worktreeRecovery.missingTitle': 'Current working directory missing',

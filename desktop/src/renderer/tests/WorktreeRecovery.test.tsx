@@ -79,6 +79,7 @@ describe('Worktree recovery UI', () => {
     )
 
     expect(await screen.findByText('Worktree cleaned up')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Detach to local' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Restore worktree' }))
 
     await waitFor(() => {

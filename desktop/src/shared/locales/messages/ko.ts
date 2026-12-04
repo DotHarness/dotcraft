@@ -2344,7 +2344,7 @@ export const MESSAGES_KO = {
   'workspaceFooter.detachLocalSuccessDescription': '이 대화는 이제 {{workspace}}에서 실행됩니다.',
   'workspaceFooter.detachLocalCheckout': '로컬 체크아웃',
   'workspaceFooter.detachLocalCheckoutUnchanged': '변경 없음',
-  'workspaceFooter.detachLocalNotice': '제거된 worktree에 남은 추적되지 않은 폴더는 자동으로 정리됩니다.',
+  'workspaceFooter.detachLocalNotice': '빈 잔여 폴더는 자동으로 제거되며, 디스크에 남아 있는 파일은 보존됩니다.',
   'worktreeRecovery.cleanedUpTitle': 'Worktree가 정리됨',
   'worktreeRecovery.cleanedUpBody': '디스크 공간을 절약하기 위해 이 대화의 worktree가 제거되었습니다',
   'worktreeRecovery.missingTitle': '현재 작업 디렉터리 없음',

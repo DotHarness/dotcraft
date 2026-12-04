@@ -45,7 +45,7 @@ public sealed class SessionServiceWorktreeRecoveryTests : SessionServiceWorktree
 
         Assert.True(await service.UnarchiveThreadAsync(thread.Id));
 
-        Assert.False(Directory.Exists(worktree.Path));
+        Assert.True(File.Exists(Path.Combine(worktree.Path, "packages", "demo", "node_modules", "leftover.txt")));
         Assert.NotNull(broadcastThread);
         Assert.Null(broadcastThread!.Worktree);
 
@@ -77,6 +77,10 @@ public sealed class SessionServiceWorktreeRecoveryTests : SessionServiceWorktree
         Assert.True(File.Exists(Path.Combine(worktree.Path, ".git")));
         Assert.True(File.Exists(Path.Combine(worktree.Path, "README.md")));
         Assert.Equal(worktree.BranchName, RunGitCapture(worktree.Path, "branch", "--show-current").Trim());
+        var backupDir = Assert.Single(Directory.GetDirectories(
+            Path.GetDirectoryName(worktree.Path)!,
+            $"{Path.GetFileName(worktree.Path)}.remnant-*"));
+        Assert.True(File.Exists(Path.Combine(backupDir, "packages", "demo", "node_modules", "leftover.txt")));
         var snapshot = await service.ReadThreadSnapshotAsync(thread.Id);
         Assert.NotNull(snapshot.Thread.Worktree);
     }
@@ -106,7 +110,7 @@ public sealed class SessionServiceWorktreeRecoveryTests : SessionServiceWorktree
         Assert.Null(result.Thread.Worktree);
         Assert.Null(result.Thread.Configuration?.ExecutionWorkspaceOverride);
         Assert.Equal(WorktreeDirtyHandoffStatuses.Skipped, result.DirtyHandoff?.Status);
-        Assert.False(Directory.Exists(worktree.Path));
+        Assert.True(File.Exists(Path.Combine(worktree.Path, "packages", "demo", "node_modules", "leftover.txt")));
         Assert.Equal(originalMainBranch, RunGitCapture(_tempDir, "branch", "--show-current").Trim());
         Assert.Contains((WorktreeHandoffSteps.DetachWorktreeBranch, WorktreeHandoffStepStatuses.Skipped), steps);
         Assert.Contains((WorktreeHandoffSteps.CheckoutLocalBranch, WorktreeHandoffStepStatuses.Skipped), steps);
@@ -181,6 +185,92 @@ public sealed class SessionServiceWorktreeRecoveryTests : SessionServiceWorktree
         RunGit("worktree", "remove", "--force", worktree.Path);
         RunGit("branch", "-D", worktree.BranchName);
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.RestoreWorktreeAsync(thread.Id));
+    }
+
+    [Fact]
+    public async Task HandoffThreadWorktreeAsync_ToLocalRejectsDifferentRepositoryWithoutDeletingLiveWorktree()
+    {
+        await using var agentFactory = CreateAgentFactory();
+        var service = CreateService(agentFactory);
+        var thread = await service.CreateThreadAsync(MakeIdentity());
+        var worktree = await HandoffAsync(service, thread.Id, "dotcraft/cross-repo-guard");
+        File.WriteAllText(Path.Combine(worktree.Path, "unsaved.txt"), "keep me");
+
+        var otherRepo = Path.Combine(Path.GetTempPath(), "dotcraft-other-repo", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(otherRepo);
+        try
+        {
+            RunGitCapture(otherRepo, "init");
+            RunGitCapture(otherRepo, "config", "user.email", "test@example.com");
+            RunGitCapture(otherRepo, "config", "user.name", "Test User");
+            File.WriteAllText(Path.Combine(otherRepo, "OTHER.md"), "other");
+            RunGitCapture(otherRepo, "add", "OTHER.md");
+            RunGitCapture(otherRepo, "commit", "-m", "init");
+
+            var loaded = await service.GetThreadAsync(thread.Id);
+            loaded.Configuration!.Cwd = otherRepo;
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.HandoffThreadWorktreeAsync(new WorktreeHandoffOptions
+            {
+                ThreadId = thread.Id,
+                Mode = WorktreeHandoffModes.Local
+            }));
+
+            Assert.True(File.Exists(Path.Combine(worktree.Path, ".git")));
+            Assert.Equal("keep me", File.ReadAllText(Path.Combine(worktree.Path, "unsaved.txt")));
+        }
+        finally
+        {
+            try { Directory.Delete(otherRepo, recursive: true); }
+            catch { }
+        }
+    }
+
+    [Fact]
+    public async Task ArchiveAndUnarchive_PersistsRenamedWorktreeBranchAndRestoresIt()
+    {
+        await using var agentFactory = CreateAgentFactory();
+        var service = CreateService(agentFactory);
+        var thread = await service.CreateThreadAsync(MakeIdentity());
+        var worktree = await HandoffAsync(service, thread.Id, "dotcraft/old-branch-name");
+
+        RunGitCapture(worktree.Path, "branch", "-m", "dotcraft/old-branch-name", "feat/renamed-live");
+
+        await service.ArchiveThreadAsync(thread.Id);
+        Assert.False(Directory.Exists(worktree.Path));
+
+        Assert.True(await service.UnarchiveThreadAsync(thread.Id));
+
+        Assert.True(File.Exists(Path.Combine(worktree.Path, ".git")));
+        Assert.Equal("feat/renamed-live", RunGitCapture(worktree.Path, "branch", "--show-current").Trim());
+        var snapshot = await service.ReadThreadSnapshotAsync(thread.Id);
+        Assert.Equal("feat/renamed-live", snapshot.Thread.Worktree?.BranchName);
+    }
+
+    [Fact]
+    public async Task RestoreWorktreeAsync_SucceedsWhenOriginalSourceSubdirectoryNoLongerExists()
+    {
+        var subDir = Path.Combine(_tempDir, "only-on-temp-branch");
+        Directory.CreateDirectory(subDir);
+        File.WriteAllText(Path.Combine(subDir, "item.txt"), "sub");
+        RunGit("add", "only-on-temp-branch/item.txt");
+        RunGit("commit", "-m", "add subdir");
+
+        await using var agentFactory = CreateAgentFactory();
+        var service = CreateService(agentFactory);
+        var thread = await service.CreateThreadAsync(MakeIdentity());
+        var worktree = await HandoffAsync(service, thread.Id, "dotcraft/subdir-source");
+        var loaded = await service.GetThreadAsync(thread.Id);
+        loaded.Worktree = worktree with { SourceWorkspacePath = subDir };
+
+        Directory.Delete(subDir, recursive: true);
+
+        var healthyStatus = await service.RestoreWorktreeAsync(thread.Id);
+        Assert.True(healthyStatus.IsGitWorktree);
+
+        RunGit("worktree", "remove", "--force", worktree.Path);
+        var restoredStatus = await service.RestoreWorktreeAsync(thread.Id);
+        Assert.True(restoredStatus.IsGitWorktree);
     }
 
     private static void CreateRemnantDirectory(string worktreePath)

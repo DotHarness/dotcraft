@@ -2342,7 +2342,7 @@ export const MESSAGES_ES = {
   'workspaceFooter.detachLocalSuccessDescription': 'Este chat ahora se ejecuta en {{workspace}}.',
   'workspaceFooter.detachLocalCheckout': 'Copia local',
   'workspaceFooter.detachLocalCheckoutUnchanged': 'Sin cambios',
-  'workspaceFooter.detachLocalNotice': 'Cualquier carpeta residual sin seguimiento del worktree eliminado se limpiará automáticamente.',
+  'workspaceFooter.detachLocalNotice': 'Las carpetas residuales vacías se eliminan automáticamente y los archivos que queden en disco se conservan.',
   'worktreeRecovery.cleanedUpTitle': 'Worktree limpiado',
   'worktreeRecovery.cleanedUpBody': 'Se eliminó el worktree de este chat para ahorrar espacio en disco',
   'worktreeRecovery.missingTitle': 'Falta el directorio de trabajo actual',
