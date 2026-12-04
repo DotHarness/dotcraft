@@ -1,9 +1,14 @@
 import type { JSX } from 'react'
 import { useT } from '../../../../contexts/LocaleContext'
 import { useConfigSetting } from '../../../../stores/configStore'
+import { useConversationStore } from '../../../../stores/conversationStore'
 import { useThreadStore } from '../../../../stores/threadStore'
 import { formatCompactCount } from '../../../../utils/formatCompactCount'
-import { noteAutoCompactDefaultChanged, refreshThreadContextUsage } from '../../../../utils/threadContextUsage'
+import {
+  noteAutoCompactDefaultChanged,
+  notePendingAutoCompactRefresh,
+  refreshThreadContextUsage
+} from '../../../../utils/threadContextUsage'
 import { AUTO_COMPACT_WINDOWS } from '../../../conversation/summary/autoCompactWindow'
 import { SettingsRow } from '../../SettingsGroup'
 import { SettingsSelect } from '../../ui/SettingsSelect'
@@ -25,7 +30,14 @@ export function AutoCompactWindowSettingsRow(): JSX.Element {
     if (!saved) return
     noteAutoCompactDefaultChanged()
     const threadId = useThreadStore.getState().activeThreadId
-    if (threadId) void refreshThreadContextUsage(threadId).catch(() => {})
+    if (!threadId) return
+    const conversation = useConversationStore.getState()
+    const running = conversation.turnStatus !== 'idle' || conversation.maintenanceKind != null
+    if (running) {
+      notePendingAutoCompactRefresh(threadId)
+    } else {
+      void refreshThreadContextUsage(threadId).catch(() => {})
+    }
   }
 
   return (

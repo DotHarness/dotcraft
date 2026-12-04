@@ -783,6 +783,7 @@ public sealed partial class SessionService
                     PublishTurnPersistenceFailure(thread, turn, turnRuntime, eventChannel, NextItemSeq(), ex);
                     return;
                 }
+                admittedRuntime.ClearActiveCompactionPipeline(admittedCompactionPipeline);
                 eventChannel.EmitTurnFailed(turn, errorMsg);
                 ThreadRuntimeSignalForBroadcast?.Invoke(threadId, SessionThreadRuntimeSignal.TurnFailed, turn);
             }
@@ -840,6 +841,7 @@ public sealed partial class SessionService
                 var agent = executionResources.Agent;
                 modelRuntime = executionResources.ModelRuntime;
                 admittedCompactionPipeline = executionResources.CompactionPipeline;
+                admittedRuntime.SetActiveCompactionPipeline(admittedCompactionPipeline);
                 turnRuntime.ToolSnapshot = executionResources.ToolSnapshot;
                 var toolLocation = executionResources.ToolLocation ?? new ToolLocation(turnContext.Workspace);
                 toolLocation.MoveTo(turnContext.Workspace);
@@ -1555,6 +1557,7 @@ public sealed partial class SessionService
                     });
                 FlushTurnDiff(turnRuntime, eventChannel);
                 await RecordTurnResultReadStateAsync(thread, turn);
+                admittedRuntime.ClearActiveCompactionPipeline(admittedCompactionPipeline);
                 eventChannel.EmitTurnCompleted(turn);
 
                 retiredResourcesReleased = await RunCompletedTurnFollowupAsync(thread, turn).ConfigureAwait(false);
@@ -1579,6 +1582,7 @@ public sealed partial class SessionService
                 await PersistCancelledTurnAsync();
                 FlushTurnDiff(turnRuntime, eventChannel);
                 await RecordTurnResultReadStateAsync(thread, turn);
+                admittedRuntime.ClearActiveCompactionPipeline(admittedCompactionPipeline);
                 eventChannel.EmitTurnCancelled(turn, "Cancelled by request");
                 ThreadRuntimeSignalForBroadcast?.Invoke(threadId, SessionThreadRuntimeSignal.TurnCancelled, turn);
             }
@@ -1841,6 +1845,7 @@ public sealed partial class SessionService
             }
             finally
             {
+                admittedRuntime.ClearActiveCompactionPipeline(admittedCompactionPipeline);
                 if (boardInbox is not null)
                 {
                     boardInbox.Dispose();

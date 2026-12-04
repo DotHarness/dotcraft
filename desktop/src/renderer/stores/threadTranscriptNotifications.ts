@@ -8,6 +8,7 @@ import { usePetStore } from '../pet/petStore'
 import { presentFind } from '../pet/giftStore'
 import { addToast } from './toastStore'
 import { serverFallbackText } from '../utils/appServerErrorText'
+import { refreshPendingThreadContextUsage } from '../utils/threadContextUsage'
 import { normalizeRemoteFileTransferProgress } from '../utils/remoteToolHostDisplay'
 import { autoOpenWorkflowLaunch } from '../components/workflow/WorkflowToolCard'
 import { reloadVisualizationsReferencedBy } from '../components/conversation/visualizationReloads'
@@ -75,6 +76,7 @@ export function applyThreadTranscriptNotification(
       applyThreadTurnRuntime(completedThreadId, rawTurn, false)
       if (completedThreadId && context.foreground) {
         void window.api.skillMarket?.cleanupDotCraftInstall?.({ threadId: completedThreadId }).catch(() => {})
+        void refreshPendingThreadContextUsage(completedThreadId).catch(() => {})
       }
 
       return true
@@ -89,6 +91,9 @@ export function applyThreadTranscriptNotification(
       }
       conversationFor(failedThreadId)?.onTurnFailed(rawTurn, error)
       applyThreadTurnRuntime(failedThreadId, rawTurn, false)
+      if (failedThreadId && context.foreground) {
+        void refreshPendingThreadContextUsage(failedThreadId).catch(() => {})
+      }
 
       return true
     }
@@ -102,6 +107,9 @@ export function applyThreadTranscriptNotification(
       }
       conversationFor(cancelledThreadId)?.onTurnCancelled(rawTurn, reason)
       applyThreadTurnRuntime(cancelledThreadId, rawTurn, false)
+      if (cancelledThreadId && context.foreground) {
+        void refreshPendingThreadContextUsage(cancelledThreadId).catch(() => {})
+      }
 
       return true
     }

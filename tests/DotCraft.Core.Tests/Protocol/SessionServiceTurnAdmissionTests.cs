@@ -99,6 +99,38 @@ public sealed partial class SessionServiceTurnAdmissionTests
     }
 
     [Fact]
+    public async Task RunningTurn_ContextUsageSnapshotKeepsAdmittedWindowUntilTurnCompletes()
+    {
+        await using var h = new AdmissionHarness(blockRequests: true);
+        h.Provider.ReportedContextTokens = 1_000;
+        var thread = await h.CreateThreadAsync();
+        var initialWindow = h.Service.TryGetContextUsageSnapshot(thread.Id)!.ContextWindow;
+
+        var admitted = await h.Service.StartOrSteerTurnAsync(thread.Id, [new TextContent("go")]);
+        var drain = DrainAsync(admitted.Events!);
+        await h.Provider.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        h.Config.Compaction.AutoCompactWindow = 150_000;
+        var duringById = h.Service.TryGetContextUsageSnapshot(thread.Id);
+        var duringByThread = h.Service.TryGetContextUsageSnapshot(thread);
+        Assert.NotNull(duringById);
+        Assert.NotNull(duringByThread);
+        Assert.Equal(initialWindow, duringById!.ContextWindow);
+        Assert.Equal(initialWindow, duringByThread!.ContextWindow);
+
+        h.Provider.Release.TrySetResult();
+        var events = await drain.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var usage = events.Select(e => e.UsageDeltaPayload?.ContextUsage).Last(u => u is not null)!;
+        Assert.Equal(initialWindow, usage.ContextWindow);
+
+        var afterTurn = h.Service.TryGetContextUsageSnapshot(thread.Id);
+        Assert.NotNull(afterTurn);
+        Assert.Equal(150_000, afterTurn!.ContextWindow);
+        Assert.Equal(150_000, afterTurn.AutoContextWindow);
+    }
+
+    [Fact]
     public async Task ActiveSubmission_SteersOnceAndRetainsTheActiveConfiguration()
     {
         await using var h = new AdmissionHarness(blockRequests: true);

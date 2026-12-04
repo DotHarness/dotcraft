@@ -19,12 +19,15 @@ public sealed partial class SessionService
 
             try
             {
+                var activePipeline = owner._runtimeRegistry.TryGetRuntime(threadId, out var runtime)
+                    ? runtime.ActiveCompactionPipeline
+                    : null;
                 return owner.CreateContextUsageSnapshot(
                     threadId,
                     snapshot.Tokens,
                     snapshot.Source,
                     snapshot.IsEstimate,
-                    thread is null ? null : owner.GetCompactionPipelineForThread(threadId, thread));
+                    activePipeline ?? (thread is null ? null : owner.GetCompactionPipelineForThread(threadId, thread)));
             }
             catch (ModelProviderConfigurationException ex) when (ex.ErrorCode == ModelCatalogErrorCode.ProviderNotConfigured)
             {
