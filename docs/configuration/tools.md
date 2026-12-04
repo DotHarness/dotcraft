@@ -18,7 +18,7 @@ Limits and switches for the built-in tools. What the agent may touch is set in [
 |---|---|---|
 | `Tools.Shell.Background.Enabled` | Enable background terminal sessions | `true` |
 | `Tools.Shell.Background.ForegroundBudgetMs` | How long the agent waits for a command before it continues in the background. A message you send while it waits moves it to the background at once | `120000` |
-| `Tools.Shell.Background.DefaultYieldTimeMs` | Default wait before a command started in the background returns its session | `10000` |
+| `Tools.Shell.Background.DefaultYieldTimeMs` | Default wait when `waitFor` is set on a background launch with `yieldTimeMs` omitted (otherwise `runInBackground: true` returns immediately) | `10000` |
 | `Tools.Shell.Background.MaxYieldTimeMs` | Maximum wait for a background command to return, and for a background-session read or write | `300000` |
 | `Tools.Shell.Background.MaxSessionsPerThread` | Maximum concurrent background terminals per chat | `8` |
 | `Tools.Shell.Background.MaxSessionsPerWorkspace` | Maximum concurrent background terminals in one workspace | `32` |

@@ -39,9 +39,6 @@ public sealed class SkillViewTool(
                 skill.Name,
                 ToolUsageSource.FromSkill(skill.Source, skill.PluginId));
 
-        if (skill.AlwaysLoaded)
-            return $"Skill '{skill.Name}' is already active in instructions.";
-
         return skill.Content;
     }
 }

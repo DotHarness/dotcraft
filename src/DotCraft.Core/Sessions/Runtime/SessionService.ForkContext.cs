@@ -196,17 +196,17 @@ public sealed partial class SessionService
         SessionThread fork,
         EffectiveModelRuntime model)
     {
-        var sourceModel = ResolveForkModel(source);
-        if (!string.Equals(sourceModel.ProviderId, model.ProviderId, StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(sourceModel.Protocol, model.Protocol, StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(sourceModel.Model, model.Model, StringComparison.Ordinal))
-        {
-            return;
-        }
-
         IChatClient? chatClient;
         try
         {
+            var sourceModel = ResolveForkModel(source);
+            if (!string.Equals(sourceModel.ProviderId, model.ProviderId, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(sourceModel.Protocol, model.Protocol, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(sourceModel.Model, model.Model, StringComparison.Ordinal))
+            {
+                return;
+            }
+
             chatClient = ResolveThreadChatClient(AgentFactory.RuntimeContext, model);
         }
         catch (ArgumentException)

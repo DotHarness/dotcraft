@@ -217,11 +217,7 @@ Before creating the child, Session Core resolves the final provider. A provider 
 or has no usable credentials rejects the spawn with a stable error naming the provider, and no child
 is created.
 
-A bounded child on another protocol materializes its selected Turns from provider-neutral history,
-as a [protocol switch](../architecture/model-runtime.md#9-lifecycle-contract) does; provider-native
-reasoning payloads from the parent do not carry over.
-
-`SpawnAgent` accepts optional `model` and `reasoningEffort` arguments, valid only for fresh and bounded
+`SpawnAgent` accepts optional `model` and `reasoningEffort` arguments, valid only for fresh
 children. `model` must name an override from the calling thread's current choices. Full-history children
 reject either argument. Unknown models and provider rejection follow normal Turn failure.
 

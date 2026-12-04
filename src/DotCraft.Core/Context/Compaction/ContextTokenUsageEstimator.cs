@@ -108,7 +108,7 @@ internal static class ContextTokenUsageEstimator
         bool awaitingRequestFingerprint)
     {
         if (awaitingRequestFingerprint)
-            return new ContextTokenUsageEstimate(providerTokens, source, EligibleForAutoCompact: false, IsEstimate: false);
+            return new ContextTokenUsageEstimate(providerTokens, source, EligibleForAutoCompact: false, IsEstimate: false, PreserveMeasuredDisplay: true);
 
         var fallbackTokens = Math.Max(providerTokens, estimatedTokens);
         return new ContextTokenUsageEstimate(

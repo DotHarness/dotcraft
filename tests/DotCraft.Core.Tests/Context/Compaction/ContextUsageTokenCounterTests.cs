@@ -417,5 +417,6 @@ public sealed class ContextUsageTokenCounterTests
         Assert.Equal("persisted_provider_context", awaitingRequest.Source);
         Assert.Equal(103_000, awaitingRequest.Tokens);
         Assert.False(awaitingRequest.EligibleForAutoCompact);
+        Assert.True(awaitingRequest.PreserveMeasuredDisplay);
     }
 }

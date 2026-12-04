@@ -17,7 +17,7 @@ public sealed partial class SessionService
         WorldStateRender Render,
         bool Full);
 
-    private WorldStateTurnUpdate BuildWorldStateUpdate(
+    private async Task<WorldStateTurnUpdate> BuildWorldStateUpdateAsync(
         SessionThread thread,
         string turnId,
         string workspacePath,
@@ -29,7 +29,8 @@ public sealed partial class SessionService
         ThreadGoal? threadGoal,
         string? sessionStartHookContext,
         ClientSurface? clientSurface,
-        bool forceFull = false)
+        bool forceFull = false,
+        CancellationToken ct = default)
     {
         var world = WorldStateComposer.Build(
             [
@@ -81,7 +82,7 @@ public sealed partial class SessionService
                     WorldStateComposer.ItemKind(fragment.SectionId),
                     fragment.Text))
             .ToList();
-        if (!forceFull && BuildStaleTaskListReminder(thread, history, carrier) is { } staleList)
+        if (!forceFull && await BuildStaleTaskListReminderAsync(thread, history, carrier, ct).ConfigureAwait(false) is { } staleList)
             items.Add(staleList);
 
         return new WorldStateTurnUpdate(items, render, full);
@@ -97,39 +98,61 @@ public sealed partial class SessionService
                 "SkillView",
                 StringComparison.OrdinalIgnoreCase));
 
-    private ChatMessage? BuildStaleTaskListReminder(
+    private async Task<ChatMessage?> BuildStaleTaskListReminderAsync(
         SessionThread thread,
         IReadOnlyList<ChatMessage> history,
-        ThreadContextCarrier carrier)
+        ThreadContextCarrier carrier,
+        CancellationToken ct)
     {
-        var todoWriteCallIds = CollectCodeModeTodoWriteCallIds(thread);
-        if (!TaskListReminders.IsStale(history, todoWriteCallIds)
+        if (!TaskListReminders.IsStale(history)
             || agentFactory.PlanStore?.LoadStructuredPlan(thread.Id) is not { } plan
             || !TaskListReminders.IsOpen(plan))
             return null;
 
-        return ThreadContextItems.Create(carrier, TaskListReminders.StaleKind, TaskListReminders.Stale(plan));
-    }
+        var todoWriteCallIds = CollectCodeModeTodoWriteCallIds(thread.Turns);
+        if (!TaskListReminders.IsStale(history, todoWriteCallIds))
+            return null;
 
-    private static HashSet<string>? CollectCodeModeTodoWriteCallIds(SessionThread thread)
-    {
-        HashSet<string>? ids = null;
-        foreach (var turn in thread.Turns)
+        if (thread.OmittedTurnCount > 0)
         {
-            foreach (var item in turn.Items)
+            var residentIds = thread.Turns.Select(static turn => turn.Id).ToHashSet(StringComparer.Ordinal);
+            var scannedOmitted = 0;
+            await foreach (var persistedTurn in ReadThreadTurnsAsync(thread.Id, ThreadHistorySortDirection.Descending, ct: ct).ConfigureAwait(false))
             {
-                if (string.IsNullOrEmpty(item.InvocationSourceId))
+                if (residentIds.Contains(persistedTurn.Id))
                     continue;
-                if (item.Payload is ToolCallPayload { Namespace: null, ToolName: "TodoWrite" }
-                    or ToolResultPayload { Namespace: null, ToolName: "TodoWrite" })
-                {
-                    ids ??= new HashSet<string>(StringComparer.Ordinal);
-                    ids.Add(item.InvocationSourceId);
-                }
+                CollectCodeModeTodoWriteCallIds(persistedTurn, ref todoWriteCallIds);
+                if (!TaskListReminders.IsStale(history, todoWriteCallIds))
+                    return null;
+                if (++scannedOmitted >= TaskListReminders.AssistantMessagesBeforeReminder)
+                    break;
             }
         }
 
+        return ThreadContextItems.Create(carrier, TaskListReminders.StaleKind, TaskListReminders.Stale(plan));
+    }
+
+    private static HashSet<string>? CollectCodeModeTodoWriteCallIds(IEnumerable<SessionTurn> turns)
+    {
+        HashSet<string>? ids = null;
+        foreach (var turn in turns)
+            CollectCodeModeTodoWriteCallIds(turn, ref ids);
         return ids;
+    }
+
+    private static void CollectCodeModeTodoWriteCallIds(SessionTurn turn, ref HashSet<string>? ids)
+    {
+        foreach (var item in turn.Items)
+        {
+            if (string.IsNullOrEmpty(item.InvocationSourceId))
+                continue;
+            if (item.Payload is ToolCallPayload { Namespace: null, ToolName: "TodoWrite" }
+                or ToolResultPayload { Namespace: null, ToolName: "TodoWrite" })
+            {
+                ids ??= new HashSet<string>(StringComparer.Ordinal);
+                ids.Add(item.InvocationSourceId);
+            }
+        }
     }
 
     private void CommitWorldStateUpdate(
@@ -199,7 +222,7 @@ public sealed partial class SessionService
             ? await persistence.GetThreadGoalAsync(thread.Id, ct).ConfigureAwait(false)
             : null;
 
-        var update = BuildWorldStateUpdate(
+        var update = await BuildWorldStateUpdateAsync(
             thread,
             turnId,
             workspacePath,
@@ -210,7 +233,8 @@ public sealed partial class SessionService
             hasActivePlan,
             goal,
             sessionStartHookContext,
-            clientSurface: null);
+            clientSurface: null,
+            ct: ct).ConfigureAwait(false);
         CommitWorldStateUpdate(thread.Id, turnId, update, modeManager);
         return update.Items;
     }

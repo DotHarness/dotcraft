@@ -61,7 +61,7 @@ public sealed class ShellTools
         [Description("The shell command to execute.")] string command,
         [Description("Optional working directory for the command.")] string? workingDir = null,
         [Description("Run the command in the background when you do not need its result right away. You will be notified when it finishes. Do not append '&'.")] bool runInBackground = false,
-        [Description("Maximum milliseconds to wait before returning a session ID for a still-running command. Commands that finish sooner return immediately. Omit this parameter to use the default.")] int? yieldTimeMs = null,
+        [Description("Maximum milliseconds to wait before returning a session ID for a still-running command. With runInBackground: true and no waitFor, omitting it returns immediately.")] int? yieldTimeMs = null,
         [Description("Maximum output characters to return in this tool result.")] int? maxOutputChars = null,
         [Description("Keep stdin open so WriteStdin can send input to the running process. This is pipe-based, not a full PTY.")] bool interactive = false,
         [Description("Optional shell override. Defaults to the shell reported in the environment context.")] string? shell = null,

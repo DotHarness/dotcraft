@@ -1863,6 +1863,45 @@ public sealed partial class SessionServiceRuntimeSignalTests : SessionServiceRun
     }
 
     [Fact]
+    public async Task SubmitInputAsync_RestartWithFingerprintedAnchor_PreservesMeasuredCountAndCompactsWhenVerificationFails()
+    {
+        IChatClient seedChatClient = new FakeChatClient(
+        [
+            new ChatResponseUpdate(ChatRole.Assistant, [new TextContent("ok")])
+        ]);
+        await using var seedFactory = CreateAgentFactory(seedChatClient, configureConfig: ConfigureSmallCompaction);
+        var seedService = CreateService(seedFactory, seedChatClient);
+        var thread = await seedService.CreateThreadAsync(MakeIdentity());
+        await DrainAsync(seedService.SubmitInputAsync(thread.Id, [new TextContent("short")]));
+
+        await new ThreadStore(_tempDir).SaveContextUsageAnchorAsync(
+            thread.Id,
+            10_000,
+            new ContextUsageAnchor(10_000, 1, PrefixFingerprint: "stale-prefix", RequestFingerprint: "stale-request"),
+            source: "provider_context",
+            isEstimate: false);
+
+        IChatClient chatClient = new FakeChatClient([
+            new ChatResponseUpdate(ChatRole.Assistant, [new TextContent("answer after restart compact")])
+        ]);
+        await using var agentFactory = CreateAgentFactory(
+            chatClient,
+            configureConfig: ConfigureSmallCompaction,
+            compactionChatClient: new SummaryChatClient("<summary>restarted compact</summary>"));
+        var svc = CreateService(agentFactory, chatClient, useStreamingFunctionInvoker: true);
+        await svc.ResumeThreadAsync(thread.Id);
+
+        var events = await CollectAsync(svc.SubmitInputAsync(thread.Id, [new TextContent("next")]));
+
+        Assert.Contains(events, evt => IsSystemEvent(evt, "compacting"));
+        Assert.Contains(events, evt => IsSystemEvent(evt, "compacted"));
+        Assert.Contains(events, evt =>
+            evt.EventType == SessionEventType.ItemCompleted &&
+            evt.ItemPayload?.Type == ItemType.AgentMessage &&
+            evt.ItemPayload.AsAgentMessage?.Text == "answer after restart compact");
+    }
+
+    [Fact]
     public async Task SubmitInputAsync_ToolResults_PersistJsonStringFailureAndImageContent()
     {
         const string resultJson = "{\"childThreadId\":\"thread_child\",\"status\":\"running\",\"profileName\":\"native\"}";

@@ -14,7 +14,7 @@ internal static class TaskListReminders
         </system-reminder>
         """;
 
-    private const int AssistantMessagesBeforeReminder = 10;
+    internal const int AssistantMessagesBeforeReminder = 10;
 
     public static bool IsOpen(StructuredPlan? plan) => plan?.Todos.Any(static todo => todo.IsOpen) == true;
 

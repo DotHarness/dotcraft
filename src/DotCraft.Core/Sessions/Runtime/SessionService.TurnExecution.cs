@@ -1228,7 +1228,7 @@ public sealed partial class SessionService
                 if (!isExplicit)
                 {
                     SideChatBoundary.Reconcile(thread, session, threadContextCarrier);
-                    var worldStateUpdate = BuildWorldStateUpdate(
+                    var worldStateUpdate = await BuildWorldStateUpdateAsync(
                         thread,
                         turn.Id,
                         turnContext.Workspace.Cwd,
@@ -1239,7 +1239,8 @@ public sealed partial class SessionService
                         hasActivePlan,
                         threadGoalForContext,
                         sessionStartHookContext,
-                        turnContext.Channel?.Surface);
+                        turnContext.Channel?.Surface,
+                        ct: executionCt);
                     foreach (var worldStateItem in worldStateUpdate.Items)
                         session.Add(worldStateItem);
                     CommitWorldStateUpdate(threadId, turn.Id, worldStateUpdate, runtimeModeManager);

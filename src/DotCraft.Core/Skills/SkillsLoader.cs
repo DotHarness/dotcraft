@@ -276,8 +276,7 @@ public sealed partial class SkillsLoader
             return null;
 
         var content = StripFrontmatter(File.ReadAllText(source.Path, Encoding.UTF8));
-        var metadata = GetSkillMetadataFromFile(source.Path);
-        return new LoadedSkill(source.Name, content, source.Path, source.Source, source.PluginId, IsAlwaysLoaded(metadata));
+        return new LoadedSkill(source.Name, content, source.Path, source.Source, source.PluginId);
     }
 
     /// <summary>
@@ -681,7 +680,7 @@ public sealed partial class SkillsLoader
         return match.Success ? content[match.Length..].Trim() : content;
     }
 
-    public sealed record LoadedSkill(string Name, string Content, string Path, string Source, string? PluginId, bool AlwaysLoaded = false);
+    public sealed record LoadedSkill(string Name, string Content, string Path, string Source, string? PluginId);
 
     public sealed class SkillInfo
     {
