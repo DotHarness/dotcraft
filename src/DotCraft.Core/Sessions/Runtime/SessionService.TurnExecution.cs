@@ -150,6 +150,11 @@ public sealed partial class SessionService
         turnRuntime.Cancellation = cts;
         turnRuntime.Context = turnContext;
         turnRuntime.EventChannel = eventChannel;
+        var preCapturedCompactionPipeline = turnContext.Resources.IsCompletedSuccessfully
+            ? turnContext.Resources.Result.CompactionPipeline
+            : null;
+        if (preCapturedCompactionPipeline is not null)
+            admittedRuntime.SetActiveCompactionPipeline(preCapturedCompactionPipeline);
 
         async Task RunRegularTurnAsync()
         {
@@ -185,7 +190,7 @@ public sealed partial class SessionService
             TurnModelHistory? turnModelHistory = null;
             var reactiveCompaction = new ReactiveCompactionState();
             EffectiveModelRuntime? modelRuntime = null;
-            CompactionPipeline? admittedCompactionPipeline = null;
+            CompactionPipeline? admittedCompactionPipeline = preCapturedCompactionPipeline;
             string? sessionStartHookContext = null;
 
             void FinalizeStreamingAgentMessage()
