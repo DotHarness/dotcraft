@@ -154,7 +154,10 @@ internal sealed class ThreadRuntime(SessionThread thread, ThreadEventBroker brok
     private static long _nextGeneration;
     private readonly object _additionalMcpLock = new();
     private IReadOnlyList<McpServerConfig> _additionalMcpServers = [];
+    private sealed record ActiveCompactionWindow(string TurnId, CompactionPipeline Pipeline);
+
     private ThreadMaintenanceState? _maintenance;
+    private ActiveCompactionWindow? _activeCompactionWindow;
     private int _goalContinuationStarting;
     private readonly ConcurrentDictionary<string, byte> _goalBudgetLimitReported = new(StringComparer.Ordinal);
     private long _toolSnapshotRevision;
@@ -276,6 +279,20 @@ internal sealed class ThreadRuntime(SessionThread thread, ThreadEventBroker brok
 
     public bool TryClearMaintenance(ThreadMaintenanceState state) =>
         Interlocked.CompareExchange(ref _maintenance, null, state) == state;
+
+    public CompactionPipeline? ActiveCompactionPipeline => Volatile.Read(ref _activeCompactionWindow)?.Pipeline;
+
+    public void SetActiveCompactionPipeline(string turnId, CompactionPipeline? pipeline) =>
+        Volatile.Write(ref _activeCompactionWindow, pipeline is null ? null : new ActiveCompactionWindow(turnId, pipeline));
+
+    public void ClearActiveCompactionPipeline(string turnId)
+    {
+        while (Volatile.Read(ref _activeCompactionWindow) is { } current && current.TurnId == turnId)
+        {
+            if (Interlocked.CompareExchange(ref _activeCompactionWindow, null, current) == current)
+                return;
+        }
+    }
 
     public DateTimeOffset LastAccessAt => new(Interlocked.Read(ref _lastAccessTicks), TimeSpan.Zero);
 

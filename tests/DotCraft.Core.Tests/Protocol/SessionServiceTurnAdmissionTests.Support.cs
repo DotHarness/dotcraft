@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using DotCraft.Agents;
 using DotCraft.Configuration;
+using DotCraft.Contributions;
 using DotCraft.Memory;
 using DotCraft.Security;
 using DotCraft.Sessions;
@@ -32,7 +33,7 @@ public sealed partial class SessionServiceTurnAdmissionTests
         public SessionService Service { get; }
 
         public AdmissionHarness(bool blockRequests = false, AdmissionRefresher? refresher = null, IRolloutWriter? writer = null,
-            bool requestApprovals = false)
+            bool requestApprovals = false, IThreadLifecycleObserver? lifecycleObserver = null)
         {
             Directory.CreateDirectory(Root);
             Provider = new(blockRequests, requestApprovals);
@@ -54,13 +55,17 @@ public sealed partial class SessionServiceTurnAdmissionTests
                 new AutoApproveApprovalService(), blacklist: null, toolSources: [],
                 chatClientRegistry: new ChatClientRegistry(Provider));
             Store = writer is null ? new ThreadStore(Root) : new ThreadStore(Root, null, null, writer);
-            Service = CreateService(Store, refresher);
+            Service = CreateService(Store, refresher, lifecycleObserver);
         }
 
-        public SessionService CreateService(ThreadStore store, AdmissionRefresher? refresher = null) =>
+        public SessionService CreateService(
+            ThreadStore store,
+            AdmissionRefresher? refresher = null,
+            IThreadLifecycleObserver? lifecycleObserver = null) =>
             new(_factory, _factory.CreateDefaultAgent(),
                 new SessionPersistenceService(store), new SessionGate(),
-                runtimeRefreshers: refresher is null ? null : [refresher]);
+                runtimeRefreshers: refresher is null ? null : [refresher],
+                threadLifecycleObservers: lifecycleObserver is null ? null : [lifecycleObserver]);
 
         public Task<SessionThread> CreateThreadAsync(ThreadConfiguration? configuration = null) =>
             Service.CreateThreadAsync(new SessionIdentity
@@ -76,6 +81,28 @@ public sealed partial class SessionServiceTurnAdmissionTests
             try { Directory.Delete(Root, recursive: true); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private sealed class BlockingTurnStartObserver(Func<TurnLifecycleContext, bool>? shouldBlock = null)
+        : IThreadLifecycleObserver, ITurnLifecycleContributor
+    {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public ConcurrentDictionary<string, TaskCompletionSource> Ended { get; } = new(StringComparer.Ordinal);
+
+        public async Task OnTurnStartedAsync(TurnLifecycleContext context, CancellationToken cancellationToken = default)
+        {
+            if (shouldBlock is not null && !shouldBlock(context))
+                return;
+            Entered.TrySetResult();
+            await Release.Task.WaitAsync(cancellationToken);
+        }
+
+        public Task OnTurnEndedAsync(TurnLifecycleContext context, CancellationToken cancellationToken = default)
+        {
+            Ended.GetOrAdd(context.TurnId, static _ => new(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
+            return Task.CompletedTask;
         }
     }
 
