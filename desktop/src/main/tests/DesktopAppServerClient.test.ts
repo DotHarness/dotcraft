@@ -106,6 +106,20 @@ describe('DesktopAppServerClient', () => {
     }
   })
 
+  it('waits for an archive response beyond the default request deadline', async () => {
+    vi.useFakeTimers()
+    try {
+      const pending = client.sendRequest('thread/archive', { threadId: 'thread' })
+      const outcome = pending.then(value => ({ value }), error => ({ error }))
+      const request = await readRequest()
+      await vi.advanceTimersByTimeAsync(31_000)
+      push({ jsonrpc: '2.0', id: request.id, result: {} })
+      expect(await outcome).toEqual({ value: {} })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('forwards raw notifications and server requests without blocking JSON-RPC', async () => {
     const notifications: Array<[string, unknown]> = []
     client.onNotification((method, params) => notifications.push([method, params]))

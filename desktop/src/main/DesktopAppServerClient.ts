@@ -182,8 +182,9 @@ export class DesktopAppServerClient extends EventEmitter {
     onResponse?: (result: T) => void,
     onError?: (error: unknown) => void
   ): Promise<T> {
+    const requestTimeoutMs = method === 'thread/archive' && timeoutMs === undefined ? null : timeoutMs
     try {
-      return await this.browserSubscriptions.request(method, params, hook => this.wire.requestRaw<T>(method, params, timeoutMs, { onResponse: hook, onError }), attachmentOwner, onResponse)
+      return await this.browserSubscriptions.request(method, params, hook => this.wire.requestRaw<T>(method, params, requestTimeoutMs, { onResponse: hook, onError }), attachmentOwner, onResponse)
     } catch (error) {
       throw normalizeDesktopRpcError(error)
     }

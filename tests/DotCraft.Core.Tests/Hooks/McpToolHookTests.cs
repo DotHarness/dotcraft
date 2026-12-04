@@ -291,7 +291,7 @@ public sealed class McpToolHookTests : IDisposable
     }
 
     [Fact]
-    public async Task ArchiveThreadAsync_StillDispatchesSessionEndWhenPostArchiveCleanupThrows()
+    public async Task ArchiveThreadAsync_DoesNotDispatchSessionEndWhenToolCleanupThrows()
     {
         var sessionEndMarker = Path.Combine(_tempDir, "archive-fail-session-end.txt");
         var hookConfig = new HooksFileConfig
@@ -348,7 +348,8 @@ public sealed class McpToolHookTests : IDisposable
         });
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.ArchiveThreadAsync(thread.Id));
-        Assert.Single(await File.ReadAllLinesAsync(sessionEndMarker));
+        Assert.False(File.Exists(sessionEndMarker));
+        Assert.Equal(ThreadStatus.Active, (await service.ReadThreadSnapshotAsync(thread.Id)).Thread.Status);
     }
 
     private sealed class ThrowingReleaseToolSource : IToolSource, IThreadScopedToolSource
