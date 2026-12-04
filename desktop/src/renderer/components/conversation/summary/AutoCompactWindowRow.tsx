@@ -3,7 +3,7 @@ import { useT } from '../../../contexts/LocaleContext'
 import { formatCompactCount } from '../../../utils/formatCompactCount'
 import { ActionTooltip } from '../../ui/ActionTooltip'
 import { Select, type SelectOption } from '../../ui/Select'
-import { autoCompactWindowMenu, type AutoCompactWindowChoice } from './autoCompactWindow'
+import { autoCompactWindowOptions, type AutoCompactWindowChoice } from './autoCompactWindow'
 
 const AUTO = 'auto'
 
@@ -21,7 +21,7 @@ export function AutoCompactWindowRow({
   const t = useT()
   const hintId = useId()
   const [saving, setSaving] = useState(false)
-  const menu = autoCompactWindowMenu(choice, usedTokens)
+  const sizes = autoCompactWindowOptions(choice, usedTokens)
 
   const optionLabel = (text: string, extra: { recommended?: boolean; tooSmall?: boolean }): ReactNode => (
     extra.recommended || extra.tooSmall ? (
@@ -36,12 +36,9 @@ export function AutoCompactWindowRow({
   const options: SelectOption[] = [
     {
       value: AUTO,
-      disabled: menu.autoTooSmall,
-      label: optionLabel(t('summary.context.windowAuto', { tokens: formatCompactCount(choice.autoTokens) }), {
-        tooSmall: menu.autoTooSmall
-      })
+      label: t('summary.context.windowAuto', { tokens: formatCompactCount(choice.autoTokens) })
     },
-    ...menu.sizes.map(({ tokens, tooSmall, recommended }) => ({
+    ...sizes.map(({ tokens, tooSmall, recommended }) => ({
       value: String(tokens),
       disabled: tooSmall,
       label: optionLabel(formatCompactCount(tokens), { recommended, tooSmall })
