@@ -41,6 +41,7 @@ public static class AppServerServiceCollectionExtensions
             provider.GetRequiredService<GenerativeUiRuntimeRegistry>());
         services.TryAddSingleton<WireDynamicToolProxy>();
         services.AddSingleton<IToolSource>(provider => provider.GetRequiredService<WireDynamicToolProxy>());
+        services.AddSingleton<IThreadLifecycleObserver>(provider => provider.GetRequiredService<WireDynamicToolProxy>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IThreadSystemPromptContextProvider,
             ProfileBuilderSystemPromptProvider>());
         return services;

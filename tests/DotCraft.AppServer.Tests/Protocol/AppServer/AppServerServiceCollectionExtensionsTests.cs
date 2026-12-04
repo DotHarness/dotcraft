@@ -1,4 +1,5 @@
 using DotCraft.AppServer;
+using DotCraft.Sessions;
 using DotCraft.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -19,7 +20,9 @@ public sealed class AppServerServiceCollectionExtensionsTests
         Assert.Same(
             provider.GetRequiredService<WireAcpExtensionProxy>(),
             provider.GetRequiredService<IAcpExtensionProxy>());
-        Assert.Single(provider.GetServices<WireDynamicToolProxy>());
+        var dynamicTools = Assert.Single(provider.GetServices<WireDynamicToolProxy>());
+        Assert.Same(dynamicTools, Assert.Single(provider.GetServices<IToolSource>()));
+        Assert.Same(dynamicTools, Assert.Single(provider.GetServices<IThreadLifecycleObserver>()));
         Assert.Same(
             provider.GetRequiredService<AppServerPluginManagementState>(),
             provider.GetRequiredService<AppServerPluginManagementState>());

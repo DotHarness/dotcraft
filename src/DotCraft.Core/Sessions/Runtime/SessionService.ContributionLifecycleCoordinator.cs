@@ -26,6 +26,13 @@ public sealed partial class SessionService
                 "resumed",
                 cancellationToken);
 
+        public Task ThreadArchivedAsync(SessionThread thread) =>
+            DispatchThreadAsync(
+                thread,
+                static (contributor, target, ct) => contributor.OnThreadArchivedAsync(target, ct),
+                "archived",
+                CancellationToken.None);
+
         /// <summary>Reports a thread about to be deleted, before any of its state is removed. Must run before <see cref="ReleaseThreadContributions"/>.</summary>
         public Task ThreadDeletingAsync(SessionThread thread, CancellationToken cancellationToken) =>
             DispatchThreadAsync(

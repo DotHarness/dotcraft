@@ -109,6 +109,33 @@ public sealed partial class SessionServiceArchiveTests
         Assert.Equal(["child", "root"], announced);
     }
 
+    [Fact]
+    public async Task CancellationAfterChildCommit_DoesNotInterruptSubtreeArchive()
+    {
+        await SeedAsync("root", 1);
+        await SeedAsync("child", 1, parentId: "root");
+        var chat = new RecordingChatClient();
+        await using var store = new ThreadStore(CraftPath);
+        await using var factory = CreateFactory(chat, new ThreadResources());
+        await using var service = CreateService(factory, chat, store);
+        using var caller = new CancellationTokenSource();
+        var archived = new List<string>();
+        service.ThreadStatusChangedForBroadcast = (id, _, status) =>
+        {
+            if (status != ThreadStatus.Archived)
+                return;
+            archived.Add(id);
+            if (id == "child")
+                caller.Cancel();
+        };
+
+        Assert.True(await service.ArchiveThreadAsync("root", caller.Token).WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.True(caller.IsCancellationRequested);
+        Assert.Equal(["child", "root"], archived);
+        Assert.Equal(ThreadStatus.Archived, (await store.ReadThreadSnapshotAsync("root")).Thread.Status);
+        Assert.Equal(ThreadStatus.Archived, (await store.ReadThreadSnapshotAsync("child")).Thread.Status);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

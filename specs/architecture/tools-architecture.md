@@ -393,6 +393,8 @@ Declaration changes take effect on future Turns only after a successful durable 
 
 A replacement rejected before writing does not change the declarations or lease. If a write starts but durability cannot be confirmed, the live declarations and lease remain unchanged, but the durable outcome is unconfirmed. Clients should retry the same replacement before relying on its result.
 
+An archive revokes the callback lease only once the thread's archived status is committed. A failed archive preparation leaves the lease unchanged.
+
 Only declarations are persisted, not live executors or leases. A call without its original live lease fails with the stable disconnect category, distinct from timeout and protocol failures.
 
 ### 11.3 Dynamic content items

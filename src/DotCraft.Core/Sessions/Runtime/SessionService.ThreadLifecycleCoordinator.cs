@@ -241,9 +241,7 @@ public sealed partial class SessionService
                     owner.ClearThreadAgentCaches(thread.Id);
                     if (runtime != null)
                         await runtime.ReleaseMcpAsync();
-                    owner.ToolDispatchPolicyRegistry?.Remove(thread.Id);
                     owner.ForgetContextPages(thread.Id);
-                    owner.McpAppTransientContexts?.ClearThread(thread.Id);
                 }
 
                 if (!interruptedTurn)
@@ -252,17 +250,21 @@ public sealed partial class SessionService
                         await owner.Worktrees.ReleaseOnArchiveAsync(thread, loaded, ct);
                 }
 
+                ct.ThrowIfCancellationRequested();
                 foreach (var (thread, loaded) in subtree)
                 {
-                    ct.ThrowIfCancellationRequested();
                     var previousStatus = thread.Status;
                     if (thread.Ephemeral)
                         thread.Status = ThreadStatus.Archived;
                     else
                         await owner.Persistence.SetStoredThreadStatusAsync(
-                            thread, ThreadStatus.Archived, requireRollout: !loaded || owner.IsMaterialized(thread.Id), ct);
+                            thread, ThreadStatus.Archived, requireRollout: !loaded || owner.IsMaterialized(thread.Id),
+                            CancellationToken.None);
                     agentLocks.Dequeue().AgentLock.Dispose();
 
+                    owner.ToolDispatchPolicyRegistry?.Remove(thread.Id);
+                    owner.McpAppTransientContexts?.ClearThread(thread.Id);
+                    await owner.ContributionLifecycle.ThreadArchivedAsync(thread);
                     await owner.RunSessionEndHookAsync(thread);
                     PublishThreadStatusChanged(thread.Id, previousStatus, thread.Status);
                 }
