@@ -84,15 +84,25 @@ public sealed partial class SessionServiceTurnAdmissionTests
         }
     }
 
-    private sealed class BlockingTurnStartObserver : IThreadLifecycleObserver, ITurnLifecycleContributor
+    private sealed class BlockingTurnStartObserver(Func<TurnLifecycleContext, bool>? shouldBlock = null)
+        : IThreadLifecycleObserver, ITurnLifecycleContributor
     {
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public ConcurrentDictionary<string, TaskCompletionSource> Ended { get; } = new(StringComparer.Ordinal);
 
         public async Task OnTurnStartedAsync(TurnLifecycleContext context, CancellationToken cancellationToken = default)
         {
+            if (shouldBlock is not null && !shouldBlock(context))
+                return;
             Entered.TrySetResult();
             await Release.Task.WaitAsync(cancellationToken);
+        }
+
+        public Task OnTurnEndedAsync(TurnLifecycleContext context, CancellationToken cancellationToken = default)
+        {
+            Ended.GetOrAdd(context.TurnId, static _ => new(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
+            return Task.CompletedTask;
         }
     }
 

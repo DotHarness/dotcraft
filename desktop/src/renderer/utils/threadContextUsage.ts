@@ -1,9 +1,8 @@
-import { getThreadConversation, useConversationStore } from '../stores/conversationStore'
+import { useConversationStore } from '../stores/conversationStore'
 import { useThreadStore } from '../stores/threadStore'
 import type { ContextUsageSnapshotWire } from '../types/thread'
 
 let autoCompactDefaultVersion = 0
-const pendingAutoCompactRefreshThreads = new Set<string>()
 
 export function getAutoCompactDefaultVersion(): number {
   return autoCompactDefaultVersion
@@ -11,15 +10,6 @@ export function getAutoCompactDefaultVersion(): number {
 
 export function noteAutoCompactDefaultChanged(): void {
   autoCompactDefaultVersion += 1
-}
-
-export function notePendingAutoCompactRefresh(threadId: string): void {
-  pendingAutoCompactRefreshThreads.add(threadId)
-}
-
-export async function refreshPendingThreadContextUsage(threadId: string): Promise<void> {
-  if (!pendingAutoCompactRefreshThreads.delete(threadId)) return
-  await refreshThreadContextUsage(threadId)
 }
 
 export async function refreshThreadContextUsage(
@@ -33,8 +23,7 @@ export async function refreshThreadContextUsage(
     : await window.api.appServer.sendRequest('thread/read', { threadId })) as {
     thread?: { contextUsage?: ContextUsageSnapshotWire | null }
   }
-  if (!read.thread?.contextUsage) return
-  const conversation = getThreadConversation(threadId)?.getState()
-    ?? (useThreadStore.getState().activeThreadId === threadId ? useConversationStore.getState() : null)
-  conversation?.setContextUsage(read.thread.contextUsage)
+  if (useThreadStore.getState().activeThreadId === threadId && read.thread?.contextUsage) {
+    useConversationStore.getState().setContextUsage(read.thread.contextUsage)
+  }
 }
