@@ -84,9 +84,14 @@ export function ArchivedThreadsSettingsView({
   }
 
   async function deleteEntry(entry: ArchivedThreadEntry): Promise<void> {
-    await window.api.appServer.sendConnectionRequest(entry.source.key, 'thread/delete', { threadId: entry.thread.id })
+    await window.api.appServer.sendConnectionRequest(entry.source.key, 'thread/delete', { threadId: entry.thread.id }, null)
     removeThread(entry.source.key, entry.thread.id)
     if (entry.source.foreground) useThreadStore.getState().removeThreadTree(entry.thread.id)
+  }
+
+  function refreshAfterDelete(entries: ArchivedThreadEntry[]): void {
+    for (const key of new Set(entries.map((entry) => entry.source.key))) reload(key)
+    if (entries.some((entry) => entry.source.foreground)) onThreadListRefreshRequested?.()
   }
 
   async function handleRestore(entry: ArchivedThreadEntry): Promise<void> {
@@ -117,12 +122,12 @@ export function ArchivedThreadsSettingsView({
     setPending(entry.thread.id, true)
     try {
       await deleteEntry(entry)
-      if (entry.source.foreground) onThreadListRefreshRequested?.()
       addToast(t('archivedThreads.deleteSuccess'), 'success')
     } catch (err) {
       addToast(t('archivedThreads.deleteFailed', { error: errorText(err) }), 'error')
     } finally {
       setPending(entry.thread.id, false)
+      refreshAfterDelete([entry])
     }
   }
 
@@ -145,13 +150,13 @@ export function ArchivedThreadsSettingsView({
         console.error('thread/delete failed:', err)
       }
     }
-    if (entries.some((entry) => entry.source.foreground)) onThreadListRefreshRequested?.()
+    setDeletingAll(false)
+    refreshAfterDelete(entries)
     if (failed === 0) {
       addToast(t('archivedThreads.deleteManySuccess', { count: entries.length }), 'success')
     } else {
       addToast(t('archivedThreads.bulkDeleteSummary', { success: entries.length - failed, failed }), 'warning')
     }
-    setDeletingAll(false)
   }
 
   async function startSource(source: ArchivedThreadSource): Promise<void> {

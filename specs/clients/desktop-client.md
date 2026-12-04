@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.16.1 |
+| **Version** | 0.16.3 |
 | **Status** | Living |
-| **Date** | 2026-12-02 |
+| **Date** | 2026-12-05 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
 | **Related Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Plugin Architecture](../architecture/plugin-architecture.md), [Hub Architecture](../architecture/hub-architecture.md), [Device Gateway](../protocols/device-gateway.md), [Remote Tool Host](../architecture/remote-tool-host.md), [Goal Design](../features/goal.md), [Session Import](../features/session-import.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
@@ -575,7 +575,7 @@ If the request fails before being accepted, Desktop clears the stopping state an
 
 - Archived threads remain readable but not turn-capable. A dedicated archived-thread surface supports browsing and restore; restoring does not force navigation.
 - Archiving a running or waiting conversation requires a stop-and-archive confirmation; dismissing it leaves the work running. This check includes loaded descendants: completed children do not keep an idle parent marked as running. Project-wide archive retains its batch confirmation and uses the current parent and descendant states to choose whether stopping is required. After confirmation Desktop sends the archive request without a separate interrupt. Session Core stops the active work as part of archiving. Secondary workspace rows route the operation to their owning workspace and do not use another workspace's activity indicators.
-- After confirmation, single-conversation archive immediately hides the subtree from its project's lists, leaves it if selected, and offers Undo. Stopping and resource cleanup finish asynchronously; list refreshes keep pending archives hidden.
+- After confirmation, single-conversation archive immediately hides the subtree from its project's active lists, leaves it if selected, and offers Undo. The archived list reflects the server's committed archive, not the optimistic removal. The client waits for archive completion rather than using the generic request deadline.
 - Undo waits for a successful archive, then restores through `thread/unarchive`. Archive failure restores the rows and removes the Undo notice; restore failure leaves the conversation archived. Both failures show an error. Completion stays scoped to the owning project and preserves newer navigation.
 - Archive decisions use the [current runtime](#533-snapshot-and-realtime-reconciliation) without a list refresh. A successful archive removes the subtree from the owning workspace's active list even when no notification arrives.
 - Deleted threads disappear once deletion is confirmed.
@@ -981,6 +981,7 @@ Every result opens by automation id and run id. Follow-ups locate the exact turn
 - One search field matches thread titles. One filter control offers a Project dimension (all projects, a single project, Chats, or Automations, meaning automation runs from any workspace) and a Sort dimension (last active, created, or title). With all projects selected, results are grouped by workspace with automation runs in their own group.
 - Local projects whose AppServer is not running are not started implicitly. Selecting one in the Project filter offers to start it; once connected, its archived threads load.
 - It is read-only apart from restore and delete, which are routed to the thread's own workspace connection. Restoring removes the thread from the archived list immediately. The page-level delete all applies to the threads currently shown; with all projects selected, each group header shows its count and a menu to delete that group's shown threads.
+- Archived deletes wait for the owning server's result without the generic request deadline. A successful request removes the entry immediately. When an operation settles, Desktop refreshes the affected archived sources so the list reflects partial deletion as well.
 - Restores, archives, and deletions made elsewhere reconcile automatically in the originating connected workspace's archived list without refreshing other workspaces.
 
 ### 6.7 Settings Surface

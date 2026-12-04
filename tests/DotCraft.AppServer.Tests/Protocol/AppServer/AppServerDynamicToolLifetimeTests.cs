@@ -20,7 +20,7 @@ using Xunit;
 
 namespace DotCraft.Tests.Sessions.Protocol.AppServer;
 
-public sealed class AppServerDynamicToolLifetimeTests : IDisposable
+public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
 {
     private const string ToolNamespace = "notes";
     private const string SaveNoteName = "SaveNote";
@@ -54,33 +54,6 @@ public sealed class AppServerDynamicToolLifetimeTests : IDisposable
         Assert.Equal(1, desktop.DynamicCalls);
         Assert.Equal(0, phone.DynamicCalls);
         Assert.Equal(0, otherSubscriber.DynamicCalls);
-    }
-
-    [Fact]
-    public async Task ArchiveAndUnarchive_PreservesDeclarationsButRequiresRebindingTheCallbackOwner()
-    {
-        await using var host = new Host(_workspace);
-        var desktop = await host.ConnectAsync("dotcraft-desktop");
-        var threadId = await host.StartThreadAsync(desktop);
-        var original = await host.RunTurnAsync(desktop, threadId, DiscoverDeferred(), SaveNote());
-        Assert.True(DynamicCall(original, SaveNoteName).GetProperty("success").GetBoolean());
-
-        await desktop.RequireResultAsync(Methods.ThreadArchive, new { threadId });
-        await desktop.RequireResultAsync(Methods.ThreadUnarchive, new { threadId });
-        await desktop.RequireResultAsync(Methods.ThreadResume, new { threadId });
-        var phone = await host.ConnectAsync("dotcraft-mobile");
-        await phone.RequireResultAsync(Methods.ThreadResume, new { threadId });
-
-        var restored = await host.RunTurnAsync(phone, threadId, DiscoverDeferred(), SaveNote());
-        Assert.Equal(original.Requests[0], restored.Requests[0]);
-        Assert.Equal(original.Requests[1], restored.Requests[1]);
-        AssertDisconnected(DynamicCall(restored, SaveNoteName));
-
-        await desktop.RequireResultAsync(Methods.ThreadResume, new { threadId, dynamicTools = Declarations() });
-        var rebound = await host.RunTurnAsync(phone, threadId, SaveNote());
-        Assert.True(DynamicCall(rebound, SaveNoteName).GetProperty("success").GetBoolean());
-        Assert.Equal(2, desktop.DynamicCalls);
-        Assert.Equal(0, phone.DynamicCalls);
     }
 
     [Fact]
@@ -270,7 +243,7 @@ public sealed class AppServerDynamicToolLifetimeTests : IDisposable
         private readonly SessionService _sessions;
         private readonly HashSet<Client> _clients = [];
 
-        public Host(string storageRoot)
+        public Host(string storageRoot, IToolSource? cleanupSource = null)
         {
             _workspace = Path.GetTempPath();
             _dataPath = Directory.CreateDirectory(Path.Combine(storageRoot, ".craft")).FullName;
@@ -280,12 +253,13 @@ public sealed class AppServerDynamicToolLifetimeTests : IDisposable
             var contributions = new ContributionRegistry();
             _factory = new AgentFactory(_dataPath, _workspace, config, new MemoryStore(_dataPath),
                 new SkillsLoader(_dataPath), new AutoApproveApprovalService(), null,
-                chatClientRegistry: TestModelProviderRegistry.Create(), chatClient: _model, toolSources: [_dynamicTools],
+                chatClientRegistry: TestModelProviderRegistry.Create(), chatClient: _model,
+                toolSources: cleanupSource is null ? [_dynamicTools] : [_dynamicTools, cleanupSource],
                 toolDispatcher: new ToolDispatcher(contributions: contributions));
             _database = new WorkspaceStateDatabase(_dataPath);
             _store = new ThreadStore(_dataPath, _database);
             _sessions = new SessionService(_factory, null, new SessionPersistenceService(_store), new SessionGate(),
-                appConfigMonitor: _monitor);
+                appConfigMonitor: _monitor, threadLifecycleObservers: [_dynamicTools]);
             contributions.Add<IToolInvocationRecorder>(_sessions);
         }
 
@@ -323,6 +297,25 @@ public sealed class AppServerDynamicToolLifetimeTests : IDisposable
                 dynamicTools = Declarations()
             });
             return result.GetProperty("thread").GetProperty("id").GetString()!;
+        }
+
+        public async Task<string> StartSubAgentThreadAsync(string parentId)
+        {
+            var thread = await _sessions.CreateThreadAsync(new SessionIdentity
+            {
+                WorkspacePath = _workspace,
+                ChannelName = SubAgentThreadOrigin.ChannelName,
+                ChannelContext = parentId,
+                UserId = "local"
+            }, source: ThreadSource.ForSubAgent(new SubAgentThreadSource
+            {
+                ParentThreadId = parentId, RootThreadId = parentId, Depth = 1
+            }));
+            await _sessions.UpsertThreadSpawnEdgeAsync(new ThreadSpawnEdge
+            {
+                ParentThreadId = parentId, ChildThreadId = thread.Id, Status = ThreadSpawnEdgeStatus.Open, Depth = 1
+            });
+            return thread.Id;
         }
 
         public async Task<TurnRun> RunTurnAsync(Client caller, string threadId, params FunctionCallContent[] calls)

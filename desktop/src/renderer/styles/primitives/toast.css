@@ -1,9 +1,6 @@
-/* Offset, scale,
-   opacity, z-order, measured height, and the title-bar inset are computed per card and
-   stay inline. */
 .dc-toast-stack {
   position: fixed;
-  top: calc(var(--dc-toast-title-bar, 0px) + var(--chrome-header-height) + 8px);
+  top: 48px;
   right: 0;
   left: 0;
   z-index: 30000;

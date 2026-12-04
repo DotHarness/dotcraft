@@ -272,7 +272,7 @@ public sealed partial class SessionServiceArchiveTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task LoadedBusyThread_ArchivesWithoutWaitingForTerminalCleanupWhenASideEffectFails(bool failUsageUpdate)
+    public async Task LoadedBusyThread_InterruptsBeforeTerminalCleanupAndArchivesDespiteSideEffectFailure(bool failUsageUpdate)
     {
         var timeout = TimeSpan.FromSeconds(10);
         var streamStarted = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -332,11 +332,15 @@ public sealed partial class SessionServiceArchiveTests : IDisposable
                 if (!failUsageUpdate)
                     throw new InvalidOperationException("Cancellation callback failed.");
             });
-            Assert.True(await service.ArchiveThreadAsync(thread.Id).WaitAsync(timeout));
+            var archive = service.ArchiveThreadAsync(thread.Id);
             Assert.Equal((thread.Id, true), await cleanupStarted.Task.WaitAsync(timeout));
-
             Assert.True(callbackRan);
-            Assert.False(cleanup.Task.IsCompleted);
+            Assert.False(archive.IsCompleted);
+            Assert.Null(announcedStatus);
+            Assert.Equal(ThreadStatus.Active, (await service.ReadThreadSnapshotAsync(thread.Id)).Thread.Status);
+
+            cleanup.SetResult([]);
+            Assert.True(await archive.WaitAsync(timeout));
             Assert.Equal(ThreadStatus.Archived, announcedStatus);
             Assert.Equal(ThreadStatus.Archived, (await service.ReadThreadSnapshotAsync(thread.Id)).Thread.Status);
             Assert.Contains(await run.WaitAsync(timeout), e => e.EventType == SessionEventType.TurnCancelled);

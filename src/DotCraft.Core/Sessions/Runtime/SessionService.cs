@@ -470,12 +470,8 @@ public sealed partial class SessionService(
             commandCt => Goals.ClearAsync(threadId, commandCt),
             ct);
 
-    public async Task<bool> ArchiveThreadAsync(string threadId, CancellationToken ct = default)
-    {
-        var archived = await ThreadLifecycle.ArchiveAsync(threadId, ct);
-        McpAppTransientContexts?.ClearThread(threadId);
-        return archived;
-    }
+    public Task<bool> ArchiveThreadAsync(string threadId, CancellationToken ct = default)
+        => ThreadLifecycle.ArchiveAsync(threadId, ct);
 
     public Task<bool> UnarchiveThreadAsync(string threadId, CancellationToken ct = default)
         => ThreadLifecycle.UnarchiveAsync(threadId, ct);

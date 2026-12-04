@@ -149,7 +149,7 @@ public sealed partial class SessionService
         if (thread.Composition != null
             || (subscription && !_hasExplicitDefaultAgent)
             || agentFactory.RuntimeContext.McpClientManager != null
-            || agentFactory.ToolSources.Any(source => source is IThreadScopedToolSource)
+            || agentFactory.ToolSources.Any(source => source is IThreadScopedToolSource or IThreadForkToolBindingSource)
             || pluginToolSourceProviders?.Any() == true
             || mcpToolCatalogContributors?.Any() == true
             || (_runtimeRegistry.TryGetRuntime(thread.Id, out var threadRuntime)

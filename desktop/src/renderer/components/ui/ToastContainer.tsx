@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useToastStore } from '../../stores/toastStore'
 import { useT } from '../../contexts/LocaleContext'
@@ -53,7 +53,7 @@ export function ToastContainer(): JSX.Element {
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setExpanded(false)
       }}
-      style={{ '--dc-toast-title-bar': `${window.api.titleBarOverlayHeight}px`, height: `${containerHeight}px` } as CSSProperties}
+      style={{ height: containerHeight }}
     >
       {ordered.map((toast, index) => {
         const depth = Math.min(index, COLLAPSED_VISIBLE_DEPTH)

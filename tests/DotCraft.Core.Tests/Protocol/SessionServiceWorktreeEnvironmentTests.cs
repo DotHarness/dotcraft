@@ -324,6 +324,62 @@ public sealed class SessionServiceWorktreeEnvironmentTests : SessionServiceWorkt
     }
 
     [Fact]
+    public async Task Archive_WaitsForWorktreeCleanupBeforeListingThreadAsArchived()
+    {
+        await using var agentFactory = CreateAgentFactory();
+        await using var service = CreateService(agentFactory);
+        var directory = Path.Combine(_tempDir, ".craft");
+        var started = Path.Combine(directory, "cleanup-started");
+        var release = Path.Combine(directory, "cleanup-release");
+        var environmentPath = WriteEnvironment(new
+        {
+            cleanup = new
+            {
+                script = IsWindows
+                    ? $"Set-Content -LiteralPath '{started}' -Value started\nwhile (-not (Test-Path -LiteralPath '{release}')) {{ Start-Sleep -Milliseconds 50 }}"
+                    : $": > '{started}'\nwhile [ ! -f '{release}' ]; do sleep 0.05; done"
+            }
+        });
+        var result = await CreateWithEnvironmentAsync(service, "dotcraft/env-archive-readiness", environmentPath);
+        var id = result.Thread.Id;
+        var cleanupStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var watcher = new FileSystemWatcher(directory, Path.GetFileName(started));
+        watcher.Created += (_, _) => cleanupStarted.TrySetResult();
+        watcher.EnableRaisingEvents = true;
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var archive = service.ArchiveThreadAsync(id, timeout.Token);
+        try
+        {
+            await cleanupStarted.Task.WaitAsync(timeout.Token);
+            Assert.False(archive.IsCompleted);
+            Assert.Equal(ThreadStatus.Active, await ReadListedStatusAsync());
+            Assert.Equal(ThreadStatus.Active, (await service.ReadThreadSnapshotAsync(id)).Thread.Status);
+        }
+        finally
+        {
+            File.WriteAllText(release, "");
+        }
+
+        Assert.True(await archive.WaitAsync(timeout.Token));
+        Assert.False(Directory.Exists(result.Worktree.Path));
+        Assert.Equal(ThreadStatus.Archived, await ReadListedStatusAsync());
+
+        await service.DeleteThreadPermanentlyAsync(id, timeout.Token);
+        Assert.False(_store.ThreadExists(id));
+
+        async Task<ThreadStatus> ReadListedStatusAsync()
+        {
+            var page = await service.ListThreadsAsync(new ThreadListQuery
+            {
+                Identity = MakeIdentity(),
+                IncludeArchived = true
+            }, timeout.Token);
+            return Assert.Single(page.Items, thread => thread.Id == id).Status;
+        }
+    }
+
+    [Fact]
     public async Task FailingCleanup_KeepsTheWorktreeOnArchiveAndBlocksRemovalUnlessSkipped()
     {
         await using var agentFactory = CreateAgentFactory();
@@ -350,6 +406,34 @@ public sealed class SessionServiceWorktreeEnvironmentTests : SessionServiceWorkt
         await service.RemoveWorktreeAsync(result.Worktree.Path, discardChanges: true, skipCleanup: true);
 
         Assert.False(Directory.Exists(result.Worktree.Path));
+    }
+
+    [Fact]
+    public async Task DeleteThreadPermanentlyAsync_WhenCleanupTimesOut_DeletesThreadAndKeepsWorktree()
+    {
+        await using var agentFactory = CreateAgentFactory();
+        await using var service = CreateService(agentFactory);
+        const string branch = "dotcraft/env-cleanup-timeout";
+        var started = Path.Combine(_tempDir, ".craft", "cleanup-started");
+        var environmentPath = WriteEnvironment(new
+        {
+            cleanup = new
+            {
+                script = IsWindows
+                    ? $"Set-Content -LiteralPath '{started}' -Value started\nStart-Sleep -Seconds 90"
+                    : $": > '{started}'\nsleep 90"
+            }
+        });
+        var result = await CreateWithEnvironmentAsync(service, branch, environmentPath);
+
+        using var testDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await service.DeleteThreadPermanentlyAsync(result.Thread.Id, testDeadline.Token)
+            .WaitAsync(TimeSpan.FromSeconds(70));
+
+        Assert.True(File.Exists(started));
+        Assert.False(_store.ThreadExists(result.Thread.Id));
+        Assert.True(Directory.Exists(result.Worktree.Path));
+        Assert.Equal(0, RunGitExitCode(_tempDir, "rev-parse", "--verify", $"refs/heads/{branch}"));
     }
 
     [Fact]

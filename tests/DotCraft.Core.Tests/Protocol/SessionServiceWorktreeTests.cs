@@ -625,10 +625,10 @@ public sealed class SessionServiceWorktreeCleanupTests : SessionServiceWorktreeT
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ArchiveThreadAsync_KeepsWorktreeWhenChildTerminalCleanupIsPendingOrFailed(bool cleanupFails)
+    public async Task ArchiveThreadAsync_ReleasesCleanWorktreeOnlyAfterSuccessfulChildTerminalCleanup(bool cleanupFails)
     {
         var cleanup = new TaskCompletionSource<IReadOnlyList<BackgroundTerminalSnapshot>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var cleanupRequested = false;
+        var cleanupRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         string? childId = null;
         var terminals = new StubBackgroundTerminalService
         {
@@ -636,7 +636,7 @@ public sealed class SessionServiceWorktreeCleanupTests : SessionServiceWorktreeT
             {
                 if (threadId != childId)
                     return Task.FromResult<IReadOnlyList<BackgroundTerminalSnapshot>>([]);
-                cleanupRequested = true;
+                cleanupRequested.SetResult();
                 return cleanup.Task;
             }
         };
@@ -656,15 +656,27 @@ public sealed class SessionServiceWorktreeCleanupTests : SessionServiceWorktreeT
             ParentThreadId = parent.Id, ChildThreadId = child.Id, Depth = 1, Status = ThreadSpawnEdgeStatus.Open
         });
 
-        if (cleanupFails)
-            cleanup.SetException(new IOException("Terminal cleanup failed."));
+        var timeout = TimeSpan.FromSeconds(10);
+        var archive = service.ArchiveThreadAsync(parent.Id);
         try
         {
-            await service.ArchiveThreadAsync(parent.Id).WaitAsync(TimeSpan.FromSeconds(10));
-
-            Assert.True(cleanupRequested);
-            Assert.Equal(ThreadStatus.Archived, (await service.ReadThreadSnapshotAsync(parent.Id)).Thread.Status);
+            await cleanupRequested.Task.WaitAsync(timeout);
             Assert.True(Directory.Exists(worktree.Path));
+
+            if (cleanupFails)
+            {
+                cleanup.SetException(new IOException("Terminal cleanup failed."));
+                await Assert.ThrowsAsync<IOException>(() => archive.WaitAsync(timeout));
+                Assert.Equal(ThreadStatus.Active, (await service.ReadThreadSnapshotAsync(parent.Id)).Thread.Status);
+                Assert.Equal(ThreadStatus.Active, (await service.ReadThreadSnapshotAsync(child.Id)).Thread.Status);
+                Assert.True(Directory.Exists(worktree.Path));
+            }
+            else
+            {
+                cleanup.SetResult([]);
+                Assert.True(await archive.WaitAsync(timeout));
+                Assert.False(Directory.Exists(worktree.Path));
+            }
         }
         finally
         {

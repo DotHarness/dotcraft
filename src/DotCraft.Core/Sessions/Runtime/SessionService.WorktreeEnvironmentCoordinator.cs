@@ -165,14 +165,28 @@ public sealed partial class SessionService
 
         public async Task<bool> TryCleanUpAsync(ThreadWorktreeInfo worktree, string threadId, CancellationToken ct)
         {
-            var run = await CleanUpAsync(worktree, progress: null, ct);
+            using var cleanupCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cleanupCancellation.CancelAfter(TimeSpan.FromSeconds(30));
+            var run = await CleanUpAsync(worktree, progress: null, cleanupCancellation.Token);
+            ct.ThrowIfCancellationRequested();
             if (run is null || run.Succeeded)
                 return true;
-            owner.Logger?.LogWarning(
-                "Kept the worktree {Path} of thread {ThreadId} because its environment cleanup failed (exit code {ExitCode}).",
-                worktree.Path,
-                threadId,
-                run.ExitCode);
+
+            if (run.Cancelled)
+            {
+                owner.Logger?.LogWarning(
+                    "Kept the worktree {Path} of thread {ThreadId} because its environment cleanup timed out.",
+                    worktree.Path,
+                    threadId);
+            }
+            else
+            {
+                owner.Logger?.LogWarning(
+                    "Kept the worktree {Path} of thread {ThreadId} because its environment cleanup failed (exit code {ExitCode}).",
+                    worktree.Path,
+                    threadId,
+                    run.ExitCode);
+            }
             return false;
         }
 

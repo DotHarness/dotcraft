@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Contract = DotCraft.Protocol.AppServer;
 using DotCraft.Plugins;
+using DotCraft.Sessions;
 using DotCraft.Tools;
 using Microsoft.Extensions.AI;
 
@@ -11,7 +12,7 @@ namespace DotCraft.AppServer;
 /// <summary>
 /// Routes runtime dynamic tool calls to the AppServer client bound to the current thread.
 /// </summary>
-public sealed class WireDynamicToolProxy : IToolSource, IThreadScopedToolSource, IThreadForkToolBindingSource
+public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSource, IThreadLifecycleObserver
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly ConcurrentDictionary<string, DynamicToolThreadBinding> _byThread = new();
@@ -185,14 +186,16 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadScopedToolSource,
     /// </summary>
     public void UnbindThread(string threadId) => _byThread.TryRemove(threadId, out _);
 
-    /// <inheritdoc />
-    public ValueTask ReleaseThreadAsync(
-        string threadId,
-        CancellationToken cancellationToken = default)
+    public Task OnThreadArchivedAsync(SessionThread thread, CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        UnbindThread(threadId);
-        return ValueTask.CompletedTask;
+        UnbindThread(thread.Id);
+        return Task.CompletedTask;
+    }
+
+    public Task OnThreadDeletingAsync(SessionThread thread, CancellationToken cancellationToken = default)
+    {
+        UnbindThread(thread.Id);
+        return Task.CompletedTask;
     }
 
     /// <inheritdoc />

@@ -1187,11 +1187,10 @@ grace period.
 
 ### Toasts
 
-Toasts are transient cards in one stack centred on the window just below the
-title bar and thread header, clear of both rows' controls. A toast is either
-present or gone: there is no remaining-time bar, hovering or focusing the stack
-holds every card, and a repeated identical notice replaces its twin. A card drops
-in from above and leaves upward.
+Toasts are transient cards in one stack centred on the window, 48 px from the
+top of the viewport. A toast is either present or gone: there is no remaining-time
+bar, hovering or focusing the stack holds every card, and a repeated identical
+notice replaces its twin. A card drops in from above and leaves upward.
 
 - Levels are `info`, `success`, `warning`, and `error`. Errors auto-dismiss like
   everything else; a toast that must persist says so explicitly.
