@@ -13,10 +13,6 @@ public interface IThreadLifecycleContributor : IContributionContract
     Task OnThreadResumedAsync(SessionThread thread, CancellationToken cancellationToken = default) =>
         Task.CompletedTask;
 
-    /// <summary>Runs after the archived status is committed.</summary>
-    Task OnThreadArchivedAsync(SessionThread thread, CancellationToken cancellationToken = default) =>
-        Task.CompletedTask;
-
     /// <summary>Runs before a thread and its associated persisted state are deleted, and before its thread-scoped contributions are released.</summary>
     Task OnThreadDeletingAsync(SessionThread thread, CancellationToken cancellationToken = default) =>
         Task.CompletedTask;

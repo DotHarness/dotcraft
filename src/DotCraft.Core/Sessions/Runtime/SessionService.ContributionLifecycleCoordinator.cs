@@ -14,6 +14,7 @@ public sealed partial class SessionService
         public Task ThreadStartedAsync(SessionThread thread, CancellationToken cancellationToken) =>
             DispatchThreadAsync(
                 thread,
+                ResolveThreadContributors(thread.Id),
                 static (contributor, target, ct) => contributor.OnThreadStartedAsync(target, ct),
                 "started",
                 cancellationToken);
@@ -22,6 +23,7 @@ public sealed partial class SessionService
         public Task ThreadResumedAsync(SessionThread thread, CancellationToken cancellationToken) =>
             DispatchThreadAsync(
                 thread,
+                ResolveThreadContributors(thread.Id),
                 static (contributor, target, ct) => contributor.OnThreadResumedAsync(target, ct),
                 "resumed",
                 cancellationToken);
@@ -29,7 +31,8 @@ public sealed partial class SessionService
         public Task ThreadArchivedAsync(SessionThread thread) =>
             DispatchThreadAsync(
                 thread,
-                static (contributor, target, ct) => contributor.OnThreadArchivedAsync(target, ct),
+                owner._threadLifecycleObservers,
+                static (observer, target, ct) => observer.OnThreadArchivedAsync(target, ct),
                 "archived",
                 CancellationToken.None);
 
@@ -37,6 +40,7 @@ public sealed partial class SessionService
         public Task ThreadDeletingAsync(SessionThread thread, CancellationToken cancellationToken) =>
             DispatchThreadAsync(
                 thread,
+                ResolveThreadContributors(thread.Id),
                 static (contributor, target, ct) => contributor.OnThreadDeletingAsync(target, ct),
                 "deleting",
                 cancellationToken);
@@ -125,13 +129,15 @@ public sealed partial class SessionService
             return observers.Concat(contributed).Distinct(ReferenceEqualityComparer.Instance).Cast<ITurnLifecycleContributor>().ToArray();
         }
 
-        private Task DispatchThreadAsync(
+        private Task DispatchThreadAsync<TContributor>(
             SessionThread thread,
-            Func<IThreadLifecycleContributor, SessionThread, CancellationToken, Task> callback,
+            IReadOnlyList<TContributor> contributors,
+            Func<TContributor, SessionThread, CancellationToken, Task> callback,
             string transition,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken)
+            where TContributor : IThreadLifecycleContributor =>
             ContributionRead.FanoutAsync(
-                ResolveThreadContributors(thread.Id),
+                contributors,
                 (contributor, token) => new ValueTask(callback(contributor, thread, token)),
                 (contributor, ex) => owner.Logger?.LogWarning(
                     ex,

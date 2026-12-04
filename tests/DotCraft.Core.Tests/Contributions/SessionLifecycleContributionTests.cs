@@ -84,6 +84,21 @@ public sealed class SessionLifecycleContributionTests : IDisposable
     }
 
     [Fact]
+    public async Task Archive_NotifiesOnlyHostObserversAfterCommit()
+    {
+        var hostObserver = new RecordingThreadObserver();
+        var registryOnlyObserver = new RecordingThreadObserver();
+        _registry.Add<IThreadLifecycleContributor>(registryOnlyObserver);
+        await using var service = CreateService(new ContributionChatClient(), observers: [hostObserver]);
+        var thread = await CreateThreadAsync(service);
+
+        Assert.True(await service.ArchiveThreadAsync(thread.Id));
+
+        Assert.Equal([(thread.Id, ThreadStatus.Archived)], hostObserver.Archived);
+        Assert.Empty(registryOnlyObserver.Archived);
+    }
+
+    [Fact]
     public async Task ThreadScopedTurnContributor_PairsStartAndEndOfItsThreadsTurnDespiteAThrowingContributor()
     {
         var service = CreateService(new ContributionChatClient());
@@ -194,8 +209,15 @@ public sealed class SessionLifecycleContributionTests : IDisposable
     private sealed class RecordingThreadObserver : IThreadLifecycleObserver
     {
         private readonly ConcurrentQueue<string> _deleted = new();
+        public List<(string Id, ThreadStatus Status)> Archived { get; } = [];
 
         public IReadOnlyList<string> Deleted => _deleted.ToArray();
+
+        public Task OnThreadArchivedAsync(SessionThread thread, CancellationToken cancellationToken = default)
+        {
+            Archived.Add((thread.Id, thread.Status));
+            return Task.CompletedTask;
+        }
 
         public Task OnThreadDeletingAsync(SessionThread thread, CancellationToken cancellationToken = default)
         {
