@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import type { ThreadSearchResult } from '@dotcraft/sdk/contracts'
 import { MessagesSquare, Monitor } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { useSideChatStore } from '../../stores/sideChatStore'
@@ -56,41 +57,58 @@ export function ThreadSearch({ workspaceName }: ThreadSearchProps): JSX.Element 
   )
 }
 
-const SIDE_CHAT_SEARCH_DEBOUNCE_MS = 150
-const SIDE_CHAT_SEARCH_LIMIT = 20
+const CONTENT_SEARCH_DEBOUNCE_MS = 150
 const MAX_RESULTS = 9
 
 type SearchEntry =
   | { kind: 'thread'; thread: ThreadSummary }
   | { kind: 'sideChat'; id: string; parent: ThreadSummary; label: string }
 
-interface SideChatMatch {
+interface ContentMatch {
   id: string
-  parentId: string
+  parentId: string | null
   displayName: string | null
 }
 
-function useSideChatMatches(query: string): SideChatMatch[] {
+async function searchContents(term: string, accepts: (match: ContentMatch) => boolean): Promise<ContentMatch[]> {
+  const matches: ContentMatch[] = []
+  let cursor: string | null = null
+  try {
+    do {
+      const page: ThreadSearchResult = await window.api.appServer.sendRequest('thread/search', {
+        searchTerm: term,
+        limit: MAX_RESULTS,
+        sortKey: 'lastActiveAt',
+        archived: false,
+        includeAttachedThreads: true,
+        ...(cursor ? { cursor } : {})
+      })
+      for (const { thread } of page.data) {
+        const match = { id: thread.id, parentId: thread.attachedToThreadId ?? null, displayName: thread.displayName?.trim() || null }
+        if (accepts(match)) matches.push(match)
+      }
+      cursor = page.nextCursor ?? null
+    } while (cursor && matches.length < MAX_RESULTS)
+  } catch {
+    return matches
+  }
+  return matches
+}
+
+function useContentMatches(query: string, accepts: (match: ContentMatch) => boolean): ContentMatch[] {
   const term = query.trim()
-  const [answer, setAnswer] = useState<{ term: string; matches: SideChatMatch[] }>({ term: '', matches: [] })
+  const acceptsRef = useRef(accepts)
+  acceptsRef.current = accepts
+  const [answer, setAnswer] = useState<{ term: string; matches: ContentMatch[] }>({ term: '', matches: [] })
 
   useEffect(() => {
     if (!term) return
     let current = true
     const timer = setTimeout(() => {
-      void window.api.appServer.sendRequest('thread/search', {
-        searchTerm: term,
-        limit: SIDE_CHAT_SEARCH_LIMIT,
-        sortKey: 'lastActiveAt',
-        archived: false,
-        includeAttachedThreads: true
-      }).then((result) => result.data.flatMap(({ thread }) => thread.attachedToThreadId
-        ? [{ id: thread.id, parentId: thread.attachedToThreadId, displayName: thread.displayName?.trim() || null }]
-        : []
-      ), () => []).then((matches) => {
+      void searchContents(term, (match) => acceptsRef.current(match)).then((matches) => {
         if (current) setAnswer({ term, matches })
       })
-    }, SIDE_CHAT_SEARCH_DEBOUNCE_MS)
+    }, CONTENT_SEARCH_DEBOUNCE_MS)
     return () => {
       current = false
       clearTimeout(timer)
@@ -114,25 +132,29 @@ function ThreadSearchDialog({ workspaceName, onClose }: ThreadSearchDialogProps)
   const setActiveThreadId = useThreadStore((s) => s.setActiveThreadId)
   const setActiveMainView = useUIStore((s) => s.setActiveMainView)
 
-  const sideChatMatches = useSideChatMatches(query)
+  const visible = useMemo(() => threadList
+    .filter((thread) => thread.status !== 'archived' && !isSubAgentThread(thread) && !isOwnedThreadId(thread.id))
+    .sort((a, b) => new Date(b.lastActiveAt).getTime() - new Date(a.lastActiveAt).getTime()), [threadList])
+  const byId = useMemo(() => new Map(visible.map((thread) => [thread.id, thread])), [visible])
+  const contentMatches = useContentMatches(query, (match) => byId.has(match.parentId ?? match.id))
 
   const visibleThreads = useMemo<SearchEntry[]>(() => {
-    const visible = threadList
-      .filter((thread) => thread.status !== 'archived' && !isSubAgentThread(thread) && !isOwnedThreadId(thread.id))
-      .sort((a, b) => new Date(b.lastActiveAt).getTime() - new Date(a.lastActiveAt).getTime())
-
     const trimmed = query.trim().toLowerCase()
-    const filtered: SearchEntry[] = (trimmed
+    const titled = trimmed
       ? visible.filter((thread) => (thread.displayName ?? '').toLowerCase().includes(trimmed))
-      : visible).map((thread) => ({ kind: 'thread', thread }))
-    const parents = new Map(visible.map((thread) => [thread.id, thread]))
-    const sideChats: SearchEntry[] = sideChatMatches.flatMap((match) => {
-      const parent = parents.get(match.parentId)
-      return parent ? [{ kind: 'sideChat', id: match.id, parent, label: match.displayName ?? t('sideChat.tabTitle') }] : []
-    })
-
-    return [...filtered, ...sideChats].slice(0, MAX_RESULTS)
-  }, [query, sideChatMatches, t, threadList])
+      : visible
+    const entries: SearchEntry[] = titled.map((thread) => ({ kind: 'thread', thread }))
+    const seen = new Set(titled.map((thread) => thread.id))
+    for (const match of contentMatches) {
+      const parent = byId.get(match.parentId ?? match.id)
+      if (!parent || seen.has(match.id)) continue
+      seen.add(match.id)
+      entries.push(match.parentId
+        ? { kind: 'sideChat', id: match.id, parent, label: match.displayName ?? t('sideChat.tabTitle') }
+        : { kind: 'thread', thread: parent })
+    }
+    return entries.slice(0, MAX_RESULTS)
+  }, [byId, contentMatches, query, t, visible])
 
   useEffect(() => {
     inputRef.current?.focus()

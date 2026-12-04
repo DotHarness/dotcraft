@@ -809,7 +809,7 @@ Event notifications are server-initiated JSON-RPC notifications that stream the 
 
 ### 6.1 Thread Notifications
 
-A thread is **hidden** when it is ephemeral or internal (DotCraft-owned helper threads marked with `dotcraft.internal` metadata or a known internal origin, side chats, and conversational Agent Builder threads). The workspace-level broadcasts below — `thread/started`, `thread/updated`, `thread/settings/updated`, `thread/renamed`, `thread/deleted`, `thread/archived`, `thread/unarchived`, `thread/status/changed`, and `thread/readState/changed` — reach a hidden thread's events only on connections subscribed to it; the creating connection already has the thread from its result. SubAgent child threads are not hidden. Turn and item notifications keep subscription rules.
+A thread is **hidden** when it is ephemeral or internal (DotCraft-owned helper threads marked with `dotcraft.internal` metadata or a known internal origin, side chats, and conversational Agent Builder threads). The workspace-level broadcasts below — `thread/started`, `thread/updated`, `thread/settings/updated`, `thread/renamed`, `thread/deleted`, `thread/archived`, `thread/unarchived`, `thread/status/changed`, and `thread/readState/changed` — reach a hidden thread's events only on connections subscribed to it; the creating connection already has the thread from its result. Lifecycle events of a hidden thread that is not loaded in the process, such as a side chat archived or deleted without being opened, may reach every connection, and clients ignore thread ids they do not know. SubAgent child threads are not hidden. Turn and item notifications keep subscription rules.
 
 | Notification | Params | Semantics |
 |--------------|--------|-----------|

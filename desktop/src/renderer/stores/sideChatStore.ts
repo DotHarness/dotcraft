@@ -102,6 +102,7 @@ const DELTA_FLUSH_MS = 50
 
 const readyByKey = new Map<string, Promise<string | null>>()
 const connectionByKey = new Map<string, Promise<ComposerAttachmentTarget | null>>()
+const detachedKeys = new Set<string>()
 const pendingDeltas = new Map<string, { itemId: string; text: string }[]>()
 const deltaTimers = new Map<string, ReturnType<typeof setTimeout>>()
 let listening = false
@@ -254,6 +255,19 @@ function hasTab(chat: SideChat): boolean {
   return useDetailPanelStore.getState().getThreadState(chat.parentThreadId).tabs.some((tab) => tab.id === chat.tabId)
 }
 
+function resumeAfterProjectSwitch(left: string | null, entered: string | null): void {
+  for (const chat of useSideChatStore.getState().chats.values()) {
+    const connectionKey = chat.source?.connectionKey
+    if (connectionKey === left) {
+      detachedKeys.add(chat.key)
+    } else if (connectionKey === entered && detachedKeys.delete(chat.key) && chat.threadId && chat.status === 'ready') {
+      const ready = resumeSideChat(chat.key, chat.threadId)
+      readyByKey.set(chat.key, ready)
+      void ready.catch(() => update(chat.key, (current) => ({ ...current, status: 'expired' })))
+    }
+  }
+}
+
 function ensureListening(): void {
   if (listening) return
   listening = true
@@ -262,6 +276,7 @@ function ensureListening(): void {
     onNotification(payload.method, (payload.params ?? {}) as Record<string, unknown>)
   })
   useConnectionStore.subscribe((state, previous) => {
+    if (state.connectionKey !== previous.connectionKey) resumeAfterProjectSwitch(previous.connectionKey, state.connectionKey)
     if (state.status === previous.status || state.status === 'connected') return
     useSideChatStore.setState((current) => {
       if (current.chats.size === 0) return current
@@ -635,6 +650,7 @@ export const useSideChatStore = create<SideChatStore>((set, get) => ({
       return { chats }
     })
     if (hasTab(chat)) closeTab(chat)
+    detachedKeys.delete(key)
     clearTimeout(deltaTimers.get(key))
     deltaTimers.delete(key)
     pendingDeltas.delete(key)

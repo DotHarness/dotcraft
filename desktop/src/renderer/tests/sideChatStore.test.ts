@@ -315,6 +315,19 @@ describe('side chats', () => {
       expect(sendConnectionRequest).toHaveBeenCalledWith('workspace-a', 'thread/unsubscribe', { threadId: 'side-1' }, undefined, expect.objectContaining({ attachmentOwner: `sidechat:${key}` })))
   })
 
+  it('resumes a side chat when its project becomes active again', async () => {
+    useConnectionStore.setState({ connectionKey: 'workspace-a', connectionId: 'connection-a' })
+    const key = await openSideChat()
+    sendRequest.mockClear()
+
+    useConnectionStore.setState({ connectionKey: 'workspace-b', connectionId: 'connection-b' })
+    expect(sendRequest).not.toHaveBeenCalledWith('thread/resume', expect.anything())
+    useConnectionStore.setState({ connectionKey: 'workspace-a', connectionId: 'connection-a' })
+
+    await vi.waitFor(() => expect(sendRequest).toHaveBeenCalledWith('thread/resume', expect.objectContaining({ threadId: 'side-1' })))
+    await vi.waitFor(() => expect(chat(key).status).toBe('ready'))
+  })
+
   it('closes the tab when the server deletes the side chat', async () => {
     const key = await openSideChat()
 

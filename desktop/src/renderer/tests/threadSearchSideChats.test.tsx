@@ -17,12 +17,13 @@ const parent = {
   lastActiveAt: '2026-12-01T00:00:00.000Z'
 } as ThreadSummary
 
-const sendRequest = vi.fn(async (method: string) => method === 'thread/search'
+const defaultSearch = async (method: string, _params?: { cursor?: string }): Promise<unknown> => method === 'thread/search'
   ? { data: [{ thread: { id: 'thread-side', displayName: null, attachedToThreadId: 'thread-main' }, snippet: 'Where is Retry called?' }] }
-  : {})
+  : {}
+const sendRequest = vi.fn(defaultSearch)
 
 beforeEach(() => {
-  sendRequest.mockClear()
+  sendRequest.mockReset().mockImplementation(defaultSearch)
   installDesktopApiMock({ settings: { get: async () => ({ locale: 'en' }) }, appServer: { sendRequest } })
   useThreadStore.getState().reset()
   useThreadStore.setState({ threadList: [parent] })
@@ -45,5 +46,20 @@ describe('chat search', () => {
     expect(useThreadStore.getState().activeThreadId).toBe('thread-main')
     expect(getRendererTestState().activeMainView).toBe('conversation')
     expect(show).toHaveBeenCalledWith('thread-main', 'thread-side', translate('en', 'sideChat.tabTitle'))
+  })
+
+  it('keeps paging until it finds matches it can show', async () => {
+    const elsewhere = Array.from({ length: 9 }, (_, index) => ({ thread: { id: `other-${index}`, attachedToThreadId: null }, snippet: '' }))
+    sendRequest.mockImplementation(async (method: string, params?: { cursor?: string }) => method !== 'thread/search' ? {}
+      : params?.cursor
+        ? { data: [{ thread: { id: 'thread-side', displayName: null, attachedToThreadId: 'thread-main' }, snippet: '' }] }
+        : { data: elsewhere, nextCursor: 'page-2' })
+    render(<LocaleProvider><ThreadSearch workspaceName="workspace" /></LocaleProvider>)
+
+    fireEvent.click(screen.getByRole('button', { name: translate('en', 'threadSearch.open') }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'retry called' } })
+
+    expect(await screen.findByRole('button', { name: /Side chat/ })).toBeTruthy()
+    expect(sendRequest).toHaveBeenCalledWith('thread/search', expect.objectContaining({ cursor: 'page-2' }))
   })
 })

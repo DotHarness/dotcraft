@@ -643,7 +643,8 @@ A side chat answers a quick question beside a thread without interrupting it. It
 - Stop and Escape interrupt only the side chat's Turn when focus is there; elsewhere they keep acting on the main Turn.
 - Approvals and user-input requests from a side chat appear in its own composer, never the main conversation. Tabs indicate needs-response, running, and unread states.
 - The parent's Summary lists its unarchived side chats, discovered with `thread/list.attachedToThreadId` when the parent opens and joined by those opened since, with the same title and states. Selecting one shows its tab, reopening a closed one. Each row's Archive action archives the side chat and closes its tab. The section is hidden while the parent is archived, since its worktree may be released until it is unarchived.
-- The sidebar's chat search also matches side chat messages through `thread/search.includeAttachedThreads`, listing a side chat under its parent's title when the parent is listed. Selecting one opens the parent and shows the side chat's tab.
+- The sidebar's chat search lists title matches first, then chats and side chats whose messages match through `thread/search.includeAttachedThreads`, paging until it has enough results it can show. A side chat is listed under its parent's title when the parent is listed, and selecting one opens the parent and shows the side chat's tab.
+- Switching to another project releases the side chat subscriptions of the project left behind. Returning to it resumes its open side chats.
 
 **Lifecycle**
 
