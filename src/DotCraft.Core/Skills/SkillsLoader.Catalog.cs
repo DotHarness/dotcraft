@@ -23,9 +23,10 @@ public sealed partial class SkillsLoader
                 continue;
 
             var metadata = GetSkillMetadataFromFile(skill.Path);
+            var description = ResolveCatalogDescription(skill.Name, skill.Path, metadata);
             entries.Add(new SkillCatalogEntry(
                 skill.Name,
-                metadata?.GetValueOrDefault("description", skill.Name) ?? skill.Name,
+                description,
                 skill.Path,
                 IsAlwaysLoaded(metadata)));
         }
@@ -42,6 +43,31 @@ public sealed partial class SkillsLoader
             .ToArray();
 
     private void MarkChanged() => Interlocked.Increment(ref _revision);
+
+    private static string ResolveCatalogDescription(
+        string skillName,
+        string skillFile,
+        Dictionary<string, string>? metadata)
+    {
+        if (ReadSkillShortDescriptionFromFile(skillFile) is { } interfaceShortDescription)
+            return interfaceShortDescription;
+
+        if (metadata is not null
+            && metadata.TryGetValue("short_description", out var frontmatterShortDescription)
+            && !string.IsNullOrWhiteSpace(frontmatterShortDescription))
+        {
+            return frontmatterShortDescription;
+        }
+
+        if (metadata is not null
+            && metadata.TryGetValue("description", out var description)
+            && !string.IsNullOrWhiteSpace(description))
+        {
+            return description;
+        }
+
+        return skillName;
+    }
 
     private static bool IsAlwaysLoaded(Dictionary<string, string>? metadata) =>
         string.Equals(metadata?.GetValueOrDefault("always"), "true", StringComparison.OrdinalIgnoreCase);

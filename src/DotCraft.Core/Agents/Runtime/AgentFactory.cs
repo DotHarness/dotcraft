@@ -679,16 +679,7 @@ public sealed class AgentFactory : IAsyncDisposable
                     .OrderBy(static name => name, StringComparer.OrdinalIgnoreCase)
                     .ToArray());
 
-            // When deferred loading is active, derive connected server names from the
-            // ToolServerMap so the system prompt can list them for the model.
-            IReadOnlyList<string>? deferredServerNames = null;
-            if (deferredRegistry != null && ctx.McpClientManager != null)
-            {
-                deferredServerNames = ctx.McpClientManager.ToolServerMap.Values
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
-                    .ToArray();
-            }
+            IReadOnlyList<string>? deferredServerNames = ResolveDeferredMcpServerNames(deferredRegistry);
             var toolNames = tools.Select(static tool => tool.Name).ToArray();
             var sortedToolNames = Array.AsReadOnly(
                 toolNames
@@ -962,6 +953,21 @@ public sealed class AgentFactory : IAsyncDisposable
         return config.EnabledTools.Count == 0
             ? []
             : new HashSet<string>(config.EnabledTools, StringComparer.OrdinalIgnoreCase);
+    }
+
+    internal static IReadOnlyList<string>? ResolveDeferredMcpServerNames(DeferredToolActivationIndex? deferredRegistry)
+    {
+        if (deferredRegistry == null || deferredRegistry.Entries.Count == 0)
+            return null;
+
+        var names = deferredRegistry.Entries.Values
+            .Select(static entry => entry.Source)
+            .Where(static name => !string.IsNullOrWhiteSpace(name))
+            .Select(static name => name!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(static name => name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        return names.Length > 0 ? names : null;
     }
 
     private static List<AITool> SortTools(IEnumerable<AITool> tools) =>

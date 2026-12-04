@@ -33,9 +33,9 @@ public sealed class SubAgentModelCatalogSnapshotForkTests : IDisposable
     }
 
     [Theory]
+    [InlineData(null)]
     [InlineData("none")]
-    [InlineData("2")]
-    public async Task IndependentFork_ClearsCopiedParentSnapshot(string forkTurns)
+    public async Task IndependentFork_ClearsCopiedParentSnapshot(string? forkTurns)
     {
         var (service, context) = await CreateContextAsync();
 
@@ -112,10 +112,10 @@ public sealed class SubAgentModelCatalogSnapshotForkTests : IDisposable
         });
     }
 
-    private static SubAgentSpawnOptions Options(string forkTurns) => new()
+    private static SubAgentSpawnOptions Options(string? forkTurns) => new()
     {
         AgentPrompt = "inspect code",
-        TaskName = $"inspect_{forkTurns}",
+        TaskName = $"inspect_{forkTurns ?? "default"}",
         ForkTurns = forkTurns,
         MaxDepth = 1
     };

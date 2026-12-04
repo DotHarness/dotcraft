@@ -41,6 +41,7 @@ public sealed partial class SessionService
         var instructions = ResolveAgentInstructions(thread, workspacePath);
         RecordAgentInstructionsSnapshot(thread.Id, instructions);
         var memoryStores = ResolveMemoryIndexStores(thread.Configuration);
+        _runtimeRegistry.TryGetRuntime(thread.Id, out var runtime);
         var context = new WorldStateContext
         {
             Thread = thread,
@@ -60,11 +61,13 @@ public sealed partial class SessionService
             PersonalMemoryStore = memoryStores?.Personal,
             AttachedMemoryStores = memoryStores?.Attached ?? [],
             Skills = ResolveSkillCatalog(thread),
+            SkillViewAvailable = IsSkillViewAvailable(runtime?.LatestToolSnapshot),
+            ContextWindowTokens = (runtime?.ActiveCompactionPipeline ?? GetCompactionPipelineForThread(thread.Id, thread)).EffectiveContextWindow,
             SubAgentModels = ResolveSubAgentModels(thread.Id, turnId),
             ClientSurface = clientSurface
         };
 
-        var baseline = !forceFull && _runtimeRegistry.TryGetRuntime(thread.Id, out var runtime)
+        var baseline = !forceFull && runtime != null
             ? runtime.WorldStateBaseline
             : null;
         var full = baseline == null;
@@ -84,17 +87,49 @@ public sealed partial class SessionService
         return new WorldStateTurnUpdate(items, render, full);
     }
 
+    private static bool IsSkillViewAvailable(EffectiveToolSnapshot? snapshot) =>
+        snapshot is null
+        || snapshot.ModelVisibleDefinitions
+            .Concat(snapshot.ModelHiddenDefinitions)
+            .Concat(snapshot.DeferredDefinitions.Values.SelectMany(static group => group))
+            .Any(definition => string.Equals(
+                snapshot.ProviderFlatNames[definition.Name],
+                "SkillView",
+                StringComparison.OrdinalIgnoreCase));
+
     private ChatMessage? BuildStaleTaskListReminder(
         SessionThread thread,
         IReadOnlyList<ChatMessage> history,
         ThreadContextCarrier carrier)
     {
-        if (!TaskListReminders.IsStale(history)
+        var todoWriteCallIds = CollectCodeModeTodoWriteCallIds(thread);
+        if (!TaskListReminders.IsStale(history, todoWriteCallIds)
             || agentFactory.PlanStore?.LoadStructuredPlan(thread.Id) is not { } plan
             || !TaskListReminders.IsOpen(plan))
             return null;
 
         return ThreadContextItems.Create(carrier, TaskListReminders.StaleKind, TaskListReminders.Stale(plan));
+    }
+
+    private static HashSet<string>? CollectCodeModeTodoWriteCallIds(SessionThread thread)
+    {
+        HashSet<string>? ids = null;
+        foreach (var turn in thread.Turns)
+        {
+            foreach (var item in turn.Items)
+            {
+                if (string.IsNullOrEmpty(item.InvocationSourceId))
+                    continue;
+                if (item.Payload is ToolCallPayload { Namespace: null, ToolName: "TodoWrite" }
+                    or ToolResultPayload { Namespace: null, ToolName: "TodoWrite" })
+                {
+                    ids ??= new HashSet<string>(StringComparer.Ordinal);
+                    ids.Add(item.InvocationSourceId);
+                }
+            }
+        }
+
+        return ids;
     }
 
     private void CommitWorldStateUpdate(

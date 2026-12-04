@@ -143,7 +143,14 @@ public sealed partial class BackgroundTerminalService : IBackgroundTerminalServi
         var stalled = _config.Enabled ? terminal.StallToken : CancellationToken.None;
         if (request.RunInBackground)
         {
-            var yieldMs = NormalizeYield(request.YieldTimeMs ?? 0);
+            var yieldMs = request.YieldTimeMs is > 0 and var requested
+                ? NormalizeYield(requested)
+                : request.WaitFor is not null
+                    ? NormalizeYield(0)
+                    : 0;
+            if (yieldMs == 0)
+                return WithWaitResult(await HandToModelAsync(terminal, request.MaxOutputChars, "runInBackground").ConfigureAwait(false), ProcessWaitOutcome.TimedOut, watch);
+
             var outcome = await WaitForExitOrDelayAsync(
                 process,
                 TimeSpan.FromMilliseconds(yieldMs),

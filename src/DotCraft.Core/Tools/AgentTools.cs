@@ -27,9 +27,9 @@ public sealed class AgentTools(
         [Description("Lowercase task name using only letters, digits, and underscores for this child under the current agent path.")] string taskName,
         [Description("Optional short name shown in UI for this child agent.")] string? agentNickname = null,
         [Description("Optional role label. Built-in roles: default, worker, explorer. Defaults to default when omitted.")] string? agentRole = null,
-        [Description("Parent history to fork into the child. Use all, none, or a positive integer string. Defaults to all. Full-history forks inherit the parent model and reasoning.")] string? forkTurns = null,
-        [Description("Optional model override for a fresh or bounded child. Omit unless an explicit override is needed.")] string? model = null,
-        [Description("Optional reasoning effort override for a fresh or bounded child. Omit to inherit the configured effort.")] string? reasoningEffort = null,
+        [Description("Parent history to inherit. Use none or all. Defaults to none. Full-history forks inherit the parent model and reasoning.")] string? forkTurns = null,
+        [Description("Optional model override for a fresh child. Omit unless an explicit override is needed.")] string? model = null,
+        [Description("Optional reasoning effort override for a fresh child. Omit to inherit the configured effort.")] string? reasoningEffort = null,
         CancellationToken cancellationToken = default)
     {
         var sessionContext = SubAgentSessionScope.Current
@@ -39,7 +39,7 @@ public sealed class AgentTools(
             && IsFullHistoryFork(forkTurns))
         {
             throw new InvalidOperationException(
-                "Full-history SubAgents inherit the parent model and reasoning; model overrides require forkTurns=none or a positive integer.");
+                "Full-history SubAgents inherit the parent model and reasoning. Model overrides require forkTurns=none.");
         }
 
         var result = await SubAgentSessionControl.SpawnAgentAsync(
@@ -108,6 +108,6 @@ public sealed class AgentTools(
         JsonSerializer.Serialize(result, ResultJsonOptions);
 
     private static bool IsFullHistoryFork(string? forkTurns) =>
-        string.IsNullOrWhiteSpace(forkTurns)
-        || string.Equals(forkTurns.Trim(), "all", StringComparison.OrdinalIgnoreCase);
+        !string.IsNullOrWhiteSpace(forkTurns)
+        && string.Equals(forkTurns.Trim(), "all", StringComparison.OrdinalIgnoreCase);
 }

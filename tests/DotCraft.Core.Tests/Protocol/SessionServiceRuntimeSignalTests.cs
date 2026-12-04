@@ -1824,17 +1824,26 @@ public sealed partial class SessionServiceRuntimeSignalTests : SessionServiceRun
     }
 
     [Fact]
-    public async Task SubmitInputAsync_UnverifiedProviderContextDoesNotAutoCompact()
+    public async Task SubmitInputAsync_UnverifiedProviderContextFallsBackAndAutoCompacts()
     {
+        IChatClient seedChatClient = new FakeChatClient(
+        [
+            new ChatResponseUpdate(ChatRole.Assistant, [new TextContent("seed ok")])
+        ]);
+        await using var seedFactory = CreateAgentFactory(seedChatClient, configureConfig: ConfigureSmallCompaction);
+        var seedService = CreateService(seedFactory, seedChatClient);
+        var thread = await seedService.CreateThreadAsync(MakeIdentity());
+        await DrainAsync(seedService.SubmitInputAsync(thread.Id, [new TextContent("seed " + new string('u', 2_000))]));
+
         IChatClient chatClient = new FakeChatClient([
-            new ChatResponseUpdate(ChatRole.Assistant, [new TextContent("answer without compact")])
+            new ChatResponseUpdate(ChatRole.Assistant, [new TextContent("answer after compact")])
         ]);
         await using var agentFactory = CreateAgentFactory(
             chatClient,
             configureConfig: ConfigureSmallCompaction,
-            compactionChatClient: new SummaryChatClient("<summary>unexpected</summary>"));
+            compactionChatClient: new SummaryChatClient("<summary>compacted fallback</summary>"));
         var svc = CreateService(agentFactory, chatClient, useStreamingFunctionInvoker: true);
-        var thread = await svc.CreateThreadAsync(MakeIdentity());
+        await svc.ResumeThreadAsync(thread.Id);
 
         await new ThreadStore(_tempDir).SaveContextUsageTokensAsync(
             thread.Id,
@@ -1845,12 +1854,12 @@ public sealed partial class SessionServiceRuntimeSignalTests : SessionServiceRun
 
         var events = await CollectAsync(svc.SubmitInputAsync(thread.Id, [new TextContent("continue")]));
 
-        Assert.DoesNotContain(events, evt => IsSystemEvent(evt, "compacting"));
-        Assert.DoesNotContain(events, evt => IsSystemEvent(evt, "compacted"));
+        Assert.Contains(events, evt => IsSystemEvent(evt, "compacting"));
+        Assert.Contains(events, evt => IsSystemEvent(evt, "compacted"));
         Assert.Contains(events, evt =>
             evt.EventType == SessionEventType.ItemCompleted &&
             evt.ItemPayload?.Type == ItemType.AgentMessage &&
-            evt.ItemPayload.AsAgentMessage?.Text == "answer without compact");
+            evt.ItemPayload.AsAgentMessage?.Text == "answer after compact");
     }
 
     [Fact]

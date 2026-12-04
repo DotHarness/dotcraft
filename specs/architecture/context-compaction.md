@@ -368,9 +368,12 @@ After installation, Session Core saves the result as a context usage estimate wi
 because it describes the active provider generation. The next real provider usage snapshot replaces
 it.
 
-A persisted provider usage value that does not match the active generation is display-only and never
-triggers compaction. While an active native replacement exists, the coordinator never estimates the
-complete neutral transcript instead.
+When no verified provider anchor matches the active neutral history, the estimator falls back to
+`max(providerTokens, roughHistoryEstimate)` (with fixed multimodal image/document token costs)
+and keeps automatic compaction enabled so anchor drift never silently disables compaction. A
+persisted display-only value with empty neutral history still does not trigger compaction. While
+an active native replacement exists, the coordinator uses the provider-native estimator and never
+estimates the complete neutral transcript instead.
 
 Without provider usage, the local context estimate counts the request's base instructions and tool
 schemas as well as the history. Reasoning replay content is counted once, excluding transport

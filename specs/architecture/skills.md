@@ -103,8 +103,12 @@ Prompt text is not the enforcement boundary.
 - routing guidance in base instructions, telling the Agent to call `SkillView` when a task matches
   a Skill. `ReadFile` is a fallback when `SkillView` is unavailable and remains valid for an
   explicitly referenced supporting file or diagnostics;
-- the catalog of enabled, permitted Skills, with name, description, location, and whether each is
-  always loaded, as the `skills` world-state section.
+- the catalog of enabled, permitted Skills, formatted as a single-line list (`- name: description`)
+  in the `skills` world-state section. Descriptions prefer `short_description` when present, are
+  capped at 250 characters per entry, and fit within 1% of the model context window (8,000-character
+  fallback) by evenly truncating descriptions or falling back to names only when per-entry space
+  drops below 20 characters. File locations are omitted when `SkillView` is available and included
+  only as a `ReadFile` fallback when `SkillView` is unavailable.
 
 Base instructions do not direct the Agent to create or revise Skills. Authoring guidance lives in the
 built-in `skill-creator` Skill, which the Agent selects like any other Skill (§5).
@@ -116,7 +120,7 @@ reports a change: an install, uninstall, or enablement change made through this 
 service, a plugin change, or the `/reload-skills` command ([Session Core](session-core.md) §13.3).
 Other changes on disk are not reported, including Agent edits and a `dotcraft skill install` run in
 another process; they reach the catalog after the next reported change. `SkillView` always reads
-the current files. When the catalog differs from what the model was last shown, the complete current
+the current files and short-circuits `always: true` Skills with a brief confirmation. When the catalog differs from what the model was last shown, the complete current
 catalog is appended to history and replaces the earlier one. Base instructions and earlier history
 are never rewritten, so the cached prompt prefix survives a Skill change, and a thread sees a
 reported change on its next sampling request.

@@ -2,6 +2,11 @@ namespace DotCraft.Agents;
 
 public sealed record PromptCacheMaintenanceScope(int SnapshotMessageCount);
 
+public interface IPromptCacheStateInheritance
+{
+    bool TryInheritState(string sourceStateKey, string targetStateKey);
+}
+
 public sealed record PromptCacheStateOverride(
     string CacheStateKey,
     string? TraceSessionKey,

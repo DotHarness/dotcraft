@@ -36,7 +36,6 @@ public sealed class SkillViewToolTests : IDisposable
             var evt = Assert.Single(
                 store.GetEvents("thread-x"), e => e.Type == TraceEventType.SkillReferenced);
             Assert.Equal("demo-skill", evt.ToolName);
-
         }
         finally
         {
@@ -45,19 +44,30 @@ public sealed class SkillViewToolTests : IDisposable
         }
     }
 
-    private void WriteSourceSkill(string name, string body)
+    [Fact]
+    public void SkillView_ShortCircuitsAlwaysLoadedSkill()
+    {
+        WriteSourceSkill("always-skill", "Inlined body.", always: true);
+        var tool = new SkillViewTool(_skillsLoader);
+
+        var result = tool.SkillView("always-skill");
+        Assert.DoesNotContain("Inlined body.", result);
+        Assert.Contains("already active", result, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void WriteSourceSkill(string name, string body, bool always = false)
     {
         var skillDir = Path.Combine(_skillsLoader.WorkspaceSkillsPath, name);
         Directory.CreateDirectory(skillDir);
-        File.WriteAllText(Path.Combine(skillDir, "SKILL.md"), ValidSkill(name, body));
+        File.WriteAllText(Path.Combine(skillDir, "SKILL.md"), ValidSkill(name, body, always));
     }
 
-    private static string ValidSkill(string name, string body) =>
+    private static string ValidSkill(string name, string body, bool always) =>
         $"""
         ---
         name: {name}
         description: Test skill for {name}
-        version: 0.1.0
+        version: 0.1.0{(always ? "\nalways: true" : string.Empty)}
         ---
 
         # {name}

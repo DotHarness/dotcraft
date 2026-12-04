@@ -61,7 +61,7 @@ public static partial class SubAgentSessionControl
         ThreadAutoCompactWindow.ResetOnModelChange(parentConfiguration, child, runtimeConfig);
 
         child.SubAgentRoleInstructions = NormalizeOptional(role.Instructions);
-        child.OverrideBasePrompt = role.OverrideBasePrompt;
+        child.OverrideBasePrompt = !inheritsFullHistory && role.OverrideBasePrompt;
         return child;
     }
 

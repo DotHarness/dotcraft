@@ -19,7 +19,6 @@ public sealed class AgentToolsModelOverrideTests : IDisposable
     }
 
     [Theory]
-    [InlineData(null, null, null)]
     [InlineData("all", "", "")]
     [InlineData(" all ", " \t", "\r\n")]
     public async Task SpawnAgent_FullHistoryWithBlankOverrides_InheritsParentPreference(
@@ -45,7 +44,7 @@ public sealed class AgentToolsModelOverrideTests : IDisposable
     }
 
     [Theory]
-    [InlineData(null, "child-model", null)]
+    [InlineData("all", "child-model", null)]
     [InlineData("all", null, "low")]
     public async Task SpawnAgent_FullHistoryWithExplicitOverrides_DoesNotCreateChild(
         string? forkTurns, string? model, string? reasoningEffort)
@@ -67,9 +66,9 @@ public sealed class AgentToolsModelOverrideTests : IDisposable
     }
 
     [Theory]
+    [InlineData(null)]
     [InlineData("none")]
-    [InlineData("1")]
-    public async Task SpawnAgent_FreshOrBoundedHistory_AppliesExplicitOverrides(string forkTurns)
+    public async Task SpawnAgent_FreshHistory_AppliesExplicitOverrides(string? forkTurns)
     {
         var context = await CreateContextAsync();
         using var scope = SubAgentSessionScope.Set(context);

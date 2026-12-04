@@ -21,7 +21,9 @@ internal static class TaskListReminders
     public static bool IsItem(ChatMessage message) =>
         ThreadContextItems.IsKind(message, StaleKind) || ThreadContextItems.IsKind(message, CompactionKind);
 
-    public static bool IsStale(IReadOnlyList<ChatMessage> history)
+    public static bool IsStale(
+        IReadOnlyList<ChatMessage> history,
+        IReadOnlySet<string>? todoWriteCallIds = null)
     {
         var sinceWrite = -1;
         var sinceReminder = -1;
@@ -33,7 +35,7 @@ internal static class TaskListReminders
                 sinceReminder = assistantMessages;
             if (message.Role != ChatRole.Assistant)
                 continue;
-            if (sinceWrite < 0 && message.Contents.OfType<FunctionCallContent>().Any(static call => call.Name == "TodoWrite"))
+            if (sinceWrite < 0 && ContainsTodoWriteCall(message, todoWriteCallIds))
                 sinceWrite = assistantMessages;
             assistantMessages++;
         }
@@ -41,6 +43,13 @@ internal static class TaskListReminders
         return (sinceWrite < 0 ? assistantMessages : sinceWrite) >= AssistantMessagesBeforeReminder
             && (sinceReminder < 0 ? assistantMessages : sinceReminder) >= AssistantMessagesBeforeReminder;
     }
+
+    private static bool ContainsTodoWriteCall(ChatMessage message, IReadOnlySet<string>? todoWriteCallIds) =>
+        message.Contents.OfType<FunctionCallContent>().Any(call =>
+            call.Name == "TodoWrite"
+            || (todoWriteCallIds is not null
+                && !string.IsNullOrEmpty(call.CallId)
+                && todoWriteCallIds.Contains(call.CallId)));
 
     public static string Stale(StructuredPlan plan) => $"""
         The TodoWrite tool hasn't been used recently. If you're working on tasks that would benefit from tracking progress, use it to keep the task list current. Also clean up the task list if it has become stale and no longer matches what you are working on. Ignore this if it does not apply, and do not mention this reminder to the user.

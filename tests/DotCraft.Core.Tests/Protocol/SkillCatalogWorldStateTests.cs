@@ -54,7 +54,7 @@ public sealed class SkillCatalogWorldStateTests : IDisposable
         var lists = SkillItems(recorder.LastMessages);
         Assert.Equal(2, lists.Count);
         Assert.Equal(firstList, lists[0]);
-        Assert.Contains("<name>release-notes</name>", lists[1], StringComparison.Ordinal);
+        Assert.Contains("- release-notes (", lists[1], StringComparison.Ordinal);
     }
 
     private static List<string> SkillItems(IEnumerable<ChatMessage> messages) =>

@@ -28,28 +28,10 @@ public static partial class SubAgentSessionControl
             return source;
 
         var turns = new List<SessionTurn>();
-        if (int.TryParse(forkTurns, out var count))
+        await foreach (var turn in sessionService.ReadThreadTurnsAsync(
+                           source.Id, ThreadHistorySortDirection.Ascending, ct: ct))
         {
-            var stable = 0;
-            await foreach (var turn in sessionService.ReadThreadTurnsAsync(
-                               source.Id, ThreadHistorySortDirection.Descending, ct: ct))
-            {
-                if (stable == count && !IsActiveTurn(turn))
-                    break;
-                turns.Add(turn);
-                if (!IsActiveTurn(turn))
-                    stable++;
-            }
-
-            turns.Reverse();
-        }
-        else
-        {
-            await foreach (var turn in sessionService.ReadThreadTurnsAsync(
-                               source.Id, ThreadHistorySortDirection.Ascending, ct: ct))
-            {
-                turns.Add(turn);
-            }
+            turns.Add(turn);
         }
 
         return source.WithTurns(turns);
@@ -65,8 +47,6 @@ public static partial class SubAgentSessionControl
             return [];
 
         var stable = source.Turns.Where(turn => !IsActiveTurn(turn)).ToList();
-        if (int.TryParse(forkTurns, out var count))
-            stable = stable.TakeLast(count).ToList();
 
         var selected = DeepCloneTurns(stable);
         var active = source.Turns.LastOrDefault(IsActiveTurn);
@@ -113,14 +93,12 @@ public static partial class SubAgentSessionControl
 
     private static string NormalizeForkTurns(string? forkTurns)
     {
-        var normalized = NormalizeOptional(forkTurns) ?? "all";
-        if (string.Equals(normalized, "all", StringComparison.OrdinalIgnoreCase))
-            return "all";
+        var normalized = NormalizeOptional(forkTurns) ?? "none";
         if (string.Equals(normalized, "none", StringComparison.OrdinalIgnoreCase))
             return "none";
-        if (int.TryParse(normalized, out var count) && count > 0)
-            return count.ToString();
+        if (string.Equals(normalized, "all", StringComparison.OrdinalIgnoreCase))
+            return "all";
 
-        throw new ArgumentException("'forkTurns' must be 'all', 'none', or a positive integer string.", nameof(forkTurns));
+        throw new ArgumentException("'forkTurns' must be 'none' or 'all'.", nameof(forkTurns));
     }
 }

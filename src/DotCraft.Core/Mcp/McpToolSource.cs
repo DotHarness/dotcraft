@@ -26,6 +26,11 @@ public sealed class McpToolSource(
             entry.Catalog.RuntimeName, entry.Catalog.DeclaredName, entry.Tool.SourceToolName, entry.Catalog.SourceIdentity)));
         var deferredConfig = config.Tools.DeferredLoading;
         var alwaysLoaded = deferredConfig.AlwaysLoadedTools.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var totalModelVisibleTools = entries.Count(static entry => entry.Tool.AppMetadata.Visibility.HasFlag(McpAppVisibility.Model));
+        var deferGlobally = deferredConfig.Strategy != AppConfig.DeferredLoadingStrategy.Off
+                            && totalModelVisibleTools >= deferredConfig.DeferThreshold;
+
         var registrations = new List<ToolRegistration>(entries.Length);
         for (var index = 0; index < entries.Length; index++)
         {
@@ -40,10 +45,11 @@ public sealed class McpToolSource(
                 annotations: annotations, policyHints: tool.PolicyHints,
                 provenance: new ToolProvenance(ToolSourceKind.Mcp, sourceId, catalog.Origin, catalog.PluginId),
                 namespaceDescription: tool.NamespaceDescription);
+            var isAlwaysLoaded = alwaysLoaded.Contains(tool.SourceToolName)
+                                 || alwaysLoaded.Contains(identities[index].ToolName.ToString());
             var isDeferred = tool.AppMetadata.Visibility.HasFlag(McpAppVisibility.Model)
-                             && deferredConfig.Strategy != AppConfig.DeferredLoadingStrategy.Off
-                             && catalog.Tools.Count >= deferredConfig.DeferThreshold
-                             && !alwaysLoaded.Contains(tool.SourceToolName);
+                             && deferGlobally
+                             && !isAlwaysLoaded;
             var (exposure, audiences) = ResolvePublication(tool.AppMetadata, isDeferred);
             registrations.Add(new ToolRegistration(definition, catalog.BindRuntime(id, tool.SourceToolName),
                 ToolProjectionShape.McpLifecycle, exposure, audiences,

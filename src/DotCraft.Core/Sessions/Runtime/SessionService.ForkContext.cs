@@ -56,6 +56,7 @@ public sealed partial class SessionService
             await PersistForkModelHistoryAsync(fork, forkTurns, materialization, ct);
         }
 
+        InheritPromptCacheState(source, fork, model);
         var provider = await InstallForkProviderHistoryAsync(fork, model, providerHistory, history, providerTail, ct);
         var measured = await InheritForkContextUsageAsync(source, fork, model, history, ct);
         if (measured is not null || fork.Ephemeral)
@@ -188,6 +189,36 @@ public sealed partial class SessionService
                 inherited.IsNativeCompacted ? ProviderHistoryReasons.ForkNativeCompaction : ProviderHistoryReasons.Fork,
                 inherited.Items, ct);
         return context;
+    }
+
+    private void InheritPromptCacheState(
+        SessionThread source,
+        SessionThread fork,
+        EffectiveModelRuntime model)
+    {
+        var sourceModel = ResolveForkModel(source);
+        if (!string.Equals(sourceModel.ProviderId, model.ProviderId, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(sourceModel.Protocol, model.Protocol, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(sourceModel.Model, model.Model, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        IChatClient? chatClient;
+        try
+        {
+            chatClient = ResolveThreadChatClient(AgentFactory.RuntimeContext, model);
+        }
+        catch (ArgumentException)
+        {
+            return;
+        }
+        catch (InvalidOperationException)
+        {
+            return;
+        }
+
+        chatClient.GetService<IPromptCacheStateInheritance>()?.TryInheritState(source.Id, fork.Id);
     }
 
     private async Task<long?> InheritForkContextUsageAsync(

@@ -143,15 +143,15 @@ public sealed class SessionServiceLongHistoryTests : IDisposable
             RootThreadId = parent.Id
         };
 
-        var lastTwo = await SubAgentSessionControl.SpawnAgentAsync(
+        var forked = await SubAgentSessionControl.SpawnAgentAsync(
             context,
-            new SubAgentSpawnOptions { AgentPrompt = "some history", TaskName = "last_two", ForkTurns = "2" },
+            new SubAgentSpawnOptions { AgentPrompt = "full history", TaskName = "full_history", ForkTurns = "all" },
             waitForCompletion: true,
             CancellationToken.None);
 
         Assert.Equal(
-            ["request 4", "request 5"],
-            InputTexts(await store.LoadThreadAsync(lastTwo.ChildThreadId)).Take(2));
+            ["request 1", "request 2", "request 3", "request 4", "request 5"],
+            InputTexts(await store.LoadThreadAsync(forked.ChildThreadId)).Take(5));
     }
 
     private async Task<string> SeedThreadAsync()

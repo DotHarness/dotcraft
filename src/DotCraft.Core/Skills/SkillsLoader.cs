@@ -276,7 +276,8 @@ public sealed partial class SkillsLoader
             return null;
 
         var content = StripFrontmatter(File.ReadAllText(source.Path, Encoding.UTF8));
-        return new LoadedSkill(source.Name, content, source.Path, source.Source, source.PluginId);
+        var metadata = GetSkillMetadataFromFile(source.Path);
+        return new LoadedSkill(source.Name, content, source.Path, source.Source, source.PluginId, IsAlwaysLoaded(metadata));
     }
 
     /// <summary>
@@ -308,9 +309,16 @@ public sealed partial class SkillsLoader
     public static SkillInterfaceInfo? GetPluginSkillInterfaceFromFile(string skillFile, string pluginRoot) =>
         ReadSkillInterfaceFromFile(skillFile, pluginRoot);
 
-    private static SkillInterfaceInfo? ReadSkillInterfaceFromFile(string skillFile, string? pluginRoot)
+    internal static string? ReadSkillShortDescriptionFromFile(string skillFile) =>
+        TryReadInterfaceManifest(skillFile, out _) is { } values
+        && values.TryGetValue("short_description", out var shortDescription)
+        && !string.IsNullOrWhiteSpace(shortDescription)
+            ? shortDescription
+            : null;
+
+    private static Dictionary<string, string>? TryReadInterfaceManifest(string skillFile, out string skillDir)
     {
-        var skillDir = Path.GetDirectoryName(skillFile);
+        skillDir = Path.GetDirectoryName(skillFile) ?? string.Empty;
         if (string.IsNullOrEmpty(skillDir))
             return null;
 
@@ -318,15 +326,20 @@ public sealed partial class SkillsLoader
         if (!File.Exists(manifestPath))
             return null;
 
-        Dictionary<string, string> values;
         try
         {
-            values = InterfaceManifestCache.Get(manifestPath);
+            return InterfaceManifestCache.Get(manifestPath);
         }
         catch
         {
             return null;
         }
+    }
+
+    private static SkillInterfaceInfo? ReadSkillInterfaceFromFile(string skillFile, string? pluginRoot)
+    {
+        if (TryReadInterfaceManifest(skillFile, out var skillDir) is not { } values)
+            return null;
 
         if (values.Count == 0)
             return null;
@@ -668,7 +681,7 @@ public sealed partial class SkillsLoader
         return match.Success ? content[match.Length..].Trim() : content;
     }
 
-    public sealed record LoadedSkill(string Name, string Content, string Path, string Source, string? PluginId);
+    public sealed record LoadedSkill(string Name, string Content, string Path, string Source, string? PluginId, bool AlwaysLoaded = false);
 
     public sealed class SkillInfo
     {

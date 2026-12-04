@@ -130,9 +130,8 @@ steering while running.
 
 | `forkTurns` | Context behavior | Model behavior | Runtime binding behavior |
 |-------------|------------------|----------------|--------------------------|
-| `all` or omitted | Copies the parent's provider-visible history unchanged. | Inherits the parent's complete preference. Overrides are disabled. | Snapshots eligible direct-parent tool and client bindings. |
-| `none` | Starts without parent conversation Turns. | Resolves a fresh-child selection, possibly on another provider, and permits authorized overrides. | Does not inherit parent runtime bindings. |
-| Positive integer | Copies the selected trailing stable Turns and active user input. | Resolves a bounded-child selection, possibly on another provider, and permits authorized overrides. | Does not inherit parent runtime bindings. |
+| `none` or omitted | Starts without parent conversation Turns. | Resolves a fresh-child selection, possibly on another provider, and permits authorized overrides. | Does not inherit parent runtime bindings. |
+| `all` | Copies the parent's provider-visible history unchanged and inherits parent Anthropic cache breakpoints. | Inherits the parent's complete preference. Overrides and `OverrideBasePrompt` roles are rejected. | Snapshots eligible direct-parent tool and client bindings. |
 
 A full-history fork keeps the parent's prompt-cache prefix, so its first request reads the
 parent's cached history instead of paying for it again. Before the first child sampling, it copies
@@ -144,14 +143,17 @@ parent's exact `AGENTS.md` snapshot for an environment-compatible child) and eli
 snapshotted at creation; later parent changes do not propagate.
 
 The child's base instructions, system prompt sections, and model-visible tool schema match the
-parent's byte for byte. Tools reserved for top-level threads (`RequestUserInput`,
-`RequestUserInputAsync`, `EnterWorktree`, and `ExitWorktree`) stay declared and reject the child's
-calls at execution with a stable error. Role restrictions likewise narrow invocation policy without
-changing the prefix.
+parent's byte for byte. Roles with `OverrideBasePrompt = true` are rejected for `forkTurns=all`
+so the base system prompt prefix cannot drift. On Anthropic-protocol runtimes, the child inherits
+a snapshot of the parent's remembered prompt-cache breakpoints so its first request places a
+breakpoint at the end of the inherited parent prefix without mutating the parent's state. Tools
+reserved for top-level threads (`RequestUserInput`, `RequestUserInputAsync`, `EnterWorktree`,
+and `ExitWorktree`) stay declared and reject the child's calls at execution with a stable error.
+Role restrictions likewise narrow invocation policy without changing the prefix.
 
-Fresh and bounded children rebuild their model context from the child configuration, establish an
-independent prefix, and do not inherit client-owned dynamic tools, browser transport, or other
-full-history-only bindings.
+Fresh children (`forkTurns=none`, the default) rebuild their model context from the child
+configuration, establish an independent prefix, and do not inherit client-owned dynamic tools,
+browser transport, or other full-history-only bindings.
 
 The `SpawnAgent` declaration is static, so model choices never change the tool schema. Session Core
 resolves a thread's model choices each time it builds the thread's Agent, and the `subagent_models`
@@ -162,9 +164,10 @@ switch or a `SubAgent` configuration change, and the latest restatement replaces
 A thread that cannot spawn, because `SpawnAgent` is not callable or its tool policy, role, or depth
 limit rejects the call, shows no section. The tool schema and system prompt stay unchanged.
 
-The choices first name the default model: full-history children run on the parent's current model,
-and fresh and bounded children run on `SubAgent.ProviderPreferences[threadProviderId]` as
-`<providerId>/<modelId>` when that entry exists (§6.2), or on the parent's current model otherwise.
+The choices first name the default model: fresh children (`forkTurns=none`, the default) run on
+`SubAgent.ProviderPreferences[threadProviderId]` as `<providerId>/<modelId>` when that entry
+exists (§6.2) or on the parent's current model otherwise, and full-history children
+(`forkTurns=all`) run on the parent's current model.
 They then list the override choices:
 
 - When `SubAgent.Models` is non-empty, the choices list those entries in configured order, skipping
@@ -181,17 +184,18 @@ override fields use the default preference, and explicit overrides fail.
 ## 6. Model resolution
 
 Model resolution operates on a complete model selection. A full-history child always runs on the
-parent's provider; a fresh or bounded child may run on any configured provider.
+parent's provider, while a fresh child may run on any configured provider.
 
 ### 6.1 Full-history children
 
-For `forkTurns=all`, the child inherits the parent's complete captured selection and ignores
-`SubAgent.ProviderPreferences`, the role model, and invocation overrides, keeping the materialized
-context, the prompt-cache prefix, and the child model configuration aligned.
+For `forkTurns=all`, the child inherits
+the parent's complete captured selection and ignores `SubAgent.ProviderPreferences`, the role model,
+and invocation overrides, keeping the materialized context, the prompt-cache prefix, and the child
+model configuration aligned.
 
-### 6.2 Fresh and bounded children
+### 6.2 Fresh children
 
-For `forkTurns=none` or a positive integer, Session Core applies this order:
+For `forkTurns=none` (or omitted), Session Core applies this order:
 
 1. Start from the parent's complete captured selection.
 2. Apply the caller-resolved default preference. The standard `SpawnAgent` path uses

@@ -208,9 +208,9 @@ public sealed partial class SubAgentSessionControlTests : IDisposable
     [Theory]
     [InlineData("all", true)]
     [InlineData("none", false)]
-    [InlineData("2", false)]
+    [InlineData(null, false)]
     public async Task SpawnAgent_NativeFork_InheritsClientToolBindingsOnlyForFullHistory(
-        string forkTurns,
+        string? forkTurns,
         bool shouldInherit)
     {
         var context = await CreateContextAsync();
@@ -293,9 +293,9 @@ public sealed partial class SubAgentSessionControlTests : IDisposable
     }
 
     [Theory]
+    [InlineData(null)]
     [InlineData("none")]
-    [InlineData("2")]
-    public async Task SpawnAgent_PartialOrFreshContext_UsesConfiguredSubAgentModel(string forkTurns)
+    public async Task SpawnAgent_FreshContext_UsesConfiguredSubAgentModel(string? forkTurns)
     {
         var context = await CreateContextAsync(new ThreadConfiguration { Model = "parent-model" });
 
@@ -1096,9 +1096,14 @@ public sealed partial class SubAgentSessionControlTests : IDisposable
         AddCompletedTurn(context.ParentThread, "turn_002", "second");
         AddCompletedTurn(context.ParentThread, "turn_003", "third");
 
+        var defaultFresh = await SubAgentSessionControl.SpawnAgentAsync(
+            context,
+            new SubAgentSpawnOptions { AgentPrompt = "default fresh", TaskName = "default_fresh" },
+            waitForCompletion: false,
+            CancellationToken.None);
         var all = await SubAgentSessionControl.SpawnAgentAsync(
             context,
-            new SubAgentSpawnOptions { AgentPrompt = "all history", TaskName = "all" },
+            new SubAgentSpawnOptions { AgentPrompt = "all history", TaskName = "all", ForkTurns = "all" },
             waitForCompletion: false,
             CancellationToken.None);
         var none = await SubAgentSessionControl.SpawnAgentAsync(
@@ -1106,19 +1111,62 @@ public sealed partial class SubAgentSessionControlTests : IDisposable
             new SubAgentSpawnOptions { AgentPrompt = "no history", TaskName = "none", ForkTurns = "none" },
             waitForCompletion: false,
             CancellationToken.None);
-        var lastTwo = await SubAgentSessionControl.SpawnAgentAsync(
+        var defaultFreshThread = await _sessionService.GetThreadAsync(defaultFresh.ChildThreadId);
+        var allThread = await _sessionService.GetThreadAsync(all.ChildThreadId);
+        var noneThread = await _sessionService.GetThreadAsync(none.ChildThreadId);
+
+        Assert.Empty(defaultFreshThread.Turns);
+        Assert.Equal("none", defaultFreshThread.Source.SubAgent?.ForkTurns);
+        Assert.Equal(["first", "second", "third"], allThread.Turns.Select(turn => turn.Input?.AsUserMessage?.Text ?? string.Empty).ToArray());
+        Assert.Empty(noneThread.Turns);
+        await Assert.ThrowsAsync<ArgumentException>(() => SubAgentSessionControl.SpawnAgentAsync(
             context,
-            new SubAgentSpawnOptions { AgentPrompt = "some history", TaskName = "last_two", ForkTurns = "2" },
+            new SubAgentSpawnOptions { AgentPrompt = "numeric history", TaskName = "last_two", ForkTurns = "2" },
+            waitForCompletion: false,
+            CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task SpawnAgent_FullHistoryFork_RejectsOverrideBasePromptRole()
+    {
+        var context = await CreateContextAsync();
+        var customRoles = new[]
+        {
+            new SubAgentRoleConfig
+            {
+                Name = "custom_override",
+                Instructions = "Completely replace prompt.",
+                OverrideBasePrompt = true
+            }
+        };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => SubAgentSessionControl.SpawnAgentAsync(
+            context,
+            new SubAgentSpawnOptions
+            {
+                AgentPrompt = "work",
+                TaskName = "override_all",
+                AgentRole = "custom_override",
+                RoleConfigs = customRoles,
+                ForkTurns = "all"
+            },
+            waitForCompletion: false,
+            CancellationToken.None));
+
+        var fresh = await SubAgentSessionControl.SpawnAgentAsync(
+            context,
+            new SubAgentSpawnOptions
+            {
+                AgentPrompt = "work",
+                TaskName = "override_fresh",
+                AgentRole = "custom_override",
+                RoleConfigs = customRoles
+            },
             waitForCompletion: false,
             CancellationToken.None);
 
-        var allThread = await _sessionService.GetThreadAsync(all.ChildThreadId);
-        var noneThread = await _sessionService.GetThreadAsync(none.ChildThreadId);
-        var lastTwoThread = await _sessionService.GetThreadAsync(lastTwo.ChildThreadId);
-
-        Assert.Equal(["first", "second", "third"], allThread.Turns.Select(turn => turn.Input?.AsUserMessage?.Text ?? string.Empty).ToArray());
-        Assert.Empty(noneThread.Turns);
-        Assert.Equal(["second", "third"], lastTwoThread.Turns.Select(turn => turn.Input?.AsUserMessage?.Text ?? string.Empty).ToArray());
+        var freshThread = await _sessionService.GetThreadAsync(fresh.ChildThreadId);
+        Assert.True(freshThread.Configuration?.OverrideBasePrompt);
     }
 
     [Fact]
@@ -1129,7 +1177,7 @@ public sealed partial class SubAgentSessionControlTests : IDisposable
 
         var spawned = await SubAgentSessionControl.SpawnAgentAsync(
             context,
-            new SubAgentSpawnOptions { AgentPrompt = "continue", TaskName = "tool_history" },
+            new SubAgentSpawnOptions { AgentPrompt = "continue", TaskName = "tool_history", ForkTurns = "all" },
             waitForCompletion: false,
             CancellationToken.None);
         var child = await _sessionService.GetThreadAsync(spawned.ChildThreadId);
@@ -1185,7 +1233,7 @@ public sealed partial class SubAgentSessionControlTests : IDisposable
 
         var result = await SubAgentSessionControl.SpawnAgentAsync(
             context,
-            new SubAgentSpawnOptions { AgentPrompt = "clean active", TaskName = "clean" },
+            new SubAgentSpawnOptions { AgentPrompt = "clean active", TaskName = "clean", ForkTurns = "all" },
             waitForCompletion: false,
             CancellationToken.None);
         var child = await _sessionService.GetThreadAsync(result.ChildThreadId);

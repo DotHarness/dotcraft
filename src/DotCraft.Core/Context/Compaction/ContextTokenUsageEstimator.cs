@@ -52,26 +52,19 @@ internal static class ContextTokenUsageEstimator
                 IsEstimate: true);
         }
 
-        if (latestProviderTokens > 0)
-        {
-            return new ContextTokenUsageEstimate(
-                latestProviderTokens,
-                "unverified_provider_context",
-                EligibleForAutoCompact: false,
-                IsEstimate: false);
-        }
-
-        if (persistedDisplayTokens is > 0 && IsProviderContextSource(persistedDisplaySource, persistedDisplayIsEstimate))
-        {
-            return new ContextTokenUsageEstimate(
-                persistedDisplayTokens.Value,
-                "persisted_provider_context",
-                EligibleForAutoCompact: false,
-                IsEstimate: false);
-        }
-
         var historyTokens = (long)MessageTokenEstimator.Estimate(history);
         var estimatedTokens = historyTokens + Math.Max(0, requestOverheadTokens);
+        // Defer compaction until MidTurn supplies a request fingerprint to verify an existing fingerprinted anchor.
+        var awaitingRequestFingerprint = string.IsNullOrWhiteSpace(requestFingerprint)
+            && (!string.IsNullOrWhiteSpace(memoryAnchor?.RequestFingerprint)
+                || !string.IsNullOrWhiteSpace(persistedAnchor?.RequestFingerprint));
+
+        if (latestProviderTokens > 0)
+            return UnverifiedProviderFallback(latestProviderTokens, estimatedTokens, "unverified_provider_context", awaitingRequestFingerprint);
+
+        if (persistedDisplayTokens is > 0 && IsProviderContextSource(persistedDisplaySource, persistedDisplayIsEstimate))
+            return UnverifiedProviderFallback(persistedDisplayTokens.Value, estimatedTokens, "persisted_provider_context", awaitingRequestFingerprint);
+
         if (persistedDisplayTokens is > 0 && IsReplacementHistoryEstimateSource(persistedDisplaySource, persistedDisplayIsEstimate))
         {
             return new ContextTokenUsageEstimate(
@@ -88,7 +81,7 @@ internal static class ContextTokenUsageEstimator
             return new ContextTokenUsageEstimate(
                 estimatedTokens,
                 "estimate_unverified_provider_lineage",
-                EligibleForAutoCompact: false,
+                EligibleForAutoCompact: !awaitingRequestFingerprint,
                 IsEstimate: true);
         }
 
@@ -106,6 +99,23 @@ internal static class ContextTokenUsageEstimator
             "estimate",
             EligibleForAutoCompact: true,
             IsEstimate: true);
+    }
+
+    private static ContextTokenUsageEstimate UnverifiedProviderFallback(
+        long providerTokens,
+        long estimatedTokens,
+        string source,
+        bool awaitingRequestFingerprint)
+    {
+        if (awaitingRequestFingerprint)
+            return new ContextTokenUsageEstimate(providerTokens, source, EligibleForAutoCompact: false, IsEstimate: false);
+
+        var fallbackTokens = Math.Max(providerTokens, estimatedTokens);
+        return new ContextTokenUsageEstimate(
+            fallbackTokens,
+            source,
+            EligibleForAutoCompact: true,
+            IsEstimate: fallbackTokens > providerTokens);
     }
 
     private static bool IsProviderContextSource(string? source, bool isEstimate) =>
