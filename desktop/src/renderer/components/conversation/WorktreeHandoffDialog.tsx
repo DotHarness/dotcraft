@@ -89,9 +89,14 @@ export function WorktreeHandoffDialog({
   const [steps, setSteps] = useState<HandoffStep[]>([])
   const [unboundWorktrees, setUnboundWorktrees] = useState<UnboundWorktree[]>([])
   const [targetPath, setTargetPath] = useState(NEW_WORKTREE)
+  const [localWorktreeStatus, setLocalWorktreeStatus] = useState<{ isGitWorktree: boolean; branchName?: string } | null>(null)
   const dismissedRef = useRef(false)
   const operationIdRef = useRef<string | null>(null)
-  const worktreeBranch = thread.worktree?.branchName?.trim() || baseRef || t('workspaceFooter.branchUnknown')
+  const isDetachOnly = mode === 'local' && localWorktreeStatus !== null && !localWorktreeStatus.isGitWorktree
+  const worktreeBranch = (mode === 'local' && localWorktreeStatus?.isGitWorktree ? localWorktreeStatus.branchName?.trim() : null)
+    || thread.worktree?.branchName?.trim()
+    || baseRef
+    || t('workspaceFooter.branchUnknown')
   const targetWorkspace = workspaceName(localWorkspacePath)
   const branchError = mode === 'worktree' ? branchNameError(branchDraft, t) : null
   const handoffDisabled = Boolean(branchError) || Boolean(disabledReason)
@@ -99,31 +104,48 @@ export function WorktreeHandoffDialog({
     ? successView?.title ?? t('workspaceFooter.handoffWorktreeSuccessTitle')
     : mode === 'worktree'
       ? (phase === 'running' ? t('workspaceFooter.handoffWorktreeRunningTitle') : t('workspaceFooter.handoffWorktreeTitle'))
-      : (phase === 'running' ? t('workspaceFooter.handoffLocalRunningTitle') : t('workspaceFooter.handoffLocalTitle'))
+      : isDetachOnly
+        ? (phase === 'running' ? t('workspaceFooter.detachLocalRunningTitle') : t('workspaceFooter.detachLocalTitle'))
+        : (phase === 'running' ? t('workspaceFooter.handoffLocalRunningTitle') : t('workspaceFooter.handoffLocalTitle'))
   const description = phase === 'success'
     ? successView?.description ?? ''
     : mode === 'worktree'
       ? (phase === 'running'
           ? t('workspaceFooter.handoffWorktreeRunningDescription')
           : t('workspaceFooter.handoffWorktreeDescription'))
-      : (phase === 'running'
-          ? t('workspaceFooter.handoffLocalRunningDescription')
-          : t('workspaceFooter.handoffLocalDescription'))
+      : isDetachOnly
+        ? (phase === 'running'
+            ? t('workspaceFooter.detachLocalRunningDescription')
+            : t('workspaceFooter.detachLocalDescription'))
+        : (phase === 'running'
+            ? t('workspaceFooter.handoffLocalRunningDescription')
+            : t('workspaceFooter.handoffLocalDescription'))
 
   useEffect(() => {
-    if (mode !== 'worktree') return
     let cancelled = false
-    void window.api.appServer.sendRequest('worktree/list', {})
-      .then((result) => {
-        if (cancelled) return
-        const data = (result as { data?: Array<{ threadId?: string | null; path: string; branchName: string; exists?: boolean }> }).data ?? []
-        setUnboundWorktrees(data
-          .filter((entry) => !entry.threadId && entry.exists !== false)
-          .map((entry) => ({ path: entry.path, branchName: entry.branchName })))
-      })
-      .catch(() => {})
+    if (mode === 'worktree') {
+      void window.api.appServer.sendRequest('worktree/list', {})
+        .then((result) => {
+          if (cancelled) return
+          const data = (result as { data?: Array<{ threadId?: string | null; path: string; branchName: string; exists?: boolean }> }).data ?? []
+          setUnboundWorktrees(data
+            .filter((entry) => !entry.threadId && entry.exists !== false)
+            .map((entry) => ({ path: entry.path, branchName: entry.branchName })))
+        })
+        .catch(() => {})
+    } else if (thread.worktree) {
+      void window.api.appServer.sendRequest('worktree/status', { threadId: thread.id }, 15_000)
+        .then((result) => {
+          if (cancelled) return
+          const status = (result as { status?: { isGitWorktree?: boolean; branchName?: string } })?.status
+          if (status && typeof status.isGitWorktree === 'boolean') {
+            setLocalWorktreeStatus({ isGitWorktree: status.isGitWorktree, branchName: status.branchName })
+          }
+        })
+        .catch(() => {})
+    }
     return () => { cancelled = true }
-  }, [mode])
+  }, [mode, thread.id, thread.worktree])
 
   useEffect(() => {
     return window.api.appServer.onNotification((payload) => {
@@ -257,10 +279,14 @@ export function WorktreeHandoffDialog({
       setSuccessView({
         title: mode === 'worktree'
           ? t('workspaceFooter.handoffWorktreeSuccessTitle')
-          : t('workspaceFooter.handoffLocalSuccessTitle'),
+          : isDetachOnly
+            ? t('workspaceFooter.detachLocalSuccessTitle')
+            : t('workspaceFooter.handoffLocalSuccessTitle'),
         description: mode === 'worktree'
           ? t('workspaceFooter.handoffWorktreeSuccessDescription', { branch: nextBranch, baseRef: nextBaseRef })
-          : t('workspaceFooter.handoffLocalSuccessDescription', { branch: nextBranch })
+          : isDetachOnly
+            ? t('workspaceFooter.detachLocalSuccessDescription', { workspace: targetWorkspace })
+            : t('workspaceFooter.handoffLocalSuccessDescription', { branch: nextBranch })
       })
       setPhase('success')
     } catch (err) {
@@ -308,7 +334,7 @@ export function WorktreeHandoffDialog({
             </Button>
           )}
           <Button type="submit" variant="primary" disabled={handoffDisabled} autoFocus={mode === 'local'}>
-            {t('workspaceFooter.handOff')}
+            {isDetachOnly ? t('worktreeRecovery.detachCta') : t('workspaceFooter.handOff')}
           </Button>
         </ModalFooter>
       ) : undefined}
@@ -362,6 +388,16 @@ export function WorktreeHandoffDialog({
                   />
                 </label>
               )}
+            </>
+          ) : isDetachOnly ? (
+            <>
+              <div className={styles.summary}>
+                <span className={styles.summaryLabel}>{t('workspaceFooter.detachLocalCheckout')}</span>
+                <span className={styles.summaryPill}>{t('workspaceFooter.detachLocalCheckoutUnchanged')}</span>
+                <span className={styles.summaryLabel}>{t('workspaceFooter.handoffLocalWorkspace')}</span>
+                <span className={styles.summaryPill}>{targetWorkspace}</span>
+              </div>
+              <div className={styles.notice}>{t('workspaceFooter.detachLocalNotice')}</div>
             </>
           ) : (
             <div className={styles.summary}>

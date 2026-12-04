@@ -38,7 +38,13 @@ public sealed partial class SessionService
                 operation,
                 options.SetupOutput);
             if (source.Worktree is { } boundWorktree)
-                worktree = worktree with { SourceWorkspacePath = boundWorktree.SourceWorkspacePath };
+            {
+                worktree = worktree with
+                {
+                    SourceWorkspacePath = boundWorktree.SourceWorkspacePath,
+                    SourceRepositoryRoot = boundWorktree.SourceRepositoryRoot ?? worktree.SourceRepositoryRoot
+                };
+            }
 
             var config = options.Config != null
                 ? ThreadConfigurationCloner.Clone(options.Config)

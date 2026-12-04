@@ -18699,6 +18699,9 @@
         "aheadCount": {
           "type": "integer"
         },
+        "branchExists": {
+          "type": "boolean"
+        },
         "branchName": {
           "type": "string"
         },
@@ -22260,6 +22263,26 @@
       "title": "WorktreeRemoveResult",
       "type": "object",
       "properties": {},
+      "additionalProperties": true
+    },
+    "WorktreeRestoreParams": {
+      "title": "WorktreeRestoreParams",
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "WorktreeRestoreResult": {
+      "title": "WorktreeRestoreResult",
+      "type": "object",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/ThreadWorktreeStatus"
+        }
+      },
       "additionalProperties": true
     },
     "WorktreeRunSetupParams": {

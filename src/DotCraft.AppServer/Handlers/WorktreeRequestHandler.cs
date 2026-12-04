@@ -24,6 +24,7 @@ internal sealed class WorktreeRequestHandler(
         table.Map(Protocol.AppServer.AppServerRpc.ThreadWorktreeHandoff, HandleThreadWorktreeHandoffAsync);
         table.Map(Protocol.AppServer.AppServerRpc.WorktreeList, HandleWorktreeListAsync);
         table.Map(Protocol.AppServer.AppServerRpc.WorktreeStatus, HandleWorktreeStatusAsync);
+        table.Map(Protocol.AppServer.AppServerRpc.WorktreeRestore, HandleWorktreeRestoreAsync);
         table.Map(Protocol.AppServer.AppServerRpc.WorktreeRemove, HandleWorktreeRemoveAsync);
         table.Map(Protocol.AppServer.AppServerRpc.WorktreeCancelCreate, HandleWorktreeCancelCreateAsync);
         table.Map(Protocol.AppServer.AppServerRpc.WorktreeRunSetup, HandleWorktreeRunSetupAsync);
@@ -261,6 +262,20 @@ internal sealed class WorktreeRequestHandler(
         return new Contract.WorktreeStatusResult
         {
             Status = WorktreeContractMapper.ToContract(await sessionService.GetWorktreeStatusAsync(threadId, ct))
+        };
+    }
+
+    private async Task<object?> HandleWorktreeRestoreAsync(
+        AppServerTypedRequest<Contract.WorktreeRestoreParams> request,
+        CancellationToken ct)
+    {
+        var threadId = ValueOrDefault(request.Params.ThreadId);
+        if (string.IsNullOrWhiteSpace(threadId))
+            throw AppServerErrors.InvalidParams("'threadId' is required.");
+
+        return new Contract.WorktreeRestoreResult
+        {
+            Status = WorktreeContractMapper.ToContract(await sessionService.RestoreWorktreeAsync(threadId, ct))
         };
     }
 

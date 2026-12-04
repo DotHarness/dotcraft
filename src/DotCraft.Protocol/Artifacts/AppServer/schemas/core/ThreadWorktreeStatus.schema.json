@@ -7,6 +7,9 @@
     "aheadCount": {
       "type": "integer"
     },
+    "branchExists": {
+      "type": "boolean"
+    },
     "branchName": {
       "type": "string"
     },

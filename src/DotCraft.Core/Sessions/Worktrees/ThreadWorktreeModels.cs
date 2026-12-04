@@ -12,6 +12,9 @@ public sealed record ThreadWorktreeInfo
 
     public string SourceWorkspacePath { get; init; } = string.Empty;
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SourceRepositoryRoot { get; init; }
+
     public string Path { get; init; } = string.Empty;
 
     public string BranchName { get; init; } = string.Empty;
@@ -274,6 +277,8 @@ public sealed record ThreadWorktreeStatus
     public bool Exists { get; init; }
 
     public bool IsGitWorktree { get; init; }
+
+    public bool BranchExists { get; init; }
 
     public bool HasUncommittedChanges { get; init; }
 

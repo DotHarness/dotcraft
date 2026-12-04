@@ -4525,6 +4525,7 @@ export interface ThreadWorktreeInfo {
 
 export interface ThreadWorktreeStatus {
   aheadCount?: number;
+  branchExists?: boolean;
   branchName?: string;
   exists?: boolean;
   hasCommitsAheadOfBase?: boolean;
@@ -5373,6 +5374,16 @@ export interface WorktreeRemoveParams {
 }
 
 export interface WorktreeRemoveResult {
+  [key: string]: unknown;
+}
+
+export interface WorktreeRestoreParams {
+  threadId?: string;
+  [key: string]: unknown;
+}
+
+export interface WorktreeRestoreResult {
+  status?: ThreadWorktreeStatus;
   [key: string]: unknown;
 }
 

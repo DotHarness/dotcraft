@@ -426,6 +426,8 @@ namespace DotCraft.Protocol;
 [JsonSerializable(typeof(AppServer.WorktreeRemoveResult))]
 [JsonSerializable(typeof(AppServer.WorktreeStatusParams))]
 [JsonSerializable(typeof(AppServer.WorktreeStatusResult))]
+[JsonSerializable(typeof(AppServer.WorktreeRestoreParams))]
+[JsonSerializable(typeof(AppServer.WorktreeRestoreResult))]
 [JsonSerializable(typeof(AppServer.WorktreeCancelCreateParams))]
 [JsonSerializable(typeof(AppServer.WorktreeCreateProgressNotification))]
 [JsonSerializable(typeof(AppServer.WorktreeRunSetupParams))]

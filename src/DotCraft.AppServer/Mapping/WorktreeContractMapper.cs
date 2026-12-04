@@ -125,6 +125,7 @@ internal static class WorktreeContractMapper
         Head = OmitIfNull(value.Head),
         Exists = value.Exists,
         IsGitWorktree = value.IsGitWorktree,
+        BranchExists = value.BranchExists,
         HasUncommittedChanges = value.HasUncommittedChanges,
         HasCommitsAheadOfBase = value.HasCommitsAheadOfBase,
         AheadCount = value.AheadCount

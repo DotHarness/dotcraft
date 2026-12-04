@@ -5635,6 +5635,10 @@ public sealed class ThreadWorktreeStatus : ExtensibleJsonObject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<int> AheadCount { get; init; }
 
+    [JsonPropertyName("branchExists")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<bool> BranchExists { get; init; }
+
     [JsonPropertyName("branchName")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<string> BranchName { get; init; }
@@ -6631,6 +6635,22 @@ public sealed class WorktreeStatusParams : ExtensibleJsonObject
 }
 
 public sealed class WorktreeStatusResult : ExtensibleJsonObject
+{
+    [JsonPropertyName("status")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<ThreadWorktreeStatus> Status { get; init; }
+
+}
+
+public sealed class WorktreeRestoreParams : ExtensibleJsonObject
+{
+    [JsonPropertyName("threadId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<string> ThreadId { get; init; }
+
+}
+
+public sealed class WorktreeRestoreResult : ExtensibleJsonObject
 {
     [JsonPropertyName("status")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

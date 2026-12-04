@@ -199,6 +199,7 @@ export interface ClientRequestMethods {
   "worktree/createAndStart": { params: Models.WorktreeCreateAndStartParams; result: Models.WorktreeCreateAndStartResult };
   "worktree/list": { params: Models.WorktreeListParams; result: Models.WorktreeListResult };
   "worktree/remove": { params: Models.WorktreeRemoveParams; result: Models.WorktreeRemoveResult };
+  "worktree/restore": { params: Models.WorktreeRestoreParams; result: Models.WorktreeRestoreResult };
   "worktree/runSetup": { params: Models.WorktreeRunSetupParams; result: Models.WorktreeRunSetupResult };
   "worktree/setEnvironment": { params: Models.WorktreeSetEnvironmentParams; result: Models.WorktreeSetEnvironmentResult };
   "worktree/status": { params: Models.WorktreeStatusParams; result: Models.WorktreeStatusResult };
