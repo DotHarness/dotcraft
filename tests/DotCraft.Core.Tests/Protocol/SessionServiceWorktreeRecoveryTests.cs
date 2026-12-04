@@ -1,4 +1,6 @@
+using System.Text.Json;
 using DotCraft.Sessions;
+using DotCraft.Tools;
 using Microsoft.Extensions.AI;
 using Xunit;
 
@@ -221,7 +223,7 @@ public sealed class SessionServiceWorktreeRecoveryTests : SessionServiceWorktree
         }
         finally
         {
-            try { Directory.Delete(otherRepo, recursive: true); }
+            try { DeleteDirectoryForce(otherRepo); }
             catch { }
         }
     }
@@ -273,10 +275,250 @@ public sealed class SessionServiceWorktreeRecoveryTests : SessionServiceWorktree
         Assert.True(restoredStatus.IsGitWorktree);
     }
 
+    [Fact]
+    public async Task HandoffThreadWorktreeAsync_ToLocalDetachesMissingWorktreeWhenOrdinaryCwdIsNotGitRepo()
+    {
+        var nonGitDir = Path.Combine(Path.GetTempPath(), "dotcraft-nongit-cwd", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(nonGitDir);
+        try
+        {
+            await using var agentFactory = CreateAgentFactory();
+            var service = CreateService(agentFactory);
+            var thread = await service.CreateThreadAsync(MakeIdentity());
+            var worktree = await HandoffAsync(service, thread.Id, "dotcraft/detach-nongit-cwd");
+
+            RunGit("worktree", "remove", "--force", worktree.Path);
+            CreateRemnantDirectory(worktree.Path);
+
+            var loaded = await service.GetThreadAsync(thread.Id);
+            loaded.Configuration ??= new ThreadConfiguration();
+            loaded.Configuration.Cwd = nonGitDir;
+
+            var result = await service.HandoffThreadWorktreeAsync(new WorktreeHandoffOptions
+            {
+                ThreadId = thread.Id,
+                Mode = WorktreeHandoffModes.Local
+            });
+
+            Assert.Equal(WorktreeHandoffModes.Local, result.Mode);
+            Assert.Equal(WorktreeDirtyHandoffStatuses.Skipped, result.DirtyHandoff?.Status);
+            Assert.Null(result.Thread.Worktree);
+            Assert.Null(result.Thread.Configuration?.ExecutionWorkspaceOverride);
+            Assert.Equal(nonGitDir, result.Thread.Configuration?.Cwd);
+            Assert.True(File.Exists(Path.Combine(worktree.Path, "packages", "demo", "node_modules", "leftover.txt")));
+        }
+        finally
+        {
+            try { Directory.Delete(nonGitDir, recursive: true); }
+            catch { }
+        }
+    }
+
+    [Fact]
+    public async Task UnarchiveThreadAsync_RestoresFromRecordedSourceRepoWhenDifferentRepoSubdirectoryDisappears()
+    {
+        var otherRepo = Path.Combine(Path.GetTempPath(), "dotcraft-other-source-repo", Guid.NewGuid().ToString("N"));
+        var otherSubdir = Path.Combine(otherRepo, "feature-subdir");
+        Directory.CreateDirectory(otherSubdir);
+        try
+        {
+            RunGitCapture(otherRepo, "init");
+            RunGitCapture(otherRepo, "config", "user.email", "test@example.com");
+            RunGitCapture(otherRepo, "config", "user.name", "Test User");
+            File.WriteAllText(Path.Combine(otherSubdir, "file.txt"), "hello");
+            RunGitCapture(otherRepo, "add", "feature-subdir/file.txt");
+            RunGitCapture(otherRepo, "commit", "-m", "init other repo");
+
+            await using var agentFactory = CreateAgentFactory();
+            var service = CreateService(agentFactory);
+            var thread = await service.CreateThreadAsync(
+                MakeIdentity(),
+                new ThreadConfiguration { Cwd = otherSubdir });
+            var worktree = await HandoffAsync(service, thread.Id, "dotcraft/other-repo-subdir");
+
+            Assert.Equal(Path.GetFullPath(otherRepo), worktree.SourceRepositoryRoot);
+
+            await service.ArchiveThreadAsync(thread.Id);
+            Assert.False(Directory.Exists(worktree.Path));
+
+            // Simulate the source repo switching to a branch where the original subdir no longer exists.
+            Directory.Delete(otherSubdir, recursive: true);
+
+            Assert.True(await service.UnarchiveThreadAsync(thread.Id));
+
+            Assert.True(File.Exists(Path.Combine(worktree.Path, ".git")));
+            Assert.Equal(worktree.BranchName, RunGitCapture(worktree.Path, "branch", "--show-current").Trim());
+            var snapshot = await service.ReadThreadSnapshotAsync(thread.Id);
+            Assert.NotNull(snapshot.Thread.Worktree);
+            Assert.Equal(worktree.Path, snapshot.Thread.Configuration?.ExecutionWorkspaceOverride);
+        }
+        finally
+        {
+            try { DeleteDirectoryForce(otherRepo); }
+            catch { }
+        }
+    }
+
+    [Fact]
+    public async Task UnarchiveThreadAsync_DoesNotAutoDetachWhenSourceRepositoryCannotBeVerified()
+    {
+        var otherRepo = Path.Combine(Path.GetTempPath(), "dotcraft-unverified-repo", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(otherRepo);
+        try
+        {
+            RunGitCapture(otherRepo, "init");
+            RunGitCapture(otherRepo, "config", "user.email", "test@example.com");
+            RunGitCapture(otherRepo, "config", "user.name", "Test User");
+            File.WriteAllText(Path.Combine(otherRepo, "README.md"), "other");
+            RunGitCapture(otherRepo, "add", "README.md");
+            RunGitCapture(otherRepo, "commit", "-m", "init other repo");
+
+            await using var agentFactory = CreateAgentFactory();
+            var service = CreateService(agentFactory);
+            var thread = await service.CreateThreadAsync(
+                MakeIdentity(),
+                new ThreadConfiguration { Cwd = otherRepo });
+            var worktree = await HandoffAsync(service, thread.Id, "dotcraft/missing-source-repo");
+
+            await service.ArchiveThreadAsync(thread.Id);
+            Assert.False(Directory.Exists(worktree.Path));
+
+            // Remove the source repository so its branch state cannot be verified.
+            DeleteDirectoryForce(otherRepo);
+
+            Assert.True(await service.UnarchiveThreadAsync(thread.Id));
+
+            var snapshot = await service.ReadThreadSnapshotAsync(thread.Id);
+            Assert.NotNull(snapshot.Thread.Worktree);
+            Assert.Equal(worktree.BranchName, snapshot.Thread.Worktree!.BranchName);
+            Assert.Equal(worktree.Path, snapshot.Thread.Configuration?.ExecutionWorkspaceOverride);
+        }
+        finally
+        {
+            try { DeleteDirectoryForce(otherRepo); }
+            catch { }
+        }
+    }
+
+    [Fact]
+    public async Task ArchiveThreadAsync_ColdThreadWithRenamedBranchPreservesBaselineSettings()
+    {
+        await using var agentFactory = CreateAgentFactory();
+        string threadId;
+        ThreadWorktreeInfo worktree;
+        await using (var seed = CreateService(agentFactory))
+        {
+            var thread = await seed.CreateThreadAsync(
+                MakeIdentity(),
+                new ThreadConfiguration
+                {
+                    Model = "custom-model-archive",
+                    Cwd = _tempDir
+                },
+                composition: new ThreadComposition { SystemPrompt = "Preserve archive prompt." });
+            threadId = thread.Id;
+            await _store.CommitDynamicToolDeclarationsAsync(
+                thread,
+                [new ThreadDynamicToolDeclaration(null, null, "SaveNote", "Save a note", JsonSerializer.SerializeToElement(new { type = "object" }), false, null)],
+                CancellationToken.None);
+            worktree = await HandoffAsync(seed, threadId, "dotcraft/cold-archive-old");
+        }
+
+        RunGitCapture(worktree.Path, "branch", "-m", "dotcraft/cold-archive-old", "feat/cold-archive-renamed");
+
+        await using (var coldService = CreateService(agentFactory))
+        {
+            Assert.Null(coldService.TryGetLoadedThread(threadId));
+            Assert.True(await coldService.ArchiveThreadAsync(threadId));
+            Assert.Null(coldService.TryGetLoadedThread(threadId));
+            Assert.False(Directory.Exists(worktree.Path));
+        }
+
+        await using (var verifyService = CreateService(agentFactory))
+        {
+            var stored = Assert.IsType<SessionThread>(await _store.LoadThreadAsync(threadId));
+            Assert.Equal(ThreadStatus.Archived, stored.Status);
+            Assert.Equal("feat/cold-archive-renamed", stored.Worktree?.BranchName);
+            Assert.Equal("custom-model-archive", stored.Configuration?.Model);
+            Assert.Equal(_tempDir, stored.Configuration?.Cwd);
+            Assert.Equal(worktree.Path, stored.Configuration?.ExecutionWorkspaceOverride);
+            Assert.Equal("Preserve archive prompt.", stored.Composition?.SystemPrompt);
+            Assert.Equal("SaveNote", Assert.Single(stored.DynamicToolDeclarations).Name);
+
+            Assert.True(await verifyService.UnarchiveThreadAsync(threadId));
+            Assert.True(File.Exists(Path.Combine(worktree.Path, ".git")));
+            Assert.Equal("feat/cold-archive-renamed", RunGitCapture(worktree.Path, "branch", "--show-current").Trim());
+        }
+    }
+
+    [Fact]
+    public async Task UnarchiveThreadAsync_ColdAutoDetachPreservesBaselineSettings()
+    {
+        await using var agentFactory = CreateAgentFactory();
+        string threadId;
+        ThreadWorktreeInfo worktree;
+        await using (var seed = CreateService(agentFactory))
+        {
+            var thread = await seed.CreateThreadAsync(
+                MakeIdentity(),
+                new ThreadConfiguration
+                {
+                    Model = "custom-model-unarchive",
+                    Cwd = _tempDir
+                },
+                composition: new ThreadComposition { SystemPrompt = "Preserve unarchive prompt." });
+            threadId = thread.Id;
+            await _store.CommitDynamicToolDeclarationsAsync(
+                thread,
+                [new ThreadDynamicToolDeclaration(null, null, "LookupDoc", "Look up a doc", JsonSerializer.SerializeToElement(new { type = "object" }), false, null)],
+                CancellationToken.None);
+            worktree = await HandoffAsync(seed, threadId, "dotcraft/cold-unarchive-deleted");
+            await seed.ArchiveThreadAsync(threadId);
+        }
+
+        Assert.False(Directory.Exists(worktree.Path));
+        RunGit("branch", "-D", worktree.BranchName);
+
+        await using (var coldService = CreateService(agentFactory))
+        {
+            SessionThread? broadcast = null;
+            coldService.ThreadUpdatedForBroadcast += updated => broadcast = updated;
+
+            Assert.Null(coldService.TryGetLoadedThread(threadId));
+            Assert.True(await coldService.UnarchiveThreadAsync(threadId));
+            Assert.Null(coldService.TryGetLoadedThread(threadId));
+
+            Assert.NotNull(broadcast);
+            Assert.Null(broadcast!.Worktree);
+            Assert.Equal("custom-model-unarchive", broadcast.Configuration?.Model);
+            Assert.Null(broadcast.Configuration?.ExecutionWorkspaceOverride);
+        }
+
+        var stored = Assert.IsType<SessionThread>(await _store.LoadThreadAsync(threadId));
+        Assert.Equal(ThreadStatus.Active, stored.Status);
+        Assert.Null(stored.Worktree);
+        Assert.Null(stored.Configuration?.ExecutionWorkspaceOverride);
+        Assert.Equal("custom-model-unarchive", stored.Configuration?.Model);
+        Assert.Equal(_tempDir, stored.Configuration?.Cwd);
+        Assert.Equal("Preserve unarchive prompt.", stored.Composition?.SystemPrompt);
+        Assert.Equal("LookupDoc", Assert.Single(stored.DynamicToolDeclarations).Name);
+    }
+
     private static void CreateRemnantDirectory(string worktreePath)
     {
         var nested = Path.Combine(worktreePath, "packages", "demo", "node_modules");
         Directory.CreateDirectory(nested);
         File.WriteAllText(Path.Combine(nested, "leftover.txt"), "leftover");
+    }
+
+    private static void DeleteDirectoryForce(string path)
+    {
+        if (!Directory.Exists(path))
+            return;
+
+        foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+            File.SetAttributes(file, FileAttributes.Normal);
+
+        Directory.Delete(path, recursive: true);
     }
 }

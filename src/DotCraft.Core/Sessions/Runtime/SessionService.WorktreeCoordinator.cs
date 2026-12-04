@@ -285,7 +285,7 @@ public sealed partial class SessionService
             var boundPaths = new HashSet<string>(
                 byThreadId.Values.Select(static worktree => Path.GetFullPath(worktree.Path)),
                 StringComparer.OrdinalIgnoreCase);
-            foreach (var (path, branchName) in await ThreadWorktreeManager.ListCheckoutsAsync(
+            foreach (var (path, branchName, repositoryRoot) in await ThreadWorktreeManager.ListCheckoutsAsync(
                          StateWorkspacePath,
                          owner.DataPath,
                          ct,
@@ -297,6 +297,7 @@ public sealed partial class SessionService
                 {
                     WorkspacePath = StateWorkspacePath,
                     SourceWorkspacePath = StateWorkspacePath,
+                    SourceRepositoryRoot = repositoryRoot,
                     Path = path,
                     BranchName = branchName,
                     CreatedAt = Directory.GetCreationTimeUtc(path),
@@ -470,7 +471,7 @@ public sealed partial class SessionService
             }
         }
 
-        public async Task ReleaseOnArchiveAsync(SessionThread thread, CancellationToken ct)
+        public async Task ReleaseOnArchiveAsync(SessionThread thread, bool loaded, CancellationToken ct)
         {
             if (thread.Worktree is not { } worktree)
                 return;
@@ -494,7 +495,20 @@ public sealed partial class SessionService
                     effectiveWorktree = worktree with { BranchName = liveBranch };
                     thread.Worktree = effectiveWorktree;
                     if (!thread.Ephemeral)
-                        await owner.PersistThreadWithMaterializationAsync(thread, ct);
+                    {
+                        if (loaded)
+                        {
+                            await owner.PersistThreadWithMaterializationAsync(thread, ct);
+                        }
+                        else
+                        {
+                            var persisted = await owner.Persistence.LoadThreadWorkingSetAsync(thread.Id, ct);
+                            if (persisted == null)
+                                return;
+                            persisted.Worktree = effectiveWorktree;
+                            await owner.PersistThreadWithMaterializationAsync(persisted, ct);
+                        }
+                    }
                 }
 
                 if (await owner.WorktreeEnvironments.TryCleanUpAsync(effectiveWorktree, thread.Id, ct))
@@ -534,7 +548,7 @@ public sealed partial class SessionService
                 return false;
 
             var repositoryRoot = await ThreadWorktreeManager.ResolveStableRepositoryRootAsync(worktree, ct, owner.Logger);
-            if (!await WorktreeGitOperations.BranchExistsAsync(repositoryRoot, worktree.BranchName, ct, owner.Logger))
+            if (!await WorktreeGitOperations.VerifyBranchExistsAsync(repositoryRoot, worktree.BranchName, ct, owner.Logger))
             {
                 if (!detachIfBranchMissing)
                 {
@@ -547,8 +561,8 @@ public sealed partial class SessionService
                     owner.DataPath,
                     repositoryRoot,
                     owner.Logger);
-                thread.Configuration ??= owner.CaptureThreadConfigurationForNewThread(null);
-                thread.Configuration.ExecutionWorkspaceOverride = null;
+                if (thread.Configuration != null)
+                    thread.Configuration.ExecutionWorkspaceOverride = null;
                 thread.Worktree = null;
                 return true;
             }

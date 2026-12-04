@@ -114,6 +114,7 @@ internal static class ThreadWorktreeManager
             {
                 return existing with
                 {
+                    SourceRepositoryRoot = string.IsNullOrWhiteSpace(existing.SourceRepositoryRoot) ? repositoryRoot : existing.SourceRepositoryRoot,
                     BaseHead = string.IsNullOrWhiteSpace(existing.BaseHead) ? baseHead : existing.BaseHead,
                     Head = string.IsNullOrWhiteSpace(status.Head) ? existing.Head : status.Head,
                     OwnerKind = string.IsNullOrWhiteSpace(existing.OwnerKind) ? options.OwnerKind : existing.OwnerKind,
@@ -150,6 +151,7 @@ internal static class ThreadWorktreeManager
                         sourceThread,
                         stateWorkspace,
                         sourceWorkspace,
+                        repositoryRoot,
                         worktreePath,
                         branchName,
                         baseRef,
@@ -197,6 +199,7 @@ internal static class ThreadWorktreeManager
             sourceThread,
             stateWorkspace,
             sourceWorkspace,
+            repositoryRoot,
             worktreePath,
             branchName,
             baseRef,
@@ -270,6 +273,7 @@ internal static class ThreadWorktreeManager
             SourceThreadId = sourceThread.Id,
             WorkspacePath = stateWorkspace,
             SourceWorkspacePath = sourceWorkspace,
+            SourceRepositoryRoot = repositoryRoot,
             Path = worktreePath,
             BranchName = branchName,
             BaseRef = baseRef,
@@ -292,17 +296,10 @@ internal static class ThreadWorktreeManager
         ArgumentNullException.ThrowIfNull(worktree);
         dataPath = NormalizeAbsolutePath(dataPath, nameof(dataPath));
         var worktreePath = EnsureManagedWorktreePath(worktree, dataPath);
-        var targetRoot = await ResolveRepositoryRootAsync(
-            NormalizeAbsolutePath(targetWorkspace, nameof(targetWorkspace)),
-            ct,
-            logger).ConfigureAwait(false);
-        var isLinkedWorktree = IsValidLinkedWorktree(worktreePath);
-        if (isLinkedWorktree && !IsValidLinkedWorktree(worktreePath, targetRoot))
-            throw new InvalidOperationException("The worktree belongs to a different repository than the local workspace.");
-
-        if (!isLinkedWorktree)
+        if (!IsValidLinkedWorktree(worktreePath))
         {
-            await TryRemoveEmptyRemnantAndPruneAsync(worktree, dataPath, targetRoot, logger).ConfigureAwait(false);
+            var pruneRepositoryRoot = await TryResolveStableRepositoryRootAsync(worktree, ct, logger).ConfigureAwait(false);
+            await TryRemoveEmptyRemnantAndPruneAsync(worktree, dataPath, pruneRepositoryRoot, logger).ConfigureAwait(false);
             Skip<string>(progress, WorktreeHandoffSteps.StashSourceChanges);
             Skip<string>(progress, WorktreeHandoffSteps.DetachWorktreeBranch);
             Skip<string>(progress, WorktreeHandoffSteps.CheckoutLocalBranch);
@@ -313,6 +310,13 @@ internal static class ThreadWorktreeManager
                 Status = WorktreeDirtyHandoffStatuses.Skipped
             };
         }
+
+        var targetRoot = await ResolveRepositoryRootAsync(
+            NormalizeAbsolutePath(targetWorkspace, nameof(targetWorkspace)),
+            ct,
+            logger).ConfigureAwait(false);
+        if (!IsValidLinkedWorktree(worktreePath, targetRoot))
+            throw new InvalidOperationException("The worktree belongs to a different repository than the local workspace.");
 
         var branchName = await ResolveWorktreeHandoffBranchAsync(worktreePath, targetRoot, worktree.BranchName, ct, logger).ConfigureAwait(false);
         var dataDirectoryName = Path.GetFileName(dataPath);
@@ -490,6 +494,9 @@ internal static class ThreadWorktreeManager
         {
             Id = NewWorktreeId(),
             SourceThreadId = thread.Id,
+            SourceRepositoryRoot = string.IsNullOrWhiteSpace(target.Worktree.SourceRepositoryRoot)
+                ? sourceRoot
+                : target.Worktree.SourceRepositoryRoot,
             Head = head,
             DirtyHandoff = handoff with { TargetStashed = targetStash != null }
         };
@@ -595,23 +602,45 @@ internal static class ThreadWorktreeManager
         CancellationToken ct,
         ILogger? logger = null)
     {
-        var primary = SourceWorkspace(worktree);
-        if (Directory.Exists(primary))
+        ArgumentNullException.ThrowIfNull(worktree);
+
+        if (!string.IsNullOrWhiteSpace(worktree.SourceRepositoryRoot))
         {
-            try
-            {
-                return await ResolveRepositoryRootAsync(primary, ct, logger).ConfigureAwait(false);
-            }
-            catch (InvalidOperationException) when (!string.IsNullOrWhiteSpace(worktree.WorkspacePath)
-                                                    && !string.Equals(worktree.WorkspacePath, primary, StringComparison.OrdinalIgnoreCase))
-            {
-            }
+            return await ResolveRepositoryRootAsync(
+                NormalizeAbsolutePath(worktree.SourceRepositoryRoot, nameof(worktree.SourceRepositoryRoot)),
+                ct,
+                logger).ConfigureAwait(false);
         }
 
-        if (!string.IsNullOrWhiteSpace(worktree.WorkspacePath) && Directory.Exists(worktree.WorkspacePath))
-            return await ResolveRepositoryRootAsync(worktree.WorkspacePath, ct, logger).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(worktree.SourceWorkspacePath))
+        {
+            var sourcePath = NormalizeAbsolutePath(worktree.SourceWorkspacePath, nameof(worktree.SourceWorkspacePath));
+            var candidate = FindNearestExistingDirectory(sourcePath);
+            if (candidate != null)
+                return await ResolveRepositoryRootAsync(candidate, ct, logger).ConfigureAwait(false);
 
-        return await ResolveRepositoryRootAsync(primary, ct, logger).ConfigureAwait(false);
+            throw new InvalidOperationException($"Source workspace '{sourcePath}' no longer exists.");
+        }
+
+        return await ResolveRepositoryRootAsync(
+            NormalizeAbsolutePath(worktree.WorkspacePath, nameof(worktree.WorkspacePath)),
+            ct,
+            logger).ConfigureAwait(false);
+    }
+
+    public static async Task<string?> TryResolveStableRepositoryRootAsync(
+        ThreadWorktreeInfo worktree,
+        CancellationToken ct,
+        ILogger? logger = null)
+    {
+        try
+        {
+            return await ResolveStableRepositoryRootAsync(worktree, ct, logger).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
     }
 
     public static async Task CheckOutAgainAsync(
@@ -688,7 +717,7 @@ internal static class ThreadWorktreeManager
     public static async Task TryRemoveEmptyRemnantAndPruneAsync(
         ThreadWorktreeInfo worktree,
         string dataPath,
-        string repositoryRoot,
+        string? repositoryRoot,
         ILogger? logger = null)
     {
         var worktreePath = EnsureManagedWorktreePath(worktree, NormalizeAbsolutePath(dataPath, nameof(dataPath)));
@@ -707,7 +736,8 @@ internal static class ThreadWorktreeManager
             }
         }
 
-        await TryRunGitAsync(repositoryRoot, ["worktree", "prune"], CancellationToken.None, logger).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(repositoryRoot) && Directory.Exists(repositoryRoot))
+            await TryRunGitAsync(repositoryRoot, ["worktree", "prune"], CancellationToken.None, logger).ConfigureAwait(false);
     }
 
     private static async Task<string> ResolveWorktreeHandoffBranchAsync(
@@ -749,7 +779,7 @@ internal static class ThreadWorktreeManager
         ILogger? logger = null) =>
         await RemoveManagedWorktreeAndBranchAsync(worktree, dataPath, deleteBranch: false, ct, logger).ConfigureAwait(false);
 
-    public static async Task<IReadOnlyList<(string Path, string BranchName)>> ListCheckoutsAsync(
+    public static async Task<IReadOnlyList<(string Path, string BranchName, string RepositoryRoot)>> ListCheckoutsAsync(
         string stateWorkspace,
         string dataPath,
         CancellationToken ct,
@@ -767,7 +797,7 @@ internal static class ThreadWorktreeManager
         }
 
         var output = await GitReadAsync(repositoryRoot, ["worktree", "list", "--porcelain"], ct, logger).ConfigureAwait(false);
-        var checkouts = new List<(string, string)>();
+        var checkouts = new List<(string, string, string)>();
         string? path = null;
         foreach (var line in output.Split('\n'))
         {
@@ -780,7 +810,7 @@ internal static class ThreadWorktreeManager
                      && IsInsideDirectory(path, worktreesRoot)
                      && !string.Equals(path, worktreesRoot, StringComparison.OrdinalIgnoreCase))
             {
-                checkouts.Add((path, line["branch refs/heads/".Length..].Trim()));
+                checkouts.Add((path, line["branch refs/heads/".Length..].Trim(), repositoryRoot));
             }
         }
 
@@ -905,6 +935,7 @@ internal static class ThreadWorktreeManager
         SessionThread sourceThread,
         string stateWorkspace,
         string sourceWorkspace,
+        string repositoryRoot,
         string worktreePath,
         string branchName,
         string baseRef,
@@ -919,6 +950,7 @@ internal static class ThreadWorktreeManager
             SourceThreadId = sourceThread.Id,
             WorkspacePath = stateWorkspace,
             SourceWorkspacePath = sourceWorkspace,
+            SourceRepositoryRoot = string.IsNullOrWhiteSpace(existing?.SourceRepositoryRoot) ? repositoryRoot : existing!.SourceRepositoryRoot,
             Path = worktreePath,
             BranchName = branchName,
             BaseRef = string.IsNullOrWhiteSpace(existing?.BaseRef) ? baseRef : existing!.BaseRef,
@@ -1194,10 +1226,22 @@ internal static class ThreadWorktreeManager
                || fullPath.StartsWith(fullRoot + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string SourceWorkspace(ThreadWorktreeInfo worktree) =>
-        NormalizeAbsolutePath(
-            Directory.Exists(worktree.SourceWorkspacePath) ? worktree.SourceWorkspacePath : worktree.WorkspacePath,
-            nameof(worktree.WorkspacePath));
+    private static string? FindNearestExistingDirectory(string path)
+    {
+        var current = path;
+        while (!string.IsNullOrWhiteSpace(current))
+        {
+            if (Directory.Exists(current))
+                return current;
+
+            var parent = Path.GetDirectoryName(current);
+            if (string.IsNullOrWhiteSpace(parent) || string.Equals(parent, current, StringComparison.OrdinalIgnoreCase))
+                break;
+            current = parent;
+        }
+
+        return null;
+    }
 
     private static string EnsureManagedWorktreePath(ThreadWorktreeInfo worktree, string dataPath)
     {

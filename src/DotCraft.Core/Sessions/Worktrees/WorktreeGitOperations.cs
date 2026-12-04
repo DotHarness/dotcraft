@@ -94,6 +94,30 @@ internal static class WorktreeGitOperations
             ct,
             logger);
 
+    internal static async Task<bool> VerifyBranchExistsAsync(
+        string repositoryRoot,
+        string branchName,
+        CancellationToken ct,
+        ILogger? logger)
+    {
+        if (string.IsNullOrWhiteSpace(branchName))
+            return false;
+
+        var result = await GitProcessRunner.RunAsync(
+            repositoryRoot,
+            ["show-ref", "--verify", "--quiet", $"refs/heads/{branchName.Trim()}"],
+            GitTimeout,
+            ct,
+            logger: logger).ConfigureAwait(false);
+        return result.ExitCode switch
+        {
+            0 => true,
+            1 => false,
+            _ => throw new InvalidOperationException(
+                $"Failed to verify worktree branch '{branchName}' in repository '{repositoryRoot}': {TrimGitError(result)}")
+        };
+    }
+
     internal static async Task<string> StashDirtyChangesAsync(
         string worktreePath,
         string worktreeId,

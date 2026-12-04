@@ -73,7 +73,7 @@ public sealed partial class SessionService
         private async Task ArchiveTreeAsync(SessionThread root, bool loaded, CancellationToken ct)
         {
             var subtree = await CollectSubAgentSubtreeIdsAsync(root.Id, includeClosed: true, ct);
-            var worktrees = new List<SessionThread>();
+            var worktrees = new List<(SessionThread Thread, bool Loaded)>();
             var canRemoveWorktrees = await ArchiveCoreAsync(root, loaded, worktrees, ct);
             foreach (var id in subtree.Skip(1))
             {
@@ -85,8 +85,8 @@ public sealed partial class SessionService
 
             if (canRemoveWorktrees)
             {
-                foreach (var thread in worktrees)
-                    await owner.Worktrees.ReleaseOnArchiveAsync(thread, ct);
+                foreach (var (thread, threadLoaded) in worktrees)
+                    await owner.Worktrees.ReleaseOnArchiveAsync(thread, threadLoaded, ct);
             }
         }
 
@@ -204,7 +204,7 @@ public sealed partial class SessionService
         }
 
         private async Task<bool> ArchiveCoreAsync(
-            SessionThread thread, bool loaded, List<SessionThread> worktrees, CancellationToken ct)
+            SessionThread thread, bool loaded, List<(SessionThread Thread, bool Loaded)> worktrees, CancellationToken ct)
         {
             if (thread.Status == ThreadStatus.Archived)
                 return true;
@@ -243,7 +243,7 @@ public sealed partial class SessionService
             PublishThreadStatusChanged(thread.Id, previousStatus, thread.Status);
 
             if (thread.Worktree != null)
-                worktrees.Add(thread);
+                worktrees.Add((thread, loaded));
             return !interruptedTurn && terminalCleanup.IsCompletedSuccessfully && terminalCleanup.Result;
         }
 
@@ -315,18 +315,33 @@ public sealed partial class SessionService
                 await owner.Persistence.SetStoredThreadStatusAsync(
                     thread, ThreadStatus.Active, requireRollout: !loaded || owner.IsMaterialized(thread.Id), ct);
             }
+            var broadcastThread = thread;
             if (worktreeDetached)
             {
                 if (loaded)
+                {
                     await owner.RebuildAgentAndPersistThreadAsync(thread, ct);
+                }
                 else if (!thread.Ephemeral)
-                    await owner.PersistThreadWithMaterializationAsync(thread, ct);
+                {
+                    var persisted = await owner.Persistence.LoadThreadWorkingSetAsync(thread.Id, ct);
+                    if (persisted != null)
+                    {
+                        persisted.Status = ThreadStatus.Active;
+                        persisted.LastActiveAt = thread.LastActiveAt;
+                        persisted.Worktree = null;
+                        if (persisted.Configuration != null)
+                            persisted.Configuration.ExecutionWorkspaceOverride = null;
+                        await owner.PersistThreadWithMaterializationAsync(persisted, ct);
+                        broadcastThread = persisted;
+                    }
+                }
             }
             if (owner._runtimeRegistry.TryGetRuntime(thread.Id, out var runtime))
                 runtime.McpRefresh = new ThreadMcpRefresh();
             PublishThreadStatusChanged(thread.Id, previousStatus, thread.Status);
             if (worktreeDetached)
-                owner.ThreadUpdatedForBroadcast?.Invoke(thread);
+                owner.ThreadUpdatedForBroadcast?.Invoke(broadcastThread);
             return true;
         }
 
