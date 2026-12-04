@@ -296,9 +296,10 @@ public sealed partial class SessionService
             }
 
             var previousStatus = thread.Status;
+            var worktreeDetached = false;
             try
             {
-                await owner.Worktrees.RestoreCheckoutAsync(thread, ct);
+                worktreeDetached = await owner.Worktrees.RestoreCheckoutAsync(thread, ct, detachIfBranchMissing: true);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -314,9 +315,18 @@ public sealed partial class SessionService
                 await owner.Persistence.SetStoredThreadStatusAsync(
                     thread, ThreadStatus.Active, requireRollout: !loaded || owner.IsMaterialized(thread.Id), ct);
             }
+            if (worktreeDetached)
+            {
+                if (loaded)
+                    await owner.RebuildAgentAndPersistThreadAsync(thread, ct);
+                else if (!thread.Ephemeral)
+                    await owner.PersistThreadWithMaterializationAsync(thread, ct);
+            }
             if (owner._runtimeRegistry.TryGetRuntime(thread.Id, out var runtime))
                 runtime.McpRefresh = new ThreadMcpRefresh();
             PublishThreadStatusChanged(thread.Id, previousStatus, thread.Status);
+            if (worktreeDetached)
+                owner.ThreadUpdatedForBroadcast?.Invoke(thread);
             return true;
         }
 

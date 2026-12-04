@@ -99,6 +99,11 @@ public interface ISessionService : IBackgroundTaskNotifications
         CancellationToken ct = default) =>
         throw new NotSupportedException("Git worktree status is not supported by this session service.");
 
+    Task<ThreadWorktreeStatus> RestoreWorktreeAsync(
+        string threadId,
+        CancellationToken ct = default) =>
+        throw new NotSupportedException("Git worktree restore is not supported by this session service.");
+
     /// <summary>
     /// Resumes a Thread from canonical history. Cold loading first cancels a non-terminal Turn left by the previous process.
     /// </summary>

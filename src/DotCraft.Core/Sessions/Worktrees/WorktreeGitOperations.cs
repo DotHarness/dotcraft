@@ -261,12 +261,143 @@ internal static class WorktreeGitOperations
         }
     }
 
+    internal static bool IsValidLinkedWorktree(string? worktreePath, string? expectedRepositoryRoot = null)
+    {
+        if (string.IsNullOrWhiteSpace(worktreePath) || !Directory.Exists(worktreePath))
+            return false;
+
+        var normalizedWorktree = Path.GetFullPath(worktreePath);
+        var gitPointerPath = Path.Combine(normalizedWorktree, ".git");
+        if (!File.Exists(gitPointerPath))
+            return false;
+
+        try
+        {
+            if (new FileInfo(gitPointerPath).LinkTarget != null)
+                return false;
+
+            var gitDir = ReadGitPathFile(gitPointerPath, normalizedWorktree, "gitdir:");
+            if (gitDir == null || !Directory.Exists(gitDir))
+                return false;
+
+            var commonDir = ReadGitPathFile(Path.Combine(gitDir, "commondir"), gitDir, string.Empty);
+            if (commonDir == null || !Directory.Exists(commonDir))
+                return false;
+
+            var registeredWorktreesRoot = Path.Combine(commonDir, "worktrees");
+            var gitDirParent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(gitDir));
+            if (string.IsNullOrWhiteSpace(gitDirParent) || !CanonicalPathsEqual(gitDirParent, registeredWorktreesRoot))
+                return false;
+
+            var backlink = ReadGitPathFile(Path.Combine(gitDir, "gitdir"), gitDir, string.Empty);
+            if (backlink == null || !CanonicalPathsEqual(backlink, gitPointerPath))
+                return false;
+
+            if (!string.IsNullOrWhiteSpace(expectedRepositoryRoot))
+            {
+                var expectedCommonDir = TryResolveCommonDir(expectedRepositoryRoot);
+                if (expectedCommonDir == null || !CanonicalPathsEqual(commonDir, expectedCommonDir))
+                    return false;
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static string? TryResolveCommonDir(string repositoryRoot)
+    {
+        var fullRoot = Path.GetFullPath(repositoryRoot);
+        var dotGit = Path.Combine(fullRoot, ".git");
+        if (Directory.Exists(dotGit))
+            return dotGit;
+
+        if (!File.Exists(dotGit))
+            return null;
+
+        var gitDir = ReadGitPathFile(dotGit, fullRoot, "gitdir:");
+        if (gitDir == null || !Directory.Exists(gitDir))
+            return null;
+
+        var commonDir = ReadGitPathFile(Path.Combine(gitDir, "commondir"), gitDir, string.Empty);
+        return commonDir != null && Directory.Exists(commonDir) ? commonDir : gitDir;
+    }
+
+    private static string? ReadGitPathFile(string filePath, string baseDir, string requiredPrefix)
+    {
+        if (!File.Exists(filePath))
+            return null;
+
+        var raw = File.ReadAllText(filePath).Trim();
+        if (requiredPrefix.Length > 0)
+        {
+            if (!raw.StartsWith(requiredPrefix, StringComparison.Ordinal))
+                return null;
+            raw = raw[requiredPrefix.Length..].Trim();
+        }
+
+        if (string.IsNullOrWhiteSpace(raw))
+            return null;
+
+        return Path.GetFullPath(Path.IsPathRooted(raw) ? raw : Path.Combine(baseDir, raw));
+    }
+
+    private static bool CanonicalPathsEqual(string left, string right)
+    {
+        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        return string.Equals(CanonicalizePath(left), CanonicalizePath(right), comparison);
+    }
+
+    private static string CanonicalizePath(string path)
+    {
+        var fullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        var root = Path.GetPathRoot(fullPath);
+        if (string.IsNullOrEmpty(root))
+            return fullPath;
+
+        var relative = fullPath[root.Length..];
+        if (string.IsNullOrEmpty(relative))
+            return fullPath;
+
+        var current = root;
+        foreach (var segment in relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, segment);
+            try
+            {
+                if (File.Exists(current))
+                {
+                    var resolved = new FileInfo(current).ResolveLinkTarget(returnFinalTarget: true);
+                    if (resolved != null)
+                        current = resolved.FullName;
+                }
+                else if (Directory.Exists(current))
+                {
+                    var resolved = new DirectoryInfo(current).ResolveLinkTarget(returnFinalTarget: true);
+                    if (resolved != null)
+                        current = resolved.FullName;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                break;
+            }
+        }
+
+        return Path.TrimEndingDirectorySeparator(Path.GetFullPath(current));
+    }
+
     internal static async Task<string?> ReadEnvironmentPathAsync(
         string worktreePath,
         CancellationToken ct,
         ILogger? logger)
     {
-        if (!Directory.Exists(worktreePath))
+        if (!IsValidLinkedWorktree(worktreePath))
             return null;
         var value = await GitReadAsync(
             worktreePath,

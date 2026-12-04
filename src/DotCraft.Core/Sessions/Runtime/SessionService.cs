@@ -419,6 +419,11 @@ public sealed partial class SessionService(
         CancellationToken ct = default) =>
         await Worktrees.GetStatusAsync(threadId, ct);
 
+    public async Task<ThreadWorktreeStatus> RestoreWorktreeAsync(
+        string threadId,
+        CancellationToken ct = default) =>
+        await Worktrees.RestoreAsync(threadId, ct);
+
     public async Task<SessionThread> ResumeThreadAsync(string threadId, CancellationToken ct = default)
         => await InvokeThreadCommandAsync(
             threadId,

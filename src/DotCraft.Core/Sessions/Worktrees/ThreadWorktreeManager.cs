@@ -292,8 +292,17 @@ internal static class ThreadWorktreeManager
         ArgumentNullException.ThrowIfNull(worktree);
         dataPath = NormalizeAbsolutePath(dataPath, nameof(dataPath));
         var worktreePath = EnsureManagedWorktreePath(worktree, dataPath);
-        if (!Directory.Exists(worktreePath))
+        var targetRoot = await ResolveRepositoryRootAsync(
+            NormalizeAbsolutePath(targetWorkspace, nameof(targetWorkspace)),
+            ct,
+            logger).ConfigureAwait(false);
+        if (!IsValidLinkedWorktree(worktreePath, targetRoot))
         {
+            await TryRemoveRemnantDirectoryAndPruneAsync(worktree, dataPath, targetRoot, logger).ConfigureAwait(false);
+            Skip<string>(progress, WorktreeHandoffSteps.StashSourceChanges);
+            Skip<string>(progress, WorktreeHandoffSteps.DetachWorktreeBranch);
+            Skip<string>(progress, WorktreeHandoffSteps.CheckoutLocalBranch);
+            Skip<string>(progress, WorktreeHandoffSteps.ApplyChanges);
             return new ThreadWorktreeDirtyHandoffInfo
             {
                 Requested = true,
@@ -301,13 +310,7 @@ internal static class ThreadWorktreeManager
             };
         }
 
-        var targetRoot = await ResolveRepositoryRootAsync(
-            NormalizeAbsolutePath(targetWorkspace, nameof(targetWorkspace)),
-            ct,
-            logger).ConfigureAwait(false);
-        var branchName = string.IsNullOrWhiteSpace(worktree.BranchName)
-            ? throw new InvalidOperationException("Worktree branch name is required for local handoff.")
-            : worktree.BranchName.Trim();
+        var branchName = await ResolveWorktreeHandoffBranchAsync(worktreePath, targetRoot, worktree.BranchName, ct, logger).ConfigureAwait(false);
         var dataDirectoryName = Path.GetFileName(dataPath);
         var sourceEntries = await ReadDirtyEntriesAsync(worktreePath, dataDirectoryName, ct, logger).ConfigureAwait(false);
         var targetEntries = await ReadDirtyEntriesAsync(targetRoot, dataDirectoryName, ct, logger).ConfigureAwait(false);
@@ -590,10 +593,24 @@ internal static class ThreadWorktreeManager
         ILogger? logger = null)
     {
         var worktreePath = EnsureManagedWorktreePath(worktree, NormalizeAbsolutePath(dataPath, nameof(dataPath)));
-        if (Directory.Exists(worktreePath))
+        var repositoryRoot = await ResolveRepositoryRootAsync(SourceWorkspace(worktree), ct, logger).ConfigureAwait(false);
+        if (IsValidLinkedWorktree(worktreePath, repositoryRoot))
             return;
 
-        var repositoryRoot = await ResolveRepositoryRootAsync(SourceWorkspace(worktree), ct, logger).ConfigureAwait(false);
+        if (Directory.Exists(worktreePath))
+        {
+            try
+            {
+                Directory.Delete(worktreePath, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new InvalidOperationException(
+                    $"Failed to remove leftover directory '{worktreePath}' before restoring worktree branch '{worktree.BranchName}': {ex.Message}",
+                    ex);
+            }
+        }
+
         await TryRunGitAsync(repositoryRoot, ["worktree", "prune"], ct, logger).ConfigureAwait(false);
         Directory.CreateDirectory(Path.GetDirectoryName(worktreePath)!);
         await RunGitRequiredAsync(
@@ -604,6 +621,60 @@ internal static class ThreadWorktreeManager
             ct,
             logger).ConfigureAwait(false);
         await CopyIncludedFilesAsync(repositoryRoot, worktreePath, ct, logger).ConfigureAwait(false);
+    }
+
+    public static async Task TryRemoveRemnantDirectoryAndPruneAsync(
+        ThreadWorktreeInfo worktree,
+        string dataPath,
+        string repositoryRoot,
+        ILogger? logger = null)
+    {
+        var worktreePath = EnsureManagedWorktreePath(worktree, NormalizeAbsolutePath(dataPath, nameof(dataPath)));
+        if (Directory.Exists(worktreePath) && !IsValidLinkedWorktree(worktreePath, repositoryRoot))
+        {
+            try
+            {
+                Directory.Delete(worktreePath, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger?.LogWarning(ex, "Left invalid worktree remnant directory {Path} on disk.", worktreePath);
+            }
+        }
+
+        await TryRunGitAsync(repositoryRoot, ["worktree", "prune"], CancellationToken.None, logger).ConfigureAwait(false);
+    }
+
+    private static async Task<string> ResolveWorktreeHandoffBranchAsync(
+        string worktreePath,
+        string targetRoot,
+        string? recordedBranchName,
+        CancellationToken ct,
+        ILogger? logger)
+    {
+        var liveBranch = await GitReadAsync(worktreePath, ["branch", "--show-current"], ct, logger).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(liveBranch))
+        {
+            if (!await BranchExistsAsync(targetRoot, liveBranch, ct, logger).ConfigureAwait(false))
+                throw new InvalidOperationException($"Worktree branch '{liveBranch}' does not exist in the repository.");
+            return liveBranch;
+        }
+
+        var fallbackBranch = recordedBranchName?.Trim();
+        if (!string.IsNullOrWhiteSpace(fallbackBranch)
+            && await BranchExistsAsync(targetRoot, fallbackBranch, ct, logger).ConfigureAwait(false))
+        {
+            var worktreeHead = await GitReadAsync(worktreePath, ["rev-parse", "HEAD"], ct, logger).ConfigureAwait(false);
+            var branchHead = await GitReadAsync(targetRoot, ["rev-parse", $"refs/heads/{fallbackBranch}"], ct, logger).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(worktreeHead)
+                && string.Equals(worktreeHead, branchHead, StringComparison.OrdinalIgnoreCase))
+            {
+                return fallbackBranch;
+            }
+        }
+
+        throw new InvalidOperationException(
+            "Worktree is on a detached HEAD. Check out a branch in the worktree before handing off to local.");
     }
 
     public static async Task RemoveCheckoutAsync(
@@ -660,14 +731,10 @@ internal static class ThreadWorktreeManager
         var path = worktree.Path;
         var exists = !string.IsNullOrWhiteSpace(path) && Directory.Exists(path);
         var baseHead = string.IsNullOrWhiteSpace(worktree.BaseHead) ? worktree.BaseRef : worktree.BaseHead;
-        var isGitWorktree = exists && await GitSucceedsAsync(
-            path,
-            ["rev-parse", "--is-inside-work-tree"],
-            ct,
-            logger).ConfigureAwait(false);
+        var isGitWorktree = exists && IsValidLinkedWorktree(path);
         if (!isGitWorktree)
         {
-            var commits = await TryCountBranchCommitsInRepositoryAsync(worktree, baseHead, ct, logger).ConfigureAwait(false);
+            var (branchExists, commits) = await InspectMissingWorktreeBranchAsync(worktree, baseHead, ct, logger).ConfigureAwait(false);
             return new ThreadWorktreeStatus
             {
                 ThreadId = threadId,
@@ -677,6 +744,7 @@ internal static class ThreadWorktreeManager
                 Head = worktree.Head,
                 Exists = exists,
                 IsGitWorktree = false,
+                BranchExists = branchExists,
                 HasUncommittedChanges = false,
                 HasCommitsAheadOfBase = commits is not 0,
                 AheadCount = commits ?? 0
@@ -687,23 +755,27 @@ internal static class ThreadWorktreeManager
         var head = await GitReadAsync(path, ["rev-parse", "HEAD"], ct, logger).ConfigureAwait(false);
         var status = await GitReadAsync(path, ["status", "--porcelain=v1"], ct, logger).ConfigureAwait(false);
         var aheadCount = await TryCountCommitsAsync(path, "HEAD", baseHead, branch, ct, logger).ConfigureAwait(false);
+        var resolvedBranch = string.IsNullOrWhiteSpace(branch) ? worktree.BranchName : branch;
+        var resolvedBranchExists = !string.IsNullOrWhiteSpace(branch)
+            || (!string.IsNullOrWhiteSpace(resolvedBranch) && await BranchExistsAsync(path, resolvedBranch, ct, logger).ConfigureAwait(false));
 
         return new ThreadWorktreeStatus
         {
             ThreadId = threadId,
             Worktree = worktree,
             Path = path,
-            BranchName = string.IsNullOrWhiteSpace(branch) ? worktree.BranchName : branch,
+            BranchName = resolvedBranch,
             Head = string.IsNullOrWhiteSpace(head) ? worktree.Head : head,
             Exists = true,
             IsGitWorktree = true,
+            BranchExists = resolvedBranchExists,
             HasUncommittedChanges = !string.IsNullOrWhiteSpace(status),
             HasCommitsAheadOfBase = aheadCount is not 0,
             AheadCount = aheadCount ?? 0
         };
     }
 
-    private static async Task<int?> TryCountBranchCommitsInRepositoryAsync(
+    private static async Task<(bool BranchExists, int? AheadCount)> InspectMissingWorktreeBranchAsync(
         ThreadWorktreeInfo worktree,
         string? baseHead,
         CancellationToken ct,
@@ -716,18 +788,21 @@ internal static class ThreadWorktreeManager
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
         {
-            return null;
+            return (false, null);
         }
 
-        if (!await BranchExistsAsync(repositoryRoot, worktree.BranchName, ct, logger).ConfigureAwait(false))
-            return 0;
-        return await TryCountCommitsAsync(
+        if (string.IsNullOrWhiteSpace(worktree.BranchName)
+            || !await BranchExistsAsync(repositoryRoot, worktree.BranchName, ct, logger).ConfigureAwait(false))
+            return (false, 0);
+
+        var commits = await TryCountCommitsAsync(
             repositoryRoot,
             $"refs/heads/{worktree.BranchName}",
             baseHead,
             worktree.BranchName,
             ct,
             logger).ConfigureAwait(false);
+        return (true, commits);
     }
 
     private static async Task<string> ResolveBranchNameAsync(

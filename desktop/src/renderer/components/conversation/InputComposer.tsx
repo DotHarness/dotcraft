@@ -93,6 +93,8 @@ import {
 import { ComposerSubmitButton } from './ComposerSubmitButton'
 import { ProfilePickerPopover } from './ProfilePickerPopover'
 import { ComposerWorkspaceFooter } from './ComposerWorkspaceFooter'
+import { useWorktreeRecovery } from './useWorktreeRecovery'
+import { WorktreeRecoveryRail } from './WorktreeRecoveryRail'
 import { useResolvedProfileName } from '../../stores/agentProfileNameStore'
 import { ACTION_SHORTCUTS } from '../ui/shortcutKeys'
 import { useChoiceDialog } from '../ui/ConfirmDialog'
@@ -291,6 +293,7 @@ function InputComposerCore({
   const capabilities = useConnectionStore((s) => s.capabilities)
   const effectiveFileWorkspacePath = fileWorkspacePath ?? workspacePath
   const activeThread = useThreadStore((s) => s.activeThread?.id === threadId ? s.activeThread : null)
+  const worktreeRecovery = useWorktreeRecovery(activeThread, !hasSubmitOverride && !isAgentBuilder)
   const voiceRecording = useVoiceStore((state) => state.recording?.threadId === threadId)
   const voiceIntent = useVoiceStore((state) => voiceProcessingIntent(state.snapshot, state.finalizing, threadId))
   const voiceProcessing = voiceIntent != null
@@ -963,6 +966,17 @@ function InputComposerCore({
     if (!trimmed && inputImages.length === 0 && inputFiles.length === 0 && inputContexts.length === 0) return
     if (isWaitingApproval || isWaitingInput) return
     if (modelLoading) return
+    if (worktreeRecovery.blocked) {
+      addToast(
+        worktreeRecovery.kind === 'restorable'
+          ? t('worktreeRecovery.submitBlockedRestorable')
+          : worktreeRecovery.kind === 'gone'
+            ? t('worktreeRecovery.submitBlockedMissing')
+            : t('worktreeRecovery.submitBlockedUnavailable'),
+        'error'
+      )
+      return
+    }
     if (mentionedThreadIds(segments).length > 0 && !threadReferences.mentions) {
       addToast(t('composer.threadReferences.unavailable'), 'error')
       return
@@ -1224,7 +1238,7 @@ function InputComposerCore({
     } finally {
       sendInFlightRef.current = false
     }
-  }, [activeTurnId, clearComposerForSubmission, compactCurrentThread, creatorControls, reloadSkills, effectiveFileWorkspacePath, executeGoalCommand, files, followUpMode, placeEditedSubmission, hasEditPosition, clearEditPosition, queuePaused, choose, clearPausedQueue, images, isAgentBuilder, isBusyForInput, isRunning, isSideChat, isWaitingApproval, isWaitingInput, locale, modelLoading, onBeforeSend, captureTurnSettings, onOptimisticEcho, ownsThreadControls, remoteWorkspace, restoreComposerSubmission, setComposerMode, submitOverride, threadId, workspacePath, t, goalComposeMode, canUseThreadGoals, sendGoalFromComposer, threadReferences])
+  }, [activeTurnId, clearComposerForSubmission, compactCurrentThread, creatorControls, reloadSkills, effectiveFileWorkspacePath, executeGoalCommand, files, followUpMode, placeEditedSubmission, hasEditPosition, clearEditPosition, queuePaused, choose, clearPausedQueue, images, isAgentBuilder, isBusyForInput, isRunning, isSideChat, isWaitingApproval, isWaitingInput, locale, modelLoading, onBeforeSend, captureTurnSettings, onOptimisticEcho, ownsThreadControls, remoteWorkspace, restoreComposerSubmission, setComposerMode, submitOverride, threadId, workspacePath, t, goalComposeMode, canUseThreadGoals, sendGoalFromComposer, threadReferences, worktreeRecovery.blocked, worktreeRecovery.kind])
 
   useEffect(() => registerComposerVoiceTarget(threadId, {
     capture: captureComposerDraft,
@@ -1401,8 +1415,8 @@ function InputComposerCore({
 
   const canSend = useMemo(() => {
     const textLen = (richRef.current?.getText() ?? '').trim().length
-    return (textLen > 0 || images.length > 0 || files.length > 0 || contexts.length > 0) && pastedText.pending === 0 && !isWaitingApproval && !isWaitingInput && !modelLoading
-  }, [contentRevision, pastedText.pending, contexts.length, files.length, images.length, isWaitingApproval, isWaitingInput, modelLoading])
+    return (textLen > 0 || images.length > 0 || files.length > 0 || contexts.length > 0) && pastedText.pending === 0 && !isWaitingApproval && !isWaitingInput && !modelLoading && !worktreeRecovery.blocked
+  }, [contentRevision, pastedText.pending, contexts.length, files.length, images.length, isWaitingApproval, isWaitingInput, modelLoading, worktreeRecovery.blocked])
   const composerEmpty = (richRef.current?.getText() ?? '').trim().length === 0
     && images.length === 0 && files.length === 0 && contexts.length === 0 && pastedText.pending === 0
   const promptSuggestion = usePromptSuggestion({
@@ -1418,7 +1432,7 @@ function InputComposerCore({
     enabled: !hasSubmitOverride && !goalComposeMode
   })
   const resumeAvailable = canResumeTurn && composerEmpty && !voiceRecording && !voiceProcessing
-    && !isWaitingApproval && !isWaitingInput && !modelLoading
+    && !isWaitingApproval && !isWaitingInput && !modelLoading && !worktreeRecovery.blocked
   const canSendWithVoice = voiceRecording || (canSend && !voiceProcessing)
   const submitOrStopVoice = useCallback((options?: ComposerSubmitOptions): void => {
     if (voiceRecording && !isBusyForInput) {
@@ -1543,6 +1557,15 @@ function InputComposerCore({
           <>
             <DesktopPluginSurface name="composer.before" context={desktopPluginSurfaceContext} />
             {visiblePendingMessage && <PendingMessageIndicator message={visiblePendingMessage} />}
+            {worktreeRecovery.kind !== 'available' && (
+              <WorktreeRecoveryRail
+                kind={worktreeRecovery.kind}
+                busy={worktreeRecovery.busy}
+                onRestore={() => { void worktreeRecovery.restore() }}
+                onDetach={() => { void worktreeRecovery.detach() }}
+                onRetry={() => { void worktreeRecovery.retry() }}
+              />
+            )}
           </>
         )}
         stacked={asyncQuestions.length > 0 ? (

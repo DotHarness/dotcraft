@@ -182,7 +182,7 @@ The surface id is the channel of every Turn the connection starts, enqueues, or 
 | `threadMaintenanceInterrupt` | `thread/maintenance/interrupt`. |
 | `dynamicToolRebind` | `thread/resume.dynamicTools`. |
 | `runtimeAdditionalContext` | `additionalContext` on `thread/start` and `thread/resume`. |
-| `gitWorktrees` | `worktree/createAndFork`, `worktree/createAndStart`, `thread/worktree/handoff`, `worktree/list`, `worktree/status`, `worktree/remove`, `worktree/cancelCreate`, `worktree/runSetup`, `worktree/setEnvironment`. |
+| `gitWorktrees` | `worktree/createAndFork`, `worktree/createAndStart`, `thread/worktree/handoff`, `worktree/list`, `worktree/status`, `worktree/restore`, `worktree/remove`, `worktree/cancelCreate`, `worktree/runSetup`, `worktree/setEnvironment`. |
 | `approvalFlow` | Server may send approval requests. |
 | `requestUserInput` | Root-thread `RequestUserInput` tool and `item/tool/requestUserInput` to capable clients. |
 | `modeSwitch` / `configOverride` | `thread/mode/set`; `thread/config/update`. |
@@ -593,7 +593,7 @@ Move an existing thread between its local workspace and a managed worktree witho
 
 - The thread must be Active with no running turn, pending approval/input, queued input, or blocking maintenance.
 - Local → worktree moves uncommitted changes by default (the local checkout is left without them) and sets `thread.worktree` and `executionWorkspaceOverride`. A `path` naming a managed worktree no thread is bound to reuses it on its own branch: its own uncommitted changes are stashed and kept, and `dirtyHandoff.targetStashed` is `true`. A `path` naming a managed worktree bound to another thread fails. Any other `path`, or none, creates a managed worktree.
-- Worktree → local fails with `WorktreeHandoffConflict` and `params.conflictPaths` listing the local uncommitted paths when the local checkout has any uncommitted change or its state cannot be read. Otherwise it checks the worktree's branch out in the local checkout, applies the worktree's uncommitted changes there, clears `thread.worktree` and `executionWorkspaceOverride`, and removes the managed worktree. The local checkout stays on that branch.
+- Worktree → local requires a valid linked worktree checkout to transfer Git state. When the checkout is already missing or invalid, handoff cleans any remnant folder best-effort, prunes Git worktrees, and clears `thread.worktree` and `executionWorkspaceOverride` without modifying the local checkout. Otherwise it fails with `WorktreeHandoffConflict` and `params.conflictPaths` listing the local uncommitted paths when the local checkout has any uncommitted change or its state cannot be read. If clean, it checks the worktree's current branch out in the local checkout, applies the worktree's uncommitted changes there, clears `thread.worktree` and `executionWorkspaceOverride`, and removes the managed worktree. The local checkout stays on that branch.
 - Worktree → local fails with `WorktreeInUse` and `params.path` when another program holds the worktree folder (for example a terminal opened in it), checked after the environment cleanup and before any other step.
 - A failed step undoes the earlier ones, restoring both checkouts and their changes. Once the local checkout holds the branch and its changes, the handoff succeeds even if the worktree folder cannot be deleted; the folder is left on disk.
 - While the handoff runs, the server emits `thread/worktree/handoffProgress` for each step. On success it emits `thread/updated`.
@@ -604,7 +604,9 @@ List the managed worktrees of the workspace, including ones no thread is bound t
 
 #### 4.17.5 `worktree/status`
 
-Return `ThreadWorktreeStatus` for the worktree bound to `threadId`: a lightweight refresh path for worktree indicators (existence, whether it is a readable Git worktree, uncommitted changes, commits ahead of the recorded base and their count). Full file, diff, and commit UX uses the thread's `effectiveWorkspacePath`.
+Return `ThreadWorktreeStatus` for the worktree bound to `threadId`: a lightweight refresh path for worktree indicators (existence, whether it is a valid linked Git worktree, whether its branch exists in the repository, uncommitted changes, commits ahead of the recorded base and their count). Full file, diff, and commit UX uses the thread's `effectiveWorkspacePath`.
+
+
 
 #### 4.17.6 `worktree/remove`
 
@@ -622,6 +624,10 @@ A worktree can be created with a [local environment](../features/local-environme
 - **`worktree/runSetup`** `{ threadId, operationId? }` → `{ setup }` runs the setup script of the environment recorded on the thread's worktree again, as it is on disk now. It fails with `environmentInvalid` when nothing is recorded or the file is missing or invalid.
 - **`worktree/setEnvironment`** `{ path, environmentPath }` → `{ worktree }` changes the environment recorded on a managed worktree; `environmentPath` is validated as above, or `null` to record none. It runs no script.
 - **Cleanup.** Before removing a worktree that records an environment, the server runs its cleanup script: in `worktree/remove`, `thread/archive`, `thread/delete`, and `thread/worktree/handoff` to local (as the `cleanupEnvironment` step, before any other step). A missing file or an empty script skips it. If it fails, `worktree/remove` and the handoff fail with `-32106` `cleanupFailed` and change nothing; `worktree/remove` with `skipCleanup = true` removes without running it. Archiving or deleting still completes and keeps the worktree on disk.
+
+#### 4.17.8 `worktree/restore`
+
+Re-check out a missing worktree bound to an Active `threadId` when its recorded branch still exists, clearing any invalid remnant directory first. Params: `threadId`. Result: `{ status }` (the refreshed `ThreadWorktreeStatus`). Fails if the thread is not Active, has an active Turn or maintenance, has no bound worktree, or the branch no longer exists.
 
 ### 4.18 Thread Recovery Methods
 

@@ -22402,6 +22402,13 @@
           "const": null
         },
         {
+          "name": "branchExists",
+          "type": "boolean",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
           "name": "branchName",
           "type": "string",
           "required": false,
@@ -26797,6 +26804,42 @@
       "schema": "schemas/core/WorktreeRemoveResult.schema.json",
       "additionalProperties": true,
       "fields": [],
+      "variants": []
+    },
+    {
+      "id": "core.WorktreeRestoreParams",
+      "name": "WorktreeRestoreParams",
+      "module": "core",
+      "kind": "object",
+      "schema": "schemas/core/WorktreeRestoreParams.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "threadId",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "core.WorktreeRestoreResult",
+      "name": "WorktreeRestoreResult",
+      "module": "core",
+      "kind": "object",
+      "schema": "schemas/core/WorktreeRestoreResult.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "status",
+          "type": "core.ThreadWorktreeStatus",
+          "required": false,
+          "nullable": false,
+          "const": null
+        }
+      ],
       "variants": []
     },
     {
@@ -32459,6 +32502,26 @@
         "cleanupFailed",
         "creationCancelled",
         "environmentInvalid"
+      ],
+      "since": "1",
+      "specRef": "specs/protocols/appserver-protocol.md",
+      "stability": "stable"
+    },
+    {
+      "name": "worktree/restore",
+      "descriptorMember": "WorktreeRestore",
+      "kind": "request",
+      "direction": "clientToServer",
+      "paramsType": "core.WorktreeRestoreParams",
+      "resultType": "core.WorktreeRestoreResult",
+      "module": "core",
+      "capability": null,
+      "scope": "workspace",
+      "notificationOptOut": false,
+      "errors": [
+        "InvalidParams",
+        "InvalidRequest",
+        "MethodNotFound"
       ],
       "since": "1",
       "specRef": "specs/protocols/appserver-protocol.md",

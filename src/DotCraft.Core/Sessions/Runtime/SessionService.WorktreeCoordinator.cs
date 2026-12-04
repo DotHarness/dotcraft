@@ -321,6 +321,25 @@ public sealed partial class SessionService
             return await ThreadWorktreeManager.GetStatusAsync(thread.Id, thread.Worktree, ct, owner.Logger);
         }
 
+        public async Task<ThreadWorktreeStatus> RestoreAsync(
+            string threadId,
+            CancellationToken ct)
+        {
+            var normalizedThreadId = NormalizeRequiredThreadId(threadId);
+            using (await owner.Gate.AcquireAsync(normalizedThreadId, ct))
+            using (await LockMovesAsync(ct))
+            {
+                var thread = await owner.GetOrLoadThreadAsync(normalizedThreadId, ct);
+                ThrowIfThreadCannotHandoffWorktree(thread);
+                owner.ThrowIfThreadMaintenanceActive(thread.Id);
+                if (thread.Worktree == null)
+                    throw new InvalidOperationException($"Thread '{thread.Id}' is not bound to a DotCraft worktree.");
+
+                await RestoreCheckoutAsync(thread, ct, detachIfBranchMissing: false);
+                return await ThreadWorktreeManager.GetStatusAsync(thread.Id, thread.Worktree, ct, owner.Logger);
+            }
+        }
+
         public async Task<ThreadWorktreeInfo> EnterAsync(
             string threadId,
             string? name,
@@ -485,10 +504,45 @@ public sealed partial class SessionService
             }, thread.Id);
         }
 
-        public async Task RestoreCheckoutAsync(SessionThread thread, CancellationToken ct)
+        public async Task<bool> RestoreCheckoutAsync(
+            SessionThread thread,
+            CancellationToken ct,
+            bool detachIfBranchMissing = false)
         {
-            if (thread.Worktree is { } worktree && !Directory.Exists(worktree.Path))
-                await ThreadWorktreeManager.CheckOutAgainAsync(worktree, owner.DataPath, ct, owner.Logger);
+            if (thread.Worktree is not { } worktree)
+                return false;
+
+            var sourceWorkspace = !string.IsNullOrWhiteSpace(worktree.SourceWorkspacePath)
+                ? worktree.SourceWorkspacePath
+                : worktree.WorkspacePath;
+            var repositoryRoot = await WorktreeGitOperations.ResolveRepositoryRootAsync(
+                WorktreeGitOperations.NormalizeAbsolutePath(sourceWorkspace, nameof(sourceWorkspace)),
+                ct,
+                owner.Logger);
+            if (WorktreeGitOperations.IsValidLinkedWorktree(worktree.Path, repositoryRoot))
+                return false;
+
+            if (!await WorktreeGitOperations.BranchExistsAsync(repositoryRoot, worktree.BranchName, ct, owner.Logger))
+            {
+                if (!detachIfBranchMissing)
+                {
+                    throw new InvalidOperationException(
+                        $"Worktree branch '{worktree.BranchName}' no longer exists. Detach this conversation back to the local workspace to continue.");
+                }
+
+                await ThreadWorktreeManager.TryRemoveRemnantDirectoryAndPruneAsync(
+                    worktree,
+                    owner.DataPath,
+                    repositoryRoot,
+                    owner.Logger);
+                thread.Configuration ??= owner.CaptureThreadConfigurationForNewThread(null);
+                thread.Configuration.ExecutionWorkspaceOverride = null;
+                thread.Worktree = null;
+                return true;
+            }
+
+            await ThreadWorktreeManager.CheckOutAgainAsync(worktree, owner.DataPath, ct, owner.Logger);
+            return false;
         }
 
         private async Task MoveThreadAsync(SessionThread thread, Action<string, string>? progress, CancellationToken ct)

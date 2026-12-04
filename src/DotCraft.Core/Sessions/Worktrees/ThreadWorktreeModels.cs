@@ -275,6 +275,8 @@ public sealed record ThreadWorktreeStatus
 
     public bool IsGitWorktree { get; init; }
 
+    public bool BranchExists { get; init; }
+
     public bool HasUncommittedChanges { get; init; }
 
     public bool HasCommitsAheadOfBase { get; init; }
