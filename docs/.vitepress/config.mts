@@ -90,7 +90,7 @@ export default withMermaid(defineConfig({
   },
   themeConfig: {
     logo: `${base}dotcraft-logo.svg`,
-    siteTitle: 'DotCraft',
+    siteTitle: false,
     search: {
       provider: 'local',
       options: {

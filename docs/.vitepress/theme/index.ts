@@ -17,12 +17,14 @@ import DocMeta from './components/DocMeta.vue'
 import DocOutlineActions from './components/DocOutlineActions.vue'
 import LiveExample from './components/LiveExample.vue'
 import LiveTour from './components/LiveTour.vue'
+import NavWordmark from './components/NavWordmark.vue'
 import { setupCodeWrap } from './codeWrap'
 
 export default {
   extends: DefaultTheme,
   Layout: () =>
     h(DefaultTheme.Layout, null, {
+      'nav-bar-title-after': () => h(NavWordmark),
       'doc-top': () => h(DocBand),
       'aside-outline-after': () => h(DocOutlineActions),
       'doc-footer-before': () => h(DocMeta)
