@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ConversationItem, ConversationTurn } from '../types/conversation'
-import { buildChatEntries, chatParagraphs, type ChatEntry } from '../utils/chatTranscript'
+import { buildChatEntries, type ChatEntry } from '../utils/chatTranscript'
 
 const ORIGIN = Date.UTC(2026, 10, 20, 9, 0, 0)
 const at = (minute: number) => new Date(ORIGIN + minute * 60_000).toISOString()
@@ -26,7 +26,7 @@ const startChat: ConversationItem = {
 
 function shape(entries: ChatEntry[]): unknown[] {
   return entries.map((entry) => entry.kind === 'group'
-    ? entry.parts.map((part) => part.kind === 'message' ? part.paragraphs : 'cards')
+    ? entry.parts.map((part) => part.kind === 'message' ? part.item.text : 'cards')
     : entry.kind)
 }
 
@@ -43,9 +43,9 @@ describe('buildChatEntries', () => {
 
     expect(shape(entries)).toEqual([
       'person',
-      [['Started it.', 'I will report back.'], 'cards', ['It is done.']],
+      ['Started it.\n\nI will report back.', 'cards', 'It is done.'],
       'gap',
-      [['Later.']]
+      ['Later.']
     ])
   })
 
@@ -61,12 +61,5 @@ describe('buildChatEntries', () => {
       .map((entry) => entry.kind === 'time' && entry.at)
 
     expect(times).toEqual([at(0), at(12), at(80)])
-  })
-})
-
-describe('chatParagraphs', () => {
-  it('keeps a fenced code block in one bubble', () => {
-    expect(chatParagraphs('Run this:\n\n```sh\nnpm test\n\nnpm run build\n```\n\nDone.'))
-      .toEqual(['Run this:', '```sh\nnpm test\n\nnpm run build\n```', 'Done.'])
   })
 })

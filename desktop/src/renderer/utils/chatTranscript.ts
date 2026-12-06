@@ -3,7 +3,7 @@ import { isThreadActionToolItem } from './threadToolDisplay'
 import { isVisibleUserMessage } from './visibleUserMessage'
 
 export type ChatGroupPart =
-  | { kind: 'message'; key: string; item: ConversationItem; turnId: string; paragraphs: string[] }
+  | { kind: 'message'; key: string; item: ConversationItem; turnId: string }
   | { kind: 'cards'; key: string; turnId: string }
 
 export type ChatEntry =
@@ -23,24 +23,6 @@ function isChatMessage(item: ConversationItem): boolean {
     && Boolean(item.text?.trim())
     && !item.questions?.length
     && (item.deliveryMode === 'async' || item.phase !== 'commentary')
-}
-
-/** Splits a message into its paragraphs, keeping fenced code blocks whole. */
-export function chatParagraphs(text: string): string[] {
-  const blocks: string[] = []
-  let current: string[] = []
-  let fenced = false
-  for (const line of text.split('\n')) {
-    if (line.trimStart().startsWith('```')) fenced = !fenced
-    if (!fenced && !line.trim()) {
-      if (current.length > 0) blocks.push(current.join('\n'))
-      current = []
-      continue
-    }
-    current.push(line)
-  }
-  if (current.length > 0) blocks.push(current.join('\n'))
-  return blocks
 }
 
 /** Flattens turns into a messenger sequence of the person's messages, grouped replies, chat cards, and time lines. */
@@ -94,7 +76,7 @@ export function buildChatEntries(
       } else if (isChatMessage(item)) {
         stamp('reply', at)
         const ms = Date.parse(at)
-        groupFor(item.id, ms).parts.push({ kind: 'message', key: item.id, item, turnId: turn.id, paragraphs: chatParagraphs(item.text ?? '') })
+        groupFor(item.id, ms).parts.push({ kind: 'message', key: item.id, item, turnId: turn.id })
         groupMs = ms
       }
     }

@@ -166,16 +166,9 @@ function ChatMessage({ part, joinsPrevious, joinsNext, isLastTurn }: {
       }}
       onContextMenu={handleContextMenu}
     >
-      {part.paragraphs.map((paragraph, index) => (
-        <div
-          key={index}
-          className={styles.bubble}
-          data-first={(index === 0 && !joinsPrevious) || undefined}
-          data-last={(index === part.paragraphs.length - 1 && !joinsNext) || undefined}
-        >
-          <AssistantMessageContent text={paragraph} streaming={false} threadId={threadId} turnId={part.turnId} itemId={part.item.id} />
-        </div>
-      ))}
+      <div className={styles.bubble} data-first={!joinsPrevious || undefined} data-last={!joinsNext || undefined}>
+        <AssistantMessageContent text={part.item.text ?? ''} streaming={false} threadId={threadId} turnId={part.turnId} itemId={part.item.id} />
+      </div>
       <MessageHoverTray side="end" visible={visible}>
         <MessageCopyButton getText={() => copyText} visible={visible} wrapperStyle={{ position: 'static', display: 'inline-flex' }} />
         {threadId && (
