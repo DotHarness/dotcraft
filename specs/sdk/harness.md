@@ -67,8 +67,10 @@ A host replaces one of DotCraft's built-in system prompt sections by registering
 `SystemPromptSectionReplacement` in the service collection, naming a target from
 `SystemPromptSectionNames`. The replacement takes the built-in section's place in the prompt, and a
 replacement that returns no content omits the section. An unknown target fails Runtime startup.
-Plugins replace sections through the contribution registry, as defined by
-[.NET Extensions](../architecture/dotnet-extensions.md#41-ordering-replacement-and-scope).
+Host and plugin replacements follow the shared
+[replacement precedence](../architecture/dotnet-extensions.md#41-ordering-replacement-and-scope):
+host replacements are registered before plugins activate, so a plugin that replaces the same target
+wins over the host's replacement.
 
 Harness supports one optional remote model-service connection for the entire runtime. It selects the
 remote HTTP transport for the built-in providers, preserving their protocol and history

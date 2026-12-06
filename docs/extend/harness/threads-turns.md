@@ -50,6 +50,8 @@ var recentThreads = await sessions.FindThreadsAsync(
 To keep DotCraft's system prompt but change one of its sections, register a `SystemPromptSectionReplacement` that names the section from `SystemPromptSectionNames`. The replacement takes the section's place in the prompt. Return `null` from `GetContent` to leave the section out.
 
 ```csharp
+using DotCraft.Contributions;
+
 builder.Services.AddSingleton(new SystemPromptSectionReplacement(
     SystemPromptSectionNames.FileReferences,
     new OmittedSection()));
@@ -61,7 +63,7 @@ sealed class OmittedSection : ISystemPromptSection
 }
 ```
 
-A name that is not a built-in section stops the Runtime from starting.
+A name that is not a built-in section stops the Runtime from starting. A plugin that replaces the same section takes precedence over your replacement.
 
 The identity section tells the model that DotCraft runs within the DotCraft Harness, so it does not take your application for DotCraft's own. Set `IdentifyAsEmbedded = false` in the Harness options to leave that out.
 

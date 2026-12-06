@@ -50,6 +50,8 @@ var recentThreads = await sessions.FindThreadsAsync(
 如果要保留 DotCraft 的系统提示词、只改其中一节，注册一个 `SystemPromptSectionReplacement`，用 `SystemPromptSectionNames` 中的名称指定要替换的分节。替换内容会出现在该分节原来的位置。`GetContent` 返回 `null` 时，该分节不出现在提示词中。
 
 ```csharp
+using DotCraft.Contributions;
+
 builder.Services.AddSingleton(new SystemPromptSectionReplacement(
     SystemPromptSectionNames.FileReferences,
     new OmittedSection()));
@@ -61,7 +63,7 @@ sealed class OmittedSection : ISystemPromptSection
 }
 ```
 
-名称不是内置分节时，Runtime 无法启动。
+名称不是内置分节时，Runtime 无法启动。如果插件也替换了同一分节，以插件的替换为准。
 
 身份分节会告诉模型 DotCraft 运行在 DotCraft Harness 中，这样模型不会把你的应用当成 DotCraft 自己的界面。在 Harness 选项中设置 `IdentifyAsEmbedded = false` 可以去掉这句说明。
 
