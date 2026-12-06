@@ -19,7 +19,6 @@
   align-items: center;
   flex: 1 1 auto;
   min-width: 0;
-  max-width: 770px;
   margin: 0;
 }
 
@@ -47,7 +46,6 @@
   align-items: center;
   flex-shrink: 0;
   gap: 4px;
-  margin-inline-start: auto;
 }
 
 .dc-browser-toolbar__progress {

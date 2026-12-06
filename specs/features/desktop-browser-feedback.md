@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Version | 0.9.1 |
+| Version | 0.16.2 |
 | Status | Living |
-| Date | 2026-10-19 |
+| Date | 2026-12-06 |
 | Parent Specs | [In-app browser](desktop-inapp-browser.md) |
 
 ## Purpose and scope
@@ -44,7 +44,7 @@ Reply bodies use native context menus. With a selection they offer Search with G
 
 ### Toolbar
 
-The toolbar holds Back, Forward, Reload or Stop, the address field, the annotation toggle, and the options menu. Open-in-system-browser is an action inside the address field, revealed on hover or focus. Escape in the address field returns focus to the page. While a page loads, Reload becomes Stop and a decorative progress indicator shows, static under reduced motion.
+The toolbar holds Back, Forward, Reload or Stop, the address field, the annotation toggle, and the options menu. The address field fills the space between the navigation controls and the page tools. Open-in-system-browser stays at the trailing edge of the field and is revealed when the field is hovered or contains keyboard focus. Escape in the address field returns focus to the page. While a page loads, Reload becomes Stop and a decorative progress indicator shows, static under reduced motion.
 
 ### Downloads
 
