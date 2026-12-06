@@ -3304,7 +3304,6 @@ export const MESSAGES_ES = {
   'conversation.startingBuilder': 'Iniciando el generador',
   'conversation.archivedNotice': 'Este chat está archivado.',
   'conversation.thinking.streaming': 'Pensando',
-  'conversation.chat.writingReply': 'Escribiendo una respuesta',
   'conversation.runningTasks.one': '{{count}} tarea en ejecución',
   'conversation.runningTasks.other': '{{count}} tareas en ejecución',
   'conversation.runningWork.subagents.one': '{{count}} subagente trabajando',

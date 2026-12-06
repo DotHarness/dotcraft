@@ -3304,7 +3304,6 @@ export const MESSAGES_FR = {
   'conversation.startingBuilder': 'Démarrage du générateur',
   'conversation.archivedNotice': 'Cette discussion est archivée.',
   'conversation.thinking.streaming': 'Réflexion en cours',
-  'conversation.chat.writingReply': 'Rédaction de la réponse',
   'conversation.runningTasks.one': '{{count}} tâche en cours',
   'conversation.runningTasks.other': '{{count}} tâches en cours',
   'conversation.runningWork.subagents.one': '{{count}} sous-agent en cours',

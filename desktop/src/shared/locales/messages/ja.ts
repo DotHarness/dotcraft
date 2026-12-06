@@ -3304,7 +3304,6 @@ export const MESSAGES_JA = {
   'conversation.startingBuilder': 'ビルダーを起動中',
   'conversation.archivedNotice': 'このチャットはアーカイブされています。',
   'conversation.thinking.streaming': '考え中',
-  'conversation.chat.writingReply': '返信を書いています',
   'conversation.runningTasks.one': '{{count}} 件のタスクを実行中',
   'conversation.runningTasks.other': '{{count}} 件のタスクを実行中',
   'conversation.runningWork.subagents.one': '{{count}} 件のサブエージェントが作業中',

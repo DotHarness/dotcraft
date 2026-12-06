@@ -2137,7 +2137,6 @@ export const MESSAGES_EN = {
   'conversation.startingBuilder': 'Starting builder',
   'conversation.archivedNotice': 'This chat is archived.',
   'conversation.thinking.streaming': 'Thinking',
-  'conversation.chat.writingReply': 'Writing a reply',
   'conversation.runningTasks.one': '{{count}} task running',
   'conversation.runningTasks.other': '{{count}} tasks running',
   'conversation.runningWork.subagents.one': '{{count}} subagent working',

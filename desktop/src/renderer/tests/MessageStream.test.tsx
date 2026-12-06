@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { MessageStream } from '../components/conversation/MessageStream'
 import { useConversationStore } from '../stores/conversationStore'
@@ -204,6 +204,40 @@ describe('MessageStream', () => {
       useChatStepsStore.getState().toggle('thread-1')
       useOwnedThreadsStore.getState().setRecords([])
     })
+  })
+
+  it('keeps the thinking status through tool calls and reply generation in chat mode', () => {
+    const threadId = 'thread-1'
+    useOwnedThreadsStore.getState().setRecords([{
+      pluginId: 'conductor', key: 'conductor', space: 'conductor', title: 'Conductor', threadId,
+      workspacePath: '/test', fingerprint: '', presentation: 'chat'
+    }])
+    const turn: ConversationTurn = {
+      id: 'turn-1', threadId, status: 'running', startedAt: '2026-01-01T00:00:00Z', items: []
+    }
+    const reasoning = { id: 'reasoning', type: 'reasoningContent', status: 'completed', reasoning: '**Checking release status**' } as const
+    const tool = { id: 'tool', type: 'mcpToolCall', status: 'running', toolName: 'lookup_release' } as const
+    const reply = { id: 'reply', type: 'agentMessage', status: 'streaming', phase: 'final', text: 'The release is ready.' } as const
+    try {
+      useConversationStore.setState({ turns: [turn], activeTurnId: turn.id, turnStatus: 'running' })
+      renderWithLocale(<MessageStream />)
+      const workingLine = () => within(screen.getByTestId('turn-working-line'))
+      expect(workingLine().getByText('Thinking')).toBeInTheDocument()
+
+      act(() => useConversationStore.setState({ turns: [{ ...turn, items: [reasoning, tool] }], activeItemId: tool.id }))
+      expect(workingLine().getByText('Checking release status')).toBeInTheDocument()
+
+      act(() => useConversationStore.setState({
+        turns: [{ ...turn, items: [reasoning, { ...tool, status: 'completed' }, reply] }],
+        activeItemId: reply.id
+      }))
+      expect(workingLine().getByText('Checking release status')).toBeInTheDocument()
+
+      act(() => useConversationStore.setState({ turnStatus: 'waitingInput' }))
+      expect(workingLine().getByText('Waiting for your answer')).toBeInTheDocument()
+    } finally {
+      act(() => useOwnedThreadsStore.getState().setRecords([]))
+    }
   })
 
   it('sends inline edited text by rolling back before turn/start', async () => {

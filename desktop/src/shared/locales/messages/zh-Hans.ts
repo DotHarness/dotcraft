@@ -2093,7 +2093,6 @@ export const MESSAGES_ZH_HANS = {
   'conversation.startingBuilder': '正在启动构建器',
   'conversation.archivedNotice': '此对话已归档。',
   'conversation.thinking.streaming': '正在思考',
-  'conversation.chat.writingReply': '正在回复',
   'conversation.runningTasks.one': '{{count}} 个任务运行中',
   'conversation.runningTasks.other': '{{count}} 个任务运行中',
   'conversation.runningWork.subagents.one': '{{count}} 个子智能体工作中',

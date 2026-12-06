@@ -3,10 +3,8 @@ import { Copy, GitBranch, MoreHorizontal } from 'lucide-react'
 import { useLocale, useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
 import { addToast } from '../../stores/toastStore'
-import { isToolLikeItemType, type ConversationTurn } from '../../types/conversation'
+import type { ConversationTurn } from '../../types/conversation'
 import { buildChatEntries, type ChatGroupPart } from '../../utils/chatTranscript'
-import { isToolItemLive } from '../../utils/toolCallAggregation'
-import { formatActiveToolLabel } from '../../utils/toolGroupLabel'
 import { DesktopPluginMessageActions } from '../desktopPlugins/DesktopPluginActions'
 import { ContextMenu, type ContextMenuEntry, type ContextMenuPosition } from '../ui/ContextMenu'
 import { IconButton } from '../ui/IconButton'
@@ -17,7 +15,7 @@ import { MessageHoverTray } from './MessageHoverTray'
 import { TurnFailureNotice } from './TurnFailureNotice'
 import { TurnThreadActions } from './TurnThreadActions'
 import { TurnWorkingLine } from './TurnWorkingLine'
-import { turnThinkingLabel, type TurnThinkingLabel } from './turnThinkingStatus'
+import { turnThinkingLabel } from './turnThinkingStatus'
 import { useMessageFork } from './useMessageFork'
 import { UserMessageBlock } from './UserMessageBlock'
 import styles from './ChatTranscript.module.css'
@@ -50,7 +48,10 @@ export function ChatTranscript({
   )
   const activeTurn = activeTurnId ? turns.find((turn) => turn.id === activeTurnId) : undefined
   const lastTurnId = turns.at(-1)?.id
-  const label = useWorkingLabel(activeTurn, working, waitingForAnswer, activeItemId, streamingReasoning)
+  const showWorkingLine = working || waitingForAnswer
+  const label = activeTurn ? turnThinkingLabel({
+    items: activeTurn.items, working: showWorkingLine, waitingForAnswer, activeItemId, streamingReasoning
+  }) : null
 
   return (
     <div className={styles.chat} data-testid="chat-transcript">
@@ -97,7 +98,7 @@ export function ChatTranscript({
       {activeTurn ? (
         <TurnWorkingLine
           turnId={activeTurn.id}
-          working={working || waitingForAnswer}
+          working={showWorkingLine}
           label={label}
           keepSpace
           afterTool={false}
@@ -200,24 +201,6 @@ function ChatMessage({ part, joinsPrevious, joinsNext, isLastTurn }: {
       {fork.dialog}
     </div>
   )
-}
-
-function useWorkingLabel(
-  turn: ConversationTurn | undefined,
-  working: boolean,
-  waitingForAnswer: boolean,
-  activeItemId: string | null,
-  streamingReasoning: string
-): TurnThinkingLabel | null {
-  const t = useT()
-  const locale = useLocale()
-  if (!turn || !(working || waitingForAnswer)) return null
-  if (waitingForAnswer) return { kind: 'waitingForAnswer' }
-  const liveTool = turn.items.findLast((item) => isToolLikeItemType(item.type) && isToolItemLive(item, { turnRunning: true }))
-  if (liveTool) return { kind: 'thinking', title: formatActiveToolLabel(liveTool, locale) }
-  const active = turn.items.find((item) => item.id === activeItemId)
-  if (active?.type === 'agentMessage') return { kind: 'thinking', title: t('conversation.chat.writingReply') }
-  return turnThinkingLabel({ items: turn.items, working: true, activeItemId, streamingReasoning, waitingForAnswer: false })
 }
 
 function formatChatTime(at: string, locale: string): string {
