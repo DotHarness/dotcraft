@@ -17,8 +17,14 @@ public static class SystemPromptSectionNames
     /// <summary>AGENTS.md precedence, directory scope, and nested discovery guidance.</summary>
     public const string ProjectInstructions = "project-instructions";
 
+    /// <summary>Approvals, system reminders, hooks, pasted text, tool choice, and actions that need confirmation.</summary>
+    public const string Harness = "harness";
+
     /// <summary>How the agent narrates its work.</summary>
     public const string WorkingStyle = "working-style";
+
+    /// <summary>Continuing requested work through ordinary obstacles instead of stopping early.</summary>
+    public const string FinishingWork = "finishing-work";
 
     /// <summary>Visible chat reply responsibilities when the channel delivery tool is available.</summary>
     public const string ChannelReplies = "channel-replies";
@@ -52,6 +58,9 @@ public static class SystemPromptSectionNames
 
     /// <summary>The progressive-loading summary of the remaining skills.</summary>
     public const string SkillsSummary = "skills-summary";
+
+    /// <summary>Context compaction, present while automatic or reactive compaction is enabled.</summary>
+    public const string ContextManagement = "context-management";
 
     /// <summary>The sections contributed by <see cref="Context.IChatContextProvider"/> contributions.</summary>
     public const string ChatContext = "chat-context";

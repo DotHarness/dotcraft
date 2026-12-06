@@ -40,6 +40,8 @@ internal sealed class PromptSectionSources
 
     internal string? CommitAttribution { get; init; }
 
+    internal bool CompactionEnabled { get; init; }
+
     internal required IContributionView Contributions { get; init; }
 
     internal required ILogger Logger { get; init; }

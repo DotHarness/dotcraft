@@ -20,7 +20,7 @@ internal static class IdentityPromptSection
 $$"""
 # DotCraft
 
-{{identity}} Use the available tools to gather context, complete the user's task, and validate your work.
+{{identity}}
 
 ## DotCraft Directory
 Your data directory is at: {{craftPath}}
@@ -47,13 +47,16 @@ When creating git commits for the user, do not change git config. End commit mes
 """;
     }
 
+    private const string IntroTail =
+        "an agent working with the user toward their goals, using your own judgment along the way.";
+
     private static string GetIdentityLine()
     {
         // An unversioned build of DotCraft.Core reports 0.0.0 and names no version.
         var product = PluginHostVersion.Current.ProductText;
         return product == "0.0.0"
-            ? "You are DotCraft, a helpful AI assistant."
-            : $"You are DotCraft, a helpful AI assistant running DotCraft {product}.";
+            ? $"You are DotCraft, {IntroTail}"
+            : $"You are DotCraft {product}, {IntroTail}";
     }
 
     private static string GetHostEnvironmentSection()

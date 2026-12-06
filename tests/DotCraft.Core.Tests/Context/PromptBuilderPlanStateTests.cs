@@ -68,7 +68,7 @@ public sealed class PromptBuilderPlanStateTests : IDisposable
                 toolNamesProvider: () => ["TodoWrite"])
             .BuildSystemPrompt();
 
-        Assert.DoesNotContain("<system-reminder>", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("<system-reminder>\n", prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("This todo must stay out of the system prompt", prompt, StringComparison.Ordinal);
     }
 }

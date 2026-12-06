@@ -24,7 +24,8 @@ public sealed class PromptBuilder(
     IReadOnlyList<AttachedMemoryStore>? attachedMemoryStores = null,
     string? commitAttribution = null,
     Func<MemoryPolicy>? memoryPolicy = null,
-    MemoryStore? personalMemoryStore = null)
+    MemoryStore? personalMemoryStore = null,
+    bool compactionEnabled = true)
 {
     private readonly ILogger<PromptBuilder> _logger = logger ?? NullLogger<PromptBuilder>.Instance;
 
@@ -43,6 +44,7 @@ public sealed class PromptBuilder(
         SkillsPolicy = skillsPolicy,
         ContextPageManager = contextPageManager,
         CommitAttribution = commitAttribution,
+        CompactionEnabled = compactionEnabled,
         // Must be the same view the section list is resolved from, or sections evaluate against foreign sources.
         Contributions = ResolveView(contributions),
         Logger = logger ?? NullLogger<PromptBuilder>.Instance

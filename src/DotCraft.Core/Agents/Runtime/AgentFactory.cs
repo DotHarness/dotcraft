@@ -709,7 +709,8 @@ public sealed class AgentFactory : IAsyncDisposable
                 attachedMemoryStores: ctx.MemoryStores?.Attached,
                 commitAttribution: ctx.Config.CommitAttribution,
                 memoryPolicy: () => MemoryPolicy.From(ctx.Config.Memory),
-                personalMemoryStore: ctx.MemoryStores?.Personal);
+                personalMemoryStore: ctx.MemoryStores?.Personal,
+                compactionEnabled: ctx.Config.Compaction.AutoCompactEnabled || ctx.Config.Compaction.ReactiveCompactEnabled);
         }
 
         // Caller-supplied instructions run with no context pipeline at all, contributions included.

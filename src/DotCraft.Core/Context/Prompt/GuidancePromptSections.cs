@@ -8,8 +8,20 @@ internal static class GuidancePromptSections
     /// <summary>Gets the <c>project-instructions</c> precedence and scope policy.</summary>
     internal static string ProjectInstructions { get; } = EmbeddedPrompt.Read("project-instructions");
 
+    /// <summary>Gets the <c>harness</c> section.</summary>
+    internal static string Harness { get; } = EmbeddedPrompt.Read("harness");
+
     /// <summary>Gets the <c>working-style</c> section.</summary>
     internal static string WorkingStyle { get; } = EmbeddedPrompt.Read("working-style");
+
+    /// <summary>Gets the <c>finishing-work</c> section.</summary>
+    internal static string FinishingWork { get; } = EmbeddedPrompt.Read("finishing-work");
+
+    private static readonly string ContextManagementText = EmbeddedPrompt.Read("context-management");
+
+    /// <summary>Builds the <c>context-management</c> section, omitted while both automatic and reactive compaction are off.</summary>
+    internal static string? ContextManagement(SystemPromptSectionContext context) =>
+        context.RequireSources().CompactionEnabled ? ContextManagementText : null;
 
     /// <summary>Gets the <c>response-style</c> section.</summary>
     internal static string ResponseStyle { get; } = EmbeddedPrompt.Read("response-style");

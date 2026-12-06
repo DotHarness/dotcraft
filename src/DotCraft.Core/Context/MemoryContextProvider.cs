@@ -28,7 +28,8 @@ public sealed class MemoryContextProvider(
     IReadOnlyList<AttachedMemoryStore>? attachedMemoryStores = null,
     string? commitAttribution = null,
     Func<MemoryPolicy>? memoryPolicy = null,
-    MemoryStore? personalMemoryStore = null) : AIContextProvider
+    MemoryStore? personalMemoryStore = null,
+    bool compactionEnabled = true) : AIContextProvider
 {
     private readonly PromptBuilder _promptBuilder = new(
         memoryStore,
@@ -45,7 +46,8 @@ public sealed class MemoryContextProvider(
         attachedMemoryStores,
         commitAttribution,
         memoryPolicy,
-        personalMemoryStore);
+        personalMemoryStore,
+        compactionEnabled);
 
     public ValueTask<string> ProvideInstructionsAsync(CancellationToken cancellationToken = default)
     {

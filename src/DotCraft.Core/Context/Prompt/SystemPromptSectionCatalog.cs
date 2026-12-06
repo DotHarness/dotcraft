@@ -41,7 +41,9 @@ public static class SystemPromptSectionCatalog
         (SystemPromptSectionNames.SubAgentLifecycle, 300, SubAgentPromptSections.Lifecycle),
         (SystemPromptSectionNames.AgentMessageBoard, 310, SubAgentPromptSections.MessageBoard),
         (SystemPromptSectionNames.ProjectInstructions, 350, static _ => GuidancePromptSections.ProjectInstructions),
+        (SystemPromptSectionNames.Harness, 380, static _ => GuidancePromptSections.Harness),
         (SystemPromptSectionNames.WorkingStyle, 400, static _ => GuidancePromptSections.WorkingStyle),
+        (SystemPromptSectionNames.FinishingWork, 410, static _ => GuidancePromptSections.FinishingWork),
         (SystemPromptSectionNames.ChannelReplies, 450, ChannelReplyPromptSection.Build),
         (SystemPromptSectionNames.ResponseStyle, 500, static _ => GuidancePromptSections.ResponseStyle),
         (SystemPromptSectionNames.EditingWorkflow, 600, static _ => GuidancePromptSections.EditingWorkflow),
@@ -54,6 +56,7 @@ public static class SystemPromptSectionCatalog
         (SystemPromptSectionNames.Memory, 1100, WorkspaceContextPromptSections.Memory),
         (SystemPromptSectionNames.ActiveSkills, 1300, SkillPromptSections.ActiveSkills),
         (SystemPromptSectionNames.SkillsSummary, 1400, SkillPromptSections.SkillsSummary),
+        (SystemPromptSectionNames.ContextManagement, 1500, GuidancePromptSections.ContextManagement),
         (SystemPromptSectionNames.ChatContext, 1600, ProviderPromptSections.ChatContext),
         (SystemPromptSectionNames.ThreadContext, 1700, ProviderPromptSections.ThreadContext),
         (SystemPromptSectionNames.DeferredTools, 1800, ProviderPromptSections.DeferredTools)
