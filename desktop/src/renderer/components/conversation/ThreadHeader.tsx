@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import type { DesktopPluginThreadSurfaceContext } from '@dotcraft/plugin'
-import { Archive, ArrowRightLeft, ChevronRight, GitFork, Laptop, ListTree, MessagesSquare, Pencil, Pin } from 'lucide-react'
+import { Archive, ArrowRightLeft, GitFork, Laptop, ListTree, MessagesSquare, Pencil, Pin } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
 import { writtenFileSummaries } from '../../stores/turnDiffs'
@@ -21,7 +21,6 @@ import { DetailPanelToggleButton } from './DetailPanelToggleButton'
 import { toContextMenuEntry } from '../desktopPlugins/DesktopPluginMenu'
 import { DesktopPluginSurface } from '../desktopPlugins/DesktopPluginSurface'
 import { resolveDesktopPluginThreadMenuItems, useDesktopPluginRegistry } from '../../plugins/desktopPluginRegistry'
-import { isFollowedChatLocation, openSpaceHome, useActiveSpace } from '../../stores/spaceStore'
 import { ActionTooltip } from '../ui/ActionTooltip'
 import { ContextMenu, type ContextMenuEntry, type ContextMenuPosition } from '../ui/ContextMenu'
 import { MoreActionsButton } from '../ui/MoreActionsButton'
@@ -445,7 +444,6 @@ export function ThreadHeader({
               minWidth: 0
             }}
           >
-            <SpaceBreadcrumb threadId={threadId} />
             <ActionTooltip
               label={ownedThread ? '' : t('threadHeader.renameTitle')}
               placement="bottom"
@@ -534,28 +532,6 @@ export function ThreadHeader({
           items={menuItems}
         />
       )}
-    </>
-  )
-}
-
-function SpaceBreadcrumb({ threadId }: { threadId: string }): JSX.Element | null {
-  const t = useT()
-  const active = useActiveSpace()
-  if (!active || active.threadId !== threadId || !isFollowedChatLocation(active)) return null
-  const label = t('conductor.name')
-  return (
-    <>
-      <button
-        type="button"
-        className="dc-quiet-action"
-        data-tone="secondary"
-        onClick={openSpaceHome}
-        data-testid="space-breadcrumb"
-        style={{ flexShrink: 0, fontSize: 'var(--conversation-font-size)', fontWeight: 600, whiteSpace: 'nowrap' }}
-      >
-        {label}
-      </button>
-      <ChevronRight size={14} strokeWidth={2} aria-hidden style={{ flexShrink: 0, color: 'var(--text-dimmed)' }} />
     </>
   )
 }

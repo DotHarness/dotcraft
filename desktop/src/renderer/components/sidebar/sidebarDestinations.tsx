@@ -59,7 +59,7 @@ export function useSidebarDestinations(): { pinned: SidebarDestination[]; more: 
     status: conductor ? (
       <ThreadStatusIndicator
         threadId={conductor.threadId}
-        active={activeSpace?.threadId === conductor.threadId}
+        active={activeSpace !== null}
         unreadVariant="count"
         includeLinkedChats
       />

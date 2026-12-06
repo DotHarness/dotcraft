@@ -1,5 +1,4 @@
 import { useId, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react'
-import type { ActiveSpace } from '../../stores/spaceStore'
 import { ConductorFeatureGuide } from '../featureGuides/ConductorFeatureGuide'
 import { NewThreadButton } from '../sidebar/NewThreadButton'
 import { SidebarHeader } from '../sidebar/SidebarHeader'
@@ -16,7 +15,7 @@ import { useSidebarDestinations, useUnpinContextMenu, type SidebarDestination } 
 import { SpaceSidebar } from './SpaceSidebar'
 
 interface SidebarProps {
-  activeSpace?: ActiveSpace | null
+  activeSpace?: string | null
   showFeatureGuides?: boolean
   workspaceName: string
   workspacePath: string
@@ -68,7 +67,7 @@ export function Sidebar({
       </div>
 
       {activeSpace ? (
-        <SpaceSidebar active={activeSpace} />
+        <SpaceSidebar conductorThreadId={activeSpace} />
       ) : (
         <ThreadList
           workspacePath={workspacePath}

@@ -1,14 +1,13 @@
 import type { CSSProperties, JSX } from 'react'
 import { useT } from '../../contexts/LocaleContext'
-import type { ActiveSpace } from '../../stores/spaceStore'
 import { FollowingChats } from '../sidebar/FollowingChats'
 
-export function SpaceSidebar({ active }: { active: ActiveSpace }): JSX.Element {
+export function SpaceSidebar({ conductorThreadId }: { conductorThreadId: string }): JSX.Element {
   const t = useT()
   return (
     <div style={containerStyle} data-testid="space-sidebar">
       <nav style={navStyle} aria-label={t('conductor.name')}>
-        <FollowingChats parentThreadId={active.conductorThreadId} openThreadId={active.threadId} />
+        <FollowingChats parentThreadId={conductorThreadId} />
       </nav>
     </div>
   )

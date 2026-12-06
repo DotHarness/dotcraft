@@ -1,13 +1,12 @@
 import { useState, type JSX, type MouseEvent as ReactMouseEvent } from 'react'
+import { FolderOpen, Unlink } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { useLinkedChatPull } from '../../stores/linkedChatPull'
 import { unfollowLinkedChat, useLinkedChats } from '../../stores/linkedChatsStore'
 import { useDetailPanelStore } from '../../stores/detailPanelStore'
 import { canShowFollowedChat, useSideChatStore } from '../../stores/sideChatStore'
-import { useThreadStore } from '../../stores/threadStore'
 import { addToast } from '../../stores/toastStore'
 import type { LinkedChatSummary } from '../../../shared/linkedChats'
-import { openConductor } from '../conductor/conductorThread'
 import { groupLinkedChats } from '../conversation/summary/linkedChatGroups'
 import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
 import { Spinner } from '../ui/Spinner'
@@ -32,10 +31,7 @@ function useShownFollowedThreadId(parentThreadId: string): string | null {
   })
 }
 
-export function FollowingChats({ parentThreadId, openThreadId }: {
-  parentThreadId: string
-  openThreadId: string | null
-}): JSX.Element | null {
+export function FollowingChats({ parentThreadId }: { parentThreadId: string }): JSX.Element | null {
   const t = useT()
   const chats = useLinkedChats(parentThreadId)
   const shownThreadId = useShownFollowedThreadId(parentThreadId)
@@ -56,7 +52,7 @@ export function FollowingChats({ parentThreadId, openThreadId }: {
                 key={`${chat.projectId}:${chat.threadId}`}
                 parentThreadId={parentThreadId}
                 chat={chat}
-                open={chat.threadId === openThreadId || (openThreadId === parentThreadId && chat.threadId === shownThreadId)}
+                open={chat.threadId === shownThreadId}
               />
             ))}
             {capped ? (
@@ -86,9 +82,7 @@ function FollowingChatRow({ parentThreadId, chat, open }: {
       openInProject()
       return
     }
-    const onConductor = useThreadStore.getState().activeThreadId === parentThreadId
-    void (onConductor ? Promise.resolve() : openConductor())
-      .then(() => useSideChatStore.getState().showFollowed(parentThreadId, chat))
+    void useSideChatStore.getState().showFollowed(parentThreadId, chat)
       .catch((error: unknown) => {
         addToast(t('sideChat.openFailed', { error: error instanceof Error ? error.message : String(error) }), 'error')
       })
@@ -124,8 +118,16 @@ function FollowingChatRow({ parentThreadId, chat, open }: {
           position={menu}
           onClose={() => setMenu(null)}
           items={[
-            { label: t('conductor.openInProject'), onClick: () => { setMenu(null); openInProject() } },
-            { label: t('summary.chats.unfollow'), onClick: () => { setMenu(null); unfollow() } }
+            {
+              label: t('conductor.openInProject'),
+              icon: <FolderOpen size={14} aria-hidden />,
+              onClick: openInProject
+            },
+            {
+              label: t('summary.chats.unfollow'),
+              icon: <Unlink size={14} aria-hidden />,
+              onClick: unfollow
+            }
           ]}
         />
       ) : null}

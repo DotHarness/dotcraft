@@ -1,6 +1,4 @@
-import { useMemo } from 'react'
 import { create } from 'zustand'
-import type { LinkedChatSummary } from '../../shared/linkedChats'
 import type { OwnedThreadRecord } from '../../shared/ownedThreads'
 import { isConductorRecord, openConductor } from '../components/conductor/conductorThread'
 import { openProjectConnection, openProjectThread } from '../components/sidebar/projectConnectionActions'
@@ -13,7 +11,6 @@ import {
   returnToAppNavigationLocation,
   type AppNavigationLocation
 } from './appNavigationStore'
-import { useLinkedChatsStore } from './linkedChatsStore'
 import { useOwnedThreadsStore } from './ownedThreadsStore'
 import { useThreadStore } from './threadStore'
 import { useUIStore } from './uiStore'
@@ -28,70 +25,39 @@ interface SpaceState {
   returnTo: ReturnTarget | null
   outside: ReturnTarget | null
   entering: boolean
-  open: boolean
 }
 
 export const useSpaceStore = create<SpaceState>(() => ({
   returnTo: null,
   outside: null,
-  entering: false,
-  open: false
+  entering: false
 }))
 
-export interface ActiveSpace {
-  conductorThreadId: string
-  threadId: string
-}
-
-export interface OpenSpaceContext {
-  open: boolean
-  linkedChats: Readonly<Record<string, readonly LinkedChatSummary[]>>
-  pendingThreadId: string | null
-}
-
-export function resolveActiveSpace(
+function resolveActiveSpace(
   activeMainView: string,
-  activeThreadId: string | null,
-  records: readonly OwnedThreadRecord[],
-  context: OpenSpaceContext | null = null
-): ActiveSpace | null {
-  if (activeMainView !== 'conversation') return null
-  const threadId = context?.pendingThreadId ?? activeThreadId
+  threadId: string | null,
+  records: readonly OwnedThreadRecord[]
+): string | null {
+  if (activeMainView !== 'conversation' || !threadId) return null
   const conductor = records.find(isConductorRecord)
-  if (!threadId || !conductor) return null
-  if (threadId === conductor.threadId) return { conductorThreadId: conductor.threadId, threadId }
-  const followed = context?.open && context.linkedChats[conductor.threadId]?.some((chat) => chat.threadId === threadId)
-  return followed ? { conductorThreadId: conductor.threadId, threadId } : null
+  return conductor?.threadId === threadId ? threadId : null
 }
 
-function currentActiveSpace(): ActiveSpace | null {
+function currentActiveSpace(): string | null {
+  const { activeMainView, pendingProjectThreadOpen } = useUIStore.getState()
   return resolveActiveSpace(
-    useUIStore.getState().activeMainView,
-    useThreadStore.getState().activeThreadId,
-    useOwnedThreadsStore.getState().records,
-    {
-      open: useSpaceStore.getState().open,
-      linkedChats: useLinkedChatsStore.getState().byParent,
-      pendingThreadId: useUIStore.getState().pendingProjectThreadOpen?.threadId ?? null
-    }
+    activeMainView,
+    pendingProjectThreadOpen?.threadId ?? useThreadStore.getState().activeThreadId,
+    useOwnedThreadsStore.getState().records
   )
 }
 
-export function useActiveSpace(): ActiveSpace | null {
+export function useActiveSpace(): string | null {
   const activeMainView = useUIStore((state) => state.activeMainView)
   const pendingThreadId = useUIStore((state) => state.pendingProjectThreadOpen?.threadId ?? null)
   const activeThreadId = useThreadStore((state) => state.activeThreadId)
   const records = useOwnedThreadsStore((state) => state.records)
-  const open = useSpaceStore((state) => state.open)
-  const linkedChats = useLinkedChatsStore((state) => state.byParent)
-  return useMemo(
-    () => resolveActiveSpace(activeMainView, activeThreadId, records, { open, linkedChats, pendingThreadId }),
-    [activeMainView, activeThreadId, records, open, linkedChats, pendingThreadId]
-  )
-}
-
-export function isFollowedChatLocation(active: ActiveSpace | null): boolean {
-  return active !== null && active.threadId !== active.conductorThreadId
+  return resolveActiveSpace(activeMainView, pendingThreadId ?? activeThreadId, records)
 }
 
 function foregroundProjectKey(): string | null {
@@ -106,12 +72,8 @@ function captureOutside(): ReturnTarget {
 
 export function enterSpace(): void {
   if (!currentActiveSpace()) useSpaceStore.setState({ returnTo: captureOutside(), entering: true })
-  openSpaceHome()
-}
-
-export function openSpaceHome(): void {
   openConductor().catch((error: unknown) => {
-    useSpaceStore.setState({ entering: false })
+    useSpaceStore.setState({ returnTo: null, entering: false })
     addToast(error instanceof Error ? error.message : String(error), 'error')
   })
 }
@@ -128,7 +90,7 @@ function openNewChat(): void {
 
 export async function leaveSpace(): Promise<void> {
   const target = useSpaceStore.getState().returnTo
-  useSpaceStore.setState({ returnTo: null, entering: false, open: false })
+  useSpaceStore.setState({ returnTo: null, entering: false })
   if (!target) {
     openNewChat()
     return
@@ -155,27 +117,22 @@ function archiving(threadId: string): boolean {
 }
 
 export function startSpaceTracking(): () => void {
-  let previous: ActiveSpace | null = currentActiveSpace()
+  let previous = currentActiveSpace()
   const update = (): void => {
     const active = currentActiveSpace()
     if (!active && useUIStore.getState().pendingProjectThreadOpen) return
     const state = useSpaceStore.getState()
     if (!active) {
-      if (previous && archiving(previous.threadId)) {
-        if (isFollowedChatLocation(previous)) {
-          useSpaceStore.setState({ entering: true })
-          openSpaceHome()
-        } else {
-          void leaveSpace()
-        }
-      } else if (previous) {
-        if (state.returnTo || state.open) useSpaceStore.setState({ returnTo: null, open: false })
+      if (previous && archiving(previous)) {
+        void leaveSpace()
       } else if (!state.entering) {
         const outside = captureOutside()
-        if (JSON.stringify(outside) !== JSON.stringify(state.outside)) useSpaceStore.setState({ outside })
+        if (state.returnTo || JSON.stringify(outside) !== JSON.stringify(state.outside)) {
+          useSpaceStore.setState({ returnTo: null, outside })
+        }
       }
-    } else if (!state.open || state.entering || (!state.returnTo && state.outside)) {
-      useSpaceStore.setState({ open: true, entering: false, returnTo: state.returnTo ?? state.outside })
+    } else if (state.entering || (!state.returnTo && state.outside)) {
+      useSpaceStore.setState({ entering: false, returnTo: state.returnTo ?? state.outside })
     }
     previous = active
   }
@@ -192,8 +149,7 @@ export function startSpaceTracking(): () => void {
   const stops = [
     useUIStore.subscribe(schedule),
     useThreadStore.subscribe(schedule),
-    useOwnedThreadsStore.subscribe(schedule),
-    useLinkedChatsStore.subscribe(schedule)
+    useOwnedThreadsStore.subscribe(schedule)
   ]
   update()
   return () => {
