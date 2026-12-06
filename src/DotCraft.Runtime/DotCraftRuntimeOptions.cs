@@ -22,6 +22,8 @@ public sealed class DotCraftRuntimeOptions
 
     public bool DisablePersonalMemory { get; init; }
 
+    public bool IdentifyAsEmbedded { get; init; }
+
     /// <summary>Gets or sets extra assembly simple names that plugins resolve to the Host's instances.</summary>
     public IReadOnlyList<string> PluginSharedAssemblies { get; init; } = [];
 }

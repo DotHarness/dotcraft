@@ -53,6 +53,7 @@ public sealed class AgentRuntimeContext
         BotPath = source.BotPath;
         UserDataPath = source.UserDataPath;
         DisablePersonalMemory = source.DisablePersonalMemory;
+        IdentifyAsEmbedded = source.IdentifyAsEmbedded;
         MemoryStore = source.MemoryStore;
         MemoryEnabled = source.MemoryEnabled;
         MemoryPersonal = source.MemoryPersonal;
@@ -209,6 +210,8 @@ public sealed class AgentRuntimeContext
     public string? UserDataPath { get; init; }
 
     public bool DisablePersonalMemory { get; init; }
+
+    public bool IdentifyAsEmbedded { get; init; }
 
     public string? PersonalMemoryUserDataPath => DisablePersonalMemory ? null : UserDataPath;
 

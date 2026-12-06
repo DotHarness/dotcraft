@@ -1,4 +1,5 @@
 using DotCraft.Contributions;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DotCraft.Context;
 
@@ -31,6 +32,33 @@ public static class SystemPromptSectionCatalog
 
         return handles;
     }
+
+    /// <summary>Registers the host's <see cref="SystemPromptSectionReplacement"/> services, each in the slot of the built-in section it names.</summary>
+    /// <exception cref="ArgumentException">A replacement names no built-in section.</exception>
+    public static IReadOnlyList<IContributionHandle> RegisterReplacements(
+        IContributionRegistry registry,
+        IServiceProvider services,
+        IContributionRegistrar? registrar = null)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        ArgumentNullException.ThrowIfNull(services);
+        var replacements = services.GetServices<SystemPromptSectionReplacement>()
+            .Select(replacement => (replacement.Section, Options: new ContributionOptions(
+                Order: OrderOf(replacement.Target),
+                ReplaceTarget: replacement.Target) { OwnsContribution = false }))
+            .ToArray();
+        using var batch = registry.BeginBatch();
+        return replacements
+            .Select(replacement => registrar is null
+                ? registry.Add(replacement.Section, replacement.Options)
+                : registrar.Add(replacement.Section, replacement.Options))
+            .ToArray();
+    }
+
+    private static int OrderOf(string target) =>
+        Definitions.FirstOrDefault(definition => definition.Name == target) is { Name: not null } definition
+            ? definition.Order
+            : throw new ArgumentException($"'{target}' is not a built-in system prompt section.", nameof(target));
 
     /// <summary>The built-in sections in prompt order, with their Tier-B target names.</summary>
     private static IReadOnlyList<(string Name, int Order, Func<SystemPromptSectionContext, string?> Content)>

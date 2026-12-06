@@ -287,6 +287,7 @@ internal static class DotCraftApplication
                         options.WorkspacePath = workspacePath;
                         options.DataPath = botPath;
                         options.UserDataPath = userCraftHomePath;
+                        options.IdentifyAsEmbedded = false;
                     })
                     .AddDotCraftCSharp();
 

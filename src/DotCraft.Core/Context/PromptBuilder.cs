@@ -25,7 +25,8 @@ public sealed class PromptBuilder(
     string? commitAttribution = null,
     Func<MemoryPolicy>? memoryPolicy = null,
     MemoryStore? personalMemoryStore = null,
-    bool compactionEnabled = true)
+    bool compactionEnabled = true,
+    bool identifyAsEmbedded = false)
 {
     private readonly ILogger<PromptBuilder> _logger = logger ?? NullLogger<PromptBuilder>.Instance;
 
@@ -45,6 +46,7 @@ public sealed class PromptBuilder(
         ContextPageManager = contextPageManager,
         CommitAttribution = commitAttribution,
         CompactionEnabled = compactionEnabled,
+        IdentifyAsEmbedded = identifyAsEmbedded,
         // Must be the same view the section list is resolved from, or sections evaluate against foreign sources.
         Contributions = ResolveView(contributions),
         Logger = logger ?? NullLogger<PromptBuilder>.Instance

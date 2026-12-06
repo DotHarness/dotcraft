@@ -42,6 +42,8 @@ internal sealed class PromptSectionSources
 
     internal bool CompactionEnabled { get; init; }
 
+    internal bool IdentifyAsEmbedded { get; init; }
+
     internal required IContributionView Contributions { get; init; }
 
     internal required ILogger Logger { get; init; }

@@ -13,7 +13,7 @@ internal static class IdentityPromptSection
         var sources = context.RequireSources();
         var craftPath = sources.CraftPath;
         var envSection = GetHostEnvironmentSection();
-        var identity = GetIdentityLine();
+        var identity = GetIdentityLine(sources.IdentifyAsEmbedded);
         var attributionSection = GetCommitAttributionSection(sources.CommitAttribution);
 
         return
@@ -50,13 +50,14 @@ When creating git commits for the user, do not change git config. End commit mes
     private const string IntroTail =
         "an agent working with the user toward their goals, using your own judgment along the way.";
 
-    private static string GetIdentityLine()
+    private static string GetIdentityLine(bool embedded)
     {
         // An unversioned build of DotCraft.Core reports 0.0.0 and names no version.
         var product = PluginHostVersion.Current.ProductText;
-        return product == "0.0.0"
-            ? $"You are DotCraft, {IntroTail}"
-            : $"You are DotCraft {product}, {IntroTail}";
+        var name = product == "0.0.0" ? "DotCraft" : $"DotCraft {product}";
+        return embedded
+            ? $"You are {name}, running within the DotCraft Harness, {IntroTail}"
+            : $"You are {name}, {IntroTail}";
     }
 
     private static string GetHostEnvironmentSection()

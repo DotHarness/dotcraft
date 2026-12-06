@@ -86,6 +86,7 @@ public static class DotCraftHarnessServiceCollectionExtensions
             DataPath = options.DataPath,
             UserDataPath = options.UserDataPath,
             DisablePersonalMemory = options.DisablePersonalMemory,
+            IdentifyAsEmbedded = options.IdentifyAsEmbedded,
             PluginSharedAssemblies = options.PluginSharedAssemblies
         };
 }

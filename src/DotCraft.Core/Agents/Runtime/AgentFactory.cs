@@ -710,7 +710,8 @@ public sealed class AgentFactory : IAsyncDisposable
                 commitAttribution: ctx.Config.CommitAttribution,
                 memoryPolicy: () => MemoryPolicy.From(ctx.Config.Memory),
                 personalMemoryStore: ctx.MemoryStores?.Personal,
-                compactionEnabled: ctx.Config.Compaction.AutoCompactEnabled || ctx.Config.Compaction.ReactiveCompactEnabled);
+                compactionEnabled: ctx.Config.Compaction.AutoCompactEnabled || ctx.Config.Compaction.ReactiveCompactEnabled,
+                identifyAsEmbedded: ctx.IdentifyAsEmbedded);
         }
 
         // Caller-supplied instructions run with no context pipeline at all, contributions included.
