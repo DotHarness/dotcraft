@@ -20,6 +20,9 @@ public sealed class DotCraftHarnessOptions
 
     public bool DisablePersonalMemory { get; set; }
 
+    /// <summary>When true, the agent's identity says it runs within the DotCraft Harness.</summary>
+    public bool IdentifyAsEmbedded { get; set; } = true;
+
     public IReadOnlyList<string> PluginSharedAssemblies { get; set; } = [];
 
     /// <summary>Registers a tool source for explicitly composed Threads, not for the ordinary tool catalog.</summary>

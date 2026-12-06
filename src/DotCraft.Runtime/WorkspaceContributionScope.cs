@@ -40,6 +40,7 @@ internal sealed class WorkspaceContributionScope(IContributionRegistry registry)
         _owned.Add(registrar);
         _registry.SeedContributions<IThreadSystemPromptContextProvider>(services, registrar);
         _registry.SeedContributions<IMemoryWriteGate>(services, registrar);
+        SystemPromptSectionCatalog.RegisterReplacements(_registry, services, registrar);
     }
 
     /// <summary>Registers the composition root's dispatch stages.</summary>

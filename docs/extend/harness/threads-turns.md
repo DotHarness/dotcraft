@@ -45,6 +45,26 @@ var recentThreads = await sessions.FindThreadsAsync(
     ct: cancellationToken);
 ```
 
+## Replace a built-in prompt section
+
+To keep DotCraft's system prompt but change one of its sections, register a `SystemPromptSectionReplacement` that names the section from `SystemPromptSectionNames`. The replacement takes the section's place in the prompt. Return `null` from `GetContent` to leave the section out.
+
+```csharp
+builder.Services.AddSingleton(new SystemPromptSectionReplacement(
+    SystemPromptSectionNames.FileReferences,
+    new OmittedSection()));
+
+sealed class OmittedSection : ISystemPromptSection
+{
+    public string Name => "omitted-file-references";
+    public string? GetContent(SystemPromptSectionContext context) => null;
+}
+```
+
+A name that is not a built-in section stops the Runtime from starting.
+
+The identity section tells the model that DotCraft runs within the DotCraft Harness, so it does not take your application for DotCraft's own. Set `IdentifyAsEmbedded = false` in the Harness options to leave that out.
+
 ## Use an explicit Thread composition
 
 For an application that supplies its own system prompt and tools, register the tool sources in the Harness options at startup. Use the same [`IToolSource`](./tools-approvals) contract as other Harness tools. This registration does not expose the source to ordinary Threads.

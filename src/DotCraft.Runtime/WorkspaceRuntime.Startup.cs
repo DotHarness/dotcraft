@@ -52,7 +52,7 @@ public sealed partial class WorkspaceRuntime
 
             LogStartupStage(startupTimer, "built-in-skills");
 
-            var disablePersonalMemory = Services.GetRequiredService<DotCraftRuntimeOptions>().DisablePersonalMemory;
+            var runtimeOptions = Services.GetRequiredService<DotCraftRuntimeOptions>();
             var traceCollector = Services.GetService<TraceCollector>();
             var backgroundTerminalService = Services.GetRequiredService<IBackgroundTerminalService>();
             var chatClientRegistry = Services.GetRequiredService<ChatClientRegistry>();
@@ -127,7 +127,8 @@ public sealed partial class WorkspaceRuntime
                         WorkspacePath = Paths.WorkspacePath,
                         BotPath = Paths.Data.RootPath,
                         UserDataPath = Paths.UserData.RootPath,
-                        DisablePersonalMemory = disablePersonalMemory,
+                        DisablePersonalMemory = runtimeOptions.DisablePersonalMemory,
+                        IdentifyAsEmbedded = runtimeOptions.IdentifyAsEmbedded,
                         MemoryStore = MemoryStore,
                         SkillsLoader = SkillsLoader,
                         ContextPageManager = contextPageManager,
@@ -272,7 +273,7 @@ public sealed partial class WorkspaceRuntime
                     commitMessageSuggest,
                     dreamsService,
                     new MemoryManagementService(Paths, MemoryStore,
-                        () => !disablePersonalMemory && _appConfigMonitor.Current.Memory.Personal),
+                        () => !runtimeOptions.DisablePersonalMemory && _appConfigMonitor.Current.Memory.Personal),
                     pluginRuntime,
                     configSchema,
                     contextPageManager,

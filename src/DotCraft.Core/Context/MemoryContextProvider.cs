@@ -29,7 +29,8 @@ public sealed class MemoryContextProvider(
     string? commitAttribution = null,
     Func<MemoryPolicy>? memoryPolicy = null,
     MemoryStore? personalMemoryStore = null,
-    bool compactionEnabled = true) : AIContextProvider
+    bool compactionEnabled = true,
+    bool identifyAsEmbedded = false) : AIContextProvider
 {
     private readonly PromptBuilder _promptBuilder = new(
         memoryStore,
@@ -47,7 +48,8 @@ public sealed class MemoryContextProvider(
         commitAttribution,
         memoryPolicy,
         personalMemoryStore,
-        compactionEnabled);
+        compactionEnabled,
+        identifyAsEmbedded);
 
     public ValueTask<string> ProvideInstructionsAsync(CancellationToken cancellationToken = default)
     {

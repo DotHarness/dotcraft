@@ -2,6 +2,7 @@ using DotCraft.Context;
 using DotCraft.Contributions;
 using DotCraft.Memory;
 using DotCraft.Skills;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace DotCraft.Tests.Context;
@@ -71,6 +72,33 @@ public sealed class SystemPromptSectionContributionTests : IDisposable
         // Identity is the first section, so suppressing it leaves exactly the remaining tail.
         Assert.True(suppressed.Length < suppressingDefault.Length);
         Assert.EndsWith(suppressed, suppressingDefault, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void HostReplacement_TakesTheSlotOfItsTarget()
+    {
+        var registry = CreateRegistry();
+        registry.Add<ISystemPromptSection>(new MarkerSection("early", "MARKER-EARLY"), new ContributionOptions(Order: 50));
+        registry.Add<ISystemPromptSection>(new MarkerSection("late", "MARKER-LATE"), new ContributionOptions(Order: 150));
+        using var services = new ServiceCollection()
+            .AddSingleton(new SystemPromptSectionReplacement(
+                SystemPromptSectionNames.Identity,
+                new MarkerSection("host-identity", "MARKER-IDENTITY")))
+            .BuildServiceProvider();
+
+        SystemPromptSectionCatalog.RegisterReplacements(registry, services);
+
+        AssertOrder(CreateBuilder(registry).BuildSystemPrompt("thread-a"), "MARKER-EARLY", "MARKER-IDENTITY", "MARKER-LATE");
+    }
+
+    [Fact]
+    public void HostReplacement_RejectsAnUnknownTarget()
+    {
+        using var services = new ServiceCollection()
+            .AddSingleton(new SystemPromptSectionReplacement("no-such-section", new MarkerSection("stray", "MARKER")))
+            .BuildServiceProvider();
+
+        Assert.Throws<ArgumentException>(() => SystemPromptSectionCatalog.RegisterReplacements(CreateRegistry(), services));
     }
 
     [Fact]

@@ -79,6 +79,23 @@ public sealed class DotCraftHarnessRegistrationTests
         Assert.Contains("already configured", exception.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(false, false)]
+    public void Registration_IdentifiesAsEmbeddedUnlessTheHostOptsOut(bool? configured, bool expected)
+    {
+        var services = new ServiceCollection();
+        services.AddDotCraftHarness(CreateConfig(), options =>
+        {
+            options.WorkspacePath = NewTemporaryPath();
+            if (configured is { } value)
+                options.IdentifyAsEmbedded = value;
+        });
+
+        using var provider = services.BuildServiceProvider();
+        Assert.Equal(expected, provider.GetRequiredService<DotCraftRuntimeOptions>().IdentifyAsEmbedded);
+    }
+
     [Fact]
     public async Task RemoteExecutionIsExplicit_AndDoesNotRegisterProductRouting()
     {

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.14.0 |
+| Version | 0.17.1 |
 | Status | Living |
-| Date | 2026-11-23 |
+| Date | 2026-12-06 |
 
 This specification defines the stable boundary of the in-process .NET Harness package. Runtime
 ownership and lifecycle rules remain defined by
@@ -28,6 +28,8 @@ by the embedding host.
 It accepts an effective `AppConfig` and host-owned path options (`WorkspacePath`, `DataPath`,
 `UserDataPath`). Hosts set `DisablePersonalMemory` during registration to exclude the personal store
 without turning off user-level state. See [Memory switches](../features/memory.md#7-memory-switches).
+By default the agent's identity line says it runs within the DotCraft Harness. The official
+application sets `IdentifyAsEmbedded = false`, and an embedding host leaves it on.
 
 The host owns configuration sources, precedence, and overrides. Harness registration does not load
 configuration or start runtime work. The owning Generic Host controls initialization, readiness,
@@ -60,6 +62,13 @@ remain available to hosts that need explicit composition. Hosts may add AppServe
 features to the same service collection; those additions project or extend the existing Runtime and
 never create a second session kernel. Hosts that choose the complete model prompt and tool sources
 use [Thread Composition](../architecture/thread-composition.md) through the same session service.
+
+A host replaces one of DotCraft's built-in system prompt sections by registering a
+`SystemPromptSectionReplacement` in the service collection, naming a target from
+`SystemPromptSectionNames`. The replacement takes the built-in section's place in the prompt, and a
+replacement that returns no content omits the section. An unknown target fails Runtime startup.
+Plugins replace sections through the contribution registry, as defined by
+[.NET Extensions](../architecture/dotnet-extensions.md#41-ordering-replacement-and-scope).
 
 Harness supports one optional remote model-service connection for the entire runtime. It selects the
 remote HTTP transport for the built-in providers, preserving their protocol and history
