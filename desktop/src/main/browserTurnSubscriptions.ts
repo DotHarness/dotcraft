@@ -120,7 +120,7 @@ export class BrowserTurnSubscriptions {
   async releaseViews(): Promise<void> {
     ++this.viewGeneration
     await Promise.all([...this.threads].map(([threadId, state]) => this.enqueue(state, async () => {
-      for (const owner of state.owners) if (owner !== 'task' && owner !== 'warm') state.owners.delete(owner)
+      for (const owner of state.owners) if (owner !== 'task' && !isWarmOwner(owner)) state.owners.delete(owner)
       await this.detachUnused(threadId, state)
     })))
   }
@@ -130,7 +130,8 @@ export class BrowserTurnSubscriptions {
   }
 
   hasWarmThread(threadId: string): boolean {
-    return this.threads.get(threadId)?.owners.has('warm') === true
+    const owners = this.threads.get(threadId)?.owners
+    return owners !== undefined && [...owners].some(isWarmOwner)
   }
 
   clear(): void { ++this.viewGeneration; ++this.connectionGeneration; this.threads.clear() }
@@ -157,7 +158,7 @@ export class BrowserTurnSubscriptions {
 
   private acquired(state: BrowserSubscription, owner: string, generation: number): void {
     state.attached = true
-    if (owner === 'task' || owner === 'warm' || generation === this.viewGeneration) state.owners.add(owner)
+    if (owner === 'task' || isWarmOwner(owner) || generation === this.viewGeneration) state.owners.add(owner)
   }
 
   private used(state: BrowserSubscription): boolean {
@@ -199,4 +200,9 @@ function readObject(value: unknown, key: string): unknown {
 function readString(value: unknown, key: string): string | undefined {
   const candidate = readObject(value, key)
   return typeof candidate === 'string' && candidate.length > 0 ? candidate : undefined
+}
+
+// `warm` and `warm:<holder>` keep a thread attached across view changes and forward its background updates.
+function isWarmOwner(owner: string): boolean {
+  return owner === 'warm' || owner.startsWith('warm:')
 }

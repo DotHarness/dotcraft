@@ -1,5 +1,4 @@
 import { create } from 'zustand'
-import type { DesktopPluginHost } from '@dotcraft/plugin'
 import {
   canShowFeatureGuide,
   featureGuideMoment,
@@ -8,7 +7,6 @@ import {
   recordFeatureGuideShown,
   recordSubagentChat,
   settleFeatureGuide,
-  spaceFeatureGuideId,
   type FeatureGuideId,
   type FeatureGuidesSettings
 } from '../../shared/featureGuides'
@@ -17,14 +15,11 @@ interface FeatureGuideState {
   settings: FeatureGuidesSettings | null
   initializedThisSession: boolean
   active: FeatureGuideId | null
-  spaceRequests: ReadonlyMap<FeatureGuideId, DesktopPluginHost>
   load: () => Promise<void>
   request: (id: FeatureGuideId) => boolean
   close: (id: FeatureGuideId, acted: boolean) => void
   settle: (id: FeatureGuideId) => void
   noteSubagentChat: (threadId: string) => void
-  requestSpaceGuide: (spaceKey: string, host: DesktopPluginHost) => void
-  clearSpaceRequests: (host: DesktopPluginHost) => void
   setEnabled: (enabled: boolean) => Promise<void>
 }
 
@@ -44,7 +39,6 @@ export const useFeatureGuideStore = create<FeatureGuideState>((set, get) => {
     settings: null,
     initializedThisSession: false,
     active: null,
-    spaceRequests: new Map(),
 
     async load() {
       if (get().settings) return
@@ -64,9 +58,7 @@ export const useFeatureGuideStore = create<FeatureGuideState>((set, get) => {
       if (active !== null) return active === id
       const now = Date.now()
       if (!canShowFeatureGuide(settings, id, now, initializedThisSession)) return false
-      const spaceRequests = new Map(get().spaceRequests)
-      spaceRequests.delete(id)
-      set({ active: id, spaceRequests })
+      set({ active: id })
       update(recordFeatureGuideShown(settings, id, now))
       return true
     },
@@ -85,19 +77,6 @@ export const useFeatureGuideStore = create<FeatureGuideState>((set, get) => {
       if (active === id) set({ active: null })
       if (settings) update(settleFeatureGuide(settings, id))
       else settledBeforeLoad.add(id)
-    },
-
-    requestSpaceGuide(spaceKey, host) {
-      const { spaceRequests, settings, initializedThisSession } = get()
-      const id = spaceFeatureGuideId(spaceKey)
-      if (spaceRequests.get(id) === host || (settings && !canShowFeatureGuide(settings, id, Date.now(), initializedThisSession))) return
-      set({ spaceRequests: new Map(spaceRequests).set(id, host) })
-    },
-
-    clearSpaceRequests(host) {
-      const { spaceRequests } = get()
-      const remaining = new Map([...spaceRequests].filter(([, owner]) => owner !== host))
-      if (remaining.size !== spaceRequests.size) set({ spaceRequests: remaining })
     },
 
     noteSubagentChat(threadId) {

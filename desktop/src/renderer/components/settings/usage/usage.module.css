@@ -220,6 +220,12 @@
   white-space: nowrap;
 }
 
+.conductorButton {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .threadButton:hover {
   text-decoration: underline;
 }

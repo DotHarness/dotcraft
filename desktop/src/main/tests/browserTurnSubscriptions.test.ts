@@ -122,6 +122,18 @@ describe('Desktop thread attachments', () => {
     expect(f.raw).toHaveBeenCalledExactlyOnceWith('thread/unsubscribe', { threadId: 'thread' })
   })
 
+  it('treats a named warm holder as warm and keeps others when it detaches', async () => {
+    const f = fixture()
+    await f.resume('warm:followed:a')
+    await f.resume('warm')
+    await f.subscriptions.releaseViews()
+    await f.detach('warm')
+    expect(f.subscriptions.hasWarmThread('thread')).toBe(true)
+    await f.detach('warm:followed:a')
+    expect(f.subscriptions.hasWarmThread('thread')).toBe(false)
+    expect(f.raw).toHaveBeenCalledExactlyOnceWith('thread/unsubscribe', { threadId: 'thread' })
+  })
+
   it('preserves a warm owner acquired by an inflight resume after demotion', async () => {
     const f = fixture()
     let finish!: () => void

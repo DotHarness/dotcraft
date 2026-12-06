@@ -1,15 +1,15 @@
-.cnd-paused-composer {
+.root {
   position: relative;
   flex-shrink: 0;
 }
 
-.cnd-paused-composer__hidden {
+.hidden {
   visibility: hidden;
   pointer-events: none;
   user-select: none;
 }
 
-.cnd-paused-composer__overlay {
+.overlay {
   position: absolute;
   inset: 0;
   display: flex;
@@ -18,7 +18,7 @@
   padding: 0 16px;
 }
 
-.cnd-paused-composer__button {
+.button {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -36,17 +36,17 @@
   transition: background-color 120ms ease, border-color 120ms ease;
 }
 
-.cnd-paused-composer__button:hover {
+.button:hover {
   background: var(--bg-hover);
   border-color: var(--border-active, var(--border-default));
 }
 
-.cnd-paused-composer__button:focus-visible {
+.button:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
   outline-offset: 2px;
 }
 
-.cnd-paused-composer__icon {
+.icon {
   flex-shrink: 0;
   color: var(--text-secondary);
 }

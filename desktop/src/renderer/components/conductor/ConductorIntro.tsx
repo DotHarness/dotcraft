@@ -1,16 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { MascotOutfit, PersonalMascot } from '@dotcraft/plugin'
-import type { DesktopPluginSurfaceProps } from '@dotcraft/plugin'
+import { AvatarOutfitProvider } from '@dotcraft/avatar/react'
+import type { MessageKey } from '../../../shared/locales'
+import { useLocale, useT } from '../../contexts/LocaleContext'
+import { addToast } from '../../stores/toastStore'
+import { DesktopPluginPersonalMascot } from '../desktopPlugins/DesktopPluginPersonalMascot'
 import { CLEF } from './clef'
-import { findConductor } from './conductor'
+import { useIsConductorThread } from './conductorThread'
 import { CONDUCTOR_OUTFIT } from './conductorOutfit'
 import kickoffPrompt from './prompts/kickoff.md?raw'
-import { useConductorI18n, type ConductorMessageKey } from './conductor-i18n'
-import './conductor-intro.css'
+import styles from './ConductorIntro.module.css'
 
 const KICKOFF_PROMPT = kickoffPrompt.trimEnd()
 
-const GREETINGS: readonly ConductorMessageKey[] = ['introGreetingHello', 'introGreetingAsk', 'introGreetingChat', 'introGreetingReport']
+const GREETINGS: readonly MessageKey[] = ['conductor.introGreetingHello', 'conductor.introGreetingAsk', 'conductor.introGreetingChat', 'conductor.introGreetingReport']
 const MASCOT_SIZE = 112
 const SCALE = 0.9
 // Where the baton tip sits in the mascot's box, from the avatar's rig geometry.
@@ -27,15 +29,15 @@ interface Geometry {
 }
 
 function Greeting(): JSX.Element {
-  const { t } = useConductorI18n()
+  const t = useT()
   const [index, setIndex] = useState(0)
   useEffect(() => {
     const timer = window.setTimeout(() => setIndex((value) => (value + 1) % GREETINGS.length), index === 0 ? 2400 : 3200)
     return () => window.clearTimeout(timer)
   }, [index])
   return (
-    <button type="button" className="cnd-intro__thought" aria-label={t('introNextGreeting')} onClick={() => setIndex((value) => (value + 1) % GREETINGS.length)}>
-      <span key={index} className="cnd-intro__line">{t(GREETINGS[index]!)}</span>
+    <button type="button" className={styles.thought} aria-label={t('conductor.introNextGreeting')} onClick={() => setIndex((value) => (value + 1) % GREETINGS.length)}>
+      <span key={index} className={styles.line}>{t(GREETINGS[index]!)}</span>
     </button>
   )
 }
@@ -45,25 +47,26 @@ function Trace({ geometry }: { geometry: Geometry }): JSX.Element {
   const tipY = (geometry.tipY - geometry.originY) / SCALE
   const d = `M 70 150 ${CLEF} C 82 216, ${tipX + 30} ${tipY - 40}, ${tipX} ${tipY}`
   return (
-    <svg className="cnd-intro__trace" viewBox={`0 0 ${geometry.width} ${geometry.height}`} aria-hidden="true">
+    <svg className={styles.trace} viewBox={`0 0 ${geometry.width} ${geometry.height}`} aria-hidden="true">
       <g transform={`translate(${geometry.originX} ${geometry.originY}) scale(${SCALE})`}>
-        <path className="cnd-intro__stroke" d={d} pathLength={1} />
-        <circle className="cnd-intro__spark" r="5" style={{ offsetPath: `path('${d}')` }} />
+        <path className={styles.stroke} d={d} pathLength={1} />
+        <circle className={styles.spark} r="5" style={{ offsetPath: `path('${d}')` }} />
       </g>
     </svg>
   )
 }
 
-export function ConductorIntro({ host, context }: DesktopPluginSurfaceProps<'conversation.empty'>): JSX.Element | null {
-  const { t } = useConductorI18n()
+export function ConductorIntro({ threadId, cover }: { threadId: string; cover: () => () => void }): JSX.Element | null {
+  const t = useT()
   const [starting, setStarting] = useState(false)
   const [dismissed, setDismissed] = useState(false)
-  const open = !dismissed && context.threadId === findConductor(host)?.threadId
+  const locale = useLocale()
+  const conductor = useIsConductorThread(threadId)
+  const open = !dismissed && conductor
   const rootRef = useRef<HTMLDivElement>(null)
   const mascotRef = useRef<HTMLSpanElement>(null)
   const [geometry, setGeometry] = useState<Geometry | null>(null)
   const [greeting, setGreeting] = useState(false)
-  const { cover, threadId } = context
 
   useLayoutEffect(() => (open ? cover() : undefined), [open, cover])
 
@@ -85,24 +88,24 @@ export function ConductorIntro({ host, context }: DesktopPluginSurfaceProps<'con
 
   if (!open) return null
   return (
-    <div ref={rootRef} className="cnd-intro">
+    <div ref={rootRef} className={styles.root}>
       {geometry && <Trace geometry={geometry} />}
-      <div className="cnd-intro__content">
-        <div className="cnd-intro__figure">
+      <div className={styles.content}>
+        <div className={styles.figure}>
           <Greeting />
-          <span className="cnd-intro__trail" aria-hidden="true" />
-          <span ref={mascotRef} className="cnd-intro__mascot">
-            <MascotOutfit {...CONDUCTOR_OUTFIT}>
-              <PersonalMascot size={MASCOT_SIZE} greeting={greeting} />
-            </MascotOutfit>
+          <span className={styles.trail} aria-hidden="true" />
+          <span ref={mascotRef} className={styles.mascot}>
+            <AvatarOutfitProvider {...CONDUCTOR_OUTFIT}>
+              <DesktopPluginPersonalMascot size={MASCOT_SIZE} greeting={greeting} />
+            </AvatarOutfitProvider>
           </span>
         </div>
-        <h2 className="cnd-intro__title">{t('introTitle')}</h2>
-        <p className="cnd-intro__description">{t('introDescription')}</p>
-        <button type="button" className="cnd-intro__continue" disabled={starting} onClick={() => {
+        <h2 className={styles.title}>{t('conductor.introTitle')}</h2>
+        <p className={styles.description}>{t('conductor.introDescription')}</p>
+        <button type="button" className={styles.continue} disabled={starting} onClick={() => {
           setStarting(true)
-          const text = KICKOFF_PROMPT.replace('{locale}', host.environment.locale)
-          host.appServer.request('turn/startOrEnqueue', {
+          const text = KICKOFF_PROMPT.replaceAll('{locale}', locale)
+          window.api.appServer.sendRequest('turn/startOrEnqueue', {
             threadId,
             kickoff: true,
             input: [{ type: 'text', text }]
@@ -110,10 +113,10 @@ export function ConductorIntro({ host, context }: DesktopPluginSurfaceProps<'con
             if (!result.turn) setDismissed(true)
           }, (error: unknown) => {
             setDismissed(true)
-            host.ui.showToast({ message: error instanceof Error ? error.message : String(error), tone: 'error' })
+            addToast(error instanceof Error ? error.message : String(error), 'error')
           })
         }}>
-          {t('introContinue')}
+          {t('conductor.introContinue')}
         </button>
       </div>
     </div>

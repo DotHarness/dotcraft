@@ -2,18 +2,13 @@ import { useState, type JSX } from 'react'
 import { MessageSquare, Unlink } from 'lucide-react'
 import { useT } from '../../../contexts/LocaleContext'
 import { unfollowLinkedChat, useLinkedChats } from '../../../stores/linkedChatsStore'
-import type { LinkedChatStatus, LinkedChatSummary } from '../../../../shared/linkedChats'
+import type { LinkedChatSummary } from '../../../../shared/linkedChats'
+import { groupLinkedChats } from './linkedChatGroups'
 import { openThread } from '../../sidebar/projectConnectionActions'
 import { IconButton } from '../../ui/IconButton'
 import { Spinner } from '../../ui/Spinner'
 import type { SummaryServices } from './summaryServices'
 import { GLYPH, Row, Section } from './SummaryRows'
-
-const GROUPS = [
-  { key: 'chats-needs-you', title: 'summary.chats.needsYou', statuses: ['waitingForInput'] },
-  { key: 'chats-in-progress', title: 'summary.chats.inProgress', statuses: ['running', 'idle'] },
-  { key: 'chats-done', title: 'summary.chats.done', statuses: ['completed', 'failed', 'stopped'] }
-] as const satisfies ReadonlyArray<{ key: string; title: string; statuses: readonly LinkedChatStatus[] }>
 
 const OUTCOME = {
   failed: 'threadActionCard.status.failed',
@@ -26,7 +21,6 @@ export function LinkedChatsSection({ services, threadId }: { services: SummarySe
   const t = useT()
   const chats = useLinkedChats(threadId)
   const [unfollowing, setUnfollowing] = useState<string | null>(null)
-  const sorted = [...chats].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   const unfollow = async (chat: LinkedChatSummary): Promise<void> => {
     if (unfollowing) return
     setUnfollowing(chat.threadId)
@@ -40,22 +34,19 @@ export function LinkedChatsSection({ services, threadId }: { services: SummarySe
   }
   return (
     <>
-      {GROUPS.map((group) => {
-        const rows = sorted.filter((chat) => (group.statuses as readonly LinkedChatStatus[]).includes(chat.status))
-        return rows.length ? (
-          <Section key={group.key} sectionKey={group.key} title={t(group.title)} count={rows.length}>
-            {rows.map((chat) => (
-              <ChatRow
-                key={`${chat.projectId}:${chat.threadId}`}
-                chat={chat}
-                busy={unfollowing === chat.threadId}
-                disabled={unfollowing !== null}
-                onUnfollow={() => void unfollow(chat)}
-              />
-            ))}
-          </Section>
-        ) : null
-      })}
+      {groupLinkedChats(chats).map(({ group, chats: rows }) => (
+        <Section key={group.key} sectionKey={group.key} title={t(group.title)} count={rows.length}>
+          {rows.map((chat) => (
+            <ChatRow
+              key={`${chat.projectId}:${chat.threadId}`}
+              chat={chat}
+              busy={unfollowing === chat.threadId}
+              disabled={unfollowing !== null}
+              onUnfollow={() => void unfollow(chat)}
+            />
+          ))}
+        </Section>
+      ))}
     </>
   )
 }

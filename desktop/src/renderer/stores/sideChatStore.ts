@@ -14,6 +14,8 @@ import {
   type ComposerAttachmentTarget
 } from '../utils/prepareComposerAttachments'
 import { normalizeWorkspaceProjectKey } from '../../shared/workspaceProjectKey'
+import type { LinkedChatSummary } from '../../shared/linkedChats'
+import type { RawNotificationPayload } from '../../shared/appServerBoundary'
 import { registerThreadConnection, releaseThreadConnection, requestThreadConnection } from './threadConnectionStore'
 import { useThreadStore } from './threadStore'
 import { useComposerContextStore } from './composerContextStore'
@@ -31,6 +33,7 @@ import {
 } from './subAgentTranscriptEvents'
 import { useUIStore } from './uiStore'
 import { useDetailPanelStore } from './detailPanelStore'
+import { useWorkspaceProjectsStore } from './workspaceProjectsStore'
 
 export type SideChatStatus = 'starting' | 'ready' | 'expired'
 
@@ -53,6 +56,14 @@ export interface SideChat {
   interruptingTurnId: string | null
   pendingApprovals: PendingApproval[]
   pendingUserInput: PendingUserInputRequest | null
+  followed?: FollowedChatRef
+}
+
+export interface FollowedChatRef {
+  projectId: string
+  projectName: string
+  readRevision?: string
+  unreadOnServer?: boolean
 }
 
 export interface SideChatPrompt {
@@ -82,6 +93,8 @@ interface SideChatStore {
   focusRequest: { key: string; nonce: number } | null
   open(parentThreadId: string, options: OpenSideChatOptions): Promise<string | null>
   show(parentThreadId: string, threadId: string, label: string): Promise<void>
+  /** Shows a followed chat in the parent's panel; false when its project has no live connection. */
+  showFollowed(parentThreadId: string, chat: LinkedChatSummary): Promise<boolean>
   reconnect(key: string): Promise<void>
   discover(parentThreadId: string): Promise<void>
   archive(parentThreadId: string, threadId: string): Promise<void>
@@ -139,7 +152,7 @@ export function sideChatOrdinals(
 }
 
 export function sideChatsOf(chats: Map<string, SideChat>, parentThreadId: string): SideChat[] {
-  return [...chats.values()].filter((chat) => chat.parentThreadId === parentThreadId)
+  return [...chats.values()].filter((chat) => chat.parentThreadId === parentThreadId && !chat.followed)
 }
 
 function chatByThread(threadId: string): SideChat | undefined {
@@ -193,10 +206,15 @@ function queueDelta(key: string, itemId: unknown, delta: unknown): void {
   if (!deltaTimers.has(key)) deltaTimers.set(key, setTimeout(() => flushDeltas(key), DELTA_FLUSH_MS))
 }
 
-function onNotification(method: string, params: Record<string, unknown>): void {
+function onNotification(payload: RawNotificationPayload): void {
+  const { method } = payload
+  const params = (payload.params ?? {}) as Record<string, unknown>
   const threadId = transcriptEventThreadId(params)
   const chat = threadId ? chatByThread(threadId) : undefined
   if (!chat) return
+  if (chat.followed
+    ? payload.connectionKey != null && payload.connectionKey !== chat.source?.connectionKey
+    : payload.foreground === false) return
   const key = chat.key
 
   if (method === 'thread/deleted') {
@@ -219,6 +237,10 @@ function onNotification(method: string, params: Record<string, unknown>): void {
   }
   if (method === 'item/tool/requestUserInput/resolved') {
     update(key, (current) => ({ ...current, pendingUserInput: null }))
+    return
+  }
+  if (method === 'thread/readState/changed') {
+    if (chat.followed) setFollowedReadState(key, params.readState)
     return
   }
 
@@ -257,6 +279,7 @@ function hasTab(chat: SideChat): boolean {
 
 function resumeAfterProjectSwitch(left: string | null, entered: string | null): void {
   for (const chat of useSideChatStore.getState().chats.values()) {
+    if (chat.followed) continue
     const connectionKey = chat.source?.connectionKey
     if (connectionKey === left) {
       detachedKeys.add(chat.key)
@@ -271,10 +294,7 @@ function resumeAfterProjectSwitch(left: string | null, entered: string | null): 
 function ensureListening(): void {
   if (listening) return
   listening = true
-  window.api.appServer.onNotification((payload) => {
-    if (payload.foreground === false) return
-    onNotification(payload.method, (payload.params ?? {}) as Record<string, unknown>)
-  })
+  window.api.appServer.onNotification((payload) => onNotification(payload))
   useConnectionStore.subscribe((state, previous) => {
     if (state.connectionKey !== previous.connectionKey) resumeAfterProjectSwitch(previous.connectionKey, state.connectionKey)
     if (state.status === previous.status || state.status === 'connected') return
@@ -282,6 +302,7 @@ function ensureListening(): void {
       if (current.chats.size === 0) return current
       const chats = new Map(current.chats)
       for (const [key, chat] of chats) {
+        if (chat.followed) continue
         chats.set(key, { ...chat, status: 'expired', live: null, pendingApprovals: [], pendingUserInput: null })
       }
       return { chats }
@@ -309,7 +330,7 @@ function captureSideChatConnection(target: ComposerAttachmentTarget, key: string
     request: (method, params, timeout, options) => window.api.appServer.sendConnectionRequest(
       connectionKey, method, params, timeout, {
         ...options,
-        attachmentOwner: `sidechat:${key}`,
+        attachmentOwner: useSideChatStore.getState().chats.get(key)?.followed ? `warm:followed:${key}` : `sidechat:${key}`,
         ...(target.source ? { connectionId: target.source.connectionId } : {})
       }
     )
@@ -383,7 +404,7 @@ function parentContext(parentThreadId: string): ParentContext {
 function addChat(
   parentThreadId: string,
   context: ParentContext,
-  init: { threadId: string | null; label: string; createdAt: string }
+  init: { threadId: string | null; label: string; createdAt: string; followed?: FollowedChatRef }
 ): SideChat {
   const key = crypto.randomUUID()
   const tabId = useDetailPanelStore.getState().openSideChat({ threadId: parentThreadId, sideChatKey: key, label: init.label })
@@ -405,7 +426,8 @@ function addChat(
     unread: false,
     interruptingTurnId: null,
     pendingApprovals: [],
-    pendingUserInput: null
+    pendingUserInput: null,
+    ...(init.followed ? { followed: init.followed } : {})
   }
   useSideChatStore.setState((state) => ({ chats: new Map(state.chats).set(key, chat) }))
   connectionByKey.set(key, captureSideChatConnection(context.target, key))
@@ -437,7 +459,8 @@ async function resumeSideChat(key: string, threadId: string): Promise<string> {
     initialTurnsPage: { limit: HISTORY_PAGE_LIMIT, itemsView: 'full' }
   })
   const pages = [...(result.initialTurnsPage?.data ?? [])]
-  let cursor = result.initialTurnsPage?.nextCursor ?? null
+  const followed = useSideChatStore.getState().chats.get(key)?.followed
+  let cursor = followed ? null : result.initialTurnsPage?.nextCursor ?? null
   while (!pages.some(hasForkBoundary) && cursor) {
     const page = await request(key, 'thread/turns/list', {
       threadId, cursor, limit: HISTORY_PAGE_LIMIT, sortDirection: 'descending', itemsView: 'full'
@@ -459,7 +482,45 @@ async function resumeSideChat(key: string, threadId: string): Promise<string> {
     live: timeline.live,
     interruptingTurnId: null
   }))
+  if (followed) setFollowedReadState(key, (result.thread as { readState?: unknown } | undefined)?.readState)
   return threadId
+}
+
+function setFollowedReadState(key: string, readState: unknown): void {
+  const state = readState as { revision?: unknown; firstUnread?: unknown } | null | undefined
+  if (typeof state?.revision !== 'string') return
+  const revision = state.revision
+  update(key, (chat) => chat.followed ? {
+    ...chat,
+    followed: { ...chat.followed, readRevision: revision, unreadOnServer: state.firstUnread != null }
+  } : chat)
+}
+
+function markFollowedRead(chat: SideChat): void {
+  const followed = chat.followed
+  if (!followed?.unreadOnServer || !followed.readRevision) return
+  update(chat.key, (current) => current.followed ? { ...current, followed: { ...current.followed, unreadOnServer: false } } : current)
+  void request(chat.key, 'thread/readState/update', {
+    threadId: chat.threadId!,
+    expectedRevision: followed.readRevision,
+    operation: { type: 'read' }
+  }).catch(() => {})
+}
+
+export function canShowFollowedChat(projectId: string): boolean {
+  return followedTarget(projectId) !== null
+}
+
+function followedTarget(projectId: string): ComposerAttachmentTarget | null {
+  const project = useWorkspaceProjectsStore.getState().projects.find((candidate) => candidate.projectId === projectId)
+  if (!project?.connectionKey || !project.connectionId || (project.state !== 'foreground' && project.state !== 'secondary')) return null
+  const source = { connectionKey: project.connectionKey, connectionId: project.connectionId }
+  return {
+    source,
+    remote: project.kind === 'remote',
+    request: (method, params, timeout, options) => window.api.appServer.sendConnectionRequest(
+      source.connectionKey, method, params, timeout, { ...options, connectionId: source.connectionId })
+  }
 }
 
 function attachedSideChat(summary: ThreadSummary): AttachedSideChat {
@@ -552,7 +613,7 @@ export const useSideChatStore = create<SideChatStore>((set, get) => ({
     try {
       const currentChat = get().chats.get(key)
       if (!currentChat) return
-      const workspaceUpdate = runtimeWorkspaceUpdateFor(
+      const workspaceUpdate: ReturnType<typeof runtimeWorkspaceUpdateFor> = currentChat.followed ? {} : runtimeWorkspaceUpdateFor(
         currentChat.identityWorkspacePath, currentChat.cwd, currentChat.executionWorkspaceOverride
       )
       await request(key, 'turn/start', {
@@ -607,10 +668,46 @@ export const useSideChatStore = create<SideChatStore>((set, get) => ({
     }
   },
 
+  async showFollowed(parentThreadId, linked) {
+    ensureListening()
+    const existing = chatByThread(linked.threadId)
+    if (existing) {
+      revealSideChat(existing)
+      return true
+    }
+    const target = followedTarget(linked.projectId)
+    if (!target) return false
+    const chat = addChat(parentThreadId, {
+      identityWorkspacePath: linked.workspacePath,
+      cwd: undefined,
+      executionWorkspaceOverride: undefined,
+      target
+    }, {
+      threadId: linked.threadId,
+      label: linked.title,
+      createdAt: linked.createdAt,
+      followed: { projectId: linked.projectId, projectName: linked.projectName }
+    })
+    revealSideChat(chat)
+    const ready = resumeSideChat(chat.key, linked.threadId)
+    readyByKey.set(chat.key, ready)
+    try {
+      await ready
+    } catch (error) {
+      get().release(chat.key)
+      throw error
+    }
+    return true
+  },
+
   async reconnect(key) {
     const chat = get().chats.get(key)
     if (!chat?.threadId || chat.status !== 'expired') return
-    const context = parentContext(chat.parentThreadId)
+    const followedConnection = chat.followed ? followedTarget(chat.followed.projectId) : null
+    if (chat.followed && !followedConnection) throw new Error('The chat\'s project is not connected.')
+    const context = followedConnection
+      ? { identityWorkspacePath: chat.identityWorkspacePath, cwd: undefined, executionWorkspaceOverride: undefined, target: followedConnection }
+      : parentContext(chat.parentThreadId)
     update(key, (current) => ({ ...current, status: 'starting', source: context.target.source }))
     connectionByKey.set(key, captureSideChatConnection(context.target, key))
     const ready = resumeSideChat(key, chat.threadId)
@@ -669,6 +766,8 @@ export const useSideChatStore = create<SideChatStore>((set, get) => ({
 
   markRead(key) {
     update(key, (chat) => chat.unread ? { ...chat, unread: false } : chat)
+    const chat = get().chats.get(key)
+    if (chat) markFollowedRead(chat)
   },
 
   requestFocus(key) {

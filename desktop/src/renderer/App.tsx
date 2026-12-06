@@ -90,7 +90,7 @@ import { MainViewOutlet } from './components/layout/MainViewOutlet'
 import { SettingsViewSkeleton } from './components/settings/SettingsSkeleton'
 import { scheduleIdlePrefetch } from './core/idlePrefetch'
 import { CreatorFeatureGuide } from './components/featureGuides/guides'
-import { ConductorFeatureGuide } from './components/featureGuides/ConductorFeatureGuide'
+import { startConductorProactive } from './components/conductor/conductorProactive'
 import { useFeatureGuideStore } from './stores/featureGuideStore'
 import { McpElicitationHost } from './components/mcp/McpElicitationHost'
 import { DesktopToolConfirmHost } from './components/DesktopToolConfirmHost'
@@ -444,6 +444,7 @@ export function App(): JSX.Element {
   useEffect(() => startOwnedThreadsSync(), [])
   useEffect(() => startOwnedThreadActivityTracking(), [])
   useEffect(() => startSpaceTracking(), [])
+  useEffect(() => startConductorProactive(), [])
   const activeSpace = useActiveSpace()
 
   useEffect(() => {
@@ -1408,7 +1409,6 @@ export function App(): JSX.Element {
         {content}
         <FindOverlay />
         {showMainWorkspaceUi && <CreatorFeatureGuide />}
-        {showMainWorkspaceUi && <ConductorFeatureGuide />}
         <McpElicitationHost />
         <DesktopToolConfirmHost />
       </>

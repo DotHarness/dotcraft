@@ -697,7 +697,7 @@ The row and its hit target never move; one part of the glyph does, for 340–720
 | Automations | The minute hand sweeps one hour |
 | Plugins | The lid rises straight off the box and drops back with one settle |
 | Settings | The gear advances one tooth |
-| Conductor (plugin) | The baton dips into one downbeat about its ring and rebounds |
+| Conductor | The baton dips into one downbeat about its ring and rebounds |
 | Board (Oratorio plugin) | The columns dip one after another and settle |
 | Memory (plugin) | The bookmark dips into place while the corner spark lifts, blinks, and flashes back |
 
@@ -2081,7 +2081,7 @@ clock in `--text-dimmed`, then the branch's pull request glyph. A plan waiting f
 confirmation has no pill: its turn has ended, so the row shows the unread dot
 until the plan is read. Hovering the row gives the slot to its archive action.
 While a project is collapsed, its New chat slot shows the same pill for its
-threads (Needs input before Needs approval), and otherwise the running spinner. Space destinations with unread owned-thread updates use a
+threads (Needs input before Needs approval), and otherwise the running spinner. The Conductor destination with unread updates uses a
 compact neutral count pill (`12%` `--text-primary` tint, `--text-primary` label,
 `99+` cap) and never roll badges onto the `More` row.
 

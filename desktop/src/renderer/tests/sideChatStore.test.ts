@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useThreadStore } from '../stores/threadStore'
 import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
-import { useSideChatStore } from '../stores/sideChatStore'
+import { sideChatsOf, useSideChatStore } from '../stores/sideChatStore'
 import { useDetailPanelStore } from '../stores/detailPanelStore'
 import { parseSideSlashCommand, withoutSideCommand } from '../utils/sideChat'
 
@@ -343,6 +343,57 @@ describe('side chats', () => {
     useConnectionStore.setState({ status: 'disconnected' })
 
     expect(chat(key).status).toBe('expired')
+  })
+
+  it('shows a followed chat on its own project connection and keeps it through background updates', async () => {
+    useWorkspaceProjectsStore.setState({ projects: [{
+      kind: 'local', projectId: 'project-b', path: 'X:/b', name: 'b', state: 'secondary',
+      connectionKey: 'workspace-b', connectionId: 'connection-b',
+      running: true, loaded: true, threadCount: 1, threads: [], pinned: false
+    }] })
+    sendRequest.mockImplementation(async (method: string) => {
+      if (method === 'thread/resume') return {
+        thread: { id: 'chat-b', readState: { revision: 'r1', firstUnread: { turnId: 'turn-0' } } },
+        initialTurnsPage: { data: [], nextCursor: 'older' }
+      }
+      return {}
+    })
+
+    const shown = await useSideChatStore.getState().showFollowed('parent', {
+      threadId: 'chat-b', projectId: 'project-b', projectName: 'b', workspacePath: 'X:/b',
+      title: 'Fix the build', status: 'running', createdAt: '2026-12-06T00:00:00Z'
+    })
+
+    expect(shown).toBe(true)
+    const resume = sendConnectionRequest.mock.calls.find(([, method]) => method === 'thread/resume')
+    expect(resume?.[0]).toBe('workspace-b')
+    const key = [...useSideChatStore.getState().chats.keys()][0]
+    expect(resume?.[4]).toMatchObject({ attachmentOwner: `warm:followed:${key}`, connectionId: 'connection-b' })
+    expect(sendRequest).not.toHaveBeenCalledWith('thread/turns/list', expect.anything())
+    expect(useDetailPanelStore.getState().getThreadState('parent').tabs[0]).toMatchObject({ kind: 'sideChat', label: 'Fix the build' })
+    expect(sideChatsOf(useSideChatStore.getState().chats, 'parent')).toEqual([])
+
+    notify?.({ method: 'turn/started', params: { turn: { id: 'turn-x', threadId: 'chat-b', status: 'running' } }, foreground: false, connectionKey: 'workspace-x' } as never)
+    notify?.({ method: 'turn/started', params: { turn: { id: 'turn-1', threadId: 'chat-b', status: 'running' } }, foreground: false, connectionKey: 'workspace-b' } as never)
+    useConnectionStore.setState({ status: 'disconnected' })
+
+    expect(chat(key).turns.map((turn) => turn.id)).toEqual(['turn-1'])
+    expect(chat(key).status).toBe('ready')
+
+    useSideChatStore.getState().markRead(key)
+    await vi.waitFor(() => expect(sendRequest).toHaveBeenCalledWith('thread/readState/update', {
+      threadId: 'chat-b', expectedRevision: 'r1', operation: { type: 'read' }
+    }))
+  })
+
+  it('does not show a followed chat whose project has no live connection', async () => {
+    const shown = await useSideChatStore.getState().showFollowed('parent', {
+      threadId: 'chat-c', projectId: 'project-c', projectName: 'c', workspacePath: 'X:/c',
+      title: 'Cold', status: 'completed', createdAt: '2026-12-06T00:00:00Z'
+    })
+
+    expect(shown).toBe(false)
+    expect(useSideChatStore.getState().chats.size).toBe(0)
   })
 
   it('closes the tab and reports the error when the fork fails', async () => {

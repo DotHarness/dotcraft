@@ -16,7 +16,6 @@ import { DesktopPluginMenu } from '../components/desktopPlugins/DesktopPluginMen
 import { DesktopPluginSegmentedControl } from '../components/desktopPlugins/DesktopPluginSegmentedControl'
 import { DesktopPluginSplitButton } from '../components/desktopPlugins/DesktopPluginSplitButton'
 import { DesktopPluginSummaryRow, DesktopPluginSummarySection } from '../components/desktopPlugins/DesktopPluginSummary'
-import { DesktopPluginSidebarRow } from '../components/desktopPlugins/DesktopPluginSidebarRow'
 import { DesktopPluginSurface } from '../components/desktopPlugins/DesktopPluginSurface'
 import { SettingsBreadcrumb } from '../components/settings/SettingsBreadcrumb'
 import { SettingsGroup, SettingsRow } from '../components/settings/SettingsGroup'
@@ -88,7 +87,6 @@ export function startDesktopPluginRuntime(): () => void {
       CatalogSection,
       SummarySection: DesktopPluginSummarySection,
       SummaryRow: DesktopPluginSummaryRow,
-      SidebarRow: DesktopPluginSidebarRow,
       MascotOutfit: AvatarOutfitProvider,
       WorkspaceName: ForegroundWorkspaceName,
       PluginSurface: DesktopPluginSurface

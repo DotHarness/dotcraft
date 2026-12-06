@@ -123,6 +123,25 @@ describe('linked chat registry', () => {
     expect(new DesktopLinkedChats(filePath).find(PARENT, CHILD.threadId)?.unread).toBeUndefined()
   })
 
+  it('records the chat branch from its header and rereads it when the chat status changes', async () => {
+    const { chats, child } = await fixture()
+    expect(chats.find(PARENT, CHILD.threadId)?.git).toBeUndefined()
+
+    Object.assign(child.state.header, {
+      gitInfo: { originUrl: 'https://github.com/lab/repo.git', branch: 'fix/build' },
+      worktree: { branchName: 'fix/build', path: '/repo-worktree' }
+    })
+    runtime(chats, child, { running: false })
+    await settle()
+    await settle()
+    expect(chats.find(PARENT, CHILD.threadId)?.git).toEqual({
+      originUrl: 'https://github.com/lab/repo.git',
+      branch: 'fix/build',
+      worktreeBranch: 'fix/build',
+      worktreePath: '/repo-worktree'
+    })
+  })
+
   it('does not deliver reports to a parent archived while Desktop was disconnected', async () => {
     const { chats, parent, child } = await fixture()
     chats.disconnected(parent.connection)

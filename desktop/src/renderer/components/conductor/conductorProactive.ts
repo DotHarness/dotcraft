@@ -1,12 +1,9 @@
-import type {
-  DesktopPluginHost,
-  DesktopPluginLinkedChat,
-  DesktopPluginRecentFinishedThreadDigest,
-  DesktopPluginRunningThreadDigest
-} from '@dotcraft/plugin'
+import type { LinkedChatSummary } from '../../../shared/linkedChats'
+import { normalizeLocale } from '../../../shared/locales'
+import type { RecentFinishedThreadDigest, RunningThreadDigest } from '../../../shared/ownedThreads'
+import { loadLinkedChats } from '../../stores/linkedChatsStore'
+import { findConductor, recordConductorCheckIn, SILENT_REPLY_TOKEN } from './conductorThread'
 
-export const CONDUCTOR_KEY = 'conductor'
-export const SILENT_REPLY_TOKEN = 'DONT_NOTIFY'
 export const AWAY_THRESHOLD_MS = 3 * 60 * 1000
 export const CHECKIN_COOLDOWN_MS = 45 * 1000
 export const STARTUP_SETTLE_MS = 1_500
@@ -22,10 +19,10 @@ export interface ConductorProactiveSignal {
 
 /** Followed chats report on their own, so only activity outside them makes a check-in noteworthy. */
 export function buildConductorProactiveSignal(
-  activeThreads: readonly DesktopPluginRunningThreadDigest[],
-  linkedChats: readonly DesktopPluginLinkedChat[],
+  activeThreads: readonly RunningThreadDigest[],
+  linkedChats: readonly Pick<LinkedChatSummary, 'threadId'>[],
   conductorThreadId: string,
-  recentFinished: readonly DesktopPluginRecentFinishedThreadDigest[] = []
+  recentFinished: readonly RecentFinishedThreadDigest[] = []
 ): ConductorProactiveSignal {
   const linkedIds = new Set(linkedChats.map((chat) => chat.threadId))
   const activeIds = new Set(activeThreads.map((thread) => thread.id))
@@ -67,12 +64,11 @@ export interface ConductorProactiveController {
 }
 
 export interface ConductorProactiveOptions {
-  /** When this Desktop launch began, so the startup check runs once per launch rather than per activation. */
+  /** When this Desktop launch began, so the startup check runs once per launch rather than per renderer start. */
   readonly launchedAtMs?: number
 }
 
 export function createConductorProactiveController(
-  host: DesktopPluginHost,
   options: ConductorProactiveOptions = {}
 ): ConductorProactiveController {
   const launchedAtMs = options.launchedAtMs ?? performance.timeOrigin
@@ -83,7 +79,7 @@ export function createConductorProactiveController(
   let stopped = false
 
   const lastCheckedAtMs = (): number => {
-    const checkedAt = host.threads.findOwned(CONDUCTOR_KEY)?.lastCheckIn?.checkedAt
+    const checkedAt = findConductor()?.lastCheckIn?.checkedAt
     const parsed = checkedAt ? Date.parse(checkedAt) : Number.NaN
     return Number.isFinite(parsed) ? parsed : 0
   }
@@ -97,7 +93,7 @@ export function createConductorProactiveController(
 
   const runCheckIn = async (reason: ConductorCheckInReason): Promise<boolean> => {
     if (stopped || checkingIn) return false
-    const conductor = host.threads.findOwned(CONDUCTOR_KEY)
+    const conductor = findConductor()
     if (!conductor || conductor.paused) return false
     const now = Date.now()
     const checkedAtMs = lastCheckedAtMs()
@@ -107,8 +103,8 @@ export function createConductorProactiveController(
     try {
       const sinceMs = checkedAtMs > 0 ? checkedAtMs : now - RECENT_FINISHED_LOOKBACK_MS
       const [linkedChats, running] = await Promise.all([
-        host.threads.linked(conductor.threadId),
-        host.threads.listRunningThreads({ excludeThreadId: conductor.threadId, finishedSinceMs: sinceMs })
+        loadLinkedChats(conductor.threadId),
+        window.api.threadTasks.listRunningThreads({ excludeThreadId: conductor.threadId, finishedSinceMs: sinceMs })
       ])
       const signal = buildConductorProactiveSignal(
         running.activeThreads,
@@ -117,18 +113,18 @@ export function createConductorProactiveController(
         running.recentFinished
       )
       if (!signal.noteworthy || signal.fingerprint === conductor.lastCheckIn?.fingerprint) {
-        await host.threads.recordCheckIn(CONDUCTOR_KEY, signal.fingerprint)
+        await recordConductorCheckIn(signal.fingerprint)
         return false
       }
 
-      const result = await host.threads.startBackgroundCheckIn({
-        key: CONDUCTOR_KEY,
-        prompt: buildConductorCheckInPrompt(host.environment.locale, reason),
+      const result = await window.api.threadTasks.startOwnedCheckIn({
+        threadId: conductor.threadId,
+        prompt: buildConductorCheckInPrompt(normalizeLocale(document.documentElement.lang), reason),
         requireExistingTurns: true,
         notificationTitle: 'Conductor'
       })
       if (!result.started) return false
-      await host.threads.recordCheckIn(CONDUCTOR_KEY, signal.fingerprint)
+      await recordConductorCheckIn(signal.fingerprint)
       return true
     } catch {
       return false
@@ -139,7 +135,7 @@ export function createConductorProactiveController(
 
   const scheduleStartupCheckIn = (): void => {
     if (stopped || startupDone || Date.now() > launchedAtMs + STARTUP_WINDOW_MS) return
-    if (!host.threads.findOwned(CONDUCTOR_KEY) || lastCheckedAtMs() >= launchedAtMs) return
+    if (!findConductor() || lastCheckedAtMs() >= launchedAtMs) return
     clearStartupTimer()
     startupTimer = setTimeout(() => {
       startupTimer = null
@@ -151,7 +147,7 @@ export function createConductorProactiveController(
   const start = (): (() => void) => {
     stopped = false
 
-    const stopProjectConnected = host.workspaces.onProjectConnected(() => {
+    const stopProjectConnected = window.api.threadTasks.onProjectConnected(() => {
       scheduleStartupCheckIn()
     })
     scheduleStartupCheckIn()
@@ -179,4 +175,20 @@ export function createConductorProactiveController(
   }
 
   return { start, runCheckIn }
+}
+
+let active: ConductorProactiveController | null = null
+
+export function startConductorProactive(): () => void {
+  const controller = createConductorProactiveController()
+  active = controller
+  const stop = controller.start()
+  return () => {
+    stop()
+    if (active === controller) active = null
+  }
+}
+
+export function runConductorCheckIn(reason: ConductorCheckInReason): void {
+  void active?.runCheckIn(reason)
 }

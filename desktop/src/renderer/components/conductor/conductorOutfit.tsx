@@ -1,5 +1,5 @@
-import { useId } from 'react'
-import type { MascotOutfitProps } from '@dotcraft/plugin'
+import { useId, type ComponentProps } from 'react'
+import type { AvatarOutfitProvider } from '@dotcraft/avatar/react'
 import { CLEF } from './clef'
 
 const INK = '#23252c'
@@ -59,7 +59,7 @@ function Baton(): JSX.Element {
   )
 }
 
-export const CONDUCTOR_OUTFIT: Omit<MascotOutfitProps, 'children'> = {
+export const CONDUCTOR_OUTFIT: Omit<ComponentProps<typeof AvatarOutfitProvider>, 'children'> = {
   pack: {
     namespace: 'conductor',
     label: 'Conductor',

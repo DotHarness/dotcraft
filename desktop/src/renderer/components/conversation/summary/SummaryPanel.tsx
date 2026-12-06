@@ -6,6 +6,7 @@ import { RobotAvatar } from '../../agents/RobotAvatar'
 import { DesktopPluginSurface } from '../../desktopPlugins/DesktopPluginSurface'
 import { useDesktopPluginRegistry } from '../../../plugins/desktopPluginRegistry'
 import { BackgroundTasksSection } from './BackgroundTasksSection'
+import { LinkedChatPullsSection } from './LinkedChatPullsSection'
 import { LinkedChatsSection } from './LinkedChatsSection'
 import { useOwnedThread } from '../../../stores/ownedThreadsStore'
 import { ServersSection } from './ServersSection'
@@ -102,7 +103,6 @@ export function SummaryPanel({
   onOpenSources?: () => void
 }): JSX.Element | null {
   const state = useSummaryState(services, threadId)
-  const locale = useLocale()
   const t = useT()
   const items = state?.items
   const sources = useMemo(() => extractSources(items ?? [], workspacePath), [items, workspacePath])
@@ -126,7 +126,8 @@ export function SummaryPanel({
     return (
       <div className="conversation-summary" data-variant={variant}>
         {header}
-        <LinkedChatsSection services={services} threadId={threadId} />
+        <LinkedChatPullsSection threadId={threadId} />
+        {state?.ready ? <ScheduledSection services={services} automations={state.automations} /> : null}
         {state?.ready ? (
           <BackgroundTasksSection
             services={services}
@@ -188,20 +189,7 @@ export function SummaryPanel({
         workflowCalls={workflowCalls}
       />
 
-      {state.automations.length > 0 ? (
-        <Section sectionKey="scheduled" title={t('summary.scheduled')} count={state.automations.length}>
-          {state.automations.map((automation) => (
-            <Row
-              key={automation.id}
-              leading={<Clock {...GLYPH} />}
-              label={automation.name}
-              meta={automationNote(automation, locale, t('summary.paused'))}
-              title={automation.name}
-              onClick={() => services.navigation.openAutomation(automation.id, automation.name)}
-            />
-          ))}
-        </Section>
-      ) : null}
+      <ScheduledSection services={services} automations={state.automations} />
 
       {sources.length > 0 || webSearch || pluginSources ? (
         <SummarySources
@@ -228,5 +216,28 @@ export function SummaryPanel({
         changes={changes}
       />
     </div>
+  )
+}
+
+function ScheduledSection({ services, automations }: {
+  services: SummaryServices
+  automations: readonly SummaryAutomation[]
+}): JSX.Element | null {
+  const t = useT()
+  const locale = useLocale()
+  if (automations.length === 0) return null
+  return (
+    <Section sectionKey="scheduled" title={t('summary.scheduled')} count={automations.length}>
+      {automations.map((automation) => (
+        <Row
+          key={automation.id}
+          leading={<Clock {...GLYPH} />}
+          label={automation.name}
+          meta={automationNote(automation, locale, t('summary.paused'))}
+          title={automation.name}
+          onClick={() => services.navigation.openAutomation(automation.id, automation.name)}
+        />
+      ))}
+    </Section>
   )
 }

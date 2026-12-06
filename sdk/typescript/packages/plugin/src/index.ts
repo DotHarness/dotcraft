@@ -80,24 +80,8 @@ export type {
   DesktopPluginBackgroundTaskWakeContext,
   DesktopPluginBackgroundTaskStopContext,
   DesktopPluginBackgroundTaskOpenContext,
-  DesktopPluginThreads,
-  DesktopPluginOwnedThread,
-  DesktopPluginOwnedThreadCheckIn,
-  DesktopPluginOwnedThreadConfig,
-  DesktopPluginOwnedThreadRequest,
-  DesktopPluginRunningThreadDigest,
-  DesktopPluginRecentFinishedThreadDigest,
-  DesktopPluginRunningThreadsSnapshot,
-  DesktopPluginBackgroundCheckInRequest,
-  DesktopPluginBackgroundCheckInResult,
   DesktopPluginConnectedProject,
   DesktopPluginThreadMenuResolver,
-  DesktopPluginLinkedChat,
-  DesktopPluginLinkedChatState,
-  DesktopPluginSpaceContribution,
-  DesktopPluginSpaceGuide,
-  DesktopPluginSpaceLocation,
-  DesktopPluginSpaceSidebarProps,
   DesktopPluginSurfaceComponent,
   DesktopPluginSurfaceContext,
   DesktopPluginSurfaceContextMap,
@@ -177,7 +161,6 @@ export type {
   SettingsGroupProps,
   SettingsPanelShellProps,
   SettingsRowProps,
-  SidebarRowProps,
   MascotOutfitProps,
   WorkspaceNameProps,
   SummaryRowProps,
@@ -225,6 +208,5 @@ export const CatalogToolbarButton = ui.CatalogToolbarButton;
 export const CatalogSection = ui.CatalogSection;
 export const SummarySection = ui.SummarySection;
 export const SummaryRow = ui.SummaryRow;
-export const SidebarRow = ui.SidebarRow;
 export const MascotOutfit = ui.MascotOutfit;
 export const WorkspaceName = ui.WorkspaceName;

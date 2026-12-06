@@ -3,14 +3,15 @@ import { PinOff } from 'lucide-react'
 import type { DesktopPluginContributionIcon } from '@dotcraft/plugin'
 import { useLocale, useT } from '../../contexts/LocaleContext'
 import { prefetchCoreMainView } from '../../core/coreMainViewRoutes'
-import { compareContribution, resolveDesktopPluginLabel, useDesktopPluginRegistry, type ActiveDesktopPluginSpace } from '../../plugins/desktopPluginRegistry'
+import { compareContribution, resolveDesktopPluginLabel, useDesktopPluginRegistry } from '../../plugins/desktopPluginRegistry'
 import { useConnectionStore } from '../../stores/connectionStore'
-import { useOwnedThreadsStore } from '../../stores/ownedThreadsStore'
 import { useSidebarDestinationsStore } from '../../stores/sidebarDestinationsStore'
 import { selectSpace, useActiveSpace } from '../../stores/spaceStore'
 import { useUIStore } from '../../stores/uiStore'
+import { conductorMenuEntries } from '../conductor/ConductorControls'
+import { ConductorIcon } from '../conductor/ConductorIcon'
+import { findConductor, useConductor } from '../conductor/conductorThread'
 import { resolveDesktopPluginIcon } from '../desktopPlugins/DesktopPluginIcon'
-import { toContextMenuEntry } from '../desktopPlugins/DesktopPluginMenu'
 import { ContextMenu, type ContextMenuEntry, type ContextMenuPosition } from '../ui/ContextMenu'
 import { SidebarNavIcon } from './SidebarNavIcon'
 import { ThreadStatusIndicator } from './ThreadStatusIndicator'
@@ -24,10 +25,11 @@ export interface SidebarDestination {
   testId: string
   select: () => void
   prefetch?: () => void
-  space?: ActiveDesktopPluginSpace
+  conductor?: boolean
 }
 
-const PINNED_BY_DEFAULT = new Set<string>(['agents', 'skills'])
+export const CONDUCTOR_DESTINATION_ID = 'conductor'
+const PINNED_BY_DEFAULT = new Set<string>([CONDUCTOR_DESTINATION_ID, 'agents', 'skills'])
 
 export function useSidebarDestinations(): { pinned: SidebarDestination[]; more: SidebarDestination[] } {
   const t = useT()
@@ -36,10 +38,8 @@ export function useSidebarDestinations(): { pinned: SidebarDestination[]; more: 
   const setActiveMainView = useUIStore((s) => s.setActiveMainView)
   const automationsAvailable = useConnectionStore((s) => s.capabilities?.automations === true)
   const desktopMainViews = useDesktopPluginRegistry((s) => s.mainViews)
-  const spaces = useDesktopPluginRegistry((s) => s.spaces)
   const activeSpace = useActiveSpace()
-  const ownedThreads = useOwnedThreadsStore((s) => s.records)
-  const spaceViews = new Set(spaces.flatMap((space) => space.viewKeys))
+  const conductor = useConductor()
   const pins = useSidebarDestinationsStore((s) => s.pins)
 
   const core = (view: 'agents' | 'automations' | 'skills', label: string): SidebarDestination => ({
@@ -52,53 +52,45 @@ export function useSidebarDestinations(): { pinned: SidebarDestination[]; more: 
     prefetch: () => prefetchCoreMainView(view)
   })
 
-  const pluginEntries = [
-    ...spaces.map((space) => {
-      const active = activeSpace?.space.spaceKey === space.spaceKey
-      const owned = ownedThreads.find((record) => record.pluginId === space.pluginId && record.space === space.id)
-      return {
-        ...space,
-        destination: {
-          id: space.spaceKey,
-          label: resolveDesktopPluginLabel(space.label, locale),
-          icon: <DesktopPluginIcon icon={space.icon} />,
-          status: owned && !(active && space.viewKeys.length > 0) ? (
-            <ThreadStatusIndicator
-              threadId={owned.threadId}
-              active={active && activeSpace.location.kind === 'thread' && activeSpace.location.threadId === owned.threadId}
-              unreadVariant="count"
-              includeLinkedChats
-            />
-          ) : undefined,
-          active,
-          testId: `nav-space-${space.pluginId}-${space.id}`,
-          select: () => selectSpace(space),
-          space
-        }
-      }
-    }),
-    ...desktopMainViews.filter((entry) => !spaceViews.has(entry.viewKey)).map((entry) => ({
-      ...entry,
-      destination: {
-        id: entry.viewKey,
-        label: resolveDesktopPluginLabel(entry.label, locale),
-        icon: <DesktopPluginIcon icon={entry.icon} />,
-        active: activeMainView === entry.viewKey,
-        testId: `nav-desktop-plugin-${entry.pluginId}-${entry.id}`,
-        select: () => setActiveMainView(entry.viewKey)
-      }
-    }))
-  ].sort(compareContribution)
-  const spaceKeys = new Set(spaces.map((space) => space.spaceKey))
+  const conductorDestination: SidebarDestination = {
+    id: CONDUCTOR_DESTINATION_ID,
+    label: t('conductor.name'),
+    icon: <ConductorIcon size={16} strokeWidth={2} aria-hidden style={{ display: 'block' }} />,
+    status: conductor ? (
+      <ThreadStatusIndicator
+        threadId={conductor.threadId}
+        active={activeSpace?.threadId === conductor.threadId}
+        unreadVariant="count"
+        includeLinkedChats
+      />
+    ) : undefined,
+    active: activeSpace !== null,
+    testId: 'nav-conductor',
+    select: selectSpace,
+    conductor: true
+  }
+
+  const pluginEntries = desktopMainViews.map((entry) => ({
+    ...entry,
+    destination: {
+      id: entry.viewKey,
+      label: resolveDesktopPluginLabel(entry.label, locale),
+      icon: <DesktopPluginIcon icon={entry.icon} />,
+      active: activeMainView === entry.viewKey,
+      testId: `nav-desktop-plugin-${entry.pluginId}-${entry.id}`,
+      select: () => setActiveMainView(entry.viewKey)
+    }
+  })).sort(compareContribution)
 
   const destinations: SidebarDestination[] = [
+    conductorDestination,
     ...pluginEntries.map((entry) => entry.destination),
     core('agents', t('sidebar.agents')),
     ...(automationsAvailable ? [core('automations', t('sidebar.automations'))] : []),
     core('skills', t('sidebar.skills'))
   ]
 
-  const isPinned = (id: string): boolean => pins[id] ?? (PINNED_BY_DEFAULT.has(id) || spaceKeys.has(id))
+  const isPinned = (id: string): boolean => pins[id] ?? PINNED_BY_DEFAULT.has(id)
   return {
     pinned: destinations.filter((destination) => isPinned(destination.id)),
     more: destinations.filter((destination) => !isPinned(destination.id))
@@ -106,26 +98,17 @@ export function useSidebarDestinations(): { pinned: SidebarDestination[]; more: 
 }
 
 export function useUnpinContextMenu(): {
-  open: (event: ReactMouseEvent, destination: Pick<SidebarDestination, 'id' | 'space'>) => void
+  open: (event: ReactMouseEvent, destination: Pick<SidebarDestination, 'id' | 'conductor'>) => void
   menu: JSX.Element | null
 } {
   const t = useT()
   const setPinned = useSidebarDestinationsStore((s) => s.setPinned)
-  const [target, setTarget] = useState<{ id: string; space?: ActiveDesktopPluginSpace; position: ContextMenuPosition } | null>(null)
-
-  let pluginItems: ContextMenuEntry[] = []
-  if (target?.space?.contextMenu) {
-    try {
-      pluginItems = target.space.contextMenu(target.space.host)
-        .map((entry) => toContextMenuEntry(entry, () => setTarget(null)))
-    } catch (error) {
-      console.error(`Desktop extension space '${target.space.pluginId}/${target.space.id}' contextMenu failed:`, error)
-    }
-  }
+  const [target, setTarget] = useState<{ id: string; conductor?: boolean; position: ContextMenuPosition } | null>(null)
+  const conductorItems = target?.conductor ? conductorMenuEntries(findConductor(), t, () => setTarget(null)) : []
 
   const items: ContextMenuEntry[] = target
     ? [
-        ...(pluginItems.length > 0 ? [...pluginItems, { type: 'separator' as const }] : []),
+        ...(conductorItems.length > 0 ? [...conductorItems, { type: 'separator' as const }] : []),
         {
           label: t('sidebar.unpinFromSidebar'),
           icon: <PinOff size={14} aria-hidden />,
@@ -139,7 +122,7 @@ export function useUnpinContextMenu(): {
       event.preventDefault()
       setTarget({
         id: destination.id,
-        space: destination.space,
+        conductor: destination.conductor,
         position: { x: event.clientX, y: event.clientY }
       })
     },

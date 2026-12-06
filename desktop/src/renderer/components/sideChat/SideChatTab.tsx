@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, type KeyboardEvent } from 'react'
-import { MessagesSquare } from 'lucide-react'
+import { ArrowUpRight, MessagesSquare } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { useAutoScroll } from '../../hooks/useAutoScroll'
 import { useConversationStore, type PendingApproval } from '../../stores/conversationStore'
@@ -17,6 +17,7 @@ import { ConversationColumn } from '../conversation/ConversationColumn'
 import { TranscriptTurn } from '../conversation/TranscriptTurn'
 import { TranscriptTurnsContext } from '../conversation/useWebCitationSources'
 import { Button } from '../ui/Button'
+import { openThread } from '../sidebar/projectConnectionActions'
 import styles from './SideChat.module.css'
 
 const NO_TURN_COMPLETION = (): null => null
@@ -45,8 +46,8 @@ function SideChatView({ chat }: { chat: SideChat }): JSX.Element {
   const approval = chat.pendingApprovals[0] ?? null
 
   useEffect(() => {
-    if (chat.unread) useSideChatStore.getState().markRead(chat.key)
-  }, [chat.key, chat.unread])
+    if (chat.unread || chat.followed?.unreadOnServer) useSideChatStore.getState().markRead(chat.key)
+  }, [chat.key, chat.unread, chat.followed?.unreadOnServer])
 
   const approvalRequest = useMemo<PendingApproval | null>(() => approval && {
     ...approval,
@@ -82,6 +83,19 @@ function SideChatView({ chat }: { chat: SideChat }): JSX.Element {
 
   return (
     <div className={styles.root} data-side-chat={chat.key} onKeyDown={onKeyDown}>
+      {chat.followed && (
+        <div className={styles.followedBar}>
+          <span className={styles.followedProject}>{chat.followed.projectName}</span>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => { void openThread(chat.threadId!, chat.followed!.projectId) }}
+          >
+            {t('conductor.openInProject')}
+            <ArrowUpRight size={14} aria-hidden />
+          </Button>
+        </div>
+      )}
       <SideChatTranscript chat={chat} running={running} />
       {expired ? (
         <div className={styles.expired} role="status">
@@ -110,7 +124,7 @@ function SideChatView({ chat }: { chat: SideChat }): JSX.Element {
           remoteWorkspace={remoteWorkspace}
           minimalChrome
           variant="sideChat"
-          placeholder={t('sideChat.placeholder')}
+          placeholder={chat.followed ? undefined : t('sideChat.placeholder')}
           submitOverride={submit}
           runtime={runtime}
           focusRequest={focusRequest}

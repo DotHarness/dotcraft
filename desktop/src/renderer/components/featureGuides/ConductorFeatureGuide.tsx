@@ -1,83 +1,31 @@
-import { useEffect, useRef, useState } from 'react'
-import { BellRing, FolderGit2, MessagesSquare } from 'lucide-react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
+import { AvatarOutfitProvider } from '@dotcraft/avatar/react'
+import { CONDUCTOR_GUIDE_MIN_PROJECTS, countRecentlyOpenedProjects } from '../../../shared/featureGuides'
 import { useT } from '../../contexts/LocaleContext'
-import {
-  CONDUCTOR_GUIDE_MIN_PROJECTS,
-  countRecentlyOpenedProjects,
-  spaceFeatureGuideId,
-  type FeatureGuideId
-} from '../../../shared/featureGuides'
-import {
-  buildDesktopPluginContributionKey,
-  useDesktopPluginRegistry,
-  type ActiveDesktopPluginSpace
-} from '../../plugins/desktopPluginRegistry'
+import { CONDUCTOR_OUTFIT } from '../conductor/conductorOutfit'
+import { useConductor } from '../conductor/conductorThread'
+import { DesktopPluginPersonalMascot } from '../desktopPlugins/DesktopPluginPersonalMascot'
 import { useConnectionStore } from '../../stores/connectionStore'
 import { useConversationStore } from '../../stores/conversationStore'
 import { useFeatureGuideStore } from '../../stores/featureGuideStore'
-import { operationFailureMessage, usePluginStore } from '../../stores/pluginStore'
 import { enterSpace } from '../../stores/spaceStore'
-import { addToast } from '../../stores/toastStore'
+import { useTransientOverlayStore } from '../../stores/transientOverlayStore'
 import { useUIStore } from '../../stores/uiStore'
 import { useWorkspaceProjectsStore } from '../../stores/workspaceProjectsStore'
-import { FeatureGuideCapture, FeatureGuideMedia, FeatureGuideSpotlight } from './FeatureGuide'
-import conductorDark from '../../assets/featureGuides/conductor-dark.webp'
-import conductorLight from '../../assets/featureGuides/conductor-light.webp'
+import { FeatureGuideCoachmark, FeatureGuideMedia } from './FeatureGuide'
+import styles from './FeatureGuide.module.css'
 
-const CONDUCTOR_PLUGIN_ID = 'conductor'
-const CONDUCTOR_SPACE_KEY = buildDesktopPluginContributionKey(CONDUCTOR_PLUGIN_ID, 'conductor')
-// Same id as the plugin's own space guide, so both share one record.
-export const CONDUCTOR_GUIDE_ID: FeatureGuideId = spaceFeatureGuideId(CONDUCTOR_SPACE_KEY)
-const CONDUCTOR_MEDIA = { light: conductorLight, dark: conductorDark }
-const ACTIVATION_TIMEOUT_MS = 20_000
-
-function findConductorSpace(): ActiveDesktopPluginSpace | null {
-  return useDesktopPluginRegistry.getState().spaces.find((space) => space.spaceKey === CONDUCTOR_SPACE_KEY) ?? null
-}
-
-function waitForConductorSpace(): Promise<ActiveDesktopPluginSpace> {
-  const ready = findConductorSpace()
-  if (ready) return Promise.resolve(ready)
-  return new Promise((resolve, reject) => {
-    const timer = window.setTimeout(() => {
-      stop()
-      reject(new Error('timeout'))
-    }, ACTIVATION_TIMEOUT_MS)
-    const stop = useDesktopPluginRegistry.subscribe(() => {
-      const space = findConductorSpace()
-      if (!space) return
-      window.clearTimeout(timer)
-      stop()
-      resolve(space)
-    })
-  })
-}
-
-type ConductorCatalogState = 'unknown' | 'installed' | 'available' | 'absent'
-
-function useConductorCatalogState(): ConductorCatalogState {
-  return usePluginStore((state) => {
-    if (!state.hasCompleteCatalog) return 'unknown'
-    const entry = state.plugins.find((plugin) => plugin.id === CONDUCTOR_PLUGIN_ID)
-    if (!entry) return 'absent'
-    // Installed but disabled is a deliberate no, and a running plugin guides itself.
-    if (entry.installed) return 'installed'
-    return entry.installable ? 'available' : 'absent'
-  })
-}
+const GUIDE_ID = 'conductor'
 
 // A project switch arms the check, which runs once the new workspace has settled.
-function useConductorGuideSignal(): void {
+function useConductorGuideReady(): boolean {
   const foreground = useWorkspaceProjectsStore((state) => state.foregroundWorkspacePath)
   const recentProjects = useWorkspaceProjectsStore((state) => countRecentlyOpenedProjects(
     state.projects.filter((project) => project.kind === 'local').map((project) => project.lastOpenedAt),
     Date.now()
   ))
-  const catalog = useConductorCatalogState()
   const connected = useConnectionStore((state) => state.status === 'connected')
-  const idle = useConversationStore((state) => state.turnStatus === 'idle')
-  const settingsOpen = useUIStore((state) => state.settingsOpen)
-  const guidesOn = useFeatureGuideStore((state) => state.settings?.enabled === true && state.active === null)
   const previous = useRef('')
   const [armed, setArmed] = useState(false)
 
@@ -86,79 +34,81 @@ function useConductorGuideSignal(): void {
     if (foreground) previous.current = foreground
   }, [foreground])
 
-  useEffect(() => {
-    if (!armed || !connected) return
-    if (catalog === 'unknown') {
-      if (usePluginStore.getState().catalogStatus !== 'pending') void usePluginStore.getState().fetchPlugins().catch(() => {})
-      return
-    }
-    if (catalog !== 'available' || findConductorSpace()) {
-      setArmed(false)
-      return
-    }
-    if (!guidesOn || !idle || settingsOpen || recentProjects < CONDUCTOR_GUIDE_MIN_PROJECTS) return
-    setArmed(false)
-    useFeatureGuideStore.getState().request(CONDUCTOR_GUIDE_ID)
-  }, [armed, catalog, connected, guidesOn, idle, recentProjects, settingsOpen])
+  return armed && connected && recentProjects >= CONDUCTOR_GUIDE_MIN_PROJECTS
 }
 
-export function ConductorInstallGuideCard({ busy, onInstall, onClose }: {
-  busy: boolean
-  onInstall: () => void
+export function ConductorGuideCard({ onPrimary, onClose, style, className }: {
+  onPrimary: () => void
   onClose: () => void
+  style?: CSSProperties
+  className?: string
 }): JSX.Element {
   const t = useT()
   return (
-    <FeatureGuideSpotlight
+    <FeatureGuideCoachmark
+      className={className}
+      style={style}
       media={(
-        <FeatureGuideMedia focus="60% 40%" height={208}>
-          <FeatureGuideCapture source={CONDUCTOR_MEDIA} style={{ left: 24, top: 24, width: 600 }} />
+        <FeatureGuideMedia focus="90% 60%" height={168}>
+          <div className={styles.spaceMedia} inert>
+            <AvatarOutfitProvider {...CONDUCTOR_OUTFIT}>
+              <DesktopPluginPersonalMascot size={120} />
+            </AvatarOutfitProvider>
+          </div>
         </FeatureGuideMedia>
       )}
       title={t('featureGuides.conductor.title')}
       body={t('featureGuides.conductor.body')}
-      points={[
-        { icon: <MessagesSquare size={16} />, title: t('featureGuides.conductor.ask'), body: t('featureGuides.conductor.askBody') },
-        { icon: <FolderGit2 size={16} />, title: t('featureGuides.conductor.projects'), body: t('featureGuides.conductor.projectsBody') },
-        { icon: <BellRing size={16} />, title: t('featureGuides.conductor.report'), body: t('featureGuides.conductor.reportBody') }
-      ]}
       primaryLabel={t('featureGuides.conductor.action')}
-      primaryBusy={busy}
-      onPrimary={onInstall}
+      onPrimary={onPrimary}
       onClose={onClose}
     />
   )
 }
 
-export function ConductorFeatureGuide(): JSX.Element | null {
-  const t = useT()
-  useConductorGuideSignal()
-  const active = useFeatureGuideStore((state) => state.active === CONDUCTOR_GUIDE_ID)
-  const spaceLoaded = useDesktopPluginRegistry((state) => state.spaces.some((space) => space.spaceKey === CONDUCTOR_SPACE_KEY))
-  const [busy, setBusy] = useState(false)
-  // Once the plugin runs, its pinned entry carries the guide instead.
-  if (!active || (spaceLoaded && !busy)) return null
+export function ConductorFeatureGuide({ anchorName }: { anchorName: string }): JSX.Element | null {
+  const ready = useConductorGuideReady()
+  const opened = useConductor() !== null
+  const enabled = useFeatureGuideStore((state) => state.settings?.enabled === true)
+  const active = useFeatureGuideStore((state) => state.active)
+  const idle = useConversationStore((state) => state.turnStatus === 'idle')
+  const sidebarAvailable = useUIStore((state) => !state.sidebarCollapsed && !state.settingsOpen)
+  const overlayOpen = useTransientOverlayStore((state) => state.topDepth > 0)
+  const eligible = enabled && idle && sidebarAvailable && !overlayOpen && !opened && (active === GUIDE_ID || (active === null && ready))
 
-  const close = (acted: boolean): void => useFeatureGuideStore.getState().close(CONDUCTOR_GUIDE_ID, acted)
-  const install = async (): Promise<void> => {
-    setBusy(true)
-    try {
-      const result = await usePluginStore.getState().installPlugin(CONDUCTOR_PLUGIN_ID)
-      const failure = result.outcome === 'notApplied' ? operationFailureMessage(result) ?? t('plugins.installFailed') : null
-      if (failure) {
-        addToast(failure, 'error')
-        close(false)
-        return
-      }
-      const space = await waitForConductorSpace()
-      close(true)
-      enterSpace(space)
-    } catch {
-      addToast(t('plugins.installFailed'), 'error')
-      close(false)
-    } finally {
-      setBusy(false)
+  useEffect(() => {
+    if (opened) useFeatureGuideStore.getState().settle(GUIDE_ID)
+  }, [opened])
+
+  useEffect(() => {
+    if (!eligible) return
+    const closeIfActive = (): void => {
+      const state = useFeatureGuideStore.getState()
+      if (state.active === GUIDE_ID) state.close(GUIDE_ID, false)
     }
-  }
-  return <ConductorInstallGuideCard busy={busy} onInstall={() => { void install() }} onClose={() => { if (!busy) close(false) }} />
+    const sync = (): void => {
+      if (document.hidden) closeIfActive()
+      else useFeatureGuideStore.getState().request(GUIDE_ID)
+    }
+    let mounted = true
+    queueMicrotask(() => { if (mounted) sync() })
+    document.addEventListener('visibilitychange', sync)
+    return () => {
+      mounted = false
+      document.removeEventListener('visibilitychange', sync)
+      closeIfActive()
+    }
+  }, [eligible])
+
+  if (!eligible || active !== GUIDE_ID) return null
+  const close = (acted: boolean): void => useFeatureGuideStore.getState().close(GUIDE_ID, acted)
+  return createPortal(
+    <ConductorGuideCard
+      className={styles.anchoredSpace}
+      style={{ positionAnchor: anchorName }}
+      onPrimary={() => { close(true); enterSpace() }}
+      onClose={() => close(false)}
+    />,
+    document.body
+  )
 }

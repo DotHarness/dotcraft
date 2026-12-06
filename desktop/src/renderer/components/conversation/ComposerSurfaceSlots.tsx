@@ -1,4 +1,5 @@
 import type { DesktopPluginComposerSurfaceContext } from '@dotcraft/plugin'
+import { useIsConductorThread } from '../conductor/conductorThread'
 import type { CSSProperties, ReactNode } from 'react'
 
 import { DesktopPluginSurface } from '../desktopPlugins/DesktopPluginSurface'
@@ -38,6 +39,8 @@ export function ComposerToolbarLeadingSlots({
   goal,
   compact = false
 }: ComposerToolbarLeadingSlotsProps): JSX.Element {
+  // The conductor runs with full access, so it has no approval control.
+  const conductor = useIsConductorThread(context.threadId)
   return (
     <div className={styles.leadingControls} data-compact={compact || undefined}>
       <DesktopPluginSurface name="composer.toolbar.commands" context={context}>
@@ -45,7 +48,7 @@ export function ComposerToolbarLeadingSlots({
       </DesktopPluginSurface>
       {voiceStatus}
       <DesktopPluginSurface name="composer.toolbar.permissions" context={context}>
-        {permissions && <div className={styles.control} data-adaptive-control="permissions">{permissions}</div>}
+        {permissions && !conductor && <div className={styles.control} data-adaptive-control="permissions">{permissions}</div>}
       </DesktopPluginSurface>
       <DesktopPluginSurface name="composer.toolbar.mode" context={context}>
         {mode && <div className={styles.control} data-adaptive-control="mode">{mode}</div>}

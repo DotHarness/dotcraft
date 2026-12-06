@@ -7,6 +7,7 @@ import {
   type ChatReport,
   type LinkedChat,
   type LinkedChatChild,
+  type LinkedChatGit,
   type LinkedChatOutcome,
   type LinkedChatRef,
   type LinkedChatStatus,
@@ -39,7 +40,14 @@ export interface LinkedTurn {
 }
 
 export interface ThreadHeaderResult {
-  thread?: { status?: string; displayName?: string | null; runtime?: RuntimeSnapshot; readState?: ReadStateWire | null }
+  thread?: {
+    status?: string
+    displayName?: string | null
+    runtime?: RuntimeSnapshot
+    readState?: ReadStateWire | null
+    gitInfo?: { branch?: string; originUrl?: string } | null
+    worktree?: { branchName?: string; path?: string } | null
+  }
 }
 
 interface ReadStateWire {
@@ -278,6 +286,8 @@ export class DesktopLinkedChats {
         if (event.readState) this.setUnread(link, event.readState)
       } else if (event.runtime) {
         const state = this.observation(link)
+        // The branch a turn records arrives with the thread header, so a status change rereads it.
+        state.refreshHeader = true
         this.acceptRuntime(link, state, event.runtime)
         this.observe(link, state)
       }
@@ -366,6 +376,7 @@ export class DesktopLinkedChats {
             }
             if (title === link.child.title) this.rename(link, thread?.displayName)
             if (thread?.readState) this.setUnread(link, thread.readState)
+            if (thread) this.setGit(link, thread)
             if (revision === state.revision) {
               state.runtime = undefined
               if (thread?.runtime) this.acceptRuntime(link, state, thread.runtime)
@@ -479,6 +490,20 @@ export class DesktopLinkedChats {
     if (Boolean(link.unread) === unread) return
     if (unread) link.unread = true
     else delete link.unread
+    this.store.save()
+  }
+
+  private setGit(link: StoredLinkedChat, thread: NonNullable<ThreadHeaderResult['thread']>): void {
+    const git: LinkedChatGit = {
+      ...(thread.gitInfo?.originUrl?.trim() ? { originUrl: thread.gitInfo.originUrl.trim() } : {}),
+      ...(thread.gitInfo?.branch?.trim() ? { branch: thread.gitInfo.branch.trim() } : {}),
+      ...(thread.worktree?.branchName?.trim() ? { worktreeBranch: thread.worktree.branchName.trim() } : {}),
+      ...(thread.worktree?.path?.trim() ? { worktreePath: thread.worktree.path.trim() } : {})
+    }
+    const next = Object.keys(git).length > 0 ? git : undefined
+    if (JSON.stringify(next) === JSON.stringify(link.git)) return
+    if (next) link.git = next
+    else delete link.git
     this.store.save()
   }
 

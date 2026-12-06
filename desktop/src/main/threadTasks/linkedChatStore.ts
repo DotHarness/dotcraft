@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { LinkedChatOutcome, LinkedChatStatus, LinkedChatWait } from '../../shared/linkedChats'
+import type { LinkedChatGit, LinkedChatOutcome, LinkedChatStatus, LinkedChatWait } from '../../shared/linkedChats'
 
-export type { LinkedChatOutcome, LinkedChatStatus, LinkedChatWait }
+export type { LinkedChatGit, LinkedChatOutcome, LinkedChatStatus, LinkedChatWait }
 
 export interface LinkedChatRef {
   threadId: string
@@ -22,6 +22,7 @@ export interface LinkedChat {
   followed?: true
   waitingFor?: LinkedChatWait
   unread?: true
+  git?: LinkedChatGit
   createdAt: string
 }
 
@@ -48,7 +49,7 @@ export function linkedChatRefKey(ref: LinkedChatRef): string {
   return JSON.stringify([ref.projectId, ref.threadId])
 }
 
-export function viewLinkedChat({ parent, child, status, followed, waitingFor, unread, createdAt }: StoredLinkedChat): LinkedChat {
+export function viewLinkedChat({ parent, child, status, followed, waitingFor, unread, git, createdAt }: StoredLinkedChat): LinkedChat {
   return {
     parent: { ...parent },
     child: { ...child },
@@ -56,6 +57,7 @@ export function viewLinkedChat({ parent, child, status, followed, waitingFor, un
     ...(followed ? { followed } : {}),
     ...(waitingFor ? { waitingFor } : {}),
     ...(unread ? { unread } : {}),
+    ...(git ? { git: { ...git } } : {}),
     createdAt
   }
 }

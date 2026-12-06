@@ -354,105 +354,6 @@ export interface DesktopPluginSubAgents {
   reveal(parentThreadId: string, childThreadId: string): void;
 }
 
-export interface DesktopPluginOwnedThreadConfig {
-  readonly developerInstructions: string;
-  readonly approvalPolicy?: "prompt" | "autoApprove";
-}
-
-export interface DesktopPluginOwnedThreadRequest {
-  readonly key: string;
-  readonly space?: string;
-  readonly title: string;
-  readonly config: DesktopPluginOwnedThreadConfig;
-  /** A background check-in that replies with exactly this token stays silent and leaves no turn in the transcript. */
-  readonly silentReplyToken?: string;
-  /** `chat` shows the thread as a messenger chat of messages, with Show steps in its menu for the full transcript. */
-  readonly presentation?: "chat";
-}
-
-export interface DesktopPluginOwnedThread {
-  readonly threadId: string;
-  readonly workspacePath: string;
-  readonly paused?: boolean;
-  /** The plugin's last recorded proactive check, kept across reloads and restarts. */
-  readonly lastCheckIn?: DesktopPluginOwnedThreadCheckIn;
-}
-
-export interface DesktopPluginOwnedThreadCheckIn {
-  readonly checkedAt: string;
-  readonly fingerprint: string;
-}
-
-export interface DesktopPluginRunningThreadDigest {
-  readonly id: string;
-  readonly projectId: string;
-  readonly activeState: "needsUser" | "working";
-  readonly waitingFor?: string;
-}
-
-export interface DesktopPluginRecentFinishedThreadDigest {
-  readonly id: string;
-  readonly projectId: string;
-  readonly lastActiveAt: string;
-}
-
-export interface DesktopPluginRunningThreadsSnapshot {
-  readonly activeThreads: readonly DesktopPluginRunningThreadDigest[];
-  readonly recentFinished: readonly DesktopPluginRecentFinishedThreadDigest[];
-}
-
-export interface DesktopPluginBackgroundCheckInRequest {
-  readonly key: string;
-  readonly prompt: string;
-  readonly requireExistingTurns?: boolean;
-  readonly notificationTitle?: string;
-}
-
-export interface DesktopPluginBackgroundCheckInResult {
-  readonly started: boolean;
-  readonly turnId?: string;
-}
-
-export type DesktopPluginLinkedChatState = "idle" | "working" | "waiting" | "done" | "failed" | "stopped";
-
-export interface DesktopPluginLinkedChat {
-  readonly threadId: string;
-  readonly projectId: string;
-  readonly projectName: string;
-  readonly workspacePath: string;
-  readonly title: string;
-  readonly state: DesktopPluginLinkedChatState;
-  /** Follows the chat's server read receipt, so it clears once the person reads the chat anywhere. */
-  readonly unread: boolean;
-  readonly createdAt: string;
-}
-
-export interface DesktopPluginThreads {
-  /** Returns the plugin's thread for the key, creating it in the default Chat workspace the first time. */
-  ensureOwned(request: DesktopPluginOwnedThreadRequest): Promise<DesktopPluginOwnedThread>;
-  findOwned(key: string): DesktopPluginOwnedThread | null;
-  onOwnedChange(
-    key: string,
-    listener: (thread: DesktopPluginOwnedThread | null) => void,
-  ): DesktopPluginDispose;
-  setOwnedPaused(key: string, paused: boolean): Promise<DesktopPluginOwnedThread | null>;
-  recordCheckIn(key: string, fingerprint: string): Promise<DesktopPluginOwnedThread | null>;
-  archiveOwned(key: string): Promise<boolean>;
-  listRunningThreads(options?: {
-    readonly excludeThreadId?: string;
-    readonly finishedSinceMs?: number;
-  }): Promise<DesktopPluginRunningThreadsSnapshot>;
-  startBackgroundCheckIn(
-    request: DesktopPluginBackgroundCheckInRequest,
-  ): Promise<DesktopPluginBackgroundCheckInResult>;
-  linked(parentThreadId: string): Promise<readonly DesktopPluginLinkedChat[]>;
-  /** Notifies with the complete list when a linked chat is added, removed, renamed, or changes state, and never fires on subscribe. */
-  onLinkedChange(
-    parentThreadId: string,
-    listener: (chats: readonly DesktopPluginLinkedChat[]) => void,
-  ): DesktopPluginDispose;
-}
-
 export type DesktopPluginProjectActionIcon = "tool" | "run" | "debug" | "test";
 
 export interface DesktopPluginProjectAction {
@@ -558,7 +459,6 @@ export interface DesktopPluginUi {
   pickColor(options: DesktopPluginColorPickerOptions): Promise<DesktopPluginColorPickerResult>;
   /** Resolves to the chosen absolute path on the Desktop machine, or `null` when cancelled. */
   pickFolder(options: DesktopPluginFolderPickerOptions): Promise<string | null>;
-  requestSpaceGuide(spaceId: string): void;
   addThreadMenuItems(
     resolver: DesktopPluginThreadMenuResolver,
     options?: DesktopPluginAddOptions,
@@ -782,7 +682,6 @@ export interface DesktopPluginHost {
   readonly session: DesktopPluginSession;
   readonly subagents: DesktopPluginSubAgents;
   readonly backgroundTasks: DesktopPluginBackgroundTasks;
-  readonly threads: DesktopPluginThreads;
   readonly projectActions: DesktopPluginProjectActions;
   effect(setup: DesktopPluginEffectSetup): DesktopPluginDispose;
   readonly services: DesktopPluginServices;
@@ -915,38 +814,8 @@ export interface DesktopPluginMessageActionContribution {
   ) => void | Promise<void>;
 }
 
-export type DesktopPluginSpaceLocation =
-  | { readonly kind: "view"; readonly viewId: string }
-  | { readonly kind: "thread"; readonly threadId: string };
-
-export interface DesktopPluginSpaceSidebarProps extends DesktopPluginViewProps {
-  readonly location: DesktopPluginSpaceLocation;
-}
-
-export interface DesktopPluginSpaceGuide {
-  readonly title: DesktopLocalizedText;
-  readonly body: DesktopLocalizedText;
-  readonly action: DesktopLocalizedText;
-  readonly media: ComponentType;
-}
-
-export interface DesktopPluginSpaceContribution {
-  readonly id: string;
-  readonly label: DesktopLocalizedText;
-  readonly icon?: DesktopPluginContributionIcon;
-  readonly order?: number;
-  /** Ids of this plugin's main views that are reached only through the space. */
-  readonly views: readonly string[];
-  readonly sidebar: ComponentType<DesktopPluginSpaceSidebarProps>;
-  readonly guide?: DesktopPluginSpaceGuide;
-  readonly contextMenu?: (host: DesktopPluginHost) => readonly MenuEntry[];
-  /** Called when the entry is selected and no location in the space was open before. */
-  open(host: DesktopPluginHost): void | Promise<void>;
-}
-
 export interface DesktopPluginActivation {
   readonly mainViews?: readonly DesktopPluginMainViewContribution[];
-  readonly spaces?: readonly DesktopPluginSpaceContribution[];
   readonly settingsPages?: readonly DesktopPluginSettingsPageContribution[];
   readonly conversationViews?: readonly DesktopPluginConversationViewContribution[];
   readonly commands?: readonly DesktopPluginCommandContribution[];

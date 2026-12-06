@@ -60,7 +60,7 @@ export function ThreadStatusIndicator({
   if (waiting) return <ThreadWaitingBadge status={waiting} />
   if (linkedFailed) {
     return (
-      <span className="dc-status-indicator" role="img" aria-label={t('common.error')}>
+      <span className="dc-status-indicator" role="img" aria-label={t('threadActionCard.status.failed')}>
         <span className="dc-status-indicator__dot" data-tone="error" />
       </span>
     )

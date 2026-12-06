@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { ConductorPausedComposer } from '../conductor/ConductorControls'
+import { ConductorIntro } from '../conductor/ConductorIntro'
 import type {
   DesktopPluginComposerSurfaceContext,
   DesktopPluginDispose,
@@ -373,7 +375,9 @@ export function ConversationPanel({
         <EmptyConversation context={threadSurfaceContext} cover={cover} covered={covered} />
       )}
 
-      {covered ? null : !restoring && composerApproval ? (
+      {covered ? null : (
+      <ConductorPausedComposer threadId={thread.id}>
+      {!restoring && composerApproval ? (
         <DesktopPluginSurface name="composer" context={desktopPluginSurfaceContext}>
           <ApprovalDecisionComposer
             key={approvalComposerKey(composerApproval)}
@@ -436,6 +440,8 @@ export function ConversationPanel({
           onModelCatalogRetry={modelControls.onModelCatalogRetry}
         />
       )}
+      </ConductorPausedComposer>
+      )}
     </ConversationAsideProvider>
   )
 }
@@ -477,6 +483,7 @@ function EmptyConversation({ context, cover, covered }: {
   )
   return (
     <div ref={ref} style={emptyConversationStyle}>
+      {threadId && <ConductorIntro threadId={threadId} cover={cover} />}
       {emptyContext && <DesktopPluginSurface name="conversation.empty" context={emptyContext} />}
       {!covered && <ConversationAsides scrollRef={ref} />}
     </div>

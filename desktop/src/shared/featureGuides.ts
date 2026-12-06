@@ -1,31 +1,26 @@
-const CORE_FEATURE_GUIDE_IDS = ['creator', 'subagentModels', 'findOutWhy', 'worktrees', 'environments', 'sideChat', 'autoCompact'] as const
+const FEATURE_GUIDE_IDS = ['creator', 'subagentModels', 'findOutWhy', 'worktrees', 'environments', 'sideChat', 'autoCompact', 'conductor'] as const
 
-export type CoreFeatureGuideId = (typeof CORE_FEATURE_GUIDE_IDS)[number]
-
-export type FeatureGuideId = CoreFeatureGuideId | `space:${string}`
+export type FeatureGuideId = (typeof FEATURE_GUIDE_IDS)[number]
 
 export type FeatureGuideMoment = 'entry' | 'readiness' | 'friction'
 
-const CORE_FEATURE_GUIDE_MOMENTS: Record<CoreFeatureGuideId, FeatureGuideMoment> = {
+const FEATURE_GUIDE_MOMENTS: Record<FeatureGuideId, FeatureGuideMoment> = {
   creator: 'entry',
   subagentModels: 'readiness',
   findOutWhy: 'friction',
   worktrees: 'readiness',
   environments: 'readiness',
   sideChat: 'friction',
-  autoCompact: 'readiness'
-}
-
-export function spaceFeatureGuideId(spaceKey: string): FeatureGuideId {
-  return `space:${spaceKey}`
+  autoCompact: 'readiness',
+  conductor: 'readiness'
 }
 
 export function featureGuideMoment(id: FeatureGuideId): FeatureGuideMoment {
-  return id.startsWith('space:') ? 'readiness' : CORE_FEATURE_GUIDE_MOMENTS[id as CoreFeatureGuideId]
+  return FEATURE_GUIDE_MOMENTS[id]
 }
 
 function isFeatureGuideId(id: string): id is FeatureGuideId {
-  return (CORE_FEATURE_GUIDE_IDS as readonly string[]).includes(id) || (id.startsWith('space:') && id.length > 'space:'.length)
+  return (FEATURE_GUIDE_IDS as readonly string[]).includes(id)
 }
 
 export interface FeatureGuideRecord {

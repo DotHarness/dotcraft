@@ -1,4 +1,0 @@
-/* Desktop marks sidebar destination rows and rail buttons with data-nav-icon-host, so the mark answers their hover like Desktop's own glyphs. */
-.cnd-icon__mark { transform-origin: 11.8px 12px; }
-:is([data-nav-icon-host]:hover:not(:disabled), [data-nav-icon-host]:focus-visible, [data-nav-icon-play]) .cnd-icon__mark { animation: cnd-icon-downbeat 600ms; }
-@keyframes cnd-icon-downbeat { 0% { rotate: 0deg; animation-timing-function: cubic-bezier(0.5, 0, 0.7, 1); } 38% { rotate: 12deg; animation-timing-function: cubic-bezier(0.333, 0, 0.667, 1); } 66% { rotate: -4deg; animation-timing-function: cubic-bezier(0.333, 0, 0, 1); } 100% { rotate: 0deg; } }

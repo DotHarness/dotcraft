@@ -9,6 +9,8 @@ import {
   type JSX,
   type ReactNode
 } from 'react'
+import { CONDUCTOR_OUTFIT } from '../conductor/conductorOutfit'
+import { useIsConductorThread } from '../conductor/conductorThread'
 import { Bot, CircleX, Hammer, ListChecks, Play, Square } from 'lucide-react'
 import { Spinner } from '../ui/Spinner'
 import type {
@@ -157,7 +159,8 @@ export function ComposerShell({
     threadId: desktopPluginSurfaceContext.threadId,
     mascotName: renderedMascotAvatar ?? ''
   })
-  const outfit = useMascotOutfitTransition(mascotOutfit, mascotOutfitSignal)
+  const conductor = useIsConductorThread(desktopPluginSurfaceContext.threadId)
+  const outfit = useMascotOutfitTransition(mascotOutfit ?? (conductor ? CONDUCTOR_OUTFIT : undefined), mascotOutfitSignal)
   const outfitAccent = useRef<string | undefined>(undefined)
   if (mascotOutfit?.accent) outfitAccent.current = mascotOutfit.accent
   const voiceLink = useMascotVoiceLink(petRoot, inputEffectsVoiceOrigin, showMascot && showInputEffects)

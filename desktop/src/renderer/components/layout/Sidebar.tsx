@@ -1,6 +1,6 @@
 import { useId, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react'
 import type { ActiveSpace } from '../../stores/spaceStore'
-import { SpaceFeatureGuide } from '../featureGuides/SpaceFeatureGuide'
+import { ConductorFeatureGuide } from '../featureGuides/ConductorFeatureGuide'
 import { NewThreadButton } from '../sidebar/NewThreadButton'
 import { SidebarHeader } from '../sidebar/SidebarHeader'
 import { ThreadList } from '../sidebar/ThreadList'
@@ -92,7 +92,7 @@ function PinnedDestination({
   onContextMenu: (event: ReactMouseEvent) => void
 }): JSX.Element {
   const anchorName = `--dc-space-${useId()}`
-  const { label, active, select, prefetch, icon, status, testId, space } = destination
+  const { label, active, select, prefetch, icon, status, testId, conductor } = destination
   return (
     <>
       <button
@@ -105,13 +105,13 @@ function PinnedDestination({
         onPointerEnter={active ? undefined : prefetch}
         onFocus={active ? undefined : prefetch}
         data-active={active ? 'true' : undefined}
-        style={{ ...SIDEBAR_NAV_ROW_OUTER, ...SIDEBAR_NAV_BORDER_INACTIVE, anchorName: space?.guide ? anchorName : undefined }}
+        style={{ ...SIDEBAR_NAV_ROW_OUTER, ...SIDEBAR_NAV_BORDER_INACTIVE, anchorName: conductor ? anchorName : undefined }}
       >
         <span style={SIDEBAR_NAV_ICON_SLOT}>{icon}</span>
         <span style={{ ...SIDEBAR_NAV_LABEL, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
         {status && <span style={statusSlotStyle}>{status}</span>}
       </button>
-      {showFeatureGuides && space?.guide && <SpaceFeatureGuide space={space} anchorName={anchorName} />}
+      {showFeatureGuides && conductor && <ConductorFeatureGuide anchorName={anchorName} />}
     </>
   )
 }

@@ -1,12 +1,14 @@
 import { useState, useRef, useEffect } from 'react'
 import type { DesktopPluginThreadSurfaceContext } from '@dotcraft/plugin'
 import { Archive, ArrowRightLeft, ChevronRight, GitFork, Laptop, ListTree, MessagesSquare, Pencil, Pin } from 'lucide-react'
-import { useLocale, useT } from '../../contexts/LocaleContext'
+import { useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
 import { writtenFileSummaries } from '../../stores/turnDiffs'
 import { useConnectionStore } from '../../stores/connectionStore'
 import { useSourceControlStore } from '../../stores/sourceControlStore'
 import { useOwnedThread } from '../../stores/ownedThreadsStore'
+import { conductorMenuEntries } from '../conductor/ConductorControls'
+import { isConductorRecord } from '../conductor/conductorThread'
 import { useChatStepsStore } from '../../stores/chatStepsStore'
 import { useThreadStore } from '../../stores/threadStore'
 import { addToast, useToastStore } from '../../stores/toastStore'
@@ -18,7 +20,7 @@ import { usePerforceChangelistStore, type PerforceChangelistEntry } from '../../
 import { DetailPanelToggleButton } from './DetailPanelToggleButton'
 import { toContextMenuEntry } from '../desktopPlugins/DesktopPluginMenu'
 import { DesktopPluginSurface } from '../desktopPlugins/DesktopPluginSurface'
-import { resolveDesktopPluginLabel, resolveDesktopPluginThreadMenuItems, useDesktopPluginRegistry } from '../../plugins/desktopPluginRegistry'
+import { resolveDesktopPluginThreadMenuItems, useDesktopPluginRegistry } from '../../plugins/desktopPluginRegistry'
 import { isFollowedChatLocation, openSpaceHome, useActiveSpace } from '../../stores/spaceStore'
 import { ActionTooltip } from '../ui/ActionTooltip'
 import { ContextMenu, type ContextMenuEntry, type ContextMenuPosition } from '../ui/ContextMenu'
@@ -305,6 +307,7 @@ export function ThreadHeader({
   }
   const pluginMenuItems: ContextMenuEntry[] = resolveDesktopPluginThreadMenuItems(threadMenuResolvers, threadMenuContext)
     .map((entry) => toContextMenuEntry(entry, () => setMenuPosition(null)))
+  const ownedMenuItems = ownedThread ? conductorMenuEntries(isConductorRecord(ownedThread) ? ownedThread : null, t, () => setMenuPosition(null)) : []
   const menuItems: ContextMenuEntry[] = ownedThread
     ? [
         ...(ownedThread.presentation === 'chat'
@@ -317,9 +320,9 @@ export function ThreadHeader({
                 setMenuPosition(null)
                 toggleSteps(threadId)
               }
-            }, ...(pluginMenuItems.length > 0 ? [{ type: 'separator' as const }] : [])]
+            }, ...(ownedMenuItems.length > 0 ? [{ type: 'separator' as const }] : [])]
           : []),
-        ...pluginMenuItems
+        ...ownedMenuItems
       ]
     : [
     ...(showOpenIn
@@ -536,17 +539,17 @@ export function ThreadHeader({
 }
 
 function SpaceBreadcrumb({ threadId }: { threadId: string }): JSX.Element | null {
-  const locale = useLocale()
+  const t = useT()
   const active = useActiveSpace()
-  if (!active || active.location.kind !== 'thread' || active.location.threadId !== threadId || !isFollowedChatLocation(active)) return null
-  const label = resolveDesktopPluginLabel(active.space.label, locale)
+  if (!active || active.threadId !== threadId || !isFollowedChatLocation(active)) return null
+  const label = t('conductor.name')
   return (
     <>
       <button
         type="button"
         className="dc-quiet-action"
         data-tone="secondary"
-        onClick={() => openSpaceHome(active.space)}
+        onClick={openSpaceHome}
         data-testid="space-breadcrumb"
         style={{ flexShrink: 0, fontSize: 'var(--conversation-font-size)', fontWeight: 600, whiteSpace: 'nowrap' }}
       >

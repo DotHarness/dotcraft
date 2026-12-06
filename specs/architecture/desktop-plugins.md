@@ -4,7 +4,7 @@
 | --- | --- |
 | Version | 0.17.0 |
 | Status | Living |
-| Date | 2026-12-01 |
+| Date | 2026-12-06 |
 | Parent Specs | [Plugin Architecture](plugin-architecture.md), [Tool Architecture](tools-architecture.md) |
 
 ## Overview
@@ -120,8 +120,6 @@ A plugin main view that browses or manages a collection uses the Host catalog fr
 Rows and tables inside a group remain plugin code built from theme tokens.
 
 `SummarySection` (`{ title, actions?, children }`) and `SummaryRow` (`{ leading, label, meta?, detail?, title?, onClick? }`) render a Summary section and its rows with Core's presentation. A row with `onClick` is a button. `detail` is a short note on how the thread used the row's item. The compact Summary leaves it out, and the Sources detail tab shows it under the row as it does Core's usage notes.
-
-`SidebarRow` (`{ icon, label, active?, threadId?, contextMenu?, onClick }`) renders one navigation row of a space sidebar with Core's sidebar row presentation. A row with `threadId` shows that thread's status in the same slot and vocabulary as a thread row: a quiet pause icon when paused, otherwise the waiting badge, failed dot, running indicator, or unread mark. When `contextMenu` supplies `Menu` entries, right-clicking the row opens Core's context menu with those entries.
 
 `MascotOutfit` (`{ pack, wear, children }`) dresses the Composer character it wraps in a `composer.mascot` wrapper. The person's own mascot wears the `wear` items in place of its own for those slots and keeps its palette, other slots, expressions, and motion. `pack` is an avatar extension pack holding the plugin's items ([Avatar System §5.1](../features/avatar-system.md#51-extension-packs-registries-and-outfit-presets)).
 
@@ -253,7 +251,7 @@ interface DesktopPluginThreadSurfaceContext {
 }
 ```
 
-`thread.header.actions` holds compact controls for the current thread, each a single UI-kit icon button; the Host owns spacing, order, and header height. `ui.addThreadMenuItems(resolver, options?)` contributes `Menu` entries to the thread header's overflow menu for the active `DesktopPluginThreadSurfaceContext`, ordered like additive surfaces. For an owned thread, Core omits project-scoped, pin, rename, and fork items so the overflow menu presents only plugin-contributed entries and hides the trigger when none apply.
+`thread.header.actions` holds compact controls for the current thread, each a single UI-kit icon button; the Host owns spacing, order, and header height. `ui.addThreadMenuItems(resolver, options?)` contributes `Menu` entries to the thread header's overflow menu for the active `DesktopPluginThreadSurfaceContext`, ordered like additive surfaces.
 
 The conversation asides add layout:
 
@@ -317,7 +315,7 @@ The plan is the thread's saved snapshot. `implementsPlan` identifies the executi
 
 The seat stays mounted after the turn ends, so a contribution decides from how the turn ended whether its status still applies. Content renders in the reading column with the transcript's spacing, and an empty contribution takes no space.
 
-`summary.sections` mounts wherever the Summary shows a thread, pinned or as a popover, once the Summary has loaded, and receives the thread surface context. In a thread a plugin owns ([Owned threads](#owned-threads)), the Summary is headed by the owned thread's title and shows Core's Chats, background tasks, and context sections with contributed sections. Sources, environment, SubAgents, and plan describe project work, which an owned thread leaves to the chats it starts. A contribution builds its section from the UI kit's `SummarySection` and `SummaryRow`, so it matches Core's sections, and renders nothing when it has nothing to show. `summary.sources` mounts in the same places and in the thread's Sources detail tab, and renders `SummaryRow`s alone. The detail tab lays them out as entries alongside Core's sources. Each mount loads its own rows when it appears, including while a turn is running, so opening the detail tab mid-turn lists the same rows as the Summary. The Summary's Sources section is hidden while neither Core nor any contribution has a row. Contributed rows share the Summary preview limit with Core's rows and all appear in the detail tab.
+`summary.sections` mounts wherever the Summary shows a thread, pinned or as a popover, once the Summary has loaded, and receives the thread surface context. In the [conductor](../features/conductor.md#6-desktop-surfaces), contributed sections follow the sections that Core shows there. A contribution builds its section from the UI kit's `SummarySection` and `SummaryRow`, so it matches Core's sections, and renders nothing when it has nothing to show. `summary.sources` mounts in the same places and in the thread's Sources detail tab, and renders `SummaryRow`s alone. The detail tab lays them out as entries alongside Core's sources. Each mount loads its own rows when it appears, including while a turn is running, so opening the detail tab mid-turn lists the same rows as the Summary. The Summary's Sources section is hidden while neither Core nor any contribution has a row. Contributed rows share the Summary preview limit with Core's rows and all appear in the detail tab.
 
 ## Convenience contributions
 
@@ -331,50 +329,12 @@ The convenience contribution contract is the concise API for common integrations
 | Command | Adds command discovery, availability, argument handling, and invocation. |
 | Tool renderer | Adds exact-presentation rendering with Core and generic fallbacks. |
 | Message action | Adds an action to the standard assistant-message action area. |
-| Space | Adds one sidebar destination and a sidebar of its own while one of its locations is open. |
 
 These kinds are not an authorization list. Their ordering, fallback, localization, and navigation remain Host-owned. Tool renderers change presentation only; MCP App presentation stays on its sandboxed path. Composer UI uses named surfaces rather than a separate contribution family.
 
 A contribution label carries a `default` string and an optional `translations` map. The Host resolves it against the normalized app locale it reports through `environment`, normalizing translation keys too (`zh`, `zh-CN`, and `zh-Hans` are one entry). A key outside the supported locale set never matches; the label falls back to `default`.
 
 A contribution may supply a React icon component; otherwise the Host renders a fallback glyph. There is no glyph-name vocabulary.
-
-### Spaces
-
-A space gathers a plugin's main views and the threads it owns behind one sidebar entry, so a product made of a conversation and a view reads as one place:
-
-```ts
-interface DesktopPluginSpaceContribution {
-  readonly id: string
-  readonly label: DesktopLocalizedText
-  readonly icon?: DesktopPluginContributionIcon
-  readonly order?: number
-  readonly views: readonly string[]
-  readonly sidebar: ComponentType<DesktopPluginSpaceSidebarProps>
-  readonly guide?: DesktopPluginSpaceGuide
-  readonly contextMenu?: (host: DesktopPluginHost) => readonly MenuEntry[]
-  open(host: DesktopPluginHost): void | Promise<void>
-}
-
-interface DesktopPluginSpaceGuide {
-  readonly title: DesktopLocalizedText
-  readonly body: DesktopLocalizedText
-  readonly action: DesktopLocalizedText
-  readonly media: ComponentType
-}
-
-interface DesktopPluginSpaceSidebarProps extends DesktopPluginViewProps {
-  readonly location: { readonly kind: "view"; readonly viewId: string } | { readonly kind: "thread"; readonly threadId: string }
-}
-```
-
-- A space's locations are the plugin's main views named in `views` and the threads the plugin owns with that space's `id`. While the space is open, a chat [linked](#linked-chats) to its owned thread is one of its locations too: opening it, from the space's sidebar or anywhere else, keeps the space open with that chat as the location, from the first frame of the switch. The chat's header leads its title with the space's label as a breadcrumb that returns to the space's last view, or calls `open`, and archiving the chat does the same. The sidebar keeps showing the space throughout navigation between its locations, including when the breadcrumb returns across workspaces. A linked chat opened while the space is closed opens outside it.
-- A space's entry is a sidebar destination like a plugin main view, ordered with them by `order`. It is pinned by default, and the person can unpin it to More and pin it again. Selecting the entry returns to the view last open in the space. Otherwise it calls `open`, which navigates with the ordinary Host operations, so a plugin reaching an owned thread confirms it through `threads.ensureOwned` each time.
-- A main view named in a space is reached only through it: it is not a sidebar destination, a More item, or a pin, and `openMainView` on it opens the space.
-- While the active location belongs to a space, the Host keeps the persistent sidebar header, `New chat`, pinned destinations (marking the active space row), `More`, and footer, replacing only the lower thread-list body with the contribution's `sidebar`, headed by the space's section title when the space has main views. A space whose only location is its owned thread has no section title, since its destination already names it. There is no separate `Back to app` row. Selecting the active space row again, from any of its locations, returns to the recorded location outside the space, even if that location is a linked chat. The Host owns the frame and the sidebar's width and collapse. The contribution renders its rows with `SidebarRow`.
-- A space destination in the sidebar (and inside the `More` menu, without rolling badges onto the `More` trigger itself) displays the status of the space's owned thread across workspaces while the space is closed: a quiet neutral pause icon when paused, otherwise waiting badge, failed dot, running spinner, or a restrained neutral unread count pill (`1`–`99+`). While a space with main views is open, its destination omits the duplicate mark so a sidebar row inside the space owns it. A space whose only location is its owned thread keeps the mark on its destination. When `contextMenu` returns `Menu` entries, right-clicking the pinned space destination shows them above `Unpin from sidebar`.
-- A space may declare a `guide`: a [feature guide](../clients/desktop-client.md#69-feature-guides) that introduces it. The plugin decides when its usage shows the space would help and calls `host.ui.requestSpaceGuide(spaceId)`. The Host owns everything else: the guide shows as a coachmark beside the space's pinned sidebar entry at the next pause, under the same limits as Desktop's own readiness guides, and never while the entry is in More. `media` renders inert on the guide's gradient band. The guide's action enters the space, and entering the space by any route settles the guide. A plugin cannot request a guide before it runs, so Desktop introduces the bundled Conductor space itself while that plugin is not installed ([Desktop §6.9](../clients/desktop-client.md#69-feature-guides)). That guide installs the plugin, enters the space, and shares the space guide's record.
-- On entering a space, the Host records the location it left, including its workspace. Back returns there, switching workspace when an owned thread's workspace replaced it. Moving between the space's own locations keeps the record, including while a workspace switch is in progress. Opening a location outside the space leaves the space without returning, and the record is dropped. Archiving the open owned thread leaves the space as Back does.
 
 ## Runtime lifecycle
 
@@ -402,7 +362,7 @@ Verified cache entries survive disconnects; superseded revisions and removed plu
 
 ## Host and compatibility contract
 
-Every Desktop extension receives the same Host contract: the four primitives plus stable product operations for metadata, locale and theme, session state, SubAgent state, navigation, open targets, project actions, notifications, AppServer, MCP tool calls, workspaces, owned threads and linked chats, Oratorio, satellites, thread routes, and screen sessions. It is a supported authoring API, not a security membrane. Main-process validation remains a service invariant rather than a plugin permission.
+Every Desktop extension receives the same Host contract: the four primitives plus stable product operations for metadata, locale and theme, session state, SubAgent state, navigation, open targets, project actions, notifications, AppServer, MCP tool calls, workspaces, Oratorio, satellites, thread routes, and screen sessions. It is a supported authoring API, not a security membrane. Main-process validation remains a service invariant rather than a plugin permission.
 
 Every `onChange` subscription below is generation-owned, carries a complete snapshot, and fires only when a value actually changes.
 
@@ -431,70 +391,12 @@ interface DesktopPluginSessionSnapshot {
 `session.workspacePath` matches the `active` entry from `workspaces.listLocalProjects()`; a Composer
 surface's `context.workspacePath` may differ. `busy` means a turn is running or waiting on user
 input. Approval state, Composer variant, and minimal chrome remain on the Composer surface context;
-`workspaces` owns workspace lists and switching. Each local project includes its `lastOpenedAt` timestamp when known.
+`workspaces` owns workspace lists and switching. Each local project includes its `lastOpenedAt` timestamp when known. `workspaces.onProjectConnected(listener)` notifies when a workspace project connection becomes ready.
 
 `workspaces.readImageAttachment(path)` returns an image attached to the owning workspace's
 conversation as a data URL, reading through that workspace's local or remote connection. It reads
 only its image attachment folders and rejects any other path, a non-image file, or an image over
 10 MiB.
-
-### Owned threads
-
-A plugin may own threads that serve as its product's conversation. `threads.ensureOwned` returns the plugin's thread for a key, creating it in the default Chat workspace the first time:
-
-```ts
-interface DesktopPluginOwnedThreadRequest {
-  readonly key: string
-  readonly space?: string
-  readonly title: string
-  readonly config: DesktopPluginOwnedThreadConfig
-  readonly silentReplyToken?: string
-  readonly presentation?: "chat"
-}
-
-interface DesktopPluginOwnedThreadConfig {
-  readonly developerInstructions: string
-  readonly approvalPolicy?: "prompt" | "autoApprove"
-}
-
-interface DesktopPluginOwnedThread {
-  readonly threadId: string
-  readonly workspacePath: string
-  readonly paused?: boolean
-  readonly lastCheckIn?: { readonly checkedAt: string; readonly fingerprint: string }
-}
-```
-
-- Desktop records each owned thread per plugin and key in its per-user state. A later call returns the recorded thread while it exists, and creates a new one when it was deleted. `threads.findOwned(key)` returns the recorded thread without creating one, or `null`, so a plugin can recognize its thread before the person opens it. `threads.onOwnedChange(key, listener)` notifies whenever that key's owned thread is created, updated, paused/resumed, or removed.
-- `threads.setOwnedPaused(key, paused)` persists the paused flag on the owned record. While paused, Desktop holds incoming linked-chat reports for that thread and rejects background check-in requests for it. Resuming flushes held reports.
-- `threads.recordCheckIn(key, fingerprint)` stores the current time and the plugin's fingerprint as the owned record's `lastCheckIn`, so a plugin can tell what its last proactive check saw across reloads, workspace switches, and restarts. Archiving the owned thread drops it with the record.
-- `threads.archiveOwned(key)` archives the owned thread on its AppServer, removes the owned record, clears linked chats for that parent thread while leaving child chats intact, and leaves the active space if it was open.
-- `threads.listRunningThreads({ excludeThreadId?, finishedSinceMs? })` aggregates active/waiting threads and recently finished unread threads across currently connected projects without starting any LLM turn. It leaves out `excludeThreadId` and the chats whose reports that thread stopped ([Desktop client, Following chats](../clients/desktop-client.md#514-desktop-runtime-thread-tools)). `workspaces.onProjectConnected(listener)` notifies when a workspace project connection becomes ready.
-- `threads.startBackgroundCheckIn({ key, prompt, requireExistingTurns?, notificationTitle? })` starts a hidden kickoff turn on the plugin's owned thread when it is not paused, archived, or busy (and has at least one turn when `requireExistingTurns` is not `false`). When the turn replies with nothing or with exactly the owned thread's `silentReplyToken` (such as `DONT_NOTIFY`), Desktop marks it read and suppresses OS notifications, and the conversation leaves out a completed turn that has no message from the person and replies with that token. For non-silent replies on any owned thread while the window is unfocused, Desktop posts a deduplicated OS notification that opens the thread on click and clears once read.
-- The thread starts in its own chat folder with Desktop's thread tools and standalone-chat instructions, like any new chat, followed by the plugin's instructions and approval policy. When a later call's configuration differs from the one last applied, Desktop updates the thread's configuration before returning, so a plugin update reaches its existing thread.
-- `presentation: "chat"` shows the thread as a messenger chat rather than a transcript: one flat sequence with no turns, the person's messages in their bubble on the right and each paragraph of a completed reply as a bubble on the left, grouped while replies follow within five minutes, the cards of chats a turn started after its bubbles, and centred time lines before a reply ten minutes after the previous reply and before the person's message an hour after it. Message actions float in a hover tray beside the bubble and in the menu its `More message actions` and right-click open, with no reserved row under a message. Reasoning, tool calls, interim commentary, and work summaries stay out. While a turn runs, the working line at the end names the live tool's activity, thinking, or writing a reply. `Show steps` heads the thread's `More actions` menu as a checkable item that switches the thread to the ordinary transcript and is remembered per thread.
-- `space` attaches the thread to one of the plugin's spaces, so opening it opens that space.
-- Desktop leaves an owned thread out of its thread lists, search, and archived threads. The thread stays an ordinary AppServer thread, so other clients list it like any Chats thread.
-- Disabling or uninstalling the plugin keeps its threads and their records, so re-enabling it returns the same conversations.
-
-### Linked chats
-
-`threads.linked(parentThreadId)` returns the chats Desktop follows for a thread ([Desktop client, Following chats](../clients/desktop-client.md#514-desktop-runtime-thread-tools)), newest first. `threads.onLinkedChange(parentThreadId, listener)` notifies with the complete list when a chat is linked or removed, or its title, state, or read state changes.
-
-```ts
-interface DesktopPluginLinkedChat {
-  readonly threadId: string
-  readonly projectId: string
-  readonly projectName: string
-  readonly workspacePath: string
-  readonly title: string
-  readonly state: "idle" | "working" | "waiting" | "done" | "failed" | "stopped"
-  readonly unread: boolean
-  readonly createdAt: string
-}
-```
-
-`state` is the product reading Desktop shows on the chat's card: `waiting` means the chat needs the person's approval, input, or plan confirmation. `unread` follows the chat's server read receipt ([Thread Read State](../features/thread-read-state.md)) and becomes `false` once the person reads the chat anywhere, so an indicator for a finished chat can clear while its `state` stays `done` or `failed`.
 
 ### SubAgent state
 
