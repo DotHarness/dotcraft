@@ -1,16 +1,24 @@
 import { useState, type JSX, type MouseEvent as ReactMouseEvent } from 'react'
 import { FolderOpen, Unlink } from 'lucide-react'
-import { useT } from '../../contexts/LocaleContext'
+import { useLocale, useT } from '../../contexts/LocaleContext'
 import { useLinkedChatPull } from '../../stores/linkedChatPull'
 import { unfollowLinkedChat, useLinkedChats } from '../../stores/linkedChatsStore'
 import { useDetailPanelStore } from '../../stores/detailPanelStore'
 import { canShowFollowedChat, useSideChatStore } from '../../stores/sideChatStore'
 import { addToast } from '../../stores/toastStore'
+import { useWorkspaceProjectsStore } from '../../stores/workspaceProjectsStore'
+import type { ForgePullSummary } from '../../../shared/forgeReferences'
 import type { LinkedChatSummary } from '../../../shared/linkedChats'
+import { sameWorkspaceProjectKey } from '../../../shared/workspaceProjectKey'
+import type { ThreadSummary } from '../../types/thread'
+import { formatRelativeTime } from '../../utils/relativeTime'
 import { groupLinkedChats } from '../conversation/summary/linkedChatGroups'
 import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
 import { Spinner } from '../ui/Spinner'
 import { openThread } from './projectConnectionActions'
+import { projectIdentity } from './projectThreads'
+import { SidebarEntryDetailsCard } from './SidebarEntryDetailsCard'
+import { ThreadEntryDetailsContent } from './ThreadEntryDetails'
 import { ThreadPullRequestGlyph } from './ThreadPullRequest'
 import { ThreadWaitingBadge } from './ThreadWaitingBadge'
 import styles from './FollowingChats.module.css'
@@ -73,6 +81,14 @@ function FollowingChatRow({ parentThreadId, chat, open }: {
   open: boolean
 }): JSX.Element {
   const t = useT()
+  const locale = useLocale()
+  const pull = useLinkedChatPull(chat)
+  const lastActiveAt = useWorkspaceProjectsStore(({ projects, chat: chatProject }) => {
+    const project = projects.find((candidate) => sameWorkspaceProjectKey(projectIdentity(candidate), chat.projectId))
+      ?? (chatProject && sameWorkspaceProjectKey(projectIdentity(chatProject), chat.projectId) ? chatProject : undefined)
+    return (project?.threads as ThreadSummary[] | undefined)
+      ?.find((thread) => thread.id === chat.threadId)?.lastActiveAt
+  })
   const [menu, setMenu] = useState<ContextMenuPosition | null>(null)
   const openInProject = (): void => {
     void openThread(chat.threadId, chat.projectId)
@@ -97,22 +113,37 @@ function FollowingChatRow({ parentThreadId, chat, open }: {
 
   return (
     <>
-      <button
-        type="button"
-        className={styles.row}
-        aria-current={open ? 'page' : undefined}
-        title={`${chat.title} · ${chat.projectName}`}
-        onClick={openChat}
-        onContextMenu={onContextMenu}
+      <SidebarEntryDetailsCard
+        label={chat.title}
+        width={240}
+        interactive
+        content={
+          <ThreadEntryDetailsContent
+            title={chat.title}
+            projectName={chat.projectName}
+            relativeTime={lastActiveAt ? formatRelativeTime(lastActiveAt, new Date(), locale) : undefined}
+            branchLabel={chat.git?.branch || chat.git?.worktreeBranch || null}
+            pull={pull}
+            wrapTitle
+          />
+        }
       >
-        <span className={styles.meta}>
-          <span className={styles.title}>{chat.title}</span>
-          <span className={styles.project}>{chat.projectName}</span>
-        </span>
-        <span className={styles.status}>
-          <FollowingChatStatus chat={chat} open={open} />
-        </span>
-      </button>
+        <button
+          type="button"
+          className={styles.row}
+          aria-current={open ? 'page' : undefined}
+          onClick={openChat}
+          onContextMenu={onContextMenu}
+        >
+          <span className={styles.meta}>
+            <span className={styles.title}>{chat.title}</span>
+            <span className={styles.project}>{chat.projectName}</span>
+          </span>
+          <span className={styles.status}>
+            <FollowingChatStatus chat={chat} open={open} pull={pull} />
+          </span>
+        </button>
+      </SidebarEntryDetailsCard>
       {menu ? (
         <ContextMenu
           position={menu}
@@ -135,9 +166,12 @@ function FollowingChatRow({ parentThreadId, chat, open }: {
   )
 }
 
-function FollowingChatStatus({ chat, open }: { chat: LinkedChatSummary; open: boolean }): JSX.Element | null {
+function FollowingChatStatus({ chat, open, pull }: {
+  chat: LinkedChatSummary
+  open: boolean
+  pull: ForgePullSummary | null
+}): JSX.Element | null {
   const t = useT()
-  const pull = useLinkedChatPull(chat)
   if (chat.status === 'waitingForInput') {
     return <ThreadWaitingBadge status={chat.waitingFor === 'approval' ? 'approval' : 'input'} />
   }

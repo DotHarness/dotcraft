@@ -122,51 +122,79 @@ export function useThreadEntryDetails({
         : null
   )
   const checking = canInspectGit && (!head || head.status === 'checking')
-  const title = thread.displayName?.trim() || ''
-
   return {
     onOpen: ensureHead,
     pull,
     // A row shows only the thread's own branch, never the workspace's current HEAD.
     rowPull: recordedOrigin ? originPull : worktreeBranch ? pathPull : null,
     content: (
-      <>
-        <div
-          className={
-            origin
-              ? 'sidebar-entry-details-header sidebar-entry-details-header--with-origin'
-              : 'sidebar-entry-details-header'
-          }
-        >
-          <span className="sidebar-entry-details-title" title={title}>{title}</span>
-          {origin && <span className="sidebar-entry-details-origin">{origin}</span>}
-          <span className="sidebar-entry-details-meta">{relativeTime}</span>
-        </div>
-        {projectName && (
-          <div className="sidebar-entry-details-row">
-            <Folder size={14} strokeWidth={1.8} aria-hidden />
-            <span>{projectName}</span>
-          </div>
-        )}
-        {startedFrom}
-        {checking ? (
-          <div className="sidebar-entry-details-row" aria-busy="true" aria-label="Git">
-            <GitBranch size={14} strokeWidth={1.8} aria-hidden />
-            <Skeleton width={72} height={10} />
-          </div>
-        ) : branchLabel ? (
-          <div className="sidebar-entry-details-row">
-            <GitBranch size={14} strokeWidth={1.8} aria-hidden />
-            <span>{branchLabel}</span>
-          </div>
-        ) : null}
-        {!checking && pull && <ThreadPullRequestRow pull={pull} />}
+      <ThreadEntryDetailsContent
+        title={thread.displayName?.trim() || ''}
+        projectName={projectName}
+        relativeTime={relativeTime}
+        origin={origin}
+        startedFrom={startedFrom}
+        branchLabel={branchLabel}
+        checking={checking}
+        pull={pull}
+      >
         {scheduledTasks && scheduledTasks.length > 0 && (
           <ThreadScheduledTaskRows automations={scheduledTasks} interactive={scheduledTasksInteractive} />
         )}
-      </>
+      </ThreadEntryDetailsContent>
     )
   }
+}
+
+export function ThreadEntryDetailsContent({
+  title, projectName, relativeTime, origin, startedFrom, branchLabel, checking = false, pull, wrapTitle = false, children
+}: {
+  title: string
+  projectName: string | null
+  relativeTime?: string
+  origin?: ReactNode
+  startedFrom?: ReactNode
+  branchLabel: string | null
+  checking?: boolean
+  pull: ForgePullSummary | null
+  wrapTitle?: boolean
+  children?: ReactNode
+}): JSX.Element {
+  return (
+    <>
+      <div
+        className={
+          origin
+            ? 'sidebar-entry-details-header sidebar-entry-details-header--with-origin'
+            : 'sidebar-entry-details-header'
+        }
+      >
+        <span className="sidebar-entry-details-title" data-wrap={wrapTitle || undefined} title={wrapTitle ? undefined : title}>{title}</span>
+        {origin && <span className="sidebar-entry-details-origin">{origin}</span>}
+        {relativeTime && <span className="sidebar-entry-details-meta">{relativeTime}</span>}
+      </div>
+      {projectName && (
+        <div className="sidebar-entry-details-row">
+          <Folder size={14} strokeWidth={1.8} aria-hidden />
+          <span>{projectName}</span>
+        </div>
+      )}
+      {startedFrom}
+      {checking ? (
+        <div className="sidebar-entry-details-row" aria-busy="true" aria-label="Git">
+          <GitBranch size={14} strokeWidth={1.8} aria-hidden />
+          <Skeleton width={72} height={10} />
+        </div>
+      ) : branchLabel ? (
+        <div className="sidebar-entry-details-row">
+          <GitBranch size={14} strokeWidth={1.8} aria-hidden />
+          <span>{branchLabel}</span>
+        </div>
+      ) : null}
+      {!checking && pull && <ThreadPullRequestRow pull={pull} />}
+      {children}
+    </>
+  )
 }
 
 export function workspacePathName(path: string | null | undefined): string | null {

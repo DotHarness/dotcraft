@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest'
 import type { LinkedChatSummary } from '../../shared/linkedChats'
@@ -41,11 +41,14 @@ function switchForeground(path: string): void {
   useThreadStore.getState().resetForeground()
 }
 
-function setupConductor(followedChats: Array<[threadId: string, workspacePath: string]>): void {
-  const chats = followedChats.map(([threadId, workspacePath]): LinkedChatSummary => ({
+function followedChat(threadId: string, workspacePath: string): LinkedChatSummary {
+  return {
     threadId, workspacePath, projectId: workspacePath, projectName: workspacePath, title: threadId,
     status: 'running', followed: true, createdAt: ''
-  }))
+  }
+}
+
+function setupConductor(chats: LinkedChatSummary[]): void {
   installDesktopApiMock({
     initialLocale: 'en',
     workspace: { switch: async () => {} },
@@ -54,6 +57,13 @@ function setupConductor(followedChats: Array<[threadId: string, workspacePath: s
   useOwnedThreadsStore.getState().setRecords([RECORD])
   useLinkedChatsStore.getState().setLinkedChats(RECORD.threadId, chats)
   useUIStore.getState().setActiveMainView('conversation')
+}
+
+function renderFollowingChats(): void {
+  render(createElement(LocaleProvider, {
+    loadSettings: false,
+    children: createElement(FollowingChats, { parentThreadId: RECORD.threadId })
+  }))
 }
 
 function completeProjectThreadOpen(path: string, threadId: string): void {
@@ -91,16 +101,13 @@ describe('Conductor space', () => {
   })
 
   it.each([RECORD.workspacePath, PROJECT_PATH])('opens a followed chat as a normal conversation in %s', async (path) => {
-    setupConductor([['followed', path]])
+    setupConductor([followedChat('followed', path)])
     switchForeground(RECORD.workspacePath)
     useThreadStore.getState().setActiveThreadId(RECORD.threadId)
     onTestFinished(startSpaceTracking())
     const { result } = renderHook(useActiveSpace)
 
-    render(createElement(LocaleProvider, {
-      loadSettings: false,
-      children: createElement(FollowingChats, { parentThreadId: RECORD.threadId })
-    }))
+    renderFollowingChats()
     expect(result.current).toBe(RECORD.threadId)
     fireEvent.contextMenu(screen.getByRole('button', { name: /^followed\b/ }))
     await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Open in project' })) })
@@ -118,8 +125,25 @@ describe('Conductor space', () => {
     ])
   })
 
+  it('describes a followed row on hover and dismisses its details when the row menu opens', async () => {
+    setupConductor([{
+      ...followedChat('followed', PROJECT_PATH),
+      projectName: 'Project A',
+      git: { branch: 'feature/report' }
+    }])
+
+    renderFollowingChats()
+    const row = screen.getByRole('button', { name: /^followed.*Project A/ })
+    fireEvent.mouseEnter(row)
+    expect(await screen.findByRole('button', { description: /Project A.*feature\/report/ })).toBe(row)
+
+    fireEvent.contextMenu(row)
+    expect(screen.getByRole('menuitem', { name: 'Open in project' })).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'followed' })).toBeNull())
+  })
+
   it('returns to the project conversation even when the conductor follows it', async () => {
-    setupConductor([['original', PROJECT_PATH]])
+    setupConductor([followedChat('original', PROJECT_PATH)])
     switchForeground(PROJECT_PATH)
     useThreadStore.getState().setActiveThreadId('original')
     onTestFinished(startSpaceTracking())

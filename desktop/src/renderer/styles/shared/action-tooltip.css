@@ -134,6 +134,11 @@
   white-space: nowrap;
 }
 
+.sidebar-entry-details-title[data-wrap] {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .sidebar-entry-details-meta {
   flex-shrink: 0;
   color: var(--text-dimmed);
