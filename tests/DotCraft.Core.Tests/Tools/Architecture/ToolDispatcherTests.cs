@@ -10,7 +10,7 @@ using Xunit;
 
 namespace DotCraft.Core.Tests.Tools.Architecture;
 
-public sealed class ToolDispatcherTests
+public sealed partial class ToolDispatcherTests
 {
     [Fact]
     public async Task DispatchProviderFlatCallAsync_UsesExactReverseMapAndPreservesCanonicalContext()

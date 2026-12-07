@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using Microsoft.Extensions.AI;
 using ContextUsageSnapshot = DotCraft.Sessions.Wire.ContextUsageSnapshot;
 
 namespace DotCraft.Sessions;
@@ -31,7 +32,7 @@ internal sealed class SessionEventChannel(
     private string NextEventId() =>
         nextEventId?.Invoke() ?? $"evt_{Interlocked.Increment(ref _eventSequence):D4}";
 
-    private void Write(SessionEventType type, string? itemId, object? payload)
+    private void Write(SessionEventType type, string? itemId, object? payload, (int Text, int Images)? inputCounts = null)
     {
         var evt = new SessionEvent
         {
@@ -41,7 +42,8 @@ internal sealed class SessionEventChannel(
             TurnId = turnId,
             ItemId = itemId,
             Timestamp = DateTimeOffset.UtcNow,
-            Payload = payload
+            Payload = payload,
+            UserInputCounts = inputCounts
         };
         publish?.Invoke(evt);
         _channel.Writer.TryWrite(evt);
@@ -105,12 +107,29 @@ internal sealed class SessionEventChannel(
         Write(SessionEventType.ItemDelta, item.Id, deltaPayload);
 
     // Spec (appserver-protocol.md §6.3): item/completed must carry status="completed" with completedAt set.
-    public void EmitItemCompleted(SessionItem item)
+    public void EmitItemCompleted(SessionItem item) => CompleteItem(item, null);
+
+    public void EmitUserInputCompleted(SessionItem item, IList<AIContent> content)
+    {
+        var text = 0;
+        var images = 0;
+        foreach (var part in content)
+        {
+            if (part is TextContent)
+                text++;
+            else if (part is DataContent data && data.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
+                || part is UriContent uri && uri.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                images++;
+        }
+        CompleteItem(item, (text, images));
+    }
+
+    private void CompleteItem(SessionItem item, (int Text, int Images)? inputCounts)
     {
         var snapshot = SnapshotItem(item);
         snapshot.Status = ItemStatus.Completed;
         snapshot.CompletedAt ??= DateTimeOffset.UtcNow;
-        Write(SessionEventType.ItemCompleted, item.Id, snapshot);
+        Write(SessionEventType.ItemCompleted, item.Id, snapshot, inputCounts);
     }
 
     // -------------------------------------------------------------------------

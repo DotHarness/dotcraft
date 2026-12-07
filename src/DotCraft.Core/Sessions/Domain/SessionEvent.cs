@@ -43,6 +43,8 @@ public sealed class SessionEvent
     [JsonIgnore]
     public ThreadSummaryRuntime? RuntimeSnapshot { get; set; }
 
+    internal (int Text, int Images)? UserInputCounts { get; init; }
+
     // Typed payload accessors
 
     [JsonIgnore]

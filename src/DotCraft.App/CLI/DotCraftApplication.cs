@@ -216,10 +216,11 @@ internal static class DotCraftApplication
         }
 
         var configPath = Path.Combine(botPath, "config.json");
+        var configDescriptors = ConfigSchemaRegistrations.CreateDescriptorRegistry();
         AppConfig config;
         try
         {
-            config = AppConfig.LoadWithGlobalFallback(configPath);
+            config = AppConfig.LoadWithGlobalFallback(configPath, globalConfigPath: null, configDescriptors);
         }
         catch (Exception ex)
         {
@@ -281,7 +282,7 @@ internal static class DotCraftApplication
                     .AddSingleton(moduleRegistry)
                     .AddSingleton(cliArgs)
                     .AddSingleton<IConfigSchemaProvider>(ConfigSchemaRegistrations.CreateSchemaProvider())
-                    .AddSingleton<IConfigDescriptorRegistry>(ConfigSchemaRegistrations.CreateDescriptorRegistry())
+                    .AddSingleton<IConfigDescriptorRegistry>(configDescriptors)
                     .AddDotCraftHarness(config, options =>
                     {
                         options.WorkspacePath = workspacePath;

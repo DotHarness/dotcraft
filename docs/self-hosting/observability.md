@@ -48,7 +48,10 @@ The **Instructions** filter shows the `AGENTS.md` content the session actually c
 
 To feed trace events into your own dashboard, the HTTP endpoints and event types are listed in [Dashboard API](../extend/protocols/dashboard-api). Dashboard renders that same data, and the AppServer protocol pushes it over Wire Protocol.
 
+To collect usage from every developer's machine in your organization's own OpenTelemetry backend, turn on [Team telemetry](./telemetry).
+
 ## Related docs
 
 - [Security](./security) — which actions need approval, and where Dashboard's blocked records come from
 - [Server Deployment](./server-deployment) — run Dashboard and AppServer together on a server
+- [Team telemetry](./telemetry) — send usage from every machine to your own collector

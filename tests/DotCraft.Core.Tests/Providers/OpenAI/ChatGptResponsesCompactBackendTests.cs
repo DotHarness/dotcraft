@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text.Json;
 using DotCraft.Agents;
 using DotCraft.Configuration;
@@ -199,18 +201,39 @@ public sealed class ChatGptResponsesCompactBackendTests
         var transport = new FakeTransport(
             """
             {
-              "id": "compact_response_1",
+              "responseId": "compact_response_1",
+              "responseModel": "backend-model",
+              "inputTokens": 100,
+              "outputTokens": 10,
+              "cachedInputTokens": 20,
               "output": [
                 {"type":"retained","provider_field":{"value":1}},
                 {"type":"compaction","encrypted_content":"YWJjZA==","future_field":{"value":1}}
               ]
             }
             """);
+        const string Model = "native-compact-telemetry-test";
+        var spans = new ConcurrentQueue<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "DotCraft",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStopped = span =>
+            {
+                if (span.OperationName == $"chat {Model}")
+                    spans.Enqueue(span);
+            }
+        };
+        ActivitySource.AddActivityListener(listener);
+        var runtime = new EffectiveModelRuntime(
+            "configured-provider", Model, ModelProviderProtocols.OpenAIResponses, "Test",
+            string.Empty, string.Empty, 60, null, new ModelProviderCapabilities());
         var backend = new ProviderNativeCompactionBackend(
             "openai-responses-compact",
-            new OpenAIResponsesCompactor("gpt-test", useResponsesLite: false, transport,
+            new OpenAIResponsesCompactor(Model, useResponsesLite: false, transport,
                 rawRepresentationClient: new NoopChatClient()),
-            tokens => Threshold(tokens));
+            tokens => Threshold(tokens),
+            runtime, new AppConfig());
 
         var result = await backend.ExecuteAsync(
             new CompactionExecutionRequest(
@@ -241,6 +264,14 @@ public sealed class ChatGptResponsesCompactBackendTests
         Assert.Equal("priority", transport.RequestedServiceTier);
         Assert.Null(ProviderRequestServiceTierScope.Current);
         Assert.Equal(1, bridge.CaptureCount);
+
+        var span = Assert.Single(spans);
+        Assert.Equal("compaction", span.GetTagItem("dotcraft.request_kind"));
+        Assert.Equal("configured-provider", span.GetTagItem("gen_ai.provider.name"));
+        Assert.Equal("backend-model", span.GetTagItem("gen_ai.response.model"));
+        Assert.Equal(100L, span.GetTagItem("gen_ai.usage.input_tokens"));
+        Assert.Equal(10L, span.GetTagItem("gen_ai.usage.output_tokens"));
+        Assert.Equal(20L, span.GetTagItem("gen_ai.usage.cache_read.input_tokens"));
     }
 
     [Fact]

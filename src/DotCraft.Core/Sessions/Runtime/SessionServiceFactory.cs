@@ -62,7 +62,8 @@ public static class SessionServiceFactory
             threadToolSources: sp.GetService<ThreadToolSourceCatalog>());
         sessionService.ThreadTitleGenerator = new ModelThreadTitleGenerator(
             agentFactory.RuntimeContext.ChatClientRegistry,
-            () => appConfigMonitor?.Current ?? agentFactory.RuntimeContext.Config);
+            () => appConfigMonitor?.Current ?? agentFactory.RuntimeContext.Config,
+            events: agentFactory.ModelRequestEvents);
         sp.GetService<ToolInvocationRecorderRouter>()?.Bind(sessionService);
         sessionService.AttachRemoteRouteNotices();
         sessionService.AttachTerminalNotices();

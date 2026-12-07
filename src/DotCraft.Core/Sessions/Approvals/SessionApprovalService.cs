@@ -25,16 +25,18 @@ internal sealed class SessionApprovalService : IApprovalService
 
     private readonly ConcurrentDictionary<string, PendingApproval> _pending = new();
 
+    private readonly record struct Resolution(SessionApprovalDecision Decision, SessionApprovalDecisionSource? Source);
+
     private sealed class PendingApproval(
         string scopeKey,
         ApprovalRequestPayload payload,
-        TaskCompletionSource<SessionApprovalDecision> completion,
+        TaskCompletionSource<Resolution> completion,
         ShellApprovalRequest? shellRequest,
         bool persistAcceptAlways)
     {
         public string ScopeKey { get; } = scopeKey;
         public ApprovalRequestPayload Payload { get; } = payload;
-        public TaskCompletionSource<SessionApprovalDecision> Completion { get; } = completion;
+        public TaskCompletionSource<Resolution> Completion { get; } = completion;
 
         public ShellApprovalRequest? ShellRequest { get; } = shellRequest;
 
@@ -146,7 +148,8 @@ internal sealed class SessionApprovalService : IApprovalService
     /// Resolves a pending approval request with the user's decision.
     /// Returns false if no matching pending request exists.
     /// </summary>
-    public bool TryResolve(string requestId, SessionApprovalDecision decision)
+    public bool TryResolve(string requestId, SessionApprovalDecision decision,
+        SessionApprovalDecisionSource source = SessionApprovalDecisionSource.User)
     {
         PendingApproval? pending;
         lock (_gate)
@@ -166,14 +169,14 @@ internal sealed class SessionApprovalService : IApprovalService
         if (decision == SessionApprovalDecision.CancelTurn)
             _cancelTurn();
 
-        pending.Completion.TrySetResult(decision);
+        pending.Completion.TrySetResult(new Resolution(decision, source));
         return true;
     }
 
     public void ResolvePending(SessionApprovalDecision decision)
     {
         foreach (var requestId in _pending.Keys)
-            TryResolve(requestId, decision);
+            TryResolve(requestId, decision, SessionApprovalDecisionSource.Configuration);
     }
 
     /// <summary>
@@ -198,7 +201,7 @@ internal sealed class SessionApprovalService : IApprovalService
         }
 
         foreach (var pending in cancelled)
-            pending.Completion.TrySetResult(SessionApprovalDecision.CancelTurn);
+            pending.Completion.TrySetResult(new Resolution(SessionApprovalDecision.CancelTurn, null));
     }
 
     private void RecordResolution(string requestId, SessionApprovalDecision decision)
@@ -228,13 +231,14 @@ internal sealed class SessionApprovalService : IApprovalService
         ShellApprovalRequest? shellRequest = null,
         bool persistAcceptAlways = true)
     {
-        if (_sessionScopes.Contains(_turn.ThreadId, scopeKey))
+        if (_sessionScopes.Contains(_turn.ThreadId, scopeKey)
+            || (persistAcceptAlways && IsPersistedApproval(payload, shellRequest)))
+        {
+            ToolInvocationScope.ReportApproval(approved: true, "config");
             return true;
+        }
 
-        if (persistAcceptAlways && IsPersistedApproval(payload, shellRequest))
-            return true;
-
-        var tcs = new TaskCompletionSource<SessionApprovalDecision>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tcs = new TaskCompletionSource<Resolution>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_gate)
         {
             if (_closed)
@@ -251,8 +255,13 @@ internal sealed class SessionApprovalService : IApprovalService
             _runtimeSignalForBroadcast?.Invoke(_turn.ThreadId, SessionThreadRuntimeSignal.ApprovalRequested, _turn);
         }
 
-        var decision = await tcs.Task;
-        return decision.IsApproved();
+        var (decision, source) = await tcs.Task;
+        var approved = decision.IsApproved();
+        if (source == SessionApprovalDecisionSource.User)
+            ToolInvocationScope.ReportApproval(approved, "user");
+        else if (source == SessionApprovalDecisionSource.Configuration && approved)
+            ToolInvocationScope.ReportApproval(approved: true, "config");
+        return approved;
     }
 
     private bool IsPersistedApproval(ApprovalRequestPayload payload, ShellApprovalRequest? shellRequest)

@@ -127,8 +127,11 @@ internal sealed class SdkChatGptResponsesCompactTransport(ResponsesClient respon
                         var result = new ChatGptResponsesCompactResponse
                         {
                             ResponseId = response.Id,
+                            ResponseModel = response.Model,
                             InputTokens = response.Usage?.InputTokens,
                             OutputTokens = response.Usage?.OutputTokens,
+                            CachedInputTokens = response.Usage?.InputDetails?.CachedTokens,
+                            ReasoningOutputTokens = response.Usage?.OutputDetails?.ReasoningTokens,
                             Output = output
                         };
                         OpenAIResponsesCompactor.ValidateOutput(result);
@@ -180,9 +183,14 @@ internal sealed class SdkChatGptResponsesCompactTransport(ResponsesClient respon
         CompactCompletion? Response,
         JsonElement? Error);
 
-    private sealed record CompactCompletion(string? Id, string? Status, CompactUsage? Usage, JsonElement? Error);
+    private sealed record CompactCompletion(string? Id, string? Model, string? Status, CompactUsage? Usage, JsonElement? Error);
 
     private sealed record CompactUsage(
         [property: JsonPropertyName("input_tokens")] long? InputTokens,
-        [property: JsonPropertyName("output_tokens")] long? OutputTokens);
+        [property: JsonPropertyName("output_tokens")] long? OutputTokens,
+        [property: JsonPropertyName("input_tokens_details")] CompactInputDetails? InputDetails,
+        [property: JsonPropertyName("output_tokens_details")] CompactOutputDetails? OutputDetails);
+
+    private sealed record CompactInputDetails([property: JsonPropertyName("cached_tokens")] long? CachedTokens);
+    private sealed record CompactOutputDetails([property: JsonPropertyName("reasoning_tokens")] long? ReasoningTokens);
 }

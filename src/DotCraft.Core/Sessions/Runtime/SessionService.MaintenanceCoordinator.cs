@@ -444,7 +444,10 @@ public sealed partial class SessionService
                         runtime,
                         owner.AgentFactory.RuntimeContext.ChatClientRegistry.GetChatClient(runtime)),
                     pipeline.EvaluateThreshold,
-                    pipeline.EffectiveContextWindow),
+                    runtime,
+                    config,
+                    pipeline.EffectiveContextWindow,
+                    owner.AgentFactory.ModelRequestEvents),
                 pipeline.GetBackendFailureTracker);
         }
 

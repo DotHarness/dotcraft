@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using DotCraft.Agents;
 using DotCraft.Context;
 using DotCraft.Context.Compaction;
+using DotCraft.Core.Telemetry;
 using DotCraft.Mcp;
 using DotCraft.Skills;
 using DotCraft.Tools;
@@ -15,10 +16,12 @@ namespace DotCraft.Sessions;
 internal sealed class ThreadManager : IAsyncDisposable
 {
     private readonly DotCraft.Memory.PlanStore? _planStore;
+    private readonly ITelemetryEventSink? _telemetry;
 
-    public ThreadManager(DotCraft.Memory.PlanStore? planStore = null)
+    public ThreadManager(DotCraft.Memory.PlanStore? planStore = null, ITelemetryEventSink? telemetry = null)
     {
         _planStore = planStore;
+        _telemetry = telemetry;
         if (planStore is not null)
             planStore.Saved += OnPlanSaved;
     }
@@ -85,7 +88,7 @@ internal sealed class ThreadManager : IAsyncDisposable
     }
 
     public ThreadEventBroker GetBroker(string threadId) =>
-        _brokers.GetOrAdd(threadId, static id => new ThreadEventBroker(id));
+        _brokers.GetOrAdd(threadId, static (id, telemetry) => new ThreadEventBroker(id, telemetry), _telemetry);
 
     public ThreadRuntime SetThread(SessionThread thread)
     {

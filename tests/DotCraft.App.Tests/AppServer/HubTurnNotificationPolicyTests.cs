@@ -135,7 +135,8 @@ public sealed class HubTurnNotificationPolicyTests
         public IAsyncEnumerable<SessionEvent> SubscribeThreadAsync(string threadId, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<TurnInputAdmission> StartOrSteerTurnAsync(string threadId, IList<AIContent> content, SenderContext? sender = null, ChatMessage[]? messages = null, CancellationToken ct = default, SessionInputSnapshot? inputSnapshot = null, TurnSettingsOverrides? settings = null) => throw new NotSupportedException();
         public IAsyncEnumerable<SessionEvent> SubmitInputAsync(string threadId, IList<AIContent> content, SenderContext? sender = null, ChatMessage[]? messages = null, CancellationToken ct = default, SessionInputSnapshot? inputSnapshot = null) => throw new NotImplementedException();
-        public Task ResolveApprovalAsync(string threadId, string turnId, string requestId, SessionApprovalDecision decision, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task ResolveApprovalAsync(string threadId, string turnId, string requestId, SessionApprovalDecision decision,
+            CancellationToken ct = default, SessionApprovalDecisionSource source = SessionApprovalDecisionSource.User) => throw new NotImplementedException();
         public Task ResolveUserInputRequestAsync(string threadId, string turnId, string requestId, RequestUserInputResponse response, CancellationToken ct = default) => throw new NotImplementedException();
         public Task CancelTurnAsync(string threadId, string turnId, CancellationToken ct = default) => throw new NotImplementedException();
         public Task CleanBackgroundTerminalsAsync(string threadId, CancellationToken ct = default) => throw new NotImplementedException();

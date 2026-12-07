@@ -111,9 +111,8 @@ internal static class ConfigCliRunner
             return 1;
         }
 
-        var config = options.GlobalConfigPath is null
-            ? AppConfig.LoadWithGlobalFallback(configPath)
-            : AppConfig.LoadWithGlobalFallback(configPath, options.GlobalConfigPath);
+        var config = AppConfig.LoadWithGlobalFallback(
+            configPath, options.GlobalConfigPath, ConfigSchemaRegistrations.CreateDescriptorRegistry());
 
         // LoadWithGlobalFallback expands $VAR before deserializing, so every credential in the merged view is real.
         var merged = JsonSerializer.SerializeToNode(config, AppConfig.SerializerOptions) as JsonObject

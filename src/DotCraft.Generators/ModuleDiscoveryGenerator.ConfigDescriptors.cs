@@ -26,6 +26,14 @@ public sealed partial class ModuleDiscoveryGenerator
                 sectionsByKey[key] = type;
         }
 
+        var userLayerOnlySections = configTypes
+            .Select(type => FindAttribute(type, ConfigSectionAttributeFqn))
+            .Where(attr => attr != null && GetNamedBool(attr, "UserLayerOnly", false))
+            .Select(attr => GetNamedString(attr, "RootKey") ?? GetSectionKey(attr!))
+            .Where(key => !string.IsNullOrWhiteSpace(key))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
         sectionsByKey.TryGetValue(string.Empty, out var root);
         var rootTypeName = root?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 
@@ -36,6 +44,8 @@ public sealed partial class ModuleDiscoveryGenerator
         sb.AppendLine($"    private sealed class GeneratedConfigDescriptorRegistry : {registryType}");
         sb.AppendLine("    {");
         sb.AppendLine($"        public global::System.Collections.Generic.IReadOnlyList<{descriptorType}> Fields {{ get; }} = CreateDescriptors();");
+        var sectionList = userLayerOnlySections.Length == 0 ? "[]" : StringArrayExpression(userLayerOnlySections);
+        sb.AppendLine($"        public global::System.Collections.Generic.IReadOnlyList<string> UserLayerOnlySections {{ get; }} = {sectionList};");
         sb.AppendLine("    }");
         sb.AppendLine();
         sb.AppendLine($"    private static {descriptorType}[] CreateDescriptors()");

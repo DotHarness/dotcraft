@@ -12,6 +12,8 @@ Choose an extension surface by where the code runs and who owns its lifecycle.
 | MCP App | MCP tool and resource contracts | `https://www.dotcraft.net/extend/mcp-apps` |
 | Marketplace listing | Marketplace document format | `https://www.dotcraft.net/extend/plugin-market` |
 
+To observe runtime activity from a managed plugin, listen to the `DotCraft` activity source and meter with the standard .NET listeners; there is no trace contribution point. See the Observe runtime activity section of `https://www.dotcraft.net/extend/dotnet-extension-api`.
+
 Plugin scaffolding is a separate workflow. When editing an existing extension, use only its published package declarations and the official documentation above.
 
 Package an independent AppServer channel adapter with a static descriptor and a Node.js launcher. `@dotcraft/channel` is not published to npm. Runtime Dynamic Tools execute in a connected client process. Desktop and managed plugins execute inside DotCraft. MCP Apps render UI resources returned by an MCP server. Do not substitute one surface's manifest or callback model for another.

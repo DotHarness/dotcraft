@@ -151,6 +151,10 @@ public sealed class ConfigurationServiceApplyTests
             "SubAgent.MaxConcurrentSubAgents",
             "SubAgent.MaxDepth",
             "SubAgent.Models",
+            "Telemetry.LogAgentResponses",
+            "Telemetry.LogToolDetails",
+            "Telemetry.LogUserPrompts",
+            "Telemetry.ToolResult.MaxBytes",
             "Tools.Shell.Policy.Rules",
             "Worktrees.BranchPrefix"
         ];

@@ -17,7 +17,6 @@ public sealed class TraceStore
     private readonly bool _synchronousPersist;
     private readonly WorkspaceStateDatabase? _stateRuntime;
     private readonly UsageStatisticsStore? _statistics;
-    private readonly TraceSinkDispatcher? _sinkDispatcher;
     private readonly TraceSessionBindingStore? _bindingStore;
     private readonly object _diskMutationLock = new();
     private readonly ConcurrentDictionary<string, TraceSession> _sessions = new();
@@ -69,9 +68,8 @@ public sealed class TraceStore
 
     public TraceStore(
         int maxEventsPerSession = 5000,
-        bool synchronousPersist = false,
-        TraceSinkDispatcher? sinkDispatcher = null)
-        : this(maxEventsPerSession, synchronousPersist, null, sinkDispatcher)
+        bool synchronousPersist = false)
+        : this(maxEventsPerSession, synchronousPersist, null)
     {
     }
 
@@ -81,14 +79,12 @@ public sealed class TraceStore
     /// <param name="stateRuntime">Workspace state database used for durable trace reads and writes.</param>
     /// <param name="maxEventsPerSession">Maximum number of events retained per in-memory session.</param>
     /// <param name="synchronousPersist">Whether trace writes complete on the caller thread.</param>
-    /// <param name="sinkDispatcher">Fan-out to the <see cref="ITraceSink"/> contribution point; omit for read-only stores, which never publish.</param>
     public TraceStore(
         WorkspaceStateDatabase stateRuntime,
         int maxEventsPerSession,
         bool synchronousPersist = false,
-        TraceSinkDispatcher? sinkDispatcher = null,
         UsageStatisticsStore? statistics = null)
-        : this(maxEventsPerSession, synchronousPersist, stateRuntime, sinkDispatcher, statistics)
+        : this(maxEventsPerSession, synchronousPersist, stateRuntime, statistics)
     {
     }
 
@@ -96,14 +92,12 @@ public sealed class TraceStore
         int maxEventsPerSession,
         bool synchronousPersist,
         WorkspaceStateDatabase? stateRuntime,
-        TraceSinkDispatcher? sinkDispatcher,
         UsageStatisticsStore? statistics = null)
     {
         _maxEventsPerSession = maxEventsPerSession;
         _synchronousPersist = synchronousPersist;
         _stateRuntime = stateRuntime;
         _statistics = statistics;
-        _sinkDispatcher = sinkDispatcher;
         _bindingStore = stateRuntime != null ? new TraceSessionBindingStore(stateRuntime) : null;
     }
 
@@ -112,9 +106,6 @@ public sealed class TraceStore
         var binding = _bindingStore?.GetOrCreateBinding(evt.SessionKey, evt.Timestamp);
         _statistics?.RecordActivity(evt, binding?.RootThreadId);
         ApplyEvent(evt);
-
-        // After application, so a sink observes exactly the event the store accepted.
-        _sinkDispatcher?.Publish(evt);
 
         if (_stateRuntime != null)
             PersistEvent(evt);

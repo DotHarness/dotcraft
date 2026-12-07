@@ -2,6 +2,7 @@ using System.Diagnostics;
 using DotCraft.Workspaces;
 using DotCraft.Modules;
 using DotCraft.Configuration;
+using DotCraft.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ModuleRegistry = DotCraft.Modules.ModuleRegistry;
@@ -143,7 +144,8 @@ public sealed class HostBuilder
     public ServiceProvider BuildServices(IServiceCollection services)
     {
         var paths = RequirePaths(services);
-        foreach (var module in _registry.GetEnabledModules(_config))
+        // The authentication command has no session turns to export.
+        foreach (var module in _registry.GetEnabledModules(_config).Where(module => module is not TelemetryModule))
             ConfigureModuleServices(services, module, paths);
         return services.BuildServiceProvider();
     }

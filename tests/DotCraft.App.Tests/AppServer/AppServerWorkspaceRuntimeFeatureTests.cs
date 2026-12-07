@@ -434,7 +434,8 @@ public sealed class AppServerWorkspaceRuntimeFeatureTests
                 ? new SessionEvent { EventType = SessionEventType.ItemDelta, Payload = new AgentMessageDelta { TextDelta = "Status checked" } }
                 : new SessionEvent { EventType = SessionEventType.TurnFailed, Payload = new SessionTurn { Error = RunError } };
         }
-        public Task ResolveApprovalAsync(string threadId, string turnId, string requestId, SessionApprovalDecision decision, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task ResolveApprovalAsync(string threadId, string turnId, string requestId, SessionApprovalDecision decision,
+            CancellationToken ct = default, SessionApprovalDecisionSource source = SessionApprovalDecisionSource.User) => throw new NotImplementedException();
         public Task ResolveUserInputRequestAsync(string threadId, string turnId, string requestId, RequestUserInputResponse response, CancellationToken ct = default) => throw new NotImplementedException();
         public Task CancelTurnAsync(string threadId, string turnId, CancellationToken ct = default) => throw new NotImplementedException();
         public Task CleanBackgroundTerminalsAsync(string threadId, CancellationToken ct = default) => throw new NotImplementedException();

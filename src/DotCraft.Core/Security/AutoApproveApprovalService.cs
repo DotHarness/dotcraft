@@ -1,4 +1,5 @@
 using DotCraft.Security.ShellCommands;
+using DotCraft.Tools;
 
 namespace DotCraft.Security;
 
@@ -9,11 +10,17 @@ namespace DotCraft.Security;
 public sealed class AutoApproveApprovalService : IApprovalService
 {
     public Task<bool> RequestFileApprovalAsync(string operation, string path, ApprovalContext? context = null)
-        => Task.FromResult(true);
+        => Approve();
 
     public Task<bool> RequestShellApprovalAsync(ShellApprovalRequest request, ApprovalContext? context = null)
-        => Task.FromResult(true);
+        => Approve();
 
     public Task<bool> RequestResourceApprovalAsync(string kind, string operation, string target, ApprovalContext? context = null)
-        => Task.FromResult(true);
+        => Approve();
+
+    private static Task<bool> Approve()
+    {
+        ToolInvocationScope.ReportApproval(approved: true, "config");
+        return Task.FromResult(true);
+    }
 }

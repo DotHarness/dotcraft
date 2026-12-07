@@ -134,16 +134,18 @@ public sealed partial class SessionService
             return billed;
         }
 
-        public TokenUsageInfo CompleteUsage(TokenTracker tracker)
+        public void CompleteUsage(TokenTracker tracker)
         {
             var tracedCalls = Math.Max(0,
                 (traceCollector?.GetTokenUsageCount(thread.Id) ?? _traceBaseline) - _traceBaseline);
-            return WithSubAgentUsage(tracker, Math.Max(MainUsage.LlmCallCount, tracedCalls)) with
+            var usage = WithSubAgentUsage(tracker, Math.Max(MainUsage.LlmCallCount, tracedCalls)) with
             {
                 Model = _model,
                 ReasoningEffort = _reasoningEffort,
                 CostUsd = _cost.Resolve(owner.ResolvePricing(_model))
             };
+            if (usage.InputTokens > 0 || usage.OutputTokens > 0 || usage.Model is not null || usage.CostUsd is not null)
+                turn.TokenUsage = usage;
         }
 
         public void RecordCompletedUsage() => owner.RecordTurnTokenUsage(thread, turn);

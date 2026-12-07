@@ -28,4 +28,6 @@ public sealed class ConfigFieldDescriptor
 public interface IConfigDescriptorRegistry
 {
     IReadOnlyList<ConfigFieldDescriptor> Fields { get; }
+
+    IReadOnlyList<string> UserLayerOnlySections => [];
 }

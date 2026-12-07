@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using DotCraft.Agents;
 using DotCraft.Configuration;
+using DotCraft.Core.Telemetry;
 using Microsoft.Extensions.AI;
 
 namespace DotCraft.Sessions;
@@ -11,7 +12,8 @@ internal sealed record ThreadTitleGenerationRequest(
     string ProvisionalTitle,
     string UserMessage,
     string? MainProviderId,
-    string? MainModel);
+    string? MainModel,
+    string? OriginChannel = null);
 
 internal interface IThreadTitleGenerator
 {
@@ -23,7 +25,8 @@ internal interface IThreadTitleGenerator
 internal sealed class ModelThreadTitleGenerator(
     ChatClientRegistry chatClientRegistry,
     Func<AppConfig> configProvider,
-    TimeSpan? requestTimeout = null) : IThreadTitleGenerator
+    TimeSpan? requestTimeout = null,
+    ModelRequestEvents? events = null) : IThreadTitleGenerator
 {
     private static readonly ChatResponseFormat TitleResponseFormat = CreateTitleResponseFormat();
     private readonly TimeSpan _requestTimeout = requestTimeout ?? TimeSpan.FromSeconds(30);
@@ -55,7 +58,10 @@ internal sealed class ModelThreadTitleGenerator(
             chatClientRegistry.GetChatClient(titleRuntime),
             config,
             titleRuntime,
-            lowReasoning);
+            lowReasoning,
+            events: events,
+            threadId: request.ThreadId,
+            originChannel: request.OriginChannel);
         var options = new ChatOptions
         {
             Tools = [],

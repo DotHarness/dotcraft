@@ -445,6 +445,7 @@ public sealed partial class SessionService
                     await owner.Persistence.DeleteThreadCascadeAsync(threadId, ct);
                 closeBroker = true;
 
+                owner.AgentFactory.ModelRequestEvents.Forget(threadId);
                 owner._sessionApprovalScopes.RemoveThread(threadId);
                 owner.McpAppTransientContexts?.ClearThread(threadId);
                 owner.ThreadDeletedForBroadcast?.Invoke(threadId);

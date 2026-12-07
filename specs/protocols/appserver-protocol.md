@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.17.1 |
+| **Version** | 0.17.2 |
 | **Status** | Living |
-| **Date** | 2026-12-07 |
+| **Date** | 2026-12-08 |
 | **Parent Spec** | [Session Core](../architecture/session-core.md) (Section 20) |
 | **Related Specs** | [Plugin Architecture](../architecture/plugin-architecture.md), [.NET Extension Runtime](../architecture/dotnet-extensions.md), [Context Compaction](../architecture/context-compaction.md), [Tool Architecture](../architecture/tools-architecture.md) |
 
@@ -2335,7 +2335,7 @@ A rejected write leaves the file unchanged and returns `-32600` with `data.confi
 |------------------------|-------|
 | `configLayerReadonly` | `filePath` is not the user or workspace layer file. |
 | `configVersionConflict` | `expectedVersion` differs from the layer's current version. |
-| `configValidationError` | The candidate does not deserialize, a changed field violates type, bounds, or options, a semantic rule fails, or a `Providers` rule above is violated. |
+| `configValidationError` | The candidate does not deserialize, a changed field violates type, bounds, or options, a semantic rule fails, a `Providers` rule above is violated, or an edit under a user-only section such as `Telemetry` targets the workspace layer. |
 | `configSchemaUnknownKey` | The key path names no field and is not inside an object-valued field. |
 
 ### 25.5 `config/changed`

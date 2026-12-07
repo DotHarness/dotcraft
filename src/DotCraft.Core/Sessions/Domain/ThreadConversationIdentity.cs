@@ -36,7 +36,10 @@ internal static class ThreadConversationIdentity
             RequestKind: requestKind,
             TurnStartedAtUnixMs: startedAt.ToUnixTimeMilliseconds(),
             ThreadSource: thread.Source.Kind,
-            SubagentKind: ResolveSubagentKind(subAgent));
+            SubagentKind: ResolveSubagentKind(subAgent))
+        {
+            OriginChannel = thread.OriginChannel
+        };
     }
 
     private static string? ResolveSubagentKind(SubAgentThreadSource? subAgent) =>

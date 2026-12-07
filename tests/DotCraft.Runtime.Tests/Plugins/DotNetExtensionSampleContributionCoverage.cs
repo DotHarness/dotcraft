@@ -6,7 +6,6 @@ using DotCraft.Contributions;
 using DotCraft.Memory;
 using DotCraft.Sessions;
 using DotCraft.Tools;
-using DotCraft.Tracing;
 using Xunit;
 
 namespace DotCraft.Tests.Runtime.Plugins;
@@ -61,7 +60,6 @@ internal static class DotNetExtensionSampleCoverage
         Effect<IThreadRuntimeSignalContributor>("The plugin's journal line for a signal published through ThreadRuntimeSignalDispatcher."),
         Effect<IBackgroundTaskKind>("BackgroundTaskRegistry resolving, listing, and stopping the plugin's prefixed task id."),
         Effect<ICommitMessageSuggester>("The message ContributedCommitMessageSuggestService returns while the replacement is registered."),
-        Effect<ITraceSink>("The plugin's journal line for an event recorded on TraceStore."),
 
         RegistrationOnly<IAgentContextSource>(
             "AgentContextProviderComposer is internal to DotCraft.Core and AgentContextRequest carries the "

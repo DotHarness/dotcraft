@@ -145,7 +145,7 @@ internal sealed class AppServerInteractiveRequestSender
             return;
 
         var decision = await ResolveNonInteractiveApprovalDecisionAsync(threadId, defaultDecision);
-        await TryResolveApprovalAsync(threadId, turnId, requestId, decision);
+        await TryResolveApprovalAsync(threadId, turnId, requestId, decision, SessionApprovalDecisionSource.Configuration);
     }
 
     public async Task ResolveUserInputWithEmptyAnswersAsync(string threadId, string turnId, string requestId)
@@ -229,11 +229,12 @@ internal sealed class AppServerInteractiveRequestSender
         string threadId,
         string turnId,
         string requestId,
-        SessionApprovalDecision decision)
+        SessionApprovalDecision decision,
+        SessionApprovalDecisionSource source = SessionApprovalDecisionSource.User)
     {
         try
         {
-            await _sessionService.ResolveApprovalAsync(threadId, turnId, requestId, decision, CancellationToken.None);
+            await _sessionService.ResolveApprovalAsync(threadId, turnId, requestId, decision, CancellationToken.None, source);
         }
         catch (OperationCanceledException) { /* Ignore if session was cancelled */ }
     }

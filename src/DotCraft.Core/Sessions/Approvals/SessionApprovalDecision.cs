@@ -17,6 +17,12 @@ public enum SessionApprovalDecision
     CancelTurn
 }
 
+public enum SessionApprovalDecisionSource
+{
+    User,
+    Configuration
+}
+
 /// <summary>
 /// Helpers for working with <see cref="SessionApprovalDecision"/>.
 /// </summary>

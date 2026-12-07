@@ -338,7 +338,8 @@ public interface ISessionService : IBackgroundTaskNotifications
         string turnId,
         string requestId,
         SessionApprovalDecision decision,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        SessionApprovalDecisionSource source = SessionApprovalDecisionSource.User);
 
     Task ResolveUserInputRequestAsync(
         string threadId,

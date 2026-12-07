@@ -136,7 +136,20 @@ internal sealed class OpenAIResponsesCompactor(
             items,
             input.CoveredMessageCount,
             input.CoveredThroughTurnId,
-            estimatedTokensAfter);
+            estimatedTokensAfter)
+        {
+            ResponseId = response.ResponseId,
+            ResponseModel = response.ResponseModel,
+            Usage = response.InputTokens is null && response.OutputTokens is null
+                ? null
+                : new UsageDetails
+                {
+                    InputTokenCount = response.InputTokens,
+                    OutputTokenCount = response.OutputTokens,
+                    CachedInputTokenCount = response.CachedInputTokens,
+                    ReasoningTokenCount = response.ReasoningOutputTokens
+                }
+        };
     }
 
     internal static IReadOnlyList<JsonElement> ValidateOutput(ChatGptResponsesCompactResponse response)

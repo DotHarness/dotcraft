@@ -1,4 +1,5 @@
 using DotCraft.Configuration;
+using DotCraft.Core.Telemetry;
 using Microsoft.Extensions.AI;
 
 namespace DotCraft.Agents;
@@ -10,11 +11,15 @@ internal static class ProviderChatClientAdapters
         AppConfig config,
         EffectiveModelRuntime runtime,
         AppConfig.ReasoningConfig? reasoningConfig = null,
-        bool useDefaultReasoning = true)
+        bool useDefaultReasoning = true,
+        ModelRequestEvents? events = null,
+        string? threadId = null,
+        string? originChannel = null)
     {
         _ = useDefaultReasoning;
         return new ProviderPipelineOptionsChatClient(
-            innerClient,
+            new ModelCallTelemetryChatClient(
+                innerClient, config, runtime, ProviderRequestKind.Compaction, events, threadId, originChannel),
             CreatePipelineOptions(
                 runtime,
                 reasoningConfig ?? config.Reasoning,

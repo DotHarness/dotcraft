@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using DotCraft.Core.Telemetry;
 using DotCraft.Sessions;
 using DotCraft.Tracing;
 using Microsoft.Extensions.AI;
@@ -73,6 +75,7 @@ internal sealed class PromptCacheWarmingChatClient(
             options?.Clone(),
             context.CurrentIdentity,
             context.Diagnostics,
+            ModelCallTelemetry.TurnParent,
             _time.GetUtcNow());
     }
 
@@ -87,6 +90,7 @@ internal sealed class PromptCacheWarmingChatClient(
 
     private async Task WarmAsync(WarmRequest request, CancellationToken cancellationToken)
     {
+        ModelCallTelemetry.TurnParent = request.TurnParent;
         var dueAt = request.SentAt + _delay;
         var lateAfter = (ttl - _delay) / 2;
         while (true)
@@ -173,5 +177,6 @@ internal sealed class PromptCacheWarmingChatClient(
         ChatOptions? Options,
         ProviderConversationIdentity Identity,
         IModelRuntimeDiagnostics? Diagnostics,
+        ActivityContext? TurnParent,
         DateTimeOffset SentAt);
 }

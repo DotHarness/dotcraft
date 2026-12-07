@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using DotCraft.Agents;
 using DotCraft.Tools;
 
@@ -30,6 +31,29 @@ public sealed class ToolExecutionRuntimeContext
 
     private readonly ConcurrentDictionary<string, PendingToolExecutionRegistration> _pending =
         new(StringComparer.Ordinal);
+
+    private ImmutableHashSet<string> _guidanceSkillReferences =
+        ImmutableHashSet.Create<string>(StringComparer.OrdinalIgnoreCase);
+
+    internal bool WasSkillExplicitlyReferenced(string name) =>
+        Volatile.Read(ref _guidanceSkillReferences).Contains(name)
+        || (Turn.Input?.Payload is UserMessagePayload initial && initial.NativeInputParts?.Any(part =>
+            string.Equals(GetSkillReferenceName(part), name, StringComparison.OrdinalIgnoreCase)) == true);
+
+    internal void NoteGuidanceSkillReferences(UserMessagePayload guidance)
+    {
+        if (guidance.NativeInputParts is not { } parts)
+            return;
+
+        foreach (var part in parts)
+        {
+            if (GetSkillReferenceName(part) is { Length: > 0 } name)
+                ImmutableInterlocked.Update(ref _guidanceSkillReferences, static (names, value) => names.Add(value), name);
+        }
+    }
+
+    private static string? GetSkillReferenceName(SessionInputPart part) =>
+        part.Type == "skillRef" ? part.Name?.Trim().TrimStart('/', '$').Trim() : null;
 
     public void RegisterPending(PendingToolExecutionRegistration registration)
     {

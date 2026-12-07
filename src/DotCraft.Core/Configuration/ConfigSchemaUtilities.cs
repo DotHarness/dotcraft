@@ -52,12 +52,13 @@ public static class ConfigSchemaUtilities
                 {
                     if (value is JsonValue scalar)
                     {
-                        if (IsSensitiveKey(key, sensitiveKeys) && scalar.ToString().Length > 0)
+                        if ((IsSensitiveKey(key, sensitiveKeys) || SensitiveMapKeys.Contains(key))
+                            && scalar.ToString().Length > 0)
                             obj[key] = "***";
                     }
-                    else if (SensitiveMapKeys.Contains(key) && value is JsonObject map)
+                    else if (SensitiveMapKeys.Contains(key))
                     {
-                        MaskAllScalars(map);
+                        MaskAllScalars(value);
                     }
                     else
                     {
@@ -78,12 +79,27 @@ public static class ConfigSchemaUtilities
         || key.Equals("Authorization", StringComparison.OrdinalIgnoreCase)
         || SensitiveKeySuffixes.Any(suffix => key.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
 
-    private static void MaskAllScalars(JsonObject map)
+    private static void MaskAllScalars(JsonNode? node)
     {
-        foreach (var (key, value) in map.ToArray())
+        if (node is JsonObject obj)
         {
-            if (value is JsonValue scalar && scalar.ToString().Length > 0)
-                map[key] = "***";
+            foreach (var (key, value) in obj.ToArray())
+            {
+                if (value is JsonValue scalar && scalar.ToString().Length > 0)
+                    obj[key] = "***";
+                else
+                    MaskAllScalars(value);
+            }
+        }
+        else if (node is JsonArray array)
+        {
+            for (var i = 0; i < array.Count; i++)
+            {
+                if (array[i] is JsonValue scalar && scalar.ToString().Length > 0)
+                    array[i] = "***";
+                else
+                    MaskAllScalars(array[i]);
+            }
         }
     }
 

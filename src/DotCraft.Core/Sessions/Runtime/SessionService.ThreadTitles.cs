@@ -29,7 +29,8 @@ public sealed partial class SessionService
             provisionalTitle,
             userMessage,
             thread.Configuration?.ProviderId,
-            thread.Configuration?.Model);
+            thread.Configuration?.Model,
+            thread.OriginChannel);
         _ = Task.Run(
             () => GenerateAndApplyThreadTitleAsync(generator, request),
             CancellationToken.None);

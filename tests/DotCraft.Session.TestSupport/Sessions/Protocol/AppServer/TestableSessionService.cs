@@ -729,7 +729,8 @@ public partial class TestableSessionService : ISessionService, IThreadAgentRefre
 
     public Task ResolveApprovalAsync(
         string threadId, string turnId, string requestId,
-        SessionApprovalDecision decision, CancellationToken ct = default)
+        SessionApprovalDecision decision, CancellationToken ct = default,
+        SessionApprovalDecisionSource source = SessionApprovalDecisionSource.User)
     {
         lock (_resolvedApprovals)
             _resolvedApprovals.Add((threadId, turnId, requestId, decision));

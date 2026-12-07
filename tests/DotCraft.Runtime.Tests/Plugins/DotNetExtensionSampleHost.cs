@@ -8,7 +8,6 @@ using DotCraft.Runtime;
 using DotCraft.Sessions;
 using DotCraft.Skills;
 using DotCraft.Tools;
-using DotCraft.Tracing;
 using Xunit;
 
 namespace DotCraft.Tests.Runtime.Plugins;
@@ -42,8 +41,6 @@ internal sealed class DotNetExtensionSampleHost : IDisposable
         CompactionSummarizerCatalog.RegisterBuiltIns(harness.Registry);
 
         RuntimeSignals = _scope.AttachRuntimeSignals();
-        TraceSinks = new TraceSinkDispatcher(harness.Registry);
-        Traces = new TraceStore(maxEventsPerSession: 32, synchronousPersist: true, sinkDispatcher: TraceSinks);
         Dispatcher = new ToolDispatcher(contributions: harness.Registry);
     }
 
@@ -54,10 +51,6 @@ internal sealed class DotNetExtensionSampleHost : IDisposable
     internal StubCommitSuggester BuiltInCommitSuggester { get; } = new();
 
     internal ThreadRuntimeSignalDispatcher RuntimeSignals { get; }
-
-    internal TraceSinkDispatcher TraceSinks { get; }
-
-    internal TraceStore Traces { get; }
 
     internal ToolDispatcher Dispatcher { get; }
 
@@ -114,7 +107,6 @@ internal sealed class DotNetExtensionSampleHost : IDisposable
 
     public void Dispose()
     {
-        TraceSinks.Dispose();
         RuntimeSignals.Dispose();
         _scope.Dispose();
     }

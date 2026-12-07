@@ -31,6 +31,9 @@ Optional features are separate packages that the host registers explicitly:
 | --- | --- | --- |
 | Code Mode | `DotCraft.CodeMode` | `AddDotCraftCodeMode`; see [Let the model script its tool calls](./tools-approvals#let-the-model-script-its-tool-calls) |
 | Agent-authored .NET extensions | `DotCraft.CSharp` | `AddDotCraftCSharp`; see [Build a .NET extension](../dotnet-extensions#create-with-dotcraft) |
+| OpenTelemetry export | `DotCraft.Telemetry` | `AddDotCraftTelemetry(appConfig)`, configured by the `Telemetry` section; see [Telemetry settings](../../configuration/services#telemetry) |
+
+A host that already runs an OpenTelemetry pipeline receives DotCraft's spans and metrics without `DotCraft.Telemetry`: add the `DotCraft` activity source and meter to that pipeline. The log events, which can carry prompt and tool content, come only from `DotCraft.Telemetry`.
 
 ## Register Harness
 

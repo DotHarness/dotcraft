@@ -5,6 +5,7 @@ using DotCraft.Commands.Core;
 using DotCraft.Configuration;
 using DotCraft.Context.WorldState;
 using DotCraft.Contributions;
+using DotCraft.Core.Telemetry;
 using DotCraft.Hooks;
 using DotCraft.Visualizations;
 using DotCraft.Tracing;
@@ -78,7 +79,8 @@ public static class ServiceRegistration
             recorder: sp.GetRequiredService<ToolInvocationRecorderRouter>(),
             resultNormalizer: sp.GetRequiredService<DefaultToolResultNormalizer>(),
             contributions: sp.GetRequiredService<IContributionView>(),
-            logger: sp.GetService<ILoggerFactory>()?.CreateLogger<ToolDispatcher>()));
+            logger: sp.GetService<ILoggerFactory>()?.CreateLogger<ToolDispatcher>(),
+            telemetrySink: sp.GetService<ITelemetryEventSink>()));
         services.AddSingleton<ModelProviderRegistry>();
         services.AddSingleton(sp =>
         {
@@ -146,7 +148,8 @@ public static class ServiceRegistration
         {
             var timer = Stopwatch.StartNew();
             var hooksLoader = new HooksLoader(paths);
-            var runner = new HookRunner(hooksLoader.Discover(config, workspacePath), workspacePath);
+            var runner = new HookRunner(hooksLoader.Discover(config, workspacePath), workspacePath,
+                sp.GetService<ITelemetryEventSink>());
             sp.GetService<ILogger<WorkspaceRuntime>>()?.LogInformation(
                 "Startup stage {Stage} completed in {ElapsedMs}ms",
                 "di-hooks-and-plugin-discovery", timer.Elapsed.TotalMilliseconds);
@@ -195,16 +198,11 @@ public static class ServiceRegistration
 
         if (config.Tracing.Enabled)
         {
-            services.AddSingleton(sp => new TraceSinkDispatcher(
-                sp.GetRequiredService<IContributionView>(),
-                sp.GetService<ILoggerFactory>()));
             services.AddSingleton(sp => new TraceStore(
                 sp.GetRequiredService<WorkspaceStateDatabase>(),
                 maxEventsPerSession: 5000,
-                sinkDispatcher: sp.GetRequiredService<TraceSinkDispatcher>(),
                 statistics: sp.GetService<UsageStatisticsStore>()));
             services.AddSingleton<TraceCollector>();
-
         }
 
         services.AddSingleton(sp => new SessionPersistenceService(

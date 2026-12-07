@@ -27,6 +27,7 @@ Cite only `www.dotcraft.net` and `github.com/DotHarness/dotcraft`. Never invent 
 | A preference or correction to keep for later sessions | A memory file in `.craft/memory/`, with its pointer line in `MEMORY.md` |
 | A setting for this project | `<workspace>/.craft/config.json` |
 | A personal default, credentials, or endpoints | `~/.craft/config.json` |
+| Usage sent to the team's OpenTelemetry collector | `Telemetry` in `~/.craft/config.json`. The workspace file cannot set it |
 | A custom model's context window or Fast capability | `<workspace>/.craft/models.json`, or `~/.craft/models.json` for every workspace |
 | A skill or tool turned off here | `Skills` or `EnabledTools` in the workspace config, or Desktop > Plugins > Skills to take effect at once |
 | A plugin turned off here | `Plugins.DisabledPlugins` in the workspace config, or Desktop > Plugins > Manage to take effect at once |

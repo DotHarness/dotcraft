@@ -1,4 +1,6 @@
 using DotCraft.Agents;
+using DotCraft.Configuration;
+using DotCraft.Core.Telemetry;
 
 namespace DotCraft.Context.Compaction;
 
@@ -6,7 +8,10 @@ internal sealed class ProviderNativeCompactionBackend(
     string id,
     IProviderNativeCompactor compactor,
     Func<long, CompactionThreshold> evaluateThreshold,
-    int? requestTokenLimit = null) : ICompactionBackend
+    EffectiveModelRuntime runtime,
+    AppConfig config,
+    int? requestTokenLimit = null,
+    ModelRequestEvents? events = null) : ICompactionBackend
 {
     public string Id { get; } = string.IsNullOrWhiteSpace(id)
         ? throw new ArgumentException("A compaction backend id is required.", nameof(id))
@@ -42,12 +47,33 @@ internal sealed class ProviderNativeCompactionBackend(
             return new CompactionExecutionResult(skipped, Id, Replacement: null);
         }
 
-        var replacement = await compactor.CompactAsync(
-                input with { RequestTokenLimit = requestTokenLimit },
-                request.NeutralHistory,
-                request.Options,
-                cancellationToken)
-            .ConfigureAwait(false);
+        var sink = events?.EnabledSink;
+        var call = sink is not null || ModelCallTelemetry.Enabled
+            ? new ModelCallTelemetry(runtime, request.Options, ProviderRequestKind.Compaction,
+                streaming: true, sink, request.ThreadId)
+            : null;
+        if (sink is not null)
+            events!.ObservePrompt(sink, call!.EventContext, request.NeutralHistory, request.Options);
+        ProviderNativeCompactionReplacement replacement;
+        try
+        {
+            replacement = await compactor.CompactAsync(
+                    input with { RequestTokenLimit = requestTokenLimit },
+                    request.NeutralHistory,
+                    request.Options,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            call?.Observe(replacement);
+        }
+        catch (Exception error)
+        {
+            call?.ObserveFailure(error);
+            throw;
+        }
+        finally
+        {
+            call?.Stop(config);
+        }
         var after = evaluate(replacement.EstimatedTokensAfter);
         var status = new CompactionStatus(
             CompactionOutcome.Partial,
