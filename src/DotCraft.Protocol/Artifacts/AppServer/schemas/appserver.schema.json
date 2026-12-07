@@ -18841,6 +18841,16 @@
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
         },
+        "costUsd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "freshInputTokens": {
           "type": "integer",
           "minimum": -9007199254740991,
@@ -18854,6 +18864,16 @@
         "llmCallCount": {
           "type": "integer"
         },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "nonCachedInputTokens": {
           "type": "integer",
           "minimum": -9007199254740991,
@@ -18863,6 +18883,16 @@
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
+        },
+        "reasoningEffort": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "reasoningOutputTokens": {
           "type": "integer",

@@ -22601,6 +22601,13 @@
           "maximum": 9007199254740991
         },
         {
+          "name": "costUsd",
+          "type": "number",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
           "name": "freshInputTokens",
           "type": "integer",
           "required": false,
@@ -22626,6 +22633,13 @@
           "const": null
         },
         {
+          "name": "model",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
           "name": "nonCachedInputTokens",
           "type": "integer",
           "required": false,
@@ -22642,6 +22656,13 @@
           "const": null,
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
+        },
+        {
+          "name": "reasoningEffort",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
         },
         {
           "name": "reasoningOutputTokens",

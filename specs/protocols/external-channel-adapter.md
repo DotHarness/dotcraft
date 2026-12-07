@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.14.0 |
+| **Version** | 0.17.1 |
 | **Status** | Living |
-| **Date** | 2026-11-21 |
+| **Date** | 2026-12-07 |
 | **Parent Spec** | [AppServer Protocol](appserver-protocol.md) (Section 15) |
 
 Purpose: Define the architecture, protocol extensions, configuration model, and behavioral contract that allow social channel adapters written in any language to integrate with DotCraft as first-class channels, preserving per-platform capabilities such as the Approval flow.
@@ -129,8 +129,8 @@ This section defines the protocol-level obligations that any conforming external
 - The agent describes delivery using the tool's recorded destination and outcome, including any parts delivered before an error.
 - The `channel_chat` WorldState section carries the resolved platform, chat kind and address, membership, text format, and attachment and target capabilities. Chat labels and other human-authored values are data, not instructions. Facts retain the normal WorldState change, resume, and compaction lifecycle. Delivery rules belong in system instructions rather than repeated WorldState fragments.
 - `SendChannelMessage` describes its text, attachments, and destination arguments and delivery result semantics. Omitting `to` uses the bound chat. An explicit address selects another destination subject to the existing approval policy. These instructions do not introduce automatic forwarding or recovery turns.
-- The adapter may show activity it owns, which is never reported to the model: an acknowledgement reaction once an inbound message is accepted (confirming receipt, not that a Turn was created) and, for a Turn it started, a typing indicator while the Turn runs and a status card. A status card is posted in the originating chat only when the Turn is still running 20 seconds after it started. It shows `working`, is patched without notification to `retrying` while the server retries the model stream (`system/event` with `kind = "streamError"`) and back to `working` when work resumes, and settles on `done`, `failed`, or `stopped` for a cancelled Turn, with the elapsed time. The card is never withdrawn. A Turn that completes or is cancelled within 20 seconds produces none; one that fails within 20 seconds posts the card directly as `failed`.
-- An adapter that shows no status card sends exactly one short generic notice to the originating chat when a Turn it started fails. The notice carries no diagnostic detail, and a cancelled Turn produces none.
+- The adapter may show activity it owns, which is never reported to the model: a working reaction once an inbound message is accepted (confirming receipt, not that a Turn was created), removed when the next Turn of that chat it observes ends, and, for a Turn it started, a typing indicator while the Turn runs and a status footer. The footer is one line added, without notification, to the last reply the Turn delivered to the originating chat when the Turn ends with `completed`, `failed`, or `cancelled`: the model and reasoning effort, the thread's context occupancy, the cache hit rate, and the estimated cost, from the terminal Turn's `tokenUsage` and the thread's `contextUsage`. Unknown parts are left out, and a Turn that delivered no reply there gets no footer.
+- An adapter sends exactly one short generic notice to the originating chat when a Turn it started fails, unless that Turn already replied there. The notice carries no diagnostic detail, and a cancelled Turn produces none.
 
 ### 7.3 Sender Context
 

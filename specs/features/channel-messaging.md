@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.9.2 |
+| **Version** | 0.17.1 |
 | **Status** | Living |
-| **Date** | 2026-10-26 |
+| **Date** | 2026-12-07 |
 | **Parent Specs** | [External Channel Adapter](../protocols/external-channel-adapter.md), [AppServer Protocol](../protocols/appserver-protocol.md) |
 
 Purpose: Define how an agent speaks in social channels served by external channel adapters: one
@@ -240,10 +240,10 @@ same row.
   defines.
 - The adapter does not project `agentMessage` text, reasoning, plans, generated images or any other
   Item into the chat.
-- The adapter may show activity it owns, which the model is not told about: an acknowledgement
-  reaction, a typing indicator, and a status card for a long-running Turn, or one short generic
-  notice when a Turn fails if it has no status card. Each adapter uses whichever of these its
-  platform offers.
+- The adapter may show activity it owns, which the model is not told about: a working reaction
+  while it handles a message, a typing indicator, a status footer on the Turn's last reply, and
+  one short generic notice when a Turn fails without having replied. Each adapter uses whichever
+  of these its platform offers.
 - Approval and user-input requests keep their platform presentation
   ([External Channel Adapter](../protocols/external-channel-adapter.md#8-approval-flow-in-external-channels)).
 

@@ -2462,7 +2462,7 @@ public sealed partial class SessionServiceRuntimeSignalTests : SessionServiceRun
     }
 
     [Fact]
-    public async Task SubmitInputAsync_RecordsProviderReportedCostOnUsageFact()
+    public async Task SubmitInputAsync_RecordsProviderReportedCostOnUsageFactAndTurn()
     {
         static ChatResponseUpdate Cost(decimal amount)
         {
@@ -2490,6 +2490,8 @@ public sealed partial class SessionServiceRuntimeSignalTests : SessionServiceRun
         var summary = Assert.Single(tokenUsageStore.GetSourceSummaries());
         Assert.Equal(0.0375, summary.TotalCostUsd!.Value, 6);
         Assert.Equal(0, summary.UnpricedRequestCount);
+        var completed = await svc.GetThreadAsync(thread.Id);
+        Assert.Equal(0.0375m, completed.Turns[^1].TokenUsage!.CostUsd);
     }
 
     [Fact]

@@ -7,7 +7,10 @@ public sealed partial class SessionService
 {
     private void ObserveUsageThread(SessionThread thread) => tokenUsageStore?.ObserveThread(thread);
 
-    private void RecordTurnTokenUsage(SessionThread thread, SessionTurn turn, TurnCostTracker cost)
+    private ModelPricing? ResolvePricing(string? modelId) =>
+        ModelCatalog.ResolvePricing(_appConfigMonitor?.Current ?? agentFactory.RuntimeContext.Config, modelId);
+
+    private void RecordTurnTokenUsage(SessionThread thread, SessionTurn turn)
     {
         if (tokenUsageStore == null || turn.TokenUsage == null || string.IsNullOrWhiteSpace(turn.OriginChannel))
             return;
@@ -22,9 +25,7 @@ public sealed partial class SessionService
             ? initiator!.UserName ?? initiator.UserId!
             : thread.DisplayName ?? thread.Id;
         var hasGroupContext = !string.IsNullOrWhiteSpace(initiator?.GroupId);
-        var lastResponse = traceCollector?.GetLastResponseModel(thread.Id);
         var rootThreadId = thread.Source?.SubAgent?.RootThreadId;
-        var config = _appConfigMonitor?.Current ?? agentFactory.RuntimeContext.Config;
 
         tokenUsageStore.Record(new TokenUsageRecord
         {
@@ -40,8 +41,8 @@ public sealed partial class SessionService
             ThreadId = thread.Id,
             TurnId = turn.Id,
             RootThreadId = string.IsNullOrWhiteSpace(rootThreadId) ? thread.Id : rootThreadId,
-            Model = lastResponse?.ModelId,
-            ReasoningEffort = lastResponse?.ReasoningEffort,
+            Model = turn.TokenUsage.Model,
+            ReasoningEffort = turn.TokenUsage.ReasoningEffort,
             Speed = (thread.Configuration?.Speed ?? InferenceSpeed.Standard).ToString().ToLowerInvariant(),
             InputTokens = turn.TokenUsage.InputTokens,
             OutputTokens = turn.TokenUsage.OutputTokens,
@@ -49,7 +50,7 @@ public sealed partial class SessionService
             CacheWriteInputTokens = turn.TokenUsage.CacheWriteInputTokens,
             ReasoningOutputTokens = turn.TokenUsage.ReasoningOutputTokens,
             LlmCallCount = turn.TokenUsage.LlmCallCount,
-            CostUsd = cost.Resolve(ModelCatalog.ResolvePricing(config, lastResponse?.ModelId))
+            CostUsd = turn.TokenUsage.CostUsd
         });
     }
 
