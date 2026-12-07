@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| **Version** | 0.9.1 |
+| **Version** | 0.10.0 |
 | **Status** | Living |
-| **Date** | 2026-10-19 |
+| **Date** | 2026-12-07 |
 | **Parent Specs** | [Session Core](session-core.md), [Model Runtime](model-runtime.md) |
 
 Microsoft.Extensions.AI (MEAI) `ChatMessage` history is DotCraft's provider-neutral agent
@@ -166,13 +166,18 @@ machine.
 - **Ephemeral threads:** use the same runtime state in memory and persist nothing until normal
   thread-promotion behavior makes the thread durable.
 
-A provider or model change, including between two Responses-compatible providers, also creates a
-replacement before sampling and advances the context window. The replacement is built from neutral
-history projected for the target provider/protocol/model: foreign reasoning and native metadata
-never enter the new generation. A generation without attributable ownership cannot replay private
-provider state. Exact matching generations retain their ordered native items unchanged.
+A model change on the same provider keeps the active generation. Its entries, including encrypted
+reasoning and compaction items, keep their producing model and are sent to the new model unchanged,
+because a provider accepts its own items across its models. New entries record the new model.
 
-Canonical replacement is an explicit lifecycle transition. Successful compaction, provider/model
+A provider change, including between two Responses-compatible providers, creates a replacement
+before sampling and advances the context window. The replacement is built from neutral history
+projected for the target provider/protocol/model: foreign reasoning and native metadata never enter
+the new generation. When the generation being left was natively compacted, a context handoff
+([Context Compaction](context-compaction.md)) first bounds that neutral history. A generation
+without attributable ownership cannot replay private provider state.
+
+Canonical replacement is an explicit lifecycle transition. Successful compaction, provider
 change, protocol return, and fork materialization may create `provider_history_replaced`; request-local sanitization,
 provider adapter normalization, retry preparation, and ordinary tool-loop projection may not.
 

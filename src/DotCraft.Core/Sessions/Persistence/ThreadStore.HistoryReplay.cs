@@ -94,6 +94,41 @@ public sealed partial class ThreadStore
         CancellationToken ct = default) =>
         (await RebuildModelHistoryFromRolloutAsync(thread, excludedTurnId, ct)).History;
 
+    internal async Task<List<ChatMessage>> LoadModelHistoryAfterTurnAsync(
+        SessionThread thread,
+        string afterTurnId,
+        string? excludedTurnId,
+        CancellationToken ct = default)
+    {
+        var rolloutPath = _rolloutStore.ResolveExistingPath(thread.Id);
+        if (rolloutPath == null)
+            return [];
+
+        var turnIds = await ReadVisibleTurnIdsAsync(thread, ct);
+        var start = turnIds.ToList().IndexOf(afterTurnId) + 1;
+        if (start == 0)
+            return [];
+
+        var tailTurnIds = turnIds.Skip(start)
+            .Where(id => !string.Equals(id, excludedTurnId, StringComparison.Ordinal))
+            .ToList();
+        if (tailTurnIds.Count == 0)
+            return [];
+
+        var turnHistories = new Dictionary<string, IReadOnlyList<ChatMessage>>(StringComparer.Ordinal);
+        await _rolloutReplayer.ReplayModelHistoryAsync(
+            rolloutPath,
+            turnIds,
+            (ids, token) => ReadVisibleTurnsAsync(thread, ids, token),
+            excludedTurnId,
+            ct,
+            thread.Id,
+            turnHistories);
+        return tailTurnIds
+            .SelectMany(id => turnHistories.TryGetValue(id, out var messages) ? messages : [])
+            .ToList();
+    }
+
     internal async Task<WorldStateSnapshot?> LoadWorldStateBaselineAsync(
         SessionThread thread,
         CancellationToken ct)

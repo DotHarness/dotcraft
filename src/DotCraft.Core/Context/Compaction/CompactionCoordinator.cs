@@ -37,7 +37,8 @@ internal sealed record CompactionExecutionRequest(
     IReadOnlyList<AITool>? FallbackTools = null,
     bool CarryRequestOverhead = true,
     ChatOptions? Options = null,
-    IProviderCompactionBridge? ProviderBridge = null);
+    IProviderCompactionBridge? ProviderBridge = null,
+    Func<long, CompactionThreshold>? ThresholdEvaluator = null);
 
 internal sealed record CompactionExecutionResult(
     CompactionStatus Status,

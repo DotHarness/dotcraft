@@ -79,12 +79,11 @@ public sealed class SessionServiceHostedWebSearchHistoryTests : IDisposable
         await resumedStore.FlushAndCloseAsync();
     }
 
-    [Theory]
-    [InlineData("target", "source-model")]
-    [InlineData("source", "target-model")]
-    public async Task HostedSearch_ProviderOrModelSwitchDoesNotReplayForeignNativeState(
-        string targetProvider, string targetModel)
+    [Fact]
+    public async Task HostedSearch_ProviderSwitchDoesNotReplayForeignNativeState()
     {
+        const string targetProvider = "target";
+        const string targetModel = "source-model";
         var config = CreateConfig();
         var provider = new RecordingProvider(lite: false, emitSearch: true);
         await using var factory = CreateFactory(config, provider);

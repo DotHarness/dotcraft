@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DotCraft.Configuration;
+using DotCraft.Context.Compaction;
 using Microsoft.Extensions.AI;
 
 #pragma warning disable OPENAI001
@@ -75,6 +76,8 @@ internal sealed class OpenAIResponsesCompactor(
     string? installationId = null,
     bool supportsFreeformTools = true) : IProviderNativeCompactor
 {
+    private const int MaxOverflowRetries = 3;
+
     public async Task<ProviderNativeCompactionReplacement> CompactAsync(
         ProviderNativeCompactionInput input,
         IReadOnlyList<ChatMessage> neutralHistory,
@@ -87,24 +90,42 @@ internal sealed class OpenAIResponsesCompactor(
             throw new InvalidOperationException("provider_compaction_empty_input");
 
         var payloads = input.Items.Select(static item => item.Payload).ToArray();
-        var requestItems = ResponsesCompactRequestFitter.Fit(payloads, options, input.RequestTokenLimit);
-        var requestInput = ReferenceEquals(requestItems, payloads)
-            ? input
-            : input with
+        var limit = input.RequestTokenLimit;
+        var requestItems = ResponsesCompactRequestFitter.Fit(payloads, options, limit);
+        ChatGptResponsesCompactResponse response;
+        for (var attempt = 0; ; attempt++)
+        {
+            var requestInput = ReferenceEquals(requestItems, payloads)
+                ? input
+                : input with
+                {
+                    Items = requestItems.Select(static (item, index) => new ProviderHistoryItem($"compact-input:{index}", item)).ToArray()
+                };
+            var body = ChatGptResponsesCompactRequestBuilder.Build(
+                model,
+                requestInput,
+                neutralHistory,
+                options,
+                useResponsesLite,
+                rawRepresentationClient,
+                installationId,
+                supportsFreeformTools);
+            using var serviceTierScope = ProviderRequestServiceTierScope.Push(body.ServiceTier);
+            try
             {
-                Items = requestItems.Select(static (item, index) => new ProviderHistoryItem($"compact-input:{index}", item)).ToArray()
-            };
-        var body = ChatGptResponsesCompactRequestBuilder.Build(
-            model,
-            requestInput,
-            neutralHistory,
-            options,
-            useResponsesLite,
-            rawRepresentationClient,
-            installationId,
-            supportsFreeformTools);
-        using var serviceTierScope = ProviderRequestServiceTierScope.Push(body.ServiceTier);
-        var response = await transport.CompactAsync(body, cancellationToken).ConfigureAwait(false);
+                response = await transport.CompactAsync(body, cancellationToken).ConfigureAwait(false);
+                break;
+            }
+            catch (Exception ex) when (attempt < MaxOverflowRetries && CompactionErrors.IsPromptTooLong(ex))
+            {
+                limit = ResponsesCompactRequestFitter.NextLimitAfterOverflow(requestItems, options, limit, ex);
+                var refitted = ResponsesCompactRequestFitter.Fit(payloads, options, limit);
+                if (SameItems(requestItems, refitted))
+                    throw;
+                requestItems = refitted;
+            }
+        }
+
         var output = ResponsesCompactionHistory.Build(input.Items, ValidateOutput(response).Single());
         var estimatedTokensAfter = OpenAIResponsesNativeTokenEstimator.Estimate(output, [], options);
         var items = output
@@ -143,5 +164,17 @@ internal sealed class OpenAIResponsesCompactor(
             throw new InvalidDataException(
                 "provider_compaction_invalid_response: Expected exactly one compaction output item.");
         return items;
+    }
+
+    private static bool SameItems(IReadOnlyList<JsonElement> previous, IReadOnlyList<JsonElement> next)
+    {
+        if (previous.Count != next.Count)
+            return false;
+        for (var i = 0; i < previous.Count; i++)
+        {
+            if (!string.Equals(previous[i].GetRawText(), next[i].GetRawText(), StringComparison.Ordinal))
+                return false;
+        }
+        return true;
     }
 }

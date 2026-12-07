@@ -21,12 +21,11 @@ public sealed class SessionServiceProviderSwitchTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"provider-switch-{Guid.NewGuid():N}");
     private readonly RecordingProvider _provider = new();
 
-    [Theory]
-    [InlineData("target", "source-model")]
-    [InlineData("source", "target-model")]
-    public async Task ResponsesSwitch_RebasesForeignStateAndPreservesOwnershipAcrossColdResume(
-        string targetProvider, string targetModel)
+    [Fact]
+    public async Task ResponsesProviderSwitch_RebasesForeignStateAndPreservesOwnershipAcrossColdResume()
     {
+        const string targetProvider = "target";
+        const string targetModel = "source-model";
         Directory.CreateDirectory(_root);
         var config = AppConfigTestFactory.CreateOpenAI(model: "source-model", providerId: "source");
         config.Providers["source"].Protocol = ModelProviderProtocols.OpenAIResponses;

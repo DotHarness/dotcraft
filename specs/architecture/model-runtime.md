@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.15.0 |
+| Version | 0.16.0 |
 | Status | Living |
-| Date | 2026-12-03 |
+| Date | 2026-12-07 |
 | Parent Spec | [Session Core](session-core.md) |
 
 ## 1. Overview
@@ -269,11 +269,12 @@ agent invocation owns the target identity; request preparation reuses its existi
 Auxiliary requests, including local compaction, apply the same projection using their client's
 effective target identity before entering the provider adapter.
 
-Only matching source identities may replay private provider state. Switching provider, protocol,
-or model establishes a native-history replacement boundary even when the wire protocol is unchanged;
-the new generation is built from the target-projected neutral history. Switching back can reuse
-matching reasoning from neutral history, but cannot reuse a stale native generation across the
-intervening turns.
+Only matching source identities may replay private provider state in neutral history. A
+provider-native generation follows its own rules: switching provider or protocol establishes a
+native-history replacement boundary even when the wire protocol is unchanged, while a model change
+on the same provider keeps the generation ([Canonical OpenAI Responses Provider History](responses-provider-history.md)).
+Switching back can reuse matching reasoning from neutral history, but cannot reuse a stale native
+generation across the intervening turns.
 
 ### 7.3 Provider-native history
 

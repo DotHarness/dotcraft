@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| **Version** | 0.9.7 |
+| **Version** | 0.10.0 |
 | **Status** | Draft |
-| **Date** | 2026-11-23 |
+| **Date** | 2026-12-07 |
 | **Parent Specs** | [Session Core](session-core.md), [Model Runtime](model-runtime.md), [Canonical OpenAI Responses Provider History](responses-provider-history.md), [OpenAI Subscription Auth](openai-subscription-auth.md) |
 
 Purpose: Define the backend-neutral context compaction pipeline. This spec owns backend selection,
@@ -19,6 +19,8 @@ The pipeline:
 - supports automatic, manual, and reactive compaction through one orchestration contract;
 - supports both provider-neutral `ChatMessage` replacement and provider-native history replacement;
 - preserves a provider-neutral history that can be used after a provider or protocol change;
+- carries the active context window across model, provider, and protocol changes without returning
+  to history that an earlier compaction already replaced;
 - installs every successful replacement as an atomic context-window transition;
 - keeps threshold accounting valid when a provider-native replacement cannot be represented as
   `ChatMessage`.
@@ -36,9 +38,10 @@ Non-goals:
 
 | Invariant | Requirement |
 |---|---|
-| **Neutral history remains available** | A provider-native replacement never replaces, truncates, or synthesizes the canonical `ChatMessage` history. |
+| **Neutral history remains available** | A provider-native replacement never replaces, truncates, or synthesizes the canonical `ChatMessage` history. Only a neutral checkpoint shortens it, including the checkpoint that a context handoff writes. |
+| **No return past a compaction** | A model, provider, or protocol change never rebuilds the next window from history that an earlier compaction replaced. A long thread therefore stays within the size its last compaction established. |
 | **One replacement domain** | One successful attempt has either a neutral or provider-native authoritative replacement. Projecting a neutral replacement into active provider history is derived state, not a second compaction result. |
-| **No cross-backend fallback** | Once backend selection succeeds, an error from that backend is a compaction failure; no other backend is invoked. |
+| **No cross-backend fallback** | Once backend selection succeeds, an error from that backend is a compaction failure; no other backend is invoked within the attempt. A failed previous-model attempt is followed by a separate attempt for the new model, which selects its own backend. |
 | **Provider ownership** | A provider adapter owns capture, validation, estimation, and installation of its native history. Generic compaction code does not interpret provider item types. |
 | **Canonical provider output** | A standalone compact response is installed as a complete ordered window. Unknown and retained items remain in the returned order. |
 | **Request-shape parity** | A provider-native compact request derives model, instructions, tools, reasoning, and other supported controls from the same mapping path as a normal provider request. |
@@ -89,6 +92,9 @@ selection along with the thread agent and compaction runtime.
 
 If the selected provider-native capability is missing or corrupt, the attempt fails with
 `provider_compaction_unavailable`.
+
+A context handoff ([Model and provider changes](#model-and-provider-changes)) selects the context
+handoff backend before ordinary selection runs.
 
 ## Orchestration
 
@@ -212,8 +218,9 @@ prompt cache, client metadata, streaming flags, and conversation routing. The re
 `compaction`.
 
 The compact request must fit the effective context window, because it carries the same history
-that may have just been rejected. When the provider-native estimate of the request exceeds that
-window, the backend shrinks the request only, never the captured input:
+that may have just been rejected. When the provider-native estimate of the request exceeds its
+request limit, which starts at that window, the backend shrinks the request only, never the
+captured input:
 
 1. From the newest item backward, it replaces the output of each tool result with a fixed
    truncation notice until the request fits or a non-tool-result item is reached.
@@ -224,6 +231,14 @@ window, the backend shrinks the request only, never the captured input:
    user-message segment remains.
 
 Coverage and retained messages still derive from the complete captured input.
+
+The estimate can undercount what the provider measures. When the provider rejects the compact
+request for exceeding its context window, the backend lowers the request limit and fits the same
+captured input again, up to three times within the one attempt. The reduction starts from the
+current limit, or from the rejected request's estimate when that is lower. When the rejection
+reports the measured and maximum token counts, the new limit is that base reduced by their
+difference plus 5% of the maximum. Otherwise it is 80% of the base. A fourth rejection fails the
+attempt with the provider's error code. These retries emit no additional hook, event, or notice.
 
 The backend consumes raw SSE events and never passes compaction through the normal chat adapter or
 tool loop, which would append provider outputs or execute tools in the live conversation.
@@ -282,6 +297,53 @@ then compacts that aligned generation.
 
 A pre-turn attempt with no committed native prefix returns `Skipped` with
 `provider_compaction_empty_input`. It does not summarize a new user message by itself.
+
+## Model and provider changes
+
+The active context window belongs to the thread, not to the model that produced it. Session Core
+compares the effective runtime of a new Turn with the runtime that owns the active window: the
+active provider-native generation for Responses history, or the provider and model recorded on the
+newest Turn with a recorded pair ([Session Core](session-core.md)) otherwise.
+
+### Model change on the same provider and protocol
+
+A change of model alone keeps the active window. A Responses generation stays live, with earlier
+entries keeping their producing model and new entries recording the new one, and a neutral window
+stays as it is. Nothing is rebuilt.
+
+Before the Turn's first request, Session Core compacts with the previous model when the new model's
+effective context window is smaller than the previous model's and the active context has already
+reached the new model's automatic compaction threshold. The previous model can still read the whole
+window, whereas the new model could only compact a truncated copy of it. This attempt uses the
+previous model's runtime with the PreTurn phase and coverage, the `Auto` trigger, and the backend
+that runtime selects. If it fails, Session Core runs the same PreTurn attempt once with the new
+model, and the ordinary failure policy applies to that result.
+
+### Provider or protocol change
+
+A change of provider or protocol cannot reuse a provider-native window, because no other provider
+can read its opaque items. When the active window is a natively compacted Responses generation that
+covers a Turn later than the newest neutral checkpoint, Session Core performs a context handoff
+before PreTurn compaction. The handoff is an automatic compaction attempt in the PreTurn phase with
+backend id `context_handoff`, and it runs whatever the context occupancy. It produces a neutral
+replacement with the PreTurn coverage:
+
+1. **Handoff summary.** The previous runtime receives the active native window followed by the
+   handoff summary task and returns a summary under the local summary contract. The previous
+   runtime can read its own compaction items, and the window already fits its context, so the
+   request fits it too. Nothing from this request is recorded in provider-native history.
+2. **Replacement.** The neutral replacement is the restored context, the summary in the User role,
+   and the neutral history of the Turns after the newest Turn the native window covers. Session Core
+   commits it as a model-history checkpoint, which every later neutral load and protocol return
+   starts from.
+Success emits the ordinary compaction events and `compacted` notice and runs the compaction hooks.
+When the previous runtime is unavailable, rejects the request, returns no valid summary, or the
+checkpoint cannot be committed, the handoff fails under the ordinary PreTurn auto-compaction
+failure policy. After the handoff, ordinary PreTurn compaction evaluates the active neutral history
+with the new runtime.
+
+A window that was never natively compacted, or whose native compaction is already covered by a
+neutral checkpoint, needs no handoff: the neutral history is already bounded by its own compactions.
 
 ## Replacement installation
 
@@ -393,6 +455,8 @@ messages take the remainder of the current usage.
 | Invalid or empty response | `provider_compaction_invalid_response` | Fail selected backend; keep old generation. |
 | Authentication, transport, or provider error | The provider error code, such as `context_length_exceeded` from an SSE `error` or `response.failed` event, or `provider_compaction_failed` | Fail selected backend after normal bounded OAuth recovery. The provider message is kept in the failure message. |
 | Replacement rollout append failure | `provider_history_persist_failed` | Keep old live generation and fail the attempt. |
+| Previous-model PreTurn compaction fails | The previous attempt's reason | Retry once with the new model. The ordinary policy applies to that attempt. |
+| Handoff summary unavailable | `provider_unavailable`, `summary_unavailable`, or the provider error code | Fail the handoff attempt under the ordinary auto-compaction failure policy. |
 | Context-window projection is stale after commit | State-store diagnostic | Keep the committed generation live and reconcile before the next request. |
 | User cancellation during manual compaction | `cancelled` | Emit `compactCancelled`; install nothing. |
 
@@ -420,15 +484,18 @@ backend's circuit breaker.
   covering the removed Turn is discarded.
 - **Fork:** copy an exact compatible provider prefix for whole-Turn forks. Partial or incompatible
   forks materialize from neutral history.
-- **Leave Responses:** retain provider history but use neutral history for the new protocol.
+- **Leave Responses:** retain provider history and use neutral history for the new protocol, after
+  a context handoff when the generation was natively compacted.
 - **Return without intervening Turns:** reuse the valid Responses generation.
 - **Return after non-Responses Turns:** create a new `protocol_return` generation from neutral
-  history. Another provider's records are never translated.
+  history, which starts from the newest neutral checkpoint. Another provider's records are never
+  translated.
 - **Ephemeral thread:** apply the same state transitions in memory and persist them only through the
   normal promotion path.
 
-The neutral transcript is the semantic interoperability fallback. It does not reproduce the token
-savings or hidden state of an opaque provider compaction item.
+The neutral transcript is the semantic interoperability fallback. On its own it does not reproduce
+the token savings or hidden state of an opaque provider compaction item, which is why leaving a
+natively compacted window goes through a context handoff.
 
 ## Observability and privacy
 

@@ -130,6 +130,36 @@ public sealed class FullCompactor
             EstimatedTokensAfter: MessageTokenEstimator.Estimate([replacement])));
     }
 
+    internal async Task<FullCompactAttempt> SummarizeProviderWindowAsync(
+        IReadOnlyList<AITool>? tools,
+        string threadId,
+        CancellationToken cancellationToken)
+    {
+        string? rawSummary;
+        try
+        {
+            rawSummary = await RunLegacySummaryOnceAsync(
+                [], snapshot: null, tools, threadId, "provider_window", cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return FullCompactAttempt.Unavailable(CompactionProviderFailure.Reason(_chatClient, ex));
+        }
+
+        if (string.IsNullOrWhiteSpace(rawSummary))
+            return FullCompactAttempt.Unavailable("summary_unavailable");
+        if (CompactionSummaryBudget.ExceedsMaxOutputTokens(rawSummary, _config))
+            return FullCompactAttempt.Unavailable(CompactionSummaryBudget.TooLongReason);
+
+        var formatted = CompactionPrompts.GetCompactUserSummaryMessage(rawSummary);
+        var tokens = MessageTokenEstimator.Estimate([CompactionSummaryMessage.Create(formatted)]);
+        return FullCompactAttempt.Succeeded(new FullCompactResult([], [], formatted, rawSummary, 0, tokens));
+    }
+
     private async Task<MaintenanceForkResult> RunSnapshotForkAsync(
         PromptRequestSnapshot snapshot,
         IReadOnlyList<ChatMessage> messagesBeforeTask,

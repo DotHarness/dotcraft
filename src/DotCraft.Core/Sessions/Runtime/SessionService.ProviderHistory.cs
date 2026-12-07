@@ -125,9 +125,10 @@ public sealed partial class SessionService
             .LastOrDefault();
         if (snapshot.Items.Count == 0 && snapshot.CoveredThroughTurnId is null)
             snapshot = CreateEmptyOpaqueHistory(runtime, activeIdentity);
-        var originChanged = !string.Equals(snapshot.Identity.ProviderId, runtime.ProviderId, StringComparison.Ordinal)
-            || !string.Equals(snapshot.Identity.Protocol, runtime.Protocol, StringComparison.Ordinal)
-            || !string.Equals(snapshot.Identity.Model, runtime.Model, StringComparison.Ordinal);
+        var originChanged = !string.Equals(snapshot.Identity.ProviderId, runtime.ProviderId, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(snapshot.Identity.Protocol, runtime.Protocol, StringComparison.Ordinal);
+        if (!originChanged && !string.Equals(snapshot.Identity.Model, runtime.Model, StringComparison.Ordinal))
+            snapshot = snapshot with { Identity = snapshot.Identity with { Model = runtime.Model } };
         var requiresReplacement = originChanged || !string.IsNullOrWhiteSpace(forceReplacementReason)
             || previousTurn != null
                && !string.Equals(

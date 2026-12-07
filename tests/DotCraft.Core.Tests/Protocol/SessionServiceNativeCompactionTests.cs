@@ -363,7 +363,8 @@ public sealed partial class SessionServiceNativeCompactionTests : IDisposable
         bool oauth = true,
         int postTurnCompactThresholdPercent = 0,
         bool smallTail = false,
-        Action<AppConfig>? configure = null)
+        Action<AppConfig>? configure = null,
+        IModelProvider? otherProvider = null)
     {
         var config = AppConfigTestFactory.CreateOpenAI(model: "gpt-test");
         config.Providers["openai"].Protocol = ModelProviderProtocols.OpenAIResponses;
@@ -381,11 +382,17 @@ public sealed partial class SessionServiceNativeCompactionTests : IDisposable
         configure?.Invoke(config);
         return new AgentFactory(_workspace, _workspace, config, new MemoryStore(_workspace),
             new SkillsLoader(_workspace), new AutoApproveApprovalService(), blacklist: null,
-            toolSources: [], chatClientRegistry: new ChatClientRegistry(_provider));
+            toolSources: [], chatClientRegistry: otherProvider is null
+                ? new ChatClientRegistry(_provider)
+                : new ChatClientRegistry([_provider, otherProvider]));
     }
 
-    private SessionService CreateService(AgentFactory factory) => new(factory,
-        factory.CreateDefaultAgent(), new SessionPersistenceService(new ThreadStore(Path.Combine(_workspace, ".craft"))), new SessionGate());
+    private SessionService CreateService(AgentFactory factory, IRolloutWriter? rolloutWriter = null) => new(factory,
+        factory.CreateDefaultAgent(),
+        new SessionPersistenceService(rolloutWriter is null
+            ? new ThreadStore(Path.Combine(_workspace, ".craft"))
+            : new ThreadStore(Path.Combine(_workspace, ".craft"), null, null, rolloutWriter)),
+        new SessionGate());
 
     private static async Task DrainAsync(IAsyncEnumerable<SessionEvent> events)
     {
@@ -413,6 +420,8 @@ public sealed partial class SessionServiceNativeCompactionTests : IDisposable
         public List<ChatGptResponsesCompactRequest> Compactions { get; } = [];
         public List<IReadOnlyList<ChatMessage>> CompactHistories { get; } = [];
         public Exception? Failure { get; set; }
+        public string? FailCompactionForModel { get; set; }
+        private string _compactorModel = "gpt-test";
         public bool OverflowNextRequest { get; set; }
         public bool ReportHighUsageNextResponse { get; set; }
         public long? InputTokensNextResponse { get; set; }
@@ -422,6 +431,7 @@ public sealed partial class SessionServiceNativeCompactionTests : IDisposable
         public bool ToolNextResponse { get; set; }
         public string? TextBeforeNextTool { get; set; }
         public bool ReasoningNextResponse { get; set; }
+        public string ResponseText { get; set; } = "ok";
         public Func<CancellationToken, Task>? BeforeNextResponse { get; set; }
         public IReadOnlyCollection<string> Protocols => [ModelProviderProtocols.OpenAIResponses];
         public IChatClient CreateChatClient(EffectiveModelRuntime runtime) => runtime.UseResponsesLite
@@ -445,13 +455,19 @@ public sealed partial class SessionServiceNativeCompactionTests : IDisposable
         public IProviderNativeCompactor CreateCompactor(EffectiveModelRuntime runtime, IChatClient? rawRepresentationClient = null) =>
             runtime.UseResponsesLite
                 ? new OpenAIResponsesCompactor(runtime.Model, true, this, rawRepresentationClient, "installation-test")
-                : this;
+                : WithCompactorModel(runtime.Model);
+
+        private NativeProvider WithCompactorModel(string model)
+        {
+            _compactorModel = model;
+            return this;
+        }
 
         public Task<ProviderNativeCompactionReplacement> CompactAsync(ProviderNativeCompactionInput input,
             IReadOnlyList<ChatMessage> neutralHistory, ChatOptions? options, CancellationToken cancellationToken)
         {
             CompactHistories.Add(neutralHistory);
-            return new OpenAIResponsesCompactor("gpt-test", false, this)
+            return new OpenAIResponsesCompactor(_compactorModel, false, this)
                 .CompactAsync(input, neutralHistory, options, cancellationToken);
         }
 
@@ -461,6 +477,8 @@ public sealed partial class SessionServiceNativeCompactionTests : IDisposable
             Compactions.Add(request);
             if (Failure is not null)
                 return Task.FromException<ChatGptResponsesCompactResponse>(Failure);
+            if (string.Equals(request.Model, FailCompactionForModel, StringComparison.Ordinal))
+                return Task.FromException<ChatGptResponsesCompactResponse>(new IOException("previous model unavailable"));
             return Task.FromResult(new ChatGptResponsesCompactResponse
             {
                 Output = [JsonSerializer.SerializeToElement(new { type = "compaction", encrypted_content = "encrypted-test" })]
@@ -516,13 +534,13 @@ public sealed partial class SessionServiceNativeCompactionTests : IDisposable
             {
                 yield return new StreamingResponseOutputTextDeltaUpdate
                 {
-                    SequenceNumber = 0, ItemId = "msg_test", OutputIndex = 0, ContentIndex = 0, Delta = "ok"
+                    SequenceNumber = 0, ItemId = "msg_test", OutputIndex = 0, ContentIndex = 0, Delta = ResponseText
                 };
-                yield return ModelReaderWriter.Read<StreamingResponseUpdate>(BinaryData.FromString("""
+                yield return ModelReaderWriter.Read<StreamingResponseUpdate>(BinaryData.FromString($$$"""
                     {"type":"response.output_item.done","sequence_number":1,"output_index":0,
                      "item":{"type":"message","id":"msg_test","role":"assistant","status":"completed",
                       "phase":"final_answer","internal_chat_message_metadata_passthrough":{"turn_id":"provider-turn"},
-                      "content":[{"type":"output_text","text":"ok","annotations":[]}]}}
+                      "content":[{"type":"output_text","text":"{{{ResponseText}}}","annotations":[]}]}}
                     """))!;
             }
             var inputTokens = ReportHighUsageNextResponse ? 900_000 : InputTokensNextResponse;
