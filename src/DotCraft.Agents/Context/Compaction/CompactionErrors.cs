@@ -35,6 +35,44 @@ public static class CompactionErrors
         new(@"reduce\s+the\s+length\s+of\s+the\s+messages", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
     ];
 
+    private static readonly Regex MeasuredOverMaximum =
+        new(@"(\d[\d,]*)\s*tokens?\s*>\s*(\d[\d,]*)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex MaximumThenMeasured =
+        new(@"maximum\s+context\s+length\s+is\s+(\d[\d,]*)\s+tokens?.*?(?:resulted\s+in|requested)\s+(\d[\d,]*)\s+tokens?",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline);
+
+    public static bool TryGetOverflowTokenCounts(Exception ex, out long measured, out long maximum)
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            foreach (var message in EnumerateErrorTexts(current))
+            {
+                if (string.IsNullOrWhiteSpace(message))
+                    continue;
+                if (MeasuredOverMaximum.Match(message) is { Success: true } over
+                    && TryParse(over.Groups[1].Value, out measured)
+                    && TryParse(over.Groups[2].Value, out maximum))
+                {
+                    return true;
+                }
+                if (MaximumThenMeasured.Match(message) is { Success: true } stated
+                    && TryParse(stated.Groups[1].Value, out maximum)
+                    && TryParse(stated.Groups[2].Value, out measured))
+                {
+                    return true;
+                }
+            }
+        }
+
+        measured = 0;
+        maximum = 0;
+        return false;
+
+        static bool TryParse(string value, out long result) =>
+            long.TryParse(value.Replace(",", string.Empty, StringComparison.Ordinal), out result);
+    }
+
     public static bool IsPromptTooLong(Exception ex)
     {
         for (var current = ex; current is not null; current = current.InnerException)

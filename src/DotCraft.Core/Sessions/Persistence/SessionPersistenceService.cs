@@ -355,6 +355,13 @@ public sealed partial class SessionPersistenceService(
         string committedWindowId) =>
         _responsesContextWindowStore.Reconcile(threadId, committedWindowId);
 
+    internal Task<List<ChatMessage>> LoadModelHistoryAfterTurnAsync(
+        SessionThread thread,
+        string afterTurnId,
+        string? excludedTurnId,
+        CancellationToken ct = default)
+        => threadStore.LoadModelHistoryAfterTurnAsync(thread, afterTurnId, excludedTurnId, ct);
+
     internal Task<ProviderHistorySnapshot> LoadProviderHistoryAsync(
         SessionThread thread,
         string currentContextWindowId,

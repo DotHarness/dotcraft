@@ -1,3 +1,4 @@
+using DotCraft.Context.Compaction;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.AI;
@@ -18,7 +19,7 @@ internal static class ResponsesCompactRequestFitter
             return items;
 
         var itemTokens = items.Select(EstimateItem).ToList();
-        var total = OpenAIResponsesNativeTokenEstimator.Estimate([], [], options) + itemTokens.Sum();
+        var total = EstimateBase(options) + itemTokens.Sum();
         if (total <= limit)
             return items;
 
@@ -52,6 +53,24 @@ internal static class ResponsesCompactRequestFitter
             return true;
         }
     }
+
+    public static int NextLimitAfterOverflow(
+        IReadOnlyList<JsonElement> sent,
+        ChatOptions? options,
+        int? previousLimit,
+        Exception rejection)
+    {
+        var estimate = EstimateBase(options) + sent.Sum(EstimateItem);
+        var current = Math.Min(previousLimit ?? long.MaxValue, estimate);
+        var next = CompactionErrors.TryGetOverflowTokenCounts(rejection, out var measured, out var maximum)
+                   && measured > maximum
+            ? current - (measured - maximum) - maximum / 20
+            : current * 4 / 5;
+        return (int)Math.Clamp(next, 1, int.MaxValue);
+    }
+
+    private static long EstimateBase(ChatOptions? options) =>
+        OpenAIResponsesNativeTokenEstimator.Estimate([], [], options);
 
     private static long EstimateItem(JsonElement item) =>
         OpenAIResponsesNativeTokenEstimator.Estimate([item], [], null);

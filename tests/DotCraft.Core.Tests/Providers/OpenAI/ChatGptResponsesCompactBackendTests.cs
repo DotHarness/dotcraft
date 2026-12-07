@@ -317,6 +317,71 @@ public sealed class ChatGptResponsesCompactBackendTests
         Assert.Contains("old", replacement.Items[0].Payload.GetRawText());
     }
 
+    [Fact]
+    public async Task Compactor_RefitsSmallerAfterProviderRejectsForContextLength()
+    {
+        var transport = new FakeTransport(CompactionResponseJson);
+        transport.Rejections.Enqueue(new InvalidOperationException(
+            "context_length_exceeded: Your input exceeds the context window of this model."));
+        var input = OverflowingInput();
+
+        var replacement = await new OpenAIResponsesCompactor("gpt-test", useResponsesLite: false, transport)
+            .CompactAsync(input, [], null, CancellationToken.None);
+
+        Assert.Equal(2, transport.CallCount);
+        Assert.Equal(["message", "message", "message", "compaction_trigger"], transport.Requests[0].Input.Select(ReadType));
+        Assert.Equal(["message", "compaction_trigger"], transport.Requests[1].Input.Select(ReadType));
+        Assert.Contains("latest", transport.Requests[1].Input[0].GetRawText());
+        Assert.Equal(input.CoveredThroughTurnId, replacement.CoveredThroughTurnId);
+        Assert.Contains("old", replacement.Items[0].Payload.GetRawText());
+    }
+
+    [Fact]
+    public async Task Compactor_FailsWithTheProviderErrorAfterFourContextLengthRejections()
+    {
+        var transport = new FakeTransport(CompactionResponseJson);
+        for (var i = 0; i < 4; i++)
+            transport.Rejections.Enqueue(new InvalidOperationException("context_length_exceeded"));
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new OpenAIResponsesCompactor("gpt-test", useResponsesLite: false, transport)
+                .CompactAsync(OverflowingInput(), [], null, CancellationToken.None));
+
+        Assert.Equal("context_length_exceeded", error.Message);
+        Assert.Equal(4, transport.CallCount);
+    }
+
+    [Fact]
+    public async Task Compactor_DoesNotRetryOtherProviderErrors()
+    {
+        var transport = new FakeTransport(CompactionResponseJson);
+        transport.Rejections.Enqueue(new InvalidOperationException("rate_limit_exceeded"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new OpenAIResponsesCompactor("gpt-test", useResponsesLite: false, transport)
+                .CompactAsync(OverflowingInput(), [], null, CancellationToken.None));
+
+        Assert.Equal(1, transport.CallCount);
+    }
+
+    [Theory]
+    [InlineData("prompt is too long: 210,000 tokens > 200000 maximum", 210_000, 200_000)]
+    [InlineData("This model's maximum context length is 128000 tokens. However, your messages resulted in 130500 tokens.", 130_500, 128_000)]
+    public void OverflowTokenCounts_ReadMeasuredAndMaximum(string message, long measured, long maximum)
+    {
+        Assert.True(CompactionErrors.TryGetOverflowTokenCounts(new InvalidOperationException(message), out var actualMeasured, out var actualMaximum));
+        Assert.Equal((measured, maximum), (actualMeasured, actualMaximum));
+    }
+
+    private static ProviderNativeCompactionInput OverflowingInput() => new(
+        [
+            new ProviderHistoryItem("input:0", ReadObject("""{"type":"message","role":"user","content":[{"type":"input_text","text":"old"}]}""")),
+            new ProviderHistoryItem("input:1", ReadObject($$"""{"type":"message","role":"assistant","content":[{"type":"output_text","text":"{{new string('x', 40_000)}}"}]}""")),
+            new ProviderHistoryItem("input:2", ReadObject("""{"type":"message","role":"user","content":[{"type":"input_text","text":"latest"}]}"""))
+        ],
+        3,
+        "turn_2");
+
     [Theory]
     [InlineData("""{"output":null}""")]
     [InlineData("""{"output":[1]}""")]
@@ -588,13 +653,19 @@ public sealed class ChatGptResponsesCompactBackendTests
         public ChatGptResponsesCompactRequest? LastRequest { get; private set; }
         public string? RequestedServiceTier { get; private set; }
 
+        public List<ChatGptResponsesCompactRequest> Requests { get; } = [];
+        public Queue<Exception> Rejections { get; } = new();
+
         public Task<ChatGptResponsesCompactResponse> CompactAsync(
             ChatGptResponsesCompactRequest requestBody,
             CancellationToken cancellationToken)
         {
             CallCount++;
             LastRequest = requestBody;
+            Requests.Add(requestBody);
             RequestedServiceTier = ProviderRequestServiceTierScope.Current;
+            if (Rejections.TryDequeue(out var rejection))
+                return Task.FromException<ChatGptResponsesCompactResponse>(rejection);
             return Task.FromResult(
                 JsonSerializer.Deserialize<ChatGptResponsesCompactResponse>(
                     responseJson,

@@ -469,7 +469,8 @@ public sealed partial class SessionService
                 IReadOnlyList<ChatMessage> modelVisibleHistory,
                 PromptRequestSnapshot? requestSnapshot,
                 ChatOptions? requestOptions,
-                CancellationToken compactionCt)
+                CancellationToken compactionCt,
+                ProviderHistorySnapshot? handoffWindow = null)
             {
                 if (isExplicit || isPromptSuggestion || session is null || tokenTracker is null || modelVisibleHistory.Count == 0)
                     return null;
@@ -491,14 +492,20 @@ public sealed partial class SessionService
                         CancellationToken.None,
                         admittedCompactionPipeline);
                 }
-                if (!usageEstimate.EligibleForAutoCompact)
+                if (handoffWindow is null && !usageEstimate.EligibleForAutoCompact)
                     return null;
 
                 var tokenHint = usageEstimate.Tokens;
                 var coordinator = GetCompactionCoordinatorForThread(thread, modelRuntime, admittedCompactionPipeline);
                 var threshold = coordinator.EvaluateThreshold(tokenHint);
-                if (phase == CompactionPhase.PostTurn ? !threshold.AbovePostTurn : !threshold.AboveAuto)
+                if (handoffWindow is null
+                    && (phase == CompactionPhase.PostTurn ? !threshold.AbovePostTurn : !threshold.AboveAuto))
                     return null;
+
+                var previousModelCoordinator = handoffWindow is null && phase == CompactionPhase.PreTurn
+                    ? await ResolvePreviousModelCompactionCoordinatorAsync(
+                        thread, turn, modelRuntime ?? ResolveForkModel(thread), admittedCompactionPipeline, compactionCt)
+                    : null;
 
                 var preCompactUsage = CreateContextUsageSnapshot(
                     threadId,
@@ -542,18 +549,21 @@ public sealed partial class SessionService
                 {
                     using var requestKindScope = compactionConversationState?.OverrideRequestKind(
                         ProviderRequestKind.Compaction);
-                    result = await coordinator.ExecuteAsync(
-                        new CompactionExecutionRequest(
-                            CompactionTrigger.Auto,
-                            phase,
-                            compactHistory,
-                            threadId,
-                            tokenHint,
-                            lastActivityBeforeTurn,
-                            compactSnapshot,
-                            Options: requestOptions,
-                            ProviderBridge: ProviderRequestContextScope.Current?.Compaction),
-                        compactionCt);
+                    var compactionRequest = new CompactionExecutionRequest(
+                        CompactionTrigger.Auto,
+                        phase,
+                        compactHistory,
+                        threadId,
+                        tokenHint,
+                        lastActivityBeforeTurn,
+                        compactSnapshot,
+                        Options: requestOptions,
+                        ProviderBridge: ProviderRequestContextScope.Current?.Compaction);
+                    result = handoffWindow is not null
+                        ? await RunContextHandoffAsync(
+                            thread, turn, handoffWindow, requestOptions?.Tools?.ToList(), threshold, compactionCt)
+                        : await TryCompactWithPreviousModelAsync(previousModelCoordinator, compactionRequest, compactionCt)
+                          ?? await coordinator.ExecuteAsync(compactionRequest, compactionCt);
                 }
                 catch (OperationCanceledException)
                 {
@@ -591,24 +601,49 @@ public sealed partial class SessionService
                         {
                             var compactedHistory = RestoreCompactedHistory(neutralReplacement.Messages, compactionContext);
                             status = EstimateRestoredCompaction(status, coordinator, neutralReplacement, compactedHistory, requestOptions);
-                            turnCommitter.PendingCompactionCheckpoint = new PendingCompactionCheckpoint(
+                            var pendingCheckpoint = new PendingCompactionCheckpoint(
                                 "auto",
                                 CompactionOutcomeToWire(status.Outcome),
                                 status.ThresholdBefore.Tokens,
                                 status.ThresholdAfter.Tokens,
                                 compactedHistory);
-                            turnCommitter.PersistedModelHistoryCount = compactedHistory.Count;
                             // A turn-end checkpoint is committed together with the Turn's terminal state.
                             if (phase != CompactionPhase.PostTurn)
                             {
-                                await TryAppendCompactionCheckpointAsync(
-                                    threadId,
-                                    coveredTurnId,
-                                    compactedHistory,
-                                    turnCommitter.PendingCompactionCheckpoint,
-                                    CancellationToken.None);
-                                turnCommitter.PendingCompactionCheckpoint = null;
+                                try
+                                {
+                                    await TryAppendCompactionCheckpointAsync(
+                                        threadId,
+                                        coveredTurnId,
+                                        compactedHistory,
+                                        pendingCheckpoint,
+                                        CancellationToken.None);
+                                }
+                                catch (Exception ex) when (ex is not OperationCanceledException)
+                                {
+                                    logger?.LogWarning(
+                                        ex,
+                                        "Compaction checkpoint commit failed for thread {ThreadId}",
+                                        threadId);
+                                    eventChannel.EmitSystemEvent(
+                                        "compactFailed",
+                                        message: ex.Message,
+                                        percentLeft: threshold.PercentLeft,
+                                        tokenCount: threshold.Tokens,
+                                        contextUsage: preCompactUsage);
+                                    if (threshold.AboveBlocking)
+                                    {
+                                        throw new ContextCompactionFailedException(
+                                            BuildContextCompactionFailedMessage(ex.Message));
+                                    }
+                                    return null;
+                                }
                             }
+                            else
+                            {
+                                turnCommitter.PendingCompactionCheckpoint = pendingCheckpoint;
+                            }
+                            turnCommitter.PersistedModelHistoryCount = compactedHistory.Count;
                             session.Clear();
                             session.AddRange(compactedHistory);
                             result = result with
@@ -1171,6 +1206,21 @@ public sealed partial class SessionService
                         providerIdentity,
                         Diagnostics: traceCollector,
                         ConversationState: providerConversationState));
+                if (!isExplicit
+                    && await ResolveContextHandoffWindowAsync(
+                        thread, modelRuntime ?? ResolveForkModel(thread), executionCt) is { } handoffWindow
+                    && TrySnapshotInMemoryHistory(session, out var handoffHistory)
+                    && handoffHistory.Count > 0)
+                {
+                    await TryCompactAtPhaseAsync(
+                        CompactionPhase.PreTurn,
+                        handoffHistory,
+                        requestSnapshot: null,
+                        agent.ChatOptions,
+                        executionCt,
+                        handoffWindow);
+                }
+
                 var responsesProviderHistoryContext =
                     await CreateResponsesProviderHistoryContextAsync(
                         thread,

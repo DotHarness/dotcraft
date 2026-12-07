@@ -19,23 +19,7 @@ public sealed partial class SessionService
         }
 
         var current = new ContextHandoffEndpoint(origin.ProviderId, origin.Model);
-        ContextHandoffEndpoint? previous = null;
-        try
-        {
-            await foreach (var earlier in ReadTurnsAsync(
-                               thread, ThreadHistorySortDirection.Descending, includeItems: false, CancellationToken.None))
-            {
-                if (earlier.Id == turn.Id || earlier.SampledModel is not { } sample)
-                    continue;
-
-                previous = sample.Identity;
-                break;
-            }
-        }
-        catch (ThreadHistoryUnavailableException ex)
-        {
-            logger?.LogWarning(ex, "Could not read the previous model for context handoff on thread {ThreadId}", thread.Id);
-        }
+        var previous = await ReadPreviousSampledModelAsync(thread, turn, CancellationToken.None);
 
         turn.SampledModel = new(current, SessionIdGenerator.LastItemSequence(turn.Items));
         SessionItem? notice = null;
@@ -70,5 +54,27 @@ public sealed partial class SessionService
             events.EmitItemStarted(notice);
             events.EmitItemCompleted(notice);
         }
+    }
+
+    private async Task<ContextHandoffEndpoint?> ReadPreviousSampledModelAsync(
+        SessionThread thread,
+        SessionTurn turn,
+        CancellationToken ct)
+    {
+        try
+        {
+            await foreach (var earlier in ReadTurnsAsync(
+                               thread, ThreadHistorySortDirection.Descending, includeItems: false, ct))
+            {
+                if (earlier.Id != turn.Id && earlier.SampledModel is { } sample)
+                    return sample.Identity;
+            }
+        }
+        catch (ThreadHistoryUnavailableException ex)
+        {
+            logger?.LogWarning(ex, "Could not read the previous model of thread {ThreadId}", thread.Id);
+        }
+
+        return null;
     }
 }
