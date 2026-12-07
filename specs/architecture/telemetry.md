@@ -102,7 +102,7 @@ The model-call and Turn metrics are the conventions' metrics. Each model-call me
 
 | Metric | Kind | Unit | Recorded | Further attributes |
 |---|---|---|---|---|
-| `gen_ai.client.operation.duration` | Histogram | s | Every model call | |
+| `gen_ai.client.inference.duration` | Histogram | s | Every model call | |
 | `gen_ai.client.inference.operation.input_tokens` | Histogram | `{token}` | Every model call, `0` when the provider reported no usage | |
 | `gen_ai.client.inference.operation.output_tokens` | Histogram | `{token}` | Every model call, `0` when the provider reported no usage | |
 | `gen_ai.client.inference.usage.input_tokens` | Counter | `{token}` | A positive count | `gen_ai.token.modality` |

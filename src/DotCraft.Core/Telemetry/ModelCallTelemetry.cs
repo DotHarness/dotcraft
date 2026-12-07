@@ -10,8 +10,11 @@ namespace DotCraft.Core.Telemetry;
 
 internal sealed class ModelCallTelemetry
 {
-    private static readonly Histogram<double> Duration =
-        RuntimeTelemetry.Meter.CreateHistogram<double>("gen_ai.client.operation.duration", "s");
+    private static readonly Histogram<double> Duration = RuntimeTelemetry.Meter.CreateHistogram(
+        "gen_ai.client.inference.duration", "s", advice: new InstrumentAdvice<double>
+        {
+            HistogramBucketBoundaries = [0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12, 10.24, 20.48, 40.96, 81.92]
+        });
     private static readonly InstrumentAdvice<long> TokenBuckets = new()
     {
         HistogramBucketBoundaries = [1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864]
@@ -48,6 +51,8 @@ internal sealed class ModelCallTelemetry
     private decimal? _reportedCost;
     private decimal _costMultiplier = 1m;
     private ChatFinishReason? _finishReason;
+    private bool _hasProviderError;
+    private bool _hasEffectiveOutput;
 
     internal static bool Enabled => RuntimeTelemetry.Activities.HasListeners() || Duration.Enabled || TokenMetricsEnabled || Cost.Enabled;
 
@@ -180,6 +185,11 @@ internal sealed class ModelCallTelemetry
     internal void Observe(ChatResponse response)
     {
         ObserveResponse(response.ModelId, response.ResponseId, response.FinishReason, response.AdditionalProperties);
+        foreach (var message in response.Messages)
+        {
+            foreach (var content in message.Contents)
+                ObserveContent(content);
+        }
         if (NeedsUsage && response.Usage is { } usage)
             AddUsage(usage, TokenUsageExtractor.FromResponse(response));
     }
@@ -194,14 +204,37 @@ internal sealed class ModelCallTelemetry
     internal void Observe(ChatResponseUpdate update)
     {
         ObserveResponse(update.ModelId, update.ResponseId, update.FinishReason, update.AdditionalProperties);
-        if (NeedsUsage)
+        var needsUsage = NeedsUsage;
+        foreach (var content in update.Contents)
         {
-            foreach (var content in update.Contents)
+            if (content is UsageContent usage)
             {
-                if (content is UsageContent usage)
+                if (needsUsage)
                     AddUsage(usage.Details, TokenUsageExtractor.FromUsageContent(usage));
             }
+            else
+            {
+                ObserveContent(content);
+            }
         }
+    }
+
+    private void ObserveContent(AIContent content)
+    {
+        if (content is ErrorContent)
+            _hasProviderError = true;
+        else if (!_hasEffectiveOutput)
+            _hasEffectiveOutput = content switch
+            {
+                UsageContent => false,
+                TextContent text => !string.IsNullOrEmpty(text.Text),
+                TextReasoningContent reasoning => ReasoningContentHelper.TryGetText(reasoning, out _),
+                ToolCallArgumentsDeltaContent delta => !string.IsNullOrEmpty(delta.ArgumentsDelta)
+                    || !string.IsNullOrWhiteSpace(delta.ToolName)
+                    || !string.IsNullOrWhiteSpace(delta.CallId),
+                FunctionCallContent call => !call.InformationalOnly,
+                _ => true
+            };
     }
 
     private void ObserveResponse(string? model, string? id, ChatFinishReason? finishReason, AdditionalPropertiesDictionary? properties)
@@ -209,6 +242,7 @@ internal sealed class ModelCallTelemetry
         ResponseModel = model ?? ResponseModel;
         ResponseId = id ?? ResponseId;
         _finishReason = finishReason ?? _finishReason;
+        _hasEffectiveOutput |= finishReason == ChatFinishReason.Length;
         if (Cost.Enabled || _eventSink is not null)
         {
             _reportedCost = ProviderReportedCost.TryGet(properties) ?? _reportedCost;
@@ -232,6 +266,8 @@ internal sealed class ModelCallTelemetry
         var duration = Stopwatch.GetElapsedTime(_startedAt);
         if (_finishReason == ChatFinishReason.ContentFilter)
             ErrorType ??= "content_filter";
+        else if (_hasProviderError && !_hasEffectiveOutput)
+            ErrorType ??= "provider_error";
         var cost = _reportedCost;
         if ((Cost.Enabled || _eventSink is not null) && cost is null
             && _inputTokens is { } billableInput && _outputTokens is { } billableOutput)

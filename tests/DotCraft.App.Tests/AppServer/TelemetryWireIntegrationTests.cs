@@ -115,7 +115,7 @@ public sealed class TelemetryWireIntegrationTests
             Assert.Contains(execThreadId, traces);
             var metrics = Exported("metrics");
             Assert.Contains("dotcraft.turn.count", metrics);
-            Assert.Contains("gen_ai.client.operation.duration", metrics);
+            Assert.Contains("gen_ai.client.inference.duration", metrics);
             Assert.Contains("gen_ai.client.inference.operation.input_tokens", metrics);
             Assert.Contains("gen_ai.invoke_agent.duration", metrics);
             foreach (var exported in new[] { logs, traces, metrics })

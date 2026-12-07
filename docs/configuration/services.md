@@ -83,4 +83,4 @@ An exporter is `"none"` or an object:
 | **`Endpoint`** | For `otlpHttp`, the full URL of the signal, such as `https://otel.example.com/v1/logs`. For `otlpGrpc`, the collector address |
 | **`Headers`** | Headers sent with every export, as comma-separated `name=value` pairs. Stored as a secret |
 
-The `Log*` fields and `ToolResult.MaxBytes` apply immediately. The other fields apply after a restart.
+Changes to the `Log*` fields and `ToolResult.MaxBytes` do not require a restart. The other fields apply after a restart.

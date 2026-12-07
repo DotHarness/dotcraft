@@ -82,7 +82,7 @@ DotCraft 只从个人配置文件读取 `Telemetry`。仓库里的 `.craft/confi
 | `LogToolDetails` | 工具参数，以及不超过 `ToolResult.MaxBytes`（默认 2048 字节）的工具输出 |
 | `LogAgentResponses` | 每个 Turn 的最终回复，最多 64 KiB |
 
-这些设置立即生效，无需重启。内容只出现在日志事件中，span 和指标从不携带内容。
+这些设置无需重启。内容只出现在日志事件中，span 和指标从不携带内容。
 
 ## 搭建看板
 

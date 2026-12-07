@@ -1505,26 +1505,21 @@ public sealed partial class SessionService
                     TracingChatClient.CurrentSessionKey = null;
                     TokenTracker.Current = null;
                     approvalContextDisposable?.Dispose();
+                    turnUsageAccounting.CompleteUsage(tokenTracker);
                 }
 
                 itemProjector.FinalizeAgentMessage(AgentMessagePhases.ResponseEnded(
                     lastFinishReason, executionCt.IsCancellationRequested));
                 FinalizeStreamingReasoning();
 
-                var turnUsage = turnUsageAccounting.CompleteUsage(tokenTracker);
-                if (turnUsage.InputTokens > 0 || turnUsage.OutputTokens > 0)
+                if (turn.TokenUsage is { } turnUsage && (turnUsage.InputTokens > 0 || turnUsage.OutputTokens > 0))
                 {
-                    turn.TokenUsage = turnUsage;
                     await AccountGoalUsageAsync(
                         turnKey,
-                        turn.TokenUsage,
+                        turnUsage,
                         turn.Id,
                         GoalAccountingMode.ActiveOrComplete,
                         CancellationToken.None);
-                }
-                else if (turnUsage.Model is not null)
-                {
-                    turn.TokenUsage = turnUsage;
                 }
 
                 if (lastFinishReason == ChatFinishReason.Length)

@@ -81,18 +81,24 @@ public sealed class TelemetryExporterConfig : IConfigValueValidator
         if (!Uri.TryCreate(Endpoint, UriKind.Absolute, out var uri)
             || uri.Scheme is not ("http" or "https"))
             return "Endpoint must be an absolute HTTP or HTTPS URL.";
-        if (!string.IsNullOrWhiteSpace(Headers) && !Headers.Split(',').All(IsHeader))
-            return "Headers must be a comma-separated list of name=value entries.";
-        return null;
-    }
+        if (string.IsNullOrEmpty(Headers))
+            return null;
 
-    private static bool IsHeader(string entry)
-    {
-        entry = entry.Trim();
-        var split = entry.IndexOf('=');
-        return split > 0
-            && entry[..split].All(c => char.IsAsciiLetterOrDigit(c) || "!#$%&'*+-.^`_|~".Contains(c))
-            && !entry.Any(char.IsControl);
+        // The OTLP SDK adds decoded names and its own User-Agent to a case-sensitive dictionary.
+        var names = new HashSet<string>(StringComparer.Ordinal) { "User-Agent" };
+        foreach (var part in Headers.Split(','))
+        {
+            var entry = part.Trim();
+            var split = entry.IndexOf('=');
+            if (split <= 0
+                || !entry[..split].All(c => char.IsAsciiLetterOrDigit(c) || "!#$%&'*+-.^`_|~".Contains(c))
+                || entry.Any(char.IsControl))
+                return "Headers must be a comma-separated list of name=value entries.";
+            if (!names.Add(Uri.UnescapeDataString(entry[..split])))
+                return "Header names must be unique and must not override User-Agent.";
+        }
+
+        return null;
     }
 }
 

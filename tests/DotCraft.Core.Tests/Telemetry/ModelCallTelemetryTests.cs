@@ -16,7 +16,7 @@ public sealed class ModelCallTelemetryTests
     private const string Provider = "workspace-provider";
     private const string Model = "telemetry-contract-test-model";
     private const string ResolvedModel = "telemetry-contract-test-deployment";
-    private const string Duration = "gen_ai.client.operation.duration";
+    private const string Duration = "gen_ai.client.inference.duration";
     private const string OperationInput = "gen_ai.client.inference.operation.input_tokens";
     private const string OperationOutput = "gen_ai.client.inference.operation.output_tokens";
     private const string Usage = "gen_ai.client.inference.usage.";
@@ -141,6 +141,54 @@ public sealed class ModelCallTelemetryTests
             Assert.Equal(errorType, measurement.Tags["error.type"]);
         });
         Assert.All(capture.Measurements.Skip(1), measurement => Assert.Equal(0, measurement.Value));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ProviderErrorOnlyMarksTheCallFailedWithoutExportingErrorContent(bool streaming, bool hasReply)
+    {
+        using var capture = new Capture();
+        var sink = new RecordingEventSink();
+        var error = new ErrorContent("private provider error") { ErrorCode = "private provider code" };
+        AIContent[] contents = hasReply ? [error, new TextContent("ok")] : [error];
+        using var client = new ModelCallTelemetryChatClient(
+            new ScriptedClient(null, responseContents: contents), new AppConfig(), Runtime,
+            ProviderRequestKind.Turn, new ModelRequestEvents(sink));
+        ChatMessage[] messages = [new(ChatRole.User, "test prompt")];
+
+        if (streaming)
+        {
+            await foreach (var _ in client.GetStreamingResponseAsync(messages))
+            {
+            }
+        }
+        else
+        {
+            await client.GetResponseAsync(messages);
+        }
+
+        var span = Assert.Single(capture.Spans);
+        var request = Assert.Single(sink.Events, entry => entry.Name == "dotcraft.api_request").Attributes;
+        var duration = Assert.Single(capture.Measurements, measurement => measurement.Name == Duration);
+        Assert.Equal(hasReply, request["success"]);
+        if (hasReply)
+        {
+            Assert.Equal(ActivityStatusCode.Unset, span.Status);
+            Assert.False(request.ContainsKey("error"));
+            Assert.False(duration.Tags.ContainsKey("error.type"));
+        }
+        else
+        {
+            Assert.Equal(ActivityStatusCode.Error, span.Status);
+            Assert.Equal("provider_error", span.GetTagItem("error.type"));
+            Assert.Equal("provider_error", request["error"]);
+            Assert.Equal("provider_error", duration.Tags["error.type"]);
+        }
+        Assert.Null(span.StatusDescription);
+        Assert.DoesNotContain(request.Values, value => value is string text && text.Contains("private provider"));
     }
 
     [Fact]
@@ -291,14 +339,18 @@ public sealed class ModelCallTelemetryTests
         }
     }
 
-    private sealed class ScriptedClient(int? reportedCost, HttpRequestException? error = null) : IChatClient
+    private sealed class ScriptedClient(
+        int? reportedCost,
+        HttpRequestException? error = null,
+        AIContent[]? responseContents = null) : IChatClient
     {
         public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             if (error is not null)
                 return Task.FromException<ChatResponse>(error);
-            var response = new ChatResponse(new ChatMessage(ChatRole.Assistant, "private assistant response"))
+            var response = new ChatResponse(new ChatMessage(
+                ChatRole.Assistant, responseContents ?? [new TextContent("private assistant response")]))
             {
                 ModelId = ResolvedModel,
                 FinishReason = ChatFinishReason.Stop,
@@ -320,6 +372,13 @@ public sealed class ModelCallTelemetryTests
             ChatOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             await Task.Yield();
+            if (responseContents is not null)
+            {
+                foreach (var content in responseContents)
+                    yield return new ChatResponseUpdate(ChatRole.Assistant, [content]);
+                yield break;
+            }
+
             yield return new ChatResponseUpdate(ChatRole.Assistant, "private reply");
             throw new InvalidOperationException("private provider body");
         }

@@ -20,11 +20,9 @@ internal sealed class TelemetryPipeline : IDisposable
     private static readonly string Version = typeof(TelemetryPipeline).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
 
-    private readonly HttpClient _http = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
-    {
-        Timeout = TimeSpan.FromMilliseconds(ExportTimeoutMs)
-    };
-
+    private readonly HttpClient? _traceHttp;
+    private readonly HttpClient? _metricsHttp;
+    private readonly HttpClient? _logsHttp;
     private readonly TracerProvider? _traces;
     private readonly MeterProvider? _metrics;
     private readonly ServiceProvider? _loggingServices;
@@ -32,25 +30,29 @@ internal sealed class TelemetryPipeline : IDisposable
 
     public ILogger? Events { get; }
 
-    public TelemetryPipeline(TelemetryConfig config)
+    public TelemetryPipeline(TelemetryConfig config, Func<HttpClient>? createHttpClient = null)
     {
+        createHttpClient ??= CreateHttpClient;
+
         // Do not let the SDK source transport, retry, or disk queue settings from the environment.
         IConfiguration sdkConfig = new ConfigurationBuilder().Build();
         try
         {
             if (config.TraceExporter is { } traces)
             {
+                _traceHttp = createHttpClient();
                 _traces = Sdk.CreateTracerProviderBuilder()
                     .ConfigureServices(services => services.AddSingleton(sdkConfig))
                     .SetResourceBuilder(CreateResource(config))
                     .AddSource(RuntimeSignalName)
-                    .AddOtlpExporter(ConfigureExporter(traces))
+                    .AddOtlpExporter(ConfigureExporter(traces, _traceHttp))
                     .Build();
             }
 
             if (config.MetricsExporter is { } metrics)
             {
-                var configureExporter = ConfigureExporter(metrics);
+                _metricsHttp = createHttpClient();
+                var configureExporter = ConfigureExporter(metrics, _metricsHttp);
                 var temporality = MetricsTemporality();
                 _metrics = Sdk.CreateMeterProviderBuilder()
                     .ConfigureServices(services => services.AddSingleton(sdkConfig))
@@ -67,7 +69,8 @@ internal sealed class TelemetryPipeline : IDisposable
 
             if (config.Exporter is { } logs)
             {
-                var configureExporter = ConfigureExporter(logs);
+                _logsHttp = createHttpClient();
+                var configureExporter = ConfigureExporter(logs, _logsHttp);
                 var resource = CreateResource(config);
                 _loggingServices = new ServiceCollection()
                     .AddSingleton(sdkConfig)
@@ -88,7 +91,13 @@ internal sealed class TelemetryPipeline : IDisposable
         }
     }
 
-    private Action<OtlpExporterOptions> ConfigureExporter(TelemetryExporterConfig config)
+    // Exporter shutdown cancels all pending requests on its client.
+    private static HttpClient CreateHttpClient() => new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+    {
+        Timeout = TimeSpan.FromMilliseconds(ExportTimeoutMs)
+    };
+
+    private static Action<OtlpExporterOptions> ConfigureExporter(TelemetryExporterConfig config, HttpClient httpClient)
     {
         var protocol = string.Equals(config.Kind, "otlpHttp", StringComparison.OrdinalIgnoreCase)
             ? OtlpExportProtocol.HttpProtobuf
@@ -101,7 +110,7 @@ internal sealed class TelemetryPipeline : IDisposable
             options.Endpoint = endpoint;
             options.Headers = headers;
             options.TimeoutMilliseconds = ExportTimeoutMs;
-            options.HttpClientFactory = () => _http;
+            options.HttpClientFactory = () => httpClient;
         };
     }
 
@@ -137,6 +146,8 @@ internal sealed class TelemetryPipeline : IDisposable
         _loggingServices?.Dispose();
         _traces?.Dispose();
         _metrics?.Dispose();
-        _http.Dispose();
+        _logsHttp?.Dispose();
+        _traceHttp?.Dispose();
+        _metricsHttp?.Dispose();
     }
 }

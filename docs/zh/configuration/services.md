@@ -82,4 +82,4 @@ session stream debug 记录使用独立文件，因为它们可能包含敏感�
 | **`Endpoint`** | `otlpHttp` 填该信号的完整 URL，例如 `https://otel.example.com/v1/logs`。`otlpGrpc` 填 Collector 地址 |
 | **`Headers`** | 每次导出携带的请求头，格式为逗号分隔的 `name=value`。按密钥保存 |
 
-`Log*` 字段和 `ToolResult.MaxBytes` 立即生效，其余字段在重启后生效。
+修改 `Log*` 字段和 `ToolResult.MaxBytes` 无需重启。其余字段在重启后生效。

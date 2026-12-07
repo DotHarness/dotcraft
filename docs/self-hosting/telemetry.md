@@ -82,7 +82,7 @@ By default, prompt text, tool arguments and output, and the agent's final respon
 | `LogToolDetails` | Tool arguments, and tool output up to `ToolResult.MaxBytes` (2048 bytes by default) |
 | `LogAgentResponses` | The final response of each Turn, up to 64 KiB |
 
-These settings apply immediately, without a restart. Content goes to log events only; spans and metrics never carry it.
+These settings do not require a restart. Content goes to log events only; spans and metrics never carry it.
 
 ## Build dashboards
 

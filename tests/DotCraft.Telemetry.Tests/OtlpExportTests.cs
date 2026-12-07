@@ -1,10 +1,12 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Net;
 using System.Text;
 using DotCraft.Configuration;
 using DotCraft.Core.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using OpenTelemetry;
 
 namespace DotCraft.Telemetry.Tests;
 
@@ -201,6 +203,73 @@ public sealed class OtlpExportTests
         Assert.True(Stopwatch.GetElapsedTime(writeStarted) < TimeSpan.FromSeconds(1));
         await Task.Run(provider.Dispose).WaitAsync(TimeSpan.FromSeconds(6));
         Assert.NotEmpty(collector.Requests);
+    }
+
+    [Fact]
+    public async Task ShuttingDownLogsDoesNotCancelAnInFlightTraceExport()
+    {
+        const string endpoint = "http://collector.test";
+        using var handler = new ShutdownProbeHandler();
+        using var source = new ActivitySource("DotCraft");
+        var probes = new List<Task<HttpResponseMessage>>();
+        var settings = new TelemetryConfig
+        {
+            Exporter = new() { Kind = "otlpHttp", Endpoint = endpoint + "/v1/logs" },
+            TraceExporter = new() { Kind = "otlpHttp", Endpoint = endpoint + "/v1/traces" }
+        };
+
+        using (var pipeline = new TelemetryPipeline(settings, () =>
+        {
+            var client = new HttpClient(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
+            probes.Add(client.GetAsync(endpoint + "/shutdown-probe"));
+            return client;
+        }))
+        {
+            pipeline.Events!.LogInformation("log for shutdown");
+
+            var batchSize = new BatchExportProcessorOptions<Activity>().MaxExportBatchSize;
+            for (var i = 0; i < batchSize; i++)
+            {
+                using var activity = source.StartActivity("trace for shutdown");
+            }
+
+            await handler.TraceStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+
+        Assert.True(handler.TraceCompleted.Task.IsCompletedSuccessfully);
+        Assert.Equal(2, probes.Count);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => Task.WhenAll(probes).WaitAsync(TimeSpan.FromSeconds(10)));
+    }
+
+    private sealed class ShutdownProbeHandler : HttpMessageHandler
+    {
+        // A probe stays in flight until SDK shutdown cancels its client, then lets the trace finish.
+        private readonly TaskCompletionSource _shutdown = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource TraceStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource TraceCompleted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            SendAsync(request, cancellationToken).GetAwaiter().GetResult();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            switch (request.RequestUri!.AbsolutePath)
+            {
+                case "/shutdown-probe":
+                    using (cancellationToken.Register(() => _shutdown.TrySetResult()))
+                        await Task.Delay(Timeout.Infinite, cancellationToken);
+                    break;
+                case "/v1/traces":
+                    TraceStarted.TrySetResult();
+                    await _shutdown.Task.WaitAsync(cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    TraceCompleted.TrySetResult();
+                    break;
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
     }
 
     private static ServiceProvider Build(TelemetryConfig settings)
