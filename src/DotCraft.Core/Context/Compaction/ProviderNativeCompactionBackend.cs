@@ -26,7 +26,8 @@ internal sealed class ProviderNativeCompactionBackend(
                 request.Options,
                 cancellationToken)
             .ConfigureAwait(false);
-        var before = evaluateThreshold(request.InputTokenHint);
+        var evaluate = request.ThresholdEvaluator ?? evaluateThreshold;
+        var before = evaluate(request.InputTokenHint);
         if (input.Items.Count == 0)
         {
             var skipped = new CompactionStatus(
@@ -47,7 +48,7 @@ internal sealed class ProviderNativeCompactionBackend(
                 request.Options,
                 cancellationToken)
             .ConfigureAwait(false);
-        var after = evaluateThreshold(replacement.EstimatedTokensAfter);
+        var after = evaluate(replacement.EstimatedTokensAfter);
         var status = new CompactionStatus(
             CompactionOutcome.Partial,
             ToInt(request.InputTokenHint),
