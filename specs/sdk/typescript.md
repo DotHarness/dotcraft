@@ -387,7 +387,7 @@ Supported statuses are `stopped`, `starting`, `ready`, `configMissing`, `configI
 
 ### 15.6 Platform Behavior Contract
 
-Each first-party module owns platform behavior that the Channel runtime must not absorb or alter: Feishu card approvals, the working reaction, and the reply status footer; Telegram long polling, commands, approval callbacks, and the typing indicator; Weixin QR auth lifecycle and monitor loop; QQ OneBot reverse WebSocket behavior and permission checks; WeCom server/pusher behavior and approval routing. Structured delivery capability declarations, channel tool names, schemas, and result shapes change only when a protocol spec changes them.
+Each first-party channel plugin owns its platform behavior, such as connection management, sign-in, approval presentation, and chat activity, and the Channel runtime must not absorb or alter it. Structured delivery capability declarations, channel tool names, schemas, and result shapes change only when a protocol spec changes them.
 
 ## 16. Security
 
