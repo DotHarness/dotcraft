@@ -5727,6 +5727,10 @@ public sealed class TokenUsageInfo : ExtensibleJsonObject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<long> CachedInputTokens { get; init; }
 
+    [JsonPropertyName("costUsd")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<double?> CostUsd { get; init; }
+
     [JsonPropertyName("freshInputTokens")]
     [JsonSafeInteger]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -5741,6 +5745,10 @@ public sealed class TokenUsageInfo : ExtensibleJsonObject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<int> LlmCallCount { get; init; }
 
+    [JsonPropertyName("model")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<string?> Model { get; init; }
+
     [JsonPropertyName("nonCachedInputTokens")]
     [JsonSafeInteger]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -5750,6 +5758,10 @@ public sealed class TokenUsageInfo : ExtensibleJsonObject
     [JsonSafeInteger]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<long> OutputTokens { get; init; }
+
+    [JsonPropertyName("reasoningEffort")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<string?> ReasoningEffort { get; init; }
 
     [JsonPropertyName("reasoningOutputTokens")]
     [JsonSafeInteger]

@@ -4556,11 +4556,14 @@ export interface TokenUsageInfo {
   cacheHitRate?: number;
   cacheWriteInputTokens?: number;
   cachedInputTokens?: number;
+  costUsd?: number | null;
   freshInputTokens?: number;
   inputTokens?: number;
   llmCallCount?: number;
+  model?: string | null;
   nonCachedInputTokens?: number;
   outputTokens?: number;
+  reasoningEffort?: string | null;
   reasoningOutputTokens?: number;
   totalTokens?: number;
   [key: string]: unknown;

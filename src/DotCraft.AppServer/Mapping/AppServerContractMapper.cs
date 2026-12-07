@@ -26,7 +26,10 @@ public static class AppServerContractMapper
         ReasoningOutputTokens = value.ReasoningOutputTokens,
         LlmCallCount = value.LlmCallCount,
         CacheHitRate = value.CacheHitRate,
-        TotalTokens = value.TotalTokens
+        TotalTokens = value.TotalTokens,
+        Model = value.Model is { } model ? Protocol.Optional<string?>.FromValue(model) : default,
+        ReasoningEffort = value.ReasoningEffort is { } effort ? Protocol.Optional<string?>.FromValue(effort) : default,
+        CostUsd = value.CostUsd is { } cost ? Protocol.Optional<double?>.FromValue((double)cost) : default
     };
 
     /// <summary>Projects the complete public Session Wire thread shape into Contracts.</summary>

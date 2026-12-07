@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.16.1 |
+| **Version** | 0.17.1 |
 | **Status** | Living |
-| **Date** | 2026-12-01 |
+| **Date** | 2026-12-07 |
 | **Related Specs** | [Unified SDK Specification](sdk.md), [AppServer Protocol](../protocols/appserver-protocol.md), [AppServer Protocol Contracts and SDK Generation](protocol-contract-generation.md), [Hub Architecture](../architecture/hub-architecture.md), [External Channel Adapter](../protocols/external-channel-adapter.md), [Session Core](../architecture/session-core.md), [Plugin Architecture](../architecture/plugin-architecture.md) |
 
 Purpose: Define the TypeScript binding, package contract, Node.js runtime requirements, channel runtime, and compatibility strategy for `@dotcraft/sdk`.
@@ -323,7 +323,7 @@ renderCommandChoices(target: string, choices: CommandChoice[], context: CommandC
 getRuntimeAdditionalContext(): Record<string, RuntimeAdditionalContextEntry> | undefined;
 ```
 
-`ChannelTurn` carries `threadId`, `turnId` and `channelContext`. The Turn hooks fire only for Turns the adapter started with `turn/start`; input steered or queued into another Turn produces none. They observe activity only: no hook receives `agentMessage` text, reasoning, plans or generated images. `onTurnRetrying` fires for `system/event` with `kind = "streamError"`. `onTurnEnded` fires once per started Turn with `completed`, `failed` (with the error, for logs only), `cancelled`, or `disconnected` when the event stream ends without a terminal event. The default `onTurnEnded` delivers one generic failure notice without diagnostic detail through `onDeliver` for a `failed` outcome; an adapter that shows a status card overrides it.
+`ChannelTurn` carries `threadId`, `turnId` and `channelContext`. The Turn hooks fire only for Turns the adapter started with `turn/start`; input steered or queued into another Turn produces none. They observe activity only: no hook receives `agentMessage` text, reasoning, plans or generated images. `onTurnRetrying` fires for `system/event` with `kind = "streamError"`. `onTurnEnded` fires once per started Turn with `completed`, `failed` (with the error, for logs only), `cancelled`, or `disconnected` when the event stream ends without a terminal event. The default `onTurnEnded` delivers one generic failure notice without diagnostic detail through `onDeliver` for a `failed` outcome; an adapter that shows the failure another way, such as on a status card, or that already replied in that Turn overrides it.
 
 `onCurrentThreadChanged` fires when a command result switches the conversation to another thread. `renderCommandChoices` presents a command result's choices after its message; the default delivers a numbered list showing each choice's command through `onDeliver`, and adapters with buttons or cards override it and execute the selected choice with `executeCommandChoice`.
 
@@ -387,7 +387,7 @@ Supported statuses are `stopped`, `starting`, `ready`, `configMissing`, `configI
 
 ### 15.6 Platform Behavior Contract
 
-Each first-party module owns platform behavior that the Channel runtime must not absorb or alter: Feishu card approvals and the Turn status card; Telegram long polling, commands, approval callbacks, and the typing indicator; Weixin QR auth lifecycle and monitor loop; QQ OneBot reverse WebSocket behavior and permission checks; WeCom server/pusher behavior and approval routing. Structured delivery capability declarations, channel tool names, schemas, and result shapes change only when a protocol spec changes them.
+Each first-party channel plugin owns its platform behavior, such as connection management, sign-in, approval presentation, and chat activity, and the Channel runtime must not absorb or alter it. Structured delivery capability declarations, channel tool names, schemas, and result shapes change only when a protocol spec changes them.
 
 ## 16. Security
 

@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using DotCraft.Configuration;
+using DotCraft.Tracing;
 using Microsoft.Extensions.AI;
 
 namespace DotCraft.Agents;
@@ -23,9 +24,20 @@ internal sealed class ProviderPipelineOptionsChatClient(
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         using var scope = ProviderPipelineOptionsScope.Push(pipelineOptions);
-        await foreach (var update in base.GetStreamingResponseAsync(Project(messages), ProviderReasoningOptions.ApplyDefaults(options, pipelineOptions), cancellationToken)
+        var prepared = ProviderReasoningOptions.ApplyDefaults(options, pipelineOptions);
+        var reasoningEffort = pipelineOptions.Runtime.ModelMetadata?.Reasoning is { SupportedEfforts.Count: 0 }
+            ? null
+            : ProviderReasoningOptions.Resolve(prepared)?.ToToken();
+        await foreach (var update in base.GetStreamingResponseAsync(Project(messages), prepared, cancellationToken)
                            .WithCancellation(cancellationToken).ConfigureAwait(false))
+        {
+            if (reasoningEffort is not null)
+            {
+                TokenUsageRequestMetadata.MarkReasoningEffort(update, reasoningEffort);
+                reasoningEffort = null;
+            }
             yield return update;
+        }
     }
 
     private IReadOnlyList<ChatMessage> Project(IEnumerable<ChatMessage> messages) =>

@@ -48,22 +48,6 @@ public sealed class ToolUsageSourceTests : IDisposable
         Assert.Equal("mcp:github", command.ExecuteScalar());
     }
 
-    [Fact]
-    public void TraceCollector_ReportsModelOfMostRecentResponse()
-    {
-        var store = new TraceStore(_db, maxEventsPerSession: 5000, synchronousPersist: true);
-        var collector = new TraceCollector(store);
-        Assert.Null(collector.GetLastResponseModel("thread-1"));
-
-        collector.RecordResponse("thread-1", "first", "r1", null, "atlas-4", "stop", reasoningEffort: "high");
-        collector.RecordResponse("thread-1", "second", "r2", null, "boreal-mini", "stop", reasoningEffort: null);
-
-        var last = collector.GetLastResponseModel("thread-1");
-        Assert.NotNull(last);
-        Assert.Equal("boreal-mini", last.Value.ModelId);
-        Assert.Null(last.Value.ReasoningEffort);
-    }
-
     public void Dispose()
     {
         _db.Dispose();

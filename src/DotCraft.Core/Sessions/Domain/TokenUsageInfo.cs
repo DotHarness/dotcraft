@@ -27,6 +27,14 @@ public sealed record TokenUsageInfo
 
     public long TotalTokens { get; init; }
 
+    /// <summary>Model of the Turn's last main-agent response; set only on a Turn's final usage.</summary>
+    public string? Model { get; init; }
+
+    public string? ReasoningEffort { get; init; }
+
+    /// <summary>The main agent's cost in USD, or null when unpriced; set only on a Turn's final usage.</summary>
+    public decimal? CostUsd { get; init; }
+
     public static TokenUsageInfo operator +(TokenUsageInfo a, TokenUsageInfo b) =>
         new()
         {

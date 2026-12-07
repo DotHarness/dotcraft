@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.16.3 |
+| **Version** | 0.17.1 |
 | **Status** | Living |
-| **Date** | 2026-12-01 |
+| **Date** | 2026-12-07 |
 | **Parent Spec** | [Session Core](../architecture/session-core.md) (Section 20) |
 | **Related Specs** | [Plugin Architecture](../architecture/plugin-architecture.md), [.NET Extension Runtime](../architecture/dotnet-extensions.md), [Context Compaction](../architecture/context-compaction.md), [Tool Architecture](../architecture/tools-architecture.md) |
 
@@ -851,7 +851,7 @@ For each connection and thread, the runtime update precedes the corresponding Tu
 | Notification | Params | Semantics |
 |--------------|--------|-----------|
 | `turn/started` | `{ turn }` | Turn began, after the `turn/start` response. Includes the `userMessage` item. |
-| `turn/completed` | `{ turn }` | Turn finished successfully, with `completedAt` and `tokenUsage`. Responses truncated by the provider output-token limit are failures, not completions. |
+| `turn/completed` | `{ turn }` | Turn finished successfully, with `completedAt` and `tokenUsage`. A Turn's final `tokenUsage` also names the `model` and `reasoningEffort` of its last main-agent request and carries `costUsd`, the main agent's cost computed as in [Cost](#cost). Each is omitted when unknown, as is `reasoningEffort` for a model with no selectable effort levels. `tokenUsage` is present when the provider reported token counts or a model. Responses truncated by the provider output-token limit are failures, not completions. |
 | `turn/failed` | `{ turn, error }` | Unrecoverable error, including reaching the provider output-token limit before the answer completed. `turn.status = "failed"` and `turn.error` is set. |
 | `turn/cancelled` | `{ turn, reason }` | Cancelled by `turn/interrupt`, client disconnect, or cold-load recovery (reason `"interrupted"`, published only after the terminal Turn is durable). |
 

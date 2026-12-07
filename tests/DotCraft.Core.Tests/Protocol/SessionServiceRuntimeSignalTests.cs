@@ -2462,7 +2462,7 @@ public sealed partial class SessionServiceRuntimeSignalTests : SessionServiceRun
     }
 
     [Fact]
-    public async Task SubmitInputAsync_RecordsProviderReportedCostOnUsageFact()
+    public async Task SubmitInputAsync_RecordsProviderReportedCostOnUsageFactAndTurn()
     {
         static ChatResponseUpdate Cost(decimal amount)
         {
@@ -2490,6 +2490,51 @@ public sealed partial class SessionServiceRuntimeSignalTests : SessionServiceRun
         var summary = Assert.Single(tokenUsageStore.GetSourceSummaries());
         Assert.Equal(0.0375, summary.TotalCostUsd!.Value, 6);
         Assert.Equal(0, summary.UnpricedRequestCount);
+        var completed = await svc.GetThreadAsync(thread.Id);
+        Assert.Equal(0.0375m, completed.Turns[^1].TokenUsage!.CostUsd);
+    }
+
+    [Fact]
+    public async Task SubmitInputAsync_ReportsTheTurnsModelAndEffortWithoutTracing()
+    {
+        IChatClient chatClient = new FakeChatClient(
+        [
+            new ChatResponseUpdate(ChatRole.Assistant, [new TextContent("ok")]) { ModelId = "gpt-test" },
+            UsageUpdate(requestIndex: 1, input: 1_000, output: 10, cachedInput: 0)
+        ]);
+        await using var agentFactory = CreateAgentFactory(chatClient, configureConfig: config =>
+            config.ProviderPreferences[config.ProviderId].Reasoning = new AppConfig.ReasoningConfig
+            {
+                Enabled = true,
+                Effort = ModelReasoningEffort.High
+            });
+        var svc = new SessionService(agentFactory, agentFactory.CreateAgentForMode(AgentMode.Agent),
+            new SessionPersistenceService(new ThreadStore(_tempDir)), new SessionGate());
+        var thread = await svc.CreateThreadAsync(MakeIdentity());
+
+        await DrainAsync(svc.SubmitInputAsync(thread.Id, [new TextContent("hello")]));
+
+        var usage = (await svc.GetThreadAsync(thread.Id)).Turns[^1].TokenUsage!;
+        Assert.Equal("gpt-test", usage.Model);
+        Assert.Equal("high", usage.ReasoningEffort);
+    }
+
+    [Fact]
+    public async Task SubmitInputAsync_ReportsTheTurnsModelWhenTheProviderReportsNoTokenCounts()
+    {
+        IChatClient chatClient = new FakeChatClient(
+        [
+            new ChatResponseUpdate(ChatRole.Assistant, [new TextContent("ok")]) { ModelId = "gpt-test" }
+        ]);
+        await using var agentFactory = CreateAgentFactory(chatClient);
+        var svc = CreateService(agentFactory, chatClient);
+        var thread = await svc.CreateThreadAsync(MakeIdentity());
+
+        await DrainAsync(svc.SubmitInputAsync(thread.Id, [new TextContent("hello")]));
+
+        var usage = (await svc.GetThreadAsync(thread.Id)).Turns[^1].TokenUsage!;
+        Assert.Equal("gpt-test", usage.Model);
+        Assert.Equal(0, usage.InputTokens);
     }
 
     [Fact]
