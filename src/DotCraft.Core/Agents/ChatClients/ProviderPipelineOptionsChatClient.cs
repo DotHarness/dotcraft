@@ -25,7 +25,9 @@ internal sealed class ProviderPipelineOptionsChatClient(
     {
         using var scope = ProviderPipelineOptionsScope.Push(pipelineOptions);
         var prepared = ProviderReasoningOptions.ApplyDefaults(options, pipelineOptions);
-        var reasoningEffort = ProviderReasoningOptions.Resolve(prepared)?.ToToken();
+        var reasoningEffort = pipelineOptions.Runtime.ModelMetadata?.Reasoning is { SupportedEfforts.Count: 0 }
+            ? null
+            : ProviderReasoningOptions.Resolve(prepared)?.ToToken();
         await foreach (var update in base.GetStreamingResponseAsync(Project(messages), prepared, cancellationToken)
                            .WithCancellation(cancellationToken).ConfigureAwait(false))
         {

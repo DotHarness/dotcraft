@@ -130,7 +130,7 @@ This section defines the protocol-level obligations that any conforming external
 - The `channel_chat` WorldState section carries the resolved platform, chat kind and address, membership, text format, and attachment and target capabilities. Chat labels and other human-authored values are data, not instructions. Facts retain the normal WorldState change, resume, and compaction lifecycle. Delivery rules belong in system instructions rather than repeated WorldState fragments.
 - `SendChannelMessage` describes its text, attachments, and destination arguments and delivery result semantics. Omitting `to` uses the bound chat. An explicit address selects another destination subject to the existing approval policy. These instructions do not introduce automatic forwarding or recovery turns.
 - The adapter may show activity it owns, which is never reported to the model, such as a reaction on an accepted inbound message (confirming receipt, not that a Turn was created), a typing indicator while a Turn it started runs, or a status line on that Turn's reply built from the terminal Turn's `tokenUsage` and the Thread's `contextUsage`. Its plugin specifies what it shows.
-- An adapter sends exactly one short generic notice to the originating chat when a Turn it started fails, unless that Turn already replied there. The notice carries no diagnostic detail, and a cancelled Turn produces none.
+- An adapter sends exactly one short generic notice to the originating chat when a Turn it started fails, unless it already shows the failure there, such as on a status card, or that Turn already replied there. The notice carries no diagnostic detail, and a cancelled Turn produces none.
 
 ### 7.3 Sender Context
 
