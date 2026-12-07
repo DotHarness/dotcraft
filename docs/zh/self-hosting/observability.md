@@ -48,7 +48,10 @@ dotcraft dashboard
 
 想把 Trace 事件接进自己的面板，[Dashboard API](../extend/protocols/dashboard-api) 列出了 HTTP 端点和事件类型。Dashboard 渲染的就是这份数据，AppServer 协议在 Wire Protocol 上推送的也是同一份。
 
+想把组织里每位开发者机器上的使用情况收集到自己的 OpenTelemetry 后端，开启 [团队遥测](./telemetry)。
+
 ## 相关文档
 
 - [安全](./security) — 哪些操作需要审批，Dashboard 里的拦截记录从哪来
 - [服务器部署](./server-deployment) — 把 Dashboard 和 AppServer 一起部署到服务器上
+- [团队遥测](./telemetry) — 把每台机器的使用情况发送到你自己的 Collector

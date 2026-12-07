@@ -4,6 +4,7 @@ using DotCraft.Configuration;
 using DotCraft.Context;
 using DotCraft.Context.WorldState;
 using DotCraft.Contributions;
+using DotCraft.Core.Telemetry;
 using DotCraft.Tracing;
 using DotCraft.Mcp;
 using DotCraft.Memory;
@@ -70,6 +71,7 @@ public sealed class AgentRuntimeContext
         LspServerManager = source.LspServerManager;
         DeferredToolActivationIndex = source.DeferredToolActivationIndex;
         TraceCollector = source.TraceCollector;
+        TelemetryEvents = source.TelemetryEvents;
         CurrentThreadId = source.CurrentThreadId;
         CurrentThreadSource = source.CurrentThreadSource;
         AgentBuilderTargetId = source.AgentBuilderTargetId;
@@ -99,6 +101,8 @@ public sealed class AgentRuntimeContext
     public IChatClient? ChatClient { get; init; }
 
     internal EffectiveModelRuntime? ModelRuntime { get; init; }
+
+    public ITelemetryEventSink? TelemetryEvents { get; init; }
 
     /// <summary>
     /// Central provider-neutral registry used to resolve model-specific chat clients.

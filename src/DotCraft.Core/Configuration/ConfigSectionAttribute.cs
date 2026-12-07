@@ -35,6 +35,9 @@ public sealed class ConfigSectionAttribute : Attribute
     /// </summary>
     public string? RootKey { get; set; }
 
+    /// <summary>Excludes the section and its descendants from the workspace configuration layer.</summary>
+    public bool UserLayerOnly { get; set; }
+
     /// <summary>
     /// Optional default reload behavior for fields in this section.
     /// This default applies only to the current section and does not cascade

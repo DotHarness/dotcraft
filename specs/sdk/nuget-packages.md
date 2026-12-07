@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.11.1 |
+| Version | 0.17.2 |
 | Status | Living |
-| Date | 2026-11-13 |
+| Date | 2026-12-08 |
 
 This specification defines how DotCraft's .NET assemblies are published as NuGet packages and how
 applications choose the granularity they depend on. Assembly ownership and dependency direction
@@ -41,6 +41,7 @@ their owning package through ordinary NuGet runtime asset selection.
 | `DotCraft.Scripting` | JavaScript engine for script features | Jint |
 | `DotCraft.CodeMode` | Code Mode | Through `DotCraft.Scripting` |
 | `DotCraft.SessionImport` | Import of external agent sessions | Tomlyn |
+| `DotCraft.Telemetry` | OpenTelemetry export of runtime telemetry | OpenTelemetry SDK and OTLP exporter |
 | `DotCraft.Protocol` | AppServer wire contracts | None |
 | `DotCraft.RemoteTools` | Remote Tool Host feature | Through `DotCraft.Protocol` |
 | `DotCraft.Harness` | Aggregate in-process host facade | Through its dependencies |
@@ -64,7 +65,7 @@ additional packages.
 | Generic Host lifecycle, configuration validation, and plugins | `DotCraft.Runtime` and selected providers |
 | The default in-process DotCraft | `DotCraft.Harness` |
 | Agent-authored .NET extensions | Add `DotCraft.CSharp` to any Runtime-based tier |
-| Optional features | Add `DotCraft.CodeMode`, `DotCraft.SessionImport`, or `DotCraft.RemoteTools` |
+| Optional features | Add `DotCraft.CodeMode`, `DotCraft.SessionImport`, `DotCraft.Telemetry`, or `DotCraft.RemoteTools` |
 
 An optional feature is registered explicitly by the host through its own `AddDotCraft*` entry point.
 Installing a package never enables a capability by itself.
@@ -76,7 +77,7 @@ release violates them.
 
 | Closure | Excluded |
 |---|---|
-| `DotCraft.Core`, `DotCraft.Runtime`, `DotCraft.Harness` | Roslyn (`Microsoft.CodeAnalysis.*`), Jint, Tomlyn, `DotCraft.Protocol` |
+| `DotCraft.Core`, `DotCraft.Runtime`, `DotCraft.Harness` | Roslyn (`Microsoft.CodeAnalysis.*`), Jint, Tomlyn, the OpenTelemetry SDK (`OpenTelemetry.*`), `DotCraft.Protocol` |
 | `DotCraft.Agents` and its provider packages | `DotCraft.Core` and its dependencies other than `DotCraft.Agents` and `DotCraft.Imaging` |
 
 ## Naming

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| **Version** | 0.12.0 |
+| **Version** | 0.17.2 |
 | **Status** | Living |
-| **Date** | 2026-11-29 |
+| **Date** | 2026-12-08 |
 
 This specification defines trusted, in-process .NET extensions. The shared plugin manifest,
 discovery, installation, and content contributions remain owned by
@@ -199,7 +199,6 @@ The catalog reuses kernel contracts. Capability tiers are:
 | Lifecycle | `IThreadRuntimeSignalContributor` | A | Bounded asynchronous fan-out |
 | Background tasks | `IBackgroundTaskKind` | A | Dynamically resolved by Session Core. `Kind`, `DisplayName`, `TaskIdPrefix`, and `PromptDescription` are copied once at activation. Find, list, stop, and running-owner calls are host-gated and returned task records are verified host-owned. See [Background Tasks](background-tasks.md) |
 | Suggestions | `ICommitMessageSuggester` | B | Authority per request |
-| Tracing | `ITraceSink` | A | Bounded asynchronous fan-out when tracing is enabled |
 
 The runtime uses an explicit adapter policy for this table. Unknown contribution contracts are
 rejected instead of falling back to an unsafe reflection proxy. Stable metadata and lazy
@@ -209,6 +208,9 @@ stream enumeration, not merely method return.
 The following are also closed plugin surfaces: root DI mutation, `IDotCraftModule`,
 `WorkspaceRuntime` composition, Session Core replacement, protocol handlers, persistence, and
 wire-model implementations. Plugins may consume public services; they do not replace these owners.
+
+A plugin observes runtime spans and metrics with the standard .NET listeners on the `DotCraft`
+activity source and meter ([Telemetry](telemetry.md)) rather than through a contribution point.
 
 ## 6. Activation API
 

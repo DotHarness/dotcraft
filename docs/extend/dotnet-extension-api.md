@@ -30,7 +30,6 @@ The catalog of contribution points is the whole contribution surface. Each one d
 | **Tool restriction** | `IToolRestriction` | A |
 | **Compaction summary** | `ICompactionSummarizer` | B |
 | **Compactable tool** | `ICompactableToolPolicy` | A, B |
-| **Trace sink** | `ITraceSink` | A |
 | **Auxiliary generators** | `ICommitMessageSuggester` | B |
 
 Failure handling is specific to each contribution point. Observation and fan-out contributions normally log and skip a failing contributor. Authoritative transforms such as result normalization or compaction can fail the owning operation. Return expected failures through the contract's result type instead of throwing.
@@ -155,6 +154,23 @@ A takeover is an ordinary contribution point whose contract receives the assembl
 Order is local to one contribution point. Use that point's published target names and order constants when positioning relative to a built-in; lower values run first unless the contract says otherwise. `ContributionOptions.Scope` is `Workspace` by default; `ContributionOptions.ForThread(threadId)` limits a contribution to one thread. A forked thread does not inherit thread-scoped contributions; use workspace scope or re-register on its `started` lifecycle event when a contribution should follow a fork.
 
 Contribution points evaluated per turn or per call observe a change on the next evaluation. Those captured into per-thread state — the tool snapshot, the agent's pipeline and instructions — are rebuilt through the host's invalidation chain. In-flight turns finish with the contribution set they started with.
+
+## Observe runtime activity
+
+To watch what the runtime does, listen to the `DotCraft` activity source and meter with the standard .NET listeners instead of a contribution point. The runtime emits a span for every Turn, model call, and tool call, and the metrics listed in [Team telemetry](../self-hosting/telemetry#build-dashboards). Spans and metrics carry metadata only, never prompt, response, or tool text. Own the listener so it stops with the plugin's generation:
+
+```csharp
+var listener = new ActivityListener
+{
+    ShouldListenTo = source => source.Name == "DotCraft",
+    Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+    ActivityStopped = activity => journal.Write($"{activity.DisplayName} {activity.Duration}")
+};
+ActivitySource.AddActivityListener(listener);
+context.Lifetime.Own(listener);
+```
+
+Use a `MeterListener` the same way for metrics.
 
 ## Export and consume a typed service
 

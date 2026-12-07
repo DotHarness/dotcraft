@@ -7,6 +7,7 @@ using DotCraft.Context;
 using DotCraft.Context.WorldState;
 using DotCraft.Context.Compaction;
 using DotCraft.Contributions;
+using DotCraft.Core.Telemetry;
 using DotCraft.Tracing;
 using DotCraft.Hooks;
 using DotCraft.Memory;
@@ -117,6 +118,7 @@ public sealed class AgentFactory : IAsyncDisposable
             };
         }
 
+        ModelRequestEvents = new ModelRequestEvents(_runtimeContext.TelemetryEvents);
         _supplementalToolSource = new ModeSupplementalToolSource(_planStore, _onPlanUpdated);
         _userCoordinationToolSource = new UserCoordinationToolSource();
         _remoteToolHostControlSource = remoteToolHostClient is null
@@ -137,6 +139,8 @@ public sealed class AgentFactory : IAsyncDisposable
     /// Per-thread overrides are passed to the snapshot and agent construction methods.
     /// </summary>
     public AgentRuntimeContext RuntimeContext => _runtimeContext;
+
+    internal ModelRequestEvents ModelRequestEvents { get; }
 
     /// <summary>Gets the effective workspace-scoped tool sources.</summary>
     public IReadOnlyList<IToolSource> ToolSources => GetToolSources();
@@ -255,7 +259,8 @@ public sealed class AgentFactory : IAsyncDisposable
                     baseChatClient,
                     config,
                     runtime,
-                    useDefaultReasoning: false),
+                    useDefaultReasoning: false,
+                    events: factory.ModelRequestEvents),
                 factory._traceCollector,
                 new MaintenanceForkCacheOptions(
                     pipelineKey.Runtime.Protocol,
@@ -591,7 +596,7 @@ public sealed class AgentFactory : IAsyncDisposable
         // Default chain, outermost first:
         // TracingChatClient => StreamingFunctionInvokingChatClient => [DynamicToolInjectionChatClient]
         // => ImageContentSanitizingChatClient => [AnthropicDeferredToolCatalogChatClient]
-        // => [PromptCacheWarmingChatClient] => [AnthropicDeferredToolLoadingChatClient]
+        // => [PromptCacheWarmingChatClient] => provider request adapters => ModelCallTelemetryChatClient
         // => provider-specific clients.
         var streamOptOutTools = BuildStreamOptOutToolNames(
             tools, deferredRegistry?.DeferredTools.Values);
@@ -645,6 +650,8 @@ public sealed class AgentFactory : IAsyncDisposable
             ctx.EffectiveReasoning,
             ctx.EffectiveSpeed,
             ctx.Config.PromptCaching);
+        chatClientBuilder.Use(innerClient => new ModelCallTelemetryChatClient(
+            innerClient, ctx.Config, runtime, ProviderRequestKind.Turn, ModelRequestEvents));
         IChatClient requestAdaptedChatClient = chatClientBuilder.Build();
         if (warmsPromptCache)
             requestAdaptedChatClient = new PromptCacheWarmingChatClient(requestAdaptedChatClient, promptCaching.ResolveTtl());

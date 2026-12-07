@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Version | 0.9.1 |
+| Version | 0.17.2 |
 | Status | Living |
-| Date | 2026-10-19 |
+| Date | 2026-12-08 |
 
 ## Overview
 
@@ -15,7 +15,7 @@ exposing provider-specific APIs to Core services.
 ## Non-goals
 
 - A DotCraft-specific logger facade over `ILogger`.
-- A query service, SQLite diagnostics database, or remote telemetry exporter.
+- A query service, SQLite diagnostics database, or export of operational logs to a remote destination.
 - Persisting every line written to stdout or stderr.
 - Merging ACP wire logs or session stream debug records into operational logs.
 

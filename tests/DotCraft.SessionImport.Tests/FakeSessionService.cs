@@ -152,7 +152,8 @@ internal sealed class FakeSessionService : ISessionService
 
     public Task<IReadOnlyList<QueuedTurnInput>> UpdateQueuedTurnInputAsync(string threadId, string queuedInputId, string expectedTurnId, string status, CancellationToken ct = default) => throw new NotSupportedException();
 
-    public Task ResolveApprovalAsync(string threadId, string turnId, string requestId, SessionApprovalDecision decision, CancellationToken ct = default) => throw new NotSupportedException();
+    public Task ResolveApprovalAsync(string threadId, string turnId, string requestId, SessionApprovalDecision decision,
+        CancellationToken ct = default, SessionApprovalDecisionSource source = SessionApprovalDecisionSource.User) => throw new NotSupportedException();
 
     public Task ResolveUserInputRequestAsync(string threadId, string turnId, string requestId, RequestUserInputResponse response, CancellationToken ct = default) => throw new NotSupportedException();
 

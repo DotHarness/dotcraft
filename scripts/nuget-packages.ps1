@@ -14,6 +14,7 @@
     @{ Id = 'DotCraft.Scripting'; Project = 'src/DotCraft.Scripting/DotCraft.Scripting.csproj' }
     @{ Id = 'DotCraft.CodeMode'; Project = 'src/DotCraft.CodeMode/DotCraft.CodeMode.csproj' }
     @{ Id = 'DotCraft.SessionImport'; Project = 'src/DotCraft.SessionImport/DotCraft.SessionImport.csproj' }
+    @{ Id = 'DotCraft.Telemetry'; Project = 'src/DotCraft.Telemetry/DotCraft.Telemetry.csproj' }
     @{ Id = 'DotCraft.RemoteTools'; Project = 'src/DotCraft.RemoteTools/DotCraft.RemoteTools.csproj' }
     @{ Id = 'DotCraft.Harness'; Project = 'src/DotCraft.Harness/DotCraft.Harness.csproj' }
     @{ Id = 'DotCraft.ModelService'; Project = 'src/DotCraft.ModelService/DotCraft.ModelService.csproj' }

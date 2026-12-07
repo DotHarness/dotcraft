@@ -1,6 +1,7 @@
 using DotCraft.Hooks;
 using DotCraft.Security;
 using DotCraft.Security.ShellCommands;
+using DotCraft.Tools;
 using Microsoft.Extensions.Logging;
 
 namespace DotCraft.Sessions;
@@ -87,6 +88,8 @@ internal sealed class HookApprovalService(
                     StopHookActive = stopHookActive
                 },
                 CancellationToken.None).ConfigureAwait(false);
+            if (result.Blocked)
+                ToolInvocationScope.ReportApproval(approved: false, "hook");
             return !result.Blocked;
         }
         catch (Exception ex)

@@ -6,7 +6,6 @@ using DotCraft.Contributions;
 using DotCraft.Memory;
 using DotCraft.Sessions;
 using DotCraft.Tools;
-using DotCraft.Tracing;
 using DotCraft.Context.WorldState;
 
 namespace DotCraft.Runtime;
@@ -66,8 +65,6 @@ internal static class PluginContributionAdapters
                 new BackgroundTaskKindAdapter(value, invocation),
             ICommitMessageSuggester value when typeof(TContract) == typeof(ICommitMessageSuggester) =>
                 new CommitMessageSuggesterAdapter(value, invocation),
-            ITraceSink value when typeof(TContract) == typeof(ITraceSink) =>
-                new TraceSinkAdapter(value, invocation),
             _ => throw Unsupported(typeof(TContract), "The contract is not in the plugin contribution catalog.")
         };
         return (TContract)adapted;
@@ -472,23 +469,5 @@ internal static class PluginContributionAdapters
                 return [];
             }
         }
-    }
-
-    private sealed class TraceSinkAdapter : ITraceSink
-    {
-        private readonly PluginTarget<ITraceSink> _target;
-        private readonly PluginInvocation _invocation;
-
-        public TraceSinkAdapter(ITraceSink target, PluginInvocation invocation)
-        {
-            _target = invocation.Capture(target);
-            _invocation = invocation;
-            Name = invocation.Invoke(() => target.Name);
-        }
-
-        public string Name { get; }
-
-        public void Record(TraceEvent evt) =>
-            _invocation.Invoke(() => _target.Value.Record(evt));
     }
 }

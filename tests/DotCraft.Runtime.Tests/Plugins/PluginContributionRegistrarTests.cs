@@ -2,7 +2,6 @@ using DotCraft.Contributions;
 using DotCraft.Context;
 using DotCraft.Runtime;
 using DotCraft.Sessions;
-using DotCraft.Tracing;
 using Microsoft.Extensions.AI;
 using Xunit;
 
@@ -31,18 +30,18 @@ public sealed class PluginContributionRegistrarTests
     {
         var registry = new ContributionRegistry();
         var registrar = Create(registry, out _);
-        var sink = new BlockingNameTraceSink();
-        var add = Task.Run(() => registrar.Add<ITraceSink>(sink));
-        Assert.True(sink.NameEntered.Wait(TimeSpan.FromSeconds(5)));
+        var section = new BlockingNameSection();
+        var add = Task.Run(() => registrar.Add<ISystemPromptSection>(section));
+        Assert.True(section.NameEntered.Wait(TimeSpan.FromSeconds(5)));
 
         var error = Assert.Throws<InvalidOperationException>(registrar.Commit);
         Assert.Contains("finish before activation returns", error.Message, StringComparison.Ordinal);
-        Assert.Empty(registry.Resolve<ITraceSink>());
+        Assert.Empty(registry.Resolve<ISystemPromptSection>());
 
-        sink.ReleaseName.Set();
+        section.ReleaseName.Set();
         await add;
         registrar.Commit();
-        Assert.Single(registry.Resolve<ITraceSink>());
+        Assert.Equal("blocking", Assert.Single(registry.Resolve<ISystemPromptSection>()).Name);
 
         registrar.Revoke();
         await registrar.DisposeTargetsAsync();
@@ -199,7 +198,7 @@ public sealed class PluginContributionRegistrarTests
         public void Dispose() => Disposed = true;
     }
 
-    private sealed class BlockingNameTraceSink : ITraceSink
+    private sealed class BlockingNameSection : ISystemPromptSection
     {
         public ManualResetEventSlim NameEntered { get; } = new();
 
@@ -215,9 +214,7 @@ public sealed class PluginContributionRegistrarTests
             }
         }
 
-        public void Record(TraceEvent evt)
-        {
-        }
+        public string? GetContent(SystemPromptSectionContext context) => null;
     }
 
     private interface IUnsupportedContribution : IContributionContract

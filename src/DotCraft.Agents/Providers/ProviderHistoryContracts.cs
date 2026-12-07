@@ -133,6 +133,9 @@ public sealed record ProviderNativeCompactionReplacement(
 {
     public IReadOnlyList<ChatMessage> InitialContext { get; init; } = [];
     public IReadOnlyList<ChatMessage> PreviousContext { get; init; } = [];
+    public string? ResponseId { get; init; }
+    public string? ResponseModel { get; init; }
+    public UsageDetails? Usage { get; init; }
 }
 
 /// <summary>Bridges Core-owned compaction policy to provider-owned native history.</summary>

@@ -31,6 +31,9 @@ dotnet add package Microsoft.Extensions.Hosting
 | --- | --- | --- |
 | Code Mode | `DotCraft.CodeMode` | `AddDotCraftCodeMode`，见[让模型用脚本调用工具](./tools-approvals#让模型用脚本调用工具) |
 | 由 Agent 编写 .NET 扩展 | `DotCraft.CSharp` | `AddDotCraftCSharp`，见[开发 .NET 扩展](../dotnet-extensions#使用-dotcraft-创建) |
+| OpenTelemetry 导出 | `DotCraft.Telemetry` | `AddDotCraftTelemetry(appConfig)`，由 `Telemetry` 段配置，见[遥测设置](../../configuration/services#遥测) |
+
+已经运行 OpenTelemetry 管线的宿主不需要 `DotCraft.Telemetry` 也能收到 DotCraft 的 span 和指标：把 `DotCraft` activity source 和 meter 加入该管线即可。可能包含提示词和工具内容的日志事件只由 `DotCraft.Telemetry` 产生。
 
 ## 注册 Harness
 

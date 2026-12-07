@@ -2,6 +2,7 @@ using DotCraft.Agents;
 using DotCraft.Configuration;
 using DotCraft.Context;
 using DotCraft.Context.Compaction;
+using DotCraft.Core.Telemetry;
 using DotCraft.Hooks;
 using DotCraft.Plugins;
 using DotCraft.Security;
@@ -157,6 +158,7 @@ public sealed partial class SessionService
 
         async Task RunRegularTurnAsync()
         {
+            using var telemetry = RuntimeTelemetry.BeginTurn(thread, turn, agentFactory.RuntimeContext.TelemetryEvents);
             using var diagnosticsScope = logger?.BeginScope(new Dictionary<string, object?>
             {
                 ["ThreadId"] = threadId,
@@ -846,7 +848,7 @@ public sealed partial class SessionService
                 if (userItem != null)
                 {
                     eventChannel.EmitItemStarted(userItem);
-                    eventChannel.EmitItemCompleted(userItem);
+                    eventChannel.EmitUserInputCompleted(userItem, content);
                 }
 
                 try
@@ -879,6 +881,9 @@ public sealed partial class SessionService
                 var executionResources = await turnContext.Resources.WaitAsync(executionCt).ConfigureAwait(false);
                 var agent = executionResources.Agent;
                 modelRuntime = executionResources.ModelRuntime;
+                var turnReasoning = ProviderReasoningOptions.Resolve(agent.ChatOptions);
+                telemetry.SetModel(modelRuntime?.ProviderId, modelRuntime?.Model,
+                    turnReasoning is { } effort && effort != ProviderReasoningEffort.None ? effort.ToToken() : null);
                 admittedCompactionPipeline = executionResources.CompactionPipeline;
                 admittedRuntime.SetActiveCompactionPipeline(turn.Id, admittedCompactionPipeline);
                 turnRuntime.ToolSnapshot = executionResources.ToolSnapshot;

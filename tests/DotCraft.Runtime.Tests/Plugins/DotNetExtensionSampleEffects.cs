@@ -10,7 +10,6 @@ using DotCraft.Memory;
 using DotCraft.Runtime;
 using DotCraft.Sessions;
 using DotCraft.Tools;
-using DotCraft.Tracing;
 using Microsoft.Extensions.AI;
 using Xunit;
 using static DotCraft.Tests.Runtime.Plugins.PluginRuntimeHarness;
@@ -197,7 +196,6 @@ internal static class DotNetExtensionSampleEffects
         await AssertRestrictionAsync(host, manager, planning, ledger);
     }
 
-    /// <summary>The Tier-B suggestion generator and the sink.</summary>
     internal static async Task AssertSessionAndSurfaceEffectsAsync(
         DotNetExtensionSampleHost host,
         SampleCoverageLedger ledger)
@@ -206,11 +204,6 @@ internal static class DotNetExtensionSampleEffects
             .SuggestAsync(new CommitMessageSuggestionRequest { ThreadId = ThreadId, Paths = ["src/a.cs"] });
         Assert.StartsWith("review: summarize the staged change", commit.Message, StringComparison.Ordinal);
         ledger.Prove<ICommitMessageSuggester>();
-
-        host.Traces.Record(new TraceEvent { Type = TraceEventType.Request, SessionKey = "sample-session" });
-        Assert.True(host.TraceSinks.WaitForPendingSinks(TimeSpan.FromSeconds(10)));
-        await host.AssertJournalContainsAsync(ProviderId, "trace event Request");
-        ledger.Prove<ITraceSink>();
 
         host.RuntimeSignals.Publish(ThreadId, SessionThreadRuntimeSignal.ContextCompacted);
         Assert.True(host.RuntimeSignals.WaitForPendingSignals(TimeSpan.FromSeconds(10)));

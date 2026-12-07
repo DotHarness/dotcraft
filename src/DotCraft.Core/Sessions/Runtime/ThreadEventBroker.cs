@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Threading.Channels;
+using DotCraft.Core.Telemetry;
 using ContextUsageSnapshot = DotCraft.Sessions.Wire.ContextUsageSnapshot;
 
 namespace DotCraft.Sessions;
@@ -7,7 +8,7 @@ namespace DotCraft.Sessions;
 /// <summary>
 /// Thread-scoped event broker that fans out lifecycle events to multiple subscribers.
 /// </summary>
-internal sealed class ThreadEventBroker(string threadId)
+internal sealed class ThreadEventBroker(string threadId, ITelemetryEventSink? telemetry = null)
 {
     private readonly ConcurrentDictionary<long, Channel<object>> _subscribers = new();
     private readonly Lock _publicationLock = new();
@@ -38,7 +39,7 @@ internal sealed class ThreadEventBroker(string threadId)
         {
             var generation = _publicationGeneration;
             return new(threadId, turnId, NextEventId,
-                evt => Publish(evt, generation, runtimeGeneration), debugTap);
+                evt => Publish(evt, generation, runtimeGeneration, liveTurn: true), debugTap);
         }
     }
 
@@ -182,6 +183,9 @@ internal sealed class ThreadEventBroker(string threadId)
     /// </summary>
     public void PublishThreadEvent(SessionEventType eventType, object payload)
     {
+        if (eventType == SessionEventType.ThreadCreated && payload is SessionThread thread)
+            RuntimeTelemetry.RecordThreadStarted(thread);
+
         Publish(new SessionEvent
         {
             EventId = NextEventId(),
@@ -446,8 +450,9 @@ internal sealed class ThreadEventBroker(string threadId)
     private string NextEventId() =>
         $"evt_{Interlocked.Increment(ref _eventSequence):D4}";
 
-    private void Publish(SessionEvent evt, long? generation = null, long? runtimeGeneration = null)
+    private void Publish(SessionEvent evt, long? generation = null, long? runtimeGeneration = null, bool liveTurn = false)
     {
+        SessionThread? telemetryThread;
         lock (_publicationLock)
         {
             if (_closed
@@ -464,7 +469,11 @@ internal sealed class ThreadEventBroker(string threadId)
             {
                 subscriber.Writer.TryWrite(evt);
             }
+            telemetryThread = evt.ThreadPayload ?? _thread;
         }
+
+        if (telemetry is { IsEnabled: true } && telemetryThread is not null)
+            SessionTelemetryEvents.Write(telemetry, telemetryThread, evt, liveTurn);
     }
 
     private static SessionTurn SnapshotTurn(SessionTurn turn) => new()

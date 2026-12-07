@@ -30,7 +30,6 @@
 | **工具约束** | `IToolRestriction` | A |
 | **压缩摘要** | `ICompactionSummarizer` | B |
 | **可压缩工具** | `ICompactableToolPolicy` | A、B |
-| **Trace 汇聚** | `ITraceSink` | A |
 | **辅助生成器** | `ICommitMessageSuggester` | B |
 
 失败处理由各贡献点决定。观察与扇出类贡献通常会记录并跳过失败项。结果规范化、上下文压缩这类权威变换则可以让所属操作失败。预期内的失败请通过契约的结果类型返回，不要抛异常。
@@ -155,6 +154,23 @@ Agent 内置的记忆 Provider 也以同样的方式注册，目标名为 `Agent
 顺序只在单个贡献点内有意义。相对内置项定位时，用该贡献点公开的 target 名称与 order 常量。除非契约另有说明，较小的值先执行。`ContributionOptions.Scope` 默认为 `Workspace`，`ContributionOptions.ForThread(threadId)` 把贡献限定到单个 Thread。Fork 出的 Thread 不继承 Thread 作用域的贡献。想让贡献跟随 Fork，就改用 Workspace 作用域，或在它的 `started` 生命周期事件中重新注册。
 
 按 Turn 或按调用求值的贡献点会在下一次求值时看到变更。被固化进每 Thread 状态的那些——工具快照、Agent 的管线与指令——则通过宿主的失效链重建。进行中的 Turn 会用它开始时的那套贡献跑完。
+
+## 观察运行时活动
+
+想观察运行时在做什么，用 .NET 标准监听器监听 `DotCraft` activity source 和 meter，不需要贡献点。运行时会为每个 Turn、每次模型调用和工具调用发出 span，并发出 [团队遥测](../self-hosting/telemetry#搭建看板) 中列出的指标。Span 和指标只带元数据，从不包含提示词、回复或工具文本。让插件持有监听器，使它随插件的 generation 一起停止：
+
+```csharp
+var listener = new ActivityListener
+{
+    ShouldListenTo = source => source.Name == "DotCraft",
+    Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+    ActivityStopped = activity => journal.Write($"{activity.DisplayName} {activity.Duration}")
+};
+ActivitySource.AddActivityListener(listener);
+context.Lifetime.Own(listener);
+```
+
+指标同样用 `MeterListener` 监听。
 
 ## 导出与消费类型化服务
 

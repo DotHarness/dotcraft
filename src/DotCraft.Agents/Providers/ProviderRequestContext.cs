@@ -19,7 +19,10 @@ public sealed record ProviderConversationIdentity(
     ProviderRequestKind RequestKind,
     long TurnStartedAtUnixMs,
     string ThreadSource,
-    string? SubagentKind);
+    string? SubagentKind)
+{
+    public string? OriginChannel { get; init; }
+}
 
 /// <summary>Mutable request state shared between Session Core and a provider adapter.</summary>
 public sealed class ProviderConversationState(ProviderConversationIdentity identity)

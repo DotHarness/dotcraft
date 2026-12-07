@@ -4,6 +4,7 @@ using DotCraft.Configuration;
 using DotCraft.Context;
 using DotCraft.Context.WorldState;
 using DotCraft.Contributions;
+using DotCraft.Core.Telemetry;
 using DotCraft.Hooks;
 using DotCraft.Lsp;
 using DotCraft.Mcp;
@@ -141,6 +142,7 @@ public sealed partial class WorkspaceRuntime
                         McpClientManager = McpClientManager,
                         LspServerManager = LspServerManager,
                         TraceCollector = traceCollector,
+                        TelemetryEvents = Services.GetService<ITelemetryEventSink>(),
                         AcpExtensionProxy = acpExtensionProxy
                     },
                     traceCollector: traceCollector,

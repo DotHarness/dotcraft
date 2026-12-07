@@ -215,6 +215,14 @@ public sealed partial class AppConfig
     // Section cache: avoids repeated deserialization on hot paths
     [JsonIgnore]
     private readonly ConcurrentDictionary<string, object> _sectionCache = new(StringComparer.OrdinalIgnoreCase);
+    private JsonObject? _userLayer;
+
+    private static class SectionPolicy<T> where T : class
+    {
+        internal static readonly bool UserLayerOnly =
+            typeof(T).GetCustomAttributes(typeof(ConfigSectionAttribute), inherit: false)
+                .OfType<ConfigSectionAttribute>().Any(section => section.UserLayerOnly);
+    }
 
     /// <summary>
     /// Gets a typed config section by JSON key (case-insensitive).
@@ -227,6 +235,15 @@ public sealed partial class AppConfig
     {
         return (T)_sectionCache.GetOrAdd(key, _ =>
         {
+            if (SectionPolicy<T>.UserLayerOnly && _userLayer != null)
+            {
+                var node = AtomicConfigDocument.Value(_userLayer, key)?.DeepClone();
+                if (node is null)
+                    return new T();
+                ExpandEnvironmentVariables(node);
+                return node.Deserialize<T>(SerializerOptions) ?? new T();
+            }
+
             if (ExtensionData != null)
             {
                 foreach (var (k, v) in ExtensionData)
@@ -299,7 +316,10 @@ public sealed partial class AppConfig
                 ".craft",
                 "config.json"));
 
-    public static AppConfig LoadWithGlobalFallback(string workspacePath, string? globalConfigPath)
+    public static AppConfig LoadWithGlobalFallback(
+        string workspacePath,
+        string? globalConfigPath,
+        IConfigDescriptorRegistry? descriptors = null)
     {
         globalConfigPath = string.IsNullOrWhiteSpace(globalConfigPath)
             ? Path.Combine(
@@ -323,13 +343,16 @@ public sealed partial class AppConfig
                 global.Remove(key);
         }
 
-        // Merge workspace config into global config (workspace values take precedence)
+        if (descriptors != null && workspaceNode is JsonObject workspace)
+            workspaceNode = new ConfigLayerPolicy(descriptors.UserLayerOnlySections).FilterWorkspace(workspace);
+
         var mergedNode = MergeNodes(globalNode ?? new JsonObject(), workspaceNode ?? new JsonObject());
 
         // Expand environment variable references before deserializing
         ExpandEnvironmentVariables(mergedNode);
 
         var config = mergedNode.Deserialize<AppConfig>(SerializerOptions) ?? new AppConfig();
+        config._userLayer = globalNode as JsonObject ?? new JsonObject();
         ModelCatalog.ApplyToConfig(config, globalConfigPath, workspacePath);
         return config;
     }

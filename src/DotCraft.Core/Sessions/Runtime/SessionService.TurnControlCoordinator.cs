@@ -8,10 +8,11 @@ public sealed partial class SessionService
             string threadId,
             string turnId,
             string requestId,
-            SessionApprovalDecision decision)
+            SessionApprovalDecision decision,
+            SessionApprovalDecisionSource source)
         {
             if (owner.TryGetTurnRuntime(new TurnKey(threadId, turnId))?.PendingApproval is { } svc)
-                svc.TryResolve(requestId, decision);
+                svc.TryResolve(requestId, decision, source);
             return Task.CompletedTask;
         }
 

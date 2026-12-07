@@ -10,6 +10,7 @@ public sealed class ConfigurationService
     private readonly IAppConfigMonitor _monitor;
     private readonly string _userConfigPath;
     private readonly string _workspaceConfigPath;
+    private readonly ConfigLayerPolicy _layerPolicy;
     private readonly IReadOnlyList<ConfigFieldDescriptor> _fields;
     private readonly Dictionary<string, ConfigFieldDescriptor> _fieldsByKeyPath;
     private readonly ConfigFieldDescriptor[] _objectFields;
@@ -31,6 +32,7 @@ public sealed class ConfigurationService
         _monitor = monitor;
         _userConfigPath = Path.GetFullPath(userConfigPath);
         _workspaceConfigPath = Path.GetFullPath(workspaceConfigPath);
+        _layerPolicy = new ConfigLayerPolicy(registry.UserLayerOnlySections);
         _fields = registry.Fields;
         _fieldsByKeyPath = _fields.ToDictionary(f => f.KeyPath, StringComparer.Ordinal);
         _objectFields = _fields.Where(f => IsObjectValued(f.ValueType)).ToArray();
@@ -64,11 +66,12 @@ public sealed class ConfigurationService
         var userInfo = LayerInfo(ConfigLayerType.User, user);
         var workspaceInfo = LayerInfo(ConfigLayerType.Workspace, workspace);
 
+        var effectiveWorkspace = _layerPolicy.FilterWorkspace(workspace);
         var origins = new Dictionary<string, ConfigLayerInfo>(StringComparer.Ordinal);
         foreach (var field in _fields)
         {
             var path = ConfigJsonPath.Split(field.KeyPath);
-            if (ConfigJsonPath.TryGet(workspace, path, out _))
+            if (ConfigJsonPath.TryGet(effectiveWorkspace, path, out _))
                 origins[field.KeyPath] = workspaceInfo;
             else if (ConfigJsonPath.TryGet(user, path, out _))
                 origins[field.KeyPath] = userInfo;
@@ -77,7 +80,7 @@ public sealed class ConfigurationService
         IReadOnlyList<ConfigLayerSnapshot>? layers = includeLayers
             ? [new(userInfo, Mask(user)), new(workspaceInfo, Mask(workspace))]
             : null;
-        return new ConfigReadResult(Mask(Effective(user, workspace)), origins, layers);
+        return new ConfigReadResult(Mask(Effective(user, effectiveWorkspace)), origins, layers);
     }
 
     public async Task<ConfigWriteResult> WriteAsync(
@@ -100,7 +103,7 @@ public sealed class ConfigurationService
 
             if (edits.Count == 0)
                 throw ValidationError("At least one edit is required.");
-            var paths = edits.Select(ResolveEditPath).ToArray();
+            var paths = edits.Select(edit => ResolveEditPath(edit, target)).ToArray();
 
             var edited = (JsonObject)current.DeepClone();
             for (var i = 0; i < edits.Count; i++)
@@ -252,6 +255,9 @@ public sealed class ConfigurationService
         var current = AtomicConfigDocument.Read(targetPath);
         var other = ReadLayer(target == ConfigLayerType.User ? _workspaceConfigPath : _userConfigPath);
         var (edited, editedKeyPaths) = edit(current);
+        if (target == ConfigLayerType.Workspace
+            && _layerPolicy.FindChangedUserOnlySection(current, edited) is { } protectedSection)
+            throw UserLayerOnlyError(protectedSection);
 
         var previousWorkspace = target == ConfigLayerType.User ? other : current;
         var (user, workspace) = target == ConfigLayerType.User ? (edited, other) : (other, edited);
@@ -270,7 +276,7 @@ public sealed class ConfigurationService
         }
 
         var overridden = target == ConfigLayerType.User && editedKeyPaths != null
-            ? FindOverride(editedKeyPaths, user, workspace)
+            ? FindOverride(editedKeyPaths, user, workspace, _layerPolicy.FilterWorkspace(workspace))
             : null;
         return new WriteOutcome(changed, version, overridden, user, userStamp);
     }
@@ -321,7 +327,7 @@ public sealed class ConfigurationService
     private static bool IsMask(JsonNode? node) =>
         node is JsonValue scalar && scalar.TryGetValue<string>(out var text) && text == "***";
 
-    private string[] ResolveEditPath(ConfigEdit edit)
+    private string[] ResolveEditPath(ConfigEdit edit, ConfigLayerType target)
     {
         string[] path;
         try
@@ -332,6 +338,9 @@ public sealed class ConfigurationService
         {
             throw new ConfigWriteException(ConfigWriteErrorCode.ConfigSchemaUnknownKey, ex.Message);
         }
+
+        if (target == ConfigLayerType.Workspace && _layerPolicy.FindUserOnlySection(path) is { } protectedSection)
+            throw UserLayerOnlyError(protectedSection);
 
         if (_fieldsByKeyPath.ContainsKey(edit.KeyPath))
             return path;
@@ -385,6 +394,13 @@ public sealed class ConfigurationService
             }
             catch (Exception ex) when (ex is JsonException or NotSupportedException)
             {
+                var path = ConfigJsonPath.Split(field.KeyPath);
+                if (_layerPolicy.FindUserOnlySection(path) != null)
+                {
+                    if (!before.Failed || ExtensionSectionChanged(previous, next, path[0]))
+                        throw ValidationError($"'{field.KeyPath}' has an invalid configuration value.");
+                    continue;
+                }
                 if (before.Failed)
                     continue;
                 throw ValidationError($"'{field.KeyPath}' is invalid: {ex.Message}");
@@ -395,6 +411,19 @@ public sealed class ConfigurationService
         }
 
         return changed;
+    }
+
+    private static bool ExtensionSectionChanged(AppConfig previous, AppConfig next, string section)
+    {
+        static JsonElement Value(AppConfig config, string name) =>
+            config.ExtensionData?.FirstOrDefault(pair => pair.Key.Equals(name, StringComparison.OrdinalIgnoreCase)).Value
+            ?? default;
+
+        var before = Value(previous, section);
+        var after = Value(next, section);
+        if (before.ValueKind == JsonValueKind.Undefined || after.ValueKind == JsonValueKind.Undefined)
+            return before.ValueKind != after.ValueKind;
+        return !JsonElement.DeepEquals(before, after);
     }
 
     private static (bool Failed, JsonNode? Node) TrySerialize(ConfigFieldDescriptor field, AppConfig config)
@@ -452,20 +481,23 @@ public sealed class ConfigurationService
             return $"'{field.KeyPath}' must be one of: {string.Join(", ", options)}.";
         }
 
-        return null;
+        return value is IConfigValueValidator validator && validator.Validate() is { } error
+            ? $"'{field.KeyPath}': {error}"
+            : null;
     }
 
     private ConfigOverriddenMetadata? FindOverride(
         IReadOnlyList<string> keyPaths,
         JsonObject user,
-        JsonObject workspace)
+        JsonObject workspace,
+        JsonObject effectiveWorkspace)
     {
         foreach (var keyPath in keyPaths)
         {
             var path = ConfigJsonPath.Split(keyPath);
-            if (!ConfigJsonPath.TryGet(workspace, path, out _))
+            if (!ConfigJsonPath.TryGet(effectiveWorkspace, path, out _))
                 continue;
-            ConfigJsonPath.TryGet(Mask(Effective(user, workspace)), path, out var effectiveValue);
+            ConfigJsonPath.TryGet(Mask(Effective(user, effectiveWorkspace)), path, out var effectiveValue);
             return new ConfigOverriddenMetadata(
                 $"'{keyPath}' is overridden by the workspace configuration.",
                 LayerInfo(ConfigLayerType.Workspace, workspace),
@@ -540,11 +572,11 @@ public sealed class ConfigurationService
         return (JsonObject)effective;
     }
 
-    private static AppConfig Build(JsonObject user, JsonObject workspace)
+    private AppConfig Build(JsonObject user, JsonObject workspace)
     {
         try
         {
-            var merged = AppConfig.MergeNodes(user, workspace);
+            var merged = AppConfig.MergeNodes(user, _layerPolicy.FilterWorkspace(workspace));
             AppConfig.ExpandEnvironmentVariables(merged);
             return merged.Deserialize<AppConfig>(AppConfig.SerializerOptions) ?? new AppConfig();
         }
@@ -554,7 +586,7 @@ public sealed class ConfigurationService
         }
     }
 
-    private static AppConfig? TryBuild(JsonObject user, JsonObject workspace)
+    private AppConfig? TryBuild(JsonObject user, JsonObject workspace)
     {
         try
         {
@@ -616,6 +648,9 @@ public sealed class ConfigurationService
     }
 
     private static string LayerName(ConfigLayerType type) => type == ConfigLayerType.User ? "user" : "workspace";
+
+    private static ConfigWriteException UserLayerOnlyError(string section) =>
+        ValidationError($"'{section}' can only be written to the user layer.");
 
     private static ConfigWriteException ValidationError(string message) =>
         new(ConfigWriteErrorCode.ConfigValidationError, message);

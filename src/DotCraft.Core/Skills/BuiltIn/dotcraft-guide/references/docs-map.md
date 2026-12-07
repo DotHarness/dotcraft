@@ -38,6 +38,7 @@ Use `WebFetch` with `extractMode` `markdown` so the VitePress chrome does not co
 | Subagents | `/guide/subagents` |
 | Moving work between workspaces, context export | `/guide/workspace-handoff` |
 | Observability | `/self-hosting/observability` |
+| Team telemetry, OpenTelemetry export | `/self-hosting/telemetry` |
 | Security | `/self-hosting/security` |
 
 ### Entry points and channels

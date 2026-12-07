@@ -1,4 +1,5 @@
 using DotCraft.Security.ShellCommands;
+using DotCraft.Tools;
 
 namespace DotCraft.Security;
 
@@ -33,20 +34,15 @@ public sealed class ConsoleApprovalService : IApprovalService
 
     public async Task<bool> RequestFileApprovalAsync(string operation, string path, ApprovalContext? context = null)
     {
+        bool remembered;
         lock (_sessionLock)
-        {
-            if (_sessionFileOperations.Contains(operation.ToLowerInvariant()))
-            {
-                return true;
-            }
-        }
+            remembered = _sessionFileOperations.Contains(operation.ToLowerInvariant());
 
-        if (_store?.IsFileOperationApproved(operation, path) == true)
-        {
-            return true;
-        }
+        if (remembered || _store?.IsFileOperationApproved(operation, path) == true)
+            return ApproveRemembered();
 
         var choice = _prompt.RequestFileApproval(operation, path);
+        ReportInteractiveDecision(choice);
 
         switch (choice)
         {
@@ -73,20 +69,15 @@ public sealed class ConsoleApprovalService : IApprovalService
     public async Task<bool> RequestShellApprovalAsync(ShellApprovalRequest request, ApprovalContext? context = null)
     {
         var key = request.ApprovalKey.Hash;
+        bool remembered;
         lock (_sessionLock)
-        {
-            if (_sessionShellCommands.Contains(key))
-            {
-                return true;
-            }
-        }
+            remembered = _sessionShellCommands.Contains(key);
 
-        if (_store?.IsShellApproved(key) == true)
-        {
-            return true;
-        }
+        if (remembered || _store?.IsShellApproved(key) == true)
+            return ApproveRemembered();
 
         var choice = _prompt.RequestShellApproval(request);
+        ReportInteractiveDecision(choice);
 
         switch (choice)
         {
@@ -117,18 +108,17 @@ public sealed class ConsoleApprovalService : IApprovalService
     public async Task<bool> RequestResourceApprovalAsync(string kind, string operation, string target, ApprovalContext? context = null)
     {
         var scopeKey = $"{kind}:{operation}".ToLowerInvariant();
+        bool remembered;
         lock (_sessionLock)
-        {
-            if (_sessionResourceScopes.Contains(scopeKey))
-            {
-                return true;
-            }
-        }
+            remembered = _sessionResourceScopes.Contains(scopeKey);
+        if (remembered)
+            return ApproveRemembered();
 
         // Reuse the file approval prompt to avoid adding new localization keys; the
         // operation / target columns still convey the resource identity clearly.
         var displayOperation = $"{kind}:{operation}";
         var choice = _prompt.RequestFileApproval(displayOperation, target);
+        ReportInteractiveDecision(choice);
 
         switch (choice)
         {
@@ -146,6 +136,21 @@ public sealed class ConsoleApprovalService : IApprovalService
             case InteractiveApprovalDecision.Reject:
             default:
                 return false;
+        }
+    }
+
+    private static bool ApproveRemembered()
+    {
+        ToolInvocationScope.ReportApproval(approved: true, "config");
+        return true;
+    }
+
+    private void ReportInteractiveDecision(InteractiveApprovalDecision choice)
+    {
+        if (_prompt is not RejectingInteractiveApprovalPrompt)
+        {
+            ToolInvocationScope.ReportApproval(choice is InteractiveApprovalDecision.Once
+                or InteractiveApprovalDecision.Session or InteractiveApprovalDecision.Always, "user");
         }
     }
 

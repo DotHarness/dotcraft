@@ -17,7 +17,7 @@ $previousHttpCache = $env:NUGET_HTTP_CACHE_PATH
 $previousBundleRoot = $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR
 
 # Closures excluded by the dependency budget in specs/sdk/nuget-packages.md.
-$kernelExcluded = @('Microsoft.CodeAnalysis.*', 'Jint', 'Tomlyn', 'DotCraft.Protocol')
+$kernelExcluded = @('Microsoft.CodeAnalysis.*', 'Jint', 'Tomlyn', 'DotCraft.Protocol', 'OpenTelemetry', 'OpenTelemetry.*')
 $providerExcluded = @('DotCraft.Core', 'DotCraft.Runtime', 'DotCraft.Harness', 'DotCraft.Protocol')
 
 function Invoke-Dotnet {

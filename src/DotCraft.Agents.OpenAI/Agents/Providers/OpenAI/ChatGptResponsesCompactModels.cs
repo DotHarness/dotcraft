@@ -50,8 +50,11 @@ internal sealed record ChatGptResponsesCompactRequest
 internal sealed record ChatGptResponsesCompactResponse
 {
     public string? ResponseId { get; init; }
+    public string? ResponseModel { get; init; }
     public long? InputTokens { get; init; }
     public long? OutputTokens { get; init; }
+    public long? CachedInputTokens { get; init; }
+    public long? ReasoningOutputTokens { get; init; }
     [JsonPropertyName("output")]
     [JsonRequired]
     public required List<JsonElement>? Output { get; init; }

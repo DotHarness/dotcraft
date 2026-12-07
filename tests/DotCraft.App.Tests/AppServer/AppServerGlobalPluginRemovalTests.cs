@@ -1,17 +1,8 @@
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text.Json;
-using DotCraft.Agents;
-using DotCraft.AppServer;
-using DotCraft.Configuration;
-using DotCraft.Hosting;
 using DotCraft.McpTestServer;
-using DotCraft.Modules;
 using DotCraft.Plugins;
-using DotCraft.Runtime;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace DotCraft.Tests.AppServer;
@@ -55,7 +46,7 @@ public sealed class AppServerGlobalPluginRemovalTests
             await using var readyPipe = new NamedPipeServerStream(
                 pipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
             var pipeReady = readyPipe.WaitForConnectionAsync(ct);
-            await using var peer = await RunningHost.StartAsync(peerWorkspace, userData, ct);
+            await using var peer = await RunningWebSocketAppServer.StartAsync(peerWorkspace, userData, ct);
             await pipeReady;
             using var reader = new StreamReader(readyPipe);
             using var ready = JsonDocument.Parse(Assert.IsType<string>(await reader.ReadLineAsync(ct)));
@@ -67,7 +58,7 @@ public sealed class AppServerGlobalPluginRemovalTests
             using var peerView = await peer.Wire.SendRequestAsync("plugin/view", new { id = PluginId }, ct: ct);
             Assert.Equal("explicit", Result(peerView).GetProperty("plugin").GetProperty("source").GetString());
 
-            await using var caller = await RunningHost.StartAsync(callerWorkspace, userData, ct);
+            await using var caller = await RunningWebSocketAppServer.StartAsync(callerWorkspace, userData, ct);
             using var view = await caller.Wire.SendRequestAsync("plugin/view", new { id = PluginId }, ct: ct);
             var installed = Result(view).GetProperty("plugin");
             Assert.False(installed.GetProperty("enabled").GetBoolean());
@@ -180,117 +171,5 @@ public sealed class AppServerGlobalPluginRemovalTests
                 }
             }
         }));
-    }
-
-    private sealed class RunningHost(
-        WebSocketClientConnection client, CancellationTokenSource stop, Task run) : IAsyncDisposable
-    {
-        public AppServerWireClient Wire => client.Wire;
-        public bool IsRunning => !run.IsCompleted;
-
-        public static async Task<RunningHost> StartAsync(string workspace, string userData, CancellationToken ct)
-        {
-            var listener = new ListenerReady();
-            var stop = new CancellationTokenSource();
-            var run = RunAsync(workspace, userData, listener, stop.Token);
-            WebSocketClientConnection? client = null;
-            try
-            {
-                if (await Task.WhenAny(run, listener.Port.Task).WaitAsync(ct) == run)
-                {
-                    await run;
-                    throw new InvalidOperationException("The AppServer stopped before it bound its listener.");
-                }
-
-                var endpoint = new Uri($"ws://127.0.0.1:{await listener.Port.Task}/ws");
-                client = await WebSocketClientConnection.ConnectAsync(endpoint, ct: ct);
-                using (await client.Wire.InitializeAsync(ct: ct)) { }
-                return new RunningHost(client, stop, run);
-            }
-            catch
-            {
-                if (client != null)
-                    await client.DisposeAsync();
-                stop.Cancel();
-                try { await run.WaitAsync(TimeSpan.FromSeconds(10)); } catch { }
-                stop.Dispose();
-                throw;
-            }
-        }
-
-        private static async Task RunAsync(
-            string workspace, string userData, ListenerReady listener, CancellationToken ct)
-        {
-            var craftPath = Path.Combine(workspace, ".craft");
-            var config = AppConfig.LoadWithGlobalFallback(
-                Path.Combine(craftPath, "config.json"), Path.Combine(userData, "config.json"));
-            config.SetSection("AppServer", new AppServerConfig
-            {
-                Mode = AppServerMode.WebSocket,
-                WebSocket = new WebSocketServerConfig { Host = "127.0.0.1", Port = 0 }
-            });
-
-            var modules = new ModuleRegistry();
-            var factories = new HostFactoryRegistry();
-            ModuleRegistrations.RegisterAll(modules, factories);
-            using var loggerFactory = LoggerFactory.Create(builder => builder.AddProvider(listener));
-            var services = new ServiceCollection()
-                .AddSingleton<ILoggerFactory>(loggerFactory)
-                .AddSingleton(modules)
-                .AddSingleton<IConfigSchemaProvider>(ConfigSchemaRegistrations.CreateSchemaProvider())
-                .AddSingleton<IConfigDescriptorRegistry>(ConfigSchemaRegistrations.CreateDescriptorRegistry())
-                .AddOpenAIModelProvider()
-                .AddDotCraftRuntime(new DotCraftRuntimeOptions
-                {
-                    Config = config,
-                    WorkspacePath = workspace,
-                    DataPath = craftPath,
-                    UserDataPath = userData
-                });
-
-            var (provider, host) = new HostBuilder(modules, factories, config, "app-server").Build(services);
-            await using var serviceProvider = (ServiceProvider)provider;
-            await using var appServer = Assert.IsType<AppServerHost>(host);
-            await appServer.RunAsync(ct);
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            try
-            {
-                await client.DisposeAsync();
-            }
-            finally
-            {
-                stop.Cancel();
-                try { await run.WaitAsync(TimeSpan.FromSeconds(10)); }
-                finally { stop.Dispose(); }
-            }
-        }
-    }
-
-    private sealed class ListenerReady : ILoggerProvider, ILogger
-    {
-        public TaskCompletionSource<int> Port { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public ILogger CreateLogger(string categoryName) =>
-            categoryName == typeof(AppServerHost).FullName ? this : NullLogger.Instance;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state,
-            Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            if (state is not IEnumerable<KeyValuePair<string, object?>> properties)
-                return;
-
-            foreach (var (key, value) in properties)
-                if (key == "Port" && value is int port)
-                    Port.TrySetResult(port);
-        }
-
-        public void Dispose() { }
     }
 }

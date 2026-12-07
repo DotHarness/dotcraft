@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.15.1 |
+| **Version** | 0.17.2 |
 | **Status** | Living |
-| **Date** | 2026-11-28 |
+| **Date** | 2026-12-08 |
 
 Purpose: Define how DotCraft configuration fields are declared, layered, read, written, applied at runtime, and exposed to AppServer clients.
 
@@ -24,7 +24,7 @@ Domain operations that persist configuration as a side effect keep their own met
 
 ## 3. Declaration and descriptor registry
 
-A field is a public property of `AppConfig` or of a class marked `[ConfigSection]`. `[ConfigField]` supplies display name, hint, sensitivity, numeric bounds, options, reload behavior, and subsystem key; a section's `[ConfigSection]` supplies its key path and default reload behavior.
+A field is a public property of `AppConfig` or of a class marked `[ConfigSection]`. `[ConfigField]` supplies display name, hint, sensitivity, numeric bounds, options, reload behavior, and subsystem key; a section's `[ConfigSection]` supplies its key path, default reload behavior, and whether the section is user-only.
 
 The build generates one descriptor per field from these attributes. A descriptor carries:
 
@@ -37,7 +37,7 @@ Fields marked `Ignore` produce no descriptor. Collection sections keyed by a roo
 
 The configuration schema returned to clients (`config/schema`) is generated from the same attribute metadata as the descriptors.
 
-A value is sensitive when its field is marked sensitive or its key names a secret: a key ending in `ApiKey`, `Token`, `Secret`, or `Password`, an `Authorization` key, or any value of a `Headers`, `EnvironmentVariables`, or `Env` map, at any depth, including inside object-valued fields such as `Providers.<id>.ApiKey`.
+A value is sensitive when its field is marked sensitive or its key names a secret: a key ending in `ApiKey`, `Token`, `Secret`, or `Password`, an `Authorization` key, or any value under a `Headers`, `EnvironmentVariables`, or `Env` key, whether a single string or a map, at any depth, including inside object-valued fields such as `Providers.<id>.ApiKey`.
 
 ## 4. Layers and effective configuration
 
@@ -55,6 +55,8 @@ The effective configuration is the descriptor defaults overlaid by the user laye
 Each layer has a version: `sha256:` followed by the hex digest of the layer's JSON serialized with sorted keys. A missing file has the version of an empty object.
 
 For each field whose value comes from a file layer, the origin of its key path is that layer. Fields at their defaults have no origin.
+
+A user-only section, such as `Telemetry` ([Telemetry](telemetry.md)), takes its values from the user layer alone. It holds settings a repository must not decide for the user who opens it. Workspace values under a user-only section take no part in the effective configuration and have no origin, although `config/read` with `includeLayers` still returns them as stored. A write or layer replacement that targets the workspace layer and changes content under a user-only section fails with `configValidationError`.
 
 ## 5. Configuration service
 

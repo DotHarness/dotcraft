@@ -1,12 +1,17 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Text;
 using System.Text.Json;
 using Anthropic;
 using DotCraft.Agents;
 using DotCraft.Configuration;
+using DotCraft.Core.Telemetry;
+using DotCraft.Sessions;
 using DotCraft.Tracing;
 using Microsoft.Extensions.AI;
 using Xunit;
+using TraceEventType = DotCraft.Tracing.TraceEventType;
 
 namespace DotCraft.Tests.Agents;
 
@@ -20,9 +25,30 @@ public sealed class PromptCacheWarmingChatClientTests
     {
         var clock = new ManualClock();
         var inner = new ScriptedChatClient(promptTokens: 20_000);
-        var client = new PromptCacheWarmingChatClient(inner, Ttl, clock);
+        const string Model = "cache-warming-telemetry-model";
+        var runtime = new EffectiveModelRuntime(
+            "test-provider", Model, ModelProviderProtocols.Anthropic, "test-provider",
+            string.Empty, string.Empty, 60, null, new ModelProviderCapabilities());
+        var client = new PromptCacheWarmingChatClient(
+            new ModelCallTelemetryChatClient(inner, new AppConfig(), runtime, ProviderRequestKind.Turn), Ttl, clock);
+        var spans = new ConcurrentQueue<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "DotCraft",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStopped = span =>
+            {
+                if (span.OperationName == $"chat {Model}")
+                    spans.Enqueue(span);
+            }
+        };
+        ActivitySource.AddActivityListener(listener);
+        var thread = new SessionThread { Id = "thread_telemetry", OriginChannel = "test-channel" };
+        var turn = new SessionTurn { Id = "turn_1", ThreadId = thread.Id, StartedAt = DateTimeOffset.UtcNow };
+        using var turnScope = RuntimeTelemetry.BeginTurn(thread, turn);
         var diagnostics = new RecordingDiagnostics();
-        using var request = UseTurnRequest(diagnostics);
+        using var request = ProviderRequestContextScope.Push(new ProviderRequestContext(
+            ThreadConversationIdentity.Create(thread, turn, "window", ProviderRequestKind.Turn), Diagnostics: diagnostics));
         using var warming = PromptCacheWarmingScope.Begin();
         List<ChatMessage> first = [new(ChatRole.User, "first")];
         var options = new ChatOptions { MaxOutputTokens = 4096, Instructions = "system" };
@@ -35,6 +61,11 @@ public sealed class PromptCacheWarmingChatClientTests
         clock.Advance(TimeSpan.FromSeconds(1));
         WaitUntil(() => diagnostics.WarmOutcomes.Count == 1 && clock.PendingTimers == 1);
         Assert.Equal(ProviderRequestKind.CacheWarm, Assert.Single(inner.Warms).RequestKind);
+        var warm = Assert.Single(spans, span => (string?)span.GetTagItem("dotcraft.request_kind") == "cache_warm");
+        Assert.Equal(turnScope.Activity!.SpanId, warm.ParentSpanId);
+        Assert.Equal(thread.Id, warm.GetTagItem("gen_ai.conversation.id"));
+        Assert.Equal(turn.Id, warm.GetTagItem("dotcraft.turn.id"));
+        Assert.Equal(thread.OriginChannel, warm.GetTagItem("dotcraft.channel"));
 
         clock.Advance(TimeSpan.FromSeconds(200));
         List<ChatMessage> second = [.. first, new(ChatRole.Assistant, "reply"), new(ChatRole.User, "second")];

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using DotCraft.Contributions;
+using DotCraft.Core.Telemetry;
 using DotCraft.Plugins;
 using Microsoft.Extensions.Logging;
 
@@ -27,7 +28,7 @@ public static class ToolBindingLeases
 /// </summary>
 /// <remarks>The dispatcher is built before the registry is populated, so it never captures a stage list: each dispatch resolves the policy, approval, recorder, and normalizer chains through <see cref="ToolDispatchStageChains"/>, falling back to the stages passed here. Binding lease, authority, and the hook runner stay hardwired.</remarks>
 /// <param name="contributions">The registry view supplying dispatch-stage chains, or <see langword="null"/> to always use the stages passed here.</param>
-public sealed class ToolDispatcher(
+public sealed partial class ToolDispatcher(
     IToolAuthorityEvaluator? authorityEvaluator = null,
     IToolPolicyEvaluator? policyEvaluator = null,
     IToolDispatchHookRunner? hookRunner = null,
@@ -35,7 +36,8 @@ public sealed class ToolDispatcher(
     IToolInvocationRecorder? recorder = null,
     IToolResultNormalizer? resultNormalizer = null,
     IContributionView? contributions = null,
-    ILogger? logger = null) : IToolDispatcher
+    ILogger? logger = null,
+    ITelemetryEventSink? telemetrySink = null) : IToolDispatcher
 {
     private readonly IToolAuthorityEvaluator _authorityEvaluator =
         authorityEvaluator ?? new AllowAllToolAuthorityEvaluator();
@@ -112,6 +114,27 @@ public sealed class ToolDispatcher(
                 $"Tool '{toolName}' is not registered in snapshot {snapshot.Revision}."));
         }
 
+        var eventSink = RuntimeTelemetry.EventSink;
+        if (eventSink is not null)
+            RuntimeTelemetry.CountToolCall();
+        else if (telemetrySink is { IsEnabled: true })
+            eventSink = telemetrySink;
+
+        if (eventSink is null && !RuntimeTelemetry.Activities.HasListeners() && !ToolCallCount.Enabled && !ToolCallDuration.Enabled)
+            return await DispatchRegisteredAsync(snapshot, registration, arguments, request, cancellationToken).ConfigureAwait(false);
+
+        return await DispatchObservedAsync(snapshot, registration, arguments, request, eventSink, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask<ToolExecutionResult> DispatchRegisteredAsync(
+        EffectiveToolSnapshot snapshot,
+        ToolRegistration registration,
+        JsonObject arguments,
+        ToolInvocationRequest request,
+        CancellationToken cancellationToken,
+        ITelemetryEventSink? eventSink = null)
+    {
+        var toolName = registration.Definition.Name;
         var invocationContext = new ToolInvocationContext(
             request.ThreadId,
             request.TurnId,
@@ -239,7 +262,7 @@ public sealed class ToolDispatcher(
             }
         }
 
-        using var invocationScope = ToolInvocationScope.Enter(invocationContext);
+        using var invocationScope = ToolInvocationScope.Enter(invocationContext, eventSink);
         try
         {
             decision = await ResolvePolicyEvaluator(request.ThreadId)

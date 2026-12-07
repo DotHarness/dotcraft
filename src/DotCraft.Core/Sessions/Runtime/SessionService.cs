@@ -123,7 +123,7 @@ public sealed partial class SessionService(
 
     public event EventHandler<EffectiveToolSnapshotChangedEventArgs>? EffectiveToolSnapshotChanged;
 
-    private readonly ThreadManager _runtimeRegistry = new(agentFactory.PlanStore);
+    private readonly ThreadManager _runtimeRegistry = new(agentFactory.PlanStore, agentFactory.RuntimeContext.TelemetryEvents);
     private readonly Lock _threadLoadGatesLock = new();
     private readonly Dictionary<string, ThreadLoadGate> _threadLoadGates = new(StringComparer.Ordinal);
     private WorktreeCoordinator? _worktreeCoordinator;
@@ -598,10 +598,11 @@ public sealed partial class SessionService(
         string turnId,
         string requestId,
         SessionApprovalDecision decision,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        SessionApprovalDecisionSource source = SessionApprovalDecisionSource.User)
         => _runtimeRegistry.TryGetRuntime(threadId, out var runtime)
             ? runtime.Commands.InvokeAsync(
-                _ => TurnControl.ResolveApproval(threadId, turnId, requestId, decision),
+                _ => TurnControl.ResolveApproval(threadId, turnId, requestId, decision, source),
                 ct)
             : Task.CompletedTask;
 

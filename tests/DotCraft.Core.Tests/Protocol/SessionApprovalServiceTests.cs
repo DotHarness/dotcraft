@@ -1,4 +1,6 @@
+using DotCraft.Core.Telemetry;
 using DotCraft.Security;
+using DotCraft.Tests.Telemetry;
 using DotCraft.Security.ShellCommands;
 using DotCraft.Tests.Security.ShellCommands;
 using DotCraft.Sessions;
@@ -116,6 +118,55 @@ public sealed class SessionApprovalServiceTests : IDisposable
 
         Assert.True(svc.TryResolve(payload.RequestId, decision));
         Assert.Equal(expected, await requestTask);
+    }
+
+    [Theory]
+    [InlineData(SessionApprovalDecision.AcceptForSession, SessionApprovalDecisionSource.User, "user", "approved")]
+    [InlineData(SessionApprovalDecision.Reject, SessionApprovalDecisionSource.User, "user", "denied")]
+    [InlineData(SessionApprovalDecision.AcceptOnce, SessionApprovalDecisionSource.Configuration, "config", "approved")]
+    [InlineData(SessionApprovalDecision.Reject, SessionApprovalDecisionSource.Configuration, null, null)]
+    [InlineData(SessionApprovalDecision.CancelTurn, null, null, null)]
+    public async Task Request_RecordsActualDecisionSourceNotApprovalTarget(
+        SessionApprovalDecision decision, SessionApprovalDecisionSource? resolutionSource,
+        string? source, string? disposition)
+    {
+        var (svc, channel, turn) = MakeApprovalService();
+        var sink = new RecordingTelemetryEventSink();
+        using var telemetry = RuntimeTelemetry.BeginTurn(new SessionThread { Id = turn.ThreadId }, turn, sink);
+        using var tool = ToolInvocationScope.Enter(new ToolInvocationContext(
+            turn.ThreadId, turn.Id, "write-call", ToolInvocationAudience.Model, new ToolName(null, "WriteFile"),
+            new ToolDefinitionId(ToolSourceKind.CoreNative, "test", new SourceToolId("WriteFile")),
+            new RuntimeBindingId("test"), 1, DateTimeOffset.UtcNow));
+
+        var request = svc.RequestFileApprovalAsync("write", "/private/file.txt");
+        var requestId = await GetApprovalRequestIdAsync(channel);
+        Assert.NotNull(requestId);
+        if (resolutionSource is { } resolver)
+            Assert.True(svc.TryResolve(requestId, decision, resolver));
+        else
+            svc.Close();
+        Assert.Equal(decision.IsApproved(), await request.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        if (source is null)
+        {
+            Assert.Empty(sink.Events);
+            return;
+        }
+
+        var record = Assert.Single(sink.Events);
+        Assert.Equal("dotcraft.tool_decision", record.Name);
+        Assert.Equal(source, record.Fields["source"]);
+        Assert.Equal(disposition, record.Fields["decision"]);
+        Assert.Equal("WriteFile", record.Fields["tool_name"]);
+        Assert.Equal("write-call", record.Fields["call_id"]);
+        Assert.DoesNotContain("/private/file.txt", string.Join(" ", record.Fields.Values));
+
+        if (decision == SessionApprovalDecision.AcceptForSession)
+        {
+            Assert.True(await svc.RequestFileApprovalAsync("write", "/private/another-file.txt").WaitAsync(TimeSpan.FromSeconds(5)));
+            var cached = Assert.Single(sink.Events, entry => Equals(entry.Fields["source"], "config"));
+            Assert.Equal("approved", cached.Fields["decision"]);
+        }
     }
 
     [Fact]

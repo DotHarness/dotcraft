@@ -8,7 +8,6 @@ using DotCraft.Memory;
 using DotCraft.Plugins;
 using DotCraft.Sessions;
 using DotCraft.Tools;
-using DotCraft.Tracing;
 
 namespace Acme.ReviewCore;
 
@@ -138,8 +137,6 @@ public sealed class Plugin : IDotCraftPlugin, IDisposable
         contributions.Add<ICommitMessageSuggester>(
             new ReviewCommitMessageSuggester(service),
             new ContributionOptions(ReplaceTarget: SuggestionServiceNames.CommitMessageSuggest));
-
-        contributions.Add<ITraceSink>(new ReviewTraceSink(journal));
     }
 
 }

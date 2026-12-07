@@ -201,10 +201,13 @@ public sealed partial class SessionService
                 thread.QueuedInputs = thread.QueuedInputs.Where(input => !admittedIds.Contains(input.Id)).ToList();
                 thread.LastActiveAt = DateTimeOffset.UtcNow;
                 await PersistThreadWithMaterializationAsync(thread, CancellationToken.None);
-                foreach (var item in items)
+                for (var i = 0; i < items.Count; i++)
                 {
+                    var item = items[i];
+                    if (item.Payload is UserMessagePayload guidanceInput)
+                        ToolExecutionRuntimeScope.Current?.NoteGuidanceSkillReferences(guidanceInput);
                     eventChannel.EmitItemStarted(item);
-                    eventChannel.EmitItemCompleted(item);
+                    eventChannel.EmitUserInputCompleted(item, inputs[i].Message.Contents);
                 }
                 PublishQueueUpdated(thread.Id, thread.QueuedInputs.ToList());
             }, queueLease);

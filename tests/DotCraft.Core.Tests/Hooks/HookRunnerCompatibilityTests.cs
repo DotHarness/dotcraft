@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using DotCraft.Hooks;
+using DotCraft.Tests.Telemetry;
 using DotCraft.Utilities;
 using Xunit;
 
@@ -50,6 +51,53 @@ public sealed class HookRunnerCompatibilityTests : IDisposable
             CancellationToken.None);
 
         Assert.Equal($"{_tempDir}|{_tempDir}", result.Output);
+    }
+
+    [Fact]
+    public async Task RunAsync_ReportsMatchedMcpHookOutsideTurnWithoutExposingHookPayload()
+    {
+        var sink = new RecordingTelemetryEventSink();
+        var runner = new HookRunner(new HookDiscoveryResult
+        {
+            RuntimeConfig = new HooksFileConfig
+            {
+                Hooks =
+                {
+                    [nameof(HookEvent.SessionStart)] =
+                    [
+                        new HookMatcherGroup
+                        {
+                            Hooks =
+                            [
+                                new HookEntry { Type = "mcp_tool", Server = "catalog", Tool = "lookup", Source = "workspace" },
+                                new HookEntry { Type = "mcp_tool", Server = "catalog", Tool = "lookup", Source = "workspace" }
+                            ]
+                        }
+                    ]
+                }
+            }
+        }, _tempDir, sink)
+        {
+            McpExecutor = new FailingMcpHook()
+        };
+
+        await runner.RunAsync(HookEvent.SessionStart,
+            new HookInput { SessionId = "test-thread", Prompt = "private prompt" }, CancellationToken.None);
+
+        var record = Assert.Single(sink.Events);
+        Assert.Equal("dotcraft.hook_execution", record.Name);
+        Assert.Equal("test-thread", record.Fields["gen_ai.conversation.id"]);
+        Assert.Equal("SessionStart", record.Fields["hook_event"]);
+        Assert.Equal("workspace", record.Fields["hook_source"]);
+        Assert.Equal("failed", record.Fields["status"]);
+        Assert.False(record.Fields.ContainsKey("exit_code"));
+        Assert.DoesNotContain("private", string.Join(" ", record.Fields.Values));
+    }
+
+    private sealed class FailingMcpHook : IHookMcpExecutor
+    {
+        public Task<HookMcpExecutionResult> ExecuteAsync(HookMcpExecutionRequest request, CancellationToken ct) =>
+            Task.FromResult(new HookMcpExecutionResult(Succeeded: false, Error: "private failure details"));
     }
 
     [Fact]

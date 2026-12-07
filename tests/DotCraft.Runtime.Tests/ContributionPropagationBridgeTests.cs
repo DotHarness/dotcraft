@@ -5,7 +5,6 @@ using DotCraft.Context.Compaction;
 using DotCraft.Contributions;
 using DotCraft.Sessions;
 using DotCraft.Tools;
-using DotCraft.Tracing;
 using Xunit;
 
 namespace DotCraft.Runtime.Tests;
@@ -80,7 +79,6 @@ public sealed class ContributionPropagationBridgeTests
         registry.Add<IToolResultNormalizer>(new StubNormalizer());
         registry.Add<ICompactableToolPolicy>(new StubCompactablePolicy());
         registry.Add<ICompactionSummarizer>(new StubSummarizer());
-        registry.Add<ITraceSink>(new StubTraceSink());
         registry.Add<ICommitMessageSuggester>(new StubCommitService());
         registry.Add<IThreadRuntimeSignalContributor>(new StubSignalContributor());
         registry.Add<ISystemPromptSection>(new StubSection());
@@ -118,15 +116,6 @@ public sealed class ContributionPropagationBridgeTests
         public string Name => "stub-restriction";
 
         public ToolRestrictionEdit? Restrict(ToolRestrictionContext context) => null;
-    }
-
-    private sealed class StubTraceSink : ITraceSink
-    {
-        public string Name => "stub-sink";
-
-        public void Record(TraceEvent evt)
-        {
-        }
     }
 
     private sealed class StubCommitService : ICommitMessageSuggester
