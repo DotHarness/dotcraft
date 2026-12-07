@@ -1467,6 +1467,10 @@ public sealed partial class SessionService
                         GoalAccountingMode.ActiveOrComplete,
                         CancellationToken.None);
                 }
+                else if (turnUsage.Model is not null)
+                {
+                    turn.TokenUsage = turnUsage;
+                }
 
                 if (lastFinishReason == ChatFinishReason.Length)
                 {

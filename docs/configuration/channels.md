@@ -102,7 +102,7 @@ also use allowlists to admit regular users. The Weixin bot owner can run admin c
     "cardTitle": "DotCraft",
     "approvalTimeoutMs": 120000,
     "groupMentionRequired": true,
-    "replyFooter": true,
+    "ackReactionEmoji": "GLANCE",
     "adminUsers": ["ou_your_open_id"],
     "cli": {
       "enabled": false
@@ -118,10 +118,10 @@ also use allowlists to admit regular users. The Weixin bot owner can run admin c
 | `feishu.verificationToken` | Optional verification token for event payloads that require it. | Empty |
 | `feishu.encryptKey` | Optional encrypt key for encrypted event payloads. | Empty |
 | `feishu.brand` | Service environment: `feishu` or `lark`. | `feishu` |
-| `feishu.cardTitle` | Title shown on message and approval cards. | `DotCraft` |
+| `feishu.cardTitle` | Title shown on message, status, and approval cards. | `DotCraft` |
 | `feishu.approvalTimeoutMs` | Approval timeout in milliseconds. | `120000` |
 | `feishu.groupMentionRequired` | Require @mention in Feishu groups. | `true` |
-| `feishu.replyFooter` | Add a line with the model, context use, cache hit rate, and estimated cost to the last reply of each turn. | `true` |
+| `feishu.ackReactionEmoji` | Emoji type used to acknowledge handled messages. | `GLANCE` |
 | `feishu.adminUsers` | Feishu user open_ids that can run admin commands. | `[]` |
 | `feishu.cli.enabled` | Offer the official Feishu CLI in chats from this channel. | `false` |
 | `feishu.cli.userScopes` | Feishu user scopes requested when authorizing an account for read-only personal access. Empty keeps every command on the bot identity. | Empty |

@@ -5,12 +5,22 @@ namespace DotCraft.Tracing;
 public static class TokenUsageRequestMetadata
 {
     public const string RequestIndexKey = "dotcraft.llmRequestIndex";
+    public const string ReasoningEffortKey = "dotcraft.llmRequestReasoningEffort";
 
     public static void MarkRequestStart(ChatResponseUpdate update, int requestIndex)
     {
         update.AdditionalProperties ??= new AdditionalPropertiesDictionary();
         update.AdditionalProperties[RequestIndexKey] = requestIndex;
     }
+
+    public static void MarkReasoningEffort(ChatResponseUpdate update, string reasoningEffort)
+    {
+        update.AdditionalProperties ??= new AdditionalPropertiesDictionary();
+        update.AdditionalProperties[ReasoningEffortKey] = reasoningEffort;
+    }
+
+    public static string? TryGetReasoningEffort(ChatResponseUpdate update) =>
+        update.AdditionalProperties?.TryGetValue(ReasoningEffortKey, out var value) == true ? value as string : null;
 
     public static int? TryGetRequestIndex(ChatResponseUpdate update)
     {

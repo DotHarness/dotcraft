@@ -20,6 +20,8 @@ public sealed partial class SessionService
         private readonly TurnCostTracker _cost = new();
         private int _traceBaseline;
         private int? _requestIndex;
+        private string? _model;
+        private string? _reasoningEffort;
         private ContextUsageSnapshot? _explicitContextUsage;
         private TokenUsageInfo _requestUsage = new();
 
@@ -34,7 +36,11 @@ public sealed partial class SessionService
             {
                 _requestIndex = requestIndex;
                 _explicitContextUsage = null;
+                _reasoningEffort = TokenUsageRequestMetadata.TryGetReasoningEffort(update);
             }
+
+            if (!string.IsNullOrEmpty(update.ModelId))
+                _model = update.ModelId;
 
             _cost.ObserveUpdate(update, _requestIndex);
         }
@@ -132,12 +138,11 @@ public sealed partial class SessionService
         {
             var tracedCalls = Math.Max(0,
                 (traceCollector?.GetTokenUsageCount(thread.Id) ?? _traceBaseline) - _traceBaseline);
-            var lastResponse = traceCollector?.GetLastResponseModel(thread.Id);
             return WithSubAgentUsage(tracker, Math.Max(MainUsage.LlmCallCount, tracedCalls)) with
             {
-                Model = lastResponse?.ModelId,
-                ReasoningEffort = lastResponse?.ReasoningEffort,
-                CostUsd = _cost.Resolve(owner.ResolvePricing(lastResponse?.ModelId))
+                Model = _model,
+                ReasoningEffort = _reasoningEffort,
+                CostUsd = _cost.Resolve(owner.ResolvePricing(_model))
             };
         }
 

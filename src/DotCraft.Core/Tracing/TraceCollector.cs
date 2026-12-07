@@ -1062,13 +1062,6 @@ public sealed partial class TraceCollector(TraceStore store) : IModelRuntimeDiag
     private string? TakeToolSource(string? callId)
         => !string.IsNullOrEmpty(callId) && _pendingToolSources.TryRemove(callId, out var source) ? source : null;
 
-    /// <summary>Model id and reasoning effort of the session's most recent LLM response, or null before any response.</summary>
-    public (string ModelId, string? ReasoningEffort)? GetLastResponseModel(string sessionKey)
-    {
-        var session = store.GetSession(sessionKey);
-        return session?.LastModelId is { } modelId ? (modelId, session.LastReasoningEffort) : null;
-    }
-
     public ToolCallTimer StartToolTimer()
     {
         return new ToolCallTimer();
