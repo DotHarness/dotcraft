@@ -89,7 +89,7 @@ adapter 本地命令只用于平台设置，例如 `/bind` 和账号授权。平
 | `getChatDescriptor` | 必须实现。描述消息所在的会话：类型（`direct`、`group` 或 `topic`）、名称，以及 thread 收到所有成员的消息（`shared`）还是只收到一位发送者的消息（`sender`）。adapter 创建或恢复 thread 时会发送它。 |
 | `onSend` | 覆盖它来投递 `getDeliveryCapabilities` 声明的每种附件类型，无法触达的目标返回 `UnsupportedTarget`。默认实现接受文本，其他类型返回 `UnsupportedDeliveryKind`。基类对重复的投递 id 直接返回首次结果，重试的发送不会重复发出。 |
 | `getChannelTools` + `onToolCall` | 可选。只声明 call hook 已实现的工具。默认 call hook 返回 `UnsupportedTool`。渠道工具用于消息之外的平台操作，发消息已由 `SendChannelMessage` 覆盖。 |
-| `onTurnStarted`、`onActivity`、`onTurnRetrying`、`onTurnEnded` | 可选。为 adapter 开启的 turn 显示聊天活动，比如正在输入提示或状态卡片。`onActivity` 报告文本、推理和工具 item 的开始与完成，不含内容。服务端重试模型流时触发 `onTurnRetrying`。`onTurnEnded` 只触发一次，结果为 `completed`、`failed`、`cancelled` 或 `disconnected`。默认实现在 `failed` 时发送一条通用失败通知，状态卡片已经显示失败时覆盖它。 |
+| `onTurnStarted`、`onActivity`、`onTurnRetrying`、`onTurnEnded` | 可选。为 adapter 开启的 turn 显示聊天活动，比如正在输入提示或表情回应。`onActivity` 报告文本、推理和工具 item 的开始与完成，不含内容。服务端重试模型流时触发 `onTurnRetrying`。`onTurnEnded` 只触发一次，结果为 `completed`、`failed`、`cancelled` 或 `disconnected`，服务端报告了用量时还会带上该 turn 的 `usage`。默认实现在 `failed` 时发送一条通用失败通知，adapter 在该 turn 已经回复过时覆盖它。 |
 | `onReadHistory` | 可选。按 `history` 声明读取绑定会话更早的消息，默认返回 `UnsupportedTarget`。 |
 | `onCurrentThreadChanged` | 可选。`/new`、`/resume` 等命令把会话切换到另一个 thread 时调用。 |
 | `renderCommandChoices` | 可选。呈现命令结果中的选项。默认实现通过 `onDeliver` 渲染编号列表。 |

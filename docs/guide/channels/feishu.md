@@ -13,13 +13,13 @@ Connect a Feishu or Lark bot to DotCraft with a self-built app and a WebSocket e
 4. In **Events & Callbacks**, use a persistent connection and subscribe to the **Receive message** event.
 5. Publish the app in the target tenant and add the bot to the chats where you want it to reply. Send a direct message or @mention the bot in a group to test the connection.
 
-Grant resource access to send or receive images and files, chat metadata access for group context, and reaction access to mark handled messages.
+Grant resource access to send or receive images and files, chat metadata access for group context, and reaction access to mark messages it is working on.
 
 ## Using the bot
 
 - Group messages require an @mention by default. Each group topic has its own DotCraft chat.
 - The agent sends formatted text as cards, plus images, files, audio, and video. Approvals and [command choices](./#commands-in-a-chat) appear as card buttons.
-- DotCraft marks handled messages with a reaction. Work that lasts more than 20 seconds gets a status card.
+- DotCraft reacts to your message while it works and adds a small usage line under its last reply.
 - Card text follows your Feishu display language.
 
 ### Official Feishu CLI

@@ -101,7 +101,6 @@
     "cardTitle": "DotCraft",
     "approvalTimeoutMs": 120000,
     "groupMentionRequired": true,
-    "ackReactionEmoji": "GLANCE",
     "adminUsers": ["ou_your_open_id"],
     "cli": {
       "enabled": false
@@ -117,10 +116,10 @@
 | `feishu.verificationToken` | 需要校验事件 payload 时使用的可选 verification token。 | 空 |
 | `feishu.encryptKey` | 加密事件 payload 使用的可选 encrypt key。 | 空 |
 | `feishu.brand` | 服务环境：`feishu` 或 `lark`。 | `feishu` |
-| `feishu.cardTitle` | 消息、状态和审批卡片上显示的标题。 | `DotCraft` |
+| `feishu.cardTitle` | 消息和审批卡片上显示的标题。 | `DotCraft` |
 | `feishu.approvalTimeoutMs` | 审批超时时间，单位毫秒。 | `120000` |
 | `feishu.groupMentionRequired` | 飞书群聊是否需要 @ 机器人。 | `true` |
-| `feishu.ackReactionEmoji` | 标记已处理消息的 emoji 类型。 | `GLANCE` |
+| `feishu.replyFooter` | 在每轮最后一条回复下方显示模型、上下文占用、缓存命中率和估算成本。 | `true` |
 | `feishu.adminUsers` | 可以执行管理员命令的飞书用户 open_id。 | `[]` |
 | `feishu.cli.enabled` | 是否在此渠道发起的对话中提供官方飞书 CLI。 | `false` |
 | `feishu.cli.userScopes` | 授权账号只读访问个人资源时请求的飞书 scope。留空则所有命令都以机器人身份运行。 | 空 |

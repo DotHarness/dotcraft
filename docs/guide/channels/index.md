@@ -19,7 +19,7 @@ For other platforms, install a [channel plugin](../../extend/channel-modules).
 |---|---|---|---|---|
 | **QQ** | NapCat or OneBot v11 reverse WebSocket | Text, images, files, voice, video | A notice if the request fails | [QQ setup](./qq) |
 | **WeCom** | Group bot callback URL, Token, EncodingAESKey | Text, images, files, voice | A notice if the request fails | [WeCom setup](./wecom) |
-| **Feishu / Lark** | Self-built app with Bot and WebSocket event subscription | Formatted text, images, files, audio, video | Reaction, status card | [Feishu setup](./feishu) |
+| **Feishu / Lark** | Self-built app with Bot and WebSocket event subscription | Formatted text, images, files, audio, video | Reaction, a notice if the request fails | [Feishu setup](./feishu) |
 | **Telegram** | BotFather token | Formatted text, images, files, audio, video | Typing indicator, a notice if the request fails | [Telegram setup](./telegram) |
 | **WeChat / Weixin** | Tencent iLink QR login | Text, images, files | A notice if the request fails | [Weixin setup](./weixin) |
 
@@ -31,7 +31,7 @@ For other platforms, install a [channel plugin](../../extend/channel-modules).
 
 ### While the agent works
 
-Feishu shows a reaction and adds a status card after 20 seconds. Telegram shows a typing indicator. Failed requests appear on the status card or in a short chat notice.
+Feishu reacts to your message. Telegram shows a typing indicator. If a request fails, the bot sends a short notice in the chat.
 
 ## Commands in a chat
 
