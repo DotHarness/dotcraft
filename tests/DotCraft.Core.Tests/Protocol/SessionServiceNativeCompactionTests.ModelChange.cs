@@ -83,6 +83,47 @@ public sealed partial class SessionServiceNativeCompactionTests
         Assert.Equal(["gpt-test"], _provider.Compactions.Select(request => request.Model));
     }
 
+    [Fact]
+    public async Task LocalSummaryDownshiftOverTheNewThreshold_CompactsWithThePreviousModel()
+    {
+        var craftPath = Path.Combine(_workspace, ".craft");
+        Directory.CreateDirectory(craftPath);
+        File.WriteAllText(Path.Combine(craftPath, "models.json"), """
+            { "models": {
+              "claude-large": { "contextWindow": 400000 },
+              "claude-small": { "contextWindow": 120000 } } }
+            """);
+        await using var factory = CreateFactory(
+            smallTail: true,
+            configure: config =>
+            {
+                config.Providers["other"] = new AppConfig.ModelProviderConfig
+                {
+                    Protocol = ModelProviderProtocols.Anthropic, ApiKey = "sk-ant-test", EndPoint = "https://127.0.0.1:9"
+                };
+                config.ProviderId = "other";
+                config.ProviderPreferences["other"] = new ModelPreference { Model = "claude-large" };
+                ModelCatalog.ApplyToConfig(config, globalConfigPath: null,
+                    workspaceConfigPath: Path.Combine(craftPath, "config.json"));
+            },
+            otherProvider: _neutral);
+        var service = CreateService(factory);
+        var thread = await service.CreateThreadAsync(new SessionIdentity
+        {
+            WorkspacePath = _workspace, ChannelName = "test", UserId = "user"
+        });
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("turn-1 " + new string('a', 360_000))]));
+        _neutral.InputTokensNextResponse = 100_000;
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("turn-2")]));
+        var requestsBeforeSwitch = _neutral.RequestModels.Count;
+
+        await SwitchModelAsync(service, thread.Id, "claude-small");
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("after-downshift")]));
+
+        Assert.Equal(["claude-large", "claude-small"], _neutral.RequestModels.Skip(requestsBeforeSwitch));
+        Assert.Contains(await ReadRecordsAsync(thread.Id), record => record.ContextCompacted != null);
+    }
+
     private AgentFactory CreateDownshiftFactory()
     {
         var craftPath = Path.Combine(_workspace, ".craft");

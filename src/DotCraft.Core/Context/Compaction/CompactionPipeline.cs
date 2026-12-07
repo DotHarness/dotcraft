@@ -243,13 +243,14 @@ public sealed class CompactionPipeline
         DateTimeOffset? lastAssistantTimestampUtc,
         CancellationToken cancellationToken,
         PromptRequestSnapshot? snapshot = null,
-        bool turnEnd = false)
+        bool turnEnd = false,
+        Func<long, CompactionThreshold>? evaluateThreshold = null)
     {
         var before = inputTokenHint > 0
             ? (int)Math.Min(int.MaxValue, inputTokenHint)
             : MessageTokenEstimator.Estimate(history);
         var requestOverheadTokens = EstimateRequestOverheadTokens(history, inputTokenHint);
-        var beforeThreshold = EvaluateThreshold(before);
+        var beforeThreshold = (evaluateThreshold ?? EvaluateThreshold)(before);
 
         if (!_config.AutoCompactEnabled)
         {
@@ -291,7 +292,8 @@ public sealed class CompactionPipeline
             lastAssistantTimestampUtc,
             cancellationToken,
             snapshot: snapshot,
-            requestOverheadTokens: requestOverheadTokens);
+            requestOverheadTokens: requestOverheadTokens,
+            evaluateThreshold: evaluateThreshold);
     }
 
     /// <summary>
@@ -484,8 +486,10 @@ public sealed class CompactionPipeline
         PromptRequestSnapshot? snapshot = null,
         IReadOnlyList<AITool>? fallbackTools = null,
         bool forcePartial = false,
-        int requestOverheadTokens = 0)
+        int requestOverheadTokens = 0,
+        Func<long, CompactionThreshold>? evaluateThreshold = null)
     {
+        var evaluate = evaluateThreshold ?? EvaluateThreshold;
         var microResult = !forcePartial && ShouldRunColdCacheMicro(lastAssistantTimestampUtc)
             ? _micro.Run(history, lastAssistantTimestampUtc)
             : new MicroCompactResult(history, 0, 0, MicroCompactTrigger.None);
@@ -493,7 +497,7 @@ public sealed class CompactionPipeline
         var afterMicroTokens = AddRequestOverhead(
             MessageTokenEstimator.Estimate(afterMicroHistory),
             requestOverheadTokens);
-        var afterMicroThreshold = EvaluateThreshold(afterMicroTokens);
+        var afterMicroThreshold = evaluate(afterMicroTokens);
 
         if (microResult.Trigger != MicroCompactTrigger.None && !forcePartial)
         {
@@ -543,7 +547,7 @@ public sealed class CompactionPipeline
                     before,
                     afterFailure,
                     beforeThreshold,
-                    EvaluateThreshold(afterFailure),
+                    evaluate(afterFailure),
                     microResult.ClearedCount,
                     FailureReason: ex.Message),
                 historyForPartial);
@@ -562,7 +566,7 @@ public sealed class CompactionPipeline
                         before,
                         afterFailure,
                         beforeThreshold,
-                        EvaluateThreshold(afterFailure),
+                        evaluate(afterFailure),
                         microResult.ClearedCount,
                         FailureReason: partial.Reason),
                     historyForPartial);
@@ -575,7 +579,7 @@ public sealed class CompactionPipeline
                     before,
                     afterFailure,
                     beforeThreshold,
-                    EvaluateThreshold(afterFailure),
+                    evaluate(afterFailure),
                     microResult.ClearedCount,
                     FailureReason: partial.Reason ?? "summary_unavailable"),
                 historyForPartial);
@@ -590,7 +594,7 @@ public sealed class CompactionPipeline
         var afterTokens = AddRequestOverhead(
             MessageTokenEstimator.Estimate(newHistory),
             requestOverheadTokens);
-        var afterThreshold = EvaluateThreshold(afterTokens);
+        var afterThreshold = evaluate(afterTokens);
         _failures.RecordSuccess(threadId);
 
         return new CompactionHistoryResult(

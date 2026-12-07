@@ -342,13 +342,41 @@ public sealed class ChatGptResponsesCompactBackendTests
         var transport = new FakeTransport(CompactionResponseJson);
         for (var i = 0; i < 4; i++)
             transport.Rejections.Enqueue(new InvalidOperationException("context_length_exceeded"));
+        var input = new ProviderNativeCompactionInput(
+            [
+                new ProviderHistoryItem("input:0", ReadObject($$"""{"type":"message","role":"user","content":[{"type":"input_text","text":"u1 {{new string('a', 16_000)}}"}]}""")),
+                new ProviderHistoryItem("input:1", ReadObject($$"""{"type":"message","role":"user","content":[{"type":"input_text","text":"u2 {{new string('b', 16_000)}}"}]}""")),
+                new ProviderHistoryItem("input:2", ReadObject($$"""{"type":"message","role":"user","content":[{"type":"input_text","text":"u3 {{new string('c', 16_000)}}"}]}""")),
+                new ProviderHistoryItem("input:3", ReadObject($$"""{"type":"message","role":"user","content":[{"type":"input_text","text":"u4 {{new string('d', 16_000)}}"}]}"""))
+            ],
+            4,
+            "turn_4");
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             new OpenAIResponsesCompactor("gpt-test", useResponsesLite: false, transport)
-                .CompactAsync(OverflowingInput(), [], null, CancellationToken.None));
+                .CompactAsync(input, [], null, CancellationToken.None));
 
         Assert.Equal("context_length_exceeded", error.Message);
         Assert.Equal(4, transport.CallCount);
+        Assert.Equal([5, 4, 3, 2], transport.Requests.Select(request => request.Input.Count));
+    }
+
+    [Fact]
+    public async Task Compactor_StopsRetryingWhenRequestCannotShrinkFurther()
+    {
+        var transport = new FakeTransport(CompactionResponseJson);
+        transport.Rejections.Enqueue(new InvalidOperationException("context_length_exceeded"));
+        var input = new ProviderNativeCompactionInput(
+            [new ProviderHistoryItem("input:0", ReadObject($$"""{"type":"message","role":"user","content":[{"type":"input_text","text":"{{new string('x', 40_000)}}"}]}"""))],
+            1,
+            "turn_1");
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new OpenAIResponsesCompactor("gpt-test", useResponsesLite: false, transport)
+                .CompactAsync(input, [], null, CancellationToken.None));
+
+        Assert.Equal("context_length_exceeded", error.Message);
+        Assert.Equal(1, transport.CallCount);
     }
 
     [Fact]

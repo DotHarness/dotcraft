@@ -91,10 +91,10 @@ internal sealed class OpenAIResponsesCompactor(
 
         var payloads = input.Items.Select(static item => item.Payload).ToArray();
         var limit = input.RequestTokenLimit;
+        var requestItems = ResponsesCompactRequestFitter.Fit(payloads, options, limit);
         ChatGptResponsesCompactResponse response;
         for (var attempt = 0; ; attempt++)
         {
-            var requestItems = ResponsesCompactRequestFitter.Fit(payloads, options, limit);
             var requestInput = ReferenceEquals(requestItems, payloads)
                 ? input
                 : input with
@@ -119,6 +119,10 @@ internal sealed class OpenAIResponsesCompactor(
             catch (Exception ex) when (attempt < MaxOverflowRetries && CompactionErrors.IsPromptTooLong(ex))
             {
                 limit = ResponsesCompactRequestFitter.NextLimitAfterOverflow(requestItems, options, limit, ex);
+                var refitted = ResponsesCompactRequestFitter.Fit(payloads, options, limit);
+                if (SameItems(requestItems, refitted))
+                    throw;
+                requestItems = refitted;
             }
         }
 
@@ -160,5 +164,17 @@ internal sealed class OpenAIResponsesCompactor(
             throw new InvalidDataException(
                 "provider_compaction_invalid_response: Expected exactly one compaction output item.");
         return items;
+    }
+
+    private static bool SameItems(IReadOnlyList<JsonElement> previous, IReadOnlyList<JsonElement> next)
+    {
+        if (previous.Count != next.Count)
+            return false;
+        for (var i = 0; i < previous.Count; i++)
+        {
+            if (!string.Equals(previous[i].GetRawText(), next[i].GetRawText(), StringComparison.Ordinal))
+                return false;
+        }
+        return true;
     }
 }

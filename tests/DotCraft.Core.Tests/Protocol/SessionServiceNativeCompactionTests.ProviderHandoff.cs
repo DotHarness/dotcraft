@@ -193,15 +193,18 @@ public sealed partial class SessionServiceNativeCompactionTests
     private sealed class NeutralProvider : IModelProvider
     {
         public List<IReadOnlyList<ChatMessage>> Requests { get; } = [];
+        public List<string> RequestModels { get; } = [];
+        public long? InputTokensNextResponse { get; set; }
         public IReadOnlyCollection<string> Protocols => [ModelProviderProtocols.Anthropic];
-        public IChatClient CreateChatClient(EffectiveModelRuntime runtime) => new Client(this);
+        public IChatClient CreateChatClient(EffectiveModelRuntime runtime) => new Client(this, runtime.Model);
 
-        private sealed class Client(NeutralProvider owner) : IChatClient
+        private sealed class Client(NeutralProvider owner, string model) : IChatClient
         {
             public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
                 CancellationToken cancellationToken = default)
             {
                 owner.Requests.Add(messages.ToList());
+                owner.RequestModels.Add(model);
                 return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "ok")));
             }
 
@@ -209,8 +212,18 @@ public sealed partial class SessionServiceNativeCompactionTests
                 ChatOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
             {
                 owner.Requests.Add(messages.ToList());
+                owner.RequestModels.Add(model);
                 await Task.CompletedTask;
                 yield return new ChatResponseUpdate(ChatRole.Assistant, "ok");
+                if (owner.InputTokensNextResponse is { } inputTokens)
+                {
+                    owner.InputTokensNextResponse = null;
+                    yield return new ChatResponseUpdate
+                    {
+                        Role = ChatRole.Assistant,
+                        Contents = [new UsageContent(new UsageDetails { InputTokenCount = inputTokens, OutputTokenCount = 10 })]
+                    };
+                }
             }
 
             public object? GetService(Type serviceType, object? serviceKey = null) => null;

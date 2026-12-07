@@ -106,7 +106,13 @@ public sealed partial class ThreadStore
 
         var turnIds = await ReadVisibleTurnIdsAsync(thread, ct);
         var start = turnIds.ToList().IndexOf(afterTurnId) + 1;
-        if (start == 0 || start == turnIds.Count)
+        if (start == 0)
+            return [];
+
+        var tailTurnIds = turnIds.Skip(start)
+            .Where(id => !string.Equals(id, excludedTurnId, StringComparison.Ordinal))
+            .ToList();
+        if (tailTurnIds.Count == 0)
             return [];
 
         var turnHistories = new Dictionary<string, IReadOnlyList<ChatMessage>>(StringComparer.Ordinal);
@@ -118,7 +124,7 @@ public sealed partial class ThreadStore
             ct,
             thread.Id,
             turnHistories);
-        return turnIds.Skip(start)
+        return tailTurnIds
             .SelectMany(id => turnHistories.TryGetValue(id, out var messages) ? messages : [])
             .ToList();
     }

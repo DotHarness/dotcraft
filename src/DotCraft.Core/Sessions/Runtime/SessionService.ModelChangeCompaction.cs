@@ -51,6 +51,7 @@ public sealed partial class SessionService
 
     private async Task<CompactionExecutionResult?> TryCompactWithPreviousModelAsync(
         CompactionCoordinator? previous,
+        CompactionCoordinator current,
         CompactionExecutionRequest request,
         CancellationToken ct)
     {
@@ -59,7 +60,9 @@ public sealed partial class SessionService
 
         try
         {
-            var result = await previous.ExecuteAsync(request, ct).ConfigureAwait(false);
+            var result = await previous.ExecuteAsync(
+                request with { ThresholdEvaluator = current.EvaluateThreshold },
+                ct).ConfigureAwait(false);
             if (result.Status.Outcome is CompactionOutcome.Micro or CompactionOutcome.Partial)
                 return result;
 

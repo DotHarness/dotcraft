@@ -562,7 +562,7 @@ public sealed partial class SessionService
                     result = handoffWindow is not null
                         ? await RunContextHandoffAsync(
                             thread, turn, handoffWindow, requestOptions?.Tools?.ToList(), threshold, compactionCt)
-                        : await TryCompactWithPreviousModelAsync(previousModelCoordinator, compactionRequest, compactionCt)
+                        : await TryCompactWithPreviousModelAsync(previousModelCoordinator, coordinator, compactionRequest, compactionCt)
                           ?? await coordinator.ExecuteAsync(compactionRequest, compactionCt);
                 }
                 catch (OperationCanceledException)
