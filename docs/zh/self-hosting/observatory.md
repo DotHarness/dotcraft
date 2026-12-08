@@ -59,7 +59,12 @@ docker compose exec clickhouse clickhouse-client --user observatory --password o
   -q "ALTER TABLE otel.otel_logs_content MODIFY TTL toDateTime(Timestamp) + INTERVAL 14 DAY"
 ```
 
-另外两张表是 `otel_traces` 和 `otel_logs`，同样使用 `Timestamp` 列。
+另外两张表是 `otel_traces` 和 `otel_logs`，同样使用 `Timestamp` 列。修改 Turn 时间线的保留时间时，要把 `otel_traces_trace_id_ts` 改成相同的时长，它使用 `Start` 列，因为 Turn 详情通过这张表查找 span：
+
+```bash
+docker compose exec clickhouse clickhouse-client --user observatory --password observatory \
+  -q "ALTER TABLE otel.otel_traces_trace_id_ts MODIFY TTL toDateTime(Start) + INTERVAL 180 DAY"
+```
 
 ## 相关文档
 

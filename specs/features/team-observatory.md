@@ -50,7 +50,7 @@ Each view reads the record that answers it exactly, rather than aggregating metr
 | View | Source |
 |---|---|
 | Usage and cost | `dotcraft.api_request` records: one per model call, carrying its tokens and known cost |
-| Turn list | `dotcraft.turn_completed` records, joined on `dotcraft.turn.id` to the `prompt` of `dotcraft.user_prompt` |
+| Turn list | `dotcraft.turn_completed` records, joined on `gen_ai.conversation.id` and `dotcraft.turn.id` to the `prompt` of `dotcraft.user_prompt` |
 | Turn detail | All spans sharing the Turn span's trace id, with the log records of both log tables that carry that trace id |
 | Tool reliability | `execute_tool` spans: count, `Error` status, and duration percentiles per `gen_ai.tool.name` and `dotcraft.tool.source` |
 | Skill use | `dotcraft.skill_invocation` records |

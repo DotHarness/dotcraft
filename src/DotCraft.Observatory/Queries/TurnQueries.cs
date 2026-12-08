@@ -32,12 +32,17 @@ public sealed class TurnQueries(ClickHouseClient clickHouse)
                 LIMIT {"{limit:UInt32}"}
             ),
             prompts AS (
-                SELECT LogAttributes['dotcraft.turn.id'] AS turnId, any(LogAttributes['prompt']) AS prompt
+                SELECT
+                    LogAttributes['gen_ai.conversation.id'] AS conversationId,
+                    LogAttributes['dotcraft.turn.id'] AS turnId,
+                    any(LogAttributes['prompt']) AS prompt
                 FROM otel_logs_content
                 WHERE EventName = 'dotcraft.user_prompt'
                     AND Timestamp >= {"{from:DateTime64(9)}"} - INTERVAL 1 DAY AND Timestamp < {"{to:DateTime64(9)}"}
-                    AND turnId IN (SELECT LogAttributes['dotcraft.turn.id'] FROM turns)
-                GROUP BY turnId
+                    AND (conversationId, turnId) IN (
+                        SELECT LogAttributes['gen_ai.conversation.id'], LogAttributes['dotcraft.turn.id'] FROM turns
+                    )
+                GROUP BY conversationId, turnId
             )
             SELECT
                 concat(replaceOne(toString(toDateTime64(t.Timestamp, 6)), ' ', 'T'), 'Z') AS endedAt,
@@ -57,7 +62,8 @@ public sealed class TurnQueries(ClickHouseClient clickHouse)
                 toInt64OrZero(t.LogAttributes['tool_call_count']) AS toolCallCount,
                 p.prompt AS prompt
             FROM turns AS t
-            LEFT JOIN prompts AS p ON p.turnId = t.LogAttributes['dotcraft.turn.id']
+            LEFT JOIN prompts AS p
+                ON p.conversationId = t.LogAttributes['gen_ai.conversation.id'] AND p.turnId = t.LogAttributes['dotcraft.turn.id']
             ORDER BY t.Timestamp DESC
             SETTINGS join_use_nulls = 1
             """, parameters, cancellationToken);
@@ -98,13 +104,15 @@ public sealed class TurnQueries(ClickHouseClient clickHouse)
 
         var events = await clickHouse.QueryAsync<EventRow>($"""
             {window}
-            SELECT concat(replaceOne(toString(toDateTime64(Timestamp, 6)), ' ', 'T'), 'Z') AS at, SpanId AS spanId, EventName AS name, LogAttributes AS attributes, 0 AS content
-            FROM otel_logs
-            WHERE TraceId = {"{traceId:String}"} AND Timestamp >= bounds.1 AND Timestamp <= bounds.2
-            UNION ALL
-            SELECT concat(replaceOne(toString(toDateTime64(Timestamp, 6)), ' ', 'T'), 'Z') AS at, SpanId AS spanId, EventName AS name, LogAttributes AS attributes, 1 AS content
-            FROM otel_logs_content
-            WHERE TraceId = {"{traceId:String}"} AND Timestamp >= bounds.1 AND Timestamp <= bounds.2
+            SELECT * FROM (
+                SELECT concat(replaceOne(toString(toDateTime64(Timestamp, 6)), ' ', 'T'), 'Z') AS at, SpanId AS spanId, EventName AS name, LogAttributes AS attributes, 0 AS content
+                FROM otel_logs
+                WHERE TraceId = {"{traceId:String}"} AND Timestamp >= bounds.1 AND Timestamp <= bounds.2
+                UNION ALL
+                SELECT concat(replaceOne(toString(toDateTime64(Timestamp, 6)), ' ', 'T'), 'Z') AS at, SpanId AS spanId, EventName AS name, LogAttributes AS attributes, 1 AS content
+                FROM otel_logs_content
+                WHERE TraceId = {"{traceId:String}"} AND Timestamp >= bounds.1 AND Timestamp <= bounds.2
+            )
             ORDER BY at
             """, parameters, cancellationToken);
 

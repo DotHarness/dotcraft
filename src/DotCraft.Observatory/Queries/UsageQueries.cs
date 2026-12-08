@@ -29,11 +29,11 @@ public sealed class UsageQueries(ClickHouseClient clickHouse)
         var unfiltered = filter with { User = null, Model = null };
         var rows = await clickHouse.QueryAsync<FacetRow>($"""
             SELECT 'user' AS kind, ResourceAttributes['user.name'] AS value
-            FROM otel_logs WHERE EventName = 'dotcraft.turn_completed' AND {unfiltered.LogConditions()}
+            FROM otel_logs WHERE EventName IN ('dotcraft.turn_completed', 'dotcraft.api_request') AND {unfiltered.LogConditions()}
             GROUP BY value
             UNION ALL
             SELECT 'model' AS kind, LogAttributes['gen_ai.request.model'] AS value
-            FROM otel_logs WHERE EventName = 'dotcraft.turn_completed' AND {unfiltered.LogConditions()}
+            FROM otel_logs WHERE EventName IN ('dotcraft.turn_completed', 'dotcraft.api_request') AND {unfiltered.LogConditions()}
             GROUP BY value
             """, unfiltered.Parameters(), cancellationToken);
         return new Facets(

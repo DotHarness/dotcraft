@@ -59,7 +59,12 @@ docker compose exec clickhouse clickhouse-client --user observatory --password o
   -q "ALTER TABLE otel.otel_logs_content MODIFY TTL toDateTime(Timestamp) + INTERVAL 14 DAY"
 ```
 
-The other tables are `otel_traces` and `otel_logs`, which use the same `Timestamp` column.
+The other tables are `otel_traces` and `otel_logs`, which use the same `Timestamp` column. To change how long Turn timelines are kept, change `otel_traces_trace_id_ts` by the same amount, using its `Start` column, because Turn detail finds its spans through that table:
+
+```bash
+docker compose exec clickhouse clickhouse-client --user observatory --password observatory \
+  -q "ALTER TABLE otel.otel_traces_trace_id_ts MODIFY TTL toDateTime(Start) + INTERVAL 180 DAY"
+```
 
 ## Related docs
 

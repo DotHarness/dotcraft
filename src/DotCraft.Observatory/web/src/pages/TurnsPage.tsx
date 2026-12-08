@@ -90,8 +90,9 @@ export function TurnsPage() {
 }
 
 function TurnLine({ turn }: { turn: TurnRow }) {
-  const prompt =
-    turn.prompt === null ? <span className="dimmed">未记录</span> : turn.prompt === REDACTED ? <span className="dimmed">未采集内容</span> : turn.prompt
+  const placeholder =
+    turn.prompt === null ? '未记录' : turn.prompt === REDACTED ? '未采集内容' : turn.prompt.trim() ? null : '无文本输入'
+  const prompt = placeholder ? <span className="dimmed">{placeholder}</span> : turn.prompt
   return (
     <tr>
       <td className="nowrap">{formatTime(turn.endedAt)}</td>
