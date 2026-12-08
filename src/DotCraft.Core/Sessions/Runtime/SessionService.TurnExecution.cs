@@ -979,22 +979,11 @@ public sealed partial class SessionService
                 ThreadGoal? threadGoalForContext = null;
                 if (!isExplicit && GoalsEnabled)
                 {
-                    threadGoalForContext = await persistence.GetThreadGoalAsync(threadId, executionCt);
-                    if (threadGoalForContext is { Status: ThreadGoalStatus.Active or ThreadGoalStatus.BudgetLimited }
-                        && turnMode != AgentMode.Plan
-                        && thread.Source.SubAgent == null)
-                    {
-                        var now = DateTimeOffset.UtcNow;
-                        var goalTurnRuntime = GetOrAddTurnRuntime(turnKey);
-                        if (goalTurnRuntime != null)
-                        {
-                            goalTurnRuntime.GoalSnapshot = new GoalTurnSnapshot(
-                                threadGoalForContext.GoalId,
-                                now,
-                                now,
-                                new TokenUsageInfo());
-                        }
-                    }
+                    threadGoalForContext = await Goals.InitializeTurnAsync(
+                        admittedRuntime,
+                        turnRuntime,
+                        turnMode != AgentMode.Plan && thread.Source.SubAgent == null,
+                        executionCt);
                 }
 
                 var stopHookActive = string.Equals(turnContext.Trigger?.Kind, "hook", StringComparison.Ordinal);

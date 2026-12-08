@@ -314,14 +314,14 @@ public sealed partial class SessionService(
         CancellationToken ct = default) =>
         Goals.RecordUsageAsync(turnKey, latestTurnUsage, ct);
 
-    private async Task<ThreadGoal?> AccountGoalUsageAsync(
+    private Task AccountGoalUsageAsync(
         TurnKey turnKey,
         TokenUsageInfo latestTurnUsage,
         string? notificationTurnId,
         GoalAccountingMode mode = GoalAccountingMode.ActiveOnly,
         CancellationToken ct = default,
         GoalBudgetLimitSteering budgetLimitSteering = GoalBudgetLimitSteering.Suppress) =>
-        await Goals.AccountUsageAsync(turnKey, latestTurnUsage, notificationTurnId, mode, ct, budgetLimitSteering);
+        Goals.AccountUsageAsync(turnKey, latestTurnUsage, notificationTurnId, mode, ct, budgetLimitSteering);
 
     private async Task AccountGoalToolCompletionAsync(
         TurnKey turnKey,

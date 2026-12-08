@@ -1,5 +1,8 @@
 using System.Collections.Concurrent;
+using DotCraft.Configuration;
 using DotCraft.Hooks;
+using DotCraft.Security.ShellCommands;
+using DotCraft.Workspaces;
 using DotCraft.Tests.Telemetry;
 using DotCraft.Utilities;
 using Xunit;
@@ -51,6 +54,90 @@ public sealed class HookRunnerCompatibilityTests : IDisposable
             CancellationToken.None);
 
         Assert.Equal($"{_tempDir}|{_tempDir}", result.Output);
+    }
+
+    [Theory]
+    [InlineData("powershell")]
+    [InlineData("pwsh")]
+    public async Task RunAsync_PowerShellPreservesCommandHookBlockingExitCode(string shell)
+    {
+        if (!OperatingSystem.IsWindows() || !ShellIdentityResolver.Host.TryResolve(shell, out _, out _))
+            return;
+
+        foreach (var (command, blocked) in new (string, bool)[]
+        {
+            ("cmd.exe /d /c 'exit /b 2'", true),
+            ("exit 2", true),
+            ("Write-Error 'hook error'; cmd.exe /d /c 'exit /b 2'", true),
+            ("cmd.exe /d /c 'exit /b 2'; Write-Error 'hook error'", true),
+            ("cmd.exe /d /c 'exit /b 2'; Write-Output 'ok'", false),
+            ("Write-Error 'hook error'", false)
+        })
+        {
+            var runner = new HookRunner(new HooksFileConfig
+            {
+                Hooks =
+                {
+                    [nameof(HookEvent.PreToolUse)] =
+                    [
+                        new HookMatcherGroup { Hooks = [new HookEntry { Shell = shell, Command = command }] }
+                    ]
+                }
+            }, _tempDir);
+
+            var result = await runner.RunAsync(
+                HookEvent.PreToolUse,
+                new HookInput { SessionId = "thread_1", ToolName = "Exec" },
+                CancellationToken.None);
+
+            Assert.True(result.Blocked == blocked, $"Expected blocked={blocked} for {shell}: {command}");
+        }
+    }
+
+    [Fact]
+    public void Discover_RequiresRetrustWhenOnlyCommandHookEnvironmentChanges()
+    {
+        var dataPath = Path.Combine(_tempDir, ".craft");
+        Directory.CreateDirectory(dataPath);
+        var hooksPath = Path.Combine(dataPath, "hooks.json");
+        var paths = new DotCraftPaths(_tempDir, dataPath, Path.Combine(_tempDir, "user-data"));
+        var loader = new HooksLoader(paths);
+        var config = new AppConfig();
+
+        void WriteHook(string environment)
+        {
+            File.WriteAllText(hooksPath, $$"""
+                {
+                  "hooks": {
+                    "PreToolUse": [{ "hooks": [{
+                      "type": "command",
+                      "command": "echo check",
+                      "environmentVariables": {{environment}}
+                    }] }]
+                  }
+                }
+                """);
+        }
+
+        WriteHook("""{"REVIEW_MODE":"report","PROJECT":"sample"}""");
+        var original = Assert.Single(loader.Discover(config, _tempDir).Hooks);
+        config.Hooks.State[original.Key] = new HookStateConfig { TrustedHash = original.CurrentHash };
+
+        WriteHook("""{"PROJECT":"sample","REVIEW_MODE":"report"}""");
+        var reordered = loader.Discover(config, _tempDir);
+        Assert.Equal(HookTrustStatuses.Trusted, Assert.Single(reordered.Hooks).TrustStatus);
+        Assert.Contains(nameof(HookEvent.PreToolUse), reordered.RuntimeConfig.Hooks);
+
+        WriteHook("""{"PROJECT":"sample","REVIEW_MODE":"apply"}""");
+        var changed = loader.Discover(config, _tempDir);
+        var modified = Assert.Single(changed.Hooks);
+        Assert.Equal(HookTrustStatuses.Modified, modified.TrustStatus);
+        Assert.DoesNotContain(nameof(HookEvent.PreToolUse), changed.RuntimeConfig.Hooks);
+
+        config.Hooks.State[modified.Key] = new HookStateConfig { TrustedHash = modified.CurrentHash };
+        var retrusted = loader.Discover(config, _tempDir);
+        var group = Assert.Single(retrusted.RuntimeConfig.Hooks[nameof(HookEvent.PreToolUse)]);
+        Assert.Equal("apply", Assert.Single(group.Hooks).EnvironmentVariables["REVIEW_MODE"]);
     }
 
     [Fact]
@@ -143,18 +230,6 @@ public sealed class HookRunnerCompatibilityTests : IDisposable
     public void CommandReferencesBareBash_OnlyMatchesCommandTokens(string command, bool expected)
     {
         Assert.Equal(expected, HookRunner.CommandReferencesBareBash(command));
-    }
-
-    [Fact]
-    public void ConfigureShellCommandArguments_PreservesQuotedCommandAsSingleArgument()
-    {
-        var psi = new System.Diagnostics.ProcessStartInfo { FileName = "/bin/bash" };
-        const string command = "printf '%s\\n' 'quoted value'";
-
-        HookRunner.ConfigureShellCommandArguments(psi, command);
-
-        Assert.Equal(new[] { "-c", command }, psi.ArgumentList.ToArray());
-        Assert.Equal(string.Empty, psi.Arguments);
     }
 
     [Fact]

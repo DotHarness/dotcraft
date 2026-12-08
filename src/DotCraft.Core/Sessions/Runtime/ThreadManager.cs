@@ -301,6 +301,8 @@ internal sealed class ThreadRuntime(SessionThread thread, ThreadEventBroker brok
 
     public void Touch() => Interlocked.Exchange(ref _lastAccessTicks, DateTimeOffset.UtcNow.UtcTicks);
 
+    public SemaphoreSlim GoalAccountingLock { get; } = new(1, 1);
+
     public bool GoalContinuationStarting => Volatile.Read(ref _goalContinuationStarting) != 0;
 
     public bool TryStartGoalContinuation() =>
@@ -369,6 +371,7 @@ internal sealed class ThreadRuntime(SessionThread thread, ThreadEventBroker brok
         Broker.ReleaseCurrentState(Generation, closeSubscribers);
         QueueLock.Dispose();
         AgentLock.Dispose();
+        GoalAccountingLock.Dispose();
         Maintenance?.Dispose();
         foreach (var turn in Turns.Values)
             turn.Dispose();
@@ -406,7 +409,7 @@ internal sealed class TurnExecutionState : IDisposable
 
     public GoalTurnSnapshot? GoalSnapshot { get; set; }
 
-    public TokenUsageInfo LatestGoalUsage { get; set; } = new();
+    public TokenUsageInfo? LatestGoalUsage { get; set; }
 
     /// <summary>The immutable tool registry frozen for this Turn.</summary>
     public EffectiveToolSnapshot? ToolSnapshot { get; set; }
@@ -428,8 +431,6 @@ internal sealed class TurnExecutionState : IDisposable
     /// <summary>Allocates Session item sequence values for dispatcher-owned projections.</summary>
     public Func<int>? NextToolItemSequence { get; set; }
 
-    public SemaphoreSlim GoalAccountingLock { get; } = new(1, 1);
-
     public TurnDiffTracker DiffTracker { get; } = new();
 
     public void EnqueueGoalSteering(string text)
@@ -450,6 +451,5 @@ internal sealed class TurnExecutionState : IDisposable
     public void Dispose()
     {
         Cancellation?.Dispose();
-        GoalAccountingLock.Dispose();
     }
 }
