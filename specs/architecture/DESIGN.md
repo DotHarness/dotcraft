@@ -1183,7 +1183,8 @@ wrapper that would place the label at the row's centre.
 The card shares the tooltip's elevated surface but, unlike a tooltip, the
 pointer can travel to it. It tucks under the row's trailing edge with the single
 hairline on that overlapping edge, opens on a delay, and closes after a short
-grace period.
+grace period. Groups inside the card are split by a `--border-default` hairline
+inset by the row padding.
 
 ### Toasts
 

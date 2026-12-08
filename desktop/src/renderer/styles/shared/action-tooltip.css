@@ -219,7 +219,7 @@
 }
 
 .sidebar-entry-details-divider {
-  height: 1px;
+  height: 0;
   margin: 3px 11px;
-  background: var(--border-default);
+  border-top: 1px solid var(--border-default);
 }
