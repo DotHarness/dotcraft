@@ -114,6 +114,7 @@ const SOURCES = {
   database: { type: 'lucide', name: 'database' },
   radio: { type: 'lucide', name: 'radio' },
   antenna: { type: 'lucide', name: 'antenna' },
+  telescope: { type: 'lucide', name: 'telescope' },
   webhook: { type: 'lucide', name: 'webhook' },
   box: { type: 'lucide', name: 'box' },
   boxes: { type: 'lucide', name: 'boxes' },

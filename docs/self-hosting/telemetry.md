@@ -105,5 +105,6 @@ Metrics use delta temporality. If your backend needs cumulative metrics, set `OT
 
 ## Related docs
 
+- [Team Observatory](./observatory) — host a page that shows the whole team's usage, Turns, and tools
 - [Observability](./observability) — inspect one machine's chats in the local Dashboard
 - [Settings lifecycle](../configuration/settings-lifecycle) — which changes need a restart

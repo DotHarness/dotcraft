@@ -1,0 +1,56 @@
+name: dotcraft-observatory
+
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    environment:
+      CLICKHOUSE_DB: otel
+      CLICKHOUSE_USER: observatory
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-observatory}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "0"
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--user", "observatory", "--password", "${CLICKHOUSE_PASSWORD:-observatory}", "-q", "SELECT 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.166.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    environment:
+      CLICKHOUSE_ENDPOINT: tcp://clickhouse:9000
+      CLICKHOUSE_DATABASE: otel
+      CLICKHOUSE_USER: observatory
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-observatory}
+      OBSERVATORY_METADATA_TTL: ${OBSERVATORY_METADATA_TTL:-8760h}
+      OBSERVATORY_TRACES_TTL: ${OBSERVATORY_TRACES_TTL:-2160h}
+      OBSERVATORY_CONTENT_TTL: ${OBSERVATORY_CONTENT_TTL:-720h}
+    volumes:
+      - ./collector-config.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "${OTLP_HTTP_PORT:-4318}:4318"
+      - "${OTLP_GRPC_PORT:-4317}:4317"
+    depends_on:
+      clickhouse: { condition: service_healthy }
+    restart: unless-stopped
+
+  observatory:
+    build:
+      context: ../..
+      dockerfile: docker/observatory/Dockerfile
+    environment:
+      ClickHouse__Endpoint: http://clickhouse:8123
+      ClickHouse__Database: otel
+      ClickHouse__User: observatory
+      ClickHouse__Password: ${CLICKHOUSE_PASSWORD:-observatory}
+    ports:
+      - "${OBSERVATORY_PORT:-8080}:8080"
+    depends_on:
+      clickhouse: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  clickhouse-data:

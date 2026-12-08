@@ -14,3 +14,5 @@ docs/node_modules
 sdk/typescript/node_modules
 sdk/typescript/packages/*/dist
 *.log
+src/DotCraft.Observatory/web/node_modules
+src/DotCraft.Observatory/wwwroot

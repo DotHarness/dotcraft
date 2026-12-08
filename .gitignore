@@ -52,3 +52,5 @@ docs/public/phone-demo/
 /docker/workspace/
 /.playwright-mcp
 /.universe
+
+src/DotCraft.Observatory/wwwroot/
