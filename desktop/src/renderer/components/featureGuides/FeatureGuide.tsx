@@ -35,9 +35,22 @@ export function FeatureGuideMedia({ focus = '50% 40%', height, children }: { foc
   )
 }
 
-export function FeatureGuideCapture({ source, style }: { source: FeatureGuideMediaSource; style: CSSProperties }): JSX.Element {
-  const theme = useDocumentThemeMode()
-  return <img className={styles.capture} src={theme === 'dark' ? source.dark : source.light} alt="" draggable={false} style={style} />
+export function FeatureGuideCapture({ source, srcSet, style }: {
+  source: FeatureGuideMediaSource
+  srcSet?: FeatureGuideMediaSource
+  style: CSSProperties
+}): JSX.Element {
+  const dark = useDocumentThemeMode() === 'dark'
+  return (
+    <img
+      className={styles.capture}
+      src={dark ? source.dark : source.light}
+      srcSet={dark ? srcSet?.dark : srcSet?.light}
+      alt=""
+      draggable={false}
+      style={style}
+    />
+  )
 }
 
 export function MediaCloseButton({ onClose }: { onClose: () => void }): JSX.Element {

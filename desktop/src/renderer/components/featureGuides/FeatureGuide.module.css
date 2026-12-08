@@ -259,9 +259,16 @@
   position: absolute;
   top: 56px;
   left: 16px;
+  width: 416px;
+}
+
+.releaseStage {
+  position: absolute;
+  top: 0;
+  left: 0;
   width: 474px;
   height: 440px;
-  transform: scale(0.88);
+  transform: scale(calc(416 / 474));
   transform-origin: top left;
 }
 
@@ -281,12 +288,11 @@
 
   .releaseMedia {
     grid-row: 1;
-    height: 208px;
+    height: 240px;
   }
 
   .releaseScene {
-    top: -102px;
-    transform: scale(0.75);
+    top: -119px;
   }
 
   .releaseText {

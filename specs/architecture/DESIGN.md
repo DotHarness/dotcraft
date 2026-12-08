@@ -1,5 +1,5 @@
 ---
-version: "0.17.2"
+version: "0.18.0"
 name: "DotCraft Desktop"
 description: "Quiet operational desktop UI for repeated agent work."
 colors:
@@ -2003,12 +2003,14 @@ What's new, so the feature reads as the release's headline rather than a tip.
   Release notes.
 - The 380px right column is media at full height: a capture of the feature's real
   UI on the gradient field, cropped by the column's edges so it reads as a window
-  into the app. The product's mascot is mounted live in its place in the capture
+  into the app. The capture is rendered at each screen density at the size it
+  shows, so its text is never resampled on screen. The product's mascot is
+  mounted live in its place in the capture
   and held at the feature's signature moment, so the media stays true to the
   person's mascot and theme.
 - Close sits on the media, as in the other forms.
 - In a window too narrow for both columns, the dialog stacks into one 440px column
-  with the media as a 208px band on top.
+  with the media as a 240px band on top, the capture at the same size.
 
 ### Interactive tool UI
 

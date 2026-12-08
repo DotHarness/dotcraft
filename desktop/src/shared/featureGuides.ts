@@ -48,7 +48,7 @@ export interface ReleaseSpotlight {
   feature: FeatureGuideId
 }
 
-export const RELEASE_SPOTLIGHT: ReleaseSpotlight = { version: '0.17.2', feature: 'conductor' }
+export const RELEASE_SPOTLIGHT: ReleaseSpotlight = { version: '0.18.0', feature: 'conductor' }
 
 export const CONDUCTOR_GUIDE_MIN_PROJECTS = 3
 const CONDUCTOR_GUIDE_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000
@@ -121,7 +121,7 @@ export function canShowReleaseSpotlight(
   now: number
 ): boolean {
   if (!state.enabled) return false
-  if (state.releaseSpotlight === spotlight.version || state.guides[spotlight.feature]?.settled) return false
+  if (state.releaseSpotlight === spotlight.version) return false
   if (!parseDotCraftVersion(appVersion) || compareVersions(appVersion, spotlight.version) < 0) return false
   if (state.initializedVersion !== undefined && compareVersions(state.initializedVersion, spotlight.version) >= 0) return false
   return state.lastShownAt == null || !sameLocalDay(state.lastShownAt, now)

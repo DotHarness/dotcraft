@@ -74,7 +74,7 @@ describe('release spotlight', () => {
     expect(canShowReleaseSpotlight(fresh, spotlight, '0.17.2', start + DAY)).toBe(false)
     const earlier = normalizeFeatureGuides({ initializedAt: start, initializedVersion: '0.17.1' })
     expect(canShowReleaseSpotlight(earlier, spotlight, '', start + DAY)).toBe(false)
-    expect(canShowReleaseSpotlight(settleFeatureGuide(earlier, 'conductor'), spotlight, '0.17.2', start + DAY)).toBe(false)
+    expect(canShowReleaseSpotlight(settleFeatureGuide(earlier, 'conductor'), spotlight, '0.17.2', start + DAY)).toBe(true)
     expect(canShowReleaseSpotlight(earlier, spotlight, '0.17.2', start + DAY)).toBe(true)
   })
 })

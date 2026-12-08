@@ -18,11 +18,21 @@ import { ModalDialog } from '../ui/ModalDialog'
 import { FeatureGuideCapture, MediaCloseButton, useEscape } from './FeatureGuide'
 import fieldDark from '../../assets/featureGuides/field-dark.webp'
 import fieldLight from '../../assets/featureGuides/field-light.webp'
-import conductorDark from '../../assets/featureGuides/whats-new-conductor-dark.webp'
-import conductorLight from '../../assets/featureGuides/whats-new-conductor-light.webp'
+import conductorDark1x from '../../assets/featureGuides/whats-new-conductor-dark@1x.webp'
+import conductorDark125x from '../../assets/featureGuides/whats-new-conductor-dark@1.25x.webp'
+import conductorDark15x from '../../assets/featureGuides/whats-new-conductor-dark@1.5x.webp'
+import conductorDark2x from '../../assets/featureGuides/whats-new-conductor-dark@2x.webp'
+import conductorLight1x from '../../assets/featureGuides/whats-new-conductor-light@1x.webp'
+import conductorLight125x from '../../assets/featureGuides/whats-new-conductor-light@1.25x.webp'
+import conductorLight15x from '../../assets/featureGuides/whats-new-conductor-light@1.5x.webp'
+import conductorLight2x from '../../assets/featureGuides/whats-new-conductor-light@2x.webp'
 import styles from './FeatureGuide.module.css'
 
-const CONDUCTOR_CAPTURE = { light: conductorLight, dark: conductorDark }
+const CONDUCTOR_CAPTURE = { light: conductorLight1x, dark: conductorDark1x }
+const CONDUCTOR_CAPTURE_SRCSET = {
+  light: `${conductorLight1x} 1x, ${conductorLight125x} 1.25x, ${conductorLight15x} 1.5x, ${conductorLight2x} 2x`,
+  dark: `${conductorDark1x} 1x, ${conductorDark125x} 1.25x, ${conductorDark15x} 1.5x, ${conductorDark2x} 2x`
+}
 // The mascot's conduct story holds its fermata here: baton raised, the clef above it.
 const FERMATA_MS = 16480
 // The Composer mascot's place in the capture, where the live mascot is mounted.
@@ -122,8 +132,10 @@ function WhatsNewDialog({ version }: { version: string | null }): JSX.Element {
       </div>
       <div className={styles.releaseMedia} aria-hidden style={{ backgroundImage: `url(${theme === 'dark' ? fieldDark : fieldLight})` }}>
         <div className={styles.releaseScene}>
-          <FeatureGuideCapture source={CONDUCTOR_CAPTURE} style={{ left: 0, top: 0, width: '100%' }} />
-          <ConductingMascot />
+          <FeatureGuideCapture source={CONDUCTOR_CAPTURE} srcSet={CONDUCTOR_CAPTURE_SRCSET} style={{ left: 0, top: 0, width: '100%' }} />
+          <div className={styles.releaseStage}>
+            <ConductingMascot />
+          </div>
         </div>
         <MediaCloseButton onClose={close} />
       </div>

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.17.2 |
+| **Version** | 0.18.0 |
 | **Status** | Living |
 | **Date** | 2026-12-08 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
@@ -1134,7 +1134,7 @@ Desktop introduces a few signature features when they become useful, never on fi
 - One guide is visible at a time, only in the normal workspace UI while the window is visible and no turn of the current chat is running. The side chat guide is the exception, because it answers waiting on a running turn. A guide that cannot show when its condition fires tries again at its next trigger.
 - Readiness, friction, and release guides never show during the app session in which feature guides were first initialized, and at most one of them shows per local day. A new installation therefore never sees What's new for the release it installed.
 - A guide shows at most twice. Its primary action settles it. Closing it any other way lets it return once, no sooner than seven days later. What's new is the exception: it shows once per release, because it announces that release.
-- Showing What's new settles the featured feature's own guide, so a feature is introduced once. What's new does not show when that guide is already settled, because the person already knows the feature.
+- Showing What's new settles the featured feature's own guide, so the feature is not introduced twice. What's new still shows when that guide is already settled, because it announces the release, not the feature.
 - Help › **What's New** opens the What's new modal on demand, even when it has already been shown or Feature tips is turned off, without changing guide state.
 - A guide whose settling condition becomes true is settled, whether or not it has shown.
 - Settings › General › **Feature tips** turns all guides off. Guide state is stored per installation in Desktop settings and is never sent anywhere.
