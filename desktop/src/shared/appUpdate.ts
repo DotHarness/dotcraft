@@ -31,3 +31,7 @@ export interface AppUpdateState {
   retryAction?: 'download' | 'install'
   autoInstall?: boolean
 }
+
+export function releaseNotesUrl(version: string): string {
+  return `https://github.com/DotHarness/dotcraft/releases/tag/v${version}`
+}

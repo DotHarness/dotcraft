@@ -1,22 +1,29 @@
 import { create } from 'zustand'
 import {
+  RELEASE_SPOTLIGHT,
   canShowFeatureGuide,
+  canShowReleaseSpotlight,
   featureGuideMoment,
   normalizeFeatureGuides,
   recordFeatureGuideClosed,
   recordFeatureGuideShown,
+  recordReleaseSpotlightShown,
   recordSubagentChat,
   settleFeatureGuide,
   type FeatureGuideId,
   type FeatureGuidesSettings
 } from '../../shared/featureGuides'
 
+export type ActiveFeatureGuide = FeatureGuideId | 'release'
+
 interface FeatureGuideState {
   settings: FeatureGuidesSettings | null
   initializedThisSession: boolean
-  active: FeatureGuideId | null
+  active: ActiveFeatureGuide | null
   load: () => Promise<void>
   request: (id: FeatureGuideId) => boolean
+  requestRelease: (appVersion: string) => boolean
+  closeRelease: () => void
   close: (id: FeatureGuideId, acted: boolean) => void
   settle: (id: FeatureGuideId) => void
   noteSubagentChat: (threadId: string) => void
@@ -63,6 +70,25 @@ export const useFeatureGuideStore = create<FeatureGuideState>((set, get) => {
       return true
     },
 
+    requestRelease(appVersion) {
+      const { settings, active, initializedThisSession } = get()
+      if (!settings || document.hidden) return false
+      if (active !== null) return active === 'release'
+      if (initializedThisSession) {
+        if (settings.initializedVersion === undefined && appVersion) update({ ...settings, initializedVersion: appVersion })
+        return false
+      }
+      const now = Date.now()
+      if (!canShowReleaseSpotlight(settings, RELEASE_SPOTLIGHT, appVersion, now)) return false
+      set({ active: 'release' })
+      update(recordReleaseSpotlightShown(settings, RELEASE_SPOTLIGHT, now))
+      return true
+    },
+
+    closeRelease() {
+      if (get().active === 'release') set({ active: null })
+    },
+
     close(id, acted) {
       const { settings, active } = get()
       if (active === id) set({ active: null })
@@ -88,7 +114,7 @@ export const useFeatureGuideStore = create<FeatureGuideState>((set, get) => {
       const { settings, active } = get()
       if (!settings) return
       let next = { ...settings, enabled }
-      if (!enabled && active) next = featureGuideMoment(active) === 'entry'
+      if (!enabled && active && active !== 'release') next = featureGuideMoment(active) === 'entry'
         ? settleFeatureGuide(next, active)
         : recordFeatureGuideClosed(next, active, Date.now())
       set({ settings: next, ...(enabled ? {} : { active: null }) })

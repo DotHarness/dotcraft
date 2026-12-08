@@ -1,3 +1,5 @@
+import { compareVersions, parseDotCraftVersion } from './sshMachineRemote'
+
 const FEATURE_GUIDE_IDS = ['creator', 'subagentModels', 'findOutWhy', 'worktrees', 'environments', 'sideChat', 'autoCompact', 'conductor'] as const
 
 export type FeatureGuideId = (typeof FEATURE_GUIDE_IDS)[number]
@@ -32,12 +34,21 @@ export interface FeatureGuideRecord {
 export interface FeatureGuidesSettings {
   enabled: boolean
   initializedAt?: number
+  initializedVersion?: string
+  releaseSpotlight?: string
   lastShownAt?: number
   guides: Partial<Record<FeatureGuideId, FeatureGuideRecord>>
   subagentChats: string[]
 }
 
 export const SUBAGENT_MODELS_MIN_CHATS = 2
+
+export interface ReleaseSpotlight {
+  version: string
+  feature: FeatureGuideId
+}
+
+export const RELEASE_SPOTLIGHT: ReleaseSpotlight = { version: '0.17.2', feature: 'conductor' }
 
 export const CONDUCTOR_GUIDE_MIN_PROJECTS = 3
 const CONDUCTOR_GUIDE_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000
@@ -68,6 +79,8 @@ export function normalizeFeatureGuides(value: unknown): FeatureGuidesSettings {
   return {
     enabled: raw.enabled !== false,
     ...(typeof raw.initializedAt === 'number' ? { initializedAt: raw.initializedAt } : {}),
+    ...(typeof raw.initializedVersion === 'string' ? { initializedVersion: raw.initializedVersion } : {}),
+    ...(typeof raw.releaseSpotlight === 'string' ? { releaseSpotlight: raw.releaseSpotlight } : {}),
     ...(typeof raw.lastShownAt === 'number' ? { lastShownAt: raw.lastShownAt } : {}),
     guides,
     subagentChats: Array.isArray(raw.subagentChats)
@@ -99,6 +112,23 @@ export function canShowFeatureGuide(
   if (featureGuideMoment(id) === 'entry') return true
   if (initializedThisSession) return false
   return state.lastShownAt == null || !sameLocalDay(state.lastShownAt, now)
+}
+
+export function canShowReleaseSpotlight(
+  state: FeatureGuidesSettings,
+  spotlight: ReleaseSpotlight,
+  appVersion: string,
+  now: number
+): boolean {
+  if (!state.enabled) return false
+  if (state.releaseSpotlight === spotlight.version || state.guides[spotlight.feature]?.settled) return false
+  if (!parseDotCraftVersion(appVersion) || compareVersions(appVersion, spotlight.version) < 0) return false
+  if (state.initializedVersion !== undefined && compareVersions(state.initializedVersion, spotlight.version) >= 0) return false
+  return state.lastShownAt == null || !sameLocalDay(state.lastShownAt, now)
+}
+
+export function recordReleaseSpotlightShown(state: FeatureGuidesSettings, spotlight: ReleaseSpotlight, now: number): FeatureGuidesSettings {
+  return { ...settleFeatureGuide(state, spotlight.feature), releaseSpotlight: spotlight.version, lastShownAt: now }
 }
 
 export function recordFeatureGuideShown(state: FeatureGuidesSettings, id: FeatureGuideId, now: number): FeatureGuidesSettings {

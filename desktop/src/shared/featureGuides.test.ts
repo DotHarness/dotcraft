@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   canShowFeatureGuide,
+  canShowReleaseSpotlight,
   countRecentlyOpenedProjects,
   normalizeFeatureGuides,
   recordFeatureGuideClosed,
   recordFeatureGuideShown,
+  recordReleaseSpotlightShown,
   recordSubagentChat,
   settleFeatureGuide
 } from './featureGuides'
@@ -52,6 +54,28 @@ describe('feature guide scheduling', () => {
     state = recordSubagentChat(state, 'thread-a')
     state = recordSubagentChat(state, 'thread-b')
     expect(normalizeFeatureGuides(JSON.parse(JSON.stringify(state))).subagentChats).toEqual(['thread-a', 'thread-b'])
+  })
+})
+
+describe('release spotlight', () => {
+  const spotlight = { version: '0.17.2', feature: 'conductor' } as const
+
+  it('shows once to an installation that started on an earlier release, and settles the featured guide', () => {
+    const state = normalizeFeatureGuides({ initializedAt: start - 30 * DAY })
+    expect(canShowReleaseSpotlight(state, spotlight, '0.17.1', start)).toBe(false)
+    expect(canShowReleaseSpotlight(state, spotlight, '0.17.2', start)).toBe(true)
+    const shown = recordReleaseSpotlightShown(state, spotlight, start)
+    expect(canShowReleaseSpotlight(shown, spotlight, '0.17.2', start + 30 * DAY)).toBe(false)
+    expect(canShowFeatureGuide(shown, 'conductor', start + 30 * DAY, false)).toBe(false)
+  })
+
+  it('skips new installations, unknown versions, and features the person already knows', () => {
+    const fresh = normalizeFeatureGuides({ initializedAt: start, initializedVersion: '0.17.2' })
+    expect(canShowReleaseSpotlight(fresh, spotlight, '0.17.2', start + DAY)).toBe(false)
+    const earlier = normalizeFeatureGuides({ initializedAt: start, initializedVersion: '0.17.1' })
+    expect(canShowReleaseSpotlight(earlier, spotlight, '', start + DAY)).toBe(false)
+    expect(canShowReleaseSpotlight(settleFeatureGuide(earlier, 'conductor'), spotlight, '0.17.2', start + DAY)).toBe(false)
+    expect(canShowReleaseSpotlight(earlier, spotlight, '0.17.2', start + DAY)).toBe(true)
   })
 })
 

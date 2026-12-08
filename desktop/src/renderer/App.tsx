@@ -91,6 +91,7 @@ import { MainViewOutlet } from './components/layout/MainViewOutlet'
 import { SettingsViewSkeleton } from './components/settings/SettingsSkeleton'
 import { scheduleIdlePrefetch } from './core/idlePrefetch'
 import { CreatorFeatureGuide } from './components/featureGuides/guides'
+import { WhatsNewFeatureGuide } from './components/featureGuides/WhatsNewFeatureGuide'
 import { startConductorProactive } from './components/conductor/conductorProactive'
 import { useFeatureGuideStore } from './stores/featureGuideStore'
 import { McpElicitationHost } from './components/mcp/McpElicitationHost'
@@ -1411,6 +1412,7 @@ export function App(): JSX.Element {
         {content}
         <FindOverlay />
         {showMainWorkspaceUi && <CreatorFeatureGuide />}
+        {showMainWorkspaceUi && <WhatsNewFeatureGuide />}
         <McpElicitationHost />
         <DesktopToolConfirmHost />
       </>

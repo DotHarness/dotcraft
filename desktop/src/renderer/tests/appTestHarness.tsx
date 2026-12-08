@@ -359,6 +359,9 @@ function installApi(
       menu: {
         getApplicationMenu: vi.fn().mockResolvedValue({ file: [], edit: [], view: [], window: [], help: [] }),
         invokeItem: vi.fn().mockResolvedValue(undefined)
+      },
+      updates: {
+        getState: vi.fn().mockResolvedValue({ status: 'unsupported', currentVersion: '0.1.6' })
       }
     })
   return {

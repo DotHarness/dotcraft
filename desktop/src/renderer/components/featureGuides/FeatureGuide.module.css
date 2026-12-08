@@ -163,6 +163,146 @@
   width: 58px;
 }
 
+:global(.dc-modal).release {
+  --dc-modal-width: 760px;
+  padding: 0;
+  animation: enter 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.releaseBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 0;
+  min-height: 420px;
+  padding: 0;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+.releaseText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 32px 28px 28px;
+}
+
+.releaseBadge {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent-text);
+  font-size: var(--type-secondary-size);
+  font-weight: var(--type-ui-emphasis-weight);
+  line-height: var(--type-secondary-line-height);
+}
+
+.releaseTitle {
+  margin: 14px 0 0;
+  color: var(--text-primary);
+  font-size: var(--type-title-size);
+  font-weight: var(--type-title-weight);
+  line-height: var(--type-title-line-height);
+  text-wrap: balance;
+}
+
+.releasePoint {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 20px;
+  color: var(--text-secondary);
+}
+
+.releasePointText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
+}
+
+.releasePointText strong {
+  color: var(--text-primary);
+  font-weight: var(--type-ui-emphasis-weight);
+}
+
+.releaseNote {
+  margin: auto 0 0;
+  padding-top: 20px;
+  color: var(--text-tertiary);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-prose-line-height);
+}
+
+.releaseActions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.releaseActions > * {
+  width: 100%;
+}
+
+.releaseMedia {
+  position: relative;
+  overflow: hidden;
+  background-position: 70% 40%;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+.releaseScene {
+  position: absolute;
+  top: 56px;
+  left: 16px;
+  width: 474px;
+  height: 440px;
+  transform: scale(0.88);
+  transform-origin: top left;
+}
+
+.releaseMascot {
+  position: absolute;
+}
+
+@media (max-width: 807px) {
+  :global(.dc-modal).release {
+    --dc-modal-width: 440px;
+  }
+
+  .releaseBody {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .releaseMedia {
+    grid-row: 1;
+    height: 208px;
+  }
+
+  .releaseScene {
+    top: -102px;
+    transform: scale(0.75);
+  }
+
+  .releaseText {
+    padding: 20px 24px 24px;
+  }
+
+  .releaseTitle {
+    font-size: var(--type-detail-title-size);
+    line-height: var(--type-detail-title-line-height);
+  }
+
+  .releasePoint {
+    margin-top: 12px;
+  }
+}
+
 @keyframes enter {
   from {
     opacity: 0;
@@ -172,7 +312,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .coachmark,
-  :global(.dc-modal).spotlight {
+  :global(.dc-modal).spotlight,
+  :global(.dc-modal).release {
     animation: none;
   }
 }

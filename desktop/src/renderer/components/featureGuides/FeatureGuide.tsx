@@ -40,7 +40,7 @@ export function FeatureGuideCapture({ source, style }: { source: FeatureGuideMed
   return <img className={styles.capture} src={theme === 'dark' ? source.dark : source.light} alt="" draggable={false} style={style} />
 }
 
-function MediaCloseButton({ onClose }: { onClose: () => void }): JSX.Element {
+export function MediaCloseButton({ onClose }: { onClose: () => void }): JSX.Element {
   const t = useT()
   return (
     <button type="button" className={styles.close} aria-label={t('featureGuides.close')} onClick={onClose}>
@@ -49,7 +49,7 @@ function MediaCloseButton({ onClose }: { onClose: () => void }): JSX.Element {
   )
 }
 
-function useEscape(onClose: () => void): void {
+export function useEscape(onClose: () => void): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return

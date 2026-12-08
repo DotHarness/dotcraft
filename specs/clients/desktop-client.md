@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.16.3 |
+| **Version** | 0.17.2 |
 | **Status** | Living |
-| **Date** | 2026-12-06 |
+| **Date** | 2026-12-08 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
 | **Related Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Plugin Architecture](../architecture/plugin-architecture.md), [Hub Architecture](../architecture/hub-architecture.md), [Device Gateway](../protocols/device-gateway.md), [Remote Tool Host](../architecture/remote-tool-host.md), [Goal Design](../features/goal.md), [Session Import](../features/session-import.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
@@ -1117,7 +1117,7 @@ tab and detail. If that detail becomes unavailable, Desktop returns to the Chann
 
 ### 6.9 Feature Guides
 
-Desktop introduces a few signature features when they become useful, never on first launch. Each guide belongs to one moment: **entry** (the person just turned the feature on), **readiness** (their usage shows the feature would help), or **friction** (they just hit the problem it solves). Its form follows [DESIGN.md](../architecture/DESIGN.md#feature-guides).
+Desktop introduces a few signature features when they become useful, never on first launch. Each guide belongs to one moment: **entry** (the person just turned the feature on), **readiness** (their usage shows the feature would help), **friction** (they just hit the problem it solves), or **release** (they just updated to a release that features it). Its form follows [DESIGN.md](../architecture/DESIGN.md#feature-guides).
 
 | Guide | Moment | Shows when | Settled when |
 |---|---|---|---|
@@ -1129,10 +1129,12 @@ Desktop introduces a few signature features when they become useful, never on fi
 | Auto-compact | Readiness | an idle chat is set to Auto, Settings' Auto-compact at is Auto, the chat's Auto window is above 400K and at most 1M, and the chat holds 200K to 300K tokens. Shows above the composer's context ring, and its action sets the chat to 400K with a toast that offers Undo | any chat picks an auto-compact size |
 | Side chat | Friction | a second follow-up is queued in one app session while side chats are available. Shows above the queue while the turn runs, and its action sends the newest queued follow-up to a side chat | a side chat has been opened |
 | Find out why | Friction | a retried turn fails again, or turns fail in two different chats in one app session. Shows in place of the mascot's error bubble, and its action starts the same diagnosis | a diagnosis has been started |
+| What's new | Release | the app runs a release that features one signature feature, and the installation first initialized feature guides on an earlier release. Shows at app start as a modal, its action opens the featured feature, and Release notes opens the release's page while the guide stays open | it has shown once for that release |
 
 - One guide is visible at a time, only in the normal workspace UI while the window is visible and no turn of the current chat is running. The side chat guide is the exception, because it answers waiting on a running turn. A guide that cannot show when its condition fires tries again at its next trigger.
-- Readiness and friction guides never show during the app session in which feature guides were first initialized, and at most one of them shows per local day.
-- A guide shows at most twice. Its primary action settles it. Closing it any other way lets it return once, no sooner than seven days later.
+- Readiness, friction, and release guides never show during the app session in which feature guides were first initialized, and at most one of them shows per local day. A new installation therefore never sees What's new for the release it installed.
+- A guide shows at most twice. Its primary action settles it. Closing it any other way lets it return once, no sooner than seven days later. What's new is the exception: it shows once per release, because it announces that release.
+- Showing What's new settles the featured feature's own guide, so a feature is introduced once. What's new does not show when that guide is already settled, because the person already knows the feature.
 - A guide whose settling condition becomes true is settled, whether or not it has shown.
 - Settings › General › **Feature tips** turns all guides off. Guide state is stored per installation in Desktop settings and is never sent anywhere.
 

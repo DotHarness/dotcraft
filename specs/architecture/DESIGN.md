@@ -1,5 +1,5 @@
 ---
-version: "0.16.3"
+version: "0.17.2"
 name: "DotCraft Desktop"
 description: "Quiet operational desktop UI for repeated agent work."
 colors:
@@ -1975,10 +1975,11 @@ A feature guide introduces one signature feature when it becomes useful
 ([Desktop §6.9](../clients/desktop-client.md#69-feature-guides)). It shows the
 feature instead of describing it, so a guide without media is not built.
 
-- Two forms. A **coachmark** is a 300px card beside the control it explains, in that
+- Three forms. A **coachmark** is a 300px card beside the control it explains, in that
   control's layer, never covering it. Using the card does not dismiss the control.
   A **spotlight** is a 440px modal dialog, used when the person turns a mode on or
-  the feature has no control to stand beside.
+  the feature has no control to stand beside. A **release spotlight** announces a
+  release's feature in What's new and is described below.
 - Media fills the top of the card edge to edge: real product UI, captured or
   mounted inert, on the brand gradient field in the theme's light or dark variant.
   Coachmark media is 120 to 188px tall, spotlight media about 208px. This band is
@@ -1990,6 +1991,24 @@ feature instead of describing it, so a guide without media is not built.
 - One primary action that does the thing the guide teaches. A coachmark may add a
   ghost Not now. A guide never asks a question or carries a form.
 - Entrance is a 160ms fade from 0.97 scale. Reduced motion shows it in place.
+
+The release spotlight is a 760px modal in two columns, like a product's own
+What's new, so the feature reads as the release's headline rather than a tip.
+
+- The left column, at a 32/28/28px inset, holds a "New" pill badge in the accent
+  tint, a `--type-title` title naming the feature, and one icon point: the
+  feature's promise in `--text-primary` emphasis over one sentence in
+  `--text-secondary`. The Feature tips note sits at the column's foot in
+  `--text-tertiary`, above a full-width primary action and a full-width ghost
+  Release notes.
+- The 380px right column is media at full height: a capture of the feature's real
+  UI on the gradient field, cropped by the column's edges so it reads as a window
+  into the app. The product's mascot is mounted live in its place in the capture
+  and held at the feature's signature moment, so the media stays true to the
+  person's mascot and theme.
+- Close sits on the media, as in the other forms.
+- In a window too narrow for both columns, the dialog stacks into one 440px column
+  with the media as a 208px band on top.
 
 ### Interactive tool UI
 

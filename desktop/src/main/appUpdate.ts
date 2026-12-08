@@ -1,13 +1,12 @@
 import { app } from 'electron'
 import type { NsisUpdater, ProgressInfo, UpdateInfo } from 'electron-updater'
 
-import type { AppUpdateInfo, AppUpdateState } from '../shared/appUpdate'
+import { releaseNotesUrl, type AppUpdateInfo, type AppUpdateState } from '../shared/appUpdate'
 import { createAppUpdateExitWatchdog, type AppUpdateExitWatchdog } from './appUpdateExit'
 import { PreparedNsisUpdater } from './preparedNsisUpdater'
 
 const CHECK_INTERVAL_MS = 15 * 60_000
 const AUTO_INSTALL_INTERVAL_MS = 60_000
-const RELEASE_TAG_URL = 'https://github.com/DotHarness/dotcraft/releases/tag/v'
 
 export type AppUpdater = Pick<
   NsisUpdater,
@@ -240,7 +239,7 @@ function toUpdateInfo(info: UpdateInfo): AppUpdateInfo {
     releaseNotes: typeof info.releaseNotes === 'string' && info.releaseNotes.trim()
       ? info.releaseNotes
       : undefined,
-    htmlUrl: `${RELEASE_TAG_URL}${info.version}`
+    htmlUrl: releaseNotesUrl(info.version)
   }
 }
 
