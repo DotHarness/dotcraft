@@ -40,17 +40,15 @@ public sealed partial class SessionService
         {
             ThrowIfDisabled();
             var normalizedThreadId = NormalizeRequiredThreadId(threadId);
-            var thread = await owner.GetOrLoadThreadAsync(normalizedThreadId, ct);
-            ThrowIfEphemeralThread(thread);
-            var existing = await owner.Persistence.GetThreadGoalAsync(normalizedThreadId, ct);
-            var previousGoalId = existing?.GoalId;
-            await FlushInFlightAccountingForExternalMutationAsync(normalizedThreadId, existing, ct);
-            if (existing != null)
-                existing = await owner.Persistence.GetThreadGoalAsync(normalizedThreadId, ct);
+            var runtime = await GetMutationRuntimeAsync(normalizedThreadId, ct);
+            await runtime.GoalAccountingLock.WaitAsync(ct);
+            using var accounting = new SemaphoreSlimReleaser(runtime.GoalAccountingLock);
 
+            var existing = await owner.Persistence.GetThreadGoalAsync(normalizedThreadId, ct);
+            existing = await FlushInFlightAccountingForExternalMutationAsync(runtime, existing, ct);
             var next = BuildThreadGoal(normalizedThreadId, existing, update, mode);
             await owner.Persistence.UpsertThreadGoalAsync(next, ct);
-            ResetInFlightSnapshotsAfterExternalMutation(normalizedThreadId, previousGoalId, next);
+            UpdateAccountingTargets(runtime, next);
             owner.PublishGoalUpdated(next, null);
             return next;
         }
@@ -59,28 +57,64 @@ public sealed partial class SessionService
         {
             ThrowIfDisabled();
             var normalizedThreadId = NormalizeRequiredThreadId(threadId);
-            var thread = await owner.GetOrLoadThreadAsync(normalizedThreadId, ct);
-            ThrowIfEphemeralThread(thread);
+            var runtime = await GetMutationRuntimeAsync(normalizedThreadId, ct);
+            await runtime.GoalAccountingLock.WaitAsync(ct);
+            using var accounting = new SemaphoreSlimReleaser(runtime.GoalAccountingLock);
+
             var existing = await owner.Persistence.GetThreadGoalAsync(normalizedThreadId, ct);
-            await FlushInFlightAccountingForExternalMutationAsync(normalizedThreadId, existing, ct);
+            await FlushInFlightAccountingForExternalMutationAsync(runtime, existing, ct);
             var cleared = await owner.Persistence.DeleteThreadGoalAsync(normalizedThreadId, ct);
             if (cleared)
             {
-                ResetInFlightSnapshotsAfterExternalMutation(normalizedThreadId, existing?.GoalId, next: null);
+                UpdateAccountingTargets(runtime, next: null);
                 owner.PublishGoalCleared(normalizedThreadId);
             }
+
             return new ThreadGoalClearResult(cleared);
         }
 
-        public Task RecordUsageAsync(
-            TurnKey turnKey,
-            TokenUsageInfo latestTurnUsage,
+        private async Task<ThreadRuntime> GetMutationRuntimeAsync(string threadId, CancellationToken ct)
+        {
+            var thread = await owner.GetOrLoadThreadAsync(threadId, ct);
+            ThrowIfEphemeralThread(thread);
+            return owner._runtimeRegistry.TryGetRuntime(threadId, out var runtime)
+                ? runtime
+                : throw new InvalidOperationException($"Thread '{threadId}' has no active runtime.");
+        }
+
+        public async Task<ThreadGoal?> InitializeTurnAsync(
+            ThreadRuntime runtime,
+            TurnExecutionState turnRuntime,
+            bool accountUsage,
             CancellationToken ct)
         {
-            var turnRuntime = owner.TryGetTurnRuntime(turnKey);
-            if (turnRuntime?.GoalSnapshot != null)
-                turnRuntime.LatestGoalUsage = latestTurnUsage;
-            return Task.CompletedTask;
+            await runtime.GoalAccountingLock.WaitAsync(ct);
+            using var accounting = new SemaphoreSlimReleaser(runtime.GoalAccountingLock);
+
+            var goal = await owner.Persistence.GetThreadGoalAsync(runtime.Thread.Id, ct);
+            if (accountUsage)
+            {
+                var usage = new TokenUsageInfo();
+                turnRuntime.LatestGoalUsage = usage;
+                if (goal is { Status: ThreadGoalStatus.Active or ThreadGoalStatus.BudgetLimited })
+                    turnRuntime.GoalSnapshot = StartAccounting(goal, usage);
+            }
+
+            return goal;
+        }
+
+        public async Task RecordUsageAsync(TurnKey turnKey, TokenUsageInfo latestTurnUsage, CancellationToken ct)
+        {
+            if (!owner._runtimeRegistry.TryGetRuntime(turnKey.ThreadId, out var runtime)
+                || !runtime.TryGetTurn(turnKey.TurnId, out var turnRuntime)
+                || turnRuntime.LatestGoalUsage == null)
+            {
+                return;
+            }
+
+            await runtime.GoalAccountingLock.WaitAsync(ct);
+            using var accounting = new SemaphoreSlimReleaser(runtime.GoalAccountingLock);
+            turnRuntime.LatestGoalUsage = latestTurnUsage;
         }
 
         public async Task AccountToolCompletionAsync(
@@ -92,162 +126,136 @@ public sealed partial class SessionService
             if (string.Equals(toolName, GoalToolNames.UpdateGoal, StringComparison.Ordinal))
                 return;
 
-            var turnRuntime = owner.TryGetTurnRuntime(turnKey);
-            var snapshot = turnRuntime?.GoalSnapshot;
-            if (turnRuntime == null || snapshot == null)
-                return;
-
             await AccountUsageAsync(
                 turnKey,
-                turnRuntime.LatestGoalUsage ?? snapshot.AccountedUsage,
+                latestTurnUsage: null,
                 turnKey.TurnId,
                 GoalAccountingMode.ActiveOnly,
                 ct,
                 GoalBudgetLimitSteering.InjectIfNew);
         }
 
-        public async Task<ThreadGoal?> AccountUsageAsync(
+        public async Task AccountUsageAsync(
             TurnKey turnKey,
-            TokenUsageInfo latestTurnUsage,
+            TokenUsageInfo? latestTurnUsage,
             string? notificationTurnId,
             GoalAccountingMode mode,
             CancellationToken ct,
             GoalBudgetLimitSteering budgetLimitSteering)
         {
-            var turnRuntime = owner.TryGetTurnRuntime(turnKey);
-            if (turnRuntime == null)
-                return null;
-
-            await turnRuntime.GoalAccountingLock.WaitAsync(ct);
-            try
+            if (!owner._runtimeRegistry.TryGetRuntime(turnKey.ThreadId, out var runtime)
+                || !runtime.TryGetTurn(turnKey.TurnId, out var turnRuntime))
             {
-                var snapshot = turnRuntime.GoalSnapshot;
-                if (snapshot == null)
-                    return null;
-
-                turnRuntime.LatestGoalUsage = latestTurnUsage;
-
-                var delta = DiffUsage(latestTurnUsage, snapshot.AccountedUsage);
-                var now = DateTimeOffset.UtcNow;
-                var timeDeltaSeconds = (long)Math.Max(0, (now - snapshot.LastAccountedAt).TotalSeconds);
-                if (!HasUsage(delta) && timeDeltaSeconds == 0)
-                    return null;
-
-                var outcome = await owner.Persistence.AccountThreadGoalUsageAsync(
-                    turnKey.ThreadId,
-                    snapshot.GoalId,
-                    delta,
-                    timeDeltaSeconds,
-                    mode,
-                    ct);
-                if (outcome is { Updated: true, Goal: { } updated })
-                {
-                    turnRuntime.GoalSnapshot = snapshot.WithAccounted(latestTurnUsage, now);
-                    owner.PublishGoalUpdated(updated, notificationTurnId);
-                    if (updated.Status == ThreadGoalStatus.BudgetLimited
-                        && budgetLimitSteering == GoalBudgetLimitSteering.InjectIfNew
-                        && owner._runtimeRegistry.TryGetRuntime(turnKey.ThreadId, out var runtime)
-                        && runtime.TryMarkGoalBudgetLimitReported(updated.GoalId))
-                    {
-                        InjectBudgetLimitSteering(turnKey, updated);
-                    }
-                }
-
-                return outcome.Goal;
+                return;
             }
-            finally
+
+            await runtime.GoalAccountingLock.WaitAsync(ct);
+            using var accounting = new SemaphoreSlimReleaser(runtime.GoalAccountingLock);
+            if (turnRuntime.GoalSnapshot is not { } snapshot)
+                return;
+
+            var updated = await AccountSnapshotAsync(
+                turnKey.ThreadId, turnRuntime, snapshot, latestTurnUsage ?? turnRuntime.LatestGoalUsage!,
+                notificationTurnId, mode, ct);
+            if (updated is { Status: ThreadGoalStatus.BudgetLimited }
+                && budgetLimitSteering == GoalBudgetLimitSteering.InjectIfNew
+                && runtime.TryMarkGoalBudgetLimitReported(updated.GoalId))
             {
-                turnRuntime.GoalAccountingLock.Release();
+                InjectBudgetLimitSteering(turnKey, updated);
             }
         }
 
-        private async Task FlushInFlightAccountingForExternalMutationAsync(
-            string threadId,
+        private async Task<ThreadGoal?> FlushInFlightAccountingForExternalMutationAsync(
+            ThreadRuntime runtime,
             ThreadGoal? existing,
             CancellationToken ct)
         {
-            if (existing == null
-                || !owner._runtimeRegistry.TryGetRuntime(threadId, out var runtime))
-            {
-                return;
-            }
+            if (existing == null)
+                return null;
 
             foreach (var (turnId, turnRuntime) in runtime.Turns)
             {
-                await turnRuntime.GoalAccountingLock.WaitAsync(ct);
-                try
+                if (turnRuntime.GoalSnapshot is { } snapshot
+                    && string.Equals(snapshot.GoalId, existing.GoalId, StringComparison.Ordinal))
                 {
-                    var snapshot = turnRuntime.GoalSnapshot;
-                    if (snapshot == null
-                        || !string.Equals(snapshot.GoalId, existing.GoalId, StringComparison.Ordinal))
-                    {
-                        continue;
-                    }
-
-                    var latestUsage = turnRuntime.LatestGoalUsage ?? snapshot.AccountedUsage;
-                    var delta = DiffUsage(latestUsage, snapshot.AccountedUsage);
-                    var now = DateTimeOffset.UtcNow;
-                    var timeDeltaSeconds = (long)Math.Max(0, (now - snapshot.LastAccountedAt).TotalSeconds);
-                    if (!HasUsage(delta) && timeDeltaSeconds == 0)
-                        continue;
-
-                    var outcome = await owner.Persistence.AccountThreadGoalUsageAsync(
-                        threadId,
-                        snapshot.GoalId,
-                        delta,
-                        timeDeltaSeconds,
-                        GoalAccountingMode.ActiveOnly,
-                        ct);
-                    if (outcome is { Updated: true, Goal: { } updated })
-                    {
-                        turnRuntime.GoalSnapshot = snapshot.WithAccounted(latestUsage, now);
-                        owner.PublishGoalUpdated(updated, turnId);
-                    }
-                }
-                finally
-                {
-                    turnRuntime.GoalAccountingLock.Release();
+                    existing = await AccountSnapshotAsync(
+                        existing.ThreadId, turnRuntime, snapshot, turnRuntime.LatestGoalUsage!,
+                        turnId, GoalAccountingMode.ActiveOnly, ct) ?? existing;
                 }
             }
+
+            return existing;
         }
 
-        private void ResetInFlightSnapshotsAfterExternalMutation(
+        private async Task<ThreadGoal?> AccountSnapshotAsync(
             string threadId,
-            string? previousGoalId,
-            ThreadGoal? next)
+            TurnExecutionState turnRuntime,
+            GoalTurnSnapshot snapshot,
+            TokenUsageInfo usage,
+            string? notificationTurnId,
+            GoalAccountingMode mode,
+            CancellationToken ct)
         {
-            if (previousGoalId == null
-                || !owner._runtimeRegistry.TryGetRuntime(threadId, out var runtime))
-            {
-                return;
-            }
+            var now = DateTimeOffset.UtcNow;
+            var delta = DiffUsage(usage, snapshot.AccountedUsage);
+            var timeDeltaSeconds = (long)Math.Max(0, (now - snapshot.LastAccountedAt).TotalSeconds);
+            if (!HasUsage(delta) && timeDeltaSeconds == 0)
+                return null;
 
+            var outcome = await owner.Persistence.AccountThreadGoalUsageAsync(
+                threadId, snapshot.GoalId, delta, timeDeltaSeconds, mode, ct);
+            if (outcome is not { Updated: true, Goal: { } updated })
+                return null;
+
+            turnRuntime.GoalSnapshot = snapshot.WithAccounted(usage, now);
+            owner.PublishGoalUpdated(updated, notificationTurnId);
+            return updated;
+        }
+
+        private static void UpdateAccountingTargets(ThreadRuntime runtime, ThreadGoal? next)
+        {
             foreach (var turnRuntime in runtime.Turns.Values)
             {
-                var snapshot = turnRuntime.GoalSnapshot;
-                if (snapshot == null
-                    || !string.Equals(snapshot.GoalId, previousGoalId, StringComparison.Ordinal))
+                if (turnRuntime.LatestGoalUsage is not { } usage)
+                    continue;
+
+                if (turnRuntime.GoalSnapshot is { } snapshot
+                    && next != null
+                    && string.Equals(next.GoalId, snapshot.GoalId, StringComparison.Ordinal)
+                    && next.Status is ThreadGoalStatus.Active or ThreadGoalStatus.BudgetLimited)
                 {
                     continue;
                 }
 
-                if (CanContinueAccountingSnapshot(snapshot, next))
-                    continue;
-
-                turnRuntime.GoalSnapshot = null;
-                turnRuntime.LatestGoalUsage = new TokenUsageInfo();
+                turnRuntime.GoalSnapshot = next is { Status: ThreadGoalStatus.Active }
+                    ? StartAccounting(next, usage)
+                    : null;
             }
         }
 
-        private static bool CanContinueAccountingSnapshot(GoalTurnSnapshot snapshot, ThreadGoal? next) =>
-            next != null
-            && string.Equals(next.GoalId, snapshot.GoalId, StringComparison.Ordinal)
-            && next.Status is ThreadGoalStatus.Active or ThreadGoalStatus.BudgetLimited;
-
-        public async Task PauseActiveForInterruptAsync(TurnKey turnKey, CancellationToken ct)
+        private static GoalTurnSnapshot StartAccounting(ThreadGoal goal, TokenUsageInfo usage)
         {
-            var snapshot = owner.TryGetTurnRuntime(turnKey)?.GoalSnapshot;
-            if (snapshot == null)
+            var now = DateTimeOffset.UtcNow;
+            return new GoalTurnSnapshot(goal.GoalId, now, now, usage);
+        }
+
+        public Task PauseActiveForInterruptAsync(TurnKey turnKey, CancellationToken ct) =>
+            SetActiveGoalStatusAsync(turnKey, ThreadGoalStatus.Paused, ct);
+
+        public Task MarkActiveBlockedForTurnErrorAsync(TurnKey turnKey, CancellationToken ct) =>
+            SetActiveGoalStatusAsync(turnKey, ThreadGoalStatus.Blocked, ct);
+
+        private async Task SetActiveGoalStatusAsync(TurnKey turnKey, ThreadGoalStatus status, CancellationToken ct)
+        {
+            if (!owner._runtimeRegistry.TryGetRuntime(turnKey.ThreadId, out var runtime)
+                || !runtime.TryGetTurn(turnKey.TurnId, out var turnRuntime))
+            {
+                return;
+            }
+
+            await runtime.GoalAccountingLock.WaitAsync(ct);
+            using var accounting = new SemaphoreSlimReleaser(runtime.GoalAccountingLock);
+            if (turnRuntime.GoalSnapshot is not { } snapshot)
                 return;
 
             var current = await owner.Persistence.GetThreadGoalAsync(turnKey.ThreadId, ct);
@@ -257,35 +265,14 @@ public sealed partial class SessionService
                 return;
             }
 
-            var paused = BuildThreadGoal(
+            var next = BuildThreadGoal(
                 turnKey.ThreadId,
                 current,
-                new ThreadGoalUpdate { Status = ThreadGoalStatus.Paused },
+                new ThreadGoalUpdate { Status = status },
                 GoalSetMode.UpdateOnly);
-            await owner.Persistence.UpsertThreadGoalAsync(paused, ct);
-            owner.PublishGoalUpdated(paused, turnKey.TurnId);
-        }
-
-        public async Task MarkActiveBlockedForTurnErrorAsync(TurnKey turnKey, CancellationToken ct)
-        {
-            var snapshot = owner.TryGetTurnRuntime(turnKey)?.GoalSnapshot;
-            if (snapshot == null)
-                return;
-
-            var current = await owner.Persistence.GetThreadGoalAsync(turnKey.ThreadId, ct);
-            if (current is not { Status: ThreadGoalStatus.Active }
-                || !string.Equals(current.GoalId, snapshot.GoalId, StringComparison.Ordinal))
-            {
-                return;
-            }
-
-            var blocked = BuildThreadGoal(
-                turnKey.ThreadId,
-                current,
-                new ThreadGoalUpdate { Status = ThreadGoalStatus.Blocked },
-                GoalSetMode.UpdateOnly);
-            await owner.Persistence.UpsertThreadGoalAsync(blocked, ct);
-            owner.PublishGoalUpdated(blocked, turnKey.TurnId);
+            await owner.Persistence.UpsertThreadGoalAsync(next, ct);
+            UpdateAccountingTargets(runtime, next);
+            owner.PublishGoalUpdated(next, turnKey.TurnId);
         }
 
         public async Task MaybeContinueIfIdleAsync(string threadId, CancellationToken ct)

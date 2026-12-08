@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.15.1 |
+| **Version** | 0.15.2 |
 | **Status** | Living |
-| **Date** | 2026-11-28 |
+| **Date** | 2026-12-08 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md), [Plugin Architecture](../architecture/plugin-architecture.md) |
 
 Purpose: define DotCraft lifecycle hooks as a durable runtime contract. Hooks let
@@ -45,9 +45,10 @@ plugin roots) are trusted as `managed` hooks because they invoke host-managed
 MCP tools rather than arbitrary local shell commands. Installing or enabling a
 third-party or workspace plugin does not trust its hooks. Any behavior-changing
 edit changes the hook hash and returns the hook to `modified` until the user
-trusts the new hash. State lives in user-global config so personal trust and
-disable choices are never committed to a workspace. Plugin hooks are trusted as
-one plugin-level decision, stored per hook in `Hooks.State`.
+trusts the new hash. For command hooks, this includes changes to explicitly
+declared environment variable names or values. User-global config stores personal
+trust and disable choices. Plugin hooks share one plugin-level trust decision,
+stored per hook in `Hooks.State`.
 
 Runtime execution order is:
 
@@ -248,6 +249,9 @@ Exit code semantics:
 | `0` | Continue. Parse stdout for optional context or continuation. |
 | `2` | Block a blocking event, or request continuation for rewake-capable Stop/PostToolUse hooks. |
 | Other | Fail open; record warning/diagnostics. |
+
+PowerShell command hooks forward the exit code of a failed final native
+command. An explicit PowerShell `exit` sets the hook exit code directly.
 
 Blocking events return an error to the current action. Non-blocking events fail
 open. `asyncRewake` hooks may enqueue a new hook-origin turn instead of blocking

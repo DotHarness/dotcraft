@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.9.1 |
+| **Version** | 0.9.2 |
 | **Status** | Living |
-| **Date** | 2026-10-19 |
+| **Date** | 2026-12-08 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md), [AppServer Protocol](../protocols/appserver-protocol.md) |
 
 Purpose: Define DotCraft's server-managed persistent thread goal feature, including the Session Core domain model, runtime lifecycle, persistence contract, model tool surface, AppServer projection, and client UX expectations.
@@ -166,6 +166,10 @@ A user interrupt accounts progress, changes an active goal to paused, emits `thr
 ### 6.6 External Mutation
 
 Before a client or adapter mutation is written, runtime accounts in-flight progress (with budget steering suppressed) or, with no active turn, the active goal's wall-clock time. After writing: active marks the goal as the accounting target and evaluates continuation; paused, complete, or cleared clears active accounting; budget limited clears stopped accounting when no turn is active.
+
+Creating, replacing, or resuming an active goal during an eligible turn establishes
+a baseline from the cumulative turn usage and time at activation. Edits that keep
+the same accounting target preserve its existing baseline.
 
 ### 6.7 Thread Resume
 

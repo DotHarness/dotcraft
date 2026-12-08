@@ -17,9 +17,6 @@ public sealed partial class HookRunner
     };
     private static readonly Encoding PowerShellScriptEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
 
-    /// <summary>
-    /// Executes a single hook command as a shell process.
-    /// </summary>
     private async Task<HookResult> ExecuteHookCommandAsync(
         HookEvent evt, HookEntry hookEntry, HookInput input, HookToolView tool, CancellationToken ct)
     {
@@ -74,7 +71,7 @@ public sealed partial class HookRunner
             switch (shell.Family)
             {
                 case ShellFamily.PowerShell:
-                    // -Command folds every non-zero exit code into 1; -File keeps it.
+                    // -Command collapses nonzero exit codes to 1.
                     tempScript = Path.Combine(Path.GetTempPath(), $"dotcraft_hook_{Guid.NewGuid():N}.ps1");
                     File.WriteAllText(tempScript, BuildWindowsPowerShellScript(hookEntry.Command), PowerShellScriptEncoding);
                     psi.Arguments = $"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -OutputFormat Text -File \"{tempScript}\"";
@@ -83,7 +80,8 @@ public sealed partial class HookRunner
                     psi.Arguments = $"/d /s /c \"{hookEntry.Command.Replace("\"", "\\\"", StringComparison.Ordinal)}\"";
                     break;
                 default:
-                    ConfigureShellCommandArguments(psi, hookEntry.Command);
+                    psi.ArgumentList.Add("-c");
+                    psi.ArgumentList.Add(hookEntry.Command);
                     break;
             }
 
@@ -166,17 +164,15 @@ public sealed partial class HookRunner
         catch (OperationCanceledException)
         {
             status = "cancelled";
-            throw; // Propagate cancellation
+            throw;
         }
         catch (Exception ex)
         {
-            // Fail-open: log error but don't block
             result.StdErr = $"Hook execution error: {ex.Message}";
             WriteDebug($"[Hooks] Error executing '{hookEntry.Command}': {ex.Message}");
         }
         finally
         {
-            // Clean up temporary wrapper script
             if (tempScript != null)
             {
                 try { File.Delete(tempScript); } catch { /* best effort */ }

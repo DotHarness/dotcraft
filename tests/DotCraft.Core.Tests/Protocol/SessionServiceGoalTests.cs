@@ -14,7 +14,7 @@ using Xunit;
 
 namespace DotCraft.Tests.Sessions.Protocol;
 
-public sealed class SessionServiceGoalTests : IDisposable
+public sealed partial class SessionServiceGoalTests : IDisposable
 {
     private readonly string _tempDir;
     private readonly ThreadStore _store;
@@ -292,12 +292,17 @@ public sealed class SessionServiceGoalTests : IDisposable
             ]);
         await using var agentFactory = CreateAgentFactory(chatClient, config =>
             config.Goals = new AppConfig.GoalsConfig { AutoContinueEnabled = false });
+        var bothToolsStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var starts = 0;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var service = CreateStreamingService(
             agentFactory,
             chatClient,
-            [AIFunctionFactory.Create(async () =>
+            [AIFunctionFactory.Create(async (CancellationToken ct) =>
             {
-                await Task.Delay(25);
+                if (Interlocked.Increment(ref starts) == 2)
+                    bothToolsStarted.TrySetResult();
+                await bothToolsStarted.Task.WaitAsync(ct);
                 return "tool ok";
             }, name: "NoopTool")],
             allowConcurrentInvocation: true);
@@ -311,7 +316,8 @@ public sealed class SessionServiceGoalTests : IDisposable
             thread.Id,
             new ThreadGoalUpdate { Objective = "Stay in budget once", TokenBudget = 10, HasTokenBudget = true });
 
-        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("work")]));
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("work")], ct: timeout.Token));
+        Assert.True(bothToolsStarted.Task.IsCompletedSuccessfully);
 
         var goal = await service.GetThreadGoalAsync(thread.Id);
         Assert.NotNull(goal);
@@ -435,7 +441,7 @@ public sealed class SessionServiceGoalTests : IDisposable
     }
 
     [Fact]
-    public async Task GoalTools_AreSchemaStableAcrossAgentAndPlanModes()
+    public async Task GoalTools_ArePublishedInAgentAndPlanModes()
     {
         var memory = new MemoryStore(_tempDir);
         var skills = new SkillsLoader(_tempDir);
@@ -457,31 +463,7 @@ public sealed class SessionServiceGoalTests : IDisposable
         Assert.Contains(GoalToolNames.GetGoal, agentTools);
         Assert.Contains(GoalToolNames.CreateGoal, agentTools);
         Assert.Contains(GoalToolNames.UpdateGoal, agentTools);
-        Assert.Contains(GoalToolNames.GetGoal, planTools);
-        Assert.Contains(GoalToolNames.CreateGoal, planTools);
-        Assert.Contains(GoalToolNames.UpdateGoal, planTools);
         Assert.Equal(agentTools, planTools);
-    }
-
-    [Fact]
-    public async Task GoalToolSource_PreservesGoalSchemaForSubAgentChildren()
-    {
-        var config = AppConfigTestFactory.CreateOpenAI();
-        var source = new GoalToolSource(config);
-        var context = new ToolPlanningContext(
-            "thread_child",
-            "turn_child",
-            _tempDir,
-            Path.Combine(_tempDir, ".craft"),
-            profile: null,
-            providerCapabilities: ["subagent-child"],
-            revision: 1);
-
-        var registrations = await source.GetRegistrationsAsync(context);
-
-        Assert.Equal(
-            [GoalToolNames.CreateGoal, GoalToolNames.GetGoal, GoalToolNames.UpdateGoal],
-            registrations.Select(registration => registration.Definition.Name.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -518,57 +500,6 @@ public sealed class SessionServiceGoalTests : IDisposable
     }
 
     [Fact]
-    public async Task AutoContinuation_DoesNotInheritExternalGoalNotificationSuppression()
-    {
-        var chatClient = new CompleteGoalChatClient(completeOnCall: 2);
-        await using var agentFactory = CreateAgentFactory(chatClient, config =>
-            config.Goals = new AppConfig.GoalsConfig { AutoContinueEnabled = true });
-        var service = new SessionService(
-            agentFactory,
-            agentFactory.CreateDefaultAgent(),
-            new SessionPersistenceService(new ThreadStore(_tempDir)),
-            new SessionGate());
-        var completedGoal = new TaskCompletionSource<(ThreadGoal Goal, string? TurnId)>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-        service.ThreadGoalUpdatedForBroadcast = (goal, turnId) =>
-        {
-            if (goal.Status == ThreadGoalStatus.Complete)
-                completedGoal.TrySetResult((goal, turnId));
-        };
-
-        var thread = await service.CreateThreadAsync(new SessionIdentity
-        {
-            ChannelName = "test",
-            UserId = "user1",
-            WorkspacePath = _tempDir
-        });
-
-        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("first user request")]));
-
-        using (SessionService.SuppressGoalBroadcastNotifications())
-        {
-            await service.SetThreadGoalAsync(
-                thread.Id,
-                new ThreadGoalUpdate { Objective = "Finish automatically" });
-        }
-
-        (ThreadGoal Goal, string? TurnId) result;
-        try
-        {
-            result = await completedGoal.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        }
-        catch (TimeoutException)
-        {
-            var goal = await service.GetThreadGoalAsync(thread.Id);
-            var loadedThread = await service.GetThreadAsync(thread.Id);
-            throw new TimeoutException(
-                $"Timed out waiting for complete goal broadcast. Calls={chatClient.CallCount}; goalStatus={goal?.Status}; turns={loadedThread.Turns.Count}; lastTurn={loadedThread.Turns.LastOrDefault()?.Status}; lastError={loadedThread.Turns.LastOrDefault()?.Error}");
-        }
-        Assert.Equal(ThreadGoalStatus.Complete, result.Goal.Status);
-        Assert.Equal(thread.Id, result.Goal.ThreadId);
-    }
-
-    [Fact]
     public async Task SubmitInputAsync_PersistsSentAsGoal_OnUserMessageItem()
     {
         var chatClient = new RecordingUsageChatClient([
@@ -585,8 +516,6 @@ public sealed class SessionServiceGoalTests : IDisposable
             WorkspacePath = _tempDir
         });
 
-        // A turn flagged sentAsGoal must stamp the durable marker on the persisted user item;
-        // an ordinary turn must not (clients read this instead of matching objective text).
         await DrainAsync(service.SubmitInputAsync(
             thread.Id,
             [new TextContent("Ship the thing")],
@@ -604,90 +533,7 @@ public sealed class SessionServiceGoalTests : IDisposable
     }
 
     [Fact]
-    public async Task SetThreadGoalAsync_ExternalCompleteStopsInFlightAccounting()
-    {
-        var firstUsageAccounted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var continueStreaming = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var chatClient = new BlockingUsageChatClient(firstUsageAccounted, continueStreaming);
-        await using var agentFactory = CreateAgentFactory(chatClient, config =>
-            config.Goals = new AppConfig.GoalsConfig { AutoContinueEnabled = false });
-        var service = CreateService(agentFactory, chatClient);
-        var thread = await service.CreateThreadAsync(new SessionIdentity
-        {
-            ChannelName = "test",
-            UserId = "user1",
-            WorkspacePath = _tempDir
-        });
-        await service.SetThreadGoalAsync(
-            thread.Id,
-            new ThreadGoalUpdate { Objective = "Stop attribution on completion" });
-
-        var drainTask = Task.Run(async () =>
-            await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("work")])));
-        await firstUsageAccounted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-
-        var completed = await service.SetThreadGoalAsync(
-            thread.Id,
-            new ThreadGoalUpdate { Status = ThreadGoalStatus.Complete },
-            GoalSetMode.UpdateOnly);
-        Assert.Equal(5, completed.TokensUsed.TotalTokens);
-
-        continueStreaming.SetResult();
-        await drainTask.WaitAsync(TimeSpan.FromSeconds(5));
-
-        var goal = await service.GetThreadGoalAsync(thread.Id);
-        Assert.NotNull(goal);
-        Assert.Equal(ThreadGoalStatus.Complete, goal.Status);
-        Assert.Equal(5, goal.TokensUsed.TotalTokens);
-    }
-
-    [Fact]
-    public async Task SetThreadGoalAsync_ExternalMutationDoesNotAccountStoppedGoal()
-    {
-        var firstUsageAccounted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var continueStreaming = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var chatClient = new BlockingUsageChatClient(firstUsageAccounted, continueStreaming);
-        await using var agentFactory = CreateAgentFactory(chatClient, config =>
-            config.Goals = new AppConfig.GoalsConfig { AutoContinueEnabled = false });
-        var service = CreateService(agentFactory, chatClient);
-        var thread = await service.CreateThreadAsync(new SessionIdentity
-        {
-            ChannelName = "test",
-            UserId = "user1",
-            WorkspacePath = _tempDir
-        });
-        await service.SetThreadGoalAsync(
-            thread.Id,
-            new ThreadGoalUpdate { Objective = "Do not account stopped progress" });
-
-        var drainTask = Task.Run(async () =>
-            await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("work")])));
-        await firstUsageAccounted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-
-        var paused = await service.SetThreadGoalAsync(
-            thread.Id,
-            new ThreadGoalUpdate { Status = ThreadGoalStatus.Paused },
-            GoalSetMode.UpdateOnly);
-        Assert.Equal(5, paused.TokensUsed.TotalTokens);
-
-        var updated = await service.SetThreadGoalAsync(
-            thread.Id,
-            new ThreadGoalUpdate { Objective = "Still paused" },
-            GoalSetMode.UpdateOnly);
-        Assert.Equal(ThreadGoalStatus.Paused, updated.Status);
-        Assert.Equal(5, updated.TokensUsed.TotalTokens);
-
-        continueStreaming.SetResult();
-        await drainTask.WaitAsync(TimeSpan.FromSeconds(5));
-
-        var goal = await service.GetThreadGoalAsync(thread.Id);
-        Assert.NotNull(goal);
-        Assert.Equal(ThreadGoalStatus.Paused, goal.Status);
-        Assert.Equal(5, goal.TokensUsed.TotalTokens);
-    }
-
-    [Fact]
-    public async Task AutoContinuation_DoesNotCreateUserMessageItem()
+    public async Task AutoContinuation_BroadcastsGoalCompletionAndPersistsNoUserMessage()
     {
         var chatClient = new CompleteGoalChatClient(completeOnCall: 2);
         await using var agentFactory = CreateAgentFactory(chatClient, config =>
@@ -697,14 +543,6 @@ public sealed class SessionServiceGoalTests : IDisposable
             agentFactory.CreateDefaultAgent(),
             new SessionPersistenceService(new ThreadStore(_tempDir)),
             new SessionGate());
-        var completedGoal = new TaskCompletionSource<ThreadGoal>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-        service.ThreadGoalUpdatedForBroadcast = (goal, _) =>
-        {
-            if (goal.Status == ThreadGoalStatus.Complete)
-                completedGoal.TrySetResult(goal);
-        };
-
         var thread = await service.CreateThreadAsync(new SessionIdentity
         {
             ChannelName = "test",
@@ -713,12 +551,28 @@ public sealed class SessionServiceGoalTests : IDisposable
         });
         await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("initial request")]));
 
-        await service.SetThreadGoalAsync(
-            thread.Id,
-            new ThreadGoalUpdate { Objective = "Continue silently" });
+        var completedGoal = new TaskCompletionSource<ThreadGoal>(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.ThreadGoalUpdatedForBroadcast = (goal, _) =>
+        {
+            if (goal.Status == ThreadGoalStatus.Complete)
+                completedGoal.TrySetResult(goal);
+        };
 
-        var goal = await completedGoal.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal(ThreadGoalStatus.Complete, goal.Status);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var observation = await service.ObserveThreadAsync(thread.Id, ct: timeout.Token);
+        using (SessionService.SuppressGoalBroadcastNotifications())
+        {
+            await service.SetThreadGoalAsync(
+                thread.Id,
+                new ThreadGoalUpdate { Objective = "Continue silently" },
+                ct: timeout.Token);
+        }
+
+        var terminal = await observation.Events.FirstAsync(evt => evt.EventType is
+            SessionEventType.TurnCompleted or SessionEventType.TurnFailed or SessionEventType.TurnCancelled, timeout.Token);
+        Assert.Equal(SessionEventType.TurnCompleted, terminal.EventType);
+        var goal = await completedGoal.Task.WaitAsync(timeout.Token);
+        Assert.Equal(thread.Id, goal.ThreadId);
 
         var turns = await service.ReadThreadTurnsAsync(thread.Id, ThreadHistorySortDirection.Ascending).ToListAsync();
         Assert.Equal(2, turns.Count);

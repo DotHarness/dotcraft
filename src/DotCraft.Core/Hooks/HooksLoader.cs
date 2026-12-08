@@ -20,9 +20,6 @@ public sealed class HooksLoader
         AllowTrailingCommas = true
     };
 
-    /// <summary>
-    /// Resolved DotCraft path context.
-    /// </summary>
     private readonly DotCraftPaths? _paths;
 
     public HooksLoader(DotCraftPaths paths)
@@ -44,10 +41,6 @@ public sealed class HooksLoader
     /// </summary>
     public string? UserHooksPath { get; }
 
-    /// <summary>
-    /// Loads and merges hook configurations.
-    /// Global hooks are loaded first (lower priority), then workspace hooks are appended (higher priority).
-    /// </summary>
     public HooksFileConfig Load()
     {
         var globalConfig = UserHooksPath is null ? new HooksFileConfig() : LoadFromFile(UserHooksPath);
@@ -441,6 +434,13 @@ public sealed class HooksLoader
                 hook.RewakeMessage ?? string.Empty,
                 hook.RewakeSummary ?? string.Empty,
                 hook.Once ? "once" : string.Empty);
+        if (handlerType == "command" && hook.EnvironmentVariables.Count > 0)
+        {
+            var keyComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+            var entries = hook.EnvironmentVariables.OrderBy(entry => entry.Key, keyComparer).ToArray();
+            normalized += "\n" + JsonSerializer.Serialize(entries);
+        }
+
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(normalized));
         return "sha256:" + Convert.ToHexString(bytes).ToLowerInvariant();
     }
@@ -471,21 +471,15 @@ public sealed class HooksLoader
         return env;
     }
 
-    /// <summary>
-    /// Merges two hook configs. Workspace hooks are appended after global hooks
-    /// for each event (additive, not replacing).
-    /// </summary>
     private static HooksFileConfig Merge(HooksFileConfig global, HooksFileConfig workspace)
     {
         var merged = new HooksFileConfig();
 
-        // Copy all global entries
         foreach (var (eventName, groups) in global.Hooks)
         {
             merged.Hooks[eventName] = new List<HookMatcherGroup>(groups);
         }
 
-        // Append workspace entries
         foreach (var (eventName, groups) in workspace.Hooks)
         {
             if (merged.Hooks.TryGetValue(eventName, out var existing))

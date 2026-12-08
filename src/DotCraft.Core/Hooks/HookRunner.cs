@@ -5,55 +5,16 @@ using DotCraft.Diagnostics;
 
 namespace DotCraft.Hooks;
 
-/// <summary>
-/// Result returned by a hook execution.
-/// </summary>
 public sealed class HookResult
 {
-    /// <summary>
-    /// Whether the hook blocked the action (exit code 2).
-    /// </summary>
     public bool Blocked { get; set; }
-
-    /// <summary>
-    /// Reason for blocking (stderr content when exit code is 2).
-    /// </summary>
     public string? BlockReason { get; set; }
-
-    /// <summary>
-    /// Standard output from the hook command.
-    /// For SessionStart hooks, this is injected as additional context.
-    /// </summary>
     public string? Output { get; set; }
-
-    /// <summary>
-    /// Parsed model-visible additional context.
-    /// </summary>
     public string? AdditionalContext { get; set; }
-
-    /// <summary>
-    /// Parsed hook-origin continuation feedback.
-    /// </summary>
     public string? ContinuationPrompt { get; set; }
-
-    /// <summary>
-    /// Optional user-visible system message emitted by the hook.
-    /// </summary>
     public string? SystemMessage { get; set; }
-
-    /// <summary>
-    /// Optional per-run rewake summary.
-    /// </summary>
     public string? RewakeSummary { get; set; }
-
-    /// <summary>
-    /// Standard error output from the hook command.
-    /// </summary>
     public string? StdErr { get; set; }
-
-    /// <summary>
-    /// Exit code of the hook process.
-    /// </summary>
     public int ExitCode { get; set; }
 }
 
@@ -104,19 +65,6 @@ public sealed class HookRewakeRequest
     public string? Summary { get; init; }
 }
 
-/// <summary>
-/// Core hook execution engine.
-/// Finds matching hooks for an event, spawns shell processes,
-/// passes JSON context via stdin, and interprets exit codes.
-/// <para>
-/// Exit code semantics:
-/// <list type="bullet">
-///   <item>0 = success, continue</item>
-///   <item>2 = block the action (PreToolUse / PrePrompt only)</item>
-///   <item>other = warning logged, continue (fail-open)</item>
-/// </list>
-/// </para>
-/// </summary>
 public sealed partial class HookRunner
 {
     private HookDiscoveryResult _snapshot;
@@ -129,11 +77,7 @@ public sealed partial class HookRunner
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private const string MissingBashMessage = "Hook requires bash, but bash.exe was not found. Install Git for Windows or add bash.exe to PATH.";
 
-    /// <summary>
-    /// Optional host-owned sink for debug/warning output.
-    /// Set this in the app layer to route output through the rendering pipeline (e.g. AgentRenderer)
-    /// and avoid corrupting live Status spinners with direct stderr writes.
-    /// </summary>
+    /// <summary>Routes diagnostics through the host so they do not interrupt terminal rendering.</summary>
     public Action<string>? DebugLogger
     {
         get => _debugLogger;
@@ -168,9 +112,6 @@ public sealed partial class HookRunner
         }
     }
 
-    /// <summary>
-    /// Replaces the current hook snapshot after config/plugin state changes.
-    /// </summary>
     public void ReplaceSnapshot(HookDiscoveryResult discovery)
     {
         Volatile.Write(ref _snapshot, discovery);
@@ -181,9 +122,6 @@ public sealed partial class HookRunner
         }
     }
 
-    /// <summary>
-    /// Client-visible metadata for the current snapshot.
-    /// </summary>
     public IReadOnlyList<HookMetadata> Hooks => Volatile.Read(ref _snapshot).Hooks;
 
     public IReadOnlyList<string> Warnings => Volatile.Read(ref _snapshot).Warnings;
@@ -205,20 +143,8 @@ public sealed partial class HookRunner
         }
     }
 
-    /// <summary>
-    /// Whether any hooks are configured at all.
-    /// </summary>
     public bool HasAnyHooks => Volatile.Read(ref _snapshot).RuntimeConfig.Hooks.Count > 0;
 
-    /// <summary>
-    /// Runs all matching hooks for the given event.
-    /// For tool-related events, <see cref="HookInput.ToolName"/> is used to match against
-    /// the matcher regex in each <see cref="HookMatcherGroup"/>.
-    /// </summary>
-    /// <returns>
-    /// A <see cref="HookResult"/> representing the aggregate outcome.
-    /// If any hook returns exit code 2, <see cref="HookResult.Blocked"/> is true.
-    /// </returns>
     public async Task<HookResult> RunAsync(HookEvent evt, HookInput input, CancellationToken ct)
     {
         var eventName = evt.ToString();
@@ -322,7 +248,6 @@ public sealed partial class HookRunner
                 if (isDebug)
                     WriteDebug($"[Hooks] {eventName}: exit={result.ExitCode}, blocked={result.Blocked}, stderr='{result.StdErr}'");
 
-                // Log warnings for non-zero, non-2 exit codes (fail-open)
                 if (result.ExitCode != 0 && result.ExitCode != 2)
                     WriteDebug($"[Hooks] Warning: hook '{hookEntry.Command}' exited with code {result.ExitCode}: {result.StdErr}");
 
@@ -506,17 +431,18 @@ public sealed partial class HookRunner
             .ToDictionary(kvp => kvp.Key, kvp => kvp.Value, StringComparer.Ordinal);
     }
 
-    internal static void ConfigureShellCommandArguments(ProcessStartInfo psi, string command)
-    {
-        psi.ArgumentList.Add("-c");
-        psi.ArgumentList.Add(command);
-    }
-
+    // A non-native PowerShell error can leave an earlier native exit code intact.
     private static string BuildWindowsPowerShellScript(string command) =>
-        "$ProgressPreference = 'SilentlyContinue'\n" +
-        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n" +
-        "$OutputEncoding = [System.Text.Encoding]::UTF8\n" +
-        command;
+        $$"""
+        $ProgressPreference = 'SilentlyContinue'
+        [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+        $OutputEncoding = [System.Text.Encoding]::UTF8
+        $LASTEXITCODE = 0
+        {{command}}
+        if (-not $? -and $LASTEXITCODE -and ($Error.Count -eq 0 -or
+            $Error[0].FullyQualifiedErrorId -like 'NativeCommandError*' -or
+            $Error[0].FullyQualifiedErrorId -eq 'ProgramExitedWithNonZeroCode')) { exit $LASTEXITCODE }
+        """;
 
     internal static bool CommandReferencesBareBash(string command) =>
         !string.IsNullOrWhiteSpace(command) && BareBashInvocationRegex.IsMatch(command);
