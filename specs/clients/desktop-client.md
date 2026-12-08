@@ -459,7 +459,7 @@ When a native product surface opens a Thread, it supplies the Thread id and cano
 
 **Discussion board**
 
-- The detail panel's Board system tab shows the active thread's shared discussion board (`subagent/board/*`) read-only. It opens from the detail-panel launcher, the add-tab menu, or a board link in the conversation, and shows no unread state or count. The launcher and add-tab menu share availability: an active thread, `capabilities.subAgentSessions`, and no already-open Board tab.
+- The detail panel's Board system tab shows the active thread's shared discussion board (`subagent/board/*`) read-only. It opens from the detail panel's new-tab page or a board link in the conversation, and shows no unread state or count. The launcher and add-tab menu share availability: an active thread, `capabilities.subAgentSessions`, and no already-open Board tab.
 - Topics are listed newest activity first, one row each: the opening agent's avatar, the opening post's first line and its time, then channel, author, and reply count. Channel filters narrow the list. An open topic shows its posts oldest first with author, named recipients, and time; a wide panel shows the list and the open topic side by side.
 - In a board tool row, the channel name, or the title of a topic read, links to that topic: it opens the Board tab on it and marks the post the row refers to. The row itself still expands, and agent names still open the agent.
 - The tab reloads when it opens and on `subagent/board/changed` for the thread's root. Without `capabilities.subAgentSessions` it is unavailable and board names are not links.
@@ -632,7 +632,7 @@ If the request fails before being accepted, Desktop clears the stopping state an
 
 ### 5.11.2 Side Chat
 
-A side chat answers a quick question beside a thread without interrupting it. It is a saved fork attached to its parent, created with `thread/fork.sideChat` ([AppServer §4.2.1](../protocols/appserver-protocol.md#421-threadfork)) and shown as a viewer panel tab of its parent. Desktop offers it when `capabilities.sideChat = true` for a non-archived top-level thread with at least one Turn. Every entry point, including the viewer panel's launcher and add-tab menu, is absent rather than disabled while that does not hold.
+A side chat answers a quick question beside a thread without interrupting it. It is a saved fork attached to its parent, created with `thread/fork.sideChat` ([AppServer §4.2.1](../protocols/appserver-protocol.md#421-threadfork)) and shown as a viewer panel tab of its parent. Desktop offers it when `capabilities.sideChat = true` for a non-archived top-level thread with at least one Turn. Every entry point, including the viewer panel's new-tab page, is absent rather than disabled while that does not hold.
 
 **Entry points**: the thread header and a keyboard shortcut; the viewer panel; `/side` (empty) or `/side <question>` (sends the question with the composer's attachments and context as the first message, clearing the composer only once the side chat opens); selected assistant text (added as context to the latest side chat's composer without sending); and a queued follow-up (moved out of the queue and sent as a new side chat's first message, returned to the main composer on failure).
 
@@ -1338,11 +1338,13 @@ Surfaces beyond the conversation follow the same rules: protocol-driven behavior
 
 - With no tab open, the panel shows a search field and the open entries. Typing lists matching workspace files. An address (a scheme, a loopback host, or a host-like name) also offers opening it in a browser tab: first when it has a scheme or loopback host, after the files otherwise. Enter opens the highlighted result and Escape clears the field.
 - The search field takes focus whenever the panel shows this page.
-- Until the user pins, four available entries show as tiles: those opened from this page most often in the last seven days, then Side chat, Changes while the latest turn changed files, Terminal, Files, then the add-tab menu's order. With nothing available, the panel says so instead.
-- The overflow menu lists every add-tab entry with a pin toggle, then Customize, then Reset to default once the user has pinned or opened something. The first pin or unpin turns the current tiles into the pinned set. From then on the tiles are exactly the available pinned entries. Customize shows every entry as a tile to pin or unpin and drag into order, and Done or Escape returns to the tiles. Reset clears pins, order, and recent use. These choices persist across restarts and apply to every project.
+- Until the user pins, four available entries show as tiles: those opened from this page most often in the last seven days, then Side chat, Changes while the latest turn changed files, Terminal, Files, then the remaining entries in their fixed order. With nothing available, the panel says so instead.
+- The overflow menu lists every entry with a pin toggle, then Customize, then Reset to default once the user has pinned or opened something. The first pin or unpin turns the current tiles into the pinned set. From then on the tiles are exactly the available pinned entries. Customize shows every entry as a tile to pin or unpin and drag into order, and Done or Escape returns to the tiles. Reset clears pins, order, and recent use. These choices persist across restarts and apply to every project.
 
 **Tab strip**
 
+- `+` at the end of the strip opens a `New tab` tab that shows the new-tab page. Choosing an entry there replaces it with the tab it opens, and switching to another tab discards it. Only one is open at a time. With no tab open, the panel itself is the new-tab page and the strip shows no `+`.
+- A pinned tab stays first in the strip and has no close button, and it is left out of every close action. The conductor's `Conductor` tab is the only pinned tab.
 - Middle-click closes a tab. Each tab's context menu ends with Close, Close other tabs, and Close tabs to the right.
 - A browser tab's menu first offers New tab to the right, Reload, Duplicate tab, and, for a loaded page, Copy URL and Open in system browser. Duplicate tab opens the current URL in a new focused tab immediately to its right that shares the workspace browser profile, so sign-ins carry over, but back/forward history is not copied.
 - A file tab's menu first offers Copy path and, in a local workspace, Open in Explorer.

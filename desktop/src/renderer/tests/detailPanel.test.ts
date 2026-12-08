@@ -83,6 +83,22 @@ describe('detail panel focus and closing', () => {
   })
 })
 
+describe('new tab', () => {
+  it('returns to the tab it was opened from when closed, and is replaced by the tab chosen from it', () => {
+    store().setActiveDetailTab('conductor')
+    store().setActiveDetailTab('changes')
+    store().setActiveDetailTab('conductor')
+    store().openNewTab()
+    expect(panel().activeDetailTab).toEqual({ kind: 'launcher' })
+    store().closeNewTab()
+    expect(panel().activeDetailTab).toEqual({ kind: 'system', id: 'conductor' })
+
+    store().openNewTab()
+    performAddTabAction('newPlan', { workspacePath: '/project-a', t: (key) => key })
+    expect(panel().activeDetailTab).toEqual({ kind: 'system', id: 'plan' })
+  })
+})
+
 describe('scope state', () => {
   it('opens a new thread without inheriting the previous panel selection', () => {
     store().openBrowser({ threadId: 'thread-a' })

@@ -8,6 +8,7 @@ import type { ContextMenuEntry } from '../ui/ContextMenu'
 import {
   currentDetailTabOrder,
   detailTabMenuState,
+  isPinnedDetailTab,
   type DetailPanelTabClose,
   type DetailTabRef
 } from './useDetailPanelTabClose'
@@ -100,7 +101,7 @@ export function useDetailTabMenuItems(
     return [
       ...leading,
       ...(leading.length > 0 ? [{ type: 'separator' as const }] : []),
-      { label: t('detailPanel.tabMenu.close'), icon, onClick: () => { void closeTab(ref) } },
+      ...(isPinnedDetailTab(ref) ? [] : [{ label: t('detailPanel.tabMenu.close'), icon, onClick: () => { void closeTab(ref) } }]),
       { label: t('detailPanel.tabMenu.closeOthers'), icon, disabled: !canCloseOthers, onClick: () => { void closeOtherTabs(ref) } },
       { label: t('detailPanel.tabMenu.closeRight'), icon, disabled: !canCloseRight, onClick: () => { void closeTabsToRight(ref) } }
     ]

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PanelCheckpoint, PanelScope } from '../../shared/viewer/panelState'
 import { useDetailPanelStore } from '../stores/detailPanelStore'
 import { startDetailPanelPersistence } from '../stores/detailPanelPersistence'
+import { detailTabMenuState } from '../components/layout/useDetailPanelTabClose'
 
 const scope: PanelScope = { projectKey: '/fixture', threadId: 'thread-a' }
 const store = () => useDetailPanelStore.getState()
@@ -104,5 +105,14 @@ describe('closing detail panel viewer tabs', () => {
 
     expect(panel().activeDetailTab).toEqual({ kind: 'viewer', id: fileId })
     expect(panel().tabs.map(tab => tab.id)).toEqual([fileId])
+  })
+})
+
+describe('pinned detail tabs', () => {
+  it('leaves the Conductor tab out of Close others and Close tabs to the right', () => {
+    const conductor = { kind: 'system', id: 'conductor' } as const
+    const browser = { kind: 'viewer', id: 'browser-a' } as const
+    expect(detailTabMenuState([conductor, browser], browser)).toEqual({ canCloseOthers: false, canCloseRight: false })
+    expect(detailTabMenuState([conductor, browser], conductor)).toEqual({ canCloseOthers: true, canCloseRight: true })
   })
 })

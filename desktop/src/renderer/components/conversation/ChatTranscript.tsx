@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Copy, GitBranch, MoreHorizontal, Reply } from 'lucide-react'
+import { Copy, Reply } from 'lucide-react'
 import { useLocale, useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
 import { addToast } from '../../stores/toastStore'
@@ -18,7 +18,6 @@ import { TurnFailureNotice } from './TurnFailureNotice'
 import { TurnThreadActions } from './TurnThreadActions'
 import { TurnWorkingLine } from './TurnWorkingLine'
 import { turnThinkingLabel } from './turnThinkingStatus'
-import { useMessageFork } from './useMessageFork'
 import { UserMessageBlock } from './UserMessageBlock'
 import styles from './ChatTranscript.module.css'
 
@@ -49,7 +48,6 @@ export function ChatTranscript({
     [turns, hiddenTurnIds, gapIdBeforeTurn]
   )
   const activeTurn = activeTurnId ? turns.find((turn) => turn.id === activeTurnId) : undefined
-  const lastTurnId = turns.at(-1)?.id
   const threadId = turns.at(-1)?.threadId
   const showWorkingLine = working || waitingForAnswer
   const label = activeTurn ? turnThinkingLabel({
@@ -87,7 +85,7 @@ export function ChatTranscript({
                 {entry.parts.map((part) => part.kind === 'cards' ? (
                   <div key={part.key} className={styles.cards}><TurnThreadActions turnId={part.turnId} /></div>
                 ) : (
-                  <ChatMessage key={part.key} part={part} isLastTurn={part.turnId === lastTurnId} />
+                  <ChatMessage key={part.key} part={part} />
                 ))}
               </div>
             )
@@ -107,16 +105,14 @@ export function ChatTranscript({
   )
 }
 
-function ChatMessage({ part, isLastTurn }: {
+function ChatMessage({ part }: {
   part: Extract<ChatGroupPart, { kind: 'message' }>
-  isLastTurn: boolean
 }): JSX.Element {
   const t = useT()
   const threadId = useConversationStore((s) => s.turns.find((turn) => turn.id === part.turnId)?.threadId)
   const [hovered, setHovered] = useState(false)
   const [focusedWithin, setFocusedWithin] = useState(false)
   const [menu, setMenu] = useState<ContextMenuPosition | null>(null)
-  const fork = useMessageFork({ threadId, turnId: part.turnId, itemId: part.item.id, isLastTurn })
   const copyText = assistantMessageCopyText(part.item.text ?? '')
   const visible = hovered || focusedWithin || menu !== null
   const message = threadId ? { id: part.item.id, threadId, turnId: part.turnId, text: copyText, createdAt: part.item.createdAt } : null
@@ -137,15 +133,7 @@ function ChatMessage({ part, isLastTurn }: {
         setMenu(null)
         void navigator.clipboard.writeText(copyText)
       }
-    },
-    ...(fork.available ? [{
-      label: t('conversation.forkMessage'),
-      icon: <GitBranch size={14} aria-hidden />,
-      onClick: () => {
-        setMenu(null)
-        fork.fork()
-      }
-    }] : [])
+    }
   ]
 
   function handleContextMenu(event: React.MouseEvent<HTMLDivElement>): void {
@@ -189,23 +177,8 @@ function ChatMessage({ part, isLastTurn }: {
         )}
         <MessageCopyButton getText={() => copyText} visible={visible} wrapperStyle={{ position: 'static', display: 'inline-flex' }} />
         {message && <DesktopPluginMessageActions visible={visible} message={message} />}
-        {fork.available && (
-          <IconButton
-            size={24}
-            radius={6}
-            icon={<MoreHorizontal size={14} aria-hidden />}
-            label={t('conversation.moreMessageActions')}
-            tooltipLabel={t('conversation.moreMessageActions')}
-            tooltipPlacement="top"
-            onClick={(event) => {
-              const rect = event.currentTarget.getBoundingClientRect()
-              setMenu({ x: rect.left, y: rect.bottom + 4 })
-            }}
-          />
-        )}
       </MessageHoverTray>
       {menu && <ContextMenu position={menu} onClose={() => setMenu(null)} items={menuItems} />}
-      {fork.dialog}
     </div>
   )
 }

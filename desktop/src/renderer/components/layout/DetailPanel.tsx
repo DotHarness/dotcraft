@@ -1,5 +1,5 @@
 import { useRef, useState, lazy, Suspense } from 'react'
-import { useLocale, useT } from '../../contexts/LocaleContext'
+import { useT } from '../../contexts/LocaleContext'
 import type { SystemDetailTab } from '../../stores/detailPanelStore'
 import { useDetailPanelPresentation } from '../../stores/detailPanelPresentation'
 import { useDetailPanelStore } from '../../stores/detailPanelStore'
@@ -7,7 +7,7 @@ import { useConversationStore } from '../../stores/conversationStore'
 import { useThreadStore } from '../../stores/threadStore'
 import { useConnectionStore } from '../../stores/connectionStore'
 import { latestTurnDiff, turnPatchTotals } from '../../stores/turnDiffs'
-import { FilePlus2, FolderOpen, ListChecks, Plus, Globe, MousePointer2, Bot, MessagesSquare, Workflow, CalendarClock, Maximize2, Minimize2, Link } from 'lucide-react'
+import { FilePlus2, FolderOpen, ListChecks, Plus, SquarePlus, Globe, MousePointer2, Bot, MessagesSquare, Workflow, CalendarClock, Maximize2, Minimize2, Link } from 'lucide-react'
 import { TerminalGlyph } from '../ui/TerminalGlyph'
 import { ChangesTab } from '../detail/ChangesTab'
 import { PlanTab } from '../detail/PlanTab'
@@ -19,25 +19,19 @@ import { ConductorTab } from '../conductor/ConductorTab'
 import { useIsConductorThread } from '../conductor/conductorThread'
 import { isSubAgentChildWorking, useSubAgentStore } from '../../stores/subAgentStore'
 import { useSubAgentTaskActivity } from '../../stores/subAgentTaskActivity'
-import { AddTabPopupWindow } from '../detail/AddTabPopupWindow'
 import { DetailPanelLauncher } from '../detail/DetailPanelLauncher'
 import { useAddTabItems } from '../detail/addTabItems'
 import { SidebarIcon } from '../ui/AppIcons'
 import { FileTypeIcon } from '../ui/FileTypeIcon'
 import { SideChatTabIcon } from '../sideChat/SideChatTabIcon'
 import { useCanOpenSideChat } from '../../utils/sideChat'
-import {
-  resolveAddTabPopupPayload,
-  type AddTabMenuAction,
-  type AddTabPopupPayload,
-  type AddTabMenuRequest
-} from '../../../shared/addTabMenu'
-import { ACTION_SHORTCUTS, formatShortcutParts } from '../ui/shortcutKeys'
+import type { AddTabMenuAction } from '../../../shared/addTabMenu'
+import { ACTION_SHORTCUTS } from '../ui/shortcutKeys'
 import { performAddTabAction } from '../../utils/detailTabActions'
 import { IconButton } from '../ui/IconButton'
 import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
 import { DetailPanelTab } from './DetailPanelTab'
-import { useDetailPanelTabClose, type DetailTabRef } from './useDetailPanelTabClose'
+import { isPinnedDetailTab, useDetailPanelTabClose, type DetailTabRef } from './useDetailPanelTabClose'
 import { useDetailTabMenuItems } from './detailTabMenu'
 import { useTabStripOverflow } from './useTabStripOverflow'
 import { useHostFilesUnavailable } from '../../hooks/useHostFilesUnavailable'
@@ -67,13 +61,14 @@ export function DetailPanel({
   remoteWorkspace = false
 }: DetailPanelProps): JSX.Element {
   const t = useT()
-  const locale = useLocale()
   const hostFilesUnavailable = useHostFilesUnavailable()
   const {
     activeDetailTab,
     openSystemTabs,
     setActiveDetailTab,
     setActiveViewerTab,
+    openNewTab,
+    closeNewTab,
     toggleDetailPanel,
     detailPanelFullView,
     detailPanelCompact,
@@ -94,8 +89,6 @@ export function DetailPanel({
 
   const sideChatAvailable = useCanOpenSideChat()
   const boardAvailable = useConnectionStore((state) => state.capabilities?.subAgentSessions === true)
-  const addButtonRef = useRef<HTMLButtonElement>(null)
-  const [addTabMenu, setAddTabMenu] = useState<AddTabPopupPayload | null>(null)
 
   const systemTabsAvailable = activeThreadId != null
   const conductorAvailable = useIsConductorThread(activeThreadId)
@@ -106,6 +99,7 @@ export function DetailPanel({
   const activeSystemId = activeDetailTab.kind === 'system' && systemTabs.includes(activeDetailTab.id) ? activeDetailTab.id : null
   const activeViewerId = activeDetailTab.kind === 'viewer' ? activeDetailTab.id : null
   const isLauncher = activeDetailTab.kind === 'launcher' || (activeDetailTab.kind === 'system' && activeSystemId === null)
+  const hasTabs = systemTabs.length > 0 || viewerTabs.length > 0
 
   const addTabItems = useAddTabItems({
     canOpenWorkspaceTab,
@@ -136,38 +130,6 @@ export function DetailPanel({
       return
     }
     performAddTabAction(action, { workspacePath, t })
-  }
-
-  const handleOpenAddTabMenu = (): void => {
-    if (addTabMenu) {
-      setAddTabMenu(null)
-      return
-    }
-    const anchor = addButtonRef.current?.getBoundingClientRect()
-    if (!anchor) return
-    const theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'
-    const request: AddTabMenuRequest = {
-      x: anchor.left,
-      y: anchor.bottom + 4,
-      anchor: {
-        left: anchor.left,
-        top: anchor.top,
-        right: anchor.right,
-        bottom: anchor.bottom
-      },
-      theme,
-      locale,
-      items: addTabItems.map((item) => ({
-        action: item.action,
-        label: item.label,
-        shortcut: item.shortcut ? formatShortcutParts(item.shortcut).join('+') : undefined,
-        enabled: item.enabled
-      }))
-    }
-    setAddTabMenu(resolveAddTabPopupPayload(request, {
-      width: window.innerWidth,
-      height: window.innerHeight
-    }))
   }
 
   const systemTabMeta: Record<SystemDetailTab, { label: string; icon: JSX.Element; badge?: number }> = {
@@ -230,7 +192,7 @@ export function DetailPanel({
                   badge={meta.badge}
                   closeLabel={`${t('viewer.close')} ${meta.label}`}
                   onActivate={() => setActiveDetailTab(id)}
-                  onClose={() => { void closeTab({ kind: 'system', id }) }}
+                  onClose={isPinnedDetailTab({ kind: 'system', id }) ? undefined : () => { void closeTab({ kind: 'system', id }) }}
                   onContextMenu={(position) => setTabMenu({ ref: { kind: 'system', id }, position })}
                 />
               )
@@ -269,28 +231,33 @@ export function DetailPanel({
                 />
               )
             })}
+
+            {isLauncher && hasTabs && (
+              <DetailPanelTab
+                tabKey="launcher"
+                active
+                title={t('detailPanel.newTab')}
+                icon={<SquarePlus size={14} strokeWidth={2} aria-hidden style={{ display: 'block' }} />}
+                label={t('detailPanel.newTab')}
+                closeLabel={`${t('viewer.close')} ${t('detailPanel.newTab')}`}
+                onActivate={() => {}}
+                onClose={closeNewTab}
+                onContextMenu={() => {}}
+              />
+            )}
           </div>
 
-          <IconButton
-            ref={addButtonRef}
-            size={28}
-            label={t('detailPanel.addTab')}
-            tooltipLabel={t('detailPanel.addTab')}
-            tooltipPlacement="bottom"
-            onClick={() => {
-              void handleOpenAddTabMenu()
-            }}
-            icon={<Plus size={16} aria-hidden style={{ display: "block" }} />}
-          />
+          {hasTabs && (
+            <IconButton
+              size={28}
+              label={t('detailPanel.newTab')}
+              tooltipLabel={t('detailPanel.newTab')}
+              tooltipPlacement="bottom"
+              onClick={openNewTab}
+              icon={<Plus size={16} aria-hidden style={{ display: 'block' }} />}
+            />
+          )}
         </div>
-
-        <AddTabPopupWindow
-          payload={addTabMenu}
-          onResolve={(action) => {
-            setAddTabMenu(null)
-            handleAddTabAction(action)
-          }}
-        />
 
         {tabMenu && (
           <ContextMenu

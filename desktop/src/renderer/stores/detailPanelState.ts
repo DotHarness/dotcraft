@@ -15,6 +15,7 @@ export interface PanelSession {
   tabs: ViewerTab[]
   activeTabId: string | null
   activeDetailTab: ActiveDetailTab
+  newTabReturn?: ActiveDetailTab
   pendingBrowserPresentation?: string
   openSystemTabs: SystemDetailTab[]
   lastActiveSystemTab: SystemDetailTab
@@ -110,6 +111,8 @@ export interface DetailPanelStore extends ViewerTabActions {
   setActiveDetailTab(tab: SystemDetailTab, options?: { reveal?: boolean }): void
   setActiveViewerTab(tabId: string, options?: { reveal?: boolean }): void
   closeSystemTab(tab: SystemDetailTab, fallbackViewerId?: string | null): void
+  openNewTab(): void
+  closeNewTab(): void
   closeViewerTab(options?: { reveal?: boolean }): void
   maybeAutoShowForReason(reason: string): boolean
   resetAutoShowReasons(): void

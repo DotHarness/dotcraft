@@ -124,9 +124,9 @@
   cursor: pointer;
 }
 
-.dotcraft-detail-panel-tab-shell[data-active='true'] .dotcraft-detail-panel-tab,
-.dotcraft-detail-panel-tab-shell:hover .dotcraft-detail-panel-tab,
-.dotcraft-detail-panel-tab-shell:focus-within .dotcraft-detail-panel-tab {
+.dotcraft-detail-panel-tab-shell:not([data-pinned='true'])[data-active='true'] .dotcraft-detail-panel-tab,
+.dotcraft-detail-panel-tab-shell:not([data-pinned='true']):hover .dotcraft-detail-panel-tab,
+.dotcraft-detail-panel-tab-shell:not([data-pinned='true']):focus-within .dotcraft-detail-panel-tab {
   padding-inline-end: 26px;
 }
 

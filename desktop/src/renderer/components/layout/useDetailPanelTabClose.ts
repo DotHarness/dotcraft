@@ -18,11 +18,15 @@ function sameTab(a: DetailTabRef, b: DetailTabRef): boolean {
   return a.kind === b.kind && a.id === b.id
 }
 
+export function isPinnedDetailTab(ref: DetailTabRef): boolean {
+  return ref.kind === 'system' && ref.id === 'conductor'
+}
+
 export function detailTabMenuState(order: DetailTabRef[], ref: DetailTabRef): DetailTabMenuState {
   const index = order.findIndex((tab) => sameTab(tab, ref))
   return {
-    canCloseOthers: order.some((tab) => !sameTab(tab, ref)),
-    canCloseRight: index !== -1 && index < order.length - 1
+    canCloseOthers: order.some((tab) => !sameTab(tab, ref) && !isPinnedDetailTab(tab)),
+    canCloseRight: index !== -1 && order.slice(index + 1).some((tab) => !isPinnedDetailTab(tab))
   }
 }
 
@@ -76,6 +80,7 @@ export function useDetailPanelTabClose(): DetailPanelTabClose {
 
   const closeTab = async (ref: DetailTabRef): Promise<boolean> => {
     const threadId = useDetailPanelStore.getState().currentThreadId
+    if (isPinnedDetailTab(ref)) return false
     if (ref.kind === 'system') {
       const viewerTabs = useDetailPanelStore.getState().getThreadState(threadId ?? '').tabs
       useDetailPanelStore.getState().closeSystemTab(ref.id, viewerTabs[0]?.id ?? null)

@@ -20,7 +20,7 @@ export interface DetailPanelTabProps {
   id?: string
   ariaControls?: string
   onActivate: () => void
-  onClose: () => void
+  onClose?: () => void
   onContextMenu: (position: ContextMenuPosition) => void
   className?: string
 }
@@ -63,7 +63,7 @@ export function DetailPanelTab({
       onContextMenu({ x: rect.left, y: rect.bottom + 4 })
       return
     }
-    if (event.key === 'Delete') {
+    if (event.key === 'Delete' && onClose) {
       event.preventDefault()
       onClose()
       return
@@ -92,12 +92,13 @@ export function DetailPanelTab({
       data-tab-key={tabKey}
       data-active={active ? 'true' : undefined}
       data-has-badge={badge !== undefined ? 'true' : undefined}
+      data-pinned={onClose ? undefined : 'true'}
       onContextMenu={(e) => {
         e.preventDefault()
         onContextMenu({ x: e.clientX, y: e.clientY })
       }}
       onAuxClick={(e) => {
-        if (e.button === 1) {
+        if (e.button === 1 && onClose) {
           e.preventDefault()
           onClose()
         }
@@ -132,15 +133,17 @@ export function DetailPanelTab({
           )}
         </button>
       </ActionTooltip>
-      <button
-        type="button"
-        className="dotcraft-detail-panel-tab__close"
-        aria-label={closeLabel}
-        tabIndex={active ? 0 : -1}
-        onClick={onClose}
-      >
-        <X size={12} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
-      </button>
+      {onClose && (
+        <button
+          type="button"
+          className="dotcraft-detail-panel-tab__close"
+          aria-label={closeLabel}
+          tabIndex={active ? 0 : -1}
+          onClick={onClose}
+        >
+          <X size={12} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
+        </button>
+      )}
     </div>
   )
 }

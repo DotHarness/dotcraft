@@ -266,6 +266,28 @@ export const useDetailPanelStore = create<DetailPanelStore>((set, get, api) => {
       })
     },
 
+    openNewTab() {
+      const panel = get().getPanel()
+      get().patchPanel({
+        activeDetailTab: { kind: 'launcher' },
+        newTabReturn: panel.activeDetailTab.kind === 'launcher' ? panel.newTabReturn : panel.activeDetailTab,
+        detailPanelPreferredVisible: true
+      })
+    },
+
+    closeNewTab() {
+      const panel = get().getPanel()
+      const back = panel.newTabReturn
+      const stillOpen = back?.kind === 'viewer' ? panel.tabs.some((tab) => tab.id === back.id)
+        : back?.kind === 'system' && panel.openSystemTabs.includes(back.id)
+      const lastViewer = panel.tabs.at(-1)
+      get().patchPanel({
+        activeDetailTab: stillOpen ? back!
+          : lastViewer ? { kind: 'viewer', id: lastViewer.id }
+            : { kind: 'system', id: panel.openSystemTabs.at(-1)! }
+      })
+    },
+
     closeViewerTab(options) {
       const panel = get().getPanel()
       const activeDetailTab: ActiveDetailTab = panel.openSystemTabs.length ? {
