@@ -53,9 +53,9 @@
 .close::before {
   content: '';
   height: 16px;
-  width: 1px;
+  width: 0;
   margin: 0 8px;
-  background: var(--border-default);
+  border-left: 1px solid var(--border-default);
 }
 .results {
   grid-column: 1 / 4;

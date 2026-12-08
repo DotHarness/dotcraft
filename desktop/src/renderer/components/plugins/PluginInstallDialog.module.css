@@ -52,9 +52,9 @@
 }
 
 .divider {
-  height: 1px;
+  height: 0;
   margin: 16px 0;
-  background-color: var(--border-subtle);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .sectionTitle {

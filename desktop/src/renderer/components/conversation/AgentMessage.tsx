@@ -127,10 +127,10 @@ export function AgentMessage({
               <span
                 aria-hidden
                 style={{
-                  width: '1px',
+                  width: 0,
                   height: '12px',
                   marginInline: '2px',
-                  background: 'var(--border-subtle)',
+                  borderLeft: '1px solid var(--border-subtle)',
                   opacity: actionsVisible ? 1 : 0,
                   transition: 'opacity 120ms ease',
                   flexShrink: 0

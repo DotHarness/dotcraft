@@ -374,8 +374,8 @@ export function ThreePanel({ sidebar, conversation, detail }: ThreePanelProps): 
               top: '1px',
               bottom: '1px',
               left: 0,
-              width: '1px',
-              background: 'var(--glass-border)',
+              width: 0,
+              borderLeft: '1px solid var(--glass-border)',
               opacity: detailDividerVisible ? 1 : 0,
               transition: detailDividerVisible
                 ? 'opacity 0ms linear'

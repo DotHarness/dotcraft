@@ -281,9 +281,9 @@ export function ContextMenu({
               key={i}
               role="separator"
               style={{
-                height: '1px',
+                height: 0,
                 margin: '4px 0',
-                backgroundColor: 'var(--glass-border)'
+                borderTop: '1px solid var(--glass-border)'
               }}
             />
           )
@@ -414,9 +414,9 @@ export function ContextMenu({
                   key={i}
                   role="separator"
                   style={{
-                    height: '1px',
+                    height: 0,
                     margin: '4px 0',
-                    backgroundColor: 'var(--glass-border)'
+                    borderTop: '1px solid var(--glass-border)'
                   }}
                 />
               )

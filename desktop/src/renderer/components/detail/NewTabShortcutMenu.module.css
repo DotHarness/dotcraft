@@ -113,7 +113,7 @@
 }
 
 .separator {
-  height: 1px;
+  height: 0;
   margin: 4px 2px;
-  background: var(--glass-border);
+  border-top: 1px solid var(--glass-border);
 }

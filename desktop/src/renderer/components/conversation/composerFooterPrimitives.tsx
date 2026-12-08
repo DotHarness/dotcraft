@@ -250,8 +250,8 @@ export function FooterMenuDivider(): JSX.Element {
   return (
     <div
       style={{
-        height: '1px',
-        background: 'color-mix(in srgb, var(--text-primary) 9%, transparent)',
+        height: 0,
+        borderTop: '1px solid color-mix(in srgb, var(--text-primary) 9%, transparent)',
         margin: '6px 8px'
       }}
     />

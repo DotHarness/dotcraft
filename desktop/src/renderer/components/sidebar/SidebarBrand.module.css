@@ -71,26 +71,14 @@
 
 .rule {
   flex-shrink: 0;
-  width: 1px;
+  width: 0;
   height: 14px;
-  background: color-mix(in srgb, var(--text-primary) 28%, transparent);
-}
-
-@media (min-resolution: 1.25dppx) {
-  .rule {
-    width: 0.8px;
-  }
-}
-
-@media (min-resolution: 1.5dppx) {
-  .rule {
-    width: calc(2px / 3);
-  }
+  border-left: 1px solid color-mix(in srgb, var(--text-primary) 28%, transparent);
 }
 
 @media (min-resolution: 2dppx) {
   .rule {
-    width: 0.5px;
+    border-left-width: 0.5px;
   }
 }
 

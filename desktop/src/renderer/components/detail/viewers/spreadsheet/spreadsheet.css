@@ -301,9 +301,9 @@
 }
 
 .dc-sheet-filter__separator {
-  height: 1px;
+  height: 0;
   margin: 4px 0;
-  background: var(--glass-border);
+  border-top: 1px solid var(--glass-border);
 }
 
 .dc-sheet-filter__values {

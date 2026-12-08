@@ -497,6 +497,10 @@ Use depth instead of color variety.
   is the only border an ordinary overlay carries.
 - Larger dialogs, inspectors, viewers, and non-menu popovers may use subtle
   neutral boundaries when contrast requires it.
+- Every hairline, whether a divider, a separator, or a rule, is drawn as a `1px`
+  border on a zero-height (or zero-width) element, never a filled `1px` box. A
+  border width snaps to whole device pixels, while a filled box at fractional
+  display scaling can land between pixels and render two pixels thick.
 - Workspace resize dividers rest as a `1px` hairline and answer hover and drag
   with one shared `1.5px` neutral vertical gradient (`--main-surface-edge-glow`),
   brightest at centre. It is a functional affordance, so the rule below does not

@@ -270,8 +270,8 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 1px;
-  background: var(--glass-border);
+  width: 0;
+  border-left: 1px solid var(--glass-border);
   pointer-events: none;
   z-index: 3;
 }

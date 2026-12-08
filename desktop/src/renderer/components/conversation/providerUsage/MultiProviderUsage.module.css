@@ -56,10 +56,10 @@
 }
 
 .divider {
-  width: 1px;
+  width: 0;
   height: 10px;
   flex-shrink: 0;
-  background: var(--border-default);
+  border-left: 1px solid var(--border-default);
 }
 
 .stack {

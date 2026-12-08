@@ -27,7 +27,7 @@
 .agent-builder-id-name.is-empty { color: var(--text-dimmed); }
 .agent-builder-id-desc { border: 1px solid transparent; border-radius: 8px; padding: 4px 7px; margin-left: -7px; font: inherit; font-size: 13.5px; color: var(--text-secondary); background: transparent; outline: none; }
 .agent-builder-note { margin-top: 8px; font-size: 11.5px; color: var(--text-dimmed); }
-.agent-builder-divider { height: 1px; background: var(--border-default); margin: 20px 0 0; }
+.agent-builder-divider { height: 0; border-top: 1px solid var(--border-default); margin: 20px 0 0; }
 
 .agent-builder-sec { margin-top: 24px; display: flex; flex-direction: column; gap: 11px; }
 .agent-builder-sec-label { font-size: 13px; font-weight: 650; color: var(--text-primary); }
