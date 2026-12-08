@@ -250,8 +250,9 @@ Exit code semantics:
 | `2` | Block a blocking event, or request continuation for rewake-capable Stop/PostToolUse hooks. |
 | Other | Fail open; record warning/diagnostics. |
 
-PowerShell command hooks forward the exit code of a failed final native
-command. An explicit PowerShell `exit` sets the hook exit code directly.
+An explicit PowerShell `exit` sets the hook exit code directly. Otherwise,
+a successful final command exits with `0`. A failed final command exits with
+the latest native exit code if it is nonzero, or `1` otherwise.
 
 Blocking events return an error to the current action. Non-blocking events fail
 open. `asyncRewake` hooks may enqueue a new hook-origin turn instead of blocking

@@ -68,8 +68,10 @@ public sealed class HookRunnerCompatibilityTests : IDisposable
         {
             ("cmd.exe /d /c 'exit /b 2'", true),
             ("exit 2", true),
+            ("Write-Error 'hook error'; cmd.exe /d /c 'exit /b 2'", true),
+            ("cmd.exe /d /c 'exit /b 2'; Write-Error 'hook error'", true),
             ("cmd.exe /d /c 'exit /b 2'; Write-Output 'ok'", false),
-            ("cmd.exe /d /c 'exit /b 2'; Write-Error 'hook error'", false)
+            ("Write-Error 'hook error'", false)
         })
         {
             var runner = new HookRunner(new HooksFileConfig
@@ -88,7 +90,7 @@ public sealed class HookRunnerCompatibilityTests : IDisposable
                 new HookInput { SessionId = "thread_1", ToolName = "Exec" },
                 CancellationToken.None);
 
-            Assert.Equal(blocked, result.Blocked);
+            Assert.True(result.Blocked == blocked, $"Expected blocked={blocked} for {shell}: {command}");
         }
     }
 

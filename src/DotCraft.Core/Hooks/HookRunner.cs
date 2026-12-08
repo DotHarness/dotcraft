@@ -431,7 +431,6 @@ public sealed partial class HookRunner
             .ToDictionary(kvp => kvp.Key, kvp => kvp.Value, StringComparer.Ordinal);
     }
 
-    // A non-native PowerShell error can leave an earlier native exit code intact.
     private static string BuildWindowsPowerShellScript(string command) =>
         $$"""
         $ProgressPreference = 'SilentlyContinue'
@@ -439,9 +438,9 @@ public sealed partial class HookRunner
         $OutputEncoding = [System.Text.Encoding]::UTF8
         $LASTEXITCODE = 0
         {{command}}
-        if (-not $? -and $LASTEXITCODE -and ($Error.Count -eq 0 -or
-            $Error[0].FullyQualifiedErrorId -like 'NativeCommandError*' -or
-            $Error[0].FullyQualifiedErrorId -eq 'ProgramExitedWithNonZeroCode')) { exit $LASTEXITCODE }
+        if ($?) { exit 0 }
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        exit 1
         """;
 
     internal static bool CommandReferencesBareBash(string command) =>
