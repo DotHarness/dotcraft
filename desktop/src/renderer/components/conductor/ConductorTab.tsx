@@ -1,0 +1,168 @@
+import { useState, type JSX, type MouseEvent as ReactMouseEvent } from 'react'
+import { FolderOpen, MessageSquare, MoreHorizontal, Unlink } from 'lucide-react'
+import { useT } from '../../contexts/LocaleContext'
+import { useDetailPanelStore } from '../../stores/detailPanelStore'
+import { unfollowLinkedChat, useLinkedChats } from '../../stores/linkedChatsStore'
+import { useSideChatStore } from '../../stores/sideChatStore'
+import { addToast } from '../../stores/toastStore'
+import type { LinkedChatSummary } from '../../../shared/linkedChats'
+import { groupLinkedChats } from '../conversation/summary/linkedChatGroups'
+import { ConductorPullsSection } from './ConductorPullsSection'
+import { GLYPH, Section } from '../conversation/summary/SummaryRows'
+import { SidebarEntryDetailsCard } from '../sidebar/SidebarEntryDetailsCard'
+import { ThreadPullRequestGlyph } from '../sidebar/ThreadPullRequest'
+import { ThreadRowTitle } from '../sidebar/ThreadRowTitle'
+import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
+import { IconButton } from '../ui/IconButton'
+import { FollowedChatMark, openFollowedChat, openFollowedChatInProject, useFollowedChatDetails } from './followedChats'
+import styles from './ConductorTab.module.css'
+
+const DONE_VISIBLE = 5
+
+function useShownFollowedThreadId(parentThreadId: string): string | null {
+  const tabId = useDetailPanelStore((state) => {
+    const panel = state.getPanel(parentThreadId)
+    return panel.detailPanelPreferredVisible && panel.activeDetailTab.kind === 'viewer' ? panel.activeDetailTab.id : null
+  })
+  return useSideChatStore((state) => {
+    if (!tabId) return null
+    for (const chat of state.chats.values()) {
+      if (chat.followed && chat.tabId === tabId) return chat.threadId
+    }
+    return null
+  })
+}
+
+export function ConductorTab({ parentThreadId }: { parentThreadId: string }): JSX.Element {
+  const t = useT()
+  const chats = useLinkedChats(parentThreadId)
+  const shownThreadId = useShownFollowedThreadId(parentThreadId)
+  const [doneExpanded, setDoneExpanded] = useState(false)
+  const groups = groupLinkedChats(chats)
+
+  return (
+    <div className={`conversation-summary ${styles.panel}`} data-variant="panel" role="tabpanel" aria-label={t('conductor.name')}>
+      {groups.map(({ group, chats: rows }) => {
+        const capped = group.key === 'chats-done' && !doneExpanded && rows.length > DONE_VISIBLE
+        const visible = capped ? rows.slice(0, DONE_VISIBLE) : rows
+        return (
+          <Section
+            key={group.key}
+            sectionKey={`conductor-${group.key}`}
+            title={t(group.title)}
+            count={rows.length}
+            footer={capped ? (
+              <button type="button" className={styles.more} onClick={() => setDoneExpanded(true)}>
+                {t('threadList.showMore')}
+              </button>
+            ) : undefined}
+          >
+            {visible.map((chat) => (
+              <ChatRow
+                key={`${chat.projectId}:${chat.threadId}`}
+                parentThreadId={parentThreadId}
+                chat={chat}
+                shown={chat.threadId === shownThreadId}
+              />
+            ))}
+          </Section>
+        )
+      })}
+      <ConductorPullsSection threadId={parentThreadId} />
+      {groups.length === 0 ? <p className={styles.empty}>{t('conductor.tabEmpty')}</p> : null}
+    </div>
+  )
+}
+
+function ChatRow({ parentThreadId, chat, shown }: {
+  parentThreadId: string
+  chat: LinkedChatSummary
+  shown: boolean
+}): JSX.Element {
+  const t = useT()
+  const { content, pull, relativeTime } = useFollowedChatDetails(chat)
+  const [menu, setMenu] = useState<ContextMenuPosition | null>(null)
+  const moreLabel = t('conductor.chatActions')
+  const openMenu = (event: ReactMouseEvent<HTMLElement>): void => {
+    event.preventDefault()
+    setMenu({ x: event.clientX, y: event.clientY })
+  }
+
+  return (
+    <li className="conversation-summary-row-item">
+      <SidebarEntryDetailsCard label={chat.title} width={260} interactive content={content}>
+        <button
+          type="button"
+          className="conversation-summary-row conversation-summary-row--action"
+          data-title-marquee="true"
+          aria-current={shown ? 'page' : undefined}
+          onClick={() => openFollowedChat(parentThreadId, chat, t)}
+          onContextMenu={openMenu}
+        >
+          <span className="conversation-summary-row__leading" aria-hidden="true"><MessageSquare {...GLYPH} /></span>
+          <span className={styles.title}><ThreadRowTitle title={chat.title} /></span>
+          {/* Separates title and status in the accessible name. A flex row does not render it. */}
+          {' '}
+          <span className="conversation-summary-row__meta">
+            <ChatRowStatus chat={chat} shown={shown} pull={pull} relativeTime={relativeTime} />
+          </span>
+        </button>
+      </SidebarEntryDetailsCard>
+      <span className="conversation-summary-row__trailing">
+        <IconButton
+          size={24}
+          icon={<MoreHorizontal size={14} strokeWidth={1.75} aria-hidden />}
+          label={moreLabel}
+          tooltipLabel={moreLabel}
+          aria-expanded={menu !== null}
+          onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect()
+            setMenu({ x: rect.left, y: rect.bottom + 4 })
+          }}
+        />
+      </span>
+      {menu ? (
+        <ContextMenu
+          position={menu}
+          onClose={() => setMenu(null)}
+          items={[
+            {
+              label: t('conductor.openInProject'),
+              icon: <FolderOpen size={14} aria-hidden />,
+              onClick: () => openFollowedChatInProject(chat)
+            },
+            {
+              label: t('summary.chats.unfollow'),
+              icon: <Unlink size={14} aria-hidden />,
+              onClick: () => {
+                void unfollowLinkedChat(parentThreadId, chat).catch(() => addToast(t('summary.chats.unfollowFailed'), 'error'))
+              }
+            }
+          ]}
+        />
+      ) : null}
+    </li>
+  )
+}
+
+function ChatRowStatus({ chat, shown, pull, relativeTime }: {
+  chat: LinkedChatSummary
+  shown: boolean
+  pull: ReturnType<typeof useFollowedChatDetails>['pull']
+  relativeTime: string | undefined
+}): JSX.Element | null {
+  const t = useT()
+  if (chat.status === 'waitingForInput' || chat.status === 'running') return <FollowedChatMark chat={chat} />
+  if (!shown && chat.unread && (chat.status === 'failed' || chat.status === 'completed')) {
+    return (
+      <span className="dc-status-indicator" role="img" aria-label={t(chat.status === 'failed' ? 'threadActionCard.status.failed' : 'threadEntry.unread')}>
+        <span className="dc-status-indicator__dot" data-tone={chat.status === 'failed' ? 'error' : 'unread'} />
+      </span>
+    )
+  }
+  if (pull) return <ThreadPullRequestGlyph pull={pull} />
+  if (chat.status === 'failed' || chat.status === 'stopped') {
+    return <>{t(chat.status === 'failed' ? 'threadActionCard.status.failed' : 'threadActionCard.status.stopped')}</>
+  }
+  return relativeTime ? <>{relativeTime}</> : null
+}

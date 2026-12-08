@@ -9,6 +9,7 @@ export type AddTabMenuAction =
   | 'newSubagents'
   | 'newBoard'
   | 'newSideChat'
+  | 'newConductor'
 
 export interface AddTabMenuItem {
   action: AddTabMenuAction

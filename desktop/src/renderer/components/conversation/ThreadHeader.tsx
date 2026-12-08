@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import type { DesktopPluginThreadSurfaceContext } from '@dotcraft/plugin'
-import { Archive, ArrowRightLeft, GitFork, Laptop, ListTree, MessagesSquare, Pencil, Pin } from 'lucide-react'
+import { Archive, ArrowRightLeft, GitFork, Laptop, MessagesSquare, Pencil, Pin } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
 import { writtenFileSummaries } from '../../stores/turnDiffs'
@@ -9,7 +9,6 @@ import { useSourceControlStore } from '../../stores/sourceControlStore'
 import { useOwnedThread } from '../../stores/ownedThreadsStore'
 import { conductorMenuEntries } from '../conductor/ConductorControls'
 import { isConductorRecord } from '../conductor/conductorThread'
-import { useChatStepsStore } from '../../stores/chatStepsStore'
 import { useThreadStore } from '../../stores/threadStore'
 import { addToast, useToastStore } from '../../stores/toastStore'
 import { CommitDialog } from '../detail/CommitDialog'
@@ -57,8 +56,6 @@ export function ThreadHeader({
   const renameInputRef = useRef<HTMLInputElement>(null)
   const hasWrittenFiles = useConversationStore((s) => writtenFileSummaries(s.turnDiffs).length > 0)
   const ownedThread = useOwnedThread(threadId)
-  const showSteps = useChatStepsStore((s) => s.shown[threadId] === true)
-  const toggleSteps = useChatStepsStore((s) => s.toggle)
   const threadMenuResolvers = useDesktopPluginRegistry((s) => s.threadMenuResolvers)
   const activeThread = useThreadStore((s) => s.activeThread)
   const pinnedThreadIds = useThreadStore((s) => s.pinnedThreadIds)
@@ -308,21 +305,7 @@ export function ThreadHeader({
     .map((entry) => toContextMenuEntry(entry, () => setMenuPosition(null)))
   const ownedMenuItems = ownedThread ? conductorMenuEntries(isConductorRecord(ownedThread) ? ownedThread : null, t, () => setMenuPosition(null)) : []
   const menuItems: ContextMenuEntry[] = ownedThread
-    ? [
-        ...(ownedThread.presentation === 'chat'
-          ? [{
-              label: t('threadHeader.showSteps'),
-              icon: <ListTree size={14} />,
-              selection: 'checkbox' as const,
-              checked: showSteps,
-              onClick: () => {
-                setMenuPosition(null)
-                toggleSteps(threadId)
-              }
-            }, ...(ownedMenuItems.length > 0 ? [{ type: 'separator' as const }] : [])]
-          : []),
-        ...ownedMenuItems
-      ]
+    ? ownedMenuItems
     : [
     ...(showOpenIn
       ? [buildOpenInSubmenu({

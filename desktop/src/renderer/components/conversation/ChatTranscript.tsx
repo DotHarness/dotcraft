@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Copy, GitBranch, MoreHorizontal } from 'lucide-react'
+import { Copy, GitBranch, MoreHorizontal, Reply } from 'lucide-react'
 import { useLocale, useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
 import { addToast } from '../../stores/toastStore'
@@ -10,8 +10,10 @@ import { ContextMenu, type ContextMenuEntry, type ContextMenuPosition } from '..
 import { IconButton } from '../ui/IconButton'
 import { assistantMessageCopyText } from './assistantMessageSegments'
 import { AssistantMessageContent } from './AssistantMessageContent'
+import { ChatOriginLine } from './ChatOriginLine'
 import { MessageCopyButton } from './MessageCopyButton'
 import { MessageHoverTray } from './MessageHoverTray'
+import { quoteMessageInComposer } from './quoteMessage'
 import { TurnFailureNotice } from './TurnFailureNotice'
 import { TurnThreadActions } from './TurnThreadActions'
 import { TurnWorkingLine } from './TurnWorkingLine'
@@ -30,7 +32,7 @@ interface ChatTranscriptProps {
   streamingReasoning: string
 }
 
-/** A thread read as a messenger chat: the person's messages and the reply bubbles, with no turns. */
+/** A thread read as a messenger chat: the person's message bubbles and plain replies, with no turns. */
 export function ChatTranscript({
   turns,
   hiddenTurnIds,
@@ -48,6 +50,7 @@ export function ChatTranscript({
   )
   const activeTurn = activeTurnId ? turns.find((turn) => turn.id === activeTurnId) : undefined
   const lastTurnId = turns.at(-1)?.id
+  const threadId = turns.at(-1)?.threadId
   const showWorkingLine = working || waitingForAnswer
   const label = activeTurn ? turnThinkingLabel({
     items: activeTurn.items, working: showWorkingLine, waitingForAnswer, activeItemId, streamingReasoning
@@ -80,16 +83,11 @@ export function ChatTranscript({
           case 'group':
             return (
               <div key={entry.key} className={styles.group}>
-                {entry.parts.map((part, index) => part.kind === 'cards' ? (
+                {entry.origin ? <ChatOriginLine origin={entry.origin} threadId={threadId} /> : null}
+                {entry.parts.map((part) => part.kind === 'cards' ? (
                   <div key={part.key} className={styles.cards}><TurnThreadActions turnId={part.turnId} /></div>
                 ) : (
-                  <ChatMessage
-                    key={part.key}
-                    part={part}
-                    joinsPrevious={entry.parts[index - 1]?.kind === 'message'}
-                    joinsNext={entry.parts[index + 1]?.kind === 'message'}
-                    isLastTurn={part.turnId === lastTurnId}
-                  />
+                  <ChatMessage key={part.key} part={part} isLastTurn={part.turnId === lastTurnId} />
                 ))}
               </div>
             )
@@ -109,10 +107,8 @@ export function ChatTranscript({
   )
 }
 
-function ChatMessage({ part, joinsPrevious, joinsNext, isLastTurn }: {
+function ChatMessage({ part, isLastTurn }: {
   part: Extract<ChatGroupPart, { kind: 'message' }>
-  joinsPrevious: boolean
-  joinsNext: boolean
   isLastTurn: boolean
 }): JSX.Element {
   const t = useT()
@@ -123,7 +119,17 @@ function ChatMessage({ part, joinsPrevious, joinsNext, isLastTurn }: {
   const fork = useMessageFork({ threadId, turnId: part.turnId, itemId: part.item.id, isLastTurn })
   const copyText = assistantMessageCopyText(part.item.text ?? '')
   const visible = hovered || focusedWithin || menu !== null
+  const message = threadId ? { id: part.item.id, threadId, turnId: part.turnId, text: copyText, createdAt: part.item.createdAt } : null
+  const reply = (): void => {
+    setMenu(null)
+    if (message) quoteMessageInComposer(message)
+  }
   const menuItems: ContextMenuEntry[] = [
+    ...(message ? [{
+      label: t('conversation.replyToMessage'),
+      icon: <Reply size={14} aria-hidden />,
+      onClick: reply
+    }] : []),
     {
       label: t('conversation.copyMessage'),
       icon: <Copy size={14} aria-hidden />,
@@ -166,29 +172,37 @@ function ChatMessage({ part, joinsPrevious, joinsNext, isLastTurn }: {
       }}
       onContextMenu={handleContextMenu}
     >
-      <div className={styles.bubble} data-first={!joinsPrevious || undefined} data-last={!joinsNext || undefined}>
+      <div className={styles.reply}>
         <AssistantMessageContent text={part.item.text ?? ''} streaming={false} threadId={threadId} turnId={part.turnId} itemId={part.item.id} />
       </div>
-      <MessageHoverTray side="end" visible={visible}>
-        <MessageCopyButton getText={() => copyText} visible={visible} wrapperStyle={{ position: 'static', display: 'inline-flex' }} />
-        {threadId && (
-          <DesktopPluginMessageActions
-            visible={visible}
-            message={{ id: part.item.id, threadId, turnId: part.turnId, text: copyText, createdAt: part.item.createdAt }}
+      <MessageHoverTray visible={visible}>
+        {message && (
+          <IconButton
+            size={24}
+            radius={6}
+            icon={<Reply size={14} aria-hidden />}
+            label={t('conversation.replyToMessage')}
+            tooltipLabel={t('conversation.replyToMessage')}
+            tooltipPlacement="top"
+            onClick={reply}
           />
         )}
-        <IconButton
-          size={24}
-          radius={6}
-          icon={<MoreHorizontal size={14} aria-hidden />}
-          label={t('conversation.moreMessageActions')}
-          tooltipLabel={t('conversation.moreMessageActions')}
-          tooltipPlacement="top"
-          onClick={(event) => {
-            const rect = event.currentTarget.getBoundingClientRect()
-            setMenu({ x: rect.left, y: rect.bottom + 4 })
-          }}
-        />
+        <MessageCopyButton getText={() => copyText} visible={visible} wrapperStyle={{ position: 'static', display: 'inline-flex' }} />
+        {message && <DesktopPluginMessageActions visible={visible} message={message} />}
+        {fork.available && (
+          <IconButton
+            size={24}
+            radius={6}
+            icon={<MoreHorizontal size={14} aria-hidden />}
+            label={t('conversation.moreMessageActions')}
+            tooltipLabel={t('conversation.moreMessageActions')}
+            tooltipPlacement="top"
+            onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect()
+              setMenu({ x: rect.left, y: rect.bottom + 4 })
+            }}
+          />
+        )}
       </MessageHoverTray>
       {menu && <ContextMenu position={menu} onClose={() => setMenu(null)} items={menuItems} />}
       {fork.dialog}

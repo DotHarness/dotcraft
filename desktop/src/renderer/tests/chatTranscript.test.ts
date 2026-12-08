@@ -62,4 +62,29 @@ describe('buildChatEntries', () => {
 
     expect(times).toEqual([at(0), at(12), at(80)])
   })
+
+  it('hooks a reply to the report, check-in, or scheduled task that woke its turn', () => {
+    const notice = (id: string, minute: number, extra: Partial<ConversationItem>): ConversationItem =>
+      ({ id, type: 'userMessage', status: 'completed', text: id, createdAt: at(minute), ...extra })
+    const turns = [
+      turn('intro', 0, [notice('kickoff', 0, { triggerKind: 'kickoff' }), reply('hello', 0, 'Hello.')]),
+      turn('report', 2, [
+        notice('done', 2, { triggerKind: 'thread', triggerStatus: 'completed', triggerRefId: 'chat', triggerLabel: 'Notes' }),
+        reply('first', 2, 'Notes are done.'),
+        reply('second', 2, 'Nothing else.')
+      ]),
+      turn('check', 3, [notice('check', 3, { triggerKind: 'kickoff' }), reply('brief', 3, 'All quiet.')]),
+      turn('task', 4, [notice('prompt', 4, { triggerKind: 'automation', triggerRefId: 'ci', triggerLabel: 'Watch CI' }), reply('green', 4, 'CI is green.')])
+    ]
+
+    const groups = buildChatEntries(turns, new Set(), new Map(), NOW)
+      .map((entry) => entry.kind === 'group' ? { origin: entry.origin, texts: shape([entry])[0] } : entry.kind)
+
+    expect(groups).toEqual([
+      { origin: undefined, texts: ['Hello.'] },
+      { origin: { kind: 'chat', threadId: 'chat', label: 'Notes' }, texts: ['Notes are done.', 'Nothing else.'] },
+      { origin: { kind: 'checkIn' }, texts: ['All quiet.'] },
+      { origin: { kind: 'automation', automationId: 'ci', label: 'Watch CI' }, texts: ['CI is green.'] }
+    ])
+  })
 })

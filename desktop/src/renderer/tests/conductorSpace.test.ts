@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, onTestFinished } from 'vitest'
 import type { LinkedChatSummary } from '../../shared/linkedChats'
 import type { OwnedThreadRecord } from '../../shared/ownedThreads'
 import type { WorkspaceProjectSummary } from '../../shared/workspaceProjects'
-import { FollowingChats } from '../components/sidebar/FollowingChats'
+import { ConductorTab } from '../components/conductor/ConductorTab'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { useLinkedChatsStore } from '../stores/linkedChatsStore'
 import { useOwnedThreadsStore } from '../stores/ownedThreadsStore'
@@ -59,10 +59,10 @@ function setupConductor(chats: LinkedChatSummary[]): void {
   useUIStore.getState().setActiveMainView('conversation')
 }
 
-function renderFollowingChats(): void {
+function renderConductorTab(): void {
   render(createElement(LocaleProvider, {
     loadSettings: false,
-    children: createElement(FollowingChats, { parentThreadId: RECORD.threadId })
+    children: createElement(ConductorTab, { parentThreadId: RECORD.threadId })
   }))
 }
 
@@ -107,7 +107,7 @@ describe('Conductor space', () => {
     onTestFinished(startSpaceTracking())
     const { result } = renderHook(useActiveSpace)
 
-    renderFollowingChats()
+    renderConductorTab()
     expect(result.current).toBe(RECORD.threadId)
     fireEvent.contextMenu(screen.getByRole('button', { name: /^followed\b/ }))
     await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Open in project' })) })
@@ -132,8 +132,8 @@ describe('Conductor space', () => {
       git: { branch: 'feature/report' }
     }])
 
-    renderFollowingChats()
-    const row = screen.getByRole('button', { name: /^followed.*Project A/ })
+    renderConductorTab()
+    const row = screen.getByRole('button', { name: /^followed/ })
     fireEvent.mouseEnter(row)
     expect(await screen.findByRole('button', { description: /Project A.*feature\/report/ })).toBe(row)
 

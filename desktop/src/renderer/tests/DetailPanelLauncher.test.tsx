@@ -13,6 +13,7 @@ function Launcher({ canOpenSideChat }: { canOpenSideChat: boolean }): JSX.Elemen
     systemTabsAvailable: true,
     openSystemTabs: [],
     canOpenBoard: false,
+    canOpenConductor: false,
     canOpenSideChat,
     remoteWorkspace: false
   })

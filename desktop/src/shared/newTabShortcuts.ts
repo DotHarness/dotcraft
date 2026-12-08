@@ -1,7 +1,7 @@
 import type { AddTabMenuAction } from './addTabMenu'
 
 const ACTIONS: ReadonlySet<string> = new Set<AddTabMenuAction>([
-  'openFile', 'newBrowser', 'newTerminal', 'newChanges', 'newPlan', 'newSubagents', 'newBoard', 'newSideChat'
+  'openFile', 'newBrowser', 'newTerminal', 'newChanges', 'newPlan', 'newSubagents', 'newBoard', 'newSideChat', 'newConductor'
 ])
 const MAX_USES = 200
 

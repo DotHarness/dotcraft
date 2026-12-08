@@ -424,7 +424,7 @@ export function UserMessageBlock({
           ) : null}
         </div>
         {chat && !editing && (
-          <MessageHoverTray side="start" visible={actionsVisible && displayText.length > 0}>
+          <MessageHoverTray visible={actionsVisible && displayText.length > 0} beside>
             <MessageCopyButton getText={() => displayText} visible={actionsVisible} wrapperStyle={{ position: 'static', display: 'inline-flex' }} />
           </MessageHoverTray>
         )}

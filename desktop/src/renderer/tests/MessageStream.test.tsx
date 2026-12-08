@@ -5,7 +5,6 @@ import { MessageStream } from '../components/conversation/MessageStream'
 import { useConversationStore } from '../stores/conversationStore'
 import { useThreadStore } from '../stores/threadStore'
 import { useOwnedThreadsStore } from '../stores/ownedThreadsStore'
-import { useChatStepsStore } from '../stores/chatStepsStore'
 import { useProvidersStore } from '../stores/providersStore'
 import { wireTurnToConversationTurn, type ConversationTurn } from '../types/conversation'
 import { installDesktopApiMock } from './desktopApiMock'
@@ -177,7 +176,7 @@ describe('MessageStream', () => {
     act(() => useOwnedThreadsStore.getState().setRecords([]))
   })
 
-  it('reads a chat-presented thread as reply bubbles until its steps are shown', () => {
+  it('reads a chat-presented thread as replies without its steps', () => {
     useOwnedThreadsStore.getState().setRecords([{
       pluginId: 'conductor', key: 'conductor', space: 'conductor', title: 'Conductor', threadId: 'thread-1',
       workspacePath: 'X:\\fixtures\\workspace', fingerprint: '', presentation: 'chat'
@@ -197,13 +196,7 @@ describe('MessageStream', () => {
     expect(screen.getByText('I started a chat for the notes.')).toBeInTheDocument()
     expect(screen.queryByText(/Checking chats/)).toBeNull()
 
-    act(() => useChatStepsStore.getState().toggle('thread-1'))
-
-    expect(screen.queryByTestId('chat-transcript')).toBeNull()
-    act(() => {
-      useChatStepsStore.getState().toggle('thread-1')
-      useOwnedThreadsStore.getState().setRecords([])
-    })
+    act(() => useOwnedThreadsStore.getState().setRecords([]))
   })
 
   it('keeps the thinking status through tool calls and reply generation in chat mode', () => {

@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { Bot, FilePlus2, FolderOpen, Globe, ListChecks, MessagesSquare } from 'lucide-react'
 import { TerminalGlyph } from '../ui/TerminalGlyph'
+import { ConductorIcon } from '../conductor/ConductorIcon'
 import { useT } from '../../contexts/LocaleContext'
 import { useHostFilesUnavailable } from '../../hooks/useHostFilesUnavailable'
 import { ACTION_SHORTCUTS, type ShortcutSpec } from '../ui/shortcutKeys'
@@ -20,6 +21,7 @@ interface AddTabItemsOptions {
   systemTabsAvailable: boolean
   openSystemTabs: readonly SystemDetailTab[]
   canOpenBoard: boolean
+  canOpenConductor: boolean
   canOpenSideChat: boolean
   remoteWorkspace: boolean
 }
@@ -29,6 +31,7 @@ export function useAddTabItems({
   systemTabsAvailable,
   openSystemTabs,
   canOpenBoard,
+  canOpenConductor,
   canOpenSideChat,
   remoteWorkspace
 }: AddTabItemsOptions): AddTabItem[] {
@@ -37,6 +40,11 @@ export function useAddTabItems({
   const systemTab = (id: SystemDetailTab): boolean => systemTabsAvailable && !openSystemTabs.includes(id)
 
   const items: Array<AddTabItem | false> = [
+    canOpenConductor && {
+      action: 'newConductor',
+      label: t('conductor.name'),
+      enabled: true
+    },
     {
       action: 'openFile',
       label: t('detailPanel.addTabOpenFile'),
@@ -161,6 +169,7 @@ export function AddTabIcon({ action, size }: { action: AddTabMenuAction; size: n
     case 'newSideChat':
     case 'newBoard': return <MessagesSquare {...props} />
     case 'newTerminal': return <TerminalGlyph {...props} />
+    case 'newConductor': return <ConductorIcon {...props} />
   }
 }
 

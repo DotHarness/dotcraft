@@ -26,6 +26,7 @@ import { hydrateSummaryPinned } from './components/conversation/summary/view'
 import { PET_CLOCK_MS, usePetStore } from './pet/petStore'
 import { presentFind } from './pet/giftStore'
 import { useDetailPanelStore } from './stores/detailPanelStore'
+import { useConductorDetailTab } from './components/conductor/useConductorDetailTab'
 import { useWindowMaximized } from './hooks/useWindowMaximized'
 import { useUserInputAutoResolutionBridge } from './hooks/useUserInputAutoResolutionBridge'
 import { useActiveThreadModeSync } from './hooks/useActiveThreadModeSync'
@@ -681,6 +682,8 @@ export function App(): JSX.Element {
     selectionProjectKey: panelThreadProjectKey,
     welcomeScopeId
   })
+
+  useConductorDetailTab(activeSpace)
 
   useConversationWorkspace(activeConversationWorkspacePath, remoteWorkspaceActive)
 
@@ -1344,7 +1347,6 @@ export function App(): JSX.Element {
         <ThreePanel
           sidebar={
             <Sidebar
-              activeSpace={activeSpace}
               showFeatureGuides={showMainWorkspaceUi}
               workspaceName={displayWorkspaceName}
               workspacePath={workspaceStatus.remote?.workspaceDir?.trim() || workspacePath}

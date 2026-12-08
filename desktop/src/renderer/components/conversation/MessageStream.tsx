@@ -9,7 +9,6 @@ import { useConnectionStore } from '../../stores/connectionStore'
 import { runningTurnFiles } from '../../stores/turnDiffs'
 import { useThreadStore } from '../../stores/threadStore'
 import { useOwnedThreadsStore } from '../../stores/ownedThreadsStore'
-import { useShowsChat } from '../../stores/chatStepsStore'
 import { ChatTranscript } from './ChatTranscript'
 import { useThreadHistoryStore, type HistoryGap } from '../../stores/threadHistoryStore'
 import { useUIStore } from '../../stores/uiStore'
@@ -97,7 +96,7 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey }: Message
   const threadStartLoaded = historyHeadLoaded && turns.length > 0 && !gapIdBeforeTurn.has(turns[0].id)
   const ownedRecord = useOwnedThreadsStore((s) => s.records.find((record) => record.threadId === activeThreadId))
   const silentReplyToken = ownedRecord?.silentReplyToken
-  const chat = useShowsChat(activeThreadId, ownedRecord?.presentation)
+  const chat = ownedRecord?.presentation === 'chat'
   const hiddenTurnIds = useMemo(() => {
     const hidden = new Set(findSupersededRetryTurnIds(turns))
     if (silentReplyToken) {

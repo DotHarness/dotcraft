@@ -1,0 +1,58 @@
+.panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-top: 6px;
+  padding-bottom: 16px;
+}
+
+.panel :global(.conversation-summary-row[aria-current='page']) {
+  background: var(--bg-active);
+}
+
+.title {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-line-height);
+}
+
+.title > :global(.dc-thread-name) {
+  flex: 1 1 auto;
+}
+
+.more {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 5px 8px 5px 34px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-dimmed);
+  font: inherit;
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+
+.more:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.more:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.empty {
+  margin: 14px 0 0;
+  color: var(--text-dimmed);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+}

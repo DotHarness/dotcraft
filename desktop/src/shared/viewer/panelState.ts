@@ -5,7 +5,7 @@ export interface PanelScope {
   threadId: string
 }
 
-export const PANEL_SYSTEM_TABS = ['changes', 'plan', 'subagents', 'board', 'sources'] as const
+export const PANEL_SYSTEM_TABS = ['conductor', 'changes', 'plan', 'subagents', 'board', 'sources'] as const
 export type PanelSystemTab = (typeof PANEL_SYSTEM_TABS)[number]
 export type PanelActiveTab =
   | { kind: 'system'; id: PanelSystemTab }

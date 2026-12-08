@@ -12,10 +12,8 @@ import {
 } from '../sidebar/sidebarNavRowStyles'
 import { SidebarMoreMenu } from '../sidebar/SidebarMoreMenu'
 import { useSidebarDestinations, useUnpinContextMenu, type SidebarDestination } from '../sidebar/sidebarDestinations'
-import { SpaceSidebar } from './SpaceSidebar'
 
 interface SidebarProps {
-  activeSpace?: string | null
   showFeatureGuides?: boolean
   workspaceName: string
   workspacePath: string
@@ -23,7 +21,6 @@ interface SidebarProps {
 }
 
 export function Sidebar({
-  activeSpace = null,
   showFeatureGuides = false,
   workspaceName,
   workspacePath,
@@ -66,15 +63,11 @@ export function Sidebar({
         {unpinMenu.menu}
       </div>
 
-      {activeSpace ? (
-        <SpaceSidebar conductorThreadId={activeSpace} />
-      ) : (
-        <ThreadList
-          workspacePath={workspacePath}
-          foregroundOpening={workspaceOpening}
-          openingWorkspacePath={workspaceOpening ? workspacePath : undefined}
-        />
-      )}
+      <ThreadList
+        workspacePath={workspacePath}
+        foregroundOpening={workspaceOpening}
+        openingWorkspacePath={workspaceOpening ? workspacePath : undefined}
+      />
 
       <SidebarFooter />
     </div>

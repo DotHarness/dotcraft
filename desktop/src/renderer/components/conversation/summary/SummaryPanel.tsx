@@ -6,7 +6,6 @@ import { RobotAvatar } from '../../agents/RobotAvatar'
 import { DesktopPluginSurface } from '../../desktopPlugins/DesktopPluginSurface'
 import { useDesktopPluginRegistry } from '../../../plugins/desktopPluginRegistry'
 import { BackgroundTasksSection } from './BackgroundTasksSection'
-import { LinkedChatPullsSection } from './LinkedChatPullsSection'
 import { LinkedChatsSection } from './LinkedChatsSection'
 import { useOwnedThread } from '../../../stores/ownedThreadsStore'
 import { ServersSection } from './ServersSection'
@@ -126,7 +125,6 @@ export function SummaryPanel({
     return (
       <div className="conversation-summary" data-variant={variant}>
         {header}
-        <LinkedChatPullsSection threadId={threadId} />
         {state?.ready ? <ScheduledSection services={services} automations={state.automations} /> : null}
         {state?.ready ? (
           <BackgroundTasksSection

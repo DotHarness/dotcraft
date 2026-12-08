@@ -6,11 +6,17 @@ export type ChatGroupPart =
   | { kind: 'message'; key: string; item: ConversationItem; turnId: string }
   | { kind: 'cards'; key: string; turnId: string }
 
+/** What woke a turn when it was not the person: a followed chat's report, a check-in, or a scheduled task. */
+export type ChatOrigin =
+  | { kind: 'chat'; threadId: string; label?: string }
+  | { kind: 'checkIn' }
+  | { kind: 'automation'; automationId?: string; label?: string }
+
 export type ChatEntry =
   | { kind: 'gap'; key: string; gapId: number }
   | { kind: 'time'; key: string; at: string }
   | { kind: 'person'; key: string; item: ConversationItem }
-  | { kind: 'group'; key: string; parts: ChatGroupPart[] }
+  | { kind: 'group'; key: string; origin?: ChatOrigin; parts: ChatGroupPart[] }
   | { kind: 'failure'; key: string; turn: ConversationTurn }
 
 const GROUP_MS = 5 * 60_000
@@ -23,6 +29,19 @@ function isChatMessage(item: ConversationItem): boolean {
     && Boolean(item.text?.trim())
     && !item.questions?.length
     && (item.deliveryMode === 'async' || item.phase !== 'commentary')
+}
+
+function turnOrigin(turn: ConversationTurn, opensThread: boolean): ChatOrigin | undefined {
+  for (const item of turn.items) {
+    if (item.type !== 'userMessage' || item.deliveryMode === 'guidance') continue
+    if (item.triggerKind === 'thread' && item.triggerStatus && item.triggerRefId) {
+      return { kind: 'chat', threadId: item.triggerRefId, label: item.triggerLabel }
+    }
+    if (item.triggerKind === 'kickoff') return opensThread ? undefined : { kind: 'checkIn' }
+    if (item.triggerKind === 'automation') return { kind: 'automation', automationId: item.triggerRefId, label: item.triggerLabel }
+    return undefined
+  }
+  return undefined
 }
 
 /** Flattens turns into a messenger sequence of the person's messages, grouped replies, chat cards, and time lines. */
@@ -59,16 +78,19 @@ export function buildChatEntries(
     return next
   }
 
-  for (const turn of turns) {
+  turns.forEach((turn, index) => {
     const gapId = gapIdBeforeTurn.get(turn.id)
     if (gapId !== undefined) {
       entries.push({ kind: 'gap', key: `gap-${gapId}`, gapId })
       previous = null
       group = null
     }
-    if (hiddenTurnIds.has(turn.id)) continue
+    if (hiddenTurnIds.has(turn.id)) return
+    // The introduction's greeting opens the thread from a kickoff, but nothing woke it.
+    let origin = turnOrigin(turn, index === 0 && gapId === undefined)
     for (const item of turn.items) {
       const at = item.createdAt ?? turn.startedAt
+      if (origin?.kind === 'automation' && item.type === 'userMessage' && item.triggerKind === 'automation') continue
       if (isVisibleUserMessage(item)) {
         stamp('person', at)
         entries.push({ kind: 'person', key: item.id, item })
@@ -76,7 +98,11 @@ export function buildChatEntries(
       } else if (isChatMessage(item)) {
         stamp('reply', at)
         const ms = Date.parse(at)
-        groupFor(item.id, ms).parts.push({ kind: 'message', key: item.id, item, turnId: turn.id })
+        if (origin) group = null
+        const target = groupFor(item.id, ms)
+        if (origin) target.origin = origin
+        origin = undefined
+        target.parts.push({ kind: 'message', key: item.id, item, turnId: turn.id })
         groupMs = ms
       }
     }
@@ -88,6 +114,6 @@ export function buildChatEntries(
       entries.push({ kind: 'failure', key: `failure-${turn.id}`, turn })
       group = null
     }
-  }
+  })
   return entries
 }

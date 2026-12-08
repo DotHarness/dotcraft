@@ -14,6 +14,9 @@ import { PlanTab } from '../detail/PlanTab'
 import { SubagentsTab } from '../detail/SubagentsTab'
 import { BoardTab } from '../detail/BoardTab'
 import { SourcesTab } from '../conversation/summary/SourcesTab'
+import { ConductorIcon } from '../conductor/ConductorIcon'
+import { ConductorTab } from '../conductor/ConductorTab'
+import { useIsConductorThread } from '../conductor/conductorThread'
 import { isSubAgentChildWorking, useSubAgentStore } from '../../stores/subAgentStore'
 import { useSubAgentTaskActivity } from '../../stores/subAgentTaskActivity'
 import { AddTabPopupWindow } from '../detail/AddTabPopupWindow'
@@ -95,18 +98,21 @@ export function DetailPanel({
   const [addTabMenu, setAddTabMenu] = useState<AddTabPopupPayload | null>(null)
 
   const systemTabsAvailable = activeThreadId != null
+  const conductorAvailable = useIsConductorThread(activeThreadId)
   const canOpenBoard = systemTabsAvailable && boardAvailable && !openSystemTabs.includes('board')
-  const systemTabs = systemTabsAvailable ? openSystemTabs : []
+  const canOpenConductor = conductorAvailable && !openSystemTabs.includes('conductor')
+  const systemTabs = systemTabsAvailable ? openSystemTabs.filter((id) => id !== 'conductor' || conductorAvailable) : []
   const canOpenWorkspaceTab = Boolean(currentThreadId && workspacePath)
-  const activeSystemId = activeDetailTab.kind === 'system' && systemTabsAvailable ? activeDetailTab.id : null
+  const activeSystemId = activeDetailTab.kind === 'system' && systemTabs.includes(activeDetailTab.id) ? activeDetailTab.id : null
   const activeViewerId = activeDetailTab.kind === 'viewer' ? activeDetailTab.id : null
-  const isLauncher = activeDetailTab.kind === 'launcher' || (activeDetailTab.kind === 'system' && !systemTabsAvailable)
+  const isLauncher = activeDetailTab.kind === 'launcher' || (activeDetailTab.kind === 'system' && activeSystemId === null)
 
   const addTabItems = useAddTabItems({
     canOpenWorkspaceTab,
     systemTabsAvailable,
     openSystemTabs,
     canOpenBoard,
+    canOpenConductor,
     canOpenSideChat: sideChatAvailable,
     remoteWorkspace
   })
@@ -165,6 +171,10 @@ export function DetailPanel({
   }
 
   const systemTabMeta: Record<SystemDetailTab, { label: string; icon: JSX.Element; badge?: number }> = {
+    conductor: {
+      label: t('conductor.name'),
+      icon: <ConductorIcon size={16} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
+    },
     changes: {
       label: t('detailPanel.tabChanges'),
       icon: <FilePlus2 size={16} strokeWidth={2} aria-hidden style={{ display: 'block' }} />,
@@ -334,6 +344,7 @@ export function DetailPanel({
         {isLauncher && (
           <DetailPanelLauncher items={addTabItems} hasChangedFiles={fileCount > 0} visible={detailPanelVisible} onAction={handleAddTabAction} />
         )}
+        {activeSystemId === 'conductor' && activeThreadId && <ConductorTab key={activeThreadId} parentThreadId={activeThreadId} />}
         {activeSystemId === 'changes' && <ChangesTab workspacePath={workspacePath} />}
         {activeSystemId === 'plan' && <PlanTab />}
         {activeSystemId === 'subagents' && <SubagentsTab />}

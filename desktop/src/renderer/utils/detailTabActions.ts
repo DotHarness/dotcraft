@@ -9,7 +9,8 @@ const SYSTEM_TAB_ACTIONS = {
   newChanges: 'changes',
   newPlan: 'plan',
   newSubagents: 'subagents',
-  newBoard: 'board'
+  newBoard: 'board',
+  newConductor: 'conductor'
 } satisfies Partial<Record<AddTabMenuAction, SystemDetailTab>>
 
 type TranslateFn = (key: string, vars?: Record<string, string | number>) => string

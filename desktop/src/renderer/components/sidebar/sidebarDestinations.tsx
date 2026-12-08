@@ -56,10 +56,10 @@ export function useSidebarDestinations(): { pinned: SidebarDestination[]; more: 
     id: CONDUCTOR_DESTINATION_ID,
     label: t('conductor.name'),
     icon: <ConductorIcon size={16} strokeWidth={2} aria-hidden style={{ display: 'block' }} />,
-    status: conductor ? (
+    status: conductor && activeSpace === null ? (
       <ThreadStatusIndicator
         threadId={conductor.threadId}
-        active={activeSpace !== null}
+        active={false}
         unreadVariant="count"
         includeLinkedChats
       />

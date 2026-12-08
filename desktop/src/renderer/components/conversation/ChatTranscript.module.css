@@ -14,35 +14,83 @@
 
 .group {
   display: flex;
-  max-width: min(82%, var(--conversation-reading-width));
+  min-width: 0;
+  max-width: var(--conversation-reading-width);
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
 }
 
-.bubble {
+.reply {
   box-sizing: border-box;
   max-width: 100%;
-  padding: 9px 13px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
   color: var(--text-primary);
 }
 
-.bubble:not([data-first]) {
-  border-top-left-radius: 4px;
-}
-
-.bubble:not([data-last]) {
-  border-bottom-left-radius: 4px;
-}
-
-.bubble :where(p, ul, ol, pre, blockquote, table):first-child {
+.reply :where(p, ul, ol, pre, blockquote, table):first-child {
   margin-top: 0;
 }
 
-.bubble :where(p, ul, ol, pre, blockquote, table):last-child {
+.reply :where(p, ul, ol, pre, blockquote, table):last-child {
   margin-bottom: 0;
+}
+
+.origin {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 20px;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: -2px;
+  color: var(--text-disabled);
+}
+
+.originHook {
+  width: 17px;
+  height: 12px;
+  flex-shrink: 0;
+  align-self: flex-end;
+}
+
+.originLabel {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+  text-align: left;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+.originLabel[data-static] {
+  cursor: default;
+}
+
+button.originLabel:hover,
+button.originLabel:focus-visible {
+  color: var(--text-primary);
+}
+
+button.originLabel:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+.originText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cards {
@@ -54,8 +102,11 @@
 .message {
   position: relative;
   display: flex;
+  box-sizing: border-box;
+  align-self: stretch;
   max-width: 100%;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
+  padding-right: 84px;
 }
