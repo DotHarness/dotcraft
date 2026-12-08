@@ -7,6 +7,8 @@ import { useThreadStore } from '../../stores/threadStore'
 import { isSideChatRunning, useSideChatStore, type SideChat } from '../../stores/sideChatStore'
 import { addToast } from '../../stores/toastStore'
 import { useDetailPanelStore } from '../../stores/detailPanelStore'
+import { isEmptyCompletedTurn } from '../../utils/turnPresentation'
+import { isVisibleUserMessage } from '../../utils/visibleUserMessage'
 import { ApprovalDecisionComposer } from '../conversation/ApprovalDecisionComposer'
 import { InputComposer, type InputComposerSubmitPayload } from '../conversation/InputComposer'
 import type { ComposerRuntime } from '../conversation/useComposerRunState'
@@ -14,6 +16,7 @@ import { collectConversationImages, ConversationImagesContext, ImageReadScopeCon
 import { RequestUserInputComposer } from '../conversation/RequestUserInputComposer'
 import { ScrollToBottomButton } from '../conversation/ScrollToBottomButton'
 import { ConversationColumn } from '../conversation/ConversationColumn'
+import { placeResponses } from '../conversation/responseRuns'
 import { TranscriptTurn } from '../conversation/TranscriptTurn'
 import { TranscriptTurnsContext } from '../conversation/useWebCitationSources'
 import { Button } from '../ui/Button'
@@ -138,6 +141,10 @@ function SideChatView({ chat }: { chat: SideChat }): JSX.Element {
 function SideChatTranscript({ chat, running }: { chat: SideChat; running: boolean }): JSX.Element {
   const t = useT()
   const { turns, live } = chat
+  const responses = useMemo(() => placeResponses(turns, {
+    shown: (turn) => !isEmptyCompletedTurn(turn) || turn.items.some(isVisibleUserMessage),
+    separated: () => false
+  }), [turns])
   const lastTurn = turns.at(-1)
   const contentLength = turns.length
     + (lastTurn?.items.length ?? 0)
@@ -169,11 +176,14 @@ function SideChatTranscript({ chat, running }: { chat: SideChat; running: boolea
                 <ConversationColumn className="dc-conversation-column-stack">
                   {turns.map((turn, index) => {
                     const isLastTurn = index === turns.length - 1
+                    const response = responses.get(turn.id)
                     return (
                       <TranscriptTurn
                         key={turn.id}
                         threadId={chat.threadId ?? chat.key}
                         turn={turn}
+                        leadingTurns={response?.leading}
+                        absorbed={response?.absorbed}
                         isLastTurn={isLastTurn}
                         running={running && isLastTurn}
                         live={isLastTurn ? live : null}
