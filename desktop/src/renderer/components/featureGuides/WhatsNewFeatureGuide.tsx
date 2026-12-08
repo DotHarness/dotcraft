@@ -3,6 +3,7 @@ import { Waypoints } from 'lucide-react'
 import { AppearanceAvatar, AvatarOutfitProvider } from '@dotcraft/avatar/react'
 import { RELEASE_SPOTLIGHT } from '../../../shared/featureGuides'
 import { releaseNotesUrl } from '../../../shared/appUpdate'
+import { parseDotCraftVersion } from '../../../shared/sshMachineRemote'
 import { useT } from '../../contexts/LocaleContext'
 import { usePetStore } from '../../pet/petStore'
 import { useConversationStore } from '../../stores/conversationStore'
@@ -77,6 +78,10 @@ export function WhatsNewFeatureGuide(): JSX.Element | null {
   const overlayOpen = useTransientOverlayStore((state) => state.topDepth > 0)
   const eligible = version !== null && enabled && idle && !settingsOpen && !overlayOpen
 
+  useEffect(() => window.api.window.onOpenWhatsNew(() => {
+    useFeatureGuideStore.getState().openRelease()
+  }), [])
+
   useEffect(() => {
     if (!eligible) return
     const sync = (): void => { useFeatureGuideStore.getState().requestRelease(version) }
@@ -85,14 +90,15 @@ export function WhatsNewFeatureGuide(): JSX.Element | null {
     return () => document.removeEventListener('visibilitychange', sync)
   }, [eligible, version])
 
-  return active ? <WhatsNewDialog /> : null
+  return active ? <WhatsNewDialog version={version} /> : null
 }
 
-function WhatsNewDialog(): JSX.Element {
+function WhatsNewDialog({ version }: { version: string | null }): JSX.Element {
   const t = useT()
   const titleId = useId()
   const theme = useDocumentThemeMode()
   const close = (): void => useFeatureGuideStore.getState().closeRelease()
+  const releaseVersion = version && parseDotCraftVersion(version) ? version : RELEASE_SPOTLIGHT.version
   useEscape(close)
   return (
     <ModalDialog titleId={titleId} onDismiss={close} className={styles.release} bodyClassName={styles.releaseBody}>
@@ -109,7 +115,7 @@ function WhatsNewDialog(): JSX.Element {
         <p className={styles.releaseNote}>{t('featureGuides.whatsNew.note')}</p>
         <div className={styles.releaseActions}>
           <Button variant="primary" onClick={() => { close(); enterSpace() }}>{t('featureGuides.whatsNew.tryIt')}</Button>
-          <Button variant="ghost" onClick={() => { void window.api.shell.openExternal(releaseNotesUrl(RELEASE_SPOTLIGHT.version)) }}>
+          <Button variant="ghost" onClick={() => { void window.api.shell.openExternal(releaseNotesUrl(releaseVersion)) }}>
             {t('featureGuides.whatsNew.releaseNotes')}
           </Button>
         </div>

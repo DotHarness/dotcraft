@@ -338,6 +338,7 @@ export const MESSAGES_JA = {
   'menu.help': 'ヘルプ',
   'menu.newWindow': '新しいウィンドウ',
   'menu.documentation': 'ドキュメント',
+  'menu.whatsNew': '新機能',
   'menu.checkForUpdates': '更新を確認…',
   'menu.openDashboard': 'ダッシュボードを開く',
   'tray.hub': 'DotCraft Hub',

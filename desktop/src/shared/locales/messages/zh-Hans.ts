@@ -486,6 +486,7 @@ export const MESSAGES_ZH_HANS = {
   'menu.help': '帮助',
   'menu.newWindow': '新建窗口',
   'menu.documentation': '文档',
+  'menu.whatsNew': '新功能',
   'menu.checkForUpdates': '检查更新…',
   'menu.openDashboard': '打开 Dashboard',
   'tray.hub': 'DotCraft Hub',

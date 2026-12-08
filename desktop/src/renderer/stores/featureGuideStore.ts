@@ -23,6 +23,7 @@ interface FeatureGuideState {
   load: () => Promise<void>
   request: (id: FeatureGuideId) => boolean
   requestRelease: (appVersion: string) => boolean
+  openRelease: () => void
   closeRelease: () => void
   close: (id: FeatureGuideId, acted: boolean) => void
   settle: (id: FeatureGuideId) => void
@@ -83,6 +84,10 @@ export const useFeatureGuideStore = create<FeatureGuideState>((set, get) => {
       set({ active: 'release' })
       update(recordReleaseSpotlightShown(settings, RELEASE_SPOTLIGHT, now))
       return true
+    },
+
+    openRelease() {
+      set({ active: 'release' })
     },
 
     closeRelease() {

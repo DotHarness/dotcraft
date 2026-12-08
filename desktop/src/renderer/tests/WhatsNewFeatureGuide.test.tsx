@@ -9,14 +9,26 @@ import { installDesktopApiMock } from './desktopApiMock'
 const openExternal = vi.fn(async () => {})
 Element.prototype.getAnimations ??= () => []
 
-function setup(settings: FeatureGuidesSettings, initializedThisSession: boolean): void {
+function setup(
+  settings: FeatureGuidesSettings,
+  initializedThisSession: boolean,
+  currentVersion: string = RELEASE_SPOTLIGHT.version
+): { triggerMenu: () => void } {
+  let onOpenWhatsNew: (() => void) | null = null
   installDesktopApiMock({
     initialLocale: 'en',
     settings: { set: vi.fn().mockResolvedValue({}) },
-    updates: { getState: async () => ({ status: 'idle', currentVersion: RELEASE_SPOTLIGHT.version }) },
+    updates: { getState: async () => ({ status: 'idle', currentVersion }) },
+    window: {
+      onOpenWhatsNew: (callback) => {
+        onOpenWhatsNew = callback
+        return () => { onOpenWhatsNew = null }
+      }
+    },
     shell: { openExternal }
   })
   useFeatureGuideStore.setState({ settings, initializedThisSession })
+  return { triggerMenu: () => onOpenWhatsNew?.() }
 }
 
 function renderGuide(): void {
@@ -55,4 +67,18 @@ it('records the release a new installation started on instead of introducing it'
   renderGuide()
   await waitFor(() => expect(useFeatureGuideStore.getState().settings?.initializedVersion).toBe(RELEASE_SPOTLIGHT.version))
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('opens on demand from the Help menu even when tips are off, using the running version for release notes', async () => {
+  const { triggerMenu } = setup(normalizeFeatureGuides({ enabled: false, initializedAt: 0 }), false, '0.18.0')
+  renderGuide()
+  await act(async () => {})
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  await act(async () => triggerMenu())
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Release notes' }))
+  expect(openExternal).toHaveBeenCalledWith('https://github.com/DotHarness/dotcraft/releases/tag/v0.18.0')
+  expect(useFeatureGuideStore.getState().settings?.releaseSpotlight).toBeUndefined()
 })

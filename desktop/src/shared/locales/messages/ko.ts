@@ -338,6 +338,7 @@ export const MESSAGES_KO = {
   'menu.help': '도움말',
   'menu.newWindow': '새 창',
   'menu.documentation': '문서',
+  'menu.whatsNew': '새로운 기능',
   'menu.checkForUpdates': '업데이트 확인…',
   'menu.openDashboard': '대시보드 열기',
   'tray.hub': 'DotCraft Hub',

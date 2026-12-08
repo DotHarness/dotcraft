@@ -407,6 +407,12 @@ ipcRenderer.on('app:open-update-dialog', () => {
   activeOpenUpdateDialogCallback?.()
 })
 
+let openWhatsNewToken = 0
+let activeOpenWhatsNewCallback: (() => void) | null = null
+ipcRenderer.on('app:open-whats-new', () => {
+  activeOpenWhatsNewCallback?.()
+})
+
 let openThreadToken = 0
 let activeOpenThreadCallback: ((payload: OpenThreadPayload) => void) | null = null
 let pendingOpenThread: OpenThreadPayload | null = null
@@ -776,6 +782,16 @@ const api = {
       return () => {
         if (openNewChatToken === token) {
           activeOpenNewChatCallback = null
+        }
+      }
+    },
+
+    onOpenWhatsNew(callback: () => void): () => void {
+      const token = ++openWhatsNewToken
+      activeOpenWhatsNewCallback = callback
+      return () => {
+        if (openWhatsNewToken === token) {
+          activeOpenWhatsNewCallback = null
         }
       }
     }

@@ -80,6 +80,13 @@ export function refreshDesktopMenu(services: DesktopApplicationServices): void {
             void shell.openExternal('https://www.dotcraft.net/')
           }
         },
+        {
+          label: t('menu.whatsNew'),
+          click: (_item, browserWindow) => {
+            const win = (browserWindow instanceof BrowserWindow ? browserWindow : null) ?? services.focusedWindow()?.mainWindow
+            if (win && !win.isDestroyed()) win.webContents.send('app:open-whats-new')
+          }
+        },
         ...(services.getAppUpdateService().getState().status === 'unsupported'
           ? []
           : ([

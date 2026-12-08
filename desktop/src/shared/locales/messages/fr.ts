@@ -338,6 +338,7 @@ export const MESSAGES_FR = {
   'menu.help': 'Aide',
   'menu.newWindow': 'Nouvelle fenêtre',
   'menu.documentation': 'Documentation',
+  'menu.whatsNew': 'Nouveautés',
   'menu.checkForUpdates': 'Rechercher des mises à jour…',
   'menu.openDashboard': 'Ouvrir le tableau de bord',
   'tray.hub': 'DotCraft Hub',
