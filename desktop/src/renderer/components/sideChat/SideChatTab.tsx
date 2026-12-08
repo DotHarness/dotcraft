@@ -177,6 +177,7 @@ function SideChatTranscript({ chat, running }: { chat: SideChat; running: boolea
                         isLastTurn={isLastTurn}
                         running={running && isLastTurn}
                         live={isLastTurn ? live : null}
+                        showsTurnStatus
                         renderTurnCompletion={NO_TURN_COMPLETION}
                       />
                     )

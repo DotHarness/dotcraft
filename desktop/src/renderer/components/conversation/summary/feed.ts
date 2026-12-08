@@ -5,6 +5,7 @@ import type { SummaryServices } from './summaryServices'
 import type { SummaryCustomTask } from './customTaskFeed'
 import type { SummaryTerminal } from './terminalFeed'
 import { retainThreadTaskFeed } from '../../../stores/threadTaskFeed'
+import type { PlanTodoItem } from '../../../stores/conversationStore'
 
 export type { SummaryCustomTask } from './customTaskFeed'
 export type { SummaryTerminal } from './terminalFeed'
@@ -26,6 +27,7 @@ export interface SummaryAutomation {
 
 export interface SummaryPlan {
   readonly title: string
+  readonly todos: readonly PlanTodoItem[]
   readonly done: number
   readonly total: number
 }
@@ -290,8 +292,9 @@ function toAutomation(value: {
 function toPlan(value: { title?: unknown; todos?: unknown } | null | undefined): SummaryPlan | null {
   if (!value) return null
   const title = typeof value.title === 'string' ? value.title.trim() : ''
-  const todos = (Array.isArray(value.todos) ? value.todos : []).filter((todo: { content?: unknown; status?: unknown }) =>
-    typeof todo?.content === 'string' && todo.content.trim() !== '' && todo.status !== 'cancelled')
-  if (!title && todos.length === 0) return null
-  return { title, done: todos.filter((todo: { status?: unknown }) => todo.status === 'completed').length, total: todos.length }
+  const todos = (Array.isArray(value.todos) ? value.todos : []).filter((todo: { content?: unknown }) =>
+    typeof todo?.content === 'string' && todo.content.trim() !== '') as PlanTodoItem[]
+  const counted = todos.filter((todo) => todo.status !== 'cancelled')
+  if (!title && counted.length === 0) return null
+  return { title, todos, done: counted.filter((todo) => todo.status === 'completed').length, total: counted.length }
 }

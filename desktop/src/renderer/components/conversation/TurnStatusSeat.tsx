@@ -8,7 +8,7 @@ import type { ConversationTurn } from '../../types/conversation'
 import { resolveToolKind } from '../../utils/toolKind'
 import { readPlanApprovalInput } from '../../utils/planApprovalInput'
 import { openRunningWork } from './runningWorkFormat'
-import { useRunningWork } from './summary/store'
+import { useRunningWork, useSummaryState } from './summary/store'
 import { desktopSummaryServices } from './summary/summaryServices'
 import { claimTurnTasks } from './turnTaskClaims'
 import styles from './TurnStatusSeat.module.css'
@@ -24,8 +24,10 @@ export function TurnStatusSeat({ turn, leadingTurns, running, inReply = false }:
 }): JSX.Element {
   const workspacePath = useConversationThread()?.workspacePath ?? null
   const { id: turnId, threadId } = turn
-  const activeThreadId = useConversationStore.useThreadId()
-  const snapshot = useConversationStore((state) => threadId === activeThreadId ? state.plan : null)
+  const foreground = useConversationStore.useThreadId() === threadId
+  const foregroundPlan = useConversationStore((state) => foreground ? state.plan : null)
+  const threadPlan = useSummaryState(desktopSummaryServices, foreground ? null : threadId)?.plan ?? null
+  const snapshot = foreground ? foregroundPlan : threadPlan
   const status = turnEndStatus(running, turn.status)
   const approvalInput = readPlanApprovalInput(threadId)
   const implementsPlan = executesPlan(turn, approvalInput)

@@ -73,6 +73,7 @@ interface AgentResponseBlockProps {
   activeItemIdOverride?: string | null
   shellRuntimeScope?: ShellRuntimeScope
   readOnly?: boolean
+  showsTurnStatus?: boolean
   renderTurnCompletion?: (turnIds: readonly string[]) => ReactNode
   loadTurnItems?: TurnItemsExpansionLoader
   leadingTurns?: readonly ConversationTurn[]
@@ -122,6 +123,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
   activeItemIdOverride,
   shellRuntimeScope = 'conversation',
   readOnly = false,
+  showsTurnStatus = !readOnly,
   renderTurnCompletion,
   loadTurnItems,
   leadingTurns = NO_TURNS,
@@ -346,7 +348,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
     : awaitingTasks ? <TurnNextStep turnId={turn.id} />
     : renderTurnCompletion ? renderTurnCompletion(responseTurnIds)
     : <ResponseCompletionContent threadId={turn.threadId} turnIds={responseTurnIds} lastTurnId={turn.id} />
-  const showsStatusSeat = isLastVisibleTurn && !readOnly && !embedded
+  const showsStatusSeat = isLastVisibleTurn && showsTurnStatus && !embedded
   const replyStatusSeat = showsStatusSeat && footerAgentMessageId ? <TurnStatusSeat turn={turn} leadingTurns={leadingTurns} running={isRunning} inReply /> : null
   const omitsWork = turn.summary != null && turn.summary.itemCount > turn.items.length
   const collapsesIntermediate = !awaitingTasks
@@ -473,7 +475,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
         label={thinkingLabel}
         keepSpace={isLastVisibleTurn}
         afterTool={lastKind === 'tool'}
-        tasksThreadId={isLastVisibleTurn && !readOnly ? turn.threadId : null}
+        tasksThreadId={isLastVisibleTurn && showsTurnStatus ? turn.threadId : null}
       />
     </div>
   )

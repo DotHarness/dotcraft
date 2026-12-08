@@ -71,10 +71,14 @@ function useSummaryScope(services: SummaryServices): string {
   return useSyncExternalStore(subscribe, snapshot)
 }
 
-export function useSummaryState(services: SummaryServices, threadId: string): SummaryState | null {
+export function useSummaryState(services: SummaryServices, threadId: string | null): SummaryState | null {
   const scope = useSummaryScope(services)
-  const [state, setState] = useState<SummaryState | null>(() => entryFor(services, threadId).state)
+  const [state, setState] = useState<SummaryState | null>(() => threadId ? entryFor(services, threadId).state : null)
   useEffect(() => {
+    if (!threadId) {
+      setState(null)
+      return
+    }
     const entry = entryFor(services, threadId)
     setState(entry.state)
     entry.listeners.add(setState)

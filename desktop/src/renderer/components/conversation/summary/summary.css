@@ -217,6 +217,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.conversation-summary-row__meta .dc-spinner {
+  color: var(--text-primary);
+}
+
 .conversation-summary-row__meta [data-danger] {
   color: var(--error);
 }

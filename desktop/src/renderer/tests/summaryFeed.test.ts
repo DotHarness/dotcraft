@@ -96,7 +96,7 @@ describe('Summary feed', () => {
       ]
     })
 
-    expect(state!.plan).toEqual({ title: '', done: 1, total: 2 })
+    expect(state!.plan).toMatchObject({ title: '', done: 1, total: 2 })
     stop()
   })
 
