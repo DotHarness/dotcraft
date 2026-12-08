@@ -169,7 +169,7 @@
   animation: enter 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.releaseBody {
+:global(.dc-modal__body).releaseBody {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 380px;
   gap: 0;
@@ -274,7 +274,7 @@
     --dc-modal-width: 440px;
   }
 
-  .releaseBody {
+  :global(.dc-modal__body).releaseBody {
     grid-template-columns: minmax(0, 1fr);
     min-height: 0;
   }
