@@ -105,5 +105,6 @@ Span 和 `gen_ai.*` 指标遵循 OpenTelemetry 生成式 AI 语义约定 0.1.0 �
 
 ## 相关文档
 
+- [团队观测平台](./observatory) — 自建一个页面，查看整个团队的用量、Turn 和工具情况
 - [可观测性](./observability) — 在本地 Dashboard 中查看单台机器上的对话
 - [设置何时生效](../configuration/settings-lifecycle) — 哪些改动需要重启

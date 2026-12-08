@@ -121,6 +121,7 @@ export const enSections: DocSection[] = [
         items: [
           { text: withIcon('activity', 'Observability'), link: '/self-hosting/observability' },
           { text: withIcon('antenna', 'Team Telemetry'), link: '/self-hosting/telemetry' },
+          { text: withIcon('telescope', 'Team Observatory'), link: '/self-hosting/observatory' },
           { text: withIcon('shield', 'Security'), link: '/self-hosting/security' }
         ]
       }
@@ -375,6 +376,7 @@ export const zhSections: DocSection[] = [
         items: [
           { text: withIcon('activity', '可观测性'), link: '/zh/self-hosting/observability' },
           { text: withIcon('antenna', '团队遥测'), link: '/zh/self-hosting/telemetry' },
+          { text: withIcon('telescope', '团队观测平台'), link: '/zh/self-hosting/observatory' },
           { text: withIcon('shield', '安全'), link: '/zh/self-hosting/security' }
         ]
       }

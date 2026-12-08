@@ -1,0 +1,171 @@
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.stat-tile {
+  padding: 14px 16px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+.stat-label {
+  color: var(--text-secondary);
+}
+.stat-value {
+  margin-top: 4px;
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.stat-note {
+  margin-top: 2px;
+  color: var(--text-dimmed);
+  font-size: 12px;
+}
+
+.section {
+  margin-bottom: 28px;
+}
+.section-header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.section-header h2 {
+  font-size: 14px;
+}
+
+.two-column {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.chart {
+  padding: 16px 12px 8px 4px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.table th {
+  padding: 8px 10px;
+  text-align: left;
+  font-weight: 500;
+  color: var(--text-dimmed);
+  border-bottom: 1px solid var(--border-default);
+  white-space: nowrap;
+}
+.table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+.table tbody tr:hover {
+  background: var(--bg-hover);
+}
+.table .num {
+  text-align: right;
+}
+
+.bar-cell {
+  white-space: nowrap;
+}
+.inline-bar {
+  display: inline-block;
+  width: 56px;
+  height: 6px;
+  margin-right: 10px;
+  vertical-align: middle;
+  border-radius: 3px;
+  background: var(--bg-tertiary);
+  overflow: hidden;
+}
+.inline-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+}
+.inline-bar-fill.accent {
+  background: var(--accent);
+}
+.inline-bar-fill.error {
+  background: var(--error);
+}
+.bar-cell > span:last-child {
+  display: inline-block;
+  min-width: 56px;
+}
+
+.prompt-cell {
+  max-width: 420px;
+}
+.row-link {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--text-primary);
+}
+.prompt-cell .row-link {
+  display: inline-block;
+  max-width: calc(100% - 80px);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.badge-ok {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+.badge-error {
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+.badge-muted {
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+}
+
+.tag {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: 11px;
+  vertical-align: middle;
+}
+
+.state-message {
+  padding: 32px 0;
+  color: var(--text-dimmed);
+}
+.state-message.error {
+  padding: 8px 0;
+  color: var(--error-text);
+}
+.refreshing {
+  opacity: 0.6;
+  transition: opacity var(--duration-base) var(--ease-standard);
+}

@@ -1,0 +1,88 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+      grpc:
+        endpoint: 0.0.0.0:4317
+
+processors:
+  batch:
+    send_batch_size: 5000
+    timeout: 5s
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 20
+
+connectors:
+  routing/logs:
+    default_pipelines: [logs/metadata]
+    table:
+      - context: log
+        condition: >-
+          log.attributes["event.name"] == "dotcraft.user_prompt" or
+          log.attributes["event.name"] == "dotcraft.tool_result" or
+          log.attributes["event.name"] == "dotcraft.agent_response"
+        pipelines: [logs/content]
+
+exporters:
+  clickhouse/metadata:
+    endpoint: ${env:CLICKHOUSE_ENDPOINT}
+    database: ${env:CLICKHOUSE_DATABASE}
+    username: ${env:CLICKHOUSE_USER}
+    password: ${env:CLICKHOUSE_PASSWORD}
+    create_schema: true
+    logs_table_name: otel_logs
+    ttl: ${env:OBSERVATORY_METADATA_TTL}
+  clickhouse/content:
+    endpoint: ${env:CLICKHOUSE_ENDPOINT}
+    database: ${env:CLICKHOUSE_DATABASE}
+    username: ${env:CLICKHOUSE_USER}
+    password: ${env:CLICKHOUSE_PASSWORD}
+    create_schema: true
+    logs_table_name: otel_logs_content
+    ttl: ${env:OBSERVATORY_CONTENT_TTL}
+  clickhouse/traces:
+    endpoint: ${env:CLICKHOUSE_ENDPOINT}
+    database: ${env:CLICKHOUSE_DATABASE}
+    username: ${env:CLICKHOUSE_USER}
+    password: ${env:CLICKHOUSE_PASSWORD}
+    create_schema: true
+    traces_table_name: otel_traces
+    ttl: ${env:OBSERVATORY_TRACES_TTL}
+  clickhouse/metrics:
+    endpoint: ${env:CLICKHOUSE_ENDPOINT}
+    database: ${env:CLICKHOUSE_DATABASE}
+    username: ${env:CLICKHOUSE_USER}
+    password: ${env:CLICKHOUSE_PASSWORD}
+    create_schema: true
+    ttl: ${env:OBSERVATORY_METADATA_TTL}
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [health_check]
+  pipelines:
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter]
+      exporters: [routing/logs]
+    logs/metadata:
+      receivers: [routing/logs]
+      processors: [batch]
+      exporters: [clickhouse/metadata]
+    logs/content:
+      receivers: [routing/logs]
+      processors: [batch]
+      exporters: [clickhouse/content]
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [clickhouse/traces]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [clickhouse/metrics]
