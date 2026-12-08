@@ -58,6 +58,7 @@
 @import "./primitives/toast.css";
 @import "./primitives/scroll-region.css";
 @import "./primitives/status-indicator.css";
+@import "./primitives/status-menu-button.css";
 @import "./primitives/spinner.css";
 @import "./primitives/field.css";
 @import "./primitives/input-with-action.css";

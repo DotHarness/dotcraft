@@ -1,0 +1,35 @@
+.dc-status-menu-button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: var(--button-height);
+  padding: 0 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--button-text-radius);
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.dc-status-menu-button:hover:not(:disabled),
+.dc-status-menu-button[data-open="true"] {
+  background: color-mix(in srgb, var(--text-primary) 11%, transparent);
+  border-color: var(--border-active);
+}
+
+.dc-status-menu-button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
+  outline-offset: 2px;
+}
+
+.dc-status-menu-button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
