@@ -536,8 +536,17 @@ export class DesktopLinkedChats {
       summary: `${describeChat(link)} is waiting for ${WAIT_ACTION[kind]}.`,
       result
     }
+    const send = (): void => {
+      if (kind === 'planConfirmation') {
+        this.stage(link, report)
+        return
+      }
+      void this.describeRequest(link, turnId, kind).then((request) => {
+        if (this.store.get(link) === link) this.stage(link, request ? { ...report, result: request } : report)
+      })
+    }
     if (this.waitSettleMs <= 0) {
-      this.stage(link, report)
+      send()
       return
     }
     const state = this.observation(link)
@@ -547,10 +556,25 @@ export class DesktopLinkedChats {
       state.pendingWaits.delete(waitKey)
       if (this.store.get(link) !== link) return
       if (!isWaitStillActive(state.runtime, turnId, kind)) return
-      this.stage(link, report)
+      send()
     }, this.waitSettleMs)
     timer.unref?.()
     state.pendingWaits.set(waitKey, { turnId, kind, timer })
+  }
+
+  /** The pending approval or question as text, so the report says what the person is asked. */
+  private async describeRequest(link: StoredLinkedChat, turnId: string, kind: 'approval' | 'input'): Promise<string | undefined> {
+    const project = this.primary(link.child.projectId)
+    if (!project) return undefined
+    try {
+      const page = await project.connection.request<{ data: Array<{ item?: RequestItem }> }>('thread/items/list', {
+        threadId: link.child.threadId, turnId, limit: 20, sortDirection: 'descending'
+      })
+      const item = page.data.find(entry => entry.item?.type === (kind === 'approval' ? 'approvalRequest' : 'userInputRequest'))?.item
+      return item?.payload ? formatRequest(item.payload) : undefined
+    } catch {
+      return undefined
+    }
   }
 
   private stageEnding(link: StoredLinkedChat, turn: LinkedTurn): void {
@@ -800,6 +824,36 @@ function formatBatchedResult(entries: Array<{ link: StoredLinkedChat; report: Ch
     .map(e => `[${e.link.child.projectName} · ${e.link.child.title}]\n${e.report.result}`)
   if (parts.length === 0) return undefined
   return parts.join('\n\n').slice(0, 2000).replace(/[\uD800-\uDBFF]$/u, '')
+}
+
+interface RequestItem {
+  type?: string
+  payload?: {
+    approvalType?: string
+    operation?: string
+    target?: string
+    reason?: string
+    questions?: Array<{ question?: string; header?: string; isOther?: boolean; options?: Array<{ label?: string; description?: string }> }>
+  }
+}
+
+function formatRequest(payload: NonNullable<RequestItem['payload']>): string | undefined {
+  if (Array.isArray(payload.questions)) {
+    const questions = payload.questions.map((question) => [
+      `Question: ${question.question?.trim() || question.header?.trim() || ''}`,
+      ...(question.options ?? []).map((option, index) =>
+        `${index + 1}. ${option.label ?? ''}${option.description?.trim() ? ` - ${option.description.trim()}` : ''}`),
+      ...(question.isOther === false ? [] : ['Or a typed answer'])
+    ].join('\n'))
+    return questions.length > 0 ? questions.join('\n\n').slice(0, 2000) : undefined
+  }
+  const lines = [
+    payload.approvalType && `Approval: ${payload.approvalType}`,
+    payload.operation?.trim() && `Operation: ${payload.operation.trim()}`,
+    payload.target?.trim() && `Target: ${payload.target.trim()}`,
+    payload.reason?.trim() && `Reason: ${payload.reason.trim()}`
+  ].filter(Boolean)
+  return lines.length > 0 ? lines.join('\n').slice(0, 2000) : undefined
 }
 
 function sameChat(left: LinkedChatRef, right: LinkedChatRef): boolean {

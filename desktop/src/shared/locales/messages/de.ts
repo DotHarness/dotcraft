@@ -2707,6 +2707,7 @@ export const MESSAGES_DE = {
   'conductor.tabEmpty': 'Noch keinen Chats gefolgt',
   'conductor.chatActions': 'Chat-Aktionen',
   'conductor.checkIn': 'Check-in',
+  'conductor.relay.answered': 'Beantwortet',
   'featureGuides.worktrees.title': 'Chats parallel ausführen',
   'featureGuides.worktrees.body': 'In diesem Projekt arbeitet schon ein anderer Chat. Starte diesen in einem Worktree, damit sich die Änderungen nicht vermischen.',
   'featureGuides.worktrees.action': 'Worktree verwenden',

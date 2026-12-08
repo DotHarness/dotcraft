@@ -49,15 +49,16 @@ function buildToolDetailRows(request: PendingApproval, t: ReturnType<typeof useT
   return rows
 }
 
-export function ApprovalDecisionComposer({
-  request,
-  onResponseAccepted,
-  mascotEffectState = DEFAULT_COMPOSER_MASCOT_EFFECT_STATE,
-  desktopPluginSurfaceContext,
-  showMascot = true
-}: ApprovalDecisionComposerProps): JSX.Element {
+export interface ApprovalDecision {
+  roles: ReturnType<typeof approvalRoles>
+  declineValue: string
+  locked: boolean
+  sendDecision(value: string): Promise<void>
+}
+
+/** Sends one decision for an approval request and locks its controls while it is sent. */
+export function useApprovalDecision(request: PendingApproval, onResponseAccepted?: () => void): ApprovalDecision {
   const t = useT()
-  const rootRef = useRef<HTMLDivElement>(null)
   const requestKey = useMemo(() => approvalRequestKey(request), [request])
   const [submittingRequestKey, setSubmittingRequestKey] = useState<string | null>(null)
   const [submittedRequestKey, setSubmittedRequestKey] = useState<string | null>(null)
@@ -94,6 +95,19 @@ export function ApprovalDecisionComposer({
     }
   }, [onResponseAccepted, request, requestKey, submitted, t])
 
+  return { roles, declineValue, locked, sendDecision }
+}
+
+export function ApprovalDecisionComposer({
+  request,
+  onResponseAccepted,
+  mascotEffectState = DEFAULT_COMPOSER_MASCOT_EFFECT_STATE,
+  desktopPluginSurfaceContext,
+  showMascot = true
+}: ApprovalDecisionComposerProps): JSX.Element {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const decision = useApprovalDecision(request, onResponseAccepted)
+  const { roles, declineValue, locked, sendDecision } = decision
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.defaultPrevented || isEditableTarget(event.target) || !inSameSideChat(rootRef.current, event.target)) return
@@ -111,24 +125,6 @@ export function ApprovalDecisionComposer({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [declineValue, locked, roles.primary.value, sendDecision])
 
-  const questionText = request.question
-    ?? t(approvalQuestionKey(request.approvalType), { app: request.targetLabel ?? request.target })
-  const detailRows = request.detailRows ?? buildToolDetailRows(request, t)
-  const denyLabel = roles.deny?.label ?? t('approval.option.decline.label')
-  const sendReject = (): void => {
-    void sendDecision(declineValue)
-  }
-  const sendPrimary = (): void => {
-    void sendDecision(roles.primary.value)
-  }
-  const menuItems = (options: ApprovalOptionSpec[]): SplitButtonItem[] => options.map((option) => ({
-    key: option.value,
-    label: option.label,
-    description: option.description || undefined,
-    onClick: () => {
-      void sendDecision(option.value)
-    }
-  }))
   const provider = useComposerProvider(desktopPluginSurfaceContext?.provider?.id, request.threadId)
   const mascotSurfaceContext = desktopPluginSurfaceContext ?? {
     workspacePath: null,
@@ -158,63 +154,14 @@ export function ApprovalDecisionComposer({
           mascotReasoningEffort={mascotEffectState.reasoningEffort}
           mascotSpeed={mascotEffectState.speed}
           mascotHandoff
-          editor={(
-            <div style={{ display: 'grid', gap: '8px' }}>
-              <div style={questionStyle}>{questionText}</div>
-              <div data-testid="approval-detail-panel" style={detailPanelStyle}>
-                {detailRows.map((row, index) => (
-                  <ApprovalDetailRow
-                    key={`${row.label}-${index}`}
-                    label={row.label}
-                    value={row.value}
-                    mono={row.mono}
-                    valueTestId={`approval-detail-value-${index}`}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
+          editor={<ApprovalDecisionBody request={request} />}
           footerLeading={(
             <ComposerToolbarLeadingSlots context={mascotSurfaceContext} />
           )}
           footerAction={(
             <ComposerToolbarTrailingSlots
               context={mascotSurfaceContext}
-              submit={(
-                <>
-                  {roles.denyScopes.length > 0
-                    ? (
-                      <SplitButton
-                        variant="ghost"
-                        label={denyLabel}
-                        ariaLabel={t('approval.rejectShortcutAria')}
-                        onClick={sendReject}
-                        menuLabel={t('approval.moreRejectOptions')}
-                        items={menuItems(roles.denyScopes)}
-                        disabled={locked}
-                      />
-                    )
-                    : (
-                      <DecisionDismissButton
-                        label={denyLabel}
-                        ariaLabel={t('approval.rejectShortcutAria')}
-                        onClick={sendReject}
-                        disabled={locked}
-                      />
-                    )}
-                  {roles.wider.length > 0
-                    ? (
-                      <SplitButton
-                        label={roles.primary.label}
-                        onClick={sendPrimary}
-                        menuLabel={t('approval.moreAllowOptions')}
-                        items={menuItems(roles.wider)}
-                        disabled={locked}
-                      />
-                    )
-                    : <DecisionSubmitButton label={roles.primary.label} onClick={sendPrimary} disabled={locked} />}
-                </>
-              )}
+              submit={<ApprovalDecisionButtons decision={decision} />}
             />
           )}
           belowFooter={(
@@ -224,6 +171,88 @@ export function ApprovalDecisionComposer({
         <DesktopPluginSurface name="composer.after" context={mascotSurfaceContext} />
       </ConversationColumn>
     </div>
+  )
+}
+
+/** An approval's question and the details it was asked with. */
+export function ApprovalDecisionBody({ request }: { request: PendingApproval }): JSX.Element {
+  const t = useT()
+  const questionText = request.question
+    ?? t(approvalQuestionKey(request.approvalType), { app: request.targetLabel ?? request.target })
+  const detailRows = request.detailRows ?? buildToolDetailRows(request, t)
+  return (
+    <div style={{ display: 'grid', gap: '8px' }}>
+      <div style={questionStyle}>{questionText}</div>
+      <div data-testid="approval-detail-panel" style={detailPanelStyle}>
+        {detailRows.map((row, index) => (
+          <ApprovalDetailRow
+            key={`${row.label}-${index}`}
+            label={row.label}
+            value={row.value}
+            mono={row.mono}
+            valueTestId={`approval-detail-value-${index}`}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Reject and allow buttons, with wider scopes in their menus. */
+export function ApprovalDecisionButtons({ decision, keyHints = true }: { decision: ApprovalDecision; keyHints?: boolean }): JSX.Element {
+  const t = useT()
+  const { roles, declineValue, locked, sendDecision } = decision
+  const denyLabel = roles.deny?.label ?? t('approval.option.decline.label')
+  const sendReject = (): void => {
+    void sendDecision(declineValue)
+  }
+  const sendPrimary = (): void => {
+    void sendDecision(roles.primary.value)
+  }
+  const menuItems = (options: ApprovalOptionSpec[]): SplitButtonItem[] => options.map((option) => ({
+    key: option.value,
+    label: option.label,
+    description: option.description || undefined,
+    onClick: () => {
+      void sendDecision(option.value)
+    }
+  }))
+
+  return (
+    <>
+      {roles.denyScopes.length > 0
+        ? (
+          <SplitButton
+            variant="ghost"
+            label={denyLabel}
+            ariaLabel={t('approval.rejectShortcutAria')}
+            onClick={sendReject}
+            menuLabel={t('approval.moreRejectOptions')}
+            items={menuItems(roles.denyScopes)}
+            disabled={locked}
+          />
+        )
+        : (
+          <DecisionDismissButton
+            label={denyLabel}
+            ariaLabel={t('approval.rejectShortcutAria')}
+            onClick={sendReject}
+            disabled={locked}
+            keyHint={keyHints}
+          />
+        )}
+      {roles.wider.length > 0
+        ? (
+          <SplitButton
+            label={roles.primary.label}
+            onClick={sendPrimary}
+            menuLabel={t('approval.moreAllowOptions')}
+            items={menuItems(roles.wider)}
+            disabled={locked}
+          />
+        )
+        : <DecisionSubmitButton label={roles.primary.label} onClick={sendPrimary} disabled={locked} keyHint={keyHints} />}
+    </>
   )
 }
 

@@ -5,7 +5,7 @@ import { useLinkedChats } from '../../stores/linkedChatsStore'
 import { useUIStore } from '../../stores/uiStore'
 import type { LinkedChatSummary } from '../../../shared/linkedChats'
 import type { ChatOrigin } from '../../utils/chatTranscript'
-import { FollowedChatMark, openFollowedChat, useFollowedChatDetails } from '../conductor/followedChats'
+import { openFollowedChat, useFollowedChatDetails } from '../conductor/followedChats'
 import { openThread } from '../sidebar/projectConnectionActions'
 import { SidebarEntryDetailsCard } from '../sidebar/SidebarEntryDetailsCard'
 import styles from './ChatTranscript.module.css'
@@ -70,7 +70,6 @@ function FollowedChatOrigin({ chat, parentThreadId }: { chat: LinkedChatSummary;
       <SidebarEntryDetailsCard label={chat.title} width={260} interactive content={content} wrapperStyle={{ display: 'flex', minWidth: 0 }}>
         <button type="button" className={styles.originLabel} onClick={() => openFollowedChat(parentThreadId, chat, t)}>
           <span className={styles.originText}>{chat.title}</span>
-          <FollowedChatMark chat={chat} />
         </button>
       </SidebarEntryDetailsCard>
     </Hooked>

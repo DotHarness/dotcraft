@@ -8,7 +8,7 @@ export type ChatGroupPart =
 
 /** What woke a turn when it was not the person: a followed chat's report, a check-in, or a scheduled task. */
 export type ChatOrigin =
-  | { kind: 'chat'; threadId: string; label?: string }
+  | { kind: 'chat'; threadId: string; label?: string; waiting?: true }
   | { kind: 'checkIn' }
   | { kind: 'automation'; automationId?: string; label?: string }
 
@@ -35,7 +35,7 @@ function turnOrigin(turn: ConversationTurn, opensThread: boolean): ChatOrigin | 
   for (const item of turn.items) {
     if (item.type !== 'userMessage' || item.deliveryMode === 'guidance') continue
     if (item.triggerKind === 'thread' && item.triggerStatus && item.triggerRefId) {
-      return { kind: 'chat', threadId: item.triggerRefId, label: item.triggerLabel }
+      return { kind: 'chat', threadId: item.triggerRefId, label: item.triggerLabel, ...(item.triggerStatus === 'waitingForInput' && { waiting: true as const }) }
     }
     if (item.triggerKind === 'kickoff') return opensThread ? undefined : { kind: 'checkIn' }
     if (item.triggerKind === 'automation') return { kind: 'automation', automationId: item.triggerRefId, label: item.triggerLabel }

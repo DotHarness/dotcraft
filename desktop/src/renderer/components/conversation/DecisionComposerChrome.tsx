@@ -11,12 +11,15 @@ interface DecisionDismissButtonProps {
   tooltipLabel?: string
   shortcut?: ShortcutSpec
   disabled?: boolean
+  /** Off where the decision has no keyboard shortcut. */
+  keyHint?: boolean
 }
 
 interface DecisionSubmitButtonProps {
   label: string
   onClick: () => void
   disabled?: boolean
+  keyHint?: boolean
 }
 
 export const decisionComposerBodyStyle: CSSProperties = {
@@ -60,7 +63,8 @@ export function DecisionDismissButton({
   ariaLabel,
   tooltipLabel,
   shortcut,
-  disabled = false
+  disabled = false,
+  keyHint = true
 }: DecisionDismissButtonProps): JSX.Element {
   const button = (
     <Button
@@ -71,7 +75,7 @@ export function DecisionDismissButton({
       disabled={disabled}
     >
       <span>{label}</span>
-      <span style={decisionKbdChipStyle}>Esc</span>
+      {keyHint && <span style={decisionKbdChipStyle}>Esc</span>}
     </Button>
   )
 
@@ -87,7 +91,8 @@ export function DecisionDismissButton({
 export function DecisionSubmitButton({
   label,
   onClick,
-  disabled = false
+  disabled = false,
+  keyHint = true
 }: DecisionSubmitButtonProps): JSX.Element {
   return (
     <Button
@@ -97,7 +102,7 @@ export function DecisionSubmitButton({
       disabled={disabled}
     >
       <span>{label}</span>
-      <CornerDownLeft size={14} strokeWidth={1.9} aria-hidden="true" />
+      {keyHint && <CornerDownLeft size={14} strokeWidth={1.9} aria-hidden="true" />}
     </Button>
   )
 }

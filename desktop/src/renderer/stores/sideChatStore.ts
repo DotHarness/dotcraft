@@ -95,6 +95,10 @@ interface SideChatStore {
   show(parentThreadId: string, threadId: string, label: string): Promise<void>
   /** Shows a followed chat in the parent's panel; false when its project has no live connection. */
   showFollowed(parentThreadId: string, chat: LinkedChatSummary): Promise<boolean>
+  /** Attaches a followed chat without a tab so its pending requests reach the parent; false when its project has no live connection. */
+  watchFollowed(parentThreadId: string, chat: LinkedChatSummary): Promise<boolean>
+  /** Detaches a chat attached by watchFollowed, leaving its pending requests unanswered. A chat shown in a tab stays. */
+  unwatchFollowed(threadId: string): void
   reconnect(key: string): Promise<void>
   discover(parentThreadId: string): Promise<void>
   archive(parentThreadId: string, threadId: string): Promise<void>
@@ -273,7 +277,29 @@ function closeTab(chat: SideChat): void {
   else useDetailPanelStore.getState().closeViewerTab()
 }
 
+function forget(chat: SideChat): void {
+  const key = chat.key
+  useSideChatStore.setState((state) => {
+    const chats = new Map(state.chats)
+    chats.delete(key)
+    return { chats }
+  })
+  detachedKeys.delete(key)
+  clearTimeout(deltaTimers.get(key))
+  deltaTimers.delete(key)
+  pendingDeltas.delete(key)
+  if (chat.threadId) releaseThreadConnection(chat.threadId)
+  useComposerContextStore.getState().clearContexts(key)
+  useComposerDraftStore.getState().clearDraft(key)
+  const ready = readyByKey.get(key) ?? Promise.resolve(chat.threadId)
+  readyByKey.delete(key)
+  void ready.then((threadId) => threadId ? request(key, 'thread/unsubscribe', { threadId }) : undefined, () => {})
+    .catch(() => {})
+    .finally(() => connectionByKey.delete(key))
+}
+
 function hasTab(chat: SideChat): boolean {
+  if (!chat.tabId) return false
   return useDetailPanelStore.getState().getThreadState(chat.parentThreadId).tabs.some((tab) => tab.id === chat.tabId)
 }
 
@@ -404,10 +430,11 @@ function parentContext(parentThreadId: string): ParentContext {
 function addChat(
   parentThreadId: string,
   context: ParentContext,
-  init: { threadId: string | null; label: string; createdAt: string; followed?: FollowedChatRef }
+  init: { threadId: string | null; label: string; createdAt: string; followed?: FollowedChatRef },
+  withTab = true
 ): SideChat {
   const key = crypto.randomUUID()
-  const tabId = useDetailPanelStore.getState().openSideChat({ threadId: parentThreadId, sideChatKey: key, label: init.label })
+  const tabId = withTab ? useDetailPanelStore.getState().openSideChat({ threadId: parentThreadId, sideChatKey: key, label: init.label }) : ''
   const chat: SideChat = {
     key,
     parentThreadId,
@@ -741,27 +768,44 @@ export const useSideChatStore = create<SideChatStore>((set, get) => ({
   release(key) {
     const chat = get().chats.get(key)
     if (!chat) return
-    set((state) => {
-      const chats = new Map(state.chats)
-      chats.delete(key)
-      return { chats }
-    })
+    forget(chat)
     if (hasTab(chat)) closeTab(chat)
-    detachedKeys.delete(key)
-    clearTimeout(deltaTimers.get(key))
-    deltaTimers.delete(key)
-    pendingDeltas.delete(key)
-    if (chat.threadId) releaseThreadConnection(chat.threadId)
-    useComposerContextStore.getState().clearContexts(key)
-    useComposerDraftStore.getState().clearDraft(key)
     for (const approval of chat.pendingApprovals) {
       void window.api.appServer.sendServerResponse(approval.bridgeId, { decision: 'cancel' }).catch(() => {})
     }
-    const ready = readyByKey.get(key) ?? Promise.resolve(chat.threadId)
-    readyByKey.delete(key)
-    void ready.then((threadId) => threadId ? request(key, 'thread/unsubscribe', { threadId }) : undefined, () => {})
-      .catch(() => {})
-      .finally(() => connectionByKey.delete(key))
+  },
+
+  async watchFollowed(parentThreadId, linked) {
+    ensureListening()
+    if (chatByThread(linked.threadId)) return true
+    const target = followedTarget(linked.projectId)
+    if (!target) return false
+    const chat = addChat(parentThreadId, {
+      identityWorkspacePath: linked.workspacePath,
+      cwd: undefined,
+      executionWorkspaceOverride: undefined,
+      target
+    }, {
+      threadId: linked.threadId,
+      label: linked.title,
+      createdAt: linked.createdAt,
+      followed: { projectId: linked.projectId, projectName: linked.projectName }
+    }, false)
+    const ready = resumeSideChat(chat.key, linked.threadId)
+    readyByKey.set(chat.key, ready)
+    try {
+      await ready
+      return true
+    } catch {
+      const current = get().chats.get(chat.key)
+      if (current && !hasTab(current)) forget(current)
+      return false
+    }
+  },
+
+  unwatchFollowed(threadId) {
+    const chat = chatByThread(threadId)
+    if (chat?.followed && !hasTab(chat)) forget(chat)
   },
 
   markRead(key) {

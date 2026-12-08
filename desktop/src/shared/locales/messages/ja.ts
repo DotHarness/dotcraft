@@ -2707,6 +2707,7 @@ export const MESSAGES_JA = {
   'conductor.tabEmpty': 'まだフォローしているチャットはありません',
   'conductor.chatActions': 'チャットの操作',
   'conductor.checkIn': '定期チェック',
+  'conductor.relay.answered': '回答済み',
   'featureGuides.worktrees.title': 'チャットを並行して進める',
   'featureGuides.worktrees.body': 'このプロジェクトでは別のチャットが作業中です。こちらを worktree で始めれば、変更が混ざりません。',
   'featureGuides.worktrees.action': 'worktree を使う',

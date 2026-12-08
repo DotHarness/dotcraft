@@ -4,6 +4,7 @@ import { useLinkedChats, useLinkedChatsStore } from '../../stores/linkedChatsSto
 import type { LinkedChatStatus, LinkedChatSummary } from '../../../shared/linkedChats'
 import type { ComposerMascotInteraction } from './ComposerShell'
 import { openThread } from '../sidebar/projectConnectionActions'
+import { useIsConductorThread } from '../conductor/conductorThread'
 
 const REACTION_MS = 2400
 const REPORTED: ReadonlySet<LinkedChatStatus> = new Set(['completed', 'failed', 'stopped', 'waitingForInput'])
@@ -16,6 +17,7 @@ const REACTIONS: Partial<Record<LinkedChatStatus, ComposerMascotInteraction>> = 
 export function useLinkedChatMascot(threadId: string | null): { interaction?: ComposerMascotInteraction; bounce: number } {
   const t = useT()
   const chats = useLinkedChats(threadId)
+  const conductor = useIsConductorThread(threadId)
   const active = chats.length > 0
   const [reaction, setReaction] = useState<ComposerMascotInteraction | null>(null)
   const [bounce, setBounce] = useState(0)
@@ -40,7 +42,7 @@ export function useLinkedChatMascot(threadId: string | null): { interaction?: Co
     return () => { unsubscribe(); window.clearTimeout(timer) }
   }, [threadId])
 
-  const waiting: LinkedChatSummary | undefined = chats
+  const waiting: LinkedChatSummary | undefined = conductor ? undefined : chats
     .find((chat) => chat.status === 'waitingForInput' && !dismissed.has(chat.threadId))
 
   const interaction = useMemo<ComposerMascotInteraction | undefined>(() => {

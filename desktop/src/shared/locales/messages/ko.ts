@@ -2709,6 +2709,7 @@ export const MESSAGES_KO = {
   'conductor.tabEmpty': '아직 팔로우하는 채팅이 없습니다',
   'conductor.chatActions': '채팅 작업',
   'conductor.checkIn': '정기 확인',
+  'conductor.relay.answered': '답변함',
   'featureGuides.worktrees.title': '채팅을 나란히 실행',
   'featureGuides.worktrees.body': '이 프로젝트에서 다른 채팅이 작업 중이에요. 이 채팅을 작업 트리에서 시작하면 변경 사항이 섞이지 않아요.',
   'featureGuides.worktrees.action': '작업 트리 사용',

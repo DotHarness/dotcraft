@@ -15,10 +15,12 @@ import styles from './DesktopPluginContributions.module.css'
 
 export function DesktopPluginMessageActions({
   message,
-  visible
+  visible,
+  size = 24
 }: {
   message: DesktopPluginAssistantMessageModel
   visible: boolean
+  size?: number
 }): JSX.Element | null {
   const locale = useLocale()
   const contributions = useDesktopPluginRegistry((state) => state.messageActions)
@@ -37,12 +39,12 @@ export function DesktopPluginMessageActions({
             fallback={null}
           >
             <IconButton
-              size={24}
+              size={size}
               radius={6}
               label={label}
               tooltipLabel={`${label} · ${contribution.host.plugin.displayName}`}
               tooltipPlacement="top"
-              icon={<Icon size={14} aria-hidden />}
+              icon={<Icon size={size < 24 ? 13 : 14} aria-hidden />}
               onClick={() => {
                 void contribution.execute(message, contribution.host)
               }}

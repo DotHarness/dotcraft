@@ -425,7 +425,7 @@ export function UserMessageBlock({
         </div>
         {chat && !editing && (
           <MessageHoverTray visible={actionsVisible && displayText.length > 0} beside>
-            <MessageCopyButton getText={() => displayText} visible={actionsVisible} wrapperStyle={{ position: 'static', display: 'inline-flex' }} />
+            <MessageCopyButton getText={() => displayText} visible={actionsVisible} size={20} wrapperStyle={{ position: 'static', display: 'inline-flex' }} />
           </MessageHoverTray>
         )}
         {chat && sentAsGoal && <div style={{ marginTop: '8px', alignSelf: 'flex-end' }}><SentAsGoalMarker /></div>}

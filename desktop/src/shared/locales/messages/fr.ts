@@ -2707,6 +2707,7 @@ export const MESSAGES_FR = {
   'conductor.tabEmpty': 'Aucune discussion suivie pour l’instant',
   'conductor.chatActions': 'Actions de la discussion',
   'conductor.checkIn': 'Point de suivi',
+  'conductor.relay.answered': 'Répondu',
   'featureGuides.worktrees.title': 'Des conversations en parallèle',
   'featureGuides.worktrees.body': 'Une autre conversation travaille dans ce projet. Démarrez celle-ci dans un worktree pour garder leurs changements séparés.',
   'featureGuides.worktrees.action': 'Utiliser un worktree',

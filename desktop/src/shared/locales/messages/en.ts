@@ -2330,6 +2330,7 @@ export const MESSAGES_EN = {
   'conductor.tabEmpty': 'Not following any chats yet',
   'conductor.chatActions': 'Chat actions',
   'conductor.checkIn': 'Check-in',
+  'conductor.relay.answered': 'Answered',
   'featureGuides.worktrees.title': 'Run chats side by side',
   'featureGuides.worktrees.body': 'Another chat is working in this project. Start this one in a worktree to keep their changes apart.',
   'featureGuides.worktrees.action': 'Use a worktree',

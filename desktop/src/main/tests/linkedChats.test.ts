@@ -40,7 +40,8 @@ function turn(id: string, status: string, items?: ReturnType<typeof agentMessage
 function appServer({ projectId, workspacePath }: LinkedChatRef) {
   const state = {
     header: { status: 'active', runtime: {} as object, displayName: undefined as string | undefined },
-    turns: [] as ReturnType<typeof turn>[]
+    turns: [] as ReturnType<typeof turn>[],
+    items: [] as Array<{ turnId: string; item: object }>
   }
   const notify = vi.fn(async (_params: unknown): Promise<{ queued: boolean }> => ({ queued: true }))
   const readHeader = vi.fn(async (_params?: unknown) => ({ thread: state.header }))
@@ -50,6 +51,7 @@ function appServer({ projectId, workspacePath }: LinkedChatRef) {
       case 'thread/read': return await readHeader(params)
       case 'thread/turns/list': return await readTurns(params)
       case 'turn/notify': return await notify(params)
+      case 'thread/items/list': return { data: state.items }
       default: throw new Error(`Unexpected request: ${method}`)
     }
   })
@@ -293,6 +295,24 @@ describe('following linked chats', () => {
     expect(new Set(reports.map(report => report.notificationId)).size).toBe(4)
     expect(reports.at(-1)?.result).toBe('Here is the plan.')
     expect(chats.holdsConnection(child.connection)).toBe(true)
+  })
+
+  it('reports what a waiting approval or question asks', async () => {
+    const { chats, parent, child } = await fixture()
+    child.state.items = [
+      { turnId: 'turn', item: { type: 'approvalRequest', payload: { approvalType: 'shell', operation: 'pnpm build --force', target: '/repo', reason: 'Needs a clean build' } } },
+      { turnId: 'turn', item: { type: 'userInputRequest', payload: { questions: [{ question: 'Which images?', isOther: false, options: [{ label: 'Unchanged', description: 'Matches the fix' }, { label: 'Small' }] }] } } }
+    ]
+    runtime(chats, child, { activeTurnId: 'turn', waitingOnApproval: true })
+    runtime(chats, child, { activeTurnId: 'turn', waitingOnInput: true })
+    await settle()
+    await settle()
+
+    const results = parent.notify.mock.calls.map(([value]) => (value as { result?: string }).result)
+    expect(results).toEqual([
+      'Approval: shell\nOperation: pnpm build --force\nTarget: /repo\nReason: Needs a clean build',
+      'Question: Which images?\n1. Unchanged - Matches the fix\n2. Small'
+    ])
   })
 
   it('catches up a missed ending and preserves an unacknowledged report across restart', async () => {

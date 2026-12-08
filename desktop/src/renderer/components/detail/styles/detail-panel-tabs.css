@@ -124,10 +124,10 @@
   cursor: pointer;
 }
 
-.dotcraft-detail-panel-tab-shell:not([data-pinned='true'])[data-active='true'] .dotcraft-detail-panel-tab,
 .dotcraft-detail-panel-tab-shell:not([data-pinned='true']):hover .dotcraft-detail-panel-tab,
 .dotcraft-detail-panel-tab-shell:not([data-pinned='true']):focus-within .dotcraft-detail-panel-tab {
-  padding-inline-end: 26px;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent calc(100% - 14px));
+  mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent calc(100% - 14px));
 }
 
 .dotcraft-detail-panel-tab:focus-visible {
@@ -196,7 +196,6 @@
   transition: opacity 100ms ease, color 100ms ease, background-color 100ms ease;
 }
 
-.dotcraft-detail-panel-tab-shell[data-active='true'] .dotcraft-detail-panel-tab__close,
 .dotcraft-detail-panel-tab-shell:hover .dotcraft-detail-panel-tab__close,
 .dotcraft-detail-panel-tab-shell:focus-within .dotcraft-detail-panel-tab__close {
   opacity: 1;

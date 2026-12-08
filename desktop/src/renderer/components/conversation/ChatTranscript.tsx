@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { Copy, Reply } from 'lucide-react'
 import { useLocale, useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
 import { addToast } from '../../stores/toastStore'
 import type { ConversationTurn } from '../../types/conversation'
 import { buildChatEntries, type ChatGroupPart } from '../../utils/chatTranscript'
+import { useConductorRelayStore } from '../conductor/relayRequests'
+import { RelayCards, RelayReceiptCard, useRelayChats } from '../conductor/RelayCards'
 import { DesktopPluginMessageActions } from '../desktopPlugins/DesktopPluginActions'
 import { ContextMenu, type ContextMenuEntry, type ContextMenuPosition } from '../ui/ContextMenu'
 import { IconButton } from '../ui/IconButton'
@@ -49,48 +51,76 @@ export function ChatTranscript({
   )
   const activeTurn = activeTurnId ? turns.find((turn) => turn.id === activeTurnId) : undefined
   const threadId = turns.at(-1)?.threadId
+  const allReceipts = useConductorRelayStore((s) => s.receipts)
+  const receipts = useMemo(() => allReceipts.filter((receipt) => receipt.conductorThreadId === threadId), [allReceipts, threadId])
+  const relayed = useRelayChats(threadId ?? '')
+  // A waiting chat's card sits under the latest reply its wait report woke, or at the end until there is one.
+  const relayAnchors = useMemo(() => {
+    const anchors = new Map<string, string>()
+    for (const entry of entries) {
+      if (entry.kind === 'group' && entry.origin?.kind === 'chat' && entry.origin.waiting) anchors.set(entry.origin.threadId, entry.key)
+    }
+    return anchors
+  }, [entries])
+  const entryKeys = new Set(entries.map((entry) => entry.key))
+  const relayAt = (key: string | null): ReactNode => {
+    const shown = receipts
+      .filter((receipt) => key === null ? receipt.afterKey === null || !entryKeys.has(receipt.afterKey) : receipt.afterKey === key)
+      .map((receipt) => <RelayReceiptCard key={receipt.id} receipt={receipt} />)
+    const requests = relayed.filter((request) => (relayAnchors.get(request.chat.threadId) ?? null) === key)
+    return (
+      <>
+        {shown}
+        {threadId && requests.length > 0 ? <RelayCards threadId={threadId} requests={requests} afterKey={key ?? entries.at(-1)?.key ?? null} /> : null}
+      </>
+    )
+  }
   const showWorkingLine = working || waitingForAnswer
   const label = activeTurn ? turnThinkingLabel({
     items: activeTurn.items, working: showWorkingLine, waitingForAnswer, activeItemId, streamingReasoning
   }) : null
 
+  const renderEntry = (entry: (typeof entries)[number]): ReactNode => {
+    switch (entry.kind) {
+      case 'gap':
+        return <div key={entry.key} className="dc-conversation-history-gap" data-history-gap={entry.gapId} aria-hidden="true" />
+      case 'time':
+        return <div key={entry.key} className={styles.time}>{formatChatTime(entry.at, locale)}</div>
+      case 'person':
+        return (
+          <UserMessageBlock
+            key={entry.key}
+            messageId={entry.item.id}
+            text={entry.item.text ?? ''}
+            nativeInputParts={entry.item.nativeInputParts}
+            imageDataUrls={entry.item.imageDataUrls}
+            images={entry.item.images}
+            createdAt={entry.item.createdAt}
+            sentAsGoal={entry.item.sentAsGoal === true}
+            presentation="chat"
+          />
+        )
+      case 'failure':
+        return <TurnFailureNotice key={entry.key} message={entry.turn.error ?? ''} providerError={entry.turn.providerError} />
+      case 'group':
+        return (
+          <div key={entry.key} className={styles.group}>
+            {entry.origin ? <ChatOriginLine origin={entry.origin} threadId={threadId} /> : null}
+            {entry.parts.map((part) => part.kind === 'cards' ? (
+              <div key={part.key} className={styles.cards}><TurnThreadActions turnId={part.turnId} /></div>
+            ) : (
+              <ChatMessage key={part.key} part={part} />
+            ))}
+            {relayAt(entry.key)}
+          </div>
+        )
+    }
+  }
+
   return (
     <div className={styles.chat} data-testid="chat-transcript">
-      {entries.map((entry) => {
-        switch (entry.kind) {
-          case 'gap':
-            return <div key={entry.key} className="dc-conversation-history-gap" data-history-gap={entry.gapId} aria-hidden="true" />
-          case 'time':
-            return <div key={entry.key} className={styles.time}>{formatChatTime(entry.at, locale)}</div>
-          case 'person':
-            return (
-              <UserMessageBlock
-                key={entry.key}
-                messageId={entry.item.id}
-                text={entry.item.text ?? ''}
-                nativeInputParts={entry.item.nativeInputParts}
-                imageDataUrls={entry.item.imageDataUrls}
-                images={entry.item.images}
-                createdAt={entry.item.createdAt}
-                sentAsGoal={entry.item.sentAsGoal === true}
-                presentation="chat"
-              />
-            )
-          case 'failure':
-            return <TurnFailureNotice key={entry.key} message={entry.turn.error ?? ''} providerError={entry.turn.providerError} />
-          case 'group':
-            return (
-              <div key={entry.key} className={styles.group}>
-                {entry.origin ? <ChatOriginLine origin={entry.origin} threadId={threadId} /> : null}
-                {entry.parts.map((part) => part.kind === 'cards' ? (
-                  <div key={part.key} className={styles.cards}><TurnThreadActions turnId={part.turnId} /></div>
-                ) : (
-                  <ChatMessage key={part.key} part={part} />
-                ))}
-              </div>
-            )
-        }
-      })}
+      {entries.map((entry) => <Fragment key={entry.key}>{renderEntry(entry)}{entry.kind === 'group' ? null : relayAt(entry.key)}</Fragment>)}
+      {relayAt(null)}
       {activeTurn ? (
         <TurnWorkingLine
           turnId={activeTurn.id}
@@ -166,17 +196,17 @@ function ChatMessage({ part }: {
       <MessageHoverTray visible={visible}>
         {message && (
           <IconButton
-            size={24}
+            size={20}
             radius={6}
-            icon={<Reply size={14} aria-hidden />}
+            icon={<Reply size={13} aria-hidden />}
             label={t('conversation.replyToMessage')}
             tooltipLabel={t('conversation.replyToMessage')}
             tooltipPlacement="top"
             onClick={reply}
           />
         )}
-        <MessageCopyButton getText={() => copyText} visible={visible} wrapperStyle={{ position: 'static', display: 'inline-flex' }} />
-        {message && <DesktopPluginMessageActions visible={visible} message={message} />}
+        <MessageCopyButton getText={() => copyText} visible={visible} size={20} wrapperStyle={{ position: 'static', display: 'inline-flex' }} />
+        {message && <DesktopPluginMessageActions visible={visible} message={message} size={20} />}
       </MessageHoverTray>
       {menu && <ContextMenu position={menu} onClose={() => setMenu(null)} items={menuItems} />}
     </div>

@@ -8,6 +8,11 @@
   transition: opacity 120ms ease;
 }
 
+.tray[data-above] {
+  top: auto;
+  bottom: calc(100% - 2px);
+}
+
 .tray[data-beside] {
   right: 100%;
   margin-right: 4px;
@@ -21,10 +26,10 @@
 .surface {
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 2px;
+  gap: 1px;
+  padding: 1px;
   border: 0.5px solid var(--border-default);
-  border-radius: 8px;
+  border-radius: 7px;
   background: var(--bg-elevated);
   box-shadow: var(--shadow-sm);
   color: var(--text-tertiary);

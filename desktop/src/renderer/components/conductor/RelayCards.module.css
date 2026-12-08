@@ -1,0 +1,138 @@
+.card {
+  display: grid;
+  margin: 4px 0;
+  box-sizing: border-box;
+  align-self: stretch;
+  max-width: var(--conversation-reading-width);
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--composer-input-rest-border);
+  border-radius: 16px;
+  background: var(--composer-input-background);
+  box-shadow: var(--composer-input-shadow);
+}
+
+.card[data-state='answered'] {
+  gap: 6px;
+  padding: 10px 14px;
+  box-shadow: none;
+}
+
+.source {
+  display: inline-flex;
+  justify-self: start;
+  min-width: 0;
+  max-width: 100%;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--type-ui-size);
+  cursor: pointer;
+}
+
+.source:hover .sourceTitle,
+.source:focus-visible .sourceTitle {
+  color: var(--text-primary);
+}
+
+.sourceIcon {
+  flex-shrink: 0;
+  align-self: center;
+  color: var(--text-dimmed);
+}
+
+.sourceTitle {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sourceProject {
+  flex-shrink: 0;
+  color: var(--text-dimmed);
+  font-size: var(--conversation-meta-size);
+}
+
+.question {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.card[data-state='answered'] .question {
+  gap: 4px;
+}
+
+.questionText {
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-size: var(--conversation-font-size);
+  font-weight: 600;
+  line-height: var(--conversation-line-height);
+}
+
+.choices {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.head {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.answerMeta {
+  flex-shrink: 0;
+  color: var(--text-dimmed);
+  font-size: var(--conversation-meta-size);
+}
+
+.chosen {
+  cursor: default;
+}
+
+.chosenText {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 2px;
+}
+
+.chosenLabel {
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-size: var(--conversation-font-size);
+  font-weight: 500;
+  line-height: var(--conversation-line-height);
+}
+
+.chosenDescription {
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-line-height);
+}
+
+.chosenMark {
+  flex-shrink: 0;
+  align-self: center;
+  color: var(--text-tertiary);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
