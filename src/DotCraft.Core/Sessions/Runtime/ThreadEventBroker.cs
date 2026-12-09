@@ -488,7 +488,8 @@ internal sealed class ThreadEventBroker(string threadId, ITelemetryEventSink? te
         TokenUsage = turn.TokenUsage,
         Error = turn.Error,
         OriginChannel = turn.OriginChannel,
-        Initiator = turn.Initiator
+        Initiator = turn.Initiator,
+        Origin = turn.Origin
     };
 
     private async IAsyncEnumerable<SessionEvent> ReadAllAsync(

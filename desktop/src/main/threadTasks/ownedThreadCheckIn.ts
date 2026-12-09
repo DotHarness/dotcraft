@@ -17,6 +17,7 @@ import { listThreadProjects, openThreadProject } from '../windows/windowThreadPr
 import type { WorkspaceConnectionEntry } from '../windows/windowTypes'
 import { classifyActiveThread, type ActiveThreadSummaryWire } from './activeThreads'
 import type { DesktopOwnedThreads } from './ownedThreads'
+import { DESKTOP_TURN_TRIGGERS } from '../../shared/turnTriggers'
 
 interface ThreadSummaryWithReadStateWire extends ActiveThreadSummaryWire {
   readState?: { firstUnread?: unknown } | null
@@ -167,6 +168,7 @@ export async function startOwnedThreadBackgroundCheckIn(
       {
         threadId: record.threadId,
         kickoff: true,
+        turnTrigger: DESKTOP_TURN_TRIGGERS.conductorCheckIn,
         input: [{ type: 'text', text: request.prompt }]
       },
       undefined,

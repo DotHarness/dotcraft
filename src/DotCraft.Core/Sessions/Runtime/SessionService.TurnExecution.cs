@@ -57,6 +57,7 @@ public sealed partial class SessionService
                 DirectTarget = sender?.DirectTarget
             }
         };
+        turn.Origin = TurnOrigin.Resolve(inputSnapshot?.Origin, triggerInfo?.Kind, threadId, turn.Id);
 
         var itemSeq = SessionIdGenerator.LastItemSequence(turn.Items);
 

@@ -33,6 +33,31 @@ internal sealed class TurnRequestHandler(
         table.Map(Contract.AppServerRpc.TurnInterrupt, HandleTurnInterruptAsync);
     }
 
+    private static TurnOrigin? TurnOriginFromParams(
+        string? trigger, string? parentThreadId, string? parentTurnId, string? rootThreadId, string? rootTurnId)
+    {
+        if (trigger is null && parentThreadId is null && parentTurnId is null && rootThreadId is null && rootTurnId is null)
+            return null;
+        if (trigger is not null && !TurnOrigin.IsValidTrigger(trigger))
+            throw AppServerErrors.InvalidParams("'turnTrigger' must be a letter followed by up to 63 letters, digits, ':', '_', or '-'.");
+        if (Blank(parentThreadId) != Blank(parentTurnId))
+            throw AppServerErrors.InvalidParams("'parentThreadId' and 'parentTurnId' must be given together.");
+        if (Blank(rootThreadId) != Blank(rootTurnId))
+            throw AppServerErrors.InvalidParams("'rootThreadId' and 'rootTurnId' must be given together.");
+        if (!Blank(rootThreadId) && Blank(parentThreadId))
+            throw AppServerErrors.InvalidParams("'rootThreadId' requires 'parentThreadId'.");
+        return new TurnOrigin
+        {
+            Trigger = trigger,
+            ParentThreadId = Blank(parentThreadId) ? null : parentThreadId,
+            ParentTurnId = Blank(parentTurnId) ? null : parentTurnId,
+            RootThreadId = Blank(rootThreadId) ? null : rootThreadId,
+            RootTurnId = Blank(rootTurnId) ? null : rootTurnId
+        };
+
+        static bool Blank(string? value) => string.IsNullOrWhiteSpace(value);
+    }
+
     private void RecordSkillReferences(string threadId, IReadOnlyList<SessionInputPart> nativeParts)
     {
         if (traceStore == null || string.IsNullOrWhiteSpace(threadId))
@@ -105,7 +130,8 @@ internal sealed class TurnRequestHandler(
                     NativeInputParts = materializedInput.NativeInputParts,
                     MaterializedInputParts = materializedInput.MaterializedInputParts,
                     DisplayText = materializedInput.DisplayText,
-                    SentAsGoal = p.SentAsGoal
+                    SentAsGoal = p.SentAsGoal,
+                    Origin = TurnOriginFromParams(p.TurnTrigger, p.ParentThreadId, p.ParentTurnId, p.RootThreadId, p.RootTurnId)
                 },
                 settings);
 
@@ -140,7 +166,9 @@ internal sealed class TurnRequestHandler(
                     {
                         NativeInputParts = input.NativeInputParts,
                         MaterializedInputParts = input.MaterializedInputParts,
-                        DisplayText = input.DisplayText
+                        DisplayText = input.DisplayText,
+                        ClientUserMessageId = p.ClientUserMessageId,
+                        Origin = TurnOriginFromParams(p.TurnTrigger, p.ParentThreadId, p.ParentTurnId, p.RootThreadId, p.RootTurnId)
                     }, p.Model, reasoning);
             }
 
@@ -237,7 +265,8 @@ internal sealed class TurnRequestHandler(
                 NativeInputParts = materializedInput.NativeInputParts,
                 MaterializedInputParts = materializedInput.MaterializedInputParts,
                 DisplayText = materializedInput.DisplayText,
-                SentAsGoal = p.SentAsGoal
+                SentAsGoal = p.SentAsGoal,
+                Origin = TurnOriginFromParams(p.TurnTrigger, p.ParentThreadId, p.ParentTurnId, p.RootThreadId, p.RootTurnId)
             });
         var thread = await sessionService.GetThreadAsync(p.ThreadId, ct);
         var result = new Contract.TurnEnqueueResult
@@ -273,7 +302,7 @@ internal sealed class TurnRequestHandler(
             throw AppServerErrors.InvalidParams("'status' must be completed, failed, stopped, or waitingForInput.");
 
         var queued = await sessionService.NotifyThreadAsync(threadId,
-            new ThreadTaskReport(notificationId, refId, label, status, summary, p.Project, p.Result), ct);
+            new ThreadTaskReport(notificationId, refId, label, status, summary, p.Project, p.Result, p.Wake ?? true), ct);
         return AppServerTypedResult<Contract.TurnNotifyResult>.FromResult(new() { Queued = queued });
 
         static string RequiredText(string? value, string field) =>

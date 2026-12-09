@@ -177,6 +177,7 @@ A durable snapshot of user input waiting to become a future Turn.
 - `Status` — `"queued"` for FIFO execution, or `"guidancePending"` after promotion into current-Turn guidance.
 - `ReadyAfterTurnId` (nullable) — active Turn when queued.
 - `TriggerKind`, `TriggerLabel`, `TriggerRefId`, `TriggerStatus` (nullable) — present when the input was synthesized by a server or client mechanism rather than typed by a human (Section 4.2, UserMessage). `TriggerStatus` is set only on task notifications.
+- `Origin` (nullable) — the trigger and lineage the client submitted for the Turn this input starts ([Turn Origins](../features/turn-origins.md)).
 
 Automatic queue drain leaves inputs queued while a plan awaits confirmation. The user can still explicitly start a queued input.
 
@@ -228,6 +229,7 @@ A Turn is one unit of agent work initiated by input. It ends when the agent fini
 - `StartedAt`, `CompletedAt` (set on a terminal state).
 - `TokenUsage` (nullable) — billing usage accumulated across every model request of the Turn, not context occupancy: `InputTokens`, `OutputTokens`, `CachedInputTokens` (cache read), `CacheWriteInputTokens`, `ReasoningOutputTokens`, `TotalTokens`, and derived `FreshInputTokens = max(0, Input - Cached - CacheWrite)` and `NonCachedInputTokens = max(0, Input - Cached)`.
 - `Error` (nullable) — description when `Failed`.
+- `Origin` — `Trigger`, `ParentThreadId`, `ParentTurnId`, `RootThreadId`, `RootTurnId`, resolved when the Turn starts from the starting input's submitted origin and trigger kind, and never changed by guidance ([Turn Origins](../features/turn-origins.md)). Turns that did not start from input, such as imported ones, have none.
 
 #### 4.1.3 Item
 

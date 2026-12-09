@@ -13,6 +13,7 @@ import { generateThreadTitle, threadTitleRequest, type ThreadTitleRequest } from
 import { getFallbackThreadName } from './threadFallbackName'
 import { threadWorkspaceUpdateFor } from './workspaceRuntimeRoots'
 import { modelSettingsForThread, type TurnModelSettings } from './turnModelSettings'
+import type { DesktopTurnTrigger } from '../../shared/turnTriggers'
 
 interface StartTurnParams {
   clientUserMessageId?: string
@@ -38,6 +39,7 @@ interface StartTurnParams {
   mode?: ThreadMode
   modelSettings?: TurnModelSettings
   title?: ThreadTitleRequest
+  turnTrigger?: DesktopTurnTrigger
 }
 
 export interface OptimisticTurn {
@@ -125,8 +127,9 @@ export async function submitOptimisticTurn(
     sentAsGoal = false,
     mode,
     target,
-    throwOnStartError = false
-  }: Pick<StartTurnParams, 'threadId' | 'workspacePath' | 'identityWorkspacePath' | 'sentAsGoal' | 'mode' | 'throwOnStartError'>
+    throwOnStartError = false,
+    turnTrigger
+  }: Pick<StartTurnParams, 'threadId' | 'workspacePath' | 'identityWorkspacePath' | 'sentAsGoal' | 'mode' | 'throwOnStartError' | 'turnTrigger'>
     & { target: Pick<ComposerAttachmentTarget, 'request' | 'source'> }
 ): Promise<void> {
   const { request, source } = target
@@ -146,6 +149,7 @@ export async function submitOptimisticTurn(
       clientUserMessageId: echo.clientUserMessageId,
       ...(sentAsGoal ? { sentAsGoal: true } : {}),
       ...(mode ? { mode } : {}),
+      ...(turnTrigger ? { turnTrigger } : {}),
       ...echo.modelSettings,
       ...workspaceUpdate
     })

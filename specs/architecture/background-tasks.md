@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.13.2 |
+| **Version** | 0.18.0 |
 | **Status** | Living |
-| **Date** | 2026-11-29 |
+| **Date** | 2026-12-09 |
 | **Parent Specs** | [Session Core](session-core.md), [Tool Architecture](tools-architecture.md) |
 | **Related Specs** | [Prompt Cache](prompt-cache.md), [Remote Tool Host](remote-tool-host.md), [.NET Extensions](dotnet-extensions.md), [Desktop Extensions](desktop-plugins.md) |
 
@@ -228,6 +228,8 @@ follow §5.3, and `notificationId` gives it the same once-only identity as a Wor
   tasks continue; the child remains open and a task notification can start another Turn.
 - An Agent whose Turn was cancelled because its parent's Turn was cancelled notifies the parent as
   a user stop, but the notification does not start a Turn.
+- A thread report sent with `wake = false` does not start a Turn either, because the person already
+  saw that thread's outcome where it happened.
 
 `Tools.BackgroundTasks.CompletionDelivery` selects `wake` (default) or `off`. With `wake`,
 completion notifications start the next queued Turn when the owner Thread is Active and idle.

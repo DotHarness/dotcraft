@@ -41,6 +41,16 @@
     },
     "threadId": {
       "type": "string"
+    },
+    "wake": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "additionalProperties": true,

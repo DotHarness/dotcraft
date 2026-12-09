@@ -841,6 +841,26 @@ public sealed class TurnStartParams : ExtensibleJsonObject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ClientUserMessageId { get; init; }
 
+    [JsonPropertyName("turnTrigger")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TurnTrigger { get; init; }
+
+    [JsonPropertyName("parentThreadId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ParentThreadId { get; init; }
+
+    [JsonPropertyName("parentTurnId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ParentTurnId { get; init; }
+
+    [JsonPropertyName("rootThreadId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RootThreadId { get; init; }
+
+    [JsonPropertyName("rootTurnId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RootTurnId { get; init; }
+
     [JsonPropertyName("threadId")]
     public required string ThreadId { get; init; }
 
@@ -874,6 +894,26 @@ public sealed class TurnEnqueueParams : ExtensibleJsonObject
     [JsonPropertyName("clientUserMessageId")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ClientUserMessageId { get; init; }
+
+    [JsonPropertyName("turnTrigger")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TurnTrigger { get; init; }
+
+    [JsonPropertyName("parentThreadId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ParentThreadId { get; init; }
+
+    [JsonPropertyName("parentTurnId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ParentTurnId { get; init; }
+
+    [JsonPropertyName("rootThreadId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RootThreadId { get; init; }
+
+    [JsonPropertyName("rootTurnId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RootTurnId { get; init; }
 
     [JsonPropertyName("threadId")]
     public required string ThreadId { get; init; }
@@ -1002,6 +1042,26 @@ public sealed class SessionTurn : ExtensibleJsonObject
     [JsonPropertyName("initiator")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TurnInitiatorContext? Initiator { get; init; }
+
+    [JsonPropertyName("turnTrigger")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TurnTrigger { get; init; }
+
+    [JsonPropertyName("parentThreadId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ParentThreadId { get; init; }
+
+    [JsonPropertyName("parentTurnId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ParentTurnId { get; init; }
+
+    [JsonPropertyName("rootThreadId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RootThreadId { get; init; }
+
+    [JsonPropertyName("rootTurnId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RootTurnId { get; init; }
 
     [JsonPropertyName("items")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -1506,6 +1566,26 @@ public sealed class QueuedTurnInput : ExtensibleJsonObject
     [JsonPropertyName("clientUserMessageId")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ClientUserMessageId { get; init; }
+
+    [JsonPropertyName("turnTrigger")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TurnTrigger { get; init; }
+
+    [JsonPropertyName("parentThreadId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ParentThreadId { get; init; }
+
+    [JsonPropertyName("parentTurnId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ParentTurnId { get; init; }
+
+    [JsonPropertyName("rootThreadId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RootThreadId { get; init; }
+
+    [JsonPropertyName("rootTurnId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RootTurnId { get; init; }
 
     [JsonPropertyName("id")]
     public required string Id { get; init; }

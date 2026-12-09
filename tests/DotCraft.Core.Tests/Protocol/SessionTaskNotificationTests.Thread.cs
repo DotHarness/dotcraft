@@ -67,6 +67,24 @@ public sealed partial class SessionTaskNotificationTests
     }
 
     [Fact]
+    public async Task ThreadReport_WithoutWake_WaitsForTheNextTurn()
+    {
+        await using var harness = await CreateHarnessAsync();
+        var report = ChatReport with { Status = BackgroundTaskStatus.Completed, Wake = false };
+
+        Assert.True(await harness.Service.NotifyThreadAsync(harness.ThreadId, report));
+        Assert.False(await harness.Service.NotifyThreadAsync(harness.ThreadId, report));
+        var idle = await harness.Service.GetThreadAsync(harness.ThreadId);
+        Assert.Empty(idle.Turns);
+        Assert.Equal("queued", Assert.Single(idle.QueuedInputs).Status);
+
+        await harness.RunUserTurnAsync("what changed?");
+        var thread = await harness.Service.GetThreadAsync(harness.ThreadId);
+        Assert.Single(Assert.Single(thread.Turns).Items, item => item.AsUserMessage?.TriggerKind == "thread");
+        Assert.Empty(thread.QueuedInputs);
+    }
+
+    [Fact]
     public async Task ThreadReport_DeduplicatesAcrossReloadBeforeAndAfterDelivery()
     {
         string threadId;

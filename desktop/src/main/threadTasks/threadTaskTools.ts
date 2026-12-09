@@ -3,6 +3,8 @@ import { composeBrief, createChildThread, startChildTurn, type ThreadTaskConnect
 import { threadTaskText } from './threadTaskPrompts'
 import type { DesktopThreadTasks, OfferOutcome, ProposalRefusal } from './threadTaskService'
 import { isThreadTaskId } from './threadTaskStore'
+import { agentTurnOrigin } from './turnOrigins'
+import { DESKTOP_TURN_TRIGGERS } from '../../shared/turnTriggers'
 import { connectThreadProject, currentThreadProject, readProjectArgument, resolveThreadProject } from './threadProjects'
 
 const INITIATIONS = new Set(['userAsked', 'offer', 'ownInitiative'])
@@ -61,7 +63,7 @@ export async function createThreadTool(
   const project = await resolveThreadProject(connection, readProjectArgument(args.project))
   if (initiation === 'userAsked') {
     const target = await connectThreadProject(connection, project)
-    return startNow(connection, target, tasks, { title, prompt: prompt as string, background, defaults, callerThreadId: call.threadId })
+    return startNow(connection, target, tasks, { title, prompt: prompt as string, background, defaults, callerThreadId: call.threadId, callerTurnId: call.turnId })
   }
 
   const threadId = call.threadId?.trim()
@@ -158,6 +160,7 @@ async function startNow(
     background?: string
     defaults: ThreadTask['defaults']
     callerThreadId?: string
+    callerTurnId?: string
   }
 ): Promise<ThreadTaskToolResult> {
   const childSpec = {
@@ -169,7 +172,8 @@ async function startNow(
   const thread = await (tasks ? tasks.createLinkedChild(source, target, childSpec) : createChildThread(target, childSpec))
   const threadId = thread.id
   try {
-    const turn = await startChildTurn(target, threadId, composeBrief(spec.prompt, spec.background))
+    const origin = await agentTurnOrigin(source, DESKTOP_TURN_TRIGGERS.agentCreateThread, { threadId: spec.callerThreadId, turnId: spec.callerTurnId })
+    const turn = await startChildTurn(target, threadId, composeBrief(spec.prompt, spec.background), origin)
     return ok(threadTaskText.started(spec.title, threadId), { thread, turn, started: Boolean(turn) })
   } catch (error) {
     return fail(

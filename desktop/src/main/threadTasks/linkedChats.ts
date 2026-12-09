@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { readAppServerErrorFields } from '../../shared/appServerError'
+import { personTookPart } from './turnOrigins'
 import {
   linkedChatRefKey,
   LinkedChatStore,
@@ -36,7 +37,12 @@ export interface LinkedTurn {
   id: string
   startedAt?: string
   status: string
-  items?: Array<{ type?: string; payload?: { text?: string; phase?: string; deliveryMode?: string } }>
+  turnTrigger?: string | null
+  parentThreadId?: string | null
+  items?: Array<{
+    type?: string
+    payload?: { text?: string; phase?: string; deliveryMode?: string; triggerKind?: string }
+  }>
 }
 
 export interface ThreadHeaderResult {
@@ -480,7 +486,7 @@ export class DesktopLinkedChats {
       for (const missing of known) state.endedTurns.delete(missing)
     }
     if (!earlier && revision === state.revision && state.runtime?.waitingOnPlanConfirmation && latestTerminal === 'completed') {
-      this.stageWait(link, latest.id, 'planConfirmation', finalReply(latest))
+      this.stageWait(link, latest.id, 'planConfirmation', finalReply(latest), personTookPart(latest))
     }
     this.updateStatus(link, state)
   }
@@ -527,7 +533,7 @@ export class DesktopLinkedChats {
     }
   }
 
-  private stageWait(link: StoredLinkedChat, turnId: string, kind: LinkedChatWait, result?: string): void {
+  private stageWait(link: StoredLinkedChat, turnId: string, kind: LinkedChatWait, result?: string, person = false): void {
     if (link.reportedWaits?.turnId === turnId && link.reportedWaits.kinds.includes(kind)) return
     const notificationId = reportId(link, turnId, kind)
     if (link.pending.some(candidate => candidate.notificationId === notificationId)) return
@@ -538,11 +544,13 @@ export class DesktopLinkedChats {
     }
     const send = (): void => {
       if (kind === 'planConfirmation') {
-        this.stage(link, report)
+        this.stage(link, person ? seenByPerson(report) : report)
         return
       }
-      void this.describeRequest(link, turnId, kind).then((request) => {
-        if (this.store.get(link) === link) this.stage(link, request ? { ...report, result: request } : report)
+      void Promise.all([this.describeRequest(link, turnId, kind), this.personDrove(link, turnId)]).then(([request, drove]) => {
+        if (this.store.get(link) !== link) return
+        const described = request ? { ...report, result: request } : report
+        this.stage(link, drove ? seenByPerson(described) : described)
       })
     }
     if (this.waitSettleMs <= 0) {
@@ -577,6 +585,20 @@ export class DesktopLinkedChats {
     }
   }
 
+  /** Whether the person took part in the chat's latest Turn, which is the waiting one. */
+  private async personDrove(link: StoredLinkedChat, turnId: string): Promise<boolean> {
+    const project = this.primary(link.child.projectId)
+    if (!project) return false
+    try {
+      const page = await project.connection.request<{ data: LinkedTurn[] }>('thread/turns/list', {
+        threadId: link.child.threadId, itemsView: 'summary', sortDirection: 'descending', limit: 1
+      })
+      return personTookPart(page.data.find(turn => turn.id === turnId))
+    } catch {
+      return false
+    }
+  }
+
   private stageEnding(link: StoredLinkedChat, turn: LinkedTurn): void {
     const status = terminalStatus(turn)
     if (!status || turn.id === link.lastReportedTurnId || link.pending.some(report => report.notificationId === reportId(link, turn.id))) return
@@ -584,18 +606,19 @@ export class DesktopLinkedChats {
       ? link.stoppedTurnId === turn.id ? 'was stopped by this chat' : 'was cancelled'
       : status
     if (link.stoppedTurnId === turn.id) delete link.stoppedTurnId
-    this.stage(link, {
+    const report: ChatReport = {
       notificationId: reportId(link, turn.id), turnId: turn.id, turnStartedAt: turn.startedAt, status,
       summary: `${describeChat(link)} ${ending}.`,
       result: finalReply(turn)
-    })
+    }
+    this.stage(link, personTookPart(turn) ? seenByPerson(report) : report)
   }
 
   private stage(link: StoredLinkedChat, report: ChatReport): void {
     if (link.pending.some(candidate => candidate.notificationId === report.notificationId)) return
     link.pending.push(report)
     this.store.save()
-    if (!report.wait && this.shouldBatchCompletion(link)) {
+    if (!report.wait && report.wake !== false && this.shouldBatchCompletion(link)) {
       this.scheduleCompletionBatch(link.parent)
       this.onConnectionNeedsChanged?.()
       return
@@ -611,7 +634,7 @@ export class DesktopLinkedChats {
     return this.store.all().some(sibling =>
       sibling !== link &&
       sameChat(sibling.parent, link.parent) &&
-      (sibling.status === 'running' || sibling.pending.some(report => !report.wait))
+      (sibling.status === 'running' || sibling.pending.some(report => !report.wait && report.wake !== false))
     )
   }
 
@@ -635,7 +658,8 @@ export class DesktopLinkedChats {
       this.current(project, link) &&
       !this.observation(link).delivering &&
       link.pending.length > 0 &&
-      !link.pending[0].wait
+      !link.pending[0].wait &&
+      link.pending[0].wake !== false
     )
     if (ready.length === 0) return
     if (ready.length === 1) {
@@ -758,7 +782,8 @@ export class DesktopLinkedChats {
         project: link.child.projectName,
         status: report.status,
         summary: report.summary,
-        ...(report.result ? { result: report.result } : {})
+        ...(report.result ? { result: report.result } : {}),
+        ...(report.wake === false ? { wake: false } : {})
       })
       return true
     } catch (error) {
@@ -872,6 +897,11 @@ function isThreadNotFound(error: unknown): boolean {
 function isTransientDeliveryError(error: unknown): boolean {
   const { code, rpcCode } = readAppServerErrorFields(error)
   return code === 'requestTimeout' || rpcCode === -32001
+}
+
+/** The person saw this Turn in the chat, so its report does not wake the parent. */
+function seenByPerson(report: ChatReport): ChatReport {
+  return { ...report, wake: false, summary: `${report.summary} The person was working in this chat and has already seen this.` }
 }
 
 function describeChat(link: StoredLinkedChat): string {

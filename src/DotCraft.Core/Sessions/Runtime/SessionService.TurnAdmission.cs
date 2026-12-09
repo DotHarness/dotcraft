@@ -156,6 +156,7 @@ public sealed partial class SessionService
         Status = TurnStatus.Running,
         StartedAt = turn.StartedAt,
         OriginChannel = turn.OriginChannel,
-        Initiator = turn.Initiator
+        Initiator = turn.Initiator,
+        Origin = turn.Origin
     };
 }

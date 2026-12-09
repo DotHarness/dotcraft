@@ -15,6 +15,7 @@ public sealed partial class UsageAnalyticsService
             UsageDimension.Surface => "surface",
             UsageDimension.Reasoning => "reasoning_effort",
             UsageDimension.Speed => "speed",
+            UsageDimension.Trigger => "turn_trigger",
             _ => null
         };
         var key = dimension is null ? "''" : $"COALESCE(NULLIF(TRIM({dimension}), ''), 'unknown')";

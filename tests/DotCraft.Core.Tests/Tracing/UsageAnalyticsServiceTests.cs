@@ -280,6 +280,69 @@ public sealed class UsageAnalyticsServiceTests : IDisposable
         Assert.Equal(1.5, thread.CostUsd);
     }
 
+    [Fact]
+    public void History_GroupsTurnsByTrigger()
+    {
+        RecordTurn("t1", "2026-05-30T08:00:00Z", input: 10, output: 0, trigger: "user", cost: 0.1m);
+        RecordTurn("t1", "2026-05-30T09:00:00Z", input: 20, output: 0, trigger: "user", cost: 0.2m);
+        RecordTurn("t2", "2026-05-30T10:00:00Z", input: 40, output: 2, trigger: "agentCreateThread", cost: 0.4m);
+        RecordTurn("t3", "2026-05-31T10:00:00Z", input: 5, output: 0);
+
+        var byTokens = _service.GetHistory(new UsageHistoryQuery(
+            UsageMetric.Tokens, UsageDimension.Trigger, UsageDateRange.Create(null, null, 0), UsageHistoryQuery.DefaultTopLimit));
+        Assert.Equal("trigger", UsageAnalyticsNames.ToWire(byTokens.GroupBy));
+        var series = byTokens.Series.ToDictionary(value => value.Key, value => value.Total);
+        Assert.Equal(30, series["user"]);
+        Assert.Equal(42, series["agentCreateThread"]);
+        Assert.Equal(5, series[UsageAnalyticsNames.UnknownKey]);
+
+        var byCost = _service.GetHistory(new UsageHistoryQuery(
+            UsageMetric.Cost, UsageDimension.Trigger, UsageDateRange.Create(new DateOnly(2026, 5, 30), new DateOnly(2026, 5, 30), 0), UsageHistoryQuery.DefaultTopLimit));
+        var cost = Assert.Single(byCost.Days).Values.ToDictionary(value => value.Key, value => value.Value);
+        Assert.Equal(0.3, cost["user"], 6);
+        Assert.Equal(0.4, cost["agentCreateThread"], 6);
+        Assert.False(UsageAnalyticsNames.IsSupported(UsageMetric.ToolCalls, UsageDimension.Trigger));
+    }
+
+    [Fact]
+    public void History_ReportsFactsRecordedBeforeTriggersAsUnknown()
+    {
+        var userData = Path.Combine(_root, "older");
+        Directory.CreateDirectory(userData);
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(userData, "usage.db")};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                CREATE TABLE usage_turns (
+                    workspace_key TEXT NOT NULL, thread_id TEXT NOT NULL, turn_id TEXT NOT NULL, timestamp TEXT NOT NULL,
+                    root_thread_id TEXT NOT NULL, surface TEXT NOT NULL, source_id TEXT NOT NULL, source_mode TEXT NOT NULL,
+                    subject_kind TEXT NOT NULL, subject_id TEXT NOT NULL, subject_label TEXT, context_kind TEXT, context_id TEXT,
+                    context_label TEXT, model TEXT, reasoning_effort TEXT, speed TEXT, llm_call_count INTEGER NOT NULL,
+                    input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL, cached_input_tokens INTEGER NOT NULL,
+                    cache_write_input_tokens INTEGER NOT NULL, reasoning_output_tokens INTEGER NOT NULL, cost_usd REAL,
+                    PRIMARY KEY (workspace_key, thread_id, turn_id));
+                INSERT INTO usage_turns VALUES ('w', 't0', 'turn_001', '2026-05-30T08:00:00.0000000+00:00', 't0', 'desktop',
+                    'desktop', 'serverManaged', 'thread', 't0', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, 7, 0, 0, 0, 0, NULL);
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        using var upgraded = new UsageStatisticsDatabase(userData);
+        new UsageStatisticsStore(upgraded, _root).Record(new TokenUsageRecord
+        {
+            Timestamp = DateTimeOffset.Parse("2026-05-30T09:00:00Z", CultureInfo.InvariantCulture),
+            SourceId = "desktop", SourceMode = TokenUsageSourceModes.ServerManaged, SubjectKind = TokenUsageSubjectKinds.Thread,
+            SubjectId = "t1", SubjectLabel = "t1", ThreadId = "t1", TurnId = "turn_001", InputTokens = 3, TurnTrigger = "user"
+        });
+
+        var history = new UsageAnalyticsService(upgraded).GetHistory(new UsageHistoryQuery(
+            UsageMetric.Tokens, UsageDimension.Trigger, UsageDateRange.Create(null, null, 0), UsageHistoryQuery.DefaultTopLimit));
+        var series = history.Series.ToDictionary(value => value.Key, value => value.Total);
+        Assert.Equal(7, series[UsageAnalyticsNames.UnknownKey]);
+        Assert.Equal(3, series["user"]);
+    }
+
     private void RecordTurn(
         string threadId,
         string completedAtUtc,
@@ -293,7 +356,8 @@ public sealed class UsageAnalyticsServiceTests : IDisposable
         int llmCalls = 1,
         string? reasoning = null,
         string? speed = null,
-        decimal? cost = null)
+        decimal? cost = null,
+        string? trigger = null)
     {
         _facts.Record(new TokenUsageRecord
         {
@@ -314,7 +378,8 @@ public sealed class UsageAnalyticsServiceTests : IDisposable
             OutputTokens = output,
             CachedInputTokens = cached,
             CacheWriteInputTokens = cacheWrite,
-            CostUsd = cost
+            CostUsd = cost,
+            TurnTrigger = trigger
         });
     }
 

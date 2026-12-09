@@ -24,7 +24,8 @@ public sealed partial class SessionService : IBackgroundTaskNotifications
             Status = report.Status,
             KindStatus = report.Status,
             Summary = report.Summary,
-            Result = report.Result
+            Result = report.Result,
+            MayWake = report.Wake
         };
         var reportQueueId = "queued_thread_" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(report.NotificationId)));
         var (_, wake, added) = await InvokeThreadCommandAsync(threadId,

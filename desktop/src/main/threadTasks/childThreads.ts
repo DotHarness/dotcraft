@@ -3,6 +3,7 @@ import { currentThreadProject, type ThreadProject, type ThreadProjectHost } from
 import type { AppServerRequestClient } from '../desktopRuntimeThreadTools'
 import { STANDALONE_CHAT_INSTRUCTIONS } from '../../shared/chatFolders'
 import { TASK_LIST_INSTRUCTIONS, withTaskListInstructions } from '../../shared/taskListInstructions'
+import type { TurnOriginParams } from '../../shared/turnTriggers'
 import type {
   ThreadTaskDefaults,
   ThreadTaskReasoningEffort,
@@ -130,13 +131,15 @@ export async function createChildThread(connection: ThreadTaskConnection, spec: 
 export async function startChildTurn(
   connection: ThreadTaskConnection,
   threadId: string,
-  text: string
+  text: string,
+  origin: TurnOriginParams
 ): Promise<JsonObject | null> {
   try {
     const result = await connection.request<{ turn?: JsonObject }>('turn/start', {
       threadId,
       input: [{ type: 'text', text }],
-      identity: desktopIdentity(connection.workspacePath)
+      identity: desktopIdentity(connection.workspacePath),
+      ...origin
     })
     return result.turn ?? null
   } catch (error) {

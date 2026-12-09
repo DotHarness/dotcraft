@@ -7,4 +7,5 @@ public sealed record ThreadTaskReport(
     string Status,
     string Summary,
     string? Project,
-    string? Result);
+    string? Result,
+    bool Wake = true);

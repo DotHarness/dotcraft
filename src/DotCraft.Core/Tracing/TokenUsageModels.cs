@@ -48,6 +48,13 @@ public sealed class TokenUsageRecord
     /// <summary>Root thread this turn rolls up into; equals <see cref="ThreadId"/> for top-level threads.</summary>
     public string? RootThreadId { get; init; }
 
+    public string? TurnTrigger { get; init; }
+
+    /// <summary>Lineage root, the Turn itself when it has no parent.</summary>
+    public string? OriginRootThreadId { get; init; }
+
+    public string? OriginRootTurnId { get; init; }
+
     public string? Model { get; init; }
 
     public string? ReasoningEffort { get; init; }

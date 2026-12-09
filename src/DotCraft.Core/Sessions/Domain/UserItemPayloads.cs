@@ -154,6 +154,9 @@ public sealed record SessionInputSnapshot
     /// UserMessage payload as <see cref="UserMessagePayload.SentAsGoal"/>.
     /// </summary>
     public bool? SentAsGoal { get; init; }
+
+    /// <summary>Client-supplied trigger and lineage, ignored when the input joins a running Turn.</summary>
+    public TurnOrigin? Origin { get; init; }
 }
 
 /// <summary>
@@ -162,6 +165,8 @@ public sealed record SessionInputSnapshot
 public sealed record QueuedTurnInput
 {
     public string? ClientUserMessageId { get; init; }
+
+    public TurnOrigin? Origin { get; init; }
 
     public string Id { get; init; } = string.Empty;
 

@@ -453,6 +453,7 @@ describe('desktop runtime thread tools', () => {
       ['turn/startOrEnqueue', {
         threadId: 'thread-1',
         input: [{ type: 'text', text: 'follow up' }],
+        turnTrigger: 'agentSendMessage',
         model: 'model-b',
         reasoning: { enabled: true, effort: 'ultra' }
       }]

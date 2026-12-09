@@ -2,18 +2,21 @@ import type { TurnStartOrEnqueueResult } from '@dotcraft/sdk/contracts'
 import type { AppServerRequestClient, DynamicToolCallResult } from './desktopRuntimeThreadTools'
 import type { ThreadTaskReasoningEffort } from '../shared/threadTasks'
 import { readAppServerErrorFields } from '../shared/appServerError'
+import type { TurnOriginParams } from '../shared/turnTriggers'
 
 export async function submitThreadMessage(
   client: AppServerRequestClient,
   threadId: string,
   prompt: string,
   model: string | undefined,
-  reasoningEffort: ThreadTaskReasoningEffort | undefined
+  reasoningEffort: ThreadTaskReasoningEffort | undefined,
+  origin: TurnOriginParams
 ): Promise<DynamicToolCallResult> {
   try {
     const { turn, queuedInput } = await client.sendRequest<TurnStartOrEnqueueResult>('turn/startOrEnqueue', {
       threadId,
       input: [{ type: 'text', text: prompt }],
+      ...origin,
       ...(model ? { model } : {}),
       ...(reasoningEffort ? { reasoning: { enabled: true, effort: reasoningEffort } } : {})
     })

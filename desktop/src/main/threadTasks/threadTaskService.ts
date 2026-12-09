@@ -20,6 +20,8 @@ import {
 import type { AddedThreadTask, NewThreadTask, ThreadTaskStore } from './threadTaskStore'
 import { TurnAudienceTracker } from './turnAudience'
 import type { DesktopLinkedChats } from './linkedChats'
+import { agentTurnOrigin } from './turnOrigins'
+import { DESKTOP_TURN_TRIGGERS } from '../../shared/turnTriggers'
 import { callingThread, connectThreadProject, currentThreadProject, resolveThreadProject, ThreadProjectError } from './threadProjects'
 
 export const MAX_AUTO_STARTS = 10
@@ -355,7 +357,8 @@ export class DesktopThreadTasks {
     })
     try {
       const target = await this.taskTarget(connection, task)
-      const turn = await startChildTurn(target, childThreadId, composeBrief(brief.prompt as string, brief.background))
+      const turn = await startChildTurn(target, childThreadId, composeBrief(brief.prompt as string, brief.background),
+        await agentTurnOrigin(connection, DESKTOP_TURN_TRIGGERS.agentCreateThread, task))
       const started = this.host.store.update(task.threadId, task.id, { state: 'started' }) ?? task
       return { kind: 'started', task: started, thread, turn }
     } catch (error) {
@@ -393,7 +396,8 @@ export class DesktopThreadTasks {
     const childThreadId = thread.id
     this.host.store.update(task.threadId, task.id, { childThreadId, prompt, background })
     try {
-      const turn = await startChildTurn(target, childThreadId, composeBrief(prompt, background))
+      const turn = await startChildTurn(target, childThreadId, composeBrief(prompt, background),
+        await agentTurnOrigin(connection, DESKTOP_TURN_TRIGGERS.agentCreateThread, task))
       const started = this.host.store.update(task.threadId, task.id, { state: 'started' }) ?? task
       return { kind: 'started', task: started, thread, turn }
     } catch (error) {

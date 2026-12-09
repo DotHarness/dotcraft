@@ -86,6 +86,7 @@ export function UsageHistoryChart({
   ]
   const groupOptions: SegmentedOption<UsageHistoryGroup>[] = [
     { value: 'surface', label: t('settings.usage.history.group.surface') },
+    { value: 'trigger', label: t('settings.usage.history.group.trigger') },
     { value: 'model', label: t('settings.usage.history.group.model') },
     { value: 'tokenType', label: t('settings.usage.history.group.tokenType'), disabled: metric === 'cost' }
   ]

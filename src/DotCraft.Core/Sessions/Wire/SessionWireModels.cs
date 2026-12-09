@@ -308,6 +308,17 @@ public sealed record SessionWireTurn
 
     public TurnInitiatorContext? Initiator { get; init; }
 
+    public string? TurnTrigger { get; init; }
+
+    public string? ParentThreadId { get; init; }
+
+    public string? ParentTurnId { get; init; }
+
+    /// <summary>Lineage root, the Turn itself when it has no parent.</summary>
+    public string? RootThreadId { get; init; }
+
+    public string? RootTurnId { get; init; }
+
     /// <summary>
     /// Items produced during this turn. Populated in turn/completed and turn/started notifications.
     /// </summary>

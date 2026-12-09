@@ -78,7 +78,27 @@ public sealed class UsageStatisticsDatabase : IDisposable
                 );
                 """;
             command.ExecuteNonQuery();
+            EnsureColumn(connection, "usage_turns", "turn_trigger");
+            EnsureColumn(connection, "usage_turns", "origin_root_thread_id");
+            EnsureColumn(connection, "usage_turns", "origin_root_turn_id");
         }
+    }
+
+    private static void EnsureColumn(SqliteConnection connection, string table, string column)
+    {
+        using (var inspect = connection.CreateCommand())
+        {
+            inspect.CommandText = $"PRAGMA table_info({table})";
+            using var reader = inspect.ExecuteReader();
+            while (reader.Read())
+            {
+                if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
+                    return;
+            }
+        }
+        using var alter = connection.CreateCommand();
+        alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} TEXT";
+        alter.ExecuteNonQuery();
     }
 
     public SqliteConnection OpenConnection()

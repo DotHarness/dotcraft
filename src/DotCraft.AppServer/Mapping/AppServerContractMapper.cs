@@ -85,6 +85,11 @@ public static class AppServerContractMapper
         HttpStatus = value.HttpStatus,
         OriginChannel = value.OriginChannel,
         Initiator = value.Initiator is null ? null : ThreadContractMapper.ToContract(value.Initiator),
+        TurnTrigger = value.TurnTrigger,
+        ParentThreadId = value.ParentThreadId,
+        ParentTurnId = value.ParentTurnId,
+        RootThreadId = value.RootThreadId,
+        RootTurnId = value.RootTurnId,
         Items = value.Items?.Select(ToContract).ToArray()
     };
 

@@ -68,6 +68,9 @@ public sealed class SessionTurn
     /// </summary>
     public TurnInitiatorContext? Initiator { get; set; }
 
+    /// <summary>Trigger and lineage fixed when the Turn starts from input, null for Turns that did not, such as imported ones.</summary>
+    public TurnOrigin? Origin { get; set; }
+
     [JsonInclude]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal SampledTurnModel? SampledModel { get; set; }
