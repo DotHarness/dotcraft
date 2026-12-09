@@ -29,9 +29,10 @@ The following invariants are normative:
 3. `ActivateAsync` is transactional. Registrations made during activation are invisible until the
    callback succeeds and the generation's call gate is published. Failure or timeout discards the
    staged set.
-4. No long-lived host object calls a raw collectible-ALC object. The runtime registers host-owned,
-   contract-specific adapters; factory results and async streams remain behind the same gate.
-   Plugin tools use the stricter projection in §8.
+4. Built-in contribution contracts use host-owned, contract-specific adapters behind the generation
+   call gate; factory results and async streams remain behind the same gate, and plugin tools use
+   the stricter projection in §8. Custom host-defined `IContributionContract` types pass through
+   staging, commit, revocation, and disposal directly.
 5. Hosts supply their installed bundle sources and trust authority. The installed-plugin runtime
    uses one activation, contribution registration, and teardown flow. Hosts compose the consumers
    they need. Only a host that consumes tools projects plugin tools.
@@ -200,10 +201,10 @@ The catalog reuses kernel contracts. Capability tiers are:
 | Background tasks | `IBackgroundTaskKind` | A | Dynamically resolved by Session Core. `Kind`, `DisplayName`, `TaskIdPrefix`, and `PromptDescription` are copied once at activation. Find, list, stop, and running-owner calls are host-gated and returned task records are verified host-owned. See [Background Tasks](background-tasks.md) |
 | Suggestions | `ICommitMessageSuggester` | B | Authority per request |
 
-The runtime uses an explicit adapter policy for this table. Unknown contribution contracts are
-rejected instead of falling back to an unsafe reflection proxy. Stable metadata and lazy
-collections are copied while the gate is held. Async leases cover task completion and complete
-stream enumeration, not merely method return.
+Built-in contracts in this table use explicit host-owned adapters where stable metadata and lazy
+collections are copied while the gate is held, and async leases cover task completion and complete
+stream enumeration, not merely method return. Custom host-defined `IContributionContract` types
+outside this table pass through directly without a catalog allowlist.
 
 The following are also closed plugin surfaces: root DI mutation, `IDotCraftModule`,
 `WorkspaceRuntime` composition, Session Core replacement, protocol handlers, persistence, and

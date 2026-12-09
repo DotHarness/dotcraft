@@ -10,7 +10,7 @@ using DotCraft.Context.WorldState;
 
 namespace DotCraft.Runtime;
 
-/// <summary>The explicit set of contribution contracts admitted across the collectible boundary.</summary>
+/// <summary>Adapts built-in plugin contribution contracts across the collectible boundary and passes custom contracts through.</summary>
 internal static class PluginContributionAdapters
 {
     public static TContract Adapt<TContract>(TContract target, PluginInvocation invocation)
@@ -41,7 +41,6 @@ internal static class PluginContributionAdapters
                 new CompactableToolPolicyAdapter(value, invocation),
             IChatMiddleware value when typeof(TContract) == typeof(IChatMiddleware) =>
                 new PluginChatMiddlewareAdapter(value, invocation),
-            IToolSource value when typeof(TContract) == typeof(IToolSource) => value,
             IToolPolicyEvaluator value when typeof(TContract) == typeof(IToolPolicyEvaluator) =>
                 new ToolPolicyAdapter(value, invocation),
             IToolApprovalEvaluator value when typeof(TContract) == typeof(IToolApprovalEvaluator) =>
@@ -65,7 +64,7 @@ internal static class PluginContributionAdapters
                 new BackgroundTaskKindAdapter(value, invocation),
             ICommitMessageSuggester value when typeof(TContract) == typeof(ICommitMessageSuggester) =>
                 new CommitMessageSuggesterAdapter(value, invocation),
-            _ => throw Unsupported(typeof(TContract), "The contract is not in the plugin contribution catalog.")
+            _ => target
         };
         return (TContract)adapted;
     }

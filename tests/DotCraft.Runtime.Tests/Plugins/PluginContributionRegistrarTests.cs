@@ -48,12 +48,10 @@ public sealed class PluginContributionRegistrarTests
     }
 
     [Fact]
-    public async Task UnsupportedContractsAndAddsAfterCommit_AreRejected()
+    public async Task InvalidBuiltInRegistrationsAndAddsAfterCommit_AreRejected()
     {
         var registry = new ContributionRegistry();
         var registrar = Create(registry, out var calls);
-        Assert.Throws<InvalidOperationException>(() =>
-            registrar.Add<IUnsupportedContribution>(new UnsupportedContribution()));
         Assert.Throws<InvalidOperationException>(() =>
             registrar.Add<IThreadSystemPromptContextProvider>(new ThreadContextItemProvider()));
         registrar.Commit();
@@ -63,11 +61,30 @@ public sealed class PluginContributionRegistrarTests
 
         Assert.Contains("only during activation", error.Message, StringComparison.Ordinal);
         Assert.Empty(registry.Resolve<IChatContextProvider>());
-        Assert.Empty(registry.Resolve<IUnsupportedContribution>());
         Assert.Empty(registry.Resolve<IThreadSystemPromptContextProvider>());
         registrar.Revoke();
         await calls.CloseAsync();
         Assert.Empty(await registrar.DisposeTargetsAsync());
+    }
+
+    [Fact]
+    public async Task CustomContracts_PassThroughCommitRevokeAndDispose()
+    {
+        var registry = new ContributionRegistry();
+        var registrar = Create(registry, out var calls);
+        var custom = new CustomContribution();
+        registrar.Add<ICustomContribution>(custom);
+
+        Assert.Empty(registry.Resolve<ICustomContribution>());
+
+        registrar.Commit();
+        Assert.Same(custom, Assert.Single(registry.Resolve<ICustomContribution>()));
+
+        registrar.Revoke();
+        Assert.Empty(registry.Resolve<ICustomContribution>());
+        await calls.CloseAsync();
+        Assert.Empty(await registrar.DisposeTargetsAsync());
+        Assert.True(custom.Disposed);
     }
 
     [Fact]
@@ -217,12 +234,15 @@ public sealed class PluginContributionRegistrarTests
         public string? GetContent(SystemPromptSectionContext context) => null;
     }
 
-    private interface IUnsupportedContribution : IContributionContract
+    private interface ICustomContribution : IContributionContract
     {
     }
 
-    private sealed class UnsupportedContribution : IUnsupportedContribution
+    private sealed class CustomContribution : ICustomContribution, IDisposable
     {
+        public bool Disposed { get; private set; }
+
+        public void Dispose() => Disposed = true;
     }
 
     private sealed class CountingChatClient : IChatClient
