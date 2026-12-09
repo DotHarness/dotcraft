@@ -27,7 +27,7 @@ public sealed class AutomationTools(AutomationService service, string? planningT
         [Description("Current version required for update.")] int? expectedVersion = null,
         [MaxLength(AutomationService.MaxOutcomeSummaryChars)]
         [Description("Optional report summary.")] string? summary = null,
-        [Description("Whether a meaningful change occurred.")] bool? important = null,
+        [Description("Whether the user should know about this run now. True for completion, failure, a material state change, or required user action. False when the state is unchanged or still in progress.")] bool? important = null,
         CancellationToken cancellationToken = default)
     {
         var context = ToolHostExecutionScope.Current;
