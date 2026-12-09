@@ -14,6 +14,7 @@ interface SourceControlState {
   effectiveProvider: string | null
   status: string | null
   perforceChangelist: boolean | null
+  gitReview: boolean
   ensure: (workspacePath: string | null | undefined, capable: boolean) => void
   refresh: (workspacePath: string | null | undefined, capable: boolean) => Promise<void>
 }
@@ -54,11 +55,12 @@ export const useSourceControlStore = create<SourceControlState>((set, get) => ({
   effectiveProvider: null,
   status: null,
   perforceChangelist: null,
+  gitReview: false,
   ensure: (workspacePath, capable) => {
     if (!capable || !workspacePath) {
       if (get().workspacePath !== null) {
         ++refreshToken
-        set({ workspacePath: null, bindingStatus: 'loading', effectiveProvider: null, status: null, perforceChangelist: null })
+        set({ workspacePath: null, bindingStatus: 'loading', effectiveProvider: null, status: null, perforceChangelist: null, gitReview: false })
       }
       return
     }
@@ -66,7 +68,7 @@ export const useSourceControlStore = create<SourceControlState>((set, get) => ({
     const current = get()
     if (current.workspacePath === workspacePath && current.bindingStatus !== 'error') return
     // Clear the previous workspace's provider while the new binding loads.
-    set({ workspacePath, bindingStatus: 'loading', effectiveProvider: null, status: null, perforceChangelist: null })
+    set({ workspacePath, bindingStatus: 'loading', effectiveProvider: null, status: null, perforceChangelist: null, gitReview: false })
     void get().refresh(workspacePath, capable)
   },
   refresh: async (workspacePath, capable) => {
@@ -78,6 +80,7 @@ export const useSourceControlStore = create<SourceControlState>((set, get) => ({
         status?: string
         capabilities?: {
           perforceChangelist?: boolean
+          gitReview?: boolean
         }
       }
       // Apply only if this is still the latest refresh; the response describes the current
@@ -88,7 +91,8 @@ export const useSourceControlStore = create<SourceControlState>((set, get) => ({
         bindingStatus: 'ready',
         effectiveProvider: snap?.effectiveProvider ?? null,
         status: snap?.status ?? null,
-        perforceChangelist: snap?.capabilities?.perforceChangelist ?? null
+        perforceChangelist: snap?.capabilities?.perforceChangelist ?? null,
+        gitReview: snap?.capabilities?.gitReview === true
       })
     } catch {
       if (token !== refreshToken || get().bindingStatus === 'ready') return

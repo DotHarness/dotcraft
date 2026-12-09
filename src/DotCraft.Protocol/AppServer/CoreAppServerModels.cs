@@ -3808,6 +3808,10 @@ public sealed class SourceControlCapabilities : ExtensibleJsonObject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<bool> GitCommit { get; init; }
 
+    [JsonPropertyName("gitReview")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<bool> GitReview { get; init; }
+
     [JsonPropertyName("perforceBinding")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<bool> PerforceBinding { get; init; }

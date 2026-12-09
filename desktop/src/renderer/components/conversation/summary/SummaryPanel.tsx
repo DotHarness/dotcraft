@@ -1,6 +1,6 @@
 import type { DesktopPluginThreadSurfaceContext } from '@dotcraft/plugin'
 import { Clock, Lightbulb } from 'lucide-react'
-import { useMemo, type JSX } from 'react'
+import { useEffect, useMemo, useState, type JSX } from 'react'
 import { useLocale, useT } from '../../../contexts/LocaleContext'
 import { RobotAvatar } from '../../agents/RobotAvatar'
 import { DesktopPluginSurface } from '../../desktopPlugins/DesktopPluginSurface'
@@ -13,7 +13,8 @@ import { SideChatsSection } from './SideChatsSection'
 import { ContextSection } from './ContextSection'
 import { EnvironmentSection } from './EnvironmentSection'
 import type { SummaryAutomation, SummaryState } from './feed'
-import { changeTotals, extractSources, webSearchActivity, workflowCallIds } from './sources'
+import type { ChangesEntry } from '../../../stores/changesReview'
+import { extractSources, latestTurnChangeTotals, webSearchActivity, workflowCallIds, type FileChanges } from './sources'
 import { useSummaryState } from './store'
 import type { SummaryServices } from './summaryServices'
 import { GLYPH, Row, Section } from './SummaryRows'
@@ -81,6 +82,14 @@ function automationNote(automation: SummaryAutomation, locale: string, paused: s
   return automation.nextRunAt ? formatNextRun(automation.nextRunAt, locale) ?? undefined : undefined
 }
 
+function useChangesEntry(services: SummaryServices, threadId: string, roots: readonly string[]): ChangesEntry | null {
+  const [entry, setEntry] = useState<ChangesEntry | null>(null)
+  const rootsKey = roots.join('\u0000')
+  const stableRoots = useMemo(() => roots, [rootsKey])
+  useEffect(() => services.changesReview.watch(threadId, stableRoots, setEntry), [services, threadId, stableRoots])
+  return entry
+}
+
 function workspaceName(workspacePath: string | null): string | null {
   const name = workspacePath?.replace(/[\\/]+$/, '').split(/[\\/]/).pop()
   return name || null
@@ -107,7 +116,12 @@ export function SummaryPanel({
   const sources = useMemo(() => extractSources(items ?? [], workspacePath), [items, workspacePath])
   const webSearch = useMemo(() => webSearchActivity(items ?? []) != null, [items])
   const turnDiffs = state?.turnDiffs
-  const changes = useMemo(() => changeTotals(items ?? [], turnDiffs), [items, turnDiffs])
+  const roots = workspacePath ? services.workspaces.roots(workspacePath, threadId) : []
+  const entry = useChangesEntry(services, threadId, roots)
+  const changes = useMemo((): FileChanges | null => {
+    if (!entry) return null
+    return entry.source === 'last-turn' ? latestTurnChangeTotals(items ?? [], turnDiffs) : entry.changes
+  }, [entry, items, turnDiffs])
   const workflowCalls = useMemo(() => workflowCallIds(items ?? []), [items])
   const pluginContext = useMemo<DesktopPluginThreadSurfaceContext>(
     () => ({ workspacePath, threadId, busy }),
@@ -210,7 +224,7 @@ export function SummaryPanel({
         services={services}
         threadId={threadId}
         workspacePath={workspacePath}
-        roots={workspacePath ? services.workspaces.roots(workspacePath, threadId) : []}
+        roots={roots}
         changes={changes}
       />
     </div>

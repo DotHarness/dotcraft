@@ -1171,6 +1171,7 @@ Errors use the JSON-RPC 2.0 error object. `error.message` is always an English d
 | `-32104` | Command execution | `command/exec`: program or directory missing, cannot start, or directory blocked. |
 | `-32106` | Worktree environment | Worktree methods ([Section 4.17.7](#4177-environments)): `error.data.code` is `environmentInvalid`, `creationCancelled`, or `cleanupFailed`; `cleanupFailed` carries `error.data.params.path`, `exitCode`, and `outputTail`. |
 | `-32107` | Worktree in use | `thread/worktree/handoff` to local: another program holds the worktree folder; `error.data.params.path` is the folder. |
+| `-32108` | Git review | `sourceControl/review/*`: a Git command failed or timed out, with `error.data.code` `GitCommandFailed` or `Timeout`. |
 
 Automation task methods (`automation/*`) share this error space; their params, results, and persisted shapes are owned by the automations feature.
 
@@ -2354,9 +2355,9 @@ Notification `{ source, regions, changedAt }`, emitted after write completion an
 
 ### 25A.1 Scope
 
-These methods bind a workspace to a source control provider, test Perforce connectivity, and expose the Perforce pending-changelist workflow: provider selection, connection configuration, connectivity testing, thread-scoped changelist targets, changelist creation, and changelist preparation. They never submit or shelve and are not a general version-control console.
+These methods bind a workspace to a source control provider, test Perforce connectivity, expose the Perforce pending-changelist workflow (provider selection, connection configuration, connectivity testing, thread-scoped changelist targets, changelist creation, and changelist preparation), and read Git comparisons for a thread's Changes review ([Section 25A.10](#25a10-git-review)). They never submit, shelve, stage, or commit and are not a general version-control console.
 
-- Gated by `capabilities.sourceControlManagement`, advertised when a workspace `.craft` path is available (otherwise `-32601`). Perforce changelist UI and RPCs are additionally gated by `sourceControl/get.capabilities.perforceChangelist`, which is `false` while Perforce is offline.
+- Gated by `capabilities.sourceControlManagement`, advertised when a workspace `.craft` path is available (otherwise `-32601`). Perforce changelist UI and RPCs are additionally gated by `sourceControl/get.capabilities.perforceChangelist`, which is `false` while Perforce is offline. Git review is gated by `sourceControl/get.capabilities.gitReview`.
 - All Perforce work runs in the AppServer environment with the workspace as working directory, so results reflect the machine, PATH, and credentials that own the workspace. Clients never run `p4`.
 - Credentials are never persisted: `sourceControl/update` rejects any password field, and the `password` given to `sourceControl/test` is used once for a login attempt (passed via stdin), never stored, returned, or logged. Long-lived authentication relies on the server-side ticket.
 
@@ -2369,7 +2370,7 @@ Params `{}`. Returns the effective binding snapshot from merged global and works
 - `status`: derived ([Section 25A.9](#25a9-status-and-error-taxonomy)) — `notConfigured` with no provider, `notTested` for an untested Perforce binding this session, `offline` when `perforce.online` is `false`. Live connectivity comes only from `sourceControl/test`.
 - `workspacePath`: absolute path owned by this AppServer.
 - `perforce`: non-sensitive connection fields (`port`, `client`, `user`, `charset`, `p4ConfigName`, `p4ExecutablePath`, `timeoutSeconds`, `online`, `autoOffline`); never a password or ticket; null without Perforce config.
-- `capabilities`: `perforceChangelist` (only when the effective provider is Perforce and online), `gitCommit` (only for Git), `perforceBinding`, and `perforceShelve`/`perforceSubmit` (always `false`).
+- `capabilities`: `perforceChangelist` (only when the effective provider is Perforce and online), `gitCommit` and `gitReview` (only for Git), `perforceBinding`, and `perforceShelve`/`perforceSubmit` (always `false`).
 
 ### 25A.3 `sourceControl/update`
 
@@ -2425,6 +2426,53 @@ Live changelist RPCs require the effective provider to be Perforce and online; o
 | `error` | Configuration or connectivity error. |
 
 Error and warning codes: `P4ExecutableNotFound`, `P4ExecutableInvalid`, `P4ConfigMissing`, `MissingPort`, `MissingClient`, `MissingUser`, `ServerUnavailable`, `Timeout`, `SSLTrustRequired`, `LoginRequired`, `AuthenticationFailed`, `ClientNotFound`, `ClientHostMismatch`, `ClientRootMismatch`, `WorkspaceNotMapped`, `WorkspaceOutsideClientRoot`, `Unknown`. Codes are stable; servers send `code` plus English `fallbackText`, clients localize and fall back to `fallbackText` for unknown codes.
+
+### 25A.10 Git Review
+
+These methods read the Git comparisons a thread's Changes review shows. Which comparison a client shows, and what its entry counts, belong to [Changes Review](../features/changes-review.md). Git runs in the AppServer environment, read-only and without optional locks, so a review never blocks the user's own Git commands.
+
+| Method | Params | Result |
+|---|---|---|
+| `sourceControl/review/summary` | `{ threadId, root?, source }` | `ReviewSummary` |
+| `sourceControl/review/diff` | `{ threadId, root?, source, paths }` | `{ status, files }` |
+| `sourceControl/review/watch` | `{ watchId, threadId, root? }` | `{ status, repositoryRoot }` |
+| `sourceControl/review/unwatch` | `{ watchId }` | `{}` |
+
+`sourceControl/review/changed` is a notification `{ watchId }`.
+
+**Folder.** `threadId` selects the thread. `root` is an absolute path equal to the thread's `effectiveWorkspacePath` or one of its `runtimeWorkspaceRoots`, defaulting to `effectiveWorkspacePath`. Any other `root` is `-32602`. The review covers the Git work tree that contains `root`.
+
+**Source.** `source` is `uncommitted`, `unstaged`, `staged`, or `branch`. `branch` resolves its base ref as Changes Review defines and compares the merge base of `HEAD` and that ref with the working tree.
+
+**Status.** Results carry `status`. Only `ok` carries data. The others describe why the folder has no Git review and are not errors, so a client can show Last turn without parsing failures:
+
+| Status | Meaning |
+|---|---|
+| `ok` | The comparison was read. |
+| `providerNotGit` | The workspace's source control provider is not `git`. |
+| `notRepository` | `root` is not inside a Git work tree. |
+| `gitUnavailable` | Git could not run on the AppServer host. |
+| `noBase` | `source` is `branch` and no base ref resolves. |
+
+A Git command that fails or exceeds 30 seconds fails the request with `-32108`, `error.data.code` `GitCommandFailed` or `Timeout`, and English `error.data.fallbackText`.
+
+**`ReviewSummary`** with `status: "ok"`:
+
+| Field | Meaning |
+|---|---|
+| `repositoryRoot` | Absolute path of the work tree root. |
+| `source` | The source compared. |
+| `head` | `{ branch, sha }`. `branch` is `null` on a detached `HEAD`. `sha` is `null` before the first commit. |
+| `base` | For `branch`: `{ ref, mergeBaseSha }`. Otherwise `null`. |
+| `files` | `ReviewFile[]` ordered by `path`. |
+| `totals` | `{ files, additions, deletions }` over `files`. |
+| `untrackedOmitted` | Number of untracked files left out beyond the first 500, else `0`. |
+
+`ReviewFile`: `path` (repository-relative, `/`-separated), `previousPath` (renames, else `null`), `kind` (`added`, `modified`, `deleted`, `renamed`, `untracked`), `additions`, `deletions`, and `binary`. A binary file, or an untracked file over 1 MiB, has `binary: true` and zero counts.
+
+**`sourceControl/review/diff`.** `paths` lists 1 to 100 repository-relative paths from the summary. Each entry of `files` is `{ path, diff, truncated }`: `diff` is a Git-style unified diff of that file for the source, an untracked file shown as added. A diff over 512 KiB, or a binary file, returns `diff: ""` and `truncated: true`. A path with no change in the source returns `diff: ""` and `truncated: false`. The diff reflects the work tree when it is read, so a client that rendered an older summary reads the summary again on `sourceControl/review/changed`.
+
+**Watching.** `sourceControl/review/watch` reports changes to the work tree, the index, `HEAD`, and refs of the folder's repository. `watchId` is client-chosen and connection-scoped, and reusing an active id is `-32602`. A non-`ok` status starts no watch. Changes are coalesced for about 300 ms per notification, and a notification means the review may have changed. Watches end with `sourceControl/review/unwatch` (unknown ids succeed) or connection close.
 
 ## 25B. File System Methods
 

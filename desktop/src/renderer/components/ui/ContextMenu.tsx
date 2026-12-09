@@ -14,8 +14,10 @@ export interface ContextMenuItem {
   trailing?: ReactNode
   /** Keyboard shortcut shown dimmed at the trailing edge. */
   shortcut?: string
+  detail?: ReactNode
   selection?: 'radio' | 'checkbox'
   checked?: boolean
+  leadingCheck?: boolean
   /** Native tooltip describing what the item does (shown on hover). */
   title?: string
   danger?: boolean
@@ -46,7 +48,12 @@ function menuItemRole(item: ContextMenuItem): 'menuitem' | 'menuitemradio' | 'me
 
 function menuItemTrailing(item: ContextMenuItem): ReactNode {
   if (item.trailing) return item.trailing
-  return item.selection && item.checked ? <Check size={14} aria-hidden /> : null
+  return item.selection && item.checked && !item.leadingCheck ? <Check size={14} aria-hidden /> : null
+}
+
+function menuItemIcon(item: ContextMenuItem): ReactNode {
+  if (!item.leadingCheck) return item.icon
+  return item.checked ? <Check size={14} aria-hidden /> : <span />
 }
 
 function MenuLabel({ label }: { label: string }): JSX.Element {
@@ -342,7 +349,7 @@ export function ContextMenu({
               setHoveredItemIndex((current) => current === i ? null : current)
             }}
           >
-            {item.icon && (
+            {menuItemIcon(item) && (
               <span
                 aria-hidden="true"
                 style={{
@@ -354,10 +361,11 @@ export function ContextMenu({
                   flexShrink: 0
                 }}
               >
-                {item.icon}
+                {menuItemIcon(item)}
               </span>
             )}
-            {item.label}
+            {item.detail ? <span style={MENU_ITEM_LABEL_STYLE}>{item.label}</span> : item.label}
+            {item.detail ? <MenuItemDetail>{item.detail}</MenuItemDetail> : null}
             {item.shortcut ? <MenuItemShortcut>{item.shortcut}</MenuItemShortcut> : null}
             {trailing ? <MenuItemTrailing>{trailing}</MenuItemTrailing> : null}
             {item.submenu && (
@@ -464,7 +472,7 @@ export function ContextMenu({
                   setHoveredSubmenuItemIndex((current) => current === i ? null : current)
                 }}
               >
-                {item.icon && (
+                {menuItemIcon(item) && (
                   <span
                     aria-hidden="true"
                     style={{
@@ -476,10 +484,11 @@ export function ContextMenu({
                       flexShrink: 0
                     }}
                   >
-                    {item.icon}
+                    {menuItemIcon(item)}
                   </span>
                 )}
-                {item.label}
+                {item.detail ? <span style={MENU_ITEM_LABEL_STYLE}>{item.label}</span> : item.label}
+                {item.detail ? <MenuItemDetail>{item.detail}</MenuItemDetail> : null}
                 {item.shortcut ? <MenuItemShortcut>{item.shortcut}</MenuItemShortcut> : null}
                 {trailing ? <MenuItemTrailing>{trailing}</MenuItemTrailing> : null}
               </button>
@@ -496,6 +505,16 @@ export function ContextMenu({
   )
 
   return createPortal(<LayerBoundary>{menu}</LayerBoundary>, document.body) as JSX.Element
+}
+
+const MENU_ITEM_LABEL_STYLE = { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const
+
+function MenuItemDetail({ children }: { children: ReactNode }): JSX.Element {
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', paddingLeft: 12, flexShrink: 0 }}>
+      {children}
+    </span>
+  )
 }
 
 function MenuItemShortcut({ children }: { children: string }): JSX.Element {

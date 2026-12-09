@@ -17,6 +17,7 @@ interface FileDiffSectionProps {
   mode: ChangesDiffMode
   wordWrap: boolean
   expanded: boolean
+  note?: string
   registerSection: (key: string, node: HTMLElement | null) => void
   onToggle: () => void
 }
@@ -27,6 +28,7 @@ export function FileDiffSection({
   mode,
   wordWrap,
   expanded,
+  note,
   registerSection,
   onToggle
 }: FileDiffSectionProps): JSX.Element {
@@ -117,8 +119,8 @@ export function FileDiffSection({
       </ActionTooltip>
       {expanded && (
         <div style={{ background: 'var(--bg-primary)' }}>
-          {row.truncated
-            ? <p className={styles.truncatedNote}>{t('changes.truncated')}</p>
+          {row.truncated || note
+            ? <p className={styles.truncatedNote}>{row.truncated ? t('changes.truncated') : note}</p>
             : <DiffViewer diff={file} workspacePath={workspacePath} mode={mode} wordWrap={wordWrap} />}
         </div>
       )}

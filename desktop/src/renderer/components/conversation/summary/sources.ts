@@ -94,6 +94,20 @@ export function changeTotals(
   return totals
 }
 
+export function latestTurnChangeTotals(
+  items: readonly SummaryItem[],
+  turnDiffs: ReadonlyMap<string, FileChanges> = new Map()
+): FileChanges | null {
+  for (let index = items.length - 1; index >= 0; index--) {
+    const item = items[index]
+    const content = item.type === 'toolResult' ? item.payload.structuredContent : null
+    if (isRecord(content) && content.kind === 'fileChange') {
+      return changeTotals(items.filter((candidate) => candidate.turnId === item.turnId), turnDiffs)
+    }
+  }
+  return null
+}
+
 export function sumChanges(changes: Iterable<ChangeTotals>): ChangeTotals {
   let additions = 0
   let deletions = 0

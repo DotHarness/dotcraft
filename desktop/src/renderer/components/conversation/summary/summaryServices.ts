@@ -41,8 +41,10 @@ import { compactThreadContext } from '../../../utils/manualCompaction'
 import { setThreadAutoCompactWindow } from './threadAutoCompactWindow'
 import { openSkill } from '../../../utils/openSkill'
 import { loadLocalImageDataUrl } from '../imagePreview/galleryImages'
-import { viewerRootsFor } from '../../../utils/viewerRoots'
+import { threadViewerRoots } from '../../../utils/threadRoots'
 import type { AutoCompactWindowChoice } from './autoCompactWindow'
+import type { ChangesEntry } from '../../../stores/changesReview'
+import { watchDesktopChangesEntry } from '../../../hooks/useChangesReview'
 import {
   onThreadWorktreeEnvironmentChange,
   setThreadWorktreeEnvironment,
@@ -91,6 +93,9 @@ export interface SummaryServices {
     onChange(threadId: string, listener: (state: SummaryContextState) => void): () => void
     compact(threadId: string): Promise<void>
     setWindow(threadId: string, tokens: number | null): Promise<void>
+  }
+  readonly changesReview: {
+    watch(threadId: string, roots: readonly string[], listener: (entry: ChangesEntry) => void): () => void
   }
   readonly navigation: {
     openDetailPanel(tab: SystemDetailTab): void
@@ -177,6 +182,9 @@ export const desktopSummaryServices: SummaryServices = {
       }
     }
   },
+  changesReview: {
+    watch: watchDesktopChangesEntry
+  },
   navigation: {
     openDetailPanel: (tab) => {
       if (tab === 'changes') useUIStore.getState().showChangesForKey(null)
@@ -192,18 +200,7 @@ export const desktopSummaryServices: SummaryServices = {
     async readImageAttachment(path) {
       return loadLocalImageDataUrl(path, useThreadStore.getState().activeThreadId ?? undefined)
     },
-    roots(workspacePath, threadId) {
-      const { activeThread, threadList } = useThreadStore.getState()
-      const thread = activeThread?.id === threadId
-        ? activeThread
-        : threadList.find((candidate) => candidate.id === threadId)
-      const worktreeSourcePath = thread?.worktree
-        ? (activeThread?.id === threadId ? activeThread.configuration?.cwd : undefined) ?? thread.worktree.sourceWorkspacePath
-        : undefined
-      return viewerRootsFor(
-        thread?.effectiveWorkspacePath ?? workspacePath, thread?.workspacePath ?? workspacePath, worktreeSourcePath
-      )
-    }
+    roots: threadViewerRoots
   },
   ui: {
     showError: (message) => {

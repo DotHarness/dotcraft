@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changeTotals, diffTotals, extractSources, rolledBackTurns, sumChanges, toSummaryItem, webSearchActivity, workflowCallIds, type SummaryItem } from '../components/conversation/summary/sources'
+import { changeTotals, diffTotals, extractSources, latestTurnChangeTotals, rolledBackTurns, sumChanges, toSummaryItem, webSearchActivity, workflowCallIds, type SummaryItem } from '../components/conversation/summary/sources'
 import { changesByFolder } from '../components/conversation/summary/folderChanges'
 
 let counter = 0
@@ -234,6 +234,21 @@ describe('Summary changes', () => {
       later
     ], new Map([['turn-1', new Map([['notes.md', { additions: 5, deletions: 0 }]])]]))
     expect(sumChanges(totals!.values())).toEqual({ additions: 7, deletions: 0 })
+  })
+
+  it('counts only the latest turn that changed files for Last turn', () => {
+    const later = item('toolResult', {
+      callId: 'c3',
+      toolName: 'EditFile',
+      structuredContent: { kind: 'fileChange', changes: [{ path: 'b.ts', kind: 'update', additions: 2, deletions: 1 }] }
+    }, 'turn-2')
+    const totals = latestTurnChangeTotals([
+      edit('c1', [{ path: 'notes.md', kind: 'add', additions: 5, deletions: 0 }]),
+      later,
+      call('c4', 'ReadFile', { path: 'a.ts' })
+    ])
+    expect(totals).toEqual(new Map([['b.ts', { additions: 2, deletions: 1 }]]))
+    expect(latestTurnChangeTotals([call('c5', 'ReadFile', { path: 'a.ts' })])).toBeNull()
   })
 
   it('counts added and removed lines inside diff hunks only, per file', () => {
