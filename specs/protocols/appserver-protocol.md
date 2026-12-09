@@ -773,7 +773,7 @@ Set a queued input's delivery status before admission. Params `threadId`, `expec
 
 ### 5.2.6 `turn/queue/start`
 
-Start one queued input as a new Turn now. Params `threadId`, optional `queuedInputId` (default: the first `queued` item). Result: `{ turnId }`.
+Start one queued input as a new Turn now. Params `threadId`, optional `queuedInputId` (default: the first `queued` item other than a thread report sent with `wake = false`, which joins that Turn as guidance). Result: `{ turnId }`.
 
 - Fails with `-32012` while a Turn or blocking maintenance is active, leaving the queue unchanged, and with not-found for an unknown `queuedInputId`.
 - A queue paused because the latest Turn was cancelled resumes: after this Turn completes, the rest of the queue starts in order. `thread/read` reports the pause as `runtime.queuePaused`.
