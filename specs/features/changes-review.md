@@ -42,7 +42,7 @@ Each thread has a current source. Until the user chooses one, it is the default:
 2. Otherwise Branch, when it has changed files.
 3. Otherwise Last turn.
 
-The default is evaluated again whenever the review is read and the user has not chosen. Unstaged leads because it is the work still in progress, whether the agent or the user made it: staged changes have already been looked at, and Branch adds commits that are already settled. A user's choice holds for that thread until the client closes the thread's view or restarts, and is not synchronized between clients.
+The default is evaluated again whenever the review is read and the user has not chosen. Unstaged leads because it is the work still in progress, whether the agent or the user made it: staged changes have already been looked at, and Branch adds commits that are already settled. A user's choice holds for that thread until the client restarts, and is not synchronized between clients.
 
 The source picker lists the available sources in the order of the table above, grouped as Last turn, then the Git sources, and shows each source's line totals beside its name, so the user sees where the changes are before switching. A source whose totals are still loading shows none.
 
