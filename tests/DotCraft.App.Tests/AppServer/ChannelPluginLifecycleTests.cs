@@ -47,7 +47,7 @@ public sealed class ChannelPluginLifecycleTests
             Assert.NotEqual(firstPid, secondPid);
 
             WriteLauncher(entry, "updated");
-            Assert.True(deployer.RefreshPlugin(key, []));
+            Assert.True(deployer.RefreshPlugin(key, []).Updated);
             PublishRevision(user);
             var updatedFirstPid = await ReadRunAsync(first.CraftPath, "updated");
             var updatedSecondPid = await ReadRunAsync(second.CraftPath, "updated");

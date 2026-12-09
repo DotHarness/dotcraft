@@ -201,26 +201,35 @@ public sealed class AppServerStartupPluginReconcileTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task RunStartupSync_UpdatesDotNetPluginBetweenRuntimeQuiesceAndReconcile(bool loadedInRuntime)
+    public async Task RunStartupSync_AdoptsDotNetUpdateBeforeCarryingTrust(bool loadedInRuntime)
     {
-        WriteBuiltInDotNetPlugin("dotnet-demo", [1]);
+        const string id = "dotnet-demo";
+        WriteBuiltInDotNetPlugin(id, "1.0.0");
         var pluginsConfig = new AppConfig.PluginsConfig { DisableDefaultPluginRegistry = true };
         new BuiltInPluginDeployer(Installed, [Sources], pluginsConfig, UserData).DeployPlugin("dotnet-demo@dotcraft-bundled");
-        WriteBuiltInDotNetPlugin("dotnet-demo", [2]);
+        var installedRoot = Path.Combine(Installed, id);
+        var trust = new DotNetExtensionTrustConfigStore(
+            DotNetExtensionTrustConfigStore.PathForConfig(Path.Combine(UserData, "config.json")));
+        trust.SetTrusted(id, DotNetExtensionFingerprint.Compute(installedRoot), isTrusted: true);
 
+        WriteBuiltInDotNetPlugin(id, "2.0.0");
+        var updatedFingerprint = DotNetExtensionFingerprint.Compute(Path.Combine(Sources, id));
         var managementState = new AppServerPluginManagementState();
         using var harness = CreateHarness(pluginsConfig, managementState);
         using (await harness.InitializeAsync()) { }
-        var assembly = Path.Combine(Installed, "dotnet-demo", "dotnet", "dotnet-demo.dll");
-        var runtime = new RecordingRuntimeCoordinator(loadedInRuntime ? "dotnet-demo" : null, assembly);
+        var runtime = new RecordingRuntimeCoordinator(
+            loadedInRuntime ? id : null,
+            installedRoot,
+            () => Assert.DoesNotContain(updatedFingerprint, trust.Read()[id]));
         var refresher = CreateRefresher(harness, managementState, [Sources], runtime);
         var syncService = new PluginRegistrySyncService(UserData, handler: new StubHandler(HttpStatusCode.NotFound));
 
         await refresher.RunStartupSyncAsync(UserData, syncService, _ => { }, CancellationToken.None);
 
         Assert.Equal(
-            loadedInRuntime ? ["quiesce:1", "reconcile:2"] : ["reconcile:2"],
+            loadedInRuntime ? ["quiesce:1.0.0", "reconcile:2.0.0"] : ["reconcile:2.0.0"],
             runtime.Calls);
+        Assert.Contains(updatedFingerprint, trust.Read()[id]);
     }
 
     [Fact]
@@ -439,31 +448,36 @@ public sealed class AppServerStartupPluginReconcileTests : IDisposable
     private void WriteBuiltInPlugin(string id, string content) =>
         WritePlugin(Path.Combine(Sources, id), id, content);
 
-    private void WriteBuiltInDotNetPlugin(string id, byte[] assembly)
+    private void WriteBuiltInDotNetPlugin(string id, string version)
     {
         var pluginRoot = Path.Combine(Sources, id);
         Directory.CreateDirectory(Path.Combine(pluginRoot, ".craft-plugin"));
         Directory.CreateDirectory(Path.Combine(pluginRoot, "dotnet"));
-        File.WriteAllBytes(Path.Combine(pluginRoot, "dotnet", $"{id}.dll"), assembly);
+        File.Copy(typeof(UpdatePluginFixture).Assembly.Location, Path.Combine(pluginRoot, "dotnet", $"{id}.dll"), overwrite: true);
         File.WriteAllText(Path.Combine(pluginRoot, "dotnet", $"{id}.deps.json"), "{}");
         File.WriteAllText(Path.Combine(pluginRoot, ".craft-plugin", "plugin.json"), $$"""
             {
               "schemaVersion": 1,
               "id": "{{id}}",
-              "version": "1.0.0",
+              "version": "{{version}}",
               "displayName": "{{id}}",
-              "description": "Managed .NET plugin fixture.",
               "dotnet": {
                 "minHostVersion": "0.1.0",
                 "entryAssembly": "./dotnet/{{id}}.dll",
-                "entryType": "Demo.Ext"
+                "entryType": "{{typeof(UpdatePluginFixture).FullName}}"
               },
               "interface": { "displayName": "{{id}}" }
             }
             """);
     }
 
-    private sealed class RecordingRuntimeCoordinator(string? loadedPluginId, string assemblyPath)
+    public sealed class UpdatePluginFixture : IDotCraftPlugin
+    {
+        public ValueTask ActivateAsync(IPluginActivationContext context, CancellationToken cancellationToken) =>
+            ValueTask.CompletedTask;
+    }
+
+    private sealed class RecordingRuntimeCoordinator(string? loadedPluginId, string installedRoot, Action beforeReconcile)
         : IDotNetExtensionRuntimeCoordinator
     {
         public List<string> Calls { get; } = [];
@@ -492,8 +506,11 @@ public sealed class AppServerStartupPluginReconcileTests : IDisposable
 
         public Task<PluginRuntimeMutationResult> ReconcileAfterMutationAsync(
             string pluginId,
-            CancellationToken cancellationToken = default) =>
-            Record("reconcile", pluginId);
+            CancellationToken cancellationToken = default)
+        {
+            beforeReconcile();
+            return Record("reconcile", pluginId);
+        }
 
         public Task<PluginRuntimeMutationResult> TrustAsync(string pluginId, CancellationToken cancellationToken = default) =>
             Record("trust", pluginId);
@@ -503,7 +520,7 @@ public sealed class AppServerStartupPluginReconcileTests : IDisposable
 
         private Task<PluginRuntimeMutationResult> Record(string action, string pluginId)
         {
-            Calls.Add($"{action}:{File.ReadAllBytes(assemblyPath).Single()}");
+            Calls.Add($"{action}:{PluginManifestParser.Load(installedRoot).Manifest?.Version}");
             return Task.FromResult(new PluginRuntimeMutationResult(PluginRuntimeMutationOutcome.Applied, [pluginId], []));
         }
     }

@@ -18,11 +18,19 @@ internal static partial class PluginSourceRegistryCatalog
         string pluginRoot,
         List<PluginDiagnostic> diagnostics)
     {
-        var (manifest, entryManifest) = LoadEntryPlugin(pluginRoot, source.EntryManifest!, source.Manifest.ManifestPath, diagnostics);
-        if (manifest == null || !ManifestMatchesEntry(manifest, source.Manifest.Id, diagnostics))
+        var (parse, entryManifest) = LoadEntryPlugin(pluginRoot, source.EntryManifest!, source.Manifest.ManifestPath);
+        diagnostics.AddRange(parse.Diagnostics);
+        if (parse.Manifest == null || !ManifestMatchesEntry(parse.Manifest, source.Manifest.Id, diagnostics))
             return null;
 
-        return source with { Manifest = manifest, PluginRoot = pluginRoot, EntryManifest = entryManifest, Remote = null };
+        return source with
+        {
+            Manifest = parse.Manifest,
+            PluginRoot = pluginRoot,
+            Diagnostics = parse.Diagnostics,
+            EntryManifest = entryManifest,
+            Remote = null
+        };
     }
 
     private static BuiltInPluginSource? BuildPluginSource(
@@ -137,11 +145,12 @@ internal static partial class PluginSourceRegistryCatalog
             return null;
         }
 
-        var (manifest, entryManifest) = LoadEntryPlugin(pluginRoot, fields, marketplacePath, diagnostics);
-        if (manifest == null || !ManifestMatchesEntry(manifest, pluginId, diagnostics))
+        var (parse, entryManifest) = LoadEntryPlugin(pluginRoot, fields, marketplacePath);
+        diagnostics.AddRange(parse.Diagnostics);
+        if (parse.Manifest == null || !ManifestMatchesEntry(parse.Manifest, pluginId, diagnostics))
             return null;
 
-        return new BuiltInPluginSource(manifest, pluginRoot, registryRoot, marketplaceName, sourceIdentity, entryManifest);
+        return new BuiltInPluginSource(parse.Manifest, pluginRoot, registryRoot, parse.Diagnostics, marketplaceName, sourceIdentity, entryManifest);
     }
 
     private static BuiltInPluginSource? BuildRemotePluginSource(
@@ -189,27 +198,17 @@ internal static partial class PluginSourceRegistryCatalog
         if (parse.Manifest == null || !ManifestMatchesEntry(parse.Manifest, pluginId, diagnostics))
             return null;
 
-        return new BuiltInPluginSource(parse.Manifest, registryRoot, registryRoot, marketplaceName, sourceIdentity, fields,
+        return new BuiltInPluginSource(parse.Manifest, registryRoot, registryRoot, parse.Diagnostics, marketplaceName, sourceIdentity, fields,
             new PluginEntryRemote(repository, relativePath));
     }
 
-    private static (PluginManifest? Manifest, JsonObject? EntryManifest) LoadEntryPlugin(
+    private static (PluginManifestParseResult Parse, JsonObject? EntryManifest) LoadEntryPlugin(
         string pluginRoot,
         JsonObject fields,
-        string marketplacePath,
-        List<PluginDiagnostic> diagnostics)
-    {
-        if (PluginManifestLocation.Find(pluginRoot) != null)
-        {
-            var parse = PluginManifestParser.Load(pluginRoot);
-            diagnostics.AddRange(parse.Diagnostics);
-            return (parse.Manifest, null);
-        }
-
-        var entryParse = PluginManifestParser.LoadEntryManifest(pluginRoot, fields, marketplacePath);
-        diagnostics.AddRange(entryParse.Diagnostics);
-        return (entryParse.Manifest, fields);
-    }
+        string marketplacePath) =>
+        PluginManifestLocation.Find(pluginRoot) != null
+            ? (PluginManifestParser.Load(pluginRoot), null)
+            : (PluginManifestParser.LoadEntryManifest(pluginRoot, fields, marketplacePath), fields);
 
     private static bool ManifestMatchesEntry(PluginManifest manifest, string pluginId, List<PluginDiagnostic> diagnostics)
     {

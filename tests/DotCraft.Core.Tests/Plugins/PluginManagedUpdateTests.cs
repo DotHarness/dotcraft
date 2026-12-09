@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using DotCraft.Configuration;
 using DotCraft.Plugins;
+using DotCraft.Tests.Runtime.Plugins;
 using Xunit;
 
 namespace DotCraft.Core.Tests.Plugins;
@@ -46,7 +47,7 @@ public sealed class PluginManagedUpdateTests : IDisposable
 
         var updated = deployer.RefreshPlugin("demo@dotcraft-bundled", diagnostics, requireSourceIdentity: true);
 
-        Assert.False(updated);
+        Assert.False(updated.Updated);
         Assert.False(Directory.Exists(Path.Combine(Installed, "demo")));
         Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Severity == PluginDiagnosticSeverity.Error);
     }
@@ -67,7 +68,7 @@ public sealed class PluginManagedUpdateTests : IDisposable
         var deployerB = new BuiltInPluginDeployer(Installed, [], configB);
         var diagnostics = new List<PluginDiagnostic>();
         Assert.Empty(deployerB.GetPendingUpdates(diagnostics, requireSourceIdentity: true));
-        Assert.False(deployerB.RefreshPlugin("shared@team-mp", diagnostics, requireSourceIdentity: true));
+        Assert.False(deployerB.RefreshPlugin("shared@team-mp", diagnostics, requireSourceIdentity: true).Updated);
         Assert.Equal("from-a", File.ReadAllText(Path.Combine(Installed, "shared", "content.txt")));
 
         var markerPath = Path.Combine(Installed, "shared", BuiltInPluginDeployer.MarkerFile);
@@ -79,7 +80,7 @@ public sealed class PluginManagedUpdateTests : IDisposable
         WriteLocalMarketplace(marketplaceA, "team-mp", "shared", "from-a-v2");
         var deployerA = new BuiltInPluginDeployer(Installed, [], configA);
         Assert.Empty(deployerA.GetPendingUpdates(diagnostics, requireSourceIdentity: true));
-        Assert.False(deployerA.RefreshPlugin("shared@team-mp", diagnostics, requireSourceIdentity: true));
+        Assert.False(deployerA.RefreshPlugin("shared@team-mp", diagnostics, requireSourceIdentity: true).Updated);
         Assert.Equal("from-a", File.ReadAllText(Path.Combine(Installed, "shared", "content.txt")));
     }
 
@@ -116,7 +117,7 @@ public sealed class PluginManagedUpdateTests : IDisposable
 
         cache.Activate(signedUrl, marketplacePath, CreateRegistryArchive("signed-mp", "signed-demo", "v2"));
         var diagnostics = new List<PluginDiagnostic>();
-        Assert.True(deployer.RefreshPlugin("signed-demo@signed-mp", diagnostics, requireSourceIdentity: true));
+        Assert.True(deployer.RefreshPlugin("signed-demo@signed-mp", diagnostics, requireSourceIdentity: true).Updated);
         Assert.Equal("v2", File.ReadAllText(Path.Combine(Installed, "signed-demo", "content.txt")));
     }
 
@@ -131,7 +132,7 @@ public sealed class PluginManagedUpdateTests : IDisposable
         var marketplace = Path.Combine(_root, "marketplace");
         var source = Path.Combine(marketplace, "plugins");
         WriteLocalMarketplace(marketplace, "team-mp", "demo", "v1");
-        WriteDotNetPlugin(source, "demo", "1.0.0", [1]);
+        WriteDotNetPlugin(source, "demo", "1.0.0");
         var config = CreateLocalMarketplaceConfig("team-mp", marketplace);
         var deployer = new BuiltInPluginDeployer(Installed, [], config, _root);
         deployer.DeployPlugin("demo@team-mp");
@@ -147,13 +148,15 @@ public sealed class PluginManagedUpdateTests : IDisposable
             File.WriteAllText(Path.Combine(installedRoot, BuiltInPluginDeployer.MarkerFile), marker.Format());
         }
 
-        WriteDotNetPlugin(source, "demo", "2.0.0", [2]);
+        WriteDotNetPlugin(source, "demo", "2.0.0");
         var diagnostics = new List<PluginDiagnostic>();
         Assert.Equal(["demo@team-mp"], deployer.GetPendingUpdates(diagnostics, requireSourceIdentity: hasRecordedSource));
 
-        Assert.True(deployer.RefreshPlugin("demo@team-mp", diagnostics, requireSourceIdentity: hasRecordedSource));
+        var refresh = deployer.RefreshPlugin("demo@team-mp", diagnostics, requireSourceIdentity: hasRecordedSource);
 
-        Assert.Equal([2], File.ReadAllBytes(Path.Combine(installedRoot, "dotnet", "demo.dll")));
+        Assert.True(refresh.Updated);
+        Assert.Equal("2.0.0", PluginManifestParser.Load(installedRoot).Manifest?.Version);
+        Assert.Null(refresh.CarryTrust?.Invoke());
         var updatedFingerprint = DotNetExtensionFingerprint.Compute(installedRoot);
         Assert.NotEqual(previousFingerprint, updatedFingerprint);
         var grants = trust.Read().GetValueOrDefault("demo") ?? new HashSet<string>();
@@ -164,17 +167,34 @@ public sealed class PluginManagedUpdateTests : IDisposable
     [Fact]
     public void RefreshPlugin_KeepsDotNetPluginWhenUpdateNeedsNewerHost()
     {
-        WriteDotNetPlugin("demo", "1.0.0", [1]);
+        WriteDotNetPlugin(Sources, "demo", "1.0.0");
         var deployer = new BuiltInPluginDeployer(Installed, [Sources], _plugins, _root);
         deployer.DeployPlugin("demo@dotcraft-bundled");
-        WriteDotNetPlugin(Sources, "demo", "2.0.0", [2], minHostVersion: "999.0.0");
+        WriteDotNetPlugin(Sources, "demo", "2.0.0", minHostVersion: "999.0.0");
         var diagnostics = new List<PluginDiagnostic>();
 
         Assert.Empty(deployer.GetPendingUpdates(diagnostics, requireSourceIdentity: true));
-        Assert.False(deployer.RefreshPlugin("demo@dotcraft-bundled", diagnostics, requireSourceIdentity: true));
+        Assert.False(deployer.RefreshPlugin("demo@dotcraft-bundled", diagnostics, requireSourceIdentity: true).Updated);
 
         Assert.Contains(diagnostics, diagnostic => diagnostic.Code == "PluginUpdateRequiresNewerHost");
-        Assert.Equal([1], File.ReadAllBytes(Path.Combine(Installed, "demo", "dotnet", "demo.dll")));
+        Assert.Equal("1.0.0", PluginManifestParser.Load(Path.Combine(Installed, "demo")).Manifest?.Version);
+    }
+
+    [Fact]
+    public void RefreshPlugin_KeepsInstalledVersionWhenCandidateFailsPreflight()
+    {
+        const string key = "demo@dotcraft-bundled";
+        WriteDotNetPlugin(Sources, "demo", "1.0.0");
+        var deployer = new BuiltInPluginDeployer(Installed, [Sources], _plugins);
+        Assert.Empty(deployer.DeployPlugin(key));
+        WriteDotNetPlugin(Sources, "demo", "2.0.0");
+        File.Delete(Path.Combine(Sources, "demo", "dotnet", "demo.deps.json"));
+        var diagnostics = new List<PluginDiagnostic>();
+
+        Assert.Empty(deployer.GetPendingUpdates(diagnostics));
+        Assert.False(deployer.RefreshPlugin(key, diagnostics).Updated);
+        Assert.Contains(diagnostics, diagnostic => diagnostic.Code == DotNetExtensionDiagnosticCodes.DependencyManifestMissing);
+        Assert.Equal("1.0.0", PluginManifestParser.Load(Path.Combine(Installed, "demo")).Manifest?.Version);
     }
 
     [Fact]
@@ -302,20 +322,31 @@ public sealed class PluginManagedUpdateTests : IDisposable
         File.WriteAllText(Path.Combine(pluginRoot, "content.txt"), content);
     }
 
-    private void WriteDotNetPlugin(string id, string version, byte[] assembly) =>
-        WriteDotNetPlugin(Sources, id, version, assembly);
-
     private static void WriteDotNetPlugin(
         string sourceRoot,
         string id,
         string version,
-        byte[] assembly,
         string minHostVersion = "0.1.0")
     {
         var plugin = Path.Combine(sourceRoot, id);
         Directory.CreateDirectory(Path.Combine(plugin, ".craft-plugin"));
         Directory.CreateDirectory(Path.Combine(plugin, "dotnet"));
-        File.WriteAllBytes(Path.Combine(plugin, "dotnet", $"{id}.dll"), assembly);
+        DotNetExtensionTestBundle.Compile(
+            Path.Combine(plugin, "dotnet", $"{id}.dll"),
+            """
+            using System.Threading;
+            using System.Threading.Tasks;
+            using DotCraft.Plugins;
+
+            namespace Fixture;
+            public sealed class Extension : IDotCraftPlugin
+            {
+                public ValueTask ActivateAsync(IPluginActivationContext context, CancellationToken cancellationToken) =>
+                    ValueTask.CompletedTask;
+            }
+            """,
+            [typeof(IDotCraftPlugin).Assembly.Location],
+            targetFramework: true);
         File.WriteAllText(Path.Combine(plugin, "dotnet", $"{id}.deps.json"), "{}");
         File.WriteAllText(Path.Combine(plugin, ".craft-plugin", "plugin.json"), $$"""
             {
@@ -327,7 +358,7 @@ public sealed class PluginManagedUpdateTests : IDisposable
               "dotnet": {
                 "minHostVersion": "{{minHostVersion}}",
                 "entryAssembly": "./dotnet/{{id}}.dll",
-                "entryType": "Demo.Ext"
+                "entryType": "Fixture.Extension"
               },
               "interface": { "displayName": "{{id}}" }
             }

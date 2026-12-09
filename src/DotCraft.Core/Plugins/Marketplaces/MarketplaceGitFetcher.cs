@@ -90,9 +90,19 @@ public sealed class MarketplaceGitFetcher(ILogger? logger = null, TimeSpan? time
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(static line => line.Split('\t'))
             .Where(static parts => parts.Length == 2 && parts[0].Length > 0)
-            .ToList();
-        return (refs.FirstOrDefault(static parts => parts[1].EndsWith("^{}", StringComparison.Ordinal))
-                ?? refs.FirstOrDefault())?[0];
+            .ToArray();
+
+        var exactNames = reference == "HEAD" || reference.StartsWith("refs/", StringComparison.Ordinal)
+            ? new[] { reference }
+            : new[] { $"refs/heads/{reference}", $"refs/tags/{reference}" };
+        var matches = refs.Where(parts => exactNames.Contains(parts[1], StringComparer.Ordinal)).ToArray();
+        if (matches.Length != 1)
+            return null;
+
+        var match = matches[0];
+        return match[1].StartsWith("refs/tags/", StringComparison.Ordinal)
+            ? refs.FirstOrDefault(parts => parts[1] == match[1] + "^{}")?[0] ?? match[0]
+            : match[0];
     }
 
     private async Task<string?> TryReadRevisionAsync(string destination, CancellationToken ct)

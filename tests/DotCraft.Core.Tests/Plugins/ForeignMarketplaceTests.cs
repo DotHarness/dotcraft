@@ -58,7 +58,7 @@ public sealed class ForeignMarketplaceTests : IDisposable
         var deployer = new BuiltInPluginDeployer(Installed, [], ConfiguredPlugins(), CraftHome);
         var diagnostics = new List<PluginDiagnostic>();
         Assert.Equal(["sample@sample"], deployer.GetPendingUpdates(diagnostics, "sample"));
-        Assert.True(deployer.RefreshPlugin("sample@sample", diagnostics));
+        Assert.True(deployer.RefreshPlugin("sample@sample", diagnostics).Updated);
         AssertNoErrors(diagnostics);
         Assert.Equal("v2", ReadSkill("sample"));
     }
@@ -252,7 +252,10 @@ public sealed class ForeignMarketplaceTests : IDisposable
         var manager = NewManager(fetcher);
         await manager.AddAsync(new MarketplaceAddRequest(RepositoryUrl, reference), CancellationToken.None);
         if (revisionChanges)
+        {
+            await GitAsync(repository.Work, ["push", "origin", "HEAD:refs/heads/archive/" + reference]);
             await CommitAsync(repository, "v2");
+        }
 
         var sync = await manager.SyncDueGitAsync(CancellationToken.None);
 
@@ -311,7 +314,7 @@ public sealed class ForeignMarketplaceTests : IDisposable
         var deployer = new BuiltInPluginDeployer(Installed, [], plugins, CraftHome, entryStaging: staging);
         var pending = deployer.GetPendingUpdates(diagnostics, "remote");
         foreach (var key in pending)
-            Assert.True(deployer.RefreshPlugin(key, diagnostics));
+            Assert.True(deployer.RefreshPlugin(key, diagnostics).Updated);
         return pending;
     }
 

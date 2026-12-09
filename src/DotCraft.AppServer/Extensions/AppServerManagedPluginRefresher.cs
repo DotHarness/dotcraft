@@ -315,9 +315,12 @@ internal sealed class AppServerManagedPluginRefresher(
                 continue;
             }
 
+            Func<PluginDiagnostic?>? carryTrust = null;
             try
             {
-                if (deployer.RefreshPlugin(pluginKey, diagnostics, requireSourceIdentity, ct))
+                var refresh = deployer.RefreshPlugin(pluginKey, diagnostics, requireSourceIdentity, ct);
+                carryTrust = refresh.CarryTrust;
+                if (refresh.Updated)
                     updatedIds.Add(pluginId);
             }
             finally
@@ -341,7 +344,12 @@ internal sealed class AppServerManagedPluginRefresher(
                     var reconcile = await dotnetRuntime.ReconcileAfterMutationAsync(pluginId, CancellationToken.None)
                         .ConfigureAwait(false);
                     diagnostics.AddRange(reconcile.Diagnostics);
+                    if (reconcile.Outcome == PluginRuntimeMutationOutcome.NotApplied)
+                        carryTrust = null;
                 }
+
+                if (carryTrust?.Invoke() is { } warning)
+                    diagnostics.Add(warning);
             }
         }
 
