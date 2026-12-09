@@ -7,11 +7,11 @@ namespace DotCraft.Tests.Sessions.Protocol.AppServer;
 public sealed class AppServerTurnNotifyTests
 {
     [Theory]
-    [InlineData("completed", true)]
-    [InlineData("failed", false)]
-    [InlineData("stopped", true)]
-    [InlineData("waitingForInput", false)]
-    public async Task Notify_PassesReportToTheThreadAndReturnsWhetherItWasQueued(string status, bool queued)
+    [InlineData("completed", true, null)]
+    [InlineData("failed", false, null)]
+    [InlineData("stopped", true, true)]
+    [InlineData("waitingForInput", false, false)]
+    public async Task Notify_PassesReportToTheThreadAndReturnsWhetherItWasQueued(string status, bool queued, bool? wake)
     {
         using var harness = new AppServerTestHarness();
         await harness.InitializeAsync();
@@ -24,23 +24,26 @@ public sealed class AppServerTurnNotifyTests
             return queued;
         };
 
-        await harness.ExecuteRequestAsync(harness.BuildRequest(AppServerMethodNames.TurnNotify, new
+        var parameters = new Dictionary<string, object?>
         {
-            threadId = thread.Id,
-            notificationId = "notice-1",
-            label = "Report",
-            refId = "thread_child",
-            status,
-            summary = "The chat ended.",
-            project = "Docs",
-            result = "The final response."
-        }));
+            ["threadId"] = thread.Id,
+            ["notificationId"] = "notice-1",
+            ["label"] = "Report",
+            ["refId"] = "thread_child",
+            ["status"] = status,
+            ["summary"] = "The chat ended.",
+            ["project"] = "Docs",
+            ["result"] = "The final response."
+        };
+        if (wake is { } explicitWake)
+            parameters["wake"] = explicitWake;
+        await harness.ExecuteRequestAsync(harness.BuildRequest(AppServerMethodNames.TurnNotify, parameters));
 
         using var response = await harness.Transport.ReadNextSentAsync();
         AppServerTestHarness.AssertIsSuccessResponse(response);
         Assert.Equal(queued, response.RootElement.GetProperty("result").GetProperty("queued").GetBoolean());
         Assert.Equal(new Domain.ThreadTaskReport(
-            "notice-1", "thread_child", "Report", status, "The chat ended.", "Docs", "The final response."), delivered);
+            "notice-1", "thread_child", "Report", status, "The chat ended.", "Docs", "The final response.", wake ?? true), delivered);
     }
 
     [Theory]

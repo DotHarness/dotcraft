@@ -91,7 +91,47 @@
         }
       ]
     },
+    "parentThreadId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "parentTurnId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "providerError": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "rootThreadId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "rootTurnId": {
       "anyOf": [
         {
           "type": "string"
@@ -115,6 +155,16 @@
       "anyOf": [
         {
           "$ref": "./TokenUsageInfo.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "turnTrigger": {
+      "anyOf": [
+        {
+          "type": "string"
         },
         {
           "type": "null"

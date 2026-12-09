@@ -14402,7 +14402,35 @@
           "const": null
         },
         {
+          "name": "parentThreadId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "parentTurnId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
           "name": "readyAfterTurnId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "rootThreadId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "rootTurnId",
           "type": "string",
           "required": false,
           "nullable": true,
@@ -14459,6 +14487,13 @@
         },
         {
           "name": "triggerStatus",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "turnTrigger",
           "type": "string",
           "required": false,
           "nullable": true,
@@ -16123,7 +16158,35 @@
           "const": null
         },
         {
+          "name": "parentThreadId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "parentTurnId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
           "name": "providerError",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "rootThreadId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "rootTurnId",
           "type": "string",
           "required": false,
           "nullable": true,
@@ -16153,6 +16216,13 @@
         {
           "name": "tokenUsage",
           "type": "core.TokenUsageInfo",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "turnTrigger",
+          "type": "string",
           "required": false,
           "nullable": true,
           "const": null
@@ -23282,6 +23352,34 @@
           "const": null
         },
         {
+          "name": "parentThreadId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "parentTurnId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "rootThreadId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "rootTurnId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
           "name": "sender",
           "type": "core.SenderContext",
           "required": false,
@@ -23300,6 +23398,13 @@
           "type": "string",
           "required": true,
           "nullable": false,
+          "const": null
+        },
+        {
+          "name": "turnTrigger",
+          "type": "string",
+          "required": false,
+          "nullable": true,
           "const": null
         }
       ],
@@ -23502,6 +23607,13 @@
           "type": "string",
           "required": true,
           "nullable": false,
+          "const": null
+        },
+        {
+          "name": "wake",
+          "type": "boolean",
+          "required": false,
+          "nullable": true,
           "const": null
         }
       ],
@@ -23730,6 +23842,13 @@
       "additionalProperties": true,
       "fields": [
         {
+          "name": "clientUserMessageId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
           "name": "input",
           "type": "array<core.InputPart>",
           "required": true,
@@ -23751,8 +23870,36 @@
           "const": null
         },
         {
+          "name": "parentThreadId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "parentTurnId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
           "name": "reasoning",
           "type": "core.ReasoningConfig",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "rootThreadId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "rootTurnId",
+          "type": "string",
           "required": false,
           "nullable": true,
           "const": null
@@ -23762,6 +23909,13 @@
           "type": "string",
           "required": true,
           "nullable": false,
+          "const": null
+        },
+        {
+          "name": "turnTrigger",
+          "type": "string",
+          "required": false,
+          "nullable": true,
           "const": null
         }
       ],
@@ -23850,6 +24004,20 @@
           "const": null
         },
         {
+          "name": "parentThreadId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "parentTurnId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
           "name": "providerId",
           "type": "string",
           "required": false,
@@ -23859,6 +24027,20 @@
         {
           "name": "reasoning",
           "type": "core.ReasoningConfig",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "rootThreadId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "rootTurnId",
+          "type": "string",
           "required": false,
           "nullable": true,
           "const": null
@@ -23896,6 +24078,13 @@
           "type": "string",
           "required": true,
           "nullable": false,
+          "const": null
+        },
+        {
+          "name": "turnTrigger",
+          "type": "string",
+          "required": false,
+          "nullable": true,
           "const": null
         }
       ],

@@ -90,6 +90,7 @@ internal sealed partial class ThreadRolloutStore
                 && previousTurn.StartedAt == currentTurn.StartedAt
                 && string.Equals(previousTurn.OriginChannel, currentTurn.OriginChannel, StringComparison.Ordinal)
                 && JsonEquals(previousTurn.Initiator, currentTurn.Initiator)
+                && previousTurn.Origin == currentTurn.Origin
                 && previousTurn.SampledModel == currentTurn.SampledModel
                 && JsonEquals(previousTurn.Input, currentTurn.Input);
         }
@@ -251,6 +252,7 @@ internal sealed partial class ThreadRolloutStore
                     Error = null,
                     OriginChannel = turn.OriginChannel,
                     Initiator = turn.Initiator,
+                    Origin = turn.Origin,
                     SampledModel = turn.SampledModel,
                     Items = []
                 }

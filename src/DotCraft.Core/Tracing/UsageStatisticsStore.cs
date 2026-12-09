@@ -26,13 +26,15 @@ public sealed partial class UsageStatisticsStore(
                 surface, source_id, source_mode, subject_kind, subject_id, subject_label,
                 context_kind, context_id, context_label, model, reasoning_effort, speed,
                 llm_call_count, input_tokens, output_tokens, cached_input_tokens,
-                cache_write_input_tokens, reasoning_output_tokens, cost_usd
+                cache_write_input_tokens, reasoning_output_tokens, cost_usd,
+                turn_trigger, origin_root_thread_id, origin_root_turn_id, thread_feature
             ) VALUES (
                 $workspace, $thread, $turn, $timestamp, $root,
                 COALESCE((SELECT origin_channel FROM usage_threads WHERE workspace_key = $workspace AND thread_id = $root), $source),
                 $source, $mode, $subject_kind, $subject_id, $subject_label,
                 $context_kind, $context_id, $context_label, $model, $reasoning, $speed,
-                $calls, $input, $output, $cached, $cache_write, $reasoning_tokens, $cost
+                $calls, $input, $output, $cached, $cache_write, $reasoning_tokens, $cost,
+                $trigger, $origin_root_thread, $origin_root_turn, $feature
             )
             """;
         Add(command, "$workspace", _workspaceKey);
@@ -58,6 +60,10 @@ public sealed partial class UsageStatisticsStore(
         Add(command, "$cache_write", record.CacheWriteInputTokens);
         Add(command, "$reasoning_tokens", record.ReasoningOutputTokens);
         Add(command, "$cost", record.CostUsd is { } cost ? (double)cost : null);
+        Add(command, "$trigger", record.TurnTrigger);
+        Add(command, "$origin_root_thread", record.OriginRootThreadId);
+        Add(command, "$origin_root_turn", record.OriginRootTurnId);
+        Add(command, "$feature", record.ThreadFeature);
         command.ExecuteNonQuery();
     }
 

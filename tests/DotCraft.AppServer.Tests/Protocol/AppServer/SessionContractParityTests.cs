@@ -85,6 +85,11 @@ public sealed class SessionContractParityTests
                 ChannelContext = "chat_001",
                 GroupId = "group_001"
             },
+            TurnTrigger = "agentSendMessage",
+            ParentThreadId = "thread_000",
+            ParentTurnId = "turn_004",
+            RootThreadId = "thread_000",
+            RootTurnId = "turn_001",
             TokenUsage = new TokenUsageInfo
             {
                 InputTokens = 10,

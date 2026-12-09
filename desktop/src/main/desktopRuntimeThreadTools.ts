@@ -554,7 +554,7 @@ export async function handleDesktopRuntimeThreadToolCall(
       case 'SetThreadTitle':
       case 'SetThreadArchived':
       case 'SetThreadPinned':
-        return await handleThreadManagementTool(connection, options.tasks?.linkedChats, options.settingsHost, p.tool, args, p.threadId)
+        return await handleThreadManagementTool(connection, options.tasks?.linkedChats, options.settingsHost, p.tool, args, p.threadId, p.turnId)
       case 'ReadTerminal':
         return await readTerminalTool(options.terminals, p.threadId, p.arguments)
       case 'ListTerminalTabs':

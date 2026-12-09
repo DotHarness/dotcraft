@@ -287,6 +287,7 @@ internal sealed class ThreadObservationItems
         ProviderError = source.ProviderError,
         HttpStatus = source.HttpStatus,
         OriginChannel = source.OriginChannel,
-        Initiator = source.Initiator
+        Initiator = source.Initiator,
+        Origin = source.Origin
     });
 }

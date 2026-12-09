@@ -67,6 +67,62 @@ public sealed partial class SessionTaskNotificationTests
     }
 
     [Fact]
+    public async Task ThreadReport_WithoutWake_WaitsForTheNextTurn()
+    {
+        await using var harness = await CreateHarnessAsync();
+        var report = ChatReport with { Status = BackgroundTaskStatus.Completed, Wake = false };
+
+        Assert.True(await harness.Service.NotifyThreadAsync(harness.ThreadId, report));
+        Assert.False(await harness.Service.NotifyThreadAsync(harness.ThreadId, report));
+        var idle = await harness.Service.GetThreadAsync(harness.ThreadId);
+        Assert.Empty(idle.Turns);
+        Assert.Equal("queued", Assert.Single(idle.QueuedInputs).Status);
+
+        await harness.RunUserTurnAsync("what changed?");
+        var thread = await harness.Service.GetThreadAsync(harness.ThreadId);
+        Assert.Single(Assert.Single(thread.Turns).Items, item => item.AsUserMessage?.TriggerKind == "thread");
+        Assert.Empty(thread.QueuedInputs);
+    }
+
+    [Fact]
+    public async Task ThreadReport_WithoutWake_IsNotStartedFromTheQueue()
+    {
+        await using var harness = await CreateHarnessAsync();
+        var passive = ChatReport with { Status = BackgroundTaskStatus.Completed, Wake = false };
+        Assert.True(await harness.Service.NotifyThreadAsync(harness.ThreadId, passive));
+
+        await harness.Service.TryStartNextQueuedTurnAsync(harness.ThreadId);
+        Assert.Empty((await harness.Service.GetThreadAsync(harness.ThreadId)).Turns);
+
+        var waking = ChatReport with { NotificationId = "report-2", ReportedThreadId = "thread_second" };
+        Assert.True(await harness.Service.NotifyThreadAsync(harness.ThreadId, waking));
+        var thread = await WaitForThreadAsync(harness, t => t.Turns.Count == 1 && t.Turns[0].Status == TurnStatus.Completed);
+
+        var turn = Assert.Single(thread.Turns);
+        Assert.Equal("thread_second", turn.Input!.AsUserMessage!.TriggerRefId);
+        Assert.Contains(turn.Items, item => item.AsUserMessage?.TriggerRefId == passive.ReportedThreadId);
+        Assert.Empty(thread.QueuedInputs);
+    }
+
+    [Fact]
+    public async Task ThreadReport_WithoutWake_JoinsTheMessageAStartedQueueRuns()
+    {
+        await using var harness = await CreateHarnessAsync();
+        var passive = ChatReport with { Status = BackgroundTaskStatus.Completed, Wake = false };
+        Assert.True(await harness.Service.NotifyThreadAsync(harness.ThreadId, passive));
+        await harness.Service.EnqueueTurnInputAsync(harness.ThreadId, [new Microsoft.Extensions.AI.TextContent("what changed?")]);
+        Assert.Equal(2, (await harness.Service.GetThreadAsync(harness.ThreadId)).QueuedInputs.Count);
+
+        await harness.Service.StartQueuedTurnAsync(harness.ThreadId);
+        var thread = await WaitForThreadAsync(harness, t => t.Turns.Count == 1 && t.Turns[0].Status == TurnStatus.Completed);
+
+        var turn = Assert.Single(thread.Turns);
+        Assert.Null(turn.Input!.AsUserMessage!.TriggerKind);
+        Assert.Contains(turn.Items, item => item.AsUserMessage?.TriggerRefId == passive.ReportedThreadId);
+        Assert.Empty(thread.QueuedInputs);
+    }
+
+    [Fact]
     public async Task ThreadReport_DeduplicatesAcrossReloadBeforeAndAfterDelivery()
     {
         string threadId;

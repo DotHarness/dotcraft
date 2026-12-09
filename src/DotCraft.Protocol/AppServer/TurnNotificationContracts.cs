@@ -37,6 +37,11 @@ public sealed class TurnNotifyParams : ExtensibleJsonObject
     [JsonPropertyName("result")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Result { get; init; }
+
+    /// <summary>False queues the report without starting a Turn.</summary>
+    [JsonPropertyName("wake")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Wake { get; init; }
 }
 
 public sealed class TurnNotifyResult : ExtensibleJsonObject

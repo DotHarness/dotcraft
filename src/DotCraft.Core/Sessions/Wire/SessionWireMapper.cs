@@ -144,6 +144,11 @@ public static class SessionWireMapper
             HttpStatus = turn.HttpStatus,
             OriginChannel = turn.OriginChannel,
             Initiator = turn.Initiator,
+            TurnTrigger = turn.Origin?.Trigger,
+            ParentThreadId = turn.Origin?.ParentThreadId,
+            ParentTurnId = turn.Origin?.ParentTurnId,
+            RootThreadId = turn.Origin?.RootThreadId ?? turn.ThreadId,
+            RootTurnId = turn.Origin?.RootTurnId ?? turn.Id,
             Items = includeItems ? turn.Items.Select(i => i.ToWire()).ToList() : null
         };
 

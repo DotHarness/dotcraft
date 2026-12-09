@@ -261,7 +261,8 @@ internal sealed class SessionEventChannel(
         ProviderError = turn.ProviderError,
         HttpStatus = turn.HttpStatus,
         OriginChannel = turn.OriginChannel,
-        Initiator = turn.Initiator
+        Initiator = turn.Initiator,
+        Origin = turn.Origin
     };
 
     // -------------------------------------------------------------------------

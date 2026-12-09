@@ -61,6 +61,26 @@
         }
       ]
     },
+    "parentThreadId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "parentTurnId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "providerId": {
       "anyOf": [
         {
@@ -75,6 +95,26 @@
       "anyOf": [
         {
           "$ref": "./ReasoningConfig.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "rootThreadId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "rootTurnId": {
+      "anyOf": [
+        {
+          "type": "string"
         },
         {
           "type": "null"
@@ -126,6 +166,16 @@
     },
     "threadId": {
       "type": "string"
+    },
+    "turnTrigger": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "additionalProperties": true,

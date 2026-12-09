@@ -33,7 +33,11 @@ function agentMessage(text: string, phase = 'final_answer', deliveryMode?: strin
   return { type: 'agentMessage', payload: { text, phase, deliveryMode } }
 }
 
-function turn(id: string, status: string, items?: ReturnType<typeof agentMessage>[], startedAt?: string) {
+function userMessage(payload: { deliveryMode?: string; triggerKind?: string } = {}) {
+  return { type: 'userMessage', payload: { text: 'message', ...payload } }
+}
+
+function turn(id: string, status: string, items?: Array<{ type: string; payload: object }>, startedAt?: string) {
   return { id, status, items, startedAt }
 }
 
@@ -492,6 +496,39 @@ describe('following linked chats', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('reports a Turn the person took part in without waking the parent', async () => {
+    const { chats, parent, child } = await fixture()
+    const brief = { turnTrigger: 'agentCreateThread', parentThreadId: PARENT.threadId, parentTurnId: 'turn_001' }
+    const finish = async (id: string, origin: object, items: Array<{ type: string; payload: object }>) => {
+      runtime(chats, child, { activeTurnId: id, running: true })
+      child.state.turns = [{ ...turn(id, 'completed', items), ...origin }]
+      runtime(chats, child, { running: false })
+      await settle()
+      await settle()
+    }
+
+    await finish('brief', brief, [userMessage(), agentMessage('Brief done')])
+    await finish('automation', { turnTrigger: 'automation' }, [userMessage({ triggerKind: 'automation' }), agentMessage('Automation done')])
+    await finish('composer', { turnTrigger: 'user' }, [userMessage(), agentMessage('Person done')])
+    await finish('steered', brief, [userMessage(), userMessage({ deliveryMode: 'guidance' }), agentMessage('Steered done')])
+
+    const reports = parent.notify.mock.calls.map(([params]) => params as { result?: string; wake?: boolean; summary: string })
+    expect(reports.map(({ result, wake }) => [result, wake])).toEqual([
+      ['Brief done', undefined],
+      ['Automation done', undefined],
+      ['Person done', false],
+      ['Steered done', false]
+    ])
+    expect(reports[2].summary).toContain('already seen')
+
+    runtime(chats, child, { activeTurnId: 'asks', running: true })
+    child.state.turns = [{ ...turn('asks', 'waitingApproval', [userMessage()]), turnTrigger: 'nextStep' }]
+    runtime(chats, child, { activeTurnId: 'asks', waitingOnApproval: true })
+    await settle()
+    await settle()
+    expect(parent.notify).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'waitingForInput', wake: false }))
   })
 
   it('batches parallel sibling completions into a single parent wake-up', async () => {

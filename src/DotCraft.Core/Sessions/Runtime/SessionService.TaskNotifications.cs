@@ -24,7 +24,8 @@ public sealed partial class SessionService : IBackgroundTaskNotifications
             Status = report.Status,
             KindStatus = report.Status,
             Summary = report.Summary,
-            Result = report.Result
+            Result = report.Result,
+            MayWake = report.Wake
         };
         var reportQueueId = "queued_thread_" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(report.NotificationId)));
         var (_, wake, added) = await InvokeThreadCommandAsync(threadId,
@@ -92,7 +93,8 @@ public sealed partial class SessionService : IBackgroundTaskNotifications
                 TriggerKind = triggerKind,
                 TriggerLabel = ending.Label,
                 TriggerRefId = ending.TaskId,
-                TriggerStatus = ending.KindStatus
+                TriggerStatus = ending.KindStatus,
+                Wake = ending.MayWake ? null : false
             },
             ct).ConfigureAwait(false);
         if (steered || !ending.MayWake || thread.Status != ThreadStatus.Active)
@@ -111,7 +113,21 @@ public sealed partial class SessionService : IBackgroundTaskNotifications
         var pending = thread.QueuedInputs.FirstOrDefault(input =>
             input.TriggerKind == triggerKind && Matches(input.Id, input.TriggerRefId));
         if (pending != null)
+        {
+            if (ending.MayWake && pending.Wake == false)
+            {
+                var queue = thread.QueuedInputs.ToList();
+                var index = queue.IndexOf(pending);
+                queue[index] = pending with { Wake = null };
+                thread.QueuedInputs = queue;
+                thread.LastActiveAt = DateTimeOffset.UtcNow;
+                await PersistThreadChangesAsync(thread,
+                    [RolloutChangeRecords.QueuedInputUpdated(thread.Id, queue[index], thread.LastActiveAt)], ct,
+                    deleteUnreferencedAttachments: false).ConfigureAwait(false);
+            }
+
             return (pending.Id, ending.MayWake && thread.Status == ThreadStatus.Active && MayWakeForTaskNotifications());
+        }
 
         await foreach (var turn in ReadTurnsAsync(thread, ThreadHistorySortDirection.Descending, includeItems: true, ct)
                            .ConfigureAwait(false))

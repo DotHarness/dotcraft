@@ -21,6 +21,30 @@ public sealed class TurnStartOrEnqueueParams : ExtensibleJsonObject
     [JsonPropertyName("reasoning")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ReasoningConfig? Reasoning { get; init; }
+
+    [JsonPropertyName("clientUserMessageId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ClientUserMessageId { get; init; }
+
+    [JsonPropertyName("turnTrigger")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TurnTrigger { get; init; }
+
+    [JsonPropertyName("parentThreadId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ParentThreadId { get; init; }
+
+    [JsonPropertyName("parentTurnId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ParentTurnId { get; init; }
+
+    [JsonPropertyName("rootThreadId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RootThreadId { get; init; }
+
+    [JsonPropertyName("rootTurnId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RootTurnId { get; init; }
 }
 
 public sealed class TurnStartOrEnqueueResult : ExtensibleJsonObject

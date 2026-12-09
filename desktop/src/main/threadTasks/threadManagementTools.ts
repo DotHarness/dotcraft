@@ -4,6 +4,8 @@ import { normalizeWorkspaceProjectKey } from '../../shared/workspaceProjectKey'
 import { desktopIdentity, type ThreadTaskConnection } from './childThreads'
 import type { DesktopLinkedChats, LinkedChatChild, LinkedChatRef, LinkedTurn, ThreadHeaderResult } from './linkedChats'
 import { listActiveThreadsAcrossProjects } from './activeThreads'
+import { agentTurnOrigin } from './turnOrigins'
+import { DESKTOP_TURN_TRIGGERS, type TurnOriginParams } from '../../shared/turnTriggers'
 import { callingThread, connectThreadProject, currentThreadProject, readProjectArgument, resolveThreadProject } from './threadProjects'
 
 export const MAX_LIST_THREADS_LIMIT = 100
@@ -31,7 +33,8 @@ export async function handleThreadManagementTool(
   settingsHost: DesktopThreadToolSettingsHost | undefined,
   tool: string,
   args: JsonObject,
-  callerId?: string
+  callerId?: string,
+  callerTurnId?: string
 ): Promise<DynamicToolCallResult> {
   const parent = callerId ? callingThread(connection, callerId) : undefined
   if (tool === 'ListProjects') {
@@ -116,7 +119,8 @@ export async function handleThreadManagementTool(
   const client = requestClient(target)
   switch (tool) {
     case 'SendMessageToThread':
-      return withWorkspace(await sendMessageToThreadTool(client, threadId.value, args), target)
+      return withWorkspace(await sendMessageToThreadTool(client, threadId.value, args,
+        () => agentTurnOrigin(connection, DESKTOP_TURN_TRIGGERS.agentSendMessage, { threadId: callerId, turnId: callerTurnId })), target)
     case 'SetThreadTitle':
       return withWorkspace(await setThreadTitleTool(client, threadId.value, args), target)
     case 'SetThreadArchived':
@@ -240,7 +244,8 @@ function threadListResult(threads: JsonObject[], totalMatched: number, nextCurso
 async function sendMessageToThreadTool(
   client: AppServerRequestClient,
   threadId: string,
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
+  origin: () => Promise<TurnOriginParams>
 ): Promise<DynamicToolCallResult> {
   const prompt = requiredNonEmptyString(args, 'prompt')
   if (prompt.ok === false) return prompt.error
@@ -248,7 +253,7 @@ async function sendMessageToThreadTool(
   if (model?.ok === false) return model.error
   const reasoningEffort = optionalReasoningEffort(args, 'reasoningEffort')
   if (reasoningEffort?.ok === false) return reasoningEffort.error
-  return submitThreadMessage(client, threadId, prompt.value, model?.value, reasoningEffort?.value)
+  return submitThreadMessage(client, threadId, prompt.value, model?.value, reasoningEffort?.value, await origin())
 }
 
 async function setThreadTitleTool(

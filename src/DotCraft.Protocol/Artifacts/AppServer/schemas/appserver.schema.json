@@ -11731,7 +11731,47 @@
             "$ref": "#/$defs/InputPart"
           }
         },
+        "parentThreadId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parentTurnId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "readyAfterTurnId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rootThreadId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rootTurnId": {
           "anyOf": [
             {
               "type": "string"
@@ -11798,6 +11838,16 @@
           ]
         },
         "triggerStatus": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turnTrigger": {
           "anyOf": [
             {
               "type": "string"
@@ -13107,7 +13157,47 @@
             }
           ]
         },
+        "parentThreadId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parentTurnId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "providerError": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rootThreadId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rootTurnId": {
           "anyOf": [
             {
               "type": "string"
@@ -13131,6 +13221,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/TokenUsageInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turnTrigger": {
+          "anyOf": [
+            {
+              "type": "string"
             },
             {
               "type": "null"
@@ -19445,6 +19545,46 @@
             "$ref": "#/$defs/InputPart"
           }
         },
+        "parentThreadId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parentTurnId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rootThreadId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rootTurnId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "sender": {
           "anyOf": [
             {
@@ -19467,6 +19607,16 @@
         },
         "threadId": {
           "type": "string"
+        },
+        "turnTrigger": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": true,
@@ -19649,6 +19799,16 @@
         },
         "threadId": {
           "type": "string"
+        },
+        "wake": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": true,
@@ -19805,6 +19965,16 @@
       "title": "TurnStartOrEnqueueParams",
       "type": "object",
       "properties": {
+        "clientUserMessageId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "input": {
           "type": "array",
           "items": {
@@ -19831,6 +20001,26 @@
             }
           ]
         },
+        "parentThreadId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parentTurnId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "reasoning": {
           "anyOf": [
             {
@@ -19841,8 +20031,38 @@
             }
           ]
         },
+        "rootThreadId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rootTurnId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "threadId": {
           "type": "string"
+        },
+        "turnTrigger": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": true,
@@ -19939,6 +20159,26 @@
             }
           ]
         },
+        "parentThreadId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parentTurnId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "providerId": {
           "anyOf": [
             {
@@ -19953,6 +20193,26 @@
           "anyOf": [
             {
               "$ref": "#/$defs/ReasoningConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rootThreadId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rootTurnId": {
+          "anyOf": [
+            {
+              "type": "string"
             },
             {
               "type": "null"
@@ -20004,6 +20264,16 @@
         },
         "threadId": {
           "type": "string"
+        },
+        "turnTrigger": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": true,

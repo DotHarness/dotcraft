@@ -6,6 +6,7 @@ import { addToast } from '../../stores/toastStore'
 import { useThreadTasks } from '../../stores/threadTasksStore'
 import { sendTextHere } from '../../utils/sendTextHere'
 import { turnNextStep } from '../../utils/threadToolDisplay'
+import { DESKTOP_TURN_TRIGGERS } from '../../../shared/turnTriggers'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
 import css from './TurnNextStep.module.css'
@@ -36,7 +37,7 @@ export const TurnNextStep = memo(function TurnNextStep({ turnId }: { turnId: str
   const reply = async (label: string): Promise<void> => {
     setReplied(true)
     try {
-      await sendTextHere(turn.threadId, workspacePath, label, t('threadActionCard.untitled'))
+      await sendTextHere(turn.threadId, workspacePath, label, t('threadActionCard.untitled'), DESKTOP_TURN_TRIGGERS.nextStep)
     } catch (error) {
       setReplied(false)
       addToast(error instanceof Error ? error.message : String(error), 'error')

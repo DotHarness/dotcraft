@@ -48,7 +48,12 @@ public static class TurnContractMapper
         TriggerLabel = value.TriggerLabel,
         TriggerRefId = value.TriggerRefId,
         TriggerStatus = value.TriggerStatus,
-        SentAsGoal = value.SentAsGoal
+        SentAsGoal = value.SentAsGoal,
+        TurnTrigger = value.Origin?.Trigger,
+        ParentThreadId = value.Origin?.ParentThreadId,
+        ParentTurnId = value.Origin?.ParentTurnId,
+        RootThreadId = value.Origin?.RootThreadId,
+        RootTurnId = value.Origin?.RootTurnId
     };
 
     public static IReadOnlyList<Contract.QueuedTurnInput> ToContract(

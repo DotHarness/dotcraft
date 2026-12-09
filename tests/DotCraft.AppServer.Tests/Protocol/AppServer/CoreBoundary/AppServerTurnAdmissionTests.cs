@@ -72,6 +72,7 @@ public sealed class AppServerTurnAdmissionTests
         {
             threadId = thread.Id,
             kickoff = queued,
+            clientUserMessageId = "agent-follow-up",
             model = "future-model",
             reasoning = new { effort = "high" },
             input = new[] { new { type = "text", text = "follow up" } }
@@ -89,7 +90,10 @@ public sealed class AppServerTurnAdmissionTests
             Assert.Equal("kickoff", queuedInput.GetProperty("triggerKind").GetString());
         }
         else
+        {
             Assert.Empty(turn.GetProperty("items").EnumerateArray());
+            Assert.Equal("agent-follow-up", harness.Service.LastSubmittedInputSnapshot!.ClientUserMessageId);
+        }
         Assert.Equal("future-model", harness.Service.LastSubmittedTurnSettings?.Model);
         Assert.Equal(ModelReasoningEffort.High, harness.Service.LastSubmittedTurnSettings?.Reasoning?.Effort);
     }
@@ -134,5 +138,62 @@ public sealed class AppServerTurnAdmissionTests
         Assert.Empty(turn.GetProperty("items").EnumerateArray());
         Assert.Equal("follow-up", harness.Service.LastSubmittedInputSnapshot!.ClientUserMessageId);
         Assert.Empty(harness.Service.YieldedSubmitEventTypes);
+    }
+
+    [Fact]
+    public async Task Start_PassesTheOriginAndProjectsItOnTheTurn()
+    {
+        using var harness = new AppServerTestHarness();
+        await harness.InitializeAsync();
+        var thread = await harness.Service.CreateThreadAsync(harness.Identity);
+        var origin = new Domain.TurnOrigin
+        {
+            Trigger = "agentCreateThread", ParentThreadId = "thread_parent", ParentTurnId = "turn_004",
+            RootThreadId = "thread_root", RootTurnId = "turn_001"
+        };
+        harness.Service.TurnAdmissionHandler = id => new Domain.TurnInputAdmission(
+            new Domain.SessionTurn { Id = "turn_001", ThreadId = id, Status = Domain.TurnStatus.Running, Origin = origin }, false);
+
+        await harness.ExecuteRequestAsync(harness.BuildRequest(AppServerMethodNames.TurnStart, new
+        {
+            threadId = thread.Id,
+            turnTrigger = "agentCreateThread",
+            parentThreadId = "thread_parent",
+            parentTurnId = "turn_004",
+            rootThreadId = "thread_root",
+            rootTurnId = "turn_001",
+            input = new[] { new { type = "text", text = "Brief." } }
+        })).WaitAsync(TimeSpan.FromSeconds(10));
+
+        using var response = await harness.Transport.ReadNextSentAsync();
+        AppServerTestHarness.AssertIsSuccessResponse(response);
+        Assert.Equal(origin, harness.Service.LastSubmittedInputSnapshot!.Origin);
+        var turn = response.RootElement.GetProperty("result").GetProperty("turn");
+        Assert.Equal("agentCreateThread", turn.GetProperty("turnTrigger").GetString());
+        Assert.Equal("thread_parent", turn.GetProperty("parentThreadId").GetString());
+        Assert.Equal("turn_004", turn.GetProperty("parentTurnId").GetString());
+        Assert.Equal("thread_root", turn.GetProperty("rootThreadId").GetString());
+        Assert.Equal("turn_001", turn.GetProperty("rootTurnId").GetString());
+    }
+
+    [Theory]
+    [InlineData("1user", null, null, null, null)]
+    [InlineData("user", "thread_parent", null, null, null)]
+    [InlineData("user", "thread_parent", "turn_001", "thread_root", null)]
+    [InlineData("user", null, null, "thread_root", "turn_001")]
+    public async Task Start_RejectsMalformedOriginBeforeInputSubmission(
+        string trigger, string? parentThreadId, string? parentTurnId, string? rootThreadId, string? rootTurnId)
+    {
+        using var harness = new AppServerTestHarness();
+        await harness.InitializeAsync();
+        var thread = await harness.Service.CreateThreadAsync(harness.Identity);
+        await harness.ExecuteRequestAsync(harness.BuildRequest(AppServerMethodNames.TurnStart, new
+        {
+            threadId = thread.Id, turnTrigger = trigger, parentThreadId, parentTurnId, rootThreadId, rootTurnId,
+            input = new[] { new { type = "text", text = "must not run" } }
+        }));
+        using var response = await harness.Transport.ReadNextSentAsync();
+        Assert.Equal(-32602, response.RootElement.GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Empty(harness.Service.LastSubmittedContent);
     }
 }

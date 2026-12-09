@@ -51,7 +51,8 @@ public sealed partial class SessionService
                 TriggerLabel = triggerInfo?.Label,
                 TriggerRefId = triggerInfo?.RefId,
                 TriggerStatus = triggerInfo?.Status,
-                SentAsGoal = inputSnapshot?.SentAsGoal
+                SentAsGoal = inputSnapshot?.SentAsGoal,
+                Origin = inputSnapshot?.Origin
             };
 
             IReadOnlyList<QueuedTurnInput> queueSnapshot;
@@ -378,6 +379,7 @@ public sealed partial class SessionService
                     var queueIndex = queuedInputId is not null
                         ? queue.FindIndex(q => string.Equals(q.Id, queuedInputId, StringComparison.Ordinal))
                         : queue.FindIndex(q => string.Equals(q.Status, "queued", StringComparison.Ordinal)
+                            && q.Wake != false
                             && (notificationsMayWake || !IsTaskNotification(q)));
                     if (queueIndex < 0)
                         return null;
@@ -423,7 +425,8 @@ public sealed partial class SessionService
                         DisplayText = queued.DisplayText,
                         DeliveryMode = "queued",
                         QueuedInputId = queued.Id,
-                        SentAsGoal = queued.SentAsGoal
+                        SentAsGoal = queued.SentAsGoal,
+                        Origin = queued.Origin
                     },
                     ct);
                 var events = eventChannel.ReadAllAsync(ct);

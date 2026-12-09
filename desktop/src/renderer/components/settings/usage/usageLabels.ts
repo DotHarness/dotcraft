@@ -3,7 +3,7 @@ import { OTHER_KEY, UNKNOWN_KEY } from './chartSeries'
 
 export type TFn = (key: MessageKey | string, vars?: Record<string, string | number>) => string
 
-export type UsageDimension = 'tokenType' | 'surface' | 'model' | 'toolSource' | 'skill'
+export type UsageDimension = 'tokenType' | 'surface' | 'feature' | 'trigger' | 'model' | 'toolSource' | 'skill'
 
 const SURFACE_KEYS: Record<string, MessageKey> = {
   'dotcraft-desktop': 'settings.usage.surface.desktop',
@@ -12,6 +12,45 @@ const SURFACE_KEYS: Record<string, MessageKey> = {
   acp: 'settings.usage.surface.acp',
   automations: 'settings.usage.surface.automations',
   subagent: 'settings.usage.surface.subagent'
+}
+
+const FEATURE_KEYS: Record<string, MessageKey> = {
+  chat: 'settings.usage.feature.chat',
+  agentCreatedChat: 'settings.usage.feature.agentCreatedChat',
+  subagent: 'settings.usage.feature.subagent',
+  sideChat: 'settings.usage.feature.sideChat',
+  automation: 'settings.usage.feature.automation',
+  promptSuggestion: 'settings.usage.feature.promptSuggestion',
+  memoryExtraction: 'settings.usage.feature.memoryExtraction',
+  dreams: 'settings.usage.feature.dreams',
+  commitMessage: 'settings.usage.feature.commitMessage',
+  agentBuilder: 'settings.usage.feature.agentBuilder'
+}
+
+const TRIGGER_KEYS: Record<string, MessageKey> = {
+  user: 'settings.usage.trigger.user',
+  nextStep: 'settings.usage.trigger.nextStep',
+  agentCreateThread: 'settings.usage.trigger.agentCreateThread',
+  agentSendMessage: 'settings.usage.trigger.agentSendMessage',
+  conductorCheckIn: 'settings.usage.trigger.conductorCheckIn',
+  automation: 'settings.usage.trigger.automation',
+  goal: 'settings.usage.trigger.goal',
+  kickoff: 'settings.usage.trigger.kickoff',
+  sideChat: 'settings.usage.trigger.sideChat',
+  app: 'settings.usage.trigger.app',
+  mcpApp: 'settings.usage.trigger.mcpApp',
+  visualization: 'settings.usage.trigger.visualization',
+  subagentInput: 'settings.usage.trigger.subagentInput',
+  subagentFollowupTask: 'settings.usage.trigger.subagentFollowupTask',
+  subagentMailbox: 'settings.usage.trigger.subagentMailbox',
+  terminal: 'settings.usage.trigger.terminal',
+  subagent: 'settings.usage.trigger.subagent',
+  workflow: 'settings.usage.trigger.workflow',
+  thread: 'settings.usage.trigger.thread',
+  promptSuggestion: 'settings.usage.feature.promptSuggestion',
+  memoryExtraction: 'settings.usage.feature.memoryExtraction',
+  dreams: 'settings.usage.feature.dreams',
+  commitMessage: 'settings.usage.feature.commitMessage'
 }
 
 const TOKEN_TYPE_KEYS: Record<string, MessageKey> = {
@@ -35,6 +74,10 @@ export function usageKeyLabel(
       return TOKEN_TYPE_KEYS[key] ? t(TOKEN_TYPE_KEYS[key]) : key
     case 'surface':
       return SURFACE_KEYS[key] ? t(SURFACE_KEYS[key]) : key
+    case 'feature':
+      return Object.hasOwn(FEATURE_KEYS, key) ? t(FEATURE_KEYS[key]) : key
+    case 'trigger':
+      return Object.hasOwn(TRIGGER_KEYS, key) ? t(TRIGGER_KEYS[key]) : key
     case 'toolSource':
       if (key === 'builtin') return t('settings.usage.label.builtin')
       if (key === 'client') return t('settings.usage.label.client')

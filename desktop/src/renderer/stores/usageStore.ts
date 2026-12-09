@@ -3,7 +3,7 @@ import { addLocalDays, localDayKey, localTzOffsetMinutes } from '../utils/localD
 import { requestUsage } from './usageConnectionStore'
 
 export type UsageRange = '7d' | '30d'
-export type UsageHistoryGroup = 'surface' | 'model' | 'tokenType'
+export type UsageHistoryGroup = 'surface' | 'feature' | 'trigger' | 'model' | 'tokenType'
 export type UsageHistoryMetric = 'tokens' | 'cost'
 export type UsageSection = 'history' | 'activity' | 'threads'
 

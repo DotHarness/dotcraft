@@ -2,8 +2,15 @@ import { useConversationStore } from '../stores/conversationStore'
 import { buildComposerInputParts } from './composeInputParts'
 import { enqueueTurn } from './enqueueTurn'
 import { startTurnWithOptimisticUI } from './startTurn'
+import type { DesktopTurnTrigger } from '../../shared/turnTriggers'
 
-export async function sendTextHere(threadId: string, workspacePath: string, text: string, fallbackThreadName: string): Promise<void> {
+export async function sendTextHere(
+  threadId: string,
+  workspacePath: string,
+  text: string,
+  fallbackThreadName: string,
+  turnTrigger?: DesktopTurnTrigger
+): Promise<void> {
   if (useConversationStore.getState().turnStatus === 'idle') {
     await startTurnWithOptimisticUI({
       threadId,
@@ -13,7 +20,8 @@ export async function sendTextHere(threadId: string, workspacePath: string, text
       images: [],
       files: [],
       fallbackThreadName,
-      throwOnStartError: true
+      throwOnStartError: true,
+      turnTrigger
     })
     return
   }
@@ -22,6 +30,7 @@ export async function sendTextHere(threadId: string, workspacePath: string, text
     identityWorkspacePath: workspacePath,
     clientUserMessageId: crypto.randomUUID(),
     threadId,
-    input: inputParts
+    input: inputParts,
+    ...(turnTrigger ? { turnTrigger } : {})
   })
 }

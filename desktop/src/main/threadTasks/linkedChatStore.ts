@@ -34,6 +34,8 @@ export interface ChatReport {
   wait?: LinkedChatWait
   summary: string
   result?: string
+  /** False when the person took part in the Turn, so the report waits for the parent's next Turn. */
+  wake?: false
 }
 
 export interface StoredLinkedChat extends LinkedChat {

@@ -33,6 +33,11 @@
   min-height: 32px;
 }
 
+.cardHeader :global(.dc-settings-select) {
+  flex: none;
+  width: auto;
+}
+
 .cardTitle {
   font-size: var(--type-heading-size);
   line-height: var(--type-heading-line-height);

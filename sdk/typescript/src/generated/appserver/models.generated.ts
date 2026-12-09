@@ -2913,7 +2913,11 @@ export interface QueuedTurnInput {
   id: string;
   materializedInputParts: InputPart[];
   nativeInputParts: InputPart[];
+  parentThreadId?: string | null;
+  parentTurnId?: string | null;
   readyAfterTurnId?: string | null;
+  rootThreadId?: string | null;
+  rootTurnId?: string | null;
   sender?: SenderContext | null;
   sentAsGoal?: boolean | null;
   status: string;
@@ -2922,6 +2926,7 @@ export interface QueuedTurnInput {
   triggerLabel?: string | null;
   triggerRefId?: string | null;
   triggerStatus?: string | null;
+  turnTrigger?: string | null;
   [key: string]: unknown;
 }
 
@@ -3233,11 +3238,16 @@ export interface SessionTurn {
   items?: SessionItem[] | null;
   itemsView?: string | null;
   originChannel?: string | null;
+  parentThreadId?: string | null;
+  parentTurnId?: string | null;
   providerError?: string | null;
+  rootThreadId?: string | null;
+  rootTurnId?: string | null;
   startedAt: string;
   status: string;
   threadId: string;
   tokenUsage?: TokenUsageInfo | null;
+  turnTrigger?: string | null;
   [key: string]: unknown;
 }
 
@@ -4679,9 +4689,14 @@ export interface TurnDiffUpdatedNotification {
 export interface TurnEnqueueParams {
   clientUserMessageId?: string | null;
   input: InputPart[];
+  parentThreadId?: string | null;
+  parentTurnId?: string | null;
+  rootThreadId?: string | null;
+  rootTurnId?: string | null;
   sender?: SenderContext | null;
   sentAsGoal?: boolean | null;
   threadId: string;
+  turnTrigger?: string | null;
   [key: string]: unknown;
 }
 
@@ -4723,6 +4738,7 @@ export interface TurnNotifyParams {
   status: TurnNotifyStatus;
   summary: string;
   threadId: string;
+  wake?: boolean | null;
   [key: string]: unknown;
 }
 
@@ -4780,11 +4796,17 @@ export interface TurnQueueUpdateResult {
 }
 
 export interface TurnStartOrEnqueueParams {
+  clientUserMessageId?: string | null;
   input: InputPart[];
   kickoff?: boolean | null;
   model?: string | null;
+  parentThreadId?: string | null;
+  parentTurnId?: string | null;
   reasoning?: ReasoningConfig | null;
+  rootThreadId?: string | null;
+  rootTurnId?: string | null;
   threadId: string;
+  turnTrigger?: string | null;
   [key: string]: unknown;
 }
 
@@ -4802,13 +4824,18 @@ export interface TurnStartParams {
   messages?: JsonValue;
   mode?: string | null;
   model?: string | null;
+  parentThreadId?: string | null;
+  parentTurnId?: string | null;
   providerId?: string | null;
   reasoning?: ReasoningConfig | null;
+  rootThreadId?: string | null;
+  rootTurnId?: string | null;
   runtimeWorkspaceRoots?: string[] | null;
   sender?: SenderContext | null;
   sentAsGoal?: boolean | null;
   speed?: string | null;
   threadId: string;
+  turnTrigger?: string | null;
   [key: string]: unknown;
 }
 

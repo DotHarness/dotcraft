@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.17.2 |
+| **Version** | 0.18.0 |
 | **Status** | Living |
-| **Date** | 2026-12-08 |
+| **Date** | 2026-12-09 |
 | **Parent Spec** | [Session Core](../architecture/session-core.md) (Section 20) |
 | **Related Specs** | [Plugin Architecture](../architecture/plugin-architecture.md), [.NET Extension Runtime](../architecture/dotnet-extensions.md), [Context Compaction](../architecture/context-compaction.md), [Tool Architecture](../architecture/tools-architecture.md) |
 
@@ -687,7 +687,8 @@ When a regular Turn accepts guidance, the input joins that Turn and the response
 - `cwd`, `runtimeWorkspaceRoots`: sticky settings admitted together with the input, rather than applied by a preceding workspace update. An empty roots array explicitly clears runtime roots.
 - `mode`: optional `"agent"` or `"plan"`, admitted and retained with the other settings. Accepting a plan sends `mode = "agent"` with its execution input, without a preceding `thread/mode/set`. A steered input changes only the next-Turn default.
 - `approvalPolicy`: optional `"default"`, `"prompt"`, `"autoApprove"`, or `"deny"`, committed with input. Omission or null inherits the current thread policy. Invalid values reject settings and input. Policy-only changes preserve the agent and tools and apply to live approvals under Session Core's policy rules.
-- `clientUserMessageId`: also accepted by `turn/enqueue` and `turn/steer`. Clients using optimistic submission send a fresh UUID per submission (queue updates keep the existing id); user-message payloads and queued inputs echo it so clients correlate acknowledgements without content matching. Channels without optimistic presentation omit it.
+- `turnTrigger`, `parentThreadId`, `parentTurnId`, `rootThreadId`, `rootTurnId`: optional [Turn origin](../features/turn-origins.md) for the Turn this input starts, also accepted by `turn/enqueue` and `turn/startOrEnqueue`. `turnTrigger` is a letter followed by up to 63 letters, digits, `:`, `_`, or `-`. A parent or root is a thread id and Turn id given together, and a root requires a parent. Malformed values fail with `-32602` before input is accepted. Input that joins a running Turn as guidance ignores them.
+- `clientUserMessageId`: also accepted by `turn/enqueue`, `turn/steer`, and `turn/startOrEnqueue`. Clients using optimistic submission send a fresh UUID per submission (queue updates keep the existing id); user-message payloads and queued inputs echo it so clients correlate acknowledgements without content matching. Channels without optimistic presentation omit it.
 
 **Commit boundary**: Session Core merges sparse settings against the latest thread configuration inside the same command that accepts input. Prevalidation or admission rejection changes neither settings nor input. A started Turn owns its commit's configuration and execution resources; later updates cannot replace them. Settings persist as thread defaults and are not rolled back when accepted execution subsequently fails. Steering accepts guidance before committing subsequent-Turn settings, so a later persistence failure is not a guarantee that input was never accepted; callers must not automatically replay the request. This is a concurrency boundary, not a database transaction spanning all execution and persistence.
 
@@ -727,6 +728,8 @@ Queued-input materialization never dereferences image URLs. A persisted HTTP(S) 
 
 `thread.originChannel` is the channel that created the thread; `turn.originChannel` is the client surface id of the connection that initiated the turn (§3.2). Each persisted Turn records an `initiator` (`channelName`, `userId`, `userName`, `userRole`, `channelContext`, `groupId`) for cross-channel replay and audit.
 
+Each Turn also carries its origin: `turnTrigger`, `parentThreadId` and `parentTurnId` when it has a parent, and `rootThreadId` and `rootTurnId`, which name the Turn itself when it has no parent. A Turn that did not start from input, such as an imported one, has no `turnTrigger` and is its own root. A queued input carries the origin fields it was submitted with.
+
 ### 5.2 `turn/interrupt`
 
 Request cancellation of a turn. Params `threadId`, `turnId`; result `{}`. Cancellation is asynchronous; `turn/cancelled` signals completion.
@@ -739,7 +742,7 @@ Request cancellation of a turn. Params `threadId`, `turnId`; result `{}`. Cancel
 
 ### 5.2.1 `turn/enqueue`
 
-Persist input in the thread FIFO queue; used during blocking maintenance or when the current execution cannot accept steering. Params `threadId`, `input` (at least one part), `sender`. Result: `{ queuedInput, queuedInputs }`.
+Persist input in the thread FIFO queue; used during blocking maintenance or when the current execution cannot accept steering. Params `threadId`, `input` (at least one part), `sender`, and optional origin fields as in [`turn/start`](#51-turnstart). Result: `{ queuedInput, queuedInputs }`.
 
 After enqueue, remove, reorder, update, or dequeue the server emits `thread/queue/updated`.
 
@@ -770,23 +773,24 @@ Set a queued input's delivery status before admission. Params `threadId`, `expec
 
 ### 5.2.6 `turn/queue/start`
 
-Start one queued input as a new Turn now. Params `threadId`, optional `queuedInputId` (default: the first `queued` item). Result: `{ turnId }`.
+Start one queued input as a new Turn now. Params `threadId`, optional `queuedInputId` (default: the first `queued` item other than a thread report sent with `wake = false`, which joins that Turn as guidance). Result: `{ turnId }`.
 
 - Fails with `-32012` while a Turn or blocking maintenance is active, leaving the queue unchanged, and with not-found for an unknown `queuedInputId`.
 - A queue paused because the latest Turn was cancelled resumes: after this Turn completes, the rest of the queue starts in order. `thread/read` reports the pause as `runtime.queuePaused`.
 
 ### 5.2.7 `turn/notify`
 
-Deliver a report about another thread to this thread as a task notification. A client uses it to tell a thread how a chat it started went, when that chat lives in another workspace and Session Core cannot observe it. Params `threadId`, `notificationId`, `label`, `refId`, `status`, `summary`, and optional `project` and `result`. Result: `{ queued }`.
+Deliver a report about another thread to this thread as a task notification. A client uses it to tell a thread how a chat it started went, when that chat lives in another workspace and Session Core cannot observe it. Params `threadId`, `notificationId`, `label`, `refId`, `status`, `summary`, and optional `project`, `result`, and `wake`. Result: `{ queued }`.
 
 - `status` is `completed`, `failed`, `stopped`, or `waitingForInput`. `label` names the reported thread, `refId` is its id, `project` names its workspace, and `result` is its final agent message, at most 2,000 characters.
 - The input is a task notification with `triggerKind = "thread"` and follows the task notification envelope, delivery, and wake policy of [Background Tasks §5](../architecture/background-tasks.md#5-notifications). It is never presented or admitted as user input.
+- `wake` defaults to `true`. With `wake = false` the notification never starts a Turn: it joins an active Turn as guidance, or waits for the thread's next Turn. A client sends it for a report the person has already seen in the reported thread.
 - `notificationId` makes delivery idempotent per thread: a notification whose id is already queued, admitted, or consumed in history is not queued again, and the result reports `queued = false`.
 - A thread that is not Active, including an archived one, keeps the notification queued for its next Turn, as for any task notification. Fails with not-found for an unknown thread and with invalid params for a missing field.
 
 ### 5.2.8 `turn/startOrEnqueue`
 
-Admit a follow-up or opening input without steering an existing Turn. Params `threadId`, non-empty `input`, optional `kickoff`, and optional `model` and `reasoning` with the sparse-setting semantics of [`turn/start`](#51-turnstart).
+Admit a follow-up or opening input without steering an existing Turn. Params `threadId`, non-empty `input`, optional `kickoff`, `clientUserMessageId`, and origin fields as in [`turn/start`](#51-turnstart), and optional `model` and `reasoning` with the sparse-setting semantics of [`turn/start`](#51-turnstart).
 
 - The server uses [start-or-enqueue admission](../architecture/session-core.md#34-turn-execution-ownership). The result contains exactly one of `turn` (the initial new Turn, with empty `items`) or `queuedInput` (the persisted FIFO input).
 - Optional `kickoff: true` marks the input with `triggerKind = "kickoff"`, so the model receives the opening prompt while clients do not present it as a user message and the server does not derive a thread title from it.
@@ -2538,7 +2542,7 @@ Params: optional `includeArchived`. Result `{ runs }`.
 
 These methods expose usage analytics across all workspaces sharing the host's user data root (`UserDataPath`; `~/.craft` in the official host). `capabilities.usageTelemetry` means this user-level statistics service is available; methods return `-32601` when it is absent. `Tracing.Enabled` controls collection in each workspace, not access to previously collected statistics.
 
-Statistics are stored in the user-owned `usage.db`, separately from workspace conversations and diagnostic traces. Statistics cover facts recorded by this service. Usage facts are recorded once per completed Turn: timestamp, workspace identity, origin channel, thread and root thread, model, reasoning effort, speed, LLM call count, token breakdown, and cost. Activity facts retain only the fields needed for response, tool, skill, error, compaction, and duration statistics. Every aggregate buckets a fact by its own timestamp.
+Statistics are stored in the user-owned `usage.db`, separately from workspace conversations and diagnostic traces. Statistics cover facts recorded by this service. Usage facts are recorded once per completed Turn: timestamp, workspace identity, origin channel, thread and root thread, the Turn's trigger and lineage root ([Turn Origins](../features/turn-origins.md)), the thread's feature, model, reasoning effort, speed, LLM call count, token breakdown, and cost. Activity facts retain only the fields needed for response, tool, skill, error, compaction, and duration statistics. Every aggregate buckets a fact by its own timestamp.
 
 Archiving or permanently deleting a conversation, deleting its descendants, or clearing diagnostic traces never removes these historical facts. Conversation titles belong only to the live conversation index and are removed with that index entry; messages, prompts, tool arguments, and tool results are not retained in statistics.
 
@@ -2568,10 +2572,10 @@ One metric per local day, optionally broken down by one dimension, in a single s
 
 | Metric | Source | Value | Dimensions |
 |--------|--------|-------|------------|
-| `tokens` | completed Turns | input + output tokens | `none`, `tokenType`, `surface`, `model`, `reasoning`, `speed` |
-| `turns` | completed Turns | 1 per Turn | `none`, `surface`, `model`, `reasoning`, `speed` |
-| `requests` | completed Turns | LLM calls | `none`, `surface`, `model`, `reasoning`, `speed` |
-| `cost` | priced completed Turns | cost in USD | `none`, `surface`, `model`, `reasoning`, `speed` |
+| `tokens` | completed Turns | input + output tokens | `none`, `tokenType`, `surface`, `feature`, `model`, `reasoning`, `speed`, `trigger` |
+| `turns` | completed Turns | 1 per Turn | `none`, `surface`, `feature`, `model`, `reasoning`, `speed`, `trigger` |
+| `requests` | completed Turns | LLM calls | `none`, `surface`, `feature`, `model`, `reasoning`, `speed`, `trigger` |
+| `cost` | priced completed Turns | cost in USD | `none`, `surface`, `feature`, `model`, `reasoning`, `speed`, `trigger` |
 | `toolCalls` | tool-call-completed trace events | 1 per call | `none`, `toolSource`, `tool` |
 | `skillUses` | skill-referenced trace events | 1 per reference | `none`, `skill` |
 | `errors` | error and provider-error trace events | 1 per event | `none`, `surface` |
@@ -2585,6 +2589,8 @@ Group keys are raw; clients map labels:
 - `tokenType`: `uncached`, `cached`, `cacheWrite`, `output` (never folded).
 - `surface`: the root thread's origin channel. Clients display built-in surface IDs with friendly names, including `dotcraft-desktop` as Desktop and `dotcraft-mobile` as Mobile, while preserving the raw IDs for grouping and requests.
 - `model`, `reasoning` (`low`, `medium`, `high`, `extrahigh`), `speed` (`standard`, `fast`, `ultrafast`): as recorded on the Turn; `unknown` when absent (or reasoning off).
+- `trigger`: the Turn's `turnTrigger`, such as `user`, `automation`, or `agentSendMessage`. Facts without a trigger group as `unknown`.
+- `feature`: the kind of thread the Turn ran in, so all of a chat's usage counts toward one feature whatever started each Turn. It is the first that applies of `subagent` (a SubAgent thread), `sideChat`, `promptSuggestion`, or `memoryExtraction` (a thread forked for that purpose), `dreams`, `commitMessage`, or `agentBuilder` (DotCraft's internal thread for that work), `agentCreatedChat` (a top-level chat started from another thread through `spawnedFromThreadId`), `automation` (a thread an automation run started), and `chat`. Facts without a feature group as `unknown`.
 - `toolSource`: `builtin`, `mcp:<server>`, `plugin:<pluginId>`, `client`, `binding`, or `unknown`.
 - `tool`: tool name as invoked. `skill`: skill name without `$`.
 

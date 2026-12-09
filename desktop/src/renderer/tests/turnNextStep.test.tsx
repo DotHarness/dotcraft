@@ -107,7 +107,7 @@ describe('Wrap Up card', () => {
     show()
     fireEvent.click(await screen.findByRole('button', { name: 'Publish', exact: true }))
     expect(screen.queryByRole('group', { name: 'Publish?' })).toBeNull()
-    expect(sendTextHere).toHaveBeenCalledWith(threadId, '/work', 'Publish', expect.any(String))
+    expect(sendTextHere).toHaveBeenCalledWith(threadId, '/work', 'Publish', expect.any(String), 'nextStep')
     expect(useComposerDraftStore.getState().getDraft(threadId)?.text).toBe('Unsent draft')
   })
 

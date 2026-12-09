@@ -100,8 +100,12 @@ describe('cross-project Desktop thread tools', () => {
     expect(await call('ListThreads', { project: 'remote:ssh:build:gone' }, { projects })).toMatchObject({ errorCode: 'ProjectNotFound' })
   })
 
-  it('creates, lists, and finds linked children across projects without sending requests to the caller', async () => {
+  it('creates, lists, and finds linked children across projects, asking the caller only for its own Turn', async () => {
     const { call, connect, source, target } = fixture()
+    source.mockImplementation(async (method: string) => {
+      if (method !== 'thread/turns/list') throw new Error(`Unexpected source request: ${method}`)
+      return { data: [{ id: 'parent-turn', rootThreadId: parent.threadId, rootTurnId: 'parent-turn' }] }
+    })
     expect(await call('CreateThread', { initiation: 'userAsked', title: child.title, prompt: 'Run tests', project: library.id }))
       .toMatchObject({ success: true, structuredContent: { thread: { id: child.threadId, workspacePath: library.path } } })
     expect(connect).toHaveBeenCalledWith(library)
@@ -109,7 +113,10 @@ describe('cross-project Desktop thread tools', () => {
       ['thread/start', expect.objectContaining({
         identity: expect.objectContaining({ workspacePath: library.path }), cwd: '/projects/library/src', spawnedFromThreadId: parent.threadId
       })],
-      ['turn/start', expect.objectContaining({ threadId: child.threadId })]
+      ['turn/start', expect.objectContaining({
+        threadId: child.threadId, turnTrigger: 'agentCreateThread', parentThreadId: parent.threadId, parentTurnId: 'parent-turn',
+        rootThreadId: parent.threadId, rootTurnId: 'parent-turn'
+      })]
     ])
 
     expect(await call('ListThreads', { project: 'ignored', linked: true })).toMatchObject({
@@ -119,7 +126,7 @@ describe('cross-project Desktop thread tools', () => {
       structuredContent: { data: [{ occurrence: 'library' }] }
     })
     expect(target).toHaveBeenLastCalledWith('thread/searchOccurrences', { threadId: child.threadId, searchTerm: 'library', limit: 20 })
-    expect(source).not.toHaveBeenCalled()
+    expect(source.mock.calls.map(([method, params]) => [method, params])).toEqual([['thread/turns/list', expect.objectContaining({ threadId: parent.threadId })]])
   })
 
   it('opens the project for an ordinary list and distinguishes unknown and unavailable projects', async () => {
@@ -299,14 +306,25 @@ describe('cross-project Desktop thread tools', () => {
   })
 
   it('queues a follow-up to a busy linked chat and changes reasoning without taking over its binding', async () => {
-    const { call, target, links } = fixture()
+    const { call, source, target, links } = fixture()
     links.link(parent, child)
+    source.mockImplementation(async (method: string, params: { cursor?: string }) => {
+      if (method !== 'thread/turns/list') throw new Error(`Unexpected source request: ${method}`)
+      return params.cursor === 'older'
+        ? { data: [{ id: 'parent-turn', rootThreadId: 'root-thread', rootTurnId: 'root-turn' }], nextCursor: null }
+        : { data: [{ id: 'later-turn', rootThreadId: parent.threadId, rootTurnId: 'later-turn' }], nextCursor: 'older' }
+    })
     expect(await call('SendMessageToThread', { threadId: child.threadId, prompt: 'Also cover the retry', reasoningEffort: 'high' }))
       .toMatchObject({ success: true, structuredContent: { queued: true, queuedInput: { id: 'queued-1' }, workspacePath: library.path } })
     expect(target.mock.calls).toEqual([
       ['turn/startOrEnqueue', {
         threadId: child.threadId,
         input: [{ type: 'text', text: 'Also cover the retry' }],
+        turnTrigger: 'agentSendMessage',
+        parentThreadId: parent.threadId,
+        parentTurnId: 'parent-turn',
+        rootThreadId: 'root-thread',
+        rootTurnId: 'root-turn',
         reasoning: { enabled: true, effort: 'high' }
       }]
     ])
