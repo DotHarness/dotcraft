@@ -50,6 +50,8 @@ public sealed class TokenUsageRecord
 
     public string? TurnTrigger { get; init; }
 
+    public string? ThreadFeature { get; init; }
+
     /// <summary>Lineage root, the Turn itself when it has no parent.</summary>
     public string? OriginRootThreadId { get; init; }
 

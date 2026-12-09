@@ -42,6 +42,7 @@ public sealed partial class SessionService
             TurnId = turn.Id,
             RootThreadId = string.IsNullOrWhiteSpace(rootThreadId) ? thread.Id : rootThreadId,
             TurnTrigger = turn.Origin?.Trigger,
+            ThreadFeature = ThreadUsageFeature.Of(thread),
             OriginRootThreadId = turn.Origin?.RootThreadId ?? thread.Id,
             OriginRootTurnId = turn.Origin?.RootTurnId ?? turn.Id,
             Model = turn.TokenUsage.Model,

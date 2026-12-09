@@ -3,7 +3,7 @@ import { OTHER_KEY, UNKNOWN_KEY } from './chartSeries'
 
 export type TFn = (key: MessageKey | string, vars?: Record<string, string | number>) => string
 
-export type UsageDimension = 'tokenType' | 'surface' | 'trigger' | 'model' | 'toolSource' | 'skill'
+export type UsageDimension = 'tokenType' | 'surface' | 'feature' | 'trigger' | 'model' | 'toolSource' | 'skill'
 
 const SURFACE_KEYS: Record<string, MessageKey> = {
   'dotcraft-desktop': 'settings.usage.surface.desktop',
@@ -12,6 +12,19 @@ const SURFACE_KEYS: Record<string, MessageKey> = {
   acp: 'settings.usage.surface.acp',
   automations: 'settings.usage.surface.automations',
   subagent: 'settings.usage.surface.subagent'
+}
+
+const FEATURE_KEYS: Record<string, MessageKey> = {
+  chat: 'settings.usage.feature.chat',
+  agentCreatedChat: 'settings.usage.feature.agentCreatedChat',
+  subagent: 'settings.usage.feature.subagent',
+  sideChat: 'settings.usage.feature.sideChat',
+  automation: 'settings.usage.feature.automation',
+  promptSuggestion: 'settings.usage.feature.promptSuggestion',
+  memoryExtraction: 'settings.usage.feature.memoryExtraction',
+  dreams: 'settings.usage.feature.dreams',
+  commitMessage: 'settings.usage.feature.commitMessage',
+  agentBuilder: 'settings.usage.feature.agentBuilder'
 }
 
 const TRIGGER_KEYS: Record<string, MessageKey> = {
@@ -57,6 +70,8 @@ export function usageKeyLabel(
       return TOKEN_TYPE_KEYS[key] ? t(TOKEN_TYPE_KEYS[key]) : key
     case 'surface':
       return SURFACE_KEYS[key] ? t(SURFACE_KEYS[key]) : key
+    case 'feature':
+      return Object.hasOwn(FEATURE_KEYS, key) ? t(FEATURE_KEYS[key]) : key
     case 'trigger':
       return Object.hasOwn(TRIGGER_KEYS, key) ? t(TRIGGER_KEYS[key]) : key
     case 'toolSource':

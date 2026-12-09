@@ -41,6 +41,7 @@ public enum UsageDimension
     None,
     TokenType,
     Surface,
+    Feature,
     Model,
     Reasoning,
     Speed,
@@ -81,6 +82,7 @@ public static class UsageAnalyticsNames
         ("none", UsageDimension.None),
         ("tokenType", UsageDimension.TokenType),
         ("surface", UsageDimension.Surface),
+        ("feature", UsageDimension.Feature),
         ("model", UsageDimension.Model),
         ("reasoning", UsageDimension.Reasoning),
         ("speed", UsageDimension.Speed),
@@ -135,7 +137,8 @@ public static class UsageAnalyticsNames
         UsageDimension.TokenType => metric == UsageMetric.Tokens,
         UsageDimension.Surface => metric is UsageMetric.Tokens or UsageMetric.Turns or UsageMetric.Requests or UsageMetric.Cost
             or UsageMetric.Errors,
-        UsageDimension.Model or UsageDimension.Reasoning or UsageDimension.Speed or UsageDimension.Trigger =>
+        UsageDimension.Model or UsageDimension.Reasoning or UsageDimension.Speed or UsageDimension.Trigger
+            or UsageDimension.Feature =>
             metric is UsageMetric.Tokens or UsageMetric.Turns or UsageMetric.Requests or UsageMetric.Cost,
         UsageDimension.ToolSource or UsageDimension.Tool => metric == UsageMetric.ToolCalls,
         UsageDimension.Skill => metric == UsageMetric.SkillUses,

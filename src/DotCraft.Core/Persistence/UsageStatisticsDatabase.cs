@@ -81,6 +81,7 @@ public sealed class UsageStatisticsDatabase : IDisposable
             EnsureColumn(connection, "usage_turns", "turn_trigger");
             EnsureColumn(connection, "usage_turns", "origin_root_thread_id");
             EnsureColumn(connection, "usage_turns", "origin_root_turn_id");
+            EnsureColumn(connection, "usage_turns", "thread_feature");
         }
     }
 

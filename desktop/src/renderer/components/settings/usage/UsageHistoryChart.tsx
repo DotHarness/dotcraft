@@ -11,6 +11,7 @@ import type {
 } from '../../../stores/usageStore'
 import { formatCompactCount } from '../../../utils/formatCompactCount'
 import { formatCompactUsd, formatUsd } from '../../../utils/formatUsd'
+import { Select, type SelectOption } from '../../ui/Select'
 import { Skeleton } from '../../ui/Skeleton'
 import { SettingsGroup } from '../SettingsGroup'
 import { SegmentedControl, type SegmentedOption } from '../ui/SegmentedControl'
@@ -84,7 +85,8 @@ export function UsageHistoryChart({
     { value: 'tokens', label: t('settings.usage.history.metric.tokens') },
     { value: 'cost', label: t('settings.usage.history.metric.cost') }
   ]
-  const groupOptions: SegmentedOption<UsageHistoryGroup>[] = [
+  const groupOptions: SelectOption<UsageHistoryGroup>[] = [
+    { value: 'feature', label: t('settings.usage.history.group.feature') },
     { value: 'surface', label: t('settings.usage.history.group.surface') },
     { value: 'trigger', label: t('settings.usage.history.group.trigger') },
     { value: 'model', label: t('settings.usage.history.group.model') },
@@ -163,7 +165,7 @@ export function UsageHistoryChart({
       <div className={`${styles.frame} ${styles.card}`} aria-busy={state.loading}>
         <div className={styles.cardHeader}>
           <SegmentedControl value={metric} options={metricOptions} onChange={onMetricChange} ariaLabel={t('settings.usage.history.metricLabel')} />
-          <SegmentedControl value={group} options={groupOptions} onChange={onGroupChange} ariaLabel={t('settings.usage.history.groupLabel')} />
+          <Select value={group} options={groupOptions} onValueChange={onGroupChange} ariaLabel={t('settings.usage.history.groupLabel')} appearance="frameless" menuAlign="end" />
         </div>
         <div className={styles.hero}>
           <span className={styles.heroLabel}>{cost ? t('settings.usage.stat.estimatedCost') : t('settings.usage.stat.totalTokens')}</span>

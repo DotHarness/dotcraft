@@ -2542,7 +2542,7 @@ Params: optional `includeArchived`. Result `{ runs }`.
 
 These methods expose usage analytics across all workspaces sharing the host's user data root (`UserDataPath`; `~/.craft` in the official host). `capabilities.usageTelemetry` means this user-level statistics service is available; methods return `-32601` when it is absent. `Tracing.Enabled` controls collection in each workspace, not access to previously collected statistics.
 
-Statistics are stored in the user-owned `usage.db`, separately from workspace conversations and diagnostic traces. Statistics cover facts recorded by this service. Usage facts are recorded once per completed Turn: timestamp, workspace identity, origin channel, thread and root thread, the Turn's trigger and lineage root ([Turn Origins](../features/turn-origins.md)), model, reasoning effort, speed, LLM call count, token breakdown, and cost. Activity facts retain only the fields needed for response, tool, skill, error, compaction, and duration statistics. Every aggregate buckets a fact by its own timestamp.
+Statistics are stored in the user-owned `usage.db`, separately from workspace conversations and diagnostic traces. Statistics cover facts recorded by this service. Usage facts are recorded once per completed Turn: timestamp, workspace identity, origin channel, thread and root thread, the Turn's trigger and lineage root ([Turn Origins](../features/turn-origins.md)), the thread's feature, model, reasoning effort, speed, LLM call count, token breakdown, and cost. Activity facts retain only the fields needed for response, tool, skill, error, compaction, and duration statistics. Every aggregate buckets a fact by its own timestamp.
 
 Archiving or permanently deleting a conversation, deleting its descendants, or clearing diagnostic traces never removes these historical facts. Conversation titles belong only to the live conversation index and are removed with that index entry; messages, prompts, tool arguments, and tool results are not retained in statistics.
 
@@ -2572,10 +2572,10 @@ One metric per local day, optionally broken down by one dimension, in a single s
 
 | Metric | Source | Value | Dimensions |
 |--------|--------|-------|------------|
-| `tokens` | completed Turns | input + output tokens | `none`, `tokenType`, `surface`, `model`, `reasoning`, `speed`, `trigger` |
-| `turns` | completed Turns | 1 per Turn | `none`, `surface`, `model`, `reasoning`, `speed`, `trigger` |
-| `requests` | completed Turns | LLM calls | `none`, `surface`, `model`, `reasoning`, `speed`, `trigger` |
-| `cost` | priced completed Turns | cost in USD | `none`, `surface`, `model`, `reasoning`, `speed`, `trigger` |
+| `tokens` | completed Turns | input + output tokens | `none`, `tokenType`, `surface`, `feature`, `model`, `reasoning`, `speed`, `trigger` |
+| `turns` | completed Turns | 1 per Turn | `none`, `surface`, `feature`, `model`, `reasoning`, `speed`, `trigger` |
+| `requests` | completed Turns | LLM calls | `none`, `surface`, `feature`, `model`, `reasoning`, `speed`, `trigger` |
+| `cost` | priced completed Turns | cost in USD | `none`, `surface`, `feature`, `model`, `reasoning`, `speed`, `trigger` |
 | `toolCalls` | tool-call-completed trace events | 1 per call | `none`, `toolSource`, `tool` |
 | `skillUses` | skill-referenced trace events | 1 per reference | `none`, `skill` |
 | `errors` | error and provider-error trace events | 1 per event | `none`, `surface` |
@@ -2590,6 +2590,7 @@ Group keys are raw; clients map labels:
 - `surface`: the root thread's origin channel. Clients display built-in surface IDs with friendly names, including `dotcraft-desktop` as Desktop and `dotcraft-mobile` as Mobile, while preserving the raw IDs for grouping and requests.
 - `model`, `reasoning` (`low`, `medium`, `high`, `extrahigh`), `speed` (`standard`, `fast`, `ultrafast`): as recorded on the Turn; `unknown` when absent (or reasoning off).
 - `trigger`: the Turn's `turnTrigger`, such as `user`, `automation`, or `agentSendMessage`. Facts without a trigger group as `unknown`.
+- `feature`: the kind of thread the Turn ran in, so all of a chat's usage counts toward one feature whatever started each Turn. It is the first that applies of `subagent` (a SubAgent thread), `sideChat`, `promptSuggestion`, or `memoryExtraction` (a thread forked for that purpose), `dreams`, `commitMessage`, or `agentBuilder` (DotCraft's internal thread for that work), `agentCreatedChat` (a top-level chat started from another thread through `spawnedFromThreadId`), `automation` (a thread an automation run started), and `chat`. Facts without a feature group as `unknown`.
 - `toolSource`: `builtin`, `mcp:<server>`, `plugin:<pluginId>`, `client`, `binding`, or `unknown`.
 - `tool`: tool name as invoked. `skill`: skill name without `$`.
 

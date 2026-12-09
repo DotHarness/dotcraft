@@ -52,4 +52,4 @@ The lineage root is recorded so that the usage of one request can be totalled ac
 
 - Desktop's thread tools send `agentCreateThread` or `agentSendMessage` with the calling Turn as parent and its root as root. They read the root from the calling Turn as the server reports it. A proposed chat that starts later takes the Turn that proposed it as parent, whoever starts it.
 - The conductor's check-in sends `conductorCheckIn`, and a next-step button sends `nextStep`. Every other Desktop submission sends no trigger and no lineage.
-- Settings › Usage offers `Source` beside `Surface`, `Model`, and `Token type` in its usage history. Each trigger Desktop knows shows with a localized name, and any other trigger shows by its identifier.
+- Settings › Usage offers `Feature` and `Turn start` beside `Surface`, `Model`, and `Token type` in its usage history. `Turn start` groups by trigger and `Feature` by the thread's feature ([AppServer Protocol §27A](../protocols/appserver-protocol.md#27a-usage-telemetry-methods)). Each trigger or feature Desktop knows shows with a localized name, and any other shows by its identifier.
