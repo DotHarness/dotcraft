@@ -10,6 +10,7 @@ export function formatSpendAmount(amount: number, currency: string | undefined, 
     }
   }
   if (amount > 0 && amount < MIN_CENTS) return `<${format(MIN_CENTS)}`
+  if (amount < 0 && amount > -MIN_CENTS) return `>${format(-MIN_CENTS)}`
   return format(amount)
 }
 

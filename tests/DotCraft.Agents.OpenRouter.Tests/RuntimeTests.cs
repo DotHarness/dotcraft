@@ -19,7 +19,12 @@ public sealed class RuntimeTests
         Assert.Equal("anthropic", claude.Protocol);
         Assert.Equal("openai-responses", gpt.Protocol);
         Assert.True(claude.Capabilities.NativeDeferredToolLoading);
-        Assert.True(gpt.Capabilities.NativeDeferredToolLoading);
+        Assert.False(gpt.Capabilities.NativeDeferredToolLoading);
+        var anthropicRouteConfig = new AppConfig { RuntimeResolver = resolver, ProviderId = "router", Providers = new()
+        { ["router"] = new() { BackendId = "openrouter", ApiKey = "test", Protocol = "anthropic" } } };
+        var gemini = ModelProviderResolver.ResolveMain(anthropicRouteConfig, "router", "google/gemini-3.5-flash");
+        Assert.Equal("anthropic", gemini.Protocol);
+        Assert.False(gemini.Capabilities.NativeDeferredToolLoading);
         Assert.Equal(claude, resolver.Normalize(claude));
         Assert.Same(resolver.Resolve(claude), resolver.Resolve(gpt));
         var preference = ModelPreferenceRules.CreateDefault(config, "router", claude.Model);

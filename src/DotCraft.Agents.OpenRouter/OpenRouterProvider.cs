@@ -80,10 +80,18 @@ public sealed partial class OpenRouterProvider : IModelProvider, IProviderModelR
         {
             Protocol = protocol, EndPoint = protocol == "anthropic" ? _root[..^3] : _root,
             ModelMetadata = model, MaxOutputTokens = maxOutput, RequestAdaptation = adaptation,
-            Capabilities = ModelProviderCapabilities.ForProtocol(protocol),
+            Capabilities = ModelProviderCapabilities.ForProtocol(protocol) with
+            {
+                NativeDeferredToolLoading = SupportsNativeDeferredToolLoading(model.Id, protocol)
+            },
             SupportsImageGeneration = false, SupportsFreeformTools = false, UseResponsesLite = false
         };
     }
+
+    private static bool SupportsNativeDeferredToolLoading(string modelId, string protocol) =>
+        protocol == ModelProviderProtocols.Anthropic
+        && (modelId.StartsWith("anthropic/", StringComparison.Ordinal)
+            || modelId.StartsWith("~anthropic/", StringComparison.Ordinal));
 
     public ModelCatalogEntry FindModel(string id) => FindModel(_catalog, id);
     private static ModelCatalogEntry FindModel(CatalogSnapshot snapshot, string id) => snapshot.Models.TryGetValue(id, out var model) ? model
