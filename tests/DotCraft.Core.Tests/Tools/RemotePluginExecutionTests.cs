@@ -61,6 +61,65 @@ public sealed class RemotePluginExecutionTests
     }
 
     [Fact]
+    public async Task IdleUnloadAndReload_StillPreparesAndInvokesRemotePlugin()
+    {
+        using var harness = new PluginRuntimeHarness();
+        RemotePluginFixture.Write(harness, deferred: false);
+        await using var manager = harness.CreateManager();
+        await manager.StartAsync(default);
+        using var home = new TemporaryDirectory();
+        using var workspace = new TemporaryDirectory();
+        await using var server = new RemoteToolHostTestServer(Setup(home.Path, workspace.Path));
+        await using var client = server.CreateClient();
+        var craftPath = Path.Combine(harness.Workspace, ".craft");
+        var recorder = new ToolInvocationRecorderRouter();
+        using var model = new RemotePluginCallModel();
+        await using var factory = new AgentFactory(
+            craftPath, harness.Workspace, AppConfigTestFactory.CreateOpenAI(),
+            new MemoryStore(craftPath), new SkillsLoader(craftPath), new AutoApproveApprovalService(),
+            blacklist: null, chatClientRegistry: TestModelProviderRegistry.Create(), chatClient: model,
+            toolDispatcher: new ToolDispatcher(recorder: recorder),
+            toolSources: [manager.ToolSource], remoteToolHostClient: client);
+        await using var store = new ThreadStore(craftPath);
+        await using var service = new SessionService(factory, defaultAgent: null, new SessionPersistenceService(store), new SessionGate());
+        recorder.Bind(service);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ct = deadline.Token;
+        var thread = await service.CreateThreadAsync(
+            new SessionIdentity { ChannelName = "test", UserId = "user", WorkspacePath = harness.Workspace },
+            ct: ct);
+        await client.ConnectAsync(thread.Id, server.PeerId, "repo", ct);
+
+        async Task RunTurnAsync(string prompt)
+        {
+            await foreach (var _ in service.SubmitInputAsync(thread.Id, [new TextContent(prompt)], ct: ct))
+            {
+            }
+        }
+
+        await RunTurnAsync("Turn 1");
+        await service.RefreshThreadAgentAsync(thread.Id, ct);
+        await RunTurnAsync("Turn 2");
+        var beforeUnload = await service.GetEffectiveToolSnapshotAsync(thread.Id, ct);
+
+        Assert.Equal(1, await service.UnloadIdleThreadsAsync(
+            DateTimeOffset.UtcNow + SessionService.ThreadIdleUnloadDelay,
+            SessionService.ThreadIdleUnloadDelay));
+
+        await service.EnsureThreadLoadedAsync(thread.Id, ct);
+        await RunTurnAsync("Turn 3");
+        var afterReload = await service.GetEffectiveToolSnapshotAsync(thread.Id, ct);
+        Assert.True(afterReload.Revision > beforeUnload.Revision);
+
+        var turns = await service.ReadThreadTurnsAsync(thread.Id, ThreadHistorySortDirection.Ascending, ct: ct)
+            .ToListAsync(ct);
+        Assert.Equal([TurnStatus.Completed, TurnStatus.Completed, TurnStatus.Completed], turns.Select(static t => t.Status));
+        var lastResult = Assert.Single(turns[2].Items.Select(item => item.Payload).OfType<ToolResultPayload>());
+        Assert.True(lastResult.Success, lastResult.ErrorMessage);
+        Assert.Equal(workspace.Path, lastResult.StructuredContent?["workspace"]?.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Connect_PreparesAcceptedBundleDependenciesAndResources_WithoutPreinstallation()
     {
         using var harness = new PluginRuntimeHarness();
@@ -310,20 +369,20 @@ public sealed class RemotePluginExecutionTests
 
     private sealed class RemotePluginCallModel : IChatClient
     {
-        private bool _called;
+        private int _callNumber;
 
         public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
             IEnumerable<ChatMessage> messages,
             ChatOptions? options = null,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
-            if (!_called)
+            if (messages.LastOrDefault()?.Role != ChatRole.Tool)
             {
-                _called = true;
+                var callId = "probe-" + Interlocked.Increment(ref _callNumber);
                 var probe = Assert.Single(options?.Tools ?? [], tool => tool.Name.Contains("Probe", StringComparison.OrdinalIgnoreCase));
                 yield return new ChatResponseUpdate(ChatRole.Assistant,
                 [
-                    new FunctionCallContent("probe", probe.Name, new Dictionary<string, object?>
+                    new FunctionCallContent(callId, probe.Name, new Dictionary<string, object?>
                     {
                         ["operation"] = "read",
                         ["target"] = "remote"
