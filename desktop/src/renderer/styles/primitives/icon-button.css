@@ -86,10 +86,11 @@
   color: var(--error);
 }
 
-/* Thread List rows own the hover/active surface. Their compact child actions stay
-   backgroundless and communicate hover, focus, open, and pressed state through the
-   icon foreground only. */
-.dc-icon-button.dc-thread-list-icon-button {
+/* Thread List and Summary rows own the hover/active surface. Their compact child
+   actions stay backgroundless and communicate hover, focus, open, and pressed state
+   through the icon foreground only. */
+.dc-icon-button.dc-thread-list-icon-button,
+.conversation-summary-row__trailing .dc-icon-button {
   background: transparent;
   border-color: transparent;
   color: var(--text-dimmed);
@@ -99,7 +100,10 @@
 .dc-icon-button.dc-thread-list-icon-button:focus-visible,
 .dc-icon-button.dc-thread-list-icon-button[aria-expanded="true"],
 .dc-icon-button.dc-thread-list-icon-button[aria-pressed="true"],
-.dc-icon-button.dc-thread-list-icon-button[data-active] {
+.dc-icon-button.dc-thread-list-icon-button[data-active],
+.conversation-summary-row__trailing .dc-icon-button:hover:not(:disabled),
+.conversation-summary-row__trailing .dc-icon-button:focus-visible,
+.conversation-summary-row__trailing .dc-icon-button[aria-expanded="true"] {
   background: transparent;
   border-color: transparent;
   color: var(--text-primary);

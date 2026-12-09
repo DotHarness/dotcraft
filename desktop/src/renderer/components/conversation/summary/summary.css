@@ -254,7 +254,8 @@
   transition: background-color 100ms ease;
 }
 
-.conversation-summary-row--action:not([data-interaction='foreground']):hover {
+.conversation-summary-row--action:not([data-interaction='foreground']):hover,
+.conversation-summary-row-item:has(> .conversation-summary-row__trailing:hover) .conversation-summary-row--action:not([data-interaction='foreground']) {
   background: var(--bg-hover);
 }
 

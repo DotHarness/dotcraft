@@ -2277,7 +2277,10 @@ Content beside the conversation stays quieter than the conversation itself.
   Rows are single-line at UI size with a 16px leading glyph and no trailing meta
   (except line totals, `+N` in `--success` and `-M` in `--error`, tabular, zero
   side omitted); a trailing row action stays hidden until hover or focus and is a
-  sibling of the row's own button, never inside it. Inline overflow controls such
+  sibling of the row's own button, never inside it. Like a thread row's actions, it
+  has no fill of its own inside the hovered row, which keeps its hover fill while
+  the action is hovered: the icon rests at `--text-dimmed` and lifts to
+  `--text-primary` on hover, focus, or while its menu is open. Inline overflow controls such
   as **View all** and **Show all / Show less** carry no hover fill, lifting their
   icon and label to `--text-primary` instead.
   The card is its own scroll container, so its radius stays whole while it
