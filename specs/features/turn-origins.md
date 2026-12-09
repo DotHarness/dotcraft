@@ -41,7 +41,7 @@ SubAgent Turns carry no lineage, since a SubAgent is already tied to its parent 
 
 A person took part in a Turn when the Turn has no parent and its trigger is one a person's action produces (`user` or `nextStep`), or when a person's message joined it as guidance: a guidance input with no `triggerKind`. A Turn an agent started through a thread tool therefore counts as the person's only if the person also wrote into it while it ran.
 
-Desktop uses this to decide whether a linked chat's report wakes the calling thread ([Desktop Runtime Thread Tools](../clients/desktop-client.md#514-desktop-runtime-thread-tools)): a Turn the person took part in is reported without waking it, since the person already saw that Turn in the chat.
+Desktop uses this to decide whether a report from a chat the calling thread started wakes it ([Desktop Runtime Thread Tools](../clients/desktop-client.md#514-desktop-runtime-thread-tools)): a Turn the person took part in is reported without waking it, since the person already saw that Turn in the chat. Reports from a followed chat always wake.
 
 ## 4. Usage attribution
 

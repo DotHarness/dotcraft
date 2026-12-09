@@ -18,7 +18,8 @@ describe('Desktop history discovery', () => {
     expect(data.turns[0].items.map((entry: RecordValue) => entry.id)).toEqual(['user', 'answer'])
     expect(sendRequest.mock.calls).toEqual([
       ['thread/read', { threadId: 'thread-1' }],
-      ['thread/turns/list', { threadId: 'thread-1', limit: 1, sortDirection: 'descending', itemsView: 'summary' }]
+      ['thread/turns/list', { threadId: 'thread-1', limit: 1, sortDirection: 'descending', itemsView: 'summary' }],
+      ['terminal/list', { threadId: 'thread-1' }]
     ])
     const older = await read(client, { threadId: 'thread-1', cursor: data.page.nextCursor, turnLimit: 10 })
     expect(older.data.turns.map((turn: RecordValue) => turn.id)).toEqual(['turn-1'])
@@ -31,7 +32,23 @@ describe('Desktop history discovery', () => {
     const { data } = await read(client, { threadId: 'thread-1', includeItems: false })
     expect(sendRequest.mock.calls[1][1]).toMatchObject({ itemsView: 'none' })
     expect(data.turns[0]).toEqual({ id: 'turn-1', itemsView: 'none', items: [] })
-    expect(sendRequest).toHaveBeenCalledTimes(2)
+    expect(sendRequest).toHaveBeenCalledTimes(3)
+  })
+
+  it('lists background terminals still running beside the runtime', async () => {
+    const { client } = clientFor(async method => {
+      if (method === 'thread/read') return { thread: { id: 'thread-1', status: 'active', runtime: { hasBackgroundWork: false } } }
+      if (method === 'terminal/list') {
+        return { terminals: [
+          { threadId: 'thread-1', command: 'dotnet test', status: 'running', isBackground: true, startedAt: '2026-12-09T10:00:00Z' },
+          { threadId: 'thread-1', command: 'dotnet build', status: 'completed', isBackground: true },
+          { threadId: 'thread-1', command: 'git status', status: 'running', isBackground: false }
+        ] }
+      }
+      return { data: [] }
+    })
+    const { data } = await read(client, { threadId: 'thread-1' })
+    expect(data.thread.runningBackgroundTerminals).toEqual([{ command: 'dotnet test', startedAt: '2026-12-09T10:00:00Z' }])
   })
 
   it('reads the header and Turn page concurrently', async () => {

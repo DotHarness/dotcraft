@@ -23,6 +23,7 @@ export interface LinkedChat {
   waitingFor?: LinkedChatWait
   unread?: true
   git?: LinkedChatGit
+  backgroundTerminals?: number
   createdAt: string
 }
 
@@ -34,7 +35,7 @@ export interface ChatReport {
   wait?: LinkedChatWait
   summary: string
   result?: string
-  /** False when the person took part in the Turn, so the report waits for the parent's next Turn. */
+  /** False when the person took part in a started chat's Turn, so the report waits for the parent's next Turn. */
   wake?: false
 }
 
@@ -51,7 +52,7 @@ export function linkedChatRefKey(ref: LinkedChatRef): string {
   return JSON.stringify([ref.projectId, ref.threadId])
 }
 
-export function viewLinkedChat({ parent, child, status, followed, waitingFor, unread, git, createdAt }: StoredLinkedChat): LinkedChat {
+export function viewLinkedChat({ parent, child, status, followed, waitingFor, unread, git, backgroundTerminals, createdAt }: StoredLinkedChat): LinkedChat {
   return {
     parent: { ...parent },
     child: { ...child },
@@ -60,6 +61,7 @@ export function viewLinkedChat({ parent, child, status, followed, waitingFor, un
     ...(waitingFor ? { waitingFor } : {}),
     ...(unread ? { unread } : {}),
     ...(git ? { git: { ...git } } : {}),
+    ...(backgroundTerminals ? { backgroundTerminals } : {}),
     createdAt
   }
 }

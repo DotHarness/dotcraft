@@ -29,7 +29,7 @@ export async function readThreadTool(
   if (!parsed.success) return invalidHistoryArguments(parsed.error)
   const args = parsed.data
   const itemsView = args.includeItems ? 'summary' : 'none'
-  const [header, page] = await Promise.all([
+  const [header, page, terminals] = await Promise.all([
     client.sendRequest<{ thread?: HistoryRecord }>('thread/read', { threadId: args.threadId }),
     client.sendRequest<HistoryPage<HistoryRecord>>('thread/turns/list', {
       threadId: args.threadId,
@@ -37,14 +37,15 @@ export async function readThreadTool(
       limit: args.turnLimit,
       sortDirection: 'descending',
       itemsView
-    })
+    }),
+    runningBackgroundTerminals(client, args.threadId)
   ])
   if (!header.thread) {
     return { success: false, errorCode: 'ThreadNotFound', errorMessage: `Thread '${args.threadId}' was not found.` }
   }
   return historyJsonResult({
     schemaVersion: 1,
-    thread: projectReadThreadHeader(header.thread),
+    thread: { ...projectReadThreadHeader(header.thread), ...(terminals ? { runningBackgroundTerminals: terminals } : {}) },
     page: {
       order: 'newest_first',
       limit: args.turnLimit,
@@ -53,4 +54,18 @@ export async function readThreadTool(
     },
     turns: (page.data ?? []).map(turn => projectReadThreadTurn(turn, itemsView, args))
   })
+}
+
+async function runningBackgroundTerminals(client: AppServerRequestClient, threadId: string): Promise<Array<Record<string, unknown>> | undefined> {
+  try {
+    const { terminals } = await client.sendRequest<{ terminals?: Array<Record<string, unknown>> }>('terminal/list', { threadId })
+    const running = (terminals ?? []).filter(terminal =>
+      terminal.threadId === threadId && terminal.isBackground === true && terminal.status === 'running')
+    return running.map(terminal => ({
+      command: typeof terminal.command === 'string' ? terminal.command.slice(0, 200) : '',
+      startedAt: typeof terminal.startedAt === 'string' ? terminal.startedAt : null
+    }))
+  } catch {
+    return undefined
+  }
 }

@@ -58,10 +58,11 @@ export async function handleThreadManagementTool(
       const filtered = activeOnly.value
         ? all.filter(({ status }) => status === 'running' || status === 'waitingForInput')
         : all
-      const threads = filtered.map(({ child, createdAt, followed, status, waitingFor }) => ({
+      const threads = filtered.map(({ child, createdAt, followed, status, waitingFor, backgroundTerminals }) => ({
         id: child.threadId, displayName: child.title, project: child.projectId, projectName: child.projectName,
         workspacePath: child.workspacePath, createdAt, status,
         ...(waitingFor ? { waitingFor } : {}),
+        ...(backgroundTerminals ? { backgroundTerminals } : {}),
         startedHere: !followed
       }))
       return threadListResult(threads, threads.length, null)
@@ -525,7 +526,11 @@ function formatThreadSummaryState(thread: JsonObject): string {
     return wait ? `needs user: ${wait}` : 'needs user'
   }
   if (thread.activeState === 'working') return 'working'
-  return String(thread.status ?? 'unknown')
+  const terminals = typeof thread.backgroundTerminals === 'number' ? thread.backgroundTerminals : 0
+  const status = String(thread.status ?? 'unknown')
+  return terminals > 0 && status !== 'running'
+    ? `${status}, ${terminals} background terminal${terminals === 1 ? '' : 's'} still running`
+    : status
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

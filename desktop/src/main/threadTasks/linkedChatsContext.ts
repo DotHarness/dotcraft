@@ -25,7 +25,7 @@ export function formatLinkedChatsRoster(links: readonly LinkedChat[]): string | 
   const visible = ordered.slice(0, MAX_ROSTER_ENTRIES)
   const lines = visible.map(link => {
     const title = sanitizeTitle(link.child.title || link.child.threadId)
-    const state = formatLinkedState(link)
+    const state = formatLinkedState(link) + formatBackgroundTerminals(link)
     const relation = link.followed ? 'followed' : 'started here'
     return `- "${title}" (id: ${link.child.threadId}, project: ${link.child.projectName} [${link.child.projectId}]): ${state}, ${relation}`
   })
@@ -64,6 +64,12 @@ function formatLinkedState(link: LinkedChat): string {
   if (link.status === 'stopped') return 'stopped'
   if (link.status === 'completed') return 'done'
   return 'idle'
+}
+
+function formatBackgroundTerminals(link: LinkedChat): string {
+  const count = link.backgroundTerminals ?? 0
+  if (count === 0 || link.status === 'running') return ''
+  return ` (${count} background terminal${count === 1 ? '' : 's'} still running)`
 }
 
 function formatWaitKind(wait: LinkedChatWait | undefined): string | null {

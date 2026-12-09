@@ -45,7 +45,8 @@ function appServer({ projectId, workspacePath }: LinkedChatRef) {
   const state = {
     header: { status: 'active', runtime: {} as object, displayName: undefined as string | undefined },
     turns: [] as ReturnType<typeof turn>[],
-    items: [] as Array<{ turnId: string; item: object }>
+    items: [] as Array<{ turnId: string; item: object }>,
+    terminals: [] as Array<{ threadId: string; sessionId: string; status: string; isBackground: boolean }>
   }
   const notify = vi.fn(async (_params: unknown): Promise<{ queued: boolean }> => ({ queued: true }))
   const readHeader = vi.fn(async (_params?: unknown) => ({ thread: state.header }))
@@ -56,6 +57,7 @@ function appServer({ projectId, workspacePath }: LinkedChatRef) {
       case 'thread/turns/list': return await readTurns(params)
       case 'turn/notify': return await notify(params)
       case 'thread/items/list': return { data: state.items }
+      case 'terminal/list': return { terminals: state.terminals }
       default: throw new Error(`Unexpected request: ${method}`)
     }
   })
@@ -529,6 +531,56 @@ describe('following linked chats', () => {
     await settle()
     await settle()
     expect(parent.notify).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'waitingForInput', wake: false }))
+  })
+
+  it("wakes the parent for every Turn of a followed chat, including the person's own", async () => {
+    const chats = new DesktopLinkedChats(null, undefined, undefined, IMMEDIATE)
+    const parent = appServer(PARENT)
+    const child = appServer(CHILD)
+    chats.follow(PARENT, CHILD)
+    chats.connected(parent.connection)
+    chats.connected(child.connection)
+    await settle()
+
+    runtime(chats, child, { activeTurnId: 'composer', running: true })
+    child.state.turns = [{ ...turn('composer', 'completed', [userMessage(), agentMessage('Person done')]), turnTrigger: 'user' }]
+    runtime(chats, child, { running: false })
+    await settle()
+    await settle()
+    expect(parent.notify).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'completed', result: 'Person done' }))
+    expect(parent.notify.mock.lastCall?.[0]).not.toHaveProperty('wake')
+
+    runtime(chats, child, { activeTurnId: 'asks', running: true })
+    child.state.turns = [{ ...turn('asks', 'waitingApproval', [userMessage()]), turnTrigger: 'user' }]
+    runtime(chats, child, { activeTurnId: 'asks', waitingOnApproval: true })
+    await settle()
+    await settle()
+    expect(parent.notify).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'waitingForInput' }))
+    expect(parent.notify.mock.lastCall?.[0]).not.toHaveProperty('wake')
+  })
+
+  it("reports background terminals that outlive the chat's Turn and keeps watching until they end", async () => {
+    const { chats, parent, child } = await fixture()
+    runtime(chats, child, { activeTurnId: 'tests', running: true })
+    child.state.terminals = [{ threadId: CHILD.threadId, sessionId: 'dotnet-test', status: 'running', isBackground: true }]
+    child.state.turns = [turn('tests', 'completed', [agentMessage('Tests are running in the background.')])]
+    runtime(chats, child, { running: false })
+    await settle()
+    await settle()
+
+    expect(parent.notify).toHaveBeenLastCalledWith(expect.objectContaining({
+      status: 'completed',
+      summary: expect.stringContaining('1 background terminal running')
+    }))
+    expect(chats.find(PARENT, CHILD.threadId)).toMatchObject({ status: 'completed', backgroundTerminals: 1 })
+    expect(chats.holdsConnection(child.connection)).toBe(true)
+
+    child.state.terminals = [{ threadId: CHILD.threadId, sessionId: 'dotnet-test', status: 'completed', isBackground: true }]
+    chats.handleNotification(child.connection, 'terminal/completed', { terminal: child.state.terminals[0] })
+    await settle()
+    await settle()
+    expect(chats.find(PARENT, CHILD.threadId)?.backgroundTerminals).toBeUndefined()
+    expect(chats.holdsConnection(child.connection)).toBe(false)
   })
 
   it('batches parallel sibling completions into a single parent wake-up', async () => {

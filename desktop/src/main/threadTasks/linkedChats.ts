@@ -231,7 +231,7 @@ export class DesktopLinkedChats {
   }
 
   needsProjectConnection(projectId: string): boolean {
-    return this.store.all().some(link => (link.child.projectId === projectId && holdsForStatus(link.status)) ||
+    return this.store.all().some(link => (link.child.projectId === projectId && holdsChild(link)) ||
       (link.parent.projectId === projectId && link.pending.length > 0))
   }
 
@@ -240,7 +240,7 @@ export class DesktopLinkedChats {
     return this.store.all().some(link => {
       const state = this.observations.get(link)
       return (link.child.projectId === connection.projectId &&
-        (holdsForStatus(link.status) || state?.observing)) ||
+        (holdsChild(link) || state?.observing)) ||
         (link.parent.projectId === connection.projectId &&
           (state?.delivering || this.completionBatches.has(linkedChatRefKey(link.parent))))
     })
@@ -269,6 +269,10 @@ export class DesktopLinkedChats {
 
   handleNotification(connection: LinkedChatConnection, method: string, params: unknown): void {
     if (this.primary(connection.projectId)?.connection !== connection) return
+    if (method === 'terminal/backgrounded' || method === 'terminal/completed') {
+      this.terminalChanged(connection.projectId, (params as { terminal?: TerminalSnapshot } | null)?.terminal)
+      return
+    }
     if (method !== 'thread/status/changed' && method !== 'thread/deleted' &&
       method !== 'thread/archived' && method !== 'thread/renamed' && method !== 'thread/readState/changed') return
 
@@ -383,6 +387,8 @@ export class DesktopLinkedChats {
             if (title === link.child.title) this.rename(link, thread?.displayName)
             if (thread?.readState) this.setUnread(link, thread.readState)
             if (thread) this.setGit(link, thread)
+            await this.readBackgroundTerminals(project, link)
+            if (!this.current(project, link)) return
             if (revision === state.revision) {
               state.runtime = undefined
               if (thread?.runtime) this.acceptRuntime(link, state, thread.runtime)
@@ -486,7 +492,7 @@ export class DesktopLinkedChats {
       for (const missing of known) state.endedTurns.delete(missing)
     }
     if (!earlier && revision === state.revision && state.runtime?.waitingOnPlanConfirmation && latestTerminal === 'completed') {
-      this.stageWait(link, latest.id, 'planConfirmation', finalReply(latest), personTookPart(latest))
+      this.stageWait(link, latest.id, 'planConfirmation', finalReply(latest), personDrove(link, latest))
     }
     this.updateStatus(link, state)
   }
@@ -497,6 +503,31 @@ export class DesktopLinkedChats {
     if (unread) link.unread = true
     else delete link.unread
     this.store.save()
+  }
+
+  private terminalChanged(projectId: string, terminal: TerminalSnapshot | undefined): void {
+    if (!terminal?.threadId) return
+    for (const link of this.store.all()) {
+      if (link.child.projectId !== projectId || link.child.threadId !== terminal.threadId) continue
+      const project = this.primary(projectId)
+      if (project) void this.readBackgroundTerminals(project, link)
+    }
+  }
+
+  private async readBackgroundTerminals(project: ProjectConnection, link: StoredLinkedChat): Promise<void> {
+    let count = 0
+    try {
+      const { terminals } = await project.connection.request<{ terminals?: TerminalSnapshot[] }>('terminal/list', { threadId: link.child.threadId })
+      count = (terminals ?? []).filter(terminal => terminal.threadId === link.child.threadId &&
+        terminal.isBackground === true && terminal.status === 'running').length
+    } catch (error) {
+      if (!isMethodNotFound(error)) return
+    }
+    if (!this.current(project, link) || (link.backgroundTerminals ?? 0) === count) return
+    if (count > 0) link.backgroundTerminals = count
+    else delete link.backgroundTerminals
+    this.store.save()
+    this.onConnectionNeedsChanged?.()
   }
 
   private setGit(link: StoredLinkedChat, thread: NonNullable<ThreadHeaderResult['thread']>): void {
@@ -547,7 +578,7 @@ export class DesktopLinkedChats {
         this.stage(link, person ? seenByPerson(report) : report)
         return
       }
-      void Promise.all([this.describeRequest(link, turnId, kind), this.personDrove(link, turnId)]).then(([request, drove]) => {
+      void Promise.all([this.describeRequest(link, turnId, kind), this.waitingTurnDrivenByPerson(link, turnId)]).then(([request, drove]) => {
         if (this.store.get(link) !== link) return
         const described = request ? { ...report, result: request } : report
         this.stage(link, drove ? seenByPerson(described) : described)
@@ -586,7 +617,8 @@ export class DesktopLinkedChats {
   }
 
   /** Whether the person took part in the chat's latest Turn, which is the waiting one. */
-  private async personDrove(link: StoredLinkedChat, turnId: string): Promise<boolean> {
+  private async waitingTurnDrivenByPerson(link: StoredLinkedChat, turnId: string): Promise<boolean> {
+    if (link.followed) return false
     const project = this.primary(link.child.projectId)
     if (!project) return false
     try {
@@ -608,10 +640,10 @@ export class DesktopLinkedChats {
     if (link.stoppedTurnId === turn.id) delete link.stoppedTurnId
     const report: ChatReport = {
       notificationId: reportId(link, turn.id), turnId: turn.id, turnStartedAt: turn.startedAt, status,
-      summary: `${describeChat(link)} ${ending}.`,
+      summary: `${describeChat(link)} ${ending}.${describeBackgroundTerminals(link.backgroundTerminals)}`,
       result: finalReply(turn)
     }
-    this.stage(link, personTookPart(turn) ? seenByPerson(report) : report)
+    this.stage(link, personDrove(link, turn) ? seenByPerson(report) : report)
   }
 
   private stage(link: StoredLinkedChat, report: ChatReport): void {
@@ -885,8 +917,27 @@ function sameChat(left: LinkedChatRef, right: LinkedChatRef): boolean {
   return left.threadId === right.threadId && left.projectId === right.projectId
 }
 
-function holdsForStatus(status: LinkedChatStatus): boolean {
-  return status === 'running' || status === 'waitingForInput'
+function holdsChild(link: StoredLinkedChat): boolean {
+  return link.status === 'running' || link.status === 'waitingForInput' || (link.backgroundTerminals ?? 0) > 0
+}
+
+interface TerminalSnapshot {
+  threadId?: string
+  status?: string
+  isBackground?: boolean
+}
+
+function isMethodNotFound(error: unknown): boolean {
+  return readAppServerErrorFields(error).rpcCode === -32601
+}
+
+function personDrove(link: StoredLinkedChat, turn: LinkedTurn): boolean {
+  return !link.followed && personTookPart(turn)
+}
+
+function describeBackgroundTerminals(count: number | undefined): string {
+  if (!count) return ''
+  return ` It still has ${count} background terminal${count === 1 ? '' : 's'} running.`
 }
 
 function isThreadNotFound(error: unknown): boolean {
