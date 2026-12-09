@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DotCraft.Agents;
 using DotCraft.Configuration;
+using DotCraft.Contributions;
 using DotCraft.Memory;
 using DotCraft.Persistence;
 using DotCraft.Security;
@@ -107,7 +108,54 @@ public sealed class SessionServiceDeferredInvocationSurfaceTests : IDisposable
         return thread;
     }
 
-    private AgentFactory CreateAgentFactory(AppConfig config, IEnumerable<IToolSource> toolSources)
+    [Fact]
+    public async Task RefreshThreadAgentAsync_AnthropicBackendUsesNativeDeferredToolCatalog()
+    {
+        var contributions = new ContributionRegistry();
+        using var backendResolver = new ModelBackendResolver(
+            new ModelProviderRegistry([]),
+            contributions,
+            _tempDir,
+            [new AnthropicFixtureBackend()]);
+        var config = new AppConfig
+        {
+            RuntimeResolver = backendResolver,
+            ProviderId = "gateway",
+            Providers = new()
+            {
+                ["gateway"] = new()
+                {
+                    BackendId = "gateway-fixture",
+                    Protocol = "auto",
+                    DisplayName = "Gateway"
+                }
+            },
+            ProviderPreferences = new()
+            {
+                ["gateway"] = new ModelPreference { Model = "fixture-anthropic-model" }
+            }
+        };
+        config.Tools.DeferredLoading.Strategy = AppConfig.DeferredLoadingStrategy.Auto;
+
+        await using var agentFactory = CreateAgentFactory(
+            config,
+            [new DeferredTestToolSource()],
+            new ChatClientRegistry(new ModelProviderRegistry([]), backendResolver));
+        using var stateDatabase = new WorkspaceStateDatabase(_tempDir);
+        await using var threadStore = new ThreadStore(_tempDir, stateDatabase);
+        var service = CreateSessionService(agentFactory, threadStore);
+        var thread = await CreateThreadAsync(service);
+
+        var agent = GetCachedThreadAgent(service, thread.Id);
+        var createdTools = Assert.IsAssignableFrom<IReadOnlyList<AITool>>(agentFactory.LastCreatedTools);
+        Assert.Contains(createdTools, static tool => tool is IDeferredToolSearchMarker);
+        Assert.NotNull(agent.ChatClient.GetService(typeof(AnthropicDeferredToolCatalogChatClient)));
+    }
+
+    private AgentFactory CreateAgentFactory(
+        AppConfig config,
+        IEnumerable<IToolSource> toolSources,
+        ChatClientRegistry? chatClientRegistry = null)
     {
         var memory = new MemoryStore(_tempDir);
         var skills = new SkillsLoader(_tempDir);
@@ -119,7 +167,7 @@ public sealed class SessionServiceDeferredInvocationSurfaceTests : IDisposable
             skillsLoader: skills,
             approvalService: new AutoApproveApprovalService(),
             blacklist: null,
-            chatClientRegistry: TestModelProviderRegistry.Create(),
+            chatClientRegistry: chatClientRegistry ?? TestModelProviderRegistry.Create(),
             toolSources: toolSources);
     }
 
@@ -192,5 +240,58 @@ public sealed class SessionServiceDeferredInvocationSurfaceTests : IDisposable
             JsonObject arguments,
             CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(ToolExecutionResult.Succeeded("ok"));
+    }
+
+    private sealed class AnthropicFixtureBackend : IModelBackend
+    {
+        public ModelBackendDescriptor Descriptor { get; } = new(
+            "gateway-fixture",
+            "Gateway",
+            "auto",
+            ["auto", ModelProviderProtocols.Anthropic],
+            [new(ModelProviderAuthMethods.ApiKey, "API key", "apiKey")],
+            new());
+
+        public IModelProvider CreateProvider(ModelBackendContext context) => new Provider();
+
+        private sealed class Provider : IModelProvider, IProviderModelRuntimeResolver
+        {
+            public IReadOnlyCollection<string> Protocols => ["auto", ModelProviderProtocols.Anthropic];
+
+            public object? GetService(Type serviceType, object? serviceKey = null) =>
+                serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
+
+            public EffectiveModelRuntime ResolveRuntime(EffectiveModelRuntime runtime) =>
+                string.IsNullOrWhiteSpace(runtime.Model)
+                    ? runtime
+                    : runtime with
+                    {
+                        Protocol = ModelProviderProtocols.Anthropic,
+                        Capabilities = ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.Anthropic)
+                    };
+
+            public IChatClient CreateChatClient(EffectiveModelRuntime runtime) => new NoOpChatClient();
+        }
+
+        private sealed class NoOpChatClient : IChatClient
+        {
+            public Task<ChatResponse> GetResponseAsync(
+                IEnumerable<ChatMessage> messages,
+                ChatOptions? options = null,
+                CancellationToken cancellationToken = default) =>
+                Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "ok")));
+
+            public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+                IEnumerable<ChatMessage> messages,
+                ChatOptions? options = null,
+                [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+            {
+                await Task.CompletedTask;
+                yield break;
+            }
+
+            public object? GetService(Type serviceType, object? serviceKey = null) => null;
+            public void Dispose() { }
+        }
     }
 }

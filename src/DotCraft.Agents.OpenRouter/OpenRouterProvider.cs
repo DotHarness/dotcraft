@@ -80,7 +80,7 @@ public sealed partial class OpenRouterProvider : IModelProvider, IProviderModelR
         {
             Protocol = protocol, EndPoint = protocol == "anthropic" ? _root[..^3] : _root,
             ModelMetadata = model, MaxOutputTokens = maxOutput, RequestAdaptation = adaptation,
-            Capabilities = ModelProviderCapabilities.ForProtocol(protocol) with { NativeDeferredToolLoading = false },
+            Capabilities = ModelProviderCapabilities.ForProtocol(protocol),
             SupportsImageGeneration = false, SupportsFreeformTools = false, UseResponsesLite = false
         };
     }

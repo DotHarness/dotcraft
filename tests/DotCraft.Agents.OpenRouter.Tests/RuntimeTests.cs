@@ -18,6 +18,8 @@ public sealed class RuntimeTests
         var gpt = ModelProviderResolver.ResolveMain(config, "router", "openai/gpt-6-astra");
         Assert.Equal("anthropic", claude.Protocol);
         Assert.Equal("openai-responses", gpt.Protocol);
+        Assert.True(claude.Capabilities.NativeDeferredToolLoading);
+        Assert.True(gpt.Capabilities.NativeDeferredToolLoading);
         Assert.Equal(claude, resolver.Normalize(claude));
         Assert.Same(resolver.Resolve(claude), resolver.Resolve(gpt));
         var preference = ModelPreferenceRules.CreateDefault(config, "router", claude.Model);
