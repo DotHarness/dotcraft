@@ -8,6 +8,7 @@ For the concept and everyday use, read [Subagents](../guide/subagents).
 |-------|-------------|---------|
 | `SubAgent.MaxDepth` | Maximum spawn depth for session-backed subagents. The first child is depth `1` | `1` |
 | `SubAgent.MaxConcurrentSubAgents` | Maximum resident session-backed subagents inside one root chat's subtree. Exceeding it auto-closes the oldest idle subagent, and the spawn fails instead when every resident subagent is still running | `16` |
+| `SubAgent.MessageBoardEnabled` | Gives the main Agent and its subagents shared Board tools for posting and reading findings within one root chat. Turning it off removes the tools but keeps stored posts | `false` |
 | `SubAgent.ProviderPreferences` | Complete subagent model preferences keyed by the parent chat's provider. An entry's optional `ProviderId` runs fresh and bounded subagents on another provider. A missing entry inherits that chat's complete MainAgent preference | `{}` |
 | `SubAgent.Models` | Up to eight `{ ProviderId, Model }` entries the main Agent may pick per task for fresh and bounded subagents. Empty offers models from the current provider | `[]` |
 | `SubAgent.Roles` | Workspace-defined subagent roles. Entries with built-in names override built-in roles | `[]` |

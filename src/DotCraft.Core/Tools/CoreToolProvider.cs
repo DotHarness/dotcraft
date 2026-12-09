@@ -110,8 +110,8 @@ public sealed class CoreToolSource(
             inheritedModel: context.EffectiveMainModel);
         tools.AddRange(GeneratedToolFunctions.All(agentTools));
 
-        var boardTools = new AgentMessageBoardTools();
-        tools.AddRange(GeneratedToolFunctions.All(boardTools));
+        if (config.SubAgent.MessageBoardEnabled)
+            tools.AddRange(GeneratedToolFunctions.All(new AgentMessageBoardTools()));
         tools.AddRange(GeneratedToolFunctions.All(new BackgroundTaskTools()));
 
         var fileTools = new FileTools(

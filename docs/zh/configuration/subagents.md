@@ -8,6 +8,7 @@
 |--------|------|--------|
 | `SubAgent.MaxDepth` | session-backed subagent 的最大生成深度。第一级 subagent 深度为 `1` | `1` |
 | `SubAgent.MaxConcurrentSubAgents` | 同一个根对话的子树内同时驻留的 session-backed subagent 上限。超出时自动关闭最旧的空闲 subagent，若驻留的 subagent 全部仍在运行则本次 spawn 失败 | `16` |
+| `SubAgent.MessageBoardEnabled` | 为主 Agent 及其 subagent 提供共享的 Board 工具，用于在同一个根对话内发布和读取发现。关闭后不再提供这些工具，已保存的帖子保留 | `false` |
 | `SubAgent.ProviderPreferences` | 按父对话 provider 保存的完整 subagent 模型偏好。条目里可选的 `ProviderId` 让不继承完整上下文的 subagent 在另一个 provider 上运行。缺少对应项时继承该对话完整的 MainAgent 偏好 | `{}` |
 | `SubAgent.Models` | 最多八个 `{ ProviderId, Model }` 条目，主 Agent 可以按任务为不继承完整上下文的 subagent 挑选。为空时只提供当前 provider 的模型 | `[]` |
 | `SubAgent.Roles` | 工作区自定义 subagent role。同名条目覆盖内置 role | `[]` |

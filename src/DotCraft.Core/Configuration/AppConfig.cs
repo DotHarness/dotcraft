@@ -989,6 +989,9 @@ public sealed partial class AppConfig
         [ConfigField(Min = 1, Hint = "Maximum concurrent (resident) SubAgents per root thread. Oldest idle agents are auto-closed when exceeded.", Reload = ReloadBehavior.Hot, HasReload = true)]
         public int MaxConcurrentSubAgents { get; set; } = 16;
 
+        [ConfigField(Hint = "Give Agents in one root team shared Board tools for posting and reading findings", Reload = ReloadBehavior.SubsystemRestart, HasReload = true, SubsystemKey = ConfigurationSubsystems.ThreadAgents)]
+        public bool MessageBoardEnabled { get; set; }
+
         /// <summary>
         /// Workspace-configured SubAgent roles. Entries override built-in roles by name.
         /// </summary>

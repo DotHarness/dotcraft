@@ -301,9 +301,11 @@ root and descendants share channels and topics regardless of `forkTurns` or work
 Identity comes from the active Turn, never tool arguments. Temporary and internal threads
 cannot use the board. Cross-root access is prohibited.
 
-The default tools are `BoardCreateChannel`, `BoardGetChannels`, `BoardListThreads`,
-`BoardSearchPosts`, `BoardReadThread`, `BoardReadPost`, `BoardSubscribe`, `BoardUnsubscribe` and
-`BoardPost`. Their schemas are stable across Plan and Agent modes. Board access is independent of
+`SubAgent.MessageBoardEnabled` defaults to `false`. When it is off, no Agent receives Board tools or
+the shared-discussion prompt section, and clients can still read stored boards. Changing it rebuilds
+thread agents. When it is on, the tools are `BoardCreateChannel`, `BoardGetChannels`,
+`BoardListThreads`, `BoardSearchPosts`, `BoardReadThread`, `BoardReadPost`, `BoardSubscribe`,
+`BoardUnsubscribe` and `BoardPost`. Their schemas are stable across Plan and Agent modes. Board access is independent of
 Agent-control authority; Plan and built-in explorer permit collaboration writes, while parent,
 Agent Profile, and custom role tool restrictions still apply. Direct calls and CodeMode obey the same contract.
 
