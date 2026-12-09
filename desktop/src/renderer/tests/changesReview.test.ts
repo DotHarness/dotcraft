@@ -240,4 +240,15 @@ describe('review roots', () => {
     })
     expect(threadReviewRoots('t1', ['X:\\repo'])).toEqual(['X:\\repo', 'X:\\docs'])
   })
+
+  it('preserves distinct POSIX roots that differ only by case', () => {
+    useThreadStore.setState({
+      activeThread: {
+        id: 't1',
+        effectiveWorkspacePath: '/srv/Web',
+        runtimeWorkspaceRoots: ['/srv/Web', '/srv/web']
+      } as unknown as Thread
+    })
+    expect(threadReviewRoots('t1', ['/srv/Web'])).toEqual(['/srv/Web', '/srv/web'])
+  })
 })

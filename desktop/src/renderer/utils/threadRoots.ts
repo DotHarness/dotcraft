@@ -1,4 +1,4 @@
-import { normalizeWorkspaceProjectKey } from '../../shared/workspaceProjectKey'
+import { sameFilePath } from '../../shared/workspaceProjectKey'
 import { useThreadStore } from '../stores/threadStore'
 import { viewerRootsFor } from './viewerRoots'
 
@@ -23,12 +23,9 @@ export function threadReviewRoots(threadId: string, roots: readonly string[]): s
   const primary = thread?.effectiveWorkspacePath?.trim() || roots[0]?.trim()
   if (!primary) return []
   const result = [primary]
-  const seen = new Set([normalizeWorkspaceProjectKey(primary)])
   for (const root of thread?.runtimeWorkspaceRoots ?? []) {
     const trimmed = root.trim()
-    const key = normalizeWorkspaceProjectKey(trimmed)
-    if (!key || seen.has(key)) continue
-    seen.add(key)
+    if (!trimmed || result.some((existing) => sameFilePath(existing, trimmed))) continue
     result.push(trimmed)
   }
   return result
