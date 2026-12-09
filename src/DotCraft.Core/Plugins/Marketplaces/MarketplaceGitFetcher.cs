@@ -16,6 +16,8 @@ public interface IMarketplaceGitFetcher
         MarketplaceSource source,
         string destination,
         CancellationToken ct);
+
+    Task<string?> ResolveRevisionAsync(MarketplaceSource source, CancellationToken ct);
 }
 
 /// <summary>
@@ -66,6 +68,41 @@ public sealed class MarketplaceGitFetcher(ILogger? logger = null, TimeSpan? time
         }
 
         return await TryReadRevisionAsync(destination, ct).ConfigureAwait(false);
+    }
+
+    public async Task<string?> ResolveRevisionAsync(MarketplaceSource source, CancellationToken ct)
+    {
+        if (source.Kind != MarketplaceSourceKind.Git)
+            throw new InvalidOperationException("Only repository marketplace sources have a remote revision.");
+        if (source.Ref is { Length: 40 } pinned && pinned.All(char.IsAsciiHexDigit))
+            return pinned.ToLowerInvariant();
+
+        var reference = source.Ref ?? "HEAD";
+        var result = await RunCoreAsync(Path.GetTempPath(), ["ls-remote", source.Value, reference, reference + "^{}"], ct)
+            .ConfigureAwait(false);
+        if (result.ExitCode != 0)
+        {
+            var detail = string.IsNullOrWhiteSpace(result.StdErr) ? result.StdOut : result.StdErr;
+            throw new MarketplaceException(ClassifyFailure(detail), BuildFailureMessage(["ls-remote"], detail));
+        }
+
+        var refs = result.StdOut
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(static line => line.Split('\t'))
+            .Where(static parts => parts.Length == 2 && parts[0].Length > 0)
+            .ToArray();
+
+        var exactNames = reference == "HEAD" || reference.StartsWith("refs/", StringComparison.Ordinal)
+            ? new[] { reference }
+            : new[] { $"refs/heads/{reference}", $"refs/tags/{reference}" };
+        var matches = refs.Where(parts => exactNames.Contains(parts[1], StringComparer.Ordinal)).ToArray();
+        if (matches.Length != 1)
+            return null;
+
+        var match = matches[0];
+        return match[1].StartsWith("refs/tags/", StringComparison.Ordinal)
+            ? refs.FirstOrDefault(parts => parts[1] == match[1] + "^{}")?[0] ?? match[0]
+            : match[0];
     }
 
     private async Task<string?> TryReadRevisionAsync(string destination, CancellationToken ct)

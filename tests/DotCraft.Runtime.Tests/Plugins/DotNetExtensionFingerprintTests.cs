@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using DotCraft.Plugins;
 using DotCraft.Runtime;
 using Xunit;
 

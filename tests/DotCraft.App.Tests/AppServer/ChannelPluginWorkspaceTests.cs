@@ -56,13 +56,13 @@ public sealed class ChannelPluginWorkspaceTests : IDisposable
         Assert.NotNull(original);
 
         File.WriteAllText(Path.Combine(source, "launch.mjs"), "export const updated = true;");
-        Assert.True(deployer.RefreshPlugin(key, []));
+        Assert.True(deployer.RefreshPlugin(key, []).Updated);
         Assert.Equal(original, ChannelPluginInstallation.ReadId(installed));
 
         var manifest = Path.Combine(source, ".craft-plugin", "plugin.json");
         File.WriteAllText(manifest, File.ReadAllText(manifest).Replace("0.0.1", "999.0.0", StringComparison.Ordinal));
         File.WriteAllText(Path.Combine(source, "launch.mjs"), "export const incompatible = true;");
-        Assert.False(deployer.RefreshPlugin(key, []));
+        Assert.False(deployer.RefreshPlugin(key, []).Updated);
         Assert.Equal("export const updated = true;", File.ReadAllText(Path.Combine(installed, "launch.mjs")));
     }
 

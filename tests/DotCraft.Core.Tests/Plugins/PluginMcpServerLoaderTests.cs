@@ -204,7 +204,7 @@ public sealed class PluginMcpServerLoaderTests : IDisposable
 
         File.WriteAllText(Path.Combine(sourcePlugin, "server.js"), "console.log('v2');");
         var diagnostics = new List<PluginDiagnostic>();
-        Assert.True(deployer.RefreshPlugin("demo@dotcraft-bundled", diagnostics, requireSourceIdentity: true));
+        Assert.True(deployer.RefreshPlugin("demo@dotcraft-bundled", diagnostics, requireSourceIdentity: true).Updated);
 
         var v2Plugin = new DiscoveredPlugin(PluginManifestParser.Load(installedRoot).Manifest!, PluginDiscoverySourceKind.UserGlobal, installedRoot, Enabled: true);
         var v2Inherited = McpServerComposition.Compose(

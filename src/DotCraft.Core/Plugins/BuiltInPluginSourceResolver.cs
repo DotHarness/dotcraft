@@ -7,6 +7,7 @@ internal sealed record BuiltInPluginSource(
     PluginManifest Manifest,
     string PluginRoot,
     string ContainerRoot,
+    IReadOnlyList<PluginDiagnostic> Diagnostics,
     string? MarketplaceName = null,
     string? SourceIdentity = null,
     JsonObject? EntryManifest = null,
@@ -64,7 +65,7 @@ internal static class BuiltInPluginSourceResolver
                 if (manifest == null)
                     continue;
 
-                var source = new BuiltInPluginSource(manifest, fullPluginRoot, fullRoot);
+                var source = new BuiltInPluginSource(manifest, fullPluginRoot, fullRoot, parse.Diagnostics);
                 if (seenKeys.Add(source.Key))
                     sources.Add(source);
             }

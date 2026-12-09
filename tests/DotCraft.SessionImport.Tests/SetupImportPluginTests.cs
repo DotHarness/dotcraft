@@ -64,7 +64,7 @@ public sealed class SetupImportPluginTests : IDisposable
         var deployer = new BuiltInPluginDeployer(Path.Combine(_user, "plugins"), [], plugins, _user);
         var diagnostics = new List<DotCraft.Plugins.PluginDiagnostic>();
         var pending = Assert.Single(deployer.GetPendingUpdates(diagnostics, "team"));
-        Assert.True(deployer.RefreshPlugin(pending, diagnostics));
+        Assert.True(deployer.RefreshPlugin(pending, diagnostics).Updated);
         Assert.EndsWith("Review after an update.", File.ReadAllText(InstalledSkill("review")));
     }
 
@@ -266,5 +266,8 @@ public sealed class SetupImportPluginTests : IDisposable
             populate(destination);
             return Task.FromResult<string?>("fixture-revision");
         }
+
+        public Task<string?> ResolveRevisionAsync(MarketplaceSource source, CancellationToken ct) =>
+            Task.FromResult<string?>("fixture-revision");
     }
 }

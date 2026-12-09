@@ -35,7 +35,9 @@ Installing works the same as any other plugin: choose **Marketplaces** in the pu
 
 ## Refresh and remove
 
-When a publisher adds or updates plugins, select **Refresh** in the Plugins toolbar to update all marketplace catalogs, including the default marketplace. To update just one marketplace, choose **Marketplaces** in the publisher filter, find its heading, open **Marketplace actions**, and select **Refresh**. The catalog updates in place.
+DotCraft checks for marketplace updates in the background after startup and updates installed marketplace plugins. A trusted .NET plugin stays trusted when it updates from its original source.
+
+To pick up a publisher's changes right away, select **Refresh** in the Plugins toolbar to update all marketplace catalogs, including the default marketplace, and the plugins installed from them. To update just one marketplace, choose **Marketplaces** in the publisher filter, find its heading, open **Marketplace actions**, and select **Refresh**. If an update fails, the previous version stays installed.
 
 **Remove**, in the same **Marketplace actions** menu, drops the marketplace. Its catalog disappears from DotCraft, and plugins you already installed stay until you uninstall them.
 

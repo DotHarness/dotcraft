@@ -112,7 +112,8 @@ internal sealed partial class PluginRequestHandler
                 .Concat(refresh.Errors)
                 .ToList()
             },
-            ct).ConfigureAwait(false);
+            ct,
+            refresh.UpdatedPluginIds).ConfigureAwait(false);
     }
 
     private void RequireMarketplaceSupport(string method)
@@ -152,14 +153,15 @@ internal sealed partial class PluginRequestHandler
     private async Task<AppServerTypedResult<TResult>> WriteMarketplaceMutationAsync<TResult>(
         AppServerIncomingMessage message,
         TResult result,
-        CancellationToken ct)
+        CancellationToken ct,
+        IReadOnlyList<string>? updatedPluginIds = null)
         where TResult : class
     {
         AdvancePluginSnapshotRevision();
         var notification = new Contract.PluginSnapshotUpdatedNotification
         {
             SnapshotRevision = CurrentPluginSnapshotRevision,
-            PluginIds = Array.Empty<string>()
+            PluginIds = Protocol.Optional<IReadOnlyList<string>>.FromValue(updatedPluginIds ?? Array.Empty<string>())
         };
         var responseBarrier = QueuePluginSnapshotUpdated(notification);
         managementState.CompleteCurrentMutation();

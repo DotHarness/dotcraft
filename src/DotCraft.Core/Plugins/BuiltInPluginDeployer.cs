@@ -40,7 +40,7 @@ public sealed class BuiltInPluginDeployer(
             : DeployCore(targets, updateOnly: false, requireSourceIdentity: false).Diagnostics;
     }
 
-    public bool RefreshPlugin(
+    public (bool Updated, Func<PluginDiagnostic?>? CarryTrust) RefreshPlugin(
         string pluginKey,
         List<PluginDiagnostic> diagnostics,
         bool requireSourceIdentity = false,
@@ -52,7 +52,7 @@ public sealed class BuiltInPluginDeployer(
             requireSourceIdentity,
             cancellationToken);
         diagnostics.AddRange(outcome.Diagnostics);
-        return outcome.Updated;
+        return (outcome.Updated, outcome.CarryTrust);
     }
 
     public IReadOnlyList<string> GetPendingUpdates(
@@ -78,10 +78,12 @@ public sealed class BuiltInPluginDeployer(
 
                 var installed = PluginManifestParser.Load(targetRoot);
                 diagnostics.AddRange(installed.Diagnostics);
-                if (installed.Manifest == null || installed.Manifest.Dotnet != null || source.Manifest.Dotnet != null)
+                if (installed.Manifest == null
+                    || source.Manifest.Channel?.GetCompatibilityError() != null
+                    || marker == BuildMarker(source, marker))
                     continue;
 
-                if (source.Manifest.Channel?.GetCompatibilityError() == null && marker != BuildMarker(source, marker))
+                if (IsValidUpdate(source, diagnostics))
                     pending.Add(source.Key);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -165,7 +167,7 @@ public sealed class BuiltInPluginDeployer(
         }
     }
 
-    private (bool Updated, IReadOnlyList<PluginDiagnostic> Diagnostics) DeployCore(
+    private (bool Updated, IReadOnlyList<PluginDiagnostic> Diagnostics, Func<PluginDiagnostic?>? CarryTrust) DeployCore(
         IReadOnlySet<string>? targetKeys,
         bool updateOnly,
         bool requireSourceIdentity,
@@ -176,7 +178,7 @@ public sealed class BuiltInPluginDeployer(
             logger,
             cancellationToken);
 
-    private (bool Updated, IReadOnlyList<PluginDiagnostic> Diagnostics) DeployCoreLocked(
+    private (bool Updated, IReadOnlyList<PluginDiagnostic> Diagnostics, Func<PluginDiagnostic?>? CarryTrust) DeployCoreLocked(
         IReadOnlySet<string>? targetKeys,
         bool updateOnly,
         bool requireSourceIdentity,
@@ -187,6 +189,7 @@ public sealed class BuiltInPluginDeployer(
         var replaceMs = 0d;
         var fingerprintCount = 0;
         var replaceCount = 0;
+        Func<PluginDiagnostic?>? carryTrust = null;
         var diagnostics = new List<PluginDiagnostic>();
         var sources = DiscoverSources(diagnostics);
         logger?.LogInformation("Startup stage {Stage} completed in {ElapsedMs}ms",
@@ -222,6 +225,7 @@ public sealed class BuiltInPluginDeployer(
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var installedMarker = ManagedPluginMarker.Read(pluginDir);
+                PluginManifest? installedManifest = null;
                 if (updateOnly)
                 {
                     if (installedMarker == null
@@ -230,7 +234,8 @@ public sealed class BuiltInPluginDeployer(
 
                     var installed = PluginManifestParser.Load(pluginDir);
                     diagnostics.AddRange(installed.Diagnostics);
-                    if (installed.Manifest == null || installed.Manifest.Dotnet != null || source.Manifest.Dotnet != null)
+                    installedManifest = installed.Manifest;
+                    if (installedManifest == null || !IsValidUpdate(source, diagnostics))
                         continue;
                     if (source.Manifest.Channel?.GetCompatibilityError() is { } reason)
                     {
@@ -257,10 +262,22 @@ public sealed class BuiltInPluginDeployer(
                 if (installedMarker == marker)
                     continue;
 
+                var previousFingerprint = installedManifest?.Dotnet != null
+                    && source.Manifest.Dotnet != null
+                    && HasSameRecordedSource(installedMarker!, source)
+                        ? DotNetExtensionFingerprint.Compute(installedManifest)
+                        : null;
+
                 timer.Restart();
                 ReplacePluginDirectory(source.PluginRoot, pluginDir, marker.Format(), cancellationToken, source.Manifest.Channel != null, source.EntryManifest);
                 replaceMs += timer.Elapsed.TotalMilliseconds;
                 replaceCount++;
+                if (previousFingerprint != null && !string.IsNullOrWhiteSpace(userDataPath))
+                {
+                    var configPath = Path.Combine(userDataPath, "config.json");
+                    var updatedFingerprint = DotNetExtensionFingerprint.Compute(pluginDir);
+                    carryTrust = () => CarryDotnetTrust(configPath, pluginId, pluginDir, previousFingerprint, updatedFingerprint);
+                }
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
@@ -285,7 +302,51 @@ public sealed class BuiltInPluginDeployer(
         logger?.LogInformation(
             "Startup stage {Stage} completed in {ElapsedMs}ms across {Count} plugins",
             "plugin-deploy-replace", replaceMs, replaceCount);
-        return (replaceCount > 0, diagnostics);
+        return (replaceCount > 0, diagnostics, carryTrust);
+    }
+
+    private static bool IsValidUpdate(BuiltInPluginSource source, List<PluginDiagnostic> diagnostics)
+    {
+        if (source.Manifest.Dotnet is { } dotnet && !PluginHostVersion.Current.Satisfies(dotnet.MinHostVersion))
+        {
+            diagnostics.Add(PluginDiagnostic.Warning(
+                "PluginUpdateRequiresNewerHost",
+                $"The update for plugin '{source.Manifest.Id}' requires DotCraft {dotnet.MinHostVersion} or later.",
+                source.Manifest.Id));
+            return false;
+        }
+
+        return !source.Diagnostics.Any(diagnostic => diagnostic.Severity == PluginDiagnosticSeverity.Error);
+    }
+
+    private static bool HasSameRecordedSource(ManagedPluginMarker marker, BuiltInPluginSource source) =>
+        source.MarketplaceName == null
+        || (!string.IsNullOrWhiteSpace(marker.SourceIdentity)
+            && string.Equals(marker.SourceIdentity, source.SourceIdentity, StringComparison.Ordinal));
+
+    private static PluginDiagnostic? CarryDotnetTrust(
+        string configPath,
+        string pluginId,
+        string pluginDir,
+        string previousFingerprint,
+        string updatedFingerprint)
+    {
+        try
+        {
+            DotNetExtensionTrust.CarryPersistedGrant(configPath, pluginId, previousFingerprint, updatedFingerprint);
+            return null;
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or InvalidOperationException
+                                              or PluginTrustPersistenceException)
+        {
+            return PluginDiagnostic.Warning(
+                "PluginTrustNotCarried",
+                $"Plugin '{pluginId}' was updated, but its trust could not be carried to the new version: {exception.Message}",
+                pluginId,
+                path: pluginDir);
+        }
     }
 
     private List<BuiltInPluginSource> DiscoverSources(List<PluginDiagnostic> diagnostics)

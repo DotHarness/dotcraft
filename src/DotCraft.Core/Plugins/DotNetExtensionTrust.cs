@@ -149,6 +149,25 @@ public sealed class DotNetExtensionTrust : IDisposable
             .RevokeAll(PluginIds.Canonicalize(pluginId));
     }
 
+    internal static void CarryPersistedGrant(
+        string globalConfigPath,
+        string pluginId,
+        string fromFingerprint,
+        string toFingerprint)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(globalConfigPath);
+        var canonicalId = PluginIds.Canonicalize(pluginId);
+        var store = new DotNetExtensionTrustConfigStore(DotNetExtensionTrustConfigStore.PathForConfig(globalConfigPath));
+        if (!store.Read().TryGetValue(canonicalId, out var granted)
+            || !granted.Contains(fromFingerprint)
+            || granted.Contains(toFingerprint))
+        {
+            return;
+        }
+
+        store.SetTrusted(canonicalId, toFingerprint, isTrusted: true);
+    }
+
     private IDotNetExtensionTrustStore RequireStore() =>
         _store ?? throw new PluginTrustPersistenceException(
             "A machine-local authority path is required to persist .NET extension trust.");

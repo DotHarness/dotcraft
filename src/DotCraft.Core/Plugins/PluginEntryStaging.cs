@@ -17,6 +17,8 @@ public sealed class PluginEntryStaging : IDisposable
 
     public IReadOnlyList<PluginDiagnostic> Diagnostics { get; }
 
+    public bool IsEmpty => _pluginRoots.Count == 0 && Diagnostics.Count == 0;
+
     public static Task<PluginEntryStaging> FetchForInstallAsync(
         IReadOnlyList<string>? sourceRoots,
         AppConfig.PluginsConfig? pluginsConfig,

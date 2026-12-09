@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.15.1 |
+| **Version** | 0.18.1 |
 | **Status** | Draft |
-| **Date** | 2026-11-28 |
+| **Date** | 2026-12-09 |
 
 Purpose: define the product and process contract for DotCraft plugin marketplaces. A marketplace lets DotCraft discover installable external integration plugins without bundling every integration in the DotCraft Desktop release package, and lets users and organizations add their own plugin sources.
 
@@ -164,7 +164,7 @@ Adding a marketplace never installs a plugin.
 
 ### 7.3 Refresh
 
-Refresh re-fetches one marketplace or every configured marketplace. Git marketplaces are re-fetched at their configured reference, local marketplaces are re-validated in place, and archive marketplaces re-download their snapshot. Refresh then updates managed installs from the refreshed marketplaces, re-fetching an installed `url` or `git-subdir` entry at its declared `sha` or `ref`. A failure for one marketplace is reported for that marketplace and does not fail the others.
+Refresh re-fetches one marketplace or every configured marketplace. Git marketplaces are re-fetched at their configured reference, local marketplaces are re-validated in place, and archive marketplaces re-download their snapshot. Refresh then updates managed installs from the refreshed marketplaces, re-fetching an installed `url` or `git-subdir` entry at its declared `sha` or `ref`. Updates follow §9.1. A failure for one marketplace is reported for that marketplace and does not fail the others.
 
 Refresh also covers host-provided archive registries, including the default registry supplied by the environment rather than configuration. A refresh that names no marketplace includes them; a refresh may also name one using its cached marketplace document name (or its source label before the first successful download). Sources already covered by a configured marketplace are not downloaded a second time. Host-provided failures use the same per-marketplace errors as configured sources.
 
@@ -176,7 +176,7 @@ Removing a marketplace deletes its configuration entry and, for materialized kin
 
 ### 7.5 Discovery never fetches
 
-Discovery runs on every plugin listing and mutation, including request paths clients call repeatedly. It reads only materialized roots, local source directories, local archive files, and cached archive snapshots already on disk, and never starts a network fetch. Every fetch happens through an explicit add, install, or refresh, or the startup sync in §7.7.
+Discovery runs on every plugin listing and mutation, including request paths clients call repeatedly. It reads only materialized roots, local source directories, local archive files, and cached archive snapshots already on disk, and never starts a network fetch. Every fetch happens through an explicit add, install, or refresh, or the startup sync in §7.10.
 
 Extracting a local archive file into its snapshot cache is not a fetch, but discovery repeats it only when the archive file changed since the cached snapshot was activated.
 
@@ -196,7 +196,7 @@ An archive HTTP request, including reading its body, is bounded by a 30-second t
 
 Each archive source records both its last successful activation and its last attempt. A successful activation is reused until the refresh interval elapses. A failed attempt is not retried until a backoff interval has elapsed, and the backoff grows with consecutive failures up to the refresh interval, so a source that has never activated does not re-download on every pass.
 
-The host supplies the default registry through the environment, so it has no configuration entry to refresh from. DotCraft syncs due archive registries (including the host default registry and configured archive sources) once per process shortly after startup, off any request path, and again when a refresh operation targets them. Concurrent syncs of one source coalesce into a single download. When a startup sync activates a new snapshot, DotCraft refreshes any installed managed plugins sourced from the updated snapshots through the plugin mutation path and advances the plugin snapshot revision so connected clients reload both the catalog and updated plugins.
+The host supplies the default registry through the environment, so it has no configuration entry to refresh from. Archive registries, including the host default registry and configured archive sources, sync through the startup sync in §7.10 when due, and again when a refresh operation targets them. Concurrent syncs of one source coalesce into a single download.
 
 ### 7.7.1 Built-in official marketplace
 
@@ -215,6 +215,16 @@ A configured source that cannot be resolved on this machine (a missing local dir
 A source diagnostic names the marketplace in a `marketplace` parameter and carries the offending path. The code and parameters are the stable contract; the message is English fallback text that a client may replace with its own localized copy.
 
 Each configured source contributes at most one diagnostic per discovery pass. A caller that aggregates diagnostics from more than one pass reports each distinct diagnostic once, comparing severity, code, message, plugin id, function name, and path.
+
+### 7.10 Startup sync
+
+Each process starts one background sync shortly after startup without blocking requests.
+
+- Archive registries sync when due under the interval and backoff in §7.7.
+- Configured Git marketplaces and installed `url` or `git-subdir` entries share one check per Craft home per refresh interval. The check re-fetches Git catalogs when their remote revision changes or the local catalog needs repair, and re-fetches installed remote entries. A source that needs credentials fails without prompting.
+- Catalog and installed plugin changes (§9.1) advance the plugin snapshot revision so connected clients can reload.
+
+A source that fails to sync keeps its previous content. Startup failures are logged and can be retried at the next due check.
 
 ## 8. Precedence
 
@@ -238,6 +248,15 @@ Installing a marketplace plugin must:
 - refresh plugin-contributed skills, apps, MCP/LSP servers, and Desktop module metadata through the normal plugin runtime.
 
 User-owned plugins without a managed marker are never overwritten by marketplace install, refresh, or startup reconciliation. Updates apply to a managed install only from the marketplace and source recorded in its marker, so another workspace or marketplace reusing the same marketplace name and plugin id never replaces it. Startup reconciliation skips marketplace installs whose recorded source identity is missing or differs from the active catalog source.
+
+### 9.1 Updates
+
+Refresh (§7.3) and startup sync (§7.10) apply changed content to managed installs without prompting, including for .NET extensions.
+
+- The update validates the new content before replacing the installed directory. A failed replacement reports a per-plugin error and leaves the installed version in place.
+- An update that requires a newer .NET extension host reports a warning and leaves the installed version in place.
+- The process applying the update stops running contributions before replacement and reloads them afterward. It also quiesces dependents of a running .NET extension. Other processes keep their loaded generation until they reload the plugin.
+- A grant for the replaced .NET fingerprint carries over to the new fingerprint only when the update comes from the recorded source. Bundled plugins have a fixed source. Earlier grants are retained.
 
 ## 10. Security and Trust Boundaries
 

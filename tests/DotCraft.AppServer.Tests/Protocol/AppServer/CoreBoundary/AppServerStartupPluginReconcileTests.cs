@@ -3,8 +3,10 @@ using System.Net;
 using System.Text.Json;
 using DotCraft.AppServer;
 using DotCraft.Configuration;
+using DotCraft.Lsp;
 using DotCraft.Plugins;
 using DotCraft.Skills;
+using DotCraft.Workspaces;
 using Contract = DotCraft.Protocol.AppServer;
 using Xunit;
 
@@ -198,6 +200,46 @@ public sealed class AppServerStartupPluginReconcileTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(Installed, "catalog-demo")));
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task RunStartupSync_AdoptsDotNetUpdateBeforeCarryingTrust(bool loadedInRuntime, bool cancelDuringRestore)
+    {
+        const string id = "dotnet-demo";
+        WriteBuiltInDotNetPlugin(id, "1.0.0");
+        var pluginsConfig = new AppConfig.PluginsConfig { DisableDefaultPluginRegistry = true };
+        new BuiltInPluginDeployer(Installed, [Sources], pluginsConfig, UserData).DeployPlugin("dotnet-demo@dotcraft-bundled");
+        var installedRoot = Path.Combine(Installed, id);
+        var trust = new DotNetExtensionTrustConfigStore(
+            DotNetExtensionTrustConfigStore.PathForConfig(Path.Combine(UserData, "config.json")));
+        trust.SetTrusted(id, DotNetExtensionFingerprint.Compute(installedRoot), isTrusted: true);
+
+        WriteBuiltInDotNetPlugin(id, "2.0.0");
+        var updatedFingerprint = DotNetExtensionFingerprint.Compute(Path.Combine(Sources, id));
+        var managementState = new AppServerPluginManagementState();
+        using var harness = CreateHarness(pluginsConfig, managementState);
+        using (await harness.InitializeAsync()) { }
+        var runtime = new RecordingRuntimeCoordinator(
+            loadedInRuntime ? id : null,
+            installedRoot,
+            () => Assert.DoesNotContain(updatedFingerprint, trust.Read()[id]));
+        using var shutdown = new CancellationTokenSource();
+        await using var lsp = cancelDuringRestore
+            ? new CancelOnUpdateLspManager(WorkspaceCraftPath, installedRoot, shutdown)
+            : null;
+        var refresher = CreateRefresher(harness, managementState, [Sources], runtime, lsp);
+        var syncService = new PluginRegistrySyncService(UserData, handler: new StubHandler(HttpStatusCode.NotFound));
+
+        await refresher.RunStartupSyncAsync(UserData, syncService, _ => { }, shutdown.Token);
+
+        Assert.Equal(cancelDuringRestore, shutdown.IsCancellationRequested);
+        Assert.Equal(
+            loadedInRuntime ? ["quiesce:1.0.0", "reconcile:2.0.0"] : ["reconcile:2.0.0"],
+            runtime.Calls);
+        Assert.Contains(updatedFingerprint, trust.Read()[id]);
+    }
+
     [Fact]
     public async Task RunStartupSync_PreservesWorkspaceEmptyRegistriesAndExpandedEnvUrls()
     {
@@ -368,7 +410,9 @@ public sealed class AppServerStartupPluginReconcileTests : IDisposable
     private AppServerManagedPluginRefresher CreateRefresher(
         AppServerTestHarness harness,
         AppServerPluginManagementState managementState,
-        IReadOnlyList<string> builtInRoots)
+        IReadOnlyList<string> builtInRoots,
+        IDotNetExtensionRuntimeCoordinator? dotnetRuntime = null,
+        LspServerManager? lsp = null)
     {
         var workspaceConfig = new WorkspaceConfigEditor(harness.Monitor, WorkspaceCraftPath);
         var hostWorkspacePath = Path.GetDirectoryName(WorkspaceCraftPath)!;
@@ -381,13 +425,14 @@ public sealed class AppServerStartupPluginReconcileTests : IDisposable
             hostWorkspacePath,
             builtInRoots,
             mcpConfig,
-            lspServerManager: null,
+            lspServerManager: lsp,
             contextPageManager: null,
             workspaceConfig,
             runtimeConfig,
             hookRunner: null,
             managementState,
-            logger: null);
+            logger: null,
+            dotnetRuntime);
     }
 
     private static async Task<JsonDocument> ListPluginsAsync(AppServerTestHarness harness)
@@ -411,6 +456,95 @@ public sealed class AppServerStartupPluginReconcileTests : IDisposable
 
     private void WriteBuiltInPlugin(string id, string content) =>
         WritePlugin(Path.Combine(Sources, id), id, content);
+
+    private void WriteBuiltInDotNetPlugin(string id, string version)
+    {
+        var pluginRoot = Path.Combine(Sources, id);
+        Directory.CreateDirectory(Path.Combine(pluginRoot, ".craft-plugin"));
+        Directory.CreateDirectory(Path.Combine(pluginRoot, "dotnet"));
+        File.Copy(typeof(UpdatePluginFixture).Assembly.Location, Path.Combine(pluginRoot, "dotnet", $"{id}.dll"), overwrite: true);
+        File.WriteAllText(Path.Combine(pluginRoot, "dotnet", $"{id}.deps.json"), "{}");
+        File.WriteAllText(Path.Combine(pluginRoot, ".craft-plugin", "plugin.json"), $$"""
+            {
+              "schemaVersion": 1,
+              "id": "{{id}}",
+              "version": "{{version}}",
+              "displayName": "{{id}}",
+              "dotnet": {
+                "minHostVersion": "0.1.0",
+                "entryAssembly": "./dotnet/{{id}}.dll",
+                "entryType": "{{typeof(UpdatePluginFixture).FullName}}"
+              },
+              "interface": { "displayName": "{{id}}" }
+            }
+            """);
+    }
+
+    public sealed class UpdatePluginFixture : IDotCraftPlugin
+    {
+        public ValueTask ActivateAsync(IPluginActivationContext context, CancellationToken cancellationToken) =>
+            ValueTask.CompletedTask;
+    }
+
+    private sealed class CancelOnUpdateLspManager(string workspaceCraftPath, string installedRoot, CancellationTokenSource shutdown)
+        : LspServerManager(new AppConfig(), DotCraftPaths.Create(Path.GetDirectoryName(workspaceCraftPath)!, workspaceCraftPath))
+    {
+        public override Task InitializeAsync(CancellationToken cancellationToken = default)
+        {
+            if (PluginManifestParser.Load(installedRoot).Manifest?.Version == "2.0.0")
+                shutdown.Cancel();
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class RecordingRuntimeCoordinator(string? loadedPluginId, string installedRoot, Action beforeReconcile)
+        : IDotNetExtensionRuntimeCoordinator
+    {
+        public List<string> Calls { get; } = [];
+
+        public PluginRuntimeSnapshot Snapshot { get; } = new(
+            1,
+            loadedPluginId == null
+                ? []
+                : [new DotNetExtensionRuntimeInfo(loadedPluginId, "1.0.0", DotNetExtensionRuntimeState.Active, "g1", [])],
+            []);
+
+        public event EventHandler<PluginRuntimeSnapshotChangedEventArgs>? SnapshotChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public Task SetEnabledAsync(string pluginId, bool enabled, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task<PluginRuntimeMutationResult> QuiesceForMutationAsync(
+            string pluginId,
+            CancellationToken cancellationToken = default,
+            CancellationToken cleanupWaitCancellation = default) =>
+            Record("quiesce", pluginId);
+
+        public Task<PluginRuntimeMutationResult> ReconcileAfterMutationAsync(
+            string pluginId,
+            CancellationToken cancellationToken = default)
+        {
+            beforeReconcile();
+            return Record("reconcile", pluginId);
+        }
+
+        public Task<PluginRuntimeMutationResult> TrustAsync(string pluginId, CancellationToken cancellationToken = default) =>
+            Record("trust", pluginId);
+
+        public Task<PluginRuntimeMutationResult> RevokeTrustAsync(string pluginId, CancellationToken cancellationToken = default) =>
+            Record("revoke", pluginId);
+
+        private Task<PluginRuntimeMutationResult> Record(string action, string pluginId)
+        {
+            Calls.Add($"{action}:{PluginManifestParser.Load(installedRoot).Manifest?.Version}");
+            return Task.FromResult(new PluginRuntimeMutationResult(PluginRuntimeMutationOutcome.Applied, [pluginId], []));
+        }
+    }
 
     private void WriteUserOwnedPlugin(string id, string content) =>
         WritePlugin(Path.Combine(Installed, id), id, content);

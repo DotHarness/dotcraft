@@ -58,7 +58,7 @@ public sealed class ForeignMarketplaceTests : IDisposable
         var deployer = new BuiltInPluginDeployer(Installed, [], ConfiguredPlugins(), CraftHome);
         var diagnostics = new List<PluginDiagnostic>();
         Assert.Equal(["sample@sample"], deployer.GetPendingUpdates(diagnostics, "sample"));
-        Assert.True(deployer.RefreshPlugin("sample@sample", diagnostics));
+        Assert.True(deployer.RefreshPlugin("sample@sample", diagnostics).Updated);
         AssertNoErrors(diagnostics);
         Assert.Equal("v2", ReadSkill("sample"));
     }
@@ -229,6 +229,46 @@ public sealed class ForeignMarketplaceTests : IDisposable
         Assert.NotEmpty(error);
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("main", true)]
+    [InlineData("fixture-release", false)]
+    public async Task SyncDueGitAsync_RefetchesChangedRevisionsAndThrottlesRepeatedChecks(
+        string? reference,
+        bool revisionChanges)
+    {
+        var repository = await CreateRepositoryAsync(string.Empty, "v1", work =>
+            WriteDocument(work, MarketplaceDocumentLoader.DefaultMarketplacePath, """
+                { "name": "git-fixture", "plugins": [] }
+                """));
+        if (reference == "fixture-release")
+        {
+            await GitAsync(repository.Work, ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
+                "-c", "tag.gpgSign=false", "tag", "-a", reference, "-m", "Fixture release"]);
+            await GitAsync(repository.Work, ["push", "origin", $"refs/tags/{reference}"]);
+        }
+
+        var fetcher = new RedirectingFetcher(repository.Bare);
+        var manager = NewManager(fetcher);
+        await manager.AddAsync(new MarketplaceAddRequest(RepositoryUrl, reference), CancellationToken.None);
+        if (revisionChanges)
+        {
+            await GitAsync(repository.Work, ["push", "origin", "HEAD:refs/heads/archive/" + reference]);
+            await CommitAsync(repository, "v2");
+        }
+
+        var sync = await manager.SyncDueGitAsync(CancellationToken.None);
+
+        Assert.NotNull(sync);
+        Assert.Empty(sync.Errors);
+        Assert.Equal(revisionChanges ? 1 : 0, sync.Marketplaces.Count);
+        Assert.Equal(revisionChanges ? 2 : 1, fetcher.FetchCount);
+        Assert.Equal(await HeadAsync(repository), Assert.Single(ConfiguredPlugins().PluginRegistries).LastRevision);
+
+        Assert.Null(await NewManager(fetcher).SyncDueGitAsync(CancellationToken.None));
+        Assert.Equal(1, fetcher.ResolveCount);
+    }
+
     public void Dispose()
     {
         try
@@ -274,7 +314,7 @@ public sealed class ForeignMarketplaceTests : IDisposable
         var deployer = new BuiltInPluginDeployer(Installed, [], plugins, CraftHome, entryStaging: staging);
         var pending = deployer.GetPendingUpdates(diagnostics, "remote");
         foreach (var key in pending)
-            Assert.True(deployer.RefreshPlugin(key, diagnostics));
+            Assert.True(deployer.RefreshPlugin(key, diagnostics).Updated);
         return pending;
     }
 
@@ -361,11 +401,19 @@ public sealed class ForeignMarketplaceTests : IDisposable
     {
         public int FetchCount { get; private set; }
 
+        public int ResolveCount { get; private set; }
+
         public Task<string?> FetchAsync(MarketplaceSource source, string destination, CancellationToken ct)
         {
             Assert.Equal(RepositoryUrl, source.Value);
             FetchCount++;
             return new MarketplaceGitFetcher().FetchAsync(source with { Value = repository }, destination, ct);
+        }
+
+        public Task<string?> ResolveRevisionAsync(MarketplaceSource source, CancellationToken ct)
+        {
+            ResolveCount++;
+            return new MarketplaceGitFetcher().ResolveRevisionAsync(source with { Value = repository }, ct);
         }
     }
 }
