@@ -2001,7 +2001,6 @@ export const MESSAGES_KO = {
   'archivedThreads.restoring': '복원 중…',
   'archivedThreads.restoreSuccess': '채팅이 복원되었습니다.',
   'archivedThreads.restoreFailed': '채팅 복원 실패: {{error}}',
-  'archivedThreads.origin': '출처: {{origin}}',
   'archivedThreads.delete': '삭제',
   'archivedThreads.deleteSuccess': '채팅이 삭제되었습니다.',
   'archivedThreads.deleteFailed': '채팅 삭제 실패: {{error}}',

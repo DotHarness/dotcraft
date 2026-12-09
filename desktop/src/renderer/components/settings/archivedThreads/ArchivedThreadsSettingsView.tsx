@@ -5,6 +5,9 @@ import { addToast } from '../../../stores/toastStore'
 import { useThreadStore } from '../../../stores/threadStore'
 import { useWorkspaceProjectsStore } from '../../../stores/workspaceProjectsStore'
 import { formatRelativeTime } from '../../../utils/relativeTime'
+import { importedThreadSourceLabel } from '../../../utils/sessionImport'
+import type { ThreadSummary } from '../../../types/thread'
+import { surfaceLabel } from '../usage/usageLabels'
 import { CatalogFilterButton, CatalogSearchBox } from '../../catalog/CatalogSurface'
 import { ContextMenu, type ContextMenuPosition } from '../../ui/ContextMenu'
 import { useConfirmDialog } from '../../ui/ConfirmDialog'
@@ -73,6 +76,12 @@ export function ArchivedThreadsSettingsView({
   const coldSources = sources.filter(isStartableSource)
   const sourceLabel = (source: ArchivedThreadSource): string =>
     source.kind === 'chat' ? t('archivedThreads.project.chats') : source.name
+  const originLabel = (thread: ThreadSummary): string | null => {
+    if (thread.originPresentation) return thread.originPresentation.displayName
+    const imported = importedThreadSourceLabel(thread)
+    if (imported) return t('channel.sessionImportFrom', { source: imported })
+    return thread.originChannel.trim() ? surfaceLabel(t, thread.originChannel) : null
+  }
 
   function setPending(threadId: string, pending: boolean): void {
     setPendingIds((current) => {
@@ -201,6 +210,7 @@ export function ArchivedThreadsSettingsView({
     const displayName = thread.displayName?.trim() || t('sidebar.newThreadLabel')
     const pending = pendingIds.has(thread.id) || deletingAll
     const time = sort === 'created' ? thread.createdAt : thread.lastActiveAt
+    const origin = group.kind === 'automations' ? sourceLabel(entry.source) : originLabel(thread)
     return (
       <SettingsRow
         key={`${entry.source.key}:${thread.id}`}
@@ -216,9 +226,7 @@ export function ArchivedThreadsSettingsView({
         description={
           <span className={css.meta}>
             <span>{formatRelativeTime(time, new Date(), locale)}</span>
-            {group.kind === 'automations'
-              ? <span>{sourceLabel(entry.source)}</span>
-              : <span>{t('archivedThreads.origin', { origin: thread.originChannel })}</span>}
+            {origin && <span>{origin}</span>}
           </span>
         }
         control={

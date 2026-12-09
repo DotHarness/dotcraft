@@ -1999,7 +1999,6 @@ export const MESSAGES_FR = {
   'archivedThreads.restoring': 'Restauration…',
   'archivedThreads.restoreSuccess': 'Discussion restaurée',
   'archivedThreads.restoreFailed': 'Échec de la restauration de la discussion : {{error}}',
-  'archivedThreads.origin': 'Origine : {{origin}}',
   'archivedThreads.delete': 'Supprimer',
   'archivedThreads.deleteSuccess': 'Discussion supprimée',
   'archivedThreads.deleteFailed': 'Échec de la suppression de la discussion : {{error}}',

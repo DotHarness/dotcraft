@@ -4257,7 +4257,6 @@ export const MESSAGES_ZH_HANS = {
   'archivedThreads.restoring': '恢复中…',
   'archivedThreads.restoreSuccess': '对话已恢复',
   'archivedThreads.restoreFailed': '恢复对话失败：{{error}}',
-  'archivedThreads.origin': '来源：{{origin}}',
   'archivedThreads.delete': '删除',
   'archivedThreads.deleteSuccess': '对话已删除',
   'archivedThreads.deleteFailed': '删除对话失败：{{error}}',

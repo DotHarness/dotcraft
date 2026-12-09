@@ -1936,7 +1936,6 @@ export const MESSAGES_EN = {
   'archivedThreads.restoring': 'Restoring…',
   'archivedThreads.restoreSuccess': 'Chat restored',
   'archivedThreads.restoreFailed': 'Failed to restore chat: {{error}}',
-  'archivedThreads.origin': 'Origin: {{origin}}',
   'archivedThreads.delete': 'Delete',
   'archivedThreads.deleteSuccess': 'Chat deleted',
   'archivedThreads.deleteFailed': 'Failed to delete chat: {{error}}',

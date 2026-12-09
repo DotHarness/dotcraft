@@ -1,4 +1,5 @@
 import type { MessageKey } from '../../../../shared/locales'
+import { getChannelVisualMeta } from '../../ui/channelMeta'
 import { OTHER_KEY, UNKNOWN_KEY } from './chartSeries'
 
 export type TFn = (key: MessageKey | string, vars?: Record<string, string | number>) => string
@@ -60,7 +61,11 @@ const TOKEN_TYPE_KEYS: Record<string, MessageKey> = {
   output: 'settings.usage.breakdown.output'
 }
 
-/** Server keys are raw identifiers; the client owns their display names. */
+export function surfaceLabel(t: TFn, channel: string): string {
+  const key = channel.trim().toLowerCase()
+  return Object.hasOwn(SURFACE_KEYS, key) ? t(SURFACE_KEYS[key]) : getChannelVisualMeta(channel).label
+}
+
 export function usageKeyLabel(
   t: TFn,
   dimension: UsageDimension,
@@ -73,7 +78,7 @@ export function usageKeyLabel(
     case 'tokenType':
       return TOKEN_TYPE_KEYS[key] ? t(TOKEN_TYPE_KEYS[key]) : key
     case 'surface':
-      return SURFACE_KEYS[key] ? t(SURFACE_KEYS[key]) : key
+      return surfaceLabel(t, key)
     case 'feature':
       return Object.hasOwn(FEATURE_KEYS, key) ? t(FEATURE_KEYS[key]) : key
     case 'trigger':

@@ -1999,7 +1999,6 @@ export const MESSAGES_JA = {
   'archivedThreads.restoring': '復元中…',
   'archivedThreads.restoreSuccess': 'チャットが復元されました',
   'archivedThreads.restoreFailed': 'チャットを復元できませんでした: {{error}}',
-  'archivedThreads.origin': '発信元: {{origin}}',
   'archivedThreads.delete': '消去',
   'archivedThreads.deleteSuccess': 'チャットが削除されました',
   'archivedThreads.deleteFailed': 'チャットを削除できませんでした: {{error}}',

@@ -1999,7 +1999,6 @@ export const MESSAGES_DE = {
   'archivedThreads.restoring': 'Wiederherstellung…',
   'archivedThreads.restoreSuccess': 'Chat wiederhergestellt',
   'archivedThreads.restoreFailed': 'Chat konnte nicht wiederhergestellt werden: {{error}}',
-  'archivedThreads.origin': 'Herkunft: {{origin}}',
   'archivedThreads.delete': 'Löschen',
   'archivedThreads.deleteSuccess': 'Chat gelöscht',
   'archivedThreads.deleteFailed': 'Chat konnte nicht gelöscht werden: {{error}}',
