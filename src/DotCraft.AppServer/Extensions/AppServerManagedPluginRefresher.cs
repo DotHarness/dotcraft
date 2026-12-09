@@ -336,20 +336,22 @@ internal sealed class AppServerManagedPluginRefresher(
                         $"Plugin '{pluginId}' contributions could not be refreshed: {exception.Message}",
                         pluginId));
                 }
-
-                if (dotnetRuntime != null
-                    && (runsDotnet
-                        || PluginManifestParser.Load(Path.Combine(dataPath, "plugins", pluginId)).Manifest?.Dotnet != null))
+                finally
                 {
-                    var reconcile = await dotnetRuntime.ReconcileAfterMutationAsync(pluginId, CancellationToken.None)
-                        .ConfigureAwait(false);
-                    diagnostics.AddRange(reconcile.Diagnostics);
-                    if (reconcile.Outcome == PluginRuntimeMutationOutcome.NotApplied)
-                        carryTrust = null;
-                }
+                    if (dotnetRuntime != null
+                        && (runsDotnet
+                            || PluginManifestParser.Load(Path.Combine(dataPath, "plugins", pluginId)).Manifest?.Dotnet != null))
+                    {
+                        var reconcile = await dotnetRuntime.ReconcileAfterMutationAsync(pluginId, CancellationToken.None)
+                            .ConfigureAwait(false);
+                        diagnostics.AddRange(reconcile.Diagnostics);
+                        if (reconcile.Outcome == PluginRuntimeMutationOutcome.NotApplied)
+                            carryTrust = null;
+                    }
 
-                if (carryTrust?.Invoke() is { } warning)
-                    diagnostics.Add(warning);
+                    if (carryTrust?.Invoke() is { } warning)
+                        diagnostics.Add(warning);
+                }
             }
         }
 

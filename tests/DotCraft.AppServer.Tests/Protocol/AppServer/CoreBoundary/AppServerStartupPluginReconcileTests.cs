@@ -3,8 +3,10 @@ using System.Net;
 using System.Text.Json;
 using DotCraft.AppServer;
 using DotCraft.Configuration;
+using DotCraft.Lsp;
 using DotCraft.Plugins;
 using DotCraft.Skills;
+using DotCraft.Workspaces;
 using Contract = DotCraft.Protocol.AppServer;
 using Xunit;
 
@@ -199,9 +201,10 @@ public sealed class AppServerStartupPluginReconcileTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task RunStartupSync_AdoptsDotNetUpdateBeforeCarryingTrust(bool loadedInRuntime)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task RunStartupSync_AdoptsDotNetUpdateBeforeCarryingTrust(bool loadedInRuntime, bool cancelDuringRestore)
     {
         const string id = "dotnet-demo";
         WriteBuiltInDotNetPlugin(id, "1.0.0");
@@ -221,11 +224,16 @@ public sealed class AppServerStartupPluginReconcileTests : IDisposable
             loadedInRuntime ? id : null,
             installedRoot,
             () => Assert.DoesNotContain(updatedFingerprint, trust.Read()[id]));
-        var refresher = CreateRefresher(harness, managementState, [Sources], runtime);
+        using var shutdown = new CancellationTokenSource();
+        await using var lsp = cancelDuringRestore
+            ? new CancelOnUpdateLspManager(WorkspaceCraftPath, installedRoot, shutdown)
+            : null;
+        var refresher = CreateRefresher(harness, managementState, [Sources], runtime, lsp);
         var syncService = new PluginRegistrySyncService(UserData, handler: new StubHandler(HttpStatusCode.NotFound));
 
-        await refresher.RunStartupSyncAsync(UserData, syncService, _ => { }, CancellationToken.None);
+        await refresher.RunStartupSyncAsync(UserData, syncService, _ => { }, shutdown.Token);
 
+        Assert.Equal(cancelDuringRestore, shutdown.IsCancellationRequested);
         Assert.Equal(
             loadedInRuntime ? ["quiesce:1.0.0", "reconcile:2.0.0"] : ["reconcile:2.0.0"],
             runtime.Calls);
@@ -403,7 +411,8 @@ public sealed class AppServerStartupPluginReconcileTests : IDisposable
         AppServerTestHarness harness,
         AppServerPluginManagementState managementState,
         IReadOnlyList<string> builtInRoots,
-        IDotNetExtensionRuntimeCoordinator? dotnetRuntime = null)
+        IDotNetExtensionRuntimeCoordinator? dotnetRuntime = null,
+        LspServerManager? lsp = null)
     {
         var workspaceConfig = new WorkspaceConfigEditor(harness.Monitor, WorkspaceCraftPath);
         var hostWorkspacePath = Path.GetDirectoryName(WorkspaceCraftPath)!;
@@ -416,7 +425,7 @@ public sealed class AppServerStartupPluginReconcileTests : IDisposable
             hostWorkspacePath,
             builtInRoots,
             mcpConfig,
-            lspServerManager: null,
+            lspServerManager: lsp,
             contextPageManager: null,
             workspaceConfig,
             runtimeConfig,
@@ -475,6 +484,18 @@ public sealed class AppServerStartupPluginReconcileTests : IDisposable
     {
         public ValueTask ActivateAsync(IPluginActivationContext context, CancellationToken cancellationToken) =>
             ValueTask.CompletedTask;
+    }
+
+    private sealed class CancelOnUpdateLspManager(string workspaceCraftPath, string installedRoot, CancellationTokenSource shutdown)
+        : LspServerManager(new AppConfig(), DotCraftPaths.Create(Path.GetDirectoryName(workspaceCraftPath)!, workspaceCraftPath))
+    {
+        public override Task InitializeAsync(CancellationToken cancellationToken = default)
+        {
+            if (PluginManifestParser.Load(installedRoot).Manifest?.Version == "2.0.0")
+                shutdown.Cancel();
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class RecordingRuntimeCoordinator(string? loadedPluginId, string installedRoot, Action beforeReconcile)
