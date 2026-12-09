@@ -15,9 +15,10 @@ A Turn's `turnTrigger` is a short identifier, such as `user` or `task:review`, f
 
 1. the trigger the client supplied with the input that started the Turn, when it supplied one,
 2. otherwise the `triggerKind` of that input, for input a server or client mechanism synthesized (`automation`, `goal`, `kickoff`, `subagentFollowupTask`, a task notification kind such as `terminal` or `thread`, and the others [Session Core](../architecture/session-core.md#41-entities) lists),
-3. otherwise `user`, since input with no trigger of either kind is a person's message from some client.
+3. otherwise, in a thread where DotCraft writes the prompt itself, that thread's feature: `promptSuggestion`, `memoryExtraction`, `dreams`, or `commitMessage` ([AppServer Protocol §27A](../protocols/appserver-protocol.md#27a-usage-telemetry-methods)),
+4. otherwise `user`, since input with no trigger of any of these kinds is a person's message from some client.
 
-Clients supply a trigger only to name an action the other two rules cannot tell apart, so a person typing in any client is `user` without the client doing anything. Input that joins a running Turn as guidance never changes that Turn's trigger. A queued input keeps the trigger it was submitted with until it starts its Turn.
+Clients supply a trigger only to name an action the other rules cannot tell apart, so a person typing in any client is `user` without the client doing anything. Input that joins a running Turn as guidance never changes that Turn's trigger. A queued input keeps the trigger it was submitted with until it starts its Turn.
 
 The vocabulary is open: a server records any well-formed identifier it receives, and a client shows an identifier it does not know by its raw name. The identifiers clients in this repository send:
 

@@ -308,9 +308,11 @@ describe('cross-project Desktop thread tools', () => {
   it('queues a follow-up to a busy linked chat and changes reasoning without taking over its binding', async () => {
     const { call, source, target, links } = fixture()
     links.link(parent, child)
-    source.mockImplementation(async (method: string) => {
+    source.mockImplementation(async (method: string, params: { cursor?: string }) => {
       if (method !== 'thread/turns/list') throw new Error(`Unexpected source request: ${method}`)
-      return { data: [{ id: 'parent-turn', rootThreadId: 'root-thread', rootTurnId: 'root-turn' }] }
+      return params.cursor === 'older'
+        ? { data: [{ id: 'parent-turn', rootThreadId: 'root-thread', rootTurnId: 'root-turn' }], nextCursor: null }
+        : { data: [{ id: 'later-turn', rootThreadId: parent.threadId, rootTurnId: 'later-turn' }], nextCursor: 'older' }
     })
     expect(await call('SendMessageToThread', { threadId: child.threadId, prompt: 'Also cover the retry', reasoningEffort: 'high' }))
       .toMatchObject({ success: true, structuredContent: { queued: true, queuedInput: { id: 'queued-1' }, workspacePath: library.path } })

@@ -46,7 +46,11 @@ const TRIGGER_KEYS: Record<string, MessageKey> = {
   terminal: 'settings.usage.trigger.terminal',
   subagent: 'settings.usage.trigger.subagent',
   workflow: 'settings.usage.trigger.workflow',
-  thread: 'settings.usage.trigger.thread'
+  thread: 'settings.usage.trigger.thread',
+  promptSuggestion: 'settings.usage.feature.promptSuggestion',
+  memoryExtraction: 'settings.usage.feature.memoryExtraction',
+  dreams: 'settings.usage.feature.dreams',
+  commitMessage: 'settings.usage.feature.commitMessage'
 }
 
 const TOKEN_TYPE_KEYS: Record<string, MessageKey> = {

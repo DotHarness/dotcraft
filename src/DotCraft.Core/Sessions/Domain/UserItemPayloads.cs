@@ -204,6 +204,9 @@ public sealed record QueuedTurnInput
 
     public string? TriggerStatus { get; init; }
 
+    /// <summary>False for a task notification that waits for another input to start a Turn.</summary>
+    public bool? Wake { get; init; }
+
     /// <summary>
     /// True when this queued input was originally submitted as the thread goal objective.
     /// Preserved into the future UserMessage payload when dequeued.

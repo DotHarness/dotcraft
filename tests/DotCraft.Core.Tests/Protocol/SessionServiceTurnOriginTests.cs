@@ -50,6 +50,21 @@ public sealed partial class SessionServiceTurnAdmissionTests
     }
 
     [Fact]
+    public async Task TurnOrigin_NamesTheHelperThatWroteTheTurnsPrompt()
+    {
+        await using var h = new AdmissionHarness();
+        var helper = await h.Service.CreateThreadAsync(new SessionIdentity
+        {
+            ChannelName = CommitMessageSuggestConstants.ChannelName, UserId = "user", WorkspacePath = h.Root
+        });
+
+        var generated = await h.Service.StartOrSteerTurnAsync(helper.Id, [new TextContent("summarize the change")]);
+        await DrainAsync(generated.Events!);
+
+        Assert.Equal("commitMessage", generated.Turn.Origin!.Trigger);
+    }
+
+    [Fact]
     public async Task TurnOrigin_TravelsWithQueuedInput()
     {
         await using var h = new AdmissionHarness(blockRequests: true);

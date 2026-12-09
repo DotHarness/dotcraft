@@ -23,10 +23,17 @@ export async function agentTurnOrigin(
 
 async function readRoot(connection: TurnReader, threadId: string, turnId: string): Promise<Pick<TurnOriginParams, 'rootThreadId' | 'rootTurnId'>> {
   try {
-    const page = await connection.request<{ data?: Array<{ id?: string; rootThreadId?: string | null; rootTurnId?: string | null }> }>(
-      'thread/turns/list', { threadId, sortDirection: 'descending', limit: 100 })
-    const turn = page.data?.find(candidate => candidate.id === turnId)
-    return turn?.rootThreadId && turn.rootTurnId ? { rootThreadId: turn.rootThreadId, rootTurnId: turn.rootTurnId } : {}
+    let cursor: string | undefined
+    do {
+      const page = await connection.request<{
+        data?: Array<{ id?: string; rootThreadId?: string | null; rootTurnId?: string | null }>
+        nextCursor?: string | null
+      }>('thread/turns/list', { threadId, sortDirection: 'descending', limit: 100, cursor })
+      const turn = page.data?.find(candidate => candidate.id === turnId)
+      if (turn) return turn.rootThreadId && turn.rootTurnId ? { rootThreadId: turn.rootThreadId, rootTurnId: turn.rootTurnId } : {}
+      cursor = page.nextCursor ?? undefined
+    } while (cursor)
+    return {}
   } catch {
     return {}
   }

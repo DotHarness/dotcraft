@@ -379,6 +379,7 @@ public sealed partial class SessionService
                     var queueIndex = queuedInputId is not null
                         ? queue.FindIndex(q => string.Equals(q.Id, queuedInputId, StringComparison.Ordinal))
                         : queue.FindIndex(q => string.Equals(q.Status, "queued", StringComparison.Ordinal)
+                            && (explicitStart || q.Wake != false)
                             && (notificationsMayWake || !IsTaskNotification(q)));
                     if (queueIndex < 0)
                         return null;

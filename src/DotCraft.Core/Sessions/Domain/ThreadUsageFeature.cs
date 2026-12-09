@@ -45,6 +45,13 @@ internal static class ThreadUsageFeature
         return IsChannel(thread, AutomationsChannelName) ? Automation : Chat;
     }
 
+    /// <summary>The trigger for a Turn whose prompt a DotCraft helper wrote, null in threads a person writes in.</summary>
+    public static string? GeneratedPromptTrigger(SessionThread thread)
+    {
+        var feature = Of(thread);
+        return feature is PromptSuggestion or MemoryExtraction or Dreams or CommitMessage ? feature : null;
+    }
+
     private static bool IsChannel(SessionThread thread, string channel) =>
         string.Equals(thread.OriginChannel, channel, StringComparison.OrdinalIgnoreCase);
 }
