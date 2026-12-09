@@ -44,7 +44,7 @@ This setting can be changed in **Settings → Personalization**. A prompt sugges
 | `Compaction.KeepRecentMaxTokens` | Maximum recent tail tokens after partial summary | `40000` |
 | `Compaction.MicrocompactEnabled` | Enables micro-compaction | `true` |
 | `Compaction.MicrocompactKeepRecent` | Recent tool results kept during micro-compaction | `8` |
-| `Compaction.MicrocompactGapMinutes` | Also triggers after this many minutes since last assistant message; `0` disables it | `20` |
+| `Compaction.MicrocompactGapMinutes` | Also triggers after at least this many minutes since the last assistant message; on Anthropic routes with prompt cache markers the gap is never shorter than `PromptCaching.Ttl`. `0` disables it | `20` |
 | `Compaction.MaxConsecutiveFailures` | Consecutive failures before circuit breaking compaction | `3` |
 
 Set the context budget in global or workspace `config.json`. For example, limit the client to 256K tokens:
