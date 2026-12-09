@@ -37,6 +37,7 @@ import type {
 import { startTurnWithOptimisticUI } from '../../utils/startTurn'
 import type { TurnModelSettings } from '../../utils/turnModelSettings'
 import { mergeVisibleQueueOrder } from '../../utils/visibleUserMessage'
+import { useIsConductorThread } from '../conductor/conductorThread'
 import { canOpenSideChat as canOpenSideChatNow, openSideChat, parseSideSlashCommand, useCanOpenSideChat, withoutSideCommand } from '../../utils/sideChat'
 import { useFailedTurnResume } from './useFailedTurnResume'
 import { useComposerRunState, type ComposerRuntime } from './useComposerRunState'
@@ -243,6 +244,8 @@ function InputComposerCore({
   const isAgentBuilder = variant === 'agentBuilder'
   const isSideChat = variant === 'sideChat'
   const ownsThreadControls = !isAgentBuilder && !isSideChat
+  const conductor = useIsConductorThread(threadId)
+  const ownsModeControls = ownsThreadControls && !conductor
   const hasSubmitOverride = submitOverride !== undefined
   const [initialDraft] = useState<ThreadComposerDraft | null>(() => {
     if (!isSideChat && useUIStore.getState().composerPrefill) return null
@@ -333,7 +336,7 @@ function InputComposerCore({
   const composerPrefill = useUIStore((s) => isSideChat ? null : s.composerPrefill)
   const canUseCommandPicker = capabilities?.commandManagement === true
   const canUseSkillPicker = capabilities?.skillsManagement === true
-  const canUseThreadGoals = ownsThreadControls && capabilities?.threadGoals === true
+  const canUseThreadGoals = ownsModeControls && capabilities?.threadGoals === true
   const goalControls = useThreadGoalControls({ threadId, canUseThreadGoals })
   const currentGoal = goalControls.currentGoal
   const showGoalRail = canUseThreadGoals && !isAgentBuilder && currentGoal != null && currentGoal.status !== 'complete'
@@ -351,11 +354,11 @@ function InputComposerCore({
   const canCompactCurrentThread = canUseManualCompaction && turnsLength > 0 && turnStatus === 'idle' && !isMaintenanceActive
   const canUseSystemActions = ownsThreadControls
   const canOpenSideChat = useCanOpenSideChat() && !hasSubmitOverride
-  const canUseAgentProfiles = ownsThreadControls && capabilities?.agentProfileManagement === true
+  const canUseAgentProfiles = ownsModeControls && capabilities?.agentProfileManagement === true
   const rawProfileId = (activeThread?.configuration as Record<string, unknown> | null | undefined)?.agentProfileId
   const activeProfileId = typeof rawProfileId === 'string' && rawProfileId.length > 0 ? rawProfileId : undefined
   const hasProfile = activeProfileId !== undefined
-  const creatorControls = useThreadComposerCreator(threadId, ownsThreadControls)
+  const creatorControls = useThreadComposerCreator(threadId, ownsModeControls)
   const resolvedProfileName = useResolvedProfileName(activeProfileId, workspacePath)
   const effectiveMascotName = mascotName ?? resolvedProfileName
   const desktopCommandContext = useMemo(() => ({
@@ -415,7 +418,7 @@ function InputComposerCore({
         })
       }
       // A profile-backed thread runs its agent's fixed capability scope, so it has no Plan/Agent mode.
-      if (!hasProfile) {
+      if (!hasProfile && ownsModeControls) {
         actions.push({
           id: 'planMode',
           label: t('composer.mode.plan'),
@@ -472,7 +475,7 @@ function InputComposerCore({
       }
       return actions
     },
-    [canCompactCurrentThread, canOpenSideChat, canUseAgentProfiles, canUseCommandPicker, canUseSystemActions, canUseThreadGoals, creatorControls.action, hasProfile, initAvailable, reloadSkillsAvailable, threadId, t]
+    [canCompactCurrentThread, canOpenSideChat, canUseAgentProfiles, canUseCommandPicker, canUseSystemActions, canUseThreadGoals, creatorControls.action, hasProfile, initAvailable, ownsModeControls, reloadSkillsAvailable, threadId, t]
   )
 
   useEffect(() => {
@@ -1082,7 +1085,10 @@ function InputComposerCore({
       return
     }
 
-    const systemCommand = ownsThreadControls ? parseSystemSlashCommand(trimmed) : null
+    const parsedCommand = ownsThreadControls ? parseSystemSlashCommand(trimmed) : null
+    const systemCommand = parsedCommand && (ownsModeControls || (parsedCommand.kind !== 'plan' && parsedCommand.kind !== 'agent'))
+      ? parsedCommand
+      : null
     if (systemCommand) {
       let clearInput = false
       if (systemCommand.kind === 'plan') clearInput = await setComposerMode('plan')
@@ -1238,7 +1244,7 @@ function InputComposerCore({
     } finally {
       sendInFlightRef.current = false
     }
-  }, [activeTurnId, clearComposerForSubmission, compactCurrentThread, creatorControls, reloadSkills, effectiveFileWorkspacePath, executeGoalCommand, files, followUpMode, placeEditedSubmission, hasEditPosition, clearEditPosition, queuePaused, choose, clearPausedQueue, images, isAgentBuilder, isBusyForInput, isRunning, isSideChat, isWaitingApproval, isWaitingInput, locale, modelLoading, onBeforeSend, captureTurnSettings, onOptimisticEcho, ownsThreadControls, remoteWorkspace, restoreComposerSubmission, setComposerMode, submitOverride, threadId, workspacePath, t, goalComposeMode, canUseThreadGoals, sendGoalFromComposer, threadReferences, worktreeRecovery.blocked, worktreeRecovery.kind])
+  }, [activeTurnId, clearComposerForSubmission, compactCurrentThread, creatorControls, reloadSkills, effectiveFileWorkspacePath, executeGoalCommand, files, followUpMode, placeEditedSubmission, hasEditPosition, clearEditPosition, queuePaused, choose, clearPausedQueue, images, isAgentBuilder, isBusyForInput, isRunning, isSideChat, isWaitingApproval, isWaitingInput, locale, modelLoading, onBeforeSend, captureTurnSettings, onOptimisticEcho, ownsModeControls, ownsThreadControls, remoteWorkspace, restoreComposerSubmission, setComposerMode, submitOverride, threadId, workspacePath, t, goalComposeMode, canUseThreadGoals, sendGoalFromComposer, threadReferences, worktreeRecovery.blocked, worktreeRecovery.kind])
 
   useEffect(() => registerComposerVoiceTarget(threadId, {
     capture: captureComposerDraft,
@@ -1744,7 +1750,7 @@ function InputComposerCore({
                 disabled={isWaitingApproval || isWaitingInput}
                 suppressSubmit={showMentionPopover || showCommandPopover || showSkillPopover || modelLoading}
                 voiceOrigin={threadId}
-                onToggleModeShortcut={!ownsThreadControls ? undefined : () => {
+                onToggleModeShortcut={!ownsModeControls ? undefined : () => {
                   void toggleMode()
                 }}
                 onHistoryNavigate={handleHistoryNavigate}
@@ -1756,7 +1762,7 @@ function InputComposerCore({
                       ? t('composer.placeholder.userInput')
                       : goalComposeMode
                         ? t('goal.objective.placeholder')
-                        : !hasProfile && ownsThreadControls && threadMode === 'plan'
+                        : !hasProfile && ownsModeControls && threadMode === 'plan'
                           ? t('composer.placeholder.plan')
                           : placeholder ?? t('composer.placeholder.ask')
                 }
@@ -1808,7 +1814,7 @@ function InputComposerCore({
             permissions={!compactVoiceFooter && !minimalChrome ? (
               <ApprovalPolicyPicker threadId={threadId} disabled={isWaitingInput} />
             ) : null}
-            mode={!compactVoiceFooter && (hasProfile || ownsThreadControls) ? (
+            mode={!compactVoiceFooter && (hasProfile || ownsModeControls) ? (
               <>
                 {hasProfile ? (
                   <ComposerCustomProfileLabel
@@ -1853,7 +1859,7 @@ function InputComposerCore({
                 {!isSideChat && <AutoCompactFeatureGuide running={isRunning || isWaitingApproval || isWaitingInput} />}
               </span>
             ) : null}
-            model={!compactVoiceFooter && !isSideChat ? (
+            model={!compactVoiceFooter && (!isSideChat || onModelChange) ? (
               <ModelPicker
                 providerId={providerId}
                 providerOptions={providerOptions}

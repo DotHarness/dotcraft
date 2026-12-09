@@ -1,3 +1,4 @@
+import { readAppServerErrorFields } from '../../shared/appServerError'
 import type { ClientRequestMethods, ThreadSummary } from '@dotcraft/sdk/contracts'
 import type { AppServerConnectionSource, AppServerResponseOptions } from '../../shared/appServerBoundary'
 import { create } from 'zustand'
@@ -348,6 +349,10 @@ async function request<M extends keyof ClientRequestMethods>(
   return connection.request(method, params, undefined, { onResponse })
 }
 
+export function requestSideChat(key: string, method: 'thread/read' | 'thread/config/update', params: Record<string, unknown>): Promise<unknown> {
+  return request(key, method, params as never)
+}
+
 function captureSideChatConnection(target: ComposerAttachmentTarget, key: string): Promise<ComposerAttachmentTarget | null> {
   const capturedKey = target.source?.connectionKey
     ? Promise.resolve(target.source.connectionKey)
@@ -510,7 +515,10 @@ async function resumeSideChat(key: string, threadId: string): Promise<string> {
     live: timeline.live,
     interruptingTurnId: null
   }))
-  if (followed) setFollowedReadState(key, (result.thread as { readState?: unknown } | undefined)?.readState)
+  if (followed) {
+    const header = await request(key, 'thread/read', { threadId }).catch(() => null) as { thread?: { readState?: unknown } } | null
+    setFollowedReadState(key, header?.thread?.readState)
+  }
   return threadId
 }
 
@@ -532,7 +540,10 @@ function markFollowedRead(chat: SideChat): void {
     threadId: chat.threadId!,
     expectedRevision: followed.readRevision,
     operation: { type: 'read' }
-  }).catch(() => {})
+  }).catch((error: unknown) => {
+    const data = readAppServerErrorFields(error).data
+    if (data?.code === 'readStateConflict') setFollowedReadState(chat.key, data.readState)
+  })
 }
 
 export function canShowFollowedChat(projectId: string): boolean {

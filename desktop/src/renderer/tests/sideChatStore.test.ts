@@ -352,10 +352,8 @@ describe('side chats', () => {
       running: true, loaded: true, threadCount: 1, threads: [], pinned: false
     }] })
     sendRequest.mockImplementation(async (method: string) => {
-      if (method === 'thread/resume') return {
-        thread: { id: 'chat-b', readState: { revision: 'r1', firstUnread: { turnId: 'turn-0' } } },
-        initialTurnsPage: { data: [], nextCursor: 'older' }
-      }
+      if (method === 'thread/resume') return { thread: { id: 'chat-b' }, initialTurnsPage: { data: [], nextCursor: 'older' } }
+      if (method === 'thread/read') return { thread: { id: 'chat-b', readState: { revision: 'r1', firstUnread: { turnId: 'turn-0' } } } }
       return {}
     })
 

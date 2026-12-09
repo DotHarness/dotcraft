@@ -22,6 +22,7 @@ import { TranscriptTurnsContext } from '../conversation/useWebCitationSources'
 import { Button } from '../ui/Button'
 import { openThread } from '../sidebar/projectConnectionActions'
 import styles from './SideChat.module.css'
+import { useFollowedModelControls } from './useFollowedModelControls'
 
 const NO_TURN_COMPLETION = (): null => null
 
@@ -47,6 +48,7 @@ function SideChatView({ chat }: { chat: SideChat }): JSX.Element {
   const running = isSideChatRunning(chat)
   const expired = chat.status === 'expired'
   const approval = chat.pendingApprovals[0] ?? null
+  const modelControls = useFollowedModelControls(chat)
 
   useEffect(() => {
     if (chat.unread || chat.followed?.unreadOnServer) useSideChatStore.getState().markRead(chat.key)
@@ -132,6 +134,25 @@ function SideChatView({ chat }: { chat: SideChat }): JSX.Element {
           runtime={runtime}
           focusRequest={focusRequest}
           dockPadding="0 12px"
+          {...(chat.followed ? {
+            modelName: modelControls.modelName,
+            providerId: modelControls.providerId,
+            providerOptions: modelControls.providerOptions,
+            modelOptions: modelControls.modelOptions,
+            modelCatalog: modelControls.modelCatalog,
+            reasoningValue: modelControls.reasoningValue,
+            speedValue: modelControls.speedValue,
+            modelLoading: modelControls.modelLoading,
+            modelDisabled: modelControls.modelDisabled,
+            modelListUnsupportedEndpoint: modelControls.modelListUnsupportedEndpoint,
+            modelCatalogError: modelControls.modelCatalogError,
+            modelCatalogErrorMessage: modelControls.modelCatalogErrorMessage,
+            onModelChange: modelControls.onModelChange,
+            onProviderChange: modelControls.onProviderChange,
+            onReasoningChange: modelControls.onReasoningChange,
+            onSpeedChange: modelControls.onSpeedChange,
+            onModelCatalogRetry: modelControls.onModelCatalogRetry
+          } : {})}
         />
       )}
     </div>
