@@ -3329,6 +3329,7 @@ export interface SkillsViewResult {
 
 export interface SourceControlCapabilities {
   gitCommit?: boolean;
+  gitReview?: boolean;
   perforceBinding?: boolean;
   perforceChangelist?: boolean;
   perforceShelve?: boolean;
@@ -3397,6 +3398,98 @@ export interface SourceControlDiagnosticItem {
 }
 
 export interface SourceControlGetParams {
+  [key: string]: unknown;
+}
+
+export interface SourceControlReviewBase {
+  mergeBaseSha: string;
+  ref: string;
+  [key: string]: unknown;
+}
+
+export interface SourceControlReviewChangedNotification {
+  watchId: string;
+  [key: string]: unknown;
+}
+
+export interface SourceControlReviewDiffParams {
+  paths: string[];
+  root?: string;
+  source: string;
+  threadId: string;
+  [key: string]: unknown;
+}
+
+export interface SourceControlReviewDiffResult {
+  files?: SourceControlReviewFileDiff[];
+  status: string;
+  [key: string]: unknown;
+}
+
+export interface SourceControlReviewFile {
+  additions: number;
+  binary: boolean;
+  deletions: number;
+  kind: string;
+  path: string;
+  previousPath: string | null;
+  [key: string]: unknown;
+}
+
+export interface SourceControlReviewFileDiff {
+  diff: string;
+  path: string;
+  truncated: boolean;
+  [key: string]: unknown;
+}
+
+export interface SourceControlReviewHead {
+  branch: string | null;
+  sha: string | null;
+  [key: string]: unknown;
+}
+
+export interface SourceControlReviewSummaryParams {
+  root?: string;
+  source: string;
+  threadId: string;
+  [key: string]: unknown;
+}
+
+export interface SourceControlReviewSummaryResult {
+  base?: SourceControlReviewBase | null;
+  files?: SourceControlReviewFile[];
+  head?: SourceControlReviewHead;
+  repositoryRoot?: string;
+  source?: string;
+  status: string;
+  totals?: SourceControlReviewTotals;
+  untrackedOmitted?: number;
+  [key: string]: unknown;
+}
+
+export interface SourceControlReviewTotals {
+  additions: number;
+  deletions: number;
+  files: number;
+  [key: string]: unknown;
+}
+
+export interface SourceControlReviewUnwatchParams {
+  watchId: string;
+  [key: string]: unknown;
+}
+
+export interface SourceControlReviewWatchParams {
+  root?: string;
+  threadId: string;
+  watchId: string;
+  [key: string]: unknown;
+}
+
+export interface SourceControlReviewWatchResult {
+  repositoryRoot?: string;
+  status: string;
   [key: string]: unknown;
 }
 

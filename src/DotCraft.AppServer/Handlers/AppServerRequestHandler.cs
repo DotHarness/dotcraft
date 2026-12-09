@@ -200,6 +200,7 @@ public sealed class AppServerRequestHandler(
         new MemoryRequestHandler(services.MemoryManagement),
         new ConfigRequestHandler(services.Configuration),
         new SourceControlRequestHandler(sessionService, services.AppConfigMonitor, services.WorkspaceCraftPath, services.HostWorkspacePath),
+        new SourceControlReviewRequestHandler(sessionService, services.AppConfigMonitor, connection, transport),
         new HookRequestHandler(services.HookRunner, services.AppConfigMonitor, services.WorkspaceCraftPath, services.HostWorkspacePath, WorkspaceConfig, RuntimeConfig, services.BuiltInPluginSourceRoots),
         new PluginRequestHandler(transport, connection, services.SkillsLoader, services.AppConfigMonitor, services.WorkspaceCraftPath, services.WorkspaceTempPath, services.HostWorkspacePath, services.BuiltInPluginSourceRoots, McpConfig, WorkspaceConfig, ManagedPluginRefresher, services.PluginWorkflowSummaryProvider, services.DotNetExtensionRuntimeCoordinator, services.PluginConfigStore, services.BroadcastPluginSnapshotUpdated, services.PluginManagementState, services.LoggerFactory?.CreateLogger("DotCraft.Plugins"), services.ChannelRuntimeProvider?.ChannelPlugins, services.QuiescePluginRemovalPeers),
         new AgentProfileRequestHandler(sessionService, services.WorkspaceCraftPath, WorkspaceConfig.UserDataPath, services.HostWorkspacePath, services.AppConfigMonitor),

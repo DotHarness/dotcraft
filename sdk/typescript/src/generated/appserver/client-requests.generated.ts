@@ -126,6 +126,10 @@ export interface ClientRequestMethods {
   "sourceControl/changelist/list": { params: Models.SourceControlChangelistListParams; result: Models.SourceControlChangelistListResult };
   "sourceControl/changelist/prepare": { params: Models.SourceControlChangelistPrepareParams; result: Models.SourceControlChangelistPrepareResult };
   "sourceControl/get": { params: Models.SourceControlGetParams; result: Models.SourceControlSnapshot };
+  "sourceControl/review/diff": { params: Models.SourceControlReviewDiffParams; result: Models.SourceControlReviewDiffResult };
+  "sourceControl/review/summary": { params: Models.SourceControlReviewSummaryParams; result: Models.SourceControlReviewSummaryResult };
+  "sourceControl/review/unwatch": { params: Models.SourceControlReviewUnwatchParams; result: Models.RpcEmpty };
+  "sourceControl/review/watch": { params: Models.SourceControlReviewWatchParams; result: Models.SourceControlReviewWatchResult };
   "sourceControl/test": { params: Models.SourceControlTestParams; result: Models.SourceControlTestResult };
   "sourceControl/threadTarget/get": { params: Models.SourceControlThreadTargetParams; result: Models.SourceControlThreadTargetResult };
   "sourceControl/threadTarget/update": { params: Models.SourceControlThreadTargetUpdateParams; result: Models.SourceControlThreadTargetResult };

@@ -7,6 +7,9 @@
     "gitCommit": {
       "type": "boolean"
     },
+    "gitReview": {
+      "type": "boolean"
+    },
     "perforceBinding": {
       "type": "boolean"
     },

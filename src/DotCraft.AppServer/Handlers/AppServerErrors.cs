@@ -120,6 +120,7 @@ public static class AppServerErrors
     public const int CommandExecErrorCode = -32104;
     public const int WorktreeEnvironmentCode = -32106;
     public const int WorktreeInUseCode = -32107;
+    public const int GitReviewErrorCode = -32108;
 
     public const int AutomationNotFoundCode = -32051;
     public const int AutomationUnavailableCode = -32052;
@@ -223,6 +224,9 @@ public static class AppServerErrors
 
     public static AppServerException FileSystem(string code, string fallbackText, string path) =>
         Create(FileSystemErrorCode, code, $"errors.fileSystem.{char.ToLowerInvariant(code[0])}{code[1..]}", fallbackText, new FileSystemErrorParams(path));
+
+    public static AppServerException GitReview(string code, string fallbackText) =>
+        Create(GitReviewErrorCode, code, $"errors.gitReview.{char.ToLowerInvariant(code[0])}{code[1..]}", fallbackText);
 
     public static AppServerException CommandExec(string code, string fallbackText) =>
         Create(CommandExecErrorCode, code, $"errors.commandExec.{char.ToLowerInvariant(code[0])}{code[1..]}", fallbackText);

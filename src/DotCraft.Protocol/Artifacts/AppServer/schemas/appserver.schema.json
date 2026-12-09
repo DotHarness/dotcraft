@@ -13507,6 +13507,9 @@
         "gitCommit": {
           "type": "boolean"
         },
+        "gitReview": {
+          "type": "boolean"
+        },
         "perforceBinding": {
           "type": "boolean"
         },
@@ -13692,6 +13695,308 @@
       "type": "object",
       "properties": {},
       "additionalProperties": true
+    },
+    "SourceControlReviewBase": {
+      "title": "SourceControlReviewBase",
+      "type": "object",
+      "properties": {
+        "mergeBaseSha": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "mergeBaseSha",
+        "ref"
+      ]
+    },
+    "SourceControlReviewChangedNotification": {
+      "title": "SourceControlReviewChangedNotification",
+      "type": "object",
+      "properties": {
+        "watchId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "watchId"
+      ]
+    },
+    "SourceControlReviewDiffParams": {
+      "title": "SourceControlReviewDiffParams",
+      "type": "object",
+      "properties": {
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "root": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "paths",
+        "source",
+        "threadId"
+      ]
+    },
+    "SourceControlReviewDiffResult": {
+      "title": "SourceControlReviewDiffResult",
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SourceControlReviewFileDiff"
+          }
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "status"
+      ]
+    },
+    "SourceControlReviewFile": {
+      "title": "SourceControlReviewFile",
+      "type": "object",
+      "properties": {
+        "additions": {
+          "type": "integer"
+        },
+        "binary": {
+          "type": "boolean"
+        },
+        "deletions": {
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "previousPath": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "additions",
+        "binary",
+        "deletions",
+        "kind",
+        "path",
+        "previousPath"
+      ]
+    },
+    "SourceControlReviewFileDiff": {
+      "title": "SourceControlReviewFileDiff",
+      "type": "object",
+      "properties": {
+        "diff": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "diff",
+        "path",
+        "truncated"
+      ]
+    },
+    "SourceControlReviewHead": {
+      "title": "SourceControlReviewHead",
+      "type": "object",
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sha": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "branch",
+        "sha"
+      ]
+    },
+    "SourceControlReviewSummaryParams": {
+      "title": "SourceControlReviewSummaryParams",
+      "type": "object",
+      "properties": {
+        "root": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "source",
+        "threadId"
+      ]
+    },
+    "SourceControlReviewSummaryResult": {
+      "title": "SourceControlReviewSummaryResult",
+      "type": "object",
+      "properties": {
+        "base": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceControlReviewBase"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SourceControlReviewFile"
+          }
+        },
+        "head": {
+          "$ref": "#/$defs/SourceControlReviewHead"
+        },
+        "repositoryRoot": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "totals": {
+          "$ref": "#/$defs/SourceControlReviewTotals"
+        },
+        "untrackedOmitted": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "status"
+      ]
+    },
+    "SourceControlReviewTotals": {
+      "title": "SourceControlReviewTotals",
+      "type": "object",
+      "properties": {
+        "additions": {
+          "type": "integer"
+        },
+        "deletions": {
+          "type": "integer"
+        },
+        "files": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "additions",
+        "deletions",
+        "files"
+      ]
+    },
+    "SourceControlReviewUnwatchParams": {
+      "title": "SourceControlReviewUnwatchParams",
+      "type": "object",
+      "properties": {
+        "watchId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "watchId"
+      ]
+    },
+    "SourceControlReviewWatchParams": {
+      "title": "SourceControlReviewWatchParams",
+      "type": "object",
+      "properties": {
+        "root": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "watchId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "threadId",
+        "watchId"
+      ]
+    },
+    "SourceControlReviewWatchResult": {
+      "title": "SourceControlReviewWatchResult",
+      "type": "object",
+      "properties": {
+        "repositoryRoot": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "status"
+      ]
     },
     "SourceControlSnapshot": {
       "title": "SourceControlSnapshot",

@@ -353,6 +353,7 @@ internal sealed class SourceControlRequestHandler(
             Capabilities = new Contract.SourceControlCapabilities
             {
                 GitCommit = effective == SourceControlProviders.Git,
+                GitReview = effective == SourceControlProviders.Git,
                 PerforceBinding = effective == SourceControlProviders.Perforce,
                 PerforceChangelist = effective == SourceControlProviders.Perforce && perforceOnline,
                 PerforceShelve = false,

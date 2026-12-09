@@ -4,6 +4,7 @@ import { useT } from '../../contexts/LocaleContext'
 import { useTransientOverlay } from '../../hooks/useTransientOverlay'
 import { useConversationStore } from '../../stores/conversationStore'
 import { runningTurnFiles, turnPatchTotals } from '../../stores/turnDiffs'
+import { useThreadStore } from '../../stores/threadStore'
 import { useUIStore } from '../../stores/uiStore'
 import type { TurnFileChange } from '../../types/turnDiff'
 import { toWorkspaceRelativePath } from '../../utils/workspacePaths'
@@ -68,7 +69,9 @@ export function RunningTurnChangesPill({ bottomPx }: { bottomPx: number }): JSX.
 
   function review(key: string): void {
     card.hide()
-    useUIStore.getState().showChangesForKey(key)
+    const threadId = useThreadStore.getState().activeThreadId
+    const turnIds = [...new Set(shownRows.map((row) => row.turnId))]
+    useUIStore.getState().showChangesForKey(key, threadId ? { threadId, turnIds } : undefined)
   }
 
   function handleBlur(event: FocusEvent<HTMLDivElement>): void {

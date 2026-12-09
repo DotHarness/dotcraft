@@ -1,6 +1,6 @@
 import type { DesktopPluginSubAgent } from '@dotcraft/plugin'
 import { readHistoryPreview, THREAD_OPENING_PAGE } from '../../../utils/threadHistory'
-import { diffTotals, rolledBackTurns, toSummaryItem, type FileChanges, type SummaryItem } from './sources'
+import { rolledBackTurns, toSummaryItem, type SummaryItem } from './sources'
 import type { SummaryServices } from './summaryServices'
 import type { SummaryCustomTask } from './customTaskFeed'
 import type { SummaryTerminal } from './terminalFeed'
@@ -46,7 +46,6 @@ export interface SummaryState {
   readonly automations: readonly SummaryAutomation[]
   readonly plan: SummaryPlan | null
   readonly items: readonly SummaryItem[]
-  readonly turnDiffs: ReadonlyMap<string, FileChanges>
   readonly terminals: readonly SummaryTerminal[]
   readonly customTasks: readonly SummaryCustomTask[]
 }
@@ -71,7 +70,6 @@ export function startSummaryFeed(
     automations: [],
     plan: null,
     items: [],
-    turnDiffs: new Map(),
     terminals: [],
     customTasks: []
   }
@@ -215,15 +213,6 @@ export function startSummaryFeed(
     }
   })
 
-  const stopTurnDiff = services.appServer.onNotification('turn/diff/updated', (params) => {
-    if (params.threadId !== threadId) return
-    const files = diffTotals(params.diff ?? '')
-    const next = new Map(state.turnDiffs)
-    if (files.size > 0) next.set(params.turnId, files)
-    else next.delete(params.turnId)
-    publish({ turnDiffs: next })
-  })
-
   const stopPlan = services.appServer.onNotification('plan/updated', (params) => {
     if (params.threadId !== threadId) return
     publish({ plan: toPlan(params) })
@@ -264,7 +253,6 @@ export function startSummaryFeed(
       disposed = true
       stopSubAgents()
       stopItems()
-      stopTurnDiff()
       stopPlan()
       stopAutomations()
       stopTasks()

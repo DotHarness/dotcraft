@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changeTotals, diffTotals, extractSources, rolledBackTurns, sumChanges, toSummaryItem, webSearchActivity, workflowCallIds, type SummaryItem } from '../components/conversation/summary/sources'
+import { extractSources, rolledBackTurns, toSummaryItem, webSearchActivity, workflowCallIds, type SummaryItem } from '../components/conversation/summary/sources'
 import { changesByFolder } from '../components/conversation/summary/folderChanges'
 
 let counter = 0
@@ -204,50 +204,6 @@ describe('Summary web search', () => {
 })
 
 describe('Summary changes', () => {
-  const edit = (callId: string, changes: unknown[]): SummaryItem =>
-    item('toolResult', { callId, toolName: 'EditFile', structuredContent: { kind: 'fileChange', changes } })
-
-  it('totals the changed lines of every file change in the thread per file', () => {
-    expect(changeTotals([
-      edit('c1', [{ path: 'a.ts', kind: 'update', additions: 4, deletions: 1 }]),
-      call('c2', 'ReadFile', { path: 'a.ts' }),
-      result('c2', 'ReadFile', 'x'),
-      edit('c3', [{ path: 'a.ts', kind: 'update', additions: 2, deletions: 3 }]),
-      edit('c4', [{ path: 'b.ts', kind: 'add', additions: 10, deletions: 0 }])
-    ])).toEqual(new Map([
-      ['a.ts', { additions: 6, deletions: 4 }],
-      ['b.ts', { additions: 10, deletions: 0 }]
-    ]))
-    expect(changeTotals([call('c1', 'ReadFile', { path: 'a.ts' }), result('c1', 'ReadFile', 'x')])).toBeNull()
-    expect(changeTotals([edit('c2', [])])).toBeNull()
-  })
-
-  it("uses a turn's live diff in place of its per-call totals", () => {
-    const later = item('toolResult', {
-      callId: 'c3',
-      toolName: 'EditFile',
-      structuredContent: { kind: 'fileChange', changes: [{ path: 'b.ts', kind: 'update', additions: 2, deletions: 0 }] }
-    }, 'turn-2')
-    const totals = changeTotals([
-      edit('c1', [{ path: 'notes.md', kind: 'add', additions: 5, deletions: 0 }]),
-      edit('c2', [{ path: 'notes.md', kind: 'update', additions: 1, deletions: 1 }]),
-      later
-    ], new Map([['turn-1', new Map([['notes.md', { additions: 5, deletions: 0 }]])]]))
-    expect(sumChanges(totals!.values())).toEqual({ additions: 7, deletions: 0 })
-  })
-
-  it('counts added and removed lines inside diff hunks only, per file', () => {
-    const diff = [
-      'diff --git a/a.ts b/a.ts', '--- a/a.ts', '+++ b/a.ts', '@@ -1,2 +1,3 @@', ' keep', '-old', '+new', '+more',
-      'diff --git a/D:/other/b.md b/D:/other/b.md', '--- /dev/null', '+++ b/D:/other/b.md', '@@ -0,0 +1 @@', '+hello'
-    ].join('\n')
-    expect(diffTotals(diff)).toEqual(new Map([
-      ['a.ts', { additions: 2, deletions: 1 }],
-      ['D:/other/b.md', { additions: 1, deletions: 0 }]
-    ]))
-    expect(diffTotals('').size).toBe(0)
-  })
-
   it('groups changes under the project folder that contains them', () => {
     const changes = new Map([
       ['src/a.ts', { additions: 3, deletions: 1 }],

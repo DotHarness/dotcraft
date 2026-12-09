@@ -31,6 +31,7 @@ export interface ServerNotificationMethods {
   "provider/auth/usage/updated": { params: Models.ProviderAuthUsageUpdatedNotification; result: Models.RpcEmpty };
   "remoteToolHost/route/changed": { params: Models.RemoteToolHostRouteChangedNotification; result: Models.RpcEmpty };
   "serverRequest/resolved": { params: Models.ServerRequestResolvedNotification; result: Models.RpcEmpty };
+  "sourceControl/review/changed": { params: Models.SourceControlReviewChangedNotification; result: Models.RpcEmpty };
   "subagent/board/changed": { params: Models.SubAgentBoardChangedNotification; result: Models.RpcEmpty };
   "subagent/graph/changed": { params: Models.SubAgentGraphChangedNotification; result: Models.RpcEmpty };
   "subagent/progress": { params: Models.SubAgentProgressNotification; result: Models.RpcEmpty };

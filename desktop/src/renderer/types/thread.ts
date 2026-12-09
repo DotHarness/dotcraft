@@ -100,6 +100,7 @@ export interface ThreadSummary {
   workspacePath?: string
   /** Workspace root used by file tools and Git for this thread. Worktree forks may differ from workspacePath. */
   effectiveWorkspacePath?: string
+  runtimeWorkspaceRoots?: string[]
   forkedFromId?: string | null
   ephemeral?: boolean
   worktree?: ThreadWorktreeInfoWire | null
