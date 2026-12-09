@@ -506,11 +506,10 @@ public sealed partial class AppConfig
         public string Placement { get; set; } = "ConversationTail";
 
         /// <summary>
-        /// Optional Anthropic cache TTL. Empty uses the provider default 5-minute cache.
-        /// Use "1h" for the longer Anthropic prompt cache duration.
+        /// Anthropic cache TTL. Empty omits the field and uses the provider's 5-minute default.
         /// </summary>
-        [ConfigField(Hint = "Empty = provider default 5m; set to 1h for Anthropic's longer cache.")]
-        public string Ttl { get; set; } = string.Empty;
+        [ConfigField(Hint = "Anthropic cache TTL: 1h (default) or 5m. Empty uses the provider default 5m.")]
+        public string Ttl { get; set; } = "1h";
 
         [ConfigField(Hint = "Refresh the Anthropic prompt cache during long tool runs and approvals.")]
         public bool Warming { get; set; } = true;

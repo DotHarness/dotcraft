@@ -1748,6 +1748,7 @@ public sealed partial class SessionServiceRuntimeSignalTests : SessionServiceRun
                 config.Compaction.MicrocompactEnabled = true;
                 config.Compaction.MicrocompactKeepRecent = 1;
                 config.Compaction.MicrocompactGapMinutes = 5;
+                config.PromptCaching.Ttl = "5m";
             },
             compactionChatClient: new SummaryChatClient("<summary>should not be needed</summary>"));
         var svc = CreateService(agentFactory, compactChatClient, useStreamingFunctionInvoker: true);

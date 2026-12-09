@@ -96,6 +96,57 @@ public sealed class ProviderHistoryWireTests
             Assert.Contains($"visible-{i}", body);
     }
 
+    [Theory]
+    [InlineData(null, "1h")]
+    [InlineData("", null)]
+    public async Task AnthropicCacheMarkers_UseConfiguredTtl(string? configuredTtl, string? expectedTtl)
+    {
+        const string protocol = ModelProviderProtocols.Anthropic;
+        using var transport = new CaptureTransport(protocol);
+        var runtime = new EffectiveModelRuntime("target", "claude-test", protocol, "Target", "test-key",
+            "https://provider.invalid/v1", 30, 1024, ModelProviderCapabilities.ForProtocol(protocol));
+        var config = new AppConfig();
+        config.Reasoning.Enabled = false;
+        if (configuredTtl is not null)
+            config.PromptCaching.Ttl = configuredTtl;
+        var builder = new ChatClientBuilder(new AnthropicClientProvider(transport).CreateChatClient(runtime));
+        ProviderChatClientAdapters.UseProviderAdapters(
+            builder, config, runtime, config.Reasoning, config.Speed, config.PromptCaching);
+        using var client = builder.Build();
+
+        await client.GetResponseAsync([
+            new ChatMessage(ChatRole.System, "system"),
+            new ChatMessage(ChatRole.User, "hello")
+        ]);
+
+        using var document = JsonDocument.Parse(transport.Body!);
+        var markers = CacheControls(document.RootElement).ToArray();
+        Assert.NotEmpty(markers);
+        Assert.All(markers, marker => Assert.Equal(
+            expectedTtl,
+            marker.TryGetProperty("ttl", out var ttl) ? ttl.GetString() : null));
+    }
+
+    private static IEnumerable<JsonElement> CacheControls(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (property.NameEquals("cache_control"))
+                    yield return property.Value;
+                foreach (var nested in CacheControls(property.Value))
+                    yield return nested;
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            foreach (var nested in CacheControls(item))
+                yield return nested;
+        }
+    }
+
     private static void AssertPairs(IEnumerable<string?> callIds, IEnumerable<string?> resultIds)
     {
         var calls = callIds.ToArray();
