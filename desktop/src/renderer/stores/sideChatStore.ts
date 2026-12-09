@@ -78,6 +78,7 @@ export interface OpenSideChatOptions {
   label: (ordinal: number) => string
   prompt?: SideChatPrompt
   contexts?: ComposerContextRecord[]
+  replaceTabId?: string
 }
 
 export interface AttachedSideChat {
@@ -430,11 +431,11 @@ function parentContext(parentThreadId: string): ParentContext {
 function addChat(
   parentThreadId: string,
   context: ParentContext,
-  init: { threadId: string | null; label: string; createdAt: string; followed?: FollowedChatRef },
+  init: { threadId: string | null; label: string; createdAt: string; followed?: FollowedChatRef; replaceTabId?: string },
   withTab = true
 ): SideChat {
   const key = crypto.randomUUID()
-  const tabId = withTab ? useDetailPanelStore.getState().openSideChat({ threadId: parentThreadId, sideChatKey: key, label: init.label }) : ''
+  const tabId = withTab ? useDetailPanelStore.getState().openSideChat({ threadId: parentThreadId, sideChatKey: key, label: init.label, replaceTabId: init.replaceTabId }) : ''
   const chat: SideChat = {
     key,
     parentThreadId,
@@ -583,12 +584,12 @@ export const useSideChatStore = create<SideChatStore>((set, get) => ({
   attached: new Map(),
   focusRequest: null,
 
-  async open(parentThreadId, { label, prompt, contexts }) {
+  async open(parentThreadId, { label, prompt, contexts, replaceTabId }) {
     ensureListening()
     const context = parentContext(parentThreadId)
     const ordinal = sideChatOrdinals(get().chats, get().attached.get(parentThreadId) ?? [], parentThreadId).size + 1
     const { key, tabId } = addChat(parentThreadId, context, {
-      threadId: null, label: label(ordinal), createdAt: new Date().toISOString()
+      threadId: null, label: label(ordinal), createdAt: new Date().toISOString(), replaceTabId
     })
     if (useDetailPanelStore.getState().currentThreadId === parentThreadId) {
       useDetailPanelStore.getState().setActiveViewerTab(tabId)

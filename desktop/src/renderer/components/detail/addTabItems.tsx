@@ -59,7 +59,6 @@ export function useAddTabItems({
     {
       action: 'newBrowser',
       label: t('detailPanel.launcherBrowserTitle'),
-      shortcut: ACTION_SHORTCUTS.newBrowserTab,
       enabled: canOpenWorkspaceTab
     },
     systemTab('changes') && {

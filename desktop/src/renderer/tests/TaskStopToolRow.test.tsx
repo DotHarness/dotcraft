@@ -41,7 +41,7 @@ beforeEach(() => {
   useSubAgentStore.getState().reset()
   useThreadStore.getState().reset()
   useThreadStore.setState({ activeThreadId: 'parent-B', threadList: [makeSubAgentThread('parent-B')] })
-  setRendererTestState({ activeDetailTab: { kind: 'launcher' } })
+  setRendererTestState({ activeDetailTab: { kind: 'none' } })
 })
 
 describe('agent TaskStop row', () => {

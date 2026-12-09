@@ -230,4 +230,22 @@ describe('panel checkpoint hydration', () => {
     }))
     expect(store().getPanel(welcome.threadId).tabs).toEqual([])
   })
+  it('persists and restores a New tab with its search draft and active selection', async () => {
+    const withNewTab: PanelCheckpoint = {
+      version: 1,
+      tabs: [{ id: 'new-1', kind: 'newTab', label: 'New tab', draft: 'src/app' }],
+      systemTabs: ['plan'],
+      activeTab: { kind: 'viewer', id: 'new-1' },
+      visible: true,
+      fullView: false,
+      width: 600
+    }
+    const fixture = setup(async () => withNewTab)
+    await fixture.manager.hydrate(scope)
+    expect(store().getCurrentPanel()).toMatchObject({
+      tabs: [{ id: 'new-1', kind: 'newTab', label: 'New tab', draft: 'src/app' }],
+      activeDetailTab: { kind: 'viewer', id: 'new-1' },
+      detailPanelPreferredVisible: true
+    })
+  })
 })

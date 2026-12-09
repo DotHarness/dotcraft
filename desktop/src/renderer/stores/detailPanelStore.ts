@@ -1,7 +1,8 @@
 import { create, type StateCreator } from 'zustand'
 import { PANEL_SYSTEM_TABS, panelScopeKey, type PanelScope } from '../../shared/viewer/panelState'
 import { normalizeWorkspaceProjectKey } from '../../shared/workspaceProjectKey'
-import { createViewerActions } from './detailPanelViewerActions'
+import type { NewTabViewerTab } from '../../shared/viewer/types'
+import { createViewerActions, nextViewerTabId } from './detailPanelViewerActions'
 import { createTabUpdates } from './detailPanelTabUpdates'
 import type { DetailPanelStore, PanelSession, ActiveDetailTab } from './detailPanelState'
 
@@ -20,7 +21,7 @@ function emptyPanel(scope: PanelScope, workspacePath: string): PanelSession {
       tabs: [],
       activeTabId: null,
       activeDetailTab: {
-        kind: 'launcher'
+        kind: 'none'
       },
       openSystemTabs: [],
       lastActiveSystemTab: 'changes',
@@ -33,6 +34,18 @@ function emptyPanel(scope: PanelScope, workspacePath: string): PanelSession {
     defaults.set(key, panel)
   }
   return panel
+}
+
+function fallbackActiveTab(panel: PanelSession): ActiveDetailTab {
+  const lastViewer = panel.tabs.at(-1)
+  if (lastViewer) return { kind: 'viewer', id: lastViewer.id }
+  if (panel.openSystemTabs.length) {
+    return {
+      kind: 'system',
+      id: panel.openSystemTabs.includes(panel.lastActiveSystemTab) ? panel.lastActiveSystemTab : panel.openSystemTabs.at(-1)!
+    }
+  }
+  return { kind: 'none' }
 }
 
 function reconcilePanel(previous: PanelSession, incoming: PanelSession): PanelSession {
@@ -52,10 +65,13 @@ function reconcilePanel(previous: PanelSession, incoming: PanelSession): PanelSe
           id: panel.openSystemTabs.includes(panel.lastActiveSystemTab) ? panel.lastActiveSystemTab : panel.openSystemTabs.at(-1)!
         }
         : {
-          kind: 'launcher'
+          kind: 'none'
         }
   }
-  if (previous.tabs.length && !panel.tabs.length && !panel.openSystemTabs.length) panel.detailPanelPreferredVisible = false
+  if (previous.tabs.length && !panel.tabs.length && !panel.openSystemTabs.length) {
+    panel.detailPanelPreferredVisible = false
+    panel.detailPanelFullView = false
+  }
   return panel
 }
 
@@ -84,6 +100,7 @@ export const useDetailPanelStore = create<DetailPanelStore>((set, get, api) => {
     welcomeScopeId: null,
     currentProjectKey: '',
     currentWorkspacePath: null,
+    newTabFocusNonce: 0,
     ...createViewerActions(setViewer, get, api),
     ...createTabUpdates(setViewer, get, api),
     scopeKey(threadId, projectKey = get().currentProjectKey) {
@@ -181,8 +198,40 @@ export const useDetailPanelStore = create<DetailPanelStore>((set, get, api) => {
     },
 
     setDetailPanelVisible(detailPanelPreferredVisible) {
+      const panel = get().getPanel()
+      if (detailPanelPreferredVisible) {
+        if (panel.tabs.length === 0 && panel.openSystemTabs.length === 0) {
+          get().openNewTab()
+          return
+        }
+        get().patchPanel({ detailPanelPreferredVisible: true })
+        return
+      }
+      const remainingTabs = panel.tabs.filter((tab) => !(tab.kind === 'newTab' && !tab.draft?.trim()))
+      if (remainingTabs.length === panel.tabs.length) {
+        get().patchPanel({ detailPanelPreferredVisible: false })
+        return
+      }
+      const active = panel.activeDetailTab
+      const activeSurvives = active.kind === 'system'
+        ? panel.openSystemTabs.includes(active.id)
+        : active.kind === 'viewer'
+          ? remainingTabs.some((tab) => tab.id === active.id)
+          : false
+      const nextActiveTabId = panel.activeTabId && remainingTabs.some((tab) => tab.id === panel.activeTabId)
+        ? panel.activeTabId
+        : remainingTabs.at(-1)?.id ?? null
+      const nextActiveDetailTab = activeSurvives
+        ? panel.activeDetailTab
+        : fallbackActiveTab({ ...panel, tabs: remainingTabs })
       get().patchPanel({
-        detailPanelPreferredVisible
+        tabs: remainingTabs,
+        activeTabId: nextActiveTabId,
+        activeDetailTab: nextActiveDetailTab,
+        detailPanelPreferredVisible: false,
+        ...(remainingTabs.length === 0 && panel.openSystemTabs.length === 0
+          ? { detailPanelFullView: false }
+          : {})
       })
     },
 
@@ -192,11 +241,16 @@ export const useDetailPanelStore = create<DetailPanelStore>((set, get, api) => {
 
     setDetailPanelFullView(detailPanelFullView) {
       const panel = get().getPanel()
+      if (!detailPanelFullView) {
+        get().patchPanel({ detailPanelFullView: false })
+        return
+      }
+      if (panel.tabs.length === 0 && panel.openSystemTabs.length === 0) {
+        get().openNewTab()
+      }
       get().patchPanel({
-        detailPanelFullView: detailPanelFullView && panel.activeDetailTab.kind !== 'launcher',
-        ...(detailPanelFullView ? {
-          detailPanelPreferredVisible: true
-        } : {})
+        detailPanelFullView: true,
+        detailPanelPreferredVisible: true
       })
     },
 
@@ -212,7 +266,15 @@ export const useDetailPanelStore = create<DetailPanelStore>((set, get, api) => {
 
     setActiveDetailTab(tab, options) {
       const panel = get().getPanel()
+      const replaceTabId = options?.replaceTabId
+      const tabs = replaceTabId
+        ? panel.tabs.filter((item) => !(item.id === replaceTabId && item.kind === 'newTab'))
+        : panel.tabs
+      const activeTabId = replaceTabId && panel.activeTabId === replaceTabId
+        ? tabs.at(-1)?.id ?? null
+        : panel.activeTabId
       get().patchPanel({
+        ...(tabs.length !== panel.tabs.length ? { tabs, activeTabId } : {}),
         activeDetailTab: {
           kind: 'system',
           id: tab
@@ -254,38 +316,45 @@ export const useDetailPanelStore = create<DetailPanelStore>((set, get, api) => {
         kind: 'viewer',
         id: fallbackViewerId
       } : {
-        kind: 'launcher'
+        kind: 'none'
       }
       get().patchPanel({
         openSystemTabs,
         activeDetailTab,
-        ...(activeDetailTab.kind === 'launcher' ? {
+        ...(activeDetailTab.kind === 'none' ? {
           detailPanelPreferredVisible: false,
           detailPanelFullView: false
         } : {})
       })
     },
 
-    openNewTab() {
+    openNewTab(label) {
       const panel = get().getPanel()
+      const soleNewTab = panel.openSystemTabs.length === 0 && panel.tabs.length === 1 && panel.tabs[0].kind === 'newTab'
+        ? panel.tabs[0]
+        : null
+      if (soleNewTab) {
+        get().patchPanel({
+          activeTabId: soleNewTab.id,
+          activeDetailTab: { kind: 'viewer', id: soleNewTab.id },
+          detailPanelPreferredVisible: true
+        })
+        set((state) => ({ newTabFocusNonce: state.newTabFocusNonce + 1 }))
+        return soleNewTab.id
+      }
+      const tab: NewTabViewerTab = {
+        id: nextViewerTabId(),
+        kind: 'newTab',
+        label: label ?? 'New tab'
+      }
       get().patchPanel({
-        activeDetailTab: { kind: 'launcher' },
-        newTabReturn: panel.activeDetailTab.kind === 'launcher' ? panel.newTabReturn : panel.activeDetailTab,
+        tabs: [...panel.tabs, tab],
+        activeTabId: tab.id,
+        activeDetailTab: { kind: 'viewer', id: tab.id },
         detailPanelPreferredVisible: true
       })
-    },
-
-    closeNewTab() {
-      const panel = get().getPanel()
-      const back = panel.newTabReturn
-      const stillOpen = back?.kind === 'viewer' ? panel.tabs.some((tab) => tab.id === back.id)
-        : back?.kind === 'system' && panel.openSystemTabs.includes(back.id)
-      const lastViewer = panel.tabs.at(-1)
-      get().patchPanel({
-        activeDetailTab: stillOpen ? back!
-          : lastViewer ? { kind: 'viewer', id: lastViewer.id }
-            : { kind: 'system', id: panel.openSystemTabs.at(-1)! }
-      })
+      set((state) => ({ newTabFocusNonce: state.newTabFocusNonce + 1 }))
+      return tab.id
     },
 
     closeViewerTab(options) {
@@ -294,11 +363,11 @@ export const useDetailPanelStore = create<DetailPanelStore>((set, get, api) => {
         kind: 'system',
         id: panel.openSystemTabs.includes(panel.lastActiveSystemTab) ? panel.lastActiveSystemTab : panel.openSystemTabs.at(-1)!
       } : {
-        kind: 'launcher'
+        kind: 'none'
       }
       get().patchPanel({
         activeDetailTab,
-        ...(activeDetailTab.kind === 'launcher' ? {
+        ...(activeDetailTab.kind === 'none' ? {
           detailPanelPreferredVisible: false,
           detailPanelFullView: false
         } : options?.reveal === false ? {} : {
@@ -354,7 +423,8 @@ export const useDetailPanelStore = create<DetailPanelStore>((set, get, api) => {
         currentThreadId: null,
         welcomeScopeId: null,
         currentWorkspacePath: null,
-        currentProjectKey: ''
+        currentProjectKey: '',
+        newTabFocusNonce: 0
       })
     }
   }

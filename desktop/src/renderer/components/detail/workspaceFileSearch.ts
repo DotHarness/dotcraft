@@ -51,10 +51,11 @@ export function useWorkspaceFiles(workspacePath: string | null | undefined, enab
   return { loadState, files, reload: loadRef.current }
 }
 
-export async function openWorkspaceFile({ workspacePath, threadId, relativePath }: {
+export async function openWorkspaceFile({ workspacePath, threadId, relativePath, replaceTabId }: {
   workspacePath: string
   threadId: string
   relativePath: string
+  replaceTabId?: string
 }): Promise<void> {
   const absolutePath = `${workspacePath.replace(/\\/g, '/')}/${relativePath}`
   const classified = await window.api.workspace.viewer.classify({ absolutePath })
@@ -64,7 +65,8 @@ export async function openWorkspaceFile({ workspacePath, threadId, relativePath 
     absolutePath,
     relativePath,
     contentClass: classified.contentClass,
-    sizeBytes: classified.sizeBytes
+    sizeBytes: classified.sizeBytes,
+    replaceTabId
   })
   viewer.setActiveViewerTab(tabId)
   viewer.setDetailPanelVisible(true)

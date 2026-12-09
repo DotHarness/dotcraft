@@ -90,7 +90,7 @@ describe('closing detail panel viewer tabs', () => {
     store().closeTab(scope.threadId, 'only')
 
     expect(panel()).toMatchObject({
-      tabs: [], activeTabId: null, activeDetailTab: { kind: 'launcher' },
+      tabs: [], activeTabId: null, activeDetailTab: { kind: 'none' },
       detailPanelPreferredVisible: false, detailPanelFullView: false
     })
   })

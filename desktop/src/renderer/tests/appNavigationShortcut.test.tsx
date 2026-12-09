@@ -8,7 +8,7 @@ const first: AppNavigationLocation = {
   kind: 'conversation',
   threadId: null,
   detailVisible: false,
-  activeDetailTab: { kind: 'launcher' },
+  activeDetailTab: { kind: 'none' },
   selectedChangeKey: null
 }
 

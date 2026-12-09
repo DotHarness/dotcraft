@@ -1,6 +1,6 @@
 import type { FileAnnotationLocation, FileAnnotationTargetKind } from '../composerContext'
 
-export type ViewerKind = 'files' | 'file' | 'browser' | 'terminal' | 'workflow' | 'automation' | 'sideChat'
+export type ViewerKind = 'newTab' | 'files' | 'file' | 'browser' | 'terminal' | 'workflow' | 'automation' | 'sideChat'
 export type * from './browserFeedback'
 
 export type ViewerContentClass = 'text' | 'image' | 'pdf' | 'spreadsheet' | 'presentation' | 'video' | 'unsupported'
@@ -25,6 +25,11 @@ interface ViewerTabBase {
   kind: ViewerKind
   label: string
   errorMessage?: string
+}
+
+export interface NewTabViewerTab extends ViewerTabBase {
+  kind: 'newTab'
+  draft?: string
 }
 
 export interface FilesViewerTab extends ViewerTabBase {
@@ -105,6 +110,7 @@ export interface SideChatViewerTab extends ViewerTabBase {
 }
 
 export type ViewerTab =
+  | NewTabViewerTab
   | FilesViewerTab
   | FileViewerTab
   | BrowserViewerTab

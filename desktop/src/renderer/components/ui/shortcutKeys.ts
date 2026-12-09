@@ -9,7 +9,7 @@ export const ACTION_SHORTCUTS = {
   toggleDetailPanel: ['Mod', 'Shift', 'B'],
   toggleDetailFullView: ['Mod', 'Shift', 'F'],
   quickOpen: ['Mod', 'P'],
-  newBrowserTab: ['Mod', 'T'],
+  newTab: ['Mod', 'T'],
   viewChanges: ['Mod', 'Shift', 'G'],
   newPlan: ['Mod', 'Shift', 'P'],
   newTerminalTab: ['Mod', '`'],

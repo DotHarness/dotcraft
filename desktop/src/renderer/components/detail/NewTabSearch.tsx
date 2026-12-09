@@ -25,7 +25,11 @@ export function addressKind(input: string): 'strong' | 'weak' | null {
   return /^[^/\\]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(value) ? 'weak' : null
 }
 
-export function NewTabSearch({ filesEnabled, browserEnabled, autoFocus }: {
+export function NewTabSearch({ tabId, draft, onDraftChange, focusNonce = 0, filesEnabled, browserEnabled, autoFocus }: {
+  tabId?: string
+  draft?: string
+  onDraftChange?: (value: string) => void
+  focusNonce?: number
   filesEnabled: boolean
   browserEnabled: boolean
   autoFocus: boolean
@@ -36,13 +40,18 @@ export function NewTabSearch({ filesEnabled, browserEnabled, autoFocus }: {
   const workspacePath = useConversationStore((s) => s.workspacePath)
   const threadId = useDetailPanelStore((s) => s.currentThreadId)
   const { loadState, files } = useWorkspaceFiles(workspacePath, filesEnabled)
-  const [query, setQuery] = useState('')
+  const [localQuery, setLocalQuery] = useState('')
+  const query = draft !== undefined ? draft : localQuery
+  const setQuery = (value: string): void => {
+    if (onDraftChange) onDraftChange(value)
+    else setLocalQuery(value)
+  }
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState(0)
 
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus({ preventScroll: true })
-  }, [autoFocus])
+  }, [autoFocus, focusNonce, tabId])
 
   const suggestions = useMemo<Suggestion[]>(() => {
     if (!query.trim()) return []
@@ -60,9 +69,9 @@ export function NewTabSearch({ filesEnabled, browserEnabled, autoFocus }: {
   const choose = (suggestion: Suggestion | undefined): void => {
     if (!suggestion) return
     if (suggestion.kind === 'url') {
-      openBrowserTab({ url: suggestion.address, label: t('viewer.newBrowserTab') })
+      openBrowserTab({ url: suggestion.address, label: t('viewer.newBrowserTab'), replaceTabId: tabId })
     } else if (workspacePath && threadId) {
-      void openWorkspaceFile({ workspacePath, threadId, relativePath: suggestion.relativePath }).catch(() => undefined)
+      void openWorkspaceFile({ workspacePath, threadId, relativePath: suggestion.relativePath, replaceTabId: tabId }).catch(() => undefined)
     }
     setQuery('')
     setOpen(false)

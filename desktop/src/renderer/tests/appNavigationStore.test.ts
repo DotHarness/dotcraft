@@ -15,7 +15,7 @@ const conversationLocation: AppNavigationLocation = {
   kind: 'conversation',
   threadId: null,
   detailVisible: false,
-  activeDetailTab: { kind: 'launcher' },
+  activeDetailTab: { kind: 'none' },
   selectedChangeKey: null
 }
 
@@ -28,7 +28,7 @@ beforeEach(() => {
     activeSettingsTab: 'general',
     pluginCatalogSurface: 'plugins',
     selectedChannelKey: null,
-    activeDetailTab: { kind: 'launcher' },
+    activeDetailTab: { kind: 'none' },
     detailPanelPreferredVisible: false,
     selectedChangeKey: null
   })

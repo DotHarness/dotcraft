@@ -15,7 +15,6 @@ export interface PanelSession {
   tabs: ViewerTab[]
   activeTabId: string | null
   activeDetailTab: ActiveDetailTab
-  newTabReturn?: ActiveDetailTab
   pendingBrowserPresentation?: string
   openSystemTabs: SystemDetailTab[]
   lastActiveSystemTab: SystemDetailTab
@@ -27,7 +26,7 @@ export interface PanelSession {
 }
 
 export interface ViewerTabActions {
-  openFiles(params: { threadId: string; initialLabel: string }): string
+  openFiles(params: { threadId: string; initialLabel: string; replaceTabId?: string }): string
   /** Focuses and returns the existing tab when one already has the same absolutePath. */
   openFile(params: {
     threadId: string
@@ -38,6 +37,7 @@ export interface ViewerTabActions {
     forceNew?: boolean
     navigationHint?: FileNavigationHint
     reveal?: FileReveal
+    replaceTabId?: string
   }): string
   openBrowser(params: {
     threadId: string
@@ -50,11 +50,13 @@ export interface ViewerTabActions {
     browserStorageId?: string
     restore?: BrowserRestoreIntent
     insertAfterTabId?: string
+    replaceTabId?: string
   }): string
   openTerminal(params: {
     threadId: string
     cwd: string
     initialLabel?: string
+    replaceTabId?: string
   }): string
   runInTerminal(params: {
     threadId: string
@@ -66,10 +68,11 @@ export interface ViewerTabActions {
   }): string
   openWorkflow(params: { threadId: string; runId: string; initialLabel: string }): string
   openAutomation(params: { threadId: string; automationId: string; label: string }): string
-  openSideChat(params: { threadId: string; sideChatKey: string; label: string }): string
+  openSideChat(params: { threadId: string; sideChatKey: string; label: string; replaceTabId?: string }): string
   focusBrowserTabByUrl(params: { threadId: string; url: string }): string | null
   updateBrowserTab(threadId: string, tabId: string, patch: Partial<BrowserViewerTab>): void
   updateTerminalTab(threadId: string, tabId: string, patch: Partial<TerminalViewerTab>): void
+  updateNewTabDraft(threadId: string, tabId: string, draft: string): void
   closeTab(threadId: string, tabId: string): void
   setActiveTab(threadId: string, tabId: string): void
   setWordWrap(threadId: string, tabId: string, wordWrap: boolean): void
@@ -97,6 +100,7 @@ export interface DetailPanelStore extends ViewerTabActions {
   welcomeScopeId: string | null
   currentProjectKey: string
   currentWorkspacePath: string | null
+  newTabFocusNonce: number
   scopeKey(threadId: string, projectKey?: string): string
   getCurrentScope(): PanelScope | null
   getScopeForTab(tabId: string): PanelScope | null
@@ -108,11 +112,10 @@ export interface DetailPanelStore extends ViewerTabActions {
   toggleDetailPanelFullView(): void
   setDetailPanelFullView(fullView: boolean): void
   setDetailPanelWidth(width: number, mainSurfaceWidth?: number | null): void
-  setActiveDetailTab(tab: SystemDetailTab, options?: { reveal?: boolean }): void
+  setActiveDetailTab(tab: SystemDetailTab, options?: { reveal?: boolean; replaceTabId?: string }): void
   setActiveViewerTab(tabId: string, options?: { reveal?: boolean }): void
   closeSystemTab(tab: SystemDetailTab, fallbackViewerId?: string | null): void
-  openNewTab(): void
-  closeNewTab(): void
+  openNewTab(label?: string): string
   closeViewerTab(options?: { reveal?: boolean }): void
   maybeAutoShowForReason(reason: string): boolean
   resetAutoShowReasons(): void

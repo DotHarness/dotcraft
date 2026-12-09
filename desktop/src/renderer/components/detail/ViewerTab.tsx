@@ -73,7 +73,7 @@ export function ViewerTab({ tabId }: ViewerTabProps): JSX.Element {
     state.setExplorerWidth(state.explorerWidth - delta)
   }, [])
 
-  if (!tab) {
+  if (!tab || tab.kind === 'newTab') {
     return <CenteredNotice message={t('viewer.missingFile')} />
   }
 

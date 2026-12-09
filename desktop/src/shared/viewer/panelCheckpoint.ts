@@ -12,6 +12,11 @@ function restoreTab(value: unknown): ViewerTab | null {
     label: value.label
   }
   switch (value.kind) {
+    case 'newTab': return {
+      ...base,
+      kind: 'newTab',
+      ...(string(value.draft) && value.draft ? { draft: value.draft } : {})
+    }
     case 'files': return {
       ...base,
       kind: 'files'
@@ -103,7 +108,7 @@ export function normalizePanelCheckpoint(value: unknown): PanelCheckpoint | null
   const savedSystemTabs = value.systemTabs
   const systemTabs = PANEL_SYSTEM_TABS.filter((id) => savedSystemTabs.includes(id))
   let activeTab: PanelActiveTab = {
-    kind: 'launcher'
+    kind: 'none'
   }
   const active = value.activeTab
   if (record(active) && active.kind === 'viewer' && string(active.id) && ids.has(active.id)) activeTab = {

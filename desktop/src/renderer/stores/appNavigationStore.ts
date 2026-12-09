@@ -258,7 +258,7 @@ function normalizeLocation(location: AppNavigationLocation): AppNavigationLocati
         .tabs
         .some((tab) => tab.id === viewerTabId)
       if (!viewerExists) {
-        return location.threadId ? null : { ...location, activeDetailTab: { kind: 'launcher' }, detailVisible: false }
+        return location.threadId ? null : { ...location, activeDetailTab: { kind: 'none' }, detailVisible: false }
       }
     }
     return location
@@ -307,7 +307,7 @@ function restoreLocation(location: AppNavigationLocation): void {
       useDetailPanelStore.getState().setActiveTab(locationDetailScopeId(location), location.activeDetailTab.id)
       useDetailPanelStore.getState().setActiveViewerTab(location.activeDetailTab.id, { reveal: false })
     } else {
-      useDetailPanelStore.getState().patchPanel({ activeDetailTab: { kind: 'launcher' } })
+      useDetailPanelStore.getState().patchPanel({ activeDetailTab: { kind: 'none' } })
     }
     useDetailPanelStore.getState().setDetailPanelVisible(location.detailVisible)
     return

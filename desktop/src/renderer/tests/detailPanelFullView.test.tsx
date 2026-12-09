@@ -42,12 +42,26 @@ describe('detail panel full view state', () => {
     expect(ui().detailPanelFullView).toBe(true)
   })
 
-  it('does not enter full view while the panel only shows the launcher', () => {
-    setRendererTestState({ activeDetailTab: { kind: 'launcher' }, openSystemTabs: [] })
+  it('creates a New tab in full view when entering full view from an empty panel', () => {
+    setRendererTestState({ activeDetailTab: { kind: 'none' }, openSystemTabs: [], tabs: [], detailPanelPreferredVisible: false, detailPanelVisible: false })
 
     ui().toggleDetailPanelFullView()
 
-    expect(ui().detailPanelFullView).toBe(false)
+    expect(ui().detailPanelVisible).toBe(true)
+    expect(ui().detailPanelFullView).toBe(true)
+    expect(ui().tabs).toHaveLength(1)
+    expect(ui().tabs[0]?.kind).toBe('newTab')
+    expect(ui().activeDetailTab).toEqual({ kind: 'viewer', id: ui().tabs[0]!.id })
+  })
+
+  it('allows entering full view while a New tab is active', () => {
+    setRendererTestState({ activeDetailTab: { kind: 'none' }, openSystemTabs: [], tabs: [] })
+    const tabId = ui().openNewTab()
+
+    ui().toggleDetailPanelFullView()
+
+    expect(ui().detailPanelFullView).toBe(true)
+    expect(ui().activeDetailTab).toEqual({ kind: 'viewer', id: tabId })
   })
 
   it('preserves full-view preference while responsive layout suppresses the panel', () => {

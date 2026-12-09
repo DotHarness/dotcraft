@@ -27,7 +27,7 @@ export function canOpenSideChat(): boolean {
 export async function openSideChat(
   parentThreadId: string,
   t: Translate,
-  options: { prompt?: SideChatPrompt; contexts?: ComposerContextRecord[] } = {}
+  options: { prompt?: SideChatPrompt; contexts?: ComposerContextRecord[]; replaceTabId?: string } = {}
 ): Promise<string | null> {
   try {
     const key = await useSideChatStore.getState().open(parentThreadId, {
@@ -42,10 +42,10 @@ export async function openSideChat(
   }
 }
 
-export function openActiveSideChat(t: Translate): boolean {
+export function openActiveSideChat(t: Translate, options: { replaceTabId?: string } = {}): boolean {
   const parentThreadId = useThreadStore.getState().activeThreadId
   if (!parentThreadId || !canOpenSideChat()) return false
-  void openSideChat(parentThreadId, t)
+  void openSideChat(parentThreadId, t, options)
   return true
 }
 

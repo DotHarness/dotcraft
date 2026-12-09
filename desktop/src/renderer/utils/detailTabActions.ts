@@ -16,21 +16,21 @@ const SYSTEM_TAB_ACTIONS = {
 type TranslateFn = (key: string, vars?: Record<string, string | number>) => string
 
 interface AddTabActionContext {
-
   workspacePath: string
-
   t: TranslateFn
+  replaceTabId?: string
 }
 
-export function openBrowserTab({ url, label, insertAfterTabId }: {
+export function openBrowserTab({ url, label, insertAfterTabId, replaceTabId }: {
   url?: string
   label: string
   insertAfterTabId?: string
+  replaceTabId?: string
 }): void {
   const threadId = activeDetailScopeId()
   const viewer = useDetailPanelStore.getState()
   if (!threadId || !viewer.currentWorkspacePath) return
-  const tabId = viewer.openBrowser({ threadId, initialUrl: url, initialLabel: label, insertAfterTabId })
+  const tabId = viewer.openBrowser({ threadId, initialUrl: url, initialLabel: label, insertAfterTabId, replaceTabId })
   viewer.setActiveViewerTab(tabId)
   const tab = viewer.getThreadState(threadId).tabs.find(item => item.id === tabId)
   if (tab?.kind === 'browser') void window.api.workspace.viewer.browser.create({
@@ -50,35 +50,35 @@ export function performAddTabAction(action: AddTabMenuAction, ctx: AddTabActionC
   const systemTab = SYSTEM_TAB_ACTIONS[action as keyof typeof SYSTEM_TAB_ACTIONS]
   if (systemTab) {
     if (!useThreadStore.getState().activeThreadId) return
-    if (systemTab === 'changes') ui.showChangesForKey(null)
-    else useDetailPanelStore.getState().setActiveDetailTab(systemTab)
+    if (systemTab === 'changes') ui.selectChangeKey(null, null)
+    useDetailPanelStore.getState().setActiveDetailTab(systemTab, { replaceTabId: ctx.replaceTabId })
     return
   }
 
   if (action === 'newSideChat') {
-    openActiveSideChat(ctx.t)
+    openActiveSideChat(ctx.t, { replaceTabId: ctx.replaceTabId })
     return
   }
 
-  const { workspacePath, t } = ctx
+  const { workspacePath, t, replaceTabId } = ctx
   const threadId = activeDetailScopeId()
   if (!threadId || !workspacePath) return
   const viewer = useDetailPanelStore.getState()
 
   if (action === 'openFile') {
-    const tabId = viewer.openFiles({ threadId, initialLabel: t('detailPanel.addTabOpenFile') })
+    const tabId = viewer.openFiles({ threadId, initialLabel: t('detailPanel.addTabOpenFile'), replaceTabId })
     ui.setExplorerVisible(true)
     useDetailPanelStore.getState().setActiveViewerTab(tabId)
     return
   }
 
   if (action === 'newBrowser') {
-    openBrowserTab({ label: t('viewer.newBrowserTab') })
+    openBrowserTab({ label: t('viewer.newBrowserTab'), replaceTabId })
     return
   }
 
   if (action === 'newTerminal') {
-    const tabId = viewer.openTerminal({ threadId, cwd: workspacePath, initialLabel: t('viewer.newTerminalTab') })
+    const tabId = viewer.openTerminal({ threadId, cwd: workspacePath, initialLabel: t('viewer.newTerminalTab'), replaceTabId })
     useDetailPanelStore.getState().setActiveViewerTab(tabId)
   }
 }

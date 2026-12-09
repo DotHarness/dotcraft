@@ -10,7 +10,7 @@ export type PanelSystemTab = (typeof PANEL_SYSTEM_TABS)[number]
 export type PanelActiveTab =
   | { kind: 'system'; id: PanelSystemTab }
   | { kind: 'viewer'; id: string }
-  | { kind: 'launcher' }
+  | { kind: 'none' }
 
 export interface PanelCheckpoint {
   version: 1

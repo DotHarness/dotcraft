@@ -68,7 +68,8 @@ export function DetailPanel({
     setActiveDetailTab,
     setActiveViewerTab,
     openNewTab,
-    closeNewTab,
+    updateNewTabDraft,
+    newTabFocusNonce,
     toggleDetailPanel,
     detailPanelFullView,
     detailPanelCompact,
@@ -98,8 +99,7 @@ export function DetailPanel({
   const canOpenWorkspaceTab = Boolean(currentThreadId && workspacePath)
   const activeSystemId = activeDetailTab.kind === 'system' && systemTabs.includes(activeDetailTab.id) ? activeDetailTab.id : null
   const activeViewerId = activeDetailTab.kind === 'viewer' ? activeDetailTab.id : null
-  const isLauncher = activeDetailTab.kind === 'launcher' || (activeDetailTab.kind === 'system' && activeSystemId === null)
-  const hasTabs = systemTabs.length > 0 || viewerTabs.length > 0
+  const activeViewerTab = activeViewerId ? viewerTabs.find((tab) => tab.id === activeViewerId) ?? null : null
 
   const addTabItems = useAddTabItems({
     canOpenWorkspaceTab,
@@ -124,12 +124,12 @@ export function DetailPanel({
   const [tabMenu, setTabMenu] = useState<{ ref: DetailTabRef; position: ContextMenuPosition } | null>(null)
   const tabMenuItems = useDetailTabMenuItems(tabClose, remoteWorkspace)
 
-  const handleAddTabAction = (action: AddTabMenuAction | null): void => {
+  const handleAddTabAction = (action: AddTabMenuAction | null, replaceTabId?: string): void => {
     if (!action) return
     if ((action === 'openFile' && hostFilesUnavailable) || (action === 'newTerminal' && remoteWorkspace)) {
       return
     }
-    performAddTabAction(action, { workspacePath, t })
+    performAddTabAction(action, { workspacePath, t, replaceTabId })
   }
 
   const systemTabMeta: Record<SystemDetailTab, { label: string; icon: JSX.Element; badge?: number }> = {
@@ -200,63 +200,60 @@ export function DetailPanel({
 
             {viewerTabs.map((tab) => {
               const automationActive = tab.kind === 'browser' && tab.automationActive === true
-              const icon = tab.kind === 'browser'
-                ? (automationActive
-                    ? <MousePointer2 size={14} strokeWidth={2} aria-hidden style={{ display: 'block', color: 'var(--accent)' }} />
-                    : browserTabIcon(tab.faviconDataUrl))
-                : tab.kind === 'terminal'
-                  ? <TerminalGlyph size={14} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
-                  : tab.kind === 'workflow'
-                    ? <Workflow size={14} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
-                  : tab.kind === 'automation'
-                    ? <CalendarClock size={14} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
-                  : tab.kind === 'sideChat'
-                    ? <SideChatTabIcon sideChatKey={tab.sideChatKey} />
-                  : tab.kind === 'files'
-                    ? <FolderOpen size={14} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
-                    : <FileTypeIcon path={tab.relativePath} size={14} />
+              const label = tab.kind === 'newTab' ? t('detailPanel.newTab') : tab.label
+              const title = tab.kind === 'newTab'
+                ? label
+                : tab.kind === 'browser'
+                  ? tab.currentUrl
+                  : tab.kind === 'terminal'
+                    ? tab.cwd
+                    : tab.kind === 'file'
+                      ? tab.absolutePath
+                      : tab.label
+              const icon = tab.kind === 'newTab'
+                ? <SquarePlus size={14} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
+                : tab.kind === 'browser'
+                  ? (automationActive
+                      ? <MousePointer2 size={14} strokeWidth={2} aria-hidden style={{ display: 'block', color: 'var(--accent)' }} />
+                      : browserTabIcon(tab.faviconDataUrl))
+                  : tab.kind === 'terminal'
+                    ? <TerminalGlyph size={14} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
+                    : tab.kind === 'workflow'
+                      ? <Workflow size={14} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
+                    : tab.kind === 'automation'
+                      ? <CalendarClock size={14} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
+                    : tab.kind === 'sideChat'
+                      ? <SideChatTabIcon sideChatKey={tab.sideChatKey} />
+                    : tab.kind === 'files'
+                      ? <FolderOpen size={14} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
+                      : <FileTypeIcon path={tab.relativePath} size={14} />
               return (
                 <DetailPanelTab
                   key={tab.id}
                   tabKey={`viewer:${tab.id}`}
                   className={automationActive ? 'dotcraft-automation-viewer-tab' : undefined}
                   active={activeViewerId === tab.id}
-                  title={tab.kind === 'browser' ? tab.currentUrl : tab.kind === 'terminal' ? tab.cwd : tab.kind === 'file' ? tab.absolutePath : tab.label}
+                  title={title}
                   icon={icon}
-                  label={tab.label}
-                  closeLabel={`${t('viewer.close')} ${tab.label}`}
+                  label={label}
+                  closeLabel={`${t('viewer.close')} ${label}`}
                   onActivate={() => setActiveViewerTab(tab.id)}
                   onClose={() => { void closeTab({ kind: 'viewer', id: tab.id }) }}
                   onContextMenu={(position) => setTabMenu({ ref: { kind: 'viewer', id: tab.id }, position })}
                 />
               )
             })}
-
-            {isLauncher && hasTabs && (
-              <DetailPanelTab
-                tabKey="launcher"
-                active
-                title={t('detailPanel.newTab')}
-                icon={<SquarePlus size={14} strokeWidth={2} aria-hidden style={{ display: 'block' }} />}
-                label={t('detailPanel.newTab')}
-                closeLabel={`${t('viewer.close')} ${t('detailPanel.newTab')}`}
-                onActivate={() => {}}
-                onClose={closeNewTab}
-                onContextMenu={() => {}}
-              />
-            )}
           </div>
 
-          {hasTabs && (
-            <IconButton
-              size={28}
-              label={t('detailPanel.newTab')}
-              tooltipLabel={t('detailPanel.newTab')}
-              tooltipPlacement="bottom"
-              onClick={openNewTab}
-              icon={<Plus size={16} aria-hidden style={{ display: 'block' }} />}
-            />
-          )}
+          <IconButton
+            size={28}
+            label={t('detailPanel.newTab')}
+            tooltipLabel={t('detailPanel.newTab')}
+            shortcut={ACTION_SHORTCUTS.newTab}
+            tooltipPlacement="bottom"
+            onClick={() => openNewTab(t('detailPanel.newTab'))}
+            icon={<Plus size={16} aria-hidden style={{ display: 'block' }} />}
+          />
         </div>
 
         {tabMenu && (
@@ -268,7 +265,7 @@ export function DetailPanel({
         )}
 
         <div className="dotcraft-detail-panel-header__actions">
-          {!isLauncher && !detailPanelCompact && (
+          {!detailPanelCompact && (
             <IconButton
               size={28}
               active={detailPanelFullView}
@@ -308,8 +305,18 @@ export function DetailPanel({
           flexDirection: 'column'
         }}
       >
-        {isLauncher && (
-          <DetailPanelLauncher items={addTabItems} hasChangedFiles={fileCount > 0} visible={detailPanelVisible} onAction={handleAddTabAction} />
+        {activeViewerTab?.kind === 'newTab' && (
+          <DetailPanelLauncher
+            key={activeViewerTab.id}
+            tabId={activeViewerTab.id}
+            draft={activeViewerTab.draft ?? ''}
+            onDraftChange={(draft) => { if (currentThreadId) updateNewTabDraft(currentThreadId, activeViewerTab.id, draft) }}
+            focusNonce={newTabFocusNonce}
+            items={addTabItems}
+            hasChangedFiles={fileCount > 0}
+            visible={detailPanelVisible}
+            onAction={(action) => handleAddTabAction(action, activeViewerTab.id)}
+          />
         )}
         {activeSystemId === 'conductor' && activeThreadId && <ConductorTab key={activeThreadId} parentThreadId={activeThreadId} />}
         {activeSystemId === 'changes' && <ChangesTab workspacePath={workspacePath} />}
@@ -319,8 +326,8 @@ export function DetailPanel({
         {activeSystemId === 'sources' && activeThreadId && (
           <SourcesTab key={activeThreadId} threadId={activeThreadId} workspacePath={workspacePath || null} />
         )}
-        {detailPanelVisible && activeDetailTab.kind === 'viewer' && (
-          <ViewerTabContainer tabId={activeDetailTab.id} />
+        {detailPanelVisible && activeViewerTab && activeViewerTab.kind !== 'newTab' && (
+          <ViewerTabContainer tabId={activeViewerTab.id} />
         )}
       </div>
 

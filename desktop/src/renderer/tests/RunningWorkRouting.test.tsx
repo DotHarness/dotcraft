@@ -51,6 +51,6 @@ describe('running work navigation', () => {
     )
     fireEvent.click(screen.getByRole('button'))
     expect(screen.getByRole('status', { name: 'Summary' })).toHaveTextContent('true')
-    expect(useDetailPanelStore.getState().getCurrentPanel().activeDetailTab).toEqual({ kind: 'launcher' })
+    expect(useDetailPanelStore.getState().getCurrentPanel().activeDetailTab).toEqual({ kind: 'none' })
   })
 })

@@ -1,10 +1,10 @@
 import type { StateCreator } from 'zustand'
 import type { DetailPanelStore } from './detailPanelState'
-import type { FileViewerTab, BrowserViewerTab, TerminalViewerTab } from '../../shared/viewer/types'
+import type { FileViewerTab, BrowserViewerTab, TerminalViewerTab, NewTabViewerTab } from '../../shared/viewer/types'
 import { computeLabels } from './viewerTabLabels'
 
 export const createTabUpdates: StateCreator<DetailPanelStore, [], [], Pick<DetailPanelStore,
-  'updateBrowserTab' | 'updateTerminalTab' | 'closeTab' | 'setActiveTab' | 'setWordWrap' | 'clearPendingReveal'>> = (set, get) => ({
+  'updateBrowserTab' | 'updateTerminalTab' | 'updateNewTabDraft' | 'closeTab' | 'setActiveTab' | 'setWordWrap' | 'clearPendingReveal'>> = (set, get) => ({
     updateBrowserTab(threadId, tabId, patch) {
       const state = get()
       const owner = state.getScopeForTab(tabId)
@@ -72,6 +72,30 @@ export const createTabUpdates: StateCreator<DetailPanelStore, [], [], Pick<Detai
       })
     },
 
+    updateNewTabDraft(threadId, tabId, draft) {
+      const state = get()
+      const owner = state.getScopeForTab(tabId)
+      const threadState = state.getThreadState(threadId, owner?.projectKey)
+      const idx = threadState.tabs.findIndex((t) => t.id === tabId && t.kind === 'newTab')
+      if (idx === -1) return
+      const current = threadState.tabs[idx] as NewTabViewerTab
+      const normalized = draft || undefined
+      if (current.draft === normalized) return
+      const nextTab: NewTabViewerTab = normalized
+        ? { ...current, draft: normalized }
+        : { id: current.id, kind: 'newTab', label: current.label }
+      const nextTabs = [...threadState.tabs]
+      nextTabs[idx] = nextTab
+      set((s) => {
+        const next = new Map(s.byThread)
+        next.set(get().scopeKey(threadId, owner?.projectKey), {
+          ...threadState,
+          tabs: nextTabs
+        })
+        return { byThread: next }
+      })
+    },
+
     closeTab(threadId, tabId) {
       const state = get()
       const owner = state.getScopeForTab(tabId)
@@ -96,7 +120,7 @@ export const createTabUpdates: StateCreator<DetailPanelStore, [], [], Pick<Detai
                   ? threadState.lastActiveSystemTab
                   : threadState.openSystemTabs.at(-1)!
               }
-            : { kind: 'launcher' }
+            : { kind: 'none' }
       }
       state.patchPanel({
         tabs: newTabs,

@@ -1105,10 +1105,7 @@ export function App(): JSX.Element {
         const target = e.target as HTMLElement | null
         if (target?.closest('[role="dialog"], [aria-modal="true"]')) return
         e.preventDefault()
-        performAddTabAction('newBrowser', {
-          workspacePath: workspacePathRef.current,
-          t: (key, vars) => translate(localeRef.current, key, vars)
-        })
+        useDetailPanelStore.getState().openNewTab(translate(localeRef.current, 'detailPanel.newTab'))
         return
       }
 

@@ -33,7 +33,7 @@ export function computeLabels(tabs: ViewerTab[]): ViewerTab[] {
     }
   }
   const labels = tabs.map((tab) => {
-    if (tab.kind === 'files') return tab.label
+    if (tab.kind === 'newTab' || tab.kind === 'files') return tab.label
     if (tab.kind === 'browser') return browserDefaultLabel(tab)
     if (tab.kind === 'terminal') return tab.label
     if (tab.kind === 'workflow' || tab.kind === 'automation' || tab.kind === 'sideChat') return tab.label
@@ -85,7 +85,7 @@ export function computeLabels(tabs: ViewerTab[]): ViewerTab[] {
         label: terminalDefaultLabel(tabs, i)
       }
     }
-    if (tab.kind === 'workflow' || tab.kind === 'automation' || tab.kind === 'sideChat' || tab.kind === 'files') return tab
+    if (tab.kind === 'workflow' || tab.kind === 'automation' || tab.kind === 'sideChat' || tab.kind === 'files' || tab.kind === 'newTab') return tab
     return {
       ...tab,
       label: labels[i] ?? tab.label

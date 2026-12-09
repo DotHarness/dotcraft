@@ -62,7 +62,7 @@ describe('detail panel focus and closing', () => {
   it('hides the panel after the final tab closes', () => {
     store().setActiveDetailTab('plan')
     store().closeSystemTab('plan')
-    expect(panel().activeDetailTab).toEqual({ kind: 'launcher' })
+    expect(panel().activeDetailTab).toEqual({ kind: 'none' })
     expect(panel().detailPanelPreferredVisible).toBe(false)
   })
 
@@ -78,24 +78,90 @@ describe('detail panel focus and closing', () => {
   it('hides an empty panel when the last viewer closes internally', () => {
     store().setActiveViewerTab('viewer')
     store().closeViewerTab({ reveal: false })
-    expect(panel().activeDetailTab).toEqual({ kind: 'launcher' })
+    expect(panel().activeDetailTab).toEqual({ kind: 'none' })
     expect(isDetailPanelVisible()).toBe(false)
   })
 })
 
 describe('new tab', () => {
-  it('returns to the tab it was opened from when closed, and is replaced by the tab chosen from it', () => {
-    store().setActiveDetailTab('conductor')
-    store().setActiveDetailTab('changes')
-    store().setActiveDetailTab('conductor')
-    store().openNewTab()
-    expect(panel().activeDetailTab).toEqual({ kind: 'launcher' })
-    store().closeNewTab()
-    expect(panel().activeDetailTab).toEqual({ kind: 'system', id: 'conductor' })
+  it('opens a New tab when revealing an empty panel, focuses it without duplicating on +, and hides on close', () => {
+    store().setDetailPanelVisible(true)
+    expect(isDetailPanelVisible()).toBe(true)
+    expect(panel().tabs).toHaveLength(1)
+    const firstId = panel().tabs[0]!.id
+    expect(panel().tabs[0]?.kind).toBe('newTab')
+    expect(panel().activeDetailTab).toEqual({ kind: 'viewer', id: firstId })
 
-    store().openNewTab()
-    performAddTabAction('newPlan', { workspacePath: '/project-a', t: (key) => key })
+    const nonceBefore = store().newTabFocusNonce
+    expect(store().openNewTab()).toBe(firstId)
+    expect(panel().tabs).toHaveLength(1)
+    expect(store().newTabFocusNonce).toBe(nonceBefore + 1)
+
+    store().closeTab('thread-a', firstId)
+    expect(panel().tabs).toEqual([])
+    expect(panel().activeDetailTab).toEqual({ kind: 'none' })
+    expect(isDetailPanelVisible()).toBe(false)
+  })
+
+  it('discards empty New tabs when hiding the panel, but keeps a New tab with a search draft', () => {
+    store().setDetailPanelVisible(true)
+    const emptyId = panel().tabs[0]!.id
+    store().setDetailPanelVisible(false)
+    expect(panel().tabs).toEqual([])
+    expect(panel().activeDetailTab).toEqual({ kind: 'none' })
+
+    store().setDetailPanelVisible(true)
+    const draftId = panel().tabs[0]!.id
+    expect(draftId).not.toBe(emptyId)
+    store().updateNewTabDraft('thread-a', draftId, 'README')
+    store().setDetailPanelVisible(false)
+    expect(panel().tabs.map((tab) => tab.id)).toEqual([draftId])
+    expect(panel().tabs[0]).toMatchObject({ kind: 'newTab', draft: 'README' })
+  })
+
+  it('keeps New tabs across tab switches and allows multiple New tabs alongside other tabs', () => {
+    store().setActiveDetailTab('conductor')
+    const firstNewTab = store().openNewTab()
+    store().setActiveDetailTab('conductor')
+    expect(panel().tabs.map((tab) => tab.id)).toEqual([firstNewTab])
+
+    const secondNewTab = store().openNewTab()
+    expect(secondNewTab).not.toBe(firstNewTab)
+    expect(panel().tabs.map((tab) => tab.id)).toEqual([firstNewTab, secondNewTab])
+  })
+
+  it('replaces a New tab in place when opening a new tab, and closes it when switching to an existing singleton', () => {
+    const first = store().openTerminal({ threadId: 'thread-a', cwd: '/project-a' })
+    const midNewTab = store().openNewTab()
+    const last = store().openTerminal({ threadId: 'thread-a', cwd: '/project-a' })
+    store().setActiveViewerTab(midNewTab)
+
+    const replaced = store().openFile({
+      threadId: 'thread-a',
+      absolutePath: '/project-a/app.ts',
+      relativePath: 'app.ts',
+      contentClass: 'text',
+      replaceTabId: midNewTab
+    })
+    expect(panel().tabs.map((tab) => tab.id)).toEqual([first, replaced, last])
+    expect(panel().activeDetailTab).toEqual({ kind: 'viewer', id: replaced })
+
+    const anotherNewTab = store().openNewTab()
+    const reopened = store().openFile({
+      threadId: 'thread-a',
+      absolutePath: '/project-a/app.ts',
+      relativePath: 'app.ts',
+      contentClass: 'text',
+      replaceTabId: anotherNewTab
+    })
+    expect(reopened).toBe(replaced)
+    expect(panel().tabs.map((tab) => tab.id)).toEqual([first, replaced, last])
+    expect(panel().activeDetailTab).toEqual({ kind: 'viewer', id: replaced })
+
+    const sysNewTab = store().openNewTab()
+    performAddTabAction('newPlan', { workspacePath: '/project-a', t: (key) => key, replaceTabId: sysNewTab })
     expect(panel().activeDetailTab).toEqual({ kind: 'system', id: 'plan' })
+    expect(panel().tabs.some((tab) => tab.id === sysNewTab)).toBe(false)
   })
 })
 
@@ -104,7 +170,7 @@ describe('scope state', () => {
     store().openBrowser({ threadId: 'thread-a' })
     store().setActiveDetailTab('changes')
     store().onThreadSwitched('thread-b')
-    expect(panel().activeDetailTab).toEqual({ kind: 'launcher' })
+    expect(panel().activeDetailTab).toEqual({ kind: 'none' })
     expect(isDetailPanelVisible()).toBe(false)
   })
 
@@ -131,11 +197,12 @@ describe('scope state', () => {
     expect(panel().activeDetailTab).toEqual({ kind: 'system', id: 'changes' })
   })
 
-  it('preserves a deliberately opened empty launcher on return', () => {
+  it('preserves a deliberately opened New tab on return', () => {
     store().setDetailPanelVisible(true)
+    const newTabId = panel().tabs[0]!.id
     store().onThreadSwitched('thread-b')
     store().onThreadSwitched('thread-a')
-    expect(panel().activeDetailTab).toEqual({ kind: 'launcher' })
+    expect(panel().activeDetailTab).toEqual({ kind: 'viewer', id: newTabId })
     expect(isDetailPanelVisible()).toBe(true)
   })
 

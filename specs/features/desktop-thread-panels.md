@@ -29,6 +29,7 @@ Panel checkpoints are Desktop-local, versioned data under Electron userData. Onl
 
 | Type | Durable state | Restart behavior |
 |---|---|---|
+| New tab | Tab identity and optional search draft | Reopen the new-tab page |
 | Files | Tab identity | Reopen the file explorer |
 | File | Path, content classification, navigation/display hints | Reopen through the same file preparation as an explicit open before mounting content; no unsaved buffer or undo-history promise |
 | Browser | Tab identity, browserStorageId, URL and metadata | Reuse a live page or lazily restore a navigation snapshot |
@@ -40,7 +41,7 @@ On first presentation, restored file routes reuse explicit opening's canonical-p
 
 Side chat tabs and ephemeral surfaces without a reconstruction contract are not persisted. A saved side chat reopens from the Summary. Restoring an interactive terminal never saves or replays command, environment, PID or pendingRun; shell profiles still have their ordinary startup effects. Inactive terminal descriptors do not eagerly start shells.
 
-A checkpoint preserves order, active tab, preferred open state, full view and existing layout values. Unsupported or unavailable routes cannot block thread recovery. The active tab falls back to a surviving route, or the launcher. Restoring a manually opened empty panel preserves its open preference.
+A checkpoint preserves order, active tab, preferred open state, full view and existing layout values. Unsupported or unavailable routes cannot block thread recovery. The active tab falls back to a surviving route, or none when no tab remains.
 
 Reads finish before persistence is enabled for that scope. Initial empty state must not overwrite saved data; stale asynchronous restoration cannot modify a newer selection or resurrect closed tabs. Normal changes are checkpointed and normal shutdown flushes accepted updates. A crash may lose updates that have not been accepted. Corrupt or unknown-version data is ignored safely, without legacy parsers or migrations.
 

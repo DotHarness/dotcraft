@@ -90,7 +90,7 @@ describe('Conductor space', () => {
     useSpaceStore.setState({
       returnTo: {
         projectKey: 'removed-project',
-        location: { kind: 'conversation', threadId: 'removed-thread', detailVisible: false, activeDetailTab: { kind: 'launcher' }, selectedChangeKey: null }
+        location: { kind: 'conversation', threadId: 'removed-thread', detailVisible: false, activeDetailTab: { kind: 'none' }, selectedChangeKey: null }
       }
     })
 

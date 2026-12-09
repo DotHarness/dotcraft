@@ -12,13 +12,17 @@ import { NewTabShortcutMenu } from './NewTabShortcutMenu'
 import styles from './DetailPanelLauncher.module.css'
 
 interface DetailPanelLauncherProps {
+  tabId?: string
+  draft?: string
+  onDraftChange?: (value: string) => void
+  focusNonce?: number
   items: AddTabItem[]
   hasChangedFiles: boolean
   visible: boolean
   onAction: (action: AddTabMenuAction) => void
 }
 
-export function DetailPanelLauncher({ items, hasChangedFiles, visible, onAction }: DetailPanelLauncherProps): JSX.Element {
+export function DetailPanelLauncher({ tabId, draft, onDraftChange, focusNonce, items, hasChangedFiles, visible, onAction }: DetailPanelLauncherProps): JSX.Element {
   const t = useT()
   const shortcuts = useNewTabShortcutsStore((s) => s.shortcuts)
   const recordUse = useNewTabShortcutsStore((s) => s.recordUse)
@@ -35,7 +39,15 @@ export function DetailPanelLauncher({ items, hasChangedFiles, visible, onAction 
       <div className={styles.column}>
         {!items.some((item) => item.enabled) ? <p className={styles.empty}>{t('detailPanel.newTabEmpty')}</p> : (
           <>
-            <NewTabSearch filesEnabled={enabled('openFile')} browserEnabled={enabled('newBrowser')} autoFocus={visible} />
+            <NewTabSearch
+              tabId={tabId}
+              draft={draft}
+              onDraftChange={onDraftChange}
+              focusNonce={focusNonce}
+              filesEnabled={enabled('openFile')}
+              browserEnabled={enabled('newBrowser')}
+              autoFocus={visible}
+            />
             <OpenSection
               arrangement={arrangement}
               canReset={shortcuts.pins != null || shortcuts.uses.length > 0}

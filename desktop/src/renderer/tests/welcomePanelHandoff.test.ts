@@ -45,7 +45,7 @@ describe('handOffWelcomePanel', () => {
       detailPanelVisible: false,
       responsiveLayout: 'full',
       openSystemTabs: [],
-      activeDetailTab: { kind: 'launcher' }
+      activeDetailTab: { kind: 'none' }
     })
     useLineCommentDraftStore.setState({ byThread: {} })
     useComposerContextStore.setState({ byThread: {} })
@@ -88,6 +88,6 @@ describe('handOffWelcomePanel', () => {
     expect(useLineCommentDraftStore.getState().getDrafts(WELCOME)).toEqual([])
     expect(useComposerContextStore.getState().getContexts(WELCOME)).toEqual([])
     expect(getRendererTestState().detailPanelVisible).toBe(false)
-    expect(getRendererTestState().activeDetailTab).toEqual({ kind: 'launcher' })
+    expect(getRendererTestState().activeDetailTab).toEqual({ kind: 'none' })
   })
 })

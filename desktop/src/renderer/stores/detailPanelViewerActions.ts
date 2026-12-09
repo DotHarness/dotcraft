@@ -1,24 +1,52 @@
 import type { StateCreator } from 'zustand'
 import type { DetailPanelStore } from './detailPanelState'
-import type { FilesViewerTab, FileViewerTab, BrowserViewerTab, TerminalViewerTab, WorkflowViewerTab, AutomationViewerTab, SideChatViewerTab } from '../../shared/viewer/types'
+import type { ViewerTab, FilesViewerTab, FileViewerTab, BrowserViewerTab, TerminalViewerTab, WorkflowViewerTab, AutomationViewerTab, SideChatViewerTab } from '../../shared/viewer/types'
 import { normalizeBrowserUrl } from '../../shared/viewer/linkResolver'
 import { sameFilePath } from '../../shared/workspaceProjectKey'
 import { computeLabels, applyFileNavigationHint, revealRequest } from './viewerTabLabels'
 let counter = 0
 let _runNonce = 0
-const nextTabId = (): string => `vtab-${Date.now()}-${++counter}`
+export const nextViewerTabId = (): string => `vtab-${Date.now()}-${++counter}`
+
+function insertTab(
+  tabs: ViewerTab[],
+  newTab: ViewerTab,
+  options?: { replaceTabId?: string; insertAfterTabId?: string }
+): ViewerTab[] {
+  if (options?.replaceTabId) {
+    const replaceIdx = tabs.findIndex((tab) => tab.id === options.replaceTabId && tab.kind === 'newTab')
+    if (replaceIdx >= 0) {
+      return tabs.map((tab, idx) => (idx === replaceIdx ? newTab : tab))
+    }
+  }
+  if (options?.insertAfterTabId) {
+    const insertAt = tabs.findIndex((tab) => tab.id === options.insertAfterTabId) + 1
+    if (insertAt > 0) {
+      return [...tabs.slice(0, insertAt), newTab, ...tabs.slice(insertAt)]
+    }
+  }
+  return [...tabs, newTab]
+}
+
+function withoutReplacedNewTab(tabs: ViewerTab[], replaceTabId: string | undefined): ViewerTab[] {
+  if (!replaceTabId) return tabs
+  return tabs.filter((tab) => !(tab.id === replaceTabId && tab.kind === 'newTab'))
+}
 
 export const createViewerActions: StateCreator<DetailPanelStore, [], [], Pick<DetailPanelStore,
   'openFiles' | 'openFile' | 'openBrowser' | 'openTerminal' | 'runInTerminal' | 'openWorkflow' | 'openAutomation' | 'openSideChat' | 'focusBrowserTabByUrl'>> = (set, get) => ({
-    openFiles({ threadId, initialLabel }) {
+    openFiles({ threadId, initialLabel, replaceTabId }) {
       const threadState = get().getThreadState(threadId)
       const existing = threadState.tabs.find((tab): tab is FilesViewerTab => tab.kind === 'files')
       if (existing) {
+        const nextTabs = withoutReplacedNewTab(threadState.tabs, replaceTabId)
         set((s) => {
           const next = new Map(s.byThread)
           next.set(get().scopeKey(threadId), {
             ...threadState,
-            activeTabId: existing.id
+            tabs: nextTabs,
+            activeTabId: existing.id,
+            activeDetailTab: { kind: 'viewer', id: existing.id }
           })
           return {
             byThread: next
@@ -27,7 +55,7 @@ export const createViewerActions: StateCreator<DetailPanelStore, [], [], Pick<De
         return existing.id
       }
       const newTab: FilesViewerTab = {
-        id: nextTabId(),
+        id: nextViewerTabId(),
         kind: 'files',
         label: initialLabel
       }
@@ -35,7 +63,7 @@ export const createViewerActions: StateCreator<DetailPanelStore, [], [], Pick<De
         const next = new Map(s.byThread)
         next.set(get().scopeKey(threadId), {
           ...threadState,
-          tabs: [...threadState.tabs, newTab],
+          tabs: insertTab(threadState.tabs, newTab, { replaceTabId }),
           activeTabId: newTab.id
         })
         return {
@@ -53,7 +81,8 @@ export const createViewerActions: StateCreator<DetailPanelStore, [], [], Pick<De
       sizeBytes,
       forceNew = false,
       navigationHint,
-      reveal
+      reveal,
+      replaceTabId
     }) {
       const state = get()
       const threadState = state.getThreadState(threadId)
@@ -64,7 +93,7 @@ export const createViewerActions: StateCreator<DetailPanelStore, [], [], Pick<De
         ? threadState.tabs.find((tab) => tab.id === threadState.activeTabId && tab.kind === 'files')
         : undefined
       if (existing) {
-        const nextTabs = computeLabels(threadState.tabs.map((tab) => {
+        const nextTabs = computeLabels(withoutReplacedNewTab(threadState.tabs.map((tab) => {
           if (tab.id !== existing.id || tab.kind !== 'file') return tab
           return applyFileNavigationHint({
             ...tab,
@@ -75,13 +104,14 @@ export const createViewerActions: StateCreator<DetailPanelStore, [], [], Pick<De
             restore: 'none',
             errorMessage: undefined
           }, navigationHint, reveal)
-        }).filter((tab) => tab.id !== activeFilesTab?.id))
+        }).filter((tab) => tab.id !== activeFilesTab?.id), replaceTabId))
         set((s) => {
           const next = new Map(s.byThread)
           next.set(get().scopeKey(threadId), {
             ...threadState,
             tabs: nextTabs,
-            activeTabId: existing.id
+            activeTabId: existing.id,
+            activeDetailTab: { kind: 'viewer', id: existing.id }
           })
           return {
             byThread: next
@@ -90,7 +120,7 @@ export const createViewerActions: StateCreator<DetailPanelStore, [], [], Pick<De
         return existing.id
       }
       const newTab: FileViewerTab = {
-        id: activeFilesTab?.id ?? nextTabId(),
+        id: activeFilesTab?.id ?? nextViewerTabId(),
         kind: 'file',
         absolutePath,
         relativePath,
@@ -111,7 +141,7 @@ export const createViewerActions: StateCreator<DetailPanelStore, [], [], Pick<De
       }
       const newTabs = computeLabels(activeFilesTab
         ? threadState.tabs.map((tab) => tab.id === activeFilesTab.id ? newTab : tab)
-        : [...threadState.tabs, newTab])
+        : insertTab(threadState.tabs, newTab, { replaceTabId }))
       set((s) => {
         const next = new Map(s.byThread)
         next.set(get().scopeKey(threadId), {
@@ -136,11 +166,12 @@ export const createViewerActions: StateCreator<DetailPanelStore, [], [], Pick<De
       projectKey,
       browserStorageId,
       restore,
-      insertAfterTabId
+      insertAfterTabId,
+      replaceTabId
     }) {
       const state = get()
       const threadState = state.getThreadState(threadId, projectKey)
-      const requestedId = tabId ?? nextTabId()
+      const requestedId = tabId ?? nextViewerTabId()
       const existing = threadState.tabs.find((tab) => tab.id === requestedId)
       if (existing?.kind === 'browser') {
         const updatedTabs = computeLabels(threadState.tabs.map((tab) => {
@@ -180,11 +211,7 @@ export const createViewerActions: StateCreator<DetailPanelStore, [], [], Pick<De
         canGoBack: false,
         canGoForward: false
       }
-      const insertAt = insertAfterTabId ? threadState.tabs.findIndex((tab) => tab.id === insertAfterTabId) + 1 : 0
-      const ordered = insertAt > 0
-        ? [...threadState.tabs.slice(0, insertAt), newTab, ...threadState.tabs.slice(insertAt)]
-        : [...threadState.tabs, newTab]
-      const newTabs = computeLabels(ordered)
+      const newTabs = computeLabels(insertTab(threadState.tabs, newTab, { replaceTabId, insertAfterTabId }))
       set((s) => {
         const next = new Map(s.byThread)
         next.set(get().scopeKey(threadId, projectKey), {
@@ -199,17 +226,17 @@ export const createViewerActions: StateCreator<DetailPanelStore, [], [], Pick<De
       return newTab.id
     },
 
-    openTerminal({ threadId, cwd, initialLabel = 'Terminal' }) {
+    openTerminal({ threadId, cwd, initialLabel = 'Terminal', replaceTabId }) {
       const state = get()
       const threadState = state.getThreadState(threadId)
       const newTab: TerminalViewerTab = {
-        id: nextTabId(),
+        id: nextViewerTabId(),
         kind: 'terminal',
         label: initialLabel,
         cwd,
         hasStarted: false
       }
-      const newTabs = computeLabels([...threadState.tabs, newTab])
+      const newTabs = computeLabels(insertTab(threadState.tabs, newTab, { replaceTabId }))
       set((s) => {
         const next = new Map(s.byThread)
         next.set(get().scopeKey(threadId), {
@@ -282,7 +309,7 @@ export const createViewerActions: StateCreator<DetailPanelStore, [], [], Pick<De
         return existing.id
       }
       const newTab: WorkflowViewerTab = {
-        id: nextTabId(),
+        id: nextViewerTabId(),
         kind: 'workflow',
         label: initialLabel,
         threadId,
@@ -307,7 +334,7 @@ export const createViewerActions: StateCreator<DetailPanelStore, [], [], Pick<De
       const existing = threadState.tabs.find((tab): tab is AutomationViewerTab =>
         tab.kind === 'automation' && tab.automationId === automationId)
       const tab: AutomationViewerTab = existing ?? {
-        id: nextTabId(),
+        id: nextViewerTabId(),
         kind: 'automation',
         label,
         threadId,
@@ -327,10 +354,10 @@ export const createViewerActions: StateCreator<DetailPanelStore, [], [], Pick<De
       return tab.id
     },
 
-    openSideChat({ threadId, sideChatKey, label }) {
+    openSideChat({ threadId, sideChatKey, label, replaceTabId }) {
       const threadState = get().getThreadState(threadId)
       const newTab: SideChatViewerTab = {
-        id: nextTabId(),
+        id: nextViewerTabId(),
         kind: 'sideChat',
         label,
         threadId,
@@ -340,7 +367,7 @@ export const createViewerActions: StateCreator<DetailPanelStore, [], [], Pick<De
         const next = new Map(state.byThread)
         next.set(get().scopeKey(threadId), {
           ...threadState,
-          tabs: [...threadState.tabs, newTab],
+          tabs: insertTab(threadState.tabs, newTab, { replaceTabId }),
           activeTabId: newTab.id
         })
         return {
