@@ -12,6 +12,7 @@ import { activateTestWorkspace, testWorkspaceScope } from './workspaceResourceFi
 import type { Thread, ThreadConfigurationWire } from '../types/thread'
 import { useToastStore } from '../stores/toastStore'
 import { useConversationStore } from '../stores/conversationStore'
+import { SELECTION_COMMIT_DELAY_MS } from '../hooks/useCoalescedCommit'
 
 const listModels = vi.fn()
 const sendRequest = vi.fn()
@@ -35,7 +36,10 @@ function navigateToOtherThread(): void {
 const changes = [
   { name: 'model', apply: (current: ComposerModelControls) => current.onModelChange('next-model') },
   { name: 'provider', apply: (current: ComposerModelControls) => current.onProviderChange('anthropic') },
-  { name: 'reasoning', apply: (current: ComposerModelControls) => current.onReasoningChange('high') },
+  { name: 'reasoning', apply: async (current: ComposerModelControls) => {
+    current.onReasoningChange('high')
+    await new Promise((resolve) => setTimeout(resolve, SELECTION_COMMIT_DELAY_MS))
+  } },
   { name: 'speed', apply: (current: ComposerModelControls) => current.onSpeedChange('fast') }
 ]
 

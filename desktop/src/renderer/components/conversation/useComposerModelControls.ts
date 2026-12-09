@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConfig } from '../../stores/configStore'
 import { useConnectionStore } from '../../stores/connectionStore'
 import { useModelCatalog } from '../../hooks/useModelCatalog'
+import { useCoalescedCommit } from '../../hooks/useCoalescedCommit'
 import {
   useModelCatalogStore,
   type ModelCatalogItem,
@@ -46,6 +47,14 @@ export interface ComposerModelControls {
   captureTurnSettings: () => Promise<TurnModelSettings>
 }
 
+interface PendingReasoning {
+  threadId: string
+  activeThreadId: string | null
+  catalogRevision: number
+  reasoning: ReasoningQuickValue
+  payload: ResolvedReasoningConfig | null
+}
+
 interface UseComposerModelControlsOptions {
   activeThread?: Thread | null
   activeThreadId?: string | null
@@ -70,6 +79,7 @@ export function useComposerModelControls({
   const [reasoningConfig, setReasoningConfig] = useState<ResolvedReasoningConfig>(DEFAULT_REASONING_CONFIG)
   const [speedValue, setSpeedValue] = useState<InferenceSpeedWire>('standard')
   const [modelApplying, setModelApplying] = useState(false)
+  const optimisticReasoning = useRef<PendingReasoning | null>(null)
   const catalogRevision = useModelCatalogStore((s) => s.revision)
   const actionScope = useMemo(() => ({ activeThreadId, threadId: activeThread?.id, detached, catalogRevision }),
     [activeThreadId, activeThread?.id, detached, catalogRevision])
@@ -169,7 +179,9 @@ export function useComposerModelControls({
     if (!detached || !detachedModelTouched) {
       setModelName(resolveEffectiveModel(activeThread, workspaceCfg, effectiveProviderId))
     }
-    if (!detached || !detachedReasoningTouched) {
+    const optimistic = optimisticReasoning.current
+    const writing = optimistic?.threadId === activeThread?.id && optimistic?.catalogRevision === catalogRevision
+    if ((!detached || !detachedReasoningTouched) && !writing) {
       setReasoningConfig(resolveEffectiveReasoning(activeThread, workspaceCfg, effectiveProviderId))
     }
     if (!detached || !detachedSpeedTouched) {
@@ -307,71 +319,88 @@ export function useComposerModelControls({
     }
   }, [activeThread, detached, loadModels, providerId, setCaseInsensitiveField, t, workspaceConfig])
 
-  const handleReasoningChange = useCallback(
-    async (nextReasoning: ReasoningQuickValue, isCurrent: () => boolean): Promise<void> => {
-      const nextPayload = buildReasoningPayload(nextReasoning, reasoningConfig)
-      if (detached) {
-        setDetachedReasoningTouched(true)
-        setDetachedReasoningOverride(nextPayload)
-        setReasoningConfig(nextPayload ?? DEFAULT_REASONING_CONFIG)
-        return
-      }
-      if (!activeThread) return
+  const reasoningConfigRef = useRef(reasoningConfig)
+  reasoningConfigRef.current = reasoningConfig
 
-      setModelApplying(true)
-      const previousReasoning = reasoningConfig
-      setReasoningConfig(nextPayload ?? DEFAULT_REASONING_CONFIG)
-      try {
-        const readRes = (await window.api.appServer.sendRequest('thread/read', {
-          threadId: activeThread.id,
-        })) as { thread?: { configuration?: ThreadConfigurationWire | null } }
-        if (!isCurrent()) return
-        const existingConfig =
-          readRes.thread?.configuration && typeof readRes.thread.configuration === 'object'
-            ? { ...(readRes.thread.configuration as Record<string, unknown>) }
-            : {}
-        if (nextReasoning === 'default') {
-          deleteCaseInsensitiveField(existingConfig, 'reasoning')
+  const persistReasoning = useCallback(async (pending: PendingReasoning): Promise<void> => {
+    const { threadId, reasoning, payload } = pending
+    const isCurrent = (): boolean => useThreadStore.getState().activeThreadId === pending.activeThreadId &&
+      useThreadStore.getState().activeThread?.id === threadId &&
+      useModelCatalogStore.getState().revision === pending.catalogRevision &&
+      useConnectionStore.getState().status === 'connected'
+    try {
+      if (!isCurrent()) return
+      const readRes = (await window.api.appServer.sendRequest('thread/read', {
+        threadId,
+      })) as { thread?: { configuration?: ThreadConfigurationWire | null } }
+      if (!isCurrent()) return
+      const existingConfig =
+        readRes.thread?.configuration && typeof readRes.thread.configuration === 'object'
+          ? { ...(readRes.thread.configuration as Record<string, unknown>) }
+          : {}
+      if (reasoning === 'default') {
+        deleteCaseInsensitiveField(existingConfig, 'reasoning')
+      } else {
+        setCaseInsensitiveField(existingConfig, 'reasoning', payload)
+      }
+
+      await window.api.appServer.sendRequest('thread/config/update', {
+        threadId,
+        config: existingConfig
+      })
+      if (!isCurrent()) return
+      const active = useThreadStore.getState().activeThread
+      if (active) {
+        const mergedCfg: Record<string, unknown> = { ...(active.configuration ?? {}) }
+        if (reasoning === 'default') {
+          deleteCaseInsensitiveField(mergedCfg, 'reasoning')
         } else {
-          setCaseInsensitiveField(existingConfig, 'reasoning', nextPayload)
+          mergedCfg.reasoning = payload
         }
-
-        await window.api.appServer.sendRequest('thread/config/update', {
-          threadId: activeThread.id,
-          config: existingConfig
+        useThreadStore.getState().setActiveThread({
+          ...active,
+          configuration: mergedCfg as typeof active.configuration
         })
-        if (!isCurrent()) return
-        const active = useThreadStore.getState().activeThread
-        if (active && active.id === activeThread.id) {
-          const mergedCfg: Record<string, unknown> = { ...(active.configuration ?? {}) }
-          if (nextReasoning === 'default') {
-            deleteCaseInsensitiveField(mergedCfg, 'reasoning')
-          } else {
-            mergedCfg.reasoning = nextPayload
-          }
-          useThreadStore.getState().setActiveThread({
-            ...active,
-            configuration: mergedCfg as typeof active.configuration
-          })
-        }
-      } catch (err) {
-        if (!isCurrent()) return
-        const msg = err instanceof Error ? err.message : String(err)
-        setReasoningConfig(previousReasoning)
-        addToast(`Failed to update thinking: ${msg}`, 'error')
-        throw err
-      } finally {
-        if (isCurrent()) setModelApplying(false)
       }
-    },
-    [
-      activeThread,
-      deleteCaseInsensitiveField,
-      detached,
-      reasoningConfig,
-      setCaseInsensitiveField
-    ]
-  )
+    } catch (err) {
+      if (!isCurrent()) return
+      selectionFailure.current = err
+      if (optimisticReasoning.current === pending) {
+        const active = useThreadStore.getState().activeThread
+        setReasoningConfig(resolveReasoningFromConfiguration({ ...(active?.configuration ?? {}) }))
+      }
+      addToast(`Failed to update thinking: ${err instanceof Error ? err.message : String(err)}`, 'error')
+    } finally {
+      if (optimisticReasoning.current === pending) optimisticReasoning.current = null
+    }
+  }, [])
+
+  const reasoningCommit = useCoalescedCommit<PendingReasoning>((pending) => {
+    updates.current = updates.current.then(async () => {
+      selectionFailure.current = null
+      await persistReasoning(pending)
+    })
+  })
+
+  const handleReasoningChange = (nextReasoning: ReasoningQuickValue): void => {
+    const nextPayload = buildReasoningPayload(nextReasoning, reasoningConfigRef.current)
+    setReasoningConfig(nextPayload ?? DEFAULT_REASONING_CONFIG)
+    if (detached) {
+      setDetachedReasoningTouched(true)
+      setDetachedReasoningOverride(nextPayload)
+      return
+    }
+    if (!activeThread) return
+    const pending = {
+      threadId: activeThread.id,
+      activeThreadId,
+      catalogRevision,
+      reasoning: nextReasoning,
+      payload: nextPayload
+    }
+    optimisticReasoning.current = pending
+    reasoningCommit.schedule(pending)
+  }
 
   const handleSpeedChange = useCallback(
     async (nextSpeed: InferenceSpeedWire, isCurrent: () => boolean): Promise<void> => {
@@ -463,15 +492,16 @@ export function useComposerModelControls({
         ? `${modelCatalogErrorCode}: ${modelCatalogErrorMessage ?? ''}`.trim()
         : modelCatalogErrorMessage,
     onModelChange: (model) => {
+      reasoningCommit.flush()
       enqueue((isCurrent) => handleModelChange(model, isCurrent))
     },
     onProviderChange: (nextProviderId) => {
+      reasoningCommit.flush()
       enqueue((isCurrent) => handleProviderChange(nextProviderId, isCurrent))
     },
-    onReasoningChange: (reasoning) => {
-      enqueue((isCurrent) => handleReasoningChange(reasoning, isCurrent))
-    },
+    onReasoningChange: handleReasoningChange,
     onSpeedChange: (speed) => {
+      reasoningCommit.flush()
       enqueue((isCurrent) => handleSpeedChange(speed, isCurrent))
     },
     onModelCatalogRetry: () => {
@@ -479,6 +509,7 @@ export function useComposerModelControls({
     },
     threadStartConfig,
     captureTurnSettings: async () => {
+      reasoningCommit.flush()
       await updates.current
       const current = useThreadStore.getState().activeThread
       if (currentActionScope.current !== actionScope || selectionFailure.current ||

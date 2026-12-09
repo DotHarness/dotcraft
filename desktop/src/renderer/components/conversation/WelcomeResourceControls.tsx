@@ -51,7 +51,7 @@ export function WelcomeModelPicker({ controls }: {
     disabled={controls.modelApplying || !controls.modelApiAvailable}
     onChange={(model) => { void controls.handleModelChange(model) }}
     onProviderChange={(provider) => { void controls.handleProviderChange(provider) }}
-    onReasoningChange={(reasoning) => { void controls.handleReasoningChange(reasoning) }}
+    onReasoningChange={controls.handleReasoningChange}
     onSpeedChange={(speed) => { void controls.handleSpeedChange(speed) }}
     onRetry={() => {
       if (error || config == null) void useConfigStore.getState().refresh()

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { useT } from '../../contexts/LocaleContext'
 import { useModelCatalog } from '../../hooks/useModelCatalog'
+import { useCoalescedCommit } from '../../hooks/useCoalescedCommit'
 import { useConnectionStore } from '../../stores/connectionStore'
 import { readConfigValue, useConfigStore, type ConfigObject } from '../../stores/configStore'
 import { useModelCatalogStore, type InferenceSpeedWire } from '../../stores/modelCatalogStore'
@@ -14,6 +15,7 @@ import type { ReasoningQuickValue } from './ModelPicker'
 import { readInferenceSpeed } from './modelSpeed'
 
 type Selection = { providerId: string; preference: ModelPreference }
+type PendingReasoning = { next: Selection; baseline: Selection; revision: number }
 
 function configurationKey(config: ConfigObject | null): string | null {
   return config == null ? null : JSON.stringify([
@@ -48,6 +50,7 @@ export function useWelcomeModelControls({ workspaceConfig, initialDraftRef, work
   const [modelApplying, setModelApplying] = useState(false)
   const resolvedWorkspace = useRef<Selection | null>(null)
   const lastConfigurationKey = useRef<string | null>(null)
+  const optimisticReasoning = useRef<PendingReasoning | null>(null)
   const configKey = configurationKey(workspaceConfig)
   const modelApiAvailable = workspaceReady && status === 'connected' && capabilities?.modelCatalogManagement === true &&
     capabilities?.workspaceConfigManagement === true
@@ -56,9 +59,9 @@ export function useWelcomeModelControls({ workspaceConfig, initialDraftRef, work
     readProviderPreferences(readConfigValue(workspaceConfig, 'ProviderPreferences')), configuredProvider
   )
   const pendingConfiguration = revision !== resolvedRevision.current || configKey !== lastConfigurationKey.current
-  const current = pendingConfiguration && configuredProvider
+  const current = optimisticReasoning.current?.next ?? (pendingConfiguration && configuredProvider
     ? { providerId: configuredProvider, preference: configuredPreference ?? createManualModelPreference('') }
-    : selection
+    : selection)
   const { providerId, preference } = current
   const catalog = useModelCatalog(providerId, modelApiAvailable && workspaceConfig != null && Boolean(providerId))
 
@@ -80,7 +83,7 @@ export function useWelcomeModelControls({ workspaceConfig, initialDraftRef, work
       if (!active()) return
       const next = { providerId: nextProviderId, preference: nextPreference }
       resolvedWorkspace.current = next
-      setSelection(next)
+      if (!optimisticReasoning.current) setSelection(next)
     }
     const remembered = findProviderPreference(
       readProviderPreferences(readConfigValue(workspaceConfig, 'ProviderPreferences')), nextProviderId
@@ -128,8 +131,29 @@ export function useWelcomeModelControls({ workspaceConfig, initialDraftRef, work
     return isCurrentScope(revision)
   }, [configKey, isCurrentScope, modelApiAvailable, revision])
 
+  const reasoningCommit = useCoalescedCommit<PendingReasoning>((pending) => {
+    const settle = (): boolean => {
+      if (optimisticReasoning.current !== pending) return false
+      optimisticReasoning.current = null
+      return isCurrentScope(pending.revision)
+    }
+    persist(pending.next.preference, pending.next.providerId).then((saved) => {
+      if (settle()) setSelection(saved ? pending.next : pending.baseline)
+    }, (error: unknown) => {
+      if (!settle()) return
+      setSelection(pending.baseline)
+      addToast(`Failed to save thinking: ${error instanceof Error ? error.message : String(error)}`, 'error')
+    })
+  })
+
+  const settleReasoning = useCallback((): void => {
+    reasoningCommit.cancel()
+    optimisticReasoning.current = null
+  }, [reasoningCommit])
+
   const saveSelection = useCallback(async (next: Selection, failure: string): Promise<void> => {
     if (!modelApiAvailable || workspaceConfig == null) return
+    settleReasoning()
     const previous = current
     setModelApplying(true)
     setSelection(next)
@@ -143,7 +167,7 @@ export function useWelcomeModelControls({ workspaceConfig, initialDraftRef, work
     } finally {
       if (isCurrentScope(revision)) setModelApplying(false)
     }
-  }, [current, isCurrentScope, modelApiAvailable, persist, revision, workspaceConfig])
+  }, [current, isCurrentScope, modelApiAvailable, persist, revision, settleReasoning, workspaceConfig])
 
   useEffect(() => { setModelApplying(false) }, [revision, modelApiAvailable])
 
@@ -156,6 +180,7 @@ export function useWelcomeModelControls({ workspaceConfig, initialDraftRef, work
 
   const handleProviderChange = useCallback(async (nextProviderId: string): Promise<void> => {
     if (!modelApiAvailable || workspaceConfig == null || !nextProviderId || nextProviderId === providerId) return
+    settleReasoning()
     setModelApplying(true)
     try {
       const result = await loadModels(false, nextProviderId)
@@ -178,14 +203,19 @@ export function useWelcomeModelControls({ workspaceConfig, initialDraftRef, work
     } finally {
       if (isCurrentScope(revision)) setModelApplying(false)
     }
-  }, [configKey, isCurrentScope, loadModels, modelApiAvailable, persist, providerId, revision, t, workspaceConfig])
+  }, [configKey, isCurrentScope, loadModels, modelApiAvailable, persist, providerId, revision, settleReasoning, t, workspaceConfig])
 
-  const handleReasoningChange = useCallback(async (value: ReasoningQuickValue): Promise<void> => {
+  const handleReasoningChange = useCallback((value: ReasoningQuickValue): void => {
+    if (!modelApiAvailable || workspaceConfig == null) return
     const fallback = createCatalogDefaultPreference(catalog.models.find((model) => model.id === preference.model), preference.model).reasoning
-    await saveSelection({ providerId, preference: {
+    const next = { providerId, preference: {
       ...preference, reasoning: buildReasoningPayload(value, preference.reasoning) ?? fallback
-    } }, 'Failed to save thinking')
-  }, [catalog.models, preference, providerId, saveSelection])
+    } }
+    const pending = { next, baseline: optimisticReasoning.current?.baseline ?? current, revision }
+    optimisticReasoning.current = pending
+    setSelection(next)
+    reasoningCommit.schedule(pending)
+  }, [catalog.models, current, modelApiAvailable, preference, providerId, reasoningCommit, revision, workspaceConfig])
 
   const handleSpeedChange = useCallback(async (speed: InferenceSpeedWire): Promise<void> => {
     if (speed === preference.speed) return

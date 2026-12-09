@@ -159,6 +159,22 @@ describe('Welcome provider-scoped model controls', () => {
     expect(writes()).toEqual([])
   })
 
+  it('shows each reasoning step at once and writes only the settled one', async () => {
+    const hook = mountControls()
+    await waitFor(() => expect(hook.result.current.modelName).toBe(preference.model))
+    for (const step of ['low', 'max', 'medium', 'max'] as const) {
+      act(() => hook.result.current.handleReasoningChange(step))
+      expect(hook.result.current.reasoningConfig.effort).toBe(step)
+      expect(hook.result.current.modelApplying).toBe(false)
+    }
+    expect(writes()).toEqual([])
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    expect(serverConfig.ProviderPreferences).toMatchObject({
+      anthropicapi: { reasoning: { enabled: true, effort: 'max' } }
+    })
+    await waitFor(() => expect(hook.result.current.reasoningConfig.effort).toBe('max'))
+  })
+
   it('persists an explicit provider selection without overwriting another provider preference', async () => {
     listModels.mockImplementation(async (providerId: string) => catalog(providerId,
       providerId === 'deepseek' ? 'deepseek-v4-pro' : preference.model))

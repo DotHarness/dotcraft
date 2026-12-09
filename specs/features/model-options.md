@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.16.3 |
+| **Version** | 0.18.0 |
 | **Status** | Living |
-| **Date** | 2026-11-23 |
+| **Date** | 2026-12-09 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md) |
 
 Purpose: define the provider-neutral, model-aware options that control how DotCraft runs a selected
@@ -136,9 +136,12 @@ Model options follow this lifecycle:
    use capability-safe defaults and explicit options win.
 3. A Welcome picker change atomically updates the complete workspace provider preference; an
    active-thread picker change updates only that thread's complete provider/model snapshot.
-4. A change affects future and queued turns; it never changes a running provider request.
-5. Forks copy the source thread configuration unless the fork request supplies an override.
-6. Existing threads keep their captured values when workspace defaults change.
+4. The reasoning slider shows each step at once and writes only the settled selection, 320 ms after
+   the last step. A model, provider or speed change, or capturing settings for a turn, first commits
+   or supersedes the pending reasoning write.
+5. A change affects future and queued turns; it never changes a running provider request.
+6. Forks copy the source thread configuration unless the fork request supplies an override.
+7. Existing threads keep their captured values when workspace defaults change.
 
 `thread/config/update` replaces the full `ThreadConfiguration`; clients preserve unrelated fields.
 

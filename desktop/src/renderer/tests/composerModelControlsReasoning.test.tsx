@@ -91,6 +91,19 @@ describe('composer reasoning persistence', () => {
     await waitFor(() => expect(remounted.result.current.reasoningValue).toBe('max'))
   })
 
+  it('shows each slider step at once and writes only the settled one', async () => {
+    const hook = mountControls()
+    await waitFor(() => expect(hook.result.current.reasoningValue).toBe('extraHigh'))
+    for (const step of ['high', 'medium', 'low', 'medium', 'max'] as const) {
+      act(() => hook.result.current.onReasoningChange(step))
+      expect(hook.result.current.reasoningValue).toBe(step)
+    }
+    expect(sendRequest.mock.calls.some(([method]) => method === 'thread/config/update')).toBe(false)
+    await waitFor(() => expect(configurations.get('thread-1')?.reasoning?.effort).toBe('max'))
+    expect(sendRequest.mock.calls.filter(([method]) => method === 'thread/config/update')).toHaveLength(1)
+    expect(hook.result.current.reasoningValue).toBe('max')
+  })
+
   it('captures Max in a detached draft without updating a thread', async () => {
     const hook = mountControls('detached')
     await waitFor(() => expect(hook.result.current.modelName).toBe('gpt-5.4'))
