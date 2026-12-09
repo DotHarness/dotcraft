@@ -14,7 +14,7 @@ import { ContextSection } from './ContextSection'
 import { EnvironmentSection } from './EnvironmentSection'
 import type { SummaryAutomation, SummaryState } from './feed'
 import type { ChangesEntry } from '../../../stores/changesReview'
-import { extractSources, latestTurnChangeTotals, webSearchActivity, workflowCallIds, type FileChanges } from './sources'
+import { extractSources, webSearchActivity, workflowCallIds } from './sources'
 import { useSummaryState } from './store'
 import type { SummaryServices } from './summaryServices'
 import { GLYPH, Row, Section } from './SummaryRows'
@@ -115,13 +115,8 @@ export function SummaryPanel({
   const items = state?.items
   const sources = useMemo(() => extractSources(items ?? [], workspacePath), [items, workspacePath])
   const webSearch = useMemo(() => webSearchActivity(items ?? []) != null, [items])
-  const turnDiffs = state?.turnDiffs
   const roots = workspacePath ? services.workspaces.roots(workspacePath, threadId) : []
-  const entry = useChangesEntry(services, threadId, roots)
-  const changes = useMemo((): FileChanges | null => {
-    if (!entry) return null
-    return entry.source === 'last-turn' ? latestTurnChangeTotals(items ?? [], turnDiffs) : entry.changes
-  }, [entry, items, turnDiffs])
+  const changes = useChangesEntry(services, threadId, roots)?.changes ?? null
   const workflowCalls = useMemo(() => workflowCallIds(items ?? []), [items])
   const pluginContext = useMemo<DesktopPluginThreadSurfaceContext>(
     () => ({ workspacePath, threadId, busy }),

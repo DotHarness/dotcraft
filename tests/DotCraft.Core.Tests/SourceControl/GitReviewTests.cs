@@ -83,6 +83,56 @@ public sealed class GitReviewTests : IDisposable
     }
 
     [Fact]
+    public async Task DiffPaths_MatchLiterally()
+    {
+        await InitAsync("main");
+        Write("[draft].md", "draft\n");
+        Write("d.md", "d\n");
+        await CommitAllAsync("base");
+        Write("[draft].md", "draft changed\n");
+        Write("d.md", "d changed\n");
+
+        var diff = await GitReview.ReadDiffAsync(_repo, GitReviewSource.Unstaged, null, ["[draft].md"], CancellationToken.None);
+
+        var file = Assert.Single(diff.Files!);
+        Assert.Contains("+++ b/[draft].md", file.Diff);
+        Assert.DoesNotContain("b/d.md", file.Diff);
+    }
+
+    [Fact]
+    public async Task UntrackedSymlink_IsReviewedAsALinkWithoutReadingItsTarget()
+    {
+        await InitAsync("main");
+        await CommitAllAsync("base");
+        var outside = Path.Combine(Path.GetTempPath(), $"review-outside-{Guid.NewGuid():N}.txt");
+        File.WriteAllText(outside, "secret\n");
+        try
+        {
+            try
+            {
+                File.CreateSymbolicLink(Path.Combine(_repo, "link.txt"), outside);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+            {
+                return;
+            }
+
+            var summary = await GitReview.ReadSummaryAsync(_repo, GitReviewSource.Unstaged, null, CancellationToken.None);
+            var diff = await GitReview.ReadDiffAsync(_repo, GitReviewSource.Unstaged, null, ["link.txt"], CancellationToken.None);
+
+            var file = Assert.Single(summary.Files!);
+            Assert.Equal((1, 0, false), (file.Additions, file.Deletions, file.Binary));
+            var text = Assert.Single(diff.Files!).Diff;
+            Assert.Contains("new file mode 120000", text);
+            Assert.DoesNotContain("secret", text);
+        }
+        finally
+        {
+            File.Delete(outside);
+        }
+    }
+
+    [Fact]
     public async Task UntrackedDiff_IsAnAddedFileDiff()
     {
         await InitAsync("main");

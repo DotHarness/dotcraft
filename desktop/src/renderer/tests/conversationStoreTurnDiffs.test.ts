@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { watchDesktopChangesEntry } from '../hooks/useChangesReview'
+import type { ChangesEntry } from '../stores/changesReview'
 import { useConversationStore } from '../stores/conversationStore'
+import { useThreadStore } from '../stores/threadStore'
 import { wireTurnToConversationTurn } from '../types/conversation'
 import { coreToolFields } from './testToolPresentation'
 
@@ -89,6 +92,22 @@ describe('history turn diffs', () => {
 
     expect(s().turnDiffs.get('t2')?.source).toBe('live')
     expect(rowsOf('t1')[0]).toEqual(['t1::src/a.ts', 'src/a.ts', 'reverted'])
+  })
+})
+
+describe('Summary Last turn entry', () => {
+  it('counts the composed rows the Changes panel shows after history reloads', () => {
+    s().setTurns(loadHistory(twoEditsOfA))
+    useThreadStore.getState().setActiveThreadId('thread-1')
+    const entries: ChangesEntry[] = []
+
+    const stop = watchDesktopChangesEntry('thread-1', ['/workspace'], (entry) => entries.push(entry))
+    stop()
+
+    expect(entries.at(-1)).toEqual({
+      source: 'last-turn',
+      changes: new Map([['src/a.ts', { additions: 1, deletions: 1 }]])
+    })
   })
 })
 

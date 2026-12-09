@@ -139,7 +139,9 @@ function createChangesReviewCache(client: WorkflowRunClient): ChangesReviewCache
       })
       if (started !== epoch) return
       if (result.status !== 'ok') forget()
-      else if (!observers.has(key)) unwatch(key)
+      else if (watches.get(key) !== watchId) {
+        void client.request('sourceControl/review/unwatch', { watchId }).catch(() => undefined)
+      }
     } catch {
       if (started === epoch) forget()
     }
@@ -304,15 +306,15 @@ export function reviewEntryPath(entry: GitReviewEntry): string {
   return `${entry.repositoryRoot.replace(/[\\/]+$/, '')}/${entry.file.path}`
 }
 
-export type ChangesEntry =
-  | { readonly source: 'last-turn' }
-  | {
-      readonly source: GitReviewSource
-      readonly changes: ReadonlyMap<string, { readonly additions: number; readonly deletions: number }> | null
-    }
+export type ChangeTotalsByPath = ReadonlyMap<string, { readonly additions: number; readonly deletions: number }>
 
-export function changesEntry(review: ThreadGitReview, source: ChangesSource): ChangesEntry {
-  if (source === 'last-turn') return { source }
+export interface ChangesEntry {
+  readonly source: ChangesSource
+  readonly changes: ChangeTotalsByPath | null
+}
+
+export function changesEntry(review: ThreadGitReview, source: ChangesSource, lastTurn: ChangeTotalsByPath | null): ChangesEntry {
+  if (source === 'last-turn') return { source, changes: lastTurn }
   const view = review.sources[source]
   if (!view || view.state !== 'ok' || view.entries.length === 0) return { source, changes: null }
   return {
@@ -326,7 +328,6 @@ export function changesEntry(review: ThreadGitReview, source: ChangesSource): Ch
 
 export function sameChangesEntry(a: ChangesEntry, b: ChangesEntry): boolean {
   if (a.source !== b.source) return false
-  if (a.source === 'last-turn' || b.source === 'last-turn') return true
   if (a.changes == null || b.changes == null) return a.changes === b.changes
   if (a.changes.size !== b.changes.size) return false
   for (const [path, totals] of a.changes) {

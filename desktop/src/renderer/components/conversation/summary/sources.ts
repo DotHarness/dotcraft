@@ -66,48 +66,6 @@ export interface ChangeTotals {
 
 export type FileChanges = ReadonlyMap<string, ChangeTotals>
 
-function addTo(target: Map<string, ChangeTotals>, path: string, additions: number, deletions: number): void {
-  const current = target.get(path) ?? { additions: 0, deletions: 0 }
-  target.set(path, { additions: current.additions + additions, deletions: current.deletions + deletions })
-}
-
-export function changeTotals(
-  items: readonly SummaryItem[],
-  turnDiffs: ReadonlyMap<string, FileChanges> = new Map()
-): FileChanges | null {
-  const turns = new Map<string, Map<string, ChangeTotals>>()
-  for (const item of items) {
-    const content = item.type === 'toolResult' ? item.payload.structuredContent : null
-    if (!isRecord(content) || content.kind !== 'fileChange' || !Array.isArray(content.changes)) continue
-    for (const change of content.changes) {
-      if (!isRecord(change)) continue
-      const files = turns.get(item.turnId) ?? new Map<string, ChangeTotals>()
-      turns.set(item.turnId, files)
-      addTo(files, stringOf(change.path) ?? '', countOf(change.additions), countOf(change.deletions))
-    }
-  }
-  if (turns.size === 0) return null
-  const totals = new Map<string, ChangeTotals>()
-  for (const [turnId, calls] of turns) {
-    for (const [path, change] of turnDiffs.get(turnId) ?? calls) addTo(totals, path, change.additions, change.deletions)
-  }
-  return totals
-}
-
-export function latestTurnChangeTotals(
-  items: readonly SummaryItem[],
-  turnDiffs: ReadonlyMap<string, FileChanges> = new Map()
-): FileChanges | null {
-  for (let index = items.length - 1; index >= 0; index--) {
-    const item = items[index]
-    const content = item.type === 'toolResult' ? item.payload.structuredContent : null
-    if (isRecord(content) && content.kind === 'fileChange') {
-      return changeTotals(items.filter((candidate) => candidate.turnId === item.turnId), turnDiffs)
-    }
-  }
-  return null
-}
-
 export function sumChanges(changes: Iterable<ChangeTotals>): ChangeTotals {
   let additions = 0
   let deletions = 0
@@ -116,22 +74,6 @@ export function sumChanges(changes: Iterable<ChangeTotals>): ChangeTotals {
     deletions += change.deletions
   }
   return { additions, deletions }
-}
-
-export function diffTotals(diff: string): FileChanges {
-  const files = new Map<string, ChangeTotals>()
-  let path: string | null = null
-  let inHunk = false
-  for (const line of diff.split('\n')) {
-    if (line.startsWith('diff --git ')) {
-      const marker = line.lastIndexOf(' b/')
-      path = marker >= 0 ? line.slice(marker + 3) : null
-      inHunk = false
-    } else if (line.startsWith('@@')) inHunk = true
-    else if (inHunk && path != null && line.startsWith('+')) addTo(files, path, 1, 0)
-    else if (inHunk && path != null && line.startsWith('-')) addTo(files, path, 0, 1)
-  }
-  return files
 }
 
 export function extractSources(items: readonly SummaryItem[], workspacePath: string | null): Source[] {
@@ -354,10 +296,6 @@ function sourceKindOf(payload: Record<string, unknown>): SourceToolKind | null {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
-function countOf(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0
 }
 
 function stringOf(value: unknown): string | null {

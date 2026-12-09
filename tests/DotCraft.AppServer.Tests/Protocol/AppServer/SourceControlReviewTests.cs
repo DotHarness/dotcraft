@@ -107,7 +107,8 @@ public sealed class SourceControlReviewTests : IDisposable
         var diff = await SendAsync(Rpc.SourceControlReviewDiff.Name, new { threadId, source = "unstaged", paths = new[] { "tracked.txt" } });
         var empty = await SendErrorAsync(Rpc.SourceControlReviewDiff.Name, new { threadId, source = "unstaged", paths = Array.Empty<string>() });
         var badSource = await SendErrorAsync(Rpc.SourceControlReviewDiff.Name, new { threadId, source = "lastTurn", paths = new[] { "tracked.txt" } });
-        var failed = await SendErrorAsync(Rpc.SourceControlReviewDiff.Name, new { threadId, source = "unstaged", paths = new[] { ":(unknownmagic)x" } });
+        File.WriteAllText(Path.Combine(_repo, ".git", "index"), "corrupt");
+        var failed = await SendErrorAsync(Rpc.SourceControlReviewDiff.Name, new { threadId, source = "unstaged", paths = new[] { "tracked.txt" } });
 
         var file = Assert.Single(diff.GetProperty("files").EnumerateArray());
         Assert.Contains("+changed", file.GetProperty("diff").GetString());

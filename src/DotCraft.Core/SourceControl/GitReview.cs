@@ -66,6 +66,12 @@ public static class GitReview
 
     private static readonly Dictionary<string, string> ReadOnlyEnv = new(StringComparer.Ordinal)
     {
+        ["GIT_OPTIONAL_LOCKS"] = "0",
+        ["GIT_LITERAL_PATHSPECS"] = "1"
+    };
+
+    private static readonly Dictionary<string, string> IgnoreCheckEnv = new(StringComparer.Ordinal)
+    {
         ["GIT_OPTIONAL_LOCKS"] = "0"
     };
 
@@ -179,7 +185,7 @@ public static class GitReview
 
     public static async Task<IReadOnlyList<string>> FilterIgnoredAsync(string repoRoot, IReadOnlyList<string> paths, CancellationToken ct)
     {
-        var result = await RunRawAsync(repoRoot, ["check-ignore", "--", .. paths], ct).ConfigureAwait(false);
+        var result = await RunRawAsync(repoRoot, ["check-ignore", "--", .. paths], ct, IgnoreCheckEnv).ConfigureAwait(false);
         if (result.ExitCode is not (0 or 1))
             return paths;
         var ignored = result.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -324,6 +330,8 @@ public static class GitReview
         try
         {
             var info = new FileInfo(fullPath);
+            if (info.LinkTarget != null)
+                return new GitReviewFile(path, null, "untracked", 1, 0, false);
             if (!info.Exists || info.Length > MaxUntrackedFileBytes)
                 return new GitReviewFile(path, null, "untracked", 0, 0, info.Exists);
             var bytes = await File.ReadAllBytesAsync(fullPath, ct).ConfigureAwait(false);
@@ -341,14 +349,21 @@ public static class GitReview
     {
         var fullPath = Path.Combine(repoRoot, path);
         byte[] bytes;
+        var mode = "100644";
         try
         {
             var info = new FileInfo(fullPath);
-            if (!info.Exists)
+            if (info.LinkTarget is { } linkTarget)
+            {
+                bytes = Encoding.UTF8.GetBytes(linkTarget.Replace('\\', '/'));
+                mode = "120000";
+            }
+            else if (!info.Exists)
                 return new GitReviewFileDiff(path, string.Empty, false);
-            if (info.Length > MaxDiffBytes)
+            else if (info.Length > MaxDiffBytes)
                 return new GitReviewFileDiff(path, string.Empty, true);
-            bytes = await File.ReadAllBytesAsync(fullPath, ct).ConfigureAwait(false);
+            else
+                bytes = await File.ReadAllBytesAsync(fullPath, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -360,7 +375,7 @@ public static class GitReview
 
         var diff = new StringBuilder()
             .Append("diff --git a/").Append(path).Append(" b/").Append(path).Append('\n')
-            .Append("new file mode 100644\n");
+            .Append("new file mode ").Append(mode).Append('\n');
         var text = Encoding.UTF8.GetString(bytes);
         var endsWithNewline = text.EndsWith('\n');
         var lines = text.Split('\n');
@@ -435,11 +450,15 @@ public static class GitReview
         return result.StdOut;
     }
 
-    private static async Task<GitProcessRunner.GitResult> RunRawAsync(string workingDirectory, IReadOnlyList<string> args, CancellationToken ct)
+    private static async Task<GitProcessRunner.GitResult> RunRawAsync(
+        string workingDirectory,
+        IReadOnlyList<string> args,
+        CancellationToken ct,
+        IDictionary<string, string>? env = null)
     {
         try
         {
-            return await GitProcessRunner.RunAsync(workingDirectory, [.. ReadOnlyConfig, .. args], Timeout, ct, ReadOnlyEnv)
+            return await GitProcessRunner.RunAsync(workingDirectory, [.. ReadOnlyConfig, .. args], Timeout, ct, env ?? ReadOnlyEnv)
                 .ConfigureAwait(false);
         }
         catch (GitProcessTimeoutException)

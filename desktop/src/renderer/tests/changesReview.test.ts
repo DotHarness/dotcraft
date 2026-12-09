@@ -9,7 +9,10 @@ import {
   type GitReviewSource,
   type GitSourceRead
 } from '../stores/changesReview'
+import { useThreadStore } from '../stores/threadStore'
 import type { WorkflowRunClient } from '../stores/workflowRunCache'
+import type { Thread } from '../types/thread'
+import { threadReviewRoots } from '../utils/threadRoots'
 
 const ROOT = '/repo'
 
@@ -49,7 +52,7 @@ describe('default source', () => {
   it('waits on a loading Unstaged instead of showing another source', () => {
     const current = review(folder({ unstaged: { state: 'loading' }, branch: ok([['b.ts', 5, 0]]) }))
     expect(currentChangesSource(current, undefined)).toBe('unstaged')
-    expect(changesEntry(current, 'unstaged')).toEqual({ source: 'unstaged', changes: null })
+    expect(changesEntry(current, 'unstaged', null)).toEqual({ source: 'unstaged', changes: null })
   })
 
   it('skips Branch when no base resolves', () => {
@@ -90,7 +93,7 @@ describe('thread review', () => {
     const current = review(folder({ unstaged: { state: 'error', message: 'Timeout' } }))
     expect(current.sources.unstaged?.state).toBe('error')
     expect(currentChangesSource(current, undefined)).toBe('unstaged')
-    expect(changesEntry(current, 'unstaged')).toEqual({ source: 'unstaged', changes: null })
+    expect(changesEntry(current, 'unstaged', null)).toEqual({ source: 'unstaged', changes: null })
   })
 
   it('gives the entry the same totals as the panel, keyed by absolute path', () => {
@@ -99,7 +102,7 @@ describe('thread review', () => {
       '/two': folder({ unstaged: ok([['b.ts', 3, 0]], '/two') })
     })
     const view = current.sources.unstaged!
-    const entry = changesEntry(current, 'unstaged')
+    const entry = changesEntry(current, 'unstaged', null)
     expect(entry.source === 'unstaged' && [...entry.changes!]).toEqual([
       ['/one/a.ts', { additions: 2, deletions: 1 }],
       ['/two/b.ts', { additions: 3, deletions: 0 }]
@@ -129,6 +132,7 @@ function fakeClient() {
   const calls = (method: string) => request.mock.calls.filter(([name]) => name === method)
   return {
     client,
+    request,
     calls,
     notify: (method: string, params: unknown) => notifications.get(method)?.(params),
     reconnect: () => connection?.(true)
@@ -163,6 +167,27 @@ describe('watch lifecycle', () => {
     expect(fake.calls('sourceControl/review/summary')).toHaveLength(12)
   })
 
+  it('unwatches a watch that registers after its view left', async () => {
+    const fake = fakeClient()
+    let resolveWatch: (value: unknown) => void = () => undefined
+    fake.request.mockImplementation(async (method: string) => {
+      if (method === 'sourceControl/review/watch') return new Promise((resolve) => { resolveWatch = resolve })
+      if (method === 'sourceControl/review/summary') return { status: 'ok', repositoryRoot: ROOT, files: [] }
+      return {}
+    })
+    const cache = changesReviewFor(fake.client)
+    const release = cache.observe('t1', [ROOT])
+    await settle()
+    const [[, { watchId }]] = fake.calls('sourceControl/review/watch') as Array<[string, { watchId: string }]>
+
+    release()
+    resolveWatch({ status: 'ok', repositoryRoot: ROOT })
+    await settle()
+
+    expect(fake.calls('sourceControl/review/unwatch').filter(([, params]) => (params as { watchId: string }).watchId === watchId))
+      .toHaveLength(2)
+  })
+
   it('keeps one watch while two views show the folder', async () => {
     const fake = fakeClient()
     const cache = changesReviewFor(fake.client)
@@ -185,5 +210,12 @@ describe('watch lifecycle', () => {
     await settle()
     const watches = fake.calls('sourceControl/review/watch') as Array<[string, { root?: string }]>
     expect(watches.map(([, params]) => params.root)).toEqual([undefined, '/other', undefined, '/other'])
+  })
+})
+
+describe('review roots', () => {
+  it('reviews only the folders the thread already owns', () => {
+    useThreadStore.setState({ activeThread: { id: 't1', runtimeWorkspaceRoots: ['/repo', '/docs'] } as unknown as Thread })
+    expect(threadReviewRoots('t1', ['/repo', '/docs', '/added'])).toEqual(['/repo', '/docs'])
   })
 })

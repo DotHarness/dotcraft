@@ -5,13 +5,18 @@ import {
   currentChangesSource,
   sameChangesEntry,
   threadGitReview,
+  type ChangeTotalsByPath,
   type ChangesEntry,
   type ChangesSource,
   type ThreadGitReview
 } from '../stores/changesReview'
 import { useConnectionStore } from '../stores/connectionStore'
+import { useConversationStore } from '../stores/conversationStore'
 import { useSourceControlStore } from '../stores/sourceControlStore'
+import { useThreadStore } from '../stores/threadStore'
+import { latestTurnDiff } from '../stores/turnDiffs'
 import { desktopWorkflowRunClient } from '../stores/workflowRunStore'
+import { threadReviewRoots } from '../utils/threadRoots'
 
 export const desktopChangesReview = changesReviewFor(desktopWorkflowRunClient)
 
@@ -66,27 +71,38 @@ export function useChangesReview(
   }
 }
 
+function lastTurnChanges(threadId: string): ChangeTotalsByPath | null {
+  if (useThreadStore.getState().activeThreadId !== threadId) return null
+  const { turnDiffs, turns } = useConversationStore.getState()
+  const rows = latestTurnDiff(turnDiffs, turns)?.files ?? []
+  if (rows.length === 0) return null
+  const totals = new Map<string, { additions: number; deletions: number }>()
+  for (const { diff } of rows) {
+    const current = totals.get(diff.filePath) ?? { additions: 0, deletions: 0 }
+    totals.set(diff.filePath, { additions: current.additions + diff.additions, deletions: current.deletions + diff.deletions })
+  }
+  return totals
+}
+
 export function watchDesktopChangesEntry(
   threadId: string,
   roots: readonly string[],
   listener: (entry: ChangesEntry) => void
 ): () => void {
-  let release: (() => void) | null = null
-  let observing = false
+  let observed: { key: string; roots: string[]; release: () => void } | null = null
   let last: ChangesEntry | null = null
   const emit = (): void => {
-    const enabled = gitReviewEnabled() && roots.length > 0
-    if (enabled && !observing) {
-      observing = true
-      release = desktopChangesReview.observe(threadId, roots)
-    } else if (!enabled && observing) {
-      observing = false
-      release?.()
-      release = null
+    const reviewRoots = gitReviewEnabled() ? threadReviewRoots(threadId, roots) : []
+    const key = reviewRoots.join('\u0000')
+    if ((observed?.key ?? '') !== key) {
+      const previous = observed
+      observed = reviewRoots.length > 0 ? { key, roots: reviewRoots, release: () => undefined } : null
+      if (observed) observed.release = desktopChangesReview.observe(threadId, reviewRoots)
+      previous?.release()
     }
     const { folders, chosen } = desktopChangesReview.store.getState()
-    const review = enabled ? threadGitReview(folders, threadId, roots) : NO_GIT
-    const entry = changesEntry(review, currentChangesSource(review, chosen.get(threadId)))
+    const review = observed ? threadGitReview(folders, threadId, observed.roots) : NO_GIT
+    const entry = changesEntry(review, currentChangesSource(review, chosen.get(threadId)), lastTurnChanges(threadId))
     if (last && sameChangesEntry(last, entry)) return
     last = entry
     listener(entry)
@@ -94,11 +110,13 @@ export function watchDesktopChangesEntry(
   const stops = [
     desktopChangesReview.store.subscribe(emit),
     useSourceControlStore.subscribe(emit),
-    useConnectionStore.subscribe(emit)
+    useConnectionStore.subscribe(emit),
+    useThreadStore.subscribe(emit),
+    useConversationStore.subscribe(emit)
   ]
   emit()
   return () => {
     stops.forEach((stop) => stop())
-    release?.()
+    observed?.release()
   }
 }
