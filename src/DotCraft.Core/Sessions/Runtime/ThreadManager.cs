@@ -64,8 +64,11 @@ internal sealed class ThreadManager : IAsyncDisposable
     private readonly Lock _registrationLock = new();
     private readonly ConcurrentDictionary<string, ThreadEventBroker> _brokers = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, PermanentDeletion> _permanentDeletions = new(StringComparer.Ordinal);
+    private long _nextToolSnapshotRevision;
 
     public int Count => _runtimes.Count;
+
+    public long NextToolSnapshotRevision() => Interlocked.Increment(ref _nextToolSnapshotRevision);
 
     public IReadOnlyCollection<ThreadRuntime> Values => _runtimes.Values.ToArray();
 
@@ -163,7 +166,6 @@ internal sealed class ThreadRuntime(SessionThread thread, ThreadEventBroker brok
     private ActiveCompactionWindow? _activeCompactionWindow;
     private int _goalContinuationStarting;
     private readonly ConcurrentDictionary<string, byte> _goalBudgetLimitReported = new(StringComparer.Ordinal);
-    private long _toolSnapshotRevision;
     private int _toolSnapshotDirty = 1;
     private long _lastAccessTicks = DateTimeOffset.UtcNow.UtcTicks;
 
@@ -262,8 +264,6 @@ internal sealed class ThreadRuntime(SessionThread thread, ThreadEventBroker brok
     public ThreadFileVersions FileVersions { get; } = new();
 
     public SubAgentModelCatalogSnapshot? SubAgentModels { get; set; }
-
-    public long NextToolSnapshotRevision() => Interlocked.Increment(ref _toolSnapshotRevision);
 
     public bool ToolSnapshotDirty => Volatile.Read(ref _toolSnapshotDirty) != 0;
 

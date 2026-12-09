@@ -442,7 +442,7 @@ public sealed partial class SessionService
             toolContext.BotPath,
             config.ToolProfile,
             providerCapabilities,
-            threadRuntimeState.NextToolSnapshotRevision(),
+            _runtimeRegistry.NextToolSnapshotRevision(),
             ToolPlanningThreadClassifier.ClassifyToolSurface(thread),
             config.ProviderId,
             config.Model,
