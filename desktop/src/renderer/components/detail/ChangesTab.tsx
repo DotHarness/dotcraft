@@ -9,7 +9,7 @@ import { useThreadStore } from '../../stores/threadStore'
 import { filesForTurns, latestTurnDiff, turnPatchTotals } from '../../stores/turnDiffs'
 import { useUIStore, type ChangesDiffMode } from '../../stores/uiStore'
 import type { TurnFileChange } from '../../types/turnDiff'
-import { threadReviewRoots, threadViewerRoots } from '../../utils/threadRoots'
+import { threadReviewRoots } from '../../utils/threadRoots'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
 import { ChangesActionsMenu } from './ChangesActionsMenu'
@@ -44,7 +44,7 @@ export function ChangesTab({ workspacePath }: ChangesTabProps): JSX.Element {
   const lastTurnTotals = useMemo(() => turnPatchTotals(lastTurnRows), [lastTurnRows])
   const activeThread = useThreadStore((s) => s.activeThread)
   const roots = useMemo(
-    () => (activeThreadId ? threadReviewRoots(activeThreadId, threadViewerRoots(workspacePath, activeThreadId)) : []),
+    () => (activeThreadId ? threadReviewRoots(activeThreadId, [workspacePath]) : []),
     [workspacePath, activeThreadId, activeThread]
   )
   const { review, source, choose, retry } = useChangesReview(activeThreadId, workspacePath, roots)

@@ -218,4 +218,26 @@ describe('review roots', () => {
     useThreadStore.setState({ activeThread: { id: 't1', runtimeWorkspaceRoots: ['/repo', '/docs'] } as unknown as Thread })
     expect(threadReviewRoots('t1', ['/repo', '/docs', '/added'])).toEqual(['/repo', '/docs'])
   })
+
+  it('includes server-owned runtime roots absent from Desktop viewer roots with effective path first', () => {
+    useThreadStore.setState({
+      activeThread: {
+        id: 't1',
+        effectiveWorkspacePath: '/repo',
+        runtimeWorkspaceRoots: ['/docs', '/repo']
+      } as unknown as Thread
+    })
+    expect(threadReviewRoots('t1', ['/repo'])).toEqual(['/repo', '/docs'])
+  })
+
+  it('deduplicates equivalent primary and runtime roots regardless of slash or case', () => {
+    useThreadStore.setState({
+      activeThread: {
+        id: 't1',
+        effectiveWorkspacePath: 'X:\\repo',
+        runtimeWorkspaceRoots: ['x:/repo/', 'X:\\docs']
+      } as unknown as Thread
+    })
+    expect(threadReviewRoots('t1', ['X:\\repo'])).toEqual(['X:\\repo', 'X:\\docs'])
+  })
 })

@@ -20,6 +20,16 @@ export function threadReviewRoots(threadId: string, roots: readonly string[]): s
   const thread = activeThread?.id === threadId
     ? activeThread
     : threadList.find((candidate) => candidate.id === threadId)
-  const owned = new Set((thread?.runtimeWorkspaceRoots ?? []).map(normalizeWorkspaceProjectKey))
-  return roots.filter((root, index) => index === 0 || owned.has(normalizeWorkspaceProjectKey(root)))
+  const primary = thread?.effectiveWorkspacePath?.trim() || roots[0]?.trim()
+  if (!primary) return []
+  const result = [primary]
+  const seen = new Set([normalizeWorkspaceProjectKey(primary)])
+  for (const root of thread?.runtimeWorkspaceRoots ?? []) {
+    const trimmed = root.trim()
+    const key = normalizeWorkspaceProjectKey(trimmed)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    result.push(trimmed)
+  }
+  return result
 }
