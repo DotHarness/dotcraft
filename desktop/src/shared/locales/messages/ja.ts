@@ -2517,7 +2517,6 @@ export const MESSAGES_JA = {
   'addProject.createDescription': 'プロジェクトに名前を付け、読み取りと編集を許可するフォルダーを選択します。',
   'addProject.editDescription': 'プロジェクト名を変更するか、読み取りと編集を許可するフォルダーを変更します。',
   'addProject.nameLabel': 'プロジェクト名',
-  'addProject.nameDefaultHint': '既定ではプライマリフォルダー名 “{{name}}” が使われます。',
   'addProject.sourceFolders': 'ソースフォルダー',
   'addProject.emptyAdd': 'DotCraft が読み取りと編集を行えるフォルダーを追加',
   'addProject.addFolder': 'フォルダーを追加',

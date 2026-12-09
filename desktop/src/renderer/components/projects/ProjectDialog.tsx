@@ -241,9 +241,6 @@ export function ProjectDialog({
             placeholder={primaryName || t('addProject.defaultName')}
           />
         </div>
-        {!name.trim() && primaryName && (
-          <p className={styles.hint}>{t('addProject.nameDefaultHint', { name: primaryName })}</p>
-        )}
       </div>
 
       <div className={styles.field}>

@@ -2517,7 +2517,6 @@ export const MESSAGES_DE = {
   'addProject.createDescription': 'Benennen Sie das Projekt und wählen Sie die Ordner aus, die es lesen und bearbeiten darf.',
   'addProject.editDescription': 'Benennen Sie das Projekt um oder ändern Sie, welche Ordner es lesen und bearbeiten darf.',
   'addProject.nameLabel': 'Projektname',
-  'addProject.nameDefaultHint': 'Verwendet standardmäßig den Namen des primären Ordners “{{name}}”.',
   'addProject.sourceFolders': 'Quellordner',
   'addProject.emptyAdd': 'Ordner hinzufügen, die DotCraft lesen und bearbeiten kann',
   'addProject.addFolder': 'Ordner hinzufügen',

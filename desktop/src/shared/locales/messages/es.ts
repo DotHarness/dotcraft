@@ -2517,7 +2517,6 @@ export const MESSAGES_ES = {
   'addProject.createDescription': 'Nombra el proyecto y elige las carpetas que puede leer y editar.',
   'addProject.editDescription': 'Cambia el nombre del proyecto o cambia qué carpetas puede leer y editar.',
   'addProject.nameLabel': 'Nombre del proyecto',
-  'addProject.nameDefaultHint': 'De forma predeterminada, usa el nombre de la carpeta principal “{{name}}”.',
   'addProject.sourceFolders': 'Carpetas de origen',
   'addProject.emptyAdd': 'Agrega carpetas que DotCraft pueda leer y editar',
   'addProject.addFolder': 'Agregar carpeta',

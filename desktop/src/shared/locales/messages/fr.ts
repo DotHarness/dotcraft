@@ -2517,7 +2517,6 @@ export const MESSAGES_FR = {
   'addProject.createDescription': 'Nommez le projet et choisissez les dossiers qu’il peut lire et modifier.',
   'addProject.editDescription': 'Renommez le projet ou modifiez les dossiers qu’il peut lire et modifier.',
   'addProject.nameLabel': 'Nom du projet',
-  'addProject.nameDefaultHint': 'Par défaut, le nom du dossier principal “{{name}}” est utilisé.',
   'addProject.sourceFolders': 'Dossiers sources',
   'addProject.emptyAdd': 'Ajoutez des dossiers que DotCraft peut lire et modifier',
   'addProject.addFolder': 'Ajouter un dossier',

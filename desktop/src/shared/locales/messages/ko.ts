@@ -2519,7 +2519,6 @@ export const MESSAGES_KO = {
   'addProject.createDescription': '프로젝트 이름을 지정하고 읽고 편집할 수 있는 폴더를 선택하세요.',
   'addProject.editDescription': '프로젝트 이름을 바꾸거나 읽고 편집할 수 있는 폴더를 변경하세요.',
   'addProject.nameLabel': '프로젝트 이름',
-  'addProject.nameDefaultHint': '기본값은 기본 폴더 이름 “{{name}}”입니다.',
   'addProject.sourceFolders': '소스 폴더',
   'addProject.emptyAdd': 'DotCraft가 읽고 편집할 수 있는 폴더 추가',
   'addProject.addFolder': '폴더 추가',

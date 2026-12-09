@@ -3503,7 +3503,6 @@ export const MESSAGES_ZH_HANS = {
   'addProject.createDescription': '为项目命名，并选择它可以读取和编辑的文件夹。',
   'addProject.editDescription': '重命名项目，或更改它可以读取和编辑的文件夹。',
   'addProject.nameLabel': '项目名称',
-  'addProject.nameDefaultHint': '默认使用主文件夹名称“{{name}}”。',
   'addProject.sourceFolders': '源文件夹',
   'addProject.emptyAdd': '添加 DotCraft 可以读取和编辑的文件夹',
   'addProject.addFolder': '添加文件夹',

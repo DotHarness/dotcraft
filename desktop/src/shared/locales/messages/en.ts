@@ -3559,7 +3559,6 @@ export const MESSAGES_EN = {
   'addProject.createDescription': 'Name the project and choose the folders it can read and edit.',
   'addProject.editDescription': 'Rename the project or change which folders it can read and edit.',
   'addProject.nameLabel': 'Project name',
-  'addProject.nameDefaultHint': 'Defaults to the primary folder name “{{name}}”.',
   'addProject.sourceFolders': 'Source folders',
   'addProject.emptyAdd': 'Add folders DotCraft can read and edit',
   'addProject.addFolder': 'Add folder',
