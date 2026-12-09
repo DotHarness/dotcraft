@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.14.0 |
+| **Version** | 0.15.0 |
 | **Status** | Living |
-| **Date** | 2026-11-21 |
+| **Date** | 2026-12-09 |
 | **Parent Specs** | [Session Core](session-core.md), [Prompt Composition](prompt-composition.md), [OpenAI Subscription Auth](openai-subscription-auth.md) |
 
 Purpose: define the per-protocol contract DotCraft must satisfy for the provider's prompt cache to hit, and the empirical hit-rate envelope each protocol is expected to deliver. This is a design document — it constrains what the runtime emits on the wire, not how it builds the request internally.
@@ -109,7 +109,8 @@ prompt/input/tool drift.
 
 | Aspect | Setting |
 |--------|---------|
-| Cache routing | Explicit `cache_control: { type: "ephemeral", ttl: "5m" }` breakpoints |
+| Cache routing | Explicit `cache_control: { type: "ephemeral", ttl: "1h" }` breakpoints |
+| Cache TTL | `PromptCaching.Ttl`, default `1h`; an empty value omits `ttl` and uses the provider's 5-minute default |
 | Threshold | Provider-side per-segment minimum; below the minimum the marker is ignored |
 | Required client work | Place breakpoints on the system prompt and on stable snapshot prefixes |
 

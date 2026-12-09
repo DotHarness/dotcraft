@@ -44,7 +44,7 @@
 | `Compaction.KeepRecentMaxTokens` | 局部摘要后尾部最多保留的 Token 数 | `40000` |
 | `Compaction.MicrocompactEnabled` | 启用微压缩 | `true` |
 | `Compaction.MicrocompactKeepRecent` | 微压缩时保留的最近工具结果数 | `8` |
-| `Compaction.MicrocompactGapMinutes` | 距离上次助理消息超过该分钟数也触发微压缩，`0` 表示禁用 | `20` |
+| `Compaction.MicrocompactGapMinutes` | 距离上次助理消息至少超过该分钟数也触发微压缩；在带 prompt cache marker 的 Anthropic 路由上，间隔不短于 `PromptCaching.Ttl`。`0` 表示禁用 | `20` |
 | `Compaction.MaxConsecutiveFailures` | 连续失败次数达到该值时熔断 | `3` |
 
 在全局或工作区的 `config.json` 中设置上下文预算。例如，将客户端使用窗口限制为 256K token：

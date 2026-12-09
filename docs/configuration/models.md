@@ -120,7 +120,7 @@ A `chatgptOAuth` provider authenticates with a ChatGPT subscription instead of a
 | `PromptCaching.Enabled` | Inject prompt cache markers for matching models | `true` |
 | `PromptCaching.ModelPatterns` | Case-insensitive model name fragments. Empty matches no models | `["claude"]` |
 | `PromptCaching.Placement` | Marker placement strategy. Currently only `ConversationTail` is supported | `ConversationTail` |
-| `PromptCaching.Ttl` | Anthropic cache TTL. Empty uses the default 5 minutes; `1h` requests the long cache | Empty |
+| `PromptCaching.Ttl` | Anthropic cache TTL: `1h` or `5m`. Empty uses the provider's default 5 minutes | `1h` |
 | `PromptCaching.Warming` | Refresh the Anthropic prompt cache while a turn waits on long tool runs or approvals, so the next request reuses the cache instead of writing it again | `true` |
 
 Deep-thinking adapter catalog files:

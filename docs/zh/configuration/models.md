@@ -120,7 +120,7 @@ Provider 对象字段：
 | `PromptCaching.Enabled` | 是否为匹配模型注入 prompt cache marker | `true` |
 | `PromptCaching.ModelPatterns` | 大小写不敏感的模型名片段。为空则不匹配任何模型 | `["claude"]` |
 | `PromptCaching.Placement` | marker 放置策略，当前仅支持 `ConversationTail` | `ConversationTail` |
-| `PromptCaching.Ttl` | Anthropic cache TTL。为空使用默认 5 分钟，`1h` 使用长缓存 | 空 |
+| `PromptCaching.Ttl` | Anthropic cache TTL：`1h` 或 `5m`。为空使用服务商默认的 5 分钟 | `1h` |
 | `PromptCaching.Warming` | 在一轮对话等待长时间工具运行或审批时刷新 Anthropic prompt cache，让下一次请求复用缓存而不是重新写入 | `true` |
 
 Deep-thinking adapter 文件：
