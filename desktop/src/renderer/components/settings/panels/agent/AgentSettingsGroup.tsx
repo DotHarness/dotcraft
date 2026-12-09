@@ -8,6 +8,7 @@ import { useConfirmDialog } from '../../../ui/ConfirmDialog'
 import { SettingsGroup, SettingsRow } from '../../SettingsGroup'
 import { SettingsSelect } from '../../ui/SettingsSelect'
 import { CodeModeSettingsRow } from '../codeMode/CodeModeSettingsRow'
+import { MessageBoardSettingsRow } from '../messageBoard/MessageBoardSettingsRow'
 import { AutoCompactWindowSettingsRow } from './AutoCompactWindowSettingsRow'
 
 type VisibleApprovalPolicy = 'default' | 'autoApprove'
@@ -91,6 +92,7 @@ export function AgentSettingsGroup({
       />
       {configManagementEnabled && <CodeModeSettingsRow />}
       {configManagementEnabled && <AutoCompactWindowSettingsRow />}
+      {configManagementEnabled && <MessageBoardSettingsRow />}
       {configManagementEnabled && (
         <SettingsRow
           label={t('settings.personalization.sharedSkills')}
