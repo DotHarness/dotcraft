@@ -1,10 +1,8 @@
 using System.Buffers.Binary;
 using System.Text;
-using DotCraft.Plugins;
 
-namespace DotCraft.Runtime;
+namespace DotCraft.Plugins;
 
-/// <summary>Identifies the bytes and manifest contract that may affect in-process .NET execution.</summary>
 public static class DotNetExtensionFingerprint
 {
     private const string ManifestPath = ".craft-plugin/plugin.json";

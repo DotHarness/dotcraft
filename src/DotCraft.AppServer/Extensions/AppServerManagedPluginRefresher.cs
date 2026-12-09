@@ -3,6 +3,7 @@ using DotCraft.Context;
 using DotCraft.Hooks;
 using DotCraft.Lsp;
 using DotCraft.Plugins;
+using DotCraft.Plugins.Marketplaces;
 using DotCraft.Skills;
 using Microsoft.Extensions.Logging;
 using Contract = DotCraft.Protocol.AppServer;
@@ -30,7 +31,8 @@ internal sealed class AppServerManagedPluginRefresher(
     AppServerRuntimeConfigRefresher runtimeConfig,
     HookRunner? hookRunner,
     AppServerPluginManagementState managementState,
-    ILogger? logger)
+    ILogger? logger,
+    IDotNetExtensionRuntimeCoordinator? dotnetRuntime = null)
 {
     public PluginDiscoveryResult RefreshPluginRuntime()
     {
@@ -207,18 +209,44 @@ internal sealed class AppServerManagedPluginRefresher(
             logger?.LogWarning(ex, "Startup managed plugin reconciliation failed");
         }
 
+        PluginEntryStaging? entryStaging = null;
         try
         {
             var pluginsConfig = appConfigMonitor?.Current.Plugins ?? new AppConfig.PluginsConfig();
-            if (!await syncService.SyncDueAsync(pluginsConfig, force: false, ct).ConfigureAwait(false))
+            var catalogChanged = await syncService.SyncDueAsync(pluginsConfig, force: false, ct).ConfigureAwait(false);
+            try
+            {
+                var gitSync = await new MarketplaceManager(craftHome, workspaceConfig.PersonalConfigPath, logger: logger)
+                    .SyncDueGitAsync(ct)
+                    .ConfigureAwait(false);
+                if (gitSync != null)
+                {
+                    catalogChanged |= gitSync.Marketplaces.Count > 0;
+                    entryStaging = await PluginEntryStaging.FetchInstalledAsync(
+                            Path.Combine(craftHome, "plugins"),
+                            builtInPluginSourceRoots,
+                            appConfigMonitor?.Current.Plugins,
+                            craftHome,
+                            marketplaceName: null,
+                            ct)
+                        .ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger?.LogWarning(ex, "Plugin marketplace sync failed");
+            }
+
+            if (!catalogChanged && entryStaging is not { IsEmpty: false })
                 return;
 
             await ReconcileStartupAsync(
                     craftHome,
                     source: "startup/registrySync",
-                    notifyWhenUnchanged: true,
+                    notifyWhenUnchanged: catalogChanged,
                     broadcastSnapshotUpdated,
-                    ct)
+                    ct,
+                    entryStaging)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -227,6 +255,10 @@ internal sealed class AppServerManagedPluginRefresher(
         catch (Exception ex)
         {
             logger?.LogWarning(ex, "Plugin registry sync failed");
+        }
+        finally
+        {
+            entryStaging?.Dispose();
         }
     }
 
@@ -260,11 +292,26 @@ internal sealed class AppServerManagedPluginRefresher(
             ct.ThrowIfCancellationRequested();
 
             var pluginId = PluginIds.IdFromKey(pluginKey);
+            var runsDotnet = dotnetRuntime?.Snapshot.Plugins.Any(plugin =>
+                PluginIds.EqualsCanonical(plugin.PluginId, pluginId)) == true;
+            if (runsDotnet)
+            {
+                var quiesce = await dotnetRuntime!.QuiesceForMutationAsync(pluginId, ct).ConfigureAwait(false);
+                if (quiesce.Outcome == PluginRuntimeMutationOutcome.NotApplied)
+                {
+                    diagnostics.AddRange(quiesce.Diagnostics);
+                    await dotnetRuntime.ReconcileAfterMutationAsync(pluginId, ct).ConfigureAwait(false);
+                    continue;
+                }
+            }
+
             var quiesceFailure = await QuiesceRootBackedContributionsAsync(pluginId, ct)
                 .ConfigureAwait(false);
             if (quiesceFailure != null)
             {
                 diagnostics.Add(quiesceFailure);
+                if (runsDotnet)
+                    await dotnetRuntime!.ReconcileAfterMutationAsync(pluginId, ct).ConfigureAwait(false);
                 continue;
             }
 
@@ -285,6 +332,15 @@ internal sealed class AppServerManagedPluginRefresher(
                         "PluginContributionRestoreFailed",
                         $"Plugin '{pluginId}' contributions could not be refreshed: {exception.Message}",
                         pluginId));
+                }
+
+                if (dotnetRuntime != null
+                    && (runsDotnet
+                        || PluginManifestParser.Load(Path.Combine(dataPath, "plugins", pluginId)).Manifest?.Dotnet != null))
+                {
+                    var reconcile = await dotnetRuntime.ReconcileAfterMutationAsync(pluginId, CancellationToken.None)
+                        .ConfigureAwait(false);
+                    diagnostics.AddRange(reconcile.Diagnostics);
                 }
             }
         }
@@ -327,7 +383,8 @@ internal sealed class AppServerManagedPluginRefresher(
         string source,
         bool notifyWhenUnchanged,
         Action<Contract.PluginSnapshotUpdatedNotification> broadcastSnapshotUpdated,
-        CancellationToken ct) =>
+        CancellationToken ct,
+        PluginEntryStaging? entryStaging = null) =>
         managementState.RunMutationAsync(async token =>
         {
             var result = await RefreshManagedPluginsLockedAsync(
@@ -336,7 +393,8 @@ internal sealed class AppServerManagedPluginRefresher(
                     source,
                     notifyWhenUnchanged,
                     requireSourceIdentity: true,
-                    token)
+                    token,
+                    entryStaging)
                 .ConfigureAwait(false);
 
             if (result.Changed || notifyWhenUnchanged)

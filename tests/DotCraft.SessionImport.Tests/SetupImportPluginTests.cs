@@ -266,5 +266,8 @@ public sealed class SetupImportPluginTests : IDisposable
             populate(destination);
             return Task.FromResult<string?>("fixture-revision");
         }
+
+        public Task<string?> ResolveRevisionAsync(MarketplaceSource source, CancellationToken ct) =>
+            Task.FromResult<string?>("fixture-revision");
     }
 }

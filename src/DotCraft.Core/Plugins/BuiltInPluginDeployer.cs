@@ -78,10 +78,14 @@ public sealed class BuiltInPluginDeployer(
 
                 var installed = PluginManifestParser.Load(targetRoot);
                 diagnostics.AddRange(installed.Diagnostics);
-                if (installed.Manifest == null || installed.Manifest.Dotnet != null || source.Manifest.Dotnet != null)
+                if (installed.Manifest == null
+                    || source.Manifest.Channel?.GetCompatibilityError() != null
+                    || marker == BuildMarker(source, marker))
                     continue;
 
-                if (source.Manifest.Channel?.GetCompatibilityError() == null && marker != BuildMarker(source, marker))
+                if (DotnetHostTooOld(source))
+                    diagnostics.Add(HostTooOld(source));
+                else
                     pending.Add(source.Key);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -222,6 +226,7 @@ public sealed class BuiltInPluginDeployer(
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var installedMarker = ManagedPluginMarker.Read(pluginDir);
+                PluginManifest? installedManifest = null;
                 if (updateOnly)
                 {
                     if (installedMarker == null
@@ -230,8 +235,14 @@ public sealed class BuiltInPluginDeployer(
 
                     var installed = PluginManifestParser.Load(pluginDir);
                     diagnostics.AddRange(installed.Diagnostics);
-                    if (installed.Manifest == null || installed.Manifest.Dotnet != null || source.Manifest.Dotnet != null)
+                    installedManifest = installed.Manifest;
+                    if (installedManifest == null)
                         continue;
+                    if (DotnetHostTooOld(source))
+                    {
+                        diagnostics.Add(HostTooOld(source));
+                        continue;
+                    }
                     if (source.Manifest.Channel?.GetCompatibilityError() is { } reason)
                     {
                         diagnostics.Add(PluginDiagnostic.Warning(reason,
@@ -257,10 +268,18 @@ public sealed class BuiltInPluginDeployer(
                 if (installedMarker == marker)
                     continue;
 
+                var previousFingerprint = installedManifest?.Dotnet != null
+                    && source.Manifest.Dotnet != null
+                    && HasSameRecordedSource(installedMarker!, source)
+                        ? DotNetExtensionFingerprint.Compute(installedManifest)
+                        : null;
+
                 timer.Restart();
                 ReplacePluginDirectory(source.PluginRoot, pluginDir, marker.Format(), cancellationToken, source.Manifest.Channel != null, source.EntryManifest);
                 replaceMs += timer.Elapsed.TotalMilliseconds;
                 replaceCount++;
+                if (previousFingerprint != null)
+                    CarryDotnetTrust(pluginId, pluginDir, previousFingerprint, diagnostics);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
@@ -286,6 +305,50 @@ public sealed class BuiltInPluginDeployer(
             "Startup stage {Stage} completed in {ElapsedMs}ms across {Count} plugins",
             "plugin-deploy-replace", replaceMs, replaceCount);
         return (replaceCount > 0, diagnostics);
+    }
+
+    private static bool DotnetHostTooOld(BuiltInPluginSource source) =>
+        source.Manifest.Dotnet is { } dotnet && !PluginHostVersion.Current.Satisfies(dotnet.MinHostVersion);
+
+    private static PluginDiagnostic HostTooOld(BuiltInPluginSource source) =>
+        PluginDiagnostic.Warning(
+            "PluginUpdateRequiresNewerHost",
+            $"The update for plugin '{source.Manifest.Id}' requires DotCraft {source.Manifest.Dotnet!.MinHostVersion} or later.",
+            source.Manifest.Id);
+
+    private static bool HasSameRecordedSource(ManagedPluginMarker marker, BuiltInPluginSource source) =>
+        source.MarketplaceName == null
+        || (!string.IsNullOrWhiteSpace(marker.SourceIdentity)
+            && string.Equals(marker.SourceIdentity, source.SourceIdentity, StringComparison.Ordinal));
+
+    private void CarryDotnetTrust(
+        string pluginId,
+        string pluginDir,
+        string previousFingerprint,
+        List<PluginDiagnostic> diagnostics)
+    {
+        if (string.IsNullOrWhiteSpace(userDataPath))
+            return;
+
+        try
+        {
+            DotNetExtensionTrust.CarryPersistedGrant(
+                Path.Combine(userDataPath, "config.json"),
+                pluginId,
+                previousFingerprint,
+                DotNetExtensionFingerprint.Compute(pluginDir));
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or InvalidOperationException
+                                              or PluginTrustPersistenceException)
+        {
+            diagnostics.Add(PluginDiagnostic.Warning(
+                "PluginTrustNotCarried",
+                $"Plugin '{pluginId}' was updated, but its trust could not be carried to the new version: {exception.Message}",
+                pluginId,
+                path: pluginDir));
+        }
     }
 
     private List<BuiltInPluginSource> DiscoverSources(List<PluginDiagnostic> diagnostics)

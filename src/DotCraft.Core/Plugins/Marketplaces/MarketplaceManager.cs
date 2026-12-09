@@ -215,6 +215,47 @@ public sealed class MarketplaceManager
         return new MarketplaceRefreshOutcome(refreshed, errors);
     }
 
+    public async Task<MarketplaceRefreshOutcome?> SyncDueGitAsync(CancellationToken ct)
+    {
+        if (!MarketplaceStore.TryClaimDueCheck(
+                _craftHome, PluginSourceRegistryCatalog.ArchiveRefreshInterval, DateTimeOffset.UtcNow))
+            return null;
+
+        var configured = PluginsConfigPersistence.ReadPluginRegistries(_configPath).ToList();
+        var refreshed = new List<MarketplaceEntry>();
+        var errors = new List<MarketplaceFailure>();
+        for (var index = 0; index < configured.Count; index++)
+        {
+            var entry = configured[index];
+            var entryName = entry.Name?.Trim() ?? string.Empty;
+            try
+            {
+                if (string.IsNullOrWhiteSpace(entry.Url))
+                    continue;
+                var source = MarketplaceSourceParser.FromConfigured(entry.SourceType, entry.Url, entry.Ref, entry.SparsePaths);
+                if (source.Kind != MarketplaceSourceKind.Git)
+                    continue;
+
+                var revision = await _fetcher.ResolveRevisionAsync(source, ct).ConfigureAwait(false);
+                if (revision != null
+                    && string.Equals(revision, entry.LastRevision, StringComparison.OrdinalIgnoreCase)
+                    && TryValidateConfiguredRoot(entry, out _, out _, out _))
+                {
+                    continue;
+                }
+
+                refreshed.Add(await RefreshOneAsync(configured, index, ct).ConfigureAwait(false));
+            }
+            catch (MarketplaceException ex)
+            {
+                _logger?.LogWarning(ex, "Failed to sync marketplace {Marketplace}.", entryName);
+                errors.Add(new MarketplaceFailure(entryName, ex.Code, ex.Message));
+            }
+        }
+
+        return new MarketplaceRefreshOutcome(refreshed, errors);
+    }
+
     private MarketplaceEntry HostMarketplaceEntry(PluginRegistrySource source)
     {
         var snapshot = new PluginRegistryArchiveCache(_craftHome).SnapshotRootFor(source.Url, source.MarketplacePath);

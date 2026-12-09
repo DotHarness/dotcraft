@@ -357,6 +357,8 @@ public sealed class MarketplaceManagerTests
 
     private sealed class FakeGitFetcher(Action<string> populate) : IMarketplaceGitFetcher
     {
+        private const string Revision = "fetched-revision";
+
         public int FetchCount { get; private set; }
 
         public MarketplaceException? FailWith { get; set; }
@@ -368,7 +370,10 @@ public sealed class MarketplaceManagerTests
                 throw FailWith;
 
             populate(destination);
-            return Task.FromResult<string?>("fetched-revision");
+            return Task.FromResult<string?>(Revision);
         }
+
+        public Task<string?> ResolveRevisionAsync(MarketplaceSource source, CancellationToken ct) =>
+            Task.FromResult<string?>(Revision);
     }
 }

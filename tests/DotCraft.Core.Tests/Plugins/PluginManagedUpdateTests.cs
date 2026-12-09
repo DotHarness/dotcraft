@@ -120,39 +120,61 @@ public sealed class PluginManagedUpdateTests : IDisposable
         Assert.Equal("v2", File.ReadAllText(Path.Combine(Installed, "signed-demo", "content.txt")));
     }
 
-    [Fact]
-    public void RefreshPlugin_WhenSourceBecomesDotNetPluginBeforeCommit_SkipsUpdate()
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void RefreshPlugin_CarriesDotNetTrustOnlyWhenPreviouslyGrantedAndSourceRecorded(
+        bool trustedBefore,
+        bool hasRecordedSource)
     {
-        WritePlugin("demo", "old");
-        var deployer = new BuiltInPluginDeployer(Installed, [Sources], _plugins);
-        deployer.DeployPlugin("demo@dotcraft-bundled");
+        var marketplace = Path.Combine(_root, "marketplace");
+        var source = Path.Combine(marketplace, "plugins");
+        WriteLocalMarketplace(marketplace, "team-mp", "demo", "v1");
+        WriteDotNetPlugin(source, "demo", "1.0.0", [1]);
+        var config = CreateLocalMarketplaceConfig("team-mp", marketplace);
+        var deployer = new BuiltInPluginDeployer(Installed, [], config, _root);
+        deployer.DeployPlugin("demo@team-mp");
+        var installedRoot = Path.Combine(Installed, "demo");
+        var previousFingerprint = DotNetExtensionFingerprint.Compute(installedRoot);
+        var trust = new DotNetExtensionTrustConfigStore(
+            DotNetExtensionTrustConfigStore.PathForConfig(Path.Combine(_root, "config.json")));
+        if (trustedBefore)
+            trust.SetTrusted("demo", previousFingerprint, isTrusted: true);
+        if (!hasRecordedSource)
+        {
+            var marker = ManagedPluginMarker.Read(installedRoot)! with { SourceIdentity = null };
+            File.WriteAllText(Path.Combine(installedRoot, BuiltInPluginDeployer.MarkerFile), marker.Format());
+        }
 
-        WritePlugin("demo", "new");
+        WriteDotNetPlugin(source, "demo", "2.0.0", [2]);
         var diagnostics = new List<PluginDiagnostic>();
-        Assert.Equal(["demo@dotcraft-bundled"], deployer.GetPendingUpdates(diagnostics, requireSourceIdentity: true));
+        Assert.Equal(["demo@team-mp"], deployer.GetPendingUpdates(diagnostics, requireSourceIdentity: hasRecordedSource));
 
-        Directory.CreateDirectory(Path.Combine(Sources, "demo", "dotnet"));
-        File.WriteAllBytes(Path.Combine(Sources, "demo", "dotnet", "demo.dll"), []);
-        File.WriteAllText(Path.Combine(Sources, "demo", "dotnet", "demo.deps.json"), "{}");
-        File.WriteAllText(Path.Combine(Sources, "demo", ".craft-plugin", "plugin.json"), """
-            {
-              "schemaVersion": 1,
-              "id": "demo",
-              "version": "2.0.0",
-              "displayName": "new",
-              "description": "Converted to .NET plugin.",
-              "dotnet": {
-                "minHostVersion": "0.1.0",
-                "entryAssembly": "./dotnet/demo.dll",
-                "entryType": "Demo.Ext"
-              },
-              "interface": { "displayName": "new" }
-            }
-            """);
-        Assert.NotNull(PluginManifestParser.Load(Path.Combine(Sources, "demo")).Manifest?.Dotnet);
+        Assert.True(deployer.RefreshPlugin("demo@team-mp", diagnostics, requireSourceIdentity: hasRecordedSource));
 
+        Assert.Equal([2], File.ReadAllBytes(Path.Combine(installedRoot, "dotnet", "demo.dll")));
+        var updatedFingerprint = DotNetExtensionFingerprint.Compute(installedRoot);
+        Assert.NotEqual(previousFingerprint, updatedFingerprint);
+        var grants = trust.Read().GetValueOrDefault("demo") ?? new HashSet<string>();
+        Assert.Equal(trustedBefore, grants.Contains(previousFingerprint));
+        Assert.Equal(trustedBefore && hasRecordedSource, grants.Contains(updatedFingerprint));
+    }
+
+    [Fact]
+    public void RefreshPlugin_KeepsDotNetPluginWhenUpdateNeedsNewerHost()
+    {
+        WriteDotNetPlugin("demo", "1.0.0", [1]);
+        var deployer = new BuiltInPluginDeployer(Installed, [Sources], _plugins, _root);
+        deployer.DeployPlugin("demo@dotcraft-bundled");
+        WriteDotNetPlugin(Sources, "demo", "2.0.0", [2], minHostVersion: "999.0.0");
+        var diagnostics = new List<PluginDiagnostic>();
+
+        Assert.Empty(deployer.GetPendingUpdates(diagnostics, requireSourceIdentity: true));
         Assert.False(deployer.RefreshPlugin("demo@dotcraft-bundled", diagnostics, requireSourceIdentity: true));
-        Assert.Equal("old", File.ReadAllText(Path.Combine(Installed, "demo", "content.txt")));
+
+        Assert.Contains(diagnostics, diagnostic => diagnostic.Code == "PluginUpdateRequiresNewerHost");
+        Assert.Equal([1], File.ReadAllBytes(Path.Combine(Installed, "demo", "dotnet", "demo.dll")));
     }
 
     [Fact]
@@ -278,6 +300,38 @@ public sealed class PluginManagedUpdateTests : IDisposable
             }
             """);
         File.WriteAllText(Path.Combine(pluginRoot, "content.txt"), content);
+    }
+
+    private void WriteDotNetPlugin(string id, string version, byte[] assembly) =>
+        WriteDotNetPlugin(Sources, id, version, assembly);
+
+    private static void WriteDotNetPlugin(
+        string sourceRoot,
+        string id,
+        string version,
+        byte[] assembly,
+        string minHostVersion = "0.1.0")
+    {
+        var plugin = Path.Combine(sourceRoot, id);
+        Directory.CreateDirectory(Path.Combine(plugin, ".craft-plugin"));
+        Directory.CreateDirectory(Path.Combine(plugin, "dotnet"));
+        File.WriteAllBytes(Path.Combine(plugin, "dotnet", $"{id}.dll"), assembly);
+        File.WriteAllText(Path.Combine(plugin, "dotnet", $"{id}.deps.json"), "{}");
+        File.WriteAllText(Path.Combine(plugin, ".craft-plugin", "plugin.json"), $$"""
+            {
+              "schemaVersion": 1,
+              "id": "{{id}}",
+              "version": "{{version}}",
+              "displayName": "{{id}}",
+              "description": "Managed .NET plugin fixture.",
+              "dotnet": {
+                "minHostVersion": "{{minHostVersion}}",
+                "entryAssembly": "./dotnet/{{id}}.dll",
+                "entryType": "Demo.Ext"
+              },
+              "interface": { "displayName": "{{id}}" }
+            }
+            """);
     }
 
     private void WritePlugin(string id, string content)

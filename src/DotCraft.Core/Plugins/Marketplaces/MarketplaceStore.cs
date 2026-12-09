@@ -7,6 +7,7 @@ internal static class MarketplaceStore
 {
     public const string InstalledMarketplacesDirectory = "marketplaces";
     private const string StagingDirectoryName = ".staging";
+    private const string CheckStampFileName = ".last-check";
 
     /// <summary>Root that holds one directory per materialized marketplace.</summary>
     public static string InstallRoot(string craftHome) =>
@@ -43,6 +44,36 @@ internal static class MarketplaceStore
         }
 
         return mapped;
+    }
+
+    public static bool TryClaimDueCheck(string craftHome, TimeSpan interval, DateTimeOffset now)
+    {
+        var installRoot = InstallRoot(craftHome);
+        try
+        {
+            Directory.CreateDirectory(installRoot);
+            using var stamp = new FileStream(
+                Path.Combine(installRoot, CheckStampFileName),
+                FileMode.OpenOrCreate,
+                FileAccess.ReadWrite,
+                FileShare.None);
+            using var reader = new StreamReader(stamp, leaveOpen: true);
+            if (DateTimeOffset.TryParse(reader.ReadToEnd().Trim(), out var lastCheck)
+                && now - lastCheck < interval
+                && lastCheck <= now)
+            {
+                return false;
+            }
+
+            stamp.SetLength(0);
+            using var writer = new StreamWriter(stamp);
+            writer.Write(now.ToString("O"));
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Creates a fresh empty staging directory inside the installed marketplace root.</summary>

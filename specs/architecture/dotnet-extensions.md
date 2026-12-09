@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| **Version** | 0.17.2 |
+| **Version** | 0.18.1 |
 | **Status** | Living |
-| **Date** | 2026-12-08 |
+| **Date** | 2026-12-09 |
 
 This specification defines trusted, in-process .NET extensions. The shared plugin manifest,
 discovery, installation, and content contributions remain owned by
@@ -57,9 +57,11 @@ installation, enablement, and trust as separate decisions:
   fingerprint. Clients do not choose the fingerprint. Grant adds that exact pair; revoke removes
   only that exact pair, leaving other grants for the same plugin id intact.
 - Changed .NET execution bytes or manifest contract require a grant for the new fingerprint without
-  erasing earlier grants. When the runtime observes revocation of an active fingerprint, it
-  withdraws the affected generations' external routes and signals work admitted through those
-  routes to stop before waiting on dependent cleanup.
+  erasing earlier grants. Managed updates can carry a grant under the [Plugin Registry](plugin-registry.md)
+  rules.
+- When the runtime observes revocation of an active fingerprint, it withdraws the affected
+  generations' external routes and signals work admitted through those routes to stop before waiting
+  on dependent cleanup.
 - A grant that cannot be persisted is not applied and activates nothing.
 - Workspace configuration cannot grant .NET trust.
 - Discovery, installation, and metadata preflight do not execute plugin code. Enabling an

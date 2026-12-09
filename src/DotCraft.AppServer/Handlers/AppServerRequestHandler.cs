@@ -103,7 +103,8 @@ public sealed class AppServerRequestHandler(
             RuntimeConfig,
             services.HookRunner,
             services.PluginManagementState,
-            services.LoggerFactory?.CreateLogger("DotCraft.Plugins"));
+            services.LoggerFactory?.CreateLogger("DotCraft.Plugins"),
+            services.DotNetExtensionRuntimeCoordinator);
 
     private AppServerThreadBinder ThreadBinder => _threadBinder ??=
         new AppServerThreadBinder(
