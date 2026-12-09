@@ -64,6 +64,8 @@ internal static class PluginContributionAdapters
                 new BackgroundTaskKindAdapter(value, invocation),
             ICommitMessageSuggester value when typeof(TContract) == typeof(ICommitMessageSuggester) =>
                 new CommitMessageSuggesterAdapter(value, invocation),
+            _ when typeof(TContract).IsCollectible =>
+                throw Unsupported(typeof(TContract), "The registration type must not be collectible. Register using the host-shared contract type."),
             _ => target
         };
         return (TContract)adapted;

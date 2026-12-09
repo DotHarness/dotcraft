@@ -204,7 +204,10 @@ The catalog reuses kernel contracts. Capability tiers are:
 Built-in contracts in this table use explicit host-owned adapters where stable metadata and lazy
 collections are copied while the gate is held, and async leases cover task completion and complete
 stream enumeration, not merely method return. Custom host-defined `IContributionContract` types
-outside this table pass through directly without a catalog allowlist.
+outside this table pass through directly without a catalog allowlist; the registration type must
+not be collectible. Revocation removes them from new resolutions but does not invalidate references
+already returned to consumers. The runtime does not gate or drain calls through those references;
+embedding hosts must coordinate their use with plugin teardown.
 
 The following are also closed plugin surfaces: root DI mutation, `IDotCraftModule`,
 `WorkspaceRuntime` composition, Session Core replacement, protocol handlers, persistence, and

@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Reflection.Emit;
 using DotCraft.Contributions;
 using DotCraft.Context;
 using DotCraft.Runtime;
@@ -85,6 +87,41 @@ public sealed class PluginContributionRegistrarTests
         await calls.CloseAsync();
         Assert.Empty(await registrar.DisposeTargetsAsync());
         Assert.True(custom.Disposed);
+    }
+
+    [Fact]
+    public async Task CollectibleRegistrationType_IsRejected()
+    {
+        var registry = new ContributionRegistry();
+        var registrar = Create(registry, out var calls);
+        var assembly = AssemblyBuilder.DefineDynamicAssembly(
+            new AssemblyName("CollectibleContributionTest"),
+            AssemblyBuilderAccess.RunAndCollect);
+        var module = assembly.DefineDynamicModule("Main");
+        var typeBuilder = module.DefineType(
+            "CollectiblePluginContribution",
+            TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class,
+            typeof(object),
+            [typeof(ICustomContribution)]);
+        var collectibleType = typeBuilder.CreateType()!;
+        var instance = Activator.CreateInstance(collectibleType)!;
+        var addMethod = typeof(IContributionRegistrar)
+            .GetMethod(nameof(IContributionRegistrar.Add))!
+            .MakeGenericMethod(collectibleType);
+
+        var invocationError = Assert.Throws<TargetInvocationException>(() =>
+            addMethod.Invoke(registrar, [instance, null]));
+        var error = Assert.IsType<InvalidOperationException>(invocationError.InnerException);
+        Assert.Contains("must not be collectible", error.Message, StringComparison.Ordinal);
+
+        registrar.Add<ICustomContribution>((ICustomContribution)instance);
+        registrar.Commit();
+        Assert.Same(instance, Assert.Single(registry.Resolve<ICustomContribution>()));
+
+        registrar.Revoke();
+        Assert.Empty(registry.Resolve<ICustomContribution>());
+        await calls.CloseAsync();
+        Assert.Empty(await registrar.DisposeTargetsAsync());
     }
 
     [Fact]
@@ -234,7 +271,7 @@ public sealed class PluginContributionRegistrarTests
         public string? GetContent(SystemPromptSectionContext context) => null;
     }
 
-    private interface ICustomContribution : IContributionContract
+    public interface ICustomContribution : IContributionContract
     {
     }
 
