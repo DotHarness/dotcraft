@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Anthropic.Models.Beta.Messages;
 using DotCraft.Agents;
 using DotCraft.Configuration;
+using DotCraft.Tools;
 using DotCraft.Tracing;
 using Microsoft.Extensions.AI;
 using OpenAI.Chat;
@@ -124,6 +125,44 @@ public sealed class RequestTests
         {
             stateDirectory.Delete(recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task AnthropicNativeDeferredToolSearchSendsBetaHeaderToolReferenceAndDeferredTool()
+    {
+        using var server = new LocalServer();
+        var runtime = RoutingTests.Runtime() with
+        {
+            EndPoint = server.Root,
+            ConfiguredEndPoint = server.Root,
+            Model = "anthropic/claude-opus-5.5",
+            BackendSettingsJson = """{"only":["anthropic"]}"""
+        };
+        var lookup = AIFunctionFactory.Create((string query) => query, "LookupTicket", "Look up a ticket.");
+        var registry = new DeferredToolActivationIndex([new DeferredToolEntry(lookup, "tracker", "tracker")], DeferredToolLoadingMode.Native);
+        var searchTool = new AnthropicToolSearchTool(registry, 5);
+        var searchResult = await searchTool.InvokeAsync(new AIFunctionArguments { ["query"] = "ticket" });
+
+        using var client = RoutingTests.Create(runtime).CreateChatClient(runtime);
+        var captured = server.Reply("anthropic");
+        var messages = new List<ChatMessage>
+        {
+            new(ChatRole.User, "Find ticket 42."),
+            new(ChatRole.Assistant, [new FunctionCallContent("call_search", searchTool.Name, new Dictionary<string, object?> { ["query"] = "ticket" })]),
+            new(ChatRole.Tool, [new FunctionResultContent("call_search", searchResult)])
+        };
+        await client.GetResponseAsync(messages, new ChatOptions { Tools = [searchTool] });
+
+        var request = await captured;
+        Assert.Contains("advanced-tool-use-2025-11-20", request.Betas);
+        var tools = request.Body["tools"]!.AsArray();
+        var deferred = Assert.Single(tools, item => item?["name"]?.GetValue<string>() == "tracker__LookupTicket")!;
+        Assert.True(deferred["defer_loading"]!.GetValue<bool>());
+        var toolResultMessage = request.Body["messages"]!.AsArray().Last()!;
+        var toolResultContent = toolResultMessage["content"]!.AsArray()[0]!["content"]!.AsArray();
+        Assert.Contains(toolResultContent, block =>
+            block?["type"]?.GetValue<string>() == "tool_reference"
+            && block["tool_name"]?.GetValue<string>() == "tracker__LookupTicket");
     }
 
     [Theory]

@@ -28,7 +28,9 @@ public sealed class RemoteHttpBackendTests
                     {
                         ContextBudget = budget,
                         Capabilities = new ModelProviderCapabilities { ToolCalling = false }
-                    }
+                    },
+                    ["fixture-default-caps"] = new(false, false, null, null,
+                        new ModelCatalogEntry { Id = "fixture-default-caps" }, ModelProviderProtocols.Anthropic)
                 },
                 BackendId: backendId,
                 OpenRouterRouting: JsonSerializer.SerializeToElement(new { Only = new[] { "not-applicable" } }),
@@ -47,7 +49,9 @@ public sealed class RemoteHttpBackendTests
         await using var host = services.BuildServiceProvider();
         var clients = host.GetRequiredService<ChatClientRegistry>();
         var models = await ModelProviderCatalog.FetchAsync(config, clients.RuntimeResolver, providerId);
-        Assert.Equal(modelId, Assert.Single(models.Models).Id);
+        Assert.Contains(models.Models, item => item.Id == modelId);
+        var defaultCapsRuntime = clients.ResolveMainRuntime(config, providerId, "fixture-default-caps");
+        Assert.True(defaultCapsRuntime.Capabilities.NativeDeferredToolLoading);
         var runtime = clients.ResolveMainRuntime(config, providerId, modelId);
         Assert.Equal(ModelProviderProtocols.Anthropic, runtime.Protocol);
         Assert.NotEqual(new Uri(catalog.Providers[0].Endpoint).Host, new Uri(runtime.EndPoint).Host);

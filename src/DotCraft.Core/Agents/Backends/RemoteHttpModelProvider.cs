@@ -41,7 +41,7 @@ internal sealed class RemoteHttpModelProvider(ModelProviderRegistry native) : IM
             ModelMetadata = adaptation.Model,
             MaxOutputTokens = maxOutputTokens,
             Capabilities = adaptation.Capabilities
-                ?? ModelProviderCapabilities.ForProtocol(protocol) with { NativeDeferredToolLoading = false },
+                ?? ModelProviderCapabilities.ForProtocol(protocol),
             SupportsImageGeneration = false,
             SupportsFreeformTools = false
         };
