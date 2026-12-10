@@ -5,6 +5,10 @@
   background: var(--bg-primary);
 }
 
+.dc-browser-guest[data-layer='dialog'] {
+  z-index: 901;
+}
+
 .dc-browser-guest webview {
   display: flex;
   width: 100%;

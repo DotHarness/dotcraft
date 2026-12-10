@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { useT } from '../../contexts/LocaleContext'
 import { useHostFilesUnavailable } from '../../hooks/useHostFilesUnavailable'
 import { addToast } from '../../stores/toastStore'
@@ -7,6 +7,7 @@ import { resolveLocalReference, type LocalReference } from '../../utils/referenc
 import { ActionTooltip } from '../ui/ActionTooltip'
 import type { ContextMenuPosition } from '../ui/ContextMenu'
 import { FileTypeIcon } from '../ui/FileTypeIcon'
+import { ConversationFilesContext } from './conversationFiles'
 import { isFolderReference, referenceBaseName } from './fileRefIconDom'
 import { ReferencePathContextMenu } from './ReferencePathContextMenu'
 
@@ -15,9 +16,9 @@ export function FileRefChip({
   targetPath,
   label,
   className,
-  workspacePath,
+  workspacePath: openWorkspacePath,
   activeThreadId,
-  remoteWorkspaceActive,
+  remoteWorkspaceActive: openWorkspaceRemote,
   onOpen
 }: {
   displayPath: string
@@ -30,7 +31,11 @@ export function FileRefChip({
   onOpen?: (threadId: string) => void
 }): JSX.Element {
   const t = useT()
-  const hostFilesUnavailable = useHostFilesUnavailable()
+  const files = useContext(ConversationFilesContext)
+  const workspacePath = files?.workspacePath ?? openWorkspacePath
+  const remoteWorkspaceActive = files ? !files.open : openWorkspaceRemote
+  const openHostFilesUnavailable = useHostFilesUnavailable()
+  const hostFilesUnavailable = files ? !files.open : openHostFilesUnavailable
   const [contextMenu, setContextMenu] = useState<{ position: ContextMenuPosition; reference: LocalReference } | null>(null)
   const fileName = referenceBaseName(displayPath)
   const reference = resolveLocalReference(targetPath, workspacePath)
@@ -71,6 +76,7 @@ export function FileRefChip({
             target: targetPath,
             workspacePath,
             threadId: activeThreadId,
+            openFile: files?.open,
             t
           })
         }}

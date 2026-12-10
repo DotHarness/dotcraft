@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useT } from '../../../../contexts/LocaleContext'
-import { useDetailPanelStore } from '../../../../stores/detailPanelStore'
-import type { FileViewerTab } from '../../../../../shared/viewer/types'
 import { Skeleton } from '../../../ui/Skeleton'
 import { FileChangedNotice } from '../FileChangedNotice'
 import type { FilePreviewProps } from '../filePreview'
 import { UnavailableNotice } from '../UnavailableNotice'
 import { useViewerFileVersion } from '../useViewerFileVersion'
+import { useFileReveal } from '../viewerChat'
 import { SpreadsheetSheetView } from './SpreadsheetSheetView'
 import { useSpreadsheetData } from './useSpreadsheetData'
 import './spreadsheet.css'
@@ -20,29 +19,17 @@ export function SpreadsheetViewer({ absolutePath, relativePath, tabId }: FilePre
   const [attempt, setAttempt] = useState(0)
   const [zoom, setZoom] = useState(1)
   const data = useSpreadsheetData(absolutePath, version, sheetIndex, attempt)
-  const threadId = useDetailPanelStore((state) => state.currentThreadId)
-  const reveal = useDetailPanelStore((state) => {
-    if (!state.currentThreadId) return null
-    const tab = state.getThreadState(state.currentThreadId).tabs.find((entry) => entry.id === tabId)
-    return (tab as FileViewerTab | undefined)?.pendingReveal ?? null
-  })
+  const { reveal, onRevealed } = useFileReveal(tabId)
 
   const result = data.result
   useEffect(() => {
-    if (!reveal || !result || !threadId) return
+    if (!reveal || !result) return
     const target = reveal.location.sheet
     if (!target || target === result.sheet.name) return
     const index = result.sheets.findIndex((sheet) => sheet.name === target)
     if (index >= 0) setSheetIndex(index)
-    else useDetailPanelStore.getState().clearPendingReveal(threadId, tabId, reveal.revision)
-  }, [reveal, result, threadId, tabId])
-
-  const onRevealed = useCallback(
-    (revision: number) => {
-      if (threadId) useDetailPanelStore.getState().clearPendingReveal(threadId, tabId, revision)
-    },
-    [threadId, tabId]
-  )
+    else onRevealed(reveal.revision)
+  }, [reveal, result, onRevealed])
 
   if (data.status === 'error') {
     return (

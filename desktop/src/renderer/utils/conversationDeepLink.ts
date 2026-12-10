@@ -91,6 +91,7 @@ interface OpenConversationLinkParams {
   forceNew?: boolean
   destination?: WebLinkDestination
   sourceContextDir?: string
+  openFile?: (file: { absolutePath: string; hint?: FileNavigationHint }) => void
   t: Translator
 }
 
@@ -118,6 +119,10 @@ export async function openConversationLink(params: OpenConversationLinkParams): 
   }
 
   if (resolution.kind === 'file') {
+    if (params.openFile) {
+      params.openFile({ absolutePath: resolution.absolutePath, hint: resolution.hint })
+      return true
+    }
     return openFileViewer({
       threadId: params.threadId,
       workspacePath: params.workspacePath,

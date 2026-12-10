@@ -114,6 +114,7 @@
     "esbuild": "^0.25.12",
     "jsdom": "^29.1.1",
     "micromark-util-types": "^2.0.3",
+    "pdfjs-dist": "^6.5.438",
     "playwright": "^1.58.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

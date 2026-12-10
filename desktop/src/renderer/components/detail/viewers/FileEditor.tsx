@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import {
   EditorState,
   StateEffect,
@@ -38,6 +38,7 @@ import { useFindStore } from '../../../stores/findStore'
 import { useDetailPanelStore } from '../../../stores/detailPanelStore'
 import { useFileEditorStore } from '../../../stores/fileEditorStore'
 import { openConversationLink } from '../../../utils/conversationDeepLink'
+import { ConversationFilesContext } from '../../conversation/conversationFiles'
 import { IconButton } from '../../ui/IconButton'
 import { editorHighlight } from './editorHighlight'
 import { markdownEditing } from './markdownEditing'
@@ -69,6 +70,7 @@ export function FileEditor({
   const t = useT()
   const theme = useDocumentThemeMode()
   const pool = useHighlighterPool()
+  const files = useContext(ConversationFilesContext)
   const host = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
   const [revision, setRevision] = useState(0)
@@ -91,8 +93,10 @@ export function FileEditor({
             if (!viewer.currentThreadId || !viewer.currentWorkspacePath) return
             void openConversationLink({
               target: href,
-              workspacePath: viewer.currentWorkspacePath,
+              workspacePath: files?.workspacePath ?? viewer.currentWorkspacePath,
               threadId: viewer.currentThreadId,
+              destination: files?.webDestination,
+              openFile: files?.open,
               t
             })
           })

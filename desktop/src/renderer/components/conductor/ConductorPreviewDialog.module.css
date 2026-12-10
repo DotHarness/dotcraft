@@ -1,0 +1,142 @@
+.scrim {
+  position: fixed;
+  z-index: 900;
+  inset: 0;
+  display: flex;
+  padding: var(--preview-dialog-top) 28px 28px;
+  background: var(--overlay-scrim);
+  container-type: inline-size;
+}
+
+.dialog {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 12px;
+  outline: none;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg);
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 12px 10px 18px;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.heading {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.title,
+.address {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  color: var(--text-primary);
+  font-size: var(--type-ui-size);
+  font-weight: 600;
+  line-height: var(--type-ui-line-height);
+}
+
+.address {
+  color: var(--text-dimmed);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+}
+
+.switch {
+  display: none;
+  flex: none;
+  margin-right: 6px;
+}
+
+.actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+
+.page {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  background: var(--bg-primary);
+}
+
+.file {
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.chat {
+  display: flex;
+  width: 380px;
+  min-width: 0;
+  min-height: 0;
+  flex: none;
+  flex-direction: column;
+  border-left: 1px solid var(--border-default);
+  background: var(--bg-primary);
+}
+
+.chat > * {
+  min-height: 0;
+  flex: 1;
+}
+
+.notice {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  color: var(--text-primary);
+  font-size: var(--type-ui-size);
+  text-align: center;
+}
+
+.notice p {
+  max-width: 320px;
+  margin: 0 0 6px;
+  color: var(--text-secondary);
+  font-size: var(--type-secondary-size);
+}
+
+@container (max-width: 820px) {
+  .switch {
+    display: inline-flex;
+  }
+
+  .chat {
+    width: 100%;
+    border-left: 0;
+  }
+
+  .dialog[data-view='page'] .chat,
+  .dialog[data-view='chat'] .actions,
+  .dialog[data-view='chat'] .page {
+    display: none;
+  }
+}

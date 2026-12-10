@@ -1,9 +1,7 @@
 import { useRef } from 'react'
-import { useT } from '../../contexts/LocaleContext'
 import { useDetailPanelStore, type SystemDetailTab } from '../../stores/detailPanelStore'
 import { useThreadStore } from '../../stores/threadStore'
-import { useFileEditorStore } from '../../stores/fileEditorStore'
-import { useConfirmDialog } from '../ui/ConfirmDialog'
+import { useReleaseFileEditor } from '../detail/viewers/useReleaseFileEditor'
 
 export type DetailTabRef =
   | { kind: 'system'; id: SystemDetailTab }
@@ -48,27 +46,13 @@ export interface DetailPanelTabClose {
 }
 
 export function useDetailPanelTabClose(): DetailPanelTabClose {
-  const t = useT()
-  const confirm = useConfirmDialog()
+  const releaseFileEditor = useReleaseFileEditor()
   const closingTabs = useRef(new Set<string>())
 
   const closeViewerTab = async (threadId: string, tabId: string): Promise<boolean> => {
     const closing = useDetailPanelStore.getState().getThreadState(threadId).tabs.find((tab) => tab.id === tabId)
     if (!closing) return false
-    if (closing.kind === 'file' && closing.contentClass === 'text') {
-      const saved = await useFileEditorStore.getState().save(tabId)
-      if (!saved) {
-        const discard = await confirm({
-          title: t('viewer.discardChangesTitle'),
-          message: t('viewer.discardChangesMessage'),
-          cancelLabel: t('viewer.continueViewing'),
-          confirmLabel: t('viewer.discardChanges'),
-          danger: true
-        })
-        if (!discard) return false
-      }
-      useFileEditorStore.getState().discard(tabId)
-    }
+    if (closing.kind === 'file' && closing.contentClass === 'text' && !await releaseFileEditor(tabId)) return false
     if (closing.kind === 'browser') {
       void window.api.workspace.viewer.browser.destroy({ tabId: closing.id })
     } else if (closing.kind === 'terminal') {

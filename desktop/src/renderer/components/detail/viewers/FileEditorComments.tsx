@@ -5,16 +5,15 @@ import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemir
 import { MessageSquarePlus } from 'lucide-react'
 import type { ComposerContextRecord, DiffAnnotationContext, LineCommentContext } from '../../../../shared/composerContext'
 import { useT } from '../../../contexts/LocaleContext'
-import { useConversationStore } from '../../../stores/conversationStore'
 import { useComposerContextStore } from '../../../stores/composerContextStore'
 import { useFileEditorStore } from '../../../stores/fileEditorStore'
-import { useDetailPanelStore } from '../../../stores/detailPanelStore'
 import { lineHasComment, useLineCommentDraftStore } from '../../../stores/lineCommentDraftStore'
 import { modelReviewCommentsForFile, parseModelReviewComments } from '../../../utils/modelReviewComments'
 import { LineCommentCard, ModelLineCommentCard, lineCommentLabel } from '../../code/LineCommentCard'
 import { Button } from '../../ui/Button'
 import { sameFilePath } from '../../../../shared/workspaceProjectKey'
 import { sendComposer } from '../../conversation/composerSend'
+import { useCommentChat } from './viewerChat'
 
 interface Anchor {
   line: number
@@ -84,9 +83,7 @@ export function FileEditorComments({
   preview: boolean
 }): JSX.Element | null {
   const t = useT()
-  const threadId = useDetailPanelStore((state) => state.currentThreadId)
-  const workspacePath = useDetailPanelStore((state) => state.currentWorkspacePath)
-  const turns = useConversationStore((state) => state.turns)
+  const { threadId, workspacePath, turns } = useCommentChat()
   const contexts = useComposerContextStore((state) => state.getContexts(threadId ?? ''))
   const drafts = useLineCommentDraftStore((state) => (threadId ? state.getDrafts(threadId) : EMPTY))
   const containers = useRef(new Map<string, HTMLElement>())

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { DiffAnnotationContext } from '../../../shared/composerContext'
 import { useT } from '../../contexts/LocaleContext'
 import { Button } from '../ui/Button'
@@ -7,6 +7,7 @@ import { Textarea } from '../ui/Input'
 import { CurrentUserAvatar } from '../ui/UserAvatar'
 import { VoiceInputControl } from '../conversation/VoiceInputControl'
 import { focusComposer } from '../conversation/composerFocus'
+import { ViewerChatContext } from '../detail/viewers/viewerChat'
 import { useInlineVoice } from '../conversation/useInlineVoice'
 import './line-comment.css'
 import { isSendNowShortcut } from '../conversation/composerSend'
@@ -90,6 +91,7 @@ export function LineCommentCard({
     onChange?.(value)
   }
   const voice = useInlineVoice({ getText: () => comment, setText: update })
+  const viewerChat = useContext(ViewerChatContext)
   const canSubmit = comment.length > 0 && !voice.busy
 
   useLayoutEffect(() => {
@@ -106,7 +108,8 @@ export function LineCommentCard({
     else onSubmit(comment)
     setEditing(false)
     input.current?.blur()
-    focusComposer()
+    if (viewerChat) viewerChat.focusComposer()
+    else focusComposer()
   }
 
   function cancel() {

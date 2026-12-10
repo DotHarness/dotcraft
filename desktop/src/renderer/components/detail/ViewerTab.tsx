@@ -10,13 +10,10 @@ import { SideChatTab } from '../sideChat/SideChatTab'
 import { AutomationViewerTab } from '../automations/AutomationViewerTab'
 import { IconButton } from '../ui/IconButton'
 import { useFileEditorStore } from '../../stores/fileEditorStore'
-import { previewUnavailableReason, type FilePreviewProps } from './viewers/filePreview'
-import { UnavailableNotice } from './viewers/UnavailableNotice'
+import { isMarkdownPath, previewUnavailableReason } from './viewers/filePreview'
+import { FileViewer } from './viewers/FileViewer'
 import { useFileViewerRestore } from '../../hooks/useFileViewerRestore'
 
-const LazyFileEditor = lazy(() =>
-  import('./viewers/FileEditor').then((m) => ({ default: m.FileEditor }))
-)
 const LazyBrowserViewerTab = lazy(() =>
   import('./viewers/BrowserViewerTab').then((m) => ({ default: m.BrowserViewerTab }))
 )
@@ -26,29 +23,8 @@ const LazyTerminalViewerTab = lazy(() =>
 const LazyWorkflowViewerTab = lazy(() =>
   import('./viewers/WorkflowViewerTab').then((m) => ({ default: m.WorkflowViewerTab }))
 )
-const LazyImageViewer = lazy(() =>
-  import('./viewers/ImageViewer').then((m) => ({ default: m.ImageViewer }))
-)
-const LazyPdfViewer = lazy(() =>
-  import('./viewers/PdfViewer').then((m) => ({ default: m.PdfViewer }))
-)
-const LazySpreadsheetViewer = lazy(() =>
-  import('./viewers/spreadsheet/SpreadsheetViewer').then((m) => ({ default: m.SpreadsheetViewer }))
-)
-const LazyPresentationViewer = lazy(() =>
-  import('./viewers/presentation/PresentationViewer').then((m) => ({ default: m.PresentationViewer }))
-)
-const LazyVideoViewer = lazy(() =>
-  import('./viewers/video/VideoViewer').then((m) => ({ default: m.VideoViewer }))
-)
-
 interface ViewerTabProps {
   tabId: string
-}
-
-function isMarkdownPath(filePath: string): boolean {
-  const normalized = filePath.replace(/\\/g, '/').toLowerCase()
-  return normalized.endsWith('.md') || normalized.endsWith('.mdx')
 }
 
 export function ViewerTab({ tabId }: ViewerTabProps): JSX.Element {
@@ -140,12 +116,6 @@ export function ViewerTab({ tabId }: ViewerTabProps): JSX.Element {
   }
 
   const markdown = isMarkdownPath(tab.absolutePath)
-  const unavailable = previewUnavailableReason(tab.contentClass, tab.sizeBytes)
-  const preview: FilePreviewProps = {
-    absolutePath: tab.absolutePath,
-    relativePath: tab.relativePath,
-    tabId: tab.id
-  }
   const isPlainText = tab.contentClass === 'text' && !markdown
   const wordWrap = tab.wordWrap !== false
 
@@ -164,37 +134,22 @@ export function ViewerTab({ tabId }: ViewerTabProps): JSX.Element {
           const currentMode = editorSession?.mode ?? 'preview'
           void switchEditorMode(tab.id, currentMode === 'preview' ? 'source' : 'preview')
         } : undefined}
-        slideSidebar={tab.contentClass === 'presentation' && !unavailable
+        slideSidebar={tab.contentClass === 'presentation' && !previewUnavailableReason(tab.contentClass, tab.sizeBytes)
           ? { visible: slideSidebarVisible, onToggle: toggleSlideSidebar }
           : undefined}
       />
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row' }}>
         <div style={{ flex: '1 1 0', minWidth: 160, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-          {unavailable ? (
-            <UnavailableNotice absolutePath={tab.absolutePath} relativePath={tab.relativePath} reason={unavailable} />
-          ) : (
-            <Suspense fallback={suspenseFallback}>
-              {tab.contentClass === 'text' && (
-                <LazyFileEditor
-                  tabId={tab.id}
-                  absolutePath={tab.absolutePath}
-                  markdown={markdown}
-                  wordWrap={wordWrap}
-                  navigationHint={tab.navigationHint}
-                  navigationRevision={tab.navigationRevision}
-                />
-              )}
-              {tab.contentClass === 'image' && (
-                <LazyImageViewer key={tab.id} absolutePath={tab.absolutePath} sizeBytes={tab.sizeBytes} />
-              )}
-              {tab.contentClass === 'pdf' && (
-                <LazyPdfViewer key={tab.id} absolutePath={tab.absolutePath} />
-              )}
-              {tab.contentClass === 'spreadsheet' && <LazySpreadsheetViewer key={tab.id} {...preview} />}
-              {tab.contentClass === 'presentation' && <LazyPresentationViewer key={tab.id} {...preview} />}
-              {tab.contentClass === 'video' && <LazyVideoViewer key={tab.id} {...preview} />}
-            </Suspense>
-          )}
+          <FileViewer
+            absolutePath={tab.absolutePath}
+            relativePath={tab.relativePath}
+            tabId={tab.id}
+            sizeBytes={tab.sizeBytes}
+            contentClass={tab.contentClass}
+            wordWrap={wordWrap}
+            navigationHint={tab.navigationHint}
+            navigationRevision={tab.navigationRevision}
+          />
         </div>
 
         {explorerVisible && (

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { Pencil, SlidersHorizontal, X } from 'lucide-react'
 import type {
   ComposerContextRecord,
@@ -16,6 +16,7 @@ import { openFileViewer } from '../../utils/conversationDeepLink'
 import { toWorkspaceRelativePath } from '../../utils/workspacePaths'
 import { IconButton } from '../ui/IconButton'
 import { ContextCommentEditor } from './ContextCommentEditor'
+import { ConversationFilesContext } from './conversationFiles'
 import { FeedbackImage } from './FeedbackImage'
 import { FeedbackPill } from './FeedbackPill'
 import { FileRefChip } from './FileRefChip'
@@ -160,7 +161,9 @@ function fileName(path: string): string {
 
 function LineCommentList({ comments }: { comments: LineCommentContext[] }): JSX.Element {
   const t = useT()
-  const workspacePath = useConversationStore((state) => state.workspacePath)
+  const files = useContext(ConversationFilesContext)
+  const openWorkspacePath = useConversationStore((state) => state.workspacePath)
+  const workspacePath = files?.workspacePath ?? openWorkspacePath
   const remoteWorkspaceActive = useConversationStore((state) => state.remoteWorkspaceActive)
   const viewerScopeId = useDetailPanelStore((state) => state.currentThreadId)
   const chip = (comment: LineCommentContext, targetPath: string, label: string, onOpen?: (threadId: string) => void) => (
@@ -176,14 +179,9 @@ function LineCommentList({ comments }: { comments: LineCommentContext[] }): JSX.
     />
   )
   const openTarget = (comment: FileAnnotationContext) => (threadId: string) => {
-    void openFileViewer({
-      threadId,
-      workspacePath,
-      absolutePath: comment.path,
-      forceNew: false,
-      reveal: { targetKind: comment.targetKind, location: comment.location },
-      t
-    })
+    const file = { absolutePath: comment.path, reveal: { targetKind: comment.targetKind, location: comment.location } }
+    if (files?.open) files.open(file)
+    else void openFileViewer({ ...file, threadId, workspacePath, forceNew: false, t })
   }
   return (
     <div className="dc-feedback-list">

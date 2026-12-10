@@ -1,158 +1,56 @@
-/**
- * The image src is a `dotcraft-viewer://` URL, served from the main process with
- * workspace boundary enforcement.
- */
-import { useState, useRef, useCallback } from 'react'
-import { useT } from '../../../contexts/LocaleContext'
-import { buildViewerUrlRenderer } from '../../../utils/viewerUrl'
-import { ZoomIn, ZoomOut, Maximize2 } from 'lucide-react'
-import { IconButton } from '../../ui/IconButton'
+import { useState } from 'react'
+import { basename } from '../../../utils/path'
+import { buildVersionedViewerUrl } from '../../../utils/viewerUrl'
+import { FileChangedNotice } from './FileChangedNotice'
+import { formatPreviewSize, type FilePreviewProps } from './filePreview'
+import { SheetScroller, type SheetSize } from './spots/SheetScroller'
+import { SpotLayer } from './spots/SpotLayer'
+import styles from './spots/spots.module.css'
+import { UnavailableNotice } from './UnavailableNotice'
+import { useViewerFileVersion } from './useViewerFileVersion'
+import { useFileReveal } from './viewerChat'
 
-interface ImageViewerProps {
-  absolutePath: string
-  sizeBytes?: number
-}
+const UNSIZED: SheetSize = { width: 300, height: 150 }
 
-export function ImageViewer({ absolutePath, sizeBytes }: ImageViewerProps): JSX.Element {
-  const t = useT()
-  const [scale, setScale] = useState(1)
-  const [fitMode, setFitMode] = useState(true)
-  const [loadError, setLoadError] = useState(false)
-  const [dimensions, setDimensions] = useState<{ w: number; h: number } | null>(null)
-  const containerRef = useRef<HTMLDivElement>(null)
-  const imgRef = useRef<HTMLImageElement>(null)
+export function ImageViewer({ absolutePath, relativePath, tabId, sizeBytes }: FilePreviewProps): JSX.Element {
+  const { version, stale, refresh } = useViewerFileVersion(absolutePath)
+  const { reveal, onRevealed } = useFileReveal(tabId)
+  const [size, setSize] = useState<SheetSize | null>(null)
+  const [failed, setFailed] = useState(false)
 
-  const src = buildViewerUrlRenderer(absolutePath)
-
-  const handleZoomIn = useCallback(() => {
-    setFitMode(false)
-    setScale((s) => Math.min(s * 1.25, 8))
-  }, [])
-
-  const handleZoomOut = useCallback(() => {
-    setFitMode(false)
-    setScale((s) => Math.max(s / 1.25, 0.1))
-  }, [])
-
-  const handleFit = useCallback(() => {
-    setFitMode(true)
-    setScale(1)
-  }, [])
-
-  const handle100 = useCallback(() => {
-    setFitMode(false)
-    setScale(1)
-  }, [])
-
-  if (loadError) {
-    return (
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        height: '100%',
-        color: 'var(--text-secondary)',
-        fontSize: '13px'
-      }}>
-        {t('viewer.readFailed')}
-      </div>
-    )
+  if (failed) {
+    const retry = (): void => {
+      setFailed(false)
+      refresh()
+    }
+    return <UnavailableNotice absolutePath={absolutePath} relativePath={relativePath} reason={{ kind: 'load', onRetry: retry }} />
   }
 
+  const info = [size && `${size.width} × ${size.height}`, sizeBytes !== undefined && formatPreviewSize(sizeBytes)].filter(Boolean).join(' · ')
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
-      <div style={{
-        display: 'flex',
-        gap: '4px',
-        padding: '4px 8px',
-        borderBottom: '1px solid var(--border-default)',
-        flexShrink: 0,
-        alignItems: 'center'
-      }}>
-        <ToolbarButton onClick={handleZoomOut} title={t('viewer.zoomOut')}>
-          <ZoomOut size={14} aria-hidden style={{ display: 'block' }} />
-        </ToolbarButton>
-        <span style={{ fontSize: '12px', color: 'var(--text-secondary)', minWidth: '40px', textAlign: 'center' }}>
-          {fitMode ? 'Fit' : `${Math.round(scale * 100)}%`}
-        </span>
-        <ToolbarButton onClick={handleZoomIn} title={t('viewer.zoomIn')}>
-          <ZoomIn size={14} aria-hidden style={{ display: 'block' }} />
-        </ToolbarButton>
-        <ToolbarButton onClick={handleFit} title={t('viewer.zoomFit')}>
-          <Maximize2 size={14} aria-hidden style={{ display: 'block' }} />
-        </ToolbarButton>
-        <ToolbarButton onClick={handle100} title="100%">
-          <span style={{ fontSize: '11px', fontWeight: 500 }}>1:1</span>
-        </ToolbarButton>
-        <span
-          aria-label={t('viewer.imageInfo')}
-          style={{
-            marginLeft: 'auto',
-            fontSize: '11px',
-            color: 'var(--text-tertiary, var(--text-secondary))',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            maxWidth: '180px'
-          }}
-        >
-          {dimensions && `${dimensions.w} × ${dimensions.h}px`}
-          {dimensions && sizeBytes !== undefined && '  ·  '}
-          {sizeBytes !== undefined && formatBytes(sizeBytes)}
-        </span>
-      </div>
-
-      <div
-        ref={containerRef}
-        style={{
-          flex: 1,
-          overflow: fitMode ? 'hidden' : 'auto',
-          display: 'flex',
-          alignItems: fitMode ? 'center' : 'flex-start',
-          justifyContent: fitMode ? 'center' : 'flex-start',
-          padding: fitMode ? '8px' : '16px'
-        }}
-      >
-        <img
-          ref={imgRef}
-          src={src}
-          alt={absolutePath.replace(/\\/g, '/').split('/').pop()}
-          onLoad={(e) => {
-            const img = e.currentTarget
-            setDimensions({ w: img.naturalWidth, h: img.naturalHeight })
-          }}
-          onError={() => setLoadError(true)}
-          draggable={false}
-          style={{
-            display: 'block',
-            maxWidth: fitMode ? '100%' : 'none',
-            maxHeight: fitMode ? '100%' : 'none',
-            width: fitMode ? 'auto' : `${scale * 100}%`,
-            height: fitMode ? 'auto' : 'auto',
-            transform: 'none',
-            transformOrigin: 'top left',
-            imageRendering: scale > 2 ? 'pixelated' : 'auto'
-          }}
-        />
-      </div>
-    </div>
+    <>
+      {stale && <FileChangedNotice onRefresh={refresh} />}
+      <SheetScroller size={size} info={info}>
+        {(scale, scroller) => (
+          <div
+            className={styles.sheet}
+            style={size
+              ? { width: size.width * scale, height: size.height * scale, imageRendering: scale > 2 ? 'pixelated' : undefined }
+              : { visibility: 'hidden' }}
+          >
+            <img
+              src={buildVersionedViewerUrl(absolutePath, version)}
+              alt={basename(absolutePath)}
+              draggable={false}
+              onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => setSize(naturalWidth && naturalHeight
+                ? { width: naturalWidth, height: naturalHeight }
+                : UNSIZED)}
+              onError={() => setFailed(true)}
+            />
+            {size && <SpotLayer path={absolutePath} scroller={scroller} reveal={reveal} onRevealed={onRevealed} />}
+          </div>
+        )}
+      </SheetScroller>
+    </>
   )
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-function ToolbarButton({
-  onClick,
-  title,
-  children
-}: {
-  onClick: () => void
-  title: string
-  children: React.ReactNode
-}): JSX.Element {
-  return <IconButton size={24} radius={6} label={title} tooltipLabel={title} tooltipPlacement="bottom" onClick={onClick} icon={children} />
 }

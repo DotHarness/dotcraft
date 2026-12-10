@@ -129,10 +129,12 @@ import type {
   ReadTextResult,
   WriteTextParams,
   ListDirParams,
+  ReadPdfParams,
   ReadTextParams,
   WatchTextParams,
   WriteTextResult,
-  TextFileChangedPayload
+  TextFileChangedPayload,
+  ViewerProjectScope
 } from '../shared/viewer/types'
 export type {
   BrowserUseApprovalRequestPayload,
@@ -1158,6 +1160,10 @@ const api = {
         return ipcRenderer.invoke('workspace:viewer:read-presentation', params)
       },
 
+      readPdf(params: ReadPdfParams): Promise<Uint8Array<ArrayBuffer>> {
+        return ipcRenderer.invoke('workspace:viewer:read-pdf', params)
+      },
+
       writeText(params: WriteTextParams): Promise<WriteTextResult> {
         return ipcRenderer.invoke('workspace:viewer:write-text', params)
       },
@@ -1184,7 +1190,7 @@ const api = {
         return ipcRenderer.invoke('workspace:viewer:authorize-file', params)
       },
 
-      toViewerUrl(params: { absolutePath: string }): Promise<{ url: string }> {
+      toViewerUrl(params: { absolutePath: string; scope?: ViewerProjectScope }): Promise<{ url: string }> {
         return ipcRenderer.invoke('workspace:viewer:to-viewer-url', params)
       },
 
@@ -1265,6 +1271,9 @@ const api = {
         },
         openExternal(params: { tabId: string }): Promise<void> {
           return ipcRenderer.invoke('viewer:browser:open-external', params)
+        },
+        capture(params: { tabId: string }): Promise<string> {
+          return ipcRenderer.invoke('viewer:browser:capture', params)
         },
         snapshot(params: { tabId: string }): Promise<{
           tabId: string

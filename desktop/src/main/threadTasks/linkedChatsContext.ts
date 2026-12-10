@@ -56,6 +56,7 @@ export function linkedChatsAdditionalContext(
 
 function formatLinkedState(link: LinkedChat): string {
   if (link.status === 'waitingForInput') {
+    if (link.waitingFor === 'question') return `needs the user (asked: "${sanitizeTitle(link.question ?? '')}")`
     const wait = formatWaitKind(link.waitingFor)
     return wait ? `needs the user (${wait})` : 'needs the user'
   }

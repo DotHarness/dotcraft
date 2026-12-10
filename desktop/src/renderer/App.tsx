@@ -85,6 +85,7 @@ import {
 import { ConfirmDialogHost } from './components/ui/ConfirmDialog'
 import { ToastContainer } from './components/ui/ToastContainer'
 import { SkillDetailHost } from './components/skills/SkillDetailHost'
+import { ConductorPreviewDialog } from './components/conductor/ConductorPreviewDialog'
 import { DesktopPluginMainViewOutlet } from './components/desktopPlugins/DesktopPluginOutlets'
 import { CoreMainViewBoundary, CoreSettingsView, coreMainViews, retainsMainView } from './core/coreMainViewRoutes'
 import { MainViewOutlet } from './components/layout/MainViewOutlet'
@@ -1304,6 +1305,7 @@ export function App(): JSX.Element {
         <ConfirmDialogHost />
         <ToastContainer />
         <SkillDetailHost />
+        <ConductorPreviewDialog />
         {addProject.dialog}
         {quickOpenVisible && (
           <QuickOpenDialog

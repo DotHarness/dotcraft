@@ -1,3 +1,4 @@
+import { clipText, firstSentence, flattenLine } from '../../../shared/activityLine'
 import { translate, type AppLocale } from '../../../shared/locales'
 import type { PetDecision, PetLineTone, PetStatus, PetStatusInfo } from '../../../shared/desktopPet'
 import { isToolLikeItemType, type ConversationTurn, type ItemType } from '../../types/conversation'
@@ -21,11 +22,11 @@ export function petDecisionOf(approval: PendingApproval, locale: AppLocale): Pet
   const options = approvalOptions(approval, (key, vars) => translate(locale, key, vars))
   return {
     id: approvalRequestKey(approval),
-    question: clipPetText(approval.question ?? translate(locale, approvalQuestionKey(approval.approvalType)), 120),
-    operation: clipPetText(approval.operation, 160),
-    target: clipPetText(approval.target, 160),
-    reason: clipPetText(approval.reason, 240),
-    options: options.slice(0, PET_DECISION_OPTION_MAX).map((option) => ({ value: option.value, label: clipPetText(option.label, 80) })),
+    question: clipText(approval.question ?? translate(locale, approvalQuestionKey(approval.approvalType)), 120),
+    operation: clipText(approval.operation, 160),
+    target: clipText(approval.target, 160),
+    reason: clipText(approval.reason, 240),
+    options: options.slice(0, PET_DECISION_OPTION_MAX).map((option) => ({ value: option.value, label: clipText(option.label, 80) })),
     declineValue: approval.declineValue ?? 'decline'
   }
 }
@@ -48,40 +49,8 @@ export interface PetActivityInput {
   readTurnId: string | null
 }
 
-export function clipPetText(value: string, max: number): string {
-  const chars = Array.from(value.replace(/\s+/g, ' ').trim())
-  return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : chars.join('')
-}
-
 export function flattenPetLine(source: string, max = PET_LINE_MAX): string {
-  const flat = source
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/^\s*>+\s?/gm, '')
-    .replace(/^\s*(?:[-*+]|\d+[.)])\s+/gm, '')
-    .replace(/^\s*#{1,6}\s+/gm, '')
-    .replace(/\s+#+\s*$/gm, '')
-    .replace(/\*\*(.+?)\*\*/g, '$1')
-    .replace(/__(.+?)__/g, '$1')
-    .replace(/~~(.+?)~~/g, '$1')
-    .replace(/\*(.+?)\*/g, '$1')
-    .replace(/(?<![\w])_(.+?)_(?![\w])/g, '$1')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/[.?!。！？…]+$/, '')
-  return clipPetText(flat, max)
-}
-
-function firstLine(source: string): string {
-  return source.split(/\r?\n/).map((line) => line.trim()).find((line) => line.length > 0) ?? ''
-}
-
-function firstSentence(source: string, max: number): string {
-  const line = flattenPetLine(firstLine(source), Number.POSITIVE_INFINITY)
-  const sentence = /^(.+?[.!?。！？])(?:\s|$)/.exec(line)
-  return flattenPetLine(sentence ? sentence[1] : line, max)
+  return flattenLine(source, max)
 }
 
 function newest(turn: ConversationTurn, type: ItemType, field: 'text' | 'reasoning'): string {
@@ -153,7 +122,7 @@ function resolveLine(
 }
 
 export function derivePetActivity(input: PetActivityInput): PetStatusInfo {
-  const title = clipPetText(input.threadTitle, PET_TITLE_MAX)
+  const title = clipText(input.threadTitle, PET_TITLE_MAX)
   if (!input.threadId) return { status: 'idle', title, line: '', lineTone: 'neutral', turnId: '', canStop: false }
   const { turnStatus } = input
   const turn = input.turns[input.turns.length - 1]

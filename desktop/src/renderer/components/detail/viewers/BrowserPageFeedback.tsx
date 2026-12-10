@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { MessageSquarePlus, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import type { BrowserPageReference } from '../../../../shared/viewer/browserFeedback'
@@ -37,19 +37,13 @@ export function BrowserPageFeedback({
   const [selecting, setSelecting] = useState(false)
   const [reference, setReference] = useState<BrowserPageReference | null>(null)
   const api = window.api.workspace.viewer.browser
-  const threadIdRef = useRef(threadId)
-  threadIdRef.current = threadId
   useLayerPresence(reference !== null)
   useEffect(() => {
     const cancelSelection = api.cancelSelection
     setReference(null)
     setSelecting(false)
     const unsubscribe = api.onFeedback((event) => {
-      if (
-        event.type === 'selection' &&
-        event.reference.tabId === tabId &&
-        event.reference.threadId === threadIdRef.current
-      ) {
+      if (event.type === 'selection' && event.reference.tabId === tabId) {
         setReference(event.reference)
         setSelecting(false)
       }

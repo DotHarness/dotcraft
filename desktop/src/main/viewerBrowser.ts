@@ -19,6 +19,7 @@ export { loadOrReport } from './browserPageLoad'
 const BROWSER_EVENT_CHANNEL = 'viewer:browser:event'
 const START_URL = 'about:blank'
 const VIEWER_SCHEME = 'dotcraft-viewer:'
+const CAPTURE_WIDTH = 600
 const DEFAULT_START_TITLE = 'DotCraft Browser'
 
 export interface BrowserSnapshot {
@@ -472,6 +473,11 @@ export class ViewerBrowserManager {
   feedbackTarget(win: BrowserWindow, tabId: string): { page: Electron.WebContents; tabId: string; threadId?: string } {
     const tab = this.requireTab(win, tabId)
     return { page: tab.page, tabId: tab.tabId, threadId: tab.threadId }
+  }
+
+  async capture(win: BrowserWindow, tabId: string): Promise<string> {
+    const image = await this.requireTab(win, tabId).page.capturePage()
+    return image.resize({ width: CAPTURE_WIDTH }).toDataURL()
   }
 
   userDownloads(): BrowserDownloads {

@@ -1,21 +1,34 @@
-import { memo, type CSSProperties } from 'react'
+import { memo } from 'react'
 import { ExternalLink, FileText, Globe2 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
 import { filesForTurns } from '../../stores/turnDiffs'
 import { useDetailPanelStore } from '../../stores/detailPanelStore'
+import { sameFilePath } from '../../../shared/workspaceProjectKey'
 import type { FileDiff } from '../../types/toolCall'
+import type { TurnFileChange } from '../../types/turnDiff'
 import { basename } from '../../utils/path'
 import { toAbsoluteWorkspacePath } from '../../utils/workspacePaths'
+import type { ConversationFile } from './conversationFiles'
 import { OpenTargetButton } from './OpenTargetButton'
 import { createdTurnArtifacts } from './turnArtifactFiles'
 import { Button } from '../ui/Button'
+import styles from './TurnArtifacts.module.css'
 
 export const TurnArtifacts = memo(function TurnArtifacts({ turnIds }: { turnIds: readonly string[] }): JSX.Element | null {
-  const t = useT()
   const rows = useConversationStore(useShallow((s) => filesForTurns(s.turnDiffs, turnIds)))
   const workspacePath = useConversationStore((s) => s.workspacePath)
+  return <TurnArtifactCards rows={rows} workspacePath={workspacePath} />
+})
+
+export const TurnArtifactCards = memo(function TurnArtifactCards({ rows, workspacePath, openPath, onOpen }: {
+  rows: readonly TurnFileChange[]
+  workspacePath: string
+  openPath?: string
+  onOpen?: (file: ConversationFile) => void
+}): JSX.Element | null {
+  const t = useT()
   const currentThreadId = useDetailPanelStore((s) => s.currentThreadId)
   const openFile = useDetailPanelStore((s) => s.openFile)
   const openBrowser = useDetailPanelStore((s) => s.openBrowser)
@@ -81,46 +94,44 @@ export const TurnArtifacts = memo(function TurnArtifacts({ turnIds }: { turnIds:
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
+    <div className={styles.cards}>
       {artifacts.map(({ kind, diff }) => {
         const name = basename(diff.filePath)
         const absPath = workspacePath ? toAbsoluteWorkspacePath(workspacePath, diff.filePath) : diff.filePath
         const isHtml = kind === 'html'
         const handleCardOpen = (): void => {
-          void (isHtml ? openLocalHtml(diff) : openLocalFile(diff))
+          if (onOpen) onOpen({ absolutePath: absPath })
+          else void (isHtml ? openLocalHtml(diff) : openLocalFile(diff))
         }
         return (
-          <div
-            key={`${kind}:${diff.filePath}`}
-            style={artifactCardStyle}
-          >
+          <div key={`${kind}:${diff.filePath}`} className={styles.card} data-whole={onOpen ? '' : undefined}>
             <button
               type="button"
-              aria-label={isHtml
+              className={styles.open}
+              aria-label={onOpen ? undefined : isHtml
                 ? t('turnArtifacts.openHtmlInBrowserAria', { file: name })
                 : t('turnArtifacts.openInViewerAria', { file: name })}
+              aria-haspopup={onOpen ? 'dialog' : undefined}
+              aria-current={(openPath !== undefined && sameFilePath(openPath, absPath)) || undefined}
               onClick={handleCardOpen}
-              style={artifactBodyButtonStyle}
             >
-              <span style={artifactIconStyle}>
+              <span className={styles.icon}>
                 {isHtml ? <Globe2 size={20} strokeWidth={1.5} /> : <FileText size={20} strokeWidth={1.5} />}
               </span>
-              <span style={artifactTextWrapStyle}>
-                <span style={artifactTitleStyle}>
-                  {name}
-                </span>
-                <span style={artifactSubtitleStyle}>
+              <span className={styles.text}>
+                <span className={styles.name}>{name}</span>
+                <span className={styles.kind}>
                   {isHtml ? t('turnArtifacts.htmlSubtitle') : t('turnArtifacts.markdownSubtitle')}
                 </span>
               </span>
             </button>
-            {isHtml ? (
+            {onOpen ? null : isHtml ? (
               <Button
                 variant="outlineGhost"
                 size="toolbar"
                 aria-label={t('turnArtifacts.previewAria', { file: name })}
                 iconLeft={<ExternalLink size={14} strokeWidth={1.8} />}
-                onClick={() => { void openLocalHtml(diff) }}
+                onClick={handleCardOpen}
                 style={{ flexShrink: 0 }}
               >
                 {t('turnArtifacts.preview')}
@@ -142,68 +153,3 @@ export const TurnArtifacts = memo(function TurnArtifacts({ turnIds }: { turnIds:
     </div>
   )
 })
-
-const artifactCardStyle: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: '10px',
-  padding: '0 12px 0 0',
-  border: '1px solid var(--border-default)',
-  borderRadius: '8px',
-  background: 'var(--bg-primary)',
-  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.04)',
-  overflow: 'hidden'
-}
-
-const artifactBodyButtonStyle: CSSProperties = {
-  flex: 1,
-  minWidth: 0,
-  minHeight: '64px',
-  display: 'flex',
-  alignItems: 'center',
-  gap: '10px',
-  padding: '12px 0 12px 12px',
-  border: 'none',
-  background: 'transparent',
-  color: 'inherit',
-  cursor: 'pointer',
-  textAlign: 'left',
-  font: 'inherit'
-}
-
-const artifactIconStyle: CSSProperties = {
-  width: '40px',
-  height: '40px',
-  borderRadius: '8px',
-  background: 'var(--bg-secondary)',
-  color: 'var(--text-secondary)',
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  flexShrink: 0
-}
-
-const artifactTextWrapStyle: CSSProperties = {
-  minWidth: 0,
-  flex: 1,
-  display: 'block'
-}
-
-const artifactTitleStyle: CSSProperties = {
-  display: 'block',
-  fontSize: 'var(--conversation-font-size)',
-  lineHeight: 'var(--conversation-line-height)',
-  fontWeight: 600,
-  color: 'var(--text-primary)',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap'
-}
-
-const artifactSubtitleStyle: CSSProperties = {
-  display: 'block',
-  marginTop: '2px',
-  fontSize: 'var(--conversation-secondary-size)',
-  lineHeight: 'var(--conversation-line-height)',
-  color: 'var(--text-secondary)'
-}

@@ -35,7 +35,7 @@ export type DiffAnnotationContext = ContextBase & {
   comment: string
 }
 
-export type FileAnnotationTargetKind = 'range' | 'object' | 'slide' | 'element'
+export type FileAnnotationTargetKind = 'range' | 'object' | 'slide' | 'element' | 'point' | 'area'
 
 export type FileAnnotationLocation = {
   sheet?: string
@@ -44,6 +44,12 @@ export type FileAnnotationLocation = {
   columnCount?: number
   slide?: number
   elementId?: string
+  page?: number
+  /** Percentages of the image or page from its top left corner. */
+  x?: number
+  y?: number
+  width?: number
+  height?: number
 }
 
 export type FileAnnotationContext = ContextBase & {

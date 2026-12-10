@@ -12,7 +12,9 @@ const comments: LineCommentContext[] = [
   { id: 'comment-3', kind: 'fileAnnotation', path: '/workspace/model.xlsx', target: 'Q3 Revenue!B6:D8', targetKind: 'range', location: { sheet: 'Q3 Revenue', range: 'B6:D8', rowCount: 3, columnCount: 3 }, comment: 'Check totals' },
   { id: 'comment-4', kind: 'fileAnnotation', path: '/workspace/model.xlsx', target: 'Revenue · chart-1', targetKind: 'object', location: { sheet: 'Revenue', elementId: 'chart-1' }, comment: 'Relabel axis' },
   { id: 'comment-5', kind: 'fileAnnotation', path: '/workspace/deck.pptx', target: 'Slide 2 · Title', targetKind: 'element', location: { slide: 2, elementId: 'sp-4' }, comment: 'Shorter title\n\nKeep the date' },
-  { id: 'comment-6', kind: 'fileAnnotation', path: '/workspace/deck.pptx', target: 'Slide 3', targetKind: 'slide', location: { slide: 3 }, comment: 'Drop this slide' }
+  { id: 'comment-6', kind: 'fileAnnotation', path: '/workspace/deck.pptx', target: 'Slide 3', targetKind: 'slide', location: { slide: 3 }, comment: 'Drop this slide' },
+  { id: 'comment-7', kind: 'fileAnnotation', path: '/workspace/hero.png', target: 'Point 41%, 25%', targetKind: 'point', location: { x: 40.5, y: 25 }, comment: 'Lighter sky' },
+  { id: 'comment-8', kind: 'fileAnnotation', path: '/workspace/report.pdf', target: 'Page 3 · Area 10%, 20% to 60%, 45%', targetKind: 'area', location: { page: 3, x: 10.1, y: 20, width: 50.2, height: 25.3 }, comment: 'Redraw this chart' }
 ]
 
 const lines = (count: number, prefix: string) => Array.from({ length: count }, (_, index) => `${prefix}${index + 1}`)

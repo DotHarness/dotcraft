@@ -1,6 +1,7 @@
 export type LinkedChatOutcome = 'completed' | 'failed' | 'stopped'
 export type LinkedChatStatus = 'idle' | 'running' | 'waitingForInput' | LinkedChatOutcome
-export type LinkedChatWait = 'approval' | 'input' | 'planConfirmation'
+export type LinkedChatRequest = 'approval' | 'input' | 'planConfirmation'
+export type LinkedChatWait = LinkedChatRequest | 'question'
 
 export interface LinkedChatGit {
   originUrl?: string
@@ -17,6 +18,7 @@ export interface LinkedChatSummary {
   title: string
   status: LinkedChatStatus
   waitingFor?: LinkedChatWait
+  detail?: string
   followed?: true
   unread?: true
   git?: LinkedChatGit

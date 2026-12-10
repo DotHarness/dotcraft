@@ -33,6 +33,13 @@ function agentMessage(text: string, phase = 'final_answer', deliveryMode?: strin
   return { type: 'agentMessage', payload: { text, phase, deliveryMode } }
 }
 
+function wrapUp(args: object, shown = true) {
+  return {
+    type: 'dynamicToolCall',
+    payload: { toolName: 'WrapUp', namespace: 'desktop_conversation', arguments: args, success: true, structuredContent: { shown } }
+  }
+}
+
 function userMessage(payload: { deliveryMode?: string; triggerKind?: string } = {}) {
   return { type: 'userMessage', payload: { text: 'message', ...payload } }
 }
@@ -43,7 +50,7 @@ function turn(id: string, status: string, items?: Array<{ type: string; payload:
 
 function appServer({ projectId, workspacePath }: LinkedChatRef) {
   const state = {
-    header: { status: 'active', runtime: {} as object, displayName: undefined as string | undefined },
+    header: { status: 'active', runtime: {} as object, displayName: undefined as string | undefined, plan: undefined as object | undefined },
     turns: [] as ReturnType<typeof turn>[],
     items: [] as Array<{ turnId: string; item: object }>,
     terminals: [] as Array<{ threadId: string; sessionId: string; status: string; isBackground: boolean }>
@@ -274,7 +281,7 @@ describe('following linked chats', () => {
       status: 'completed',
       project: CHILD.projectName,
       summary: expect.stringContaining(CHILD.projectName),
-      result: 'a'.repeat(2000)
+      result: expect.stringMatching(/^a{1000}/)
     })
     expect(chats.find(PARENT, CHILD.threadId)?.status).toBe('completed')
     expect(chats.holdsConnection(child.connection)).toBe(false)
@@ -319,6 +326,87 @@ describe('following linked chats', () => {
       'Approval: shell\nOperation: pnpm build --force\nTarget: /repo\nReason: Needs a clean build',
       'Question: Which images?\n1. Unchanged - Matches the fix\n2. Small'
     ])
+  })
+
+  it('reports a question the chat ended with and counts a blocking one as waiting until a newer Turn starts', async () => {
+    const { chats, parent, child } = await fixture()
+    runtime(chats, child, { activeTurnId: 'asks', running: true })
+    await settle()
+    child.state.turns = [turn('asks', 'completed', [
+      wrapUp({ recap: 'Both stores work.', ask: 'Which store?', actions: [{ label: 'Postgres' }, { label: 'SQLite' }], blocked: true }),
+      agentMessage('x'.repeat(3_000))
+    ])]
+    runtime(chats, child, { running: false })
+    await settle()
+    await settle()
+
+    const report = parent.notify.mock.calls[0][0] as { status: string; result: string }
+    expect(report.status).toBe('waitingForInput')
+    expect(report.result).toMatch(/^Question: Which store\?\n1\. Postgres\n2\. SQLite\n/)
+    expect(report.result.length).toBeLessThanOrEqual(2_000)
+    expect(chats.find(PARENT, CHILD.threadId)).toMatchObject({ status: 'waitingForInput', waitingFor: 'question', question: 'Which store?' })
+    expect(chats.holdsConnection(child.connection)).toBe(false)
+
+    runtime(chats, child, { activeTurnId: 'answered', running: true })
+    expect(chats.find(PARENT, CHILD.threadId)).toMatchObject({ status: 'running' })
+    expect(chats.find(PARENT, CHILD.threadId)?.question).toBeUndefined()
+    await settle()
+
+    child.state.turns = [turn('answered', 'completed', [
+      wrapUp({ recap: 'Done.', ask: 'Commit it?', actions: [{ label: 'Commit' }] }), agentMessage('Cache added.')
+    ])]
+    runtime(chats, child, { running: false })
+    await settle()
+    await settle()
+    expect(parent.notify.mock.calls[1][0]).toMatchObject({ status: 'completed', result: expect.stringContaining('Question: Commit it?') })
+    expect(chats.find(PARENT, CHILD.threadId)).toMatchObject({ status: 'completed' })
+  })
+
+  it('describes where the chat stands as it works, waits, and ends', async () => {
+    const { chats, child } = await fixture()
+    const detail = () => chats.find(PARENT, CHILD.threadId)?.detail
+    runtime(chats, child, { activeTurnId: 'turn', running: true })
+    await settle()
+    expect(detail()).toBeUndefined()
+
+    child.state.header.plan = { todos: [
+      { content: 'Read the code', status: 'completed' },
+      { content: 'Run the tests', activeForm: 'Running the tests', status: 'in_progress' }
+    ] }
+    chats.handleNotification(child.connection, 'plan/updated', { threadId: CHILD.threadId, ...child.state.header.plan })
+    expect(detail()).toBe('Running the tests')
+
+    child.state.items = [{ turnId: 'turn', item: { type: 'approvalRequest', payload: { operation: 'npm publish', target: '/repo' } } }]
+    runtime(chats, child, { activeTurnId: 'turn', waitingOnApproval: true })
+    await settle()
+    expect(detail()).toBe('npm publish /repo')
+
+    runtime(chats, child, { activeTurnId: 'turn', running: true })
+    expect(detail()).toBe('Running the tests')
+
+    child.state.turns = [turn('turn', 'completed', [wrapUp({ recap: '发布完成。还没验证。' }), agentMessage('**Published** it. More.')])]
+    runtime(chats, child, { running: false })
+    await settle()
+    expect(detail()).toBe('发布完成')
+
+    child.state.turns = [turn('next', 'completed', [agentMessage('**Published** `0.18.2` to npm. More.')])]
+    runtime(chats, child, { activeTurnId: 'next', running: true })
+    runtime(chats, child, { running: false })
+    await settle()
+    expect(detail()).toBe('Published 0.18.2 to npm')
+  })
+
+  it('leaves out a question the next-step box did not show', async () => {
+    const { chats, parent, child } = await fixture()
+    runtime(chats, child, { activeTurnId: 'phone', running: true })
+    await settle()
+    child.state.turns = [turn('phone', 'completed', [
+      wrapUp({ recap: 'Done.', ask: 'Which store?', actions: [{ label: 'Postgres' }], blocked: true }, false), agentMessage('Which store?')
+    ])]
+    runtime(chats, child, { running: false })
+    await settle()
+    await settle()
+    expect(parent.notify.mock.calls[0][0]).toMatchObject({ status: 'completed', result: 'Which store?' })
   })
 
   it('catches up a missed ending and preserves an unacknowledged report across restart', async () => {
@@ -607,7 +695,7 @@ describe('following linked chats', () => {
       })
       await settle()
 
-      childA.state.turns = [turn('a1', 'completed', [agentMessage('Done A')])]
+      childA.state.turns = [turn('a1', 'completed', [agentMessage(`Done A ${'a'.repeat(5_000)}`)])]
       runtime(chats, childA, { running: false })
       await settle()
       expect(parent.notify).not.toHaveBeenCalled()
@@ -629,7 +717,9 @@ describe('following linked chats', () => {
         label: '2 chats finished',
         result: expect.stringContaining('Done A')
       })
-      expect((parent.notify.mock.calls[0][0] as { result?: string }).result).toContain('Done B')
+      const { result } = parent.notify.mock.calls[0][0] as { result: string }
+      expect(result).toContain('Done B')
+      expect(result.length).toBeLessThanOrEqual(2_000)
     } finally {
       vi.useRealTimers()
     }

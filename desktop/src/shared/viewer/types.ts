@@ -164,6 +164,10 @@ export interface ReadTextParams {
   owner?: ViewerFileOwner
 }
 
+export interface ReadPdfParams {
+  absolutePath: string
+}
+
 export interface WatchTextParams {
   absolutePath: string
   owner?: ViewerFileOwner
@@ -377,3 +381,8 @@ export interface TerminalExitEventPayload {
 }
 
 export type TerminalEventPayload = TerminalDataEventPayload | TerminalExitEventPayload
+
+export interface ViewerProjectScope {
+  workspacePath: string
+  projectKey: string
+}

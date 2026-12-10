@@ -1,0 +1,179 @@
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from 'react'
+import { MessageSquarePlus } from 'lucide-react'
+import type { FileAnnotationContext } from '../../../../../shared/composerContext'
+import type { FileRevealRequest } from '../../../../../shared/viewer/types'
+import { useT } from '../../../../contexts/LocaleContext'
+import { useLineCommentDraftStore } from '../../../../stores/lineCommentDraftStore'
+import { basename } from '../../../../utils/path'
+import { PreviewCommentCard, PreviewCommentMarker, useFileAnnotations } from '../PreviewComments'
+import { spotAnnotation, spotBetween, spotOf, type Spot } from './spotTarget'
+import styles from './spots.module.css'
+
+const DRAG_PX = 5
+const CARD_WIDTH = 340
+const CARD_EDGE = 12
+const CARD_GAP = 12
+const REVEAL_MARGIN = 80
+const ORIGIN = { top: 0, left: 0, width: 0, height: 0 }
+
+interface SpotLayerProps {
+  path: string
+  page?: number
+  scroller: RefObject<HTMLDivElement | null>
+  reveal: FileRevealRequest | null
+  onRevealed: (revision: number) => void
+}
+
+export function SpotLayer({ path, page, scroller, reveal, onRevealed }: SpotLayerProps): JSX.Element | null {
+  const t = useT()
+  const layer = useRef<HTMLDivElement>(null)
+  const { threadId, saved, drafts, start } = useFileAnnotations(path)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [revealed, setRevealed] = useState<Spot | null>(null)
+  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null)
+  const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null)
+  const here = ({ location }: FileAnnotationContext): boolean => location.page === page
+  const markers = saved.filter(here)
+  const cards = [...drafts, ...markers.filter(({ id }) => id === openId)].filter(here)
+
+  const point = ({ clientX, clientY }: { clientX: number; clientY: number }): { x: number; y: number } => {
+    const rect = layer.current!.getBoundingClientRect()
+    const within = (value: number): number => Math.min(100, Math.max(0, value * 100))
+    return { x: within((clientX - rect.left) / rect.width), y: within((clientY - rect.top) / rect.height) }
+  }
+
+  const comment = (spot: Spot): void => {
+    for (const draft of drafts) if (!draft.comment.trim()) useLineCommentDraftStore.getState().close(threadId!, draft.id)
+    setOpenId(start(spotAnnotation(spot, page)))
+  }
+
+  const finish = (event: PointerEvent<HTMLDivElement>): void => {
+    if (!origin) return
+    const rect = layer.current!.getBoundingClientRect()
+    const spot = spotBetween(origin, point(event))
+    const dragged = spot.width * rect.width > DRAG_PX * 100 || spot.height * rect.height > DRAG_PX * 100
+    setOrigin(null)
+    if (!dragged && markers.some(({ id }) => id === openId)) setOpenId(null)
+    else comment(dragged ? spot : spotBetween(origin, origin))
+  }
+
+  const markersRef = useRef(markers)
+  markersRef.current = markers
+  useEffect(() => {
+    if (!reveal || reveal.location.page !== page) return
+    const spot = spotOf(reveal.location)
+    const { target } = spotAnnotation(spot, page)
+    const view = scroller.current!
+    const rect = layer.current?.getBoundingClientRect()
+    if (rect) {
+      const frame = view.getBoundingClientRect()
+      view.scrollBy({
+        left: rect.left + spot.x / 100 * rect.width - frame.left - REVEAL_MARGIN,
+        top: rect.top + spot.y / 100 * rect.height - frame.top - REVEAL_MARGIN
+      })
+    }
+    setRevealed(spot)
+    setOpenId(markersRef.current.find((entry) => entry.target === target)?.id ?? null)
+    onRevealed(reveal.revision)
+  }, [onRevealed, page, reveal, scroller])
+
+  if (!threadId) return null
+  const dragging = origin && pointer ? spotBetween(origin, pointer) : null
+  return (
+    <div className={styles.layer} data-commenting={cards.length > 0 || undefined}>
+      <div
+        ref={layer}
+        className={styles.surface}
+        role="button"
+        tabIndex={0}
+        aria-label={page ? t('viewer.comment.page', { file: basename(path), page }) : t('viewer.comment.file', { file: basename(path) })}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return
+          event.currentTarget.setPointerCapture(event.pointerId)
+          setRevealed(null)
+          setOrigin(point(event))
+        }}
+        onPointerMove={(event) => setPointer(point(event))}
+        onPointerLeave={() => setPointer(null)}
+        onPointerCancel={() => setOrigin(null)}
+        onPointerUp={finish}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return
+          event.preventDefault()
+          comment({ x: 50, y: 50, width: 0, height: 0 })
+        }}
+      />
+      {dragging ? <Outline spot={dragging} /> : null}
+      {revealed && cards.length === 0 ? <Outline spot={revealed} /> : null}
+      {pointer && !origin && cards.length === 0 ? (
+        <span className={styles.hint} style={{ left: `${pointer.x}%`, top: `${pointer.y}%` }} aria-hidden="true">
+          <MessageSquarePlus size={14} />{t('lineComment.comment')}
+        </span>
+      ) : null}
+      {cards.map((annotation) => <Outline key={annotation.id} spot={spotOf(annotation.location)} />)}
+      {markers.filter(({ id }) => id !== openId).map((annotation) => {
+        const spot = spotOf(annotation.location)
+        return (
+          <span key={annotation.id}>
+            {spot.width ? <Outline spot={spot} /> : null}
+            <span className={styles.marker} style={{ left: `${spot.x + spot.width}%`, top: `${spot.y}%` }}>
+              <PreviewCommentMarker box={ORIGIN} annotation={annotation} onOpen={() => setOpenId(annotation.id)} />
+            </span>
+          </span>
+        )
+      })}
+      {cards.map((annotation) => (
+        <SpotCard key={annotation.id} spot={spotOf(annotation.location)} layer={layer} scroller={scroller}>
+          <PreviewCommentCard
+            box={ORIGIN}
+            threadId={threadId}
+            annotation={annotation}
+            saved={markers.some(({ id }) => id === annotation.id)}
+            onClose={() => setOpenId(null)}
+          />
+        </SpotCard>
+      ))}
+    </div>
+  )
+}
+
+function Outline({ spot: { x, y, width, height } }: { spot: Spot }): JSX.Element {
+  return (
+    <span
+      className={styles.outline}
+      data-point={(!width && !height) || undefined}
+      style={{ left: `${x}%`, top: `${y}%`, width: `${width}%`, height: `${height}%` }}
+    />
+  )
+}
+
+function SpotCard({ spot: { x, y, width, height }, layer, scroller, children }: {
+  spot: Spot
+  layer: RefObject<HTMLDivElement | null>
+  scroller: RefObject<HTMLDivElement | null>
+  children: ReactNode
+}): JSX.Element {
+  const card = useRef<HTMLDivElement>(null)
+  const [place, setPlace] = useState<CSSProperties>({ opacity: 0, width: CARD_WIDTH })
+  useLayoutEffect(() => {
+    const sheet = layer.current!
+    const view = scroller.current!
+    const position = (): void => {
+      const rect = sheet.getBoundingClientRect()
+      const frame = view.getBoundingClientRect()
+      const cardWidth = Math.min(CARD_WIDTH, view.clientWidth - 2 * CARD_EDGE)
+      const cardHeight = card.current!.offsetHeight
+      const left = Math.max(frame.left + CARD_EDGE, Math.min(rect.left + x / 100 * rect.width, frame.right - cardWidth - CARD_EDGE))
+      const below = rect.top + (y + height) / 100 * rect.height + CARD_GAP
+      const above = rect.top + y / 100 * rect.height - CARD_GAP - cardHeight
+      const last = frame.bottom - cardHeight - CARD_EDGE
+      const top = below <= last ? below : above >= frame.top + CARD_EDGE ? above : last
+      setPlace({ left: left - rect.left, top: top - rect.top, width: cardWidth })
+    }
+    position()
+    const observer = new ResizeObserver(position)
+    for (const element of [sheet, view, card.current!]) observer.observe(element)
+    return () => observer.disconnect()
+  }, [height, layer, scroller, width, x, y])
+  return <div ref={card} className={styles.card} style={place}>{children}</div>
+}

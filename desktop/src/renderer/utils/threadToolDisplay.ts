@@ -1,9 +1,9 @@
 import { normalizeWorkspaceProjectKey } from '../../shared/workspaceProjectKey'
+import { readWrapUpCall, WRAP_UP_TOOL, type WrapUpQuestion } from '../../shared/wrapUp'
 import type { ConversationItem } from '../types/conversation'
 
 export const DESKTOP_THREAD_TOOL_NAMESPACE = 'desktop'
 export const DESKTOP_CONVERSATION_TOOL_NAMESPACE = 'desktop_conversation'
-export const WRAP_UP_TOOL_NAME = 'WrapUp'
 
 export function isDesktopToolNamespace(namespace: string | undefined | null): boolean {
   return !namespace || namespace === DESKTOP_THREAD_TOOL_NAMESPACE || namespace === DESKTOP_CONVERSATION_TOOL_NAMESPACE
@@ -95,16 +95,13 @@ export function threadTaskCardKind(item: ConversationItem): 'offer' | 'proposal'
   return null
 }
 
-export interface TurnNextStep {
+export interface TurnNextStep extends WrapUpQuestion {
   callId: string
   recap: string
-  ask: string
-  actions: string[]
-  blocked: boolean
 }
 
 export function isWrapUpItem(item: ConversationItem): boolean {
-  return item.toolName === WRAP_UP_TOOL_NAME
+  return item.toolName === WRAP_UP_TOOL.name
     && (!item.pluginNamespace || item.pluginNamespace === DESKTOP_CONVERSATION_TOOL_NAMESPACE)
 }
 
@@ -112,23 +109,8 @@ export function turnNextStep(items: readonly ConversationItem[]): TurnNextStep |
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]
     if (!isWrapUpItem(item) || item.success !== true) continue
-    const shown = (item.structuredResult as { shown?: unknown } | null | undefined)?.shown === true
-    const args = item.arguments
-    const ask = typeof args?.ask === 'string' ? args.ask.trim() : ''
-    const actions = Array.isArray(args?.actions)
-      ? args.actions.flatMap((action) => {
-          const label = (action as { label?: unknown } | null)?.label
-          return typeof label === 'string' && label.trim() ? [label.trim()] : []
-        })
-      : []
-    if (!shown || !ask || actions.length === 0) return null
-    return {
-      callId: item.toolCallId ?? item.id,
-      recap: typeof args?.recap === 'string' ? args.recap.trim() : '',
-      ask,
-      actions: actions.slice(0, 2),
-      blocked: args?.blocked === true
-    }
+    const { recap, question } = readWrapUpCall(item.arguments, item.structuredResult)
+    return question ? { callId: item.toolCallId ?? item.id, recap, ...question } : null
   }
   return null
 }

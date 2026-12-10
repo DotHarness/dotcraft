@@ -14,3 +14,4 @@ Write these sections in order, as compact bullets covering what the preserved re
 </summary>
 
 Include code, logs, or command output only as short excerpts needed for the next step. Point to files or sources that can be read again instead of copying them.
+Keep messages and reports from other chats apart from the user's own words. Say which chat they came from, keep their conditions and doubts, and never record them as something the user said or approved.

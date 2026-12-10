@@ -1,4 +1,4 @@
-import { BROWSER_GUEST_BOOTSTRAP_PREFIX, type BrowserHostApi, type BrowserHostDescriptor } from '../../shared/viewer/browserHost'
+import { BROWSER_DIALOG_TAB_PREFIX, BROWSER_GUEST_BOOTSTRAP_PREFIX, type BrowserHostApi, type BrowserHostDescriptor } from '../../shared/viewer/browserHost'
 import { createBrowserCursorOverlay, type BrowserCursorOverlay } from './browserCursorOverlay'
 import { layoutBrowserGuest } from './browserGuestLayout'
 
@@ -48,6 +48,7 @@ export function startBrowserGuestHost(api: BrowserHostApi, parent: HTMLElement =
       const container = document.createElement('div')
       const page = document.createElement('webview') as Electron.WebviewTag
       container.className = 'dc-browser-guest'
+      if (host.tabId.startsWith(BROWSER_DIALOG_TAB_PREFIX)) container.dataset.layer = 'dialog'
       page.setAttribute('partition', host.partition)
       page.setAttribute('src', `${BROWSER_GUEST_BOOTSTRAP_PREFIX}${host.bootstrapToken}`)
       container.append(page)

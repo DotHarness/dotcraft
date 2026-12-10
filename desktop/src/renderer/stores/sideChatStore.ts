@@ -42,6 +42,7 @@ export interface SideChat {
   key: string
   parentThreadId: string
   identityWorkspacePath: string | undefined
+  effectiveWorkspacePath?: string
   cwd: string | undefined
   executionWorkspaceOverride: string | undefined
   source?: AppServerConnectionSource
@@ -62,7 +63,6 @@ export interface SideChat {
 
 export interface FollowedChatRef {
   projectId: string
-  projectName: string
   readRevision?: string
   unreadOnServer?: boolean
 }
@@ -89,6 +89,8 @@ export interface AttachedSideChat {
   running: boolean
 }
 
+export type WatchedChat = Pick<LinkedChatSummary, 'threadId' | 'projectId' | 'workspacePath' | 'title' | 'createdAt'>
+
 interface SideChatStore {
   chats: Map<string, SideChat>
   attached: Map<string, AttachedSideChat[]>
@@ -98,8 +100,8 @@ interface SideChatStore {
   /** Shows a followed chat in the parent's panel; false when its project has no live connection. */
   showFollowed(parentThreadId: string, chat: LinkedChatSummary): Promise<boolean>
   /** Attaches a followed chat without a tab so its pending requests reach the parent; false when its project has no live connection. */
-  watchFollowed(parentThreadId: string, chat: LinkedChatSummary): Promise<boolean>
-  /** Detaches a chat attached by watchFollowed, leaving its pending requests unanswered. A chat shown in a tab stays. */
+  watchFollowed(parentThreadId: string, chat: WatchedChat): Promise<boolean>
+  /** Ends one watchFollowed call. The last one detaches the chat, unless a tab shows it or its draft holds comments, leaving its pending requests unanswered. */
   unwatchFollowed(threadId: string): void
   reconnect(key: string): Promise<void>
   discover(parentThreadId: string): Promise<void>
@@ -122,6 +124,7 @@ const DELTA_FLUSH_MS = 50
 const readyByKey = new Map<string, Promise<string | null>>()
 const connectionByKey = new Map<string, Promise<ComposerAttachmentTarget | null>>()
 const detachedKeys = new Set<string>()
+const watchCounts = new Map<string, number>()
 const pendingDeltas = new Map<string, { itemId: string; text: string }[]>()
 const deltaTimers = new Map<string, ReturnType<typeof setTimeout>>()
 let listening = false
@@ -511,6 +514,7 @@ async function resumeSideChat(key: string, threadId: string): Promise<string> {
   update(key, (current) => ({
     ...current,
     status: 'ready',
+    effectiveWorkspacePath: result.thread?.effectiveWorkspacePath,
     turns: timeline.turns,
     live: timeline.live,
     interruptingTurnId: null
@@ -725,7 +729,7 @@ export const useSideChatStore = create<SideChatStore>((set, get) => ({
       threadId: linked.threadId,
       label: linked.title,
       createdAt: linked.createdAt,
-      followed: { projectId: linked.projectId, projectName: linked.projectName }
+      followed: { projectId: linked.projectId }
     })
     revealSideChat(chat)
     const ready = resumeSideChat(chat.key, linked.threadId)
@@ -789,7 +793,9 @@ export const useSideChatStore = create<SideChatStore>((set, get) => ({
 
   async watchFollowed(parentThreadId, linked) {
     ensureListening()
-    if (chatByThread(linked.threadId)) return true
+    watchCounts.set(linked.threadId, (watchCounts.get(linked.threadId) ?? 0) + 1)
+    const existing = chatByThread(linked.threadId)
+    if (existing) return readyByKey.get(existing.key)?.then(() => true, () => false) ?? true
     const target = followedTarget(linked.projectId)
     if (!target) return false
     const chat = addChat(parentThreadId, {
@@ -801,7 +807,7 @@ export const useSideChatStore = create<SideChatStore>((set, get) => ({
       threadId: linked.threadId,
       label: linked.title,
       createdAt: linked.createdAt,
-      followed: { projectId: linked.projectId, projectName: linked.projectName }
+      followed: { projectId: linked.projectId }
     }, false)
     const ready = resumeSideChat(chat.key, linked.threadId)
     readyByKey.set(chat.key, ready)
@@ -816,8 +822,14 @@ export const useSideChatStore = create<SideChatStore>((set, get) => ({
   },
 
   unwatchFollowed(threadId) {
+    const remaining = (watchCounts.get(threadId) ?? 1) - 1
+    if (remaining > 0) {
+      watchCounts.set(threadId, remaining)
+      return
+    }
+    watchCounts.delete(threadId)
     const chat = chatByThread(threadId)
-    if (chat?.followed && !hasTab(chat)) forget(chat)
+    if (chat?.followed && !hasTab(chat) && useComposerContextStore.getState().getContexts(chat.key).length === 0) forget(chat)
   },
 
   markRead(key) {

@@ -782,7 +782,7 @@ Start one queued input as a new Turn now. Params `threadId`, optional `queuedInp
 
 Deliver a report about another thread to this thread as a task notification. A client uses it to tell a thread how a chat it started went, when that chat lives in another workspace and Session Core cannot observe it. Params `threadId`, `notificationId`, `label`, `refId`, `status`, `summary`, and optional `project`, `result`, and `wake`. Result: `{ queued }`.
 
-- `status` is `completed`, `failed`, `stopped`, or `waitingForInput`. `label` names the reported thread, `refId` is its id, `project` names its workspace, and `result` is its final agent message, at most 2,000 characters.
+- `status` is `completed`, `failed`, `stopped`, or `waitingForInput`. `label` names the reported thread, `refId` is its id, `project` names its workspace, and `result` is what the client reports of its outcome, such as its final agent message, at most 2,000 characters.
 - The input is a task notification with `triggerKind = "thread"` and follows the task notification envelope, delivery, and wake policy of [Background Tasks §5](../architecture/background-tasks.md#5-notifications). It is never presented or admitted as user input.
 - `wake` defaults to `true`. With `wake = false` the notification never starts a Turn: it joins an active Turn as guidance, or waits for the thread's next Turn. A client sends it for a report the person has already seen in the reported thread.
 - `notificationId` makes delivery idempotent per thread: a notification whose id is already queued, admitted, or consumed in history is not queued again, and the result reports `queued = false`.

@@ -1,15 +1,20 @@
-import { useCallback, useEffect, useMemo, type KeyboardEvent } from 'react'
-import { ArrowUpRight, MessagesSquare } from 'lucide-react'
+import { useCallback, useContext, useEffect, useMemo, type KeyboardEvent } from 'react'
+import { MessagesSquare } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { useAutoScroll } from '../../hooks/useAutoScroll'
+import { useShallow } from 'zustand/react/shallow'
 import { useConversationStore, type PendingApproval } from '../../stores/conversationStore'
 import { useThreadStore } from '../../stores/threadStore'
+import { useConductorPreviewStore } from '../../stores/conductorPreviewStore'
 import { isSideChatRunning, useSideChatStore, type SideChat } from '../../stores/sideChatStore'
 import { addToast } from '../../stores/toastStore'
 import { useDetailPanelStore } from '../../stores/detailPanelStore'
+import { deriveItemDiffs, filesForTurns, foldHistoryTurnDiffs } from '../../stores/turnDiffs'
+import type { ConversationTurn } from '../../types/conversation'
 import { isEmptyCompletedTurn } from '../../utils/turnPresentation'
 import { isVisibleUserMessage } from '../../utils/visibleUserMessage'
 import { ApprovalDecisionComposer } from '../conversation/ApprovalDecisionComposer'
+import { ConversationFilesContext, type ConversationFiles } from '../conversation/conversationFiles'
 import { InputComposer, type InputComposerSubmitPayload } from '../conversation/InputComposer'
 import type { ComposerRuntime } from '../conversation/useComposerRunState'
 import { collectConversationImages, ConversationImagesContext, ImageReadScopeContext } from '../conversation/imagePreview/galleryImages'
@@ -18,13 +23,14 @@ import { ScrollToBottomButton } from '../conversation/ScrollToBottomButton'
 import { ConversationColumn } from '../conversation/ConversationColumn'
 import { placeResponses } from '../conversation/responseRuns'
 import { TranscriptTurn } from '../conversation/TranscriptTurn'
+import { TurnArtifactCards } from '../conversation/TurnArtifacts'
 import { TranscriptTurnsContext } from '../conversation/useWebCitationSources'
 import { Button } from '../ui/Button'
-import { openThread } from '../sidebar/projectConnectionActions'
 import styles from './SideChat.module.css'
 import { useFollowedModelControls } from './useFollowedModelControls'
 
 const NO_TURN_COMPLETION = (): null => null
+const NO_TURNS: ConversationTurn[] = []
 
 export function SideChatTab({ tabId }: { tabId: string }): JSX.Element | null {
   const sideChatKey = useDetailPanelStore((state) => {
@@ -32,11 +38,28 @@ export function SideChatTab({ tabId }: { tabId: string }): JSX.Element | null {
     return tab?.kind === 'sideChat' ? tab.sideChatKey : null
   })
   const chat = useSideChatStore((state) => sideChatKey ? state.chats.get(sideChatKey) : undefined)
+  const inPreview = useConductorPreviewStore((state) => state.preview != null && state.preview.chat.threadId === chat?.threadId)
   if (!chat) return null
-  return <SideChatView chat={chat} />
+  return <SideChatView chat={chat} readOnly={inPreview} />
 }
 
-function SideChatView({ chat }: { chat: SideChat }): JSX.Element {
+function useChatFiles({ parentThreadId, threadId, followed, identityWorkspacePath, effectiveWorkspacePath, remoteWorkspace, label, createdAt }: SideChat): ConversationFiles | null {
+  const inherited = useContext(ConversationFilesContext)
+  const projectId = followed?.projectId
+  const own = useMemo<ConversationFiles | null>(() => threadId && projectId && identityWorkspacePath ? {
+    workspacePath: effectiveWorkspacePath || identityWorkspacePath,
+    ...(remoteWorkspace ? {} : {
+      open: ({ absolutePath, ...place }) => useConductorPreviewStore.getState().open({
+        parentThreadId,
+        chat: { threadId, projectId, workspacePath: identityWorkspacePath, title: label, createdAt },
+        page: { kind: 'file', path: absolutePath, ...place }
+      })
+    })
+  } : null, [createdAt, effectiveWorkspacePath, identityWorkspacePath, label, parentThreadId, projectId, remoteWorkspace, threadId])
+  return inherited ?? own
+}
+
+export function SideChatView({ chat, readOnly = false }: { chat: SideChat; readOnly?: boolean }): JSX.Element {
   const t = useT()
   const foregroundWorkspacePath = useConversationStore((state) => state.workspacePath)
   const workspacePath = chat.identityWorkspacePath ?? foregroundWorkspacePath
@@ -49,6 +72,7 @@ function SideChatView({ chat }: { chat: SideChat }): JSX.Element {
   const expired = chat.status === 'expired'
   const approval = chat.pendingApprovals[0] ?? null
   const modelControls = useFollowedModelControls(chat)
+  const files = useChatFiles(chat)
 
   useEffect(() => {
     if (chat.unread || chat.followed?.unreadOnServer) useSideChatStore.getState().markRead(chat.key)
@@ -87,76 +111,79 @@ function SideChatView({ chat }: { chat: SideChat }): JSX.Element {
   }
 
   return (
-    <div className={styles.root} data-side-chat={chat.key} onKeyDown={onKeyDown}>
-      {chat.followed && (
-        <div className={styles.followedBar}>
-          <span className={styles.followedProject}>{chat.followed.projectName}</span>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => { void openThread(chat.threadId!, chat.followed!.projectId) }}
-          >
-            {t('conductor.openInProject')}
-            <ArrowUpRight size={14} aria-hidden />
-          </Button>
-        </div>
-      )}
-      <SideChatTranscript chat={chat} running={running} />
-      {expired ? (
-        <div className={styles.expired} role="status">
-          <span>{t('sideChat.expired')}</span>
-          <Button size="sm" variant="secondary" onClick={() => {
-            void useSideChatStore.getState().reconnect(chat.key).catch((error: unknown) => {
-              addToast(t('sideChat.openFailed', { error: error instanceof Error ? error.message : String(error) }), 'error')
-            })
-          }}>
-            {t('sideChat.reconnect')}
-          </Button>
-        </div>
-      ) : approvalRequest ? (
-        <ApprovalDecisionComposer key={approvalRequest.bridgeId} request={approvalRequest} showMascot={false} />
-      ) : chat.pendingUserInput ? (
-        <RequestUserInputComposer
-          request={chat.pendingUserInput}
-          onResolved={() => useSideChatStore.getState().resolveUserInput(chat.key)}
-          showMascot={false}
-        />
-      ) : (
-        <InputComposer
-          threadId={chat.key}
-          workspacePath={workspacePath}
-          fileWorkspacePath={fileWorkspacePath}
-          remoteWorkspace={remoteWorkspace}
-          minimalChrome
-          variant="sideChat"
-          placeholder={chat.followed ? undefined : t('sideChat.placeholder')}
-          submitOverride={submit}
-          runtime={runtime}
-          focusRequest={focusRequest}
-          dockPadding="0 12px"
-          {...(chat.followed ? {
-            modelName: modelControls.modelName,
-            providerId: modelControls.providerId,
-            providerOptions: modelControls.providerOptions,
-            modelOptions: modelControls.modelOptions,
-            modelCatalog: modelControls.modelCatalog,
-            reasoningValue: modelControls.reasoningValue,
-            speedValue: modelControls.speedValue,
-            modelLoading: modelControls.modelLoading,
-            modelDisabled: modelControls.modelDisabled,
-            modelListUnsupportedEndpoint: modelControls.modelListUnsupportedEndpoint,
-            modelCatalogError: modelControls.modelCatalogError,
-            modelCatalogErrorMessage: modelControls.modelCatalogErrorMessage,
-            onModelChange: modelControls.onModelChange,
-            onProviderChange: modelControls.onProviderChange,
-            onReasoningChange: modelControls.onReasoningChange,
-            onSpeedChange: modelControls.onSpeedChange,
-            onModelCatalogRetry: modelControls.onModelCatalogRetry
-          } : {})}
-        />
-      )}
-    </div>
+    <ConversationFilesContext.Provider value={files}>
+      <div className={styles.root} data-side-chat={chat.key} onKeyDown={onKeyDown}>
+        <SideChatTranscript chat={chat} running={running} />
+        {readOnly ? null : expired ? (
+          <div className={styles.expired} role="status">
+            <span>{t('sideChat.expired')}</span>
+            <Button size="sm" variant="secondary" onClick={() => {
+              void useSideChatStore.getState().reconnect(chat.key).catch((error: unknown) => {
+                addToast(t('sideChat.openFailed', { error: error instanceof Error ? error.message : String(error) }), 'error')
+              })
+            }}>
+              {t('sideChat.reconnect')}
+            </Button>
+          </div>
+        ) : approvalRequest ? (
+          <ApprovalDecisionComposer key={approvalRequest.bridgeId} request={approvalRequest} showMascot={false} />
+        ) : chat.pendingUserInput ? (
+          <RequestUserInputComposer
+            request={chat.pendingUserInput}
+            onResolved={() => useSideChatStore.getState().resolveUserInput(chat.key)}
+            showMascot={false}
+          />
+        ) : (
+          <InputComposer
+            threadId={chat.key}
+            workspacePath={workspacePath}
+            fileWorkspacePath={fileWorkspacePath}
+            remoteWorkspace={remoteWorkspace}
+            minimalChrome
+            variant="sideChat"
+            placeholder={chat.followed ? undefined : t('sideChat.placeholder')}
+            submitOverride={submit}
+            runtime={runtime}
+            focusRequest={focusRequest}
+            dockPadding="0 12px"
+            {...(chat.followed ? {
+              modelName: modelControls.modelName,
+              providerId: modelControls.providerId,
+              providerOptions: modelControls.providerOptions,
+              modelOptions: modelControls.modelOptions,
+              modelCatalog: modelControls.modelCatalog,
+              reasoningValue: modelControls.reasoningValue,
+              speedValue: modelControls.speedValue,
+              modelLoading: modelControls.modelLoading,
+              modelDisabled: modelControls.modelDisabled,
+              modelListUnsupportedEndpoint: modelControls.modelListUnsupportedEndpoint,
+              modelCatalogError: modelControls.modelCatalogError,
+              modelCatalogErrorMessage: modelControls.modelCatalogErrorMessage,
+              onModelChange: modelControls.onModelChange,
+              onProviderChange: modelControls.onProviderChange,
+              onReasoningChange: modelControls.onReasoningChange,
+              onSpeedChange: modelControls.onSpeedChange,
+              onModelCatalogRetry: modelControls.onModelCatalogRetry
+            } : {})}
+          />
+        )}
+      </div>
+    </ConversationFilesContext.Provider>
   )
+}
+
+function FollowedTurnArtifacts({ chatKey, turnIds }: { chatKey: string; turnIds: readonly string[] }): JSX.Element | null {
+  const files = useContext(ConversationFilesContext)
+  const turns = useSideChatStore(useShallow((state) =>
+    state.chats.get(chatKey)?.turns.filter((turn) => turnIds.includes(turn.id)) ?? NO_TURNS))
+  const workspacePath = files?.workspacePath
+  const openPath = useConductorPreviewStore(({ preview }) => preview?.page.kind === 'file' ? preview.page.path : undefined)
+  const rows = useMemo(() => filesForTurns(
+    foldHistoryTurnDiffs(turns, deriveItemDiffs(turns, new Map(), workspacePath), new Map(), workspacePath),
+    turns.map((turn) => turn.id)
+  ), [turns, workspacePath])
+  if (!files?.open) return null
+  return <TurnArtifactCards rows={rows} workspacePath={files.workspacePath} openPath={openPath} onOpen={files.open} />
 }
 
 function SideChatTranscript({ chat, running }: { chat: SideChat; running: boolean }): JSX.Element {
@@ -172,6 +199,11 @@ function SideChatTranscript({ chat, running }: { chat: SideChat; running: boolea
     + (lastTurn?.items.reduce((total, item) => total + (item.text?.length ?? 0), 0) ?? 0)
     + (live?.text.length ?? 0)
   const { scrollRef, showScrollButton, scrollToBottom } = useAutoScroll(contentLength)
+  const showsArtifacts = chat.followed != null
+  const renderTurnCompletion = useCallback(
+    (turnIds: readonly string[]) => <FollowedTurnArtifacts chatKey={chat.key} turnIds={turnIds} />,
+    [chat.key]
+  )
   const imageScope = useMemo(() => ({
     source: chat.source,
     workspacePath: chat.identityWorkspacePath
@@ -209,7 +241,7 @@ function SideChatTranscript({ chat, running }: { chat: SideChat; running: boolea
                         running={running && isLastTurn}
                         live={isLastTurn ? live : null}
                         showsTurnStatus
-                        renderTurnCompletion={NO_TURN_COMPLETION}
+                        renderTurnCompletion={showsArtifacts ? renderTurnCompletion : NO_TURN_COMPLETION}
                       />
                     )
                   })}

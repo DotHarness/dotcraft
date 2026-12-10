@@ -1,0 +1,43 @@
+import { create } from 'zustand'
+import type { FileNavigationHint } from '../../shared/viewer/types'
+import type { FileReveal } from './detailPanelStore'
+import type { WatchedChat } from './sideChatStore'
+
+export interface PreviewFile {
+  readonly kind: 'file'
+  readonly path: string
+  readonly hint?: FileNavigationHint
+  readonly reveal?: FileReveal
+}
+
+export interface PreviewServer {
+  readonly kind: 'server'
+  readonly url: string
+  readonly name: string
+}
+
+export type PreviewPage = PreviewFile | PreviewServer
+
+export interface ConductorPreview {
+  readonly parentThreadId: string
+  readonly chat: WatchedChat
+  readonly page: PreviewPage
+}
+
+interface ConductorPreviewState {
+  preview: ConductorPreview | null
+  revision: number
+  pictures: Readonly<Record<string, string>>
+  open(preview: ConductorPreview): void
+  close(): void
+  setPicture(url: string, picture: string): void
+}
+
+export const useConductorPreviewStore = create<ConductorPreviewState>((set) => ({
+  preview: null,
+  revision: 0,
+  pictures: {},
+  open: (preview) => set((state) => ({ preview, revision: state.revision + 1 })),
+  close: () => set({ preview: null }),
+  setPicture: (url, picture) => set((state) => ({ pictures: { ...state.pictures, [url]: picture } }))
+}))

@@ -1,8 +1,10 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { LinkedChatGit, LinkedChatOutcome, LinkedChatStatus, LinkedChatWait } from '../../shared/linkedChats'
+import type { LinkedChatGit, LinkedChatOutcome, LinkedChatRequest, LinkedChatStatus, LinkedChatWait } from '../../shared/linkedChats'
 
-export type { LinkedChatGit, LinkedChatOutcome, LinkedChatStatus, LinkedChatWait }
+import { linkedChatDetail, type LinkedChatLines } from './linkedChatDetail'
+
+export type { LinkedChatGit, LinkedChatOutcome, LinkedChatRequest, LinkedChatStatus, LinkedChatWait }
 
 export interface LinkedChatRef {
   threadId: string
@@ -21,6 +23,8 @@ export interface LinkedChat {
   status: LinkedChatStatus
   followed?: true
   waitingFor?: LinkedChatWait
+  question?: string
+  detail?: string
   unread?: true
   git?: LinkedChatGit
   backgroundTerminals?: number
@@ -32,18 +36,19 @@ export interface ChatReport {
   turnId: string
   turnStartedAt?: string
   status: LinkedChatOutcome | 'waitingForInput'
-  wait?: LinkedChatWait
+  wait?: LinkedChatRequest
   summary: string
   result?: string
   /** False when the person took part in a started chat's Turn, so the report waits for the parent's next Turn. */
   wake?: false
 }
 
-export interface StoredLinkedChat extends LinkedChat {
+export interface StoredLinkedChat extends Omit<LinkedChat, 'detail'> {
+  lines?: LinkedChatLines
   lastOutcome?: LinkedChatOutcome
   lastReportedTurnId?: string
   lastReportedTurnStartedAt?: string
-  reportedWaits?: { turnId: string; kinds: LinkedChatWait[] }
+  reportedWaits?: { turnId: string; kinds: LinkedChatRequest[] }
   stoppedTurnId?: string
   pending: ChatReport[]
 }
@@ -52,13 +57,17 @@ export function linkedChatRefKey(ref: LinkedChatRef): string {
   return JSON.stringify([ref.projectId, ref.threadId])
 }
 
-export function viewLinkedChat({ parent, child, status, followed, waitingFor, unread, git, backgroundTerminals, createdAt }: StoredLinkedChat): LinkedChat {
+export function viewLinkedChat(link: StoredLinkedChat): LinkedChat {
+  const { parent, child, status, followed, waitingFor, question, unread, git, backgroundTerminals, createdAt } = link
+  const detail = linkedChatDetail(link)
   return {
     parent: { ...parent },
     child: { ...child },
     status,
     ...(followed ? { followed } : {}),
     ...(waitingFor ? { waitingFor } : {}),
+    ...(question ? { question } : {}),
+    ...(detail ? { detail } : {}),
     ...(unread ? { unread } : {}),
     ...(git ? { git: { ...git } } : {}),
     ...(backgroundTerminals ? { backgroundTerminals } : {}),

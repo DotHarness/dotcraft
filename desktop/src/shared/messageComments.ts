@@ -34,12 +34,26 @@ function formatComment(comment: LineCommentContext, number: number): string {
       ]
     : [
         `Artifact path: ${comment.path}`,
-        `Artifact type: ${comment.targetKind === 'range' || comment.targetKind === 'object' ? 'workbook' : 'presentation'}`,
+        `Artifact type: ${artifactType(comment)}`,
         `Annotation target: ${comment.target}`,
         `Artifact annotation: ${describeTarget(comment)}`
       ]
   const body = comment.comment.trim().split('\n').map((line) => (ESCAPABLE_LINE.test(line) ? `\\${line}` : line))
   return [`${BLOCK_HEADING} ${number}`, ...fields, 'Comment:', ...body].join('\n')
+}
+
+function artifactType({ targetKind, location }: FileAnnotationContext): string {
+  switch (targetKind) {
+    case 'range':
+    case 'object':
+      return 'workbook'
+    case 'slide':
+    case 'element':
+      return 'presentation'
+    case 'point':
+    case 'area':
+      return location.page ? 'pdf' : 'image'
+  }
 }
 
 function describeTarget({ targetKind, location }: FileAnnotationContext): string {
@@ -56,7 +70,18 @@ function describeTarget({ targetKind, location }: FileAnnotationContext): string
       return `element selection on Slide ${location.slide}; selected element ids: ${location.elementId}`
     case 'slide':
       return `slide selection on Slide ${location.slide}`
+    case 'point':
+    case 'area': {
+      const { x = 0, y = 0, width = 0, height = 0, page } = location
+      const across = targetKind === 'area' ? `${x}%-${tenth(x + width)}%` : `${x}%`
+      const down = targetKind === 'area' ? `${y}%-${tenth(y + height)}%` : `${y}%`
+      return `${targetKind} ${across} from the left and ${down} from the top of ${page ? `Page ${page}` : 'the image'}`
+    }
   }
+}
+
+function tenth(value: number): number {
+  return Math.round(value * 10) / 10
 }
 
 function sectionStart(text: string): number {
@@ -130,5 +155,17 @@ function parseTarget(text: string): Pick<FileAnnotationContext, 'targetKind' | '
   const element = /^element selection on Slide (\d+); selected element ids: (.+)$/.exec(text)
   if (element) return { targetKind: 'element', location: { slide: Number(element[1]), elementId: element[2] } }
   const slide = /^slide selection on Slide (\d+)$/.exec(text)
-  return slide ? { targetKind: 'slide', location: { slide: Number(slide[1]) } } : null
+  if (slide) return { targetKind: 'slide', location: { slide: Number(slide[1]) } }
+  const spot = /^(point|area) ([\d.]+)%(?:-([\d.]+)%)? from the left and ([\d.]+)%(?:-([\d.]+)%)? from the top of (?:Page (\d+)|the image)$/.exec(text)
+  if (!spot) return null
+  const [x, right, y, bottom] = [spot[2], spot[3], spot[4], spot[5]].map(Number)
+  return {
+    targetKind: spot[1] as 'point' | 'area',
+    location: {
+      ...(spot[6] ? { page: Number(spot[6]) } : {}),
+      x,
+      y,
+      ...(spot[1] === 'area' ? { width: tenth(right - x), height: tenth(bottom - y) } : {})
+    }
+  }
 }

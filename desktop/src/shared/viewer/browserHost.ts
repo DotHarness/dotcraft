@@ -8,6 +8,8 @@ export interface BrowserHostCursor {
 
 export const BROWSER_GUEST_BOOTSTRAP_PREFIX = 'about:blank#dotcraft-browser-host='
 
+export const BROWSER_DIALOG_TAB_PREFIX = 'dialog-page:'
+
 export interface BrowserHostDescriptor {
   tabId: string
   bootstrapToken: string

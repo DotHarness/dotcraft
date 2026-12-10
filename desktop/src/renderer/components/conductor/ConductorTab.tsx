@@ -8,6 +8,7 @@ import { addToast } from '../../stores/toastStore'
 import type { LinkedChatSummary } from '../../../shared/linkedChats'
 import { groupLinkedChats } from '../conversation/summary/linkedChatGroups'
 import { ConductorPullsSection } from './ConductorPullsSection'
+import { ConductorPreviewsSection } from './ConductorPreviewsSection'
 import { GLYPH, Section } from '../conversation/summary/SummaryRows'
 import { SidebarEntryDetailsCard } from '../sidebar/SidebarEntryDetailsCard'
 import { ThreadPullRequestGlyph } from '../sidebar/ThreadPullRequest'
@@ -69,6 +70,7 @@ export function ConductorTab({ parentThreadId }: { parentThreadId: string }): JS
         )
       })}
       <ConductorPullsSection threadId={parentThreadId} />
+      <ConductorPreviewsSection parentThreadId={parentThreadId} />
       {groups.length === 0 ? <p className={styles.empty}>{t('conductor.tabEmpty')}</p> : null}
     </div>
   )
@@ -100,8 +102,12 @@ function ChatRow({ parentThreadId, chat, shown }: {
           onContextMenu={openMenu}
         >
           <span className="conversation-summary-row__leading" aria-hidden="true"><MessageSquare {...GLYPH} /></span>
-          <span className={styles.title}><ThreadRowTitle title={chat.title} /></span>
-          {/* Separates title and status in the accessible name. A flex row does not render it. */}
+          <span className={styles.text}>
+            <span className={styles.title}><ThreadRowTitle title={chat.title} /></span>
+            {/* Separates the parts of the accessible name. */}
+            {' '}
+            {chat.detail ? <span className={styles.detail}>{chat.detail}</span> : null}
+          </span>
           {' '}
           <span className="conversation-summary-row__meta">
             <ChatRowStatus chat={chat} shown={shown} pull={pull} relativeTime={relativeTime} />

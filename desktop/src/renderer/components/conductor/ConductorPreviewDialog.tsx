@@ -1,0 +1,250 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent } from 'react'
+import { createPortal } from 'react-dom'
+import { LayerBoundary } from '../../contexts/LayerContext'
+import { useT } from '../../contexts/LocaleContext'
+import { useConductorPreviewStore, type ConductorPreview, type PreviewPage } from '../../stores/conductorPreviewStore'
+import { useDetailPanelStore } from '../../stores/detailPanelStore'
+import { useFileEditorStore } from '../../stores/fileEditorStore'
+import { isSideChatRunning, sideChatNeedsResponse, useSideChatStore, type SideChat, type WatchedChat } from '../../stores/sideChatStore'
+import { useUIStore } from '../../stores/uiStore'
+import { basename } from '../../utils/path'
+import { toWorkspaceRelativePath } from '../../utils/workspacePaths'
+import { ConversationFilesContext, type ConversationFiles } from '../conversation/conversationFiles'
+import { useReleaseFileEditor } from '../detail/viewers/useReleaseFileEditor'
+import { SegmentedControl } from '../settings/ui/SegmentedControl'
+import { SideChatView } from '../sideChat/SideChatTab'
+import { Button } from '../ui/Button'
+import { DialogCloseButton } from '../ui/DialogCloseButton'
+import { Spinner } from '../ui/Spinner'
+import { PreviewFileContent } from './PreviewFileContent'
+import { PreviewPageContent } from './PreviewPageContent'
+import styles from './ConductorPreviewDialog.module.css'
+
+const FOCUSABLE = 'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), [contenteditable="true"], [tabindex="0"]'
+const EDGE = 28
+
+function editorTabId(page: PreviewPage): string | null {
+  return page.kind === 'file' && !/\.html?$/i.test(page.path) ? `conductor-preview:${page.path}` : null
+}
+
+export function ConductorPreviewDialog(): JSX.Element | null {
+  const preview = useConductorPreviewStore((state) => state.preview)
+  const revision = useConductorPreviewStore((state) => state.revision)
+  const currentThreadId = useDetailPanelStore((state) => state.currentThreadId)
+  const inConversation = useUIStore((state) => state.activeMainView === 'conversation')
+  const left = preview !== null && (!inConversation || currentThreadId !== preview.parentThreadId)
+  useEffect(() => {
+    if (left) useConductorPreviewStore.getState().close()
+  }, [left])
+  return preview && !left ? <PreviewDialog key={preview.chat.threadId} preview={preview} revision={revision} /> : null
+}
+
+function useWatchedChat(parentThreadId: string, chat: WatchedChat): { side: SideChat | undefined; failed: boolean; retry: () => void } {
+  const [attempt, setAttempt] = useState(0)
+  const [settled, setSettled] = useState(false)
+  const watched = useRef(chat)
+  useEffect(() => {
+    let active = true
+    const { threadId } = watched.current
+    setSettled(false)
+    void useSideChatStore.getState().watchFollowed(parentThreadId, watched.current).then(() => { if (active) setSettled(true) })
+    return () => {
+      active = false
+      useSideChatStore.getState().unwatchFollowed(threadId)
+    }
+  }, [attempt, parentThreadId])
+  const side = useSideChatStore((state) => {
+    for (const candidate of state.chats.values()) if (candidate.threadId === chat.threadId) return candidate
+    return undefined
+  })
+  return { side, failed: settled && !side, retry: () => setAttempt((value) => value + 1) }
+}
+
+function useShownPage({ parentThreadId, chat, page }: ConductorPreview, revision: number): {
+  shown: { page: PreviewPage; revision: number }
+  close: () => void
+} {
+  const [shown, setShown] = useState({ page, revision })
+  const release = useReleaseFileEditor()
+  const tabId = editorTabId(shown.page)
+
+  useEffect(() => {
+    if (revision === shown.revision) return
+    const next = { page, revision }
+    if (!tabId || tabId === editorTabId(page)) {
+      setShown(next)
+      return
+    }
+    void release(tabId).then((released) => {
+      if (released) setShown(next)
+      else useConductorPreviewStore.getState().open({ parentThreadId, chat, page: shown.page })
+    })
+  }, [chat, page, parentThreadId, release, revision, shown, tabId])
+
+  useEffect(() => {
+    if (!tabId) return
+    return () => {
+      const editors = useFileEditorStore.getState()
+      void editors.save(tabId).then((saved) => {
+        const preview = useConductorPreviewStore.getState().preview
+        if (saved && !(preview && editorTabId(preview.page) === tabId)) editors.discard(tabId)
+      })
+    }
+  }, [tabId])
+
+  const closing = useRef(false)
+  const close = useCallback(() => {
+    if (closing.current) return
+    closing.current = true
+    void (tabId ? release(tabId) : Promise.resolve(true)).then((released) => {
+      closing.current = false
+      if (released) useConductorPreviewStore.getState().close()
+    })
+  }, [release, tabId])
+  return { shown, close }
+}
+
+function PreviewDialog({ preview, revision }: { preview: ConductorPreview; revision: number }): JSX.Element {
+  const t = useT()
+  const { parentThreadId, chat } = preview
+  const { shown, close } = useShownPage(preview, revision)
+  const { page } = shown
+  const tabId = editorTabId(page)
+  const [opener] = useState(() => document.activeElement as HTMLElement | null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const [actions, setActions] = useState<HTMLElement | null>(null)
+  const [view, setView] = useState<'page' | 'chat'>('page')
+  const { side, failed: chatFailed, retry } = useWatchedChat(parentThreadId, chat)
+  const name = page.kind === 'file' ? basename(page.path) : page.name
+  const workspacePath = side?.effectiveWorkspacePath || chat.workspacePath
+  const address = page.kind === 'file'
+    ? toWorkspaceRelativePath(workspacePath, page.path)
+    : page.url.replace(/^https?:\/\//, '')
+
+  const returnFocus = useRef(0)
+  useEffect(() => {
+    cancelAnimationFrame(returnFocus.current)
+    dialogRef.current?.focus({ preventScroll: true })
+    // Both the dialog's composer and the one its close brings back in the chat's tab take focus when they mount.
+    return () => { returnFocus.current = requestAnimationFrame(() => opener?.focus({ preventScroll: true })) }
+  }, [opener])
+
+  useEffect(() => setView('page'), [page])
+
+  const running = side !== undefined && isSideChatRunning(side)
+  const files = useMemo<ConversationFiles>(() => ({
+    workspacePath,
+    open: ({ absolutePath, ...place }) => useConductorPreviewStore.getState().open({
+      parentThreadId, chat, page: { kind: 'file', path: absolutePath, ...place }
+    }),
+    webDestination: 'systemBrowser'
+  }), [chat, parentThreadId, workspacePath])
+
+  // A comment card or menu that closes can leave the focus on the body, outside the dialog's own key handling.
+  useEffect(() => {
+    const recover = (event: globalThis.KeyboardEvent): void => {
+      if (document.activeElement !== document.body) return
+      event.stopPropagation()
+      dialogRef.current?.focus({ preventScroll: true })
+      if (event.key === 'Escape') close()
+    }
+    window.addEventListener('keydown', recover, true)
+    return () => window.removeEventListener('keydown', recover, true)
+  }, [close])
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    const dialog = event.currentTarget
+    const target = event.target as Element
+    if (!dialog.contains(target)) return
+    if (event.key === 'Tab') {
+      if (event.defaultPrevented) return
+      const stops = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => element.offsetParent !== null)
+      const edge = event.shiftKey ? stops[0] : stops.at(-1)
+      if (target === edge || target === dialog) {
+        event.preventDefault()
+        ;(event.shiftKey ? stops.at(-1) : stops[0])?.focus()
+      }
+      return
+    }
+    const inChat = target.closest('[data-side-chat]') !== null
+    if (event.key === 'Escape' && !event.defaultPrevented && !(inChat && side && (running || sideChatNeedsResponse(side)))) {
+      event.preventDefault()
+      event.stopPropagation()
+      close()
+    } else if (!inChat) {
+      // The conductor's own approval listens on the window for Enter and Escape.
+      event.stopPropagation()
+    }
+  }
+
+  const titleBar = window.api.platform === 'darwin' ? 0 : window.api.titleBarOverlayHeight
+  return createPortal(
+    <LayerBoundary blocksNativeViews>
+      <ConversationFilesContext.Provider value={files}>
+        <div
+          className={styles.scrim}
+          style={{ '--preview-dialog-top': `${Math.max(EDGE, titleBar + 8)}px` } as CSSProperties}
+          onMouseDown={(event) => { if (event.target === event.currentTarget) close() }}
+        >
+          <div
+            ref={dialogRef}
+            className={styles.dialog}
+            role="dialog"
+            aria-modal="true"
+            aria-label={name}
+            tabIndex={-1}
+            data-view={view}
+            onKeyDown={onKeyDown}
+          >
+            <header className={styles.header}>
+              <span className={styles.heading}>
+                <span className={styles.title}>{name}</span>
+                {address !== name ? <span className={styles.address}>{address}</span> : null}
+              </span>
+              <span className={styles.switch}>
+                <SegmentedControl
+                  value={view}
+                  options={[
+                    { value: 'page', label: t(tabId ? 'conductor.preview.file' : 'conductor.preview.page') },
+                    { value: 'chat', label: t('conductor.preview.chat') }
+                  ]}
+                  onChange={setView}
+                  ariaLabel={t('conductor.preview.view')}
+                />
+              </span>
+              <span ref={setActions} className={styles.actions} />
+              <DialogCloseButton label={t('common.close')} onClose={close} />
+            </header>
+            <div className={styles.body}>
+              {page.kind === 'file' && tabId ? (
+                <PreviewFileContent
+                  key={page.path}
+                  page={page}
+                  revision={shown.revision}
+                  tabId={tabId}
+                  relativePath={address}
+                  workspacePath={workspacePath}
+                  side={side}
+                  actions={actions}
+                />
+              ) : <PreviewPageContent chat={chat} page={page} chatKey={side?.key ?? null} running={running} actions={actions} />}
+              <div className={styles.chat}>
+                {side && (side.status !== 'starting' || side.turns.length > 0) ? <SideChatView chat={side} /> : (
+                  <div className={styles.notice} role="status">
+                    {chatFailed ? (
+                      <>
+                        <p>{t('conductor.preview.chatFailed')}</p>
+                        <Button size="sm" variant="secondary" onClick={retry}>{t('common.retry')}</Button>
+                      </>
+                    ) : <Spinner size={18} />}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </ConversationFilesContext.Provider>
+    </LayerBoundary>,
+    document.body
+  )
+}

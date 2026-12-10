@@ -1,6 +1,9 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { readAppServerErrorFields } from '../../shared/appServerError'
+import { WRAP_UP_TOOL } from '../../shared/wrapUp'
 import { personTookPart } from './turnOrigins'
+import { currentStep, endingLine, requestLine, type LinkedChatLines, type PlanWire } from './linkedChatDetail'
+import { finalReply, formatBatch, formatEnding, formatRequest, turnWrapUp, type LinkedTurnItem, type RequestPayload } from './linkedChatReports'
 import {
   linkedChatRefKey,
   LinkedChatStore,
@@ -11,6 +14,7 @@ import {
   type LinkedChatGit,
   type LinkedChatOutcome,
   type LinkedChatRef,
+  type LinkedChatRequest,
   type LinkedChatStatus,
   type LinkedChatWait,
   type StoredLinkedChat
@@ -39,10 +43,8 @@ export interface LinkedTurn {
   status: string
   turnTrigger?: string | null
   parentThreadId?: string | null
-  items?: Array<{
-    type?: string
-    payload?: { text?: string; phase?: string; deliveryMode?: string; triggerKind?: string }
-  }>
+  error?: string | null
+  items?: LinkedTurnItem[]
 }
 
 export interface ThreadHeaderResult {
@@ -51,6 +53,7 @@ export interface ThreadHeaderResult {
     displayName?: string | null
     runtime?: RuntimeSnapshot
     readState?: ReadStateWire | null
+    plan?: PlanWire | null
     gitInfo?: { branch?: string; originUrl?: string } | null
     worktree?: { branchName?: string; path?: string } | null
   }
@@ -72,7 +75,7 @@ interface Observation {
   refreshHeader: boolean
   inspectLatest: boolean
   endedTurns: Set<string>
-  pendingWaits: Map<string, { turnId: string; kind: LinkedChatWait; timer: ReturnType<typeof setTimeout> }>
+  pendingWaits: Map<string, { turnId: string; kind: LinkedChatRequest; timer: ReturnType<typeof setTimeout> }>
   observing: boolean
   observeAgain: boolean
   delivering: boolean
@@ -88,7 +91,7 @@ export interface DesktopLinkedChatsOptions {
   isParentPaused?: (parent: LinkedChatRef) => boolean
 }
 
-const WAIT_ACTION: Record<LinkedChatWait, string> = {
+const WAIT_ACTION: Record<LinkedChatRequest, string> = {
   approval: 'an approval',
   input: 'your input',
   planConfirmation: 'plan confirmation'
@@ -274,13 +277,14 @@ export class DesktopLinkedChats {
       return
     }
     if (method !== 'thread/status/changed' && method !== 'thread/deleted' &&
-      method !== 'thread/archived' && method !== 'thread/renamed' && method !== 'thread/readState/changed') return
+      method !== 'thread/archived' && method !== 'thread/renamed' && method !== 'thread/readState/changed' && method !== 'plan/updated') return
 
     const event = params as {
       threadId?: string
       displayName?: string | null
       runtime?: RuntimeSnapshot
       readState?: ReadStateWire | null
+      todos?: PlanWire['todos']
     } | null
     if (!event?.threadId) return
     const ref = { threadId: event.threadId, projectId: connection.projectId, workspacePath: connection.workspacePath }
@@ -292,6 +296,8 @@ export class DesktopLinkedChats {
       if (!sameChat(link.child, ref)) continue
       if (method === 'thread/renamed') {
         this.rename(link, event.displayName)
+      } else if (method === 'plan/updated') {
+        this.setLine(link, 'step', currentStep(event))
       } else if (method === 'thread/readState/changed') {
         if (event.readState) this.setUnread(link, event.readState)
       } else if (event.runtime) {
@@ -386,7 +392,10 @@ export class DesktopLinkedChats {
             }
             if (title === link.child.title) this.rename(link, thread?.displayName)
             if (thread?.readState) this.setUnread(link, thread.readState)
-            if (thread) this.setGit(link, thread)
+            if (thread) {
+              this.setGit(link, thread)
+              this.setLine(link, 'step', currentStep(thread.plan))
+            }
             await this.readBackgroundTerminals(project, link)
             if (!this.current(project, link)) return
             if (revision === state.revision) {
@@ -421,6 +430,7 @@ export class DesktopLinkedChats {
       (runtime.waitingOnPlanConfirmation && !previous?.waitingOnPlanConfirmation)) state.inspectLatest = true
 
     if (runtime.activeTurnId) {
+      delete link.question
       if (runtime.waitingOnApproval) this.stageWait(link, runtime.activeTurnId, 'approval')
       if (runtime.waitingOnInput) this.stageWait(link, runtime.activeTurnId, 'input')
     }
@@ -451,6 +461,7 @@ export class DesktopLinkedChats {
       const page = await project.connection.request<{ data: LinkedTurn[]; nextCursor?: string | null }>('thread/turns/list', {
         threadId: link.child.threadId,
         itemsView: 'summary',
+        summaryTools: [WRAP_UP_TOOL],
         sortDirection: 'descending',
         limit: known.size ? 20 : 1,
         ...(cursor ? { cursor } : {})
@@ -485,6 +496,10 @@ export class DesktopLinkedChats {
         link.lastOutcome = outcome
         this.store.save()
       }
+      if (!earlier && latestTerminal && revision === state.revision) {
+        this.setQuestion(link, latest)
+        this.setLine(link, 'ending', endingLine(latest))
+      }
       for (const turn of ended.reverse()) {
         state.endedTurns.delete(turn.id)
         this.stageEnding(link, turn)
@@ -492,9 +507,24 @@ export class DesktopLinkedChats {
       for (const missing of known) state.endedTurns.delete(missing)
     }
     if (!earlier && revision === state.revision && state.runtime?.waitingOnPlanConfirmation && latestTerminal === 'completed') {
-      this.stageWait(link, latest.id, 'planConfirmation', finalReply(latest), personDrove(link, latest))
+      this.stageWait(link, latest.id, 'planConfirmation', formatEnding(finalReply(latest.items), undefined), personDrove(link, latest))
     }
     this.updateStatus(link, state)
+  }
+
+  private setQuestion(link: StoredLinkedChat, latest: LinkedTurn): void {
+    const question = latest.status === 'completed' ? turnWrapUp(latest.items)?.question : undefined
+    const ask = question?.blocked ? question.ask : undefined
+    if (ask === link.question) return
+    if (ask) link.question = ask
+    else delete link.question
+    this.store.save()
+  }
+
+  private setLine(link: StoredLinkedChat, kind: keyof LinkedChatLines, line: string | undefined): void {
+    if (link.lines?.[kind] === line) return
+    link.lines = { ...link.lines, [kind]: line }
+    this.store.save()
   }
 
   private setUnread(link: StoredLinkedChat, readState: ReadStateWire): void {
@@ -549,7 +579,8 @@ export class DesktopLinkedChats {
     const waitingFor: LinkedChatWait | undefined = runtime?.waitingOnApproval ? 'approval'
       : runtime?.waitingOnInput ? 'input'
         : runtime?.waitingOnPlanConfirmation ? 'planConfirmation'
-          : undefined
+          : link.question && !runtime?.activeTurnId && !runtime?.running && !runtime?.hasBackgroundWork ? 'question'
+            : undefined
     const status: LinkedChatStatus = waitingFor
       ? 'waitingForInput'
       : runtime?.activeTurnId || runtime?.running || runtime?.hasBackgroundWork
@@ -564,7 +595,7 @@ export class DesktopLinkedChats {
     }
   }
 
-  private stageWait(link: StoredLinkedChat, turnId: string, kind: LinkedChatWait, result?: string, person = false): void {
+  private stageWait(link: StoredLinkedChat, turnId: string, kind: LinkedChatRequest, result?: string, person = false): void {
     if (link.reportedWaits?.turnId === turnId && link.reportedWaits.kinds.includes(kind)) return
     const notificationId = reportId(link, turnId, kind)
     if (link.pending.some(candidate => candidate.notificationId === notificationId)) return
@@ -573,14 +604,19 @@ export class DesktopLinkedChats {
       summary: `${describeChat(link)} is waiting for ${WAIT_ACTION[kind]}.`,
       result
     }
+    const state = this.observation(link)
+    const waitKey = `${turnId}:${kind}`
+    if (state.pendingWaits.has(waitKey)) return
+    const request = kind === 'planConfirmation' ? undefined : this.readRequest(link, turnId, kind)
     const send = (): void => {
-      if (kind === 'planConfirmation') {
+      if (!request) {
         this.stage(link, person ? seenByPerson(report) : report)
         return
       }
-      void Promise.all([this.describeRequest(link, turnId, kind), this.waitingTurnDrivenByPerson(link, turnId)]).then(([request, drove]) => {
+      void Promise.all([request, this.waitingTurnDrivenByPerson(link, turnId)]).then(([payload, drove]) => {
         if (this.store.get(link) !== link) return
-        const described = request ? { ...report, result: request } : report
+        const asked = payload && formatRequest(payload)
+        const described = asked ? { ...report, result: asked } : report
         this.stage(link, drove ? seenByPerson(described) : described)
       })
     }
@@ -588,9 +624,6 @@ export class DesktopLinkedChats {
       send()
       return
     }
-    const state = this.observation(link)
-    const waitKey = `${turnId}:${kind}`
-    if (state.pendingWaits.has(waitKey)) return
     const timer = setTimeout(() => {
       state.pendingWaits.delete(waitKey)
       if (this.store.get(link) !== link) return
@@ -601,16 +634,17 @@ export class DesktopLinkedChats {
     state.pendingWaits.set(waitKey, { turnId, kind, timer })
   }
 
-  /** The pending approval or question as text, so the report says what the person is asked. */
-  private async describeRequest(link: StoredLinkedChat, turnId: string, kind: 'approval' | 'input'): Promise<string | undefined> {
+  private async readRequest(link: StoredLinkedChat, turnId: string, kind: 'approval' | 'input'): Promise<RequestPayload | undefined> {
+    this.setLine(link, 'request', undefined)
     const project = this.primary(link.child.projectId)
     if (!project) return undefined
     try {
-      const page = await project.connection.request<{ data: Array<{ item?: RequestItem }> }>('thread/items/list', {
+      const page = await project.connection.request<{ data: Array<{ item?: { type?: string; payload?: RequestPayload } }> }>('thread/items/list', {
         threadId: link.child.threadId, turnId, limit: 20, sortDirection: 'descending'
       })
       const item = page.data.find(entry => entry.item?.type === (kind === 'approval' ? 'approvalRequest' : 'userInputRequest'))?.item
-      return item?.payload ? formatRequest(item.payload) : undefined
+      if (this.store.get(link) === link) this.setLine(link, 'request', requestLine(item?.payload))
+      return item?.payload
     } catch {
       return undefined
     }
@@ -638,10 +672,12 @@ export class DesktopLinkedChats {
       ? link.stoppedTurnId === turn.id ? 'was stopped by this chat' : 'was cancelled'
       : status
     if (link.stoppedTurnId === turn.id) delete link.stoppedTurnId
+    const question = status === 'completed' ? turnWrapUp(turn.items)?.question : undefined
     const report: ChatReport = {
-      notificationId: reportId(link, turn.id), turnId: turn.id, turnStartedAt: turn.startedAt, status,
-      summary: `${describeChat(link)} ${ending}.${describeBackgroundTerminals(link.backgroundTerminals)}`,
-      result: finalReply(turn)
+      notificationId: reportId(link, turn.id), turnId: turn.id, turnStartedAt: turn.startedAt,
+      status: question?.blocked ? 'waitingForInput' : status,
+      summary: `${describeChat(link)} ${question?.blocked ? 'ended its Turn and is waiting for an answer to its question' : ending}.${describeBackgroundTerminals(link.backgroundTerminals)}`,
+      result: formatEnding(finalReply(turn.items), question)
     }
     this.stage(link, personDrove(link, turn) ? seenByPerson(report) : report)
   }
@@ -650,7 +686,7 @@ export class DesktopLinkedChats {
     if (link.pending.some(candidate => candidate.notificationId === report.notificationId)) return
     link.pending.push(report)
     this.store.save()
-    if (!report.wait && report.wake !== false && this.shouldBatchCompletion(link)) {
+    if (isBatchable(report) && this.shouldBatchCompletion(link)) {
       this.scheduleCompletionBatch(link.parent)
       this.onConnectionNeedsChanged?.()
       return
@@ -666,7 +702,7 @@ export class DesktopLinkedChats {
     return this.store.all().some(sibling =>
       sibling !== link &&
       sameChat(sibling.parent, link.parent) &&
-      (sibling.status === 'running' || sibling.pending.some(report => !report.wait && report.wake !== false))
+      (sibling.status === 'running' || sibling.pending.some(isBatchable))
     )
   }
 
@@ -690,8 +726,7 @@ export class DesktopLinkedChats {
       this.current(project, link) &&
       !this.observation(link).delivering &&
       link.pending.length > 0 &&
-      !link.pending[0].wait &&
-      link.pending[0].wake !== false
+      isBatchable(link.pending[0])
     )
     if (ready.length === 0) return
     if (ready.length === 1) {
@@ -783,7 +818,7 @@ export class DesktopLinkedChats {
         ? 'completed'
         : 'stopped'
     const summary = entries.map(e => e.report.summary).join(' ')
-    const combinedResult = formatBatchedResult(entries)
+    const combinedResult = formatBatch(entries.map(({ link, report }) => ({ ...link.child, result: report.result })))
     try {
       await project.connection.request('turn/notify', {
         threadId: parent.threadId,
@@ -868,49 +903,11 @@ export class DesktopLinkedChats {
   }
 }
 
-function isWaitStillActive(runtime: RuntimeSnapshot | undefined, turnId: string, kind: LinkedChatWait): boolean {
+function isWaitStillActive(runtime: RuntimeSnapshot | undefined, turnId: string, kind: LinkedChatRequest): boolean {
   if (!runtime) return false
   if (kind === 'approval') return runtime.waitingOnApproval === true && runtime.activeTurnId === turnId
   if (kind === 'input') return runtime.waitingOnInput === true && runtime.activeTurnId === turnId
   return runtime.waitingOnPlanConfirmation === true
-}
-
-function formatBatchedResult(entries: Array<{ link: StoredLinkedChat; report: ChatReport }>): string | undefined {
-  const parts = entries
-    .filter(e => Boolean(e.report.result))
-    .map(e => `[${e.link.child.projectName} · ${e.link.child.title}]\n${e.report.result}`)
-  if (parts.length === 0) return undefined
-  return parts.join('\n\n').slice(0, 2000).replace(/[\uD800-\uDBFF]$/u, '')
-}
-
-interface RequestItem {
-  type?: string
-  payload?: {
-    approvalType?: string
-    operation?: string
-    target?: string
-    reason?: string
-    questions?: Array<{ question?: string; header?: string; isOther?: boolean; options?: Array<{ label?: string; description?: string }> }>
-  }
-}
-
-function formatRequest(payload: NonNullable<RequestItem['payload']>): string | undefined {
-  if (Array.isArray(payload.questions)) {
-    const questions = payload.questions.map((question) => [
-      `Question: ${question.question?.trim() || question.header?.trim() || ''}`,
-      ...(question.options ?? []).map((option, index) =>
-        `${index + 1}. ${option.label ?? ''}${option.description?.trim() ? ` - ${option.description.trim()}` : ''}`),
-      ...(question.isOther === false ? [] : ['Or a typed answer'])
-    ].join('\n'))
-    return questions.length > 0 ? questions.join('\n\n').slice(0, 2000) : undefined
-  }
-  const lines = [
-    payload.approvalType && `Approval: ${payload.approvalType}`,
-    payload.operation?.trim() && `Operation: ${payload.operation.trim()}`,
-    payload.target?.trim() && `Target: ${payload.target.trim()}`,
-    payload.reason?.trim() && `Reason: ${payload.reason.trim()}`
-  ].filter(Boolean)
-  return lines.length > 0 ? lines.join('\n').slice(0, 2000) : undefined
 }
 
 function sameChat(left: LinkedChatRef, right: LinkedChatRef): boolean {
@@ -918,7 +915,7 @@ function sameChat(left: LinkedChatRef, right: LinkedChatRef): boolean {
 }
 
 function holdsChild(link: StoredLinkedChat): boolean {
-  return link.status === 'running' || link.status === 'waitingForInput' || (link.backgroundTerminals ?? 0) > 0
+  return link.status === 'running' || (link.status === 'waitingForInput' && link.waitingFor !== 'question') || (link.backgroundTerminals ?? 0) > 0
 }
 
 interface TerminalSnapshot {
@@ -950,6 +947,10 @@ function isTransientDeliveryError(error: unknown): boolean {
   return code === 'requestTimeout' || rpcCode === -32001
 }
 
+function isBatchable(report: ChatReport): boolean {
+  return report.status !== 'waitingForInput' && report.wake !== false
+}
+
 /** The person saw this Turn in the chat, so its report does not wake the parent. */
 function seenByPerson(report: ChatReport): ChatReport {
   return { ...report, wake: false, summary: `${report.summary} The person was working in this chat and has already seen this.` }
@@ -959,7 +960,7 @@ function describeChat(link: StoredLinkedChat): string {
   return `Chat "${link.child.title}" in "${link.child.projectName}"`
 }
 
-function reportId(link: StoredLinkedChat, turnId: string, wait?: LinkedChatWait): string {
+function reportId(link: StoredLinkedChat, turnId: string, wait?: LinkedChatRequest): string {
   return JSON.stringify(wait ? [link.child.threadId, turnId, wait] : [link.child.threadId, turnId])
 }
 
@@ -974,10 +975,4 @@ function terminalStatus(turn: LinkedTurn): LinkedChatOutcome | undefined {
     case 'cancelled': return 'stopped'
     default: return undefined
   }
-}
-
-function finalReply(turn: LinkedTurn): string | undefined {
-  const text = turn.items?.findLast(item => item.type === 'agentMessage' && item.payload?.phase === 'final_answer' &&
-    item.payload.deliveryMode !== 'async' && item.payload.text)?.payload?.text
-  return text?.slice(0, 2000).replace(/[\uD800-\uDBFF]$/u, '')
 }

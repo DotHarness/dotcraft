@@ -10,10 +10,25 @@
   background: var(--bg-active);
 }
 
-.title {
+.text {
   display: flex;
   min-width: 0;
   flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.detail {
+  overflow: hidden;
+  color: var(--text-dimmed);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  display: flex;
+  min-width: 0;
   font-size: var(--type-ui-size);
   line-height: var(--type-ui-line-height);
 }
@@ -52,6 +67,48 @@
 
 .empty {
   margin: 14px 0 0;
+  color: var(--text-dimmed);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+}
+
+.previewCard {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 10px;
+}
+
+.previewAddress {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-line-height);
+}
+
+.previewAddress svg {
+  flex: none;
+  color: var(--text-dimmed);
+}
+
+.previewAddress span,
+.previewOrigin {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.previewPicture {
+  height: 170px;
+  margin-bottom: 10px;
+  object-fit: cover;
+  object-position: top;
+}
+
+.previewOrigin {
+  padding: 0 12px;
   color: var(--text-dimmed);
   font-size: var(--type-secondary-size);
   line-height: var(--type-secondary-line-height);

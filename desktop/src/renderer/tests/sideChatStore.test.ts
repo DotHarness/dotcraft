@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useConnectionStore } from '../stores/connectionStore'
+import { useComposerContextStore } from '../stores/composerContextStore'
 import { useThreadStore } from '../stores/threadStore'
 import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
 import { sideChatsOf, useSideChatStore } from '../stores/sideChatStore'
@@ -382,6 +383,34 @@ describe('side chats', () => {
     await vi.waitFor(() => expect(sendRequest).toHaveBeenCalledWith('thread/readState/update', {
       threadId: 'chat-b', expectedRevision: 'r1', operation: { type: 'read' }
     }))
+  })
+
+  it('keeps a followed chat attached until its last watcher leaves and its draft holds no comments', async () => {
+    useWorkspaceProjectsStore.setState({ projects: [{
+      kind: 'local', projectId: 'project-b', path: 'X:/b', name: 'b', state: 'secondary',
+      connectionKey: 'workspace-b', connectionId: 'connection-b',
+      running: true, loaded: true, threadCount: 1, threads: [], pinned: false
+    }] })
+    sendRequest.mockImplementation(async (method: string) => method === 'thread/resume'
+      ? { thread: { id: 'chat-b' }, initialTurnsPage: { data: [] } }
+      : {})
+    const linked = { threadId: 'chat-b', projectId: 'project-b', workspacePath: 'X:/b', title: 'Fix the build', createdAt: '2026-12-06T00:00:00Z' }
+    const store = useSideChatStore.getState()
+    expect(await Promise.all([store.watchFollowed('parent', linked), store.watchFollowed('parent', linked)])).toEqual([true, true])
+
+    store.unwatchFollowed('chat-b')
+    expect(useSideChatStore.getState().chats.size).toBe(1)
+
+    const [key] = useSideChatStore.getState().chats.keys()
+    const comment = { id: 'comment', kind: 'fileAnnotation' as const, path: 'X:/b/hero.png', target: 'Point 10%, 10%', targetKind: 'point' as const, location: { x: 10, y: 10 }, comment: 'Crop this' }
+    useComposerContextStore.getState().addContext(key!, comment)
+    store.unwatchFollowed('chat-b')
+    expect(useComposerContextStore.getState().getContexts(key!)).toEqual([comment])
+
+    useComposerContextStore.getState().removeContext(key!, comment.id)
+    await store.watchFollowed('parent', linked)
+    store.unwatchFollowed('chat-b')
+    expect(useSideChatStore.getState().chats.size).toBe(0)
   })
 
   it('does not show a followed chat whose project has no live connection', async () => {

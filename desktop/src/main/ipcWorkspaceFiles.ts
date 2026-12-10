@@ -1,8 +1,10 @@
+import { readFile } from 'node:fs/promises'
 import { translate } from '../shared/locales'
 import { sameWorkspaceProjectKey } from '../shared/workspaceProjectKey'
 import type { ReadPresentationParams } from '../shared/viewer/presentation'
 import type { ReadSpreadsheetParams } from '../shared/viewer/spreadsheet'
-import type { ListDirParams, ReadTextParams, SaveCopyAsParams, ViewerFileOwner, WatchTextParams, WriteTextParams } from '../shared/viewer/types'
+import type { ListDirParams, ReadPdfParams, ReadTextParams, SaveCopyAsParams, ViewerFileOwner, ViewerProjectScope, WatchTextParams, WriteTextParams } from '../shared/viewer/types'
+import { assertBrowserScope } from './browserScope'
 import { saveFileCopyAs } from './fileSaveAs'
 import { mainLocale, type WindowIpcContext } from './ipcBridgeContracts'
 import { assertPathWithinViewerRoots, assertWorkspaceOrChatFolder } from './ipcBridgePaths'
@@ -13,7 +15,7 @@ import {
 } from './pastedTextAttachments'
 import { readPresentation } from './presentation/readPresentation'
 import { readSpreadsheet } from './spreadsheet/readSpreadsheet'
-import { authorizeViewerFile, buildViewerUrl, getViewerWorkspaceRoot, resolveViewerFileForAccess } from './viewerFileProtocol'
+import { authorizeViewerFile, buildViewerUrl, getViewerWorkspaceRoot, resolveScopedViewerFileForAccess, resolveViewerFileForAccess } from './viewerFileProtocol'
 import { classifyFile, listDirectory, listViewerFiles, readTextFile, writeTextFile } from './viewerIpc'
 import { viewerTextWatchManager } from './viewerTextWatch'
 import { listWorkspaceFiles } from './workspaceComposerIpc'
@@ -131,6 +133,15 @@ export function registerWorkspaceFileHandlers(context: WindowIpcContext): void {
     return readPresentation(absolutePath)
   })
 
+  handleSafe('workspace:viewer:read-pdf', async (_event, params: ReadPdfParams) => {
+    const remote = remoteFiles()
+    if (remote) return remote.readBytes(params.absolutePath)
+    if (!workspacePath) {
+      throw new Error(translate(mainLocale(callbacks), 'ipc.noWorkspaceOpen'))
+    }
+    return readFile(await resolveViewerFileForAccess(params.absolutePath, workspacePath, owner.webContents.id))
+  })
+
   handleSafe('workspace:viewer:write-text', async (_event, params: WriteTextParams) => {
     const remote = remoteFiles(params.owner)
     if (remote) return remote.writeText(params)
@@ -181,7 +192,13 @@ export function registerWorkspaceFileHandlers(context: WindowIpcContext): void {
 
   handleSafe(
     'workspace:viewer:to-viewer-url',
-    async (_event, params: { absolutePath: string }): Promise<{ url: string }> => {
+    async (_event, params: { absolutePath: string; scope?: ViewerProjectScope }): Promise<{ url: string }> => {
+      if (params.scope) {
+        assertBrowserScope(context, params.scope)
+        return { url: buildViewerUrl(await resolveScopedViewerFileForAccess(
+          params.absolutePath, params.scope.workspacePath, owner.webContents.id
+        )) }
+      }
       const remote = remoteFiles()
       if (remote) return { url: buildViewerUrl(params.absolutePath) }
       if (!workspacePath) {

@@ -1,4 +1,4 @@
-import { useMemo, useState, type AnchorHTMLAttributes, type MouseEvent } from 'react'
+import { useContext, useMemo, useState, type AnchorHTMLAttributes, type MouseEvent } from 'react'
 import { Copy, Link2, Mail } from 'lucide-react'
 import { FileTypeIcon } from '../ui/FileTypeIcon'
 import { openConversationLink } from '../../utils/conversationDeepLink'
@@ -12,6 +12,7 @@ import { resolveConversationLink, type LinkNavigationHint } from '../../../share
 import { ActionTooltip } from '../ui/ActionTooltip'
 import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
 import { useHostFilesUnavailable } from '../../hooks/useHostFilesUnavailable'
+import { ConversationFilesContext } from './conversationFiles'
 import { useLinkContextMenu } from './LinkContextMenu'
 import { LinkFavicon } from './LinkFavicon'
 import { ReferencePathContextMenu } from './ReferencePathContextMenu'
@@ -26,7 +27,7 @@ const REFERENCE_TOOLTIP_DELAY_MS = 200
 export function InlineReferenceLink({
   href,
   children,
-  workspacePath,
+  workspacePath: openWorkspacePath,
   remoteWorkspaceActive,
   activeThreadId,
   linkMode,
@@ -47,7 +48,10 @@ export function InlineReferenceLink({
 }): JSX.Element {
   const [contextMenu, setContextMenu] = useState<{ position: ContextMenuPosition; targetPath: string; location: OpenTargetLocation | null; copyOnly: boolean } | null>(null)
   const linkMenu = useLinkContextMenu()
-  const hostFilesUnavailable = useHostFilesUnavailable()
+  const files = useContext(ConversationFilesContext)
+  const workspacePath = files?.workspacePath ?? openWorkspacePath
+  const openHostFilesUnavailable = useHostFilesUnavailable()
+  const hostFilesUnavailable = files ? !files.open : openHostFilesUnavailable
   const presentation = useMemo(
     () => getInlineReferencePresentation(href, workspacePath, extractText(children), labelMode, t),
     [children, href, labelMode, t, workspacePath]
@@ -80,7 +84,8 @@ export function InlineReferenceLink({
       workspacePath,
       threadId: activeThreadId,
       forceNew: event.ctrlKey || event.metaKey || event.button === 1,
-      destination: linkClickDestination(event),
+      destination: files?.webDestination ?? linkClickDestination(event),
+      openFile: files?.open,
       t
     })
   }
@@ -105,7 +110,7 @@ export function InlineReferenceLink({
         position: { x: event.clientX, y: event.clientY },
         targetPath: presentation.absolutePath,
         location: presentation.location ?? null,
-        copyOnly: remoteWorkspaceActive
+        copyOnly: files ? !files.open : remoteWorkspaceActive
       })
       return
     }

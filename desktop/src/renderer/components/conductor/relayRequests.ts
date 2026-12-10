@@ -42,7 +42,7 @@ export function useRelayRequests(threadId: string): {
   const linked = useLinkedChats(threadId)
   const sideChats = useSideChatStore((state) => state.chats)
   return useMemo(() => {
-    const waiting = linked.filter((chat) => chat.status === 'waitingForInput')
+    const waiting = linked.filter((chat) => chat.status === 'waitingForInput' && chat.waitingFor !== 'question')
     const relayed: RelayRequest[] = []
     for (const chat of waiting) {
       const side = [...sideChats.values()].find((candidate) => candidate.threadId === chat.threadId)

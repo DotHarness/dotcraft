@@ -129,6 +129,11 @@ export function registerViewerBrowserHandlers(context: WindowIpcContext): () => 
     if (!win || win.isDestroyed()) return null
     return viewerBrowserManager.snapshotState(win, params.tabId)
   })
+  handleSafe('viewer:browser:capture', async (event, params: { tabId: string }) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win || win.isDestroyed()) throw new Error('Browser window not available.')
+    return viewerBrowserManager.capture(win, params.tabId)
+  })
   handleSafe('viewer:browser:approval-response', async (_event, payload: BrowserUseApprovalResponsePayload) => {
     browserUseManager.handleApprovalResponse(payload, owner.webContents.id)
   })

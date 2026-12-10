@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReadPresentationResult } from '../../../../../shared/viewer/presentation'
-import type { FileViewerTab } from '../../../../../shared/viewer/types'
 import { useT } from '../../../../contexts/LocaleContext'
-import { useDetailPanelStore } from '../../../../stores/detailPanelStore'
 import { Skeleton } from '../../../ui/Skeleton'
 import { FileChangedNotice } from '../FileChangedNotice'
 import type { FilePreviewProps } from '../filePreview'
 import { UnavailableNotice } from '../UnavailableNotice'
 import { useViewerFileVersion } from '../useViewerFileVersion'
+import { useFileReveal } from '../viewerChat'
 import { PresentationDeck } from './PresentationDeck'
 import './presentation.css'
 import './slide-content.css'
@@ -43,18 +42,7 @@ export function PresentationViewer({ absolutePath, relativePath, tabId }: FilePr
   const { version, stale, refresh } = useViewerFileVersion(absolutePath)
   const [attempt, setAttempt] = useState(0)
   const data = usePresentationData(absolutePath, version, attempt)
-  const threadId = useDetailPanelStore((state) => state.currentThreadId)
-  const reveal = useDetailPanelStore((state) => {
-    if (!state.currentThreadId) return null
-    const tab = state.getThreadState(state.currentThreadId).tabs.find((entry) => entry.id === tabId)
-    return (tab as FileViewerTab | undefined)?.pendingReveal ?? null
-  })
-  const onRevealed = useCallback(
-    (revision: number) => {
-      if (threadId) useDetailPanelStore.getState().clearPendingReveal(threadId, tabId, revision)
-    },
-    [threadId, tabId]
-  )
+  const { reveal, onRevealed } = useFileReveal(tabId)
 
   if (data.status === 'error') {
     return (

@@ -4,6 +4,7 @@ export interface FilePreviewProps {
   absolutePath: string
   relativePath: string
   tabId: string
+  sizeBytes?: number
 }
 
 const MIB = 1024 * 1024
@@ -11,7 +12,8 @@ const MIB = 1024 * 1024
 const PREVIEW_SIZE_LIMITS: Partial<Record<ViewerContentClass, number>> = {
   spreadsheet: 40 * MIB,
   presentation: 40 * MIB,
-  video: 256 * MIB
+  video: 256 * MIB,
+  pdf: 100 * MIB
 }
 
 export type PreviewUnavailableReason =
@@ -29,6 +31,10 @@ export function previewUnavailableReason(
     return { kind: 'size', sizeBytes, limitBytes }
   }
   return null
+}
+
+export function isMarkdownPath(path: string): boolean {
+  return /\.mdx?$/i.test(path)
 }
 
 export function formatPreviewSize(bytes: number): string {

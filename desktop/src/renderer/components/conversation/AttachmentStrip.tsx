@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
 import { FileText, X } from 'lucide-react'
 import type { ComposerFileAttachment, ImageAttachment } from '../../types/conversation'
 import { useConversationStore } from '../../stores/conversationStore'
@@ -9,6 +9,7 @@ import { ActionTooltip } from '../ui/ActionTooltip'
 import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
 import { IconButton } from '../ui/IconButton'
 import { AttachmentRemoveButton } from './AttachmentRemoveButton'
+import { ConversationFilesContext } from './conversationFiles'
 import { ImageLightbox } from './ImageLightbox'
 import { imageContextMenuEntries } from './imagePreview/imageActions'
 
@@ -83,6 +84,7 @@ export function AttachmentStrip({
   const workspacePath = useConversationStore((s) => s.workspacePath)
   const remoteWorkspaceActive = useConversationStore((s) => s.remoteWorkspaceActive)
   const activeThreadId = useThreadStore((s) => s.activeThreadId)
+  const chatFiles = useContext(ConversationFilesContext)
   if (images.length === 0 && files.length === 0 && !hasContextAttachments) return null
 
   const canOpenFileAttachment = !remoteWorkspaceActive && workspacePath.length > 0 && !!activeThreadId
@@ -142,6 +144,7 @@ export function AttachmentStrip({
                         target: file.path,
                         workspacePath,
                         threadId: activeThreadId,
+                        openFile: chatFiles?.open,
                         t
                       })
                     }}

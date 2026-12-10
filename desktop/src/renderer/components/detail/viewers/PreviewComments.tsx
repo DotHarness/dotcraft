@@ -3,11 +3,12 @@ import type { FileAnnotationContext, LineCommentContext } from '../../../../shar
 import { useT } from '../../../contexts/LocaleContext'
 import { useComposerContextStore } from '../../../stores/composerContextStore'
 import { fileTargetHasComment, useLineCommentDraftStore } from '../../../stores/lineCommentDraftStore'
-import { useDetailPanelStore } from '../../../stores/detailPanelStore'
 import { LineCommentCard } from '../../code/LineCommentCard'
+import { sendComposer } from '../../conversation/composerSend'
 import { Button } from '../../ui/Button'
 import './preview-comments.css'
 import { sameFilePath } from '../../../../shared/workspaceProjectKey'
+import { useCommentThreadId } from './viewerChat'
 
 export interface PreviewBox {
   top: number
@@ -35,7 +36,7 @@ interface FileAnnotations {
 }
 
 export function useFileAnnotations(path: string): FileAnnotations {
-  const threadId = useDetailPanelStore((state) => state.currentThreadId)
+  const threadId = useCommentThreadId()
   const contexts = useComposerContextStore((state) => state.getContexts(threadId ?? ''))
   const pending = useLineCommentDraftStore((state) => (threadId ? state.getDrafts(threadId) : EMPTY))
   const saved = contexts.filter(isFileAnnotation(path))
@@ -111,12 +112,18 @@ export function PreviewCommentCard({
   saved: boolean
   onClose: () => void
 }): JSX.Element {
+  const t = useT()
   const contexts = useComposerContextStore.getState()
   const drafts = useLineCommentDraftStore.getState()
   const preferred = box.left - 6
   const left = visible
     ? Math.max(visible.left, Math.min(preferred, visible.right - Math.min(CARD_WIDTH, visible.right - visible.left - 12) - 6))
     : preferred
+  const add = (value: string) => {
+    contexts.addContext(threadId, { ...annotation, comment: value })
+    drafts.close(threadId, annotation.id)
+    onClose()
+  }
   return (
     <div
       className="dc-preview-comment__card"
@@ -148,10 +155,10 @@ export function PreviewCommentCard({
           label={annotation.target}
           initialComment={annotation.comment}
           onChange={(value) => drafts.update(threadId, annotation.id, value)}
-          onSubmit={(value) => {
-            contexts.addContext(threadId, { ...annotation, comment: value })
-            drafts.close(threadId, annotation.id)
-            onClose()
+          onSubmit={add}
+          onSend={(value) => {
+            add(value)
+            sendComposer(threadId, t)
           }}
           onClose={() => {
             drafts.close(threadId, annotation.id)
