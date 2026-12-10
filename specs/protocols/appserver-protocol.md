@@ -585,7 +585,7 @@ Create a worktree, then fork `sourceThreadId` into it. Also accepts `forkPoint`,
 
 #### 4.17.2 `worktree/createAndStart`
 
-Create a worktree, then start a new empty thread in it. Accepts `identity` (required), `config`, `dynamicTools`, `additionalContext`, `additionalMcpServers`, `historyMode`, `displayName`, and the top-level `cwd` and `runtimeWorkspaceRoots` with `thread/start` semantics. The ordinary `cwd` selects the source repository without changing the thread's state workspace. The new worktree is the effective execution directory and replaces the ordinary `cwd` in the effective runtime roots when present, leaving other roots unchanged.
+Create a worktree, then start a new empty thread in it. Accepts `identity` (required), `config`, `dynamicTools`, `additionalContext`, `additionalMcpServers`, `historyMode`, `displayName`, `spawnedFromThreadId`, and the top-level `cwd` and `runtimeWorkspaceRoots` with `thread/start` semantics. The ordinary `cwd` selects the source repository without changing the thread's state workspace. The new worktree is the effective execution directory and replaces the ordinary `cwd` in the effective runtime roots when present, leaving other roots unchanged.
 
 Agent Profile resolution precedes workspace overrides and worktree creation. A profile failure creates neither worktree nor thread. Result: `{ thread, worktree }`. The server emits `thread/started`.
 

@@ -141,6 +141,34 @@ describe('cross-project Desktop thread tools', () => {
     expect(await call('ListThreads', { project: library.id })).toMatchObject({ errorCode: 'ProjectUnavailable' })
   })
 
+  it('starts a requested chat in a clean worktree with the environment of the target project', async () => {
+    const { call, connect, target, links } = fixture()
+    const worktreeEnvironmentPathFor = vi.fn(async () => '/projects/library/.craft/environments/environment.json')
+    connect.mockImplementation(async () => threadTaskConnection({ sendRequest: target } as AppServerRequestClient, library.path, {
+      project: library, worktreeEnvironmentPathFor,
+      projectWorkspaceFor: () => ({ cwd: '/projects/library/src', runtimeWorkspaceRoots: ['/projects/library/src'] })
+    }))
+    const args = { title: child.title, prompt: 'Fix the parser', project: library.id, worktree: true }
+
+    expect(await call('CreateThread', { ...args, initiation: 'ownInitiative' })).toMatchObject({ errorCode: 'InvalidArguments' })
+    expect(target).not.toHaveBeenCalled()
+
+    expect(await call('CreateThread', { ...args, initiation: 'userAsked' })).toMatchObject({ success: true })
+    expect(worktreeEnvironmentPathFor).toHaveBeenCalledWith('/projects/library/src')
+    expect(target.mock.calls.map(([method]) => method)).toEqual(['worktree/createAndStart', 'turn/start'])
+    expect(target.mock.calls[0][1]).toMatchObject({
+      cwd: '/projects/library/src', copyDirtyChanges: false, spawnedFromThreadId: parent.threadId,
+      environmentPath: '/projects/library/.craft/environments/environment.json'
+    })
+    expect(links.find(parent, child.threadId)).toBeDefined()
+
+    target.mockClear()
+    connect.mockImplementationOnce(async () => threadTaskConnection({ sendRequest: target } as AppServerRequestClient, library.path,
+      { project: library, remote: true }))
+    expect(await call('CreateThread', { ...args, initiation: 'userAsked' })).toMatchObject({ errorCode: 'TargetUnsupported' })
+    expect(target).not.toHaveBeenCalled()
+  })
+
   it('retains a proposal target until the user starts it, including worktree starts', async () => {
     const { call, composerTurn, tasks, sourceClient, options, connect, target, links } = fixture()
     composerTurn()
@@ -152,8 +180,8 @@ describe('cross-project Desktop thread tools', () => {
       { workLocation: 'worktree' })
     expect(result).toMatchObject([{ ok: true, childThreadId: child.threadId }])
     const request = target.mock.calls.find(([method]) => method === 'worktree/createAndStart')
-    expect(request?.[1]).toMatchObject({ cwd: '/projects/library/src' })
-    expect(request?.[1]).not.toHaveProperty('spawnedFromThreadId')
+    expect(request?.[1]).toMatchObject({ cwd: '/projects/library/src', spawnedFromThreadId: parent.threadId })
+    expect(request?.[1]).not.toHaveProperty('copyDirtyChanges')
     expect(links.find(parent, child.threadId)?.child).toMatchObject({ projectId: library.id, workspacePath: library.path })
   })
 

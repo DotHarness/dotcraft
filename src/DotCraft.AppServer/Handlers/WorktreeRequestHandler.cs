@@ -142,7 +142,10 @@ internal sealed class WorktreeRequestHandler(
                     EnvironmentPath = ValueOrDefault(p.EnvironmentPath),
                     OperationId = operationId,
                     Progress = notifier.Progress,
-                    SetupOutput = notifier.Output
+                    SetupOutput = notifier.Output,
+                    Source = ValueOrDefault(p.SpawnedFromThreadId)?.Trim() is { Length: > 0 } spawnedFrom
+                        ? ThreadSource.SpawnedFromThread(spawnedFrom)
+                        : null
                 },
                 ct);
         }

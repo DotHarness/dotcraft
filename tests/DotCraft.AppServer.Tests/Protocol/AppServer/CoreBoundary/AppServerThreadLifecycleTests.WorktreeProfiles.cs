@@ -28,6 +28,7 @@ public sealed partial class AppServerThreadLifecycleTests
             cwd = primary,
             runtimeWorkspaceRoots = new[] { primary, secondary },
             branchName = "dotcraft/profile-start",
+            spawnedFromThreadId = "thread_parent",
             copyDirtyChanges = false
         }));
 
@@ -47,6 +48,7 @@ public sealed partial class AppServerThreadLifecycleTests
                 [checkout, secondary],
                 thread.GetProperty("runtimeWorkspaceRoots").EnumerateArray().Select(root => root.GetString()!).ToArray());
             Assert.Equal("dotcraft/profile-start", worktree.GetProperty("branchName").GetString());
+            Assert.Equal("thread_parent", thread.GetProperty("source").GetProperty("spawnedFromThreadId").GetString());
         }
 
         using (var notification = await harness.Transport.ReadNextSentAsync())

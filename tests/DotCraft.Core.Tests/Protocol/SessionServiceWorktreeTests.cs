@@ -267,7 +267,8 @@ public sealed class SessionServiceWorktreeCreateTests : SessionServiceWorktreeTe
             Identity = MakeIdentity(),
             DisplayName = "Worktree Start",
             BranchName = "dotcraft/worktree-start",
-            CopyDirtyChanges = false
+            CopyDirtyChanges = false,
+            Source = ThreadSource.SpawnedFromThread("thread_parent")
         });
 
         Assert.Equal(_tempDir, result.Thread.WorkspacePath);
@@ -280,6 +281,7 @@ public sealed class SessionServiceWorktreeCreateTests : SessionServiceWorktreeTe
         Assert.Equal(result.Worktree.Path, loaded.Configuration?.ExecutionWorkspaceOverride);
         Assert.Equal(result.Worktree.Path, loaded.Worktree?.Path);
         Assert.Equal(ProviderHistorySchema.CurrentSchemaVersion, loaded.ProviderHistorySchemaVersion);
+        Assert.Equal("thread_parent", loaded.Metadata["spawnedFromThreadId"]);
     }
 
     [Fact]

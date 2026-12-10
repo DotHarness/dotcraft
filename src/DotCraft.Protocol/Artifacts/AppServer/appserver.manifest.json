@@ -27336,6 +27336,13 @@
           "required": false,
           "nullable": true,
           "const": null
+        },
+        {
+          "name": "spawnedFromThreadId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
         }
       ],
       "variants": []

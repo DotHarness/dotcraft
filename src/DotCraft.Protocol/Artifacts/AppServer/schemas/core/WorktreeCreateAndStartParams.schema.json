@@ -156,6 +156,16 @@
           "type": "null"
         }
       ]
+    },
+    "spawnedFromThreadId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "additionalProperties": true

@@ -51,6 +51,10 @@ export async function createThreadTool(
   if (args.reasoningEffort != null && !(typeof args.reasoningEffort === 'string' && REASONING_EFFORTS.has(args.reasoningEffort))) {
     return fail('InvalidArguments', 'reasoningEffort must be one of low, medium, high, extraHigh, max, or ultra.')
   }
+  if (args.worktree != null && typeof args.worktree !== 'boolean') {
+    return fail('InvalidArguments', 'worktree must be a boolean when provided.')
+  }
+  if (args.worktree && initiation !== 'userAsked') return fail('InvalidArguments', threadTaskText.worktreeOnCard)
   const defaults = {
     ...(trimmed(args.model) ? { model: trimmed(args.model) } : {}),
     ...(typeof args.reasoningEffort === 'string' ? { reasoningEffort: args.reasoningEffort as ThreadTaskReasoningEffort } : {})
@@ -63,7 +67,10 @@ export async function createThreadTool(
   const project = await resolveThreadProject(connection, readProjectArgument(args.project))
   if (initiation === 'userAsked') {
     const target = await connectThreadProject(connection, project)
-    return startNow(connection, target, tasks, { title, prompt: prompt as string, background, defaults, callerThreadId: call.threadId, callerTurnId: call.turnId })
+    if (args.worktree && target.remote) return fail('TargetUnsupported', 'Worktrees are available only in local projects. Start the chat without worktree.')
+    return startNow(connection, target, tasks, {
+      title, prompt: prompt as string, background, defaults, worktree: args.worktree === true, callerThreadId: call.threadId, callerTurnId: call.turnId
+    })
   }
 
   const threadId = call.threadId?.trim()
@@ -159,6 +166,7 @@ async function startNow(
     prompt: string
     background?: string
     defaults: ThreadTask['defaults']
+    worktree: boolean
     callerThreadId?: string
     callerTurnId?: string
   }
@@ -167,6 +175,9 @@ async function startNow(
     title: spec.title,
     callerThreadId: spec.callerThreadId,
     defaults: spec.defaults,
+    ...(spec.worktree ? {
+      options: { workLocation: 'worktree' as const, environmentPath: await target.worktreeEnvironmentPath?.(), copyDirtyChanges: false }
+    } : {}),
     folderSeed: spec.prompt
   }
   const thread = await (tasks ? tasks.createLinkedChild(source, target, childSpec) : createChildThread(target, childSpec))

@@ -23,6 +23,7 @@ import {
   planNewLocalProjectFolder,
   registerLocalProject
 } from '../localProjectOperations'
+import { selectedWorktreeEnvironmentPath } from '../projectActions/service'
 import { getLocalProjectDetails } from '../settings'
 import { themeHostFor } from '../themes/themeIpc'
 import type { DesktopThreadTasks } from '../threadTasks/threadTaskService'
@@ -73,6 +74,9 @@ export function desktopThreadToolOptions(ctx: DesktopWindowRuntime, source?: Wor
       const cwd = details?.primaryFolder ?? workspacePath
       return { cwd, runtimeWorkspaceRoots: [cwd, ...(details?.secondaryFolders ?? [])] }
     },
+    ...(entry?.kind === 'local' ? {
+      worktreeEnvironmentPathFor: (folder: string) => selectedWorktreeEnvironmentPath(folder, ctx.settings.projectActionPreferences)
+    } : {}),
     ...((source ? source.kind !== 'remote' && isDefaultChatWorkspace(source.workspacePath) : ctx.isLocalChatsForeground())
       ? {
           createChatFolder: (firstMessage: string) => createChatFolderFromSettings(ctx.settings, firstMessage)

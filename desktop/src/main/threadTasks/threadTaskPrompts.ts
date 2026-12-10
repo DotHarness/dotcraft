@@ -34,6 +34,10 @@ export const CREATE_THREAD_PROPERTIES = {
     type: 'string',
     description: 'Overall goal, decisions and constraints so far, and how this piece fits — a few sentences for someone who has not seen this conversation.'
   },
+  worktree: {
+    type: 'boolean',
+    description: 'With "userAsked" only: true starts the chat in its own Git worktree on a new branch, so it can change files while other chats work in the project. The worktree starts from the checkout\'s current commit, without uncommitted changes, and its work reaches the checkout only when its branch is merged. Omit it for work that only reads, or that needs the uncommitted changes. Local Git projects only.'
+  },
   model: {
     type: 'string',
     description: 'Optional model id for the new chat. Omit to use the default; on a card the user can change it.'
@@ -63,6 +67,7 @@ export const OWNED_THREAD_COORDINATION_GUIDANCE = threadCoordination.trimEnd().r
 export const threadTaskText = {
   initiationRequired: 'initiation is required: "offer" (a task from the user\'s latest message — they choose New chat or Do it here), "userAsked" (the user told you to start this chat) or "ownInitiative" (work you propose yourself, such as a follow-up your answer recommends, unless it acts on what this chat just found and so stays here — it waits as a proposal).',
   titleRequired: 'title is required.',
+  worktreeOnCard: 'worktree applies only to initiation "userAsked". On a card the user chooses where the chat runs, so call again without it.',
   promptRequired: (initiation: string) =>
     `prompt is required with initiation "${initiation}": the brief (the task, the files or area, what done looks like); background does not stand in for it. An "offer" has no brief until the user accepts.`,
   proposalIdFormat: 'proposalId must be the taskId a CreateThread proposal returned (format: task_xxxxxxxx).',

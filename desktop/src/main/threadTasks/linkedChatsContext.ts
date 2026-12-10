@@ -27,7 +27,8 @@ export function formatLinkedChatsRoster(links: readonly LinkedChat[]): string | 
     const title = sanitizeTitle(link.child.title || link.child.threadId)
     const state = formatLinkedState(link) + formatBackgroundTerminals(link)
     const relation = link.followed ? 'followed' : 'started here'
-    return `- "${title}" (id: ${link.child.threadId}, project: ${link.child.projectName} [${link.child.projectId}]): ${state}, ${relation}`
+    const branch = link.git?.worktreeBranch ? `, worktree branch: ${link.git.worktreeBranch}` : ''
+    return `- "${title}" (id: ${link.child.threadId}, project: ${link.child.projectName} [${link.child.projectId}]${branch}): ${state}, ${relation}`
   })
   if (ordered.length > visible.length) {
     lines.push(`- ...and ${ordered.length - visible.length} more linked chats`)

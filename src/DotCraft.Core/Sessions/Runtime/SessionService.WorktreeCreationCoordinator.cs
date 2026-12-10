@@ -120,6 +120,8 @@ public sealed partial class SessionService
 
             if (identity.ChannelContext != null)
                 thread.Metadata["channelContext"] = identity.ChannelContext;
+            if (!string.IsNullOrWhiteSpace(thread.Source.SpawnedFromThreadId))
+                thread.Metadata["spawnedFromThreadId"] = thread.Source.SpawnedFromThreadId;
 
             var sourceExecutionWorkspace = ThreadWorkspaceResolver.ResolveOrdinaryCwd(thread);
             using var operation = owner.WorktreeEnvironments.Begin(options.OperationId, ct);

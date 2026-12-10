@@ -6592,6 +6592,10 @@ public sealed class WorktreeCreateAndStartParams : ExtensibleJsonObject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<IReadOnlyList<string>?> RuntimeWorkspaceRoots { get; init; }
 
+    [JsonPropertyName("spawnedFromThreadId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<string?> SpawnedFromThreadId { get; init; }
+
 }
 
 public sealed class WorktreeCreateAndStartResult : ExtensibleJsonObject

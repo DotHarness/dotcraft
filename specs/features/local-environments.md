@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.9.5 |
+| **Version** | 0.18.2 |
 | **Status** | Draft |
-| **Date** | 2026-10-25 |
+| **Date** | 2026-12-10 |
 | **Related Specs** | [Desktop Client](../clients/desktop-client.md), [Desktop Extensions](../architecture/desktop-plugins.md), [AppServer Protocol](../protocols/appserver-protocol.md), [Session Core](../architecture/session-core.md), [Design System](../architecture/DESIGN.md) |
 
 Purpose: define local environments, which tell DotCraft how to prepare a project's worktrees, how to clean them up, and which commands a conversation can run for that project.
@@ -136,7 +136,7 @@ The conversation Summary's Environment section ([Desktop Client §5.18](../clien
 ### 8.1 Choosing the environment
 
 - Welcome's location menu ("Work in") offers **Local** and **New worktree**. Only in worktree mode does the footer show the environment selector, after the location and before the base branch: **Work without environment**, each environment (the default first and marked), and **Environment settings** (or **Set up project** when there are none). It edits the project's worktree environment. Remote projects have no selector.
-- Forking into a new worktree uses the project's worktree environment.
+- Forking into a new worktree uses the project's worktree environment, and so does a chat that an agent starts in a worktree with [`CreateThread`](../clients/desktop-client.md#514-desktop-runtime-thread-tools).
 - Desktop sends the chosen file as `environmentPath` on `worktree/createAndStart` and `worktree/createAndFork`. Without it, no setup runs.
 
 ### 8.2 When it runs

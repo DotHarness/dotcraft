@@ -117,6 +117,7 @@ export interface DesktopAppServerRequestOptions {
   remote?: boolean
   holdThreadRequest?: <T>(request: () => Promise<T>) => Promise<T>
   createChatFolder?: (firstMessage: string) => Promise<string>
+  worktreeEnvironmentPathFor?: (folder: string) => Promise<string | undefined>
   projectWorkspaceFor?: (client: AppServerRequestClient, workspacePath: string) => ThreadTaskWorkspace | undefined
   tasks?: DesktopThreadTasks
   confirmTool?: (details: DesktopToolConfirmDetails, threadId: string, turnId: string | undefined) => Promise<DesktopToolConfirmOutcome>
@@ -586,6 +587,8 @@ export function threadTaskConnection(
     projects: options.projects,
     remote: options.remote,
     getProjectWorkspace: () => options.projectWorkspaceFor?.(client, workspacePath),
+    worktreeEnvironmentPath: async () =>
+      options.worktreeEnvironmentPathFor?.(options.projectWorkspaceFor?.(client, workspacePath)?.cwd ?? workspacePath),
     request: <T>(method: string, params?: unknown, timeoutMs?: number | null) => {
       const send = () => sendDesktopAppServerRequest<T>(client, method, params, timeoutMs, { ...options, attachmentOwner: 'task' })
       return hold ? hold(send) : send()

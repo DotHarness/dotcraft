@@ -30,6 +30,7 @@ export interface ThreadTaskConnection {
   getProjectWorkspace?: () => ThreadTaskWorkspace | undefined
   request<T = unknown>(method: string, params?: unknown, timeoutMs?: number | null): Promise<T>
   createChatFolder?: (firstMessage: string) => Promise<string>
+  worktreeEnvironmentPath?: () => Promise<string | undefined>
 }
 
 interface ChildThreadWire {
@@ -48,7 +49,7 @@ export interface ChildThreadSpec {
   title?: string
   callerThreadId?: string
   defaults: ThreadTaskDefaults
-  options?: ThreadTaskStartOptions
+  options?: ThreadTaskStartOptions & { copyDirtyChanges?: boolean }
   folderSeed: string
 }
 
@@ -93,7 +94,8 @@ export async function createChildThread(connection: ThreadTaskConnection, spec: 
     identity: desktopIdentity(connection.workspacePath),
     historyMode: 'server',
     ...workspace,
-    ...(spec.title ? { displayName: spec.title } : {})
+    ...(spec.title ? { displayName: spec.title } : {}),
+    ...(spec.callerThreadId?.trim() ? { spawnedFromThreadId: spec.callerThreadId.trim() } : {})
   }
 
   if (options.workLocation === 'worktree') {
@@ -105,6 +107,7 @@ export async function createChildThread(connection: ThreadTaskConnection, spec: 
         ...(options.baseRef ? { baseRef: options.baseRef } : {}),
         ...(options.branchName ? { branchName: options.branchName } : {}),
         ...(options.environmentPath ? { environmentPath: options.environmentPath } : {}),
+        ...(options.copyDirtyChanges === undefined ? {} : { copyDirtyChanges: options.copyDirtyChanges }),
         operationId: randomUUID()
       },
       options.environmentPath ? null : WORKTREE_CREATION_TIMEOUT_MS
@@ -118,8 +121,6 @@ export async function createChildThread(connection: ThreadTaskConnection, spec: 
     return thread
   }
 
-  const callerThreadId = spec.callerThreadId?.trim()
-  if (callerThreadId) params.spawnedFromThreadId = callerThreadId
   if (connection.createChatFolder && !workspace) {
     params.cwd = await connection.createChatFolder(spec.folderSeed)
     config.developerInstructions = withTaskListInstructions(STANDALONE_CHAT_INSTRUCTIONS)

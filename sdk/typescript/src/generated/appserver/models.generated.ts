@@ -5467,6 +5467,7 @@ export interface WorktreeCreateAndStartParams {
   operationId?: string | null;
   path?: string | null;
   runtimeWorkspaceRoots?: string[] | null;
+  spawnedFromThreadId?: string | null;
   [key: string]: unknown;
 }
 

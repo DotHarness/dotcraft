@@ -58,10 +58,11 @@ export async function handleThreadManagementTool(
       const filtered = activeOnly.value
         ? all.filter(({ status }) => status === 'running' || status === 'waitingForInput')
         : all
-      const threads = filtered.map(({ child, createdAt, followed, status, waitingFor, backgroundTerminals }) => ({
+      const threads = filtered.map(({ child, createdAt, followed, status, waitingFor, git, backgroundTerminals }) => ({
         id: child.threadId, displayName: child.title, project: child.projectId, projectName: child.projectName,
         workspacePath: child.workspacePath, createdAt, status,
         ...(waitingFor ? { waitingFor } : {}),
+        ...(git?.worktreeBranch ? { worktreeBranch: git.worktreeBranch } : {}),
         ...(backgroundTerminals ? { backgroundTerminals } : {}),
         startedHere: !followed
       }))

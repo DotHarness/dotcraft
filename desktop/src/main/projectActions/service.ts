@@ -278,6 +278,15 @@ export class ProjectActionsService {
   }
 }
 
+export async function selectedWorktreeEnvironmentPath(
+  folder: string,
+  preferences: Record<string, ProjectActionPreferences> | undefined
+): Promise<string | undefined> {
+  const key = projectKey(folder)
+  const { environments, selectedEnvironmentId } = applyWorktreeEnvironmentPreference(await discoverProjectEnvironments(key), preferences?.[key])
+  return environments.find((environment) => environment.id === selectedEnvironmentId)?.path
+}
+
 function environmentPathIn(projectPath: unknown, path: unknown): string | null {
   if (typeof projectPath !== 'string' || !isAbsolute(projectPath)) return null
   return environmentFilePath(resolve(projectPath), path)
