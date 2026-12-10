@@ -62,8 +62,7 @@ describe('DesktopOwnedThreads', () => {
 
     const start = server.request.mock.calls.find(([method]) => method === 'thread/start')?.[1] as Record<string, any>
     expect(start.cwd).toBe('/chats/folders/oratorio')
-    expect(start.config).toMatchObject({ approvalPolicy: 'autoApprove' })
-    expect(start.config.developerInstructions).toContain('Coordinate.')
+    expect(start.config).toEqual(REQUEST.config)
 
     const reopened = new DesktopOwnedThreads(path)
     expect(reopened.list()).toEqual([expect.objectContaining({ pluginId: 'oratorio', key: 'conductor', space: 'oratorio', threadId: first.threadId })])

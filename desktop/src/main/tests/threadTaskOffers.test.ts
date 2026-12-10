@@ -48,8 +48,8 @@ describe('CreateThread offers', () => {
     }))
     const turnStart = harness.calls().find(([method]) => method === 'turn/start')?.[1] as { threadId: string; input: Array<{ text: string }> }
     expect(turnStart.threadId).toBe('thread-child-1')
-    expect(turnStart.input[0].text).toContain('Fix `upload.test.ts`.')
-    expect(turnStart.input[0].text).toContain('CI is red.')
+    expect(turnStart.input[1].text).toContain('Fix `upload.test.ts`.')
+    expect(turnStart.input[1].text).toContain('CI is red.')
     expect(harness.store.get(PARENT, task.id)?.state).toBe('started')
   })
 

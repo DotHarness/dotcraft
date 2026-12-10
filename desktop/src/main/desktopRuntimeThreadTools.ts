@@ -32,11 +32,13 @@ import {
 } from './desktopTerminalTools'
 import type { ThreadTaskConnection, ThreadTaskWorkspace } from './threadTasks/childThreads'
 import { readAppServerErrorFields } from '../shared/appServerError'
+import { isOwnedThreadId } from '../shared/ownedThreads'
 import {
   CREATE_THREAD_DESCRIPTION,
   CREATE_THREAD_PROPERTIES,
   DISMISS_PROPOSAL_DESCRIPTION,
   DISMISS_PROPOSAL_PROPERTIES,
+  OWNED_THREAD_COORDINATION_GUIDANCE,
   THREAD_COORDINATION_GUIDANCE
 } from './threadTasks/threadTaskPrompts'
 import {
@@ -173,13 +175,8 @@ const TOOL_NAMES = new Set([
   ...devServerToolNames
 ])
 
-const DESKTOP_THREAD_COORDINATION_CONTEXT: RuntimeAdditionalContextEntry = {
-  kind: 'application',
-  value: THREAD_COORDINATION_GUIDANCE
-}
-
 function desktopThreadContextRevision(threadId: string, client: DesktopBindingClient): string {
-  return `${creatorContextRevision(threadId)}\0${linkedChatsContextFingerprint(threadId)}\0${getClientAdditionalMcpRevision(client)}`
+  return `${isOwnedThreadId(threadId)}\0${creatorContextRevision(threadId)}\0${linkedChatsContextFingerprint(threadId)}\0${getClientAdditionalMcpRevision(client)}`
 }
 
 const bindings = new DesktopThreadBindings({
@@ -482,9 +479,12 @@ export function buildDesktopThreadDynamicTools(local = true): DynamicToolSpec[] 
   ]
 }
 
-export function buildDesktopThreadAdditionalContext(local = true): Record<string, RuntimeAdditionalContextEntry> {
+export function buildDesktopThreadAdditionalContext(local: boolean, threadId: string | null): Record<string, RuntimeAdditionalContextEntry> {
   return {
-    [DESKTOP_THREAD_COORDINATION_CONTEXT_KEY]: { ...DESKTOP_THREAD_COORDINATION_CONTEXT },
+    [DESKTOP_THREAD_COORDINATION_CONTEXT_KEY]: {
+      kind: 'application',
+      value: isOwnedThreadId(threadId) ? OWNED_THREAD_COORDINATION_GUIDANCE : THREAD_COORDINATION_GUIDANCE
+    },
     ...(local ? { [DEV_SERVERS_CONTEXT_KEY]: { kind: 'application', value: devServerGuidance.trimEnd() } } : {}),
     ...(local && cdpEndpoint
       ? { [CDP_CONTEXT_KEY]: { kind: 'application', value: cdpDebuggingGuidance.trimEnd().replace('{{endpoint}}', cdpEndpoint) } }
@@ -621,6 +621,7 @@ function withDesktopThreadDynamicTools(params: unknown, local: boolean, client: 
     : existingAdditionalMcpServers
 
   const startsThread = !('threadId' in params)
+  const threadId = typeof params.threadId === 'string' ? params.threadId : null
   return {
     ...params,
     ...(startsThread
@@ -633,9 +634,9 @@ function withDesktopThreadDynamicTools(params: unknown, local: boolean, client: 
       : {}),
     additionalContext: {
       ...existingAdditionalContext,
-      ...buildDesktopThreadAdditionalContext(local),
-      ...creatorAdditionalContext(typeof params.threadId === 'string' ? params.threadId : null),
-      ...linkedChatsAdditionalContext(typeof params.threadId === 'string' ? params.threadId : null)
+      ...buildDesktopThreadAdditionalContext(local, threadId),
+      ...creatorAdditionalContext(threadId),
+      ...linkedChatsAdditionalContext(threadId)
     },
     ...(mergedAdditionalMcpServers !== undefined ? { additionalMcpServers: mergedAdditionalMcpServers } : {}),
     dynamicTools: [

@@ -1,3 +1,4 @@
+import newTasks from '../prompts/newTasks.md?raw'
 import threadCoordination from '../prompts/threadCoordination.md?raw'
 import type { ThreadTask } from '../../shared/threadTasks'
 import { PROPOSAL_EXPIRY_MS } from './threadTaskStore'
@@ -56,7 +57,8 @@ export const DISMISS_PROPOSAL_PROPERTIES = {
   }
 }
 
-export const THREAD_COORDINATION_GUIDANCE = threadCoordination.trimEnd()
+export const THREAD_COORDINATION_GUIDANCE = threadCoordination.trimEnd().replace('{{newTasks}}', () => newTasks.trimEnd())
+export const OWNED_THREAD_COORDINATION_GUIDANCE = threadCoordination.trimEnd().replace(/\{\{newTasks\}\}\r?\n/, '')
 
 export const threadTaskText = {
   initiationRequired: 'initiation is required: "offer" (a task from the user\'s latest message — they choose New chat or Do it here), "userAsked" (the user told you to start this chat) or "ownInitiative" (work you propose yourself, such as a follow-up your answer recommends, unless it acts on what this chat just found and so stays here — it waits as a proposal).',
@@ -79,7 +81,7 @@ export const threadTaskText = {
   proposalStarting: (taskId: string) =>
     `Proposal ${taskId} is being started right now. Nothing was changed.`,
   started: (title: string, threadId: string, ignored: string[] = []) =>
-    `Started chat "${title}" (threadId: ${threadId}). It runs on its own and does not report back here. Don't repeat the introduction: say in one line that it is running in its own chat, then end your turn unless the user asked you for more here — do not wait for it.` +
+    `Started chat "${title}" (threadId: ${threadId}). It runs on its own and reports back here when it finishes or needs the user. Don't repeat the introduction: say in one line that it is running in its own chat, then end your turn unless the user asked you for more here — do not wait for it.` +
     (ignored.length > 0 ? ` (Ignored ${ignored.join(', ')}: the user's choices on the card decide those.)` : ''),
   noCardNobody: 'No card was shown: this turn\'s request did not come from someone at the Desktop composer, so there is nobody to ask. Do the task in this chat as usual.',
   noCardAlwaysHere: 'No card was shown: the user\'s setting keeps new tasks in the chat they were asked in. Do the task in this chat as usual.',

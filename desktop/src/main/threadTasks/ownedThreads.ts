@@ -1,9 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { readAppServerErrorFields } from '../../shared/appServerError'
-import { STANDALONE_CHAT_INSTRUCTIONS } from '../../shared/chatFolders'
-import type { OwnedThreadConfig, OwnedThreadRecord, OwnedThreadRequest } from '../../shared/ownedThreads'
-import { withTaskListInstructions } from '../../shared/taskListInstructions'
+import type { OwnedThreadRecord, OwnedThreadRequest } from '../../shared/ownedThreads'
 import { desktopIdentity } from './childThreads'
 
 export interface OwnedThreadConnection {
@@ -98,7 +96,7 @@ export class DesktopOwnedThreads {
         if (record.fingerprint !== fingerprint) {
           await connection.request('thread/config/update', {
             threadId: record.threadId,
-            config: { ...(thread.configuration ?? {}), ...ownedConfig(request.config) }
+            config: { ...(thread.configuration ?? {}), ...request.config }
           })
         }
         return this.save(withRequestOptions({ ...record, space: request.space ?? null, title: request.title, fingerprint }, request))
@@ -110,7 +108,7 @@ export class DesktopOwnedThreads {
       historyMode: 'server',
       displayName: request.title,
       cwd: await connection.createChatFolder(request.title),
-      config: ownedConfig(request.config)
+      config: request.config
     })
     const threadId = result.thread?.id
     if (!threadId) throw new Error('thread/start returned no thread.')
@@ -159,13 +157,6 @@ function withRequestOptions(record: OwnedThreadRecord, request: OwnedThreadReque
 function stripPaused(record: OwnedThreadRecord): OwnedThreadRecord {
   const { paused: _ignored, ...rest } = record
   return rest
-}
-
-function ownedConfig(config: OwnedThreadConfig): Record<string, unknown> {
-  return {
-    developerInstructions: `${withTaskListInstructions(STANDALONE_CHAT_INSTRUCTIONS)}\n\n${config.developerInstructions}`,
-    ...(config.approvalPolicy ? { approvalPolicy: config.approvalPolicy } : {})
-  }
 }
 
 async function readThread(connection: OwnedThreadConnection, threadId: string): Promise<ThreadReadResult['thread'] | null> {

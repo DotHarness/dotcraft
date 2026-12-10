@@ -3,6 +3,7 @@ import type { AppServerRequestClient, DynamicToolCallResult } from './desktopRun
 import type { ThreadTaskReasoningEffort } from '../shared/threadTasks'
 import { readAppServerErrorFields } from '../shared/appServerError'
 import type { TurnOriginParams } from '../shared/turnTriggers'
+import { agentMessageInput } from './threadTasks/agentMessage'
 
 export async function submitThreadMessage(
   client: AppServerRequestClient,
@@ -15,7 +16,7 @@ export async function submitThreadMessage(
   try {
     const { turn, queuedInput } = await client.sendRequest<TurnStartOrEnqueueResult>('turn/startOrEnqueue', {
       threadId,
-      input: [{ type: 'text', text: prompt }],
+      input: agentMessageInput(prompt),
       ...origin,
       ...(model ? { model } : {}),
       ...(reasoningEffort ? { reasoning: { enabled: true, effort: reasoningEffort } } : {})

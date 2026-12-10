@@ -319,7 +319,7 @@ describe('cross-project Desktop thread tools', () => {
     expect(target.mock.calls).toEqual([
       ['turn/startOrEnqueue', {
         threadId: child.threadId,
-        input: [{ type: 'text', text: 'Also cover the retry' }],
+        input: [expect.objectContaining({ type: 'contextRef' }), { type: 'text', text: 'Also cover the retry' }],
         turnTrigger: 'agentSendMessage',
         parentThreadId: parent.threadId,
         parentTurnId: 'parent-turn',

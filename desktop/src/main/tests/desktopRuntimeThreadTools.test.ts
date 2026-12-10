@@ -452,7 +452,7 @@ describe('desktop runtime thread tools', () => {
     expect(vi.mocked(client.sendRequest).mock.calls.map(([method, params]) => [method, params])).toEqual([
       ['turn/startOrEnqueue', {
         threadId: 'thread-1',
-        input: [{ type: 'text', text: 'follow up' }],
+        input: [expect.objectContaining({ type: 'contextRef' }), { type: 'text', text: 'follow up' }],
         turnTrigger: 'agentSendMessage',
         model: 'model-b',
         reasoning: { enabled: true, effort: 'ultra' }

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { agentMessageInput } from './agentMessage'
 import { currentThreadProject, type ThreadProject, type ThreadProjectHost } from './threadProjects'
 import type { AppServerRequestClient } from '../desktopRuntimeThreadTools'
 import { STANDALONE_CHAT_INSTRUCTIONS } from '../../shared/chatFolders'
@@ -137,7 +138,7 @@ export async function startChildTurn(
   try {
     const result = await connection.request<{ turn?: JsonObject }>('turn/start', {
       threadId,
-      input: [{ type: 'text', text }],
+      input: agentMessageInput(text),
       identity: desktopIdentity(connection.workspacePath),
       ...origin
     })

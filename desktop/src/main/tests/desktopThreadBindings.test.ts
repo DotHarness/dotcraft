@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  hasDesktopThreadTools, resetDesktopThreadToolBindings, sendDesktopAppServerRequest, threadTaskConnection,
+  DESKTOP_THREAD_COORDINATION_CONTEXT_KEY, hasDesktopThreadTools, resetDesktopThreadToolBindings, sendDesktopAppServerRequest, threadTaskConnection,
   type AppServerRequestClient
 } from '../desktopRuntimeThreadTools'
 import { CREATOR_CONTEXT_KEY, setCreatorThread } from '../creatorMode'
 import { registerClientAdditionalMcpProvider, unregisterClientAdditionalMcpProvider } from '../repl/nodeReplMcpBindings'
 import { DESKTOP_LINKED_CHATS_CONTEXT_KEY, setDesktopLinkedChatsSource } from '../threadTasks/linkedChatsContext'
 import type { LinkedChat } from '../threadTasks/linkedChatStore'
+import { setOwnedThreadIds } from '../../shared/ownedThreads'
 
 function client(handler?: (method: string) => Promise<unknown>): AppServerRequestClient {
   return { sendRequest: vi.fn(handler ?? (async (method) => method === 'thread/start' || method === 'thread/resume'
@@ -111,6 +112,29 @@ describe('Desktop connection-local thread bindings', () => {
     pending.resolve({ thread: { id: 'same-thread' } })
     await Promise.all([first, second])
     expect(vi.mocked(connection.sendRequest).mock.calls.map(([method]) => method)).toEqual(['thread/resume', 'turn/start', 'turn/enqueue'])
+  })
+
+  it('declares its own coordination context for an owned thread from its first turn', async () => {
+    try {
+      const connection = client()
+      const coordination = (method: string) => vi.mocked(connection.sendRequest).mock.calls
+        .filter(([called]) => called === method)
+        .map(([, params]) => (params as { additionalContext: Record<string, { value: string }> }).additionalContext[DESKTOP_THREAD_COORDINATION_CONTEXT_KEY]!.value)
+
+      await sendDesktopAppServerRequest(connection, 'thread/start', {})
+      setOwnedThreadIds(['same-thread'])
+      await sendDesktopAppServerRequest(connection, 'turn/start', { threadId: 'same-thread' }, undefined, rebind)
+      await sendDesktopAppServerRequest(connection, 'turn/start', { threadId: 'same-thread' }, undefined, rebind)
+      await sendDesktopAppServerRequest(connection, 'turn/start', { threadId: 'other-thread' }, undefined, rebind)
+
+      const [ordinary] = coordination('thread/start')
+      const [owned, other, ...rest] = coordination('thread/resume')
+      expect(rest).toEqual([])
+      expect(other).toBe(ordinary)
+      expect(owned).not.toBe(ordinary)
+    } finally {
+      setOwnedThreadIds([])
+    }
   })
 
   it('injects and rebinds desktop.linkedChats before turns and turn/notify as linked chat states change', async () => {

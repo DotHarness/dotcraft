@@ -46,7 +46,7 @@ describe('CreateThread proposals', () => {
     const start = harness.calls().find(([method]) => method === 'thread/start')?.[1]
     expect(start).toEqual(expect.objectContaining({ spawnedFromThreadId: PARENT, config: { developerInstructions: TASK_LIST_INSTRUCTIONS, model: 'deepseek-v4', codeModeExcludedNamespaces: ['desktop_conversation'] } }))
     const turn = harness.calls().find(([method]) => method === 'turn/start')?.[1] as { input: Array<{ text: string }> }
-    expect(turn.input[0].text).toBe('Brief for Add coverage')
+    expect(turn.input).toEqual([expect.objectContaining({ type: 'contextRef' }), { type: 'text', text: 'Brief for Add coverage' }])
     expect(harness.store.get(PARENT, task.id)?.state).toBe('started')
     const display = parseThreadToolAction({
       toolName: 'CreateThread',
@@ -78,7 +78,7 @@ describe('CreateThread proposals', () => {
     const start = harness.calls().find(([method]) => method === 'thread/start')?.[1] as { config?: unknown }
     expect(start.config).toEqual({ developerInstructions: TASK_LIST_INSTRUCTIONS, codeModeExcludedNamespaces: ['desktop_conversation'] })
     const turn = harness.calls().find(([method]) => method === 'turn/start')?.[1] as { input: Array<{ text: string }> }
-    expect(turn.input[0].text).toBe('Rewritten brief')
+    expect(turn.input[1].text).toBe('Rewritten brief')
   })
 
   it('withdraws a waiting proposal and refuses to start or withdraw it again', async () => {

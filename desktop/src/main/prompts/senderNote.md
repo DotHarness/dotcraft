@@ -1,0 +1,1 @@
+This message comes from another chat, not from the user. The user may not be looking at this chat or see the browser tabs, previews, and other panels you open here. Put what they need to know in your final reply, with a screenshot when they need to see something. When they need to act here, such as signing in to a page, ask them and say to open this chat.

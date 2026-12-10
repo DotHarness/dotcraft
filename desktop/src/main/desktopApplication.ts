@@ -43,7 +43,7 @@ import { DesktopLinkedChats } from './threadTasks/linkedChats'
 import { setDesktopLinkedChatsSource } from './threadTasks/linkedChatsContext'
 import { DesktopOwnedThreads } from './threadTasks/ownedThreads'
 import { registerCreatorModeIpc } from './creatorMode'
-import { LINKED_CHATS_CHANGED_CHANNEL, OWNED_THREADS_CHANGED_CHANNEL } from '../shared/ownedThreads'
+import { LINKED_CHATS_CHANGED_CHANNEL, OWNED_THREADS_CHANGED_CHANNEL, setOwnedThreadIds } from '../shared/ownedThreads'
 import { hasRemoteEndpointArg, NO_WORKSPACE_ARG } from './workspaceArgs'
 
 const WINDOW_CONNECTION_SETTINGS = new Set<keyof AppSettings>([
@@ -74,6 +74,7 @@ export class DesktopApplication implements DesktopApplicationServices {
   )
   readonly toolConfirm = new DesktopToolConfirmManager()
   readonly ownedThreads = new DesktopOwnedThreads(join(app.getPath('userData'), 'owned-threads.json'), (records) => {
+    setOwnedThreadIds(records.map((record) => record.threadId))
     this.broadcast(OWNED_THREADS_CHANGED_CHANNEL, records)
   })
   readonly tasks = createDesktopThreadTasks({
@@ -110,6 +111,7 @@ export class DesktopApplication implements DesktopApplicationServices {
     })
     setComputerUseRuntimeHost({ getSettings: () => this.settings, updateSettings: this.updateSharedSettings })
     setDesktopLinkedChatsSource(this.tasks.linkedChats ?? null)
+    setOwnedThreadIds(this.ownedThreads.list().map((record) => record.threadId))
   }
 
   async start(argv: string[]): Promise<void> {
