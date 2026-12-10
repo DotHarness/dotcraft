@@ -1,6 +1,6 @@
 # Memory & Dreams
 
-DotCraft remembers what later chats in the same workspace will need: who you are, how you want it to work, project context the repository doesn't record, and where to find outside information. Memory is plain Markdown in your workspace, so you can read and edit it at any time. Turn on Dreams and DotCraft also tidies that memory in the background.
+DotCraft remembers what later chats will need: who you are, how you want it to work, project context the repository doesn't record, and where to find outside information. What it learns about you follows you into every workspace, and what it learns about a project stays with that project. Memory is plain Markdown, so you can read and edit it at any time. Turn on Dreams and DotCraft also tidies workspace memory in the background.
 
 ![How DotCraft saves and reuses memory](/memory-lifecycle-topology.svg)
 
@@ -21,7 +21,16 @@ DotCraft doesn't save on its own what the repository or `AGENTS.md` already reco
 
 ## Where memory lives
 
-Memory lives in your workspace's `.craft/memory/` folder, one Markdown file per memory. Each file starts with its name, a one-line description, and its type:
+DotCraft keeps memory in two folders:
+
+| Memory | Folder | What goes there |
+|---|---|---|
+| Personal | `~/.craft/memory/` | `user` and `feedback` memories, shared by every workspace on this computer |
+| Workspace | `.craft/memory/` in the workspace | `project` and `reference` memories, and feedback that only makes sense in this project, such as a rule about its code or tools |
+
+To share another memory with every workspace, tell DotCraft that it applies to all your projects. To keep everything in the workspace, turn off **Settings → Personalization → Personal memory**. The switch applies to chats you start afterwards.
+
+Each memory is one Markdown file that starts with its name, a one-line description, and its type:
 
 ```markdown
 ---
@@ -37,11 +46,11 @@ Keep answers short and skip the closing summary.
 **How to apply:** Lead with the answer and offer detail only when asked.
 ```
 
-`MEMORY.md` in the same folder is the index, with one line per memory, such as `- [Prefers short answers](prefers-short-answers.md) — brief replies, no recap`. Add, change, or delete memory files by hand whenever you like, and keep each file's line in `MEMORY.md` up to date.
+`MEMORY.md` in each folder is the index, with one line per memory, such as `- [Prefers short answers](prefers-short-answers.md) — brief replies, no recap`. Add, change, or delete memory files by hand whenever you like, and keep each file's line in `MEMORY.md` up to date.
 
 ## How chats use memory
 
-Every chat starts with the `MEMORY.md` index, and DotCraft opens a memory file when it's relevant to the task. A memory reflects the moment it was saved, so your current instructions and what DotCraft sees in the workspace come first. Before acting on a file, function, or setting that a memory names, DotCraft checks that it still exists. When it reads an older memory, it's reminded that the memory may be out of date. Tell it to ignore memory and it won't use, cite, or mention it.
+Every chat starts with both `MEMORY.md` indexes, and DotCraft opens a memory file when it's relevant to the task. A memory reflects the moment it was saved, so your current instructions and what DotCraft sees in the workspace come first. Before acting on a file, function, or setting that a memory names, DotCraft checks that it still exists. When it reads an older memory, it's reminded that the memory may be out of date. Tell it to ignore memory and it won't use, cite, or mention it.
 
 Changes to memory reach chats that are already open, whether you made them, another chat saved them, or Dreams tidied them.
 
@@ -55,7 +64,7 @@ DotCraft usually saves memory while it replies. To catch what it missed, turn on
 
 ![A Dreams run](https://github.com/DotHarness/resources/raw/master/dotcraft/docs/dreams.webp)
 
-Over time, memory collects duplicates and facts that no longer hold. Dreams tidies it in the background: it merges duplicates, fixes facts that no longer match the workspace, and keeps `MEMORY.md` short. It also checks memory against `AGENTS.md`, and when the two disagree, `AGENTS.md` wins. If a memory is clearly newer than `AGENTS.md`, Dreams keeps it and flags it in the run's summary for you to check. Dreams never edits `AGENTS.md`.
+Over time, memory collects duplicates and facts that no longer hold. Dreams tidies workspace memory in the background: it merges duplicates, fixes facts that no longer match the workspace, and keeps `MEMORY.md` short. It also checks memory against `AGENTS.md`, and when the two disagree, `AGENTS.md` wins. If a memory is clearly newer than `AGENTS.md`, Dreams keeps it and flags it in the run's summary for you to check. Dreams never edits `AGENTS.md`.
 
 Turn it on in Desktop under **Settings → Personalization → Dreams**. Dreams then runs on its own while DotCraft is running, at most once a day by default, and only after several chats have used memory since the last run. While it is on, **Dreams frequency** appears below it. To tidy memory right away, choose **Run now** in the Dreams view of the Memory Studio plugin.
 
@@ -63,7 +72,7 @@ Each run updates memory as soon as it finishes. To see what a run changed, open 
 
 ## Give an agent its own memory
 
-[Agent Profiles](./agent-profiles) share memory with your other chats in the workspace by default. To let an agent build up memory of its own, set **Memory** to **Agent only** when you edit it (`memory: own` in the profile file). Its memories stay separate from your other chats, and Dreams tidies them separately.
+[Agent Profiles](./agent-profiles) share memory with your other chats in the workspace by default. To let an agent build up memory of its own, set **Memory** to **Agent only** when you edit it (`memory: own` in the profile file). What it learns on the job stays separate from your other chats, and Dreams tidies it separately. It still shares your personal memory.
 
 An agent's own memory follows its name, so renaming the agent starts it with empty memory. Removing or exporting the agent leaves its memory untouched.
 
@@ -71,7 +80,7 @@ An agent's own memory follows its name, so renaming the agent starts it with emp
 
 To stop using memory, turn off **Settings → Personalization → Enable memories** in Desktop. New chats then neither use nor save memory, and chats already open keep the setting they started with. Save missed memories and Dreams pause too, and resume with their settings when you turn memory back on.
 
-To forget one thing, ask DotCraft to forget it, or delete its file and its line in `MEMORY.md`. To clear the workspace's memory, open **Settings → Personalization → Delete memories**. This deletes every memory in the workspace, including the memories that agents and automations keep for themselves, and every Dreams run. Chat history, settings, skills, and Agent Profiles stay.
+To forget one thing, ask DotCraft to forget it, or delete its file and its line in `MEMORY.md`. To clear the workspace's memory, open **Settings → Personalization → Delete memories**. This deletes every memory in the workspace, including the memories that agents and automations keep for themselves, and every Dreams run. Personal memory, chat history, settings, skills, and Agent Profiles stay. To clear personal memory, delete the files in `~/.craft/memory/`.
 
 ## Related docs
 

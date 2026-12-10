@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.14.0 |
+| **Version** | 0.18.2 |
 | **Status** | Living |
-| **Date** | 2026-11-23 |
+| **Date** | 2026-12-11 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md) |
 | **Related Specs** | [Prompt Composition](../architecture/prompt-composition.md), [World State](../architecture/world-state.md) |
 
@@ -47,7 +47,7 @@ Out of scope:
 | **Memory scope** | The owner of a store other than the workspace. |
 | **Own store** | The one store a Thread resolves from its scope (§4). It holds what the Thread's principal accumulates. |
 | **Personal store** | The one store on a machine that holds what is known about the person, shared across workspaces by Threads that have access to it (§4.2). |
-| **Personal type** | A memory type the policy marks `Personal`. Memories of a personal type go to the personal store. |
+| **Personal type** | A memory type the policy marks `Personal`. Memories of a personal type go to the personal store unless they only make sense in one project. |
 | **Attached store** | A store that whoever creates a Thread attaches beside its own store, owned by someone other than the Thread's principal and shared with others. |
 | **Access** | Whether a Thread may only read an attached store (`read`) or also write it (`readWrite`). |
 | **Memory write gate** | A host-supplied check that admits or rejects each write to a `readWrite` attached store before it reaches disk. |
@@ -81,7 +81,7 @@ metadata:
 <the memory>
 ```
 
-The default types (§10.1), of which `user` is the one personal type:
+The default types (§10.1), of which `user` and `feedback` are personal:
 
 | Type | Holds |
 |------|-------|
@@ -146,9 +146,9 @@ Who the person is and how they want the agent to work holds in every workspace. 
 - The personal store belongs to the machine that runs the AppServer, as the user configuration layer does. A Thread connected to a workspace on another machine uses that machine's personal store. Personal stores are never synchronized between machines.
 - The personal store is not an attached store and passes no write gate, because its content belongs to the person rather than to a host.
 
-Choosing between the own store and the personal store is fixed. The memory's type decides, not a judgment about each memory, because a line between personal and project knowledge drawn case by case does not hold steady.
+Choosing between the own store and the personal store is fixed. The memory's type sets the default. Users seldom say that a preference applies everywhere, so a personal type defaults to the personal store and only project-bound memories stay out of it.
 
-- A memory of a personal type goes to the personal store.
+- A memory of a personal type goes to the personal store, unless it only makes sense in this project, such as a rule about the project's code, tools, or conventions. Then it goes to the own store.
 - A memory of any other type goes to the own store, unless the user said it applies in every project. Then it goes to the personal store.
 - The personal store never holds project facts, paths, commands, business or customer details, credentials, or conversation content, because whatever it holds reaches every workspace on the machine.
 - Only after saving to the personal store and updating its index, the agent deletes any memory in its own store that covers the same knowledge, so one fact never lives in both.
@@ -290,7 +290,7 @@ The memory policy decides what memory holds: the memory types, and the guidance 
 
 | Setting | Default | Meaning |
 |---------|---------|---------|
-| `Memory.Types` | `user`, `feedback`, `project`, `reference` (§3.1), with `user` personal | An array of `{ Name, Description, Personal }`. `Name` is the value of `metadata.type`, `Description` tells the model what belongs to the type, and `Personal`, `false` when omitted, marks a personal type (§4.2). |
+| `Memory.Types` | `user`, `feedback`, `project`, `reference` (§3.1), with `user` and `feedback` personal | An array of `{ Name, Description, Personal }`. `Name` is the value of `metadata.type`, `Description` tells the model what belongs to the type, and `Personal`, `false` when omitted, marks a personal type (§4.2). |
 | `Memory.SaveGuidance` | The default save guidance of §6.1, followed by the default body rules of §3.1 | What the agent saves on its own initiative, what it leaves out, how it avoids duplicates and removes wrong memories, and how a memory body is written. |
 | `Memory.ExtractionGuidance` | Save what the memory instructions say to save but was not saved while responding, updating an existing memory rather than adding a duplicate | What extraction saves from the Turns it reviews. |
 | `Memory.ConsolidationGuidance` | The default consolidation rules of [Dreams](dreams.md) | What a consolidated store keeps, how near-duplicates merge, and how contradictions, including conflicts with `AGENTS.md`, resolve. |

@@ -39,7 +39,8 @@ public sealed record DreamsRunInput(
     string Manifest,
     IReadOnlyList<DreamsThreadInput> Threads,
     string? Instructions,
-    MemoryPolicy Policy);
+    MemoryPolicy Policy,
+    bool PersonalMemory);
 
 public sealed record DreamsRunDiagnostics(
     IReadOnlyList<string> EvidenceThreadIds,

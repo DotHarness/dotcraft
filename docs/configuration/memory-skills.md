@@ -9,7 +9,7 @@ Workspace memory, Dreams, and how skills load. For the concepts, read [Memory & 
 | `Memory.Enabled` | Lets new chats use and maintain memory. `Memory.AutoExtract` and Dreams also require it | `true` |
 | `Memory.AutoExtract` | Every few replies, a new memory-enabled chat is checked for anything worth remembering that was not saved | `false` |
 | `Memory.Personal` | Lets new chats use the personal memory in `~/.craft/memory`, which every workspace on this computer shares | `true` |
-| `Memory.Types` | Kinds of memory, each a `Name` and a one-line `Description` of what belongs to it, and `Personal: true` for kinds saved to the personal memory. One to eight | `user` (personal), `feedback`, `project`, `reference` |
+| `Memory.Types` | Kinds of memory, each a `Name` and a one-line `Description` of what belongs to it, and `Personal: true` for kinds saved to the personal memory unless they only apply to one project. One to eight | `user` and `feedback` (both personal), `project`, `reference` |
 | `Memory.SaveGuidance` | What the agent saves on its own while replying, and how it writes a memory | Built-in guidance |
 | `Memory.ExtractionGuidance` | What the automatic check saves from recent replies | Built-in guidance |
 | `Memory.ConsolidationGuidance` | What Dreams keeps when it tidies memory, and how it merges and resolves contradictions | Built-in guidance |

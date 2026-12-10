@@ -240,7 +240,8 @@ public sealed partial class WorkspaceRuntime
                     Services.GetRequiredService<ThreadStore>(),
                     dreamsRunner,
                     _appConfigMonitor,
-                    loggerFactory?.CreateLogger<DreamsService>());
+                    loggerFactory?.CreateLogger<DreamsService>(),
+                    disablePersonalMemory: runtimeOptions.DisablePersonalMemory);
 
                 var descriptors = Services.GetService<IConfigDescriptorRegistry>()
                     ?? throw new InvalidOperationException(

@@ -2,6 +2,7 @@ using System.Text.Json;
 using DotCraft.Configuration;
 using DotCraft.Dreams;
 using DotCraft.Memory;
+using DotCraft.Workspaces;
 using Xunit;
 
 namespace DotCraft.Tests.Dreams;
@@ -38,6 +39,23 @@ public sealed class DreamsApplyTests : IDisposable
         Assert.Equal(await File.ReadAllTextAsync(Path.Combine(Store, "deploy.md")), await File.ReadAllTextAsync(Path.Combine(input.BaselineDirectory, "deploy.md")));
         using var json = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(Path.GetDirectoryName(run.InputManifestPath)!, "input.json")));
         Assert.Equal("thread_one", json.RootElement.GetProperty("threads")[0].GetProperty("ThreadId").GetString());
+    }
+
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    public async Task RunInput_ReportsPersonalMemoryOnlyWhenTheWorkspaceAndHostAllowIt(bool enabled, bool disabledByHost, bool expected)
+    {
+        WriteStore();
+        _workspace.Config.Memory.Personal = enabled;
+        var paths = new DotCraftPaths(_workspace.WorkspacePath, _workspace.CraftPath, Path.Combine(_workspace.WorkspacePath, "home"));
+        await using var service = new DreamsService(
+            _workspace.Config, paths, _workspace.Threads, _runner, disablePersonalMemory: disabledByHost);
+
+        await RunAsync(service);
+
+        Assert.Equal(expected, Assert.Single(_runner.Inputs).PersonalMemory);
     }
 
     [Fact]

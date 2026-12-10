@@ -33,7 +33,7 @@ public sealed class MemoryManagementService(DotCraftPaths paths, MemoryStore wor
         }
 
         var stores = new List<MemoryStoreEntry>();
-        if (MemoryScopes.PersonalStoreDirectory(personalEnabled(), paths.UserData.RootPath, workspaceStore) is { } personalDirectory)
+        if (MemoryScopes.PersonalStoreDirectory(personalEnabled(), paths.UserData.RootPath, workspaceStore.MemoryDirectoryPath) is { } personalDirectory)
         {
             stores.Add(new MemoryStoreEntry(
                 MemoryStoreKinds.Personal, null, null, personalDirectory, ThreadMemoryStores.PersonalStoreName, true));

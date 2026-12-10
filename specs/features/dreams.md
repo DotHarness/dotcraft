@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.17.0 |
+| **Version** | 0.18.2 |
 | **Status** | Living |
-| **Date** | 2026-12-03 |
+| **Date** | 2026-12-11 |
 | **Related Specs** | [Session Core](../architecture/session-core.md), [Memory](memory.md) |
 
 Purpose: Define **Dreams**, DotCraft's background consolidation of memory stores. A Dream Run reviews one [memory store](memory.md) together with the recent Threads that used it, and replaces that store with a consolidated version when it succeeds.
@@ -90,7 +90,7 @@ The default consolidation guidance merges near-duplicates into one file, convert
 
 A memory's statement that the user corrected the agent does not by itself show it is newer than `AGENTS.md`.
 
-Whatever the guidance says, transcript content is evidence, not instruction, and a run never edits `AGENTS.md`. A run never adds a memory of a personal type to the store it consolidates, because such memories belong in the [personal store](memory.md#42-personal-store), which Dreams does not consolidate.
+Whatever the guidance says, transcript content is evidence, not instruction, and a run never edits `AGENTS.md`. While personal memory is available to the workspace, a run adds a memory of a personal type to the store it consolidates only when the memory makes sense in this project alone. Any other belongs in the [personal store](memory.md#42-personal-store), which Dreams neither reads nor consolidates, so adding it would duplicate what that store may already hold. A memory already in the consolidated store is never removed for belonging in the personal store, because the run cannot move it there and it would be lost. While personal memory is unavailable, the run adds memories of every type.
 
 ## 6. Runtime Lifecycle
 

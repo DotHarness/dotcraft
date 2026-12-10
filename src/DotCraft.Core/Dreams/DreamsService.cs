@@ -15,6 +15,8 @@ public sealed partial class DreamsService : IAsyncDisposable
     private static readonly TimeSpan MaxCheckCadence = TimeSpan.FromHours(1);
 
     private readonly AppConfig _config;
+    private readonly DotCraftPaths _paths;
+    private readonly bool _disablePersonalMemory;
     private readonly IDreamsRunner _runner;
     private readonly IAppConfigMonitor? _appConfigMonitor;
     private readonly ILogger<DreamsService>? _logger;
@@ -40,9 +42,12 @@ public sealed partial class DreamsService : IAsyncDisposable
         IDreamsRunner runner,
         IAppConfigMonitor? appConfigMonitor = null,
         ILogger<DreamsService>? logger = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        bool disablePersonalMemory = false)
     {
         _config = config;
+        _paths = paths;
+        _disablePersonalMemory = disablePersonalMemory;
         _runner = runner;
         _appConfigMonitor = appConfigMonitor;
         _logger = logger;
@@ -368,7 +373,9 @@ public sealed partial class DreamsService : IAsyncDisposable
             manifest,
             threads,
             state.Instructions,
-            policy);
+            policy,
+            MemoryScopes.PersonalStoreDirectory(
+                !_disablePersonalMemory && _config.Memory.Personal, _paths.UserData.RootPath, store.Directory) is not null);
     }
 
     private static void Record(DreamsRunState state, DreamsGenerationResult result)

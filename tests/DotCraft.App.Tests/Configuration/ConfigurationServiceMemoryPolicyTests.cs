@@ -43,7 +43,7 @@ public sealed class ConfigurationServiceMemoryPolicyTests
 
         policy = MemoryPolicy.From(fixture.Monitor.Current.Memory);
         Assert.Equal(MemoryPolicy.Default.TypeNames, policy.TypeNames);
-        Assert.Equal(["user"], policy.PersonalTypeNames);
+        Assert.Equal(["user", "feedback"], policy.PersonalTypeNames);
         Assert.Equal(MemoryPolicyDefaults.SaveGuidance, policy.SaveGuidance);
     }
 

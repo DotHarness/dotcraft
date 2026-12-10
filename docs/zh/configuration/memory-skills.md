@@ -9,7 +9,7 @@
 | `Memory.Enabled` | 让新对话使用并维护记忆。`Memory.AutoExtract` 和梦境也依赖此开关 | `true` |
 | `Memory.AutoExtract` | 每隔几次回复，检查启用记忆的新对话中有没有值得记住但还没保存的内容 | `false` |
 | `Memory.Personal` | 让新对话使用 `~/.craft/memory` 中的个人记忆，这台电脑上的所有工作区共用它 | `true` |
-| `Memory.Types` | 记忆的种类，每种包含 `Name` 和一句说明该类内容的 `Description`，保存到个人记忆的种类再加 `Personal: true`。一到八种 | `user`（个人）、`feedback`、`project`、`reference` |
+| `Memory.Types` | 记忆的种类，每种包含 `Name` 和一句说明该类内容的 `Description`，默认保存到个人记忆的种类再加 `Personal: true`，其中只适用于某个项目的记忆仍留在该项目。一到八种 | `user`（个人）、`feedback`（个人）、`project`、`reference` |
 | `Memory.SaveGuidance` | Agent 在回复中主动保存哪些内容，以及如何写一条记忆 | 内置指引 |
 | `Memory.ExtractionGuidance` | 自动检查从最近的回复中保存哪些内容 | 内置指引 |
 | `Memory.ConsolidationGuidance` | 梦境整理记忆时保留什么，以及如何合并、如何处理矛盾 | 内置指引 |

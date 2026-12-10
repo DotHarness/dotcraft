@@ -121,7 +121,8 @@ public sealed class DreamsToolProfileTests : IDisposable
             "manifest",
             threadIds.Select(id => new DreamsThreadInput(id, null, "desktop", ThreadStatus.Active, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow)).ToArray(),
             null,
-            MemoryPolicy.Default));
+            MemoryPolicy.Default,
+            PersonalMemory: true));
         return await new EffectiveToolSnapshotBuilder().BuildAsync(
             [new DreamsToolSource(_registry, new AppConfig(), new PathBlacklist([]))],
             new ToolPlanningContext(ThreadId, null, _workspace.WorkspacePath, _workspace.CraftPath, DreamsConstants.ToolProfileName, [], 1));

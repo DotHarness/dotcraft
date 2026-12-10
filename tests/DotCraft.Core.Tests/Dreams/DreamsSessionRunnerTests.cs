@@ -84,7 +84,8 @@ public sealed class DreamsSessionRunnerTests : IDisposable
         "manifest",
         [],
         null,
-        MemoryPolicy.Default);
+        MemoryPolicy.Default,
+        PersonalMemory: true);
 
     private static SessionEvent[] TurnEvents(string threadId, string summary)
     {

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.17.0 |
+| **Version** | 0.18.2 |
 | **Status** | Draft |
-| **Date** | 2026-11-30 |
+| **Date** | 2026-12-11 |
 | **Related Specs** | [Memory](memory.md), [Dreams](dreams.md), [Desktop Extensions](../architecture/desktop-plugins.md) |
 
 Purpose: Define **Memory Studio**, a bundled Desktop plugin where the user browses and edits memory and tailors the [memory policy](memory.md#10-memory-policy). Memory Studio is presentation and editing only. It holds no memory or policy of its own: memory stays in the stores, and the policy stays in configuration, so the agent behaves the same in every client whether or not the plugin is enabled.
@@ -45,7 +45,7 @@ A store whose index fills more than 80% of a load limit (200 lines, 25,000 bytes
 
 Memory Studio adds a **Memory policy** group under **Settings › Personalization** (through `settings.personalization`) to edit the memory policy settings: the types, the save, extraction, and consolidation guidance, and the extraction interval. Each row shows a short description and is marked only when a personal or workspace value changes it. When any setting is customized, the group header shows a restore-defaults icon button, whose place is kept while it is hidden so the header does not shift, that removes all personal and workspace policy overrides after confirmation.
 
-Editing a setting opens a Settings subpage with a breadcrumb back to Personalization. Editing a type includes its `Personal` switch, which sends that type's memories to the [personal store](memory.md#42-personal-store). The extraction interval is edited with the extraction guidance. **Save** writes the draft to the user layer, for all of the user's workspaces. Its menu saves it to the workspace layer instead, for this workspace only. When the draft differs from the default it can show the difference, and when a layer sets the value it can restore the default by removing that value.
+Editing a setting opens a Settings subpage with a breadcrumb back to Personalization. Editing a type includes its `Personal` switch, which makes the [personal store](memory.md#42-personal-store) the default for that type's memories. The extraction interval is edited with the extraction guidance. **Save** writes the draft to the user layer, for all of the user's workspaces. Its menu saves it to the workspace layer instead, for this workspace only. When the draft differs from the default it can show the difference, and when a layer sets the value it can restore the default by removing that value.
 
 ## 4. Dreams
 
