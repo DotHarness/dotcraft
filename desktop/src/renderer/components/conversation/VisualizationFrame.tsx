@@ -8,7 +8,7 @@ import { addToast } from '../../stores/toastStore'
 import { Skeleton } from '../ui/Skeleton'
 import { IconButton } from '../ui/IconButton'
 import { useConfirmDialog } from '../ui/ConfirmDialog'
-import { buildVisualizationDocument, VISUALIZATION_MAX_HEIGHT, VISUALIZATION_MIN_HEIGHT, type VisualizationDisplayMode, type VisualizationWidgetState } from './visualizationSecurity'
+import { buildVisualizationDocument, isStandaloneHtmlDocument, VISUALIZATION_MAX_HEIGHT, VISUALIZATION_MIN_HEIGHT, VISUALIZATION_STANDALONE_INLINE_MAX_HEIGHT, type VisualizationDisplayMode, type VisualizationWidgetState } from './visualizationSecurity'
 import { copyVisualizationImage, openExternalLinkAfterConfirmation, openVisualizationPopup, readVisualizationDownload, readVisualizationLinkUrl, readVisualizationThemeTokens } from './visualizationHost'
 import { ConversationVisualizationsContext, galleryForVisualization, type VisualizationEntry } from './visualizationGallery'
 import { VisualizationViewer, type VisualizationFullscreenHost, type VisualizationViewerKey } from './VisualizationViewer'
@@ -51,6 +51,7 @@ export function VisualizationFrame({ threadId, turnId, itemId, path, title, mode
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [loadError, setLoadError] = useState<unknown>(null)
   const [contentHeight, setContentHeight] = useState(260)
+  const [standalone, setStandalone] = useState(false)
   const [actionsVisible, setActionsVisible] = useState(false)
   const [copying, setCopying] = useState(false)
   const [runtimeError, setRuntimeError] = useState<string | null>(null)
@@ -68,9 +69,11 @@ export function VisualizationFrame({ threadId, turnId, itemId, path, title, mode
   const setDesignOpen = (open: boolean): void => fullscreen ? fullscreen.onDesignControlsOpenChange(open) : setInlineDesignOpen(open)
   const coarsePointer = window.matchMedia('(pointer: coarse)').matches
   const displayMode: VisualizationDisplayMode = fullscreen ? 'fullscreen' : 'inline'
-  const heightCap = fullscreen ? Math.max(VISUALIZATION_MIN_HEIGHT, fullscreen.maxHeight) : VISUALIZATION_MAX_HEIGHT
+  const heightCap = fullscreen
+    ? Math.max(VISUALIZATION_MIN_HEIGHT, fullscreen.maxHeight)
+    : standalone ? VISUALIZATION_STANDALONE_INLINE_MAX_HEIGHT : VISUALIZATION_MAX_HEIGHT
   const overflowed = contentHeight > heightCap
-  const height = Math.max(VISUALIZATION_MIN_HEIGHT, Math.min(heightCap, contentHeight))
+  const height = standalone && fullscreen ? heightCap : Math.max(VISUALIZATION_MIN_HEIGHT, Math.min(heightCap, contentHeight))
   const loadRequested = useNearMessageViewport(containerRef, fullscreen == null) || fullscreen != null
   const wideStyle = useVisualizationWideLayout(containerRef, mode === 'wide' && !fullscreen, VISUALIZATION_ACTION_RAIL_WIDTH)
   const fullscreenRef = useRef(fullscreen)
@@ -109,6 +112,13 @@ export function VisualizationFrame({ threadId, turnId, itemId, path, title, mode
         handleRef.current = opened.viewHandle
         fragmentRef.current = opened.fragment
         widgetStateRef.current = opened.widgetState ?? null
+        const isStandalone = isStandaloneHtmlDocument(opened.fragment)
+        setStandalone(isStandalone)
+        if (isStandalone) {
+          setContentHeight(fullscreenRef.current
+            ? Math.max(VISUALIZATION_MIN_HEIGHT, fullscreenRef.current.maxHeight)
+            : VISUALIZATION_STANDALONE_INLINE_MAX_HEIGHT)
+        }
         if (iframeRef.current) iframeRef.current.src = MCP_APP_SANDBOX_PROXY_URL
       })
       .catch(error => {
@@ -445,7 +455,7 @@ export function VisualizationFrame({ threadId, turnId, itemId, path, title, mode
             fixPrompt={t('visualization.fixPrompt', { file: path, error: runtimeError })}
           />
         )}
-        {overflowed && !fullscreen && <div role="status" className="visualization-scroll-hint">{t('visualization.scrollHint')}</div>}
+        {overflowed && !fullscreen && !standalone && <div role="status" className="visualization-scroll-hint">{t('visualization.scrollHint')}</div>}
       </div>
       {viewerNode}
     </>

@@ -19,26 +19,45 @@
 }
 
 .viz-carousel-controls .viz-carousel-step {
+  appearance: none;
+  display: inline-flex;
   width: 28px;
   min-width: 28px;
   height: 28px;
   min-height: 28px;
   flex: none;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
   padding: 0;
   border: 0;
   border-radius: 8px;
   color: var(--muted-foreground);
   background: transparent;
+  font: inherit;
+  cursor: var(--cursor-interaction);
 }
 
-.viz-carousel-controls .viz-carousel-step:hover {
+.viz-carousel-controls .viz-carousel-step > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.viz-carousel-controls .viz-carousel-step:hover:not(:disabled) {
   color: var(--foreground);
   background: var(--muted);
+}
+
+.viz-carousel-controls .viz-carousel-step:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 .viz-carousel-controls .viz-carousel-step:disabled {
   color: var(--muted-foreground);
   background: transparent;
+  cursor: default;
   opacity: 0.4;
 }
 

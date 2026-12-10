@@ -36,7 +36,7 @@ Read this file in full before authoring, then read the guides needed for the vis
 
 ### Fragment
 
-- Write only an HTML fragment: no `<!doctype>`, `<html>`, `<head>`, or `<body>`.
+- For authored visualizations, write an HTML fragment without `<!doctype>`, `<html>`, `<head>`, or `<body>`. When previewing an existing standalone HTML document verbatim, keep its document structure intact so the host renders it without injecting runtime design-system styles.
 - Write literal markup: use `<div class="card">Hi</div>` plus a real newline, never `<div class=\"card\">Hi</div>\n`. Never embed the fragment in an inline Python, JavaScript, or shell string. Read it back; rewrite literal `\"` or `\n`.
 - Keep CSS and JavaScript in the fragment only when base classes are insufficient. Load static resources only from the CDN allowlist. Never use `fetch`, XHR, WebSocket, or other API calls.
 - Give the fragment root a unique ID and select it with `document.getElementById(...)`. Never derive the root from `document.currentScript`; scripts may sit outside the root.
@@ -53,7 +53,7 @@ visualize{"path":"progress_demo.html"}
 ```
 
 - The JSON object may also include a `title` of at most 200 characters when the visual needs a more descriptive accessible name: `visualize{"path":"progress_demo.html","title":"Monthly sales by region"}`. It may also include `"mode":"wide"` as described next. Only `path`, `title`, and `mode` affect rendering; omit unrelated fields.
-- Add `"mode":"wide"` for a full-screen desktop app mockup, including its application shell. For other visuals, add it only when several compact chart panels must stay side by side for direct comparison and would be unreadable at the normal width. Never widen a single plot, map, grid, diagram, or timeline merely because it is dense. Keep contained mockups, dialogs, and mobile screens at normal width, and stack separate self-contained views vertically. A wide view breaks out of the text column up to 1,024px when the conversation has room: `visualize{"path":"progress_demo.html","mode":"wide"}`
+- Add `"mode":"wide"` for a full-screen desktop app mockup, including its application shell. For other visuals, add it only when several compact chart panels must stay side by side for direct comparison and would be unreadable at the normal width. Never widen a single plot, map, grid, diagram, or timeline merely because it is dense. Keep contained mockups, dialogs, and mobile screens at normal width, and stack separate self-contained views vertically. A wide view breaks out of the text column up to 1,152px when the conversation has room: `visualize{"path":"progress_demo.html","mode":"wide"}`
 - Whenever you create or update a visualization, include its content reference only in that same turn's final response (never in commentary or progress updates), even when editing an existing file or reusing a path shown in an earlier turn.
 - Emit only the content reference for the fragment. Never announce it as an artifact, website, output, attachment, link, or download, and never add a Markdown link to it. Do not append a Markdown table or repeat the visual's data; add at most one short conclusion when the user needs an explanation.
 

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState, type CSSProperties, type RefObject } from 'react'
 import { useConversationAsideInsets, type ConversationAsideInsets } from './conversationAside/ConversationAside'
 
-const VISUALIZATION_WIDE_WIDTH = 1024
+const VISUALIZATION_WIDE_WIDTH = 1152
 
 interface Span { left: number; width: number }
 interface WideLayout { width: number; marginLeft: number; marginRight: number }

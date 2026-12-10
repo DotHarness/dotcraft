@@ -1,9 +1,8 @@
-/* Control rules stay at zero specificity so a mockup can reset them with one class. */
 :where(button, input, select, textarea) {
   font: inherit;
 }
 
-:where(.btn, button) {
+:where(.btn) {
   box-sizing: border-box;
   display: inline-flex;
   max-width: 100%;
@@ -21,6 +20,7 @@
   font-weight: 500;
   line-height: var(--line-height-control);
   text-decoration: none;
+  white-space: nowrap;
   user-select: none;
   cursor: var(--cursor-interaction);
   transition:
@@ -30,15 +30,11 @@
     opacity 120ms ease;
 }
 
-:where(.btn) {
-  white-space: nowrap;
-}
-
-:where(.btn, button):where(:hover:not(:disabled)) {
+:where(.btn):where(:hover:not(:disabled)) {
   background: color-mix(in srgb, var(--foreground) 11%, transparent);
 }
 
-:where(.btn-primary, .btn.active, .btn[aria-pressed=true], .btn[data-state=active], button.active, button[aria-pressed=true], button[data-state=active]) {
+:where(.btn-primary, .btn.active, .btn[aria-pressed=true], .btn[data-state=active]) {
   border-color: var(--foreground);
   color: var(--background);
   background: var(--foreground);
@@ -48,7 +44,7 @@
   font-weight: 600;
 }
 
-:where(.btn-primary, .btn.active, .btn[aria-pressed=true], .btn[data-state=active], button.active, button[aria-pressed=true], button[data-state=active]):where(:hover:not(:disabled)) {
+:where(.btn-primary, .btn.active, .btn[aria-pressed=true], .btn[data-state=active]):where(:hover:not(:disabled)) {
   border-color: color-mix(in srgb, var(--foreground) 88%, var(--background));
   background: color-mix(in srgb, var(--foreground) 88%, var(--background));
 }
@@ -68,12 +64,12 @@
   width: 100%;
 }
 
-:where(.btn, button):where(:disabled) {
+:where(.btn):where(:disabled) {
   cursor: default;
   opacity: 0.5;
 }
 
-:where(.btn, button, .nav-link):where(:focus-visible) {
+:where(.btn, .nav-link):where(:focus-visible) {
   outline: 2px solid color-mix(in srgb, var(--primary) 72%, transparent);
   outline-offset: 2px;
 }

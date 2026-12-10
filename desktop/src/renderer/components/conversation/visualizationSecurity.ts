@@ -25,6 +25,11 @@ const CDN_SOURCES = [
 
 export const VISUALIZATION_MIN_HEIGHT = 120
 export const VISUALIZATION_MAX_HEIGHT = 10_000
+export const VISUALIZATION_STANDALONE_INLINE_MAX_HEIGHT = 680
+
+export function isStandaloneHtmlDocument(source: string): boolean {
+  return /^\s*(?:<!doctype\b|<html[\s>])/i.test(source)
+}
 
 export interface VisualizationThemeTokens {
   background: string
@@ -123,12 +128,16 @@ export function buildVisualizationDocument(
     "base-uri 'none'", "form-action 'none'"
   ].join('; ')
   const iconNodes = collectLucideIconNodes()
+  const standalone = isStandaloneHtmlDocument(fragment)
   const bridge = String.raw`(() => {
     const pending = new Map(); const handlers = new Map(); let sequence = 0; let resizeTimer = 0;
     const viewId = ${JSON.stringify(viewId)};
+    const standalone = ${JSON.stringify(standalone)};
     const iconNodes = ${JSON.stringify(iconNodes)};
     const tokenNames = ${JSON.stringify(THEME_TOKEN_CSS_VARIABLES)};
-    const applyTokens = value => { if (!value || typeof value !== 'object') return; for (const [name, cssName] of Object.entries(tokenNames)) { const token = value[name]; if (typeof token === 'string' && token) document.documentElement.style.setProperty(cssName, token); } };
+    const hostThemeStyle = document.getElementById('dotcraft-visualization-host-theme')?.sheet?.cssRules?.[0]?.style ?? document.documentElement.style;
+    const rootTokenPattern = /^--(?:font-|line-height-|control-|scrollbar-|shadow-|tooltip-|cursor-interaction$|viz-container-width$)/;
+    const applyTokens = value => { if (standalone || !value || typeof value !== 'object') return; for (const [name, cssName] of Object.entries(tokenNames)) { const token = value[name]; if (typeof token === 'string' && token) (rootTokenPattern.test(cssName) ? document.documentElement.style : hostThemeStyle).setProperty(cssName, token); } };
     applyTokens(${scriptJson(themeTokens ?? {})});
     const send = (method, params) => parent.postMessage({ method, params: { ...params, viewId } }, '*');
     const request = (method, params) => new Promise((resolve, reject) => {
@@ -191,13 +200,13 @@ export function buildVisualizationDocument(
       downloadMethod: ${JSON.stringify(VISUALIZATION_DOWNLOAD_METHOD)},
       maxDownloadBytes: ${VISUALIZATION_MAX_DOWNLOAD_BYTES}
     });
-    for (const install of [${installHostActions.trim()}, ${installTooltips.trim()}, ${installTabs.trim()}, ${installCalendar.trim()}, ${installCarousel.trim()}, ${installTweak.trim()}, ${installKeyRelay.trim()}, ${installRangeProgress.trim()}, ${installColorInputs.trim()}, ${installSelectMenus.trim()}]) install(host);
+    for (const install of (standalone ? [${installHostActions.trim()}, ${installKeyRelay.trim()}] : [${installHostActions.trim()}, ${installTooltips.trim()}, ${installTabs.trim()}, ${installCalendar.trim()}, ${installCarousel.trim()}, ${installTweak.trim()}, ${installKeyRelay.trim()}, ${installRangeProgress.trim()}, ${installColorInputs.trim()}, ${installSelectMenus.trim()}])) install(host);
     addEventListener('message', event => {
       if (event.source !== parent) return;
       const message = event.data;
       if (message?.params?.viewId !== viewId) return;
-      if (message?.method === 'visualization/theme') { document.documentElement.dataset.theme = message.params?.theme === 'light' ? 'light' : 'dark'; applyTokens(message.params?.tokens); }
-      if (message?.method === 'visualization/context') {
+      if (message?.method === 'visualization/theme' && !standalone) { document.documentElement.dataset.theme = message.params?.theme === 'light' ? 'light' : 'dark'; applyTokens(message.params?.tokens); }
+      if (message?.method === 'visualization/context' && !standalone) {
         const value = message.params || {};
         if (typeof value.locale === 'string') document.documentElement.lang = value.locale;
         if (typeof value.timeZone === 'string') document.documentElement.dataset.timeZone = value.timeZone;
@@ -206,7 +215,7 @@ export function buildVisualizationDocument(
         if (typeof value.width === 'number') document.documentElement.style.setProperty('--viz-container-width', value.width + 'px');
         applyTokens(value.tokens);
       }
-      if (message?.method === 'visualization/overflow') document.documentElement.dataset.overflow = message.params?.enabled ? 'true' : 'false';
+      if (message?.method === 'visualization/overflow' && !standalone) document.documentElement.dataset.overflow = message.params?.enabled ? 'true' : 'false';
       if (message?.method === 'visualization/globals') {
         const globals = message.params?.globals || {};
         if ('widgetState' in globals) widgetState = globals.widgetState ?? null;
@@ -217,14 +226,41 @@ export function buildVisualizationDocument(
       handlers.get(message?.method)?.(message.params);
       if (message?.method === 'visualization/result') { const entry = pending.get(message.params?.id); if (!entry) return; pending.delete(message.params.id); message.params.ok ? entry.resolve(message.params.result) : entry.reject(new Error(message.params.error || 'Cancelled')); }
     });
-    const report = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => send('visualization/resize', { height: Math.ceil(document.body.getBoundingClientRect().height) }), 100); };
+    const measureHeight = () => {
+      if (!document.body) return 0;
+      const rectHeight = document.body.getBoundingClientRect().height;
+      return Math.ceil(standalone ? Math.max(rectHeight, document.body.scrollHeight) : rectHeight);
+    };
+    const report = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => send('visualization/resize', { height: measureHeight() }), 100); };
     addEventListener('DOMContentLoaded', () => {
-      createIcons({ attrs: { width: 16, height: 16 } });
-      new ResizeObserver(report).observe(document.body);
+      if (!standalone) createIcons({ attrs: { width: 16, height: 16 } });
+      if (document.body) new ResizeObserver(report).observe(document.body);
       document.fonts?.ready?.then(report); report(); send('visualization/ready', {});
     }, { once: true });
   })();`
-  return `<!doctype html><html lang="${escapeAttribute(locale)}" data-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="${escapeAttribute(csp)}"><style>${RUNTIME_STYLES}</style></head><body><script>${bridge}</script>${fragment}</body></html>`
+  if (standalone) {
+    return injectStandaloneDocument(fragment, csp, bridge)
+  }
+  return `<!doctype html><html lang="${escapeAttribute(locale)}" data-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="${escapeAttribute(csp)}"><style>${RUNTIME_STYLES}</style><style id="dotcraft-visualization-host-theme">:root {}</style></head><body><script>${bridge}</script>${fragment}</body></html>`
+}
+
+function injectStandaloneDocument(documentHtml: string, csp: string, bridge: string): string {
+  const securityMeta = `<meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="${escapeAttribute(csp)}">`
+  const bridgeTag = `<script>${bridge}</script>`
+  let html = documentHtml
+  if (/<head\b[^>]*>/i.test(html)) {
+    html = html.replace(/<head\b[^>]*>/i, match => `${match}${securityMeta}`)
+  } else if (/<html\b[^>]*>/i.test(html)) {
+    html = html.replace(/<html\b[^>]*>/i, match => `${match}<head>${securityMeta}</head>`)
+  } else {
+    html = `<head>${securityMeta}</head>${html}`
+  }
+  if (/<body\b[^>]*>/i.test(html)) {
+    html = html.replace(/<body\b[^>]*>/i, match => `${match}${bridgeTag}`)
+  } else {
+    html = `${bridgeTag}${html}`
+  }
+  return html
 }
 
 const THEME_TOKEN_CSS_VARIABLES: Record<keyof VisualizationThemeTokens, string> = {
@@ -243,7 +279,7 @@ const THEME_TOKEN_CSS_VARIABLES: Record<keyof VisualizationThemeTokens, string> 
   scrollbarThumbInset: '--scrollbar-thumb-inset', scrollbarThumb: '--scrollbar-thumb', scrollbarThumbHover: '--scrollbar-thumb-hover',
   scrollbarThumbActive: '--scrollbar-thumb-active', blue: '--blue',
   orange: '--orange', green: '--green', red: '--red', purple: '--purple', yellow: '--yellow',
-  fontFamily: 'font-family', fontSizeBase: '--font-size-base', cursorInteraction: '--cursor-interaction'
+  fontFamily: '--font-sans', fontSizeBase: '--font-size-base', cursorInteraction: '--cursor-interaction'
 }
 
 type LucideNode = Array<[string, Record<string, string>]>

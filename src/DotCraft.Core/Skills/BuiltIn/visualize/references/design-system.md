@@ -30,7 +30,7 @@
 
 - Use semantic HTML, keyboard-accessible controls, and concise labels.
 - Use `aria-live="polite"` for dynamic results, selections, and simulator updates. Use `role="alert"` for validation errors. Do not announce every hover or animation frame.
-- Keep the top-level surface transparent and unframed, and fill the available conversation width. Design for 736px, or 1,024px in wide mode, and support widths down to 320px. Stack side-by-side content when it no longer fits.
+- Keep the top-level surface transparent and unframed, and fill the available conversation width. Design for 736px, or up to 1,152px in wide mode, and support widths down to 320px. Stack side-by-side content when it no longer fits.
 - Host controls sit outside the view, so never reserve space for them.
 - At every supported width, text, controls, cards, toolbars, and dynamic content must fit without overlap or clipping. Reflow by stacking or wrapping; use `.table-responsive` only when table columns cannot fit. The host sizes the frame to its content, so avoid fixed outer widths, other horizontal overflow, internal scrolling, `position: fixed`, and viewport-height layouts.
 - Size every SVG from its actual container. At narrow widths, reduce ticks, declutter annotations, and keep visible text at least 11 screen pixels; never shrink a fixed-width `viewBox`.
@@ -43,7 +43,7 @@
 
 ## Design system
 
-- Let utilities own geometry, appearance, and interaction. Use the matching utility for every button and form control. Never restyle utilities, descendants, or pseudo-elements: no custom sizes, spacing, borders, radii, shadows, colors, or interaction states. Native `button` elements already use the `.btn` appearance.
+- Let utilities own geometry, appearance, and interaction. Use the matching utility (`.btn`, `.form-control`, `.form-select`, etc.) for every button and form control. Never restyle utilities, descendants, or pseudo-elements: no custom sizes, spacing, borders, radii, shadows, colors, or interaction states. Bare `button` elements stay unstyled unless you add `.btn`.
 
 ### Surfaces and layout
 
@@ -82,7 +82,7 @@
 - `.btn-block`: Add to a `.btn` only when the action should intentionally fill the available inline space. Never use it for ordinary row actions.
 - `<a>`: Use for links. Add `.btn` to style a link as a button. An `http` or `https` link opens in the user's browser after they confirm; the visualization itself never navigates, and other link targets do nothing.
 - `<a download="name.ext">` with a `blob:` or `data:` `href` lets the user save generated content through a save dialog, up to 2 MB. Clicking a detached anchor works too, and revoking its object URL right after `click()` is safe.
-- `[data-tooltip]`: Use for concise supplementary plain text on static or dynamic HTML triggers and SVG marks; the runtime shows it on hover, keyboard focus, and tap. Keep essential content visible and triggers labeled. Never use `title`, custom markup, or initialization. Example: `<button type="button" data-tooltip="Reset view">Reset</button>`.
+- `[data-tooltip]`: Use for concise supplementary plain text on static or dynamic HTML triggers and SVG marks; the runtime shows it on hover, keyboard focus, and tap. Keep essential content visible and triggers labeled. Never use `title`, custom markup, or initialization. Example: `<button class="btn" type="button" data-tooltip="Reset view">Reset</button>`.
 - `[data-tooltip-placement]`: Optionally prefer `top` (default), `right`, `bottom`, or `left`; the runtime flips and shifts the tooltip to keep it inside the view.
 - When a visible label is truncated, put its full text in `data-tooltip` on the existing accessible trigger. The calendar does this automatically.
 - `.form-check`: Add to a native checkbox or radio input, and wrap the input and its text in one `<label>` so the whole row is clickable.

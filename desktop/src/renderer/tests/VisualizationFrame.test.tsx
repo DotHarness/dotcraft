@@ -242,6 +242,20 @@ describe('VisualizationFrame actions', () => {
       { viewHandle: 'late-view' }
     ))
   })
+
+  it('bounds standalone HTML documents to the inline viewport height cap', async () => {
+    sendRequest.mockImplementation(async (method: string) => {
+      if (method === 'visualization/view/open') {
+        return { viewHandle: 'view-standalone', fragment: '<!doctype html><html><head></head><body><div>App</div></body></html>', mimeType: 'text/html' }
+      }
+      return { closed: true }
+    })
+    const frame = await renderReadyFrame()
+    expect(frame.style.height).toBe('680px')
+
+    act(() => dispatchFrameMessage(frame, { method: 'visualization/resize', params: { height: 1400, viewId: 'view-test' } }))
+    expect(frame.style.height).toBe('680px')
+  })
 })
 
 function renderFrame(): ReturnType<typeof render> {
