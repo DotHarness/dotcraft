@@ -54,9 +54,22 @@ public sealed partial class SessionService
         context ??= await LoadInterruptionProviderHistoryAsync(thread, turn, ct);
         if (context == null)
             return;
-        var pending = context.CaptureOpaqueSnapshot().CoveredThroughTurnId == turn.Id
-            ? new List<ChatMessage>()
-            : ThreadStore.BuildModelVisibleHistoryFromTurn(turn).ToList();
+        var snapshot = context.CaptureOpaqueSnapshot();
+        var pending = new List<ChatMessage>();
+        if (!string.Equals(snapshot.CoveredThroughTurnId, turn.Id, StringComparison.Ordinal))
+        {
+            var (canReuse, priorPending) = await TryResolvePendingPreSamplingTailAsync(
+                    thread,
+                    turn.Id,
+                    snapshot,
+                    ct)
+                .ConfigureAwait(false);
+            if (!canReuse)
+                return;
+            if (priorPending.Count > 0)
+                pending.AddRange(priorPending);
+            pending.AddRange(ThreadStore.BuildModelVisibleHistoryFromTurn(turn));
+        }
         pending.Add(marker);
         await context.AppendLocalInputAsync(pending, ct);
         if (thread.Ephemeral && _runtimeRegistry.TryGetRuntime(thread.Id, out var runtime))

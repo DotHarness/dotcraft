@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Runtime.CompilerServices;
 using DotCraft.Agents;
+using DotCraft.Channels;
+using DotCraft.Core.Telemetry;
 using DotCraft.Sessions;
 using DotCraft.Tests.Contributions;
 using DotCraft.Tracing;
@@ -168,10 +170,12 @@ public sealed class SessionTelemetryTests
         var ambient = new AsyncLocal<string?>();
         string? observedAmbient = "not-called";
         string? observedProviderThreadId = "not-called";
+        ChannelSessionInfo? observedChannel = null;
         using var client = new ObservingChatClient(() =>
         {
             observedAmbient = ambient.Value;
             observedProviderThreadId = ProviderRequestContextScope.Current?.CurrentIdentity.CurrentThreadId;
+            observedChannel = ChannelSessionScope.Current;
         });
         var factory = host.CreateFactory(null, client);
         await using var store = new ThreadStore(host.WorkspacePath);
@@ -207,6 +211,11 @@ public sealed class SessionTelemetryTests
             ThreadSource: "main",
             SubagentKind: null);
         using var callerProviderScope = ProviderRequestContextScope.Push(new ProviderRequestContext(callerIdentity));
+        using var callerChannelScope = ChannelSessionScope.Set(new ChannelSessionInfo
+        {
+            Channel = "feishu",
+            DefaultDeliveryTarget = "chat_123"
+        });
         using var parentActivity = new Activity("caller_span").Start();
 
         await foreach (var _ in service.SubmitInputAsync(thread.Id, [new TextContent("isolated prompt")]))
@@ -215,13 +224,61 @@ public sealed class SessionTelemetryTests
 
         Assert.Null(observedAmbient);
         Assert.NotEqual("caller-thread", observedProviderThreadId);
+        Assert.Equal("feishu", observedChannel?.Channel);
+        Assert.Equal("chat_123", observedChannel?.DefaultDeliveryTarget);
         var turnSpan = await stopped.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(parentActivity.TraceId, turnSpan.TraceId);
         Assert.Equal(parentActivity.SpanId, turnSpan.ParentSpanId);
     }
 
-    private sealed class ObservingChatClient(Action onRequest) : DelegatingChatClient(new ContributionChatClient("ok"))
+    [Fact]
+    public async Task CompactThreadAsync_PreservesCallerTelemetryParentWhileIsolatingAmbientState()
     {
+        using var host = new ContributionAgentHost("SessionTelemetryCompactIsolation");
+        var ambient = new AsyncLocal<string?>();
+        string? observedAmbient = "not-called";
+        ActivityContext? observedTurnParent = null;
+        using var client = new ObservingChatClient(() =>
+        {
+            observedAmbient = ambient.Value;
+            observedTurnParent = ModelCallTelemetry.TurnParent;
+        });
+        var factory = host.CreateFactory(null, client);
+        await using var store = new ThreadStore(host.WorkspacePath);
+        var service = new SessionService(factory, null, new SessionPersistenceService(store), new SessionGate());
+        var thread = await service.CreateThreadAsync(new SessionIdentity
+        {
+            ChannelName = "telemetry-compact-test",
+            WorkspacePath = host.WorkspacePath
+        });
+        await foreach (var _ in service.SubmitInputAsync(thread.Id, [new TextContent("initial prompt")]))
+        {
+        }
+
+        observedAmbient = "not-called";
+        observedTurnParent = null;
+        ambient.Value = "caller-compact-state";
+        using var parentActivity = new Activity("caller_compact_span").Start();
+
+        var result = await service.CompactThreadAsync(thread.Id);
+
+        Assert.Equal("partial", result.Outcome);
+        Assert.Null(observedAmbient);
+        Assert.Equal(parentActivity.TraceId, observedTurnParent?.TraceId);
+        Assert.Equal(parentActivity.SpanId, observedTurnParent?.SpanId);
+    }
+
+    private sealed class ObservingChatClient(Action onRequest) : DelegatingChatClient(new ContributionChatClient("<summary>ok</summary>"))
+    {
+        public override Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            CancellationToken cancellationToken = default)
+        {
+            onRequest();
+            return base.GetResponseAsync(messages, options, cancellationToken);
+        }
+
         public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
             IEnumerable<ChatMessage> messages,
             ChatOptions? options = null,

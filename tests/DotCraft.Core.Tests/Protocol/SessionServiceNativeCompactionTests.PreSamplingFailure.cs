@@ -102,6 +102,67 @@ public sealed partial class SessionServiceNativeCompactionTests
     }
 
     [Fact]
+    public async Task PreSamplingCompactionFailure_ThenPreSamplingInterruption_PreservesBothInputsInOrder()
+    {
+        await using var factory = CreateFactory(configure: config =>
+        {
+            config.Compaction.ContextWindow = 200_000;
+            config.Compaction.MaxConsecutiveFailures = 3;
+            config.AgentInterruptMessageEnabled = true;
+        });
+        var service = CreateService(factory);
+        var thread = await service.CreateThreadAsync(new SessionIdentity
+        {
+            WorkspacePath = _workspace,
+            ChannelName = "test",
+            UserId = "user"
+        });
+
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("turn-one-input")]));
+        await CompactAsync(service, thread.Id);
+
+        _provider.ReportHighUsageNextResponse = true;
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("turn-two-high-usage")]));
+
+        _provider.FailCompactionForModel = "gpt-test";
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("turn-three-failed-pre-sampling")]));
+        Assert.Equal(TurnStatus.Failed, (await service.GetThreadAsync(thread.Id)).Turns[^1].Status);
+
+        var compactEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _provider.FailCompactionForModel = null;
+        _provider.BeforeNextCompact = async ct =>
+        {
+            compactEntered.TrySetResult();
+            await Task.Delay(Timeout.Infinite, ct);
+        };
+
+        var interruptedRun = DrainAsync(service.SubmitInputAsync(
+            thread.Id,
+            [new TextContent("turn-four-interrupted-pre-sampling")]));
+        await compactEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var activeTurn = (await service.GetThreadAsync(thread.Id)).Turns[^1];
+        await service.CancelTurnAsync(thread.Id, activeTurn.Id);
+        await interruptedRun.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(TurnStatus.Cancelled, (await service.GetThreadAsync(thread.Id)).Turns[^1].Status);
+
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("turn-five-resume")]));
+
+        var latestTurn = (await service.GetThreadAsync(thread.Id)).Turns[^1];
+        Assert.Equal(TurnStatus.Completed, latestTurn.Status);
+        Assert.DoesNotContain(
+            await ReadRecordsAsync(thread.Id),
+            record => record.ProviderHistoryReplaced?.Reason == "protocol_return");
+        var finalRequest = _provider.Requests[^1];
+        Assert.Contains("encrypted-test", finalRequest);
+        var failedIndex = finalRequest.IndexOf("turn-three-failed-pre-sampling", StringComparison.Ordinal);
+        var interruptedIndex = finalRequest.IndexOf("turn-four-interrupted-pre-sampling", StringComparison.Ordinal);
+        var resumedIndex = finalRequest.IndexOf("turn-five-resume", StringComparison.Ordinal);
+        Assert.True(failedIndex >= 0, "Expected prior pre-sampling failed input to remain in provider history.");
+        Assert.True(interruptedIndex > failedIndex, "Expected interrupted turn input after prior failed input.");
+        Assert.True(resumedIndex > interruptedIndex, "Expected resumed turn input after interrupted turn input.");
+    }
+
+    [Fact]
     public async Task ManualCompaction_ProjectsForeignReasoningHistoryWithExplicitThreadOrigin()
     {
         await using var factory = CreateFactory();

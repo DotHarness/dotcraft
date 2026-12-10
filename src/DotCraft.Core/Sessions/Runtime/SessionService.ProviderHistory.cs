@@ -174,13 +174,11 @@ public sealed partial class SessionService
         return context;
     }
 
-    private async Task<IReadOnlyList<ChatMessage>?> ResolveCoveredBaselineForSnapshotAsync(
+    private async Task<(bool CanReuse, IReadOnlyList<ChatMessage> UncoveredTail)> TryResolvePendingPreSamplingTailAsync(
         SessionThread thread,
         string? excludedTurnId,
         OpaqueProviderHistorySnapshot snapshot,
-        IReadOnlyList<ChatMessage> baselineHistory,
-        CancellationToken ct,
-        ProviderMessageOrigin? sanitizeTargetOrigin = null)
+        CancellationToken ct)
     {
         var orderedTerminalTurns = thread.Turns
             .Where(candidate =>
@@ -193,11 +191,11 @@ public sealed partial class SessionService
         if (previousTurn is null
             || string.Equals(snapshot.CoveredThroughTurnId, previousTurn.Id, StringComparison.Ordinal))
         {
-            return baselineHistory;
+            return (true, []);
         }
 
         if (snapshot.Items.Count == 0)
-            return null;
+            return (false, []);
 
         var uncoveredTurns = await TryGetPreSamplingFailedTurnsAfterAsync(
                 thread,
@@ -207,7 +205,7 @@ public sealed partial class SessionService
                 ct)
             .ConfigureAwait(false);
         if (uncoveredTurns is null)
-            return null;
+            return (false, []);
 
         IReadOnlyList<ChatMessage> uncoveredTail = thread.Ephemeral
             ? uncoveredTurns.SelectMany(ThreadStore.BuildModelVisibleHistoryFromTurn).ToList()
@@ -217,6 +215,28 @@ public sealed partial class SessionService
                     excludedTurnId,
                     ct)
                 .ConfigureAwait(false);
+        return (true, uncoveredTail);
+    }
+
+    private async Task<IReadOnlyList<ChatMessage>?> ResolveCoveredBaselineForSnapshotAsync(
+        SessionThread thread,
+        string? excludedTurnId,
+        OpaqueProviderHistorySnapshot snapshot,
+        IReadOnlyList<ChatMessage> baselineHistory,
+        CancellationToken ct,
+        ProviderMessageOrigin? sanitizeTargetOrigin = null)
+    {
+        var (canReuse, uncoveredTail) = await TryResolvePendingPreSamplingTailAsync(
+                thread,
+                excludedTurnId,
+                snapshot,
+                ct)
+            .ConfigureAwait(false);
+        if (!canReuse)
+            return null;
+        if (uncoveredTail.Count == 0)
+            return baselineHistory;
+
         if (sanitizeTargetOrigin is not null)
             uncoveredTail = PrepareProviderVisibleHistory(uncoveredTail, sanitizeTargetOrigin);
 

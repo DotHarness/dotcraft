@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using DotCraft.Agents;
+using DotCraft.Core.Telemetry;
 using DotCraft.Configuration;
 using DotCraft.Context;
 using DotCraft.Context.Compaction;
@@ -29,8 +31,11 @@ public sealed partial class SessionService
             ThrowIfThreadMaintenanceActive(threadId);
 
             var maintenance = RegisterCompactingMaintenance(threadId);
+            var parentActivityContext = ModelCallTelemetry.TurnParent
+                ?? Activity.Current?.Context;
             return RunIsolated(async () =>
             {
+                ModelCallTelemetry.TurnParent = parentActivityContext;
                 try
                 {
                     return await CompactAsync(threadId, maintenance, ct).ConfigureAwait(false);
