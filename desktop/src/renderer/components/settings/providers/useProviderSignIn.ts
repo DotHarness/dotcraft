@@ -9,6 +9,7 @@ const AUTH_REQUEST_TIMEOUT_MS = 30_000
 
 export interface ProviderSignInOptions {
   providerId: string | null
+  backendId: string | null
   initialAuthenticated?: boolean
   method: string
   prepare?: () => Promise<string | null>
@@ -35,6 +36,7 @@ function seededStatus(providerId: string | null, initialAuthenticated?: boolean)
 
 export function useProviderSignIn({
   providerId,
+  backendId,
   initialAuthenticated,
   method,
   prepare,
@@ -52,8 +54,8 @@ export function useProviderSignIn({
   const mounted = useRef(true)
   const statusRequest = useRef(0)
   const handled = useRef<{ completed: string | null; openedUrl: string | null }>({ completed: null, openedUrl: null })
-  const latest = useRef({ t, onSignedIn, onSignedOut, initialAuthenticated })
-  latest.current = { t, onSignedIn, onSignedOut, initialAuthenticated }
+  const latest = useRef({ t, backendId, onSignedIn, onSignedOut, initialAuthenticated })
+  latest.current = { t, backendId, onSignedIn, onSignedOut, initialAuthenticated }
 
   const readStatus = useCallback(async (id: string, showChecking = false): Promise<void> => {
     const request = ++statusRequest.current
@@ -77,7 +79,7 @@ export function useProviderSignIn({
     if (!mounted.current) return
     setLogin(state)
     const event = state.event
-    if (event?.kind === 'auth_url' && event.url) {
+    if (latest.current.backendId !== 'antigravity' && event?.kind === 'auth_url' && event.url) {
       const key = `${state.loginId}\n${event.url}`
       if (handled.current.openedUrl !== key) {
         handled.current.openedUrl = key

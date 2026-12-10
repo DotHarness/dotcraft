@@ -34,6 +34,7 @@ it('disables the action button while initial status is unknown and enables sign-
   render(
     <LocaleProvider loadSettings={false}>
       <ProviderSignIn
+        backendId={null}
         providerId="sample-provider"
         method="cli"
         title="Sample Provider"
@@ -68,6 +69,7 @@ it('keeps the action wired to sign-out when initialAuthenticated is true before 
   render(
     <LocaleProvider loadSettings={false}>
       <ProviderSignIn
+        backendId={null}
         providerId="sample-provider"
         initialAuthenticated={true}
         method="cli"
@@ -84,4 +86,45 @@ it('keeps the action wired to sign-out when initialAuthenticated is true before 
   await waitFor(() => {
     expect(sendRequest).toHaveBeenCalledWith('provider/auth/logout', { providerId: 'sample-provider' }, 30_000)
   })
+})
+
+it.each([
+  { backendId: 'antigravity', method: 'cli', autoOpens: false },
+  { backendId: null, method: 'chatgptOAuth', autoOpens: true }
+])('opens or offers the authorization URL for $method', async ({ backendId, method, autoOpens }) => {
+  const url = 'https://example.test/authorize'
+  const login = {
+    loginId: 'login-1',
+    providerId: 'sample-provider',
+    revision: 1,
+    status: 'running',
+    event: { kind: 'auth_url', url }
+  }
+  mockAppServer(vi.fn(async (request: string) =>
+    request === 'provider/auth/login' || request === 'provider/auth/state'
+      ? login
+      : { isAuthenticated: false }
+  ))
+
+  render(
+    <LocaleProvider loadSettings={false}>
+      <ProviderSignIn
+        backendId={backendId}
+        providerId="sample-provider"
+        initialAuthenticated={false}
+        method={method}
+        title="Sample Provider"
+        hint="Connect account"
+      />
+    </LocaleProvider>
+  )
+
+  fireEvent.click(screen.getByRole('button'))
+  const link = await screen.findByRole('link')
+  const openExternal = window.api.shell.openExternal
+  if (!autoOpens) {
+    expect(openExternal).not.toHaveBeenCalled()
+    fireEvent.click(link)
+  }
+  expect(openExternal).toHaveBeenCalledExactlyOnceWith(url)
 })

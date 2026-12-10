@@ -227,6 +227,7 @@ export function ProviderEditor({
         <SettingsGroup title={t('settings.llm.connectionTitle')}>
           <ProviderSignIn
             providerId={savedProvider?.id ?? null}
+            backendId={draft.backendId}
             initialAuthenticated={savedProvider?.isAuthenticated}
             method={draft.authMethod}
             title={preset ? auth && preset.auth.length > 1 ? `${preset.label} · ${auth.label}` : preset.label : draft.backendId ?? ''}
