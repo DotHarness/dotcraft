@@ -15,9 +15,16 @@ import {
 
 let defaultProtocolHandlerInstalled = false
 
-export const MCP_APP_SANDBOX_PROXY_HTML = `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:transparent"><script>
+export const MCP_APP_SANDBOX_PROXY_HTML = `<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"></head><body style="margin:0;background:transparent"><script>
 (() => {
   let inner = null;
+  const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+  const applyColorScheme = (theme) => {
+    if (theme !== 'light' && theme !== 'dark') return;
+    colorSchemeMeta.content = theme;
+    document.documentElement.style.colorScheme = theme;
+    if (inner) inner.style.colorScheme = theme;
+  };
   const maxBytes = ${MCP_APP_MAX_BRIDGE_MESSAGE_BYTES};
   const maxResourceBytes = ${MCP_APP_MAX_RESOURCE_BYTES};
   const maxVisualizationDocumentBytes = ${VISUALIZATION_MAX_DOCUMENT_BYTES};
@@ -60,11 +67,13 @@ export const MCP_APP_SANDBOX_PROXY_HTML = `<!doctype html><html><head><meta char
         inner.setAttribute('sandbox', 'allow-scripts');
         inner.setAttribute('referrerpolicy', 'no-referrer');
         inner.style.cssText = 'display:block;width:100%;height:100vh;border:0;background:transparent';
+        applyColorScheme(params.theme);
         inner.srcdoc = String(params.html || '');
         document.body.replaceChildren(inner);
         return;
       }
       if (!withinLimit(message)) { violate(); return; }
+      if (message && message.method === 'visualization/theme') applyColorScheme(message.params && message.params.theme);
       forward(message, event.ports);
       return;
     }

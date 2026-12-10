@@ -1,15 +1,25 @@
 .visualization-actions {
   position: absolute;
   z-index: 4;
-  top: 4px;
-  right: 0;
+  top: 6px;
+  right: 6px;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-level-2);
+  transition: opacity 120ms ease;
+}
+
+.visualization-actions[hidden] {
+  display: none;
 }
 
 .visualization-action {
-  border-radius: 6px;
+  border-radius: 999px;
 }
 
 .visualization-notice {
@@ -144,8 +154,6 @@
   width: 100%;
   min-width: 0;
   margin: 8px 0;
-  padding-right: 32px;
-  box-sizing: border-box;
 }
 
 .visualization-host--fullscreen {
@@ -159,6 +167,11 @@
   border: 0;
   background: transparent;
   overflow: hidden;
+  color-scheme: dark;
+}
+
+html[data-theme="light"] .visualization-frame {
+  color-scheme: light;
 }
 
 .visualization-placeholder {

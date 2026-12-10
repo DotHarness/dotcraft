@@ -13,8 +13,8 @@ function visualizationFreeSpan(stream: Span, contentWidth: number, insets: Conve
   return { left, width: Math.max(0, right - left) }
 }
 
-function visualizationWideLayout(column: Span, free: Span, railWidth: number): WideLayout | null {
-  const width = Math.min(VISUALIZATION_WIDE_WIDTH + railWidth, free.width)
+function visualizationWideLayout(column: Span, free: Span): WideLayout | null {
+  const width = Math.min(VISUALIZATION_WIDE_WIDTH, free.width)
   if (width <= column.width) return null
   const centered = column.left + (column.width - width) / 2
   const left = Math.min(Math.max(centered, free.left), free.left + free.width - width)
@@ -24,8 +24,7 @@ function visualizationWideLayout(column: Span, free: Span, railWidth: number): W
 
 export function useVisualizationWideLayout(
   containerRef: RefObject<HTMLElement | null>,
-  wide: boolean,
-  railWidth: number
+  wide: boolean
 ): CSSProperties | undefined {
   const [layout, setLayout] = useState<WideLayout | null>(null)
   const insets = useConversationAsideInsets()
@@ -45,8 +44,7 @@ export function useVisualizationWideLayout(
       const columnRect = parent.getBoundingClientRect()
       const next = visualizationWideLayout(
         { left: columnRect.left, width: columnRect.width },
-        visualizationFreeSpan({ left: rect.left, width: rect.width }, contentWidth, insets),
-        railWidth
+        visualizationFreeSpan({ left: rect.left, width: rect.width }, contentWidth, insets)
       )
       setLayout(current => current?.width === next?.width && current?.marginLeft === next?.marginLeft && current?.marginRight === next?.marginRight ? current : next)
     }
@@ -59,7 +57,7 @@ export function useVisualizationWideLayout(
       observer.disconnect()
       stream.removeEventListener('transitionend', measure)
     }
-  }, [containerRef, insets, railWidth, wide])
+  }, [containerRef, insets, wide])
 
   return layout ?? undefined
 }

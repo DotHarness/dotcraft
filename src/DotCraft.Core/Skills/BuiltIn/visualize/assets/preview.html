@@ -59,6 +59,7 @@
   --viz-series-4: var(--yellow);
   --viz-series-5: var(--purple);
   --viz-series-6: var(--red);
+  color-scheme: light dark;
   font-family: var(--font-sans);
   font-size: max(11px, var(--font-size-base));
   line-height: 1.45;
@@ -66,19 +67,17 @@
   background: transparent;
 }
 
-/* Off :root on purpose: a root color-scheme that differs from the embedding frame makes Chromium paint the view opaque. */
-body {
-  color-scheme: light dark;
-  color: var(--foreground);
-  -webkit-font-smoothing: antialiased;
-}
-
-:root[data-theme=light] body {
+:root[data-theme=light] {
   color-scheme: light;
 }
 
-:root[data-theme=dark] body {
+:root[data-theme=dark] {
   color-scheme: dark;
+}
+
+body {
+  color: var(--foreground);
+  -webkit-font-smoothing: antialiased;
 }
 
 * {
@@ -1039,7 +1038,7 @@ body > .card:only-child {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-</style><style id="dotcraft-visualization-host-theme">:root {}</style><style>:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}</style></head><body><script>(() => {
+</style><style id="dotcraft-visualization-host-theme">:root {}</style></head><body><script>(() => {
     const pending = new Map(); const handlers = new Map(); let sequence = 0; let resizeTimer = 0;
     const viewId = "preview";
     const standalone = false;

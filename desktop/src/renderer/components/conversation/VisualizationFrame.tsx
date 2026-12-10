@@ -26,7 +26,6 @@ import { describeAppServerError } from '../../utils/appServerErrorText'
 interface Props { threadId: string; turnId: string; itemId: string; path: string; title?: string; mode?: 'wide'; fullscreen?: VisualizationFullscreenHost }
 interface OpenResult { viewHandle: string; fragment: string; mimeType: string; widgetState?: VisualizationWidgetState | null }
 interface DeliveredGlobals { displayMode: VisualizationDisplayMode; maxHeight: number }
-const VISUALIZATION_ACTION_RAIL_WIDTH = 32
 const VIEWER_KEYS = new Set<string>(['Escape', 'ArrowLeft', 'ArrowRight'])
 const MAX_WIDGET_STATE_BYTES = 16 * 1024
 const MAX_FOLLOW_UP_CONTEXT_BYTES = 32 * 1024
@@ -75,7 +74,7 @@ export function VisualizationFrame({ threadId, turnId, itemId, path, title, mode
   const overflowed = contentHeight > heightCap
   const height = standalone && fullscreen ? heightCap : Math.max(VISUALIZATION_MIN_HEIGHT, Math.min(heightCap, contentHeight))
   const loadRequested = useNearMessageViewport(containerRef, fullscreen == null) || fullscreen != null
-  const wideStyle = useVisualizationWideLayout(containerRef, mode === 'wide' && !fullscreen, VISUALIZATION_ACTION_RAIL_WIDTH)
+  const wideStyle = useVisualizationWideLayout(containerRef, mode === 'wide' && !fullscreen)
   const fullscreenRef = useRef(fullscreen)
   fullscreenRef.current = fullscreen
   const globalsRef = useRef<DeliveredGlobals>({ displayMode, maxHeight: heightCap })
@@ -163,12 +162,15 @@ export function VisualizationFrame({ threadId, turnId, itemId, path, title, mode
         const theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'
         iframeRef.current.contentWindow?.postMessage({
           method: VISUALIZATION_SANDBOX_RESOURCE_READY_METHOD,
-          params: { html: buildVisualizationDocument(fragmentRef.current, theme, locale, viewIdRef.current, { widgetState: widgetStateRef.current, ...globalsRef.current }, {
-            design: t('visualization.design'),
-            designs: t('visualization.designs'),
-            previousDesign: t('visualization.previousDesign'),
-            nextDesign: t('visualization.nextDesign')
-          }, readVisualizationThemeTokens()) }
+          params: {
+            theme,
+            html: buildVisualizationDocument(fragmentRef.current, theme, locale, viewIdRef.current, { widgetState: widgetStateRef.current, ...globalsRef.current }, {
+              design: t('visualization.design'),
+              designs: t('visualization.designs'),
+              previousDesign: t('visualization.previousDesign'),
+              nextDesign: t('visualization.nextDesign')
+            }, readVisualizationThemeTokens())
+          }
         }, '*')
         deliveredGlobalsRef.current = globalsRef.current
       } else if (message?.params?.viewId !== viewIdRef.current) {
@@ -328,7 +330,7 @@ export function VisualizationFrame({ threadId, turnId, itemId, path, title, mode
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
           pointer: window.matchMedia('(pointer: coarse)').matches ? 'coarse' : 'fine',
-          width: frame.clientWidth || Math.max(0, container.clientWidth - VISUALIZATION_ACTION_RAIL_WIDTH),
+          width: frame.clientWidth || container.clientWidth,
           viewId: viewIdRef.current,
           tokens: readVisualizationThemeTokens()
         }
@@ -400,7 +402,7 @@ export function VisualizationFrame({ threadId, turnId, itemId, path, title, mode
         {status === 'loading' && <div role="status" aria-live="polite"><span className="visualization-visually-hidden">{t('visualization.loading')}</span><Skeleton width="100%" height={180} radius={8} /></div>}
         <iframe ref={iframeRef} title={title ?? t('visualization.frameTitle', { file: path })} sandbox="allow-scripts" referrerPolicy="no-referrer" allow="" className="visualization-frame" style={{ height, display: status === 'ready' ? 'block' : 'none' }} />
         {status === 'ready' && !fullscreen && (
-          <div className="visualization-actions" style={{ opacity: actionsShown ? 1 : 0, pointerEvents: actionsShown ? 'auto' : 'none' }}>
+          <div className="visualization-actions" hidden={copying} style={{ opacity: actionsShown ? 1 : 0, pointerEvents: actionsShown ? 'auto' : 'none' }}>
             <IconButton
               size={24}
               className="visualization-action"

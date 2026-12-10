@@ -288,8 +288,9 @@ function emptyRect(): DOMRectReadOnly {
 function bridgeViewId(post: { mock: { calls: unknown[][] } }): string {
   const call = post.mock.calls.find(([message]) =>
     (message as { method?: string }).method === VISUALIZATION_SANDBOX_RESOURCE_READY_METHOD)
-  const html = (call?.[0] as { params: { html: string } }).params.html
-  return /const viewId = "([^"]+)"/.exec(html)![1]
+  const params = (call?.[0] as { params: { html: string; theme: string } }).params
+  expect(params.theme === 'light' || params.theme === 'dark').toBe(true)
+  return /const viewId = "([^"]+)"/.exec(params.html)![1]
 }
 
 function dispatchFrameMessage(frame: HTMLIFrameElement, data: unknown): void {
