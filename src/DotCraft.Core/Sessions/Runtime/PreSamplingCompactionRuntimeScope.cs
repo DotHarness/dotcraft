@@ -30,6 +30,8 @@ internal sealed class PreSamplingCompactionRuntimeContext
 
     public int? EstimatedInputTokens { get; init; }
 
+    public ProviderMessageOrigin? TargetOrigin { get; init; }
+
     public Func<PromptRequestSnapshot, CancellationToken, Task>? CaptureSnapshotAsync { get; init; }
 }
 
@@ -66,9 +68,11 @@ internal static class PreSamplingCompactionRuntimeScope
             ? await compactWithSnapshot(messages, snapshotBeforeCompaction, options, cancellationToken)
             : await compaction.TryCompactAsync(messages, options, cancellationToken);
         var neutralReplacement = execution?.Replacement as CompactionReplacement.Neutral;
-        var preparedMessages = ModelRequestHistorySanitizer.Sanitize(
-            neutralReplacement?.Messages
-            ?? (execution?.RestoredContext is { } context ? [.. messages, .. context] : messages));
+        var messagesToSanitize = neutralReplacement?.Messages
+            ?? (execution?.RestoredContext is { } context ? [.. messages, .. context] : messages);
+        var preparedMessages = compaction.TargetOrigin is { } targetOrigin
+            ? ModelRequestHistorySanitizer.Sanitize(messagesToSanitize, targetOrigin)
+            : ModelRequestHistorySanitizer.Sanitize(messagesToSanitize);
 
         return new StreamingSamplingPreparation(
             preparedMessages,

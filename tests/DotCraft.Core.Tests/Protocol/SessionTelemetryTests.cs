@@ -25,13 +25,21 @@ public sealed class SessionTelemetryTests
         var service = new SessionService(factory, null, new SessionPersistenceService(store), new SessionGate());
         var testContext = new AsyncLocal<bool> { Value = true };
         var spans = new ConcurrentQueue<Activity>();
+        string? targetThreadId = null;
+        bool MatchesCurrentTest() =>
+            testContext.Value
+            || (targetThreadId is not null
+                && Equals(targetThreadId, Activity.Current?.GetTagItem("gen_ai.conversation.id")));
+
         using var listener = new ActivityListener
         {
             ShouldListenTo = source => source.Name == "DotCraft",
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
             ActivityStopped = span =>
             {
-                if (testContext.Value) spans.Enqueue(span);
+                if (targetThreadId is not null
+                    && Equals(targetThreadId, span.GetTagItem("gen_ai.conversation.id")))
+                    spans.Enqueue(span);
             }
         };
         ActivitySource.AddActivityListener(listener);
@@ -46,11 +54,11 @@ public sealed class SessionTelemetryTests
         };
         meter.SetMeasurementEventCallback<long>((instrument, value, tags, _) =>
         {
-            if (testContext.Value) measurements.Enqueue((instrument, value, tags.ToArray()));
+            if (MatchesCurrentTest()) measurements.Enqueue((instrument, value, tags.ToArray()));
         });
         meter.SetMeasurementEventCallback<double>((instrument, value, tags, _) =>
         {
-            if (testContext.Value) measurements.Enqueue((instrument, value, tags.ToArray()));
+            if (MatchesCurrentTest()) measurements.Enqueue((instrument, value, tags.ToArray()));
         });
         meter.Start();
 
@@ -58,6 +66,7 @@ public sealed class SessionTelemetryTests
         {
             ChannelName = "telemetry-test", WorkspacePath = host.WorkspacePath
         });
+        targetThreadId = thread.Id;
         await foreach (var _ in service.SubmitInputAsync(thread.Id, [new TextContent("private prompt")]))
         {
         }
@@ -149,6 +158,78 @@ public sealed class SessionTelemetryTests
             await foreach (var _ in service.SubmitInputAsync(thread.Id, [new TextContent("test prompt")]))
             {
             }
+        }
+    }
+
+    [Fact]
+    public async Task SubmitInputAsync_IsolatesCallerExecutionContextWhilePreservingTelemetryParentSpan()
+    {
+        using var host = new ContributionAgentHost("SessionTelemetryIsolation");
+        var ambient = new AsyncLocal<string?>();
+        string? observedAmbient = "not-called";
+        string? observedProviderThreadId = "not-called";
+        using var client = new ObservingChatClient(() =>
+        {
+            observedAmbient = ambient.Value;
+            observedProviderThreadId = ProviderRequestContextScope.Current?.CurrentIdentity.CurrentThreadId;
+        });
+        var factory = host.CreateFactory(null, client);
+        await using var store = new ThreadStore(host.WorkspacePath);
+        var service = new SessionService(factory, null, new SessionPersistenceService(store), new SessionGate());
+        var thread = await service.CreateThreadAsync(new SessionIdentity
+        {
+            ChannelName = "telemetry-isolation-test",
+            WorkspacePath = host.WorkspacePath
+        });
+        var stopped = new TaskCompletionSource<Activity>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "DotCraft",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStopped = span =>
+            {
+                if (span.OperationName == "invoke_agent" && Equals(thread.Id, span.GetTagItem("gen_ai.conversation.id")))
+                    stopped.TrySetResult(span);
+            }
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        ambient.Value = "caller-turn-state";
+        var callerIdentity = new ProviderConversationIdentity(
+            "caller-thread",
+            "caller-thread",
+            ParentThreadId: null,
+            ForkedFromThreadId: null,
+            TurnId: "caller-turn",
+            ContextWindowId: "caller-window",
+            ProviderRequestKind.Turn,
+            TurnStartedAtUnixMs: 0,
+            ThreadSource: "main",
+            SubagentKind: null);
+        using var callerProviderScope = ProviderRequestContextScope.Push(new ProviderRequestContext(callerIdentity));
+        using var parentActivity = new Activity("caller_span").Start();
+
+        await foreach (var _ in service.SubmitInputAsync(thread.Id, [new TextContent("isolated prompt")]))
+        {
+        }
+
+        Assert.Null(observedAmbient);
+        Assert.NotEqual("caller-thread", observedProviderThreadId);
+        var turnSpan = await stopped.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(parentActivity.TraceId, turnSpan.TraceId);
+        Assert.Equal(parentActivity.SpanId, turnSpan.ParentSpanId);
+    }
+
+    private sealed class ObservingChatClient(Action onRequest) : DelegatingChatClient(new ContributionChatClient("ok"))
+    {
+        public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            onRequest();
+            await foreach (var update in base.GetStreamingResponseAsync(messages, options, cancellationToken))
+                yield return update;
         }
     }
 

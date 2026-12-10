@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using DotCraft.Agents;
 using DotCraft.Configuration;
 using DotCraft.Context;
@@ -158,9 +159,16 @@ public sealed partial class SessionService
             && turnContext.Resources.Result.CompactionPipeline is { } preCapturedPipeline)
             admittedRuntime.SetActiveCompactionPipeline(turn.Id, preCapturedPipeline);
 
+        // Capture the caller's telemetry parent before TurnTaskCoordinator suppresses ExecutionContext flow.
+        var parentActivityContext = Activity.Current?.Context ?? default;
+
         async Task RunRegularTurnAsync()
         {
-            using var telemetry = RuntimeTelemetry.BeginTurn(thread, turn, agentFactory.RuntimeContext.TelemetryEvents);
+            using var telemetry = RuntimeTelemetry.BeginTurn(
+                thread,
+                turn,
+                agentFactory.RuntimeContext.TelemetryEvents,
+                parentActivityContext);
             using var diagnosticsScope = logger?.BeginScope(new Dictionary<string, object?>
             {
                 ["ThreadId"] = threadId,
@@ -479,11 +487,15 @@ public sealed partial class SessionService
                 if (isExplicit || isPromptSuggestion || session is null || tokenTracker is null || modelVisibleHistory.Count == 0)
                     return null;
 
+                var targetOrigin = modelRuntime is not null
+                    ? ToProviderMessageOrigin(modelRuntime)
+                    : TryResolveProviderMessageOrigin(thread);
                 var preparedEstimate = PrepareContextTokenEstimate(
                     threadId,
                     modelVisibleHistory,
                     tokenTracker.LastRequestContextTokens,
-                    requestSnapshot);
+                    requestSnapshot,
+                    targetOrigin);
                 var compactHistory = preparedEstimate.History;
                 var compactSnapshot = preparedEstimate.RequestSnapshot;
                 var usageEstimate = preparedEstimate.Estimate;
@@ -1302,7 +1314,10 @@ public sealed partial class SessionService
                         var preflightEstimate = PrepareContextTokenEstimate(
                             threadId,
                             [userMessage],
-                            tokenTracker.LastRequestContextTokens).Estimate;
+                            tokenTracker.LastRequestContextTokens,
+                            targetOrigin: modelRuntime is not null
+                                ? ToProviderMessageOrigin(modelRuntime)
+                                : TryResolveProviderMessageOrigin(thread)).Estimate;
                         await SavePreparedContextEstimateAsync(
                             threadId,
                             preflightEstimate,
@@ -1321,6 +1336,9 @@ public sealed partial class SessionService
                             EstimatedInputTokens = tokenTracker.LastInputTokens > 0
                                 ? (int)Math.Min(int.MaxValue, tokenTracker.LastInputTokens)
                                 : null,
+                            TargetOrigin = modelRuntime is not null
+                                ? ToProviderMessageOrigin(modelRuntime)
+                                : TryResolveProviderMessageOrigin(thread),
                             CaptureSnapshotAsync = async (snapshot, _) =>
                             {
                                 reactiveCompaction.Snapshot = snapshot;
@@ -1328,7 +1346,10 @@ public sealed partial class SessionService
                                     threadId,
                                     snapshot.Messages,
                                     tokenTracker.LastRequestContextTokens,
-                                    snapshot);
+                                    snapshot,
+                                    modelRuntime is not null
+                                        ? ToProviderMessageOrigin(modelRuntime)
+                                        : TryResolveProviderMessageOrigin(thread));
                                 if (_runtimeRegistry.TryGetRuntime(threadId, out var runtime))
                                 {
                                     var request = (preparedEstimate.RequestSnapshot ?? snapshot) with

@@ -9,6 +9,24 @@ public sealed partial class SessionService
     /// long time; only its final live-state transition returns to the Thread command
     /// owner.
     /// </summary>
+    private static Task RunIsolated(Func<Task> action)
+    {
+        if (ExecutionContext.IsFlowSuppressed())
+            return Task.Run(action, CancellationToken.None);
+
+        using (ExecutionContext.SuppressFlow())
+            return Task.Run(action, CancellationToken.None);
+    }
+
+    private static Task<T> RunIsolated<T>(Func<Task<T>> action)
+    {
+        if (ExecutionContext.IsFlowSuppressed())
+            return Task.Run(action, CancellationToken.None);
+
+        using (ExecutionContext.SuppressFlow())
+            return Task.Run(action, CancellationToken.None);
+    }
+
     private static class TurnTaskCoordinator
     {
         public static void Start(
@@ -19,7 +37,7 @@ public sealed partial class SessionService
             Func<Task> run,
             SessionEventChannel eventChannel)
         {
-            var execution = RunAsync();
+            var execution = RunIsolated(RunAsync);
             if (runtime.TryGetTurn(turnKey.TurnId, out var turnRuntime))
                 turnRuntime.ExecutionTask = execution;
 
@@ -27,7 +45,7 @@ public sealed partial class SessionService
             {
                 try
                 {
-                    await Task.Run(run, CancellationToken.None).ConfigureAwait(false);
+                    await run().ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {

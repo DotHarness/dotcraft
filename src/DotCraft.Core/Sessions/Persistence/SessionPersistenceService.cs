@@ -362,6 +362,17 @@ public sealed partial class SessionPersistenceService(
         CancellationToken ct = default)
         => threadStore.LoadModelHistoryAfterTurnAsync(thread, afterTurnId, excludedTurnId, ct);
 
+    internal Task<IReadOnlyList<string>> ReadVisibleTurnIdsAsync(
+        SessionThread thread,
+        CancellationToken ct = default)
+        => threadStore.ReadVisibleTurnIdsAsync(thread, ct);
+
+    internal Task<IReadOnlyList<SessionTurn>> ReadVisibleTurnsAsync(
+        SessionThread thread,
+        IReadOnlyCollection<string> turnIds,
+        CancellationToken ct = default)
+        => threadStore.ReadVisibleTurnsAsync(thread, turnIds, ct);
+
     internal Task<ProviderHistorySnapshot> LoadProviderHistoryAsync(
         SessionThread thread,
         string currentContextWindowId,

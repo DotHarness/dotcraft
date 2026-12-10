@@ -475,7 +475,8 @@ Failure policy is trigger-specific:
   resend the message.
 
 The compaction failure tracker is backend-specific: failures from one backend never trip another
-backend's circuit breaker.
+backend's circuit breaker. Manual compaction bypasses and resets the selected backend's failure
+tracker so an operator can explicitly retry after prior failures.
 
 ## Recovery and protocol changes
 
@@ -490,6 +491,9 @@ backend's circuit breaker.
 - **Leave Responses:** retain provider history and use neutral history for the new protocol, after
   a context handoff when the generation was natively compacted.
 - **Return without intervening Turns:** reuse the valid Responses generation.
+- **Pre-sampling failed Turns:** a failed or cancelled Turn that never sampled a provider does not
+  trigger a `protocol_return` replacement; the next Responses request or compaction reuses the valid
+  generation and appends any uncovered neutral tail.
 - **Return after non-Responses Turns:** create a new `protocol_return` generation from neutral
   history, which starts from the newest neutral checkpoint. Another provider's records are never
   translated.

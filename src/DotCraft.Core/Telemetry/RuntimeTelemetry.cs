@@ -35,8 +35,12 @@ internal static class RuntimeTelemetry
     private static string? AgentName(SessionThread thread) =>
         thread.Source.SubAgent?.AgentRole is { Length: > 0 } role && role != SubAgentRoleNames.Default ? role : null;
 
-    internal static TurnScope BeginTurn(SessionThread thread, SessionTurn turn, ITelemetryEventSink? sink = null) =>
-        new(thread, turn, CurrentTurn.Value, sink);
+    internal static TurnScope BeginTurn(
+        SessionThread thread,
+        SessionTurn turn,
+        ITelemetryEventSink? sink = null,
+        ActivityContext parentContext = default) =>
+        new(thread, turn, CurrentTurn.Value, sink, parentContext);
 
     internal static ITelemetryEventSink? EventSink => CurrentTurn.Value?.Sink is { IsEnabled: true } sink ? sink : null;
 
@@ -84,7 +88,12 @@ internal static class RuntimeTelemetry
         private string? _reasoning;
         private int _toolCalls;
 
-        internal TurnScope(SessionThread thread, SessionTurn turn, TurnScope? previous, ITelemetryEventSink? sink)
+        internal TurnScope(
+            SessionThread thread,
+            SessionTurn turn,
+            TurnScope? previous,
+            ITelemetryEventSink? sink,
+            ActivityContext parentContext = default)
         {
             Sink = sink;
             _thread = thread;
@@ -94,7 +103,7 @@ internal static class RuntimeTelemetry
             _model = thread.Configuration?.Model;
             _agentName = AgentName(thread);
             Activity = Activities.StartActivity(_agentName is null ? "invoke_agent" : $"invoke_agent {_agentName}",
-                ActivityKind.Internal, default(ActivityContext), startTime: turn.StartedAt);
+                ActivityKind.Internal, parentContext, startTime: turn.StartedAt);
             CurrentTurn.Value = this;
             Activity?.SetTag("gen_ai.operation.name", "invoke_agent");
             Activity?.SetTag("gen_ai.agent.name", _agentName);

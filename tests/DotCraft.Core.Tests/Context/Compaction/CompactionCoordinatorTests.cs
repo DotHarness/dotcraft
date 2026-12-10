@@ -76,7 +76,7 @@ public sealed class CompactionCoordinatorTests
 
     [Theory]
     [InlineData(0, CompactionOutcome.Skipped)]
-    [InlineData(1, CompactionOutcome.Failed)]
+    [InlineData(2, CompactionOutcome.Failed)]
     public async Task ExecuteAsync_TrippedBreakerMapsOutcomeByTrigger(
         int triggerValue,
         CompactionOutcome expectedOutcome)
@@ -156,15 +156,49 @@ public sealed class CompactionCoordinatorTests
             _ => tracker);
 
         await coordinator.ExecuteAsync(
-            CreateRequest(CompactionTrigger.Manual),
+            CreateRequest(CompactionTrigger.Auto),
             CancellationToken.None);
         var result = await coordinator.ExecuteAsync(
-            CreateRequest(CompactionTrigger.Manual),
+            CreateRequest(CompactionTrigger.Auto),
             CancellationToken.None);
 
-        Assert.Equal(CompactionOutcome.Failed, result.Status.Outcome);
+        Assert.Equal(CompactionOutcome.Skipped, result.Status.Outcome);
         Assert.Equal("circuit_breaker_tripped", result.Status.FailureReason);
         Assert.Equal(1, backend.ExecutionCount);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ManualTriggerBypassesAndResetsTrippedBreaker()
+    {
+        var pipeline = CreatePipeline(maxFailures: 1);
+        var tracker = pipeline.GetBackendFailureTracker("selected");
+        tracker.RecordFailure("thread_1");
+        Assert.True(tracker.IsTripped("thread_1"));
+        var backend = new RecordingBackend(CreateNativeResult(pipeline));
+        var coordinator = new CompactionCoordinator(
+            pipeline,
+            _ => backend,
+            _ => tracker);
+
+        var blocked = await coordinator.ExecuteAsync(
+            CreateRequest(CompactionTrigger.Auto),
+            CancellationToken.None);
+        Assert.Equal(CompactionOutcome.Skipped, blocked.Status.Outcome);
+        Assert.Equal("circuit_breaker_tripped", blocked.Status.FailureReason);
+        Assert.Equal(0, backend.ExecutionCount);
+
+        var manual = await coordinator.ExecuteAsync(
+            CreateRequest(CompactionTrigger.Manual),
+            CancellationToken.None);
+        Assert.Equal(CompactionOutcome.Partial, manual.Status.Outcome);
+        Assert.Equal(1, backend.ExecutionCount);
+        Assert.False(tracker.IsTripped("thread_1"));
+
+        var resumedAuto = await coordinator.ExecuteAsync(
+            CreateRequest(CompactionTrigger.Auto),
+            CancellationToken.None);
+        Assert.Equal(CompactionOutcome.Partial, resumedAuto.Status.Outcome);
+        Assert.Equal(2, backend.ExecutionCount);
     }
 
     [Fact]
