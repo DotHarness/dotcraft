@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ConversationItem, ConversationTurn } from '../types/conversation'
-import { isSilentCheckInTurn } from './turnPresentation'
+import { isSilentTurn } from './turnPresentation'
 
 const TOKEN = 'DONT_NOTIFY'
 
@@ -14,11 +14,11 @@ function turnWith(input: Partial<ConversationItem>, reply: string): Conversation
   }
 }
 
-describe('isSilentCheckInTurn', () => {
-  it('hides only a check-in that replied with the silent token', () => {
-    expect(isSilentCheckInTurn(turnWith({ triggerKind: 'kickoff' }, TOKEN), TOKEN)).toBe(true)
-    expect(isSilentCheckInTurn(turnWith({ triggerKind: 'kickoff' }, 'Two chats finished.'), TOKEN)).toBe(false)
-    expect(isSilentCheckInTurn(turnWith({ triggerKind: 'thread', triggerStatus: 'completed' }, TOKEN), TOKEN)).toBe(false)
-    expect(isSilentCheckInTurn(turnWith({}, TOKEN), TOKEN)).toBe(false)
+describe('isSilentTurn', () => {
+  it('hides a check-in or chat report that replied with the silent token, never a reply to the person', () => {
+    expect(isSilentTurn(turnWith({ triggerKind: 'kickoff' }, TOKEN), TOKEN)).toBe(true)
+    expect(isSilentTurn(turnWith({ triggerKind: 'thread', triggerStatus: 'completed' }, TOKEN), TOKEN)).toBe(true)
+    expect(isSilentTurn(turnWith({ triggerKind: 'thread', triggerStatus: 'completed' }, 'Two chats finished.'), TOKEN)).toBe(false)
+    expect(isSilentTurn(turnWith({}, TOKEN), TOKEN)).toBe(false)
   })
 })

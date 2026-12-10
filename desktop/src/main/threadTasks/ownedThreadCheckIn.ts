@@ -24,7 +24,7 @@ interface ThreadSummaryWithReadStateWire extends ActiveThreadSummaryWire {
 }
 
 interface OwnedThreadNotificationState {
-  silentTokensByTurnId: Map<string, string>
+  checkInTurnIds: Set<string>
   titleByThreadId: Map<string, string>
   activeNotifications: Map<string, Notification>
 }
@@ -35,7 +35,7 @@ function stateFor(ctx: DesktopWindowRuntime): OwnedThreadNotificationState {
   let state = states.get(ctx)
   if (!state) {
     state = {
-      silentTokensByTurnId: new Map(),
+      checkInTurnIds: new Set(),
       titleByThreadId: new Map(),
       activeNotifications: new Map()
     }
@@ -68,7 +68,7 @@ export function attachOwnedThreadNotificationCleanup(ctx: DesktopWindowRuntime):
     if (!state) return
     for (const notification of state.activeNotifications.values()) notification.close()
     state.activeNotifications.clear()
-    state.silentTokensByTurnId.clear()
+    state.checkInTurnIds.clear()
     state.titleByThreadId.clear()
   }
 }
@@ -176,9 +176,7 @@ export async function startOwnedThreadBackgroundCheckIn(
     )
     const state = stateFor(ctx)
     if (request.notificationTitle) state.titleByThreadId.set(record.threadId, request.notificationTitle)
-    if (started.turn?.id && record.silentReplyToken) {
-      state.silentTokensByTurnId.set(started.turn.id, record.silentReplyToken)
-    }
+    if (started.turn?.id) state.checkInTurnIds.add(started.turn.id)
     return { started: true, turnId: started.turn?.id }
   } catch {
     return { started: false }
@@ -211,10 +209,9 @@ export function observeOwnedThreadNotification(
   if (method !== 'turn/completed') return
   const turn = payload.turn as { id?: string; status?: string } | undefined
   const turnId = typeof turn?.id === 'string' ? turn.id : (typeof payload.turnId === 'string' ? payload.turnId : '')
-  const silentToken = turnId ? state.silentTokensByTurnId.get(turnId) : undefined
-  if (turnId) state.silentTokensByTurnId.delete(turnId)
+  const checkIn = state.checkInTurnIds.delete(turnId)
 
-  void handleOwnedTurnCompleted(ctx, entry, record, state, turnId, silentToken).catch(() => {})
+  void handleOwnedTurnCompleted(ctx, entry, record, state, turnId, checkIn).catch(() => {})
 }
 
 async function handleOwnedTurnCompleted(
@@ -223,7 +220,7 @@ async function handleOwnedTurnCompleted(
   record: OwnedThreadRecord,
   state: OwnedThreadNotificationState,
   turnId: string,
-  silentToken: string | undefined
+  checkIn: boolean
 ): Promise<void> {
   const page = await entry.client.sendRequest<{
     data?: Array<{
@@ -246,12 +243,12 @@ async function handleOwnedTurnCompleted(
     )
     ?.payload?.text
 
-  if (silentToken && (!reply?.trim() || isSilentReplyToken(reply, silentToken))) {
+  if (reply?.trim() ? record.silentReplyToken && isSilentReplyToken(reply, record.silentReplyToken) : checkIn) {
     const threadRead = await entry.client.sendRequest<{
-      thread?: { readState?: { revision?: string; firstUnread?: unknown } }
+      thread?: { readState?: { revision?: string; firstUnread?: { turnId?: string } | null } }
     }>('thread/read', { threadId: record.threadId })
     const revision = threadRead.thread?.readState?.revision
-    if (revision && threadRead.thread?.readState?.firstUnread != null) {
+    if (revision && threadRead.thread?.readState?.firstUnread?.turnId === turnId) {
       await entry.client.sendRequest('thread/readState/update', {
         threadId: record.threadId,
         expectedRevision: revision,

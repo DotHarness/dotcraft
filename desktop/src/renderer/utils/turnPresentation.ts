@@ -21,10 +21,8 @@ export function isEmptyCompletedTurn(turn: ConversationTurn, hasFileChanges = fa
   return turn.status === 'completed' && !hasTurnResponseContent(turn, hasFileChanges)
 }
 
-/** Only a check-in, which Desktop starts with a hidden kickoff prompt, may end silently. */
-export function isSilentCheckInTurn(turn: ConversationTurn, silentReplyToken: string): boolean {
+export function isSilentTurn(turn: ConversationTurn, silentReplyToken: string): boolean {
   if (turn.status !== 'completed' || turn.items.some(isVisibleUserMessage)) return false
-  if (!turn.items.some((item) => item.type === 'userMessage' && item.triggerKind === 'kickoff')) return false
   const replies = turn.items.filter((item) => item.type === 'agentMessage' && item.text?.trim())
   return replies.length > 0
     && !replies.some((item) => item.deliveryMode === 'async')

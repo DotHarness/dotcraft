@@ -30,7 +30,7 @@ import { getTurnContextHandoff } from '../../types/contextHandoff'
 import { getSpawnedFromThreadId } from '../../utils/subAgentThreads'
 import { findSupersededRetryTurnIds } from '../../utils/failedTurnResume'
 import { isVisibleQueuedInput, isVisibleUserMessage } from '../../utils/visibleUserMessage'
-import { isEmptyCompletedTurn, isSilentCheckInTurn } from '../../utils/turnPresentation'
+import { isEmptyCompletedTurn, isSilentTurn } from '../../utils/turnPresentation'
 import { estimateQueuedInputDockHeightPx } from './queuedInputDockLayout'
 import { TurnNavigation } from './turnNavigation/TurnNavigation'
 import { ConversationAsides } from './conversationAside/ConversationAside'
@@ -100,7 +100,7 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey }: Message
   const hiddenTurnIds = useMemo(() => {
     const hidden = new Set(findSupersededRetryTurnIds(turns))
     if (silentReplyToken) {
-      for (const turn of turns) if (isSilentCheckInTurn(turn, silentReplyToken)) hidden.add(turn.id)
+      for (const turn of turns) if (isSilentTurn(turn, silentReplyToken)) hidden.add(turn.id)
     }
     return hidden
   }, [turns, silentReplyToken])
