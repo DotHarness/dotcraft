@@ -52,10 +52,21 @@ describe('conductorMentions helpers', () => {
       makeProject({ projectId: 'remote:ssh:ok', kind: 'remote', path: '/srv/ok', name: 'ConnectedRemote', running: true, state: 'secondary' }),
       makeProject({ projectId: 'remote:ssh:off', kind: 'remote', path: '/srv/off', name: 'OfflineRemote', running: false, state: 'cold' })
     ]
-    const chat = makeProject({ projectId: 'chat:default', kind: 'chat', path: '/chats', name: 'Chats', running: true, state: 'foreground' })
+    const chat = makeProject({
+      projectId: 'chat:default',
+      kind: 'chat',
+      path: 'C:\\Users\\Administrator\\.craft\\workspaces\\chats',
+      name: 'C:\\Users\\Administrator\\.craft\\workspaces\\chats',
+      running: true,
+      state: 'foreground'
+    })
 
     const reachable = collectReachableProjects(projects, chat, 'Chats')
     expect(reachable.map((p) => p.projectId)).toEqual(['local:pin', 'chat:default', 'remote:ssh:ok', 'local:cold'])
+    expect(reachable.find((p) => p.projectId === 'chat:default')).toEqual(expect.objectContaining({
+      name: 'Chats',
+      detail: ''
+    }))
     expect(searchProjectMentions(reachable, 'cold', []).map((p) => p.projectId)).toEqual(['local:cold'])
     expect(searchProjectMentions(reachable, '', ['local:pin']).map((p) => p.projectId)).not.toContain('local:pin')
   })
@@ -84,8 +95,8 @@ describe('conductorMentions helpers', () => {
     const chat = makeProject({
       projectId: 'chat:default',
       kind: 'chat',
-      path: '/chats',
-      name: 'Chats',
+      path: 'C:\\Users\\Administrator\\.craft\\workspaces\\chats',
+      name: 'C:\\Users\\Administrator\\.craft\\workspaces\\chats',
       threads: [
         makeThread('owned_conductor', 'Conductor'),
         makeThread('t_chat', 'Quick question', { lastActiveAt: '2026-12-10T03:00:00Z' })
@@ -95,19 +106,32 @@ describe('conductorMentions helpers', () => {
     const items = collectCrossProjectThreads({
       projects: [alpha, beta],
       chat,
-      chatLabel: 'Chats',
-      linkedChats: [{
-        threadId: 't_followed_only',
-        projectId: 'proj:gamma',
-        projectName: 'Gamma',
-        workspacePath: '/repos/gamma',
-        title: 'Followed build',
-        status: 'idle',
-        createdAt: '2026-12-10T04:00:00Z'
-      }]
+      chatLabel: '对话',
+      linkedChats: [
+        {
+          threadId: 't_followed_only',
+          projectId: 'proj:gamma',
+          projectName: 'Gamma',
+          workspacePath: '/repos/gamma',
+          title: 'Followed build',
+          status: 'idle',
+          createdAt: '2026-12-10T04:00:00Z'
+        },
+        {
+          threadId: 't_chat_linked_only',
+          projectId: 'chat:default',
+          projectName: 'Chats',
+          workspacePath: 'C:\\Users\\Administrator\\.craft\\workspaces\\chats',
+          title: 'Followed chat',
+          status: 'idle',
+          createdAt: '2026-12-10T02:30:00Z'
+        }
+      ]
     })
 
-    expect(items.map((item) => item.thread.id)).toEqual(['t_waiting', 't_running', 't_idle', 't_followed_only', 't_chat'])
+    expect(items.map((item) => item.thread.id)).toEqual(['t_waiting', 't_running', 't_idle', 't_followed_only', 't_chat', 't_chat_linked_only'])
+    expect(items.find((item) => item.thread.id === 't_chat')?.projectName).toBe('对话')
+    expect(items.find((item) => item.thread.id === 't_chat_linked_only')?.projectName).toBe('对话')
     expect(searchCrossProjectThreads(items, 'beta', []).map((item) => item.thread.id)).toEqual(['t_waiting'])
     expect(searchCrossProjectThreads(items, 'parser', []).map((item) => item.thread.id)).toEqual(['t_idle'])
   })
@@ -135,7 +159,12 @@ describe('FileSearchPopover in Conductor mode', () => {
           threads: [makeThread('t_1', 'Fix composer mentions', { lastActiveAt: '2026-12-10T06:00:00Z' })]
         })
       ],
-      chat: makeProject({ projectId: 'chat:default', kind: 'chat', path: '/chats', name: 'Chats' })
+      chat: makeProject({
+        projectId: 'chat:default',
+        kind: 'chat',
+        path: 'C:\\Users\\Administrator\\.craft\\workspaces\\chats',
+        name: 'C:\\Users\\Administrator\\.craft\\workspaces\\chats'
+      })
     })
 
     const onSelectFile = vi.fn()
@@ -165,11 +194,16 @@ describe('FileSearchPopover in Conductor mode', () => {
 
     const options = await screen.findAllByRole('option')
     expect(options.length).toBe(3)
+    expect(screen.queryByText('C:\\Users\\Administrator\\.craft\\workspaces\\chats')).toBeNull()
+    expect(screen.getByRole('option', { name: 'Chats' })).toBeTruthy()
     expect(searchFiles).not.toHaveBeenCalled()
     expect(sendRequest).not.toHaveBeenCalled()
 
     act(() => { fireEvent.keyDown(window, { key: 'Enter' }) })
     expect(onSelectProject).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'proj:acme', name: 'Acme' }))
+
+    fireEvent.click(screen.getByRole('option', { name: 'Chats' }))
+    expect(onSelectProject).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'chat:default', name: 'Chats' }))
 
     fireEvent.click(screen.getByText('Fix composer mentions'))
     expect(onSelectThread).toHaveBeenCalledWith(

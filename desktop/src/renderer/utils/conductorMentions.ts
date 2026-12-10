@@ -38,6 +38,10 @@ function isReachableProject(project: WorkspaceProjectSummary): boolean {
   return project.running || project.state === 'foreground' || project.state === 'secondary'
 }
 
+function projectDisplayName(project: WorkspaceProjectSummary, chatLabel: string): string {
+  return project.kind === 'chat' ? chatLabel : project.name
+}
+
 function projectDetail(project: WorkspaceProjectSummary): string {
   if (project.kind === 'chat') return ''
   if (project.remote?.displayPath) return project.remote.displayPath
@@ -68,7 +72,7 @@ export function collectReachableProjects(
     seen.add(key)
     out.push({
       projectId,
-      name: project.kind === 'chat' ? (project.name.trim() || chatLabel) : project.name,
+      name: projectDisplayName(project, chatLabel),
       detail: projectDetail(project),
       kind: project.kind ?? 'local',
       running: project.running || project.state === 'foreground' || project.state === 'secondary',
@@ -165,12 +169,13 @@ export function collectCrossProjectThreads({
   }
 
   const byKey = new Map<string, CrossProjectThreadMentionItem>()
+  const chatProjectKey = chat ? normalizeWorkspaceProjectKey(projectIdentity(chat)) : null
   const sources = chat ? [...projects, chat] : [...projects]
 
   for (const project of sources) {
     if (!isReachableProject(project)) continue
     const projectId = projectIdentity(project)
-    const projectName = project.kind === 'chat' ? (project.name.trim() || chatLabel) : project.name
+    const projectName = projectDisplayName(project, chatLabel)
     for (const raw of project.threads) {
       if (!isThreadSummaryLike(raw)) continue
       if (raw.status === 'archived' || isHiddenThread(raw) || isSubAgentThread(raw) || isOwnedThreadId(raw.id)) {
@@ -204,7 +209,9 @@ export function collectCrossProjectThreads({
     byKey.set(key, {
       thread: synthetic,
       projectId: linked.projectId,
-      projectName: linked.projectName,
+      projectName: chatProjectKey && normalizeWorkspaceProjectKey(linked.projectId) === chatProjectKey
+        ? chatLabel
+        : linked.projectName,
       status: deriveThreadStatus(synthetic, linked, runningTurnThreadIds, waitingThreadIds),
       lastActiveMs: parseTimestamp(linked.createdAt)
     })
