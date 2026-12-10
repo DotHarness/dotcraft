@@ -6,6 +6,10 @@
 }
 
 .gift {
+  --gift-arrive-dur: 920ms;
+  --gift-apex-y: -56px;
+  --gift-impact-scale: 1;
+  --gift-spark-opacity: 0.6;
   position: relative;
   inset-block-start: 3px;
   display: grid;
@@ -21,9 +25,55 @@
   line-height: 0;
 }
 
+.gift[data-rarity='uncommon'] {
+  --gift-arrive-dur: 960ms;
+  --gift-apex-y: -58px;
+  --gift-impact-scale: 1.08;
+  --gift-spark-opacity: 0.72;
+}
+
+.gift[data-rarity='rare'] {
+  --gift-arrive-dur: 1040ms;
+  --gift-apex-y: -62px;
+  --gift-impact-scale: 1.22;
+  --gift-spark-opacity: 0.88;
+}
+
+.gift[data-rarity='epic'] {
+  --gift-arrive-dur: 1140ms;
+  --gift-apex-y: -66px;
+  --gift-impact-scale: 1.38;
+  --gift-spark-opacity: 0.96;
+}
+
+.gift[data-rarity='legendary'] {
+  --gift-arrive-dur: 1280ms;
+  --gift-apex-y: -72px;
+  --gift-impact-scale: 1.56;
+  --gift-spark-opacity: 1;
+}
+
+.gift[data-arriving='true'] {
+  z-index: 2;
+}
+
 .gift:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+.flight {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  transform-origin: 50% 90%;
+}
+
+.gift[data-arriving='true'] .flight {
+  animation: gift-arrive var(--gift-arrive-dur) linear both;
+  will-change: transform, opacity;
 }
 
 .box {
@@ -49,19 +99,23 @@
   transform-origin: 50% 100%;
 }
 
-.gift:hover .lid,
-.gift:focus-visible .lid {
+.gift:not([data-arriving='true']):hover .lid,
+.gift:not([data-arriving='true']):focus-visible .lid {
   animation: gift-peek 520ms ease-in-out;
 }
 
-.gift[data-rarity='legendary'] .box,
-.gift[data-rarity='epic'] .box {
+.gift[data-arriving='true'] .lid {
+  animation: gift-arrive-lid var(--gift-arrive-dur) ease-out both;
+}
+
+.gift[data-rarity='legendary']:not([data-arriving='true']) .box,
+.gift[data-rarity='epic']:not([data-arriving='true']) .box {
   animation: gift-wiggle 4.8s ease-in-out infinite;
   transform-origin: 50% 100%;
 }
 
-.gift[data-rarity='legendary']::after,
-.gift[data-rarity='epic']::after {
+.gift[data-rarity='legendary']:not([data-arriving='true'])::after,
+.gift[data-rarity='epic']:not([data-arriving='true'])::after {
   content: '';
   position: absolute;
   inset: -3px;
@@ -71,24 +125,101 @@
   animation: gift-glow 2.4s ease-in-out infinite;
 }
 
-.gift[data-arriving='true'] {
-  animation: gift-arrive 1600ms cubic-bezier(0.3, 0.7, 0.4, 1) both;
-  z-index: 2;
-}
-
-.gift[data-arriving='true']::before {
-  content: '';
+.glint {
   position: absolute;
   left: 50%;
   top: 50%;
   width: 34px;
   height: 34px;
   margin: -17px 0 0 -17px;
-  background: var(--gift-rarity);
+  background: radial-gradient(circle, #fff 0%, var(--gift-rarity) 48%, transparent 78%);
   clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%);
   opacity: 0;
-  animation: gift-glint 1600ms ease-out both;
   pointer-events: none;
+  animation: gift-glint var(--gift-arrive-dur) ease-out both;
+}
+
+.apexHalo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--gift-rarity) 82%, #fff);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--gift-rarity) 65%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  animation: gift-apex-halo var(--gift-arrive-dur) ease-out both;
+}
+
+.gift[data-rarity='legendary'] .apexHalo {
+  background: repeating-conic-gradient(
+    color-mix(in srgb, var(--gift-rarity) 55%, #fff) 0 10deg,
+    transparent 10deg 45deg
+  );
+  mask: radial-gradient(circle, transparent 32%, #000 48%, transparent 74%);
+  border: 0;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+}
+
+.dropRing {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 24px;
+  height: 8px;
+  margin-left: -12px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--gift-rarity) 84%, #fff);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--gift-rarity) 55%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  animation: gift-drop-ring var(--gift-arrive-dur) ease-out both;
+}
+
+.dropSparks {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.dropSparks i {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  width: 4px;
+  height: 4px;
+  background: color-mix(in srgb, var(--gift-rarity) 78%, #fff);
+  clip-path: polygon(50% 0, 72% 28%, 100% 50%, 72% 72%, 50% 100%, 28% 72%, 0 50%, 28% 28%);
+  opacity: 0;
+  animation: gift-drop-spark var(--gift-arrive-dur) cubic-bezier(0.16, 0.84, 0.44, 1) both;
+}
+
+.dropSparks i:nth-child(1) {
+  --spark-x: calc(-12px * var(--gift-impact-scale));
+  --spark-y: calc(-8px * var(--gift-impact-scale));
+}
+
+.dropSparks i:nth-child(2) {
+  --spark-x: calc(-6px * var(--gift-impact-scale));
+  --spark-y: calc(-14px * var(--gift-impact-scale));
+}
+
+.dropSparks i:nth-child(3) {
+  --spark-x: calc(7px * var(--gift-impact-scale));
+  --spark-y: calc(-13px * var(--gift-impact-scale));
+}
+
+.dropSparks i:nth-child(4) {
+  --spark-x: calc(12px * var(--gift-impact-scale));
+  --spark-y: calc(-7px * var(--gift-impact-scale));
 }
 
 .more {
@@ -199,21 +330,120 @@
 }
 
 @keyframes gift-arrive {
-  0% { opacity: 0; transform: translate(34px, -46px) scale(0); }
-  12% { opacity: 1; transform: translate(34px, -58px) scale(1.3) rotate(-10deg); }
-  24% { transform: translate(34px, -55px) scale(1) rotate(7deg); }
-  40% { transform: translate(34px, -58px) rotate(-3deg); }
-  54% { transform: translate(34px, -57px) rotate(0); }
-  80% { transform: translate(5px, -16px) rotate(-14deg); }
-  90% { transform: translate(0, 0) scale(1.18, 0.78); }
-  96% { transform: translate(0, -2px) scale(0.96, 1.05); }
-  100% { opacity: 1; transform: none; }
+  0% {
+    opacity: 0;
+    transform: translate(34px, -34px) scale(0.18) rotate(-18deg);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(29px, var(--gift-apex-y)) scale(1.18, 1.12) rotate(-8deg);
+    animation-timing-function: ease-in-out;
+  }
+  32% {
+    transform: translate(25px, calc(var(--gift-apex-y) + 2px)) scale(1.03, 0.98) rotate(5deg);
+    animation-timing-function: cubic-bezier(0.32, 0, 0.67, 0);
+  }
+  46% {
+    transform: translate(15px, calc(var(--gift-apex-y) * 0.78)) scale(0.98, 1.04) rotate(-8deg);
+    animation-timing-function: cubic-bezier(0.42, 0, 0.78, 0.35);
+  }
+  58% {
+    transform: translate(6px, calc(var(--gift-apex-y) * 0.34)) scale(0.92, 1.12) rotate(-14deg);
+    animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+  }
+  66% {
+    transform: translate(0, 1px) scale(1.26, 0.72) rotate(0deg);
+    animation-timing-function: cubic-bezier(0.18, 0.9, 0.32, 1);
+  }
+  76% {
+    transform: translate(0, -8px) scale(0.92, 1.1) rotate(5deg);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.85, 0.45);
+  }
+  85% {
+    transform: translate(0, 0.5px) scale(1.1, 0.9) rotate(-2deg);
+    animation-timing-function: cubic-bezier(0.22, 0.9, 0.36, 1);
+  }
+  93% {
+    transform: translate(0, -2px) scale(0.98, 1.03) rotate(1deg);
+    animation-timing-function: ease-out;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gift-arrive-lid {
+  0%, 65%, 86%, 100% {
+    transform: none;
+  }
+  74% {
+    transform: translateY(-2.4px) rotate(-9deg);
+  }
+  81% {
+    transform: translateY(-0.8px) rotate(4deg);
+  }
 }
 
 @keyframes gift-glint {
-  0%, 6% { opacity: 0; transform: scale(0.2) rotate(0); }
-  14% { opacity: 1; transform: scale(1) rotate(45deg); }
-  30%, 100% { opacity: 0; transform: scale(0.4) rotate(90deg); }
+  0%, 8% {
+    opacity: 0;
+    transform: scale(0.2) rotate(0deg);
+  }
+  19% {
+    opacity: 1;
+    transform: scale(calc(0.92 * var(--gift-impact-scale))) rotate(50deg);
+  }
+  38%, 100% {
+    opacity: 0;
+    transform: scale(0.35) rotate(110deg);
+  }
+}
+
+@keyframes gift-apex-halo {
+  0%, 10% {
+    opacity: 0;
+    transform: scale(0.45) rotate(0deg);
+  }
+  22% {
+    opacity: 0.95;
+    transform: scale(1.08) rotate(35deg);
+  }
+  42%, 100% {
+    opacity: 0;
+    transform: scale(1.6) rotate(95deg);
+  }
+}
+
+@keyframes gift-drop-ring {
+  0%, 64% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  68% {
+    opacity: var(--gift-spark-opacity);
+    transform: scale(0.68);
+  }
+  92%, 100% {
+    opacity: 0;
+    transform: scale(calc(1.38 * var(--gift-impact-scale)));
+  }
+}
+
+@keyframes gift-drop-spark {
+  0%, 64% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.3) rotate(0deg);
+  }
+  70% {
+    opacity: var(--gift-spark-opacity);
+    transform: translate(calc(var(--spark-x) * 0.45), calc(var(--spark-y) * 0.55)) scale(1.1) rotate(35deg);
+  }
+  95%, 100% {
+    opacity: 0;
+    transform: translate(var(--spark-x), var(--spark-y)) scale(0.25) rotate(90deg);
+  }
 }
 
 @keyframes gift-peek {

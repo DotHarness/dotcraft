@@ -164,6 +164,7 @@ export function ComposerShell({
   const outfitAccent = useRef<string | undefined>(undefined)
   if (mascotOutfit?.accent) outfitAccent.current = mascotOutfit.accent
   const voiceLink = useMascotVoiceLink(petRoot, inputEffectsVoiceOrigin, showMascot && showInputEffects)
+  const giftDropRevision = useGiftStore((state) => state.dropRevision)
   const giftOpenRevision = useGiftStore((state) => state.openRevision)
   const { toolbarRef, hidden } = useAdaptiveComposerToolbar(adaptiveToolbar, [footerLeading, footerAction])
   const [topAccessoryHeight, setTopAccessoryHeight] = useState(0)
@@ -265,7 +266,7 @@ export function ComposerShell({
           appearance={petAppearance}
           onNameRendered={setRenderedMascotAvatar}
           anchorOffset={stacked ? beforeHeight : Math.max(topAccessoryHeight, overlayLift, beforeHeight)}
-          anchorPushSignal={topAccessoryPushSignal}
+          anchorPushSignal={topAccessoryPushSignal + giftDropRevision}
           handoff={mascotHandoff}
           beside={<ComposerGiftStack />}
           listening={voiceLink.listening}

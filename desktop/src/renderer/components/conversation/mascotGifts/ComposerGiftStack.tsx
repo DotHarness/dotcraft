@@ -1,15 +1,25 @@
-import { useEffect, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { DecorationSwatch } from '@dotcraft/avatar/react'
-import { itemOf, rarityMeta, type ItemId } from '@dotcraft/avatar'
+import { itemOf, rarityMeta, type ItemId, type Rarity } from '@dotcraft/avatar'
 import { useT } from '../../../contexts/LocaleContext'
 import type { MessageKey } from '../../../../shared/locales'
 import { registerGiftStage, useGiftStore } from '../../../pet/giftStore'
 import { usePetStore } from '../../../pet/petStore'
+import { prefersReducedMotion } from '../../../utils/appearance'
 import { Button } from '../../ui/Button'
 import styles from './ComposerGiftStack.module.css'
 
 const SHOWN = 3
-const arrived = new Set<number>()
+const ARRIVE_DURATION_MS: Record<Rarity, number> = {
+  common: 920,
+  uncommon: 960,
+  rare: 1040,
+  epic: 1140,
+  legendary: 1280
+}
+const ARRIVE_FALLBACK_PAD_MS = 240
+const SLIDE_DURATION_MS = 280
+const settled = new Set<number>()
 
 function rarityStyle(id: ItemId): CSSProperties {
   return { '--gift-rarity': rarityMeta[itemOf(id).rarity].color } as CSSProperties
@@ -61,30 +71,135 @@ export function ComposerGiftStack() {
   const open = useGiftStore((state) => state.open)
   const dismiss = useGiftStore((state) => state.dismiss)
   const wear = usePetStore((state) => state.wear)
-  useEffect(() => registerGiftStage(), [])
-  useEffect(() => {
-    for (const gift of gifts) arrived.add(gift.key)
-  }, [gifts])
+  const [, bumpSettled] = useState(0)
+
+  const stackRef = useRef<HTMLDivElement>(null)
+  const slotRefs = useRef(new Map<number, HTMLButtonElement>())
+  const prevRightDistRef = useRef(new Map<number, number>())
+  const timersRef = useRef(new Map<number, number>())
+  const shownKeysRef = useRef<number[]>([])
+  const mountedPastFrameRef = useRef(false)
 
   const shown = gifts.slice(-SHOWN)
   const more = gifts.length - shown.length
+  const shownKeySignature = shown.map((gift) => gift.key).join(',')
+  shownKeysRef.current = shown.map((gift) => gift.key)
+
+  const markSettled = useCallback((key: number) => {
+    const timer = timersRef.current.get(key)
+    if (timer !== undefined) {
+      window.clearTimeout(timer)
+      timersRef.current.delete(key)
+    }
+    if (settled.has(key)) return
+    settled.add(key)
+    bumpSettled((value) => value + 1)
+  }, [])
+
+  useEffect(() => registerGiftStage(), [])
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      mountedPastFrameRef.current = true
+    })
+    return () => {
+      window.cancelAnimationFrame(frame)
+      for (const timer of timersRef.current.values()) window.clearTimeout(timer)
+      timersRef.current.clear()
+      if (mountedPastFrameRef.current) {
+        for (const key of shownKeysRef.current) settled.add(key)
+      }
+      mountedPastFrameRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const visible = gifts.slice(-SHOWN)
+    const visibleKeys = new Set(visible.map((gift) => gift.key))
+    for (const gift of gifts) {
+      if (!visibleKeys.has(gift.key)) settled.add(gift.key)
+    }
+    for (const gift of visible) {
+      if (settled.has(gift.key) || timersRef.current.has(gift.key)) continue
+      const rarity = itemOf(gift.id).rarity
+      const delay = prefersReducedMotion() ? 0 : ARRIVE_DURATION_MS[rarity] + ARRIVE_FALLBACK_PAD_MS
+      const timer = window.setTimeout(() => markSettled(gift.key), delay)
+      timersRef.current.set(gift.key, timer)
+    }
+  }, [gifts, markSettled])
+
+  useLayoutEffect(() => {
+    const stack = stackRef.current
+    if (!stack) return
+    const stackWidth = stack.offsetWidth
+    const nextRightDist = new Map<number, number>()
+    const reduced = prefersReducedMotion()
+
+    for (const gift of shown) {
+      const el = slotRefs.current.get(gift.key)
+      if (!el) continue
+      const distFromRight = stackWidth - (el.offsetLeft + el.offsetWidth)
+      nextRightDist.set(gift.key, distFromRight)
+      const previous = prevRightDistRef.current.get(gift.key)
+      if (!reduced && previous !== undefined) {
+        const dx = distFromRight - previous
+        if (Math.abs(dx) >= 1) {
+          el.animate?.(
+            [{ transform: `translateX(${dx}px)` }, { transform: 'translateX(0)' }],
+            { duration: SLIDE_DURATION_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+          )
+        }
+      }
+    }
+    prevRightDistRef.current = nextRightDist
+  }, [shownKeySignature])
+
   return (
-    <div className={styles.stack}>
-      {shown.map((gift, index) => (
-        <button
-          key={gift.key}
-          type="button"
-          className={styles.gift}
-          data-rarity={itemOf(gift.id).rarity}
-          data-arriving={arrived.has(gift.key) ? undefined : 'true'}
-          style={rarityStyle(gift.id)}
-          aria-label={t('pet.gift.open')}
-          onClick={() => open(gift.key)}
-        >
-          <GiftBox />
-          {index === 0 && more > 0 && <span className={styles.more}>+{more}</span>}
-        </button>
-      ))}
+    <div ref={stackRef} className={styles.stack}>
+      {shown.map((gift, index) => {
+        const rarity = itemOf(gift.id).rarity
+        const arriving = !settled.has(gift.key)
+        const highRarity = rarity === 'epic' || rarity === 'legendary'
+        return (
+          <button
+            key={gift.key}
+            ref={(el) => {
+              if (el) slotRefs.current.set(gift.key, el)
+              else slotRefs.current.delete(gift.key)
+            }}
+            type="button"
+            className={styles.gift}
+            data-rarity={rarity}
+            data-arriving={arriving ? 'true' : undefined}
+            style={rarityStyle(gift.id)}
+            aria-label={t('pet.gift.open')}
+            onClick={() => open(gift.key)}
+          >
+            <span
+              className={styles.flight}
+              onAnimationEnd={(event) => {
+                if (event.target === event.currentTarget && arriving) markSettled(gift.key)
+              }}
+            >
+              {arriving && <span className={styles.glint} aria-hidden />}
+              {arriving && highRarity && <span className={styles.apexHalo} aria-hidden />}
+              <GiftBox />
+            </span>
+            {arriving && (
+              <>
+                <span className={styles.dropRing} aria-hidden />
+                <span className={styles.dropSparks} aria-hidden>
+                  <i />
+                  <i />
+                  <i />
+                  <i />
+                </span>
+              </>
+            )}
+            {index === 0 && more > 0 && <span className={styles.more}>+{more}</span>}
+          </button>
+        )
+      })}
       {opened && (
         <GiftReveal
           key={opened.key}

@@ -11,6 +11,7 @@ interface GiftState {
   /** Unopened finds. The item is already in the bag, so a restart simply drops them. */
   gifts: Gift[]
   opened: Gift | null
+  dropRevision: number
   openRevision: number
   stages: number
   open(key: number): void
@@ -22,6 +23,7 @@ let nextKey = 1
 export const useGiftStore = create<GiftState>((set, get) => ({
   gifts: [],
   opened: null,
+  dropRevision: 0,
   openRevision: 0,
   stages: 0,
   open(key) {
@@ -44,7 +46,10 @@ export function presentFind(id: ItemId): void {
     return
   }
   const key = nextKey++
-  useGiftStore.setState((state) => ({ gifts: [...state.gifts, { key, id }] }))
+  useGiftStore.setState((state) => ({
+    gifts: [...state.gifts, { key, id }],
+    dropRevision: state.dropRevision + 1
+  }))
 }
 
 export function registerGiftStage(): () => void {
