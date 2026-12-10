@@ -62,6 +62,11 @@ import {
   readDesktopPluginSession
 } from './desktopPluginSession'
 import {
+  listDesktopPluginLinkedChats,
+  onDesktopPluginLinkedChatsChange,
+  openDesktopPluginLinkedChat
+} from './desktopPluginLinkedChats'
+import {
   listDesktopPluginSubAgents,
   onDesktopPluginSubAgentsChange
 } from './desktopPluginSubAgents'
@@ -220,6 +225,17 @@ export function createDesktopPluginHost(
         }
         if (useThreadStore.getState().activeThreadId === parentThreadId) show()
         else void host.navigation.openThread(parentThreadId).then(show)
+      }
+    },
+    linkedChats: {
+      list(parentThreadId) {
+        return listDesktopPluginLinkedChats(parentThreadId)
+      },
+      onChange(parentThreadId, listener) {
+        return own(cleanups, onDesktopPluginLinkedChatsChange(parentThreadId, listener))
+      },
+      open(parentThreadId, chatThreadId) {
+        openDesktopPluginLinkedChat(parentThreadId, chatThreadId)
       }
     },
     backgroundTasks: {

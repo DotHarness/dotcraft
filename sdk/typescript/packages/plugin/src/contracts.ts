@@ -354,6 +354,34 @@ export interface DesktopPluginSubAgents {
   reveal(parentThreadId: string, childThreadId: string): void;
 }
 
+export type DesktopPluginLinkedChatStatus =
+  | "idle"
+  | "running"
+  | "waitingForInput"
+  | "completed"
+  | "failed"
+  | "stopped";
+
+export interface DesktopPluginLinkedChat {
+  readonly parentThreadId: string;
+  readonly threadId: string;
+  readonly projectId: string;
+  readonly projectName: string;
+  readonly workspacePath: string;
+  readonly title: string;
+  readonly status: DesktopPluginLinkedChatStatus;
+}
+
+export interface DesktopPluginLinkedChats {
+  list(parentThreadId: string): readonly DesktopPluginLinkedChat[];
+  /** Notifies with the complete list when followed chats change. Never fires on subscribe. */
+  onChange(
+    parentThreadId: string,
+    listener: (chats: readonly DesktopPluginLinkedChat[]) => void,
+  ): DesktopPluginDispose;
+  open(parentThreadId: string, chatThreadId: string): void;
+}
+
 export type DesktopPluginProjectActionIcon = "tool" | "run" | "debug" | "test";
 
 export interface DesktopPluginProjectAction {
@@ -681,6 +709,7 @@ export interface DesktopPluginHost {
   readonly appearance: DesktopPluginAppearance;
   readonly session: DesktopPluginSession;
   readonly subagents: DesktopPluginSubAgents;
+  readonly linkedChats: DesktopPluginLinkedChats;
   readonly backgroundTasks: DesktopPluginBackgroundTasks;
   readonly projectActions: DesktopPluginProjectActions;
   effect(setup: DesktopPluginEffectSetup): DesktopPluginDispose;

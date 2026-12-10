@@ -21,6 +21,16 @@ export interface TokenHudStrings {
   readonly threadUsageEmpty: string
   readonly turnsUnit: string
   readonly unknownModel: string
+  readonly followedChatsTrigger: string
+  readonly followedChatsTitle: string
+  readonly shareOfTotal: string
+  readonly loadingUsage: string
+  readonly followedUsageError: string
+  readonly untitledChat: string
+  readonly moreChats: string
+  readonly viewAllUsage: string
+  readonly statusRunning: string
+  readonly statusNotRunning: string
 }
 
 const CATALOG: Record<TokenHudLocale, TokenHudStrings> = {
@@ -42,7 +52,17 @@ const CATALOG: Record<TokenHudLocale, TokenHudStrings> = {
     threadUsageTitle: 'Usage in this chat',
     threadUsageEmpty: 'No usage in this chat yet.',
     turnsUnit: 'turns',
-    unknownModel: 'Unknown model'
+    unknownModel: 'Unknown model',
+    followedChatsTrigger: 'chats',
+    followedChatsTitle: 'Followed chats',
+    shareOfTotal: 'share of {tokens}',
+    loadingUsage: 'Loading usage…',
+    followedUsageError: 'Couldn’t load followed chat usage.',
+    untitledChat: 'Untitled chat',
+    moreChats: '+{count} more chats',
+    viewAllUsage: 'See all usage',
+    statusRunning: 'Running',
+    statusNotRunning: 'Not running'
   },
   'zh-Hans': {
     hudLabel: 'Token 状态条',
@@ -62,7 +82,17 @@ const CATALOG: Record<TokenHudLocale, TokenHudStrings> = {
     threadUsageTitle: '本线程用量',
     threadUsageEmpty: '本线程还没有用量。',
     turnsUnit: '回合',
-    unknownModel: '未知模型'
+    unknownModel: '未知模型',
+    followedChatsTrigger: '个对话',
+    followedChatsTitle: '跟进的对话',
+    shareOfTotal: '占 {tokens}',
+    loadingUsage: '正在加载用量…',
+    followedUsageError: '无法加载跟进对话的用量。',
+    untitledChat: '未命名对话',
+    moreChats: '其余 {count} 个对话',
+    viewAllUsage: '查看全部用量',
+    statusRunning: '运行中',
+    statusNotRunning: '未运行'
   },
   ja: {
     hudLabel: 'トークン HUD',
@@ -82,7 +112,17 @@ const CATALOG: Record<TokenHudLocale, TokenHudStrings> = {
     threadUsageTitle: 'このチャットの使用量',
     threadUsageEmpty: 'このチャットにはまだ使用量がありません。',
     turnsUnit: 'ターン',
-    unknownModel: '不明なモデル'
+    unknownModel: '不明なモデル',
+    followedChatsTrigger: '件のチャット',
+    followedChatsTitle: 'フォロー中のチャット',
+    shareOfTotal: '{tokens} 中の割合',
+    loadingUsage: '使用量を読み込み中…',
+    followedUsageError: 'フォロー中のチャットの使用量を読み込めませんでした。',
+    untitledChat: '無題のチャット',
+    moreChats: '他 {count} 件のチャット',
+    viewAllUsage: 'すべての使用量を表示',
+    statusRunning: '実行中',
+    statusNotRunning: '停止中'
   },
   ko: {
     hudLabel: '토큰 HUD',
@@ -102,7 +142,17 @@ const CATALOG: Record<TokenHudLocale, TokenHudStrings> = {
     threadUsageTitle: '이 채팅의 사용량',
     threadUsageEmpty: '이 채팅에는 아직 사용량이 없습니다.',
     turnsUnit: '턴',
-    unknownModel: '알 수 없는 모델'
+    unknownModel: '알 수 없는 모델',
+    followedChatsTrigger: '개 채팅',
+    followedChatsTitle: '팔로우 중인 채팅',
+    shareOfTotal: '{tokens} 중 비율',
+    loadingUsage: '사용량 불러오는 중…',
+    followedUsageError: '팔로우 중인 채팅의 사용량을 불러오지 못했습니다.',
+    untitledChat: '제목 없는 채팅',
+    moreChats: '외 {count}개 채팅',
+    viewAllUsage: '전체 사용량 보기',
+    statusRunning: '실행 중',
+    statusNotRunning: '실행 중 아님'
   },
   es: {
     hudLabel: 'HUD de tokens',
@@ -122,7 +172,17 @@ const CATALOG: Record<TokenHudLocale, TokenHudStrings> = {
     threadUsageTitle: 'Uso en este chat',
     threadUsageEmpty: 'Este chat aún no tiene uso.',
     turnsUnit: 'turnos',
-    unknownModel: 'Modelo desconocido'
+    unknownModel: 'Modelo desconocido',
+    followedChatsTrigger: 'chats',
+    followedChatsTitle: 'Chats seguidos',
+    shareOfTotal: 'parte de {tokens}',
+    loadingUsage: 'Cargando uso…',
+    followedUsageError: 'No se pudo cargar el uso de los chats seguidos.',
+    untitledChat: 'Chat sin título',
+    moreChats: '+{count} chats más',
+    viewAllUsage: 'Ver todo el uso',
+    statusRunning: 'En ejecución',
+    statusNotRunning: 'Sin ejecución'
   },
   fr: {
     hudLabel: 'HUD des jetons',
@@ -142,7 +202,17 @@ const CATALOG: Record<TokenHudLocale, TokenHudStrings> = {
     threadUsageTitle: 'Consommation dans cette discussion',
     threadUsageEmpty: 'Aucune consommation dans cette discussion pour l’instant.',
     turnsUnit: 'tours',
-    unknownModel: 'Modèle inconnu'
+    unknownModel: 'Modèle inconnu',
+    followedChatsTrigger: 'discussions',
+    followedChatsTitle: 'Discussions suivies',
+    shareOfTotal: 'part sur {tokens}',
+    loadingUsage: 'Chargement de la consommation…',
+    followedUsageError: 'Impossible de charger la consommation des discussions suivies.',
+    untitledChat: 'Discussion sans titre',
+    moreChats: '+{count} autres discussions',
+    viewAllUsage: 'Voir toute la consommation',
+    statusRunning: 'En cours',
+    statusNotRunning: 'Inactive'
   },
   de: {
     hudLabel: 'Token-HUD',
@@ -162,7 +232,17 @@ const CATALOG: Record<TokenHudLocale, TokenHudStrings> = {
     threadUsageTitle: 'Verbrauch in diesem Chat',
     threadUsageEmpty: 'In diesem Chat gibt es noch keinen Verbrauch.',
     turnsUnit: 'Runden',
-    unknownModel: 'Unbekanntes Modell'
+    unknownModel: 'Unbekanntes Modell',
+    followedChatsTrigger: 'Chats',
+    followedChatsTitle: 'Verfolgte Chats',
+    shareOfTotal: 'Anteil an {tokens}',
+    loadingUsage: 'Verbrauch wird geladen…',
+    followedUsageError: 'Verbrauch der verfolgten Chats konnte nicht geladen werden.',
+    untitledChat: 'Unbenannter Chat',
+    moreChats: '+{count} weitere Chats',
+    viewAllUsage: 'Gesamten Verbrauch anzeigen',
+    statusRunning: 'Läuft',
+    statusNotRunning: 'Läuft nicht'
   }
 }
 

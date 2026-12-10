@@ -1,4 +1,5 @@
 import type { DesktopPluginHost } from '@dotcraft/plugin'
+import { invalidateFollowedUsage, setFollowedUsageHost } from './followedUsage'
 import type { SpeedComparison } from './speedTrend'
 import { ThroughputMeter, type RequestTiming } from './throughput'
 
@@ -155,8 +156,10 @@ function watched(threadId: string | undefined): ThreadMetrics[] {
 
 export function startUsageFeed(host: DesktopPluginHost): () => void {
   feedHost = host
+  setFollowedUsageHost(host)
 
   const finishTurn = ({ turn }: { turn: { id: string, threadId: string } }): void => {
+    invalidateFollowedUsage(turn.threadId)
     for (const metrics of watched(turn.threadId)) {
       if (metrics.activeTurnId !== null && turn.id !== metrics.activeTurnId) continue
       metrics.activeTurnId = null
