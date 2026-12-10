@@ -31,7 +31,7 @@ const MAX_TEXT_LEN = 100_000
 const PLACEHOLDER = 'Ask DotCraft anything…'
 const EMPTY_REF_CATALOG: ComposerRefCatalog = {}
 
-type RefType = 'file' | 'skill' | 'thread' | 'browser'
+type RefType = 'file' | 'skill' | 'thread' | 'project' | 'browser'
 type RichInputContent = string | { text?: string; segments?: ComposerDraftSegment[] }
 type SelectionRange = { start: number; end: number }
 
@@ -49,8 +49,9 @@ export interface RichInputAreaHandle {
   insertFileTagAtSelection: (relativePath: string) => void
   completeAtQuery: (query: string) => void
   insertSkillTag: (skillName: string) => void
-  insertThreadTag: (threadId: string, title: string) => void
-  insertThreadTagAtSelection: (threadId: string, title: string) => void
+  insertThreadTag: (threadId: string, title: string, projectId?: string) => void
+  insertThreadTagAtSelection: (threadId: string, title: string, projectId?: string) => void
+  insertProjectTag: (projectId: string, name: string) => void
   insertBrowserTag: (family: BrowserFamily) => void
   /** Replace editor content from stored draft data. */
   setContent: (content: RichInputContent) => void
@@ -556,7 +557,7 @@ export const RichInputArea = forwardRef(function RichInputArea(
     )
 
     const replaceLinearRangeWithRef = useCallback(
-      (kind: RefType, value: string, targetRange: SelectionRange, title?: string, leadingSpace = false): void => {
+      (kind: RefType, value: string, targetRange: SelectionRange, title?: string, leadingSpace = false, projectId?: string): void => {
         const el = editorRef.current
         if (!el) return
         const startLoc = locateLinearBoundary(el, targetRange.start)
@@ -570,7 +571,7 @@ export const RichInputArea = forwardRef(function RichInputArea(
         }
         const frag = document.createDocumentFragment()
         if (leadingSpace) frag.appendChild(document.createTextNode(' '))
-        frag.appendChild(createRefSpan(kind, value, title))
+        frag.appendChild(createRefSpan(kind, value, title, projectId))
         frag.appendChild(document.createTextNode('\u00a0'))
         replaceRangeUndoably(el, range, frag)
         captureSelectionRange()
@@ -587,10 +588,10 @@ export const RichInputArea = forwardRef(function RichInputArea(
     )
 
     const replaceQueryRangeWithRef = useCallback(
-      (kind: RefType, value: string, parsed: { fullMatch: string; query: string }, trigger: '@' | '/' | '$', title?: string): void => {
+      (kind: RefType, value: string, parsed: { fullMatch: string; query: string }, trigger: '@' | '/' | '$', title?: string, projectId?: string): void => {
         const targetRange = queryRange(parsed, trigger)
         if (!targetRange) return
-        replaceLinearRangeWithRef(kind, value, targetRange, title)
+        replaceLinearRangeWithRef(kind, value, targetRange, title, false, projectId)
       },
       [queryRange, replaceLinearRangeWithRef]
     )
@@ -674,12 +675,23 @@ export const RichInputArea = forwardRef(function RichInputArea(
     )
 
     const insertThreadTag = useCallback(
-      (threadId: string, title: string): void => {
+      (threadId: string, title: string, projectId?: string): void => {
         const el = editorRef.current
         if (!el) return
         const parsed = parseAtQuery(textBeforeCaretForTriggers(el))
         if (!parsed) return
-        replaceQueryRangeWithRef('thread', threadId, parsed, '@', title)
+        replaceQueryRangeWithRef('thread', threadId, parsed, '@', title, projectId)
+      },
+      [replaceQueryRangeWithRef]
+    )
+
+    const insertProjectTag = useCallback(
+      (projectId: string, name: string): void => {
+        const el = editorRef.current
+        if (!el) return
+        const parsed = parseAtQuery(textBeforeCaretForTriggers(el))
+        if (!parsed) return
+        replaceQueryRangeWithRef('project', projectId, parsed, '@', name)
       },
       [replaceQueryRangeWithRef]
     )
@@ -814,6 +826,7 @@ export const RichInputArea = forwardRef(function RichInputArea(
         insertSkillTag,
         insertThreadTag,
         insertThreadTagAtSelection,
+        insertProjectTag,
         insertBrowserTag,
         setContent,
         setPlainText
@@ -834,6 +847,7 @@ export const RichInputArea = forwardRef(function RichInputArea(
         insertSkillTag,
         insertThreadTag,
         insertThreadTagAtSelection,
+        insertProjectTag,
         insertBrowserTag,
         setContent,
         setPlainText

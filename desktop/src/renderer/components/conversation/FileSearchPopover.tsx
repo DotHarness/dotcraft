@@ -1,21 +1,34 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { MessagesSquare } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Folder, Globe, MessageSquare, MessagesSquare } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
+import { useLinkedChats } from '../../stores/linkedChatsStore'
 import { useThreadStore } from '../../stores/threadStore'
+import { useWorkspaceProjectsStore } from '../../stores/workspaceProjectsStore'
 import { isOwnedThreadId } from '../../../shared/ownedThreads'
 import type { ThreadSummary } from '../../types/thread'
 import { fuzzyScore } from '../../utils/fuzzyMatch'
+import {
+  collectCrossProjectThreads,
+  collectReachableProjects,
+  searchCrossProjectThreads,
+  searchProjectMentions,
+  type CrossProjectThreadMentionItem,
+  type ProjectMentionItem
+} from '../../utils/conductorMentions'
 import { searchThreadMentions, threadMentionTitle } from '../../utils/threadReferences'
 import { ActionTooltip } from '../ui/ActionTooltip'
 import { FileTypeIcon } from '../ui/FileTypeIcon'
 import type { ThreadMentionSource } from './useComposerThreadReferences'
+import type { ProjectMentionSource } from './useComposerProjectMentions'
 import type { BrowserMentionSource } from './useComposerBrowserMentions'
 import { BROWSER_MENTION_NAMES } from '../../utils/browserMentions'
 import { BROWSER_LOGO_URLS } from '../ui/browserLogos'
 import type { BrowserFamily } from '../../../shared/chromeSetup'
 import { useThreadContentSearch } from './useThreadContentSearch'
+import { FileSearchIndexingState } from './FileSearchIndexingState'
 import {
   MentionRowIcon,
+  MentionSectionHeader,
   mentionEmptyStyle,
   MentionPopoverSurface,
   mentionRowDescStyle,
@@ -39,8 +52,9 @@ export interface FileMatch {
 type IndexStatus = 'empty' | 'building' | 'ready'
 
 type MentionEntry =
+  | { kind: 'project'; project: ProjectMentionItem }
   | { kind: 'file'; file: FileMatch }
-  | { kind: 'thread'; thread: ThreadSummary }
+  | { kind: 'thread'; thread: ThreadSummary; projectId?: string; projectName?: string; status?: 'running' | 'waiting' }
   | { kind: 'browser'; family: BrowserFamily }
 
 interface FileSearchPopoverProps {
@@ -50,6 +64,8 @@ interface FileSearchPopoverProps {
   onSelect: (relativePath: string) => void
   onComplete: (query: string) => void
   onDismiss: () => void
+  disableFileMentions?: boolean
+  projectMentions?: ProjectMentionSource
   threadMentions?: ThreadMentionSource
   browserMentions?: BrowserMentionSource
 }
@@ -61,12 +77,24 @@ export function FileSearchPopover({
   onSelect,
   onComplete,
   onDismiss,
+  disableFileMentions = false,
+  projectMentions,
   threadMentions,
   browserMentions
 }: FileSearchPopoverProps): JSX.Element | null {
   const t = useT()
+  const crossProject = threadMentions?.crossProject === true
+  const grouped = disableFileMentions || Boolean(projectMentions) || crossProject
   const threadList = useThreadStore((s) => s.threadList)
-  const excludedKey = visible ? threadMentions?.excludedThreadIds().join('\0') : undefined
+  const runningTurnThreadIds = useThreadStore((s) => s.runningTurnThreadIds)
+  const pendingApprovalThreadIds = useThreadStore((s) => s.pendingApprovalThreadIds)
+  const pendingUserInputThreadIds = useThreadStore((s) => s.pendingUserInputThreadIds)
+  const pendingPlanConfirmationThreadIds = useThreadStore((s) => s.pendingPlanConfirmationThreadIds)
+  const workspaceProjects = useWorkspaceProjectsStore((s) => s.projects)
+  const workspaceChat = useWorkspaceProjectsStore((s) => s.chat)
+  const linkedChats = useLinkedChats(visible && crossProject ? threadMentions?.parentThreadId : null)
+  const excludedThreadKey = visible ? threadMentions?.excludedThreadIds().join('\0') : undefined
+  const excludedProjectKey = visible ? projectMentions?.excludedProjectIds().join('\0') : undefined
   const [loading, setLoading] = useState(false)
   const [files, setFiles] = useState<FileMatch[]>([])
   const [highlight, setHighlight] = useState(0)
@@ -78,23 +106,71 @@ export function FileSearchPopover({
   const lastQueryRef = useRef('')
   const containerRef = useRef<HTMLDivElement>(null)
   const keyboardNavRef = useRef(false)
-  const contentSearch = useThreadContentSearch(query, excludedKey !== undefined)
-  const threads = useMemo(
-    () => excludedKey === undefined
+  const contentSearch = useThreadContentSearch(query, !crossProject && excludedThreadKey !== undefined)
+  const chatWorkspaceLabel = t('fileSearch.projectChatWorkspace')
+
+  const waitingThreadIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const id of pendingApprovalThreadIds) ids.add(id)
+    for (const id of pendingUserInputThreadIds) ids.add(id)
+    for (const id of pendingPlanConfirmationThreadIds) ids.add(id)
+    return ids
+  }, [pendingApprovalThreadIds, pendingUserInputThreadIds, pendingPlanConfirmationThreadIds])
+
+  const projectEntries = useMemo<MentionEntry[]>(() => {
+    if (!projectMentions || excludedProjectKey === undefined) return []
+    const reachable = collectReachableProjects(workspaceProjects, workspaceChat, chatWorkspaceLabel)
+    const excluded = excludedProjectKey ? excludedProjectKey.split('\0') : []
+    return searchProjectMentions(reachable, query, excluded)
+      .map((project): MentionEntry => ({ kind: 'project', project }))
+  }, [chatWorkspaceLabel, excludedProjectKey, projectMentions, query, workspaceChat, workspaceProjects])
+
+  const crossProjectThreadEntries = useMemo<MentionEntry[]>(() => {
+    if (!crossProject || excludedThreadKey === undefined) return []
+    const all = collectCrossProjectThreads({
+      projects: workspaceProjects,
+      chat: workspaceChat,
+      chatLabel: chatWorkspaceLabel,
+      linkedChats,
+      runningTurnThreadIds,
+      waitingThreadIds
+    })
+    const excluded = excludedThreadKey ? excludedThreadKey.split('\0') : []
+    return searchCrossProjectThreads(all, query, excluded).map(
+      (item: CrossProjectThreadMentionItem): MentionEntry => ({
+        kind: 'thread',
+        thread: item.thread,
+        projectId: item.projectId,
+        projectName: item.projectName,
+        status: item.status
+      })
+    )
+  }, [chatWorkspaceLabel, crossProject, excludedThreadKey, linkedChats, query, runningTurnThreadIds, waitingThreadIds, workspaceChat, workspaceProjects])
+
+  const localThreads = useMemo(
+    () => crossProject || excludedThreadKey === undefined
       ? []
-      : searchThreadMentions(threadList.filter((thread) => !isOwnedThreadId(thread.id)), query, excludedKey.split('\0'), contentSearch.threads),
-    [contentSearch.threads, excludedKey, query, threadList]
+      : searchThreadMentions(threadList.filter((thread) => !isOwnedThreadId(thread.id)), query, excludedThreadKey.split('\0'), contentSearch.threads),
+    [contentSearch.threads, crossProject, excludedThreadKey, query, threadList]
   )
+
   const browserEntries = useMemo<MentionEntry[]>(() => {
     const q = query.trim().toLowerCase()
     return (browserMentions?.browsers ?? [])
       .filter((family) => BROWSER_MENTION_NAMES[family].toLowerCase().includes(q))
       .map((family) => ({ kind: 'browser', family }))
   }, [browserMentions?.browsers, query])
-  const entries = useMemo(
-    () => [...browserEntries, ...mergeMentionEntries(files, threads, query)],
-    [browserEntries, files, query, threads]
-  )
+
+  const entries = useMemo<MentionEntry[]>(() => {
+    if (grouped) {
+      const chatEntries = crossProject
+        ? crossProjectThreadEntries
+        : localThreads.map((thread): MentionEntry => ({ kind: 'thread', thread }))
+      return [...projectEntries, ...chatEntries, ...browserEntries]
+    }
+    return [...browserEntries, ...mergeMentionEntries(files, localThreads, query)]
+  }, [browserEntries, crossProject, crossProjectThreadEntries, files, grouped, localThreads, projectEntries, query])
+
   const loadBrowsers = browserMentions?.load
   useEffect(() => {
     if (visible) loadBrowsers?.()
@@ -110,6 +186,7 @@ export function FileSearchPopover({
 
   const runSearch = useCallback(
     async (q: string): Promise<void> => {
+      if (disableFileMentions) return
       const id = ++lastReq.current
       const trimmed = q.trim()
       lastQueryRef.current = q
@@ -139,12 +216,14 @@ export function FileSearchPopover({
         if (id === lastReq.current) setLoading(false)
       }
     },
-    [clearPoll, workspacePath]
+    [clearPoll, disableFileMentions, workspacePath]
   )
 
   useEffect(() => {
-    if (!visible) {
+    if (!visible || disableFileMentions) {
       setFiles([])
+      setLoading(false)
+      setIndexStatus('ready')
       setHighlight(0)
       clearPoll()
       return
@@ -156,7 +235,7 @@ export function FileSearchPopover({
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
-  }, [query, visible, runSearch, clearPoll])
+  }, [query, visible, disableFileMentions, runSearch, clearPoll])
 
   useEffect(() => () => { clearPoll() }, [clearPoll])
 
@@ -197,17 +276,26 @@ export function FileSearchPopover({
         e.preventDefault()
         e.stopPropagation()
         const entry = entries[highlight]
-        if (entry?.kind === 'browser') browserMentions?.onSelect(entry.family)
-        else if (entry?.kind === 'thread') threadMentions?.onSelect(entry.thread)
+        if (entry?.kind === 'project') projectMentions?.onSelect(entry.project)
+        else if (entry?.kind === 'browser') browserMentions?.onSelect(entry.family)
+        else if (entry?.kind === 'thread') threadMentions?.onSelect(entry.thread, entry.projectId)
         else if (entry && e.key === 'Tab' && entry.file.kind === 'dir') onComplete(fileReferencePath(entry.file))
         else if (entry) onSelect(fileReferencePath(entry.file))
       }
     }
     window.addEventListener('keydown', onKey, true)
     return () => { window.removeEventListener('keydown', onKey, true) }
-  }, [visible, entryCount, entries, highlight, onSelect, onComplete, onDismiss, threadMentions, browserMentions])
+  }, [visible, entryCount, entries, highlight, onSelect, onComplete, onDismiss, projectMentions, threadMentions, browserMentions])
 
   if (!visible) return null
+
+  const sectionLabelFor = (kind: MentionEntry['kind']): string | null => {
+    if (!grouped) return null
+    if (kind === 'project') return t('fileSearch.sectionProjects')
+    if (kind === 'thread') return t('fileSearch.sectionChats')
+    if (kind === 'browser') return t('fileSearch.sectionBrowsers')
+    return null
+  }
 
   return (
     <MentionPopoverSurface
@@ -216,114 +304,146 @@ export function FileSearchPopover({
       role="listbox"
       maxHeight={260}
     >
-      {entryCount === 0 && (loading || (contentSearch.pending && indexStatus !== 'building')) && (
+      {!disableFileMentions && entryCount === 0 && (loading || (contentSearch.pending && indexStatus !== 'building')) && (
         <div style={mentionEmptyStyle}>{t('fileSearch.loading')}</div>
       )}
-      {!loading && entryCount === 0 && indexStatus === 'building' && (
-        <IndexingState
+      {!disableFileMentions && !loading && entryCount === 0 && indexStatus === 'building' && (
+        <FileSearchIndexingState
           label={indexedCount > 0
             ? t('fileSearch.buildingWithCount', { count: indexedCount })
             : t('fileSearch.building')}
         />
       )}
       {!loading && !contentSearch.pending && entryCount === 0 && indexStatus !== 'building' && query.trim() !== '' && (
-        <div style={mentionEmptyStyle}>{t('fileSearch.noMatch')}</div>
+        <div style={mentionEmptyStyle}>
+          {t(disableFileMentions ? 'fileSearch.noMatchMentions' : 'fileSearch.noMatch')}
+        </div>
       )}
       {!loading && entryCount === 0 && indexStatus !== 'building' && query.trim() === '' && (
-        <div style={mentionEmptyStyle}>{t(threadMentions ? 'fileSearch.hintWithChats' : 'fileSearch.hint')}</div>
+        <div style={mentionEmptyStyle}>
+          {t(disableFileMentions
+            ? 'fileSearch.hintProjectsAndChats'
+            : threadMentions ? 'fileSearch.hintWithChats' : 'fileSearch.hint')}
+        </div>
       )}
-      {entries.map((entry, i) => entry.kind === 'browser' ? (
-        <button
-          key={`browser:${entry.family}`}
-          type="button"
-          role="option"
-          data-entry-index={i}
-          aria-selected={i === highlight}
-          onMouseEnter={() => { setHighlight(i) }}
-          onClick={() => { browserMentions?.onSelect(entry.family) }}
-          className="dotcraft-sidebar-row-radius"
-          style={mentionRowStyle(i === highlight)}
-        >
-          <MentionRowIcon>
-            <img src={BROWSER_LOGO_URLS[entry.family]} alt="" width={16} height={16} />
-          </MentionRowIcon>
-          <span style={mentionRowNameStyle}>{BROWSER_MENTION_NAMES[entry.family]}</span>
-          <span style={mentionRowDescStyle}>{t('fileSearch.browserDetail')}</span>
-        </button>
-      ) : entry.kind === 'thread' ? (
-        <button
-          key={`thread:${entry.thread.id}`}
-          type="button"
-          role="option"
-          data-entry-index={i}
-          aria-selected={i === highlight}
-          onMouseEnter={() => { setHighlight(i) }}
-          onClick={() => { threadMentions?.onSelect(entry.thread) }}
-          className="dotcraft-sidebar-row-radius"
-          style={mentionRowStyle(i === highlight)}
-        >
-          <MentionRowIcon tint="var(--ref-base)">
-            <MessagesSquare size={15} strokeWidth={2} aria-hidden />
-          </MentionRowIcon>
-          <span style={{ ...mentionRowNameStyle, maxWidth: '100%', flexShrink: 1 }}>
-            {highlightMatch(threadMentionTitle(entry.thread), query)}
-          </span>
-        </button>
-      ) : (
-        <ActionTooltip key={`${entry.file.kind ?? 'file'}:${entry.file.relativePath}`} label={fileReferencePath(entry.file)} wrapperStyle={{ display: 'block', width: '100%' }}>
-        <button
-          type="button"
-          role="option"
-          data-entry-index={i}
-          aria-selected={i === highlight}
-          onMouseEnter={() => { setHighlight(i) }}
-          onClick={() => { onSelect(fileReferencePath(entry.file)) }}
-          className="dotcraft-sidebar-row-radius"
-          style={mentionRowStyle(i === highlight)}
-        >
-          <MentionRowIcon>
-            <FileTypeIcon path={entry.file.relativePath} dir={entry.file.kind === 'dir'} size={16} />
-          </MentionRowIcon>
-          <span style={mentionRowNameStyle}>
-            {highlightPositions(entry.file.name, entry.file.relativePath.length - entry.file.name.length, entry.file.positions)}
-          </span>
-          <span style={mentionRowDescStyle}>
-            {entry.file.dir ? highlightPositions(entry.file.dir, 0, entry.file.positions) : '.'}
-          </span>
-        </button>
-        </ActionTooltip>
-      ))}
-    </MentionPopoverSurface>
-  )
-}
-
-function IndexingState({ label }: { label: string }): JSX.Element {
-  return (
-    <div style={indexingContainerStyle}>
-      <style>{indexingAnimationCss}</style>
-      <div style={indexingLabelStyle}>{label}</div>
-      <div
-        role="progressbar"
-        aria-label={label}
-        aria-busy="true"
-        style={progressTrackStyle}
-      >
-        <div style={progressFillStyle} />
-      </div>
-      <div style={skeletonStackStyle} aria-hidden="true">
-        {[0, 1, 2].map((row) => (
-          <div
-            key={row}
-            data-testid="file-search-skeleton-row"
-            style={skeletonRowStyle}
+      {entries.map((entry, i) => {
+        const showSection = grouped && (i === 0 || entries[i - 1]?.kind !== entry.kind)
+        const sectionLabel = showSection ? sectionLabelFor(entry.kind) : null
+        const row = entry.kind === 'project' ? (
+          <ActionTooltip label={entry.project.detail || entry.project.name} wrapperStyle={{ display: 'block', width: '100%' }}>
+            <button
+              type="button"
+              role="option"
+              data-entry-index={i}
+              aria-selected={i === highlight}
+              onMouseEnter={() => { setHighlight(i) }}
+              onClick={() => { projectMentions?.onSelect(entry.project) }}
+              className="dotcraft-sidebar-row-radius"
+              style={mentionRowStyle(i === highlight)}
+            >
+              <MentionRowIcon tint="var(--ref-base)">
+                {entry.project.kind === 'chat'
+                  ? <MessageSquare size={15} strokeWidth={2} aria-hidden />
+                  : entry.project.kind === 'remote'
+                    ? <Globe size={15} strokeWidth={2} aria-hidden />
+                    : <Folder size={15} strokeWidth={2} aria-hidden />}
+              </MentionRowIcon>
+              <span style={entry.project.detail ? mentionRowNameStyle : { ...mentionRowNameStyle, maxWidth: '100%', flexShrink: 1 }}>
+                {highlightMatch(entry.project.name, query)}
+              </span>
+              {entry.project.detail && (
+                <span style={mentionRowDescStyle}>
+                  {highlightMatch(entry.project.detail, query)}
+                </span>
+              )}
+            </button>
+          </ActionTooltip>
+        ) : entry.kind === 'browser' ? (
+          <button
+            type="button"
+            role="option"
+            data-entry-index={i}
+            aria-selected={i === highlight}
+            onMouseEnter={() => { setHighlight(i) }}
+            onClick={() => { browserMentions?.onSelect(entry.family) }}
+            className="dotcraft-sidebar-row-radius"
+            style={mentionRowStyle(i === highlight)}
           >
-            <span style={{ ...skeletonBlockStyle, width: '16px' }} />
-            <span style={{ ...skeletonBlockStyle, flex: 1 }} />
-            <span style={{ ...skeletonBlockStyle, width: row === 1 ? '88px' : '112px' }} />
-          </div>
-        ))}
-      </div>
-    </div>
+            <MentionRowIcon>
+              <img src={BROWSER_LOGO_URLS[entry.family]} alt="" width={16} height={16} />
+            </MentionRowIcon>
+            <span style={mentionRowNameStyle}>{BROWSER_MENTION_NAMES[entry.family]}</span>
+            <span style={mentionRowDescStyle}>{t('fileSearch.browserDetail')}</span>
+          </button>
+        ) : entry.kind === 'thread' ? (
+          <button
+            type="button"
+            role="option"
+            data-entry-index={i}
+            aria-selected={i === highlight}
+            onMouseEnter={() => { setHighlight(i) }}
+            onClick={() => { threadMentions?.onSelect(entry.thread, entry.projectId) }}
+            className="dotcraft-sidebar-row-radius"
+            style={mentionRowStyle(i === highlight)}
+          >
+            <MentionRowIcon tint="var(--ref-base)">
+              <MessagesSquare size={15} strokeWidth={2} aria-hidden />
+            </MentionRowIcon>
+            <span style={entry.projectName ? mentionRowNameStyle : { ...mentionRowNameStyle, maxWidth: '100%', flexShrink: 1 }}>
+              {highlightMatch(threadMentionTitle(entry.thread), query)}
+            </span>
+            {entry.projectName && (
+              <span style={mentionRowDescStyle}>
+                {highlightMatch(entry.projectName, query)}
+                {entry.status === 'waiting'
+                  ? ` · ${t('fileSearch.chatStatusWaiting')}`
+                  : entry.status === 'running'
+                    ? ` · ${t('fileSearch.chatStatusRunning')}`
+                    : ''}
+              </span>
+            )}
+          </button>
+        ) : (
+          <ActionTooltip label={fileReferencePath(entry.file)} wrapperStyle={{ display: 'block', width: '100%' }}>
+            <button
+              type="button"
+              role="option"
+              data-entry-index={i}
+              aria-selected={i === highlight}
+              onMouseEnter={() => { setHighlight(i) }}
+              onClick={() => { onSelect(fileReferencePath(entry.file)) }}
+              className="dotcraft-sidebar-row-radius"
+              style={mentionRowStyle(i === highlight)}
+            >
+              <MentionRowIcon>
+                <FileTypeIcon path={entry.file.relativePath} dir={entry.file.kind === 'dir'} size={16} />
+              </MentionRowIcon>
+              <span style={mentionRowNameStyle}>
+                {highlightPositions(entry.file.name, entry.file.relativePath.length - entry.file.name.length, entry.file.positions)}
+              </span>
+              <span style={mentionRowDescStyle}>
+                {entry.file.dir ? highlightPositions(entry.file.dir, 0, entry.file.positions) : '.'}
+              </span>
+            </button>
+          </ActionTooltip>
+        )
+
+        const key = entry.kind === 'project'
+          ? `project:${entry.project.projectId}`
+          : entry.kind === 'browser'
+            ? `browser:${entry.family}`
+            : entry.kind === 'thread'
+              ? `thread:${entry.projectId ?? ''}:${entry.thread.id}`
+              : `${entry.file.kind ?? 'file'}:${entry.file.relativePath}`
+
+        return (
+          <Fragment key={key}>
+            {sectionLabel && <MentionSectionHeader label={sectionLabel} />}
+            {row}
+          </Fragment>
+        )
+      })}
+    </MentionPopoverSurface>
   )
 }
 
@@ -331,12 +451,14 @@ function fileReferencePath(file: FileMatch): string {
   return file.kind === 'dir' ? `${file.relativePath}/` : file.relativePath
 }
 
-type SearchEntry = Exclude<MentionEntry, { kind: 'browser' }>
+type SearchEntry = Extract<MentionEntry, { kind: 'file' | 'thread' }>
 
 function mergeMentionEntries(files: FileMatch[], threads: ThreadSummary[], query: string): SearchEntry[] {
   const fileEntries: SearchEntry[] = files.map((file) => ({ kind: 'file', file }))
   const threadEntries: SearchEntry[] = threads.map((thread) => ({ kind: 'thread', thread }))
-  if (!query.trim()) return [...fileEntries, ...threadEntries].slice(0, MAX_RESULTS)
+  if (threadEntries.length === 0) return fileEntries
+  if (fileEntries.length === 0) return threadEntries
+
   const score = (entry: SearchEntry): number => Math.max(1, entry.kind === 'file'
     ? Math.max(fuzzyScore(entry.file.name, query), fuzzyScore(entry.file.relativePath, query))
     : fuzzyScore(threadMentionTitle(entry.thread), query))
@@ -374,75 +496,16 @@ function highlightPositions(text: string, offset: number, positions: number[] | 
 }
 
 function highlightMatch(name: string, q: string): JSX.Element {
+  const trimmed = q.trim()
   const lower = name.toLowerCase()
-  const qi = q.toLowerCase()
+  const qi = trimmed.toLowerCase()
   const idx = lower.indexOf(qi)
-  if (!q || idx < 0) return <>{name}</>
+  if (!trimmed || idx < 0) return <>{name}</>
   return (
     <>
       {name.slice(0, idx)}
-      <span style={{ color: 'var(--accent)' }}>{name.slice(idx, idx + q.length)}</span>
-      {name.slice(idx + q.length)}
+      <span style={{ color: 'var(--accent)' }}>{name.slice(idx, idx + trimmed.length)}</span>
+      {name.slice(idx + trimmed.length)}
     </>
   )
-}
-
-const indexingAnimationCss = `
-@keyframes file-search-progress {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(260%); }
-}
-@keyframes file-search-skeleton-pulse {
-  0%, 100% { opacity: 0.38; }
-  50% { opacity: 0.78; }
-}
-`
-
-const indexingContainerStyle: CSSProperties = {
-  padding: '8px 12px 10px',
-  display: 'flex',
-  flexDirection: 'column',
-  gap: '8px'
-}
-
-const indexingLabelStyle: CSSProperties = {
-  fontSize: '12px',
-  color: 'var(--text-dimmed)'
-}
-
-const progressTrackStyle: CSSProperties = {
-  position: 'relative',
-  height: '3px',
-  overflow: 'hidden',
-  borderRadius: '999px',
-  background: 'var(--bg-tertiary)'
-}
-
-const progressFillStyle: CSSProperties = {
-  position: 'absolute',
-  inset: 0,
-  width: '38%',
-  borderRadius: '999px',
-  background: 'var(--accent)',
-  animation: 'file-search-progress 1.15s ease-in-out infinite'
-}
-
-const skeletonStackStyle: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: '6px'
-}
-
-const skeletonRowStyle: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: '8px',
-  height: '18px'
-}
-
-const skeletonBlockStyle: CSSProperties = {
-  height: '10px',
-  borderRadius: '4px',
-  background: 'var(--border-default)',
-  animation: 'file-search-skeleton-pulse 1.2s ease-in-out infinite'
 }

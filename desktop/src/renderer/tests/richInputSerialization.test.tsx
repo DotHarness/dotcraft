@@ -142,4 +142,22 @@ describe('truncateEditorDomToSerializedLength', () => {
     ])
   })
 
+  it('round-trips project and cross-project thread chips through DOM, serialization, and text parsing', () => {
+    const root = document.createElement('div')
+    const segments: ComposerDraftSegment[] = [
+      { type: 'text', value: 'In ' },
+      { type: 'project', projectId: '/repos/acme', name: 'Acme' },
+      { type: 'text', value: ' check ' },
+      { type: 'thread', threadId: 't_42', title: 'Fix login', projectId: '/repos/acme' }
+    ]
+
+    root.appendChild(buildEditorFragmentFromSegments(segments))
+
+    expect(collectComposerDraftSegments(root)).toEqual(segments)
+
+    const serialized = serializeEditor(root)
+    expect(serialized).toBe('In [@Acme](project://%2Frepos%2Facme) check [@Fix login](thread://t_42?project=%2Frepos%2Facme)')
+    expect(parseComposerTextWithCatalog(serialized, {})).toEqual(segments)
+  })
+
 })

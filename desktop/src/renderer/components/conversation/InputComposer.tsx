@@ -63,7 +63,9 @@ import { AttachmentStrip } from './AttachmentStrip'
 import { ComposerContextAttachments } from './ComposerContextAttachments'
 import { FileSearchPopover } from './FileSearchPopover'
 import { useComposerThreadReferences } from './useComposerThreadReferences'
+import { useComposerProjectMentions } from './useComposerProjectMentions'
 import { useComposerBrowserMentions } from './useComposerBrowserMentions'
+import { mentionedProjectIds } from '../../utils/projectReferences'
 import { mentionedThreadIds } from '../../utils/threadReferences'
 import { CommandSearchPopover, type SlashSystemActionInfo } from './CommandSearchPopover'
 import { useSlashSkills } from './useSlashSkills'
@@ -275,7 +277,8 @@ function InputComposerCore({
   const richRef = useRef<RichInputAreaHandle>(null)
   const [hydratedThreadId, setHydratedThreadId] = useState<string | null>(null)
   const [appliedPrefillRequestId, setAppliedPrefillRequestId] = useState<number | null>(null)
-  const threadReferences = useComposerThreadReferences(threadId, richRef)
+  const threadReferences = useComposerThreadReferences(threadId, richRef, { crossProject: conductor })
+  const projectMentions = useComposerProjectMentions(conductor && Boolean(threadReferences.mentions), richRef)
   const browserMentions = useComposerBrowserMentions(richRef)
   const sendInFlightRef = useRef(false)
   const pendingModeChangeRef = useRef<Promise<unknown> | null>(null)
@@ -982,7 +985,7 @@ function InputComposerCore({
       )
       return
     }
-    if (mentionedThreadIds(segments).length > 0 && !threadReferences.mentions) {
+    if ((mentionedThreadIds(segments).length > 0 || mentionedProjectIds(segments).length > 0) && !threadReferences.mentions) {
       addToast(t('composer.threadReferences.unavailable'), 'error')
       return
     }
@@ -1733,6 +1736,8 @@ function InputComposerCore({
                 onDismiss={() => {
                   setMentionDismissed(true)
                 }}
+                disableFileMentions={conductor}
+                projectMentions={projectMentions}
                 threadMentions={threadReferences.mentions}
                 browserMentions={browserMentions}
               />

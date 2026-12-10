@@ -3,6 +3,8 @@ import { buildComposerInputParts } from '../utils/composeInputParts'
 import { buildComposerHistory } from '../utils/composerHistory'
 import { parseUserMessageSegments } from '../components/conversation/parseUserMessageSegments'
 import { createOptimisticUserMessage, projectInputParts } from '../utils/inputPresentation'
+import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
+import { replaceInlineEditText } from '../utils/inlineMessageEdit'
 import { searchThreadMentions } from '../utils/threadReferences'
 import type { ConversationTurn } from '../types/conversation'
 import type { ThreadSummary } from '../types/thread'
@@ -95,5 +97,93 @@ describe('thread mention search', () => {
 
     expect(searchThreadMentions(loaded, 'login', ['thread_current', 'thread_mentioned'], contentMatches).map((thread) => thread.id))
       .toEqual(['thread_login', 'thread_billing', 'thread_unloaded'])
+  })
+})
+
+describe('cross-project chat and project references', () => {
+  it('preserves project ids on cross-project thread mentions across submit, parse, and history', () => {
+    const crossSegments = [
+      { type: 'text' as const, value: 'Check ' },
+      { type: 'thread' as const, threadId: 'thread_ext', title: 'Fix API', projectId: '/repos/api' }
+    ]
+
+    const { inputParts } = buildComposerInputParts({ text: '', segments: crossSegments })
+    const contexts = inputParts.filter((part) => part.type === 'contextRef')
+    expect(contexts).toHaveLength(1)
+    const block = contexts[0]!.context.kind === 'threadReferences' ? contexts[0]!.context.text : ''
+    expect(JSON.parse(block.split('\n').at(-1)!)).toEqual([{ threadId: 'thread_ext', project: '/repos/api' }])
+
+    const projected = projectInputParts(inputParts)
+    const text = projected.parts.map((part) => (part.type === 'text' ? part.text : '')).join('')
+    expect(parseUserMessageSegments(text)).toEqual([
+      { type: 'text', value: 'Check ' },
+      { type: 'threadRef', threadId: 'thread_ext', title: 'Fix API', projectId: '/repos/api' }
+    ])
+
+    const turn: ConversationTurn = {
+      id: 'turn_cross',
+      threadId: 'thread_conductor',
+      status: 'completed',
+      startedAt: '2026-12-10T00:00:00Z',
+      items: [createOptimisticUserMessage(inputParts, '', 'message')]
+    }
+    const [entry] = buildComposerHistory([turn], 'thread_conductor')
+    expect(entry!.segments).toEqual(crossSegments)
+  })
+
+  it('sends project mentions inline with project reference context and round-trips through parse, history, and inline edit', () => {
+    useWorkspaceProjectsStore.getState().setPayload({
+      foregroundWorkspacePath: '/workspace/chats',
+      secondaryLimit: 8,
+      projects: [{
+        projectId: '/repos/acme',
+        kind: 'local',
+        path: '/repos/acme',
+        name: 'Acme',
+        state: 'secondary',
+        running: true,
+        loaded: true,
+        threadCount: 0,
+        threads: [],
+        pinned: true
+      }]
+    })
+
+    const projSegments = [
+      { type: 'text' as const, value: 'Run tests in ' },
+      { type: 'project' as const, projectId: '/repos/acme', name: 'Acme' }
+    ]
+    const { inputParts } = buildComposerInputParts({ text: '', segments: projSegments })
+    const contexts = inputParts.filter((part) => part.type === 'contextRef')
+    expect(contexts).toHaveLength(1)
+    const block = contexts[0]!.context.kind === 'threadReferences' ? contexts[0]!.context.text : ''
+    expect(JSON.parse(block.split('\n').at(-1)!)).toEqual([
+      { project: '/repos/acme', name: 'Acme', kind: 'local', running: true }
+    ])
+
+    const projected = projectInputParts(inputParts)
+    expect(projected.contexts).toEqual([])
+    const text = projected.parts.map((part) => (part.type === 'text' ? part.text : '')).join('')
+    expect(parseUserMessageSegments(text)).toEqual([
+      { type: 'text', value: 'Run tests in ' },
+      { type: 'projectRef', projectId: '/repos/acme', name: 'Acme' }
+    ])
+
+    const turn: ConversationTurn = {
+      id: 'turn_proj',
+      threadId: 'thread_conductor',
+      status: 'completed',
+      startedAt: '2026-12-10T00:00:00Z',
+      items: [createOptimisticUserMessage(inputParts, '', 'message')]
+    }
+    const [entry] = buildComposerHistory([turn], 'thread_conductor')
+    expect(entry!.segments).toEqual(projSegments)
+
+    const edited = replaceInlineEditText(inputParts, 'Check [@Acme](project://%2Frepos%2Facme) now', 'thread_conductor')
+    const editedCtx = edited.find((part) => part.type === 'contextRef')
+    expect(editedCtx?.type === 'contextRef' && editedCtx.context.kind === 'threadReferences' && editedCtx.context.text)
+      .toContain('"project":"/repos/acme"')
+
+    useWorkspaceProjectsStore.getState().reset()
   })
 })

@@ -4,6 +4,7 @@ import type { ComposerFileAttachment, ImageAttachment, InputPart, ConversationIt
 import { stringifyComposerDraftSegments } from '../components/conversation/richInputSerialization'
 import { splitMessageComments } from '../../shared/messageComments'
 import { projectInputParts } from './inputPresentation'
+import { splitProjectMentions } from './projectReferences'
 import { splitThreadMentions } from './threadReferences'
 import { browserFamilyFromMentionPath } from './browserMentions'
 import { loadLocalImageDataUrl } from '../components/conversation/imagePreview/galleryImages'
@@ -61,8 +62,14 @@ function inputPartsToComposerSegments(parts: InputPart[]): ComposerDraftSegment[
     switch (part.type) {
       case 'text':
         for (const piece of splitThreadMentions(part.text)) {
-          if (piece.type === 'thread') segments.push(piece)
-          else pushComposerTextSegment(segments, piece.value)
+          if (piece.type === 'thread') {
+            segments.push(piece)
+            continue
+          }
+          for (const sub of splitProjectMentions(piece.value)) {
+            if (sub.type === 'project') segments.push(sub)
+            else pushComposerTextSegment(segments, sub.value)
+          }
         }
         break
       case 'fileRef':

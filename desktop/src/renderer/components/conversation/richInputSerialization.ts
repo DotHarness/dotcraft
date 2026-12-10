@@ -1,7 +1,8 @@
-import { BROWSER_REF_CLASS, FILE_REF_CLASS, SKILL_REF_CLASS, THREAD_REF_CLASS, isRefElement } from './richInputConstants'
-import { CHAT_ICON_SVG, REMOVE_ICON_SVG, SKILL_ICON_SVG } from './refIconSvgs'
+import { BROWSER_REF_CLASS, FILE_REF_CLASS, PROJECT_REF_CLASS, SKILL_REF_CLASS, THREAD_REF_CLASS, isRefElement } from './richInputConstants'
+import { CHAT_ICON_SVG, PROJECT_ICON_SVG, REMOVE_ICON_SVG, SKILL_ICON_SVG } from './refIconSvgs'
 import { paintFileRefIcon, referenceBaseName } from './fileRefIconDom'
 import type { ComposerDraftSegment } from '../../types/composerDraft'
+import { formatProjectMention, splitProjectMentions } from '../../utils/projectReferences'
 import { formatThreadMention, splitThreadMentions } from '../../utils/threadReferences'
 import { BROWSER_MENTION_NAMES, formatBrowserMention, splitBrowserMentions } from '../../utils/browserMentions'
 import { BROWSER_LOGO_URLS } from '../ui/browserLogos'
@@ -33,7 +34,7 @@ function pushTextSegment(out: ComposerDraftSegment[], value: string): void {
   out.push({ type: 'text', value })
 }
 
-export function createRefSpan(kind: RefType, value: string, title = value): HTMLSpanElement {
+export function createRefSpan(kind: RefType, value: string, title = value, projectId?: string): HTMLSpanElement {
   const span = document.createElement('span')
   const label = document.createElement('span')
   const iconSlot = document.createElement('span')
@@ -72,8 +73,16 @@ export function createRefSpan(kind: RefType, value: string, title = value): HTML
     span.className = `${THREAD_REF_CLASS} dc-ref dc-ref-thread`
     span.setAttribute('data-thread-id', value)
     span.setAttribute('data-thread-title', title)
+    if (projectId) span.setAttribute('data-project-id', projectId)
     label.textContent = title
     icon.innerHTML = CHAT_ICON_SVG
+  } else if (kind === 'project') {
+    span.className = `${PROJECT_REF_CLASS} dc-ref dc-ref-project`
+    span.setAttribute('data-project-id', value)
+    span.setAttribute('data-project-name', title)
+    label.textContent = title
+    icon.innerHTML = PROJECT_ICON_SVG
+    span.title = title
   } else {
     span.className = `${SKILL_REF_CLASS} dc-ref dc-ref-skill`
     span.setAttribute('data-skill', value)
@@ -125,7 +134,20 @@ export function collectComposerDraftSegments(root: HTMLElement): ComposerDraftSe
     }
     if (node.classList.contains(THREAD_REF_CLASS)) {
       const threadId = node.getAttribute('data-thread-id') ?? ''
-      if (threadId) out.push({ type: 'thread', threadId, title: node.getAttribute('data-thread-title') ?? threadId })
+      const threadProjectId = node.getAttribute('data-project-id') || undefined
+      if (threadId) {
+        out.push({
+          type: 'thread',
+          threadId,
+          title: node.getAttribute('data-thread-title') ?? threadId,
+          ...(threadProjectId ? { projectId: threadProjectId } : {})
+        })
+      }
+      return
+    }
+    if (node.classList.contains(PROJECT_REF_CLASS)) {
+      const projectId = node.getAttribute('data-project-id') ?? ''
+      if (projectId) out.push({ type: 'project', projectId, name: node.getAttribute('data-project-name') ?? projectId })
       return
     }
     if (node.tagName === 'BR') {
@@ -147,7 +169,8 @@ export function stringifyComposerDraftSegments(segments: ComposerDraftSegment[])
   for (const seg of segments) {
     if (seg.type === 'text') out += seg.value
     else if (seg.type === 'file') out += `@${seg.relativePath}`
-    else if (seg.type === 'thread') out += formatThreadMention(seg.threadId, seg.title)
+    else if (seg.type === 'thread') out += formatThreadMention(seg.threadId, seg.title, seg.projectId)
+    else if (seg.type === 'project') out += formatProjectMention(seg.projectId, seg.name)
     else if (seg.type === 'browser') out += formatBrowserMention(seg.family)
     else out += serializeSkillMarker(seg.skillName)
   }
@@ -177,7 +200,12 @@ export function buildEditorFragmentFromSegments(
       continue
     }
     if (seg.type === 'thread') {
-      frag.appendChild(createRefSpan('thread', seg.threadId, seg.title))
+      frag.appendChild(createRefSpan('thread', seg.threadId, seg.title, seg.projectId))
+      if (addSpacers) frag.appendChild(document.createTextNode('\u00a0'))
+      continue
+    }
+    if (seg.type === 'project') {
+      frag.appendChild(createRefSpan('project', seg.projectId, seg.name))
       if (addSpacers) frag.appendChild(document.createTextNode('\u00a0'))
       continue
     }
@@ -281,8 +309,12 @@ export function parseComposerTextWithCatalog(
   return splitThreadMentions(text).flatMap((piece) => (
     piece.type === 'thread'
       ? [piece]
-      : splitBrowserMentions(piece.value).flatMap((part) => (
-        part.type === 'browser' ? [part] : parseRefsWithCatalog(part.value, skills)
+      : splitProjectMentions(piece.value).flatMap((projPiece) => (
+        projPiece.type === 'project'
+          ? [projPiece]
+          : splitBrowserMentions(projPiece.value).flatMap((part) => (
+            part.type === 'browser' ? [part] : parseRefsWithCatalog(part.value, skills)
+          ))
       ))
   ))
 }
@@ -361,7 +393,12 @@ function serializeRef(el: HTMLElement): string {
   }
   if (el.classList.contains(THREAD_REF_CLASS)) {
     const threadId = el.getAttribute('data-thread-id') ?? ''
-    return threadId ? formatThreadMention(threadId, el.getAttribute('data-thread-title') ?? threadId) : ''
+    const projectId = el.getAttribute('data-project-id') || undefined
+    return threadId ? formatThreadMention(threadId, el.getAttribute('data-thread-title') ?? threadId, projectId) : ''
+  }
+  if (el.classList.contains(PROJECT_REF_CLASS)) {
+    const projectId = el.getAttribute('data-project-id') ?? ''
+    return projectId ? formatProjectMention(projectId, el.getAttribute('data-project-name') ?? projectId) : ''
   }
   if (el.classList.contains(BROWSER_REF_CLASS)) {
     const family = el.getAttribute('data-browser-family')

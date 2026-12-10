@@ -1,5 +1,6 @@
 import { resolveConversationLink } from '../../../shared/viewer/linkResolver'
 import type { InputPart } from '../../types/conversation'
+import { splitProjectMentions } from '../../utils/projectReferences'
 import { splitThreadMentions } from '../../utils/threadReferences'
 import { browserFamilyFromMentionPath, splitBrowserMentions } from '../../utils/browserMentions'
 import type { BrowserFamily } from '../../../shared/chromeSetup'
@@ -10,7 +11,8 @@ export type UserMessageSegment =
   | { type: 'urlRef'; url: string; label: string }
   | { type: 'fileRef'; relativePath: string; targetPath?: string }
   | { type: 'skillRef'; skillName: string }
-  | { type: 'threadRef'; threadId: string; title: string }
+  | { type: 'threadRef'; threadId: string; title: string; projectId?: string }
+  | { type: 'projectRef'; projectId: string; name: string }
   | { type: 'browserRef'; family: BrowserFamily }
 
 interface Match {
@@ -139,10 +141,12 @@ function findNextSkillRef(text: string, from: number): Match | null {
  */
 export function parseUserMessageSegments(text: string): UserMessageSegment[] {
   return splitThreadMentions(text).flatMap((piece): UserMessageSegment[] => piece.type === 'thread'
-    ? [{ type: 'threadRef', threadId: piece.threadId, title: piece.title }]
-    : splitBrowserMentions(piece.value).flatMap((part): UserMessageSegment[] => part.type === 'browser'
-      ? [{ type: 'browserRef', family: part.family }]
-      : parseMarkerSegments(part.value)))
+    ? [{ type: 'threadRef', threadId: piece.threadId, title: piece.title, ...(piece.projectId ? { projectId: piece.projectId } : {}) }]
+    : splitProjectMentions(piece.value).flatMap((projPiece): UserMessageSegment[] => projPiece.type === 'project'
+      ? [{ type: 'projectRef', projectId: projPiece.projectId, name: projPiece.name }]
+      : splitBrowserMentions(projPiece.value).flatMap((part): UserMessageSegment[] => part.type === 'browser'
+        ? [{ type: 'browserRef', family: part.family }]
+        : parseMarkerSegments(part.value))))
 }
 
 function parseMarkerSegments(text: string): UserMessageSegment[] {

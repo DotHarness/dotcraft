@@ -85,6 +85,7 @@
 .dc-ref-automation,
 .dc-ref-link,
 .dc-ref-thread,
+.dc-ref-project,
 .dc-ref-plugin {
   color: var(--ref-base);
 }
@@ -97,6 +98,7 @@
 .dc-ref-automation,
 .dc-ref-link,
 .dc-ref-thread,
+.dc-ref-project,
 .dc-ref-plugin,
 .dc-ref-profile {
   font-weight: 600;

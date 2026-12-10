@@ -2,8 +2,12 @@ import type { ComposerContextRecord } from '../../shared/composerContext'
 import { formatMessageComments, isLineCommentContext } from '../../shared/messageComments'
 import type { ComposerDraftSegment } from '../types/composerDraft'
 import type { ComposerFileAttachment, ImageAttachment, InputPart } from '../types/conversation'
+import { normalizeWorkspaceProjectKey } from '../../shared/workspaceProjectKey'
+import { projectIdentity } from '../components/sidebar/projectThreads'
 import { stringifyComposerDraftSegments } from '../components/conversation/richInputSerialization'
-import { buildThreadReferencesContext, formatThreadMention, mentionedThreadIds } from './threadReferences'
+import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
+import { buildThreadReferencesContext, formatThreadMention, mentionedThreads } from './threadReferences'
+import { buildProjectReferencesContext, formatProjectMention, mentionedProjects, type ProjectReferenceContextItem } from './projectReferences'
 import { BROWSER_MENTION_NAMES, browserMentionPath } from './browserMentions'
 
 interface BuildComposerInputPartsArgs {
@@ -39,7 +43,9 @@ function segmentsToInputParts(segments: ComposerDraftSegment[]): InputPart[] {
           ? [{ type: 'skillRef', name: segment.skillName.trim() } satisfies InputPart]
           : []
       case 'thread':
-        return [{ type: 'text', text: formatThreadMention(segment.threadId, segment.title) } satisfies InputPart]
+        return [{ type: 'text', text: formatThreadMention(segment.threadId, segment.title, segment.projectId) } satisfies InputPart]
+      case 'project':
+        return [{ type: 'text', text: formatProjectMention(segment.projectId, segment.name) } satisfies InputPart]
       case 'browser':
         return [{ type: 'mentionRef', name: BROWSER_MENTION_NAMES[segment.family], path: browserMentionPath(segment.family) } satisfies InputPart]
       default:
@@ -85,9 +91,13 @@ export function buildComposerInputParts({
       : context
     inputParts.push({ type: 'contextRef', context: persisted })
   }
-  const threadIds = mentionedThreadIds(normalizedSegments).filter((id) => id !== threadId)
-  if (threadIds.length > 0) {
-    inputParts.push({ type: 'contextRef', context: buildThreadReferencesContext(threadIds) })
+  const threadRefs = mentionedThreads(normalizedSegments).filter((ref) => ref.threadId !== threadId)
+  if (threadRefs.length > 0) {
+    inputParts.push({ type: 'contextRef', context: buildThreadReferencesContext(threadRefs) })
+  }
+  const projectRefs = enrichProjectReferences(mentionedProjects(normalizedSegments))
+  if (projectRefs.length > 0) {
+    inputParts.push({ type: 'contextRef', context: buildProjectReferencesContext(projectRefs) })
   }
   inputParts.push(...segmentsToInputParts(normalizedSegments))
   const comments = contexts.filter(isLineCommentContext)
@@ -110,6 +120,26 @@ export function buildComposerInputParts({
     bodyText,
     visibleText: buildVisibleText(files, bodyText)
   }
+}
+
+export function enrichProjectReferences(
+  references: ReadonlyArray<{ projectId: string; name: string }>
+): ProjectReferenceContextItem[] {
+  if (references.length === 0) return []
+  const { projects, chat } = useWorkspaceProjectsStore.getState()
+  const known = chat ? [...projects, chat] : projects
+  return references.map((ref) => {
+    const key = normalizeWorkspaceProjectKey(ref.projectId)
+    const match = known.find((candidate) => normalizeWorkspaceProjectKey(projectIdentity(candidate)) === key)
+    return match
+      ? {
+          project: ref.projectId,
+          name: ref.name,
+          kind: match.kind ?? 'local',
+          running: match.running || match.state === 'foreground' || match.state === 'secondary'
+        }
+      : { project: ref.projectId, name: ref.name }
+  })
 }
 
 function buildVisibleText(files: ComposerFileAttachment[], bodyText: string): string {

@@ -32,6 +32,7 @@ import { BROWSER_LOGO_URLS } from '../ui/browserLogos'
 import { BROWSER_MENTION_NAMES } from '../../utils/browserMentions'
 import { SkillRefIcon } from './SkillRefIcon'
 import { InlineReferenceLink } from './InlineReferenceLink'
+import { openThread } from '../sidebar/projectConnectionActions'
 import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
 import { MessageHoverTray } from './MessageHoverTray'
 import { Button } from '../ui/Button'
@@ -352,7 +353,11 @@ export function UserMessageBlock({
                   {seg.label}
                 </InlineReferenceLink>
               ) : seg.type === 'threadRef' ? (
-                <ThreadRefChip key={`r-${idx}-${seg.threadId}`} threadId={seg.threadId} title={seg.title} />
+                <ThreadRefChip key={`r-${idx}-${seg.threadId}`} threadId={seg.threadId} title={seg.title} projectId={seg.projectId} />
+              ) : seg.type === 'projectRef' ? (
+                <span key={`p-${idx}-${seg.projectId}`} className="dc-ref dc-ref-project dc-message-ref">
+                  @{seg.name}
+                </span>
               ) : seg.type === 'browserRef' ? (
                 <span key={`b-${idx}-${seg.family}`} className="dc-ref dc-ref-plugin dc-message-ref">
                   <img className="dc-ref-skill-image" src={BROWSER_LOGO_URLS[seg.family]} alt="" />
@@ -559,13 +564,17 @@ function SkillRefChip({ skillName }: { skillName: string }): JSX.Element {
   )
 }
 
-function ThreadRefChip({ threadId, title }: { threadId: string; title: string }): JSX.Element {
+function ThreadRefChip({ threadId, title, projectId }: { threadId: string; title: string; projectId?: string }): JSX.Element {
   const setActiveMainView = useUIStore((s) => s.setActiveMainView)
   return (
     <button
       type="button"
       className="dc-ref dc-ref-thread dc-message-ref"
       onClick={() => {
+        if (projectId) {
+          void openThread(threadId, projectId)
+          return
+        }
         useThreadStore.getState().setActiveThreadId(threadId)
         setActiveMainView('conversation')
       }}

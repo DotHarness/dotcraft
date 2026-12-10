@@ -1,7 +1,9 @@
 import { splitMessageComments } from '../../shared/messageComments'
 import type { ConversationItem, InputPart } from '../types/conversation'
 import { stripSystemReminderBlocks } from './systemReminderText'
-import { buildThreadReferencesContext, mentionedThreadIds, splitThreadMentions } from './threadReferences'
+import { enrichProjectReferences } from './composeInputParts'
+import { buildProjectReferencesContext, mentionedProjects, splitProjectMentions } from './projectReferences'
+import { buildThreadReferencesContext, mentionedThreads, splitThreadMentions } from './threadReferences'
 
 export function isInlineEditableUserMessage(item: ConversationItem): boolean {
   if (item.type !== 'userMessage') return false
@@ -43,7 +45,9 @@ export function replaceInlineEditText(input: InputPart[], text: string, threadId
     }
   }
   if (!inserted && text.length > 0) result.push({ type: 'text', text })
-  const threadIds = mentionedThreadIds(splitThreadMentions(text)).filter((id) => id !== threadId)
-  if (threadIds.length > 0) result.unshift({ type: 'contextRef', context: buildThreadReferencesContext(threadIds) })
+  const projectRefs = enrichProjectReferences(mentionedProjects(splitProjectMentions(text)))
+  if (projectRefs.length > 0) result.unshift({ type: 'contextRef', context: buildProjectReferencesContext(projectRefs) })
+  const threadRefs = mentionedThreads(splitThreadMentions(text)).filter((ref) => ref.threadId !== threadId)
+  if (threadRefs.length > 0) result.unshift({ type: 'contextRef', context: buildThreadReferencesContext(threadRefs) })
   return result
 }

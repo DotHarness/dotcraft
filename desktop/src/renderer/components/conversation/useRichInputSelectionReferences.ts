@@ -12,7 +12,8 @@ interface SelectionReferencesOptions {
     value: string,
     range: SelectionRange,
     title?: string,
-    leadingSpace?: boolean
+    leadingSpace?: boolean,
+    projectId?: string
   ) => void
 }
 
@@ -24,7 +25,7 @@ export function useRichInputSelectionReferences({
   replaceRange
 }: SelectionReferencesOptions) {
   const insertAtSelection = useCallback(
-    (kind: 'file' | 'thread', value: string, title?: string): void => {
+    (kind: 'file' | 'thread', value: string, title?: string, projectId?: string): void => {
       const editor = editorRef.current
       if (!editor || disabled) return
       const text = linearize(editor)
@@ -33,7 +34,7 @@ export function useRichInputSelectionReferences({
       const end = Math.max(start, Math.min(saved.end, text.length))
       const leadingSpace = kind === 'file' && start > 0 && !/\s/.test(text[start - 1]!)
       editor.focus()
-      replaceRange(kind, value, { start, end }, title, leadingSpace)
+      replaceRange(kind, value, { start, end }, title, leadingSpace, projectId)
     },
     [disabled, editorRef, getSelectionRange, linearize, replaceRange]
   )
@@ -43,7 +44,7 @@ export function useRichInputSelectionReferences({
     [insertAtSelection]
   )
   const insertThreadTagAtSelection = useCallback(
-    (threadId: string, title: string): void => insertAtSelection('thread', threadId, title),
+    (threadId: string, title: string, projectId?: string): void => insertAtSelection('thread', threadId, title, projectId),
     [insertAtSelection]
   )
   return { insertFileTagAtSelection, insertThreadTagAtSelection }
