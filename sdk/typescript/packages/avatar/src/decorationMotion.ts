@@ -27,6 +27,9 @@ export const decorationMotionProfiles: Record<HeadId, MotionProfile> = {
   'satellite-dish': fitted(), 'cursor-arrow': bounce(540), 'viking-helmet': fitted(), 'wind-up-key': fitted(),
   crab: bounce(), cupcake: bounce(), gears: fitted(), 'rain-cloud': { ...lift(512, 290), shadow: 110 }, 'maneki-neko': lift(),
   'twin-tails': fitted(512, 4), 'plush-bunny-hood': fitted(), 'dino-hood': fitted(), 'idol-crown': bounce(512, 54), 'vocal-twintails': fitted(512, 4),
+  'neon-skyline': fitted(512, 2), 'fiber-mohawk': fitted(512, 4),
+  'starlit-circlet': fitted(512, 2), 'wanderer-hat': lift(512),
+  airship: lift(512, 400, 0), 'stovepipe-topper': fitted(512, 3),
 }
 export const motionKindLabels: Record<MotionKind, string> = {
   lift: 'Gentle lift', fitted: 'Fitted sway', bounce: 'Bounce and settle', rock: 'Rocking response', squish: 'Soft wobble', sprout: 'Nod and unfurl',

@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import {
   AppearanceAvatar, AvatarCatalogProvider, AvatarOutfitProvider, DecorationSwatch, Silhouette, createAvatarCatalog, defineAvatarPack,
 } from '../dist/react.js'
-import { originalAppearance } from '../dist/index.js'
+import { items, originalAppearance } from '../dist/index.js'
 
 test('multiple avatars have disjoint paint, clip and filter IDs', () => {
   const html = renderToStaticMarkup(createElement('div', null, ...Array.from({ length: 6 }, (_, index) => createElement(AppearanceAvatar, { appearance: { ...originalAppearance, head: 'ringed-planet', face: 'neon-visor', back: 'halo', skin: 'chrome' }, size: 64, key: index }))))
@@ -95,6 +95,19 @@ test('a hand item with its own work story stays in hand while working and replac
   assert.ok(!crafting.includes('dca-action-prop-laptop'))
   const casting = working({ ...originalAppearance, hand: 'magic-wand' })
   assert.ok(casting.includes('data-held-state="holding"') && !casting.includes('dca-action-prop-laptop'))
+  for (const id of ['runebound-tome', 'rivet-gun']) {
+    const coreCraft = working({ ...originalAppearance, hand: id })
+    assert.ok(coreCraft.includes('data-held-state="holding"') && !coreCraft.includes('dca-action-prop-laptop'), id)
+  }
   const typing = working({ ...originalAppearance, hand: 'boba-tea' })
   assert.ok(typing.includes('data-held-state="stowed"') && typing.includes('dca-action-prop-laptop'))
+})
+
+test('every built-in item renders geometry in both swatch and avatar', () => {
+  for (const item of items) {
+    const swatch = renderToStaticMarkup(createElement(DecorationSwatch, { id: item.id, size: 64 }))
+    assert.ok(/<(path|rect|circle|ellipse|polygon|line|g)/.test(swatch), `empty swatch for ${item.id}`)
+    const avatar = renderToStaticMarkup(createElement(AppearanceAvatar, { appearance: { ...originalAppearance, [item.slot]: item.id }, size: 64 }))
+    assert.ok(avatar.includes(`data-${item.slot}="${item.id}"`), `missing slot attr for ${item.id}`)
+  }
 })

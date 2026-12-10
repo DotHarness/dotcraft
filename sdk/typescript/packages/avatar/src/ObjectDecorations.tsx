@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import type { HeadId } from './items.js'
 import { Detail, Glow, Silhouette as S, useClipId } from './DecorationShapes.js'
 
@@ -167,26 +167,59 @@ function Cupcake() {
   </>
 }
 
+const delay = (seconds: number): CSSProperties => ({ animationDelay: `${seconds}s` })
+const origin = (x: number, y: number, extra?: CSSProperties): CSSProperties => ({ transformOrigin: `${x}px ${y}px`, ...extra })
+const vars = (values: Record<string, string | number>, extra?: CSSProperties) => ({ ...values, ...extra }) as CSSProperties
 const cog = (cx: number, cy: number, teeth: number, pitch: number, phase: number) => {
   const outer = pitch + 13, root = pitch - 13
   const at = (r: number, deg: number) => `${(cx + r * Math.cos(deg * Math.PI / 180)).toFixed(1)} ${(cy + r * Math.sin(deg * Math.PI / 180)).toFixed(1)}`
-  const tip = 11 / outer * 180 / Math.PI, base = 15 / root * 180 / Math.PI
+  const tip = 10 / outer * 180 / Math.PI, base = 15 / root * 180 / Math.PI
   return `M${Array.from({ length: teeth }, (_, k) => {
     const a = phase + k * 360 / teeth
     return [at(root, a - base), at(outer, a - tip), at(outer, a + tip), at(root, a + base)].join('L')
   }).join('L')}Z`
 }
-// Both cogs rest on a tooth tip; the offset centers and 51° phase keep the 8- and 6-tooth cogs meshed at a 6:4.5s turn.
+const ring = (cx: number, cy: number, r: number) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0-${r * 2} 0Z`
+const spokes = (cx: number, cy: number, r: number, holes: number, hole: number, phase = 0) => Array.from({ length: holes }, (_, k) => {
+  const a = (phase + k * 360 / holes) * Math.PI / 180
+  return ring(cx + r * Math.cos(a), cy + r * Math.sin(a), hole)
+}).join('')
+const G = {
+  big: { cx: 492, cy: 286, n: 10, r: 95 },
+  small: { cx: 492 + 152 * Math.cos(-28 * Math.PI / 180), cy: 286 + 152 * Math.sin(-28 * Math.PI / 180), n: 6, r: 57 },
+} as const
+const tinyAt = { cx: G.small.cx + 104.5 * Math.cos(58 * Math.PI / 180), cy: G.small.cy + 104.5 * Math.sin(58 * Math.PI / 180), n: 5, r: 47.5 }
+const bigPhase = -28
+const smallPhase = (-28 + 180) - 180 / 6
+const tinyPhase = (58 + 180) - 180 / 5 + 0
+
 function Gears() {
+  const gear = (g: { cx: number; cy: number; n: number; r: number }, phase: number, fill: string, k: number, holes: ReactNode, hub: string) =>
+    <g className="dca-fx-gear" style={vars({ '--dca-fx-k': k }, origin(g.cx, g.cy))}>
+      <path d={cog(g.cx, g.cy, g.n, g.r, phase) + holes} fill={fill} fillRule="evenodd" stroke="#fff" strokeWidth="16" strokeLinejoin="round" paintOrder="stroke fill" />
+      <circle cx={g.cx} cy={g.cy} r={g.r * .3} fill={hub} stroke="#fff" strokeWidth="8" paintOrder="stroke fill" />
+      <circle cx={g.cx} cy={g.cy} r={g.r * .1} fill="#3c4658" />
+    </g>
   return <>
-    <g className="dca-fx-rotate-fast" style={{ transformOrigin: '417px 291px' }}>
-      <S d={cog(417, 291, 8, 96, 0)} fill="#8b95a5" />
-      <circle cx="417" cy="291" r="32" fill="#f6b500" stroke="#fff" strokeWidth="10" paintOrder="stroke fill" />
+    <g className="dca-fx dca-fx-gear-steam" fill="#fff" stroke="#dce4ee" strokeWidth="5">
+      <circle cx="364" cy="204" r="22" /><circle cx="342" cy="176" r="16" style={delay(.12)} /><circle cx="372" cy="150" r="12" style={delay(.24)} />
     </g>
-    <g className="dca-fx-rotate-fast" style={{ transformOrigin: '583px 317px', animationDirection: 'reverse', animationDuration: '4.5s' }}>
-      <S d={cog(583, 317, 6, 72, 51)} fill="#a7b1c0" />
-      <circle cx="583" cy="317" r="25" fill="#f6b500" stroke="#fff" strokeWidth="10" paintOrder="stroke fill" />
+    <S d="M352 404V300h24v104Z" fill="#b8733f" stroke={14} />
+    <S d="M344 236h40l-6 64h-28Z" fill="#d9a53a" stroke={14} />
+    <path d="M352 256h24" stroke="#8a5a20" strokeWidth="6" />
+    {gear(tinyAt, tinyPhase, '#c8743f', 2, spokes(tinyAt.cx, tinyAt.cy, 25, 3, 8), '#efc65c')}
+    {gear(G.small, smallPhase, '#a7b1c0', -10 / 6, spokes(G.small.cx, G.small.cy, 32, 4, 9, 45), '#efc65c')}
+    {gear(G.big, bigPhase, '#d9a53a', 1, spokes(G.big.cx, G.big.cy, 54, 5, 15, -90), '#8b95a5')}
+    <g className="dca-fx dca-fx-gear-glint" style={origin(G.big.cx, G.big.cy)}>
+      <path d={`M${G.big.cx - 70} ${G.big.cy - 40}a80 80 0 0 1 60-38`} stroke="#fff3c4" strokeWidth="10" strokeLinecap="round" fill="none" />
     </g>
+    <S d="M404 404v-38a14 14 0 0 1 14-14h188a14 14 0 0 1 14 14v38Z" fill="#8a5a20" stroke={16} />
+    <path d="M412 366h200" stroke="#b8733f" strokeWidth="8" strokeLinecap="round" />
+    <Detail><g fill="#efc65c"><circle cx="426" cy="388" r="6" /><circle cx="598" cy="388" r="6" /></g></Detail>
+    <circle cx="512" cy="380" r="22" fill="#fff8e6" stroke="#efc65c" strokeWidth="7" />
+    <path d="M498 380a14 14 0 0 1 24-10" stroke="#5aa6ba" strokeWidth="5" fill="none" />
+    <path d="M522 370a14 14 0 0 1 4 10" stroke="#e8654f" strokeWidth="5" fill="none" />
+    <g className="dca-fx-gauge" style={origin(512, 382)}><path d="M512 382 512 364" stroke="#2b2f3a" strokeWidth="5" strokeLinecap="round" /></g>
   </>
 }
 

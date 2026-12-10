@@ -2,7 +2,7 @@ export const slots = ['head', 'face', 'hand', 'back', 'skin'] as const
 export type Slot = typeof slots[number]
 export const rarities = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const
 export type Rarity = typeof rarities[number]
-export const seriesIds = ['everyday', 'dev', 'tech', 'fantasy', 'nature', 'snack', 'critters', 'costume'] as const
+export const seriesIds = ['everyday', 'dev', 'tech', 'fantasy', 'nature', 'snack', 'critters', 'costume', 'cyberpunk', 'arcane', 'steampunk'] as const
 export type Series = typeof seriesIds[number]
 export const zones = ['top', 'brow', 'rim', 'screen', 'hand', 'back', 'body'] as const
 export type Zone = typeof zones[number]
@@ -52,6 +52,9 @@ export const items = [
   object('gears', 'epic', 'dev'), object('rain-cloud', 'epic', 'nature'), object('maneki-neko', 'legendary', 'critters'),
   object('twin-tails', 'rare', 'costume'), hat('plush-bunny-hood', 'uncommon', 'costume'), hat('dino-hood', 'rare', 'costume'),
   object('idol-crown', 'epic', 'costume'), object('vocal-twintails', 'legendary', 'costume'),
+  object('neon-skyline', 'legendary', 'cyberpunk'), object('fiber-mohawk', 'rare', 'cyberpunk'),
+  object('starlit-circlet', 'legendary', 'arcane'), object('wanderer-hat', 'epic', 'arcane'),
+  object('airship', 'legendary', 'steampunk'), object('stovepipe-topper', 'epic', 'steampunk'),
 
   brow('headlamp', 'common', 'nature'), { ...brow('snorkel-mask', 'uncommon', 'nature'), zones: ['brow', 'rim'] },
   rim('bow-tie', 'common', 'everyday'), rim('neckerchief', 'common', 'everyday'), rim('ear-pencil', 'common', 'dev'), rim('sticky-note', 'common', 'everyday'),
@@ -60,9 +63,12 @@ export const items = [
   rim('usb-stick', 'uncommon', 'tech'), rim('heart-clip', 'uncommon', 'everyday'), rim('candy-necklace', 'uncommon', 'snack'),
   rim('songbird', 'rare', 'critters'), rim('sheriff-star', 'rare', 'everyday'), rim('amulet', 'epic', 'fantasy'),
   rim('ribbon-choker', 'common', 'costume'), rim('neko-clip', 'uncommon', 'costume'),
+  brow('optic-implant', 'rare', 'cyberpunk'), rim('chrome-jaw', 'uncommon', 'cyberpunk'),
+  { ...brow('sage-whiskers', 'uncommon', 'arcane'), zones: ['brow', 'rim'] }, brow('aviator-goggles', 'rare', 'steampunk'),
   faceplate('mecha-faceplate', 'rare', 'tech'), faceplate('pixel-screen', 'rare', 'dev'), faceplate('segment-display', 'rare', 'dev'), faceplate('knight-visor', 'rare', 'fantasy'),
   faceplate('gold-faceplate', 'epic', 'tech'), faceplate('porthole-helmet', 'epic', 'nature'), faceplate('neon-visor', 'legendary', 'tech'), faceplate('dragon-visor', 'legendary', 'fantasy'),
   faceplate('code-rain', 'legendary', 'dev'), faceplate('starry-visor', 'legendary', 'costume'),
+  faceplate('glitch-visor', 'legendary', 'cyberpunk'), faceplate('runeglass-visor', 'epic', 'arcane'), faceplate('gauge-visor', 'epic', 'steampunk'),
 
   hand('task-board', 'common', 'dev'), hand('wrench', 'common', 'dev'), hand('coffee-mug', 'common', 'dev'),
   hand('paintbrush', 'common', 'everyday'), hand('boba-tea', 'common', 'snack'),
@@ -75,6 +81,10 @@ export const items = [
   hand('pickaxe', 'rare', 'everyday'), hand('bug-net', 'rare', 'dev'), hand('glow-stick', 'rare', 'costume'),
   hand('magic-wand', 'epic', 'fantasy'), hand('staff', 'epic', 'fantasy'), hand('trophy', 'epic', 'everyday'), hand('hot-pepper', 'epic', 'snack'), hand('plasma-globe', 'epic', 'tech'),
   hand('energy-blade', 'legendary', 'tech'), hand('thunder-hammer', 'legendary', 'tech'), hand('master-key', 'legendary', 'dev'), hand('pet-dragon', 'legendary', 'fantasy'),
+  hand('wayfarer-map', 'common', 'arcane'), hand('spyglass', 'uncommon', 'steampunk'),
+  hand('neon-umbrella', 'rare', 'cyberpunk'), hand('runebound-tome', 'rare', 'arcane'), hand('pocket-watch', 'rare', 'steampunk'),
+  hand('cyberdeck', 'epic', 'cyberpunk'), hand('veil-ring', 'epic', 'arcane'),
+  hand('mono-katana', 'legendary', 'cyberpunk'), hand('wardstaff', 'legendary', 'arcane'), hand('rivet-gun', 'legendary', 'steampunk'),
 
   back('cape', 'common', 'fantasy'), back('crescent-moon', 'common', 'nature'),
   back('kite', 'common', 'everyday'), back('solar-panels', 'common', 'tech'), back('power-cord', 'common', 'dev'), back('surfboard', 'common', 'nature'),
@@ -88,6 +98,9 @@ export const items = [
   back('tesla-coils', 'epic', 'tech'), back('chibi-devil', 'epic', 'costume'),
   back('fin-funnels', 'legendary', 'tech'), back('dragon-wings', 'legendary', 'fantasy'), back('twin-blades', 'legendary', 'fantasy'),
   back('great-wave', 'legendary', 'nature'), back('cloud-dragon', 'legendary', 'critters'),
+  back('power-cell', 'uncommon', 'cyberpunk'), back('starweave-cloak', 'rare', 'arcane'),
+  back('holo-wings', 'epic', 'cyberpunk'), back('ornithopter', 'epic', 'steampunk'),
+  back('hoard-wyrm', 'legendary', 'arcane'), back('boiler-pack', 'legendary', 'steampunk'),
 
   skin('stripes', 'common', 'everyday'), skin('split', 'common', 'everyday'), skin('hoops', 'common', 'everyday'),
   skin('sunburst', 'uncommon', 'nature'), skin('dipped', 'uncommon', 'everyday'), skin('quartered', 'uncommon', 'everyday'), skin('bowtie', 'uncommon', 'everyday'),
@@ -97,6 +110,8 @@ export const items = [
   skin('candy', 'epic', 'everyday'), skin('racer', 'epic', 'everyday'), skin('plush-fleece', 'epic', 'costume'),
   skin('holographic', 'legendary', 'tech'), skin('galaxy', 'legendary', 'fantasy'), skin('thermal', 'legendary', 'tech'),
   skin('prism', 'legendary', 'tech'), skin('void', 'legendary', 'fantasy'),
+  skin('waistcoat', 'uncommon', 'steampunk'), skin('deepstone-runes', 'rare', 'arcane'), skin('brass-plating', 'rare', 'steampunk'),
+  skin('rain-jacket', 'epic', 'cyberpunk'), skin('moonsilver-mail', 'epic', 'arcane'),
 ] as const
 
 export type Item = typeof items[number]

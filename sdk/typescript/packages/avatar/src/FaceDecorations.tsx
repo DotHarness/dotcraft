@@ -1,9 +1,12 @@
-import { useId, type ReactNode } from 'react'
+import { useId, type CSSProperties, type ReactNode } from 'react'
 import type { FaceId, Zone } from './items.js'
 import { itemOf } from './items.js'
 import type { Faceplate } from './MascotRig.js'
-import { Detail, Glow, Silhouette as S, useClipId } from './DecorationShapes.js'
+import { Detail, FaceplateLayer, FaceplateSurface, Glow, Silhouette as S, useClipId } from './DecorationShapes.js'
 import { CostumeFaceDecoration, StarryVisorEyes, StarryVisorPlate } from './CostumeDecorations.js'
+import { CyberpunkFaceDecoration, CyberpunkFaceplateEyes, CyberpunkFaceplatePlate } from './series/CyberpunkDecorations.js'
+import { ArcaneFaceDecoration, ArcaneFaceplateEyes, ArcaneFaceplatePlate } from './series/ArcaneDecorations.js'
+import { SteampunkFaceDecoration, SteampunkFaceplateEyes, SteampunkFaceplatePlate } from './series/SteampunkDecorations.js'
 
 const snorkelTube = 'M792 458V372q0-30 28-40'
 const mark = 'var(--dca-held-mark, #3161f7)'
@@ -144,7 +147,7 @@ export function FaceDecoration({ id }: { id: FaceId }) {
       </g>
       <circle cx="512" cy="812" r="8" fill="#efc65c" stroke="#fff" strokeWidth="8" paintOrder="stroke fill" />
     </>
-    default: return <CostumeFaceDecoration id={id} />
+    default: return <><CostumeFaceDecoration id={id} /><CyberpunkFaceDecoration id={id} /><ArcaneFaceDecoration id={id} /><SteampunkFaceDecoration id={id} /></>
   }
 }
 
@@ -351,13 +354,7 @@ export function FaceplatePlate({ id }: { id: FaceId }) {
       {topLight('#ffd970', .9)}
       <path d="M307 700v67h410v-67q-205 40-410 0Z" fill="#d9a53a" opacity=".85" />
     </Plate></g>
-    case 'neon-visor': return <g data-faceplate={id}><Plate fill="#1d2433">
-      <path d="M307 476h410v70q-205-34-410 0Z" fill="#3a4358" opacity=".55" />
-      <g className="dca-fx dca-fx-scan">
-        <rect x="330" y="476" width="46" height="291" fill="#4de3ff" opacity=".16" />
-        <rect x="348" y="476" width="10" height="291" fill="#4de3ff" opacity=".45" />
-      </g>
-    </Plate></g>
+    case 'neon-visor': return <SynthwavePlate />
     case 'segment-display': return <g data-faceplate={id}><Plate fill="#b7c49a">{topLight('#c8d4ad', .8)}</Plate></g>
     case 'knight-visor': return <g data-faceplate={id}><Plate fill="#a7b1c0">
       {topLight('#c3cad6', .8)}
@@ -373,6 +370,9 @@ export function FaceplatePlate({ id }: { id: FaceId }) {
       <g className="dca-fx dca-fx-scanline" opacity=".35"><path d={rain.glyphs} fill="#7dff8a" /><path d={rain.heads} fill="#d9ffe0" /></g>
     </Plate></g>
     case 'starry-visor': return <StarryVisorPlate />
+    case 'glitch-visor': return <CyberpunkFaceplatePlate id={id} />
+    case 'runeglass-visor': return <ArcaneFaceplatePlate id={id} />
+    case 'gauge-visor': return <SteampunkFaceplatePlate id={id} />
     default: return null
   }
 }
@@ -382,13 +382,16 @@ export function FaceplateEyes({ id }: { id: FaceId }) {
     case 'mecha-faceplate': return <MechaEyes />
     case 'pixel-screen': return <PixelEyes />
     case 'gold-faceplate': return <GoldEyes />
-    case 'neon-visor': return <NeonEyes />
+    case 'neon-visor': return <SynthwaveEyes />
     case 'segment-display': return <SegmentEyes />
     case 'knight-visor': return <KnightEyes />
     case 'porthole-helmet': return <g transform="translate(512 622) scale(.75) translate(-512 -618)"><NeonEyes /></g>
     case 'dragon-visor': return <DragonEyes />
     case 'code-rain': return <CodeRainEyes />
     case 'starry-visor': return <StarryVisorEyes />
+    case 'glitch-visor': return <CyberpunkFaceplateEyes id={id} />
+    case 'runeglass-visor': return <ArcaneFaceplateEyes id={id} />
+    case 'gauge-visor': return <SteampunkFaceplateEyes id={id} />
     default: return null
   }
 }
@@ -396,4 +399,64 @@ export function FaceplateEyes({ id }: { id: FaceId }) {
 export function faceplateOf(id: FaceId | 'none'): Faceplate | undefined {
   if (id === 'none' || !isFaceplate(id)) return undefined
   return { plate: <FaceplatePlate id={id} />, eyes: <FaceplateEyes id={id} /> }
+}
+const star4 = (cx: number, cy: number, r: number) =>
+  `M${cx} ${cy - r}Q${cx + r * .22} ${cy - r * .22} ${cx + r} ${cy}Q${cx + r * .22} ${cy + r * .22} ${cx} ${cy + r}Q${cx - r * .22} ${cy + r * .22} ${cx - r} ${cy}Q${cx - r * .22} ${cy - r * .22} ${cx} ${cy - r}Z`
+const origin = (x: number, y: number, extra?: CSSProperties): CSSProperties => ({ transformOrigin: `${x}px ${y}px`, ...extra })
+const gridLines = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(k => `M512 690L${512 + (k - 4) * 150} 790`).join('')
+const scanlines = Array.from({ length: 24 }, (_, k) => `M307 ${480 + k * 12}h410`).join('')
+const neonEyes = {
+  neutral: 'M398 602a24 24 0 0 1 24-24h16a24 24 0 0 1 24 24v32a24 24 0 0 1-24 24h-16a24 24 0 0 1-24-24ZM562 602a24 24 0 0 1 24-24h16a24 24 0 0 1 24 24v32a24 24 0 0 1-24 24h-16a24 24 0 0 1-24-24Z',
+  happy: 'M398 606a24 24 0 0 1 24-24h16a24 24 0 0 1 24 24v26q-32-22-64 0ZM562 606a24 24 0 0 1 24-24h16a24 24 0 0 1 24 24v26q-32-22-64 0Z',
+  operator: 'M400 610h64v36h-64ZM560 610h64v36h-64Z',
+  sleep: 'M398 648h64v10h-64ZM562 648h64v10h-64Z',
+}
+
+function SynthwavePlate() {
+  const sunClip = useClipId()
+  return <FaceplateSurface id="neon-visor" fill="#130f26">
+    <rect x="307" y="476" width="410" height="214" fill="#1d1440" />
+    <defs>
+      <clipPath id={sunClip}><rect x="430" y="600" width="164" height="90" /></clipPath>
+      <linearGradient id={`${sunClip}-g`} x1="0" y1="634" x2="0" y2="690" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#ffd166" /><stop offset="1" stopColor="#ff4f9a" /></linearGradient>
+    </defs>
+    <g clipPath={`url(#${sunClip})`}>
+      <Glow blur={18}><circle cx="512" cy="690" r="70" fill="#ff5fa2" opacity=".6" /></Glow>
+      <circle cx="512" cy="690" r="58" fill={`url(#${sunClip}-g)`} />
+      <path d="M430 662h164v5H430ZM430 673h164v6H430ZM430 683h164v7H430Z" fill="#1d1440" />
+    </g>
+    <path d="M307 690h410" stroke="#ff5fa2" strokeWidth="5" />
+    <Glow blur={8}><path d="M307 690h410" stroke="#ff5fa2" strokeWidth="10" /></Glow>
+    <path d={gridLines} stroke="#c14aff" strokeWidth="3" opacity=".7" />
+    <g className="dca-fx dca-fx-synth-grid" stroke="#c14aff" strokeWidth="3" opacity=".8">
+      <path d={[7.5, 12, 19.2, 30.7, 49.2, 78.6].map(dy => `M307 ${690 + dy}h410`).join('')} />
+    </g>
+    <path d={scanlines} stroke="#000" strokeWidth="4" opacity=".18" />
+    <g className="dca-fx dca-fx-scan">
+      <rect x="330" y="476" width="46" height="214" fill="#4de3ff" opacity=".12" />
+      <rect x="348" y="476" width="8" height="214" fill="#4de3ff" opacity=".4" />
+    </g>
+    <g className="dca-fx dca-fx-synth-slice">
+      <rect x="307" y="604" width="410" height="14" fill="#4de3ff" opacity=".5" />
+      <rect x="307" y="640" width="410" height="6" fill="#ff5fa2" opacity=".7" />
+    </g>
+  </FaceplateSurface>
+}
+
+function SynthwaveEyes() {
+  const layer = (name: keyof typeof neonEyes, glowOpacity: number, coreOpacity = 1, extra?: ReactNode) =>
+    <FaceplateLayer expression={name} extra={extra}>
+      <g className="dca-fx-synth-jitter">
+        <g transform="translate(-6 0)"><path className="dca-fx dca-fx-synth-rgb-m" d={neonEyes[name]} fill="#ff4fd8" opacity=".75" /></g>
+        <g transform="translate(6 0)"><path className="dca-fx dca-fx-synth-rgb-c" d={neonEyes[name]} fill="#36e7ff" opacity=".75" /></g>
+        <Glow blur={12}><path d={neonEyes[name]} fill="#4de3ff" opacity={glowOpacity} /></Glow>
+        <path d={neonEyes[name]} fill="#e8fdff" opacity={coreOpacity} />
+      </g>
+    </FaceplateLayer>
+  return <>
+    {layer('neutral', .9)}
+    {layer('happy', 1, 1, <path className="dca-fx dca-fx-sparkle-solo" d={star4(664, 572, 14)} fill="#ff9be0" style={origin(664, 572)} />)}
+    {layer('operator', .7)}
+    {layer('sleep', .3, .4)}
+  </>
 }

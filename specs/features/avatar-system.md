@@ -110,7 +110,7 @@ Every item declares:
 | `id` | Stable identifier (`<item>` for built-in items, `<namespace>:<item>` for pack items). |
 | `slot` | One of the five slots. |
 | `rarity` | `common`, `uncommon`, `rare`, `epic`, or `legendary`. |
-| `series` | Thematic family: built-in `everyday`, `dev`, `tech`, `fantasy`, `nature`, `snack`, `critters`, or `costume`, or a pack-qualified `<namespace>:<series>`. |
+| `series` | Thematic family: built-in `everyday`, `dev`, `tech`, `fantasy`, `nature`, `snack`, `critters`, `costume`, `cyberpunk`, `arcane`, or `steampunk`, or a pack-qualified `<namespace>:<series>`. |
 | `zones` | Regions the item occupies, from `top`, `brow`, `rim`, `screen`, `hand`, `back`, `body`. |
 
 Presentation metadata (display name, defining feature, object palette, mounting explanation) lives

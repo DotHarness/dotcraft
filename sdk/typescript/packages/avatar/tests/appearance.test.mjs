@@ -48,7 +48,7 @@ test('large samples follow slot presence and rarity weights, reach every item an
 })
 
 test('equip clears conflicting slots and reports them', () => {
-  const base = { ...deriveAppearance('Reviewer'), face: 'neon-visor' }
+  const base = { ...originalAppearance, head: 'beanie', face: 'neon-visor' }
   assert.ok(canEquip(base, 'face', 'neon-visor'))
   assert.ok(!canEquip(base, 'face', 'headlamp'))
   const lamp = equip({ ...base, head: 'rubber-duck' }, 'face', 'headlamp')

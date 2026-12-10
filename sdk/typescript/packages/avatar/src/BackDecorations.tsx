@@ -2,6 +2,9 @@ import { useId, type CSSProperties, type ReactNode } from 'react'
 import type { BackId } from './items.js'
 import { Detail, Glow, Silhouette as S, useClipId } from './DecorationShapes.js'
 import { CostumeBackDecoration } from './CostumeDecorations.js'
+import { CyberpunkBackDecoration } from './series/CyberpunkDecorations.js'
+import { ArcaneBackDecoration, ArcaneBackFrontDecoration } from './series/ArcaneDecorations.js'
+import { SteampunkBackDecoration, SteampunkBackFrontDecoration } from './series/SteampunkDecorations.js'
 import { CloudDragon, CloudDragonFront } from './CloudDragon.js'
 import { n0, oval, tube, type Pt } from './spine.js'
 
@@ -24,10 +27,6 @@ const batWing = {
 const butterflyWing = {
   outer: 'M272 540C190 380 60 340 20 420c-14 56 50 96 110 120-80 12-120 70-80 130 56 56 160 26 232-40Z',
   inner: 'M262 560c-70-120-170-150-196-90-8 40 44 70 96 90-60 14-90 60-60 100 46 40 130 14 180-44Z',
-}
-const angelWing = {
-  outer: 'M272 520C180 440 80 420 40 470c20 50 70 70 120 80-60 20-90 60-70 100 50 20 110 0 160-40-30 40-30 80 0 100 40-10 80-60 100-120Z',
-  inner: 'M262 540C190 480 110 462 78 492c16 36 56 52 96 60-46 16-70 46-56 76 40 14 90-4 130-36-20 30-16 58 8 70 30-10 58-46 72-92Z',
 }
 const dragonWing = {
   outer: 'M272 500C160 380 60 300 20 340c0 60 60 100 100 130-60 30-100 90-80 150 60 10 130-20 190-70-40 60-40 120 0 150 60-20 100-90 110-160Z',
@@ -239,7 +238,7 @@ function Spray({ drops }: { drops: Drop[] }) {
     <circle cx={x} cy={y} r={r + 9} fill="#fff" /><circle cx={x} cy={y} r={r} fill={sea.band} /><circle cx={x - r * .25} cy={y - r * .25} r={r * .55} fill={sea.foam} />
   </g>)}</g>
 }
-// All contours are drawn before all fills so masses on different clocks overlap without seams; foam keeps a water-coloured rim off the white outline.
+// All contours are drawn before all fills so masses on different clocks overlap without seams. Foam keeps a water-coloured rim off the white outline.
 function Water({ masses }: { masses: WaterMass[] }) {
   return <g strokeLinejoin="round">
     {masses.map((m, i) => <g key={`c${i}`} className={m.motion} style={{ transformOrigin: m.pivot }}>
@@ -294,10 +293,7 @@ export function BackDecoration({ id }: { id: BackId }) {
     </>
     case 'bat-wings': return <Wings {...batWing} fill="#5b3a8c" lining="#3d2563" />
     case 'butterfly-wings': return <Wings {...butterflyWing} fill="#f2a0b4" lining="#fff3c4" />
-    case 'angel-wings': return <>
-      <Glow blur={22} className="dca-fx-pulse">{mirrored(<path d={angelWing.outer} fill="#fff7dc" opacity=".6" />)}</Glow>
-      <Wings {...angelWing} fill="#fff" lining="#dfe4ff" outline="#b9c4ff" flap="dca-fx-flap-slow" />
-    </>
+    case 'angel-wings': return <SeraphWings />
     case 'dragon-wings': return mirrored(<>
       <Wing outer={dragonWing.outer} fill="#b23a48" flap="dca-fx-dragon-flap">
         <path className="dca-fx-wing-ignite" d={dragonWing.inner} fill="#7f2634" />
@@ -446,7 +442,7 @@ export function BackDecoration({ id }: { id: BackId }) {
     </>
     case 'great-wave': return <Water masses={[curl, swell]} />
     case 'cloud-dragon': return <CloudDragon />
-    default: return <CostumeBackDecoration id={id} />
+    default: return <><CostumeBackDecoration id={id} /><CyberpunkBackDecoration id={id} /><ArcaneBackDecoration id={id} /><SteampunkBackDecoration id={id} /></>
   }
 }
 
@@ -455,7 +451,39 @@ export function BackFrontDecoration({ id }: { id: BackId }) {
     case 'koi-orbit': return <g data-back-front={id} transform={koiOrbit}><KoiBodies side="front" /></g>
     case 'donut-floatie': return <g data-back-front={id}><Floatie side="front" /></g>
     case 'cloud-dragon': return <g data-back-front={id}><CloudDragonFront /></g>
+    case 'hoard-wyrm':
+    case 'starweave-cloak': return <g data-back-front={id}><ArcaneBackFrontDecoration id={id} /></g>
+    case 'boiler-pack': return <g data-back-front={id}><SteampunkBackFrontDecoration id={id} /></g>
     default: return null
   }
 }
-export function hasFrontPart(id: BackId): boolean { return id === 'koi-orbit' || id === 'donut-floatie' || id === 'cloud-dragon' }
+export function hasFrontPart(id: BackId): boolean { return id === 'koi-orbit' || id === 'donut-floatie' || id === 'cloud-dragon' || id === 'hoard-wyrm' || id === 'starweave-cloak' || id === 'boiler-pack' }
+const delay = (seconds: number): CSSProperties => ({ animationDelay: `${seconds}s` })
+const origin = (x: number, y: number, extra?: CSSProperties): CSSProperties => ({ transformOrigin: `${x}px ${y}px`, ...extra })
+const vars = (values: Record<string, string | number>, extra?: CSSProperties) => ({ ...values, ...extra }) as CSSProperties
+
+const seraphOuter = 'M322 450C306 340 262 230 200 156C186 140 162 148 166 170C170 196 168 222 160 244C150 262 140 282 140 302C152 306 160 316 160 330C146 342 136 360 138 380C152 384 162 396 162 410C150 424 144 442 148 460C166 460 182 470 186 486C210 484 236 492 250 510Z'
+const seraphMid = 'M316 460C302 370 268 286 220 220C216 250 206 274 194 294C204 300 208 312 204 326C198 342 192 356 192 372C204 378 210 390 208 404C204 420 200 436 204 452C222 456 236 466 244 480C262 482 280 492 290 506Z'
+const seraphInner = 'M312 468C300 400 276 340 244 292C240 318 232 338 222 356C230 364 232 376 228 390C226 410 226 428 232 444C248 448 262 458 270 472C284 478 296 488 304 500Z'
+const fallingFeather = 'M0-22C10-14 12 6 0 22C-12 6-10-14 0-22Z'
+
+function SeraphWings() {
+  return <>
+    <g className="dca-fx dca-fx-seraph-burst" style={origin(512, 420)}>
+      <Glow blur={30}><circle cx="512" cy="420" r="230" fill="#fff3c4" opacity=".7" /></Glow>
+    </g>
+    <Glow blur={22} className="dca-fx-pulse">{mirrored(<path d={seraphOuter} transform="translate(26 12)" fill="#fff4cf" opacity=".55" />)}</Glow>
+    {mirrored(<g transform="translate(26 12)"><g className="dca-fx-seraph-wing" style={origin(318, 470)}>
+      <path d={seraphOuter} fill="#c9d3ff" stroke="#fff" strokeWidth="18" strokeLinejoin="round" paintOrder="stroke fill" />
+      <path d={seraphMid} fill="#e6ebff" />
+      <path d={seraphInner} fill="#fff8e1" />
+      <path d="M318 462C302 350 260 240 204 164" stroke="#efc65c" strokeWidth="9" strokeLinecap="round" fill="none" />
+      <Detail><path d="M172 300q14 2 22 10M170 384q14 2 22 10M178 458q14 2 22 10" stroke="#a9b6f5" strokeWidth="6" strokeLinecap="round" fill="none" /></Detail>
+    </g></g>)}
+    <g fill="#fff" stroke="#c7cff7" strokeWidth="4">
+      <g transform="translate(170 560)"><path className="dca-fx dca-fx-seraph-feather" d={fallingFeather} /></g>
+      <g transform="translate(860 520)"><path className="dca-fx dca-fx-seraph-feather" d={fallingFeather} style={delay(.35)} /></g>
+      <g transform="translate(150 450)"><path className="dca-fx dca-fx-seraph-feather" d={fallingFeather} style={delay(.7)} /></g>
+    </g>
+  </>
+}

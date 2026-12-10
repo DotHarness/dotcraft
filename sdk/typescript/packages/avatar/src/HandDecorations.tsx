@@ -1,7 +1,10 @@
-import { useId } from 'react'
+import { useId, type CSSProperties, type ReactNode } from 'react'
 import type { HandId } from './items.js'
-import { Glow, Plane, useClipId } from './DecorationShapes.js'
+import { Detail, Glow, Plane, Silhouette as S, useClipId } from './DecorationShapes.js'
 import { CostumeHandDecoration } from './CostumeDecorations.js'
+import { CyberpunkHandDecoration } from './series/CyberpunkDecorations.js'
+import { ArcaneHandDecoration } from './series/ArcaneDecorations.js'
+import { SteampunkHandDecoration } from './series/SteampunkDecorations.js'
 import { lock, tube, type Pt } from './spine.js'
 
 const mark = 'var(--dca-held-mark, #3161f7)'
@@ -55,25 +58,8 @@ export function HandDecoration({ id }: { id: HandId }) {
       <rect x="748" y="694" width="104" height="22" fill={mark} />
       <ellipse cx="800" cy="656" rx="42" ry="10" fill="#5a3c2a" />
     </g>}
-    {id === 'magic-wand' && <g transform="translate(233 640) rotate(-20) scale(1.1) translate(-800 -720)">
-      <g className="dca-fx dca-fx-sparkle" fill="#fff3c4">
-        <path d="M748 560l6 14 14 6-14 6-6 14-6-14-14-6 14-6Z" />
-        <path d="M856 556l5 11 11 5-11 5-5 11-5-11-11-5 11-5Z" style={{ animationDelay: '.6s' }} />
-        <path d="M838 636l4 9 9 4-9 4-4 9-4-9-9-4 9-4Z" style={{ animationDelay: '1.1s' }} />
-      </g>
-      <path d="M800 604v168" stroke="#fff" strokeWidth="40" />
-      <path d="M800 604v168" stroke="#3b2f5c" strokeWidth="22" />
-      <path d="M800 551 808 574 832 574 813 589 820 612 800 599 780 612 787 589 768 574 792 574Z" fill="#f6b500" stroke="#fff" strokeWidth="14" paintOrder="stroke fill" />
-    </g>}
-    {id === 'energy-blade' && <g transform="translate(233 640) rotate(-12) scale(.9) translate(-800 -760)">
-      <g className="dca-fx-blade" style={{ transformOrigin: '800px 716px' }}>
-        <Glow blur={14} className="dca-fx-pulse"><rect className="dca-fx-blade-color" x="778" y="420" width="44" height="300" rx="22" fill="#4de3ff" opacity=".7" /></Glow>
-        <rect className="dca-fx-blade-color" x="786" y="420" width="28" height="298" rx="14" fill="#4de3ff" stroke="#fff" strokeWidth="10" paintOrder="stroke fill" />
-        <rect x="795" y="432" width="10" height="276" rx="5" fill="#e6fbff" />
-      </g>
-      <rect x="777" y="712" width="46" height="18" rx="6" fill="#8b95a5" stroke="#fff" strokeWidth="10" paintOrder="stroke fill" />
-      <rect x="783" y="726" width="34" height="90" rx="12" fill="#2a3140" stroke="#fff" strokeWidth="14" paintOrder="stroke fill" />
-    </g>}
+    {id === 'magic-wand' && <StarlightWand />}
+    {id === 'energy-blade' && <PlasmaSaber />}
     {id === 'thunder-hammer' && <ThunderHammer />}
     {id === 'paintbrush' && <g transform="translate(233 640) rotate(-25) translate(-800 -720)">
       <rect x="788" y="660" width="24" height="180" rx="12" fill="#e0ad84" stroke="#fff" strokeWidth="14" paintOrder="stroke fill" />
@@ -251,18 +237,7 @@ export function HandDecoration({ id }: { id: HandId }) {
       <ellipse cx="767" cy="432" rx="72" ry="30" transform="rotate(-8 767 432)" stroke="#fff" strokeWidth="32" />
       <ellipse cx="767" cy="432" rx="72" ry="30" transform="rotate(-8 767 432)" stroke={mark} strokeWidth="14" />
     </g>}
-    {id === 'hot-pepper' && <g transform="translate(233 640) scale(1.1) translate(-800 -640)">
-      <Glow blur={12} className="dca-fx-pulse"><ellipse cx="744" cy="452" rx="34" ry="44" fill="#ffb347" opacity=".8" /></Glow>
-      <g className="dca-fx dca-fx-flame" style={{ transformOrigin: '742px 488px' }}>
-        <path d="M742 488C712 476 706 446 722 420c4 14 12 20 20 20-4-22 6-40 24-50-4 24 10 38 12 58 2 22-14 36-36 40Z" fill="#ffb347" stroke="#fff" strokeWidth="10" paintOrder="stroke fill" />
-        <path d="M744 480c-14-6-18-22-10-36 4 8 10 10 14 10 0-12 4-22 12-28-2 14 6 24 6 36s-8 20-22 18Z" fill="#ffe08a" />
-      </g>
-      <path d="M808 656c4 16 14 26 30 28" stroke="#fff" strokeWidth="28" />
-      <path d="M808 656c4 16 14 26 30 28" stroke="#3f8f4f" strokeWidth="12" />
-      <path d="M762 640C742 604 732 566 736 530c2-20 0-32-6-44-4-8 4-14 12-8 22 14 40 44 52 72 14 32 34 54 46 80Z" fill="#e8654f" stroke="#fff" strokeWidth="14" paintOrder="stroke fill" />
-      <path d="M776 612c-12-24-20-50-22-80" stroke="#fff" strokeWidth="9" opacity=".55" />
-      <path d="M756 648c-2-18 16-30 44-30s48 12 46 30c-14 12-76 12-90 0Z" fill="#4fae6a" stroke="#fff" strokeWidth="12" paintOrder="stroke fill" />
-    </g>}
+    {id === 'hot-pepper' && <GhostPepper />}
     {id === 'plasma-globe' && <g transform="translate(233 640) translate(-800 -640)">
       <path d="M756 684h88l-10-62h-68Z" fill="#1d2433" stroke="#fff" strokeWidth="14" paintOrder="stroke fill" />
       <rect x="772" y="602" width="56" height="22" rx="6" fill="#3c4658" stroke="#fff" strokeWidth="10" paintOrder="stroke fill" />
@@ -278,6 +253,9 @@ export function HandDecoration({ id }: { id: HandId }) {
     {id === 'master-key' && <MasterKey />}
     {id === 'pet-dragon' && <PetDragon />}
     <CostumeHandDecoration id={id} />
+    <CyberpunkHandDecoration id={id} />
+    <ArcaneHandDecoration id={id} />
+    <SteampunkHandDecoration id={id} />
   </g>
 }
 
@@ -402,4 +380,124 @@ function PetDragon() {
       </g>
     </g>
   </g>
+}
+const star4 = (cx: number, cy: number, r: number) =>
+  `M${cx} ${cy - r}Q${cx + r * .22} ${cy - r * .22} ${cx + r} ${cy}Q${cx + r * .22} ${cy + r * .22} ${cx} ${cy + r}Q${cx - r * .22} ${cy + r * .22} ${cx - r} ${cy}Q${cx - r * .22} ${cy - r * .22} ${cx} ${cy - r}Z`
+const mirrored = (art: ReactNode) => <>{art}<g transform="matrix(-1 0 0 1 1024 0)">{art}</g></>
+const delay = (seconds: number): CSSProperties => ({ animationDelay: `${seconds}s` })
+const origin = (x: number, y: number, extra?: CSSProperties): CSSProperties => ({ transformOrigin: `${x}px ${y}px`, ...extra })
+const vars = (values: Record<string, string | number>, extra?: CSSProperties) => ({ ...values, ...extra }) as CSSProperties
+
+const saberSparks = [[-70, 30], [-30, 34], [10, 28], [48, 30], [84, 24]].map(([a, r]) =>
+  burst(800 + 70 * Math.sin(a * Math.PI / 180), 400 - 70 * Math.cos(a * Math.PI / 180), r * .6, r * .22, 4))
+
+function PlasmaSaber() {
+  const clip = useClipId()
+  const blade = 'M780 712V420a20 20 0 0 1 40 0V712Z'
+  return <g transform="translate(233 640) rotate(-12) scale(.9) translate(-800 -760)">
+    <g className="dca-fx-saber-twirl" style={origin(800, 740)}>
+      <g className="dca-fx-saber-blade" style={origin(800, 712)}>
+        <Glow blur={20} className="dca-fx-saber-hum-glow"><path className="dca-fx-saber-tint" d="M764 716V420a36 36 0 0 1 72 0V716Z" fill="#4de3ff" opacity=".8" /></Glow>
+        <path className="dca-fx-saber-tint" d={blade} fill="#4de3ff" stroke="#fff" strokeWidth="12" strokeLinejoin="round" paintOrder="stroke fill" />
+        <defs><clipPath id={clip}><path d={blade} /></clipPath></defs>
+        <g clipPath={`url(#${clip})`}>
+          <rect className="dca-fx-saber-core" x="792" y="410" width="16" height="304" rx="8" fill="#f2feff" />
+          <g className="dca-fx dca-fx-saber-flow" fill="#ffffff">
+            {[0, 1, 2, 3, 4, 5].map(k => <rect key={k} x="786" y={420 + k * 60} width="28" height="18" rx="9" opacity=".55" />)}
+          </g>
+        </g>
+      </g>
+      <g className="dca-fx dca-fx-saber-flash" style={origin(800, 708)}>
+        <path d={burst(800, 708, 92, 36, 8, 22.5)} fill="#4de3ff" stroke="#fff" strokeWidth="12" strokeLinejoin="round" paintOrder="stroke fill" />
+        <path d={burst(800, 708, 46, 20, 8, 22.5)} fill="#f2feff" />
+      </g>
+      <g className="dca-fx dca-fx-saber-sparks" fill="#4de3ff" stroke="#fff" strokeWidth="8" strokeLinejoin="round" paintOrder="stroke fill" style={origin(800, 400)}>
+        {saberSparks.map(d => <path key={d} d={d} />)}
+      </g>
+      <S d="M758 700h84l-10 26h-64Z" fill="#c3ccd8" stroke={14} />
+      <path d="M766 700h68" stroke="#8b95a5" strokeWidth="6" strokeLinecap="round" />
+      <S d="M776 722h48v92a14 14 0 0 1-14 14h-20a14 14 0 0 1-14-14Z" fill="#2a3140" stroke={14} />
+      <Detail><path d="M786 748h28M786 768h28M786 788h28" stroke="#4b5568" strokeWidth="7" strokeLinecap="round" /></Detail>
+      <circle className="dca-fx-saber-button" cx="800" cy="734" r="7" fill="#ff5d8f" />
+      <rect x="784" y="822" width="32" height="18" rx="8" fill="#8b95a5" stroke="#fff" strokeWidth="10" paintOrder="stroke fill" />
+    </g>
+  </g>
+}
+
+const wandStar = burst(800, 560, 46, 20, 5)
+const wandStarInner = burst(800, 562, 24, 11, 5)
+const wandBurstStars = [[-80, 96, 18], [-20, 108, 22], [40, 104, 18], [100, 92, 16], [160, 98, 14]].map(([a, d, r]) =>
+  star4(800 + d * Math.sin(a * Math.PI / 180), 560 - d * Math.cos(a * Math.PI / 180), r))
+
+function StarlightWand() {
+  return <g transform="translate(233 640) rotate(-18) scale(1.05) translate(-800 -720)">
+    <g className="dca-fx-wand-flick" style={origin(800, 760)}>
+      <g className="dca-fx-sway" style={origin(800, 640)}>
+        <path d="M802 628c40 8 52 40 34 66-12 18-6 36 14 46" stroke="#fff" strokeWidth="26" strokeLinecap="round" fill="none" />
+        <path d="M802 628c40 8 52 40 34 66-12 18-6 36 14 46" stroke="#ff8fd0" strokeWidth="12" strokeLinecap="round" fill="none" />
+      </g>
+      <S d="M790 604h20l6 170a12 12 0 0 1-12 12h-8a12 12 0 0 1-12-12Z" fill="#3b2f5c" stroke={14} />
+      <rect x="786" y="604" width="28" height="18" rx="6" fill="#f6c343" />
+      <rect x="788" y="720" width="26" height="14" rx="5" fill="#f6c343" />
+      <Detail><path d="M796 640v64" stroke="#6b5a9c" strokeWidth="6" strokeLinecap="round" /></Detail>
+      <g className="dca-fx-wand-ring" style={origin(800, 560)}>
+        <ellipse cx="800" cy="560" rx="78" ry="26" fill="none" stroke="#c4b5fd" strokeWidth="6" strokeDasharray="10 16" strokeLinecap="round" opacity=".9" />
+      </g>
+      <Glow blur={16} className="dca-fx-wand-glow"><path d={wandStar} fill="#ffe680" /></Glow>
+      <g className="dca-fx-wand-star" style={origin(800, 560)}>
+        <path d={wandStar} fill="#f6c343" stroke="#fff" strokeWidth="14" strokeLinejoin="round" paintOrder="stroke fill" />
+        <path d={wandStarInner} fill="#fff3b0" />
+        <circle cx="800" cy="562" r="7" fill="#ff8fd0" />
+      </g>
+      <g className="dca-fx dca-fx-wand-orbit" style={origin(800, 560)}>
+        <path d={star4(878, 560, 12)} fill="#fff" />
+        <path d={star4(722, 560, 9)} fill="#c4b5fd" />
+      </g>
+      <g className="dca-fx dca-fx-wand-nova" style={origin(800, 560)}>
+        <circle cx="800" cy="560" r="70" fill="none" stroke="#fff3b0" strokeWidth="10" />
+      </g>
+      <g className="dca-fx dca-fx-wand-stars" fill="#ffe680" stroke="#fff" strokeWidth="8" strokeLinejoin="round" paintOrder="stroke fill" style={origin(800, 560)}>
+        {wandBurstStars.map(d => <path key={d} d={d} />)}
+      </g>
+    </g>
+    <g className="dca-fx dca-fx-sparkle" fill="#fff3c4">
+      <path d={star4(712, 520, 12)} /><path d={star4(890, 640, 10)} style={delay(.7)} /><path d={star4(870, 480, 8)} style={delay(1.2)} />
+    </g>
+  </g>
+}
+
+const pepperBody = 'M770 652C736 610 722 560 730 516c4-22 2-36-6-48-6-10 4-18 14-12 30 16 52 50 66 84 16 38 40 66 56 98Z'
+const flameOuter = 'M0 0C-30-10-40-44-24-74c4 18 14 26 22 26-8-34 6-62 34-78-8 34 14 54 16 84 2 30-18 44-48 42Z'
+const flameMid = 'M2-8c-18-8-22-28-12-46 4 10 10 14 16 14-2-20 4-36 18-46-4 22 8 34 8 52s-10 28-30 26Z'
+const flameCore = 'M4-14c-8-4-10-14-6-22 2 4 6 6 8 6 0-10 2-16 8-22-2 10 4 16 4 24s-6 14-14 14Z'
+
+function GhostPepper() {
+  return <>
+    <g transform="translate(233 640) rotate(12) scale(1.1) translate(-800 -640)">
+      <g transform="translate(738 470) rotate(-16)">
+        <g className="dca-fx-pepper-flare" style={origin(0, 0)}>
+          <Glow blur={14} className="dca-fx-pulse"><path d={flameOuter} fill="#ff7a1f" /></Glow>
+          <g className="dca-fx-flame" style={origin(0, 0)}>
+            <path d={flameOuter} fill="#ff7a1f" stroke="#fff" strokeWidth="10" strokeLinejoin="round" paintOrder="stroke fill" />
+            <path d={flameMid} fill="#ffc94a" />
+            <path d={flameCore} fill="#fff6d6" />
+          </g>
+        </g>
+        <g className="dca-fx dca-fx-pepper-embers" fill="#ffb347">
+          <circle cx="-6" cy="-60" r="6" /><circle cx="18" cy="-80" r="5" style={delay(.5)} /><circle cx="-20" cy="-90" r="4" style={delay(1)} />
+        </g>
+      </g>
+      <path className="dca-fx-pepper-skin" d={pepperBody} fill="#e23d2e" stroke="#fff" strokeWidth="14" strokeLinejoin="round" paintOrder="stroke fill" />
+      <path d="M786 630c-20-30-34-64-36-100" stroke="#a8231a" strokeWidth="14" strokeLinecap="round" fill="none" opacity=".5" />
+      <Detail><path d="M752 520c2 26 10 52 22 74" stroke="#fff" strokeWidth="9" strokeLinecap="round" fill="none" opacity=".7" /></Detail>
+      <path d="M808 656c4 16 14 26 30 28" stroke="#fff" strokeWidth="28" strokeLinecap="round" />
+      <path d="M808 656c4 16 14 26 30 28" stroke="#3f8f4f" strokeWidth="12" strokeLinecap="round" />
+      <S d="M754 650c-4-20 18-34 46-32s48 14 46 32c-8-6-18-4-24 4-8-8-20-8-28 0-8-8-22-8-30 0-4-6-8-6-10-4Z" fill="#4fae6a" stroke={12} />
+    </g>
+    <g className="dca-fx dca-fx-pepper-steam" fill="#fff" stroke="#e3e8f2" strokeWidth="5">
+      {mirrored(<g transform="translate(262 420)"><g className="dca-fx-pepper-puff">
+        <circle cx="0" cy="0" r="20" /><circle cx="-22" cy="-22" r="16" /><circle cx="-6" cy="-42" r="12" />
+      </g></g>)}
+    </g>
+  </>
 }

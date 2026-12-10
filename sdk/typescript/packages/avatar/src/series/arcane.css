@@ -1,0 +1,131 @@
+@property --dca-ar-veil { syntax: '<number>'; inherits: true; initial-value: 1; }
+
+.dca-ar-ward-dome, .dca-ar-ward-flare,
+.dca-ar-veil-haze, .dca-ar-veil-flash,
+.dca-ar-wyrm-eye, .dca-ar-wyrm-flame,
+.dca-ar-star-rays { opacity: 0; }
+.dca-ar-forge-heat { opacity: .3; }
+.dca-ar-forge-eyes { transform-box: fill-box; transform-origin: center; }
+
+@keyframes dca-ar-sway { 0% { transform: rotate(-1.4deg); } 100% { transform: rotate(1.4deg); } }
+@keyframes dca-ar-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
+@keyframes dca-ar-page { 0%, 55%, 100% { transform: scaleX(1); } 70% { transform: scaleX(-.05); } 80%, 96% { transform: scaleX(-1); } }
+@keyframes dca-ar-brow-l { 0%, 60%, 76%, 100% { transform: translateY(0) rotate(0deg); } 64%, 70% { transform: translateY(-24px) rotate(-6deg); } }
+@keyframes dca-ar-brow-r { 0%, 20%, 30%, 100% { transform: translateY(0) rotate(0deg); } 23%, 27% { transform: translateY(10px) rotate(5deg); } }
+
+.dca-robot[data-effects='live'] .dca-ar-hat-sway { animation: dca-ar-sway 3.6s ease-in-out infinite alternate; }
+.dca-robot[data-effects='live'] .dca-ar-cloak { animation: dca-ar-sway 3.4s ease-in-out infinite alternate; }
+.dca-robot[data-effects='live'] .dca-ar-brow-l { animation: dca-ar-brow-l 5.5s ease-in-out infinite; }
+.dca-robot[data-effects='live'] .dca-ar-brow-r { animation: dca-ar-brow-r 5.5s ease-in-out infinite; }
+.dca-robot[data-effects='live'][data-held-state='holding'] .dca-ar-tome-page { animation: dca-ar-page 4.5s ease-in-out infinite; }
+.dca-robot[data-effects='live'][data-held-state='holding'] .dca-ar-ring-float { animation: dca-ar-bob 2.6s ease-in-out infinite; }
+
+@keyframes dca-ar-tip {
+  0%, 100% { transform: rotate(-3deg); }
+  30% { transform: rotate(3deg); }
+  60% { transform: rotate(-3deg); }
+  66% { transform: rotate(-30deg); animation-timing-function: cubic-bezier(.3, 0, .2, 1.4); }
+  74% { transform: rotate(6deg); }
+  80% { transform: rotate(-3deg); }
+}
+.dca-robot[data-effects='live'] .dca-ar-hat-tip { animation: dca-ar-tip 6s ease-in-out infinite; }
+
+@keyframes dca-ar-forge-heat { 0%, 55%, 100% { opacity: .3; } 66%, 74% { opacity: 1; } }
+@keyframes dca-ar-forge-eyes { 0%, 58%, 100% { transform: scale(1); } 66% { transform: scale(1.3, 1.2); } 72% { transform: scale(1.18); } 82% { transform: scale(1); } }
+.dca-robot[data-effects='live'] .dca-ar-forge-heat { animation: dca-ar-forge-heat 6s ease-in-out infinite; }
+.dca-robot[data-effects='live'] .dca-ar-forge-eyes { animation: dca-ar-forge-eyes 6s ease-in-out infinite; }
+
+@keyframes dca-ar-star-core { 0%, 58%, 100% { transform: scale(1) rotate(0deg); } 64% { transform: scale(.85) rotate(-10deg); } 69% { transform: scale(1.3) rotate(30deg); } 78% { transform: scale(1.1) rotate(45deg); } 90% { transform: scale(1) rotate(90deg); } }
+@keyframes dca-ar-star-rays { 0%, 64%, 100% { opacity: 0; transform: scale(.3) rotate(0deg); } 69% { opacity: 1; transform: scale(1) rotate(10deg); } 80% { opacity: .8; transform: scale(1.1) rotate(30deg); } 88% { opacity: 0; transform: scale(1.25) rotate(40deg); } }
+.dca-robot[data-effects='live'] .dca-ar-star-core { animation: dca-ar-star-core 7s ease-in-out infinite; }
+.dca-robot[data-effects='live'] .dca-ar-star-rays { animation: dca-ar-star-rays 7s ease-out infinite; }
+
+@keyframes dca-ar-ward-staff {
+  0%, 54%, 100% { transform: translateY(0); }
+  61% { transform: translateY(-46px); animation-timing-function: cubic-bezier(.6, 0, .9, .4); }
+  64.5% { transform: translateY(14px); }
+  67% { transform: translateY(6px); }
+  84% { transform: translateY(6px); }
+  92% { transform: translateY(0); }
+}
+@keyframes dca-ar-ward-body {
+  0%, 100% { transform: translate(0px, 0px) rotate(0deg) scale(1, 1); }
+  27% { transform: translate(0px, -5px) rotate(0deg) scale(1, 1.01); }
+  54% { transform: translate(0px, 0px) rotate(0deg) scale(1, 1); }
+  61% { transform: translate(-8px, -16px) rotate(-4deg) scale(.97, 1.05); animation-timing-function: cubic-bezier(.6, 0, .9, .4); }
+  64.5% { transform: translate(0px, 16px) rotate(1deg) scale(1.07, .91); }
+  67% { transform: translate(0px, 4px) rotate(0deg) scale(1.02, .98); }
+  82% { transform: translate(0px, 4px) rotate(0deg) scale(1.02, .98); }
+  90% { transform: translate(0px, 0px) rotate(0deg) scale(1, 1); }
+}
+@keyframes dca-ar-ward-dome {
+  0%, 64.4% { opacity: 0; transform: scale(.12); }
+  65.5% { opacity: 1; transform: scale(.8); }
+  68% { opacity: 1; transform: scale(1.05); }
+  70%, 79% { opacity: .9; transform: scale(1); }
+  88%, 100% { opacity: 0; transform: scale(1.08); }
+}
+@keyframes dca-ar-ward-flare { 0%, 60%, 100% { opacity: 0; transform: scale(.2) rotate(0deg); } 64.5% { opacity: 1; transform: scale(1.1) rotate(20deg); } 72% { opacity: 0; transform: scale(1.4) rotate(45deg); } }
+@keyframes dca-ar-ward-halo { 0%, 100% { opacity: .55; transform: scale(1); } 30% { opacity: .85; } 60% { opacity: .6; transform: scale(1); } 65% { opacity: 1; transform: scale(1.6); } 80% { opacity: .9; transform: scale(1.2); } }
+@keyframes dca-ar-ward-eyes { 0%, 64.4%, 100% { stop-color: var(--dca-stop); } 65%, 80% { stop-color: #f0b000; } 86% { stop-color: var(--dca-stop); } }
+
+.dca-robot[data-effects='live'][data-held-state='holding'] .dca-ar-ward-staff { animation: dca-ar-ward-staff 8s ease-in-out infinite; }
+.dca-robot[data-effects='live'][data-held-state='holding'] .dca-ar-ward-dome { animation: dca-ar-ward-dome 8s ease-out infinite; }
+.dca-robot[data-effects='live'][data-held-state='holding'] .dca-ar-ward-flare { animation: dca-ar-ward-flare 8s ease-out infinite; }
+.dca-robot[data-effects='live'][data-held-state='holding'] .dca-ar-ward-halo { animation: dca-ar-ward-halo 8s ease-in-out infinite; transform-origin: 0px -346px; }
+.dca-robot[data-effects='live'][data-held-state='holding'][data-hand='wardstaff'][data-pose='idle'] .dca-body-motion { animation: dca-ar-ward-body 8s ease-in-out infinite; }
+:where(.dca-robot[data-effects='live'][data-held-state='holding'][data-hand='wardstaff']) .dca-paint-mark stop { animation: dca-ar-ward-eyes 8s ease-in-out infinite; }
+
+@keyframes dca-ar-veil { 0%, 56%, 90%, 100% { --dca-ar-veil: 1; } 62%, 84% { --dca-ar-veil: .1; } }
+@keyframes dca-ar-veil-haze { 0%, 58%, 90%, 100% { opacity: 0; } 63%, 84% { opacity: .8; } }
+@keyframes dca-ar-veil-flash { 0%, 54%, 100% { opacity: 0; transform: scale(.2) rotate(0deg); } 58% { opacity: 1; transform: scale(1.15) rotate(30deg); } 64% { opacity: 0; transform: scale(1.5) rotate(60deg); } }
+@keyframes dca-ar-veil-peek {
+  0%, 64%, 86%, 100% { transform: translate(0px, 0px); }
+  67%, 71% { transform: translate(-34px, 4px); }
+  74%, 79% { transform: translate(34px, 4px); }
+  82% { transform: translate(0px, -6px); }
+}
+.dca-robot[data-effects='live'][data-held-state='holding'] .dca-ar-veil-haze { animation: dca-ar-veil-haze 9s ease-in-out infinite; }
+.dca-robot[data-effects='live'][data-held-state='holding'] .dca-ar-veil-flash { animation: dca-ar-veil-flash 9s ease-out infinite; }
+.dca-robot[data-effects='live'][data-held-state='holding'][data-hand='veil-ring'][data-pose='idle'] .dca-part-robot { animation: dca-ar-veil 9s ease-in-out infinite; }
+.dca-robot[data-effects='live'][data-held-state='holding'][data-hand='veil-ring'][data-pose='idle'] .dca-part-robot > g > :not(.dca-face-motion, .dca-part-arm-l, .dca-part-glow, .dca-part-prop-laptop, .dca-part-prop-sign) { opacity: var(--dca-ar-veil); }
+.dca-robot[data-effects='live'][data-held-state='holding'][data-hand='veil-ring'][data-pose='idle'] .dca-face-motion { animation: dca-ar-veil-peek 9s ease-in-out infinite; }
+
+@keyframes dca-ar-wyrm-head {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(1.2deg); }
+  50% { transform: rotate(0deg); }
+  58% { transform: rotate(5deg); animation-timing-function: cubic-bezier(.5, 0, .2, 1.3); }
+  63%, 74% { transform: rotate(-4deg); }
+  84% { transform: rotate(0deg); }
+}
+@keyframes dca-ar-wyrm-eye { 0%, 50%, 86%, 100% { opacity: 0; transform: scaleY(.1); } 53%, 82% { opacity: 1; transform: scaleY(1); } }
+@keyframes dca-ar-wyrm-lid { 0%, 50%, 86%, 100% { opacity: 1; } 53%, 82% { opacity: 0; } }
+@keyframes dca-ar-wyrm-flame {
+  0%, 62%, 100% { opacity: 0; transform: scale(.05, .3); }
+  64% { opacity: 1; transform: scale(.9, 1); }
+  68% { transform: scale(1.06, .92); }
+  72% { opacity: 1; transform: scale(1, 1.05); }
+  76% { opacity: 0; transform: scale(1.2, .6); }
+}
+@keyframes dca-ar-wyrm-wing-l { 0%, 56%, 100% { transform: rotate(0deg); } 60%, 74% { transform: rotate(-16deg); } 66% { transform: rotate(-10deg); } }
+@keyframes dca-ar-wyrm-wing-r { 0%, 56%, 100% { transform: rotate(0deg); } 60%, 74% { transform: rotate(14deg); } 66% { transform: rotate(9deg); } }
+@keyframes dca-ar-wyrm-duck {
+  0%, 100% { transform: translate(0px, 0px) rotate(0deg) scale(1, 1); }
+  27% { transform: translate(0px, -4px) rotate(0deg) scale(1, 1.01); }
+  52% { transform: translate(0px, 0px) rotate(0deg) scale(1, 1); }
+  56% { transform: translate(4px, -10px) rotate(2deg) scale(.98, 1.03); }
+  62%, 74% { transform: translate(-26px, 22px) rotate(-7deg) scale(1.04, .9); }
+  80% { transform: translate(-6px, 4px) rotate(-1deg) scale(1, 1); }
+  88% { transform: translate(0px, 0px) rotate(0deg) scale(1, 1); }
+}
+@keyframes dca-ar-wyrm-eyes { 0%, 61%, 100% { stop-color: var(--dca-stop); } 63%, 76% { stop-color: #ff7a1f; } 82% { stop-color: var(--dca-stop); } }
+
+.dca-robot[data-effects='live'] .dca-ar-wyrm-head { animation: dca-ar-wyrm-head 9s ease-in-out infinite; }
+.dca-robot[data-effects='live'] .dca-ar-wyrm-eye { animation: dca-ar-wyrm-eye 9s ease-in-out infinite; }
+.dca-robot[data-effects='live'] .dca-ar-wyrm-lid { animation: dca-ar-wyrm-lid 9s ease-in-out infinite; }
+.dca-robot[data-effects='live'] .dca-ar-wyrm-flame { animation: dca-ar-wyrm-flame 9s ease-out infinite; }
+.dca-robot[data-effects='live'] .dca-ar-wyrm-wing-l { animation: dca-ar-wyrm-wing-l 9s ease-in-out infinite; }
+.dca-robot[data-effects='live'] .dca-ar-wyrm-wing-r { animation: dca-ar-wyrm-wing-r 9s ease-in-out infinite; }
+.dca-robot[data-effects='live'][data-back='hoard-wyrm'][data-pose='idle'] .dca-body-motion { animation: dca-ar-wyrm-duck 9s ease-in-out infinite; }
+:where(.dca-robot[data-effects='live'][data-back='hoard-wyrm']) .dca-paint-mark stop { animation: dca-ar-wyrm-eyes 9s ease-in-out infinite; }

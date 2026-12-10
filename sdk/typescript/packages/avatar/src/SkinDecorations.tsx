@@ -1,9 +1,13 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import type { SkinId } from './items.js'
 import type { BodyPaint } from './MascotRig.js'
+import { Glow } from './DecorationShapes.js'
 import { isPaintSkin, paintMaterials, type PaintSkinId } from './paintMaterials.js'
 import { materialBounds } from './RigMaterial.js'
 import { CostumeSkinOverlay, CostumeSkinPaintSurface, costumeSkinPaint } from './CostumeDecorations.js'
+import { CyberpunkSkinPaintSurface, cyberpunkSkinPaint } from './series/CyberpunkDecorations.js'
+import { ArcaneSkinOverlay, ArcaneSkinPaintSurface, arcaneSkinPaint } from './series/ArcaneDecorations.js'
+import { SteampunkSkinOverlay, SteampunkSkinPaintSurface, steampunkSkinPaint } from './series/SteampunkDecorations.js'
 
 const star4 = (r: number) => `M0 ${-r}l${r * .28} ${r * .72}l${r * .72} ${r * .28}l${-r * .72} ${r * .28}l${-r * .28} ${r * .72}l${-r * .28} ${-r * .72}l${-r * .72} ${-r * .28}l${r * .72} ${-r * .28}Z`
 const ray = (deg: number, spread: number) => {
@@ -32,7 +36,7 @@ export function SkinOverlay({ id }: { id: SkinId }) {
       </g>
     </g>
     case 'tide': return <path className="dca-fx-tide" d={`M-17 630q50-100 100 0${'t100 0'.repeat(10)}V1400H-17Z`} fill="var(--dca-part-shadow-color, #0b1020)" opacity=".4" data-skin-overlay={id} />
-    default: return <CostumeSkinOverlay id={id} />
+    default: return <><CostumeSkinOverlay id={id} /><ArcaneSkinOverlay id={id} /><SteampunkSkinOverlay id={id} /></>
   }
 }
 
@@ -52,10 +56,10 @@ const prism = <>{rainbow('dca-fx-prism')}{rainbow('dca-fx-prism-echo', '0')}</>
 const accretion = <g className="dca-fx dca-fx-void" fill="#ffb04a" style={{ transformOrigin: '512px 621px' }}>
   {[[0, .9], [-18, .6], [-36, .35], [-54, .15]].map(([deg, opacity]) => <path key={deg} d={ray(deg, 18)} opacity={opacity} />)}
 </g>
-const effects: Partial<Record<PaintSkinId, ReactNode>> = { chrome: sheen, holographic: sheen, gold: sheen, candy: sheen, galaxy: stars, terminal: scanline, prism, void: accretion }
+const effects: Partial<Record<PaintSkinId, ReactNode>> = { chrome: sheen, holographic: sheen, gold: sheen, candy: sheen, galaxy: stars, terminal: scanline, thermal: <ThermalSurface />, prism, void: accretion, 'rain-jacket': <CyberpunkSkinPaintSurface id="rain-jacket" />, 'moonsilver-mail': <ArcaneSkinPaintSurface id="moonsilver-mail" />, 'brass-plating': <SteampunkSkinPaintSurface id="brass-plating" /> }
 
 const sweep = (skin: string, stops: ReactNode) => (id: string) => <linearGradient id={id} className={`dca-skin-paint dca-skin-${skin}`} x1="279" y1="766" x2="736" y2="334" gradientUnits="userSpaceOnUse">{stops}</linearGradient>
-const gradients: Record<Exclude<PaintSkinId, 'plush-fleece'>, (id: string) => ReactNode> = {
+const gradients: Record<Exclude<PaintSkinId, 'plush-fleece' | 'rain-jacket' | 'moonsilver-mail' | 'brass-plating'>, (id: string) => ReactNode> = {
   chrome: sweep('chrome', <>
     <stop offset="0" stopColor="#3c4658" /><stop offset=".36" stopColor="#9aa6b8" /><stop offset=".5" stopColor="#f4f7fb" />
     <stop offset=".54" stopColor="#6b7688" /><stop offset=".8" stopColor="#c3ccd8" /><stop offset="1" stopColor="#ffffff" />
@@ -90,10 +94,10 @@ const gradients: Record<Exclude<PaintSkinId, 'plush-fleece'>, (id: string) => Re
     <stop offset="0" stopColor="#2a8a78" /><stop offset=".38" stopColor="#58b39a" /><stop offset=".5" stopColor="#b8733f" />
     <stop offset=".78" stopColor="#d98e52" /><stop offset="1" stopColor="#f2b27a" />
   </>),
-  thermal: sweep('thermal', <>
-    <stop offset="0" stopColor="#1a0b5e" /><stop offset=".3" stopColor="#5b1fa8" /><stop offset=".55" stopColor="#c02a6b" />
-    <stop offset=".8" stopColor="#ff7a1f" /><stop offset="1" stopColor="#3b1488" />
-  </>),
+  thermal: id => <radialGradient id={id} className="dca-skin-paint dca-skin-thermal" cx="512" cy="680" r="420" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stopColor="#ffd23f" /><stop offset=".28" stopColor="#ff7a1f" />
+    <stop offset=".52" stopColor="#c02a6b" /><stop offset=".78" stopColor="#5b1fa8" /><stop offset="1" stopColor="#1a0b5e" />
+  </radialGradient>,
   candy: sweep('candy', <>
     <stop offset="0" stopColor="#2a0309" /><stop offset=".3" stopColor="#7d0a1c" /><stop offset=".55" stopColor="#c8102e" />
     <stop offset=".8" stopColor="#ff4d63" /><stop offset="1" stopColor="#a30c24" />
@@ -112,6 +116,9 @@ const gradients: Record<Exclude<PaintSkinId, 'plush-fleece'>, (id: string) => Re
 }
 export function skinPaint(id: SkinId): BodyPaint | undefined {
   if (id === 'plush-fleece') return costumeSkinPaint(id)
+  if (id === 'rain-jacket') return cyberpunkSkinPaint(id)
+  if (id === 'moonsilver-mail') return arcaneSkinPaint(id)
+  if (id === 'brass-plating') return steampunkSkinPaint(id)
   return isPaintSkin(id) ? { render: gradients[id], shadow: paintMaterials[id].shadow } : undefined
 }
 export function SkinPaintSurface({ id }: { id: SkinId }) {
@@ -121,4 +128,30 @@ export function SkinPaintSurface({ id }: { id: SkinId }) {
     {effects[id]}
     <rect className="dca-fx dca-skin-energy" {...materialBounds} fill={paintMaterials[id].accent} opacity="0" />
   </g>
+}
+const delay = (seconds: number): CSSProperties => ({ animationDelay: `${seconds}s` })
+const origin = (x: number, y: number, extra?: CSSProperties): CSSProperties => ({ transformOrigin: `${x}px ${y}px`, ...extra })
+const vars = (values: Record<string, string | number>, extra?: CSSProperties) => ({ ...values, ...extra }) as CSSProperties
+
+const isotherm = (r: number) => `M${512 - r} 621c0-${r * .62} ${r * .44}-${r * .98} ${r}-${r}s${r} ${r * .4} ${r} ${r}-${r * .5} ${r * .94}-${r} ${r * .96}-${r}-${r * .4}-${r}-${r * .96}Z`
+
+function ThermalSurface() {
+  return <>
+    <Glow blur={34}>
+      <ellipse className="dca-fx-heat-blob" cx="330" cy="740" rx="110" ry="90" fill="#ffb020" opacity=".75" style={vars({ '--dca-fx-dx': '60px', '--dca-fx-dy': '-40px' })} />
+      <ellipse className="dca-fx-heat-blob" cx="720" cy="470" rx="120" ry="80" fill="#ff5a1f" opacity=".7" style={vars({ '--dca-fx-dx': '-70px', '--dca-fx-dy': '50px' }, delay(-3))} />
+      <ellipse className="dca-fx-heat-blob" cx="220" cy="560" rx="70" ry="110" fill="#ffd23f" opacity=".6" style={vars({ '--dca-fx-dx': '20px', '--dca-fx-dy': '60px' }, delay(-5))} />
+    </Glow>
+    <g className="dca-fx-iso" fill="none" stroke="#fff" strokeWidth="5" style={origin(512, 621)}>
+      {[160, 230, 300, 370].map((r, k) => <path key={r} d={isotherm(r)} opacity={.26 - k * .04} />)}
+    </g>
+    <g className="dca-fx dca-fx-heat-surge">
+      <rect x="0" y="0" width="1024" height="140" fill="#fff3b0" opacity=".55" />
+      <rect x="0" y="40" width="1024" height="40" fill="#ffffff" opacity=".7" />
+    </g>
+    <g className="dca-fx dca-fx-heat-hud" fill="none" stroke="#fff" strokeWidth="7" strokeLinecap="round" style={origin(728, 438)}>
+      <path d="M708 422v-10h10M738 412h10v10M748 454v10h-10M718 464h-10v-10" />
+      <circle cx="728" cy="438" r="5" fill="#fff" />
+    </g>
+  </>
 }

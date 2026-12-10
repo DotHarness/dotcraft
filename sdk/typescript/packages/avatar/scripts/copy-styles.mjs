@@ -7,4 +7,5 @@ const inline = (file) =>
 for (const file of ['rig.css','avatar.css','accessories.css','effects.css']) copyFileSync('src/'+file,'dist/'+file)
 writeFileSync('dist/styles.css', inline('src/styles.css'))
 
+cpSync('src/series', 'dist/series', { recursive: true, filter: p => !p.endsWith('.tsx') })
 cpSync('src/composer/styles', 'dist/composer/styles', { recursive: true })

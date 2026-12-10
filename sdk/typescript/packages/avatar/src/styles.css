@@ -2,6 +2,9 @@
 @import './avatar.css';
 @import './accessories.css';
 @import './effects.css';
+@import './series/cyberpunk.css';
+@import './series/arcane.css';
+@import './series/steampunk.css';
 
 @import "./composer/styles/foundation.css";
 @import "./composer/styles/profile-transition.css";

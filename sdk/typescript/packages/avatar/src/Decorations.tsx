@@ -4,6 +4,9 @@ import { isItemId } from './items.js'
 import { HatDecoration } from './HatDecorations.js'
 import { ObjectDecoration } from './ObjectDecorations.js'
 import { CostumeHeadBackDecoration, CostumeHeadDecoration } from './CostumeDecorations.js'
+import { CyberpunkHeadDecoration } from './series/CyberpunkDecorations.js'
+import { ArcaneHeadDecoration } from './series/ArcaneDecorations.js'
+import { SteampunkHeadDecoration } from './series/SteampunkDecorations.js'
 import { FaceDecoration, FaceplateEyes, FaceplatePlate, isFaceplate } from './FaceDecorations.js'
 import { HandDecoration } from './HandDecorations.js'
 import { BackDecoration, BackFrontDecoration } from './BackDecorations.js'
@@ -11,7 +14,7 @@ import { SkinOverlay, SkinPaintSurface, skinPaint } from './SkinDecorations.js'
 import { useAvatarCatalog, type AvatarCatalog, type AvatarSkinOverlayComponentItem, type AvatarSkinPaintComponentItem } from './pack.js'
 
 export function HeadDecoration({ id }: { id: HeadId }) {
-  return <g data-decoration={id}><HatDecoration id={id} /><ObjectDecoration id={id} /><CostumeHeadDecoration id={id} /></g>
+  return <g data-decoration={id}><HatDecoration id={id} /><ObjectDecoration id={id} /><CostumeHeadDecoration id={id} /><CyberpunkHeadDecoration id={id} /><ArcaneHeadDecoration id={id} /><SteampunkHeadDecoration id={id} /></g>
 }
 
 export function HeadBackDecoration({ id }: { id: HeadId }) {
@@ -72,12 +75,31 @@ const swatchViewBox: Record<Slot, string> = {
   back: '20 120 984 800',
   skin: '203 368 618 506',
 }
+const swatchViewBoxOverrides: Partial<Record<string, string>> = {
+  'neon-skyline': '300 96 460 340',
+  'optic-implant': '580 350 270 240',
+  'chrome-jaw': '352 690 320 220',
+  'mono-katana': '40 220 520 520',
+  cyberdeck: '96 440 320 340',
+  'holo-wings': '100 190 824 480',
+  'power-cell': '640 180 250 300',
+  'starlit-circlet': '300 140 424 340',
+  'wanderer-hat': '250 90 520 380',
+  'sage-whiskers': '330 470 364 540',
+  wardstaff: '40 190 400 640',
+  'veil-ring': '100 330 266 266',
+  airship: '270 0 520 420',
+  'rivet-gun': '-40 360 380 400',
+  'pocket-watch': '130 630 210 270',
+  'boiler-pack': '150 80 724 520',
+  ornithopter: '-40 150 1104 440',
+}
 export function DecorationSwatch({ id, size = 112, label, catalog }: { id: AnyItemId; size?: number; label?: string; catalog?: AvatarCatalog }) {
   const activeCatalog = useAvatarCatalog(catalog)
   const item = activeCatalog.registry.decorationOf(id)
   if (!item) return <svg width={size} height={size} viewBox="0 0 1024 1024" fill="none" aria-hidden="true" />
   const zones: readonly Zone[] = item.zones
-  const viewBox = item.swatchViewBox ?? (zones.includes('screen') ? '255 404 514 436' : zones.includes('rim') ? '346 300 546 590' : swatchViewBox[item.slot])
+  const viewBox = item.swatchViewBox ?? swatchViewBoxOverrides[id] ?? (zones.includes('screen') ? '255 404 514 436' : zones.includes('rim') ? '346 300 546 590' : swatchViewBox[item.slot])
   return <svg width={size} height={size} viewBox={viewBox} fill="none" role="img" aria-label={label ?? `${item.name} specimen`}
     className="dca-swatch dca-part-robot" data-expression="neutral" data-slot={item.slot} data-effects="static">
     <SlotDecoration id={id} catalog={activeCatalog} />

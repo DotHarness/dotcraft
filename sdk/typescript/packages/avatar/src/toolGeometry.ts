@@ -4,7 +4,7 @@ import type { HandId } from './items.js'
 const TIPS: Partial<Record<HandId, [number, number]>> = {
   'thunder-hammer': [200, 485],
   pickaxe: [187, 424],
-  'magic-wand': [181, 497],
+  'magic-wand': [181, 480],
   staff: [192, 408],
   'bug-net': [193, 500],
   paintbrush: [176, 518],

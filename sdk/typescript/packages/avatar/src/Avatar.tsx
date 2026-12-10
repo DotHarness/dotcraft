@@ -22,6 +22,8 @@ import { ClipFx, type AvatarClip } from './motionClips.js'
 import { ToolStoryFx, toolVerbOf } from './toolStories.js'
 import { usePoseHandoff } from './usePoseHandoff.js'
 
+const CRAFT_HAND_IDS = new Set(['runebound-tome', 'rivet-gun'])
+
 export type SizeTier = 'compact' | 'standard' | 'full'
 export function sizeTier(size: number): SizeTier { return size <= 20 ? 'compact' : size < 44 ? 'standard' : 'full' }
 
@@ -69,7 +71,7 @@ export function AppearanceAvatar({ appearance: storedAppearance, catalog, state 
 
   const held = !compact && handId !== 'none'
   const heldComponent = held ? activeCatalog.componentOf(handId) : undefined
-  const heldStory: WorkStoryKind | undefined = heldComponent?.slot === 'hand' ? heldComponent.workStory : held && toolVerbOf(handId) ? 'tool' : undefined
+  const heldStory: WorkStoryKind | undefined = heldComponent?.slot === 'hand' ? heldComponent.workStory : held && CRAFT_HAND_IDS.has(handId) ? 'craft' : held && toolVerbOf(handId) ? 'tool' : undefined
   const stowsHeld = (target: AvatarPose) => (target === 'working' && !heldStory) || target === 'waiting'
   const [shownExpression, setShownExpression] = useState(expression)
   useEffect(() => { if (!animated || (!paused && visible)) setShownExpression(expression) }, [expression, animated, paused, visible])
