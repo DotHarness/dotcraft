@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { LayerBoundary } from '../../contexts/LayerContext'
 import { useT } from '../../contexts/LocaleContext'
@@ -11,6 +11,8 @@ import { basename } from '../../utils/path'
 import { toWorkspaceRelativePath } from '../../utils/workspacePaths'
 import { ConversationFilesContext, type ConversationFiles } from '../conversation/conversationFiles'
 import { useReleaseFileEditor } from '../detail/viewers/useReleaseFileEditor'
+import { DragHandle } from '../layout/DragHandle'
+import { ResizeEdgeGlow } from '../layout/ResizeEdgeGlow'
 import { SegmentedControl } from '../settings/ui/SegmentedControl'
 import { SideChatView } from '../sideChat/SideChatTab'
 import { Button } from '../ui/Button'
@@ -22,6 +24,13 @@ import styles from './ConductorPreviewDialog.module.css'
 
 const FOCUSABLE = 'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), [contenteditable="true"], [tabindex="0"]'
 const EDGE = 28
+const CHAT_MIN_WIDTH = 380
+const CHAT_MIN_SHARE = 0.25
+const CHAT_MAX_SHARE = 0.6
+
+function clampChatShare(share: number, dialogWidth: number): number {
+  return Math.min(CHAT_MAX_SHARE, Math.max(CHAT_MIN_SHARE, CHAT_MIN_WIDTH / dialogWidth, share))
+}
 
 function editorTabId(page: PreviewPage): string | null {
   return page.kind === 'file' && !/\.html?$/i.test(page.path) ? `conductor-preview:${page.path}` : null
@@ -102,6 +111,35 @@ function useShownPage({ parentThreadId, chat, page }: ConductorPreview, revision
     })
   }, [release, tabId])
   return { shown, close }
+}
+
+function PreviewChatPane({ children }: { children: ReactNode }): JSX.Element {
+  const share = useConductorPreviewStore((state) => state.chatShare)
+  const pane = useRef<HTMLDivElement>(null)
+  const [dividerActive, setDividerActive] = useState(false)
+  const resize = useCallback((delta: number): void => {
+    const dialogWidth = pane.current!.parentElement!.clientWidth
+    const { chatShare, setChatShare } = useConductorPreviewStore.getState()
+    setChatShare(clampChatShare(clampChatShare(chatShare, dialogWidth) - delta / dialogWidth, dialogWidth))
+  }, [])
+  return (
+    <div
+      ref={pane}
+      className={styles.chat}
+      style={{
+        '--preview-chat-width': `clamp(${CHAT_MIN_WIDTH}px, ${share * 100}%, ${CHAT_MAX_SHARE * 100}%)`
+      } as CSSProperties}
+    >
+      <div className={styles.chatContent}>{children}</div>
+      <DragHandle
+        className={styles.divider}
+        onDrag={resize}
+        onActiveChange={setDividerActive}
+        style={{ position: 'absolute', top: 0, bottom: 0, left: 'calc(var(--resize-divider-hit-width) / -2)' }}
+      />
+      <ResizeEdgeGlow active={dividerActive} testId="preview-chat-divider-glow" />
+    </div>
+  )
 }
 
 function PreviewDialog({ preview, revision }: { preview: ConductorPreview; revision: number }): JSX.Element {
@@ -228,7 +266,7 @@ function PreviewDialog({ preview, revision }: { preview: ConductorPreview; revis
                   actions={actions}
                 />
               ) : <PreviewPageContent chat={chat} page={page} chatKey={side?.key ?? null} running={running} actions={actions} />}
-              <div className={styles.chat}>
+              <PreviewChatPane>
                 {side && (side.status !== 'starting' || side.turns.length > 0) ? <SideChatView chat={side} /> : (
                   <div className={styles.notice} role="status">
                     {chatFailed ? (
@@ -239,7 +277,7 @@ function PreviewDialog({ preview, revision }: { preview: ConductorPreview; revis
                     ) : <Spinner size={18} />}
                   </div>
                 )}
-              </div>
+              </PreviewChatPane>
             </div>
           </div>
         </div>

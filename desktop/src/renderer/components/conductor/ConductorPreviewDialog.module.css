@@ -80,6 +80,7 @@
   min-width: 0;
   flex: 1;
   background: var(--bg-primary);
+  isolation: isolate;
 }
 
 .file {
@@ -89,17 +90,24 @@
 }
 
 .chat {
+  position: relative;
   display: flex;
-  width: 380px;
-  min-width: 0;
+  width: var(--preview-chat-width);
   min-height: 0;
   flex: none;
+}
+
+.chatContent {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
   flex-direction: column;
   border-left: 1px solid var(--border-default);
   background: var(--bg-primary);
 }
 
-.chat > * {
+.chatContent > * {
   min-height: 0;
   flex: 1;
 }
@@ -131,7 +139,14 @@
 
   .chat {
     width: 100%;
+  }
+
+  .chatContent {
     border-left: 0;
+  }
+
+  .divider {
+    display: none;
   }
 
   .dialog[data-view='page'] .chat,
