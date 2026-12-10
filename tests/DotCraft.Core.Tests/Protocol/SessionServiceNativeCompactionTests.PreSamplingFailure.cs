@@ -163,6 +163,57 @@ public sealed partial class SessionServiceNativeCompactionTests
     }
 
     [Fact]
+    public async Task PreTurnAutoCompactionSuccess_ThenPreSamplingFailure_PreservesNewNativeGenerationWithoutProtocolReturn()
+    {
+        await using var factory = CreateFactory(configure: config =>
+        {
+            config.Compaction.ContextWindow = 200_000;
+            config.Compaction.AutoCompactBufferTokens = 115_000;
+            config.Compaction.ManualCompactBufferTokens = 110_000;
+            config.Compaction.MaxConsecutiveFailures = 3;
+        });
+        var service = CreateService(factory);
+        var thread = await service.CreateThreadAsync(new SessionIdentity
+        {
+            WorkspacePath = _workspace,
+            ChannelName = "test",
+            UserId = "user"
+        });
+
+        _provider.ReportHighUsageNextResponse = true;
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("turn-one-high-usage")]));
+        var requestsBeforeTurnTwo = _provider.Requests.Count;
+
+        // PreTurn compaction succeeds and records an automatic compacted notice on turn_002;
+        // then the oversized new user input triggers pre-sampling compaction, which fails before sampling.
+        _provider.BeforeNextCompact = _ =>
+        {
+            _provider.BeforeNextCompact = _ => throw new IOException("second compaction unavailable");
+            return Task.CompletedTask;
+        };
+        var oversizedInput = "oversized-turn-two " + string.Concat(Enumerable.Repeat("word ", 135_000));
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent(oversizedInput)]));
+
+        var failedTurn = (await service.GetThreadAsync(thread.Id)).Turns[^1];
+        Assert.Equal(TurnStatus.Failed, failedTurn.Status);
+        Assert.Equal(requestsBeforeTurnTwo, _provider.Requests.Count);
+        Assert.Contains(
+            failedTurn.Items,
+            item => item is { Type: ItemType.SystemNotice, Payload: SystemNoticePayload { Kind: "compacted", Trigger: "auto" } });
+        var error = Assert.IsType<ErrorPayload>(Assert.Single(failedTurn.Items, item => item.Type == ItemType.Error).Payload);
+        Assert.Equal("agent_context_compaction_failed", error.Code);
+
+        var manualResult = await service.CompactThreadAsync(thread.Id);
+        Assert.Equal("partial", manualResult.Outcome);
+        Assert.DoesNotContain(
+            await ReadRecordsAsync(thread.Id),
+            record => record.ProviderHistoryReplaced?.Reason == "protocol_return");
+        var manualCompactInput = JsonSerializer.Serialize(_provider.Compactions[^1].Input);
+        Assert.Contains("encrypted-test", manualCompactInput);
+        Assert.Contains("oversized-turn-two", manualCompactInput);
+    }
+
+    [Fact]
     public async Task ManualCompaction_ProjectsForeignReasoningHistoryWithExplicitThreadOrigin()
     {
         await using var factory = CreateFactory();

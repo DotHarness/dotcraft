@@ -335,8 +335,11 @@ public sealed partial class SessionService
 
         foreach (var item in turn.Items)
         {
-            if (item.Type is not (ItemType.UserMessage or ItemType.Error))
-                return false;
+            if (item.Type is ItemType.UserMessage or ItemType.Error
+                || item is { Type: ItemType.SystemNotice, Payload: SystemNoticePayload { Kind: "compacted", Trigger: "auto" } })
+                continue;
+
+            return false;
         }
 
         return true;
