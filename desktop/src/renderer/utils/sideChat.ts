@@ -9,6 +9,7 @@ import { useThreadStore } from '../stores/threadStore'
 import { addToast } from '../stores/toastStore'
 import { useUIStore } from '../stores/uiStore'
 import { useDetailPanelStore } from '../stores/detailPanelStore'
+import { isConductorThread, useIsConductorThread } from '../components/conductor/conductorThread'
 import { useFeatureGuideStore } from '../stores/featureGuideStore'
 import { isSubAgentThread } from './subAgentThreads'
 
@@ -21,6 +22,7 @@ export function canOpenSideChat(): boolean {
     && activeThread?.id === activeThreadId
     && activeThread.status !== 'archived'
     && !isSubAgentThread(activeThread)
+    && !isConductorThread(activeThreadId)
     && useConversationStore.getState().turns.length > 0
 }
 
@@ -101,13 +103,15 @@ export function toggleSideChatFocus(): boolean {
 
 export function useCanOpenSideChat(): boolean {
   const supported = useConnectionStore((state) => state.capabilities?.sideChat === true)
+  const activeThreadId = useThreadStore((state) => state.activeThreadId)
+  const conductor = useIsConductorThread(activeThreadId)
   const eligible = useThreadStore((state) =>
     state.activeThreadId != null
     && state.activeThread?.id === state.activeThreadId
     && state.activeThread.status !== 'archived'
     && !isSubAgentThread(state.activeThread))
   const started = useConversationStore((state) => state.turns.length > 0)
-  return supported && eligible && started
+  return supported && eligible && !conductor && started
 }
 
 const SIDE_COMMAND = /^\/(?:side|btw)(?=\s|$)\s*/i

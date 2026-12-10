@@ -27,6 +27,10 @@ export function useConductor(): OwnedThreadRecord | null {
   return useOwnedThreadsStore((state) => state.records.find(isConductorRecord) ?? null)
 }
 
+export function isConductorThread(threadId: string | null | undefined): boolean {
+  return Boolean(threadId) && useOwnedThreadsStore.getState().records.some((record) => isConductorRecord(record) && record.threadId === threadId)
+}
+
 export function useIsConductorThread(threadId: string | null | undefined): boolean {
   return useOwnedThreadsStore((state) => Boolean(threadId) && state.records.some((record) => isConductorRecord(record) && record.threadId === threadId))
 }

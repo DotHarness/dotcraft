@@ -358,7 +358,7 @@ function InputComposerCore({
   const turnsLength = turns.length
   const canCompactCurrentThread = canUseManualCompaction && turnsLength > 0 && turnStatus === 'idle' && !isMaintenanceActive
   const canUseSystemActions = ownsThreadControls
-  const canOpenSideChat = useCanOpenSideChat() && !hasSubmitOverride
+  const canOpenSideChat = useCanOpenSideChat() && !hasSubmitOverride && !conductor
   const canUseAgentProfiles = ownsModeControls && capabilities?.agentProfileManagement === true
   const rawProfileId = (activeThread?.configuration as Record<string, unknown> | null | undefined)?.agentProfileId
   const activeProfileId = typeof rawProfileId === 'string' && rawProfileId.length > 0 ? rawProfileId : undefined
@@ -386,8 +386,9 @@ function InputComposerCore({
   const isAgentBuilderModeSlashQuery = isAgentBuilder
     && (normalizedSlashQuery === 'plan' || normalizedSlashQuery === 'agent')
   const isExactSystemSlashQuery = ownsThreadControls
-    && (normalizedSlashQuery === 'plan' || normalizedSlashQuery === 'agent' || normalizedSlashQuery === 'init' || normalizedSlashQuery === 'compact'
-      || normalizedSlashQuery === 'reload-skills')
+    && (normalizedSlashQuery === 'compact'
+      || normalizedSlashQuery === 'reload-skills'
+      || (ownsModeControls && (normalizedSlashQuery === 'plan' || normalizedSlashQuery === 'agent' || normalizedSlashQuery === 'init')))
   const showSlashPopover = slashQuery !== null && !slashDismissed && canUseSlashPicker && !isExactSystemSlashQuery && !isAgentBuilderModeSlashQuery
   const showCommandQueryPopover = commandQuery !== null && canUseSlashPicker
   const showCommandPopover = showSlashPopover || showCommandQueryPopover
@@ -413,7 +414,7 @@ function InputComposerCore({
     () => {
       const actions: SlashSystemActionInfo[] = []
       if (!canUseSystemActions) return actions
-      if (canUseCommandPicker && initAvailable) {
+      if (ownsModeControls && canUseCommandPicker && initAvailable) {
         actions.push({
           id: 'init',
           label: t('cmd.init'),
@@ -1029,7 +1030,7 @@ function InputComposerCore({
       }
     }
 
-    if (ownsThreadControls && trimmed.toLowerCase() === '/init') {
+    if (ownsModeControls && trimmed.toLowerCase() === '/init') {
       if (sendInFlightRef.current) return
       sendInFlightRef.current = true
       const submission = submissionSnapshot()
@@ -1064,7 +1065,7 @@ function InputComposerCore({
       addToast(t('sideChat.nestedUnavailable'), 'warning')
       return
     }
-    const sideCommand = isAgentBuilder || hasSubmitOverride ? null : parseSideSlashCommand(trimmed)
+    const sideCommand = isAgentBuilder || hasSubmitOverride || conductor ? null : parseSideSlashCommand(trimmed)
     if (sideCommand) {
       if (!canOpenSideChatNow()) {
         addToast(t('sideChat.unavailable'), 'warning')
@@ -1249,7 +1250,7 @@ function InputComposerCore({
     } finally {
       sendInFlightRef.current = false
     }
-  }, [activeTurnId, clearComposerForSubmission, compactCurrentThread, creatorControls, reloadSkills, effectiveFileWorkspacePath, executeGoalCommand, files, followUpMode, placeEditedSubmission, hasEditPosition, clearEditPosition, queuePaused, choose, clearPausedQueue, images, isAgentBuilder, isBusyForInput, isRunning, isSideChat, isWaitingApproval, isWaitingInput, locale, modelLoading, onBeforeSend, captureTurnSettings, onOptimisticEcho, ownsModeControls, ownsThreadControls, remoteWorkspace, restoreComposerSubmission, setComposerMode, submitOverride, threadId, workspacePath, t, goalComposeMode, canUseThreadGoals, sendGoalFromComposer, threadReferences, worktreeRecovery.blocked, worktreeRecovery.kind])
+  }, [activeTurnId, clearComposerForSubmission, compactCurrentThread, conductor, creatorControls, reloadSkills, effectiveFileWorkspacePath, executeGoalCommand, files, followUpMode, placeEditedSubmission, hasEditPosition, clearEditPosition, queuePaused, choose, clearPausedQueue, images, isAgentBuilder, isBusyForInput, isRunning, isSideChat, isWaitingApproval, isWaitingInput, locale, modelLoading, onBeforeSend, captureTurnSettings, onOptimisticEcho, ownsModeControls, ownsThreadControls, remoteWorkspace, restoreComposerSubmission, setComposerMode, submitOverride, threadId, workspacePath, t, goalComposeMode, canUseThreadGoals, sendGoalFromComposer, threadReferences, worktreeRecovery.blocked, worktreeRecovery.kind])
 
   useEffect(() => registerComposerVoiceTarget(threadId, {
     capture: captureComposerDraft,
@@ -1514,6 +1515,7 @@ function InputComposerCore({
       return
     }
     if (actionId === 'init') {
+      if (!ownsModeControls) return
       richRef.current?.setContent({ text: '/init', segments: [] })
       void sendMessage()
       return
@@ -1531,6 +1533,7 @@ function InputComposerCore({
       return
     }
     if (actionId === 'side') {
+      if (!canOpenSideChat) return
       void openSideChat(threadId, t)
       return
     }
@@ -1542,7 +1545,7 @@ function InputComposerCore({
     } else {
       enterGoalComposeMode()
     }
-  }, [currentGoal, enterGoalComposeMode, goalComposeMode, goalControls, compactCurrentThread, creatorControls, reloadSkills, sendMessage, toggleMode, t, threadId])
+  }, [canOpenSideChat, currentGoal, enterGoalComposeMode, goalComposeMode, goalControls, compactCurrentThread, creatorControls, ownsModeControls, reloadSkills, sendMessage, toggleMode, t, threadId])
 
   const onSelectSkill = useCallback((skillName: string): void => {
     richRef.current?.insertSkillTag(skillName)
