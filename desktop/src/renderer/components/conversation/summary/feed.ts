@@ -57,6 +57,10 @@ export function startSummaryFeed(
   threadId: string,
   onChange: (state: SummaryState) => void
 ): SummaryFeed {
+  const { appServer } = services
+  const ownConnection = appServer.connectionKey(threadId) !== appServer.connectionKey()
+  const ownedClient = ownConnection ? appServer.forThread?.(threadId) : undefined
+  const client = ownedClient ?? appServer
   let disposed = false
   let historyLoaded = false
   const pendingItems: SummaryItem[] = []
@@ -109,7 +113,7 @@ export function startSummaryFeed(
   const loadHistory = async (): Promise<void> => {
     const loaded: SummaryItem[] = []
     try {
-      const page = await services.appServer.request('thread/turns/list', {
+      const page = await client.request('thread/turns/list', {
         threadId, sortDirection: 'descending', ...THREAD_OPENING_PAGE
       })
       if (disposed) return
@@ -118,7 +122,7 @@ export function startSummaryFeed(
         const items = turn.items ?? []
         if (turn.itemCount == null || turn.itemCount <= items.length) return items
         try {
-          const recent = await readHistoryPreview(() => services.appServer.request('thread/items/list', {
+          const recent = await readHistoryPreview(() => client.request('thread/items/list', {
             threadId, turnId: turn.id, sortDirection: 'descending', limit: 100
           }), () => !disposed)
           const hydrated = [...(recent.data ?? [])].reverse().map((entry) => entry.item)
@@ -148,7 +152,7 @@ export function startSummaryFeed(
 
   const loadAutomations = async (): Promise<void> => {
     try {
-      const result = await services.appServer.request('automation/list', {})
+      const result = await client.request('automation/list', {})
       if (disposed) return
       publish({
         automations: (result.automations ?? [])
@@ -162,7 +166,7 @@ export function startSummaryFeed(
 
   const loadThread = async (): Promise<void> => {
     try {
-      const result = await services.appServer.request('thread/read', { threadId })
+      const result = await client.request('thread/read', { threadId })
       if (disposed) return
       publish({ plan: toPlan(result.thread?.plan) })
     } catch {
@@ -179,7 +183,7 @@ export function startSummaryFeed(
     reconcileInFlight = true
     const snapshot = state.items
     try {
-      const page = await services.appServer.request('thread/turns/list', {
+      const page = await client.request('thread/turns/list', {
         threadId,
         sortDirection: 'descending',
         limit: TURN_PAGE_LIMIT
@@ -201,7 +205,7 @@ export function startSummaryFeed(
 
   const stopSubAgents = services.subagents.onChange(threadId, (subagents) => publish({ subagents }))
 
-  const stopItems = services.appServer.onNotification('item/completed', (params) => {
+  const stopItems = client.onNotification('item/completed', (params) => {
     if (params.threadId !== threadId) return
     tasks.observeCommandExecution(params.item, params.turnId)
     const item = toSummaryItem(params.item, params.turnId)
@@ -213,12 +217,12 @@ export function startSummaryFeed(
     }
   })
 
-  const stopPlan = services.appServer.onNotification('plan/updated', (params) => {
+  const stopPlan = client.onNotification('plan/updated', (params) => {
     if (params.threadId !== threadId) return
     publish({ plan: toPlan(params) })
   })
 
-  const stopAutomations = services.appServer.onNotification('automation/updated', (params) => {
+  const stopAutomations = client.onNotification('automation/updated', (params) => {
     const others = state.automations.filter((automation) => automation.id !== params.automationId)
     const automation = params.automation
     if (params.removed || !automation || automation.targetThreadId !== threadId) {
@@ -231,11 +235,11 @@ export function startSummaryFeed(
     publish({ automations: next })
   })
 
-  const stopTurnStarted = services.appServer.onNotification('turn/started', (params) => {
+  const stopTurnStarted = client.onNotification('turn/started', (params) => {
     if (params.turn.threadId === threadId) void reconcileRollback()
   })
 
-  const stopRuntime = services.appServer.onNotification('thread/status/changed', (params) => {
+  const stopRuntime = client.onNotification('thread/status/changed', (params) => {
     if (params.threadId !== threadId) return
     if (params.runtime?.running === false) void tasks.refresh()
     void reconcileRollback()
@@ -259,6 +263,7 @@ export function startSummaryFeed(
       stopTurnStarted()
       stopRuntime()
       tasks.release()
+      ownedClient?.dispose()
     }
   }
 }

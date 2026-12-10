@@ -409,6 +409,7 @@ export function ConversationPanel({
       ) : (
         <InputComposer
           threadId={thread.id}
+          sessionThreadId={creating || worktreeCreation ? null : thread.id}
           submitOverride={creating ? parkWhileCreating : worktreeCreation ? waitForWorktree : openingThread || interactionLoading ? waitForThread : undefined}
           placeholder={worktreeCreation ? t('worktreeCreation.composerPlaceholder') : undefined}
           workspacePath={threadStateWorkspacePath}

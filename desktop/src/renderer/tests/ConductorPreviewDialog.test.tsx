@@ -18,7 +18,7 @@ vi.mock('../components/conversation/OpenTargetButton', () => ({ OpenTargetButton
 const chat: SideChat = {
   key: 'followed-key', parentThreadId: 'conductor', threadId: 'followed-thread', tabId: '', label: 'Draw the hero',
   followed: { projectId: 'sample' }, identityWorkspacePath: '/sample', cwd: undefined, executionWorkspaceOverride: undefined,
-  createdAt: '2026-12-06T10:00:00Z', status: 'ready', turns: [], live: null, unread: false,
+  createdAt: '2026-12-06T10:00:00Z', status: 'ready', turns: [], live: null, contextUsage: null, unread: false,
   interruptingTurnId: null, pendingApprovals: [], pendingUserInput: null
 }
 

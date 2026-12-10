@@ -31,7 +31,8 @@ import {
   setUpEnvironmentWithAgent
 } from '../../projectActions/setUpWithAgent'
 import { useConnectionStore } from '../../../stores/connectionStore'
-import { useConversationStore, type ContextUsage } from '../../../stores/conversationStore'
+import type { ContextUsage } from '../../../stores/contextUsage'
+import { useConversationStore } from '../../../stores/conversationStore'
 import { useThreadStore } from '../../../stores/threadStore'
 import { desktopWorkflowRunClient } from '../../../stores/workflowRunStore'
 import { showToast } from '../../../stores/toastStore'

@@ -1,34 +1,28 @@
-import type { DesktopPluginSessionSnapshot, DesktopPluginSurfaceProps } from '@dotcraft/plugin'
-import { useEffect, useState, useSyncExternalStore, type JSX, type MouseEvent } from 'react'
+import type { DesktopPluginSurfaceProps } from '@dotcraft/plugin'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type JSX, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { stringsFor } from './i18n'
 import { getSettings, subscribeSettings } from './settings'
 import { useCountedValue, useSpeedTrend, type SpeedTrend } from './speedTrend'
 import { ThreadUsagePopover } from './ThreadUsagePopover'
-import { getUsage, subscribeUsage } from './usage'
+import { getUsage, subscribeUsage, usageScope, watchUsage, type UsageState } from './usage'
 
 function useSettings(): ReturnType<typeof getSettings> {
   return useSyncExternalStore(subscribeSettings, getSettings, getSettings)
 }
 
-function useUsage(): ReturnType<typeof getUsage> {
-  return useSyncExternalStore(subscribeUsage, getUsage, getUsage)
-}
+type ComposerContext = DesktopPluginSurfaceProps<'composer.status.trailing'>['context']
 
-type TokenHudHost = DesktopPluginSurfaceProps<'composer.status.trailing'>['host']
-
-function snapshotOf({ session }: TokenHudHost): DesktopPluginSessionSnapshot {
-  const { workspacePath, threadId, mode, busy } = session
-  return { workspacePath, threadId, mode, busy }
-}
-
-function useSession(host: TokenHudHost): DesktopPluginSessionSnapshot {
-  const [session, setSession] = useState(() => snapshotOf(host))
-  useEffect(() => {
-    setSession(snapshotOf(host))
-    return host.session.onChange(setSession)
-  }, [host])
-  return session
+function useUsage({ workspacePath, threadId, busy }: ComposerContext): { usage: UsageState; scope: string | null } {
+  const scope = usageScope(workspacePath, threadId)
+  const busyRef = useRef(busy)
+  busyRef.current = busy
+  useEffect(
+    () => workspacePath && threadId ? watchUsage(workspacePath, threadId, busyRef.current) : undefined,
+    [workspacePath, threadId]
+  )
+  const snapshot = useCallback(() => getUsage(scope), [scope])
+  return { usage: useSyncExternalStore(subscribeUsage, snapshot, snapshot), scope }
 }
 
 export function formatTokens(value: number): string {
@@ -70,24 +64,23 @@ function TrendChevron({ trend }: { trend: SpeedTrend }): JSX.Element {
   )
 }
 
-export function TokenHud({ host }: DesktopPluginSurfaceProps<'composer.status.trailing'>): JSX.Element | null {
+export function TokenHud({ host, context }: DesktopPluginSurfaceProps<'composer.status.trailing'>): JSX.Element | null {
   const settings = useSettings()
-  const usage = useUsage()
-  const session = useSession(host)
+  const { usage, scope } = useUsage(context)
   const strings = stringsFor(host.environment.locale)
   const [popover, setPopover] = useState<{ right: number; bottom: number } | null>(null)
-  const countedSpeed = useCountedValue(usage.tokensPerSecond, usage.timingScope)
+  const countedSpeed = useCountedValue(usage.tokensPerSecond, scope)
   const speedCue = useSpeedTrend(usage.speedComparison)
   const showPopover = (event: MouseEvent<HTMLDivElement>): void => {
     const rect = event.currentTarget.getBoundingClientRect()
     setPopover({ right: window.innerWidth - rect.right, bottom: window.innerHeight - rect.top + 8 })
   }
 
-  if (!settings?.visible) return null
+  if (!settings?.visible || scope === null) return null
 
   const speedValue = usage.tokensPerSecond !== null
     ? formatTokensPerSecond(countedSpeed ?? usage.tokensPerSecond)
-    : usage.waitingForSample || session.busy ? '…' : null
+    : usage.waitingForSample || context.busy ? '…' : null
   const speedTrend = usage.tokensPerSecond !== null ? speedCue.trend : null
   const ariaParts: string[] = []
   if (speedValue !== null) {
@@ -107,7 +100,7 @@ export function TokenHud({ host }: DesktopPluginSurfaceProps<'composer.status.tr
     <>
     <div
       className="token-hud"
-      data-busy={session.busy ? 'true' : 'false'}
+      data-busy={context.busy ? 'true' : 'false'}
       role="status"
       aria-live="off"
       aria-label={`${strings.hudLabel}: ${ariaParts.join(', ')}`}
@@ -136,10 +129,10 @@ export function TokenHud({ host }: DesktopPluginSurfaceProps<'composer.status.tr
         </span>
       ) : null}
     </div>
-    {popover && session.threadId
+    {popover
       ? createPortal(
           <ThreadUsagePopover
-            usage={usage.threadUsage ?? null}
+            usage={usage.threadUsage}
             strings={strings}
             formatTokens={formatTokens}
             formatCost={(value) => formatCost(value, host.environment.locale)}

@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useComposerPreferencesStore } from '../../stores/composerPreferencesStore'
+import type { ContextUsage } from '../../stores/contextUsage'
 import { useConversationStore } from '../../stores/conversationStore'
 import type { ConversationTurn, QueuedTurnInput } from '../../types/conversation'
 import { isVisibleQueuedInput } from '../../utils/visibleUserMessage'
@@ -9,6 +10,8 @@ export interface ComposerRuntime {
   running: boolean
   interrupting: boolean
   onStop: () => void
+  contextUsage: ContextUsage | null
+  showsProviderUsage: boolean
 }
 
 const NO_QUEUED_INPUTS: QueuedTurnInput[] = []

@@ -1,0 +1,65 @@
+.root {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--context-ring-size);
+  height: var(--context-ring-size);
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  outline: none;
+}
+
+.interactive {
+  cursor: pointer;
+}
+
+.ring {
+  transform: rotate(-90deg);
+}
+
+.track {
+  stroke: color-mix(in srgb, var(--composer-footer-text) 28%, transparent);
+}
+
+.used {
+  stroke: var(--composer-footer-text);
+  transition: stroke-dasharray 200ms ease;
+}
+
+.tooltip {
+  position: absolute;
+  display: block;
+  bottom: calc(100% + 6px);
+  right: 0;
+  z-index: 50;
+  min-width: 220px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  color: var(--text-primary);
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: left;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.title {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.line {
+  display: block;
+}
+
+.tokens {
+  display: block;
+  color: var(--text-secondary);
+}

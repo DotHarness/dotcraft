@@ -225,7 +225,7 @@ The Core surfaces are:
 
 `app.status` holds compact, persistent status readouts. The Host owns its inset, ordering, spacing, and coexistence with Core indicators; contributions render before the trailing Core indicator and never position themselves against the viewport. Passive readouts stay click-through. `app.overlay` is for decorative or independently positioned content.
 
-Composer surface contexts use `threadId: null` until the Composer attaches to a real Session thread, including welcome and detached embedded Composers.
+Composer surface contexts use `threadId: null` until the Composer attaches to a real Session thread, including welcome and detached embedded Composers. A side chat's Composer reports the side chat's own thread and workspace, which differ from `session`'s, so a readout on a Composer surface follows its context rather than `session`.
 
 `provider` names the model provider the Composer samples with as `{ id, backendId }`, or is `null` while it is unknown. `backendId` identifies a plugin model backend and is `null` for built-in providers, so a backend plugin can recognize its own provider, for example to replace `composer.status.subscription`.
 
@@ -472,7 +472,8 @@ user's approval passes the thread the user is looking at.
 ### AppServer notifications
 
 `appServer.onNotification` is generation-owned and delivers each notification once per
-subscription, including methods outside the generated typed catalog. Plugin subscriptions do not
+subscription, including methods outside the generated typed catalog. Events of threads open in a side
+panel are delivered too, even from another project's connection, so a listener matches `threadId`. Plugin subscriptions do not
 change delivery to built-in surfaces. Bridged server requests have one responder and one response.
 
 ### Satellites and thread routing

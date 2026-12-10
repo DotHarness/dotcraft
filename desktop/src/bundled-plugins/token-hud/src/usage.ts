@@ -8,16 +8,19 @@ interface TimingReadout {
 }
 
 interface ThreadMetrics {
+  readonly workspacePath: string
+  readonly threadId: string
   readonly meter: ThroughputMeter
+  state: UsageState
+  watchers: number
+  activeTurnId: string | null
   turnId: string | null
-  timingReadout: TimingReadout
   lastRequestSpeed: number | null
   liveCacheHitRate: number | null
   completedCacheHitRate: number | null
 }
 
 export interface UsageState extends TimingReadout {
-  readonly timingScope: string | null
   readonly speedComparison: SpeedComparison | null
   readonly waitingForSample: boolean
   readonly cacheHitRate: number | null
@@ -39,14 +42,9 @@ export interface ThreadUsageSnapshot {
   readonly groups: readonly ThreadUsageGroup[]
 }
 
-const EMPTY_TIMING: TimingReadout = {
-  tokensPerSecond: null,
-  firstTokenLatencyMs: null
-}
-
 export const EMPTY_USAGE: UsageState = {
-  ...EMPTY_TIMING,
-  timingScope: null,
+  tokensPerSecond: null,
+  firstTokenLatencyMs: null,
   speedComparison: null,
   waitingForSample: false,
   cacheHitRate: null,
@@ -54,179 +52,155 @@ export const EMPTY_USAGE: UsageState = {
 }
 
 const MAX_CACHED_THREADS = 100
-const THREAD_USAGE_DEBOUNCE_MS = 250
 
-const listeners = new Set<(state: UsageState) => void>()
-let current = EMPTY_USAGE
+const metricsByScope = new Map<string, ThreadMetrics>()
+const listeners = new Set<() => void>()
+let feedHost: DesktopPluginHost
 
-export function getUsage(): UsageState {
-  return current
+export function usageScope(workspacePath: string | null, threadId: string | null): string | null {
+  return workspacePath && threadId ? JSON.stringify([workspacePath, threadId]) : null
 }
 
-export function subscribeUsage(listener: (state: UsageState) => void): () => void {
+export function getUsage(scope: string | null): UsageState {
+  return (scope === null ? undefined : metricsByScope.get(scope)?.state) ?? EMPTY_USAGE
+}
+
+export function subscribeUsage(listener: () => void): () => void {
   listeners.add(listener)
   return () => {
     listeners.delete(listener)
   }
 }
 
-function update(patch: Partial<UsageState>): void {
-  current = { ...current, ...patch }
-  for (const listener of listeners) listener(current)
+function update(metrics: ThreadMetrics, patch: Partial<UsageState>): void {
+  metrics.state = { ...metrics.state, ...patch }
+  for (const listener of listeners) listener()
+}
+
+export function watchUsage(workspacePath: string, threadId: string, busy: boolean): () => void {
+  const metrics = selectMetrics(workspacePath, threadId)
+  metrics.watchers += 1
+  if (metrics.watchers === 1) {
+    metrics.activeTurnId = null
+    update(metrics, { speedComparison: null, waitingForSample: busy && metrics.state.tokensPerSecond === null })
+    void refreshThreadUsage(metrics)
+  }
+  return () => {
+    metrics.watchers -= 1
+  }
+}
+
+function selectMetrics(workspacePath: string, threadId: string): ThreadMetrics {
+  const scope = usageScope(workspacePath, threadId)!
+  const metrics = metricsByScope.get(scope) ?? {
+    workspacePath,
+    threadId,
+    meter: new ThroughputMeter(),
+    state: EMPTY_USAGE,
+    watchers: 0,
+    activeTurnId: null,
+    turnId: null,
+    lastRequestSpeed: null,
+    liveCacheHitRate: null,
+    completedCacheHitRate: null
+  }
+  metricsByScope.delete(scope)
+  metricsByScope.set(scope, metrics)
+  if (metricsByScope.size > MAX_CACHED_THREADS) {
+    const oldest = [...metricsByScope].find(([, candidate]) => candidate !== metrics && candidate.watchers === 0)
+    if (oldest) metricsByScope.delete(oldest[0])
+  }
+  return metrics
+}
+
+async function refreshThreadUsage(metrics: ThreadMetrics): Promise<void> {
+  try {
+    const { workspacePath, threadId } = metrics
+    const result = await feedHost.appServer.request('usage/thread', { workspacePath, threadId })
+    metrics.completedCacheHitRate = toCacheHitRate(result) ?? metrics.completedCacheHitRate
+    update(metrics, {
+      threadUsage: toThreadUsage(result),
+      cacheHitRate: metrics.liveCacheHitRate ?? metrics.completedCacheHitRate
+    })
+  } catch {
+    return
+  }
+}
+
+function setMeterTurn(metrics: ThreadMetrics, turnId?: string | null): void {
+  if (turnId == null || metrics.turnId === turnId) return
+  metrics.turnId = turnId
+  metrics.meter.startTurn()
+}
+
+function showThroughput(metrics: ThreadMetrics, finished = false): void {
+  const tokensPerSecond = metrics.meter.tokensPerSecond()
+  const speed = metrics.meter.latestRequestTokensPerSecond()
+  let speedComparison = speed === null ? null : metrics.state.speedComparison
+  if (speed !== null && speed !== metrics.lastRequestSpeed) {
+    speedComparison = metrics.lastRequestSpeed === null ? null : { previous: metrics.lastRequestSpeed, next: speed }
+    metrics.lastRequestSpeed = speed
+  }
+  update(metrics, {
+    tokensPerSecond,
+    firstTokenLatencyMs: metrics.meter.firstTokenLatencyMs(),
+    speedComparison,
+    ...(finished || tokensPerSecond !== null ? { waitingForSample: false } : {})
+  })
+}
+
+function watched(threadId: string | undefined): ThreadMetrics[] {
+  return [...metricsByScope.values()].filter((metrics) => metrics.watchers > 0 && metrics.threadId === threadId)
 }
 
 export function startUsageFeed(host: DesktopPluginHost): () => void {
-  let disposed = false
-  let refreshTimer: ReturnType<typeof globalThis.setTimeout> | null = null
-  let threadId = host.session.threadId
-  let workspacePath = host.session.workspacePath
-  let activeTurnId: string | null = null
-  const metricsByThread = new Map<string, ThreadMetrics>()
-  const scopeForThread = (): string | null =>
-    workspacePath && threadId ? JSON.stringify([workspacePath, threadId]) : null
+  feedHost = host
 
-  const selectMetrics = (scope: string | null): ThreadMetrics => {
-    const cached = scope === null ? undefined : metricsByThread.get(scope)
-    const metrics = cached ?? {
-      meter: new ThroughputMeter(),
-      turnId: null,
-      timingReadout: EMPTY_TIMING,
-      lastRequestSpeed: null,
-      liveCacheHitRate: null,
-      completedCacheHitRate: null
+  const finishTurn = ({ turn }: { turn: { id: string, threadId: string } }): void => {
+    for (const metrics of watched(turn.threadId)) {
+      if (metrics.activeTurnId !== null && turn.id !== metrics.activeTurnId) continue
+      metrics.activeTurnId = null
+      setMeterTurn(metrics, turn.id)
+      showThroughput(metrics, true)
+      void refreshThreadUsage(metrics)
     }
-    if (scope !== null) {
-      metricsByThread.delete(scope)
-      metricsByThread.set(scope, metrics)
-      if (metricsByThread.size > MAX_CACHED_THREADS) {
-        const oldest = metricsByThread.keys().next()
-        if (!oldest.done) metricsByThread.delete(oldest.value)
+  }
+
+  const stops = [
+    host.appServer.onNotification('turn/started', ({ turn }) => {
+      for (const metrics of watched(turn.threadId)) {
+        metrics.activeTurnId = turn.id
+        setMeterTurn(metrics, turn.id)
+        update(metrics, { waitingForSample: true })
       }
-    }
-    return metrics
-  }
-
-  let metrics = selectMetrics(scopeForThread())
-  const cacheHitRate = (): number | null => metrics.liveCacheHitRate ?? metrics.completedCacheHitRate
-  const setMeterTurn = (turnId?: string | null): void => {
-    if (turnId == null || metrics.turnId === turnId) return
-    metrics.turnId = turnId
-    metrics.meter.startTurn()
-  }
-
-  const showThroughput = (finished = false): void => {
-    const tokensPerSecond = metrics.meter.tokensPerSecond()
-    metrics.timingReadout = { tokensPerSecond, firstTokenLatencyMs: metrics.meter.firstTokenLatencyMs() }
-
-    const speed = metrics.meter.latestRequestTokensPerSecond()
-    let speedComparison = speed === null ? null : current.speedComparison
-    if (speed !== null && speed !== metrics.lastRequestSpeed) {
-      speedComparison = metrics.lastRequestSpeed === null ? null : { previous: metrics.lastRequestSpeed, next: speed }
-      metrics.lastRequestSpeed = speed
-    }
-
-    update({
-      ...metrics.timingReadout,
-      speedComparison,
-      ...(finished || tokensPerSecond !== null ? { waitingForSample: false } : {})
-    })
-  }
-
-  async function refreshThreadUsage(): Promise<void> {
-    const requestedThreadId = threadId
-    const requestedWorkspacePath = workspacePath
-    if (disposed || !requestedThreadId || !requestedWorkspacePath) return
-    try {
-      const result = await host.appServer.request('usage/thread', { workspacePath: requestedWorkspacePath, threadId: requestedThreadId })
-      if (disposed || threadId !== requestedThreadId || workspacePath !== requestedWorkspacePath) return
-      metrics.completedCacheHitRate = toCacheHitRate(result) ?? metrics.completedCacheHitRate
-      update({ threadUsage: toThreadUsage(result), cacheHitRate: cacheHitRate() })
-    } catch {
-      return
-    }
-  }
-
-  const scheduleThreadUsage = (delay = THREAD_USAGE_DEBOUNCE_MS): void => {
-    if (refreshTimer !== null) globalThis.clearTimeout(refreshTimer)
-    refreshTimer = globalThis.setTimeout(() => {
-      refreshTimer = null
-      void refreshThreadUsage()
-    }, delay)
-  }
-
-  update({ ...EMPTY_USAGE, timingScope: scopeForThread(), waitingForSample: host.session.busy })
-  void refreshThreadUsage()
-
-  const stopSession = host.session.onChange((session) => {
-    if (session.threadId === threadId && session.workspacePath === workspacePath) return
-    threadId = session.threadId
-    workspacePath = session.workspacePath
-    activeTurnId = null
-    const timingScope = scopeForThread()
-    metrics = selectMetrics(timingScope)
-    update({
-      ...metrics.timingReadout,
-      threadUsage: null,
-      cacheHitRate: cacheHitRate(),
-      speedComparison: null,
-      timingScope,
-      waitingForSample: session.busy && metrics.timingReadout.tokensPerSecond === null
-    })
-    void refreshThreadUsage()
-  })
-
-  const inActiveTurn = (params: { threadId?: string; turnId?: string | null }): boolean =>
-    params.threadId === threadId
-    && (activeTurnId === null || params.turnId == null || params.turnId === activeTurnId)
-
-  const stopStarted = host.appServer.onNotification('turn/started', (params) => {
-    if (params.turn.threadId !== threadId) return
-    activeTurnId = params.turn.id
-    setMeterTurn(activeTurnId)
-    update({ waitingForSample: true })
-  })
-
-  const stopDelta = host.appServer.onNotification('item/usage/delta', (params) => {
-    if (!inActiveTurn(params)) return
-    setMeterTurn(params.turnId)
-    metrics.meter.usage({
-      llmCall: positiveNumber(params.turnLlmCalls),
-      outputTokens: positiveNumber(params.outputTokens) ?? 0,
-      timing: toRequestTiming(params.requestTiming)
-    })
-    showThroughput()
-  })
-
-  const stopTokenUsage = host.appServer.onNotification('thread/tokenUsage/updated', (params) => {
-    if (params.threadId !== threadId) return
-    const rate = toCacheHitRate(params.tokenUsage?.total)
-    if (rate === null) return
-    metrics.liveCacheHitRate = rate
-    update({ cacheHitRate: rate })
-  })
-
-  const finishTurn = (params: { turn: { id: string, threadId: string } }): void => {
-    if (params.turn.threadId !== threadId) return
-    if (activeTurnId !== null && params.turn.id !== activeTurnId) return
-    activeTurnId = null
-    setMeterTurn(params.turn.id)
-    showThroughput(true)
-    scheduleThreadUsage(0)
-  }
-  const stopCompleted = host.appServer.onNotification('turn/completed', finishTurn)
-  const stopFailed = host.appServer.onNotification('turn/failed', finishTurn)
-  const stopCancelled = host.appServer.onNotification('turn/cancelled', finishTurn)
+    }),
+    host.appServer.onNotification('item/usage/delta', (params) => {
+      for (const metrics of watched(params.threadId)) {
+        if (metrics.activeTurnId !== null && params.turnId != null && params.turnId !== metrics.activeTurnId) continue
+        setMeterTurn(metrics, params.turnId)
+        metrics.meter.usage({
+          llmCall: positiveNumber(params.turnLlmCalls),
+          outputTokens: positiveNumber(params.outputTokens) ?? 0,
+          timing: toRequestTiming(params.requestTiming)
+        })
+        showThroughput(metrics)
+      }
+    }),
+    host.appServer.onNotification('thread/tokenUsage/updated', (params) => {
+      const rate = toCacheHitRate(params.tokenUsage?.total)
+      if (rate === null) return
+      for (const metrics of watched(params.threadId)) {
+        metrics.liveCacheHitRate = rate
+        update(metrics, { cacheHitRate: rate })
+      }
+    }),
+    host.appServer.onNotification('turn/completed', finishTurn),
+    host.appServer.onNotification('turn/failed', finishTurn),
+    host.appServer.onNotification('turn/cancelled', finishTurn)
+  ]
 
   return () => {
-    disposed = true
-    if (refreshTimer !== null) globalThis.clearTimeout(refreshTimer)
-    stopSession()
-    stopStarted()
-    stopDelta()
-    stopTokenUsage()
-    stopCompleted()
-    stopFailed()
-    stopCancelled()
+    for (const stop of stops) stop()
   }
 }
 

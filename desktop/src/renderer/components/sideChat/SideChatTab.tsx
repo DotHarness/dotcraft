@@ -100,8 +100,11 @@ export function SideChatView({ chat, readOnly = false }: { chat: SideChat; readO
     turns: chat.turns,
     running,
     interrupting: chat.interruptingTurnId != null,
-    onStop: stop
-  }), [chat.interruptingTurnId, chat.turns, running, stop])
+    onStop: stop,
+    contextUsage: chat.contextUsage,
+    // A remote project's providers are read only while that project is in the foreground.
+    showsProviderUsage: !chat.followed || !remoteWorkspace
+  }), [chat.contextUsage, chat.followed, chat.interruptingTurnId, chat.turns, remoteWorkspace, running, stop])
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.key !== 'Escape' || !running || approvalRequest || chat.pendingUserInput) return
@@ -136,6 +139,7 @@ export function SideChatView({ chat, readOnly = false }: { chat: SideChat; readO
         ) : (
           <InputComposer
             threadId={chat.key}
+            sessionThreadId={chat.threadId}
             workspacePath={workspacePath}
             fileWorkspacePath={fileWorkspacePath}
             remoteWorkspace={remoteWorkspace}
@@ -164,7 +168,7 @@ export function SideChatView({ chat, readOnly = false }: { chat: SideChat; readO
               onReasoningChange: modelControls.onReasoningChange,
               onSpeedChange: modelControls.onSpeedChange,
               onModelCatalogRetry: modelControls.onModelCatalogRetry
-            } : {})}
+            } : { providerId: chat.providerId })}
           />
         )}
       </div>

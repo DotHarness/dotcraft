@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { ClientRequestMethods, ServerNotificationMethods, WorkflowRunSummary, WorkflowRunView } from '@dotcraft/sdk/contracts'
 
 export interface WorkflowRunClient {
-  connectionKey(): string
+  connectionKey(threadId?: string): string
   forThread?(threadId: string): WorkflowRunClient & { dispose(): void }
   onConnectionChange(listener: (connected: boolean) => void): () => void
   request<M extends keyof ClientRequestMethods>(

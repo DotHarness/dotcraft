@@ -9,6 +9,11 @@ import { parseSideSlashCommand, withoutSideCommand } from '../utils/sideChat'
 
 type Notify = (payload: { method: string; params: unknown }) => void
 
+const USAGE = {
+  tokens: 40_000, contextWindow: 200_000, autoCompactThreshold: 180_000,
+  warningThreshold: 160_000, errorThreshold: 190_000, percentLeft: 0.8
+}
+
 let notify: Notify | null = null
 let sendRequest: ReturnType<typeof vi.fn>
 let sendConnectionRequest: ReturnType<typeof vi.fn>
@@ -353,7 +358,7 @@ describe('side chats', () => {
       running: true, loaded: true, threadCount: 1, threads: [], pinned: false
     }] })
     sendRequest.mockImplementation(async (method: string) => {
-      if (method === 'thread/resume') return { thread: { id: 'chat-b' }, initialTurnsPage: { data: [], nextCursor: 'older' } }
+      if (method === 'thread/resume') return { thread: { id: 'chat-b', contextUsage: USAGE }, initialTurnsPage: { data: [], nextCursor: 'older' } }
       if (method === 'thread/read') return { thread: { id: 'chat-b', readState: { revision: 'r1', firstUnread: { turnId: 'turn-0' } } } }
       return {}
     })
@@ -378,6 +383,16 @@ describe('side chats', () => {
 
     expect(chat(key).turns.map((turn) => turn.id)).toEqual(['turn-1'])
     expect(chat(key).status).toBe('ready')
+
+    expect(chat(key).contextUsage?.tokens).toBe(40_000)
+    const report = (method: string, params: Record<string, unknown>): void =>
+      notify?.({ method, params: { threadId: 'chat-b', ...params }, foreground: false, connectionKey: 'workspace-b' } as never)
+    report('item/usage/delta', { contextUsage: { ...USAGE, tokens: 90_000 } })
+    expect(chat(key).contextUsage?.tokens).toBe(90_000)
+    report('system/event', { kind: 'compacting', tokenCount: 95_000 })
+    expect(chat(key).contextUsage?.tokens).toBe(90_000)
+    report('system/event', { kind: 'compacted', tokenCount: 20_000, percentLeft: 0.9 })
+    expect(chat(key).contextUsage).toMatchObject({ tokens: 20_000, percentLeft: 0.9, contextWindow: 200_000 })
 
     useSideChatStore.getState().markRead(key)
     await vi.waitFor(() => expect(sendRequest).toHaveBeenCalledWith('thread/readState/update', {

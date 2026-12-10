@@ -22,6 +22,7 @@ import { useThreadStore } from './threadStore'
 import { useComposerContextStore } from './composerContextStore'
 import { useComposerDraftStore } from './composerDraftStore'
 import { useConnectionStore } from './connectionStore'
+import { contextUsageAfterEvent, toContextUsage, type ContextUsage, type ContextUsageSnapshotInput } from './contextUsage'
 import type { PendingApproval, PendingUserInputRequest } from './conversationStore'
 import { isOptimisticTurn, removeRepresentedOptimisticTurns } from './optimisticMessages'
 import {
@@ -54,6 +55,8 @@ export interface SideChat {
   status: SideChatStatus
   turns: ConversationTurn[]
   live: TranscriptLiveText | null
+  contextUsage: ContextUsage | null
+  providerId?: string
   unread: boolean
   interruptingTurnId: string | null
   pendingApprovals: PendingApproval[]
@@ -253,6 +256,10 @@ function onNotification(payload: RawNotificationPayload): void {
     return
   }
 
+  update(key, (current) => {
+    const contextUsage = contextUsageAfterEvent(current.contextUsage, method, params)
+    return contextUsage === current.contextUsage ? current : { ...current, contextUsage }
+  })
   const next = applyTranscriptEvent({ turns: chat.turns, live: chat.live }, method, params)
   if (!next) return
   const terminal = isTerminalTurnEvent(method)
@@ -372,6 +379,17 @@ function captureSideChatConnection(target: ComposerAttachmentTarget, key: string
   } : null)
 }
 
+function reportedUsage(thread: unknown): Pick<SideChat, 'contextUsage' | 'providerId'> {
+  const { contextUsage, configuration } = (thread ?? {}) as {
+    contextUsage?: ContextUsageSnapshotInput | null
+    configuration?: { providerId?: string | null } | null
+  }
+  return {
+    contextUsage: contextUsage ? toContextUsage(contextUsage) : null,
+    providerId: configuration?.providerId || undefined
+  }
+}
+
 async function forkSideChat(
   key: string,
   parentThreadId: string,
@@ -397,6 +415,7 @@ async function forkSideChat(
         threadId,
         identityWorkspacePath: result.thread?.workspacePath ?? current.identityWorkspacePath,
         cwd: workspaceUpdate.cwd ?? cwd,
+        ...reportedUsage(result.thread),
         status: current.status === 'starting' ? 'ready' : current.status,
         turns: current.turns.map((turn) => turn.threadId ? turn : { ...turn, threadId })
       }))
@@ -459,6 +478,7 @@ function addChat(
     status: 'starting',
     turns: [],
     live: null,
+    contextUsage: null,
     unread: false,
     interruptingTurnId: null,
     pendingApprovals: [],
@@ -513,6 +533,7 @@ async function resumeSideChat(key: string, threadId: string): Promise<string> {
   })
   update(key, (current) => ({
     ...current,
+    ...reportedUsage(result.thread),
     status: 'ready',
     effectiveWorkspacePath: result.thread?.effectiveWorkspacePath,
     turns: timeline.turns,

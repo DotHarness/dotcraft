@@ -13,7 +13,9 @@ export const desktopWorkflowRunClient: WorkflowRunClient = {
     const source = getThreadConnection(threadId) ?? useConnectionStore.getState()
     return createScopedWorkflowClient(source.connectionKey ?? '', source.connectionId ?? '')
   },
-  connectionKey() {
+  connectionKey(threadId) {
+    const own = threadId ? getThreadConnection(threadId) : undefined
+    if (own) return `${own.connectionKey}\u0000${own.connectionId}`
     const project = useWorkspaceProjectsStore.getState().foregroundProjectId
     const { connectionKey, connectionId } = useConnectionStore.getState()
     if (connectionKey) lastConnection = { project, key: connectionKey, id: connectionId }

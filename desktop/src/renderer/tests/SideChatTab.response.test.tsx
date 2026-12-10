@@ -3,10 +3,13 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { SideChatTab } from '../components/sideChat/SideChatTab'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { useConductorPreviewStore } from '../stores/conductorPreviewStore'
+import { useConnectionStore } from '../stores/connectionStore'
 import { useDetailPanelStore } from '../stores/detailPanelStore'
 import { useSideChatStore, type SideChat } from '../stores/sideChatStore'
+import { registerThreadConnection, releaseThreadConnection } from '../stores/threadConnectionStore'
 import { useThreadStore } from '../stores/threadStore'
 import { useTurnActivityDisclosureStore } from '../stores/turnActivityDisclosureStore'
+import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
 import type { ConversationTurn } from '../types/conversation'
 import { installDesktopApiMock } from './desktopApiMock'
 import { coreToolFields } from './testToolPresentation'
@@ -29,6 +32,7 @@ const chat: SideChat = {
   status: 'ready',
   turns: [],
   live: null,
+  contextUsage: null,
   unread: false,
   interruptingTurnId: null,
   pendingApprovals: [],
@@ -110,6 +114,50 @@ it('reveals the earlier reply in the followed chat’s shared activity disclosur
 
   expect(screen.getByText('The check is running.')).toBeVisible()
   expect(screen.getByText('Reading the log.')).toBeVisible()
+})
+
+it('shows the to-do list a followed chat keeps on its own project connection', async () => {
+  const source = { connectionKey: 'workspace-sample', connectionId: 'connection-sample' }
+  let notify: (payload: unknown) => void = () => undefined
+  const todos = (status: string) => [{ id: '1', content: 'Read the importer', status }]
+  installDesktopApiMock({
+    settings: { get: async () => ({ locale: 'en' }) },
+    appServer: {
+      sendRequestRaw: async () => { throw new Error('The foreground project does not have this chat.') },
+      sendConnectionRequest: (async (key: string, method: string) => {
+        if (key !== source.connectionKey) throw new Error('Wrong connection')
+        return method === 'thread/read' ? { thread: { id: first.threadId, plan: { title: '', todos: todos('in_progress') } } } : {}
+      }) as never,
+      onNotificationRaw: (listener) => {
+        const previous = notify
+        notify = (payload) => { previous(payload); listener(payload as never) }
+        return () => undefined
+      }
+    }
+  })
+  useConnectionStore.setState({ status: 'connected', connectionKey: 'conductor-home', connectionId: 'connection-home' })
+  useWorkspaceProjectsStore.setState({ projects: [{
+    kind: 'local', projectId: 'sample', path: '/sample', name: 'sample', state: 'secondary', ...source,
+    running: true, loaded: true, threadCount: 1, threads: [], pinned: false
+  }] })
+  registerThreadConnection(first.threadId!, { ...source, threadId: first.threadId!, workspaceKey: '/sample', capabilities: null })
+  const working: ConversationTurn = { ...first, status: 'running', completedAt: undefined, items: [first.items[0]!, {
+    id: 'todo', type: 'toolCall', status: 'completed', toolName: 'TodoWrite', ...coreToolFields('TodoWrite'), toolCallId: 'todo', success: true
+  }] }
+  const panel = useDetailPanelStore.getState()
+  panel.onThreadSwitched(chat.parentThreadId)
+  const tabId = panel.openSideChat({ threadId: chat.parentThreadId, sideChatKey: chat.key, label: chat.label })
+  useSideChatStore.setState({ chats: new Map([[chat.key, { ...chat, source, tabId, turns: [working] }]]) })
+  await act(async () => { render(<LocaleProvider><SideChatTab tabId={tabId} /></LocaleProvider>) })
+
+  expect(await screen.findByText('Read the importer')).toBeVisible()
+
+  await act(async () => notify({
+    ...source, method: 'plan/updated', foreground: false,
+    params: { threadId: first.threadId, title: '', todos: [...todos('completed'), { id: '2', content: 'Run the check', status: 'in_progress' }] }
+  }))
+  expect(screen.getByText('Run the check')).toBeVisible()
+  releaseThreadConnection(first.threadId!)
 })
 
 it('keeps the previous reply outside the new disclosure after a background command wakes a settled turn', async () => {

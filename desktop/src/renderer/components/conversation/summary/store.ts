@@ -7,6 +7,7 @@ import { retainThreadTaskFeed } from '../../../stores/threadTaskFeed'
 const IDLE_FEED_LIMIT = 4
 
 interface FeedEntry {
+  readonly scope: string
   state: SummaryState | null
   readonly listeners: Set<(state: SummaryState) => void>
   feed: SummaryFeed | null
@@ -21,13 +22,17 @@ function entryFor(services: SummaryServices, threadId: string): FeedEntry {
   if (feedServices !== services || feedScope !== scope) disposeSummaryFeeds()
   feedServices = services
   feedScope = scope
+  const threadScope = services.appServer.connectionKey(threadId)
   const existing = feeds.get(threadId)
   if (existing) {
     feeds.delete(threadId)
-    feeds.set(threadId, existing)
-    return existing
+    if (existing.scope === threadScope) {
+      feeds.set(threadId, existing)
+      return existing
+    }
+    existing.feed?.stop()
   }
-  const entry: FeedEntry = { state: null, listeners: new Set(), feed: null }
+  const entry: FeedEntry = { scope: threadScope, state: null, listeners: new Set(), feed: null }
   feeds.set(threadId, entry)
   entry.feed = startSummaryFeed(services, threadId, (state) => {
     entry.state = state
@@ -37,12 +42,12 @@ function entryFor(services: SummaryServices, threadId: string): FeedEntry {
 }
 
 function evictIdleFeeds(): void {
-  let idle = [...feeds].filter(([, entry]) => entry.listeners.size === 0)
-  while (idle.length > IDLE_FEED_LIMIT) {
-    const [threadId, entry] = idle[0]
+  const idle = [...feeds].filter(([, entry]) => entry.listeners.size === 0)
+  const left = idle.filter(([threadId, entry]) => feedServices?.appServer.connectionKey(threadId) !== entry.scope)
+  const kept = idle.filter((candidate) => !left.includes(candidate))
+  for (const [threadId, entry] of [...left, ...kept.slice(0, Math.max(0, kept.length - IDLE_FEED_LIMIT))]) {
     entry.feed?.stop()
     feeds.delete(threadId)
-    idle = idle.slice(1)
   }
 }
 
@@ -65,14 +70,17 @@ export function stopSummaryCustomTask(services: SummaryServices, threadId: strin
   return entryFor(services, threadId).feed!.stopCustomTask(taskId)
 }
 
-function useSummaryScope(services: SummaryServices): string {
+function useSummaryScope(services: SummaryServices, threadId: string | null): string {
   const subscribe = useCallback((changed: () => void) => services.appServer.onConnectionChange(changed), [services])
-  const snapshot = useCallback(() => services.appServer.connectionKey(), [services])
+  const snapshot = useCallback(
+    () => `${services.appServer.connectionKey()}\u0000${threadId ? services.appServer.connectionKey(threadId) : ''}`,
+    [services, threadId]
+  )
   return useSyncExternalStore(subscribe, snapshot)
 }
 
 export function useSummaryState(services: SummaryServices, threadId: string | null): SummaryState | null {
-  const scope = useSummaryScope(services)
+  const scope = useSummaryScope(services, threadId)
   const [state, setState] = useState<SummaryState | null>(() => threadId ? entryFor(services, threadId).state : null)
   useEffect(() => {
     if (!threadId) {
@@ -112,7 +120,7 @@ export function runningWorkOf(subagents: number, workflows: number, shells: numb
 }
 
 export function useRunningWork(services: SummaryServices, threadId: string | null, turnRunning: boolean): RunningWork {
-  const scope = useSummaryScope(services)
+  const scope = useSummaryScope(services, threadId)
   useEffect(() => {
     if (!threadId) return
     const tasks = retainThreadTaskFeed(services.appServer, threadId)

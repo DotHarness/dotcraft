@@ -1,26 +1,29 @@
-import { useMemo, useState, useRef, useEffect } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
+import type { ContextUsage } from '../../stores/contextUsage'
 import { useConversationStore } from '../../stores/conversationStore'
 import { useT } from '../../contexts/LocaleContext'
 import { formatCompactCount } from '../../utils/formatCompactCount'
 import { COMPOSER_FOOTER_CONTROL_HEIGHT } from './ComposerShell'
+import styles from './ContextUsageRing.module.css'
 import { revealContext } from './summary/view'
 
-/**
- * Share of the model context window consumed by the active thread. The ring does not
- * change color by severity and renders nothing until a persisted snapshot exists.
- */
-export function ContextUsageRing(): JSX.Element | null {
-  const t = useT()
-  const usage = useConversationStore((s) => s.contextUsage)
-  const [hovered, setHovered] = useState(false)
-  const anchorRef = useRef<HTMLButtonElement | null>(null)
+const SIZE = 14
+const STROKE = 2
+const RADIUS = (SIZE - STROKE) / 2
+const CIRCUMFERENCE = 2 * Math.PI * RADIUS
+const ROOT_STYLE = { '--context-ring-size': `${COMPOSER_FOOTER_CONTROL_HEIGHT}px` } as CSSProperties
 
-  const ringData = useMemo(() => {
-    if (!usage || usage.contextWindow <= 0) return null
-    const filled = Math.max(0, Math.min(1, usage.tokens / usage.contextWindow))
-    const percentUsed = Math.round(filled * 100)
-    return { filled, percentUsed }
-  }, [usage])
+export function ThreadContextUsageRing(): JSX.Element | null {
+  const usage = useConversationStore((s) => s.contextUsage)
+  return <ContextUsageRing usage={usage} onSelect={revealContext} />
+}
+
+export function ContextUsageRing({ usage, onSelect }: {
+  usage: ContextUsage | null
+  onSelect?: (fromKeyboard: boolean) => void
+}): JSX.Element | null {
+  const t = useT()
+  const [hovered, setHovered] = useState(false)
 
   useEffect(() => {
     if (!hovered) return
@@ -28,116 +31,63 @@ export function ContextUsageRing(): JSX.Element | null {
       if (e.key === 'Escape') setHovered(false)
     }
     window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-    }
+    return () => window.removeEventListener('keydown', onKey)
   }, [hovered])
 
-  if (!usage || !ringData) return null
+  if (!usage || usage.contextWindow <= 0) return null
 
-  const size = 14
-  const stroke = 2
-  const radius = (size - stroke) / 2
-  const circumference = 2 * Math.PI * radius
-  const dash = circumference * ringData.filled
-
-  const color = 'var(--composer-footer-text, var(--text-secondary, #a5a5a5))'
-  const trackColor = 'color-mix(in srgb, var(--composer-footer-text, #a5a5a5) 28%, transparent)'
-  const formattedTokens = formatCompactCount(Math.min(usage.tokens, usage.contextWindow))
-  const formattedWindow = formatCompactCount(usage.contextWindow)
-  return (
-    <button
-      ref={anchorRef}
-      type="button"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      onFocus={() => setHovered(true)}
-      onBlur={() => setHovered(false)}
-      onClick={(event) => {
-        setHovered(false)
-        revealContext(event.detail === 0)
-      }}
-      aria-label={t('contextRing.ariaLabel', { percent: ringData.percentUsed })}
-      style={{
-        position: 'relative',
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        width: COMPOSER_FOOTER_CONTROL_HEIGHT,
-        height: COMPOSER_FOOTER_CONTROL_HEIGHT,
-        padding: 0,
-        border: 'none',
-        borderRadius: '999px',
-        background: 'transparent',
-        cursor: 'pointer',
-        outline: 'none',
-        transition: 'none'
-      }}
-    >
-      <svg
-        width={size}
-        height={size}
-        viewBox={`0 0 ${size} ${size}`}
-        style={{ transform: 'rotate(-90deg)', transition: 'color 200ms ease' }}
-      >
+  const filled = Math.max(0, Math.min(1, usage.tokens / usage.contextWindow))
+  const percent = Math.round(filled * 100)
+  const shared = {
+    style: ROOT_STYLE,
+    'aria-label': t('contextRing.ariaLabel', { percent }),
+    onMouseEnter: () => setHovered(true),
+    onMouseLeave: () => setHovered(false),
+    onFocus: () => setHovered(true),
+    onBlur: () => setHovered(false)
+  }
+  const content = (
+    <>
+      <svg className={styles.ring} width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden>
+        <circle className={styles.track} cx={SIZE / 2} cy={SIZE / 2} r={RADIUS} fill="none" strokeWidth={STROKE} />
         <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
+          className={styles.used}
+          cx={SIZE / 2}
+          cy={SIZE / 2}
+          r={RADIUS}
           fill="none"
-          stroke={trackColor}
-          strokeWidth={stroke}
-        />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke={color}
-          strokeWidth={stroke}
-          strokeDasharray={`${dash} ${circumference}`}
+          strokeWidth={STROKE}
+          strokeDasharray={`${CIRCUMFERENCE * filled} ${CIRCUMFERENCE}`}
           strokeLinecap="round"
-          style={{ transition: 'stroke-dasharray 200ms ease' }}
         />
       </svg>
-
       {hovered && (
-        <span
-          role="tooltip"
-          style={{
-            position: 'absolute',
-            display: 'block',
-            bottom: 'calc(100% + 6px)',
-            right: 0,
-            minWidth: 220,
-            padding: '8px 10px',
-            borderRadius: 6,
-            background: 'var(--bg-elevated, #1f2228)',
-            color: 'var(--text-primary, #f5f5f5)',
-            border: '1px solid var(--border-default)',
-            boxShadow: '0 4px 16px rgba(0,0,0,0.3)',
-            fontSize: 11,
-            lineHeight: 1.5,
-            pointerEvents: 'none',
-            zIndex: 50,
-            whiteSpace: 'nowrap',
-            textAlign: 'left'
-          }}
-        >
-          <span style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>
-            {t('contextRing.tooltip.title')}
-          </span>
-          <span style={{ display: 'block' }}>
-            {t('contextRing.tooltip.used', {
-              percent: ringData.percentUsed,
-              left: 100 - ringData.percentUsed
+        <span role="tooltip" className={styles.tooltip}>
+          <span className={styles.title}>{t('contextRing.tooltip.title')}</span>
+          <span className={styles.line}>{t('contextRing.tooltip.used', { percent, left: 100 - percent })}</span>
+          <span className={styles.tokens}>
+            {t('contextRing.tooltip.tokens', {
+              used: formatCompactCount(Math.min(usage.tokens, usage.contextWindow)),
+              total: formatCompactCount(usage.contextWindow)
             })}
-          </span>
-          <span style={{ display: 'block', color: 'var(--text-secondary, #a5a5a5)' }}>
-            {t('contextRing.tooltip.tokens', { used: formattedTokens, total: formattedWindow })}
           </span>
         </span>
       )}
+    </>
+  )
+
+  if (!onSelect) return <span {...shared} role="img" tabIndex={0} className={styles.root}>{content}</span>
+  return (
+    <button
+      {...shared}
+      type="button"
+      className={`${styles.root} ${styles.interactive}`}
+      onClick={(event) => {
+        setHovered(false)
+        onSelect(event.detail === 0)
+      }}
+    >
+      {content}
     </button>
   )
 }

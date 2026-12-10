@@ -78,7 +78,7 @@ import type { InferenceSpeedWire, ModelCatalogItem } from '../../stores/modelCat
 import { useProviderSummary } from '../../stores/providersStore'
 import { ProviderUsageBadge } from './ProviderUsageBadge'
 import { ComposerCommandTrigger } from './ComposerCommandTrigger'
-import { ContextUsageRing } from './ContextUsageRing'
+import { ContextUsageRing, ThreadContextUsageRing } from './ContextUsageRing'
 import { ApprovalPolicyPicker } from './ApprovalPolicyPicker'
 import { QueuedInputDock } from './QueuedInputDock'
 import { SideChatFeatureGuide } from '../featureGuides/SideChatFeatureGuide'
@@ -165,6 +165,8 @@ interface InputComposerProps {
   onOptimisticEcho?: () => void
   /** The caller owns submission; the composer still serializes input and restores failed drafts. */
   submitOverride?: (payload: InputComposerSubmitPayload) => Promise<void> | void
+  /** The Session thread behind a Composer whose caller owns submission. */
+  sessionThreadId?: string | null
   runtime?: ComposerRuntime
   focusRequest?: number
   /** Discards voice work when this pre-thread Composer unmounts. */
@@ -181,7 +183,7 @@ export function InputComposer(props: InputComposerProps): JSX.Element {
   const provider = useComposerProvider(props.providerId, props.threadId)
   const context = {
     workspacePath: props.workspacePath || null,
-    threadId: hasSubmitOverride ? null : props.threadId,
+    threadId: hasSubmitOverride ? props.sessionThreadId ?? null : props.threadId,
     mode: hasSubmitOverride ? 'agent' : threadMode,
     busy: hasSubmitOverride
       ? props.runtime?.running === true
@@ -1853,10 +1855,12 @@ function InputComposerCore({
         footerAction={
           <ComposerToolbarTrailingSlots
             context={desktopPluginSurfaceContext}
-            contextUsage={!compactVoiceFooter && !hasSubmitOverride ? (
+            contextUsage={compactVoiceFooter ? null : runtime ? (
+              <ContextUsageRing usage={runtime.contextUsage} />
+            ) : !hasSubmitOverride ? (
               <span style={{ position: 'relative', display: 'inline-flex' }}>
-                <ContextUsageRing />
-                {!isSideChat && <AutoCompactFeatureGuide running={isRunning || isWaitingApproval || isWaitingInput} />}
+                <ThreadContextUsageRing />
+                <AutoCompactFeatureGuide running={isRunning || isWaitingApproval || isWaitingInput} />
               </span>
             ) : null}
             model={!compactVoiceFooter && (!isSideChat || onModelChange) ? (
@@ -1925,7 +1929,7 @@ function InputComposerCore({
                 turnRunning={isRunning || isWaitingApproval || isWaitingInput}
               />
             )}
-            subscription={minimalChrome ? null : <ProviderUsageBadge provider={activeUsageProvider} />}
+            subscription={minimalChrome && !runtime?.showsProviderUsage ? null : <ProviderUsageBadge provider={activeUsageProvider} />}
           />
         )}
         />
