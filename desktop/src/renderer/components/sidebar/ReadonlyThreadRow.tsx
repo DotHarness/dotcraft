@@ -293,8 +293,8 @@ export function ReadonlyThreadRow({
         onClose={() => setContextMenu(null)}
         items={[
           ...(moveToSection ? [moveToSection] : []),
-          ...(linkedChat.detachItem ? [linkedChat.detachItem] : []),
-          ...(moveToSection || linkedChat.detachItem ? [{ type: 'separator' as const }] : []),
+          ...linkedChat.menuItems,
+          ...(moveToSection || linkedChat.menuItems.length > 0 ? [{ type: 'separator' as const }] : []),
           {
             label: t('threadEntry.copySessionId'),
             icon: <Copy size={14} aria-hidden />,

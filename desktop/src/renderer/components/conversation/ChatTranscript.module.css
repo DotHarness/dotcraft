@@ -99,6 +99,13 @@ button.originLabel:focus-visible {
   margin: 4px 0;
 }
 
+.tip {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+}
+
 .message {
   position: relative;
   display: flex;

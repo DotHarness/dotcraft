@@ -540,7 +540,7 @@ export function ThreadEntry({ thread, nestDepth = 0, nestedFamily }: ThreadEntry
           deepLinkWorkspacePath={deepLinkWorkspacePath}
           openRoot={openRoot}
           allowLifecycleActions={!isSubAgent}
-          detachItem={linkedChat.detachItem}
+          linkedChatItems={linkedChat.menuItems}
         />
       )}
     </>
@@ -577,7 +577,7 @@ interface ThreadEntryContextMenuProps {
   deepLinkWorkspacePath: string | null
   openRoot: string | null
   allowLifecycleActions: boolean
-  detachItem: ContextMenuItem | null
+  linkedChatItems: ContextMenuItem[]
 }
 
 function ThreadEntryContextMenu({
@@ -589,7 +589,7 @@ function ThreadEntryContextMenu({
   deepLinkWorkspacePath,
   openRoot,
   allowLifecycleActions,
-  detachItem
+  linkedChatItems
 }: ThreadEntryContextMenuProps): JSX.Element {
   const t = useT()
   const openTargets = useOpenTargets(openRoot, openRoot != null)
@@ -677,7 +677,7 @@ function ThreadEntryContextMenu({
             ]
           : []),
         ...(moveToSection ? [moveToSection] : []),
-        ...(detachItem ? [detachItem] : []),
+        ...linkedChatItems,
         {
           label: t('threadEntry.rename'),
           icon: <Pencil size={14} aria-hidden />,

@@ -9,6 +9,7 @@ import { RobotAvatar } from '../agents/RobotAvatar'
 import { SkeletonList } from '../ui/Skeleton'
 import { BoardTopicView, type BoardHighlight } from './BoardTopicView'
 import { useBoardAgentName, useBoardTopics, type BoardTopic } from './boardData'
+import { PanelEmpty } from './PanelEmpty'
 import styles from './BoardTab.module.css'
 
 const SPLIT_MIN_WIDTH = 600
@@ -165,11 +166,11 @@ function FilterChip({ label, count, active, onClick }: {
 function BoardEmpty(): JSX.Element {
   const t = useT()
   return (
-    <div className={styles.empty}>
-      <MessagesSquare size={20} strokeWidth={1.6} aria-hidden />
-      <p className={styles.emptyTitle}>{t('boardPanel.empty')}</p>
-      <p>{t('boardPanel.emptyHint')}</p>
-    </div>
+    <PanelEmpty
+      icon={<MessagesSquare size={20} strokeWidth={1.6} aria-hidden />}
+      title={t('boardPanel.empty')}
+      hint={t('boardPanel.emptyHint')}
+    />
   )
 }
 

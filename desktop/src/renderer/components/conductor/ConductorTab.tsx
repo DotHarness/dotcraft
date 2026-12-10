@@ -7,6 +7,9 @@ import { useSideChatStore } from '../../stores/sideChatStore'
 import { addToast } from '../../stores/toastStore'
 import type { LinkedChatSummary } from '../../../shared/linkedChats'
 import { groupLinkedChats } from '../conversation/summary/linkedChatGroups'
+import { PanelEmpty } from '../detail/PanelEmpty'
+import { ConductorIcon } from './ConductorIcon'
+import { useConductor } from './conductorThread'
 import { ConductorPullsSection } from './ConductorPullsSection'
 import { ConductorPreviewsSection } from './ConductorPreviewsSection'
 import { GLYPH, Section } from '../conversation/summary/SummaryRows'
@@ -39,7 +42,20 @@ export function ConductorTab({ parentThreadId }: { parentThreadId: string }): JS
   const chats = useLinkedChats(parentThreadId)
   const shownThreadId = useShownFollowedThreadId(parentThreadId)
   const [doneExpanded, setDoneExpanded] = useState(false)
+  const paused = useConductor()?.paused === true
   const groups = groupLinkedChats(chats)
+
+  if (groups.length === 0) {
+    return (
+      <div className={`conversation-summary ${styles.panel} ${styles.panelEmpty}`} data-variant="panel" role="tabpanel" aria-label={t('conductor.name')}>
+        <PanelEmpty
+          icon={<ConductorIcon size={20} strokeWidth={1.6} aria-hidden />}
+          title={t('conductor.tabEmpty')}
+          hint={paused ? undefined : t('conductor.tabEmptyHint', { action: t('conductor.follow') })}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className={`conversation-summary ${styles.panel}`} data-variant="panel" role="tabpanel" aria-label={t('conductor.name')}>
@@ -71,7 +87,6 @@ export function ConductorTab({ parentThreadId }: { parentThreadId: string }): JS
       })}
       <ConductorPullsSection threadId={parentThreadId} />
       <ConductorPreviewsSection parentThreadId={parentThreadId} />
-      {groups.length === 0 ? <p className={styles.empty}>{t('conductor.tabEmpty')}</p> : null}
     </div>
   )
 }

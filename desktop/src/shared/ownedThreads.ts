@@ -1,3 +1,5 @@
+import type { InputPart } from '@dotcraft/sdk/contracts'
+
 export const OWNED_THREADS_CHANGED_CHANNEL = 'threadTasks:owned-changed'
 export const LINKED_CHATS_CHANGED_CHANNEL = 'threadTasks:linked-changed'
 export const PROJECT_CONNECTED_CHANNEL = 'threadTasks:project-connected'
@@ -66,6 +68,11 @@ export interface BackgroundCheckInRequest {
 export interface BackgroundCheckInResult {
   started: boolean
   turnId?: string
+}
+
+export interface OwnedThreadMessage {
+  threadId: string
+  input: InputPart[]
 }
 
 export interface ConnectedProjectEvent {

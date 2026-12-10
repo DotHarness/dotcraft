@@ -4,6 +4,7 @@ import { useT } from '../../contexts/LocaleContext'
 import { detachLinkedChat, useLinkedChatStart } from '../../stores/linkedChatsStore'
 import { addToast } from '../../stores/toastStore'
 import type { ContextMenuItem } from '../ui/ContextMenu'
+import { useConductorFollowItem } from '../conductor/conductorFollowItem'
 import { useThreadActionTitle } from '../conversation/useThreadActionTitle'
 import { useThreadStore } from '../../stores/threadStore'
 import { useSidebarThreadOrderStore } from '../../stores/sidebarThreadOrderStore'
@@ -14,31 +15,33 @@ import { getSpawnedFromThreadId } from '../../utils/subAgentThreads'
 import { openThread } from './projectConnectionActions'
 import { SidebarEntryDetailsActionRow } from './SidebarEntryDetailsActionRow'
 
-export function useLinkedChatRow(thread: Pick<ThreadSummary, 'id' | 'metadata'>, projectKey: string): {
-  detachItem: ContextMenuItem | null
+export function useLinkedChatRow(thread: ThreadSummary, projectKey: string): {
+  menuItems: ContextMenuItem[]
   startedFrom: ReactNode
 } {
   const t = useT()
   const link = useLinkedChatStart(thread.id)
+  const followItem = useConductorFollowItem(thread, projectKey)
+  const followItems = followItem ? [followItem] : []
   const recordedParent = getSpawnedFromThreadId(thread)
   const parent = link
     ? { threadId: link.parentThreadId, projectId: link.parentProjectId }
     : recordedParent ? { threadId: recordedParent, projectId: projectKey } : null
   const parentTitle = useThreadActionTitle(parent?.projectId ?? '', parent?.threadId ?? '', undefined)
-  if (!parent) return { detachItem: null, startedFrom: null }
+  if (!parent) return { menuItems: followItems, startedFrom: null }
 
   const title = parentTitle ?? t('threadActionCard.untitled')
   const label = t('sidebar.linkedChat.startedFrom', { title })
   return {
-    detachItem: link
-      ? {
+    menuItems: link
+      ? [...followItems, {
           label: t('sidebar.linkedChat.detach'),
           icon: <CornerLeftUp size={14} aria-hidden />,
           onClick: () => {
             void detachLinkedChat(link).catch(() => addToast(t('sidebar.linkedChat.detachFailed'), 'error'))
           }
-        }
-      : null,
+        }]
+      : followItems,
     startedFrom: (
       <SidebarEntryDetailsActionRow
         icon={<MessageSquareText size={14} strokeWidth={1.8} aria-hidden />}

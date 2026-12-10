@@ -176,6 +176,7 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey }: Message
               turns={turns}
               hiddenTurnIds={hiddenTurnIds}
               gapIdBeforeTurn={gapIdBeforeTurn}
+              historyComplete={historyHeadLoaded && historyGaps.length === 0}
               activeTurnId={activeTurnId}
               working={turnStatus === 'running' && !systemLabel}
               waitingForAnswer={turnStatus === 'waitingInput' || turnStatus === 'waitingApproval'}

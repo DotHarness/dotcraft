@@ -25,6 +25,7 @@ import { archiveOwnedThread, ensureOwnedThread, setOwnedThreadPaused } from '../
 import {
   attachOwnedThreadNotificationCleanup,
   collectRunningThreadsSnapshot,
+  sendOwnedThreadMessage,
   startOwnedThreadBackgroundCheckIn
 } from '../threadTasks/ownedThreadCheckIn'
 import { remoteViewerFilesFor } from '../remoteViewerFiles'
@@ -98,6 +99,7 @@ export function startDesktopWindow(
       archiveOwnedThread: (threadId) => archiveOwnedThread(ctx, application.ownedThreads, threadId),
       listRunningThreads: (options) => collectRunningThreadsSnapshot(ctx, options),
       startOwnedCheckIn: (request) => startOwnedThreadBackgroundCheckIn(ctx, application.ownedThreads, request),
+      sendOwnedMessage: (message) => sendOwnedThreadMessage(ctx, application.ownedThreads, message),
       getConnection: (threadId) => {
         const entry = threadId
           ? [...ctx.workspaceConnections.values()].find(

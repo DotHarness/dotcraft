@@ -7,6 +7,7 @@ import {
   type BackgroundCheckInRequest,
   type BackgroundCheckInResult,
   type ConnectedProjectEvent,
+  type OwnedThreadMessage,
   type OwnedThreadRecord,
   type OwnedThreadRequest,
   type RunningThreadsSnapshot
@@ -1493,6 +1494,9 @@ const api = {
     },
     startOwnedCheckIn(request: BackgroundCheckInRequest): Promise<BackgroundCheckInResult> {
       return ipcRenderer.invoke('threadTasks:owned-check-in', request)
+    },
+    sendOwned(message: OwnedThreadMessage): Promise<void> {
+      return ipcRenderer.invoke('threadTasks:owned-send', message)
     },
     onProjectConnected(listener: (project: ConnectedProjectEvent) => void): UnsubscribeFn {
       const wrapped = (_event: Electron.IpcRendererEvent, project: ConnectedProjectEvent): void => listener(project)

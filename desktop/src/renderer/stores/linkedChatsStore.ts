@@ -103,6 +103,12 @@ export async function detachLinkedChat(start: Pick<LinkedChatStart, 'threadId' |
   setLinkedChatStarts([...startsByThread.values()].filter((candidate) => candidate.threadId !== start.threadId))
 }
 
+export function useIsLinkedChat(parentThreadId: string | null | undefined, threadId: string): boolean {
+  useEffect(() => (parentThreadId ? trackLinkedChats(parentThreadId) : undefined), [parentThreadId])
+  return useLinkedChatsStore((state) =>
+    Boolean(parentThreadId && state.byParent[parentThreadId]?.some((chat) => chat.threadId === threadId)))
+}
+
 export function useLinkedChats(parentThreadId: string | null | undefined): readonly LinkedChatSummary[] {
   useEffect(() => (parentThreadId ? trackLinkedChats(parentThreadId) : undefined), [parentThreadId])
   return useLinkedChatsStore((state) => (parentThreadId ? state.byParent[parentThreadId] : undefined) ?? EMPTY)

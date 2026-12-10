@@ -1,5 +1,5 @@
 import type { ConversationItem, ConversationTurn } from '../types/conversation'
-import { isThreadActionToolItem } from './threadToolDisplay'
+import { isThreadActionToolItem, parseThreadToolAction } from './threadToolDisplay'
 import { isVisibleUserMessage } from './visibleUserMessage'
 
 export type ChatGroupPart =
@@ -42,6 +42,19 @@ function turnOrigin(turn: ConversationTurn, opensThread: boolean): ChatOrigin | 
     return undefined
   }
   return undefined
+}
+
+export function onlyStartedChatTurn(turns: readonly ConversationTurn[]): ConversationTurn | null {
+  let first: { turn: ConversationTurn; chatId: string } | null = null
+  for (const turn of turns) {
+    for (const item of turn.items) {
+      const action = isThreadActionToolItem(item) ? parseThreadToolAction(item) : null
+      if (action?.kind !== 'created') continue
+      if (first && first.chatId !== action.threadId) return null
+      first ??= { turn, chatId: action.threadId }
+    }
+  }
+  return first?.turn ?? null
 }
 
 /** Flattens turns into a messenger sequence of the person's messages, grouped replies, chat cards, and time lines. */

@@ -104,6 +104,7 @@ export function installDesktopApiMock(overrides: ApiOverrides<Api>): Api {
       archiveOwned: async () => true,
       listRunningThreads: async () => ({ activeThreads: [], recentFinished: [] }),
       startOwnedCheckIn: async () => ({ started: false }),
+      sendOwned: async () => undefined,
       onProjectConnected: () => () => undefined,
       onOwnedChanged: () => () => undefined,
       ...overrides.threadTasks

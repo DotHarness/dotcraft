@@ -1,0 +1,24 @@
+.empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 24px;
+  color: var(--text-dimmed);
+  text-align: center;
+}
+
+.empty p {
+  max-width: 260px;
+  margin: 0;
+  font-size: var(--type-ui-size);
+  line-height: 1.6;
+  text-wrap: balance;
+}
+
+.empty .title {
+  margin-top: 6px;
+  color: var(--text-secondary);
+}

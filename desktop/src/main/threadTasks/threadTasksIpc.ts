@@ -16,6 +16,7 @@ import type { LinkedChatStart, LinkedChatSummary } from '../../shared/linkedChat
 import type {
   BackgroundCheckInRequest,
   BackgroundCheckInResult,
+  OwnedThreadMessage,
   OwnedThreadRecord,
   OwnedThreadRequest,
   RunningThreadsSnapshot
@@ -60,6 +61,7 @@ export interface ThreadTasksIpcHost {
   archiveOwnedThread?(threadId: string): Promise<boolean>
   listRunningThreads?(options?: { excludeThreadId?: string; finishedSinceMs?: number }): Promise<RunningThreadsSnapshot>
   startOwnedCheckIn?(request: BackgroundCheckInRequest): Promise<BackgroundCheckInResult>
+  sendOwnedMessage(message: OwnedThreadMessage): Promise<void>
 }
 
 export function registerThreadTasksIpc(host: ThreadTasksIpcHost, ipc: WindowIpcMain): void {
@@ -178,6 +180,13 @@ export function registerThreadTasksIpc(host: ThreadTasksIpcHost, ipc: WindowIpcM
       requireExistingTurns,
       notificationTitle
     })) ?? { started: false }
+  })
+
+  ipc.handle('threadTasks:owned-send', (_event, params: unknown): Promise<void> => {
+    const record = isRecord(params) ? params : {}
+    const threadId = requireString(record.threadId, 'threadId')
+    if (!Array.isArray(record.input) || record.input.length === 0) throw new Error('input must be a non-empty array.')
+    return host.sendOwnedMessage({ threadId, input: record.input })
   })
 
   ipc.handle('threadTasks:answer-offer', async (_event, params: unknown): Promise<ThreadTaskActionResult> => {

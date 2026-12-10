@@ -4,6 +4,7 @@ import {
   PROJECT_CONNECTED_CHANNEL,
   type BackgroundCheckInRequest,
   type BackgroundCheckInResult,
+  type OwnedThreadMessage,
   type OwnedThreadRecord,
   type RecentFinishedThreadDigest,
   type RunningThreadDigest,
@@ -131,6 +132,25 @@ export async function collectRunningThreadsSnapshot(
   return { activeThreads, recentFinished }
 }
 
+function openOwnedThreadProject(ctx: DesktopWindowRuntime, record: OwnedThreadRecord): Promise<WorkspaceConnectionEntry> {
+  return openThreadProject(ctx, {
+    id: ctx.localProjectId(record.workspacePath),
+    name: 'Chats',
+    path: record.workspacePath
+  })
+}
+
+export async function sendOwnedThreadMessage(
+  ctx: DesktopWindowRuntime,
+  ownedThreads: DesktopOwnedThreads,
+  { threadId, input }: OwnedThreadMessage
+): Promise<void> {
+  const record = ownedThreads.findByThreadId(threadId)
+  if (!record) throw new Error(`Thread '${threadId}' is not available.`)
+  const entry = await openOwnedThreadProject(ctx, record)
+  await sendDesktopAppServerRequest(entry.client, 'turn/startOrEnqueue', { threadId, input }, undefined, ctx.desktopThreadToolOptions(entry))
+}
+
 export async function startOwnedThreadBackgroundCheckIn(
   ctx: DesktopWindowRuntime,
   ownedThreads: DesktopOwnedThreads,
@@ -141,11 +161,7 @@ export async function startOwnedThreadBackgroundCheckIn(
   if (!record || record.paused) return { started: false }
 
   try {
-    const entry = await openThreadProject(ctx, {
-      id: ctx.localProjectId(record.workspacePath),
-      name: 'Chats',
-      path: record.workspacePath
-    })
+    const entry = await openOwnedThreadProject(ctx, record)
     const threadRead = await entry.client.sendRequest<{
       thread?: { status?: string; runtime?: { running?: boolean; activeTurnId?: string | null } }
     }>('thread/read', { threadId: record.threadId })

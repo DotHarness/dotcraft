@@ -4,7 +4,7 @@ import { useLocale, useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
 import { addToast } from '../../stores/toastStore'
 import type { ConversationTurn } from '../../types/conversation'
-import { buildChatEntries, type ChatGroupPart } from '../../utils/chatTranscript'
+import { buildChatEntries, onlyStartedChatTurn, type ChatGroupPart } from '../../utils/chatTranscript'
 import { useConductorRelayStore } from '../conductor/relayRequests'
 import { RelayCards, RelayReceiptCard, useRelayChats } from '../conductor/RelayCards'
 import { DesktopPluginMessageActions } from '../desktopPlugins/DesktopPluginActions'
@@ -27,6 +27,7 @@ interface ChatTranscriptProps {
   turns: readonly ConversationTurn[]
   hiddenTurnIds: ReadonlySet<string>
   gapIdBeforeTurn: ReadonlyMap<string, number>
+  historyComplete: boolean
   activeTurnId: string | null
   working: boolean
   waitingForAnswer: boolean
@@ -38,17 +39,21 @@ export function ChatTranscript({
   turns,
   hiddenTurnIds,
   gapIdBeforeTurn,
+  historyComplete,
   activeTurnId,
   working,
   waitingForAnswer,
   streamingReasoning
 }: ChatTranscriptProps): JSX.Element {
   const locale = useLocale()
+  const t = useT()
   const activeItemId = useConversationStore((s) => s.activeItemId)
   const entries = useMemo(
     () => buildChatEntries(turns, hiddenTurnIds, gapIdBeforeTurn, Date.now()),
     [turns, hiddenTurnIds, gapIdBeforeTurn]
   )
+  const firstChatTurn = useMemo(() => historyComplete ? onlyStartedChatTurn(turns) : null, [historyComplete, turns])
+  const firstChatTipTurnId = firstChatTurn && firstChatTurn.id !== activeTurnId ? firstChatTurn.id : null
   const activeTurn = activeTurnId ? turns.find((turn) => turn.id === activeTurnId) : undefined
   const threadId = turns.at(-1)?.threadId
   const allReceipts = useConductorRelayStore((s) => s.receipts)
@@ -107,7 +112,10 @@ export function ChatTranscript({
           <div key={entry.key} className={styles.group}>
             {entry.origin ? <ChatOriginLine origin={entry.origin} threadId={threadId} /> : null}
             {entry.parts.map((part) => part.kind === 'cards' ? (
-              <div key={part.key} className={styles.cards}><TurnThreadActions turnId={part.turnId} /></div>
+              <div key={part.key} className={styles.cards}>
+                <TurnThreadActions turnId={part.turnId} />
+                {part.turnId === firstChatTipTurnId ? <p className={styles.tip}>{t('conductor.firstChatTip')}</p> : null}
+              </div>
             ) : (
               <ChatMessage key={part.key} part={part} />
             ))}

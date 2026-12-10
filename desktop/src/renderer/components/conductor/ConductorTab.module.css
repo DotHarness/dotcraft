@@ -65,11 +65,9 @@
   outline-offset: -2px;
 }
 
-.empty {
-  margin: 14px 0 0;
-  color: var(--text-dimmed);
-  font-size: var(--type-secondary-size);
-  line-height: var(--type-secondary-line-height);
+.panelEmpty {
+  display: flex;
+  flex-direction: column;
 }
 
 .previewCard {

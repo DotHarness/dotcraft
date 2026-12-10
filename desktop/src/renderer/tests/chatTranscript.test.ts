@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ConversationItem, ConversationTurn } from '../types/conversation'
-import { buildChatEntries, type ChatEntry } from '../utils/chatTranscript'
+import { buildChatEntries, onlyStartedChatTurn, type ChatEntry } from '../utils/chatTranscript'
 
 const ORIGIN = Date.UTC(2026, 10, 20, 9, 0, 0)
 const at = (minute: number) => new Date(ORIGIN + minute * 60_000).toISOString()
@@ -87,4 +87,14 @@ describe('buildChatEntries', () => {
       { origin: { kind: 'automation', automationId: 'ci', label: 'Watch CI' }, texts: ['CI is green.'] }
     ])
   })
+})
+
+it('finds the turn that started a chat only while no other chat was started', () => {
+  const started = (id: string, success = true) => ({ ...startChat, id, success, structuredResult: { thread: { id } } }) as ConversationItem
+  const first = turn('first', 0, [ask('ask', 0), started('chat-a')])
+  const failed = turn('failed', 1, [started('chat-b', false)])
+
+  expect(onlyStartedChatTurn([turn('none', 0, [ask('ask', 0)])])).toBeNull()
+  expect(onlyStartedChatTurn([first, failed])).toBe(first)
+  expect(onlyStartedChatTurn([first, turn('second', 2, [started('chat-b')])])).toBeNull()
 })
