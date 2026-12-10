@@ -362,8 +362,8 @@ public sealed class CompactionPipeline
 
     /// <summary>
     /// Manual compaction (slash command, dashboard button). Skips the auto
-    /// threshold check but still respects the circuit breaker and blocking
-    /// limit.
+    /// threshold check and bypasses/resets the circuit breaker so an operator
+    /// can explicitly retry after prior failures.
     /// </summary>
     public async Task<CompactionStatus> TryManualCompactAsync(
         List<ChatMessage> session,
@@ -375,13 +375,6 @@ public sealed class CompactionPipeline
         IReadOnlyList<AITool>? fallbackTools = null,
         bool carryRequestOverhead = true)
     {
-        if (_failures.IsTripped(threadId))
-            return new CompactionStatus(
-                CompactionOutcome.Failed,
-                0, 0,
-                EvaluateThreshold(0), EvaluateThreshold(0),
-                FailureReason: "circuit_breaker_tripped");
-
         var history = SnapshotHistory(session);
         var result = await TryManualCompactHistoryAsync(
             history,
@@ -430,16 +423,7 @@ public sealed class CompactionPipeline
                 history);
         }
 
-        if (_failures.IsTripped(threadId))
-        {
-            return new CompactionHistoryResult(
-                new CompactionStatus(
-                    CompactionOutcome.Failed,
-                    before, before,
-                    beforeThreshold, beforeThreshold,
-                    FailureReason: "circuit_breaker_tripped"),
-                history);
-        }
+        _failures.Forget(threadId);
 
         var partial = await RunCompactionAsync(
             history,

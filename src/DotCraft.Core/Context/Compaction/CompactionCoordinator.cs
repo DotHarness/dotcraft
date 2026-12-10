@@ -96,7 +96,9 @@ internal sealed class CompactionCoordinator
         var backend = _resolveBackend(request)
             ?? throw new InvalidOperationException("The compaction backend resolver returned no backend.");
         var failureTracker = _resolveFailureTracker(backend.Id);
-        if (failureTracker?.IsTripped(request.ThreadId) == true)
+        if (request.Trigger == CompactionTrigger.Manual)
+            failureTracker?.Forget(request.ThreadId);
+        else if (failureTracker?.IsTripped(request.ThreadId) == true)
             return CreateCircuitBreakerResult(request, backend.Id);
 
         try

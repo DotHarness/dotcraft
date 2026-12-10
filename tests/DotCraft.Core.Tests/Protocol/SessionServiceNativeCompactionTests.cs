@@ -433,6 +433,7 @@ public sealed partial class SessionServiceNativeCompactionTests : IDisposable
         public bool ReasoningNextResponse { get; set; }
         public string ResponseText { get; set; } = "ok";
         public Func<CancellationToken, Task>? BeforeNextResponse { get; set; }
+        public Func<CancellationToken, Task>? BeforeNextCompact { get; set; }
         public IReadOnlyCollection<string> Protocols => [ModelProviderProtocols.OpenAIResponses];
         public IChatClient CreateChatClient(EffectiveModelRuntime runtime) => runtime.UseResponsesLite
             ? new OpenAIResponsesLiteChatClient(new ResponsesClient("sk-test"), runtime.Model,
@@ -471,18 +472,23 @@ public sealed partial class SessionServiceNativeCompactionTests : IDisposable
                 .CompactAsync(input, neutralHistory, options, cancellationToken);
         }
 
-        public Task<ChatGptResponsesCompactResponse> CompactAsync(ChatGptResponsesCompactRequest request,
+        public async Task<ChatGptResponsesCompactResponse> CompactAsync(ChatGptResponsesCompactRequest request,
             CancellationToken cancellationToken)
         {
             Compactions.Add(request);
+            if (BeforeNextCompact is { } beforeCompact)
+            {
+                BeforeNextCompact = null;
+                await beforeCompact(cancellationToken);
+            }
             if (Failure is not null)
-                return Task.FromException<ChatGptResponsesCompactResponse>(Failure);
+                throw Failure;
             if (string.Equals(request.Model, FailCompactionForModel, StringComparison.Ordinal))
-                return Task.FromException<ChatGptResponsesCompactResponse>(new IOException("previous model unavailable"));
-            return Task.FromResult(new ChatGptResponsesCompactResponse
+                throw new IOException("previous model unavailable");
+            return new ChatGptResponsesCompactResponse
             {
                 Output = [JsonSerializer.SerializeToElement(new { type = "compaction", encrypted_content = "encrypted-test" })]
-            });
+            };
         }
 
         public IAsyncEnumerable<StreamingResponseUpdate> CreateResponseStreamingAsync(

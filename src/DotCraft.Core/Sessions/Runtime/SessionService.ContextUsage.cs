@@ -1,4 +1,5 @@
 using DotCraft.Agents;
+using DotCraft.Configuration;
 using DotCraft.Context;
 using DotCraft.Context.Compaction;
 using Microsoft.Extensions.AI;
@@ -346,7 +347,8 @@ public sealed partial class SessionService
         }
 
         var request = TryGetLastPromptRequestSnapshot(threadId);
-        var visibleHistory = request?.Messages ?? PrepareProviderVisibleHistory(history);
+        var visibleHistory = request?.Messages
+            ?? PrepareProviderVisibleHistory(history, TryResolveProviderMessageOrigin(threadId));
         var measuredAnchor = TryGetInMemoryContextUsageAnchor(threadId) ?? persistence.LoadContextUsageAnchor(threadId);
         var anchored = measuredAnchor?.BoundaryKind == ContextUsageAnchorBoundary.ProviderMeasurement
             ? ContextUsageTokenCounter.EstimateFromAnchorDetailed(
@@ -418,19 +420,47 @@ public sealed partial class SessionService
         return displayOnly ? estimate with { PreserveMeasuredDisplay = true } : estimate;
     }
 
-    private static IReadOnlyList<ChatMessage> PrepareProviderVisibleHistory(IReadOnlyList<ChatMessage> history) =>
-        ModelRequestHistorySanitizer.Sanitize(history);
+    private static ProviderMessageOrigin ToProviderMessageOrigin(EffectiveModelRuntime runtime) =>
+        new(runtime.ProviderId, runtime.Protocol, runtime.Model);
+
+    private ProviderMessageOrigin? TryResolveProviderMessageOrigin(string threadId) =>
+        _runtimeRegistry.TryGetRuntime(threadId, out var runtime)
+            ? TryResolveProviderMessageOrigin(runtime.Thread)
+            : null;
+
+    private ProviderMessageOrigin? TryResolveProviderMessageOrigin(SessionThread? thread)
+    {
+        if (thread is null)
+            return null;
+
+        var currentConfig = _appConfigMonitor?.Current ?? agentFactory.RuntimeContext.Config;
+        var runtime = agentFactory.RuntimeContext.ChatClientRegistry.ResolveMainRuntime(
+            currentConfig,
+            thread.Configuration?.ProviderId,
+            thread.Configuration?.Model);
+        return ToProviderMessageOrigin(runtime);
+    }
+
+    private static IReadOnlyList<ChatMessage> PrepareProviderVisibleHistory(
+        IReadOnlyList<ChatMessage> history,
+        ProviderMessageOrigin? targetOrigin) =>
+        ModelRequestHistorySanitizer.Sanitize(history, targetOrigin);
 
     private PreparedContextTokenEstimate PrepareContextTokenEstimate(
         string threadId,
         IReadOnlyList<ChatMessage> modelVisibleHistory,
         long latestContextTokens,
-        PromptRequestSnapshot? requestSnapshot = null)
+        PromptRequestSnapshot? requestSnapshot = null,
+        ProviderMessageOrigin? targetOrigin = null)
     {
-        var preparedHistory = PrepareProviderVisibleHistory(modelVisibleHistory);
-        var preparedSnapshot = ReferenceEquals(preparedHistory, modelVisibleHistory) || requestSnapshot is null
-            ? requestSnapshot
-            : RebasePromptRequestSnapshotMessages(requestSnapshot, preparedHistory);
+        var preparedHistory = PrepareProviderVisibleHistory(
+            modelVisibleHistory,
+            targetOrigin ?? TryResolveProviderMessageOrigin(threadId));
+        var preparedSnapshot = ReferenceEquals(preparedHistory, modelVisibleHistory)
+            || requestSnapshot is null
+            || !string.IsNullOrEmpty(requestSnapshot.SnapshotInvalidReason)
+                ? requestSnapshot
+                : RebasePromptRequestSnapshotMessages(requestSnapshot, preparedHistory);
         var estimate = EstimateContextTokens(
             threadId,
             preparedHistory,

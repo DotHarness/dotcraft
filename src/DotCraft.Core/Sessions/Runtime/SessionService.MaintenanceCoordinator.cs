@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using DotCraft.Agents;
+using DotCraft.Core.Telemetry;
 using DotCraft.Configuration;
 using DotCraft.Context;
 using DotCraft.Context.Compaction;
@@ -29,8 +31,11 @@ public sealed partial class SessionService
             ThrowIfThreadMaintenanceActive(threadId);
 
             var maintenance = RegisterCompactingMaintenance(threadId);
-            return Task.Run(async () =>
+            var parentActivityContext = ModelCallTelemetry.TurnParent
+                ?? Activity.Current?.Context;
+            return RunIsolated(async () =>
             {
+                ModelCallTelemetry.TurnParent = parentActivityContext;
                 try
                 {
                     return await CompactAsync(threadId, maintenance, ct).ConfigureAwait(false);
@@ -40,7 +45,7 @@ public sealed partial class SessionService
                     await maintenance.CompleteAsync().ConfigureAwait(false);
                     throw;
                 }
-            }, CancellationToken.None);
+            });
         }
 
         private async Task<ThreadCompactResult> CompactAsync(
@@ -70,8 +75,10 @@ public sealed partial class SessionService
                 var agent = owner.GetThreadAgentOrDefault(threadId);
                 var (session, _) = await owner.LoadServerModelHistoryAsync(thread, excludedTurnId: null, maintenanceCt);
                 var coordinator = GetCompactionCoordinatorForThread(thread);
+                var targetOrigin = owner.TryResolveProviderMessageOrigin(thread);
                 var historyForEstimate = PrepareProviderVisibleHistory(
-                    await SnapshotSessionHistoryAsync(session, thread, maintenanceCt)).ToList();
+                    await SnapshotSessionHistoryAsync(session, thread, maintenanceCt),
+                    targetOrigin).ToList();
                 var tokenTracker = owner.AgentFactory.GetOrCreateTokenTracker(threadId);
                 var manualPromptSnapshot = owner.TryPrepareManualPromptRequestSnapshot(
                     threadId,
@@ -81,7 +88,8 @@ public sealed partial class SessionService
                     threadId,
                     historyForEstimate,
                     tokenTracker.LastRequestContextTokens,
-                    manualPromptSnapshot);
+                    manualPromptSnapshot,
+                    targetOrigin);
                 historyForEstimate = preparedEstimate.History.ToList();
                 manualPromptSnapshot = preparedEstimate.RequestSnapshot;
                 var usageEstimate = preparedEstimate.Estimate;

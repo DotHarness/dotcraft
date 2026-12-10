@@ -42,6 +42,8 @@ public sealed partial class SessionService
             var agent = runtime.Agent ?? (isExplicit
                 ? throw new InvalidOperationException("The explicit Thread has no resolved agent.")
                 : DefaultAgent);
+            var resolvedRuntime = modelRuntime
+                ?? context.ChatClientRegistry.ResolveMainRuntime(config, providerId, runtime.Thread.Configuration?.Model);
             resources = new(
                 agent,
                 runtime.LatestToolSnapshot,
@@ -49,8 +51,9 @@ public sealed partial class SessionService
                 runtime.SubAgentModels,
                 modelRuntime,
                 runtime.Thread.Composition?.InheritPrompt == false ? null : agentFactory.GetCompactionPipeline(runtime.Thread.Id, config,
-                    modelRuntime ?? context.ChatClientRegistry.ResolveMainRuntime(config, providerId, runtime.Thread.Configuration?.Model),
-                    runtime.Thread.Configuration?.AutoCompactWindow));
+                    resolvedRuntime,
+                    runtime.Thread.Configuration?.AutoCompactWindow),
+                ToProviderMessageOrigin(resolvedRuntime));
         }
         return resources;
     }

@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using DotCraft.Agents;
+using DotCraft.Channels;
 using DotCraft.Configuration;
 using DotCraft.Context;
 using DotCraft.Context.Compaction;
@@ -158,9 +160,19 @@ public sealed partial class SessionService
             && turnContext.Resources.Result.CompactionPipeline is { } preCapturedPipeline)
             admittedRuntime.SetActiveCompactionPipeline(turn.Id, preCapturedPipeline);
 
+        // Capture the caller's telemetry parent before TurnTaskCoordinator suppresses ExecutionContext flow.
+        var parentActivityContext = Activity.Current?.Context ?? default;
+
         async Task RunRegularTurnAsync()
         {
-            using var telemetry = RuntimeTelemetry.BeginTurn(thread, turn, agentFactory.RuntimeContext.TelemetryEvents);
+            using var channelScope = channelInfo is null
+                ? null
+                : ChannelSessionScope.Set(channelInfo);
+            using var telemetry = RuntimeTelemetry.BeginTurn(
+                thread,
+                turn,
+                agentFactory.RuntimeContext.TelemetryEvents,
+                parentActivityContext);
             using var diagnosticsScope = logger?.BeginScope(new Dictionary<string, object?>
             {
                 ["ThreadId"] = threadId,
@@ -193,6 +205,7 @@ public sealed partial class SessionService
             TurnModelHistory? turnModelHistory = null;
             var reactiveCompaction = new ReactiveCompactionState();
             EffectiveModelRuntime? modelRuntime = null;
+            ProviderMessageOrigin? admittedMessageOrigin = null;
             CompactionPipeline? admittedCompactionPipeline = null;
             string? sessionStartHookContext = null;
 
@@ -483,7 +496,8 @@ public sealed partial class SessionService
                     threadId,
                     modelVisibleHistory,
                     tokenTracker.LastRequestContextTokens,
-                    requestSnapshot);
+                    requestSnapshot,
+                    admittedMessageOrigin);
                 var compactHistory = preparedEstimate.History;
                 var compactSnapshot = preparedEstimate.RequestSnapshot;
                 var usageEstimate = preparedEstimate.Estimate;
@@ -883,6 +897,7 @@ public sealed partial class SessionService
                 var executionResources = await turnContext.Resources.WaitAsync(executionCt).ConfigureAwait(false);
                 var agent = executionResources.Agent;
                 modelRuntime = executionResources.ModelRuntime;
+                admittedMessageOrigin = executionResources.MessageOrigin;
                 var turnReasoning = ProviderReasoningOptions.Resolve(agent.ChatOptions);
                 telemetry.SetModel(modelRuntime?.ProviderId, modelRuntime?.Model,
                     turnReasoning is { } effort && effort != ProviderReasoningEffort.None ? effort.ToToken() : null);
@@ -1302,7 +1317,8 @@ public sealed partial class SessionService
                         var preflightEstimate = PrepareContextTokenEstimate(
                             threadId,
                             [userMessage],
-                            tokenTracker.LastRequestContextTokens).Estimate;
+                            tokenTracker.LastRequestContextTokens,
+                            targetOrigin: admittedMessageOrigin).Estimate;
                         await SavePreparedContextEstimateAsync(
                             threadId,
                             preflightEstimate,
@@ -1321,6 +1337,7 @@ public sealed partial class SessionService
                             EstimatedInputTokens = tokenTracker.LastInputTokens > 0
                                 ? (int)Math.Min(int.MaxValue, tokenTracker.LastInputTokens)
                                 : null,
+                            TargetOrigin = admittedMessageOrigin,
                             CaptureSnapshotAsync = async (snapshot, _) =>
                             {
                                 reactiveCompaction.Snapshot = snapshot;
@@ -1328,7 +1345,8 @@ public sealed partial class SessionService
                                     threadId,
                                     snapshot.Messages,
                                     tokenTracker.LastRequestContextTokens,
-                                    snapshot);
+                                    snapshot,
+                                    admittedMessageOrigin);
                                 if (_runtimeRegistry.TryGetRuntime(threadId, out var runtime))
                                 {
                                     var request = (preparedEstimate.RequestSnapshot ?? snapshot) with

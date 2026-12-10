@@ -15,9 +15,11 @@ public sealed partial class SessionService
         if (childThread.TurnCount == 0)
             return false;
 
+        var model = ResolveForkModel(childThread);
         var parentRequest = TryGetLastPromptRequestSnapshot(parentThread.Id);
         var forkHistory = BuildNativeSubAgentForkHistory(
-            parentRequest is { Messages.Count: > 0 } ? parentRequest.Messages : parentModelHistory);
+            parentRequest is { Messages.Count: > 0 } ? parentRequest.Messages : parentModelHistory,
+            ToProviderMessageOrigin(model));
         if (forkHistory.Count == 0)
             return false;
 
@@ -46,7 +48,6 @@ public sealed partial class SessionService
 
         await PersistThreadWithMaterializationAsync(childThread, ct);
         InheritWorldStateBaseline(parentThread.Id, childThread.Id, forkHistory);
-        var model = ResolveForkModel(childThread);
         InheritPromptCacheState(parentThread, childThread, model);
         var inheritedTokens = await InheritForkContextUsageAsync(parentThread, childThread, model, forkHistory, ct);
         if (!childThread.Ephemeral)
@@ -78,8 +79,9 @@ public sealed partial class SessionService
     }
 
     internal static List<ChatMessage> BuildNativeSubAgentForkHistory(
-        IReadOnlyList<ChatMessage> parentModelHistory) =>
-        ModelRequestHistorySanitizer.Sanitize(parentModelHistory)
+        IReadOnlyList<ChatMessage> parentModelHistory,
+        ProviderMessageOrigin? targetOrigin = null) =>
+        ModelRequestHistorySanitizer.Sanitize(parentModelHistory, targetOrigin)
             .Select(static message => message.Clone())
             .ToList();
 }

@@ -586,6 +586,27 @@ public sealed class CompactionPipelineTests
         Assert.False(pipeline.Failures.IsTripped("thread-1"));
     }
 
+    [Fact]
+    public async Task TryManualCompactHistoryAsync_BypassesAndResetsTrippedBreaker()
+    {
+        var cfg = DefaultConfig();
+        var chat = new SummaryChatClient("<summary>manual recovery summary</summary>");
+        var pipeline = new CompactionPipeline(cfg, chat);
+        for (var i = 0; i < cfg.MaxConsecutiveFailures; i++)
+            pipeline.Failures.RecordFailure("thread-1");
+        Assert.True(pipeline.Failures.IsTripped("thread-1"));
+
+        var result = await pipeline.TryManualCompactHistoryAsync(
+            BuildMultiRoundMessages(),
+            "thread-1",
+            DateTimeOffset.UtcNow,
+            CancellationToken.None);
+
+        Assert.Equal(CompactionOutcome.Partial, result.Status.Outcome);
+        Assert.Null(result.Status.FailureReason);
+        Assert.False(pipeline.Failures.IsTripped("thread-1"));
+    }
+
     private static List<ChatMessage> BuildMultiRoundMessages()
     {
         var messages = new List<ChatMessage>();

@@ -60,7 +60,7 @@ public sealed partial class SessionService
             var source = "history_estimate";
             if (session is not null && TrySnapshotInMemoryHistory(session, out var history) && history.Count > 0)
             {
-                var visibleHistory = PrepareProviderVisibleHistory(history);
+                var visibleHistory = PrepareProviderVisibleHistory(history, TryResolveProviderMessageOrigin(thread));
                 if (await TryEstimateNativeCompactedContextTokensAsync(thread, visibleHistory, ct) is { } nativeTokens)
                 {
                     tokens = nativeTokens;
@@ -126,7 +126,18 @@ public sealed partial class SessionService
         if (!snapshot.IsNativeCompacted)
             return null;
 
-        var context = factory.CreateSession(runtime, identity, snapshot, history, sink: null);
+        var coveredBaseline = await ResolveCoveredBaselineForSnapshotAsync(
+                thread,
+                excludedTurnId: null,
+                snapshot,
+                history,
+                ct,
+                ToProviderMessageOrigin(runtime))
+            .ConfigureAwait(false);
+        if (coveredBaseline is null)
+            return null;
+
+        var context = factory.CreateSession(runtime, identity, snapshot, coveredBaseline, sink: null);
         // The thread agent's options carry the instructions and tools every request pays for.
         var options = GetThreadAgentOrDefault(thread.Id).ChatOptions;
         return context.TryEstimateActiveContextTokens(history, options, out var tokens) ? tokens : null;

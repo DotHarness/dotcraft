@@ -116,30 +116,35 @@ public sealed partial class SessionService
             activeIdentity = ProviderRequestContextScope.Current?.CurrentIdentity
                 ?? activeIdentity with { ContextWindowId = snapshot.Identity.ContextWindowId };
         }
-        var previousTurn = thread.Turns
-            .Where(candidate =>
-                (turn is null || !string.Equals(candidate.Id, turn.Id, StringComparison.Ordinal))
-                && candidate.Status is TurnStatus.Completed or TurnStatus.Failed or TurnStatus.Cancelled)
-            .OrderBy(candidate => candidate.StartedAt)
-            .ThenBy(candidate => candidate.Id, StringComparer.Ordinal)
-            .LastOrDefault();
         if (snapshot.Items.Count == 0 && snapshot.CoveredThroughTurnId is null)
             snapshot = CreateEmptyOpaqueHistory(runtime, activeIdentity);
         var originChanged = !string.Equals(snapshot.Identity.ProviderId, runtime.ProviderId, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(snapshot.Identity.Protocol, runtime.Protocol, StringComparison.Ordinal);
         if (!originChanged && !string.Equals(snapshot.Identity.Model, runtime.Model, StringComparison.Ordinal))
             snapshot = snapshot with { Identity = snapshot.Identity with { Model = runtime.Model } };
-        var requiresReplacement = originChanged || !string.IsNullOrWhiteSpace(forceReplacementReason)
-            || previousTurn != null
-               && !string.Equals(
-                   snapshot.CoveredThroughTurnId,
-                   previousTurn.Id,
-                   StringComparison.Ordinal);
+
+        var coveredBaseline = baselineHistory;
+        var requiresReplacement = originChanged || !string.IsNullOrWhiteSpace(forceReplacementReason);
+        if (!requiresReplacement)
+        {
+            var resolvedBaseline = await ResolveCoveredBaselineForSnapshotAsync(
+                    thread,
+                    turn?.Id,
+                    snapshot,
+                    baselineHistory,
+                    ct)
+                .ConfigureAwait(false);
+            if (resolvedBaseline is null)
+                requiresReplacement = true;
+            else
+                coveredBaseline = resolvedBaseline;
+        }
         if (requiresReplacement)
         {
             TryAdvanceResponsesContextWindowAfterReplacement(thread.Id);
             activeIdentity = ProviderRequestContextScope.Current?.CurrentIdentity ?? activeIdentity;
             snapshot = CreateEmptyOpaqueHistory(runtime, activeIdentity);
+            coveredBaseline = baselineHistory;
         }
 
         var providerIdentity = string.IsNullOrWhiteSpace(coveredThroughTurnIdOverride)
@@ -153,7 +158,7 @@ public sealed partial class SessionService
             runtime,
             providerIdentity,
             snapshot,
-            baselineHistory,
+            coveredBaseline,
             thread.Ephemeral ? null : new SessionProviderHistorySink(persistence));
 
         if (requiresReplacement)
@@ -167,6 +172,208 @@ public sealed partial class SessionService
         }
 
         return context;
+    }
+
+    private async Task<(bool CanReuse, IReadOnlyList<ChatMessage> UncoveredTail)> TryResolvePendingPreSamplingTailAsync(
+        SessionThread thread,
+        string? excludedTurnId,
+        OpaqueProviderHistorySnapshot snapshot,
+        CancellationToken ct)
+    {
+        var orderedTerminalTurns = thread.Turns
+            .Where(candidate =>
+                (excludedTurnId is null || !string.Equals(candidate.Id, excludedTurnId, StringComparison.Ordinal))
+                && candidate.Status is TurnStatus.Completed or TurnStatus.Failed or TurnStatus.Cancelled)
+            .OrderBy(candidate => candidate.StartedAt)
+            .ThenBy(candidate => candidate.Id, StringComparer.Ordinal)
+            .ToList();
+        var previousTurn = orderedTerminalTurns.LastOrDefault();
+        if (previousTurn is null
+            || string.Equals(snapshot.CoveredThroughTurnId, previousTurn.Id, StringComparison.Ordinal))
+        {
+            return (true, []);
+        }
+
+        if (snapshot.Items.Count == 0)
+            return (false, []);
+
+        var uncoveredTurns = await TryGetPreSamplingFailedTurnsAfterAsync(
+                thread,
+                excludedTurnId,
+                snapshot.CoveredThroughTurnId,
+                orderedTerminalTurns,
+                ct)
+            .ConfigureAwait(false);
+        if (uncoveredTurns is null)
+            return (false, []);
+
+        IReadOnlyList<ChatMessage> uncoveredTail = thread.Ephemeral
+            ? uncoveredTurns.SelectMany(ThreadStore.BuildModelVisibleHistoryFromTurn).ToList()
+            : await persistence.LoadModelHistoryAfterTurnAsync(
+                    thread,
+                    snapshot.CoveredThroughTurnId!,
+                    excludedTurnId,
+                    ct)
+                .ConfigureAwait(false);
+        return (true, uncoveredTail);
+    }
+
+    private async Task<IReadOnlyList<ChatMessage>?> ResolveCoveredBaselineForSnapshotAsync(
+        SessionThread thread,
+        string? excludedTurnId,
+        OpaqueProviderHistorySnapshot snapshot,
+        IReadOnlyList<ChatMessage> baselineHistory,
+        CancellationToken ct,
+        ProviderMessageOrigin? sanitizeTargetOrigin = null)
+    {
+        var (canReuse, uncoveredTail) = await TryResolvePendingPreSamplingTailAsync(
+                thread,
+                excludedTurnId,
+                snapshot,
+                ct)
+            .ConfigureAwait(false);
+        if (!canReuse)
+            return null;
+        if (uncoveredTail.Count == 0)
+            return baselineHistory;
+
+        if (sanitizeTargetOrigin is not null)
+            uncoveredTail = PrepareProviderVisibleHistory(uncoveredTail, sanitizeTargetOrigin);
+
+        return TryTrimCoveredBaseline(baselineHistory, uncoveredTail, out var trimmedBaseline)
+            ? trimmedBaseline
+            : null;
+    }
+
+    private async Task<List<SessionTurn>?> TryGetPreSamplingFailedTurnsAfterAsync(
+        SessionThread thread,
+        string? excludedTurnId,
+        string? coveredThroughTurnId,
+        IReadOnlyList<SessionTurn> residentTerminalTurns,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(coveredThroughTurnId))
+            return null;
+
+        IReadOnlyList<SessionTurn> candidateTurns;
+        var coveredIndex = -1;
+        for (var i = 0; i < residentTerminalTurns.Count; i++)
+        {
+            if (string.Equals(residentTerminalTurns[i].Id, coveredThroughTurnId, StringComparison.Ordinal))
+            {
+                coveredIndex = i;
+                break;
+            }
+        }
+
+        if (coveredIndex >= 0)
+        {
+            if (coveredIndex >= residentTerminalTurns.Count - 1)
+                return null;
+            candidateTurns = residentTerminalTurns.Skip(coveredIndex + 1).ToList();
+        }
+        else if (!thread.Ephemeral && thread.OmittedTurnCount > 0)
+        {
+            var visibleTurnIds = await persistence.ReadVisibleTurnIdsAsync(thread, ct).ConfigureAwait(false);
+            var visibleIndex = -1;
+            for (var i = 0; i < visibleTurnIds.Count; i++)
+            {
+                if (string.Equals(visibleTurnIds[i], coveredThroughTurnId, StringComparison.Ordinal))
+                {
+                    visibleIndex = i;
+                    break;
+                }
+            }
+
+            if (visibleIndex < 0 || visibleIndex >= visibleTurnIds.Count - 1)
+                return null;
+
+            var afterIds = visibleTurnIds
+                .Skip(visibleIndex + 1)
+                .Where(id => excludedTurnId is null || !string.Equals(id, excludedTurnId, StringComparison.Ordinal))
+                .ToList();
+            if (afterIds.Count == 0)
+                return null;
+
+            var loadedTurns = await persistence.ReadVisibleTurnsAsync(thread, afterIds, ct).ConfigureAwait(false);
+            var byId = loadedTurns.ToDictionary(static turn => turn.Id, StringComparer.Ordinal);
+            var orderedAfter = new List<SessionTurn>(afterIds.Count);
+            foreach (var id in afterIds)
+            {
+                if (!byId.TryGetValue(id, out var loadedTurn))
+                    return null;
+                orderedAfter.Add(loadedTurn);
+            }
+
+            candidateTurns = orderedAfter;
+        }
+        else
+        {
+            return null;
+        }
+
+        if (candidateTurns.Count == 0)
+            return null;
+
+        var uncoveredTurns = new List<SessionTurn>(candidateTurns.Count);
+        foreach (var candidate in candidateTurns)
+        {
+            if (!IsPreSamplingFailedTurn(candidate))
+                return null;
+            uncoveredTurns.Add(candidate);
+        }
+
+        return uncoveredTurns;
+    }
+
+    private static bool IsPreSamplingFailedTurn(SessionTurn turn)
+    {
+        if (turn.Status is not (TurnStatus.Failed or TurnStatus.Cancelled))
+            return false;
+        if (turn.TokenUsage is { InputTokens: > 0 } or { OutputTokens: > 0 })
+            return false;
+
+        foreach (var item in turn.Items)
+        {
+            if (item.Type is ItemType.UserMessage or ItemType.Error
+                || item is { Type: ItemType.SystemNotice, Payload: SystemNoticePayload { Kind: "compacted", Trigger: "auto" } })
+                continue;
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryTrimCoveredBaseline(
+        IReadOnlyList<ChatMessage> baselineHistory,
+        IReadOnlyList<ChatMessage> uncoveredTail,
+        out IReadOnlyList<ChatMessage> trimmedBaseline)
+    {
+        if (uncoveredTail.Count == 0)
+        {
+            trimmedBaseline = baselineHistory;
+            return true;
+        }
+
+        if (uncoveredTail.Count > baselineHistory.Count)
+        {
+            trimmedBaseline = [];
+            return false;
+        }
+
+        var prefixCount = baselineHistory.Count - uncoveredTail.Count;
+        for (var i = 0; i < uncoveredTail.Count; i++)
+        {
+            if (!ChatMessagesEquivalent(baselineHistory[prefixCount + i], uncoveredTail[i]))
+            {
+                trimmedBaseline = [];
+                return false;
+            }
+        }
+
+        trimmedBaseline = baselineHistory.Take(prefixCount).ToArray();
+        return true;
     }
 
     private ThreadContextCarrier ResolveThreadContextCarrier(SessionThread thread, EffectiveModelRuntime? modelRuntime = null)

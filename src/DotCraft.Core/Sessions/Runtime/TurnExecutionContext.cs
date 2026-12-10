@@ -26,4 +26,5 @@ internal sealed record TurnExecutionResources(
     ToolLocation? ToolLocation,
     SubAgentModelCatalogSnapshot? SubAgentModels,
     EffectiveModelRuntime? ModelRuntime,
-    CompactionPipeline? CompactionPipeline);
+    CompactionPipeline? CompactionPipeline,
+    ProviderMessageOrigin? MessageOrigin = null);

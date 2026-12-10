@@ -33,7 +33,7 @@ public sealed partial class SessionService
         if (activeForkTurn is not null && wholeTurnBoundary
             && sourceRequest is { CompletedTurnItemIds: { } coveredItems }
             && sourceRequest.TurnId == activeForkTurn.Id
-            && ExtendsForkPrefix(sourceRequest, history.Take(materialization.WholeTurnMessageCount).ToArray(), out var prefixLength))
+            && ExtendsForkPrefix(sourceRequest, history.Take(materialization.WholeTurnMessageCount).ToArray(), ToProviderMessageOrigin(model), out var prefixLength))
         {
             var completedTail = ThreadStore.BuildModelVisibleHistoryFromItems(completedActiveItems, coveredItems);
             providerTail = interruption is null ? [.. completedTail] : [.. completedTail, interruption];
@@ -79,9 +79,10 @@ public sealed partial class SessionService
     private static bool ExtendsForkPrefix(
         PromptRequestSnapshot request,
         IReadOnlyList<ChatMessage> history,
+        ProviderMessageOrigin targetOrigin,
         out int prefixLength)
     {
-        var prefix = PrepareProviderVisibleHistory(MessageGrouper.NormalizeFunctionCallArguments(history));
+        var prefix = PrepareProviderVisibleHistory(MessageGrouper.NormalizeFunctionCallArguments(history), targetOrigin);
         prefixLength = prefix.Count;
         return prefix.Count <= request.Messages.Count
             && MessageTokenEstimator.ComputePrefixFingerprint(prefix, prefix.Count)
@@ -236,7 +237,7 @@ public sealed partial class SessionService
         if (sourceModel.ProviderId != model.ProviderId || sourceModel.Protocol != model.Protocol || sourceModel.Model != model.Model)
             return null;
 
-        var visibleHistory = PrepareProviderVisibleHistory(MessageGrouper.NormalizeFunctionCallArguments(history));
+        var visibleHistory = PrepareProviderVisibleHistory(MessageGrouper.NormalizeFunctionCallArguments(history), ToProviderMessageOrigin(model));
         var tokens = ContextUsageTokenCounter.EstimateFromAnchor(
             anchor, visibleHistory, anchor.RequestFingerprint, requireRequestFingerprint: true);
         if (tokens is null)
