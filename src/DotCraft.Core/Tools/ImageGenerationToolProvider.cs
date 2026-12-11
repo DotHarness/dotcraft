@@ -39,6 +39,9 @@ public sealed class ImageGenerationToolSource(
         }
 
         var imageProviderId = config.Tools.ImageGeneration.Provider?.Trim();
+        if (string.IsNullOrEmpty(imageProviderId) && IsBackend(conversationRuntime))
+            imageProviderId = conversationRuntime.ProviderId;
+
         var runtime = conversationRuntime;
         if ((!string.IsNullOrEmpty(imageProviderId) && !TryResolveImageRuntime(imageProviderId, out runtime))
             || !CanCreateImages(runtime))

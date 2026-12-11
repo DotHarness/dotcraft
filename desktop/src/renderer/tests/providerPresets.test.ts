@@ -9,7 +9,8 @@ import {
   providerDraftFromInfo,
   providerFieldsFromDraft,
   providerProblem,
-  providerUsable
+  providerUsable,
+  withDefaultImageGenerationSupport
 } from '../components/settings/providers/providerDraft'
 import {
   BUILT_IN_BACKENDS,
@@ -91,6 +92,15 @@ describe('provider presets', () => {
     expect(anthropic).toMatchObject({ id: 'anthropic', displayName: 'Anthropic', endPoint: 'https://api.anthropic.com' })
     const deepseek = applyProviderPreset(createProviderDraft(), preset('deepseek'), { previous: preset('openai'), providers: [] })
     expect(deepseek).toMatchObject({ id: 'deepseek', protocol: 'anthropic', endPoint: 'https://api.deepseek.com/anthropic' })
+  })
+
+  it('recomputes image support when an image-capable backend becomes a custom provider', () => {
+    const backend = providerDraftFromInfo(saved({
+      backendId: 'plugin', protocol: 'plugin-protocol', hasApiKey: false, supportsImageGeneration: true
+    }))
+    const custom = applyProviderPreset(backend, preset('custom'), null)
+    const edited = withDefaultImageGenerationSupport({ ...custom, endPoint: 'https://chat.example.com/v1' })
+    expect(providerFieldsFromDraft(edited, null).supportsImageGeneration).toBe(false)
   })
 
   it('signs plugin backends in even when their method collects a key', () => {

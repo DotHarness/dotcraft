@@ -42,6 +42,20 @@ public sealed class ImageGenerationBackendTests : IDisposable
     }
 
     [Fact]
+    public async Task ConversationBackend_KeepsImageGenerationWhenTheChatModelReplacesCapabilities()
+    {
+        var backend = new ImageBackend(true, maxReferences: 3) { ReplacesModelCapabilities = true };
+        using var resolver = CreateResolver(backend);
+
+        var registration = Assert.Single(
+            await CreateSource(BackendChatConfig(), resolver).GetRegistrationsAsync(CreatePlanningContext()));
+        var result = await registration.Binding.Runtime.InvokeAsync(CreateInvocationContext(),
+            new JsonObject { ["prompt"] = "x", ["num_last_images_to_include"] = 4 });
+
+        Assert.Contains("between 1 and 3", result.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ConfiguredBackendImageProvider_GeneratesWithoutAChatModelOrImageModel()
     {
         var backend = new ImageBackend(true);
@@ -106,13 +120,15 @@ public sealed class ImageGenerationBackendTests : IDisposable
     private async Task<ToolExecutionResult> InvokeAsync(AppConfig config, ModelBackendResolver resolver, JsonObject arguments)
     {
         var registration = Assert.Single(await CreateSource(config, resolver).GetRegistrationsAsync(CreatePlanningContext()));
-        var context = new ToolInvocationContext("thread_1", "turn_1", "call_1", ToolInvocationAudience.Model,
+        return await registration.Binding.Runtime.InvokeAsync(CreateInvocationContext(), arguments);
+    }
+
+    private ToolInvocationContext CreateInvocationContext() =>
+        new("thread_1", "turn_1", "call_1", ToolInvocationAudience.Model,
             new ToolName("image_gen", "imagegen"),
             new ToolDefinitionId(ToolSourceKind.CoreNative, "image-generation", new SourceToolId("imagegen")),
             new RuntimeBindingId("native:image-generation:imagegen:1"), 1, DateTimeOffset.UtcNow,
             WorkspacePath: _root);
-        return await registration.Binding.Runtime.InvokeAsync(context, arguments);
-    }
 
     private ModelBackendResolver CreateResolver(ImageBackend backend)
     {
@@ -156,13 +172,15 @@ public sealed class ImageGenerationBackendTests : IDisposable
     }
 
     private sealed class ImageBackend(bool declared, int? maxReferences = null)
-        : IModelBackendSource, IModelBackend, IModelProvider, IProviderImageGeneration
+        : IModelBackendSource, IModelBackend, IModelProvider, IProviderImageGeneration, IProviderModelRuntimeResolver
     {
         public const string Id = "image-backend";
 
         public List<(EffectiveModelRuntime Runtime, ProviderImageRequest Request)> Calls { get; } = [];
 
         public byte[] Result { get; init; } = ImageFixture.Read("red-1.png");
+
+        public bool ReplacesModelCapabilities { get; init; }
 
         public IModelBackend Backend => this;
 
@@ -178,6 +196,9 @@ public sealed class ImageGenerationBackendTests : IDisposable
 
         public object? GetService(Type serviceType, object? serviceKey = null) =>
             serviceType.IsInstanceOfType(this) ? this : null;
+
+        public EffectiveModelRuntime ResolveRuntime(EffectiveModelRuntime runtime) =>
+            ReplacesModelCapabilities ? runtime with { Capabilities = new ModelProviderCapabilities() } : runtime;
 
         public Task<ProviderImageResult> GenerateImageAsync(
             EffectiveModelRuntime runtime,
