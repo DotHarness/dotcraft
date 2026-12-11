@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { AppearanceAvatar, MascotIdleStage, useAvatarGaze } from '@dotcraft/avatar/react'
+import { AppearanceAvatar, MASCOT_SIZE, MascotIdleStage, lockSharedAnimationClock, useAvatarGaze, useSharedAnimationClock } from '@dotcraft/avatar/react'
 import { deriveAppearance, mascotEnergyStyle, mascotPaletteOf } from '@dotcraft/avatar'
 import { safeAppearance } from '../../pet/petModel'
 import { MessageSquare, PanelTop } from 'lucide-react'
@@ -25,6 +25,9 @@ export function DesktopPet(): JSX.Element | null {
   const reaction = usePetReaction(snapshot?.reducedMotion ?? false)
   const sourceDrag = useRef<number | null>(null)
   const gaze = useRef<HTMLSpanElement>(null)
+  const character = useRef<HTMLDivElement>(null)
+  useSharedAnimationClock(character)
+  useEffect(() => { if (phase === 'returning' && character.current) lockSharedAnimationClock(character.current) }, [phase])
   const settled = !!snapshot && phase === 'pet'
   const dictating = snapshot?.voice === 'recording' || snapshot?.voice === 'processing'
   const activity = usePetActivityView(settled ? snapshot.status : undefined, hold || dictating || text.trim().length > 0)
@@ -103,7 +106,7 @@ export function DesktopPet(): JSX.Element | null {
   if (!snapshot) return null
   const look = snapshot.appearance ? safeAppearance(snapshot.appearance) : deriveAppearance(snapshot.name)
   return <>
-    <div className={idle.idleClassName ? `desktop-pet-character ${idle.idleClassName}` : 'desktop-pet-character'} {...idle.idleAttributes}
+    <div ref={character} className={idle.idleClassName ? `desktop-pet-character ${idle.idleClassName}` : 'desktop-pet-character'} {...idle.idleAttributes}
       data-pet-interactive data-dragging={reaction.dragging} data-motion={snapshot.reducedMotion ? 'off' : 'on'}
       data-mascot-theme={snapshot.theme} data-mascot-effort={snapshot.effort} data-mascot-speed={snapshot.speed}
       data-actions-side={position.x + position.size + 40 > window.innerWidth ? 'left' : 'right'}
@@ -141,11 +144,14 @@ export function DesktopPet(): JSX.Element | null {
             if (drag.current) { drag.current = false; reaction.land(); void api.command({ type: 'drag', stage: 'end' }) }
           }}>
           <span ref={gaze} className="desktop-pet-reaction composer-mascot-motion" data-gaze={gazeEnabled} style={{ transform: `rotate(${reaction.tilt}deg) scale(${reaction.dragging && !snapshot.reducedMotion ? 1.04 : 1})` }}>
-            <span className="composer-mascot-fast-echo"><AppearanceAvatar appearance={look} size={position.size} state={reaction.dragging ? 'idle' : reaction.state !== 'idle' ? reaction.state : idle.pose} eventSequence={reaction.sequence}
+            {/* Drawn at the composer's size so both robots share a size tier and its live effects. */}
+            <span className="desktop-pet-scale" style={{ width: position.size, height: position.size, '--desktop-pet-scale': position.size / MASCOT_SIZE } as CSSProperties}>
+            <span className="composer-mascot-fast-echo"><AppearanceAvatar appearance={look} size={MASCOT_SIZE} state={reaction.dragging ? 'idle' : reaction.state !== 'idle' ? reaction.state : idle.pose} eventSequence={reaction.sequence}
               expression={reaction.dragging ? 'operator' : reaction.state === 'greeting' ? 'happy' : undefined}
               gesture={reaction.dragging ? reaction.direction : idle.gesture} gestureSequence={reaction.dragging ? reaction.sequence : idle.gestureSequence}
               onGestureComplete={idle.completeGesture}
               motion={snapshot.reducedMotion ? 'off' : 'on'} /></span>
+            </span>
           </span>
         </button>
       </MascotIdleStage>

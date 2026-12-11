@@ -21,6 +21,7 @@ import { useClip } from './useClip.js'
 import { ClipFx, type AvatarClip } from './motionClips.js'
 import { ToolStoryFx, toolVerbOf } from './toolStories.js'
 import { usePoseHandoff } from './usePoseHandoff.js'
+import { useSharedAnimationClock } from './sharedClock.js'
 
 const CRAFT_HAND_IDS = new Set(['runebound-tome', 'rivet-gun'])
 
@@ -54,6 +55,7 @@ export function AppearanceAvatar({ appearance: storedAppearance, catalog, state 
   const visible = useOnscreen(ref, motion !== 'off' && !compact)
   const environment = useMotionEnvironment(motion, !compact)
   useTransitionPause(ref, paused || !visible)
+  useSharedAnimationClock(ref, motion !== 'off' && !paused && visible)
   const [displayed, setDisplayed] = useState(state)
   const [displayedSequence, setDisplayedSequence] = useState(eventSequence)
   const [exiting, setExiting] = useState(false)

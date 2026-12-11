@@ -1,6 +1,14 @@
+import { lockSharedAnimationClock } from '@dotcraft/avatar/react'
+
+function relockHomeMascot(): void {
+  document.querySelectorAll('[data-composer-mascot-motion]').forEach(lockSharedAnimationClock)
+}
+
 export function observeDesktopPetOwnership(): () => void {
   return window.api?.desktopPet?.onEvent(event => {
+    if (event.type === 'return-seat') relockHomeMascot()
     if (event.type === 'ownership') {
+      if (!event.detached) relockHomeMascot()
       document.documentElement.toggleAttribute('data-desktop-pet-detached', event.detached)
       if (!event.detached) requestAnimationFrame(() => requestAnimationFrame(() => void window.api.desktopPet.command({ type: 'shown' })))
     } else if (event.type === 'return-seat' && !document.querySelector('[data-pet-owner]')) {

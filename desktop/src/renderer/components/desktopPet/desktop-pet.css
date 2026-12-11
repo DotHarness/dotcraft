@@ -18,6 +18,8 @@ html[data-desktop-pet-detached] [data-composer-mascot-motion] { visibility: hidd
 .desktop-pet-character:has(:focus-visible) .desktop-pet-actions { opacity: 1; pointer-events: auto; }
 .desktop-pet-character[data-dragging='true'] .desktop-pet-actions { opacity: 0; pointer-events: none; }
 .desktop-pet-character[data-actions-side='left'] .desktop-pet-actions { left: auto; right: 100%; padding-left: 0; padding-right: 8px; }
+.desktop-pet-scale { display: block; }
+.desktop-pet-scale > .composer-mascot-fast-echo { display: block; width: max-content; line-height: 0; transform: scale(var(--desktop-pet-scale, 1)); transform-origin: 0 0; }
 .desktop-pet-reaction { display: block; transform-origin: center bottom; transition: transform 160ms cubic-bezier(.2,.8,.2,1); }
 .desktop-pet-reaction .dca-face-motion { transition: translate 220ms cubic-bezier(.2,.8,.2,1), transform 180ms ease-out; }
 .desktop-pet-action {

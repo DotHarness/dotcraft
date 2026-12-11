@@ -9,6 +9,7 @@ import { useComposerProfile } from './useComposerProfile.js'
 import { useComposerMotion } from './useComposerMotion.js'
 import { MASCOT_SIZE, MASCOT_SCALE, MASCOT_HIDDEN_RATIO, MASCOT_RAISE, MASCOT_SLEEP_AFTER_MS, MASCOT_WAVE_DURATION_MS, MASCOT_WAVE_SETTLE_MS, MASCOT_SPARKLES, MASCOT_SIGN_WAVE_AFTER_MS, MASCOT_IDLE_FIDGETS, MASCOT_ACTIVE_IDLE_MOTIONS, isMascotIdleFidget } from './constants.js'
 import { useMascotActiveIdle } from './useMascotActiveIdle.js'
+import { useSharedAnimationClock } from '../sharedClock.js'
 import type { ComposerMascotProps, ComposerMascotContext, MascotExpression, MascotLight } from './types.js'
 
 type ClickReaction = 'wave' | 'hop-wave' | 'nod' | 'bow'
@@ -44,6 +45,7 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
   const clipSequenceRef = useRef(0)
   const lastClickRef = useRef<ClickReaction | null>(null)
   const rootRef = useRef<HTMLDivElement | null>(null)
+  useSharedAnimationClock(rootRef)
   const clearGestureRef = useRef<() => void>(() => {})
 
   const baseExpression: MascotExpression =
