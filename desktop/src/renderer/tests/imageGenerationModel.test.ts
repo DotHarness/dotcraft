@@ -29,6 +29,12 @@ describe('canProviderCreateImages', () => {
     expect(canProviderCreateImages(provider({ hasApiKey: false, authMethod: 'chatgptOAuth' }))).toBe(true)
     expect(canProviderCreateImages(provider({ hasApiKey: false, managedBy: 'modelService' }))).toBe(true)
   })
+
+  it('trusts the image support a model backend reports, whatever its protocol and credentials', () => {
+    const backend = { backendId: 'local-images', protocol: 'local-images', hasApiKey: false, authMethod: 'cli' }
+    expect(canProviderCreateImages(provider(backend))).toBe(true)
+    expect(canProviderCreateImages(provider({ ...backend, supportsImageGeneration: false }))).toBe(false)
+  })
 })
 
 describe('resolveImageGenerationTrouble', () => {

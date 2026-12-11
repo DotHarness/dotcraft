@@ -97,6 +97,8 @@ public sealed record ModelProviderCapabilities
     public bool RawMetadataPassthrough { get; init; }
     public bool ResponsesApi { get; init; }
     public bool NativeDeferredToolLoading { get; init; }
+    public bool ImageGeneration { get; init; }
+    public int? MaxImageGenerationReferences { get; init; }
 
     public static ModelProviderCapabilities ForProtocol(string protocol)
     {

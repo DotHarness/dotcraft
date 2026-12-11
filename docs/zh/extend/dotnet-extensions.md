@@ -200,6 +200,10 @@ Desktop 把后端实例与其他提供商列在一起，用同一个提供商编
 在终端中，`dotcraft auth login review-demo` 按配置的 `AuthMethod` 登录，`--method <id>` 选择后端声明的其他方式，
 `--workspace <path>` 指定启用该插件的工作区。AppServer 客户端通过 `provider/auth/*` 方法驱动同一流程。
 
+能生成图片的后端在描述符的能力中设置 `ImageGeneration`（参考图少于五张时再设置 `MaxImageGenerationReferences`），
+并在提供商上实现 `IProviderImageGeneration`。之后就能在 Desktop 设置的**图片生成**中选择它的提供商。
+请求不携带模型，由后端自行选择图片模型，返回 PNG、JPEG 或 WebP 均可。
+
 请求、鉴权和生命周期要求见
 [后端契约](https://github.com/DotHarness/dotcraft/blob/main/specs/architecture/model-backend-plugins.md)。
 

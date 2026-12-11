@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.17.2 |
+| **Version** | 0.18.3 |
 | **Status** | Living |
-| **Date** | 2026-12-08 |
+| **Date** | 2026-12-11 |
 
 Purpose: Define how DotCraft configuration fields are declared, layered, read, written, applied at runtime, and exposed to AppServer clients.
 
@@ -144,7 +144,7 @@ Semantic rules, each failing with `configValidationError`:
 - Each provider entry the write changes has an id that is non-empty and contains no `/`, `\`, or `:`; a `Protocol`, when set, of `openai-chat-completions`, `openai-responses`, or `anthropic`, case-insensitively; an `EndPoint`, when non-empty, that is an absolute URI; positive `NetworkTimeoutSeconds`, `MaxOutputTokens`, and `StreamIdleTimeoutMs`; a `StreamMaxRetries` from `0` to `100`; and an `AuthMethod`, when set, of `apiKey` or `chatgptOAuth`, where `chatgptOAuth` requires an OpenAI protocol.
 - After a write that edits `ProviderId` or anything under `Providers`, a non-empty effective `ProviderId` names a provider defined in the candidate configuration, or, while a remote model service manages providers, a provider that service manages, because the runtime then uses only the service-managed set. A write that leaves an already unresolved `ProviderId` unchanged is not rejected for it. Deleting or renaming the selected provider therefore fails.
 
-Defaults are resolved when the configuration is applied, not written: a missing `DisplayName` is the provider id, a missing `Protocol` is `openai-chat-completions`, protocol spelling is canonicalized, a missing `AuthMethod` is `apiKey`, and a missing `SupportsImageGeneration` or `SupportsFreeformTools` is `true` for `chatgptOAuth` providers and API-key providers on the official OpenAI endpoint and `false` otherwise. The file keeps exactly what was written, and `config/read` reports stored values.
+Defaults are resolved when the configuration is applied, not written: a missing `DisplayName` is the provider id, a missing `Protocol` is `openai-chat-completions`, protocol spelling is canonicalized, a missing `AuthMethod` is `apiKey`, and a missing `SupportsImageGeneration` or `SupportsFreeformTools` is `true` for `chatgptOAuth` providers and API-key providers on the official OpenAI endpoint and `false` otherwise. Model backends declare image generation themselves and ignore `SupportsImageGeneration`. The file keeps exactly what was written, and `config/read` reports stored values.
 
 Applying a change to `Providers` replaces the runtime provider set, so new model requests, catalog requests, and provider tests use the new definitions, and rebuilds thread agents before their next Turn. Its change event lists the key path `Providers`.
 

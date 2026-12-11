@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.15.0 |
+| Version | 0.18.3 |
 | Status | Living |
-| Date | 2026-11-26 |
+| Date | 2026-12-11 |
 
 ## Identity and ownership
 
@@ -55,11 +55,18 @@ logged without blocking replacement.
 The host applies its normal retry policy to backend requests. The host remains responsible for tool policy, approval and execution. Backends emit standard model
 tool calls and consume the resulting tool messages.
 
+A backend that can create images declares `ImageGeneration` in its capabilities, optionally with
+`MaxImageGenerationReferences`, and exposes `IProviderImageGeneration` through `GetService`. Its
+providers then report `supportsImageGeneration` and can serve the host's image generation tool
+([Tool architecture](tools-architecture.md) §5.5.1). The request carries no image model, so the backend
+chooses one. Reference images arrive as data URLs, and the result may be any image format the host
+can decode. The provider-level `SupportsImageGeneration` setting does not apply to backends.
+
 ## Generation lifetime
 
 Factories, clients, authentication, model runtime resolvers and model catalogs cross the generation boundary only through
 host-owned adapters. Async calls and streaming enumeration hold the gate throughout. Provider capability
-lookup admits published contracts for model catalogs, model runtime resolution, authentication, account Usage, and native HTTP routing. Chat client
+lookup admits published contracts for model catalogs, model runtime resolution, authentication, account Usage, image generation and native HTTP routing. Chat client
 services and response metadata return only host-owned values.
 
 Revocation removes routes before signalling generation stopping. Login, refresh and inference receive

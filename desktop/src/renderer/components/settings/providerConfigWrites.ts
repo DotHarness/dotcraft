@@ -58,7 +58,7 @@ export function providerUpdateValue(previous: ProviderInfoWire, fields: Provider
   change('NetworkTimeoutSeconds', previous.networkTimeoutSeconds ?? null, fields.networkTimeoutSeconds)
   const previousImageGeneration = previous.supportsImageGeneration === true
   if (fields.supportsImageGeneration == null) {
-    if (previousImageGeneration) value.SupportsImageGeneration = null
+    if (previousImageGeneration && !previous.backendId) value.SupportsImageGeneration = null
   } else if (
     fields.supportsImageGeneration !== previousImageGeneration ||
     'Protocol' in value || 'AuthMethod' in value || 'EndPoint' in value

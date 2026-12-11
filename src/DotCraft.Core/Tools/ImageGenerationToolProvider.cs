@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DotCraft.Agents;
 using DotCraft.Configuration;
+using DotCraft.Imaging;
 using DotCraft.Security;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -39,14 +40,13 @@ public sealed class ImageGenerationToolSource(
 
         var imageProviderId = config.Tools.ImageGeneration.Provider?.Trim();
         var runtime = conversationRuntime;
-        if ((!string.IsNullOrEmpty(imageProviderId)
-             && !TryResolveRuntime(imageProviderId, config.Tools.ImageGeneration.Model, out runtime))
-            || !IsSupportedRuntime(runtime))
+        if ((!string.IsNullOrEmpty(imageProviderId) && !TryResolveImageRuntime(imageProviderId, out runtime))
+            || !CanCreateImages(runtime))
         {
             return ValueTask.FromResult<IReadOnlyList<ToolRegistration>>([]);
         }
 
-        var maxReferenceImages = NormalizeMaxReferenceImages(config.Tools.ImageGeneration.MaxReferenceImages);
+        var maxReferenceImages = NormalizeMaxReferenceImages(config.Tools.ImageGeneration.MaxReferenceImages, runtime);
         var definitionId = new ToolDefinitionId(ToolSourceKind.CoreNative, SourceId, new SourceToolId(ToolName));
         var definition = new ToolDefinition(
             definitionId,
@@ -58,7 +58,7 @@ public sealed class ImageGenerationToolSource(
         var toolRuntime = new ImageGenerationToolRuntime(
             runtime,
             chatClientRegistry,
-            config.Tools.ImageGeneration.Model,
+            IsBackend(runtime) ? string.Empty : config.Tools.ImageGeneration.Model,
             maxReferenceImages,
             context.DataPath,
             new FileAccessGuard(
@@ -81,6 +81,22 @@ public sealed class ImageGenerationToolSource(
             context.Revision);
         return ValueTask.FromResult<IReadOnlyList<ToolRegistration>>(
             [new ToolRegistration(definition, binding, ToolProjectionShape.ImageGeneration)]);
+    }
+
+    private bool TryResolveImageRuntime(string providerId, out EffectiveModelRuntime runtime)
+    {
+        if (!ModelProviderResolver.IsBackendProvider(config, providerId))
+            return TryResolveRuntime(providerId, config.Tools.ImageGeneration.Model, out runtime);
+        try
+        {
+            runtime = chatClientRegistry.RuntimeResolver.Normalize(ModelProviderResolver.ResolveProvider(config, providerId));
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            runtime = null!;
+            return false;
+        }
     }
 
     private bool TryResolveRuntime(string? providerId, string? model, out EffectiveModelRuntime runtime)
@@ -108,16 +124,21 @@ public sealed class ImageGenerationToolSource(
         return annotations;
     }
 
-    private static bool IsSupportedRuntime(EffectiveModelRuntime runtime) =>
-        runtime.IsOpenAICompatible
-        && runtime.SupportsImageGeneration
-        && (runtime.IsChatGptOAuth
-            || runtime.IsRemote
-            || string.Equals(runtime.AuthMethod?.Trim(), ModelProviderAuthMethods.ApiKey, StringComparison.OrdinalIgnoreCase)
-            && !string.IsNullOrWhiteSpace(runtime.ApiKey));
+    private static bool IsBackend(EffectiveModelRuntime runtime) => !string.IsNullOrWhiteSpace(runtime.BackendId);
 
-    private static int NormalizeMaxReferenceImages(int configured) =>
-        Math.Clamp(configured, 1, HardMaxReferenceImages);
+    private static bool CanCreateImages(EffectiveModelRuntime runtime) => IsBackend(runtime)
+        ? runtime.Capabilities.ImageGeneration && !runtime.IsRemote
+        : runtime.IsOpenAICompatible
+          && runtime.SupportsImageGeneration
+          && (runtime.IsChatGptOAuth
+              || runtime.IsRemote
+              || string.Equals(runtime.AuthMethod?.Trim(), ModelProviderAuthMethods.ApiKey, StringComparison.OrdinalIgnoreCase)
+              && !string.IsNullOrWhiteSpace(runtime.ApiKey));
+
+    private static int NormalizeMaxReferenceImages(int configured, EffectiveModelRuntime runtime) =>
+        Math.Clamp(configured, 1, runtime.Capabilities.MaxImageGenerationReferences is > 0 and var limit
+            ? Math.Min(limit, HardMaxReferenceImages)
+            : HardMaxReferenceImages);
 }
 
 internal sealed class ImageGenerationToolRuntime(
@@ -185,20 +206,14 @@ internal sealed class ImageGenerationToolRuntime(
                                        or ArgumentException or IOException or OperationCanceledException)
         {
             var message = ex is OperationCanceledException
-                ? "the Images API request timed out"
+                ? "the image request timed out"
                 : TrimError(ex.Message);
-            var failureMeta = new JsonObject
-            {
-                [ImagegenRequestIdMeta] = (ex as ProviderImageException)?.ImagegenRequestId
-            };
-            return new ToolExecutionResult(
-                false,
-                $"image generation failed: {message}",
-                meta: JsonSerializer.SerializeToElement(failureMeta),
-                error: new ToolError(FailedErrorCode, message));
+            return GenerationFailed(message, (ex as ProviderImageException)?.ImagegenRequestId);
         }
 
-        var image = generated.Image;
+        if (ToPng(generated.Image) is not { } image)
+            return GenerationFailed("the provider returned an image that could not be read", generated.ImagegenRequestId);
+
         var saved = await SaveAsync(context.ThreadId, context.CallId, route, image, cancellationToken).ConfigureAwait(false);
         var hint = saved.Path is null ? null : CreateOutputHint(saved.Path);
         List<AIContent> contentItems = [new DataContent(image, "image/png")];
@@ -487,8 +502,25 @@ internal sealed class ImageGenerationToolRuntime(
 
     private static string DetectImageMediaType(byte[] bytes)
     {
-        return DotCraft.Imaging.ImageProcessor.TryIdentify(bytes, out var info) ? info.MediaType : "application/octet-stream";
+        return ImageProcessor.TryIdentify(bytes, out var info) ? info.MediaType : "application/octet-stream";
     }
+
+    private static byte[]? ToPng(byte[] image)
+    {
+        if (!ImageProcessor.TryIdentify(image, out var info))
+            return null;
+        if (info.Format == ImageFormat.Png)
+            return image;
+        var converted = ImageProcessor.Process(image, new ImageProcessingOptions(ImageFormat.Png));
+        return converted.IsSuccess ? converted.Image.Data.ToArray() : null;
+    }
+
+    private static ToolExecutionResult GenerationFailed(string message, string? imagegenRequestId) =>
+        new(
+            false,
+            $"image generation failed: {message}",
+            meta: JsonSerializer.SerializeToElement(new JsonObject { [ImagegenRequestIdMeta] = imagegenRequestId }),
+            error: new ToolError(FailedErrorCode, message));
 
     private static ToolExecutionResult InvalidInput(string message) =>
         ToolExecutionResult.Failed(new ToolError(ToolErrorCodes.InputInvalid, message), message);

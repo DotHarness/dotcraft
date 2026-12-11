@@ -105,7 +105,7 @@ public static partial class ModelProviderResolver
     public static bool ResolveImageGenerationSupport(AppConfig.ModelProviderConfig provider)
     {
         ArgumentNullException.ThrowIfNull(provider);
-        return provider.SupportsImageGeneration ?? (provider.BackendId is null && ResolveOpenAIHostedCapabilityDefault(provider));
+        return provider.SupportsImageGeneration ?? ResolveOpenAIHostedCapabilityDefault(provider);
     }
 
     public static bool ResolveFreeformToolSupport(AppConfig.ModelProviderConfig provider)

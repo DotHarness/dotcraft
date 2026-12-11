@@ -39,6 +39,14 @@ describe('provider update edits', () => {
       BackendId: 'local-llm', Protocol: 'local-chat', AuthMethod: 'device', EndPoint: null, ApiKey: null
     })
   })
+
+  it('leaves image support alone for a backend that reports it', () => {
+    const backend = { ...stored, backendId: 'local-llm', protocol: 'local-chat', authMethod: 'device', endPoint: '',
+      hasApiKey: false, supportsImageGeneration: true }
+    expect(providerUpdateValue(backend, {
+      ...unchanged, backendId: 'local-llm', protocol: 'local-chat', authMethod: 'device', endPoint: ''
+    })).toEqual({})
+  })
 })
 
 describe('provider create value', () => {

@@ -8,7 +8,7 @@ internal static class PluginProviderCapabilities
     public static bool Supports(Type type) =>
         type == typeof(IModelCatalogProvider) || type == typeof(IProviderModelRuntimeResolver)
         || type == typeof(IProviderAuthenticator) || type == typeof(IProviderUsageReader)
-        || type == typeof(IProviderNativeHttpRouter);
+        || type == typeof(IProviderImageGeneration) || type == typeof(IProviderNativeHttpRouter);
 
     public static object Adapt(object target, Type type, PluginInvocation invocation, string backendId) => target switch
     {
@@ -16,6 +16,7 @@ internal static class PluginProviderCapabilities
         IProviderModelRuntimeResolver runtimeResolver when type == typeof(IProviderModelRuntimeResolver) => new RuntimeResolver(runtimeResolver, invocation),
         IProviderAuthenticator auth when type == typeof(IProviderAuthenticator) => new Authentication(auth, invocation),
         IProviderUsageReader usage when type == typeof(IProviderUsageReader) => new Usage(usage, invocation),
+        IProviderImageGeneration images when type == typeof(IProviderImageGeneration) => new ImageGeneration(images, invocation),
         IProviderNativeHttpRouter router when type == typeof(IProviderNativeHttpRouter) => new PluginNativeHttpRouter(router, invocation, backendId),
         _ => throw new InvalidOperationException("Unsupported provider capability.")
     };
@@ -112,6 +113,32 @@ internal static class PluginProviderCapabilities
             inner.NotifyAsync(HostOwned(notification), ct);
         public Task<string> PromptAsync(ProviderLoginPrompt prompt, CancellationToken ct) =>
             inner.PromptAsync(HostOwned(prompt with { Choices = prompt.Choices?.ToArray() }), ct);
+    }
+
+    private sealed class ImageGeneration(IProviderImageGeneration target, PluginInvocation invocation) : IProviderImageGeneration
+    {
+        private readonly PluginTarget<IProviderImageGeneration> _target = invocation.Capture(target);
+        public async Task<ProviderImageResult> GenerateImageAsync(
+            EffectiveModelRuntime runtime, ProviderImageRequest request, CancellationToken ct)
+        {
+            ProviderImageException? failure = null;
+            var result = await invocation.InvokeAsync(new Func<Task<ProviderImageResult?>>(async () =>
+            {
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, invocation.Stopping);
+                try
+                {
+                    var image = await _target.Value.GenerateImageAsync(runtime, request, linked.Token).ConfigureAwait(false);
+                    return new ProviderImageResult(image.Image.ToArray(), image.ImagegenRequestId, image.GenerationId);
+                }
+                catch (ProviderImageException exception)
+                {
+                    failure = new ProviderImageException(exception.Message, exception.ImagegenRequestId);
+                    return null;
+                }
+            })).ConfigureAwait(false);
+            if (failure is not null) throw failure;
+            return result!;
+        }
     }
 
     private sealed class Usage(IProviderUsageReader target, PluginInvocation invocation) : IProviderUsageReader
