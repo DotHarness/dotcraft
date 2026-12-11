@@ -362,6 +362,26 @@ describe('following linked chats', () => {
     expect(chats.find(PARENT, CHILD.threadId)).toMatchObject({ status: 'completed' })
   })
 
+  it('closes the parent question its report raised once the chat starts a newer Turn', async () => {
+    const { chats, parent, child } = await fixture()
+    const questions = new Map([[PARENT.threadId, 'woken']])
+    chats.setParentQuestions({
+      get: (threadId) => questions.has(threadId) ? { turnId: questions.get(threadId)! } : undefined,
+      clear: (threadId) => { questions.delete(threadId) }
+    })
+    runtime(chats, child, { running: false })
+    parent.state.items = [{ turnId: 'woken', item: userMessage({ triggerKind: 'thread', triggerRefId: 'another-chat' } as object) }]
+    runtime(chats, child, { activeTurnId: 'first', running: true })
+    await settle()
+    expect(questions.has(PARENT.threadId)).toBe(true)
+
+    runtime(chats, child, { running: false })
+    parent.state.items = [{ turnId: 'woken', item: userMessage({ triggerKind: 'thread', triggerRefId: CHILD.threadId } as object) }]
+    runtime(chats, child, { activeTurnId: 'answered', running: true })
+    await settle()
+    expect(questions.has(PARENT.threadId)).toBe(false)
+  })
+
   it('describes where the chat stands as it works, waits, and ends', async () => {
     const { chats, child } = await fixture()
     const detail = () => chats.find(PARENT, CHILD.threadId)?.detail

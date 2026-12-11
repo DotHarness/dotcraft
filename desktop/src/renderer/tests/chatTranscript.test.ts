@@ -26,7 +26,7 @@ const startChat: ConversationItem = {
 
 function shape(entries: ChatEntry[]): unknown[] {
   return entries.map((entry) => entry.kind === 'group'
-    ? entry.parts.map((part) => part.kind === 'message' ? part.item.text : 'cards')
+    ? entry.parts.map((part) => part.kind === 'message' ? part.item.text : part.kind)
     : entry.kind)
 }
 
@@ -47,6 +47,20 @@ describe('buildChatEntries', () => {
       'gap',
       ['Later.']
     ])
+  })
+
+  it('ends the latest reply with the question its next step leaves the person', () => {
+    const wrapUp = (id: string, args: object): ConversationItem => ({
+      id, type: 'dynamicToolCall', status: 'completed', toolName: 'WrapUp', pluginNamespace: 'desktop_conversation',
+      toolCallId: `${id}-call`, success: true, arguments: args, structuredResult: { shown: true }, createdAt: at(0)
+    } as ConversationItem)
+    const turns = [
+      turn('asks', 0, [wrapUp('ask', { recap: 'Reviewed.', ask: 'Which plan?', actions: [{ label: 'A' }], blocked: true }), reply('reviewed', 0, 'Reviewed.')]),
+      turn('done', 1, [wrapUp('done', { recap: 'Done.' }), reply('finished', 1, 'Done.')])
+    ]
+
+    expect(shape(buildChatEntries(turns, new Set(), new Map(), NOW))).toEqual([['Reviewed.', 'Done.']])
+    expect(shape(buildChatEntries(turns.slice(0, 1), new Set(), new Map(), NOW))).toEqual([['Reviewed.', 'nextStep']])
   })
 
   it('stamps a reply ten minutes after the previous reply and the person an hour after it', () => {

@@ -85,6 +85,12 @@ interface Observation {
 export const DEFAULT_WAIT_SETTLE_MS = 10_000
 export const DEFAULT_COMPLETION_BATCH_MS = 1_500
 
+/** The parent's open next-step question, which a chat's new Turn closes when that chat's report woke it. */
+export interface LinkedChatParentQuestions {
+  get(threadId: string): { turnId: string } | undefined
+  clear(threadId: string, turnId: string): void
+}
+
 export interface DesktopLinkedChatsOptions {
   waitSettleMs?: number
   completionBatchMs?: number
@@ -105,6 +111,7 @@ export class DesktopLinkedChats {
   private readonly waitSettleMs: number
   private readonly completionBatchMs: number
   private readonly isParentPaused?: (parent: LinkedChatRef) => boolean
+  private parentQuestions?: LinkedChatParentQuestions
 
   constructor(
     filePath: string | null,
@@ -116,6 +123,10 @@ export class DesktopLinkedChats {
     this.waitSettleMs = options?.waitSettleMs ?? DEFAULT_WAIT_SETTLE_MS
     this.completionBatchMs = options?.completionBatchMs ?? DEFAULT_COMPLETION_BATCH_MS
     this.isParentPaused = options?.isParentPaused
+  }
+
+  setParentQuestions(questions: LinkedChatParentQuestions): void {
+    this.parentQuestions = questions
   }
 
   link(parent: LinkedChatRef, child: LinkedChatChild): void {
@@ -429,6 +440,7 @@ export class DesktopLinkedChats {
       (previous?.hasBackgroundWork && !runtime.hasBackgroundWork) ||
       (runtime.waitingOnPlanConfirmation && !previous?.waitingOnPlanConfirmation)) state.inspectLatest = true
 
+    if (previous && runtime.activeTurnId && runtime.activeTurnId !== previous.activeTurnId) void this.closeParentQuestion(link)
     if (runtime.activeTurnId) {
       delete link.question
       if (runtime.waitingOnApproval) this.stageWait(link, runtime.activeTurnId, 'approval')
@@ -436,6 +448,22 @@ export class DesktopLinkedChats {
     }
     this.updateStatus(link, state)
     if (link.pending.length && !this.completionBatches.has(linkedChatRefKey(link.parent))) this.deliver(link)
+  }
+
+  private async closeParentQuestion(link: StoredLinkedChat): Promise<void> {
+    const parentId = link.parent.threadId
+    const question = this.parentQuestions?.get(parentId)
+    const project = this.primary(link.parent.projectId)
+    if (!question || !project) return
+    try {
+      const { data } = await project.connection.request<{ data: Array<{ item?: { payload?: { triggerRefId?: string } } }> }>('thread/items/list', {
+        threadId: parentId,
+        turnId: question.turnId,
+        sortDirection: 'ascending',
+        limit: 1
+      })
+      if (data[0]?.item?.payload?.triggerRefId === link.child.threadId) this.parentQuestions?.clear(parentId, question.turnId)
+    } catch {}
   }
 
   private pruneResolvedPendingWaits(state: Observation, runtime: RuntimeSnapshot): void {

@@ -1,10 +1,11 @@
 import type { ConversationItem, ConversationTurn } from '../types/conversation'
-import { isThreadActionToolItem, parseThreadToolAction } from './threadToolDisplay'
+import { isThreadActionToolItem, parseThreadToolAction, turnNextStep } from './threadToolDisplay'
 import { isVisibleUserMessage } from './visibleUserMessage'
 
 export type ChatGroupPart =
   | { kind: 'message'; key: string; item: ConversationItem; turnId: string }
   | { kind: 'cards'; key: string; turnId: string }
+  | { kind: 'nextStep'; key: string; turnId: string }
 
 /** What woke a turn when it was not the person: a followed chat's report, a check-in, or a scheduled task. */
 export type ChatOrigin =
@@ -57,7 +58,7 @@ export function onlyStartedChatTurn(turns: readonly ConversationTurn[]): Convers
   return first?.turn ?? null
 }
 
-/** Flattens turns into a messenger sequence of the person's messages, grouped replies, chat cards, and time lines. */
+/** Flattens turns into a messenger sequence of the person's messages, grouped replies, chat cards, next-step questions, and time lines. */
 export function buildChatEntries(
   turns: readonly ConversationTurn[],
   hiddenTurnIds: ReadonlySet<string>,
@@ -122,6 +123,10 @@ export function buildChatEntries(
     if (turn.items.some(isThreadActionToolItem)) {
       groupFor(`cards-${turn.id}`, Date.parse(turn.completedAt ?? turn.startedAt))
         .parts.push({ kind: 'cards', key: `cards-${turn.id}`, turnId: turn.id })
+    }
+    if (index === turns.length - 1 && turn.status === 'completed' && turnNextStep(turn.items)) {
+      groupFor(`next-step-${turn.id}`, Date.parse(turn.completedAt ?? turn.startedAt))
+        .parts.push({ kind: 'nextStep', key: `next-step-${turn.id}`, turnId: turn.id })
     }
     if (turn.status === 'failed' && turn.error) {
       entries.push({ kind: 'failure', key: `failure-${turn.id}`, turn })

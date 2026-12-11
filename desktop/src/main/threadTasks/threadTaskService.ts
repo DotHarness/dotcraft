@@ -76,7 +76,17 @@ export class DesktopThreadTasks {
   private readonly waiters = new Map<string, OfferWaiter>()
   private readonly autoStarts = new Map<string, number>()
 
-  constructor(private readonly host: ThreadTaskServiceHost) {}
+  constructor(private readonly host: ThreadTaskServiceHost) {
+    host.linkedChats?.setParentQuestions({
+      get: (threadId) => {
+        const question = host.store.getQuestion(threadId)
+        return question?.turnId ? { turnId: question.turnId } : undefined
+      },
+      clear: (threadId, turnId) => {
+        if (host.store.getQuestion(threadId)?.turnId === turnId) this.clearQuestion(threadId)
+      }
+    })
+  }
 
   get linkedChats(): DesktopLinkedChats | undefined {
     return this.host.linkedChats

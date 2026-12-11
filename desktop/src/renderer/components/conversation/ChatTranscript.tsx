@@ -17,6 +17,7 @@ import { MessageCopyButton } from './MessageCopyButton'
 import { MessageHoverTray } from './MessageHoverTray'
 import { quoteMessageInComposer } from './quoteMessage'
 import { TurnFailureNotice } from './TurnFailureNotice'
+import { TurnNextStep } from './TurnNextStep'
 import { TurnThreadActions } from './TurnThreadActions'
 import { TurnWorkingLine } from './TurnWorkingLine'
 import { turnThinkingLabel } from './turnThinkingStatus'
@@ -116,6 +117,8 @@ export function ChatTranscript({
                 <TurnThreadActions turnId={part.turnId} />
                 {part.turnId === firstChatTipTurnId ? <p className={styles.tip}>{t('conductor.firstChatTip')}</p> : null}
               </div>
+            ) : part.kind === 'nextStep' ? (
+              <TurnNextStep key={part.key} turnId={part.turnId} />
             ) : (
               <ChatMessage key={part.key} part={part} />
             ))}
