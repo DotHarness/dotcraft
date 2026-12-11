@@ -13,6 +13,9 @@ public sealed class StructuredPlan
     [JsonPropertyName("content")]
     public string Content { get; set; } = "";
 
+    [JsonPropertyName("intro")]
+    public string Intro { get; set; } = "";
+
     [JsonPropertyName("todos")]
     public List<PlanTodo> Todos { get; set; } = [];
 
@@ -36,10 +39,6 @@ public sealed class PlanTodo
 
     [JsonPropertyName("status")]
     public string Status { get; set; } = PlanTodoStatus.Pending;
-
-    [JsonPropertyName("activeForm")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? ActiveForm { get; set; }
 
     [JsonIgnore]
     public bool IsOpen => Status is PlanTodoStatus.Pending or PlanTodoStatus.InProgress;

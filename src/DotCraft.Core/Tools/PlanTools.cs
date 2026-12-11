@@ -38,7 +38,7 @@ public sealed class PlanTools(
             var parsedPlan = PlanMarkdownParser.Parse(plan);
             var todoList = CreateTodos(todos
                 .Where(static todo => !string.IsNullOrWhiteSpace(todo.Content))
-                .Select(static todo => (todo.Content, PlanTodoStatus.Pending, (string?)null)));
+                .Select(static todo => (todo.Content, PlanTodoStatus.Pending)));
 
             var now = DateTimeOffset.UtcNow;
             var existing = await planStore.LoadStructuredPlanAsync(sessionId);
@@ -71,18 +71,20 @@ public sealed class PlanTools(
     [Description("""
         Create and update a task list for the current session. The list is rendered to the user as your working plan.
 
-        - Whole list: `todos`, every step in order, each with `content`, `status`, and `activeForm` (present-tense label shown while in progress). It replaces the previous list.
-        - `scope` is required with `todos` and says what this request is to the session: `first_task` (nothing finished here yet). After that, `new_task` (unrelated work: it builds on nothing done, found, or decided here) or `continuation` (everything else, including the next iteration and acting on what you just investigated or suggested). When unsure, use `continuation`.
-        - Next step: `{"advance": true}` completes the in-progress step and starts the next pending one. Out of order: `{"done": [2], "start": 4}` (1-based).
+        - Whole list: `todos` (each step with `content` and `status`), `intro`, and `scope`. Replaces the previous list.
+        - `scope` says what this request is to the session: `first_task` (nothing finished here yet). After that, `new_task` (unrelated work: it builds on nothing done, found, or decided here) or `continuation` (everything else, including the next iteration and acting on what you just investigated or suggested). When unsure, use `continuation`.
+        - Next step: `{"advance": true}`, or out of order with `{"done": [2], "start": 4}` (1-based).
         - Plan changed, including right after the user sends a new instruction mid-task: send `todos` again, the whole new list, so the list never shows an abandoned plan.
         - Keep exactly one step `in_progress` while working.
         """)]
     [Tool]
     [ToolPresentation("core.todo", Operation = "todoWrite")]
     public async Task<ToolExecutionResult> TodoWrite(
-        [Description("The whole task list in order. Replaces the previous list.")]
+        [Description("The whole task list in order.")]
         List<TodoWriteInput>? todos = null,
-        [Description("Required with todos: first_task, continuation, or new_task. Omit on advance, done, or start updates.")]
+        [Description("Required with todos: one short sentence telling the user what you are about to do. Shown above the list.")]
+        string? intro = null,
+        [Description("Required with todos (see tool description). Omit on advance, done, or start updates.")]
         TodoWriteScope? scope = null,
         [Description("Complete the in-progress step and start the next pending one.")]
         bool? advance = null,
@@ -102,21 +104,27 @@ public sealed class PlanTools(
         string result;
         if (todos is not null)
         {
-            if (scope is not { } requestScope)
-                return Invalid("todos also needs scope: first_task, continuation, or new_task. Send the same todos again with it.");
+            string[] missing =
+            [
+                .. scope is null ? ["scope (first_task, continuation, or new_task)"] : Array.Empty<string>(),
+                .. string.IsNullOrWhiteSpace(intro) ? ["intro (one sentence on what you are about to do)"] : Array.Empty<string>()
+            ];
+            if (missing.Length > 0)
+                return Invalid($"todos also needs {string.Join(" and ", missing)}. Send the same todos again with {(missing.Length > 1 ? "them" : "it")}.");
             if (todos.Count == 0)
                 return Invalid("todos needs at least one step.");
             var emptyIndex = todos.FindIndex(static todo => string.IsNullOrWhiteSpace(todo.Content));
             if (emptyIndex >= 0)
                 return Invalid($"todos[{emptyIndex}].content is required.");
 
-            var keepsPlan = requestScope != TodoWriteScope.NewTask;
+            var keepsPlan = scope != TodoWriteScope.NewTask;
             plan = new StructuredPlan
             {
                 Title = keepsPlan ? existing?.Title ?? "" : "",
                 Overview = keepsPlan ? existing?.Overview ?? "" : "",
                 Content = keepsPlan ? existing?.Content ?? "" : "",
-                Todos = CreateTodos(todos.Select(static todo => (todo.Content, ToStatus(todo.Status), todo.ActiveForm))),
+                Intro = intro!.Trim(),
+                Todos = CreateTodos(todos.Select(static todo => (todo.Content, ToStatus(todo.Status)))),
                 CreatedAt = existing?.CreatedAt ?? now,
                 UpdatedAt = now
             };
@@ -125,11 +133,11 @@ public sealed class PlanTools(
         else
         {
             if (update.IsEmpty)
-                return Invalid("Pass todos with scope for the whole list, advance: true, or done and start positions.");
+                return Invalid("Pass todos with scope and intro for the whole list, advance: true, or done and start positions.");
             if (existing is not { Todos.Count: > 0 })
-                return Invalid("There is no task list yet. Send the whole list with todos and scope.");
+                return Invalid("There is no task list yet. Send the whole list with todos, scope, and intro.");
             if (update.HasInvalidPosition(existing.Todos.Count))
-                return Invalid($"Nothing changed: done and start take step numbers from 1 to {existing.Todos.Count}. Send the update again with numbers that name a step, or the whole list with todos and scope if the plan changed.");
+                return Invalid($"Nothing changed: done and start take step numbers from 1 to {existing.Todos.Count}. Send the update again with numbers that name a step, or the whole list with todos, scope, and intro if the plan changed.");
 
             plan = existing;
             update.Apply(plan.Todos);
@@ -145,14 +153,13 @@ public sealed class PlanTools(
     private static ToolExecutionResult Invalid(string message) =>
         ToolExecutionResult.Failed(new ToolError(ToolErrorCodes.InputInvalid, message));
 
-    private static List<PlanTodo> CreateTodos(IEnumerable<(string Content, string Status, string? ActiveForm)> todos) =>
+    private static List<PlanTodo> CreateTodos(IEnumerable<(string Content, string Status)> todos) =>
         [.. todos.Select(static (todo, index) => new PlanTodo
         {
             Id = $"todo-{index + 1}",
             Content = todo.Content.Trim(),
             Priority = PlanTodoPriority.Medium,
-            Status = todo.Status,
-            ActiveForm = string.IsNullOrWhiteSpace(todo.ActiveForm) ? null : todo.ActiveForm.Trim()
+            Status = todo.Status
         })];
 
     private static string ToStatus(PlanTodoInputStatus status) => status switch
@@ -331,5 +338,4 @@ public sealed class TodoWriteInput
 {
     public required string Content { get; set; }
     public required PlanTodoInputStatus Status { get; set; }
-    public string? ActiveForm { get; set; }
 }

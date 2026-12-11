@@ -72,13 +72,13 @@ export interface PlanTodoItem {
   id: string
   content: string
   status: PlanTodoStatus
-  activeForm?: string
 }
 
 export interface AgentPlan {
   title: string
   overview: string
   content: string
+  intro: string
   todos: PlanTodoItem[]
 }
 
@@ -2789,6 +2789,7 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
           title: (rawPlan.title as string) ?? '',
           overview: (rawPlan.overview as string) ?? '',
           content: (rawPlan.content as string) ?? '',
+          intro: (rawPlan.intro as string) ?? '',
           todos: (rawPlan.todos as PlanTodoItem[]) ?? []
         }
         set({ plan })

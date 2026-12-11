@@ -2618,10 +2618,6 @@ public sealed class PerforceConnection : ExtensibleJsonObject
 
 public sealed class PlanTodo : ExtensibleJsonObject
 {
-    [JsonPropertyName("activeForm")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public Optional<string> ActiveForm { get; init; }
-
     [JsonPropertyName("content")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<string> Content { get; init; }
@@ -2645,6 +2641,10 @@ public sealed class PlanUpdatedNotification : ExtensibleJsonObject
     [JsonPropertyName("content")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<string> Content { get; init; }
+
+    [JsonPropertyName("intro")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<string> Intro { get; init; }
 
     [JsonPropertyName("overview")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

@@ -183,7 +183,7 @@ describe('responses spanning turns', () => {
   })
 
   it('retains the latest response checklist across notification turns until background work ends', () => {
-    const todoPlan = todoPlanOf({ todos: [{ id: 'verify', content: 'Verify', activeForm: 'Verifying', status: 'in_progress' }] })
+    const todoPlan = todoPlanOf({ todos: [{ id: 'verify', content: 'Verify', status: 'in_progress' }] })
     const presentation = { presentationId: 'core.todo', options: { operation: 'todoWrite' } }
     const opening = [
       item('t1', 'userMessage', { text: 'Clean up' }),
@@ -195,7 +195,7 @@ describe('responses spanning turns', () => {
     const wake = [subagentEnded('t2'), ...read('t2', 'r2')]
     const projector = createTranscriptProjector()
     const options = { todoPlan, hasBackgroundWork: true }
-    const activeTodo = { live: true, todos: [{ id: 'verify', status: 'in_progress', activeForm: 'Verifying' }] }
+    const activeTodo = { live: true, todos: [{ id: 'verify', status: 'in_progress' }] }
 
     const waiting = projector.project(history(opening, [['t1', 0, 10]]), null, options)
     expect(waiting.find((entry) => entry.kind === 'assistant')).toMatchObject({ copy: false, changes: [], todos: activeTodo })

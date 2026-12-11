@@ -391,10 +391,10 @@ describe('following linked chats', () => {
 
     child.state.header.plan = { todos: [
       { content: 'Read the code', status: 'completed' },
-      { content: 'Run the tests', activeForm: 'Running the tests', status: 'in_progress' }
+      { content: 'Run the tests', status: 'in_progress' }
     ] }
     chats.handleNotification(child.connection, 'plan/updated', { threadId: CHILD.threadId, ...child.state.header.plan })
-    expect(detail()).toBe('Running the tests')
+    expect(detail()).toBe('Run the tests')
 
     child.state.items = [{ turnId: 'turn', item: { type: 'approvalRequest', payload: { operation: 'npm publish', target: '/repo' } } }]
     runtime(chats, child, { activeTurnId: 'turn', waitingOnApproval: true })
@@ -402,7 +402,7 @@ describe('following linked chats', () => {
     expect(detail()).toBe('npm publish /repo')
 
     runtime(chats, child, { activeTurnId: 'turn', running: true })
-    expect(detail()).toBe('Running the tests')
+    expect(detail()).toBe('Run the tests')
 
     child.state.turns = [turn('turn', 'completed', [wrapUp({ recap: '发布完成。还没验证。' }), agentMessage('**Published** it. More.')])]
     runtime(chats, child, { running: false })

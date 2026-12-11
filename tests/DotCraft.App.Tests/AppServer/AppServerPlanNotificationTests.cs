@@ -18,6 +18,7 @@ public sealed class AppServerPlanNotificationTests
                 Title = "Thread Plan",
                 Overview = "Scoped to one thread",
                 Content = "# Thread Plan\n\nBody",
+                Intro = "Do the planned work.",
                 Todos =
                 [
                     new PlanTodo
@@ -40,6 +41,7 @@ public sealed class AppServerPlanNotificationTests
         Assert.Equal("Thread Plan", @params.GetProperty("title").GetString());
         Assert.Equal("Scoped to one thread", @params.GetProperty("overview").GetString());
         Assert.Equal("# Thread Plan\n\nBody", @params.GetProperty("content").GetString());
+        Assert.Equal("Do the planned work.", @params.GetProperty("intro").GetString());
 
         var todo = Assert.Single(@params.GetProperty("todos").EnumerateArray());
         Assert.Equal("do-work", todo.GetProperty("id").GetString());

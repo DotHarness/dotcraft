@@ -11,11 +11,11 @@ export interface TurnTodo {
   id: string
   content: string
   status: 'pending' | 'in_progress' | 'completed' | 'cancelled'
-  activeForm?: string
 }
 
 export interface TurnTodoPlan {
   title: string
+  intro?: string
   todos: readonly TurnTodo[]
   implementsPlan: boolean
   updatedTodos: boolean
@@ -75,6 +75,7 @@ export function TurnTodoCard({ threadId, turnId, status, waitingOnTasks, plan }:
   const tasksLabel = showsTasks ? formatRunningWorkCompact(t, work) : null
   return (
     <section className={styles.card} data-turn-todo-card aria-label={`${t('conversation.todo.label')}, ${t('conversation.todo.progress', { done, total })}`}>
+      {plan.intro ? <p className={styles.intro}>{plan.intro}</p> : null}
       <TodoChecklist todos={plan.todos} live={live} tasksLabel={tasksLabel} onOpenTasks={() => openRunningWork(work)} />
     </section>
   )
@@ -100,7 +101,7 @@ function TodoChecklist({ todos, live, tasksLabel, onOpenTasks }: {
       {visible.map((todo) => (
         <li key={todo.id} className={styles.item} data-status={todo.status}>
           <StatusMark status={todo.status} live={live} />
-          <span className={styles.text}>{live && todo.status === 'in_progress' ? todo.activeForm ?? todo.content : todo.content}</span>
+          <span className={styles.text}>{todo.content}</span>
           <span className={styles.sr}>, {statusLabel(t, todo.status, live)}</span>
           {tasksLabel && todo.id === tasksAnchor ? (
             <button type="button" className={`dc-quiet-action ${styles.tasks}`} onClick={onOpenTasks}>{tasksLabel}</button>

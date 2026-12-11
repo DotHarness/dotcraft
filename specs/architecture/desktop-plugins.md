@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Version | 0.17.0 |
+| Version | 0.18.3 |
 | Status | Living |
-| Date | 2026-12-06 |
+| Date | 2026-12-11 |
 | Parent Specs | [Plugin Architecture](plugin-architecture.md), [Tool Architecture](tools-architecture.md) |
 
 ## Overview
@@ -303,7 +303,6 @@ interface DesktopPluginPlanTodo {
   readonly id: string
   readonly content: string
   readonly status: "pending" | "in_progress" | "completed" | "cancelled"
-  readonly activeForm?: string
 }
 ```
 

@@ -11362,13 +11362,6 @@
       "additionalProperties": true,
       "fields": [
         {
-          "name": "activeForm",
-          "type": "string",
-          "required": false,
-          "nullable": false,
-          "const": null
-        },
-        {
           "name": "content",
           "type": "string",
           "required": false,
@@ -11409,6 +11402,13 @@
       "fields": [
         {
           "name": "content",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "intro",
           "type": "string",
           "required": false,
           "nullable": false,
@@ -15782,6 +15782,13 @@
           "const": null
         },
         {
+          "name": "intro",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        },
+        {
           "name": "overview",
           "type": "string",
           "required": true,
@@ -15813,13 +15820,6 @@
       "schema": "schemas/core/SessionPlanTodo.schema.json",
       "additionalProperties": true,
       "fields": [
-        {
-          "name": "activeForm",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
         {
           "name": "content",
           "type": "string",

@@ -139,11 +139,10 @@ public sealed partial class AppServerHost
 
     private static Contract.PlanUpdatedNotification BuildPlanUpdatedParameters(string threadId, StructuredPlan plan) => new()
     {
-        ThreadId = threadId, Title = plan.Title, Overview = plan.Overview, Content = plan.Content,
+        ThreadId = threadId, Title = plan.Title, Overview = plan.Overview, Content = plan.Content, Intro = plan.Intro,
         Todos = plan.Todos.Select(todo => new Contract.PlanTodo
         {
-            Id = todo.Id, Content = todo.Content, Priority = todo.Priority, Status = todo.Status,
-            ActiveForm = todo.ActiveForm is null ? default : todo.ActiveForm
+            Id = todo.Id, Content = todo.Content, Priority = todo.Priority, Status = todo.Status
         }).ToArray()
     };
 }

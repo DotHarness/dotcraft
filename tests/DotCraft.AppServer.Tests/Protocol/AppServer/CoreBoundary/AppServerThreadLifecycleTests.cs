@@ -1086,6 +1086,7 @@ public sealed partial class AppServerThreadLifecycleTests : IDisposable
             Title = "Hydrated Plan",
             Overview = "Restored on thread switch",
             Content = "# Hydrated Plan\n\n## Test Plan\n\nRun focused checks.",
+            Intro = "Restore the plan in Desktop.",
             Todos =
             [
                 new PlanTodo
@@ -1110,6 +1111,7 @@ public sealed partial class AppServerThreadLifecycleTests : IDisposable
         var plan = returned.GetProperty("plan");
         Assert.Equal("Hydrated Plan", plan.GetProperty("title").GetString());
         Assert.Equal("Restored on thread switch", plan.GetProperty("overview").GetString());
+        Assert.Equal("Restore the plan in Desktop.", plan.GetProperty("intro").GetString());
         var todo = Assert.Single(plan.GetProperty("todos").EnumerateArray());
         Assert.Equal("restore-plan", todo.GetProperty("id").GetString());
         Assert.Equal("in_progress", todo.GetProperty("status").GetString());

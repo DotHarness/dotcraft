@@ -27,6 +27,7 @@ export interface SummaryAutomation {
 
 export interface SummaryPlan {
   readonly title: string
+  readonly intro: string
   readonly todos: readonly PlanTodoItem[]
   readonly done: number
   readonly total: number
@@ -282,12 +283,13 @@ function toAutomation(value: {
   }
 }
 
-function toPlan(value: { title?: unknown; todos?: unknown } | null | undefined): SummaryPlan | null {
+function toPlan(value: { title?: unknown; intro?: unknown; todos?: unknown } | null | undefined): SummaryPlan | null {
   if (!value) return null
   const title = typeof value.title === 'string' ? value.title.trim() : ''
+  const intro = typeof value.intro === 'string' ? value.intro.trim() : ''
   const todos = (Array.isArray(value.todos) ? value.todos : []).filter((todo: { content?: unknown }) =>
     typeof todo?.content === 'string' && todo.content.trim() !== '') as PlanTodoItem[]
   const counted = todos.filter((todo) => todo.status !== 'cancelled')
   if (!title && counted.length === 0) return null
-  return { title, todos, done: counted.filter((todo) => todo.status === 'completed').length, total: counted.length }
+  return { title, intro, todos, done: counted.filter((todo) => todo.status === 'completed').length, total: counted.length }
 }

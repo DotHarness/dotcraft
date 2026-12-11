@@ -1016,7 +1016,7 @@ Rules:
 
 #### `plan/updated`
 
-Complete plan snapshot `{ threadId, title, overview, content, todos }` emitted each time `CreatePlan` or `TodoWrite` succeeds, and before `turn/completed` when the runtime checks off tasks at [Turn completion](../architecture/session-core.md#1231-mode-stable-plan-tools). Clients replace local plan state. `title` is empty when the thread has only a to-do list. `todos` entries have `id`, `content`, `priority` (`high`, `medium`, `low`), `status` (`pending`, `in_progress`, `completed`, `cancelled`), and an optional `activeForm`, the present-tense label clients show while the item is in progress. Missing `content` means empty.
+Complete plan snapshot `{ threadId, title, overview, content, intro, todos }` emitted each time `CreatePlan` or `TodoWrite` succeeds, and before `turn/completed` when the runtime checks off tasks at [Turn completion](../architecture/session-core.md#1231-mode-stable-plan-tools). Clients replace local plan state. `title` is empty when the thread has only a to-do list. `intro` is the sentence the model wrote with its latest whole task list, telling the user what it is about to do. It is empty for a list saved by `CreatePlan`. `todos` entries have `id`, `content`, `priority` (`high`, `medium`, `low`), and `status` (`pending`, `in_progress`, `completed`, `cancelled`). Missing `content` or `intro` means empty.
 
 The notification is sent outside the `SessionEvent` stream to all connections. Clients ignore snapshots for a thread other than the selected one and restore plans from `thread/read.thread.plan` when switching.
 

@@ -32,11 +32,11 @@ internal sealed class ThreadObservationState
     private static DotCraft.Memory.StructuredPlan? CopyPlan(DotCraft.Memory.StructuredPlan? plan) =>
         plan is null ? null : new()
         {
-            Title = plan.Title, Overview = plan.Overview, Content = plan.Content,
+            Title = plan.Title, Overview = plan.Overview, Content = plan.Content, Intro = plan.Intro,
             CreatedAt = plan.CreatedAt, UpdatedAt = plan.UpdatedAt,
             Todos = plan.Todos.Select(todo => new DotCraft.Memory.PlanTodo
             {
-                Id = todo.Id, Content = todo.Content, Priority = todo.Priority, Status = todo.Status, ActiveForm = todo.ActiveForm
+                Id = todo.Id, Content = todo.Content, Priority = todo.Priority, Status = todo.Status
             }).ToList()
         };
 

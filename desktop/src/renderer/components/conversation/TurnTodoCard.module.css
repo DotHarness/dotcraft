@@ -9,6 +9,14 @@
   line-height: 20px;
 }
 
+.intro {
+  margin: 0 0 10px;
+  color: var(--text-primary);
+  font-size: var(--type-ui-size);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
 .item {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);

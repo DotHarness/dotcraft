@@ -182,13 +182,13 @@ export interface ThreadPlanTodo {
   content: string
   priority?: string
   status: ThreadPlanTodoStatus
-  activeForm?: string
 }
 
 export interface ThreadPlan {
   title: string
   overview: string
   content: string
+  intro: string
   todos: ThreadPlanTodo[]
 }
 
