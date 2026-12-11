@@ -48,7 +48,7 @@ export function startDesktopWindow(
   const status = ctx.getWorkspaceStatusForRenderer(workspace)
   const win = ctx.createWindow(workspace, status)
   ctx.mainWindow = win
-  ctx.disposers.push(installThemeNavigationGuard(win))
+  ctx.disposers.push(installThemeNavigationGuard(win.webContents))
   ctx.currentWorkspacePath = workspace ?? ''
   if (workspace && !hasRemoteEndpointArg(argv) && !argv.includes(NO_WORKSPACE_ARG)) {
     ctx.startupProjectRestore = 'pending'
