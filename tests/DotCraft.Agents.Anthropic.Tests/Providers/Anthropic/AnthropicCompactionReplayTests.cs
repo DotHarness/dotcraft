@@ -115,6 +115,33 @@ public sealed class AnthropicCompactionReplayTests
             metadata.RootElement.GetProperty("selectionReason").GetString());
     }
 
+    [Fact]
+    public async Task TrimmedSummary_ReplaysDeferredToolReferencesAsText()
+    {
+        using var handler = new CaptureHandler();
+        using var http = new HttpClient(handler);
+        using var client = CreateClient(http);
+        AIContent[] searchResults = [new DeferredToolReferenceContent("Inspect")];
+        ChatMessage[] history =
+        [
+            new(ChatRole.User, "Find an inspection tool"),
+            new(ChatRole.Assistant, [new FunctionCallContent("search_1", "SearchTools", new Dictionary<string, object?>())]),
+            new(ChatRole.Tool, [new FunctionResultContent("search_1", searchResults)])
+        ];
+
+        var attempt = await new FullCompactor(client).CompactAsync(history, snapshot: null);
+
+        Assert.NotNull(attempt.Result);
+        var request = Assert.Single(handler.Requests);
+        Assert.Empty(request["tools"]?.AsArray() ?? []);
+        var result = Assert.Single(Blocks(request), block => block["type"]?.GetValue<string>() == "tool_result");
+        Assert.Equal("search_1", result["tool_use_id"]!.GetValue<string>());
+        var text = Assert.Single(result["content"]!.AsArray())!;
+        Assert.Equal("text", text["type"]!.GetValue<string>());
+        Assert.Equal("Inspect", text["text"]!.GetValue<string>());
+        Assert.IsType<DeferredToolReferenceContent>(Assert.Single(searchResults));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

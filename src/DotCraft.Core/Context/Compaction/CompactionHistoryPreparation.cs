@@ -25,18 +25,43 @@ internal static class CompactionHistoryPreparation
 
     internal static IReadOnlyList<ChatMessage> Fallback(IReadOnlyList<ChatMessage> history, IChatClient client)
     {
-        var messages = ImageContentSanitizingChatClient.ReplaceToolImagesWithDescriptions(Conversation(history));
-        var sanitized = messages.Select(message =>
-        {
-            if (!message.Contents.Any(IsBinary))
-                return message;
-            var rewritten = message.Clone();
-            rewritten.Contents = message.Contents.Select(content => IsBinary(content)
-                ? new TextContent("[Large binary content omitted during context compaction.]") : content).ToList();
-            rewritten.RawRepresentation = null;
-            return rewritten;
-        }).ToArray();
+        var messages = Conversation(history).Select(PrepareFallbackMessage).ToArray();
+        var sanitized = ImageContentSanitizingChatClient.ReplaceToolImagesWithDescriptions(messages);
         return client.GetService<IProviderHistoryRewritePolicy>()?.PrepareForNewPrefix(sanitized) ?? sanitized;
+    }
+
+    private static ChatMessage PrepareFallbackMessage(ChatMessage message)
+    {
+        List<AIContent>? contents = null;
+        for (var i = 0; i < message.Contents.Count; i++)
+        {
+            var content = message.Contents[i];
+            AIContent replacement;
+            if (content is FunctionResultContent { Result: IEnumerable<AIContent> items } result
+                && items.Any(item => item is DeferredToolReferenceContent))
+            {
+                replacement = new FunctionResultContent(result.CallId, items.Select(item =>
+                    item is DeferredToolReferenceContent reference ? new TextContent(reference.ToolName) : item).ToArray())
+                {
+                    Exception = result.Exception,
+                    AdditionalProperties = result.AdditionalProperties
+                };
+            }
+            else if (IsBinary(content))
+                replacement = new TextContent("[Large binary content omitted during context compaction.]");
+            else
+                continue;
+
+            contents ??= [.. message.Contents];
+            contents[i] = replacement;
+        }
+
+        if (contents is null)
+            return message;
+        var rewritten = message.Clone();
+        rewritten.Contents = contents;
+        rewritten.RawRepresentation = null;
+        return rewritten;
     }
 
     private static bool IsBinary(AIContent content)
