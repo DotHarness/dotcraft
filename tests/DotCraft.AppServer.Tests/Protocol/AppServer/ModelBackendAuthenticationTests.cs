@@ -59,7 +59,7 @@ public sealed class ModelBackendAuthenticationTests
         {
             var contributions = new ContributionRegistry();
             using var pluginRegistrar = contributions.CreateRegistrar(ContributionOrigin.Plugin("acme.models", "gen-1"));
-            pluginRegistrar.Add<IModelBackendSource>(new Source("plugin-demo", "Plugin demo", "  Use your Acme account  "));
+            pluginRegistrar.Add<IModelBackendSource>(new Source("plugin-demo", "Plugin demo", "  Use your Acme account  ", imageGeneration: true));
             var official = new Source("official-demo", "Official demo", "   ");
             using var resolver = new ModelBackendResolver(new ModelProviderRegistry([]), contributions, root, [official]);
             await using var authentication = new ProviderAuthenticationCoordinator(resolver);
@@ -102,6 +102,8 @@ public sealed class ModelBackendAuthenticationTests
                 .GetProperty("providers").EnumerateArray().ToDictionary(item => item.GetProperty("id").GetString()!);
             Assert.Equal("acme.models", providers["p-plugin"].GetProperty("pluginId").GetString());
             Assert.False(providers["p-official"].TryGetProperty("pluginId", out _));
+            Assert.True(providers["p-plugin"].GetProperty("supportsImageGeneration").GetBoolean());
+            Assert.False(providers["p-official"].GetProperty("supportsImageGeneration").GetBoolean());
         }
         finally
         {
@@ -133,14 +135,15 @@ public sealed class ModelBackendAuthenticationTests
         }
     }
 
-    private sealed class Source(string id = "rpc-demo", string displayName = "RPC demo", string? description = null)
+    private sealed class Source(string id = "rpc-demo", string displayName = "RPC demo", string? description = null,
+        bool imageGeneration = false)
         : IModelBackendSource, IModelBackend, IModelProvider, IProviderAuthenticator
     {
         private IProviderCredentialStore? _credentials;
         public TaskCompletionSource Cancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public IModelBackend Backend => this;
         public ModelBackendDescriptor Descriptor => new(id, displayName, "test", ["test"],
-            [new("manual", "Manual", "secret")], new ModelProviderCapabilities())
+            [new("manual", "Manual", "secret")], new ModelProviderCapabilities { ImageGeneration = imageGeneration })
         { Description = description };
         public IReadOnlyCollection<string> Protocols => ["test"];
         public IModelProvider CreateProvider(ModelBackendContext context) { _credentials = context.Credentials; return this; }

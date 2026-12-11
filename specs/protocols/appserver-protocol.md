@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.18.2 |
+| **Version** | 0.18.3 |
 | **Status** | Living |
-| **Date** | 2026-12-10 |
+| **Date** | 2026-12-11 |
 | **Parent Spec** | [Session Core](../architecture/session-core.md) (Section 20) |
 | **Related Specs** | [Plugin Architecture](../architecture/plugin-architecture.md), [.NET Extension Runtime](../architecture/dotnet-extensions.md), [Context Compaction](../architecture/context-compaction.md), [Tool Architecture](../architecture/tools-architecture.md) |
 
@@ -1828,7 +1828,7 @@ Non-obvious fields:
 - `endPoint`: empty means the protocol's official endpoint.
 - `streamMaxRetries` (default 5, range 0-100) and `streamIdleTimeoutMs` (default 300000): provider-specific stream reconnection settings; `networkTimeoutSeconds` overrides the timeout.
 - `webSearchBackend`: optional built-in search backend (`"deepseek"` for official DeepSeek search); remote providers require service-advertised support.
-- `supportsImageGeneration`: the provider serves the OpenAI Images API; `Tools.ImageGeneration.Enabled` must also be on before the image generation tool is exposed.
+- `supportsImageGeneration`: the provider can create images, through the OpenAI Images API or, for a model backend, its declared image generation. `Tools.ImageGeneration.Enabled` must also be on before the image generation tool is exposed.
 - `capabilities`: provider-neutral flags (streaming, tool calling, model listing, token usage, prompt-cache shaping, extended thinking, tool-choice controls, metadata passthrough, `responsesApi`, and `nativeDeferredToolLoading`, which is valid for OpenAI Responses and Anthropic beta tool-reference providers).
 
 ### 21.3 Provider Methods

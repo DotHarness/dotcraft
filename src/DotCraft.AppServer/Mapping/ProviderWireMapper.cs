@@ -62,7 +62,9 @@ public static class ProviderContractMapper
             MaxOutputTokens = provider.MaxOutputTokens,
             StreamMaxRetries = provider.StreamMaxRetries,
             StreamIdleTimeoutMs = provider.StreamIdleTimeoutMs,
-            SupportsImageGeneration = ModelProviderResolver.ResolveImageGenerationSupport(provider),
+            SupportsImageGeneration = custom
+                ? runtime is { IsRemote: false, Capabilities.ImageGeneration: true }
+                : ModelProviderResolver.ResolveImageGenerationSupport(provider),
             AuthMethod = authMethod,
             Capabilities = MapProviderCapabilities(custom
                 ? runtime?.Capabilities ?? new ModelProviderCapabilities { StreamingChat = false, ToolCalling = false, ModelListing = false, TokenUsageReporting = false }

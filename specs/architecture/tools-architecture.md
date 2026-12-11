@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.16.0 |
+| Version | 0.18.3 |
 | Status | Living |
-| Date | 2026-11-30 |
+| Date | 2026-12-11 |
 | Scope | Agent tools, authority binding, execution, session projection, and interactive presentation |
 
 ## 1. Purpose
@@ -149,13 +149,13 @@ MCP input schemas are preserved as declared under the MCP JSON Schema contract; 
 
 #### 5.5.1 Image generation
 
-Image generation is the Core Native tool `image_gen.imagegen`. The image provider is `Tools.ImageGeneration.Provider` when set (with `Tools.ImageGeneration.Model`), otherwise the conversation's effective provider. Planning publishes the tool only when `Tools.ImageGeneration.Enabled` is on and the image provider resolves, uses an OpenAI protocol, has `SupportsImageGeneration`, and has usable credentials (ChatGPT OAuth, model-service routing, or a non-empty API key). A configured provider that fails these checks withholds the tool; the conversation provider is never a fallback.
+Image generation is the Core Native tool `image_gen.imagegen`. The image provider is `Tools.ImageGeneration.Provider` when set, otherwise the conversation's effective provider. Planning publishes the tool only when `Tools.ImageGeneration.Enabled` is on and the image provider resolves and can create images. A provider without a backend qualifies when it uses an OpenAI protocol, has `SupportsImageGeneration`, and has usable credentials (ChatGPT OAuth, model-service routing, or a non-empty API key), and generates with `Tools.ImageGeneration.Model`. A locally hosted model backend qualifies when its capabilities declare image generation ([Model backend plugins](model-backend-plugins.md)). It owns credentials and chooses its own image model, and it resolves without a chat model, also when it is the conversation's provider. A configured provider that fails these checks withholds the tool; the conversation provider is never a fallback.
 
 When the conversation provider signs in through ChatGPT OAuth, which reserves this name and schema, the definition carries `dotcraft/reservedSchema` and is sent verbatim with `strict: false`; otherwise the schema is sanitized normally. `SupportsImageGeneration` and `SupportsFreeformTools` (§6.1) default to on for ChatGPT OAuth and for API-key providers on the official OpenAI endpoint, and off elsewhere.
 
-Arguments are `prompt`, optional `transparent_background`, and at most one of `referenced_image_paths` or `num_last_images_to_include`, each limited by `Tools.ImageGeneration.MaxReferenceImages`; unknown arguments are rejected. The runtime calls `images/generations`, or `images/edits` with reference images. Referenced paths are read through the file access guard, or on a remote route through the Host under its `ReadFile` authorization. Recent images are taken newest-first from user input, tool output images, and earlier generated images, then sent in conversation order. The backend request id and the image's `generation_id` are kept on the `ImageGeneration` item; the request id is kept on failures too.
+Arguments are `prompt`, optional `transparent_background`, and at most one of `referenced_image_paths` or `num_last_images_to_include`, each limited by `Tools.ImageGeneration.MaxReferenceImages` and by the backend's declared reference limit; unknown arguments are rejected. OpenAI providers call `images/generations`, or `images/edits` with reference images, while a backend receives the same request through its image generation service. Referenced paths are read through the file access guard, or on a remote route through the Host under its `ReadFile` authorization. Recent images are taken newest-first from user input, tool output images, and earlier generated images, then sent in conversation order. The backend request id and the image's `generation_id` are kept on the `ImageGeneration` item; the request id is kept on failures too.
 
-A successful result saves the PNG under the thread's generated-images directory, or through the captured remote route, and returns the image plus a bounded saved-path hint as model content; the hint is omitted when saving fails. The hint says the image is already displayed in the DotCraft app. Request and API failures, including usage limits, are returned to the model as error text. Plan mode does not restrict the tool. Tool images entering model input use the shared image capability, which owns model size budgets, format selection, and failure placeholders.
+A successful result is converted to PNG when the provider returns another decodable format, and an undecodable result is a request failure. The runtime saves the PNG under the thread's generated-images directory, or through the captured remote route, and returns the image plus a bounded saved-path hint as model content; the hint is omitted when saving fails. The hint says the image is already displayed in the DotCraft app. Request and API failures, including usage limits, are returned to the model as error text. Plan mode does not restrict the tool. Tool images entering model input use the shared image capability, which owns model size budgets, format selection, and failure placeholders.
 
 #### 5.5.2 Web search
 

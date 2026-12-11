@@ -76,8 +76,8 @@ export function providerDraftFromInfo(provider: ProviderInfoWire): ProviderDraft
     networkTimeoutSeconds:
       typeof provider.networkTimeoutSeconds === 'number' ? String(provider.networkTimeoutSeconds) : '',
     authMethod: provider.authMethod ?? API_KEY_METHOD,
-    supportsImageGeneration: provider.supportsImageGeneration === true,
-    supportsImageGenerationTouched: true
+    supportsImageGeneration: !provider.backendId && provider.supportsImageGeneration === true,
+    supportsImageGenerationTouched: !provider.backendId
   }
 }
 

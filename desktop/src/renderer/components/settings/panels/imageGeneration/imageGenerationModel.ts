@@ -10,8 +10,9 @@ type ImageGenerationTrouble =
   | { kind: 'provider'; providerId: string; provider: ProviderInfoWire | null }
 
 export function canProviderCreateImages(provider: ProviderInfoWire): boolean {
-  if (provider.protocol !== 'openai-responses' && provider.protocol !== 'openai-chat-completions') return false
   if (provider.supportsImageGeneration !== true) return false
+  if (provider.backendId) return true
+  if (provider.protocol !== 'openai-responses' && provider.protocol !== 'openai-chat-completions') return false
   return provider.authMethod === 'chatgptOAuth'
     || provider.managedBy === 'modelService'
     || provider.hasApiKey

@@ -91,10 +91,10 @@ The results of one round of tool calls together hold at most 200,000 characters.
 
 | Field | Description | Default |
 |---|---|---|
-| `Tools.ImageGeneration.Enabled` | Lets the agent generate and edit images with supported OpenAI providers | `true` |
+| `Tools.ImageGeneration.Enabled` | Lets the agent generate and edit images with supported OpenAI providers or model backend plugins | `true` |
 | `Tools.ImageGeneration.Provider` | Provider id that generates images. Empty uses the chat's provider | Empty |
-| `Tools.ImageGeneration.Model` | Image model used for generation and edits | `gpt-image-2` |
-| `Tools.ImageGeneration.MaxReferenceImages` | Maximum reference images one edit can use, from `1` to `5` | `5` |
+| `Tools.ImageGeneration.Model` | Image model used by OpenAI providers. Model backend plugins choose their own | `gpt-image-2` |
+| `Tools.ImageGeneration.MaxReferenceImages` | Maximum reference images one edit can use, from `1` to `5`. Some backend plugins allow fewer | `5` |
 
 Generated images are saved under the Agent data directory at `generated_images/<threadId>/<callId>.png`. When connected to a remote computer, files are saved to the remote workspace’s `.craft/generated_images/<threadId>/<callId>.png` instead. If saving fails, the chat still displays the generated image and reports the storage failure.
 

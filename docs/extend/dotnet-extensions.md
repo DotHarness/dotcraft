@@ -204,6 +204,12 @@ editor, and signs them in with the shared sign-in control. From a terminal,
 another declared method and `--workspace <path>` names the workspace that enables the plugin.
 AppServer clients drive the same flow through the `provider/auth/*` methods.
 
+A backend that can create images sets `ImageGeneration` in its descriptor's capabilities (and
+`MaxImageGenerationReferences` when it accepts fewer than five reference images) and implements
+`IProviderImageGeneration` on its provider. Its providers can then be chosen under **Image generation**
+in Desktop settings. The request carries no model, so the backend picks its own image model, and it may
+return PNG, JPEG or WebP.
+
 See the [backend contract](https://github.com/DotHarness/dotcraft/blob/main/specs/architecture/model-backend-plugins.md)
 for request, authentication and lifetime requirements.
 

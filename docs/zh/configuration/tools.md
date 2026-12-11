@@ -91,10 +91,10 @@
 
 | 配置项 | 说明 | 默认值 |
 |---|---|---|
-| `Tools.ImageGeneration.Enabled` | 允许智能体通过支持的 OpenAI 提供商生成和编辑图片 | `true` |
+| `Tools.ImageGeneration.Enabled` | 允许智能体通过支持的 OpenAI 提供商或模型后端插件生成和编辑图片 | `true` |
 | `Tools.ImageGeneration.Provider` | 负责生成图片的提供商 ID。留空时使用当前对话的提供商 | 空 |
-| `Tools.ImageGeneration.Model` | 生成和编辑图片使用的图片模型 | `gpt-image-2` |
-| `Tools.ImageGeneration.MaxReferenceImages` | 单次编辑最多使用的参考图数量，取值 `1` 到 `5` | `5` |
+| `Tools.ImageGeneration.Model` | OpenAI 提供商使用的图片模型。模型后端插件自行选择模型 | `gpt-image-2` |
+| `Tools.ImageGeneration.MaxReferenceImages` | 单次编辑最多使用的参考图数量，取值 `1` 到 `5`。部分后端插件的上限更低 | `5` |
 
 生成的图片默认保存在 Agent 数据目录的 `generated_images/<threadId>/<callId>.png`。连接远程电脑后，文件改为保存在远端工作区的 `.craft/generated_images/<threadId>/<callId>.png`。如果保存失败，对话仍会显示已生成的图片，并提示文件保存失败。
 
