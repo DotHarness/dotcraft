@@ -129,12 +129,12 @@ public sealed class FullCompactorTests
         Assert.Contains("Summarize the complete conversation visible above", client.Messages[0].Text);
         Assert.Contains("replace the current model-visible history", client.Messages[0].Text);
         AssertLegacyContextCompactionTask(client.Messages[^1]);
-        Assert.Null(client.Options?.Tools);
+        Assert.Empty(client.Options?.Tools ?? []);
         Assert.Equal(1_234, client.Options?.MaxOutputTokens);
     }
 
     [Fact]
-    public async Task CompactAsync_LegacyPathPassesSnapshotOrFallbackTools()
+    public async Task CompactAsync_TrimmedRequestOmitsSnapshotToolsAndKeepsOutputLimit()
     {
         var client = new RecordingChatClient("<analysis>ok</analysis><summary>legacy full summary</summary>");
         var full = new FullCompactor(client, new MaintenanceForkRunner(client));
@@ -160,35 +160,8 @@ public sealed class FullCompactorTests
         Assert.Contains("legacy full summary", result.Result!.FormattedSummary);
         Assert.Equal(ChatRole.System, client.Messages[0].Role);
         AssertLegacyContextCompactionTask(client.Messages[^1]);
-        var capturedTool = Assert.Single(client.Options?.Tools ?? []);
-        Assert.Equal("ReadFile", capturedTool.Name);
+        Assert.Empty(client.Options?.Tools ?? []);
         Assert.Equal(800, client.Options?.MaxOutputTokens);
-        Assert.Null(client.Options?.ToolMode);
-        Assert.Equal("none", client.Options?.AdditionalProperties?["dotcraft.tool_choice"]);
-
-        var fallbackClient = new RecordingChatClient("<analysis>ok</analysis><summary>legacy fallbackFull summary</summary>");
-        var fallbackFull = new FullCompactor(fallbackClient);
-        var fallbackTool = AIFunctionFactory.Create(() => "ok", name: "GetStatus", description: "Get status.");
-        var fallbackHistory = new List<ChatMessage>
-        {
-            new(ChatRole.User, "first user"),
-            new(ChatRole.Assistant, "first assistant")
-        };
-
-        var fallbackResult = await fallbackFull.CompactAsync(
-            fallbackHistory,
-            snapshot: null,
-            threadId: "thread-1",
-            fallbackTools: [fallbackTool]);
-
-        Assert.NotNull(fallbackResult.Result);
-        Assert.Contains("legacy fallbackFull summary", fallbackResult.Result!.FormattedSummary);
-        Assert.Equal(ChatRole.System, fallbackClient.Messages[0].Role);
-        AssertLegacyContextCompactionTask(fallbackClient.Messages[^1]);
-        var fallbackCapturedTool = Assert.Single(fallbackClient.Options?.Tools ?? []);
-        Assert.Equal("GetStatus", fallbackCapturedTool.Name);
-        Assert.Null(fallbackClient.Options?.ToolMode);
-        Assert.Equal("none", fallbackClient.Options?.AdditionalProperties?["dotcraft.tool_choice"]);
     }
 
     [Fact]

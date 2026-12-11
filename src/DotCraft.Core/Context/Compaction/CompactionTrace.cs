@@ -30,7 +30,7 @@ internal static class CompactionTrace
         }
 
         return ResponseContainsToolCall(response)
-            ? "tool_call_without_text"
+            ? MaintenanceForkFallbackReasons.ToolCallWithoutText
             : "empty_response";
     }
 

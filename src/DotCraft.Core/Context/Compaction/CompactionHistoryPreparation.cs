@@ -1,4 +1,6 @@
+using System.Text.Json;
 using DotCraft.Agents;
+using DotCraft.Tools;
 using DotCraft.Sessions;
 using DotCraft.Context.WorldState;
 using Microsoft.Extensions.AI;
@@ -25,18 +27,56 @@ internal static class CompactionHistoryPreparation
 
     internal static IReadOnlyList<ChatMessage> Fallback(IReadOnlyList<ChatMessage> history, IChatClient client)
     {
-        var messages = ImageContentSanitizingChatClient.ReplaceToolImagesWithDescriptions(Conversation(history));
-        var sanitized = messages.Select(message =>
-        {
-            if (!message.Contents.Any(IsBinary))
-                return message;
-            var rewritten = message.Clone();
-            rewritten.Contents = message.Contents.Select(content => IsBinary(content)
-                ? new TextContent("[Large binary content omitted during context compaction.]") : content).ToList();
-            rewritten.RawRepresentation = null;
-            return rewritten;
-        }).ToArray();
+        var searchCalls = new HashSet<string>(StringComparer.Ordinal);
+        var messages = Conversation(history).Select(message => PrepareFallbackMessage(message, searchCalls)).ToArray();
+        var sanitized = ImageContentSanitizingChatClient.ReplaceToolImagesWithDescriptions(messages);
         return client.GetService<IProviderHistoryRewritePolicy>()?.PrepareForNewPrefix(sanitized) ?? sanitized;
+    }
+
+    private static ChatMessage PrepareFallbackMessage(ChatMessage message, HashSet<string> searchCalls)
+    {
+        List<AIContent>? contents = null;
+        for (var i = 0; i < message.Contents.Count; i++)
+        {
+            var content = message.Contents[i];
+            if (content is FunctionCallContent { Name: NativeToolSearchTool.ToolName } search)
+                searchCalls.Add(search.CallId);
+
+            AIContent replacement;
+            if (content is FunctionResultContent result)
+            {
+                object value;
+                if (result.Result is NativeToolSearchOutput || (searchCalls.Contains(result.CallId)
+                    && result.Result is JsonElement { ValueKind: JsonValueKind.Object } json
+                    && json.TryGetProperty("tools", out var tools) && tools.ValueKind == JsonValueKind.Array))
+                    value = new NativeToolSearchOutput([]);
+                else if (result.Result is IEnumerable<AIContent> items && items.Any(item => item is DeferredToolReferenceContent))
+                    value = items.Select(item => item is DeferredToolReferenceContent reference
+                        ? new TextContent(reference.ToolName) : item).ToArray();
+                else
+                    continue;
+
+                replacement = new FunctionResultContent(result.CallId, value)
+                {
+                    Exception = result.Exception,
+                    AdditionalProperties = result.AdditionalProperties
+                };
+            }
+            else if (IsBinary(content))
+                replacement = new TextContent("[Large binary content omitted during context compaction.]");
+            else
+                continue;
+
+            contents ??= [.. message.Contents];
+            contents[i] = replacement;
+        }
+
+        if (contents is null)
+            return message;
+        var rewritten = message.Clone();
+        rewritten.Contents = contents;
+        rewritten.RawRepresentation = null;
+        return rewritten;
     }
 
     private static bool IsBinary(AIContent content)

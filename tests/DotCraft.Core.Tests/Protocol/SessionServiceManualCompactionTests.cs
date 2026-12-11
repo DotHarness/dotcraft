@@ -287,7 +287,7 @@ public sealed class SessionServiceManualCompactionTests : IDisposable
     }
 
     [Fact]
-    public async Task CompactThreadAsync_WithoutSnapshotRebuildsCurrentToolsForLegacyCompaction()
+    public async Task CompactThreadAsync_WithoutSnapshotDoesNotAdvertiseThreadTools()
     {
         var summaryChat = new SummaryChatClient("<summary>restart summary</summary>");
         await using var agentFactory = CreateAgentFactory(
@@ -334,12 +334,7 @@ public sealed class SessionServiceManualCompactionTests : IDisposable
         var result = await service.CompactThreadAsync(thread.Id);
 
         Assert.Equal("partial", result.Outcome);
-        Assert.Equal(
-            ["GetStatus", "RequestUserInputAsync", "clock__CurrentTime"],
-            (summaryChat.Options?.Tools ?? [])
-                .Select(tool => tool.Name)
-                .OrderBy(name => name, StringComparer.Ordinal)
-                .ToArray());
+        Assert.Empty(summaryChat.Options?.Tools ?? []);
         Assert.Null(summaryChat.Options?.ToolMode);
     }
 
