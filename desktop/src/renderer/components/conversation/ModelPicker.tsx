@@ -640,17 +640,14 @@ export function ModelPicker({
               </span>
             </span>
           )}
-          {(interactive || triggerVariant === 'field') && (
+          {triggerVariant === 'field' && (
             <ChevronDown
-              className={css.chevron}
               aria-hidden
               size={13}
               strokeWidth={1.8}
               style={{
                 flexShrink: 0,
-                color: 'var(--composer-footer-muted)',
-                transform: open ? 'rotate(180deg)' : 'none',
-                transition: 'transform 120ms ease'
+                color: 'var(--composer-footer-muted)'
               }}
             />
           )}

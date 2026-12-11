@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, Monitor, SatelliteDish } from 'lucide-react'
+import { Check, Monitor, SatelliteDish } from 'lucide-react'
 import { ActionTooltip, Button, Spinner } from '@dotcraft/plugin'
 import type { DesktopPluginRunOnContext } from '@dotcraft/plugin'
 import { useT } from '../i18n'
@@ -222,7 +222,6 @@ export function RunOnPicker({ context }: { context: DesktopPluginRunOnContext })
           {offlineNote && (
             <span className={styles.pillNote} data-testid="run-on-offline-note">· {offlineNote}</span>
           )}
-          <ChevronDown size={14} strokeWidth={1.8} aria-hidden />
         </Button>
       </ActionTooltip>
 

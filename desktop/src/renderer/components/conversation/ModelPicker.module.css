@@ -4,8 +4,7 @@
 }
 
 @container composer-card (max-width: 420px) {
-  .reasoningLabel,
-  .chevron {
+  .reasoningLabel {
     display: none;
   }
 }

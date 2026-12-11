@@ -227,7 +227,6 @@ export function ApprovalPolicyPicker({
           <span className={css.label} style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {label}
           </span>
-          {interactive && <span className={css.chevron}><ChevronDown rotated={open} /></span>}
         </button>
       </ActionTooltip>
 
@@ -327,34 +326,6 @@ function PolicyIcon({ policy, testId }: { policy: VisibleApprovalPolicy; testId?
       style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
     >
       <Icon size={14} strokeWidth={1.9} />
-    </span>
-  )
-}
-
-function ChevronDown({ rotated }: { rotated: boolean }): JSX.Element {
-  return (
-    <span
-      aria-hidden
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        width: '14px',
-        height: '14px',
-        flexShrink: 0,
-        transform: rotated ? 'rotate(180deg)' : 'none',
-        transition: 'transform 120ms ease'
-      }}
-    >
-      <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
-        <path
-          d="M3 4.5L6 7.5L9 4.5"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
     </span>
   )
 }

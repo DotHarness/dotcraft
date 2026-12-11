@@ -465,7 +465,7 @@ export function ComposerWorkspaceFooter({
           >
             {selectedProject ? projectIcon(selectedProject) : <Folder size={15} strokeWidth={1.8} aria-hidden />}
             <span className={css.compactLabel} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{projectLabelText}</span>
-            <ChevronDown size={14} strokeWidth={1.8} aria-hidden />
+            <ChevronDown size={13} strokeWidth={1.8} style={{ color: 'var(--composer-footer-muted)' }} aria-hidden />
           </WorkspaceFooterPill>
           {openMenu === 'project' && (
             <div ref={projectMenuRef} style={menuStyle}>
@@ -545,7 +545,6 @@ export function ComposerWorkspaceFooter({
           >
             <GitBranch size={15} strokeWidth={1.8} aria-hidden />
             <span className={css.compactLabel} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{branchLabel}</span>
-            <ChevronDown size={14} strokeWidth={1.8} aria-hidden />
           </WorkspaceFooterPill>
           {openMenu === 'branch' && (
             <div ref={branchMenuRef} style={{ ...menuStyle, width: '320px' }}>
@@ -617,7 +616,6 @@ export function ComposerWorkspaceFooter({
             <span className={css.compactLabel} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {changelistLabel(selectedChangelist)}
             </span>
-            <ChevronDown size={14} strokeWidth={1.8} aria-hidden />
           </WorkspaceFooterPill>
           {openMenu === 'changelist' && (
             <div ref={changelistMenuRef} style={{ ...menuStyle, width: '320px' }}>

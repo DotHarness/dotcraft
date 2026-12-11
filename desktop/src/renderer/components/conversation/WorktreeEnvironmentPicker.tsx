@@ -1,5 +1,5 @@
 import { useRef, type JSX } from 'react'
-import { ChevronDown, CircleOff, Layers, Plus, Settings2 } from 'lucide-react'
+import { CircleOff, Layers, Plus, Settings2 } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { useUIStore } from '../../stores/uiStore'
 import { useWorktreeEnvironments } from '../projectActions/worktreeEnvironments'
@@ -55,7 +55,6 @@ export function WorktreeEnvironmentPicker({
       >
         <Layers size={15} strokeWidth={1.8} aria-hidden />
         <span className={css.compactLabel} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
-        <ChevronDown size={14} strokeWidth={1.8} aria-hidden />
       </WorkspaceFooterPill>
       <EnvironmentsFeatureGuide
         workspacePath={workspacePath}

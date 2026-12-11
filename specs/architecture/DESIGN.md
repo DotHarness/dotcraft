@@ -1392,9 +1392,13 @@ and state already say.
   bare 13px marks follow the active provider's reading after a quiet hairline inside
   the same transparent pill, up to three before a plain `+N` count, with only a
   blocked provider's mark tinted in `--error`. Context-row chips share one 28px
-  footer pill in `--composer-footer-text`, and menu-backed chips open upward. The
-  work location pill (`Local` / `Worktree`, or `Work locally` / `New worktree` on
-  Welcome) is a direct toggle with no chevron. At rest it shows the local laptop
+  footer pill in `--composer-footer-text`, and menu-backed chips open upward.
+  Action-row selectors (permission and model) and below-card controls (Run on,
+  work location, environment, branch, and changelist) omit trailing chevrons;
+  only the Welcome project picker keeps a quiet static downward chevron
+  (`13px`, `--composer-footer-muted`). The work location pill (`Local` /
+  `Worktree`, or `Work locally` / `New worktree` on Welcome) is a direct
+  toggle. At rest it shows the local laptop
   glyph or the sidebar's worktree glyph. On hover or keyboard focus when
   switching is available, it crossfades its leading glyph on opacity in one
   15px cell to a bidirectional swap glyph without moving or scaling, and its

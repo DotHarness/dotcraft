@@ -1,6 +1,5 @@
 @container composer-card (max-width: 420px) {
-  .label,
-  .chevron {
+  .label {
     display: none;
   }
 }
