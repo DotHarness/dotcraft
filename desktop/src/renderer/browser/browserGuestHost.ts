@@ -15,6 +15,10 @@ export function startBrowserGuestHost(api: BrowserHostApi, parent: HTMLElement =
   const root = document.createElement('div')
   root.className = 'dc-browser-hosts'
   parent.append(root)
+  // A dialog page must stack above the dialog's scrim, which the parent's stacking context would keep it under.
+  const dialogRoot = document.createElement('div')
+  dialogRoot.className = 'dc-browser-hosts'
+  document.body.append(dialogRoot)
   const guests = new Map<string, MountedGuest>()
   const changed = new Set<string>()
   let stopped = false
@@ -48,7 +52,8 @@ export function startBrowserGuestHost(api: BrowserHostApi, parent: HTMLElement =
       const container = document.createElement('div')
       const page = document.createElement('webview') as Electron.WebviewTag
       container.className = 'dc-browser-guest'
-      if (host.tabId.startsWith(BROWSER_DIALOG_TAB_PREFIX)) container.dataset.layer = 'dialog'
+      const dialog = host.tabId.startsWith(BROWSER_DIALOG_TAB_PREFIX)
+      if (dialog) container.dataset.layer = 'dialog'
       page.setAttribute('partition', host.partition)
       page.setAttribute('src', `${BROWSER_GUEST_BOOTSTRAP_PREFIX}${host.bootstrapToken}`)
       container.append(page)
@@ -64,7 +69,8 @@ export function startBrowserGuestHost(api: BrowserHostApi, parent: HTMLElement =
       }
       guardFocus(guest)
       guests.set(host.tabId, guest)
-      root.append(container)
+      if (dialog) dialogRoot.append(container)
+      else root.append(container)
     }
     guest.agentControlled = host.automation
     const { box, page: explicit, captureScale } = layoutBrowserGuest(host, { width: window.innerWidth, height: window.innerHeight })
@@ -118,6 +124,7 @@ export function startBrowserGuestHost(api: BrowserHostApi, parent: HTMLElement =
     document.removeEventListener('focusin', rememberFocus, true)
     for (const guest of guests.values()) guest.cursor.destroy()
     root.remove()
+    dialogRoot.remove()
     guests.clear()
   }
 }

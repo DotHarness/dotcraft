@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { startBrowserGuestHost } from '../browser/browserGuestHost'
-import type { BrowserHostApi, BrowserHostDescriptor, BrowserHostEvent } from '../../shared/viewer/browserHost'
+import { BROWSER_DIALOG_TAB_PREFIX, type BrowserHostApi, type BrowserHostDescriptor, type BrowserHostEvent } from '../../shared/viewer/browserHost'
 
 it('retains guest nodes and navigation while switching visibility and ignores stale bootstrap records', async () => {
   let listener!: (event: BrowserHostEvent) => void
@@ -56,6 +56,22 @@ function mountAgentGuest() {
     stop: () => { stop(); composer.remove() }
   }
 }
+
+it('keeps a dialog page out of the app seat so it stacks above the dialog', () => {
+  let listener!: (event: BrowserHostEvent) => void
+  const api: BrowserHostApi = { list: async () => [], cursorArrived: vi.fn(), onEvent: callback => { listener = callback; return vi.fn() } }
+  const seat = document.body.appendChild(document.createElement('div'))
+  const stop = startBrowserGuestHost(api, seat)
+  const host = { bootstrapToken: 'b', partition: 'persist:example', automation: false, visible: true, bounds: { x: 0, y: 0, width: 10, height: 10 } }
+  listener({ type: 'update', host: { ...host, tabId: 'tab' } })
+  listener({ type: 'update', host: { ...host, tabId: `${BROWSER_DIALOG_TAB_PREFIX}preview` } })
+
+  const [inSeat, inDialog] = [...document.querySelectorAll('.dc-browser-guest')]
+  expect(seat.contains(inSeat)).toBe(true)
+  expect(seat.contains(inDialog)).toBe(false)
+  stop()
+  seat.remove()
+})
 
 it('returns focus to the composer when the agent focuses the page', () => {
   const { composer, page, pointerDown, stop } = mountAgentGuest()
