@@ -11,7 +11,7 @@ import {
 } from 'react'
 import { CONDUCTOR_OUTFIT } from '../conductor/conductorOutfit'
 import { useIsConductorThread } from '../conductor/conductorThread'
-import { Bot, CircleX, Hammer, ListChecks, Play, Square } from 'lucide-react'
+import { Bot, CircleX, Hammer, ListChecks, Play, SlidersHorizontal, Square } from 'lucide-react'
 import { Spinner } from '../ui/Spinner'
 import type {
   DesktopPluginComposerSurfaceContext,
@@ -21,7 +21,9 @@ import { DesktopPluginSurface } from '../desktopPlugins/DesktopPluginSurface'
 import { AvatarOutfitProvider, ComposerMascot, ComposerMascotShadow, type MascotExpression, type MascotLight } from '@dotcraft/avatar/react'
 import { MascotBubble, type MascotBubbleAction, type MascotBubbleTone } from './MascotBubble'
 import { useComposerOverlayLiftHost } from './composerOverlayLift'
-import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu'
+import { ContextMenu } from '../ui/ContextMenu'
+import { useT } from '../../contexts/LocaleContext'
+import { useUIStore } from '../../stores/uiStore'
 import type { ShortcutSpec } from '../ui/shortcutKeys'
 import { useDocumentThemeMode } from '../../utils/theme'
 import { useComposerEffectsMode, useComposerTypingEffect } from '../../utils/appearance'
@@ -49,7 +51,6 @@ export interface ComposerMascotInteraction {
   light?: MascotLight
   bubble?: ComposerMascotBubble | null
   guide?: ReactNode
-  menuItems?: ContextMenuItem[]
   hold?: 'sign'
   reaction?: { clip: 'celebrate' | 'shrug'; key: string }
 }
@@ -146,6 +147,7 @@ export function ComposerShell({
   mascotHandoff = false,
   petSurface
 }: ComposerShellProps): JSX.Element {
+  const t = useT()
   const mascotTheme = useDocumentThemeMode() === 'dark' ? 'dark' : 'light'
   const effectsMode = useComposerEffectsMode()
   const showInputEffects = inputEffectsVoiceOrigin !== undefined && effectsMode === 'colorful'
@@ -258,7 +260,19 @@ export function ComposerShell({
           dragOver={dragOver}
           bounceSignal={mascotBounceSignal}
           interaction={mascotInteraction ? { ...mascotInteraction, bubble: mascotInteraction.guide ?? (mascotInteraction.bubble ? <MascotBubble {...mascotInteraction.bubble} /> : undefined) } : undefined}
-          renderMenu={mascotInteraction?.menuItems?.length ? (position, close) => <ContextMenu items={mascotInteraction.menuItems!} position={position} onClose={close} /> : undefined}
+          renderMenu={(position, close) => (
+            <ContextMenu
+              items={[
+                {
+                  label: t('mascot.menu.customize'),
+                  icon: <SlidersHorizontal size={14} />,
+                  onClick: () => useUIStore.getState().openSettings('pet')
+                }
+              ]}
+              position={position}
+              onClose={close}
+            />
+          )}
           renderCharacter={(character, context) => <DesktopPluginSurface name="composer.mascot" context={{ ...desktopPluginSurfaceContext, ...context }}><div className="composer-mascot-outfit" data-mascot-outfit-phase={outfit.phase ?? undefined}>{outfit.outfit ? <AvatarOutfitProvider pack={outfit.outfit.pack} wear={outfit.outfit.wear}>{character}</AvatarOutfitProvider> : character}</div></DesktopPluginSurface>}
           reasoningEffort={mascotReasoningEffort}
           speed={mascotSpeed}

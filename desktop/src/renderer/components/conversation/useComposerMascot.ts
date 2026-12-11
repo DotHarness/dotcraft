@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createElement } from 'react'
-import { ArrowRight, FileText, MessageSquareWarning, RotateCcw, Stethoscope } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
 import { usePluginStore } from '../../stores/pluginStore'
 import { useThreadStore } from '../../stores/threadStore'
 import { useUIStore } from '../../stores/uiStore'
 import { addToast } from '../../stores/toastStore'
-import { reissueFailedTurn, startTurnWithOptimisticUI } from '../../utils/startTurn'
 import { hasRunningBackgroundWork } from '../../utils/threadBackgroundWork'
 import { hasTurnResponseContent } from '../../utils/turnPresentation'
-import type { ContextMenuItem } from '../ui/ContextMenu'
 import type { ComposerMascotInteraction } from './ComposerShell'
 import type { InputPart } from '../../types/conversation'
 import type { ThreadSummary } from '../../types/thread'
@@ -55,14 +52,12 @@ export function useComposerMascot({
   const lastTurnLong = lastTurn?.completedAt != null && Date.parse(lastTurn.completedAt) - Date.parse(lastTurn.startedAt) >= LONG_TURN_MS
   const lastTurnHasContent = lastTurn != null && hasTurnResponseContent(lastTurn, (turnDiffs.get(lastTurn.id)?.files.length ?? 0) > 0)
   const approvalItemId = pendingApproval?.itemId ?? null
-  const isFailed = lastTurnStatus === 'failed'
 
   const [local, setLocal] = useState<LocalBubble>(null)
   const handledRef = useRef<string | null>(null)
   const dismissedApprovalRef = useRef<string | null>(null)
   const prevStatusRef = useRef<string | null>(null)
   const prevThreadRef = useRef<string | null>(null)
-  const retriedRef = useRef(false)
   const guideActive = useFeatureGuideStore((s) => s.active === 'findOutWhy')
 
   useEffect(() => {
@@ -79,7 +74,6 @@ export function useComposerMascot({
     // Switching into (or first mounting) a thread must never auto-pop a stale outcome,
     // so its loaded last turn counts as already-seen; a pending approval still surfaces.
     if (threadChanged) {
-      retriedRef.current = false
       if (lastTurnId) handledRef.current = `${lastTurnId}:${lastTurnStatus}`
       dismissedApprovalRef.current = null
       setLocal(turnStatus === 'waitingApproval' && approvalItemId ? { kind: 'approval' } : null)
@@ -110,8 +104,7 @@ export function useComposerMascot({
       if (handledRef.current !== key) {
         handledRef.current = key
         if (lastTurnStatus === 'failed') {
-          const friction = retriedRef.current || [...failedThreadsThisSession].some((id) => id !== threadId)
-          retriedRef.current = false
+          const friction = [...failedThreadsThisSession].some((id) => id !== threadId)
           failedThreadsThisSession.add(threadId)
           const guide = friction && useFeatureGuideStore.getState().request('findOutWhy')
           setLocal({ kind: guide ? 'guide' : 'error', turnId: lastTurnId })
@@ -218,72 +211,7 @@ export function useComposerMascot({
     if (local?.kind === 'guide' && !guideActive) setLocal(null)
   }, [guideActive, local?.kind])
 
-  const retry = useCallback(async (): Promise<void> => {
-    setLocal(null)
-    retriedRef.current = true
-    try {
-      await reissueFailedTurn({ threadId, workspacePath })
-    } catch (err) {
-      console.error('mascot retry failed:', err)
-    }
-  }, [threadId, workspacePath])
-
-  const submitToCurrent = useCallback(
-    async (text: string): Promise<void> => {
-      setLocal(null)
-      await startTurnWithOptimisticUI({
-        threadId,
-        workspacePath,
-        text,
-        fallbackThreadName: text,
-        renameThreadFromText: false
-      })
-    },
-    [threadId, workspacePath]
-  )
-
   return useMemo<ComposerMascotInteraction | undefined>(() => {
-    const menuItems: ContextMenuItem[] = isFailed
-      ? [
-          {
-            label: t('mascot.menu.diagnose'),
-            icon: createElement(Stethoscope, { size: 14 }),
-            onClick: () => void runDoctor('dotcraft-error-diagnosis', diagnoseContext())
-          },
-          {
-            label: t('mascot.menu.report'),
-            icon: createElement(MessageSquareWarning, { size: 14 }),
-            onClick: () => void runDoctor('dotcraft-report-issue', reportContext())
-          },
-          {
-            label: t('mascot.menu.retry'),
-            icon: createElement(RotateCcw, { size: 14 }),
-            onClick: () => void retry()
-          }
-        ]
-      : turnStatus === 'idle'
-        ? [
-            {
-              label: t('mascot.menu.continue'),
-              title: t('mascot.tip.continue'),
-              icon: createElement(ArrowRight, { size: 14 }),
-              onClick: () => void submitToCurrent(t('mascot.prompt.continue'))
-            },
-            {
-              label: t('mascot.menu.summarize'),
-              title: t('mascot.tip.summarize'),
-              icon: createElement(FileText, { size: 14 }),
-              onClick: () => void submitToCurrent(t('mascot.prompt.summarize'))
-            },
-            {
-              label: t('mascot.menu.reportShort'),
-              title: t('mascot.tip.report'),
-              icon: createElement(MessageSquareWarning, { size: 14 }),
-              onClick: () => void runDoctor('dotcraft-report-issue', t('mascot.prompt.reportGeneric', { threadId }))
-            }
-          ]
-        : []
-
     let expression: ComposerMascotInteraction['expression']
     let light: ComposerMascotInteraction['light']
     let bubble: ComposerMascotInteraction['bubble'] = null
@@ -350,7 +278,7 @@ export function useComposerMascot({
         break
     }
 
-    if (!bubble && !guide && !reaction && menuItems.length === 0 && expression === undefined && (light === undefined || light === 'default')) {
+    if (!bubble && !guide && !reaction && expression === undefined && (light === undefined || light === 'default')) {
       return undefined
     }
 
@@ -359,18 +287,14 @@ export function useComposerMascot({
       light,
       bubble,
       guide,
-      reaction,
-      menuItems
+      reaction
     }
   }, [
-    isFailed,
     local,
     turnStatus,
     pendingApproval?.reason,
     t,
     runDoctor,
-    retry,
-    submitToCurrent,
     startDoctorThread,
     diagnoseContext,
     reportContext,

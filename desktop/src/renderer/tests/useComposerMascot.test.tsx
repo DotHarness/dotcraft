@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { LocaleProvider } from '../contexts/LocaleContext'
+import { ComposerShell } from '../components/conversation/ComposerShell'
 import { useComposerMascot } from '../components/conversation/useComposerMascot'
 import { useConversationStore, type PendingApproval } from '../stores/conversationStore'
 import { usePluginStore, type PluginEntry } from '../stores/pluginStore'
@@ -63,11 +64,6 @@ function MascotHarness(): JSX.Element {
           ))}
         </section>
       )}
-      {interaction?.menuItems.map((item) => (
-        <button key={item.label} type="button" onClick={item.onClick}>
-          {item.label}
-        </button>
-      ))}
     </div>
   )
 }
@@ -174,9 +170,33 @@ describe('useComposerMascot approval nudge', () => {
       appServer: { sendRequest }
     })
     usePluginStore.setState({ plugins: [dotcraftPlugin], installPlugin })
+    useConversationStore.setState({
+      turnStatus: 'running',
+      turns: [{
+        id: 'turn-failed-report',
+        threadId: THREAD_ID,
+        status: 'inProgress',
+        items: [],
+        startedAt: '2026-08-27T00:00:00.000Z'
+      }]
+    })
 
     renderHarness()
-    fireEvent.click(screen.getByRole('button', { name: 'Report' }))
+    act(() => {
+      useConversationStore.setState({
+        turnStatus: 'idle',
+        turns: [{
+          id: 'turn-failed-report',
+          threadId: THREAD_ID,
+          status: 'failed',
+          error: 'Provider request failed.',
+          items: [],
+          startedAt: '2026-08-27T00:00:00.000Z'
+        }]
+      })
+    })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Tell the developers' }))
 
     expect(await screen.findByRole('heading', { name: 'Set up the helper first' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Install & continue' }))
@@ -303,5 +323,53 @@ describe('useComposerMascot turn completion', () => {
     finishTurn([{ id: 'reply', type: 'agentMessage', status: 'completed', text: 'Started.', createdAt: '2026-08-27T00:00:01.000Z' }])
 
     expect(screen.getByTestId('mascot')).toHaveAttribute('data-light', 'default')
+  })
+})
+
+describe('ComposerShell mascot context menu', () => {
+  beforeEach(() => {
+    installDesktopApiMock({
+      settings: { get: vi.fn().mockResolvedValue({ locale: 'en' }) }
+    })
+    useUIStore.setState({ settingsOpen: false, activeSettingsTab: 'general' })
+  })
+
+  it('offers only Customize and opens Pet settings when clicked', () => {
+    const { container } = render(
+      <LocaleProvider>
+        <ComposerShell
+          showMascot
+          dragOver={false}
+          dropLabel=""
+          onDragOver={() => {}}
+          onDragLeave={() => {}}
+          onDrop={() => {}}
+          editor={<div />}
+          footerLeading={null}
+          footerAction={null}
+          desktopPluginSurfaceContext={{
+            workspacePath: '<workspace>',
+            threadId: THREAD_ID,
+            mode: 'agent',
+            busy: false,
+            awaitingApproval: false,
+            variant: 'default',
+            minimalChrome: false
+          }}
+        />
+      </LocaleProvider>
+    )
+
+    const mascot = container.querySelector('.composer-mascot-jelly')
+    expect(mascot).not.toBeNull()
+    fireEvent.contextMenu(mascot!)
+
+    const items = screen.getAllByRole('menuitem')
+    expect(items).toHaveLength(1)
+    expect(items[0]).toHaveTextContent('Customize')
+
+    fireEvent.click(items[0])
+    expect(useUIStore.getState().settingsOpen).toBe(true)
+    expect(useUIStore.getState().activeSettingsTab).toBe('pet')
   })
 })
