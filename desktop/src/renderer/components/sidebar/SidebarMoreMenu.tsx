@@ -40,7 +40,7 @@ export function SidebarMoreMenu({ destinations }: { destinations: SidebarDestina
   const [hoveredId, setHoveredId] = useState<string | null>(null)
 
   const label = t('sidebar.more')
-  const active = destinations.some((destination) => destination.active)
+  const activeDestination = destinations.find((destination) => destination.active)
 
   function clearTimers(): void {
     if (openTimerRef.current != null) window.clearTimeout(openTimerRef.current)
@@ -156,7 +156,7 @@ export function SidebarMoreMenu({ destinations }: { destinations: SidebarDestina
       aria-haspopup="menu"
       aria-expanded={open != null}
       className="dotcraft-sidebar-nav-button dotcraft-sidebar-row-radius"
-      data-active={active || open != null ? 'true' : undefined}
+      data-active={activeDestination || open != null ? 'true' : undefined}
       style={{ ...SIDEBAR_NAV_ROW_OUTER, ...SIDEBAR_NAV_BORDER_INACTIVE }}
       onClick={() => {
         clearTimers()
@@ -169,7 +169,9 @@ export function SidebarMoreMenu({ destinations }: { destinations: SidebarDestina
       <span style={SIDEBAR_NAV_ICON_SLOT}>
         <MoreHorizontal size={16} strokeWidth={2} aria-hidden />
       </span>
-      <span style={{ ...SIDEBAR_NAV_LABEL, overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
+      <span style={{ ...SIDEBAR_NAV_LABEL, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        {activeDestination?.label ?? label}
+      </span>
     </button>
   )
 
