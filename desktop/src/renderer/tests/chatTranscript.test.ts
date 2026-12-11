@@ -19,7 +19,7 @@ function reply(id: string, minute: number, text: string, extra: Partial<Conversa
 }
 
 const startChat: ConversationItem = {
-  id: 'create', type: 'dynamicToolCall', status: 'completed', toolName: 'CreateThread', pluginNamespace: 'desktop_conversation',
+  id: 'create', type: 'dynamicToolCall', status: 'completed', success: true, toolName: 'CreateThread', pluginNamespace: 'desktop_conversation',
   arguments: { title: 'Notes' }, structuredResult: { thread: { id: 'chat', displayName: 'Notes', workspacePath: '/p', projectId: 'p' }, started: true },
   createdAt: at(0)
 } as ConversationItem
@@ -47,6 +47,13 @@ describe('buildChatEntries', () => {
       'gap',
       ['Later.']
     ])
+  })
+
+  it('leaves no room for a chat card until the chat is started', () => {
+    const starting = { ...startChat, status: 'started', success: undefined, structuredResult: undefined } as ConversationItem
+    const turns = [turn('request', 0, [ask('ask', 0), starting])]
+
+    expect(shape(buildChatEntries(turns, new Set(), new Map(), NOW))).toEqual(['person'])
   })
 
   it('ends the latest reply with the question its next step leaves the person', () => {

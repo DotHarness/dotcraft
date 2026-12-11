@@ -120,7 +120,7 @@ export function buildChatEntries(
         groupMs = ms
       }
     }
-    if (turn.items.some(isThreadActionToolItem)) {
+    if (turn.items.some((item) => isThreadActionToolItem(item) && parseThreadToolAction(item))) {
       groupFor(`cards-${turn.id}`, Date.parse(turn.completedAt ?? turn.startedAt))
         .parts.push({ kind: 'cards', key: `cards-${turn.id}`, turnId: turn.id })
     }
