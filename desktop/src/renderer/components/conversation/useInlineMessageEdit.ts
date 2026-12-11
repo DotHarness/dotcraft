@@ -10,7 +10,7 @@ import type { ConversationItem, ConversationTurn, InputPart } from '../../types/
 import { hasInlineEditContent, inlineEditInput, inlineEditText, replaceInlineEditText } from '../../utils/inlineMessageEdit'
 import { startTurnWithOptimisticUI } from '../../utils/startTurn'
 import { reloadThreadAfterRollback } from '../../utils/threadRollback'
-import { modelSettingsForThread, type TurnModelSettings } from '../../utils/turnModelSettings'
+import type { TurnModelSettings } from '../../utils/turnModelSettings'
 import { isVisibleUserMessage } from '../../utils/visibleUserMessage'
 import { describeAppServerError } from '../../utils/appServerErrorText'
 
@@ -24,7 +24,6 @@ export interface InlineEditState {
   rollbackPending: boolean
   workspacePath: string
   identityWorkspacePath: string
-  modelSettings: TurnModelSettings
   request: TypedAppServerRequestApi['sendRequest']
   isCurrent: () => boolean
 }
@@ -41,7 +40,7 @@ function isLatestEdit(current: InlineEditState): boolean {
     && latestTurn?.id === current.turnId && latestUser?.id === current.itemId
 }
 
-export function useInlineMessageEdit() {
+export function useInlineMessageEdit(captureTurnSettings?: () => Promise<TurnModelSettings>) {
   const t = useT()
   const locale = useLocale()
   const activeThreadId = useThreadStore((state) => state.activeThreadId)
@@ -50,6 +49,8 @@ export function useInlineMessageEdit() {
   const connectionId = useConnectionStore((state) => state.connectionId)
   const [editing, setEditing] = useState<InlineEditState | null>(null)
   const inFlight = useRef(false)
+  const captureSettings = useRef(captureTurnSettings)
+  captureSettings.current = captureTurnSettings
 
   useEffect(() => { setEditing(null) }, [activeThreadId, workspacePath, connectionKey, connectionId])
 
@@ -71,7 +72,6 @@ export function useInlineMessageEdit() {
       submitting: false, rollbackPending: true,
       workspacePath: workspacePath || thread?.workspacePath || '',
       identityWorkspacePath: thread?.workspacePath || workspacePath || '',
-      modelSettings: modelSettingsForThread(turn.threadId),
       request,
       isCurrent: () => {
         const connection = useConnectionStore.getState()
@@ -100,6 +100,7 @@ export function useInlineMessageEdit() {
     const { inputParts } = current
     let { rollbackPending } = current
     try {
+      const modelSettings = await captureSettings.current?.()
       if (rollbackPending) {
         if (!isLatestEdit(current)) {
           setEditing((prev) => matchesEdit(prev, current) ? null : prev)
@@ -120,7 +121,7 @@ export function useInlineMessageEdit() {
         text: draftText,
         inputParts: replaceInlineEditText(inputParts, draftText, current.threadId),
         request: current.request,
-        modelSettings: current.modelSettings,
+        modelSettings,
         onScreen: current.isCurrent(),
         fallbackThreadName: t('toast.imageMessage'),
         renameThreadFromText: false,
@@ -128,10 +129,11 @@ export function useInlineMessageEdit() {
       })
       setEditing((prev) => matchesEdit(prev, current) ? null : prev)
     } catch (error) {
-      console.error('inline edit retry failed:', error)
       setEditing((prev) => matchesEdit(prev, current)
         ? { ...prev!, submitting: false, rollbackPending }
         : prev)
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      console.error('inline edit retry failed:', error)
       addToast(describeAppServerError(locale, error), 'error')
     } finally {
       inFlight.current = false

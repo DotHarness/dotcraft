@@ -36,6 +36,7 @@ import { TurnNavigation } from './turnNavigation/TurnNavigation'
 import { ConversationAsides } from './conversationAside/ConversationAside'
 import { hasInlineEditContent, isInlineEditableUserMessage } from '../../utils/inlineMessageEdit'
 import { useInlineMessageEdit, type InlineEditState } from './useInlineMessageEdit'
+import type { TurnModelSettings } from '../../utils/turnModelSettings'
 
 const SCROLL_BUTTON_BASE_BOTTOM_PX = 10
 const SCROLL_BUTTON_DOCK_GAP_PX = 10
@@ -57,9 +58,10 @@ function getStoreConversationVisualizations(): VisualizationEntry[] {
 interface MessageStreamProps {
   sendScrollRequest?: ComposerSendScrollRequest | null
   viewportKey?: string
+  captureTurnSettings?: () => Promise<TurnModelSettings>
 }
 
-export function MessageStream({ sendScrollRequest = null, viewportKey }: MessageStreamProps): JSX.Element {
+export function MessageStream({ sendScrollRequest = null, viewportKey, captureTurnSettings }: MessageStreamProps): JSX.Element {
   const threadId = useThreadStore(s => s.activeThreadId)
   const workspacePath = useConversationStore(s => s.workspacePath)
   const connectionEpoch = useConnectionStore(s => s.connectionEpoch)
@@ -68,14 +70,14 @@ export function MessageStream({ sendScrollRequest = null, viewportKey }: Message
     <ImageReadScopeContext.Provider value={scope}>
     <ConversationImagesContext.Provider value={getStoreConversationImages}>
       <ConversationVisualizationsContext.Provider value={getStoreConversationVisualizations}>
-        <MessageStreamContent viewportKey={viewportKey} sendScrollRequest={sendScrollRequest} />
+        <MessageStreamContent viewportKey={viewportKey} sendScrollRequest={sendScrollRequest} captureTurnSettings={captureTurnSettings} />
       </ConversationVisualizationsContext.Provider>
     </ConversationImagesContext.Provider>
     </ImageReadScopeContext.Provider>
   )
 }
 
-function MessageStreamContent({ sendScrollRequest = null, viewportKey }: MessageStreamProps): JSX.Element {
+function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTurnSettings }: MessageStreamProps): JSX.Element {
   const turns = useConversationStore((s) => s.turns)
   const turnStatus = useConversationStore((s) => s.turnStatus)
   const activeTurnId = useConversationStore((s) => s.activeTurnId)
@@ -123,7 +125,7 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey }: Message
   }, [threadList, activeThreadId])
   const queuedInputCount = useConversationStore((s) => s.queuedInputs.filter(isVisibleQueuedInput).length)
   const changesPillVisible = useConversationStore((s) => runningTurnFiles(s).length > 0)
-  const { editing, startEdit, changeDraft, cancelEdit, submitEdit } = useInlineMessageEdit()
+  const { editing, startEdit, changeDraft, cancelEdit, submitEdit } = useInlineMessageEdit(captureTurnSettings)
   const columnRef = useRef<HTMLDivElement | null>(null)
 
   // Only the latest Turn changes during normal streaming, and ResizeObserver already

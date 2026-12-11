@@ -6,6 +6,7 @@ import { useConnectionStore } from '../stores/connectionStore'
 import { useConversationStore } from '../stores/conversationStore'
 import { useThreadStore } from '../stores/threadStore'
 import type { InputPart } from '../types/conversation'
+import type { TurnModelSettings } from '../utils/turnModelSettings'
 import { installDesktopApiMock } from './desktopApiMock'
 
 const send = vi.fn()
@@ -15,7 +16,7 @@ const original: InputPart[] = [
   { type: 'localImage', path: 'X:/workspace/.craft/attachments/images/chart.png', fileName: 'chart.png' },
   { type: 'fileRef', path: 'X:/workspace/.craft/attachments/report.pdf', displayPath: 'report.pdf' }
 ]
-function openMessage(input = original) {
+function openMessage(input = original, captureTurnSettings?: () => Promise<TurnModelSettings>) {
   const time = '2026-01-01T00:00:00Z'
   useConversationStore.setState({
     turns: [{
@@ -24,7 +25,7 @@ function openMessage(input = original) {
     }],
     turnStatus: 'idle', activeTurnId: null
   })
-  render(<LocaleProvider><MessageStream /></LocaleProvider>)
+  render(<LocaleProvider><MessageStream captureTurnSettings={captureTurnSettings} /></LocaleProvider>)
   fireEvent.click(screen.getByRole('button', { name: 'Edit message' }))
 }
 
@@ -68,6 +69,19 @@ describe('inline edits with retained attachments', () => {
     expect(methods.indexOf('thread/rollback')).toBeLessThan(methods.indexOf('turn/start'))
     expect(send.mock.calls.find(([method]) => method === 'turn/start')![1].input)
       .toEqual([{ type: 'text', text: 'Edited' }, ...original.slice(1)])
+  })
+
+  it('resends with the model selected in the composer while editing', async () => {
+    const captured: string[] = []
+    openMessage(original, async () => {
+      captured.push(...send.mock.calls.map(([method]) => method))
+      return { providerId: 'other', model: 'picked-while-editing' }
+    })
+    submit()
+    await waitFor(() => expect(send.mock.calls.some(([method]) => method === 'turn/start')).toBe(true))
+    expect(captured).not.toContain('thread/rollback')
+    expect(send.mock.calls.find(([method]) => method === 'turn/start')![1])
+      .toMatchObject({ providerId: 'other', model: 'picked-while-editing' })
   })
 
   it('accepts empty text while retaining an image-only message and cancels without RPC', async () => {

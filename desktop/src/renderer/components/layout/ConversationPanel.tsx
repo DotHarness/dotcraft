@@ -364,7 +364,7 @@ export function ConversationPanel({
       ) : openingThread || !conversationReady ? (
         loadingIndicator
       ) : hasContent ? (
-        <MessageStream key={viewportKey} viewportKey={viewportKey} sendScrollRequest={scrollRequest} />
+        <MessageStream key={viewportKey} viewportKey={viewportKey} sendScrollRequest={scrollRequest} captureTurnSettings={modelControls.captureTurnSettings} />
       ) : isAgentBuilder ? (
         <AgentBuilderChatEmptyState
           onPick={(text) => {
