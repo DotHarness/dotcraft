@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.16.1 |
+| **Version** | 0.18.3 |
 | **Status** | Living |
-| **Date** | 2026-11-30 |
+| **Date** | 2026-12-11 |
 | **Related Specs** | [OpenAI Subscription Auth](../architecture/openai-subscription-auth.md), [Design System](../architecture/DESIGN.md), [Desktop Client](../clients/desktop-client.md) |
 
 Purpose: define speech-to-text input for the DotCraft Desktop Composer.
@@ -183,7 +183,8 @@ Successful audio is deleted once the completion is accepted for writeback. Faile
 
 1. Leaving an originating thread Composer while recording stops with `insert`; queued or active transcription continues in the Voice Coordinator.
 2. Completion updates the originating thread's stored draft even when its editor is unmounted. Failure records retryable state only for that origin. Neither emits a cross-thread notification; returning to the origin restores its voice state.
-3. Main welcome and Agent Builder welcome are transient pre-thread origins held in memory. Leaving either before completion discards the result without creating a thread or notification.
+3. Main welcome is a pre-thread origin held in memory. Leaving it while recording stops with `insert`, and completion reaches its draft when it is shown again. A pending `send` on main welcome becomes `insert` once it is left, so a hidden welcome never creates a thread.
+4. Agent Builder welcome is a transient pre-thread origin. Leaving it before completion discards the result without creating a thread or notification.
 
 ### 10.4 Fail and retry
 
@@ -238,9 +239,9 @@ Quick Chat has one circular control and no separate microphone. It dictates thro
 A transcript applies to the latest draft, not the draft or caret captured when recording started:
 
 1. Trim the transcript; an empty result changes nothing.
-2. If the draft is empty or ends in whitespace, append directly; otherwise append one space, then the transcript.
+2. If the draft is empty or only whitespace, the transcript replaces it. If it ends in whitespace, append directly; otherwise append one space, then the transcript.
 
-The append operates on structured Composer content: existing file, command, skill, image, and attachment data is unchanged; the transcript becomes or extends the trailing text segment and is never reinterpreted as a mention. A mounted Composer updates immediately and moves the selection to the end; an unmounted one updates the stored draft. The Composer text-length limit stays authoritative.
+The append operates on structured Composer content: existing file, command, skill, image, and attachment data is unchanged; the transcript becomes or extends the trailing text segment and is never reinterpreted as a mention. A mounted Composer updates immediately and moves the selection to the end; an unmounted or hidden one updates the stored draft and applies it when it is shown again. A `send` that runs while its Composer is hidden is not applied again on return. The Composer text-length limit stays authoritative.
 
 For `send`, Voice Input never bypasses turn-busy, attachment, permission, or validation behavior owned by the Composer. If the originating thread no longer exists, the transcript and audio are discarded without creating a thread or notification.
 

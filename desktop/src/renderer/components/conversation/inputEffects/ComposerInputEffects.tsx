@@ -127,6 +127,11 @@ function mountRibbon(canvas: HTMLCanvasElement, origin: string) {
     appearance.disconnect()
     motionQuery?.removeEventListener('change', wakeForLayout)
     if (frame != null) window.cancelAnimationFrame(frame)
+    // A hidden Activity keeps this canvas, so its last frame would reappear frozen.
+    if (context) {
+      context.setTransform(1, 0, 0, 1, 0, 0)
+      context.clearRect(0, 0, canvas.width, canvas.height)
+    }
   }
 }
 

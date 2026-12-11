@@ -95,7 +95,7 @@ import {
   ComposerToolbarLeadingSlots,
   ComposerToolbarTrailingSlots
 } from './ComposerSurfaceSlots'
-import { registerComposerVoiceTarget } from '../../voice/composerDraftBridge'
+import { registerComposerVoiceTarget, releaseComposerVoiceSubmittersForOrigin } from '../../voice/composerDraftBridge'
 import { shouldUseCompactVoiceFooter, useVoiceStore, voiceProcessingIntent } from '../../voice/voiceStore'
 import { resolveWorkspaceProviderFromConfig } from '../../utils/workspaceCoreConfig'
 import { toComposerMascotReasoningEffort } from './composerMascotEffectState'
@@ -905,15 +905,13 @@ function ConversationWelcomeCore({
     useComposerDraftStore.getState().clearDraft(voiceThreadId)
   }, [voiceThreadId])
 
-  useEffect(() => registerComposerVoiceTarget(voiceThreadId, {
+  useEffect(() => draftHydrated ? registerComposerVoiceTarget(voiceThreadId, {
     capture: captureWelcomeVoiceDraft,
     apply: applyWelcomeVoiceDraft,
     submit: sendFromWelcome
-  }), [applyWelcomeVoiceDraft, captureWelcomeVoiceDraft, sendFromWelcome, voiceThreadId])
+  }) : undefined, [applyWelcomeVoiceDraft, captureWelcomeVoiceDraft, draftHydrated, sendFromWelcome, voiceThreadId])
 
-  useEffect(() => () => {
-    void useVoiceStore.getState().discardOrigin(voiceThreadId)
-  }, [voiceThreadId])
+  useEffect(() => () => releaseComposerVoiceSubmittersForOrigin(voiceThreadId), [voiceThreadId])
 
   const onSelectSystemAction = useCallback((actionId: string): void => {
     setSlashDismissed(true)

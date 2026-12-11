@@ -5,6 +5,7 @@ import {
   appendVoiceTranscript,
   appendTranscriptToDraft,
   captureComposerVoiceSubmitter,
+  forgetComposerVoiceOrigin,
   isAvailableComposerVoiceOrigin,
   registerComposerVoiceTarget,
   releaseComposerVoiceSubmitter,
@@ -30,6 +31,18 @@ describe('appendTranscriptToDraft', () => {
     }, 'words').text).toBe('Existing words')
   })
 
+  it('replaces the line break an emptied editor serializes', () => {
+    const result = appendTranscriptToDraft({
+      text: '\n',
+      segments: [{ type: 'text', value: '\n' }],
+      images: [],
+      files: []
+    }, 'spoken words')
+
+    expect(result.text).toBe('spoken words')
+    expect(result.segments).toEqual([{ type: 'text', value: 'spoken words' }])
+  })
+
   it('preserves structured segments and attachments', () => {
     const image = { tempPath: 'image.png', dataUrl: 'data:image/png;base64,AA==', fileName: 'image.png', mimeType: 'image/png' }
     const file = { path: 'README.md', name: 'README.md' }
@@ -50,7 +63,7 @@ describe('appendTranscriptToDraft', () => {
 })
 
 describe('composer voice origins', () => {
-  it('accepts only mounted Composer origins', () => {
+  it('accepts mounted and detached Composer origins until forgotten', () => {
     expect(isAvailableComposerVoiceOrigin('welcome-composer:workspace')).toBe(false)
     expect(isAvailableComposerVoiceOrigin('agent-builder-intro')).toBe(false)
     expect(isAvailableComposerVoiceOrigin('ordinary-unmounted-thread')).toBe(false)
@@ -62,7 +75,31 @@ describe('composer voice origins', () => {
     })
     expect(isAvailableComposerVoiceOrigin('mounted-draft')).toBe(true)
     unregister()
+    expect(isAvailableComposerVoiceOrigin('mounted-draft')).toBe(true)
+    forgetComposerVoiceOrigin('mounted-draft')
     expect(isAvailableComposerVoiceOrigin('mounted-draft')).toBe(false)
+  })
+
+  it('applies a transcript finished while detached when the Composer returns', async () => {
+    const unregister = registerComposerVoiceTarget('welcome-composer:hidden', {
+      capture: () => ({ text: 'Existing', segments: [{ type: 'text', value: 'Existing' }], images: [], files: [] }),
+      apply: () => {},
+      submit: async () => {}
+    })
+    unregister()
+
+    await appendVoiceTranscript('welcome-composer:hidden', 'spoken', false)
+
+    const apply = vi.fn()
+    const unregisterAgain = registerComposerVoiceTarget('welcome-composer:hidden', {
+      capture: () => ({ text: 'Existing', segments: [], images: [], files: [] }),
+      apply,
+      submit: async () => {}
+    })
+    expect(apply).toHaveBeenCalledWith(expect.objectContaining({ text: 'Existing spoken' }))
+    unregisterAgain()
+    forgetComposerVoiceOrigin('welcome-composer:hidden')
+    useComposerDraftStore.getState().clearDraft('welcome-composer:hidden')
   })
 
   it('retains explicit send after the originating Composer unmounts', async () => {
@@ -91,6 +128,14 @@ describe('composer voice origins', () => {
     await appendVoiceTranscript('thread-send', ' spoken ', true, 'session-send')
 
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({ text: 'Existing spoken' }))
+    const apply = vi.fn()
+    registerComposerVoiceTarget('thread-send', {
+      capture: () => ({ text: '', segments: [], images: [], files: [] }),
+      apply,
+      submit
+    })()
+    expect(apply).not.toHaveBeenCalled()
+    forgetComposerVoiceOrigin('thread-send')
     releaseComposerVoiceSubmitter('session-send')
     useComposerDraftStore.getState().clearDraft('thread-send')
   })

@@ -14,9 +14,9 @@ import { VoiceAudioCapture, VoiceCaptureError } from './audioCapture'
 import {
   appendVoiceTranscript,
   captureComposerVoiceSubmitter,
+  forgetComposerVoiceOrigin,
   isAvailableComposerVoiceOrigin,
   releaseComposerVoiceSubmitter,
-  releaseComposerVoiceSubmittersForOrigin,
   retainComposerVoiceSubmitter
 } from './composerDraftBridge'
 import { requestMicrophoneAccess } from './microphoneAccess'
@@ -343,7 +343,7 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
       finalizing: state.finalizing?.threadId === threadId ? null : state.finalizing,
       localErrors: { ...state.localErrors, [threadId]: undefined }
     }))
-    releaseComposerVoiceSubmittersForOrigin(threadId)
+    forgetComposerVoiceOrigin(threadId)
     await activeCapture?.abort()
     const sessions = get().snapshot.sessions.filter((session) => session.threadId === threadId)
     const discardSession = window.api?.voice?.discardSession

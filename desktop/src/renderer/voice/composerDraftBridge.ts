@@ -9,17 +9,27 @@ export interface ComposerVoiceTarget {
 
 const mountedTargets = new Map<string, ComposerVoiceTarget>()
 const retainedSubmitters = new Map<string, { threadId: string; submit: ComposerVoiceTarget['submit'] }>()
+const detachedDrafts = new Map<string, ThreadComposerDraftInput>()
+const pendingDrafts = new Map<string, ThreadComposerDraftInput>()
 
 export function registerComposerVoiceTarget(threadId: string, target: ComposerVoiceTarget): () => void {
   if (!threadId) return () => {}
   mountedTargets.set(threadId, target)
+  detachedDrafts.delete(threadId)
+  const pending = pendingDrafts.get(threadId)
+  if (pending) {
+    pendingDrafts.delete(threadId)
+    target.apply(pending)
+  }
   return () => {
-    if (mountedTargets.get(threadId) === target) mountedTargets.delete(threadId)
+    if (mountedTargets.get(threadId) !== target) return
+    mountedTargets.delete(threadId)
+    detachedDrafts.set(threadId, target.capture())
   }
 }
 
 export function isAvailableComposerVoiceOrigin(threadId: string): boolean {
-  return mountedTargets.has(threadId)
+  return mountedTargets.has(threadId) || detachedDrafts.has(threadId)
 }
 
 export function captureComposerVoiceSubmitter(threadId: string): ComposerVoiceTarget['submit'] | null {
@@ -44,6 +54,12 @@ export function releaseComposerVoiceSubmittersForOrigin(threadId: string): void 
   }
 }
 
+export function forgetComposerVoiceOrigin(threadId: string): void {
+  releaseComposerVoiceSubmittersForOrigin(threadId)
+  detachedDrafts.delete(threadId)
+  pendingDrafts.delete(threadId)
+}
+
 export async function appendVoiceTranscript(
   threadId: string,
   transcript: string,
@@ -59,14 +75,15 @@ export async function appendVoiceTranscript(
     segments: [...stored.segments],
     images: [...stored.images],
     files: [...stored.files]
-  } : emptyDraft())
+  } : detachedDrafts.get(threadId) ?? emptyDraft())
   const next = appendTranscriptToDraft(current, trimmed)
   useComposerDraftStore.getState().saveDraft(threadId, next)
-  target?.apply(next)
-  if (send) {
-    const submit = target?.submit ?? (sessionId ? retainedSubmitters.get(sessionId)?.submit : undefined)
-    await submit?.(next)
-  }
+  const submit = send
+    ? target?.submit ?? (sessionId ? retainedSubmitters.get(sessionId)?.submit : undefined)
+    : undefined
+  if (target) target.apply(next)
+  else if (!submit) pendingDrafts.set(threadId, next)
+  await submit?.(next)
   return true
 }
 
@@ -76,6 +93,9 @@ export function appendTranscriptToDraft(
 ): ThreadComposerDraftInput {
   const trimmed = transcript.trim()
   if (!trimmed) return cloneDraft(draft)
+  if (!draft.text.trim()) {
+    return { ...cloneDraft(draft), text: trimmed, segments: [{ type: 'text', value: trimmed }] }
+  }
   const separator = draft.text.length > 0 && !/\s$/.test(draft.text) ? ' ' : ''
   const suffix = `${separator}${trimmed}`
   const segments = appendTextSegment(draft.segments, suffix, draft.text)
