@@ -5,7 +5,9 @@ html[data-desktop-pet-window] #root {
   overflow: hidden;
 }
 html[data-desktop-pet-detached] [data-composer-mascot-motion] { visibility: hidden; }
-[data-composer-root][data-pet-drag] { z-index: 100; }
+/* Beats the inline z-index on the composer root and mascot, so a held or returning mascot stays above the card. */
+[data-composer-root][data-pet-drag] { z-index: 100 !important; }
+[data-composer-root][data-pet-drag] [data-composer-mascot-motion] { z-index: 2 !important; }
 [data-composer-root][data-pet-drag] .composer-mascot-jelly { cursor: grabbing; }
 .desktop-pet-character { position: absolute; display: flex; flex-direction: column; align-items: center; }
 .desktop-pet-drag { border: 0; padding: 0; background: transparent; cursor: grab; touch-action: none; transform-origin: center bottom; }
@@ -37,6 +39,50 @@ html[data-desktop-pet-detached] [data-composer-mascot-motion] { visibility: hidd
 .desktop-pet-character[data-motion='off'] .composer-mascot-travel::before,
 .desktop-pet-character[data-motion='off'] .composer-mascot-trail::before,
 .desktop-pet-character[data-motion='off'] .composer-mascot-trail::after { animation: none !important; }
+.composer-mascot-trail[data-pet-return] { position: relative; isolation: isolate; }
+.composer-mascot-trail[data-pet-return]::after {
+  content: '';
+  position: absolute;
+  top: 46px;
+  left: 50%;
+  z-index: -1;
+  width: 38px;
+  height: 48px;
+  background:
+    radial-gradient(ellipse at 50% 2%, rgb(255 255 255 / 0.96) 0 7%, transparent 30%),
+    linear-gradient(180deg, #f8fbff 0%, #9fb5ff 27%, #5b76ee 55%, transparent 92%) center top / 8px 46px no-repeat,
+    linear-gradient(180deg, #dce6ff 0%, #7894f8 34%, transparent 88%) 8px 2px / 5px 35px no-repeat,
+    linear-gradient(180deg, #dce6ff 0%, #7894f8 34%, transparent 88%) calc(100% - 8px) 2px / 5px 35px no-repeat;
+  filter: drop-shadow(0 6px 5px color-mix(in srgb, #6f8dff 54%, transparent));
+  opacity: var(--pet-thrust, 0);
+  pointer-events: none;
+  transform: translateX(-50%) scaleY(calc(0.25 + 0.75 * var(--pet-thrust, 0)));
+  transform-origin: top center;
+}
+.desktop-pet-puff {
+  position: fixed;
+  z-index: 2147482001;
+  width: 9px;
+  height: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-secondary) 45%, transparent);
+  pointer-events: none;
+}
+.desktop-pet-ready-cue {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482000;
+  pointer-events: none;
+  --pet-cue-progress: 0;
+  background: var(--bg-primary);
+  opacity: calc(var(--pet-cue-progress) * 0.32);
+  -webkit-mask: radial-gradient(circle 64px at var(--pet-cue-x, 50%) var(--pet-cue-y, 50%), transparent 0 52%, #000 100%);
+  mask: radial-gradient(circle 64px at var(--pet-cue-x, 50%) var(--pet-cue-y, 50%), transparent 0 52%, #000 100%);
+  transition: opacity 120ms linear;
+}
+.desktop-pet-ready-cue[data-armed] { opacity: 0.7; transition-duration: 200ms; }
+.desktop-pet-ready-cue[data-leaving] { opacity: 0 !important; transition: opacity 160ms ease; }
 @media (prefers-reduced-motion: reduce) {
+  .desktop-pet-ready-cue { transition: none !important; }
   .desktop-pet-actions, .desktop-pet-reaction, .desktop-pet-reaction .dca-face-motion { transition: none; }
 }
