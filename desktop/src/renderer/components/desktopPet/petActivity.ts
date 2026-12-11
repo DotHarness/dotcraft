@@ -1,6 +1,7 @@
 import { clipText, firstSentence, flattenLine } from '../../../shared/activityLine'
 import { translate, type AppLocale } from '../../../shared/locales'
 import type { PetDecision, PetLineTone, PetStatus, PetStatusInfo } from '../../../shared/desktopPet'
+import type { OwnedChannelMessage } from '../../../shared/ownedThreads'
 import { isToolLikeItemType, type ConversationTurn, type ItemType } from '../../types/conversation'
 import type { PendingApproval, PendingUserInputRequest } from '../../stores/conversationStore'
 import { turnPatchTotals } from '../../stores/turnDiffs'
@@ -12,6 +13,7 @@ import { getStreamingToolDisplay } from '../../utils/streamingToolDisplay'
 import { isCodeModeExecItem } from '../../utils/codeModeExec'
 import { isToolItemLive } from '../../utils/toolCallAggregation'
 import { isEmptyCompletedTurn } from '../../utils/turnPresentation'
+import { extractChannelReplyText, isChannelReplyToolCall } from '../../utils/chatTranscript'
 import { stripWebCitations } from '../../utils/webCitations'
 
 export const PET_LINE_MAX = 60
@@ -47,6 +49,7 @@ export interface PetActivityInput {
   turnDiffs: ReadonlyMap<string, TurnDiff>
   /** Last finished turn the person has already looked at; a newer one reads as Ready. */
   readTurnId: string | null
+  channelMessages?: readonly OwnedChannelMessage[]
 }
 
 export function flattenPetLine(source: string, max = PET_LINE_MAX): string {
@@ -72,8 +75,33 @@ function liveToolLine(turn: ConversationTurn, locale: AppLocale): string {
   return live.length > 1 ? `${label} ${translate(locale, 'desktopPet.status.more', { count: live.length - 1 })}` : label
 }
 
+function latestChannelReply(turn: ConversationTurn, channelMessages: readonly OwnedChannelMessage[]): string {
+  for (let index = channelMessages.length - 1; index >= 0; index -= 1) {
+    const message = channelMessages[index]
+    if (message.turnId === turn.id && message.text.trim()) return message.text
+  }
+  for (let index = turn.items.length - 1; index >= 0; index -= 1) {
+    const item = turn.items[index]
+    if (!isChannelReplyToolCall(item)) continue
+    if (item.status === 'completed' && (item.success === false || Boolean(item.errorCode || item.errorMessage))) continue
+    const text = extractChannelReplyText(item)
+    if (text.trim()) return text
+  }
+  return ''
+}
+
 function runningLine(input: PetActivityInput, turn: ConversationTurn): string {
   const { locale } = input
+  if (input.channelMessages) {
+    for (let index = turn.items.length - 1; index >= 0; index -= 1) {
+      const item = turn.items[index]
+      if (!isChannelReplyToolCall(item)) continue
+      const text = stripWebCitations(extractChannelReplyText(item), true)
+      if (text.trim()) return firstSentence(text, PET_LINE_MAX)
+    }
+    if (input.streamingReasoning.trim()) return firstSentence(input.streamingReasoning, PET_LINE_MAX)
+    return translate(locale, 'desktopPet.status.thinking')
+  }
   const live = liveToolLine(turn, locale)
   if (live) return flattenPetLine(live)
   const streamingMessage = stripWebCitations(input.streamingMessage, true)
@@ -113,7 +141,10 @@ function resolveLine(
   }
   if (turn?.status === 'cancelled') return { line: translate(locale, 'desktopPet.status.stopped'), lineTone: 'neutral' }
   if (turn?.status === 'completed') {
-    const summary = firstSentence(stripWebCitations(newest(turn, 'agentMessage', 'text')), PET_LINE_MAX)
+    const raw = input.channelMessages
+      ? latestChannelReply(turn, input.channelMessages)
+      : newest(turn, 'agentMessage', 'text')
+    const summary = firstSentence(stripWebCitations(raw), PET_LINE_MAX)
     return status === 'review'
       ? { line: summary || translate(locale, 'desktopPet.status.review'), lineTone: 'success' }
       : { line: summary, lineTone: 'neutral' }
@@ -126,9 +157,12 @@ export function derivePetActivity(input: PetActivityInput): PetStatusInfo {
   if (!input.threadId) return { status: 'idle', title, line: '', lineTone: 'neutral', turnId: '', canStop: false }
   const { turnStatus } = input
   const turn = input.turns[input.turns.length - 1]
-  const emptyCompletion = turn != null && isEmptyCompletedTurn(turn, (input.turnDiffs.get(turn.id)?.files.length ?? 0) > 0)
+  const isSilentCompleted = (candidate: ConversationTurn): boolean => input.channelMessages
+    ? candidate.status === 'completed' && !candidate.error && !latestChannelReply(candidate, input.channelMessages)
+    : isEmptyCompletedTurn(candidate, (input.turnDiffs.get(candidate.id)?.files.length ?? 0) > 0)
+  const emptyCompletion = turn != null && isSilentCompleted(turn)
   const displayTurn = emptyCompletion
-    ? input.turns.findLast((candidate) => !isEmptyCompletedTurn(candidate, (input.turnDiffs.get(candidate.id)?.files.length ?? 0) > 0))
+    ? input.turns.findLast((candidate) => !isSilentCompleted(candidate))
     : turn
   const decision = input.approval && input.approval.locallySubmittedDecision == null ? input.approval : null
   const running = turnStatus === 'running'

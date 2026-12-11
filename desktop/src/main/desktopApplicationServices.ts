@@ -1,4 +1,6 @@
 import type { PairedComputersManager } from './pairedComputers/pairedComputersManager'
+import type { DesktopOwnedChannelStore } from './threadTasks/ownedChannelStore'
+import type { OwnedChannelMcpServer } from './threadTasks/ownedChannelMcpServer'
 import type { DesktopOwnedThreads } from './threadTasks/ownedThreads'
 import type { BrowserWindow } from 'electron'
 import type { AppSettings } from './settings'
@@ -18,6 +20,10 @@ export interface DesktopApplicationServices {
   toolConfirm: DesktopToolConfirmManager
   tasks: DesktopThreadTasks
   ownedThreads: DesktopOwnedThreads
+  ownedChannels: DesktopOwnedChannelStore
+  ownedChannelMcp: OwnedChannelMcpServer
+  setWindowViewingOwnedChannel(windowId: number, threadId: string | null): void
+  markOwnedChannelRead(threadId: string): void
   readonly pairedComputers: PairedComputersManager
   windows: Map<number, DesktopWindowRuntime>
   notifyWindowAttention: WindowAttentionNotifier

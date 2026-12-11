@@ -9,6 +9,7 @@ import { useConnectionStore } from '../../stores/connectionStore'
 import { runningTurnFiles } from '../../stores/turnDiffs'
 import { useThreadStore } from '../../stores/threadStore'
 import { useOwnedThreadsStore } from '../../stores/ownedThreadsStore'
+import { useOwnedChannelMessages } from '../../stores/ownedChannelStore'
 import { ChatTranscript } from './ChatTranscript'
 import { useThreadHistoryStore, type HistoryGap } from '../../stores/threadHistoryStore'
 import { useUIStore } from '../../stores/uiStore'
@@ -30,7 +31,8 @@ import { getTurnContextHandoff } from '../../types/contextHandoff'
 import { getSpawnedFromThreadId } from '../../utils/subAgentThreads'
 import { findSupersededRetryTurnIds } from '../../utils/failedTurnResume'
 import { isVisibleQueuedInput, isVisibleUserMessage } from '../../utils/visibleUserMessage'
-import { isEmptyCompletedTurn, isSilentTurn } from '../../utils/turnPresentation'
+import { isEmptyCompletedTurn } from '../../utils/turnPresentation'
+import { isChannelReplyToolCall } from '../../utils/chatTranscript'
 import { estimateQueuedInputDockHeightPx } from './queuedInputDockLayout'
 import { TurnNavigation } from './turnNavigation/TurnNavigation'
 import { ConversationAsides } from './conversationAside/ConversationAside'
@@ -97,15 +99,9 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
   )
   const threadStartLoaded = historyHeadLoaded && turns.length > 0 && !gapIdBeforeTurn.has(turns[0].id)
   const ownedRecord = useOwnedThreadsStore((s) => s.records.find((record) => record.threadId === activeThreadId))
-  const silentReplyToken = ownedRecord?.silentReplyToken
   const chat = ownedRecord?.presentation === 'chat'
-  const hiddenTurnIds = useMemo(() => {
-    const hidden = new Set(findSupersededRetryTurnIds(turns))
-    if (silentReplyToken) {
-      for (const turn of turns) if (isSilentTurn(turn, silentReplyToken)) hidden.add(turn.id)
-    }
-    return hidden
-  }, [turns, silentReplyToken])
+  const channelMessages = useOwnedChannelMessages(chat ? activeThreadId : null)
+  const hiddenTurnIds = useMemo(() => new Set(findSupersededRetryTurnIds(turns)), [turns])
   const turnDiffs = useConversationStore((s) => s.turnDiffs)
   const visibleTurns = useMemo(() => turns.filter((turn) => !hiddenTurnIds.has(turn.id)
     && (!isEmptyCompletedTurn(turn, (turnDiffs.get(turn.id)?.files.length ?? 0) > 0)
@@ -130,13 +126,17 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
 
   // Only the latest Turn changes during normal streaming, and ResizeObserver already
   // handles height-only changes, so do not walk the full history on every text delta.
-  const latestTurnItemCount = turns[turns.length - 1]?.items.length ?? 0
+  const latestTurn = turns[turns.length - 1]
+  const latestTurnItemCount = latestTurn?.items.length ?? 0
+  const latestChannelStreamingLength = chat && latestTurn
+    ? latestTurn.items.reduce((sum, item) => sum + (isChannelReplyToolCall(item) ? (item.argumentsPreview?.length ?? 0) : 0), 0)
+    : 0
   const contentLength = turns.length + latestTurnItemCount +
-    streamingMessage.length +
+    (chat ? channelMessages.length + latestChannelStreamingLength : streamingMessage.length) +
     (showThinkingContent ? streamingReasoning.length : 0) +
     (streamRetry?.attempt ?? 0) +
     (turnStatus === 'running' && activeTurnId ? activeTurnId.length : 0) +
-    (turnStatus === 'running' ? (streamingMessageLastDeltaAt ?? 0) : 0) +
+    (turnStatus === 'running' && !chat ? (streamingMessageLastDeltaAt ?? 0) : 0) +
     (systemLabel?.length ?? 0)
 
   const { scrollRef, showScrollButton, scrollToBottom } = useTranscriptViewport(
@@ -176,6 +176,7 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
           {chat ? (
             <ChatTranscript
               turns={turns}
+              channelMessages={channelMessages}
               hiddenTurnIds={hiddenTurnIds}
               gapIdBeforeTurn={gapIdBeforeTurn}
               historyComplete={historyHeadLoaded && historyGaps.length === 0}

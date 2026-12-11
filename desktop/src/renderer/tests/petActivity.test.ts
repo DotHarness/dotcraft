@@ -123,6 +123,29 @@ describe('derivePetActivity', () => {
     expect(Array.from(info.title)).toHaveLength(48)
     expect(info.title.endsWith('…')).toBe(true)
   })
+  it('uses channel replies instead of raw streaming text for channel-backed owned threads', () => {
+    const silent = turn('completed', [item({ type: 'agentMessage', text: 'Internal monologue' })], { id: 'silent' })
+    expect(derivePetActivity(input({ turns: [silent], channelMessages: [] })))
+      .toMatchObject({ status: 'idle', line: '' })
+
+    const streamingReply = item({
+      type: 'mcpToolCall',
+      status: 'streaming',
+      pluginNamespace: 'conductor_channel',
+      toolName: 'reply',
+      argumentsPreview: '{"text":"Two chats finished. Next step?"'
+    })
+    expect(derivePetActivity(running([streamingReply], {
+      streamingMessage: 'Should not leak',
+      channelMessages: []
+    }))).toMatchObject({ status: 'running', line: 'Two chats finished' })
+
+    const delivered = turn('completed', [item({ type: 'agentMessage', text: 'Internal scratchpad' })], { id: 'turn-reply' })
+    expect(derivePetActivity(input({
+      turns: [delivered],
+      channelMessages: [{ id: 'ch-1', threadId: 't-1', turnId: 'turn-reply', text: 'Build is green.', createdAt: '2026-01-01T00:00:00Z' }]
+    }))).toMatchObject({ status: 'review', line: 'Build is green' })
+  })
 })
 
 describe('flattenPetLine', () => {

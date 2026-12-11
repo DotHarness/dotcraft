@@ -5,6 +5,11 @@ import {
   getClientAdditionalMcpServers,
   prepareClientAdditionalMcpServers
 } from './repl/nodeReplMcpBindings'
+import {
+  getOwnedChannelMcpRevision,
+  getOwnedChannelMcpServer,
+  prepareOwnedChannelMcp
+} from './threadTasks/ownedChannelBindings'
 import { devServerToolDefinitions, devServerToolNames, handleDevServerToolCall } from './devServers/devServerTools'
 import devServerGuidance from './prompts/devServers.md?raw'
 import cdpDebuggingGuidance from './prompts/cdpDebugging.md?raw'
@@ -32,7 +37,7 @@ import {
 } from './desktopTerminalTools'
 import type { ThreadTaskConnection, ThreadTaskWorkspace } from './threadTasks/childThreads'
 import { readAppServerErrorFields } from '../shared/appServerError'
-import { isOwnedThreadId } from '../shared/ownedThreads'
+import { isOwnedChannelThreadId, isOwnedThreadId, OWNED_CHANNEL_MCP_SERVER } from '../shared/ownedThreads'
 import {
   CREATE_THREAD_DESCRIPTION,
   CREATE_THREAD_PROPERTIES,
@@ -177,11 +182,19 @@ const TOOL_NAMES = new Set([
 ])
 
 function desktopThreadContextRevision(threadId: string, client: DesktopBindingClient): string {
-  return `${isOwnedThreadId(threadId)}\0${creatorContextRevision(threadId)}\0${linkedChatsContextFingerprint(threadId)}\0${getClientAdditionalMcpRevision(client)}`
+  return `${isOwnedThreadId(threadId)}\0${isOwnedChannelThreadId(threadId)}\0${creatorContextRevision(threadId)}\0${linkedChatsContextFingerprint(threadId)}\0${getClientAdditionalMcpRevision(client)}\0${getOwnedChannelMcpRevision(threadId)}`
 }
 
 const bindings = new DesktopThreadBindings({
-  prepareClient: (client, local) => (local ? prepareClientAdditionalMcpServers(client) : undefined),
+  prepareClient: (client, local) => {
+    if (!local) return undefined
+    const tasks = [
+      prepareClientAdditionalMcpServers(client),
+      prepareOwnedChannelMcp()
+    ].filter((task): task is Promise<unknown> => task !== undefined)
+    if (tasks.length === 0) return undefined
+    return Promise.all(tasks).then(() => undefined)
+  },
   withTools: withDesktopThreadDynamicTools,
   includesTools: requestIncludesDesktopThreadTools,
   contextRevision: desktopThreadContextRevision
@@ -610,28 +623,45 @@ function withDesktopThreadDynamicTools(params: unknown, local: boolean, client: 
   const existingAdditionalContext = isRecord(params.additionalContext)
     ? params.additionalContext
     : {}
+  const startsThread = !('threadId' in params)
+  const threadId = typeof params.threadId === 'string' ? params.threadId : null
+  const ownedChannelServer = local ? getOwnedChannelMcpServer(threadId) : undefined
   const runtimeAdditionalMcpServers = local ? getClientAdditionalMcpServers(client) : undefined
+  const combinedRuntimeMcpServers = runtimeAdditionalMcpServers !== undefined || ownedChannelServer !== undefined
+    ? [
+        ...(runtimeAdditionalMcpServers ?? []),
+        ...(ownedChannelServer ? [ownedChannelServer] : [])
+      ]
+    : undefined
   const existingAdditionalMcpServers = Array.isArray(params.additionalMcpServers)
     ? params.additionalMcpServers
     : undefined
-  const mergedAdditionalMcpServers = runtimeAdditionalMcpServers !== undefined
+  const mergedAdditionalMcpServers = combinedRuntimeMcpServers !== undefined
     ? [
         ...(existingAdditionalMcpServers ?? []).filter(
-          (server) => !isRecord(server) || !runtimeAdditionalMcpServers.some((added) => added.name === server.name)
+          (server) => !isRecord(server) || !combinedRuntimeMcpServers.some((added) => added.name === server.name)
         ),
-        ...runtimeAdditionalMcpServers
+        ...combinedRuntimeMcpServers
       ]
     : existingAdditionalMcpServers
-
-  const startsThread = !('threadId' in params)
-  const threadId = typeof params.threadId === 'string' ? params.threadId : null
+  const existingConfig = isRecord(params.config) ? params.config : {}
+  const existingExcluded = Array.isArray(existingConfig.codeModeExcludedNamespaces)
+    ? existingConfig.codeModeExcludedNamespaces.filter((ns): ns is string => typeof ns === 'string')
+    : []
+  const mergedExcluded = [
+    ...new Set([
+      ...existingExcluded,
+      DESKTOP_CONVERSATION_TOOL_NAMESPACE,
+      ...(ownedChannelServer ? [OWNED_CHANNEL_MCP_SERVER] : [])
+    ])
+  ]
   return {
     ...params,
     ...(startsThread
       ? {
           config: {
-            ...(isRecord(params.config) ? params.config : {}),
-            codeModeExcludedNamespaces: [DESKTOP_CONVERSATION_TOOL_NAMESPACE]
+            ...existingConfig,
+            codeModeExcludedNamespaces: mergedExcluded
           }
         }
       : {}),

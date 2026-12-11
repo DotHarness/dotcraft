@@ -1,13 +1,25 @@
+import {
+  OWNED_CHANNEL_MCP_SERVER,
+  OWNED_CHANNEL_REPLY_TOOL,
+  type OwnedChannelMessage
+} from '../../shared/ownedThreads'
 import type { ConversationItem, ConversationTurn } from '../types/conversation'
 import { isThreadActionToolItem, parseThreadToolAction, turnNextStep } from './threadToolDisplay'
+import { extractPartialJsonStringValue } from './toolCallDisplay'
 import { isVisibleUserMessage } from './visibleUserMessage'
 
+export interface ChatReplyMessage {
+  id: string
+  text: string
+  createdAt: string
+  streaming?: boolean
+}
+
 export type ChatGroupPart =
-  | { kind: 'message'; key: string; item: ConversationItem; turnId: string }
+  | { kind: 'message'; key: string; message: ChatReplyMessage; turnId: string }
   | { kind: 'cards'; key: string; turnId: string }
   | { kind: 'nextStep'; key: string; turnId: string }
 
-/** What woke a turn when it was not the person: a followed chat's report, a check-in, or a scheduled task. */
 export type ChatOrigin =
   | { kind: 'chat'; threadId: string; label?: string; waiting?: true }
   | { kind: 'checkIn' }
@@ -24,12 +36,20 @@ const GROUP_MS = 5 * 60_000
 const REPLY_TIME_GAP_MS = 10 * 60_000
 const PERSON_TIME_GAP_MS = 60 * 60_000
 
-function isChatMessage(item: ConversationItem): boolean {
-  return item.type === 'agentMessage'
-    && item.status === 'completed'
-    && Boolean(item.text?.trim())
-    && !item.questions?.length
-    && (item.deliveryMode === 'async' || item.phase !== 'commentary')
+export function isChannelReplyToolCall(item: ConversationItem): boolean {
+  return item.type === 'mcpToolCall'
+    && item.pluginNamespace === OWNED_CHANNEL_MCP_SERVER
+    && (item.toolName === OWNED_CHANNEL_REPLY_TOOL || item.functionName === OWNED_CHANNEL_REPLY_TOOL)
+}
+
+export function extractChannelReplyText(item: ConversationItem): string {
+  if (typeof item.arguments?.text === 'string') return item.arguments.text
+  if (item.argumentsPreview) return extractPartialJsonStringValue(item.argumentsPreview, 'text') ?? ''
+  return ''
+}
+
+function isFailedToolCall(item: ConversationItem): boolean {
+  return item.status === 'completed' && (item.success === false || Boolean(item.errorCode || item.errorMessage))
 }
 
 function turnOrigin(turn: ConversationTurn, opensThread: boolean): ChatOrigin | undefined {
@@ -58,18 +78,26 @@ export function onlyStartedChatTurn(turns: readonly ConversationTurn[]): Convers
   return first?.turn ?? null
 }
 
-/** Flattens turns into a messenger sequence of the person's messages, grouped replies, chat cards, next-step questions, and time lines. */
 export function buildChatEntries(
   turns: readonly ConversationTurn[],
   hiddenTurnIds: ReadonlySet<string>,
   gapIdBeforeTurn: ReadonlyMap<string, number>,
-  nowMs: number
+  nowMs: number,
+  channelMessages: readonly OwnedChannelMessage[] = []
 ): ChatEntry[] {
   const entries: ChatEntry[] = []
   let previous: { role: 'person' | 'reply'; ms: number } | null = null
   let spokeYet = false
   let group: Extract<ChatEntry, { kind: 'group' }> | null = null
   let groupMs = 0
+
+  const messagesByTurn = new Map<string, OwnedChannelMessage[]>()
+  for (const message of channelMessages) {
+    if (!message.turnId) continue
+    const list = messagesByTurn.get(message.turnId)
+    if (list) list.push(message)
+    else messagesByTurn.set(message.turnId, [message])
+  }
 
   const stamp = (role: 'person' | 'reply', at: string): void => {
     const ms = Date.parse(at)
@@ -100,8 +128,25 @@ export function buildChatEntries(
       group = null
     }
     if (hiddenTurnIds.has(turn.id)) return
-    // The introduction's greeting opens the thread from a kickoff, but nothing woke it.
     let origin = turnOrigin(turn, index === 0 && gapId === undefined)
+    const persisted = messagesByTurn.get(turn.id) ?? []
+    const persistedByCallId = new Map<string, OwnedChannelMessage>()
+    for (const message of persisted) {
+      if (message.callId) persistedByCallId.set(message.callId, message)
+    }
+    const emittedMessageIds = new Set<string>()
+
+    const emitReply = (key: string, message: ChatReplyMessage): void => {
+      stamp('reply', message.createdAt)
+      const ms = Date.parse(message.createdAt)
+      if (origin) group = null
+      const target = groupFor(key, ms)
+      if (origin) target.origin = origin
+      origin = undefined
+      target.parts.push({ kind: 'message', key, message, turnId: turn.id })
+      groupMs = ms
+    }
+
     for (const item of turn.items) {
       const at = item.createdAt ?? turn.startedAt
       if (origin?.kind === 'automation' && item.type === 'userMessage' && item.triggerKind === 'automation') continue
@@ -109,17 +154,41 @@ export function buildChatEntries(
         stamp('person', at)
         entries.push({ kind: 'person', key: item.id, item })
         group = null
-      } else if (isChatMessage(item)) {
-        stamp('reply', at)
-        const ms = Date.parse(at)
-        if (origin) group = null
-        const target = groupFor(item.id, ms)
-        if (origin) target.origin = origin
-        origin = undefined
-        target.parts.push({ kind: 'message', key: item.id, item, turnId: turn.id })
-        groupMs = ms
+      } else if (isChannelReplyToolCall(item)) {
+        const stored = item.toolCallId ? persistedByCallId.get(item.toolCallId) : undefined
+        if (stored) {
+          if (!emittedMessageIds.has(stored.id)) {
+            emittedMessageIds.add(stored.id)
+            emitReply(stored.callId ?? stored.id, {
+              id: stored.id,
+              text: stored.text,
+              createdAt: stored.createdAt
+            })
+          }
+          continue
+        }
+        if (isFailedToolCall(item)) continue
+        const text = extractChannelReplyText(item)
+        if (!text.trim()) continue
+        emitReply(item.toolCallId ?? item.id, {
+          id: item.toolCallId ?? item.id,
+          text,
+          createdAt: at,
+          streaming: item.status !== 'completed'
+        })
       }
     }
+
+    for (const stored of persisted) {
+      if (emittedMessageIds.has(stored.id)) continue
+      emittedMessageIds.add(stored.id)
+      emitReply(stored.callId ?? stored.id, {
+        id: stored.id,
+        text: stored.text,
+        createdAt: stored.createdAt
+      })
+    }
+
     if (turn.items.some((item) => isThreadActionToolItem(item) && parseThreadToolAction(item))) {
       groupFor(`cards-${turn.id}`, Date.parse(turn.completedAt ?? turn.startedAt))
         .parts.push({ kind: 'cards', key: `cards-${turn.id}`, turnId: turn.id })

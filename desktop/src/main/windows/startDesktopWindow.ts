@@ -88,12 +88,16 @@ export function startDesktopWindow(
     features
   )
   ctx.disposers.push(() => {
+    application.setWindowViewingOwnedChannel(win.id, null)
     void releaseVoice()
   })
   registerThreadTasksIpc(
     {
       tasks: application.tasks,
       ownedThreads: application.ownedThreads,
+      ownedChannels: application.ownedChannels,
+      markOwnedChannelRead: (threadId) => application.markOwnedChannelRead(threadId),
+      setViewingOwnedChannel: (threadId) => application.setWindowViewingOwnedChannel(win.id, threadId),
       ensureOwnedThread: (request) => ensureOwnedThread(ctx, application.ownedThreads, request),
       setOwnedThreadPaused: (threadId, paused) => setOwnedThreadPaused(ctx, application.ownedThreads, threadId, paused),
       archiveOwnedThread: (threadId) => archiveOwnedThread(ctx, application.ownedThreads, threadId),

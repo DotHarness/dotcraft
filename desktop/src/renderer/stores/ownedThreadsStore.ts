@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { setOwnedThreadIds, type OwnedThreadRecord } from '../../shared/ownedThreads'
+import { setOwnedChannelThreadIds, setOwnedThreadIds, type OwnedThreadRecord } from '../../shared/ownedThreads'
 
 interface OwnedThreadsState {
   records: readonly OwnedThreadRecord[]
@@ -10,6 +10,7 @@ export const useOwnedThreadsStore = create<OwnedThreadsState>((set) => ({
   records: [],
   setRecords(records) {
     setOwnedThreadIds(records.map((record) => record.threadId))
+    setOwnedChannelThreadIds(records.filter((record) => record.presentation === 'chat').map((record) => record.threadId))
     set({ records })
   }
 }))

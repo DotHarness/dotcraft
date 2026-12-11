@@ -67,6 +67,7 @@ import { SettingsSidebar } from './components/layout/SettingsSidebar'
 import { SettingsDialog } from './components/settings/SettingsDialog'
 import { SettingsPendingRestartBanner } from './components/settings/SettingsPendingRestartBanner'
 import { startOwnedThreadsSync } from './stores/ownedThreadsStore'
+import { startOwnedChannelSync } from './stores/ownedChannelStore'
 import { startOwnedThreadActivityTracking } from './stores/ownedThreadActivityStore'
 import { startSpaceTracking, useActiveSpace } from './stores/spaceStore'
 import { ConversationPanel } from './components/layout/ConversationPanel'
@@ -445,6 +446,7 @@ export function App(): JSX.Element {
   }, [])
 
   useEffect(() => startOwnedThreadsSync(), [])
+  useEffect(() => startOwnedChannelSync(), [])
   useEffect(() => startOwnedThreadActivityTracking(), [])
   useEffect(() => startSpaceTracking(), [])
   useEffect(() => startConductorProactive(), [])

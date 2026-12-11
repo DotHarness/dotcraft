@@ -107,6 +107,10 @@ export function installDesktopApiMock(overrides: ApiOverrides<Api>): Api {
       sendOwned: async () => undefined,
       onProjectConnected: () => () => undefined,
       onOwnedChanged: () => () => undefined,
+      listOwnedChannels: async () => [],
+      markOwnedChannelRead: async () => undefined,
+      setOwnedChannelViewing: async () => undefined,
+      onOwnedChannelChanged: () => () => undefined,
       ...overrides.threadTasks
     },
     window: { onOpenThread: () => () => undefined, onOpenWhatsNew: () => () => undefined, ...overrides.window },

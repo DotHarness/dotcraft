@@ -2,6 +2,7 @@ import { Pause } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { useLinkedChats } from '../../stores/linkedChatsStore'
 import { useOwnedThread } from '../../stores/ownedThreadsStore'
+import { useOwnedChannelUnreadCount } from '../../stores/ownedChannelStore'
 import { useOwnedThreadUnreadCount, useThreadAcrossWorkspaces } from '../../stores/ownedThreadActivityStore'
 import { useThreadStore } from '../../stores/threadStore'
 import { isThreadUnread } from '../../utils/threadReadState'
@@ -30,7 +31,9 @@ export function ThreadStatusIndicator({
   const waitingOnApproval = useThreadStore((s) => s.pendingApprovalThreadIds.has(threadId))
   const waitingOnInput = useThreadStore((s) => s.pendingUserInputThreadIds.has(threadId))
   const linkedChats = useLinkedChats(includeLinkedChats ? threadId : null)
-  const unreadCount = useOwnedThreadUnreadCount(unreadVariant === 'count' ? threadId : null)
+  const channelBacked = ownedThread?.presentation === 'chat'
+  const channelUnreadCount = useOwnedChannelUnreadCount(channelBacked ? threadId : null)
+  const unreadCount = useOwnedThreadUnreadCount(!channelBacked && unreadVariant === 'count' ? threadId : null)
 
   const runtime = snapshot ?? thread?.runtime
   const ownWaiting = useThreadWaitingStatus(threadId, {
@@ -72,9 +75,14 @@ export function ThreadStatusIndicator({
       </span>
     )
   }
-  if (!thread || active || thread.status !== 'active' || !isThreadUnread(thread)) return null
+  if (active) return null
+  if (channelBacked) {
+    if ((thread && thread.status !== 'active') || channelUnreadCount <= 0) return null
+  } else if (!thread || thread.status !== 'active' || !isThreadUnread(thread)) {
+    return null
+  }
   if (unreadVariant === 'count') {
-    const count = Math.max(1, unreadCount)
+    const count = channelBacked ? channelUnreadCount : Math.max(1, unreadCount)
     const display = count > 99 ? '99+' : String(count)
     return (
       <ActionTooltip label={t('threadEntry.unread')}>

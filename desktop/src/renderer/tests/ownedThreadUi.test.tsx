@@ -9,6 +9,7 @@ import {
   registerDesktopPluginThreadMenuItems
 } from '../plugins/desktopPluginRegistry'
 import { useOwnedThreadsStore } from '../stores/ownedThreadsStore'
+import { useOwnedChannelStore } from '../stores/ownedChannelStore'
 import { useThreadStore } from '../stores/threadStore'
 import { installDesktopApiMock } from './desktopApiMock'
 
@@ -38,7 +39,8 @@ describe('Owned thread host UI', () => {
     cleanup()
     clearDesktopPluginRegistry()
     useOwnedThreadsStore.getState().setRecords([])
-    useThreadStore.setState({ activeThreadId: null, activeThread: null, pendingApprovalThreadIds: new Set() })
+    useOwnedChannelStore.getState().reset()
+    useThreadStore.setState({ activeThreadId: null, activeThread: null, threadList: [], pendingApprovalThreadIds: new Set() })
   })
 
   it('toggles cleanly between active waiting and paused icon without hook order errors', () => {
@@ -89,5 +91,42 @@ describe('Owned thread host UI', () => {
     fireEvent.click(resumeItem)
     expect(onResume).toHaveBeenCalledTimes(1)
     disposeMenu()
+  })
+
+  it('drives unread counts for chat-presented owned threads solely from the channel store', () => {
+    installDesktopApiMock({ settings: { get: async () => ({ locale: 'en' }) as never } })
+    const conductor: OwnedThreadRecord = {
+      ...OWNED_RECORD,
+      pluginId: 'conductor',
+      key: 'conductor',
+      presentation: 'chat',
+      paused: undefined
+    }
+    useOwnedThreadsStore.getState().setRecords([conductor])
+    useThreadStore.setState({
+      activeThreadId: 'other-thread',
+      pendingApprovalThreadIds: new Set(),
+      threadList: [{
+        id: conductor.threadId,
+        status: 'active',
+        readState: { revision: 'r1', firstUnread: { type: 'turn', turnId: 'silent-turn' } }
+      } as never]
+    })
+
+    useOwnedChannelStore.getState().setSnapshots([{ threadId: conductor.threadId, messages: [], unreadCount: 0 }])
+    const { rerender } = render(
+      <LocaleProvider>
+        <ThreadStatusIndicator threadId={conductor.threadId} active={false} unreadVariant="count" />
+      </LocaleProvider>
+    )
+    expect(screen.queryByTestId(`thread-unread-count-${conductor.threadId}`)).toBeNull()
+
+    useOwnedChannelStore.getState().setSnapshots([{ threadId: conductor.threadId, messages: [], unreadCount: 2 }])
+    rerender(
+      <LocaleProvider>
+        <ThreadStatusIndicator threadId={conductor.threadId} active={false} unreadVariant="count" />
+      </LocaleProvider>
+    )
+    expect(screen.getByTestId(`thread-unread-count-${conductor.threadId}`)).toHaveTextContent('2')
   })
 })

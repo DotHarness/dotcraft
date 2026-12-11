@@ -1,6 +1,5 @@
 import type { Notification } from 'electron'
 import {
-  isSilentReplyToken,
   PROJECT_CONNECTED_CHANNEL,
   type BackgroundCheckInRequest,
   type BackgroundCheckInResult,
@@ -25,7 +24,6 @@ interface ThreadSummaryWithReadStateWire extends ActiveThreadSummaryWire {
 }
 
 interface OwnedThreadNotificationState {
-  checkInTurnIds: Set<string>
   titleByThreadId: Map<string, string>
   activeNotifications: Map<string, Notification>
 }
@@ -36,7 +34,6 @@ function stateFor(ctx: DesktopWindowRuntime): OwnedThreadNotificationState {
   let state = states.get(ctx)
   if (!state) {
     state = {
-      checkInTurnIds: new Set(),
       titleByThreadId: new Map(),
       activeNotifications: new Map()
     }
@@ -69,7 +66,6 @@ export function attachOwnedThreadNotificationCleanup(ctx: DesktopWindowRuntime):
     if (!state) return
     for (const notification of state.activeNotifications.values()) notification.close()
     state.activeNotifications.clear()
-    state.checkInTurnIds.clear()
     state.titleByThreadId.clear()
   }
 }
@@ -192,96 +188,30 @@ export async function startOwnedThreadBackgroundCheckIn(
     )
     const state = stateFor(ctx)
     if (request.notificationTitle) state.titleByThreadId.set(record.threadId, request.notificationTitle)
-    if (started.turn?.id) state.checkInTurnIds.add(started.turn.id)
     return { started: true, turnId: started.turn?.id }
   } catch {
     return { started: false }
   }
 }
 
-export function observeOwnedThreadNotification(
+export function showOwnedChannelNotification(
   ctx: DesktopWindowRuntime,
-  entry: WorkspaceConnectionEntry,
-  method: string,
-  params: unknown
-): void {
-  if (!params || typeof params !== 'object') return
-  const payload = params as Record<string, unknown>
-  const threadId = typeof payload.threadId === 'string' ? payload.threadId : ''
-  if (!threadId) return
-  const record = ctx.app?.ownedThreads?.findByThreadId(threadId)
-  if (!record) return
-
-  const state = stateFor(ctx)
-
-  if (method === 'thread/readState/changed') {
-    const readState = payload.readState as { firstUnread?: unknown } | undefined
-    if (readState && readState.firstUnread == null) {
-      dismissOwnedNotification(state, threadId)
-    }
-    return
-  }
-
-  if (method !== 'turn/completed') return
-  const turn = payload.turn as { id?: string; status?: string } | undefined
-  const turnId = typeof turn?.id === 'string' ? turn.id : (typeof payload.turnId === 'string' ? payload.turnId : '')
-  const checkIn = state.checkInTurnIds.delete(turnId)
-
-  void handleOwnedTurnCompleted(ctx, entry, record, state, turnId, checkIn).catch(() => {})
-}
-
-async function handleOwnedTurnCompleted(
-  ctx: DesktopWindowRuntime,
-  entry: WorkspaceConnectionEntry,
   record: OwnedThreadRecord,
-  state: OwnedThreadNotificationState,
-  turnId: string,
-  checkIn: boolean
-): Promise<void> {
-  const page = await entry.client.sendRequest<{
-    data?: Array<{
-      id?: string
-      status?: string
-      items?: Array<{ type?: string; payload?: { text?: string; phase?: string; deliveryMode?: string } }>
-    }>
-  }>('thread/turns/list', {
-    threadId: record.threadId,
-    itemsView: 'summary',
-    sortDirection: 'descending',
-    limit: 1
-  })
-  const latest = page.data?.[0]
-  if (!latest || (turnId && latest.id && latest.id !== turnId)) return
-
-  const reply = latest.items
-    ?.findLast(
-      (item) => item.type === 'agentMessage' && item.payload?.phase === 'final_answer' && item.payload?.deliveryMode !== 'async' && item.payload?.text
-    )
-    ?.payload?.text
-
-  if (reply?.trim() ? record.silentReplyToken && isSilentReplyToken(reply, record.silentReplyToken) : checkIn) {
-    const threadRead = await entry.client.sendRequest<{
-      thread?: { readState?: { revision?: string; firstUnread?: { turnId?: string } | null } }
-    }>('thread/read', { threadId: record.threadId })
-    const revision = threadRead.thread?.readState?.revision
-    if (revision && threadRead.thread?.readState?.firstUnread?.turnId === turnId) {
-      await entry.client.sendRequest('thread/readState/update', {
-        threadId: record.threadId,
-        expectedRevision: revision,
-        operation: { type: 'read' }
-      })
-    }
-    return
-  }
-
-  if (!reply?.trim()) return
+  text: string
+): void {
+  if (!text.trim()) return
   const win = ctx.mainWindow
   if (!win || win.isDestroyed() || win.isFocused()) return
   if (ctx.settings.notifications?.questions === false && ctx.settings.notifications?.approvalRequests === false) return
+  const entry = [...ctx.workspaceConnections.values()].find(
+    (candidate) => candidate.workspacePath === record.workspacePath
+  ) ?? ctx.workspaceConnections.get(ctx.localProjectId(record.workspacePath))
+  if (!entry) return
+  const state = stateFor(ctx)
   const activation = notificationThreadActivation(ctx, entry, record.threadId)
   const notification = createDesktopNotification({
     title: state.titleByThreadId.get(record.threadId) || record.title,
-    body: formatOwnedNotificationPreview(reply)
+    body: formatOwnedNotificationPreview(text)
   }, {
     ...activation,
     open: () => {
@@ -299,6 +229,12 @@ async function handleOwnedTurnCompleted(
   })
   state.activeNotifications.set(record.threadId, notification)
   notification.show()
+}
+
+export function dismissOwnedChannelNotification(ctx: DesktopWindowRuntime, threadId: string): void {
+  const state = states.get(ctx)
+  if (!state) return
+  dismissOwnedNotification(state, threadId)
 }
 
 function dismissOwnedNotification(state: OwnedThreadNotificationState, threadId: string): void {

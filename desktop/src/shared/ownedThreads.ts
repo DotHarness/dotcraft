@@ -1,12 +1,33 @@
 import type { InputPart } from '@dotcraft/sdk/contracts'
 
 export const OWNED_THREADS_CHANGED_CHANNEL = 'threadTasks:owned-changed'
+export const OWNED_CHANNEL_CHANGED_CHANNEL = 'threadTasks:owned-channel-changed'
 export const LINKED_CHATS_CHANGED_CHANNEL = 'threadTasks:linked-changed'
 export const PROJECT_CONNECTED_CHANNEL = 'threadTasks:project-connected'
+
+export const OWNED_CHANNEL_MCP_SERVER = 'conductor_channel'
+export const OWNED_CHANNEL_REPLY_TOOL = 'reply'
+export const OWNED_CHANNEL_NO_REPLY_TOOL = 'no_reply_needed'
+
+export interface OwnedChannelMessage {
+  id: string
+  threadId: string
+  turnId?: string
+  callId?: string
+  text: string
+  createdAt: string
+}
+
+export interface OwnedChannelSnapshot {
+  threadId: string
+  messages: OwnedChannelMessage[]
+  unreadCount: number
+}
 
 export interface OwnedThreadConfig {
   developerInstructions: string
   approvalPolicy?: 'prompt' | 'autoApprove'
+  codeModeExcludedNamespaces?: string[]
 }
 
 export type OwnedThreadPresentation = 'chat'
@@ -17,7 +38,6 @@ export interface OwnedThreadRequest {
   space?: string
   title: string
   config: OwnedThreadConfig
-  silentReplyToken?: string
   presentation?: OwnedThreadPresentation
 }
 
@@ -29,7 +49,6 @@ export interface OwnedThreadRecord {
   threadId: string
   workspacePath: string
   fingerprint: string
-  silentReplyToken?: string
   presentation?: OwnedThreadPresentation
   paused?: boolean
   lastCheckIn?: OwnedThreadCheckIn
@@ -80,12 +99,8 @@ export interface ConnectedProjectEvent {
   workspacePath: string
 }
 
-export function isSilentReplyToken(text: string | null | undefined, token: string): boolean {
-  const unwrapped = text?.trim().replace(/^`+/, '').replace(/`+$/, '').trim()
-  return unwrapped === token
-}
-
 let ownedThreadIds: ReadonlySet<string> = new Set()
+let ownedChannelThreadIds: ReadonlySet<string> = new Set()
 
 export function setOwnedThreadIds(ids: Iterable<string>): void {
   ownedThreadIds = new Set(ids)
@@ -93,4 +108,12 @@ export function setOwnedThreadIds(ids: Iterable<string>): void {
 
 export function isOwnedThreadId(id: unknown): boolean {
   return typeof id === 'string' && ownedThreadIds.has(id)
+}
+
+export function setOwnedChannelThreadIds(ids: Iterable<string>): void {
+  ownedChannelThreadIds = new Set(ids)
+}
+
+export function isOwnedChannelThreadId(id: unknown): boolean {
+  return typeof id === 'string' && ownedChannelThreadIds.has(id)
 }

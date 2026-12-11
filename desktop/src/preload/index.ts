@@ -2,11 +2,13 @@ import type { TextContextMenuRequest } from '../shared/textContextMenu'
 import type { LinkedChatStart, LinkedChatSummary } from '../shared/linkedChats'
 import {
   LINKED_CHATS_CHANGED_CHANNEL,
+  OWNED_CHANNEL_CHANGED_CHANNEL,
   OWNED_THREADS_CHANGED_CHANNEL,
   PROJECT_CONNECTED_CHANNEL,
   type BackgroundCheckInRequest,
   type BackgroundCheckInResult,
   type ConnectedProjectEvent,
+  type OwnedChannelSnapshot,
   type OwnedThreadMessage,
   type OwnedThreadRecord,
   type OwnedThreadRequest,
@@ -1507,6 +1509,20 @@ const api = {
       const wrapped = (_event: Electron.IpcRendererEvent, records: OwnedThreadRecord[]): void => listener(records)
       ipcRenderer.on(OWNED_THREADS_CHANGED_CHANNEL, wrapped)
       return () => ipcRenderer.removeListener(OWNED_THREADS_CHANGED_CHANNEL, wrapped)
+    },
+    listOwnedChannels(): Promise<OwnedChannelSnapshot[]> {
+      return ipcRenderer.invoke('threadTasks:owned-channels-list')
+    },
+    markOwnedChannelRead(threadId: string): Promise<void> {
+      return ipcRenderer.invoke('threadTasks:owned-channel-mark-read', threadId)
+    },
+    setOwnedChannelViewing(threadId: string | null): Promise<void> {
+      return ipcRenderer.invoke('threadTasks:owned-channel-viewing', threadId)
+    },
+    onOwnedChannelChanged(listener: (snapshot: OwnedChannelSnapshot) => void): UnsubscribeFn {
+      const wrapped = (_event: Electron.IpcRendererEvent, snapshot: OwnedChannelSnapshot): void => listener(snapshot)
+      ipcRenderer.on(OWNED_CHANNEL_CHANGED_CHANNEL, wrapped)
+      return () => ipcRenderer.removeListener(OWNED_CHANNEL_CHANGED_CHANNEL, wrapped)
     }
   },
 

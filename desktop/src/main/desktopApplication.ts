@@ -42,8 +42,18 @@ import { applyNativeChromeTheme, resolveInitialTheme, resolveThemeSurface } from
 import { DesktopLinkedChats } from './threadTasks/linkedChats'
 import { setDesktopLinkedChatsSource } from './threadTasks/linkedChatsContext'
 import { DesktopOwnedThreads } from './threadTasks/ownedThreads'
+import { DesktopOwnedChannelStore } from './threadTasks/ownedChannelStore'
+import { OwnedChannelMcpServer, type OwnedChannelReplyInvocation, type OwnedChannelReplyOutcome } from './threadTasks/ownedChannelMcpServer'
+import { registerOwnedChannelMcpProvider } from './threadTasks/ownedChannelBindings'
+import { dismissOwnedChannelNotification, showOwnedChannelNotification } from './threadTasks/ownedThreadCheckIn'
 import { registerCreatorModeIpc } from './creatorMode'
-import { LINKED_CHATS_CHANGED_CHANNEL, OWNED_THREADS_CHANGED_CHANNEL, setOwnedThreadIds } from '../shared/ownedThreads'
+import {
+  LINKED_CHATS_CHANGED_CHANNEL,
+  OWNED_CHANNEL_CHANGED_CHANNEL,
+  OWNED_THREADS_CHANGED_CHANNEL,
+  setOwnedChannelThreadIds,
+  setOwnedThreadIds
+} from '../shared/ownedThreads'
 import { hasRemoteEndpointArg, NO_WORKSPACE_ARG } from './workspaceArgs'
 
 const WINDOW_CONNECTION_SETTINGS = new Set<keyof AppSettings>([
@@ -75,8 +85,16 @@ export class DesktopApplication implements DesktopApplicationServices {
   readonly toolConfirm = new DesktopToolConfirmManager()
   readonly ownedThreads = new DesktopOwnedThreads(join(app.getPath('userData'), 'owned-threads.json'), (records) => {
     setOwnedThreadIds(records.map((record) => record.threadId))
+    setOwnedChannelThreadIds(records.filter((record) => record.presentation === 'chat').map((record) => record.threadId))
     this.broadcast(OWNED_THREADS_CHANGED_CHANNEL, records)
   })
+  readonly ownedChannels = new DesktopOwnedChannelStore(join(app.getPath('userData'), 'owned-channels.json'), (snapshot) => {
+    this.broadcast(OWNED_CHANNEL_CHANGED_CHANNEL, snapshot)
+  })
+  readonly ownedChannelMcp = new OwnedChannelMcpServer({
+    onReply: (invocation) => this.handleOwnedChannelReply(invocation)
+  })
+  private readonly viewingChannelByWindow = new Map<number, string | null>()
   readonly tasks = createDesktopThreadTasks({
     linkedChats: new DesktopLinkedChats(
       join(app.getPath('userData'), 'linked-chats.json'),
@@ -111,7 +129,64 @@ export class DesktopApplication implements DesktopApplicationServices {
     })
     setComputerUseRuntimeHost({ getSettings: () => this.settings, updateSettings: this.updateSharedSettings })
     setDesktopLinkedChatsSource(this.tasks.linkedChats ?? null)
-    setOwnedThreadIds(this.ownedThreads.list().map((record) => record.threadId))
+    const initialOwned = this.ownedThreads.list()
+    setOwnedThreadIds(initialOwned.map((record) => record.threadId))
+    setOwnedChannelThreadIds(initialOwned.filter((record) => record.presentation === 'chat').map((record) => record.threadId))
+    registerOwnedChannelMcpProvider({
+      prepare: () => this.ownedChannelMcp.ensureStarted(),
+      getServerConfig: () => this.ownedChannelMcp.getServerConfig(),
+      getRevision: () => this.ownedChannelMcp.getRevision()
+    })
+  }
+
+  setWindowViewingOwnedChannel(windowId: number, threadId: string | null): void {
+    if (threadId) {
+      this.viewingChannelByWindow.set(windowId, threadId)
+      const runtime = this.windows.get(windowId)
+      if (runtime?.mainWindow && !runtime.mainWindow.isDestroyed() && runtime.mainWindow.isFocused()) {
+        this.markOwnedChannelRead(threadId)
+      }
+    } else {
+      this.viewingChannelByWindow.delete(windowId)
+    }
+  }
+
+  markOwnedChannelRead(threadId: string): void {
+    this.ownedChannels.markRead(threadId)
+    for (const runtime of this.windows.values()) {
+      dismissOwnedChannelNotification(runtime, threadId)
+    }
+  }
+
+  private handleOwnedChannelReply(invocation: OwnedChannelReplyInvocation): OwnedChannelReplyOutcome {
+    let focusedViewing = false
+    for (const [windowId, viewingThreadId] of this.viewingChannelByWindow.entries()) {
+      if (viewingThreadId !== invocation.threadId) continue
+      const runtime = this.windows.get(windowId)
+      if (runtime?.mainWindow && !runtime.mainWindow.isDestroyed() && runtime.mainWindow.isFocused()) {
+        focusedViewing = true
+        break
+      }
+    }
+    const result = this.ownedChannels.appendMessage({
+      threadId: invocation.threadId,
+      turnId: invocation.turnId,
+      callId: invocation.callId,
+      text: invocation.text,
+      markUnread: !focusedViewing
+    })
+    if (!result.deduplicated && !focusedViewing) {
+      const record = this.ownedThreads.findByThreadId(invocation.threadId)
+      if (record) {
+        for (const runtime of this.windows.values()) {
+          if (runtime.mainWindow && !runtime.mainWindow.isDestroyed()) {
+            showOwnedChannelNotification(runtime, record, invocation.text)
+            break
+          }
+        }
+      }
+    }
+    return { messageId: result.message.id }
   }
 
   async start(argv: string[]): Promise<void> {
@@ -351,11 +426,13 @@ export class DesktopApplication implements DesktopApplicationServices {
       await Promise.allSettled([
         this.manager.dispose(),
         shutdownVoiceService(),
+        this.ownedChannelMcp.dispose(),
         nodeReplMcpServer.dispose(),
         nodeReplManager.disposeAll(),
         devServerManager.disposeAll(),
         disposeComputerUse()
       ])
+      registerOwnedChannelMcpProvider(null)
       closeAllScreenViews()
     })())
   }

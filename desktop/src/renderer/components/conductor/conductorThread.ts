@@ -1,5 +1,5 @@
 import { normalizeLocale, translate, type MessageKey } from '../../../shared/locales'
-import type { OwnedThreadRecord } from '../../../shared/ownedThreads'
+import { OWNED_CHANNEL_MCP_SERVER, type OwnedThreadRecord } from '../../../shared/ownedThreads'
 import { useOwnedThreadsStore } from '../../stores/ownedThreadsStore'
 import { useSpaceStore, leaveSpace } from '../../stores/spaceStore'
 import { useThreadStore } from '../../stores/threadStore'
@@ -11,7 +11,6 @@ import conductorInstructions from './prompts/conductor.md?raw'
 // The record keeps the identity the conductor had as a plugin, so the existing thread is reused.
 const CONDUCTOR_OWNER = 'conductor'
 export const CONDUCTOR_KEY = 'conductor'
-export const SILENT_REPLY_TOKEN = 'DONT_NOTIFY'
 
 const CONDUCTOR_INSTRUCTIONS = conductorInstructions.trimEnd()
 
@@ -50,9 +49,12 @@ export async function openConductor(): Promise<void> {
     key: CONDUCTOR_KEY,
     space: CONDUCTOR_KEY,
     title: text('conductor.name'),
-    silentReplyToken: SILENT_REPLY_TOKEN,
     presentation: 'chat',
-    config: { developerInstructions: CONDUCTOR_INSTRUCTIONS, approvalPolicy: 'autoApprove' }
+    config: {
+      developerInstructions: CONDUCTOR_INSTRUCTIONS,
+      approvalPolicy: 'autoApprove',
+      codeModeExcludedNamespaces: [OWNED_CHANNEL_MCP_SERVER]
+    }
   })
   replaceRecord(record)
   await openThread(record.threadId, record.workspacePath)

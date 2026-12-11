@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { Copy, Reply } from 'lucide-react'
+import type { OwnedChannelMessage } from '../../../shared/ownedThreads'
 import { useLocale, useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
 import { addToast } from '../../stores/toastStore'
@@ -26,6 +27,7 @@ import styles from './ChatTranscript.module.css'
 
 interface ChatTranscriptProps {
   turns: readonly ConversationTurn[]
+  channelMessages: readonly OwnedChannelMessage[]
   hiddenTurnIds: ReadonlySet<string>
   gapIdBeforeTurn: ReadonlyMap<string, number>
   historyComplete: boolean
@@ -35,9 +37,9 @@ interface ChatTranscriptProps {
   streamingReasoning: string
 }
 
-/** A thread read as a messenger chat: the person's message bubbles and plain replies, with no turns. */
 export function ChatTranscript({
   turns,
+  channelMessages,
   hiddenTurnIds,
   gapIdBeforeTurn,
   historyComplete,
@@ -50,8 +52,8 @@ export function ChatTranscript({
   const t = useT()
   const activeItemId = useConversationStore((s) => s.activeItemId)
   const entries = useMemo(
-    () => buildChatEntries(turns, hiddenTurnIds, gapIdBeforeTurn, Date.now()),
-    [turns, hiddenTurnIds, gapIdBeforeTurn]
+    () => buildChatEntries(turns, hiddenTurnIds, gapIdBeforeTurn, Date.now(), channelMessages),
+    [turns, hiddenTurnIds, gapIdBeforeTurn, channelMessages]
   )
   const firstChatTurn = useMemo(() => historyComplete ? onlyStartedChatTurn(turns) : null, [historyComplete, turns])
   const firstChatTipTurnId = firstChatTurn && firstChatTurn.id !== activeTurnId ? firstChatTurn.id : null
@@ -154,9 +156,10 @@ function ChatMessage({ part }: {
   const [hovered, setHovered] = useState(false)
   const [focusedWithin, setFocusedWithin] = useState(false)
   const [menu, setMenu] = useState<ContextMenuPosition | null>(null)
-  const copyText = assistantMessageCopyText(part.item.text ?? '')
-  const visible = hovered || focusedWithin || menu !== null
-  const message = threadId ? { id: part.item.id, threadId, turnId: part.turnId, text: copyText, createdAt: part.item.createdAt } : null
+  const copyText = assistantMessageCopyText(part.message.text)
+  const streaming = part.message.streaming === true
+  const visible = !streaming && (hovered || focusedWithin || menu !== null)
+  const message = threadId ? { id: part.message.id, threadId, turnId: part.turnId, text: copyText, createdAt: part.message.createdAt } : null
   const reply = (): void => {
     setMenu(null)
     if (message) quoteMessageInComposer(message)
@@ -202,7 +205,7 @@ function ChatMessage({ part }: {
       onContextMenu={handleContextMenu}
     >
       <div className={styles.reply}>
-        <AssistantMessageContent text={part.item.text ?? ''} streaming={false} threadId={threadId} turnId={part.turnId} itemId={part.item.id} />
+        <AssistantMessageContent text={part.message.text} streaming={streaming} threadId={threadId} turnId={part.turnId} itemId={part.message.id} />
       </div>
       <MessageHoverTray visible={visible}>
         {message && (

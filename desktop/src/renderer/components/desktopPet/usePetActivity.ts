@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef } from 'react'
 import { normalizeLocale, translate } from '../../../shared/locales'
 import type { PetStatusInfo } from '../../../shared/desktopPet'
 import { useConversationStore } from '../../stores/conversationStore'
+import { EMPTY_OWNED_CHANNEL_MESSAGES, useOwnedChannelStore } from '../../stores/ownedChannelStore'
+import { useOwnedThreadsStore } from '../../stores/ownedThreadsStore'
 import { useThreadStore } from '../../stores/threadStore'
 import { derivePetActivity } from './petActivity'
 
@@ -35,9 +37,16 @@ function createController(threadId: () => string | null): PetActivityController 
     const locale = normalizeLocale(document.documentElement.lang)
     const conversation = useConversationStore.getState()
     const thread = useThreadStore.getState().activeThread
+    const currentThreadId = threadId()
+    const owned = currentThreadId
+      ? useOwnedThreadsStore.getState().records.find((record) => record.threadId === currentThreadId)
+      : undefined
+    const channelMessages = owned?.presentation === 'chat' && currentThreadId
+      ? useOwnedChannelStore.getState().byThreadId[currentThreadId]?.messages ?? EMPTY_OWNED_CHANNEL_MESSAGES
+      : undefined
     return derivePetActivity({
       locale,
-      threadId: threadId(),
+      threadId: currentThreadId,
       threadTitle: thread?.displayName?.trim() || translate(locale, 'sidebar.newConversation'),
       turns: conversation.turns,
       turnStatus: conversation.turnStatus,
@@ -48,7 +57,8 @@ function createController(threadId: () => string | null): PetActivityController 
       streamingMessage: conversation.streamingMessage,
       streamingReasoning: conversation.streamingReasoning,
       turnDiffs: conversation.turnDiffs,
-      readTurnId
+      readTurnId,
+      ...(channelMessages ? { channelMessages } : {})
     })
   }
   // A throw inside a store subscription would freeze the companion on its last state, so keep that state instead.
@@ -83,7 +93,8 @@ function createController(threadId: () => string | null): PetActivityController 
       if (!unwatch) {
         const offConversation = useConversationStore.subscribe(schedule)
         const offThread = useThreadStore.subscribe(schedule)
-        unwatch = () => { offConversation(); offThread() }
+        const offChannel = useOwnedChannelStore.subscribe(schedule)
+        unwatch = () => { offConversation(); offThread(); offChannel() }
         refresh()
       }
       return () => {

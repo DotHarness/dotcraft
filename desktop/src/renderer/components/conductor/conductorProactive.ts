@@ -2,7 +2,7 @@ import type { LinkedChatSummary } from '../../../shared/linkedChats'
 import { normalizeLocale } from '../../../shared/locales'
 import type { RecentFinishedThreadDigest, RunningThreadDigest } from '../../../shared/ownedThreads'
 import { loadLinkedChats } from '../../stores/linkedChatsStore'
-import { findConductor, recordConductorCheckIn, SILENT_REPLY_TOKEN } from './conductorThread'
+import { findConductor, recordConductorCheckIn } from './conductorThread'
 
 export const AWAY_THRESHOLD_MS = 3 * 60 * 1000
 export const CHECKIN_COOLDOWN_MS = 45 * 1000
@@ -53,8 +53,8 @@ export function buildConductorCheckInPrompt(locale: string, reason: ConductorChe
     'Check active chats across running projects with ListThreads (activeOnly: true) and follow the ones you do not follow yet with FollowThread, except chats marked stoppedFollowing.',
     'Also check recent unread completed chats in running projects with ListThreads and ReadThread as needed so newly finished work is not missed.',
     'Chats you already follow report on their own, so do not repeat what you have already told the person.',
-    `If there is something new worth telling the person, reply concisely in ${locale} in 1-3 lines, listing chats waiting on the person first and summarizing completed, failed, or running updates.`,
-    `If nothing new requires the person’s attention or warrants interrupting them, reply with exactly ${SILENT_REPLY_TOKEN}.`
+    `If there is something new worth telling the person, send a concise briefing in ${locale} in 1-3 lines via reply, listing chats waiting on the person first and summarizing completed, failed, or running updates.`,
+    'If nothing new requires the person’s attention or warrants interrupting them, call no_reply_needed.'
   ].join(' ')
 }
 

@@ -15,10 +15,14 @@ export async function ensureOwnedThread(
   const path = resolveDefaultChatWorkspacePath()
   const entry = await openThreadProject(ctx, { id: ctx.localProjectId(path), name: 'Chats', path })
   const connection = threadTaskConnection(entry.client, entry.workspacePath, ctx.desktopThreadToolOptions(entry))
+  const channelMcp = request.presentation === 'chat'
+    ? await ctx.app.ownedChannelMcp.ensureStarted()
+    : undefined
   return ownedThreads.ensure(request, {
     workspacePath: entry.workspacePath,
     request: (method, params) => connection.request(method, params),
-    createChatFolder: (firstMessage) => createChatFolderFromSettings(ctx.settings, firstMessage)
+    createChatFolder: (firstMessage) => createChatFolderFromSettings(ctx.settings, firstMessage),
+    ...(channelMcp ? { additionalMcpServers: [channelMcp] } : {})
   })
 }
 
@@ -47,6 +51,7 @@ export async function archiveOwnedThread(
   const entry = await openThreadProject(ctx, { id: ctx.localProjectId(record.workspacePath), name: 'Chats', path: record.workspacePath })
   await entry.client.sendRequest('thread/archive', { threadId })
   ownedThreads.removeByThreadId(threadId)
+  ctx.app.ownedChannels.clearThread(threadId)
   ctx.app.tasks.linkedChats?.removeForParent(threadId)
   clearOwnedThreadCheckInState(ctx, threadId)
   return true

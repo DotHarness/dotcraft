@@ -5,6 +5,7 @@ import { MessageStream } from '../components/conversation/MessageStream'
 import { useConversationStore } from '../stores/conversationStore'
 import { useThreadStore } from '../stores/threadStore'
 import { useOwnedThreadsStore } from '../stores/ownedThreadsStore'
+import { useOwnedChannelStore } from '../stores/ownedChannelStore'
 import { useProvidersStore } from '../stores/providersStore'
 import { wireTurnToConversationTurn, type ConversationTurn } from '../types/conversation'
 import { installDesktopApiMock } from './desktopApiMock'
@@ -156,38 +157,33 @@ describe('MessageStream', () => {
     expect(screen.getByRole('group', { name: 'sonnet', exact: true })).toBeInTheDocument()
   })
 
-  it('leaves out a background check-in that replied with the silent token', () => {
-    useOwnedThreadsStore.getState().setRecords([{
-      pluginId: 'conductor', key: 'conductor', space: 'conductor', title: 'Conductor', threadId: 'thread-1',
-      workspacePath: 'X:\\fixtures\\workspace', fingerprint: '', silentReplyToken: 'DONT_NOTIFY'
-    }])
-    const checkIn = (id: string, reply: string): ConversationTurn => ({
-      id, threadId: 'thread-1', status: 'completed', startedAt: '2026-01-01T00:00:00Z', items: [
-        { id: `${id}-kickoff`, type: 'userMessage', status: 'completed', triggerKind: 'kickoff', text: 'Check in' },
-        { id: `${id}-reply`, type: 'agentMessage', status: 'completed', text: reply }
-      ]
-    })
-    useConversationStore.getState().setTurns([checkIn('silent', '`DONT_NOTIFY`'), checkIn('briefing', 'Two chats need you.')])
-
-    renderWithLocale(<MessageStream />)
-
-    expect(screen.queryByText(/DONT_NOTIFY/)).toBeNull()
-    expect(screen.getByText('Two chats need you.')).toBeInTheDocument()
-    act(() => useOwnedThreadsStore.getState().setRecords([]))
-  })
-
-  it('reads a chat-presented thread as replies without its steps', () => {
+  it('reads a chat-presented thread from channel replies and ignores silent turns and plain text', () => {
     useOwnedThreadsStore.getState().setRecords([{
       pluginId: 'conductor', key: 'conductor', space: 'conductor', title: 'Conductor', threadId: 'thread-1',
       workspacePath: 'X:\\fixtures\\workspace', fingerprint: '', presentation: 'chat'
     }])
-    useConversationStore.getState().setTurns([{
-      id: 'turn-1', threadId: 'thread-1', status: 'completed', startedAt: '2026-01-01T00:00:00Z', completedAt: '2026-01-01T00:01:00Z', items: [
-        { id: 'ask', type: 'userMessage', status: 'completed', text: 'What is blocking the release?', createdAt: '2026-01-01T00:00:00Z' },
-        { id: 'thinking', type: 'reasoningContent', status: 'completed', reasoning: '**Checking chats**', createdAt: '2026-01-01T00:00:10Z' },
-        { id: 'reply', type: 'agentMessage', status: 'completed', text: 'Two things block it.\n\nI started a chat for the notes.', createdAt: '2026-01-01T00:01:00Z' }
+    useOwnedChannelStore.getState().setSnapshots([{
+      threadId: 'thread-1',
+      unreadCount: 0,
+      messages: [
+        { id: 'ch-1', threadId: 'thread-1', turnId: 'turn-1', callId: 'c1', text: 'Two things block it.\n\nI started a chat for the notes.', createdAt: '2026-01-01T00:01:00Z' }
       ]
     }])
+    useConversationStore.getState().setTurns([
+      {
+        id: 'turn-1', threadId: 'thread-1', status: 'completed', startedAt: '2026-01-01T00:00:00Z', completedAt: '2026-01-01T00:01:00Z', items: [
+          { id: 'ask', type: 'userMessage', status: 'completed', text: 'What is blocking the release?', createdAt: '2026-01-01T00:00:00Z' },
+          { id: 'thinking', type: 'reasoningContent', status: 'completed', reasoning: '**Checking chats**', createdAt: '2026-01-01T00:00:10Z' },
+          { id: 'internal', type: 'agentMessage', status: 'completed', text: 'Internal monologue never shown.', createdAt: '2026-01-01T00:00:50Z' }
+        ]
+      },
+      {
+        id: 'turn-silent', threadId: 'thread-1', status: 'completed', startedAt: '2026-01-01T00:02:00Z', completedAt: '2026-01-01T00:02:05Z', items: [
+          { id: 'kickoff', type: 'userMessage', status: 'completed', triggerKind: 'kickoff', text: 'Check in' },
+          { id: 'no-reply', type: 'mcpToolCall', status: 'completed', pluginNamespace: 'conductor_channel', toolName: 'no_reply_needed' }
+        ]
+      }
+    ])
 
     renderWithLocale(<MessageStream />)
 
@@ -195,8 +191,12 @@ describe('MessageStream', () => {
     expect(screen.getByText('Two things block it.')).toBeInTheDocument()
     expect(screen.getByText('I started a chat for the notes.')).toBeInTheDocument()
     expect(screen.queryByText(/Checking chats/)).toBeNull()
+    expect(screen.queryByText(/Internal monologue/)).toBeNull()
 
-    act(() => useOwnedThreadsStore.getState().setRecords([]))
+    act(() => {
+      useOwnedThreadsStore.getState().setRecords([])
+      useOwnedChannelStore.getState().reset()
+    })
   })
 
   it('keeps the thinking status through tool calls and reply generation in chat mode', () => {

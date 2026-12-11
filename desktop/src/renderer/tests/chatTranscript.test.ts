@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import {
+  OWNED_CHANNEL_MCP_SERVER,
+  OWNED_CHANNEL_NO_REPLY_TOOL,
+  OWNED_CHANNEL_REPLY_TOOL,
+  type OwnedChannelMessage
+} from '../../shared/ownedThreads'
 import type { ConversationItem, ConversationTurn } from '../types/conversation'
 import { buildChatEntries, onlyStartedChatTurn, type ChatEntry } from '../utils/chatTranscript'
 
@@ -14,8 +20,21 @@ function ask(id: string, minute: number): ConversationItem {
   return { id, type: 'userMessage', status: 'completed', text: id, createdAt: at(minute) }
 }
 
-function reply(id: string, minute: number, text: string, extra: Partial<ConversationItem> = {}): ConversationItem {
-  return { id, type: 'agentMessage', status: 'completed', text, createdAt: at(minute), ...extra }
+function channelMessage(id: string, turnId: string, minute: number, text: string, callId?: string): OwnedChannelMessage {
+  return { id, threadId: 't', turnId, ...(callId ? { callId } : {}), text, createdAt: at(minute) }
+}
+
+function replyToolCall(id: string, minute: number, extra: Partial<ConversationItem> = {}): ConversationItem {
+  return {
+    id,
+    type: 'mcpToolCall',
+    status: 'streaming',
+    pluginNamespace: OWNED_CHANNEL_MCP_SERVER,
+    toolName: OWNED_CHANNEL_REPLY_TOOL,
+    toolCallId: `call-${id}`,
+    createdAt: at(minute),
+    ...extra
+  }
 }
 
 const startChat: ConversationItem = {
@@ -26,20 +45,41 @@ const startChat: ConversationItem = {
 
 function shape(entries: ChatEntry[]): unknown[] {
   return entries.map((entry) => entry.kind === 'group'
-    ? entry.parts.map((part) => part.kind === 'message' ? part.item.text : part.kind)
+    ? entry.parts.map((part) => part.kind === 'message' ? part.message.text : part.kind)
     : entry.kind)
 }
 
 describe('buildChatEntries', () => {
-  it('reads turns as one chat of grouped replies, chat cards, and time lines', () => {
+  it('reads turns as one chat of grouped channel replies, chat cards, and ignores plain text and silent turns', () => {
     const turns = [
-      turn('request', 0, [ask('ask', 0), startChat, reply('commentary', 0, 'Looking.', { phase: 'commentary' }), reply('started', 1, 'Started it.\n\nI will report back.')]),
-      turn('report', 4, [reply('done', 4, 'It is done.')]),
-      turn('silent', 5, [reply('quiet', 5, 'DONT_NOTIFY')]),
-      turn('question', 20, [reply('asked', 20, 'Which first?', { deliveryMode: 'async', questions: [{ title: 'Which first?' }] }), reply('later', 21, 'Later.')])
+      turn('request', 0, [
+        ask('ask', 0),
+        startChat,
+        { id: 'internal', type: 'agentMessage', status: 'completed', text: 'Internal scratchpad.', createdAt: at(0) }
+      ]),
+      turn('report', 4, []),
+      turn('silent', 5, [
+        {
+          id: 'no-reply',
+          type: 'mcpToolCall',
+          status: 'completed',
+          pluginNamespace: OWNED_CHANNEL_MCP_SERVER,
+          toolName: OWNED_CHANNEL_NO_REPLY_TOOL,
+          createdAt: at(5)
+        },
+        { id: 'quiet-text', type: 'agentMessage', status: 'completed', text: 'Nothing new.', createdAt: at(5) }
+      ]),
+      turn('question', 20, [
+        { id: 'asked', type: 'agentMessage', status: 'completed', text: 'Which first?', deliveryMode: 'async', questions: [{ title: 'Which first?' }], createdAt: at(20) }
+      ])
+    ]
+    const messages = [
+      channelMessage('m1', 'request', 1, 'Started it.\n\nI will report back.'),
+      channelMessage('m2', 'report', 4, 'It is done.'),
+      channelMessage('m3', 'question', 21, 'Later.')
     ]
 
-    const entries = buildChatEntries(turns, new Set(['silent']), new Map([['question', 7]]), NOW)
+    const entries = buildChatEntries(turns, new Set(), new Map([['question', 7]]), NOW, messages)
 
     expect(shape(entries)).toEqual([
       'person',
@@ -47,6 +87,44 @@ describe('buildChatEntries', () => {
       'gap',
       ['Later.']
     ])
+  })
+
+  it('streams reply tool arguments live and deduplicates once persisted by callId', () => {
+    const streamingTurn: ConversationTurn = {
+      id: 'live',
+      threadId: 't',
+      status: 'running',
+      startedAt: at(0),
+      items: [
+        replyToolCall('r1', 0, { argumentsPreview: '{"text":"Build passed' })
+      ]
+    }
+
+    const streamingEntries = buildChatEntries([streamingTurn], new Set(), new Map(), NOW, [])
+    expect(streamingEntries).toHaveLength(1)
+    const streamingPart = streamingEntries[0].kind === 'group' ? streamingEntries[0].parts[0] : null
+    expect(streamingPart).toMatchObject({
+      kind: 'message',
+      message: { text: 'Build passed', streaming: true }
+    })
+
+    const persisted = [channelMessage('ch-1', 'live', 0, 'Build passed!', 'call-r1')]
+    const settledEntries = buildChatEntries([streamingTurn], new Set(), new Map(), NOW, persisted)
+    expect(shape(settledEntries)).toEqual([['Build passed!']])
+    const settledPart = settledEntries[0].kind === 'group' ? settledEntries[0].parts[0] : null
+    expect(settledPart).toMatchObject({
+      kind: 'message',
+      message: { id: 'ch-1', text: 'Build passed!' }
+    })
+  })
+
+  it('ignores failed reply tool calls', () => {
+    const turns = [
+      turn('failed-call', 0, [
+        replyToolCall('bad', 0, { status: 'completed', success: false, arguments: { text: 'Should not show' } })
+      ])
+    ]
+    expect(shape(buildChatEntries(turns, new Set(), new Map(), NOW, []))).toEqual([])
   })
 
   it('leaves no room for a chat card until the chat is started', () => {
@@ -62,22 +140,31 @@ describe('buildChatEntries', () => {
       toolCallId: `${id}-call`, success: true, arguments: args, structuredResult: { shown: true }, createdAt: at(0)
     } as ConversationItem)
     const turns = [
-      turn('asks', 0, [wrapUp('ask', { recap: 'Reviewed.', ask: 'Which plan?', actions: [{ label: 'A' }], blocked: true }), reply('reviewed', 0, 'Reviewed.')]),
-      turn('done', 1, [wrapUp('done', { recap: 'Done.' }), reply('finished', 1, 'Done.')])
+      turn('asks', 0, [wrapUp('ask', { recap: 'Reviewed.', ask: 'Which plan?', actions: [{ label: 'A' }], blocked: true })]),
+      turn('done', 1, [wrapUp('done', { recap: 'Done.' })])
+    ]
+    const messages = [
+      channelMessage('m1', 'asks', 0, 'Reviewed.'),
+      channelMessage('m2', 'done', 1, 'Done.')
     ]
 
-    expect(shape(buildChatEntries(turns, new Set(), new Map(), NOW))).toEqual([['Reviewed.', 'Done.']])
-    expect(shape(buildChatEntries(turns.slice(0, 1), new Set(), new Map(), NOW))).toEqual([['Reviewed.', 'nextStep']])
+    expect(shape(buildChatEntries(turns, new Set(), new Map(), NOW, messages))).toEqual([['Reviewed.', 'Done.']])
+    expect(shape(buildChatEntries(turns.slice(0, 1), new Set(), new Map(), NOW, messages))).toEqual([['Reviewed.', 'nextStep']])
   })
 
   it('stamps a reply ten minutes after the previous reply and the person an hour after it', () => {
     const turns = [
-      turn('a', 0, [ask('first', 0), reply('one', 1, 'One.')]),
-      turn('b', 12, [reply('two', 12, 'Two.')]),
-      turn('c', 80, [ask('again', 80), reply('three', 81, 'Three.')])
+      turn('a', 0, [ask('first', 0)]),
+      turn('b', 12, []),
+      turn('c', 80, [ask('again', 80)])
+    ]
+    const messages = [
+      channelMessage('m1', 'a', 1, 'One.'),
+      channelMessage('m2', 'b', 12, 'Two.'),
+      channelMessage('m3', 'c', 81, 'Three.')
     ]
 
-    const times = buildChatEntries(turns, new Set(), new Map(), NOW + 60 * 60_000)
+    const times = buildChatEntries(turns, new Set(), new Map(), NOW + 60 * 60_000, messages)
       .filter((entry) => entry.kind === 'time')
       .map((entry) => entry.kind === 'time' && entry.at)
 
@@ -88,17 +175,22 @@ describe('buildChatEntries', () => {
     const notice = (id: string, minute: number, extra: Partial<ConversationItem>): ConversationItem =>
       ({ id, type: 'userMessage', status: 'completed', text: id, createdAt: at(minute), ...extra })
     const turns = [
-      turn('intro', 0, [notice('kickoff', 0, { triggerKind: 'kickoff' }), reply('hello', 0, 'Hello.')]),
+      turn('intro', 0, [notice('kickoff', 0, { triggerKind: 'kickoff' })]),
       turn('report', 2, [
-        notice('done', 2, { triggerKind: 'thread', triggerStatus: 'completed', triggerRefId: 'chat', triggerLabel: 'Notes' }),
-        reply('first', 2, 'Notes are done.'),
-        reply('second', 2, 'Nothing else.')
+        notice('done', 2, { triggerKind: 'thread', triggerStatus: 'completed', triggerRefId: 'chat', triggerLabel: 'Notes' })
       ]),
-      turn('check', 3, [notice('check', 3, { triggerKind: 'kickoff' }), reply('brief', 3, 'All quiet.')]),
-      turn('task', 4, [notice('prompt', 4, { triggerKind: 'automation', triggerRefId: 'ci', triggerLabel: 'Watch CI' }), reply('green', 4, 'CI is green.')])
+      turn('check', 3, [notice('check', 3, { triggerKind: 'kickoff' })]),
+      turn('task', 4, [notice('prompt', 4, { triggerKind: 'automation', triggerRefId: 'ci', triggerLabel: 'Watch CI' })])
+    ]
+    const messages = [
+      channelMessage('hello', 'intro', 0, 'Hello.'),
+      channelMessage('first', 'report', 2, 'Notes are done.'),
+      channelMessage('second', 'report', 2, 'Nothing else.'),
+      channelMessage('brief', 'check', 3, 'All quiet.'),
+      channelMessage('green', 'task', 4, 'CI is green.')
     ]
 
-    const groups = buildChatEntries(turns, new Set(), new Map(), NOW)
+    const groups = buildChatEntries(turns, new Set(), new Map(), NOW, messages)
       .map((entry) => entry.kind === 'group' ? { origin: entry.origin, texts: shape([entry])[0] } : entry.kind)
 
     expect(groups).toEqual([

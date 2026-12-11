@@ -8,6 +8,13 @@ export interface OwnedThreadConnection {
   workspacePath: string
   request<T = unknown>(method: string, params?: unknown): Promise<T>
   createChatFolder(firstMessage: string): Promise<string>
+  additionalMcpServers?: Array<{
+    name: string
+    enabled: boolean
+    transport: 'streamableHttp'
+    url: string
+    headers?: Record<string, string>
+  }>
 }
 
 interface ThreadReadResult {
@@ -108,7 +115,8 @@ export class DesktopOwnedThreads {
       historyMode: 'server',
       displayName: request.title,
       cwd: await connection.createChatFolder(request.title),
-      config: request.config
+      config: request.config,
+      ...(connection.additionalMcpServers?.length ? { additionalMcpServers: connection.additionalMcpServers } : {})
     })
     const threadId = result.thread?.id
     if (!threadId) throw new Error('thread/start returned no thread.')
@@ -146,10 +154,9 @@ export class DesktopOwnedThreads {
 }
 
 function withRequestOptions(record: OwnedThreadRecord, request: OwnedThreadRequest): OwnedThreadRecord {
-  const { silentReplyToken: _token, presentation: _presentation, ...rest } = record
+  const { presentation: _presentation, ...rest } = record
   return {
     ...rest,
-    ...(request.silentReplyToken ? { silentReplyToken: request.silentReplyToken } : {}),
     ...(request.presentation ? { presentation: request.presentation } : {})
   }
 }

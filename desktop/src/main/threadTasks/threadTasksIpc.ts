@@ -16,12 +16,14 @@ import type { LinkedChatStart, LinkedChatSummary } from '../../shared/linkedChat
 import type {
   BackgroundCheckInRequest,
   BackgroundCheckInResult,
+  OwnedChannelSnapshot,
   OwnedThreadMessage,
   OwnedThreadRecord,
   OwnedThreadRequest,
   RunningThreadsSnapshot
 } from '../../shared/ownedThreads'
 import type { DesktopLinkedChats } from './linkedChats'
+import type { DesktopOwnedChannelStore } from './ownedChannelStore'
 import type { DesktopOwnedThreads } from './ownedThreads'
 import { DesktopThreadTasks } from './threadTaskService'
 import { ThreadTaskStore } from './threadTaskStore'
@@ -55,6 +57,9 @@ export function createDesktopThreadTasks(options: DesktopThreadTasksRuntimeOptio
 export interface ThreadTasksIpcHost {
   tasks: DesktopThreadTasks
   ownedThreads: DesktopOwnedThreads
+  ownedChannels?: DesktopOwnedChannelStore
+  markOwnedChannelRead?(threadId: string): void
+  setViewingOwnedChannel?(threadId: string | null): void
   getConnection(threadId?: string): ThreadTaskConnection | null
   ensureOwnedThread(request: OwnedThreadRequest): Promise<OwnedThreadRecord>
   setOwnedThreadPaused?(threadId: string, paused: boolean): OwnedThreadRecord | null
@@ -189,6 +194,20 @@ export function registerThreadTasksIpc(host: ThreadTasksIpcHost, ipc: WindowIpcM
     return host.sendOwnedMessage({ threadId, input: record.input })
   })
 
+  ipc.handle('threadTasks:owned-channels-list', (): OwnedChannelSnapshot[] => {
+    return host.ownedChannels?.listSnapshots() ?? []
+  })
+
+  ipc.handle('threadTasks:owned-channel-mark-read', (_event, value: unknown): void => {
+    const threadId = requireString(value, 'threadId')
+    host.markOwnedChannelRead?.(threadId)
+  })
+
+  ipc.handle('threadTasks:owned-channel-viewing', (_event, value: unknown): void => {
+    const threadId = typeof value === 'string' && value.trim() ? value.trim() : null
+    host.setViewingOwnedChannel?.(threadId)
+  })
+
   ipc.handle('threadTasks:answer-offer', async (_event, params: unknown): Promise<ThreadTaskActionResult> => {
     const { threadId, taskId } = readTaskRef(params)
     const answer = readOfferAnswer((params as { answer?: unknown }).answer)
@@ -238,16 +257,19 @@ function readOwnedThreadRequest(value: unknown): OwnedThreadRequest {
   const record = isRecord(value) ? value : {}
   const config = isRecord(record.config) ? record.config : {}
   const approvalPolicy = config.approvalPolicy === 'prompt' || config.approvalPolicy === 'autoApprove' ? config.approvalPolicy : undefined
+  const excluded = Array.isArray(config.codeModeExcludedNamespaces)
+    ? config.codeModeExcludedNamespaces.filter((ns): ns is string => typeof ns === 'string' && ns.trim().length > 0)
+    : undefined
   return {
     pluginId: requireString(record.pluginId, 'pluginId'),
     key: requireString(record.key, 'key'),
     ...(typeof record.space === 'string' && record.space.trim() ? { space: record.space.trim() } : {}),
     title: requireString(record.title, 'title'),
-    ...(typeof record.silentReplyToken === 'string' && record.silentReplyToken.trim() ? { silentReplyToken: record.silentReplyToken.trim() } : {}),
     ...(record.presentation === 'chat' ? { presentation: 'chat' as const } : {}),
     config: {
       developerInstructions: typeof config.developerInstructions === 'string' ? config.developerInstructions : '',
-      ...(approvalPolicy ? { approvalPolicy } : {})
+      ...(approvalPolicy ? { approvalPolicy } : {}),
+      ...(excluded?.length ? { codeModeExcludedNamespaces: excluded } : {})
     }
   }
 }
