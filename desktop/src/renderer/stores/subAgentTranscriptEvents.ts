@@ -1,5 +1,6 @@
 import type { ClientRequestMethods } from '@dotcraft/sdk/contracts'
 import { normalizeRemoteFileTransferProgress } from '../utils/remoteToolHostDisplay'
+import { mergeLiveToolCallResults, mergeToolCallResults } from './toolCallMerge'
 import { mergeRestoredTurns } from './turnItemsHydration'
 import {
   wireItemToConversationItem,
@@ -26,7 +27,7 @@ export function restoreTranscript(
   const current = result.currentState
   const incoming = [...(result.initialTurnsPage?.data ?? [])].reverse()
     .map(raw => wireTurnToConversationTurn(raw as Record<string, unknown>))
-  const merged = mergeRestoredTurns(existing, incoming)
+  const merged = mergeRestoredTurns(existing, incoming).map(mergeToolCallResults)
   const active = merged.find(turn => turn.id === current.turnId)
   const running = active?.status === 'running' || active?.status === 'waitingApproval' || active?.status === 'waitingInput'
   const item = running ? incoming.find(turn => turn.id === current.turnId)?.items.findLast(candidate =>
@@ -160,7 +161,7 @@ export function applyTranscriptEvent(
       ...(mapped.type === 'reasoningContent' ? { reasoning: mapped.reasoning || liveText } : {})
     }
     return {
-      turns: withTurn(timeline.turns, turnId, threadId, (turn) => ({
+      turns: withTurn(timeline.turns, turnId, threadId, (turn) => mergeLiveToolCallResults({
         ...turn,
         items: upsertItem(turn.items, completed)
       })),

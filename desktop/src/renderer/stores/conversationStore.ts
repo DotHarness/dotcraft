@@ -53,6 +53,7 @@ import {
 import { createConversationTextDeltaBuffer } from './conversationTextDeltaBuffer'
 import { createThreadScopedStores } from './threadScopedStore'
 import { hydratedStreamingState, mergeTurnItemsPage } from './turnItemsHydration'
+import { isTerminalExecutionStatus, mergeCommandExecutionIntoToolCall, mergeToolCallResults, mergeToolExecutionIntoToolCall, mergeToolResultIntoToolCall } from './toolCallMerge'
 import {
   applyCompactedNoticeToContextUsage,
   applyTokensToContextUsage,
@@ -497,56 +498,6 @@ function sortItemsByCreatedAt(items: ConversationItem[]): ConversationItem[] {
   )
 }
 
-function isTerminalExecutionStatus(status: ConversationItem['executionStatus'] | undefined): boolean {
-  return status === 'completed' || status === 'failed' || status === 'cancelled'
-}
-
-function mergeCommandExecutionIntoToolCall(
-  item: ConversationItem,
-  commandExecution: Partial<ConversationItem>
-): ConversationItem {
-  if (item.type !== 'toolCall') return item
-  if (!isShellCommandKind(resolveToolKind(item))) return item
-  if (!commandExecution.toolCallId || item.toolCallId !== commandExecution.toolCallId) return item
-  const commandOutput = commandExecution.aggregatedOutput
-  const currentOutput = item.aggregatedOutput
-  const terminalHandedOff = commandExecution.executionStatus === 'inProgress' && Boolean(commandExecution.terminalSessionId)
-  const staleInProgressCommand =
-    commandExecution.executionStatus === 'inProgress'
-    && isTerminalExecutionStatus(item.executionStatus)
-  const terminalPreviewOutput =
-    staleInProgressCommand && !commandOutput
-      ? (item.aggregatedOutput && item.aggregatedOutput.length > 0
-          ? item.aggregatedOutput
-          : item.resultPreview ?? item.result)
-      : undefined
-  const aggregatedOutput =
-    terminalPreviewOutput
-      ?? (commandOutput != null
-      && commandExecution.executionStatus === 'inProgress'
-      && currentOutput != null
-      && currentOutput.length > commandOutput.length
-      && currentOutput.startsWith(commandOutput)
-      ? currentOutput
-      : commandOutput ?? currentOutput)
-
-  return {
-    ...item,
-    command: commandExecution.command ?? item.command,
-    workingDirectory: commandExecution.workingDirectory ?? item.workingDirectory,
-    aggregatedOutput,
-    executionStatus: staleInProgressCommand
-      ? item.executionStatus
-      : commandExecution.executionStatus ?? item.executionStatus,
-    terminalRunning: commandExecution.status === 'completed' ? false : item.terminalRunning ?? (terminalHandedOff || undefined),
-    terminalBackgrounded: terminalHandedOff || item.terminalBackgrounded,
-    terminalSessionId: commandExecution.terminalSessionId ?? item.terminalSessionId,
-    exitCode: commandExecution.exitCode ?? item.exitCode,
-    commandSource: commandExecution.commandSource ?? item.commandSource,
-    duration: commandExecution.duration ?? item.duration
-  }
-}
-
 function mergeCommandExecutionAcrossItems(
   items: ConversationItem[],
   commandExecution: Partial<ConversationItem>
@@ -640,30 +591,6 @@ function applyPendingTerminalsToTurns(
   }
 }
 
-function mergeToolExecutionIntoToolCall(
-  item: ConversationItem,
-  toolExecution: Partial<ConversationItem>
-): ConversationItem {
-  if (item.type !== 'toolCall') return item
-  if (!toolExecution.toolCallId || item.toolCallId !== toolExecution.toolCallId) return item
-  const resultPreview = toolExecution.executionStatus === 'failed'
-    ? toolExecution.errorMessage ?? toolExecution.resultPreview ?? item.resultPreview
-    : toolExecution.resultPreview ?? toolExecution.errorMessage ?? item.resultPreview
-
-  return {
-    ...item,
-    status: 'completed',
-    success: toolExecution.success ?? item.success,
-    duration: toolExecution.duration ?? item.duration,
-    resultPreview,
-    result: item.result ?? resultPreview,
-    transferProgress: undefined,
-    errorMessage: toolExecution.errorMessage ?? item.errorMessage,
-    executionStatus: toolExecution.executionStatus ?? item.executionStatus,
-    completedAt: toolExecution.completedAt ?? item.completedAt
-  }
-}
-
 function toolCompletionKey(turnId: string | undefined, callId: string | undefined): string | null {
   if (!turnId || !callId) return null
   return `${turnId}\u0000${callId}`
@@ -671,35 +598,6 @@ function toolCompletionKey(turnId: string | undefined, callId: string | undefine
 
 function turnHasToolCall(turn: ConversationTurn, callId: string): boolean {
   return turn.items.some((item) => item.type === 'toolCall' && item.toolCallId === callId)
-}
-
-function mergeToolResultIntoToolCall(
-  item: ConversationItem,
-  toolResult: Partial<ConversationItem>
-): ConversationItem {
-  if (item.type !== 'toolCall') return item
-  if (!toolResult.toolCallId || item.toolCallId !== toolResult.toolCallId) return item
-
-  const startMs = item.createdAt ? Date.parse(item.createdAt) : Date.now()
-  const completedAt = toolResult.completedAt ?? item.completedAt ?? new Date().toISOString()
-  const endMs = Date.parse(completedAt)
-  const duration =
-    Number.isFinite(startMs) && Number.isFinite(endMs)
-      ? Math.max(0, endMs - startMs)
-      : item.duration
-
-  return {
-    ...item,
-    status: 'completed',
-    result: toolResult.result ?? item.result ?? '',
-    transferProgress: undefined,
-    contentItems: toolResult.contentItems ?? item.contentItems,
-    structuredResult: toolResult.structuredResult ?? item.structuredResult,
-    success: toolResult.success ?? item.success ?? true,
-    errorCode: toolResult.errorCode ?? item.errorCode,
-    duration,
-    completedAt
-  }
 }
 
 function mergeToolCompletionEntryIntoItems(
@@ -962,61 +860,6 @@ function mergeExistingRealtimeTurn(
       : undefined,
     items: sortItemsByCreatedAt(mergedItems)
   }
-}
-
-function mergeToolCallResults(turn: ConversationTurn): ConversationTurn {
-  const resultByCallId = new Map<string, ConversationItem>()
-  const commandExecutionByCallId = new Map<string, ConversationItem>()
-  const toolExecutionByCallId = new Map<string, ConversationItem>()
-  for (const item of turn.items) {
-    if (item.type === 'toolResult' && item.toolCallId) {
-      resultByCallId.set(item.toolCallId, item)
-    }
-    if (item.type === 'commandExecution' && item.toolCallId) {
-      commandExecutionByCallId.set(item.toolCallId, item)
-    }
-    if (item.type === 'toolExecution' && item.toolCallId) {
-      toolExecutionByCallId.set(item.toolCallId, item)
-    }
-  }
-  if (resultByCallId.size === 0 && commandExecutionByCallId.size === 0 && toolExecutionByCallId.size === 0) return turn
-
-  const mergedItems = turn.items.map((item) => {
-    if (item.type !== 'toolCall') return item
-    const resultItem = resultByCallId.get(item.toolCallId ?? '')
-    const commandExecution = commandExecutionByCallId.get(item.toolCallId ?? '')
-    const toolExecution = toolExecutionByCallId.get(item.toolCallId ?? '')
-    if (!resultItem) {
-      const mergedWithToolExecution = toolExecution
-        ? mergeToolExecutionIntoToolCall(item, toolExecution)
-        : item
-      return commandExecution
-        ? mergeCommandExecutionIntoToolCall(mergedWithToolExecution, commandExecution)
-        : mergedWithToolExecution
-    }
-
-    const resultText = resultItem.result ?? ''
-    const success = resultItem.success !== false
-    const startMs = item.createdAt ? new Date(item.createdAt).getTime() : 0
-    const endMs = resultItem.completedAt ? new Date(resultItem.completedAt).getTime() : startMs
-
-    const merged: ConversationItem = {
-      ...item,
-      result: resultText,
-      structuredResult: resultItem.structuredResult ?? item.structuredResult,
-      success,
-      duration: endMs - startMs,
-      completedAt: resultItem.completedAt
-    }
-    const mergedWithToolExecution = toolExecution
-      ? mergeToolExecutionIntoToolCall(merged, toolExecution)
-      : merged
-    return commandExecution
-      ? mergeCommandExecutionIntoToolCall(mergedWithToolExecution, commandExecution)
-      : mergedWithToolExecution
-  })
-
-  return { ...turn, items: mergedItems.filter((item) => item.type !== 'toolExecution') }
 }
 
 function turnThreadIds(turns: ConversationTurn[]): Set<string> {

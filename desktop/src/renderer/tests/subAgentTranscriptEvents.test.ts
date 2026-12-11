@@ -82,4 +82,17 @@ describe('subagent transcript events', () => {
     expect(timeline.turns[0].items[0].status).toBe('completed')
   })
 
+  it('carries a tool result onto its call when restored and while streaming', () => {
+    const call = { id: 'call', type: 'toolCall', status: 'completed', createdAt: '2026-10-01T00:00:01.000Z', payload: { callId: 'todo', toolName: 'TodoWrite' } }
+    const result = { id: 'result', type: 'toolResult', status: 'completed', createdAt: '2026-10-01T00:00:02.000Z', completedAt: '2026-10-01T00:00:02.000Z', payload: { callId: 'todo', toolName: 'TodoWrite', success: true, result: 'Task list updated.' } }
+    const restored = restoreTranscript(makeRestoreResult({ id: THREAD, turns: [{
+      id: 'turn-1', threadId: THREAD, status: 'running', startedAt: '2026-10-01T00:00:00.000Z', items: [call, result]
+    }] } as unknown as Thread))
+    let streamed = apply(empty, 'item/completed', { turnId: 'turn-1', item: call })
+    streamed = apply(streamed, 'item/completed', { turnId: 'turn-1', item: result })
+
+    for (const timeline of [restored, streamed]) {
+      expect(timeline.turns[0].items.find((item) => item.id === 'call')?.success).toBe(true)
+    }
+  })
 })
