@@ -47,7 +47,7 @@ public static class ModelCatalogCliRunner
 
             var auth = new OpenAIAuthManager(new OpenAITokenStore(paths.CraftHomePath));
             using var resolver = new ModelBackendResolver(new ModelProviderRegistry([
-                new OpenAIClientProvider(auth), new AnthropicClientProvider()]), new AuthCliRunner.NoContributions(),
+                new OpenAIClientProvider(auth), new AnthropicClientProvider(), new GoogleClientProvider()]), new AuthCliRunner.NoContributions(),
                 paths.CraftHomePath, [new OpenRouterBackend()]);
             if (config.Providers.ContainsKey(providerId ?? string.Empty))
             {

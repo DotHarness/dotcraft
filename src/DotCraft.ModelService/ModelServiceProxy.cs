@@ -158,13 +158,18 @@ internal sealed class ModelServiceProxy(
                 if (ModelServiceProtocol.IsResponseHeader(header.Key))
                     context.Response.Headers[header.Key] = header.Value.ToArray();
             var mediaType = response.Content.Headers.ContentType?.MediaType;
-            reader = provider.Runtime.Protocol == ModelProviderProtocols.Anthropic
-                ? mediaType is null
+            reader = provider.Runtime.Protocol switch
+            {
+                ModelProviderProtocols.Anthropic => mediaType is null
                     ? AnthropicHttpUsageObserver.CreateAuto()
-                    : AnthropicHttpUsageObserver.Create(mediaType == "text/event-stream")
-                : mediaType is null
+                    : AnthropicHttpUsageObserver.Create(mediaType == "text/event-stream"),
+                ModelProviderProtocols.GoogleInteractions => mediaType is null
+                    ? GoogleHttpUsageObserver.CreateAuto()
+                    : GoogleHttpUsageObserver.Create(mediaType == "text/event-stream"),
+                _ => mediaType is null
                     ? OpenAIHttpUsageObserver.CreateAuto()
-                    : OpenAIHttpUsageObserver.Create(mediaType == "text/event-stream");
+                    : OpenAIHttpUsageObserver.Create(mediaType == "text/event-stream")
+            };
             await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
             var buffer = new byte[16 * 1024];
             int count;
@@ -245,17 +250,20 @@ internal sealed class ModelServiceProxy(
         var endpoint = new Uri(provider.Runtime.EndPoint.TrimEnd('/') + "/");
         var target = operation == "tools/search" ? ProviderWebSearchBackend.DeepSeekSearchEndpoint
             : new Uri(endpoint, operation + context.Request.QueryString);
-        var response = await SendAsync(context, target, NativeAuthHeaders(token, provider.Authentication), cancellationToken).ConfigureAwait(false);
+        var response = await SendAsync(context, target, NativeAuthHeaders(provider.Runtime.Protocol, token, provider.Authentication), cancellationToken).ConfigureAwait(false);
         if (response.StatusCode != HttpStatusCode.Unauthorized || provider.Authentication is null)
             return response;
         response.Dispose();
         token = await provider.Authentication.RecoverUnauthorizedAsync(token, cancellationToken).ConfigureAwait(false);
         context.Request.Body.Position = 0;
-        return await SendAsync(context, target, NativeAuthHeaders(token, provider.Authentication), cancellationToken).ConfigureAwait(false);
+        return await SendAsync(context, target, NativeAuthHeaders(provider.Runtime.Protocol, token, provider.Authentication), cancellationToken).ConfigureAwait(false);
     }
 
-    private static IReadOnlyDictionary<string, string> NativeAuthHeaders(string token, OpenAIAuthManager? authentication)
+    private static IReadOnlyDictionary<string, string> NativeAuthHeaders(string protocol, string token, OpenAIAuthManager? authentication)
     {
+        if (protocol == ModelProviderProtocols.GoogleInteractions && authentication is null)
+            return new Dictionary<string, string> { ["x-goog-api-key"] = token };
+
         var headers = new Dictionary<string, string> { ["Authorization"] = new AuthenticationHeaderValue("Bearer", token).ToString() };
         if (authentication?.GetAccountId() is { } account)
             headers["chatgpt-account-id"] = account;
@@ -344,12 +352,15 @@ internal sealed class ModelServiceProxy(
     }
 
     private static bool IsAllowedOperation(string protocol, string method, string operation) =>
-        protocol == ModelProviderProtocols.Anthropic
-            ? (method, operation) is ("GET", "v1/models") or ("POST", "v1/messages")
-            : (method, operation) is ("GET", "models") or ("POST", "chat/completions")
+        protocol switch
+        {
+            ModelProviderProtocols.Anthropic => (method, operation) is ("GET", "v1/models") or ("POST", "v1/messages"),
+            ModelProviderProtocols.GoogleInteractions => (method, operation) is ("GET", "models") or ("POST", "interactions"),
+            _ => (method, operation) is ("GET", "models") or ("POST", "chat/completions")
                 or ("POST", "responses") or ("POST", "responses/compact")
                 or ("POST", "images/generations") or ("POST", "images/edits")
-                or ("POST", "alpha/search");
+                or ("POST", "alpha/search")
+        };
 
     private static Task ErrorAsync(HttpContext context, int status, string code, string message)
     {

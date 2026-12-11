@@ -1,20 +1,24 @@
 export const OPENAI_RESPONSES_PROTOCOL = 'openai-responses'
 export const OPENAI_CHAT_COMPLETIONS_PROTOCOL = 'openai-chat-completions'
 export const ANTHROPIC_PROTOCOL = 'anthropic'
+export const GOOGLE_INTERACTIONS_PROTOCOL = 'google-interactions'
 
 export type DesktopProviderProtocol =
   | typeof OPENAI_RESPONSES_PROTOCOL
   | typeof OPENAI_CHAT_COMPLETIONS_PROTOCOL
   | typeof ANTHROPIC_PROTOCOL
+  | typeof GOOGLE_INTERACTIONS_PROTOCOL
 
 export const DESKTOP_PROVIDER_PROTOCOLS: DesktopProviderProtocol[] = [
   OPENAI_RESPONSES_PROTOCOL,
   OPENAI_CHAT_COMPLETIONS_PROTOCOL,
-  ANTHROPIC_PROTOCOL
+  ANTHROPIC_PROTOCOL,
+  GOOGLE_INTERACTIONS_PROTOCOL
 ]
 
 export const DEFAULT_OPENAI_ENDPOINT = 'https://api.openai.com/v1'
 export const DEFAULT_ANTHROPIC_ENDPOINT = 'https://api.anthropic.com'
+export const DEFAULT_GOOGLE_ENDPOINT = 'https://generativelanguage.googleapis.com/v1'
 
 export function tryNormalizeProviderProtocol(value: unknown): DesktopProviderProtocol | null {
   if (typeof value !== 'string') {
@@ -28,6 +32,8 @@ export function tryNormalizeProviderProtocol(value: unknown): DesktopProviderPro
       return OPENAI_CHAT_COMPLETIONS_PROTOCOL
     case ANTHROPIC_PROTOCOL:
       return ANTHROPIC_PROTOCOL
+    case GOOGLE_INTERACTIONS_PROTOCOL:
+      return GOOGLE_INTERACTIONS_PROTOCOL
     default:
       return null
   }
@@ -38,5 +44,7 @@ export function normalizeProviderProtocol(value: unknown): DesktopProviderProtoc
 }
 
 export function defaultProviderEndpoint(protocol: DesktopProviderProtocol): string {
-  return protocol === ANTHROPIC_PROTOCOL ? DEFAULT_ANTHROPIC_ENDPOINT : DEFAULT_OPENAI_ENDPOINT
+  if (protocol === ANTHROPIC_PROTOCOL) return DEFAULT_ANTHROPIC_ENDPOINT
+  if (protocol === GOOGLE_INTERACTIONS_PROTOCOL) return DEFAULT_GOOGLE_ENDPOINT
+  return DEFAULT_OPENAI_ENDPOINT
 }

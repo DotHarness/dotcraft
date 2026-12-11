@@ -240,6 +240,92 @@
           "full"
         ],
         "defaultOutput": "full"
+      },
+      {
+        "protocols": [
+          "google-interactions"
+        ],
+        "supportsDisable": true,
+        "supportedEfforts": [
+          "low",
+          "medium",
+          "high",
+          "extraHigh"
+        ],
+        "defaultEffort": "medium",
+        "supportedOutputs": [
+          "none",
+          "summary",
+          "full"
+        ],
+        "defaultOutput": "summary"
+      },
+      {
+        "protocols": [
+          "google-interactions"
+        ],
+        "models": [
+          "gemini-4-carbon",
+          "gemini-4-argon"
+        ],
+        "supportsDisable": false,
+        "supportedEfforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "defaultEffort": "high",
+        "supportedOutputs": [
+          "none",
+          "summary",
+          "full"
+        ],
+        "defaultOutput": "summary"
+      },
+      {
+        "protocols": [
+          "google-interactions"
+        ],
+        "models": [
+          "gemini-4-neon",
+          "gemini-4-hydrogen"
+        ],
+        "supportsDisable": false,
+        "supportedEfforts": [
+          "low",
+          "medium",
+          "high",
+          "extraHigh"
+        ],
+        "defaultEffort": "high",
+        "supportedOutputs": [
+          "none",
+          "summary",
+          "full"
+        ],
+        "defaultOutput": "summary"
+      },
+      {
+        "protocols": [
+          "google-interactions"
+        ],
+        "models": [
+          "gemini-3.5-flash-lite",
+          "gemini-3.1-flash-lite"
+        ],
+        "supportsDisable": true,
+        "supportedEfforts": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "defaultEffort": "medium",
+        "supportedOutputs": [
+          "none",
+          "summary",
+          "full"
+        ],
+        "defaultOutput": "summary"
       }
     ]
   }

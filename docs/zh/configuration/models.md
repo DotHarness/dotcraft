@@ -21,6 +21,11 @@
       "Protocol": "anthropic",
       "ApiKey": "${ANTHROPIC_API_KEY}"
     },
+    "google": {
+      "DisplayName": "Google",
+      "Protocol": "google-interactions",
+      "ApiKey": "${GEMINI_API_KEY}"
+    },
     "openrouter": {
       "DisplayName": "OpenRouter",
       "BackendId": "openrouter",
@@ -69,10 +74,10 @@ Provider 对象字段：
 |------|------|--------|
 | `DisplayName` | 面向用户显示的 Provider 名称。为空时使用 provider id | 空 |
 | `BackendId` | 提供商接入类型，OpenRouter 使用 `openrouter` | 空 |
-| `Protocol` | `anthropic`、`openai-chat-completions` 或 `openai-responses`。OpenRouter 使用 `auto` 按模型选择 | `openai-chat-completions`，OpenRouter 为 `auto` |
+| `Protocol` | `anthropic`、`google-interactions`、`openai-chat-completions` 或 `openai-responses`。OpenRouter 使用 `auto` 按模型选择 | `openai-chat-completions`，OpenRouter 为 `auto` |
 | `ApiKey` | Provider API Key。建议使用 `${ENV_NAME}` 引用环境变量 | 空 |
 | `AuthMethod` | 认证方式。`apiKey` 使用 API key，`chatgptOAuth` 使用 ChatGPT 登录，`openrouterOAuth` 使用 OpenRouter 浏览器登录 | `apiKey` |
-| `EndPoint` | 提供商 API 地址 | OpenAI：`https://api.openai.com/v1`，Anthropic：`https://api.anthropic.com`，OpenRouter：`https://openrouter.ai/api/v1` |
+| `EndPoint` | 提供商 API 地址 | OpenAI：`https://api.openai.com/v1`，Anthropic：`https://api.anthropic.com`，Google：`https://generativelanguage.googleapis.com/v1`，OpenRouter：`https://openrouter.ai/api/v1` |
 | `NetworkTimeoutSeconds` | 单个 Provider 请求超时时间，覆盖全局 `NetworkTimeoutSeconds` | 空 |
 | `MaxOutputTokens` | 单个 Provider 的默认最大输出 token 数，请求自己没有指定时使用该值 | 空 |
 | `StreamMaxRetries` | 单个 Provider 的流式响应断线重连次数，设为 `0` 可关闭 stream retry | `5` |

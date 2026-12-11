@@ -23,8 +23,12 @@ public static class ModelServiceProviderCatalog
                 OpenRouterRouting = null,
                 WebSearchBackend = ProviderWebSearchBackend.Resolve(runtime.EndPoint, runtime.AuthMethod)
             };
-        IModelProvider provider = runtime.Protocol == ModelProviderProtocols.Anthropic
-            ? new AnthropicClientProvider() : new OpenAIClientProvider(source.Authentication);
+        IModelProvider provider = runtime.Protocol switch
+        {
+            ModelProviderProtocols.Anthropic => new AnthropicClientProvider(),
+            ModelProviderProtocols.GoogleInteractions => new GoogleClientProvider(),
+            _ => new OpenAIClientProvider(source.Authentication)
+        };
         var catalog = await ((IModelCatalogProvider)provider).FetchModelsAsync(runtime, cancellationToken).ConfigureAwait(false);
         var modelIds = runtime.IsChatGptOAuth && provider is OpenAIClientProvider openAI
             ? openAI.GetChatGptRuntimeModelIds(runtime)
@@ -191,8 +195,12 @@ public static class ModelServiceProviderCatalog
         var runtime = source.Runtime;
         if (runtime.BackendId is not null)
             throw new InvalidOperationException("A backend description requires asynchronous catalog resolution.");
-        IModelProvider provider = runtime.Protocol == ModelProviderProtocols.Anthropic
-            ? new AnthropicClientProvider() : new OpenAIClientProvider(source.Authentication);
+        IModelProvider provider = runtime.Protocol switch
+        {
+            ModelProviderProtocols.Anthropic => new AnthropicClientProvider(),
+            ModelProviderProtocols.GoogleInteractions => new GoogleClientProvider(),
+            _ => new OpenAIClientProvider(source.Authentication)
+        };
         var thinkingCatalogPath = runtime.ProviderStateDirectory is null
             ? null : Path.Combine(runtime.ProviderStateDirectory, ModelThinkingAdapterCatalog.FileName);
         var models = modelIds.ToDictionary(model => model, model =>

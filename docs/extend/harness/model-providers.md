@@ -1,6 +1,6 @@
 # Configure model providers
 
-DotCraft Harness ships two built-in provider integrations, OpenAI and Anthropic. The host selects a provider and model through `AppConfig`, then passes the effective configuration to [`AddDotCraftHarness`](./).
+DotCraft Harness ships built-in integrations for OpenAI, Anthropic, Google, OpenRouter, and DeepSeek. The host selects a provider and model through `AppConfig`, then passes the effective configuration to [`AddDotCraftHarness`](./).
 
 ## Configure OpenAI
 
@@ -89,6 +89,38 @@ var appConfig = new AppConfig
 
 An empty `EndPoint` selects the built-in default for the chosen protocol.
 
+## Configure Google Gemini
+
+Google uses the native Gemini Interactions API (`google-interactions`) with `https://generativelanguage.googleapis.com/v1` as the default endpoint:
+
+```csharp
+const string providerId = "google";
+
+var appConfig = new AppConfig
+{
+    ProviderId = providerId,
+    ProviderPreferences =
+    {
+        [providerId] = new ModelPreference
+        {
+            Model = "gemini-4-hydrogen"
+        }
+    },
+    Providers =
+    {
+        [providerId] = new AppConfig.ModelProviderConfig
+        {
+            DisplayName = "Google",
+            Protocol = ModelProviderProtocols.GoogleInteractions,
+            ApiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY")
+                ?? throw new InvalidOperationException("Set GEMINI_API_KEY.")
+        }
+    }
+};
+```
+
+Set `EndPoint` to `https://generativelanguage.googleapis.com/v1beta` when targeting preview models or `v1beta`-only features. Requests run statelessly with `store: false`, streaming thoughts and tool calls while replaying thought signatures across turns. A custom Runtime host registers this integration with `services.AddGoogleModelProvider()`.
+
 ## Configure OpenRouter
 
 Harness includes the `openrouter` backend. A custom Runtime host calls
@@ -121,7 +153,7 @@ appConfig.ProviderPreferences["company-models"] = new ModelPreference
 };
 ```
 
-The endpoint must implement the protocol selected by `Protocol`. A custom provider ID names a configuration record. It does not define a new wire protocol — the three above are the only choices.
+The endpoint must implement the protocol selected by `Protocol`. A custom provider ID names a configuration record. It does not define a new wire protocol — the built-in protocols above are the only choices.
 
 ## Select a model per Thread
 
@@ -145,7 +177,7 @@ Later changes to the host configuration do not rewrite the model snapshot of exi
 
 ## Provider registration
 
-`AddDotCraftHarness` registers both built-in provider implementations idempotently, so repeated registration produces no duplicates.
+`AddDotCraftHarness` registers all built-in provider implementations idempotently, so repeated registration produces no duplicates.
 
 A protocol can have only one `IModelProvider`. Multiple implementations for the same protocol throw during Runtime composition and the Host fails to start.
 

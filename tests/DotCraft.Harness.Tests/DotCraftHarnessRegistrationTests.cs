@@ -46,6 +46,7 @@ public sealed class DotCraftHarnessRegistrationTests
 
         builder.Services.AddOpenAIModelProvider();
         builder.Services.AddAnthropicModelProvider();
+        builder.Services.AddGoogleModelProvider();
         builder.Services.AddDotCraftHarness(CreateConfig(), options =>
         {
             options.WorkspacePath = workspacePath;
@@ -53,12 +54,14 @@ public sealed class DotCraftHarnessRegistrationTests
         });
         builder.Services.AddOpenAIModelProvider();
         builder.Services.AddAnthropicModelProvider();
+        builder.Services.AddGoogleModelProvider();
 
         using var host = builder.Build();
         var providers = host.Services.GetServices<IModelProvider>().ToArray();
-        Assert.Equal(2, providers.Length);
+        Assert.Equal(3, providers.Length);
         Assert.Single(providers.OfType<OpenAIClientProvider>());
         Assert.Single(providers.OfType<AnthropicClientProvider>());
+        Assert.Single(providers.OfType<GoogleClientProvider>());
         Assert.NotEmpty(host.Services.GetRequiredService<IConfigSchemaProvider>().GetConfigSchema());
         Assert.Equal(
             Path.Combine(userDataPath, "auth.json"),
