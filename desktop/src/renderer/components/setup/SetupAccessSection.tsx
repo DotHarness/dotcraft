@@ -355,7 +355,7 @@ function ConnectionFields({
         <SecretInput
           value={draft.apiKey}
           ariaLabel={t('setupWizard.field.apiKey')}
-          placeholder={preset.id === 'anthropic' ? 'sk-ant-…' : 'sk-…'}
+          placeholder={preset.id === 'anthropic' ? 'sk-ant-…' : preset.id === 'google' ? 'AIza…' : 'sk-…'}
           onChange={(apiKey) => onUpdate({ draft: { apiKey } })}
           mono
         />
