@@ -12,7 +12,8 @@ const SURFACE_KEYS: Record<string, MessageKey> = {
   cli: 'settings.usage.surface.cli',
   acp: 'settings.usage.surface.acp',
   automations: 'settings.usage.surface.automations',
-  subagent: 'settings.usage.surface.subagent'
+  subagent: 'settings.usage.surface.subagent',
+  dreams: 'settings.usage.feature.dreams'
 }
 
 const FEATURE_KEYS: Record<string, MessageKey> = {

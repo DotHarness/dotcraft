@@ -54,6 +54,7 @@ const CHANNEL_META = new Map<string, ChannelVisualMeta>([
   ['acp', createSystemMeta('acp', 'ACP', 'ACP', (size) => <IDEIcon size={size} />)],
   ['cli', createSystemMeta('cli', 'CLI', 'CLI', (size) => <TerminalIcon size={size} />)],
   ['automations', createSystemMeta('automations', 'Automations', 'Automations', (size) => <AutomationIcon size={size} />)],
+  ['dreams', createSystemMeta('dreams', 'Dreams', 'Dreams', (size) => <SparkIcon size={size} />)],
   ['dotcraft', createSystemMeta('dotcraft', 'DotCraft', 'DotCraft', (size) => <SparkIcon size={size} />)],
   ['dotcraft-desktop', createSystemMeta('dotcraft-desktop', 'Desktop', 'Desktop', (size) => <DesktopIcon size={size} />)],
   ['session-import', createSystemMeta('session-import', 'Imported chat', 'Imported chat', (size) => (
