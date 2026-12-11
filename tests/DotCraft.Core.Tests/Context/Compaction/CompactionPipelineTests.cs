@@ -7,7 +7,7 @@ using Xunit;
 
 namespace DotCraft.Tests.Context.Compaction;
 
-public sealed class CompactionPipelineTests
+public sealed partial class CompactionPipelineTests
 {
     private static CompactionConfig DefaultConfig() => new()
     {
@@ -550,7 +550,7 @@ public sealed class CompactionPipelineTests
     }
 
     [Fact]
-    public async Task TryManualCompactHistoryAsync_SingleApiRoundUsesLegacyFullSummaryWithFallbackToolsAndTrace()
+    public async Task TryManualCompactHistoryAsync_BuiltInFullSummaryOmitsSuppliedFallbackToolsFromRequestAndTrace()
     {
         var cfg = DefaultConfig();
         cfg.MicrocompactEnabled = false;
@@ -579,7 +579,8 @@ public sealed class CompactionPipelineTests
             e => e.Type == TraceEventType.MaintenanceForkRequest);
         Assert.Contains("\"mode\":\"legacy\"", request.MetadataJson);
         Assert.Equal(1_234, chat.Options?.MaxOutputTokens);
-        Assert.Equal("GetStatus", Assert.Single(chat.Options?.Tools ?? []).Name);
+        Assert.Empty(chat.Options?.Tools ?? []);
+        Assert.Contains("\"toolCount\":0", request.MetadataJson);
         Assert.Null(result.Status.FailureReason);
         Assert.Equal(ChatRole.User, Assert.Single(result.Messages).Role);
         Assert.Contains("legacy summary", result.Messages[0].Text);
@@ -675,23 +676,21 @@ public sealed class CompactionPipelineTests
         public void Dispose() { }
     }
 
-    private sealed class SequenceChatClient(params string[] responseTexts) : Microsoft.Extensions.AI.IChatClient
+    private sealed class SequenceChatClient(params ChatMessage[] replies) : IChatClient
     {
-        private int _index;
+        public SequenceChatClient(params string[] texts)
+            : this(texts.Select(text => new ChatMessage(ChatRole.Assistant, text)).ToArray()) { }
 
-        public int CallCount { get; private set; }
+        public List<(ChatMessage[] Messages, ChatOptions? Options)> Requests { get; } = [];
+        public int CallCount => Requests.Count;
 
         public Task<Microsoft.Extensions.AI.ChatResponse> GetResponseAsync(
             IEnumerable<Microsoft.Extensions.AI.ChatMessage> messages,
             Microsoft.Extensions.AI.ChatOptions? options = null,
             CancellationToken cancellationToken = default)
         {
-            CallCount++;
-            var responseText = _index < responseTexts.Length
-                ? responseTexts[_index++]
-                : responseTexts[^1];
-            return Task.FromResult(new Microsoft.Extensions.AI.ChatResponse(
-                new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.Assistant, responseText)));
+            Requests.Add((messages.ToArray(), options));
+            return Task.FromResult(new ChatResponse(replies[CallCount - 1]));
         }
 
         public IAsyncEnumerable<Microsoft.Extensions.AI.ChatResponseUpdate> GetStreamingResponseAsync(

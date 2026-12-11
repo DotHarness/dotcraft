@@ -216,7 +216,7 @@ public sealed class PartialCompactorTests
     }
 
     [Fact]
-    public async Task CompactAsync_LegacyPathPassesSnapshotOrFallbackTools()
+    public async Task CompactAsync_TrimmedRequestOmitsSnapshotToolsAndKeepsOutputLimit()
     {
         var cfg = new CompactionConfig
         {
@@ -251,43 +251,8 @@ public sealed class PartialCompactorTests
         Assert.Contains("legacy important bits", result.Result!.FormattedSummary);
         Assert.Equal(ChatRole.System, client.Messages[0].Role);
         AssertLegacyContextCompactionTask(client.Messages[^1]);
-        var capturedTool = Assert.Single(client.Options?.Tools ?? []);
-        Assert.Equal("ReadFile", capturedTool.Name);
+        Assert.Empty(client.Options?.Tools ?? []);
         Assert.Equal(800, client.Options?.MaxOutputTokens);
-        Assert.Equal("none", client.Options?.AdditionalProperties?["dotcraft.tool_choice"]);
-
-        var fallbackCfg = new CompactionConfig
-        {
-            SummaryMaxOutputTokens = 1_234,
-            KeepRecentMinTokens = 1,
-            KeepRecentMinGroups = 1,
-            KeepRecentMaxTokens = 100_000,
-        };
-        var fallbackClient = new StubChatClient("<analysis>thinking</analysis><summary>legacy important bits</summary>");
-        var fallbackTool = AIFunctionFactory.Create(() => "ok", name: "GetStatus", description: "Get status.");
-        var fallbackPartial = new PartialCompactor(fallbackClient, fallbackCfg);
-
-        var fallbackMessages = new List<ChatMessage>();
-        for (var fallbackRound = 0; fallbackRound < 4; fallbackRound++)
-        {
-            fallbackMessages.Add(new ChatMessage(ChatRole.User, $"user turn {fallbackRound}"));
-            fallbackMessages.Add(new ChatMessage(ChatRole.Assistant, $"assistant turn {fallbackRound}"));
-        }
-
-        var fallbackResult = await fallbackPartial.CompactAsync(
-            fallbackMessages,
-            snapshot: null,
-            threadId: "thread-1",
-            fallbackTools: [fallbackTool]);
-
-        Assert.NotNull(fallbackResult.Result);
-        Assert.Contains("legacy important bits", fallbackResult.Result!.FormattedSummary);
-        Assert.Equal(ChatRole.System, fallbackClient.Messages[0].Role);
-        AssertLegacyContextCompactionTask(fallbackClient.Messages[^1]);
-        var fallbackCapturedTool = Assert.Single(fallbackClient.Options?.Tools ?? []);
-        Assert.Equal("GetStatus", fallbackCapturedTool.Name);
-        Assert.Equal(1_234, fallbackClient.Options?.MaxOutputTokens);
-        Assert.Equal("none", fallbackClient.Options?.AdditionalProperties?["dotcraft.tool_choice"]);
     }
 
     [Fact]

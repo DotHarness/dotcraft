@@ -36,7 +36,7 @@ public sealed record CompactionSummaryRequest(
     /// <summary>Gets the captured request shape a summarizer may fork from, or <see langword="null"/> when the turn left none.</summary>
     public PromptRequestSnapshot? Snapshot { get; init; }
 
-    /// <summary>Gets the tools to advertise to the summary call when the snapshot carries none.</summary>
+    /// <summary>Tools available to a contributed summarizer when the snapshot carries none.</summary>
     public IReadOnlyList<AITool>? FallbackTools { get; init; }
 
     /// <summary>Carries the kernel's own compactors; only the compaction pipeline can supply them.</summary>

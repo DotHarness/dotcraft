@@ -68,16 +68,6 @@ public sealed class FullCompactor
         string? threadId,
         CancellationToken cancellationToken = default)
     {
-        return await CompactAsync(messages, snapshot, threadId, fallbackTools: null, cancellationToken);
-    }
-
-    public async Task<FullCompactAttempt> CompactAsync(
-        IReadOnlyList<ChatMessage> messages,
-        PromptRequestSnapshot? snapshot,
-        string? threadId,
-        IReadOnlyList<AITool>? fallbackTools,
-        CancellationToken cancellationToken = default)
-    {
         if (messages.Count == 0)
             return FullCompactAttempt.Unavailable("empty_history");
 
@@ -97,12 +87,12 @@ public sealed class FullCompactor
                 if (fork.FallbackReason is null)
                     rawSummary = fork.Text;
                 else if (MaintenanceForkFallbackReasons.ShouldFallbackToTrimmedCompaction(fork.FallbackReason))
-                    rawSummary = await RunLegacySummaryAsync(paired, snapshot, fallbackTools, threadId, fork.FallbackReason, cancellationToken);
+                    rawSummary = await RunLegacySummaryAsync(paired, snapshot, threadId, fork.FallbackReason, cancellationToken);
                 else
                     return FullCompactAttempt.Unavailable(fork.FallbackReason);
             }
             else
-                rawSummary = await RunLegacySummaryAsync(paired, snapshot, fallbackTools, threadId, selectionReason, cancellationToken);
+                rawSummary = await RunLegacySummaryAsync(paired, snapshot, threadId, selectionReason, cancellationToken);
         }
         catch (CompactionSummaryException ex)
         {
@@ -139,7 +129,7 @@ public sealed class FullCompactor
         try
         {
             rawSummary = await RunLegacySummaryOnceAsync(
-                [], snapshot: null, tools, threadId, "provider_window", cancellationToken);
+                [], snapshot: null, tools?.ToList(), threadId, "provider_window", cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -184,7 +174,6 @@ public sealed class FullCompactor
     private async Task<string?> RunLegacySummaryAsync(
         IReadOnlyList<ChatMessage> messages,
         PromptRequestSnapshot? snapshot,
-        IReadOnlyList<AITool>? fallbackTools,
         string? threadId,
         string selectionReason,
         CancellationToken cancellationToken)
@@ -200,7 +189,7 @@ public sealed class FullCompactor
         {
             try
             {
-                return await RunLegacySummaryOnceAsync(candidate, snapshot, fallbackTools, threadId, selectionReason, cancellationToken);
+                return await RunLegacySummaryOnceAsync(candidate, snapshot, tools: [], threadId, selectionReason, cancellationToken);
             }
             catch (OperationCanceledException)
             {
@@ -231,7 +220,7 @@ public sealed class FullCompactor
     private async Task<string?> RunLegacySummaryOnceAsync(
         IReadOnlyList<ChatMessage> messages,
         PromptRequestSnapshot? snapshot,
-        IReadOnlyList<AITool>? fallbackTools,
+        List<AITool>? tools,
         string? threadId,
         string selectionReason,
         CancellationToken cancellationToken)
@@ -256,7 +245,7 @@ public sealed class FullCompactor
             providerId: null,
             snapshotMessageCount: messages.Count,
             extraTailMessageCount: 0,
-            tools: SelectLegacyTools(snapshot, fallbackTools),
+            tools: tools,
             baseInstructionsFingerprint: null,
             toolFingerprint: null,
             snapshotSource: snapshot?.SnapshotSource,
@@ -266,10 +255,14 @@ public sealed class FullCompactor
 
         try
         {
-            var response = await _chatClient.GetResponseAsync(
-                summaryMessages,
-                BuildLegacyOptions(snapshot, fallbackTools, _config),
-                cancellationToken);
+            var options = new ChatOptions
+            {
+                Tools = tools,
+                MaxOutputTokens = CompactionSummaryBudget.ResolveMaxOutputTokens(_config, snapshot)
+            };
+            if (tools is { Count: > 0 })
+                ChatOptionsToolChoice.DisableOpenAIToolChoice(options);
+            var response = await _chatClient.GetResponseAsync(summaryMessages, options, cancellationToken);
             _traceCollector?.RecordMaintenanceForkResponse(
                 sessionKey,
                 MaintenanceForkTaskKind.ContextCompaction,
@@ -309,34 +302,6 @@ public sealed class FullCompactor
             MaintenanceForkTaskKind.ContextCompaction,
             "Summarize the complete conversation visible above according to the system instructions. "
             + "Return only the requested handoff summary. Do not call tools."));
-
-    private static ChatOptions BuildLegacyOptions(
-        PromptRequestSnapshot? snapshot,
-        IReadOnlyList<AITool>? fallbackTools,
-        CompactionConfig config)
-    {
-        var tools = SelectLegacyTools(snapshot, fallbackTools);
-        var options = new ChatOptions
-        {
-            Tools = tools,
-            MaxOutputTokens = CompactionSummaryBudget.ResolveMaxOutputTokens(config, snapshot)
-        };
-        if (tools is { Count: > 0 })
-            ChatOptionsToolChoice.DisableOpenAIToolChoice(options);
-        return options;
-    }
-
-    private static List<AITool>? SelectLegacyTools(
-        PromptRequestSnapshot? snapshot,
-        IReadOnlyList<AITool>? fallbackTools)
-    {
-        if (snapshot?.Tools is { Count: > 0 })
-            return snapshot.Tools.ToList();
-
-        return fallbackTools is { Count: > 0 }
-            ? fallbackTools.ToList()
-            : null;
-    }
 
     private static string BuildFullContextCompactionTaskInstructions(int maxOutputTokens)
     {

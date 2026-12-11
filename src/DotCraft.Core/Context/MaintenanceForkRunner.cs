@@ -61,9 +61,11 @@ public static class MaintenanceForkFallbackReasons
     /// <summary>Provider returned empty assistant text with non-fatal error content.</summary>
     public const string EmptyErrorResponse = "maintenance_empty_error_response";
 
+    public const string ToolCallWithoutText = "tool_call_without_text";
+
     /// <summary>True when a compaction snapshot failure should try the trimmed legacy path.</summary>
     public static bool ShouldFallbackToTrimmedCompaction(string? reason) =>
-        reason is SnapshotTooLarge or EmptyErrorResponse;
+        reason is SnapshotTooLarge or EmptyErrorResponse or ToolCallWithoutText;
 }
 
 /// <summary>

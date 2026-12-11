@@ -53,7 +53,6 @@ public static class CompactionSummarizerCatalog
                     host.ReplayHistory,
                     request.Snapshot,
                     request.ThreadId,
-                    request.FallbackTools,
                     cancellationToken);
                 return new CompactionSummaryAttempt(
                     full.Result is { } fullResult
@@ -66,7 +65,6 @@ public static class CompactionSummarizerCatalog
                 host.ReplayHistory,
                 request.Snapshot,
                 request.ThreadId,
-                request.FallbackTools,
                 cancellationToken);
             return new CompactionSummaryAttempt(
                 partial.Result is { } partialResult
