@@ -17,7 +17,7 @@ const todoWrite = [
 ]
 
 function plan(statuses: string[], title = ''): TodoPlan {
-  return todoPlanOf({ title, todos: statuses.map((status, index) => ({ id: `s${index}`, content: `Step ${index}`, status, activeForm: `Doing step ${index}` })) })!
+  return todoPlanOf({ title, todos: statuses.map((status, index) => ({ id: `s${index}`, content: `Step ${index}`, status })) })!
 }
 
 const turn = (status: string): HistoryTurn => ({ id: 't1', status, error: null })
@@ -56,7 +56,7 @@ describe('to-do card', () => {
   })
 
   it('sits above the working line, or under the reply above Copy', () => {
-    const card = { todos: plan(['in_progress']).todos, live: true }
+    const card = { intro: '', todos: plan(['in_progress']).todos, live: true }
     const user: TranscriptEntry = { kind: 'user', id: 'u', text: 'Do it', segments: [], images: [], added: false, origin: null, goal: false }
     const reply: TranscriptEntry = { kind: 'assistant', id: 'r', text: 'Done', streaming: false, phase: 'final', at: '', copy: true, changes: [] }
     const working: TranscriptEntry = { kind: 'thinking', id: 'w', working: true, heading: null }

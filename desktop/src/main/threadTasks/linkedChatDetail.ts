@@ -11,12 +11,12 @@ export interface LinkedChatLines {
 }
 
 export interface PlanWire {
-  todos?: Array<{ content?: string; status?: string; activeForm?: string | null }> | null
+  todos?: Array<{ content?: string; status?: string }> | null
 }
 
 export function currentStep(plan: PlanWire | null | undefined): string | undefined {
   const todo = plan?.todos?.find(({ status }) => status === 'in_progress')
-  return clipText(todo?.activeForm?.trim() || todo?.content || '', DETAIL_CHARS) || undefined
+  return clipText(todo?.content ?? '', DETAIL_CHARS) || undefined
 }
 
 export function requestLine(payload: RequestPayload | undefined): string | undefined {

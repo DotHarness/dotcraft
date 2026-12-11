@@ -336,6 +336,8 @@ public sealed record SessionWirePlan
 
     public string Content { get; init; } = string.Empty;
 
+    public string Intro { get; init; } = string.Empty;
+
     public List<SessionWirePlanTodo> Todos { get; init; } = [];
 }
 
@@ -351,8 +353,6 @@ public sealed record SessionWirePlanTodo
     public string Priority { get; init; } = PlanTodoPriority.Medium;
 
     public string Status { get; init; } = PlanTodoStatus.Pending;
-
-    public string? ActiveForm { get; init; }
 }
 
 /// <summary>

@@ -169,6 +169,7 @@ public sealed partial class SessionServiceRuntimeSignalTests
         new("call-todos", "TodoWrite", new Dictionary<string, object?>
         {
             ["scope"] = "first_task",
+            ["intro"] = "Finish the work.",
             ["todos"] = todos.Select(todo => new Dictionary<string, object?>
             {
                 ["content"] = todo.Content,

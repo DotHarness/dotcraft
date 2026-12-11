@@ -61,7 +61,7 @@ internal static class TaskListReminders
     public static string AfterCompaction(StructuredPlan plan) => $"""
         Also still to do in this turn, on top of what the summary above lists: keep the task list on the user's screen current. Its steps stand like this:
         {Steps(plan)}
-        When you start the next step, send TodoWrite {"{"}"advance": true{"}"} in the same response as that step's first tool call. If your work is already past the step shown in progress, send {"{"}"done": [...], "start": n{"}"} with 1-based step numbers. If the summary does not show what each step stands for, do not guess: send the whole list again with scope "continuation" in the same response as your next tool call, finished steps completed and the current one in progress. A request you have not started yet, and every new request from the user, gets its own task list as your instructions say. Do not mention this note to the user.
+        When you start the next step, send TodoWrite {"{"}"advance": true{"}"} in the same response as that step's first tool call. If your work is already past the step shown in progress, send {"{"}"done": [...], "start": n{"}"} with 1-based step numbers. If the summary does not show what each step stands for, do not guess: send the whole list again with scope "continuation" and an intro in the same response as your next tool call, finished steps completed and the current one in progress. A request you have not started yet, and every new request from the user, gets its own task list as your instructions say. Do not mention this note to the user.
         """;
 
     private static string Steps(StructuredPlan plan) =>

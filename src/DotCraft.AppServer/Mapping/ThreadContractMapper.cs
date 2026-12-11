@@ -168,13 +168,13 @@ internal static class ThreadContractMapper
         Title = value.Title,
         Overview = value.Overview,
         Content = value.Content,
+        Intro = value.Intro,
         Todos = value.Todos.Select(static todo => new Contract.SessionPlanTodo
         {
             Id = todo.Id,
             Content = todo.Content,
             Priority = todo.Priority,
-            Status = todo.Status,
-            ActiveForm = todo.ActiveForm
+            Status = todo.Status
         }).ToArray()
     };
 

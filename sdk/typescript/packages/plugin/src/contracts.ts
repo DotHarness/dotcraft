@@ -147,7 +147,6 @@ export interface DesktopPluginPlanTodo {
   readonly id: string;
   readonly content: string;
   readonly status: "pending" | "in_progress" | "completed" | "cancelled";
-  readonly activeForm?: string;
 }
 
 export interface DesktopPluginTurnPlan {

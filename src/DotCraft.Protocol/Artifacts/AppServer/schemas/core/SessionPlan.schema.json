@@ -7,6 +7,9 @@
     "content": {
       "type": "string"
     },
+    "intro": {
+      "type": "string"
+    },
     "overview": {
       "type": "string"
     },
@@ -23,6 +26,7 @@
   "additionalProperties": true,
   "required": [
     "content",
+    "intro",
     "overview",
     "title",
     "todos"

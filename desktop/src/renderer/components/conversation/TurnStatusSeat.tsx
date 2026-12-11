@@ -43,8 +43,10 @@ export function TurnStatusSeat({ turn, leadingTurns, running, inReply = false }:
     }),
     [workspacePath, threadId, turnId, status, settled, snapshot, implementsPlan, updatedTodos, work]
   )
-  const checklist = context.plan && {
-    ...context.plan,
+  const checklist = snapshot && {
+    title: snapshot.title,
+    intro: snapshot.intro,
+    todos: snapshot.todos,
     implementsPlan: implementsPlan || leadingTurns.some((member) => executesPlan(member, approvalInput)),
     updatedTodos: updatedTodos || leadingTurns.some(wroteTodos)
   }

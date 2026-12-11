@@ -62,7 +62,7 @@ beforeEach(() => {
 
 describe('active thread mode synchronization', () => {
   it('applies confirmed settings without reloading the thread or discarding its plan', () => {
-    const plan = { title: 'Plan', overview: '', content: 'Implement it', todos: [] }
+    const plan = { title: 'Plan', overview: '', content: 'Implement it', intro: 'Implement the plan.', todos: [] }
     useConversationStore.getState().onPlanUpdated(plan)
     renderHook(() => useActiveThreadModeSync('workspace-1'))
 

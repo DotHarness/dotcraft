@@ -14,13 +14,13 @@ public static class SessionWireMapper
         Title = plan.Title,
         Overview = plan.Overview,
         Content = plan.Content,
+        Intro = plan.Intro,
         Todos = plan.Todos.Select(todo => new SessionWirePlanTodo
         {
             Id = todo.Id,
             Content = todo.Content,
             Priority = todo.Priority,
-            Status = todo.Status,
-            ActiveForm = todo.ActiveForm
+            Status = todo.Status
         }).ToList()
     };
 

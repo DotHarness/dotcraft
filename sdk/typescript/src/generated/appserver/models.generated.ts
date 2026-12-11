@@ -2319,7 +2319,6 @@ export interface PerforceConnection {
 }
 
 export interface PlanTodo {
-  activeForm?: string;
   content?: string;
   id?: string;
   priority?: string;
@@ -2329,6 +2328,7 @@ export interface PlanTodo {
 
 export interface PlanUpdatedNotification {
   content?: string;
+  intro?: string;
   overview?: string;
   threadId?: string;
   title?: string;
@@ -3177,6 +3177,7 @@ export interface SessionItem {
 
 export interface SessionPlan {
   content: string;
+  intro: string;
   overview: string;
   title: string;
   todos: SessionPlanTodo[];
@@ -3184,7 +3185,6 @@ export interface SessionPlan {
 }
 
 export interface SessionPlanTodo {
-  activeForm?: string | null;
   content: string;
   id: string;
   priority: string;

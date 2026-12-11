@@ -9305,9 +9305,6 @@
       "title": "PlanTodo",
       "type": "object",
       "properties": {
-        "activeForm": {
-          "type": "string"
-        },
         "content": {
           "type": "string"
         },
@@ -9328,6 +9325,9 @@
       "type": "object",
       "properties": {
         "content": {
+          "type": "string"
+        },
+        "intro": {
           "type": "string"
         },
         "overview": {
@@ -12761,6 +12761,9 @@
         "content": {
           "type": "string"
         },
+        "intro": {
+          "type": "string"
+        },
         "overview": {
           "type": "string"
         },
@@ -12777,6 +12780,7 @@
       "additionalProperties": true,
       "required": [
         "content",
+        "intro",
         "overview",
         "title",
         "todos"
@@ -12786,16 +12790,6 @@
       "title": "SessionPlanTodo",
       "type": "object",
       "properties": {
-        "activeForm": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "content": {
           "type": "string"
         },

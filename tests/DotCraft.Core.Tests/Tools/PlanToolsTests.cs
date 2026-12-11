@@ -172,23 +172,24 @@ public sealed class PlanToolsTests
 
             _ = await tools.TodoWrite([
                 new TodoWriteInput { Content = "Add metrics", Status = PlanTodoInputStatus.Completed },
-                new TodoWriteInput { Content = "Expose cache hit rate", Status = PlanTodoInputStatus.InProgress, ActiveForm = "Exposing cache hit rate" }
-            ], TodoWriteScope.Continuation);
+                new TodoWriteInput { Content = "Expose cache hit rate", Status = PlanTodoInputStatus.InProgress }
+            ], intro: "Expose the cache hit rate.", scope: TodoWriteScope.Continuation);
 
             var plan = await store.LoadStructuredPlanAsync(sessionId);
             Assert.NotNull(plan);
-            Assert.Equal("Cache plan", plan.Title);
+            Assert.Equal(("Cache plan", "Expose the cache hit rate."), (plan.Title, plan.Intro));
             Assert.True(store.HasActivePlan(sessionId));
             Assert.Equal(
-                [("todo-1", "Add metrics", PlanTodoStatus.Completed, (string?)null),
-                    ("todo-2", "Expose cache hit rate", PlanTodoStatus.InProgress, "Exposing cache hit rate")],
-                plan.Todos.Select(static todo => (todo.Id, todo.Content, todo.Status, todo.ActiveForm)));
+                [("todo-1", "Add metrics", PlanTodoStatus.Completed), ("todo-2", "Expose cache hit rate", PlanTodoStatus.InProgress)],
+                plan.Todos.Select(static todo => (todo.Id, todo.Content, todo.Status)));
 
-            var rejected = await tools.TodoWrite([new TodoWriteInput { Content = " ", Status = PlanTodoInputStatus.Pending }], TodoWriteScope.Continuation);
+            var rejected = await tools.TodoWrite([new TodoWriteInput { Content = " ", Status = PlanTodoInputStatus.Pending }], intro: "Next.", scope: TodoWriteScope.Continuation);
             Assert.False(rejected.Success);
             Assert.Equal(ToolErrorCodes.InputInvalid, rejected.Error?.Code);
-            var unscoped = await tools.TodoWrite([new TodoWriteInput { Content = "Next", Status = PlanTodoInputStatus.Pending }]);
+            var unscoped = await tools.TodoWrite([new TodoWriteInput { Content = "Next", Status = PlanTodoInputStatus.Pending }], intro: "Next.");
             Assert.False(unscoped.Success);
+            var withoutIntro = await tools.TodoWrite([new TodoWriteInput { Content = "Next", Status = PlanTodoInputStatus.Pending }], intro: " ", scope: TodoWriteScope.Continuation);
+            Assert.False(withoutIntro.Success);
             Assert.Equal(2, (await store.LoadStructuredPlanAsync(sessionId))!.Todos.Count);
         }
         finally
@@ -207,7 +208,7 @@ public sealed class PlanToolsTests
             var tools = new PlanTools(store, () => "thread_001");
             await tools.CreatePlan("# Cache plan", [new PlanTodoInput { Content = "Add metrics" }]);
 
-            _ = await tools.TodoWrite([new TodoWriteInput { Content = "Fix the menu", Status = PlanTodoInputStatus.InProgress }], TodoWriteScope.NewTask);
+            _ = await tools.TodoWrite([new TodoWriteInput { Content = "Fix the menu", Status = PlanTodoInputStatus.InProgress }], intro: "Fix the menu.", scope: TodoWriteScope.NewTask);
 
             var plan = await store.LoadStructuredPlanAsync("thread_001");
             Assert.Equal(("", "Fix the menu"), (plan!.Title, Assert.Single(plan.Todos).Content));
@@ -233,11 +234,12 @@ public sealed class PlanToolsTests
                 new TodoWriteInput { Content = "Change", Status = PlanTodoInputStatus.Pending },
                 new TodoWriteInput { Content = "Test", Status = PlanTodoInputStatus.Pending },
                 new TodoWriteInput { Content = "Ship", Status = PlanTodoInputStatus.Pending }
-            ], TodoWriteScope.FirstTask);
+            ], intro: "Change and ship the feature.", scope: TodoWriteScope.FirstTask);
 
             var advanced = await tools.TodoWrite(advance: true);
             Assert.True(advanced.Success);
             Assert.Equal([PlanTodoStatus.Completed, PlanTodoStatus.InProgress, PlanTodoStatus.Pending, PlanTodoStatus.Pending], await StatusesAsync());
+            Assert.Equal("Change and ship the feature.", (await new PlanStore(tempDir).LoadStructuredPlanAsync("thread_001"))!.Intro);
 
             Assert.True((await tools.TodoWrite(done: [2, 3], start: 4)).Success);
             Assert.Equal([PlanTodoStatus.Completed, PlanTodoStatus.Completed, PlanTodoStatus.Completed, PlanTodoStatus.InProgress], await StatusesAsync());

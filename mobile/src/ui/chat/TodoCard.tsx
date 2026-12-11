@@ -56,7 +56,7 @@ export function TodoCard({ card }: { card: TodoCardModel }) {
   const { t } = useI18n()
   const { colors } = useTheme()
   const [unfolded, setUnfolded] = useState(false)
-  const { todos, live } = card
+  const { intro, todos, live } = card
   const folded = unfolded ? 0 : foldedPrefix(todos)
   const counted = todos.filter((todo) => todo.status !== 'cancelled')
   const done = counted.filter((todo) => todo.status === 'completed').length
@@ -65,6 +65,7 @@ export function TodoCard({ card }: { card: TodoCardModel }) {
       accessibilityLabel={`${t('todo.label')}, ${t('todo.progress', { done, total: counted.length })}`}
       style={[styles.card, { borderColor: colors.borderDefault }]}
     >
+      {intro ? <Txt tone="primary" style={styles.intro}>{intro}</Txt> : null}
       {folded > 0 ? (
         <Pressable accessibilityRole="button" onPress={() => setUnfolded(true)} style={styles.row}>
           <View style={styles.mark}>
@@ -84,7 +85,7 @@ export function TodoCard({ card }: { card: TodoCardModel }) {
                 : <Icon name={STATUS_ICONS[todo.status]} size={ICON_SIZE} color={active ? colors.textPrimary : colors.textDimmed} />}
             </View>
             <Txt tone={active ? 'primary' : quiet ? 'dimmed' : 'secondary'} style={[styles.text, todo.status === 'cancelled' && styles.struck]}>
-              {live && active ? todo.activeForm ?? todo.content : todo.content}
+              {todo.content}
             </Txt>
           </View>
         )
@@ -98,5 +99,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   mark: { width: 16, height: 20, alignItems: 'center', justifyContent: 'center' },
   text: { flexShrink: 1 },
+  intro: { marginBottom: 4 },
   struck: { textDecorationLine: 'line-through' },
 })

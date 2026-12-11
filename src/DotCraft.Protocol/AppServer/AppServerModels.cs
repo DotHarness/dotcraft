@@ -1282,6 +1282,9 @@ public sealed class SessionPlan : ExtensibleJsonObject
     [JsonPropertyName("content")]
     public required string Content { get; init; }
 
+    [JsonPropertyName("intro")]
+    public required string Intro { get; init; }
+
     [JsonPropertyName("todos")]
     public required IReadOnlyList<SessionPlanTodo> Todos { get; init; }
 }
@@ -1300,10 +1303,6 @@ public sealed class SessionPlanTodo : ExtensibleJsonObject
 
     [JsonPropertyName("status")]
     public required string Status { get; init; }
-
-    [JsonPropertyName("activeForm")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? ActiveForm { get; init; }
 }
 
 /// <summary>Compact thread entry returned by thread/list.</summary>

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.16.3 |
+| **Version** | 0.18.3 |
 | **Status** | Living |
-| **Date** | 2026-12-05 |
+| **Date** | 2026-12-11 |
 
 Purpose: Define the **server-managed** session model (Thread / Turn / Item), including lifecycle, persistence, event semantics, approval semantics, and adapter boundaries.
 
@@ -1176,10 +1176,10 @@ Plan tools keep the same schema across Agent/Plan switches to preserve prompt-ca
 | `plan` | `CreatePlan` | `TodoWrite` |
 | `agent` | `TodoWrite` | `CreatePlan` |
 
-`CreatePlan` saves the proposed plan with its tasks as `pending`. `TodoWrite` either replaces or advances the stored task list:
+`CreatePlan` saves the proposed plan with its tasks as `pending` and no `intro`. `TodoWrite` either replaces or advances the stored task list:
 
-- **Replace.** `todos` carries the whole list, each item a description, an optional present-tense `activeForm` shown while the item is in progress, and a status of `pending`, `in_progress`, or `completed`. `scope` is required with it and says what the request is to the thread: `first_task` (nothing has been finished in the thread yet), `continuation` (work that builds on anything done, found, or decided in the thread), or `new_task` (unrelated work). An empty list is rejected. Replacement keeps the plan's title and body, except that `new_task` clears them so the list no longer belongs to the saved plan.
-- **Advance.** Without `todos`, the call changes statuses in the stored list in this order: `done` marks the 1-based positions `completed`, `start` marks one position `in_progress`, and `advance: true` completes the `in_progress` task and starts the next `pending` task after it, or else the first `pending` task. A position outside the list, or an advance without a stored list, rejects the call and changes nothing. A call with `todos` ignores these fields and its result says so.
+- **Replace.** `todos` carries the whole list, each item a description and a status of `pending`, `in_progress`, or `completed`. `intro` and `scope` are required with it. `intro` is one sentence telling the user what the model is about to do, saved as the plan's `intro`. `scope` says what the request is to the thread: `first_task` (nothing has been finished in the thread yet), `continuation` (work that builds on anything done, found, or decided in the thread), or `new_task` (unrelated work). A replacement without `intro` or `scope`, or with an empty list, is rejected. Replacement keeps the plan's title and body, except that `new_task` clears them so the list no longer belongs to the saved plan.
+- **Advance.** Without `todos`, the call changes statuses in the stored list in this order: `done` marks the 1-based positions `completed`, `start` marks one position `in_progress`, and `advance: true` completes the `in_progress` task and starts the next `pending` task after it, or else the first `pending` task. An advance keeps the plan's `intro`. A position outside the list, or an advance without a stored list, rejects the call and changes nothing. A call with `todos` ignores these fields and its result says so.
 
 A successful replacement reports the number of steps and flags more than one `in_progress` task. A successful advance states the list's progress: the step in progress, every step done, or no step in progress. Task ids are assigned by position (`todo-1`, `todo-2`, …); the model never supplies them. A thread has an active plan only when the saved plan has a title or body. A to-do list alone is not a plan.
 
