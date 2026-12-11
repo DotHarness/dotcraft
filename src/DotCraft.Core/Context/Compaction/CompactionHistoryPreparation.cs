@@ -1,4 +1,6 @@
+using System.Text.Json;
 using DotCraft.Agents;
+using DotCraft.Tools;
 using DotCraft.Sessions;
 using DotCraft.Context.WorldState;
 using Microsoft.Extensions.AI;
@@ -25,23 +27,36 @@ internal static class CompactionHistoryPreparation
 
     internal static IReadOnlyList<ChatMessage> Fallback(IReadOnlyList<ChatMessage> history, IChatClient client)
     {
-        var messages = Conversation(history).Select(PrepareFallbackMessage).ToArray();
+        var searchCalls = new HashSet<string>(StringComparer.Ordinal);
+        var messages = Conversation(history).Select(message => PrepareFallbackMessage(message, searchCalls)).ToArray();
         var sanitized = ImageContentSanitizingChatClient.ReplaceToolImagesWithDescriptions(messages);
         return client.GetService<IProviderHistoryRewritePolicy>()?.PrepareForNewPrefix(sanitized) ?? sanitized;
     }
 
-    private static ChatMessage PrepareFallbackMessage(ChatMessage message)
+    private static ChatMessage PrepareFallbackMessage(ChatMessage message, HashSet<string> searchCalls)
     {
         List<AIContent>? contents = null;
         for (var i = 0; i < message.Contents.Count; i++)
         {
             var content = message.Contents[i];
+            if (content is FunctionCallContent { Name: NativeToolSearchTool.ToolName } search)
+                searchCalls.Add(search.CallId);
+
             AIContent replacement;
-            if (content is FunctionResultContent { Result: IEnumerable<AIContent> items } result
-                && items.Any(item => item is DeferredToolReferenceContent))
+            if (content is FunctionResultContent result)
             {
-                replacement = new FunctionResultContent(result.CallId, items.Select(item =>
-                    item is DeferredToolReferenceContent reference ? new TextContent(reference.ToolName) : item).ToArray())
+                object value;
+                if (result.Result is NativeToolSearchOutput || (searchCalls.Contains(result.CallId)
+                    && result.Result is JsonElement { ValueKind: JsonValueKind.Object } json
+                    && json.TryGetProperty("tools", out var tools) && tools.ValueKind == JsonValueKind.Array))
+                    value = new NativeToolSearchOutput([]);
+                else if (result.Result is IEnumerable<AIContent> items && items.Any(item => item is DeferredToolReferenceContent))
+                    value = items.Select(item => item is DeferredToolReferenceContent reference
+                        ? new TextContent(reference.ToolName) : item).ToArray();
+                else
+                    continue;
+
+                replacement = new FunctionResultContent(result.CallId, value)
                 {
                     Exception = result.Exception,
                     AdditionalProperties = result.AdditionalProperties

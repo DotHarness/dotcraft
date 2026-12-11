@@ -158,7 +158,8 @@ request or a successful replacement.
 If a snapshot summary returns a tool call without summary text, the built-in summarizer does not
 execute the call. It switches to the trimmed, non-cache summary path. That request can include prior
 tool calls and results as history, but declares no callable tools. In this request, deferred tool
-references in historical results become plain-text tool names. Only a usable summary replaces history.
+references in historical results become plain-text tool names. Responses tool search calls and outputs
+remain paired, but their outputs contain no tool definitions. Only a usable summary replaces history.
 
 Providers may expose `IProviderHistoryRewritePolicy` to prepare history whose prefix changes.
 Anthropic providers without a reasoning-history adapter remove thinking and redacted-thinking,
