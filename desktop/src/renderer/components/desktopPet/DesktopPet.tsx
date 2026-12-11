@@ -11,6 +11,7 @@ import { usePetReaction } from './usePetReaction'
 import { usePetIdle } from './usePetIdle'
 import { usePetActivityView } from './usePetActivityView'
 import { petActivity } from '../../../shared/desktopPet'
+import { fadeForHandoff } from './petHandoff'
 
 export function DesktopPet(): JSX.Element | null {
   const [snapshot, setSnapshot] = useState<PetSnapshot | null>(null)
@@ -65,6 +66,8 @@ export function DesktopPet(): JSX.Element | null {
         setPosition({ ...event.point, size: event.size })
         setPhase(event.phase)
         setPose(event.pose ?? { scaleX: 1, scaleY: 1, rotation: 0 })
+      } else if (event.type === 'handoff' && character.current) {
+        fadeForHandoff(character.current, 1, 0, event)
       }
     })
     void api.command({ type: 'ready' })

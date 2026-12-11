@@ -1,7 +1,7 @@
 import { BrowserWindow, ipcMain, screen } from 'electron'
 import { join } from 'path'
 import { clampPet, type PetCommand, type PetEvent, type PetPoint, type PetRect, type PetSnapshot } from '../shared/desktopPet'
-import { PET_RETURN_DURATION, samplePetReturn, type PetReturnFrame } from '../shared/desktopPetMotion'
+import { PET_HANDOFF_DURATION, PET_HANDOFF_LEAD, PET_RETURN_DURATION, samplePetReturn, type PetReturnFrame } from '../shared/desktopPetMotion'
 import { validDecisionCommand, validLayout, validPoint, validRead, validRect, validSnapshot, validStop, validVoice } from './desktopPetValidation'
 
 const pets = new Map<BrowserWindow, DesktopPet>()
@@ -266,8 +266,10 @@ class DesktopPet {
       if (this.owner.isMinimized()) this.owner.restore()
       this.owner.show()
       if (!await this.animate(260, progress => this.owner.setOpacity(progress))) return
-      this.send(this.owner, { type: 'ownership', detached: false })
-      this.watchdog = setTimeout(() => this.recover(), 500)
+      const handoff = { at: Date.now() + PET_HANDOFF_LEAD, duration: this.snapshot?.reducedMotion ? 0 : PET_HANDOFF_DURATION }
+      this.send(this.overlay, { type: 'handoff', ...handoff })
+      this.send(this.owner, { type: 'ownership', detached: false, handoff })
+      this.watchdog = setTimeout(() => this.recover(), 500 + PET_HANDOFF_LEAD + handoff.duration)
     })
   }
 

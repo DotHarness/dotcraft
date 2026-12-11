@@ -1,6 +1,8 @@
 import type { PetPoint } from './desktopPet'
 
 export const PET_RETURN_DURATION = 720
+export const PET_HANDOFF_DURATION = 160
+export const PET_HANDOFF_LEAD = 50
 export interface PetReturnFrame extends PetPoint {
   scaleX: number
   scaleY: number

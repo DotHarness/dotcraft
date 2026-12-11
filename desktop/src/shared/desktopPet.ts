@@ -79,10 +79,13 @@ export interface PetSnapshot {
   voice?: PetVoice
   editRevision?: number
 }
+/** A wall-clock moment both windows cross-fade from, so the composer and pet robots never stack at full strength. */
+export interface PetHandoff { at: number; duration: number }
 export type PetEvent =
   | { type: 'position'; point: PetPoint; size: number; phase: 'leaving' | 'pet' | 'returning'; held?: boolean; pose?: { scaleX: number; scaleY: number; rotation: number } }
   | { type: 'snapshot'; snapshot: PetSnapshot }
-  | { type: 'ownership'; detached: boolean }
+  | { type: 'ownership'; detached: boolean; handoff?: PetHandoff }
+  | ({ type: 'handoff' } & PetHandoff)
   | { type: 'return-seat' }
   | { type: 'edit'; text: string; submit: boolean; revision: number }
   | { type: 'stop'; turnId: string }

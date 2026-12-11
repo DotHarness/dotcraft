@@ -1,7 +1,7 @@
 import { EventEmitter } from 'events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PetCommand, PetEvent } from '../../shared/desktopPet'
-import { PET_RETURN_DURATION } from '../../shared/desktopPetMotion'
+import { PET_HANDOFF_DURATION, PET_RETURN_DURATION } from '../../shared/desktopPetMotion'
 
 const mocks = vi.hoisted(() => ({ handler: null as null | ((event: unknown, command: PetCommand) => void), windows: [] as any[] }))
 vi.mock('electron', async () => {
@@ -149,7 +149,8 @@ describe('desktop pet native ownership', () => {
     expect(owner.show).toHaveBeenCalled()
     expect(pet.destroyed).toBe(false)
     await vi.advanceTimersByTimeAsync(300)
-    expect(events(owner).at(-1)).toEqual({ type: 'ownership', detached: false })
+    expect(events(owner).at(-1)).toMatchObject({ type: 'ownership', detached: false, handoff: { duration: PET_HANDOFF_DURATION } })
+    expect(events(pet).at(-1)).toMatchObject({ type: 'handoff', duration: PET_HANDOFF_DURATION })
     expect(pet.destroyed).toBe(false)
     send(owner, { type: 'shown' })
     expect(pet.destroyed).toBe(true)
