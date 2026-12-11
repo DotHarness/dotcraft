@@ -24,6 +24,7 @@ internal static class AuthCliRunner
         await using var services = new ServiceCollection()
             .AddOpenAIModelProvider(paths.CraftHomePath)
             .AddAnthropicModelProvider()
+            .AddGoogleModelProvider()
             .AddOpenRouterModelProvider()
             .BuildServiceProvider();
         using var resolver = new ModelBackendResolver(

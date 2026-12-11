@@ -21,6 +21,11 @@ Personal provider example:
       "Protocol": "anthropic",
       "ApiKey": "${ANTHROPIC_API_KEY}"
     },
+    "google": {
+      "DisplayName": "Google",
+      "Protocol": "google-interactions",
+      "ApiKey": "${GEMINI_API_KEY}"
+    },
     "openrouter": {
       "DisplayName": "OpenRouter",
       "BackendId": "openrouter",
@@ -69,10 +74,10 @@ Provider object fields:
 |-------|-------------|---------|
 | `DisplayName` | User-facing provider name; falls back to the provider id when empty | Empty |
 | `BackendId` | Provider integration. Use `openrouter` for OpenRouter | Empty |
-| `Protocol` | `anthropic`, `openai-chat-completions`, or `openai-responses`. OpenRouter accepts `auto` to select by model | `openai-chat-completions`, or `auto` for OpenRouter |
+| `Protocol` | `anthropic`, `google-interactions`, `openai-chat-completions`, or `openai-responses`. OpenRouter accepts `auto` to select by model | `openai-chat-completions`, or `auto` for OpenRouter |
 | `ApiKey` | Provider API key; prefer `${ENV_NAME}` environment variable references | Empty |
 | `AuthMethod` | `apiKey` for an API key, `chatgptOAuth` for ChatGPT sign-in, or `openrouterOAuth` for OpenRouter browser sign-in | `apiKey` |
-| `EndPoint` | Provider base URL | OpenAI: `https://api.openai.com/v1`, Anthropic: `https://api.anthropic.com`, OpenRouter: `https://openrouter.ai/api/v1` |
+| `EndPoint` | Provider base URL | OpenAI: `https://api.openai.com/v1`, Anthropic: `https://api.anthropic.com`, Google: `https://generativelanguage.googleapis.com/v1`, OpenRouter: `https://openrouter.ai/api/v1` |
 | `NetworkTimeoutSeconds` | Per-provider request timeout, overriding the global `NetworkTimeoutSeconds` | Empty |
 | `MaxOutputTokens` | Per-provider default maximum output tokens, applied when a request does not set its own | Empty |
 | `StreamMaxRetries` | Per-provider streaming reconnection attempts for dropped or idle provider streams; `0` disables stream retry | `5` |

@@ -17,6 +17,7 @@ internal static class ModelServiceBackendRouting
         var operation = route.Protocol switch
         {
             ModelProviderProtocols.Anthropic => "v1/messages",
+            ModelProviderProtocols.GoogleInteractions => "interactions",
             ModelProviderProtocols.OpenAIResponses => "responses",
             ModelProviderProtocols.OpenAIChatCompletions => "chat/completions",
             _ => throw new ArgumentException("The model does not use a supported native protocol.")

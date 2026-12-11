@@ -33,6 +33,7 @@ their owning package through ordinary NuGet runtime asset selection.
 | `DotCraft.Agents` | Provider-neutral agent foundation and model-service client contract | Microsoft.Extensions.AI |
 | `DotCraft.Agents.OpenAI` | OpenAI-compatible model provider | OpenAI |
 | `DotCraft.Agents.Anthropic` | Anthropic model provider | Anthropic |
+| `DotCraft.Agents.Google` | Google Gemini Interactions model provider | None |
 | `DotCraft.Agents.OpenRouter` | OpenRouter model provider | Through the OpenAI and Anthropic providers |
 | `DotCraft.Agents.Remote` | Remote model-service transport | None |
 | `DotCraft.Core` | Product kernel: sessions, tools, context, plugins, MCP, security | SQLite, ModelContextProtocol, PowerShell SDK |

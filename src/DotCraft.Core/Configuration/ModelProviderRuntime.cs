@@ -251,6 +251,7 @@ public static partial class ModelProviderResolver
             ModelProviderProtocols.OpenAIChatCompletions => ModelProviderDefaults.DefaultOpenAIEndpoint,
             ModelProviderProtocols.OpenAIResponses => ModelProviderDefaults.DefaultOpenAIEndpoint,
             ModelProviderProtocols.Anthropic => ModelProviderDefaults.DefaultAnthropicEndpoint,
+            ModelProviderProtocols.GoogleInteractions => ModelProviderDefaults.DefaultGoogleEndpoint,
             _ => string.Empty
         };
     }

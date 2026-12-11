@@ -89,7 +89,8 @@ not select optional features.
 
 The package id is `DotCraft.Harness` and the target framework is `net10.0`. The package contains
 only `DotCraft.Harness.dll` and depends on the `DotCraft.Runtime`, `DotCraft.Agents.OpenAI`,
-`DotCraft.Agents.Anthropic`, `DotCraft.Agents.OpenRouter`, and `DotCraft.Agents.Remote` packages,
+`DotCraft.Agents.Anthropic`, `DotCraft.Agents.Google`, `DotCraft.Agents.OpenRouter`, and
+`DotCraft.Agents.Remote` packages,
 which bring `DotCraft.Core`, `DotCraft.Agents`, and `DotCraft.Imaging` transitively. Package
 identity, versioning, and dependency budgets follow [NuGet Packages](nuget-packages.md).
 

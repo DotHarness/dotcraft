@@ -7,6 +7,7 @@ public static class ModelProviderProtocols
     public const string OpenAIResponses = "openai-responses";
     public const string OpenAI = OpenAIChatCompletions;
     public const string Anthropic = "anthropic";
+    public const string GoogleInteractions = "google-interactions";
 
     public static string Normalize(string? protocol) =>
         TryNormalize(protocol, out var normalized)
@@ -21,6 +22,7 @@ public static class ModelProviderProtocols
             OpenAIChatCompletions => OpenAIChatCompletions,
             OpenAIResponses => OpenAIResponses,
             Anthropic => Anthropic,
+            GoogleInteractions => GoogleInteractions,
             _ => string.Empty
         };
         return normalized.Length > 0;
@@ -31,14 +33,19 @@ public static class ModelProviderProtocols
 
     public static bool IsOpenAIResponses(string? protocol) =>
         string.Equals(Normalize(protocol), OpenAIResponses, StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsGoogleInteractions(string? protocol) =>
+        TryNormalize(protocol, out var normalized) && normalized == GoogleInteractions;
 }
 
 /// <summary>Default values shared by runtime resolution and built-in providers.</summary>
 public static class ModelProviderDefaults
 {
     public const int DefaultAnthropicMaxOutputTokens = 64_000;
+    public const int DefaultGoogleMaxOutputTokens = 65_536;
     public const string DefaultOpenAIEndpoint = "https://api.openai.com/v1";
     public const string DefaultAnthropicEndpoint = "https://api.anthropic.com";
+    public const string DefaultGoogleEndpoint = "https://generativelanguage.googleapis.com/v1";
     public const string ChatGptBackendEndpoint = "https://chatgpt.com/backend-api/codex";
     public const string DefaultChatGptCodexModel = "gpt-6-astra";
     public const int DefaultStreamMaxRetries = 5;
@@ -129,6 +136,13 @@ public sealed record ModelProviderCapabilities
                 ExtendedThinking = true,
                 PromptCacheRequestShaping = true,
                 NativeDeferredToolLoading = true
+            },
+            ModelProviderProtocols.GoogleInteractions => new ModelProviderCapabilities
+            {
+                CachedInputUsageReporting = true,
+                ExtendedThinking = true,
+                ToolChoiceControls = true,
+                RawMetadataPassthrough = true
             },
             _ => new ModelProviderCapabilities()
         };

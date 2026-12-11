@@ -3,8 +3,10 @@ import type { MessageKey } from '../../../../shared/locales'
 import {
   ANTHROPIC_PROTOCOL,
   DEFAULT_ANTHROPIC_ENDPOINT,
+  DEFAULT_GOOGLE_ENDPOINT,
   DEFAULT_OPENAI_ENDPOINT,
   DESKTOP_PROVIDER_PROTOCOLS,
+  GOOGLE_INTERACTIONS_PROTOCOL,
   OPENAI_RESPONSES_PROTOCOL,
   tryNormalizeProviderProtocol,
   type DesktopProviderProtocol
@@ -18,7 +20,7 @@ export const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1'
 export const DEEPSEEK_ENDPOINT = 'https://api.deepseek.com/anthropic'
 
 export type ProviderConnectionMode = 'apiKey' | 'signIn' | 'none'
-export type ProviderPresetId = 'chatgpt' | 'openai' | 'anthropic' | 'deepseek' | 'custom' | `backend:${string}`
+export type ProviderPresetId = 'chatgpt' | 'openai' | 'anthropic' | 'google' | 'deepseek' | 'custom' | `backend:${string}`
 
 export interface ProviderPresetAuth {
   method: string
@@ -124,6 +126,18 @@ export function providerPresets(
       auth: apiKey()
     },
     {
+      id: 'google',
+      label: t('providerPreset.google'),
+      hint: t('providerPreset.googleHint'),
+      mark: 'google',
+      backendId: null,
+      protocol: GOOGLE_INTERACTIONS_PROTOCOL,
+      endPoint: DEFAULT_GOOGLE_ENDPOINT,
+      defaultId: 'google',
+      defaultDisplayName: 'Google',
+      auth: apiKey()
+    },
+    {
       id: 'deepseek',
       label: t('providerPreset.deepseek'),
       hint: t('providerPreset.deepseekHint'),
@@ -222,6 +236,7 @@ export function providerPresetIdFor(provider: ProviderConnectionShape): Provider
   const endPoint = provider.endPoint?.trim() ?? ''
   if (protocol === OPENAI_RESPONSES_PROTOCOL && (!endPoint || sameEndpoint(endPoint, DEFAULT_OPENAI_ENDPOINT))) return 'openai'
   if (protocol === ANTHROPIC_PROTOCOL && (!endPoint || sameEndpoint(endPoint, DEFAULT_ANTHROPIC_ENDPOINT))) return 'anthropic'
+  if (protocol === GOOGLE_INTERACTIONS_PROTOCOL && (!endPoint || sameEndpoint(endPoint, DEFAULT_GOOGLE_ENDPOINT))) return 'google'
   if (protocol === ANTHROPIC_PROTOCOL && sameEndpoint(endPoint, DEEPSEEK_ENDPOINT)) return 'deepseek'
   return 'custom'
 }
@@ -230,8 +245,13 @@ export function providerPresetIdFor(provider: ProviderConnectionShape): Provider
 export function providerPresetMark(provider: ProviderConnectionShape): ProviderMarkKind | null {
   const preset = providerPresetIdFor(provider)
   if (preset === 'chatgpt' || preset === 'openai') return 'openai'
-  if (preset === 'anthropic' || preset === 'deepseek') return preset
-  if (preset === 'custom') return tryNormalizeProviderProtocol(provider.protocol) === ANTHROPIC_PROTOCOL ? 'anthropic' : 'openai'
+  if (preset === 'anthropic' || preset === 'google' || preset === 'deepseek') return preset
+  if (preset === 'custom') {
+    const protocol = tryNormalizeProviderProtocol(provider.protocol)
+    if (protocol === ANTHROPIC_PROTOCOL) return 'anthropic'
+    if (protocol === GOOGLE_INTERACTIONS_PROTOCOL) return 'google'
+    return 'openai'
+  }
   return preset === `backend:${OPENROUTER_BACKEND_ID}` ? 'openrouter' : null
 }
 
@@ -262,5 +282,5 @@ export function sameEndpoint(endpoint: string, expected: string): boolean {
 }
 
 export function isOfficialEndpoint(endpoint: string): boolean {
-  return [DEFAULT_OPENAI_ENDPOINT, DEFAULT_ANTHROPIC_ENDPOINT, DEEPSEEK_ENDPOINT].some((official) => sameEndpoint(endpoint, official))
+  return [DEFAULT_OPENAI_ENDPOINT, DEFAULT_ANTHROPIC_ENDPOINT, DEFAULT_GOOGLE_ENDPOINT, DEEPSEEK_ENDPOINT].some((official) => sameEndpoint(endpoint, official))
 }

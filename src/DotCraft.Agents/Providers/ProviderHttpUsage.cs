@@ -187,7 +187,7 @@ public sealed class JsonHttpUsageObserver : IProviderHttpUsageObserver
     private bool IsUsagePath()
     {
         var usageDepth = _path.Count >= 2 && _path[1] == "usage" ? 2
-            : _path.Count >= 3 && _path[1] is "message" or "response" && _path[2] == "usage" ? 3
+            : _path.Count >= 3 && _path[1] is "message" or "response" or "interaction" && _path[2] == "usage" ? 3
             : 0;
         return usageDepth > 0 && (_path.Count == usageDepth
             || (_path.Count == usageDepth + 1 && _path[^1] is "input_tokens_details"

@@ -147,9 +147,12 @@ internal static class DotCraftApplication
                 if (providerMode == WorkspaceSetupProviderMode.Create && string.IsNullOrWhiteSpace(providerId))
                 {
                     providerId = providerBackendId
-                        ?? (string.Equals(providerProtocol, ModelProviderProtocols.Anthropic, StringComparison.OrdinalIgnoreCase)
-                            ? "anthropic"
-                            : "openai");
+                        ?? (providerProtocol switch
+                        {
+                            ModelProviderProtocols.Anthropic => "anthropic",
+                            ModelProviderProtocols.GoogleInteractions => "google",
+                            _ => "openai"
+                        });
                 }
 
                 var preference = string.IsNullOrWhiteSpace(cliArgs.SetupPreferenceJson)

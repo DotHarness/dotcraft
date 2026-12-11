@@ -5,6 +5,7 @@
     @{ Id = 'DotCraft.Agents'; Project = 'src/DotCraft.Agents/DotCraft.Agents.csproj' }
     @{ Id = 'DotCraft.Agents.OpenAI'; Project = 'src/DotCraft.Agents.OpenAI/DotCraft.Agents.OpenAI.csproj' }
     @{ Id = 'DotCraft.Agents.Anthropic'; Project = 'src/DotCraft.Agents.Anthropic/DotCraft.Agents.Anthropic.csproj' }
+    @{ Id = 'DotCraft.Agents.Google'; Project = 'src/DotCraft.Agents.Google/DotCraft.Agents.Google.csproj' }
     @{ Id = 'DotCraft.Agents.OpenRouter'; Project = 'src/DotCraft.Agents.OpenRouter/DotCraft.Agents.OpenRouter.csproj' }
     @{ Id = 'DotCraft.Agents.Remote'; Project = 'src/DotCraft.Agents.Remote/DotCraft.Agents.Remote.csproj' }
     @{ Id = 'DotCraft.Protocol'; Project = 'src/DotCraft.Protocol/DotCraft.Protocol.csproj' }

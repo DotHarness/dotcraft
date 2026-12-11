@@ -17,8 +17,8 @@ Microsoft.Extensions.AI (MEAI) is DotCraft's provider-neutral content, tool, cha
 streaming abstraction layer. DotCraft adds lifecycle and provider-native state only where MEAI's
 generic aggregation cannot represent a required protocol invariant.
 
-OpenAI Responses, OpenAI Chat Completions, and Anthropic use MEAI-compatible clients while
-retaining protocol-native request, response, history, and cache behavior.
+OpenAI Responses, OpenAI Chat Completions, Anthropic, and Google Interactions use MEAI-compatible
+clients while retaining protocol-native request, response, history, and cache behavior.
 
 Remote execution uses the same provider adapters and history contracts on the worker; a transport
 substitution does not move model-loop or history ownership.
@@ -304,8 +304,9 @@ through separate `IChatClient` adapters.
   foundation used by every model integration.
 - `DotCraft.Core` owns product configuration, Session lifecycle, durable history, tool policy,
   compaction, observability, and the provider-neutral projection of native history as opaque JSON.
-- `DotCraft.Agents.OpenAI` and `DotCraft.Agents.Anthropic` own their SDK clients, wire mappings,
-  protocol-specific request adapters, prompt-cache placement and marking, and optional capabilities.
+- `DotCraft.Agents.OpenAI`, `DotCraft.Agents.Anthropic`, and `DotCraft.Agents.Google` own their
+  clients, wire mappings, protocol-specific request adapters, prompt-cache placement and marking,
+  and optional capabilities.
 - Executable hosts are composition roots that register provider integrations explicitly.
 
 The provider registry rejects duplicate protocol ownership and reports an unsupported-provider

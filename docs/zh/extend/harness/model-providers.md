@@ -1,6 +1,6 @@
 # 配置模型 Provider
 
-DotCraft Harness 内置 OpenAI 与 Anthropic 两套 Provider 集成。Host 通过 `AppConfig` 选择 Provider 和模型，再把最终生效的配置传给 [`AddDotCraftHarness`](./)。
+DotCraft Harness 内置 OpenAI、Anthropic、Google、OpenRouter 与 DeepSeek 集成。Host 通过 `AppConfig` 选择 Provider 和模型，再把最终生效的配置传给 [`AddDotCraftHarness`](./)。
 
 ## 配置 OpenAI
 
@@ -89,6 +89,38 @@ var appConfig = new AppConfig
 
 `EndPoint` 为空时会使用所选协议的内置默认端点。
 
+## 配置 Google Gemini
+
+Google 使用原生 Gemini Interactions API（`google-interactions`），默认端点为 `https://generativelanguage.googleapis.com/v1`：
+
+```csharp
+const string providerId = "google";
+
+var appConfig = new AppConfig
+{
+    ProviderId = providerId,
+    ProviderPreferences =
+    {
+        [providerId] = new ModelPreference
+        {
+            Model = "gemini-4-hydrogen"
+        }
+    },
+    Providers =
+    {
+        [providerId] = new AppConfig.ModelProviderConfig
+        {
+            DisplayName = "Google",
+            Protocol = ModelProviderProtocols.GoogleInteractions,
+            ApiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY")
+                ?? throw new InvalidOperationException("Set GEMINI_API_KEY.")
+        }
+    }
+};
+```
+
+如需调用 preview 模型或仅限 `v1beta` 的能力，可将 `EndPoint` 设为 `https://generativelanguage.googleapis.com/v1beta`。请求以 `store: false` 无状态方式执行，支持流式思考、工具调用以及跨轮次 thought signature 回放。自定义 Runtime 宿主通过 `services.AddGoogleModelProvider()` 注册该集成。
+
 ## 配置 OpenRouter
 
 Harness 已包含 `openrouter` backend。自定义 Runtime 宿主在注册 Runtime 时调用
@@ -121,7 +153,7 @@ appConfig.ProviderPreferences["company-models"] = new ModelPreference
 };
 ```
 
-端点必须实现 `Protocol` 选中的协议。自定义 Provider ID 只是给配置记录起名，不会定义新的传输协议——可选协议只有上面这三个。
+端点必须实现 `Protocol` 选中的协议。自定义 Provider ID 只是给配置记录起名，不会定义新的传输协议——可选协议仅限上面列出的内置协议。
 
 ## 为单个 Thread 选择模型
 
@@ -145,7 +177,7 @@ Host 配置发生变化时，不会改写已有 Thread 的模型快照。
 
 ## Provider 注册
 
-`AddDotCraftHarness` 以幂等方式注册两个内置 Provider 实现，重复注册不会产生重复项。
+`AddDotCraftHarness` 以幂等方式注册所有内置 Provider 实现，重复注册不会产生重复项。
 
 每个协议只能有一个 `IModelProvider`。同一协议出现多个实现时，Runtime 会在组合期间抛错，Host 启动失败。
 

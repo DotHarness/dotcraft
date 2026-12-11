@@ -100,6 +100,7 @@ internal static partial class ModelServiceCliRunner
         services.AddSingleton<IOpenAIAuthService>(sp => sp.GetRequiredService<OpenAIAuthManager>());
         services.AddOpenAIModelProvider(paths.Data.Resolve("credentials"));
         services.AddAnthropicModelProvider();
+        services.AddGoogleModelProvider();
         services.AddOpenRouterModelProvider();
         services.AddDotCraftModelPluginRuntime(config, paths,
             plugins.Length == 0 ? [] : [paths.Data.Resolve("plugins")], plugins);
