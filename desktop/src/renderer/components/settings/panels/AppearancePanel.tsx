@@ -46,16 +46,39 @@ import { SegmentedControl } from '../ui/SegmentedControl'
 import { SettingsSelect } from '../ui/SettingsSelect'
 import { PillSwitch } from '../../ui/PillSwitch'
 import { IconButton } from '../../ui/IconButton'
+import { ActionTooltip } from '../../ui/ActionTooltip'
 import { AppearancePreview } from './AppearancePreview'
 import { requestColorPickerDialog } from '../../ui/ColorPickerDialog'
 
+interface ColorPreset {
+  hex: string
+  name: string
+}
+
 /** Distinct alternative accents. The brand default is offered separately as "Default" (no override). */
-const ACCENT_PRESETS: string[] = ['#2f81f7', '#3e8c64', '#c9821f', '#8b5cf6', '#e0566f', '#5b6b86']
+const ACCENT_PRESETS: ColorPreset[] = [
+  { hex: '#2f81f7', name: 'blue' },
+  { hex: '#3e8c64', name: 'green' },
+  { hex: '#c9821f', name: 'orange' },
+  { hex: '#8b5cf6', name: 'purple' },
+  { hex: '#e0566f', name: 'red' },
+  { hex: '#5b6b86', name: 'slate' }
+]
 
 /** Backgrounds near each variant's default, so a pick reads as a tint rather than a new theme. */
-const SURFACE_PRESETS: Record<ThemeVariant, string[]> = {
-  dark: ['#000000', '#16191d', '#1a1613', '#101614'],
-  light: ['#faf8f4', '#f6f8fb', '#f7f4ec', '#f4f7f4']
+const SURFACE_PRESETS: Record<ThemeVariant, ColorPreset[]> = {
+  dark: [
+    { hex: '#000000', name: 'black' },
+    { hex: '#16191d', name: 'slate' },
+    { hex: '#1a1613', name: 'cocoa' },
+    { hex: '#101614', name: 'forest' }
+  ],
+  light: [
+    { hex: '#faf8f4', name: 'ivory' },
+    { hex: '#f6f8fb', name: 'mist' },
+    { hex: '#f7f4ec', name: 'sand' },
+    { hex: '#f4f7f4', name: 'sage' }
+  ]
 }
 
 /** The contrast control moves in steps this size; the range itself is 0-100. */
@@ -213,10 +236,10 @@ export function AppearancePanel(): JSX.Element {
   }
 
   const accentLower = appearance.accent?.toLowerCase() ?? null
-  const isCustomAccent = accentLower !== null && !ACCENT_PRESETS.includes(accentLower)
+  const isCustomAccent = accentLower !== null && !ACCENT_PRESETS.some((preset) => preset.hex === accentLower)
   const seed = appearance.themeSeeds[variant]
   const surfaceLower = seed.surface?.toLowerCase() ?? null
-  const isCustomSurface = surfaceLower !== null && !SURFACE_PRESETS[variant].includes(surfaceLower)
+  const isCustomSurface = surfaceLower !== null && !SURFACE_PRESETS[variant].some((preset) => preset.hex === surfaceLower)
   const contrast = seed.contrast ?? DEFAULT_SEEDS[variant].contrast
   const codeSize = appearance.codeFontSize ?? DEFAULT_CODE_FONT_SIZE
   const uiFontPx = interfaceZoomToUiFontPx(appearance.interfaceZoom)
@@ -251,33 +274,28 @@ export function AppearancePanel(): JSX.Element {
           label={t('settings.appearance.accent.label')}
           description={t('settings.appearance.accent.hint')}
           control={
-            <div style={swatchesRowStyle}>
-            <AccentSwatch
-              ariaLabel={t('settings.appearance.accent.defaultSwatch')}
-              color="var(--accent)"
-              selected={appearance.accent === null}
-              onSelect={() => handleAccent(null)}
-            />
-            {ACCENT_PRESETS.map((hex) => (
-              <AccentSwatch
-                key={hex}
-                ariaLabel={t('settings.appearance.accent.swatch', { color: hex })}
-                color={hex}
-                selected={accentLower === hex}
-                onSelect={() => handleAccent(hex)}
+            <div role="group" aria-label={t('settings.appearance.accent.label')} style={swatchesRowStyle}>
+              <ColorSwatch
+                label={t('settings.appearance.accent.default')}
+                color={DEFAULT_SEEDS[variant].accent}
+                selected={appearance.accent === null}
+                onSelect={() => handleAccent(null)}
               />
-            ))}
-            <button
-              type="button"
-              aria-label={t('settings.appearance.accent.custom')}
-              title={t('settings.appearance.accent.custom')}
-              onClick={() => void chooseAccent()}
-              style={customSwatchStyle(isCustomAccent ? appearance.accent : null)}
-            >
-              {!isCustomAccent && <Plus size={13} strokeWidth={2} aria-hidden />}
-              {isCustomAccent && <Check size={13} strokeWidth={3} color="#fff" aria-hidden />}
-            </button>
-            <span style={hexLabelStyle}>{(appearance.accent ?? '').toUpperCase() || t('settings.appearance.accent.default')}</span>
+              {ACCENT_PRESETS.map((preset) => (
+                <ColorSwatch
+                  key={preset.hex}
+                  label={t(`settings.appearance.accent.color.${preset.name}`)}
+                  color={preset.hex}
+                  selected={accentLower === preset.hex}
+                  onSelect={() => handleAccent(preset.hex)}
+                />
+              ))}
+              <CustomColorSwatch
+                label={t('settings.appearance.accent.custom')}
+                customColor={isCustomAccent ? appearance.accent : null}
+                onChoose={() => void chooseAccent()}
+              />
+              <span style={hexLabelStyle}>{(appearance.accent ?? '').toUpperCase() || t('settings.appearance.accent.default')}</span>
             </div>
           }
         />
@@ -285,32 +303,27 @@ export function AppearancePanel(): JSX.Element {
           label={t('settings.appearance.surface.label')}
           description={t('settings.appearance.surface.hint')}
           control={
-            <div style={swatchesRowStyle}>
-              <AccentSwatch
-                ariaLabel={t('settings.appearance.surface.defaultSwatch')}
+            <div role="group" aria-label={t('settings.appearance.surface.label')} style={swatchesRowStyle}>
+              <ColorSwatch
+                label={t('settings.appearance.surface.default')}
                 color={DEFAULT_SEEDS[variant].surface}
                 selected={seed.surface === undefined}
                 onSelect={() => handleSurface(null)}
               />
-              {SURFACE_PRESETS[variant].map((hex) => (
-                <AccentSwatch
-                  key={hex}
-                  ariaLabel={t('settings.appearance.surface.swatch', { color: hex })}
-                  color={hex}
-                  selected={surfaceLower === hex}
-                  onSelect={() => handleSurface(hex)}
+              {SURFACE_PRESETS[variant].map((preset) => (
+                <ColorSwatch
+                  key={preset.hex}
+                  label={t(`settings.appearance.surface.color.${preset.name}`)}
+                  color={preset.hex}
+                  selected={surfaceLower === preset.hex}
+                  onSelect={() => handleSurface(preset.hex)}
                 />
               ))}
-              <button
-                type="button"
-                aria-label={t('settings.appearance.surface.custom')}
-                title={t('settings.appearance.surface.custom')}
-                onClick={() => void chooseSurface()}
-                style={customSwatchStyle(isCustomSurface ? seed.surface ?? null : null)}
-              >
-                {!isCustomSurface && <Plus size={13} strokeWidth={2} aria-hidden />}
-                {isCustomSurface && <Check size={13} strokeWidth={3} color="#fff" aria-hidden />}
-              </button>
+              <CustomColorSwatch
+                label={t('settings.appearance.surface.custom')}
+                customColor={isCustomSurface ? seed.surface ?? null : null}
+                onChoose={() => void chooseSurface()}
+              />
               <span style={hexLabelStyle}>
                 {(seed.surface ?? '').toUpperCase() || t('settings.appearance.surface.default')}
               </span>
@@ -509,26 +522,45 @@ function ThemeMock({ tone }: { tone: 'light' | 'dark' }): JSX.Element {
   )
 }
 
-function AccentSwatch({
-  ariaLabel,
+function ColorSwatch({
+  label,
   color,
   selected,
   onSelect
 }: {
-  ariaLabel: string
+  label: string
   color: string
   selected: boolean
   onSelect: () => void
 }): JSX.Element {
   return (
-    <button
-      type="button"
-      aria-label={ariaLabel}
-      aria-pressed={selected}
-      title={ariaLabel}
-      onClick={onSelect}
-      style={swatchStyle(color, selected)}
-    />
+    <ActionTooltip label={label}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={selected}
+        onClick={onSelect}
+        style={swatchStyle(color, selected)}
+      />
+    </ActionTooltip>
+  )
+}
+
+function CustomColorSwatch({
+  label,
+  customColor,
+  onChoose
+}: {
+  label: string
+  customColor: string | null
+  onChoose: () => void
+}): JSX.Element {
+  return (
+    <ActionTooltip label={label}>
+      <button type="button" aria-label={label} onClick={onChoose} style={customSwatchStyle(customColor)}>
+        {customColor ? <Check size={13} strokeWidth={3} color="#fff" aria-hidden /> : <Plus size={13} strokeWidth={2} aria-hidden />}
+      </button>
+    </ActionTooltip>
   )
 }
 

@@ -365,6 +365,10 @@ The Appearance settings expose:
   the ink until it reaches 6:1 on the surface, so a Needs input pill stays legible
   whatever accent or surface the person picks. A custom accent stays restrained per the Accent rules; it is
   never promoted to a primary-action fill.
+- Accent and Background swatch rows. The first swatch is always the variant's
+  default color, the current choice is marked only by the selection ring, and a
+  custom color shows only in the custom swatch and the hex field. Each swatch is
+  named by its tooltip (Default, Blue).
 - Code font size, which overrides `--text-code-size`.
 - Diff markers (`color` vs `+/-`) for every diff view.
 - Reduced motion (`system | on | off`), which gates animations, and pointer
@@ -1134,6 +1138,9 @@ disappears on the next pointer move, and is never a place the user travels to.
   genuine explanation takes the multiline form, which wraps to 32rem.
 - A tooltip inside a row that carries a details card takes the block axis (see
   Hover annotations).
+- A control's tooltip is always this shared tooltip, never a native `title`. A
+  native `title` is kept only to reveal the full value of truncated text, a
+  truncated control label included.
 
 The Token HUD usage card shares the tooltip frame, surface, and shadow to remain
 distinct where it overlaps the composer card. It keeps the compact card's `10px`

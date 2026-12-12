@@ -3,6 +3,7 @@ import { Plus, X } from 'lucide-react'
 import { useT } from '../../../../contexts/LocaleContext'
 import { useModelCatalog } from '../../../../hooks/useModelCatalog'
 import { useConfigSetting } from '../../../../stores/configStore'
+import { ActionTooltip } from '../../../ui/ActionTooltip'
 import { Button } from '../../../ui/Button'
 import { IconButton } from '../../../ui/IconButton'
 import { Input } from '../../../ui/Input'
@@ -46,14 +47,15 @@ export function SubAgentModelChoicesGroup({ providers, mainProviderId }: SubAgen
     <SettingsGroup
       title={t('settings.llm.subAgentModels.title')}
       headerAction={
-        <Button
-          iconLeft={<Plus size={15} />}
-          disabled={adding || full || setting.pending}
-          title={full ? t('settings.llm.subAgentModels.full', { count: MAX_SUBAGENT_MODEL_CHOICES }) : undefined}
-          onClick={() => setAdding(true)}
-        >
-          {t('settings.llm.subAgentModels.add')}
-        </Button>
+        <ActionTooltip label="" disabledReason={full ? t('settings.llm.subAgentModels.full', { count: MAX_SUBAGENT_MODEL_CHOICES }) : undefined}>
+          <Button
+            iconLeft={<Plus size={15} />}
+            disabled={adding || full || setting.pending}
+            onClick={() => setAdding(true)}
+          >
+            {t('settings.llm.subAgentModels.add')}
+          </Button>
+        </ActionTooltip>
       }
     >
       {choices.length === 0 && !adding && (
