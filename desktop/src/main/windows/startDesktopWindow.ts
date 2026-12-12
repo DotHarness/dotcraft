@@ -21,7 +21,7 @@ import { registerThemeIpc } from '../themes/themeIpc'
 import { installThemeNavigationGuard } from '../themes/themeNavigation'
 import { hasRemoteEndpointArg, NO_WORKSPACE_ARG, resolveStartupWorkspacePath } from '../workspaceArgs'
 import { createWindowRuntime, type DesktopWindowRuntime } from './windowRuntime'
-import { archiveOwnedThread, ensureOwnedThread, setOwnedThreadPaused } from '../threadTasks/ownedThreadsWindow'
+import { deleteOwnedThread, ensureOwnedThread, setOwnedThreadPaused } from '../threadTasks/ownedThreadsWindow'
 import {
   attachOwnedThreadNotificationCleanup,
   collectRunningThreadsSnapshot,
@@ -100,7 +100,7 @@ export function startDesktopWindow(
       setViewingOwnedChannel: (threadId) => application.setWindowViewingOwnedChannel(win.id, threadId),
       ensureOwnedThread: (request) => ensureOwnedThread(ctx, application.ownedThreads, request),
       setOwnedThreadPaused: (threadId, paused) => setOwnedThreadPaused(ctx, application.ownedThreads, threadId, paused),
-      archiveOwnedThread: (threadId) => archiveOwnedThread(ctx, application.ownedThreads, threadId),
+      deleteOwnedThread: (threadId) => deleteOwnedThread(ctx, application.ownedThreads, threadId),
       listRunningThreads: (options) => collectRunningThreadsSnapshot(ctx, options),
       startOwnedCheckIn: (request) => startOwnedThreadBackgroundCheckIn(ctx, application.ownedThreads, request),
       sendOwnedMessage: (message) => sendOwnedThreadMessage(ctx, application.ownedThreads, message),

@@ -1,12 +1,12 @@
 import type { JSX, ReactNode } from 'react'
-import { Archive, Pause, Play } from 'lucide-react'
+import { Pause, Play, Trash2 } from 'lucide-react'
 import type { MessageKey } from '../../../shared/locales'
 import type { OwnedThreadRecord } from '../../../shared/ownedThreads'
 import { useT } from '../../contexts/LocaleContext'
 import { ActionTooltip } from '../ui/ActionTooltip'
 import type { ContextMenuEntry } from '../ui/ContextMenu'
 import { runConductorCheckIn } from './conductorProactive'
-import { confirmAndArchiveConductor, toggleConductorPaused, useConductor } from './conductorThread'
+import { confirmAndDeleteConductor, toggleConductorPaused, useConductor } from './conductorThread'
 import styles from './ConductorControls.module.css'
 
 function toggle(): void {
@@ -26,10 +26,10 @@ export function conductorMenuEntries(
       onClick: () => { close(); toggle() }
     },
     {
-      label: t('conductor.archive'),
-      icon: <Archive size={14} aria-hidden />,
+      label: t('conductor.delete'),
+      icon: <Trash2 size={14} aria-hidden />,
       danger: true,
-      onClick: () => { close(); void confirmAndArchiveConductor() }
+      onClick: () => { close(); void confirmAndDeleteConductor() }
     }
   ]
 }

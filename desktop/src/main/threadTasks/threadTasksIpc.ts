@@ -63,7 +63,7 @@ export interface ThreadTasksIpcHost {
   getConnection(threadId?: string): ThreadTaskConnection | null
   ensureOwnedThread(request: OwnedThreadRequest): Promise<OwnedThreadRecord>
   setOwnedThreadPaused?(threadId: string, paused: boolean): OwnedThreadRecord | null
-  archiveOwnedThread?(threadId: string): Promise<boolean>
+  deleteOwnedThread?(threadId: string): Promise<boolean>
   listRunningThreads?(options?: { excludeThreadId?: string; finishedSinceMs?: number }): Promise<RunningThreadsSnapshot>
   startOwnedCheckIn?(request: BackgroundCheckInRequest): Promise<BackgroundCheckInResult>
   sendOwnedMessage(message: OwnedThreadMessage): Promise<void>
@@ -157,9 +157,9 @@ export function registerThreadTasksIpc(host: ThreadTasksIpcHost, ipc: WindowIpcM
     return host.ownedThreads.recordCheckIn(threadId, record.fingerprint)
   })
 
-  ipc.handle('threadTasks:owned-archive', async (_event, value: unknown): Promise<boolean> => {
+  ipc.handle('threadTasks:owned-delete', async (_event, value: unknown): Promise<boolean> => {
     const threadId = requireString(value, 'threadId')
-    return (await host.archiveOwnedThread?.(threadId)) ?? false
+    return (await host.deleteOwnedThread?.(threadId)) ?? false
   })
 
   ipc.handle('threadTasks:running-threads', async (_event, params: unknown): Promise<RunningThreadsSnapshot> => {

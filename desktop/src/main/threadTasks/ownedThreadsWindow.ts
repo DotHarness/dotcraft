@@ -1,6 +1,7 @@
 import { createChatFolderFromSettings } from '../chatFoldersIpc'
 import { resolveDefaultChatWorkspacePath } from '../defaultChatWorkspace'
 import { threadTaskConnection } from '../desktopRuntimeThreadTools'
+import { readAppServerErrorFields } from '../../shared/appServerError'
 import type { OwnedThreadRecord, OwnedThreadRequest } from '../../shared/ownedThreads'
 import type { DesktopWindowRuntime } from '../windows/windowRuntime'
 import { openThreadProject } from '../windows/windowThreadProjects'
@@ -41,7 +42,7 @@ export function setOwnedThreadPaused(
   return updated
 }
 
-export async function archiveOwnedThread(
+export async function deleteOwnedThread(
   ctx: DesktopWindowRuntime,
   ownedThreads: DesktopOwnedThreads,
   threadId: string
@@ -49,7 +50,12 @@ export async function archiveOwnedThread(
   const record = ownedThreads.findByThreadId(threadId)
   if (!record) return false
   const entry = await openThreadProject(ctx, { id: ctx.localProjectId(record.workspacePath), name: 'Chats', path: record.workspacePath })
-  await entry.client.sendRequest('thread/archive', { threadId })
+  try {
+    await entry.client.sendRequest('thread/delete', { threadId })
+  } catch (error) {
+    const { rpcCode, data } = readAppServerErrorFields(error)
+    if (data?.code !== 'ThreadNotFound' && rpcCode !== -32010) throw error
+  }
   ownedThreads.removeByThreadId(threadId)
   ctx.app.ownedChannels.clearThread(threadId)
   ctx.app.tasks.linkedChats?.removeForParent(threadId)

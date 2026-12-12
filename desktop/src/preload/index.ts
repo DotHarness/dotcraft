@@ -1441,8 +1441,8 @@ const api = {
     recordOwnedCheckIn(threadId: string, fingerprint: string): Promise<OwnedThreadRecord | null> {
       return ipcRenderer.invoke('threadTasks:owned-record-check-in', { threadId, fingerprint })
     },
-    archiveOwned(threadId: string): Promise<boolean> {
-      return ipcRenderer.invoke('threadTasks:owned-archive', threadId)
+    deleteOwned(threadId: string): Promise<boolean> {
+      return ipcRenderer.invoke('threadTasks:owned-delete', threadId)
     },
     listRunningThreads(options?: { excludeThreadId?: string; finishedSinceMs?: number }): Promise<RunningThreadsSnapshot> {
       return ipcRenderer.invoke('threadTasks:running-threads', options ?? {})

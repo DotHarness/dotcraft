@@ -84,13 +84,13 @@ export async function toggleConductorPaused(onResumed: () => void): Promise<void
   }
 }
 
-export async function confirmAndArchiveConductor(): Promise<boolean> {
+export async function confirmAndDeleteConductor(): Promise<boolean> {
   const record = findConductor()
   if (!record) return false
   const confirmed = await requestConfirmDialog({
-    title: text('conductor.archiveConfirmTitle'),
-    message: text('conductor.archiveConfirmMessage'),
-    confirmLabel: text('conductor.archiveConfirmAction'),
+    title: text('conductor.deleteConfirmTitle'),
+    message: text('conductor.deleteConfirmMessage'),
+    confirmLabel: text('conductor.deleteConfirmAction'),
     cancelLabel: text('common.cancel'),
     danger: true
   }).result
@@ -98,7 +98,7 @@ export async function confirmAndArchiveConductor(): Promise<boolean> {
   try {
     const wasViewing = useThreadStore.getState().activeThreadId === record.threadId
     const inSpace = Boolean(useSpaceStore.getState().returnTo) || wasViewing
-    if (!await window.api.threadTasks.archiveOwned(record.threadId)) return false
+    if (!await window.api.threadTasks.deleteOwned(record.threadId)) return false
     const store = useOwnedThreadsStore.getState()
     store.setRecords(store.records.filter((candidate) => candidate.threadId !== record.threadId))
     if (wasViewing) {

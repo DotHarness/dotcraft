@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OwnedThreadRecord } from '../../shared/ownedThreads'
 import { ConductorPausedComposer } from '../components/conductor/ConductorControls'
 import { runConductorCheckIn } from '../components/conductor/conductorProactive'
-import { confirmAndArchiveConductor } from '../components/conductor/conductorThread'
+import { confirmAndDeleteConductor } from '../components/conductor/conductorThread'
 import { ConfirmDialogHost } from '../components/ui/ConfirmDialog'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { useOwnedThreadsStore } from '../stores/ownedThreadsStore'
@@ -35,12 +35,12 @@ describe('Conductor lifecycle', () => {
     useThreadStore.setState({ activeThreadId: null, activeThread: null })
   })
 
-  it('resumes from the paused composer and archives after confirmation', async () => {
+  it('resumes from the paused composer and deletes after confirmation', async () => {
     const setOwnedPaused = vi.fn(async () => ({ ...CONDUCTOR_RECORD, paused: undefined }))
-    const archiveOwned = vi.fn(async () => true)
+    const deleteOwned = vi.fn(async () => true)
     installDesktopApiMock({
       settings: { get: async () => ({ locale: 'en' }) as never },
-      threadTasks: { setOwnedPaused, archiveOwned }
+      threadTasks: { setOwnedPaused, deleteOwned }
     })
 
     render(
@@ -57,10 +57,10 @@ describe('Conductor lifecycle', () => {
     await vi.waitFor(() => expect(runConductorCheckIn).toHaveBeenCalledWith('resume'))
     expect(screen.queryByTestId('conductor-paused-bar')).toBeNull()
 
-    const archivePromise = confirmAndArchiveConductor()
-    fireEvent.click(await screen.findByRole('button', { name: 'Archive' }))
-    await expect(archivePromise).resolves.toBe(true)
-    expect(archiveOwned).toHaveBeenCalledWith(CONDUCTOR_RECORD.threadId)
+    const deletePromise = confirmAndDeleteConductor()
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+    await expect(deletePromise).resolves.toBe(true)
+    expect(deleteOwned).toHaveBeenCalledWith(CONDUCTOR_RECORD.threadId)
     expect(useOwnedThreadsStore.getState().records).toEqual([])
   })
 })
