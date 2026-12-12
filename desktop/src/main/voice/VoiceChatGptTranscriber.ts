@@ -62,11 +62,11 @@ export class ChatGptVoiceTranscriber implements VoiceTranscriber {
     private readonly fetchImpl: FetchImpl = net.fetch.bind(net)
   ) {}
 
-  async transcribe(sessionId: string, wavPath: string): Promise<VoiceTranscriptionResult> {
+  async transcribe(sessionId: string, source: string | Blob): Promise<VoiceTranscriptionResult> {
     const controller = new AbortController()
     this.requests.set(sessionId, controller)
     try {
-      const audio = new Blob([await readFile(wavPath)], { type: 'audio/wav' })
+      const audio = typeof source === 'string' ? new Blob([await readFile(source)], { type: 'audio/wav' }) : source
       let response = await this.upload(audio, await this.readAuth(false), controller.signal)
       if (response.status === 401) {
         response = await this.upload(audio, await this.readAuth(true), controller.signal)
@@ -96,7 +96,7 @@ export class ChatGptVoiceTranscriber implements VoiceTranscriber {
   private async upload(audio: Blob, auth: VoiceChatGptAuth | null, signal: AbortSignal): Promise<Response> {
     if (!auth) throw new VoiceRuntimeError('auth-required')
     const body = new FormData()
-    body.append('file', audio, 'dotcraft.wav')
+    body.append('file', audio, audio.type === 'audio/webm' ? 'dotcraft.webm' : 'dotcraft.wav')
     const headers: Record<string, string> = {
       Authorization: `Bearer ${auth.authToken}`,
       originator: ORIGINATOR

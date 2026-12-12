@@ -178,6 +178,46 @@ describe('voiceStore recording finalization', () => {
     expect(useVoiceStore.getState().snapshot.sessions).toEqual(admitted.sessions)
   })
 
+  it('finishes the correct live recording on server stop without submitting a second job', async () => {
+    const store = useVoiceStore.getState()
+    await store.abortRecording()
+    const finishStream = vi.fn().mockResolvedValue(undefined)
+    Object.assign(window.api.voice, { finishStream })
+    const recording = new ArrayBuffer(10)
+    captureStart.mockResolvedValueOnce({
+      streamId: 'live',
+      beginStream: vi.fn(),
+      stop: async () => ({ durationMs: 2000, streamId: 'live', webm: recording })
+    })
+    const cloud = { ...INSTALLED_SNAPSHOT, chatGpt: { signedIn: true, enabled: true } }
+    snapshotListener?.(cloud)
+    await store.startRecording('thread-1')
+    const live = {
+      sessionId: 'live', threadId: 'thread-1', intent: 'insert' as const, phase: 'recording' as const, durationMs: 0
+    }
+    snapshotListener?.({ ...cloud, sessions: [live] })
+    sessionListener?.({ ...live, type: 'stop-requested' })
+    await vi.waitFor(() => expect(finishStream).toHaveBeenCalledExactlyOnceWith({
+      sessionId: 'live', intent: 'insert', durationMs: 2000, webm: recording
+    }))
+    expect(window.api.voice.submitTranscription).not.toHaveBeenCalled()
+    sessionListener?.({ ...live, phase: 'transcribing', type: 'completed', transcript: '' })
+    expect(useVoiceStore.getState().finalizing).toBeNull()
+  })
+
+  it('discards an active cloud session on escape without submitting its recording', async () => {
+    const store = useVoiceStore.getState()
+    await store.abortRecording()
+    snapshotListener?.({ ...INSTALLED_SNAPSHOT, chatGpt: { signedIn: true, enabled: true } })
+    const abort = vi.fn()
+    captureStart.mockResolvedValueOnce({ streamId: 'live', beginStream: vi.fn(), abort })
+    await store.startRecording('thread-1')
+    await store.abortRecording()
+    expect(abort).toHaveBeenCalledOnce()
+    expect(window.api.voice.discardSession).toHaveBeenCalledExactlyOnceWith('live')
+    expect(window.api.voice.submitTranscription).not.toHaveBeenCalled()
+  })
+
   it('returns directly to idle for sub-250 ms audio', async () => {
     const stopping = useVoiceStore.getState().stopRecording('insert')
     expect(useVoiceStore.getState().finalizing).not.toBeNull()

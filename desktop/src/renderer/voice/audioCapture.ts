@@ -1,35 +1,10 @@
-import { VOICE_SAMPLE_RATE } from '../../shared/voice'
+import { VOICE_SAMPLE_RATE, type VoiceApi } from '../../shared/voice'
+import workletUrl from './voiceCapture.worklet.js?url&no-inline'
 
-const WORKLET_SOURCE = `
-class DotCraftVoiceCapture extends AudioWorkletProcessor {
-  constructor() {
-    super();
-    this.frames = [];
-    this.frameCount = 0;
-  }
-  process(inputs) {
-    const channel = inputs[0] && inputs[0][0];
-    if (!channel || channel.length === 0) return true;
-    this.frames.push(new Float32Array(channel));
-    this.frameCount += channel.length;
-    if (this.frames.length >= 8) {
-      const batch = new Float32Array(this.frameCount);
-      let offset = 0;
-      for (const frame of this.frames) { batch.set(frame, offset); offset += frame.length; }
-      this.frames = [];
-      this.frameCount = 0;
-      this.port.postMessage(batch, [batch.buffer]);
-    }
-    return true;
-  }
-}
-registerProcessor('dotcraft-voice-capture', DotCraftVoiceCapture);
-`
-
-export interface CapturedVoiceAudio {
-  pcm16: ArrayBuffer
-  durationMs: number
-}
+export type CapturedVoiceAudio = { durationMs: number } & (
+  | { pcm16: ArrayBuffer }
+  | { streamId: string; webm: ArrayBuffer }
+)
 
 export type CaptureErrorCode =
   | 'permission-denied'
@@ -47,14 +22,19 @@ export class VoiceCaptureError extends Error {
 export class VoiceAudioCapture {
   private readonly chunks: Float32Array[] = []
   private closed = false
+  private sampleCount = 0
+  private onFrame?: (frame: ArrayBuffer) => void
+  private drained?: () => void
+  private recorder?: MediaRecorder
+  private readonly parts: Blob[] = []
+  streamId?: string
 
   private constructor(
     private readonly stream: MediaStream,
     private readonly context: AudioContext,
     private readonly source: MediaStreamAudioSourceNode,
-    private readonly processor: CaptureProcessor,
+    private readonly processor: AudioWorkletNode,
     private readonly silentGain: GainNode,
-    private readonly moduleUrl: string | null,
     private readonly onLevel: (level: number) => void
   ) {}
 
@@ -85,11 +65,15 @@ export class VoiceAudioCapture {
       const source = context.createMediaStreamSource(stream)
       const silentGain = context.createGain()
       silentGain.gain.value = 0
-      const { processor, moduleUrl } = await createCaptureProcessor(context)
-      source.connect(processor.node).connect(silentGain).connect(context.destination)
+      await context.audioWorklet.addModule(workletUrl)
+      const processor = new AudioWorkletNode(context, 'dotcraft-voice-capture', { outputChannelCount: [1] })
+      source.connect(processor).connect(silentGain).connect(context.destination)
       if (context.state === 'suspended') await context.resume().catch(() => {})
-      const capture = new VoiceAudioCapture(stream, context, source, processor, silentGain, moduleUrl, onLevel)
-      processor.setHandler((chunk) => capture.accept(chunk))
+      const capture = new VoiceAudioCapture(stream, context, source, processor, silentGain, onLevel)
+      processor.port.onmessage = ({ data }: MessageEvent<Float32Array | 'stopped'>) => {
+        if (data === 'stopped') capture.drained?.()
+        else capture.accept(data)
+      }
       return capture
     } catch (error) {
       for (const track of stream.getTracks()) track.stop()
@@ -98,18 +82,63 @@ export class VoiceAudioCapture {
     }
   }
 
+  async beginStream(threadId: string, voice: VoiceApi): Promise<void> {
+    const recorder = new MediaRecorder(this.stream, { mimeType: 'audio/webm' })
+    recorder.ondataavailable = ({ data }) => {
+      if (data.size) this.parts.push(data)
+    }
+    recorder.start(1_000)
+    const id = await voice.beginStream(threadId, this.context.sampleRate)
+    if (!id) {
+      recorder.stop()
+      return
+    }
+    this.streamId = id
+    this.recorder = recorder
+    this.onFrame = (frame) => voice.appendStream(id, frame)
+    for (const chunk of this.chunks) this.onFrame(floatToPcm16(chunk).buffer)
+    this.chunks.length = 0
+  }
+
+  private flush(): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, 250)
+      this.drained = () => {
+        clearTimeout(timer)
+        resolve()
+      }
+      this.processor.port.postMessage('stop')
+    })
+  }
+
   async stop(): Promise<CapturedVoiceAudio> {
     if (this.closed) throw new VoiceCaptureError('invalid-audio')
-    this.closed = true
-    await new Promise<void>((resolve) => setTimeout(resolve, 20))
+    const recorder = this.recorder
+    const saved = recorder?.state === 'recording' ? new Promise<void>((resolve) => {
+      recorder.onstop = () => resolve()
+      recorder.stop()
+    }) : undefined
     const sourceSampleRate = this.context.sampleRate
-    await this.disposeGraph()
+    try {
+      await this.flush()
+    } finally {
+      this.closed = true
+      await this.disposeGraph()
+    }
+    if (!this.sampleCount) throw new VoiceCaptureError('invalid-audio')
+    if (this.streamId) {
+      await saved
+      return {
+        streamId: this.streamId,
+        webm: await new Blob(this.parts).arrayBuffer(),
+        durationMs: Math.round(this.sampleCount * 1_000 / sourceSampleRate)
+      }
+    }
     const source = merge(this.chunks)
-    if (source.length === 0) throw new VoiceCaptureError('invalid-audio')
     const resampled = resampleLinear(source, sourceSampleRate, VOICE_SAMPLE_RATE)
     const pcm16 = floatToPcm16(resampled)
     return {
-      pcm16: pcm16.buffer.slice(pcm16.byteOffset, pcm16.byteOffset + pcm16.byteLength) as ArrayBuffer,
+      pcm16: pcm16.buffer,
       durationMs: Math.round((resampled.length / VOICE_SAMPLE_RATE) * 1_000)
     }
   }
@@ -123,7 +152,9 @@ export class VoiceAudioCapture {
 
   private accept(chunk: Float32Array): void {
     if (this.closed || !(chunk instanceof Float32Array) || chunk.length === 0) return
-    this.chunks.push(chunk)
+    this.sampleCount += chunk.length
+    if (!this.recorder) this.chunks.push(chunk)
+    this.onFrame?.(floatToPcm16(chunk).buffer)
     let energy = 0
     for (let index = 0; index < chunk.length; index += 1) energy += chunk[index] * chunk[index]
     const rms = Math.sqrt(energy / chunk.length)
@@ -132,61 +163,13 @@ export class VoiceAudioCapture {
   }
 
   private async disposeGraph(): Promise<void> {
-    this.processor.clearHandler()
+    this.processor.port.close()
+    if (this.recorder?.state === 'recording') this.recorder.stop()
     this.source.disconnect()
-    this.processor.node.disconnect()
+    this.processor.disconnect()
     this.silentGain.disconnect()
     for (const track of this.stream.getTracks()) track.stop()
-    if (this.moduleUrl) URL.revokeObjectURL(this.moduleUrl)
     await this.context.close().catch(() => {})
-  }
-}
-
-interface CaptureProcessor {
-  node: AudioNode
-  setHandler(handler: (chunk: Float32Array) => void): void
-  clearHandler(): void
-}
-
-async function createCaptureProcessor(
-  context: AudioContext
-): Promise<{ processor: CaptureProcessor; moduleUrl: string | null }> {
-  let moduleUrl: string | null = null
-  try {
-    moduleUrl = URL.createObjectURL(new Blob([WORKLET_SOURCE], { type: 'text/javascript' }))
-    await context.audioWorklet.addModule(moduleUrl)
-    const worklet = new AudioWorkletNode(context, 'dotcraft-voice-capture', {
-      numberOfInputs: 1,
-      numberOfOutputs: 1,
-      outputChannelCount: [1]
-    })
-    return {
-      moduleUrl,
-      processor: {
-        node: worklet,
-        setHandler(handler) {
-          worklet.port.onmessage = (event: MessageEvent<Float32Array>) => handler(event.data)
-        },
-        clearHandler() {
-          worklet.port.onmessage = null
-        }
-      }
-    }
-  } catch {
-    if (moduleUrl) URL.revokeObjectURL(moduleUrl)
-    const processor = context.createScriptProcessor(2048, 1, 1)
-    return {
-      moduleUrl: null,
-      processor: {
-        node: processor,
-        setHandler(handler) {
-          processor.onaudioprocess = (event) => handler(event.inputBuffer.getChannelData(0).slice())
-        },
-        clearHandler() {
-          processor.onaudioprocess = null
-        }
-      }
-    }
   }
 }
 
@@ -217,7 +200,7 @@ export function resampleLinear(input: Float32Array, sourceRate: number, targetRa
   return output
 }
 
-export function floatToPcm16(input: Float32Array): Int16Array {
+export function floatToPcm16(input: Float32Array): Int16Array<ArrayBuffer> {
   const output = new Int16Array(input.length)
   for (let index = 0; index < input.length; index += 1) {
     const sample = Math.max(-1, Math.min(1, input[index]))

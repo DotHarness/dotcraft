@@ -13,12 +13,14 @@ import {
   type VoiceRuntimeSnapshot,
   type VoiceSessionEvent,
   type VoiceSessionState,
+  type VoiceStreamEnd,
   type VoiceTranscriptionInput
 } from '../../shared/voice'
 import {
   VoiceWorkerError,
   type VoiceTranscriber
 } from './VoiceWorkerClient'
+import type { VoiceStream } from './VoiceStreamSession'
 import { writeMonoPcm16Wav } from './wav'
 
 export interface VoiceSessionContext {
@@ -28,7 +30,7 @@ export interface VoiceSessionContext {
 }
 
 interface SessionRecord extends VoiceSessionState {
-  wavPath: string
+  source: { wavPath: string } | { stream: VoiceStream; recording?: VoiceStreamEnd; remainingBytes: number }
   discarded: boolean
   context?: VoiceSessionContext
 }
@@ -160,6 +162,70 @@ export class VoiceRuntimeService {
     ) this.localRouteBlocked = false
   }
 
+  beginStream(
+    threadId: string,
+    sampleRate: number,
+    context: VoiceSessionContext,
+    create: (id: string, onStop: () => void) => VoiceStream
+  ): string | null {
+    context.signal.throwIfAborted()
+    if (typeof threadId !== 'string' || !threadId.trim() || threadId.length > 256 ||
+      !Number.isInteger(sampleRate) || sampleRate < 8_000 || sampleRate > 192_000) {
+      throw new VoiceRuntimeError('invalid-audio')
+    }
+    if (this.sessions.size + this.pendingAdmissions.size >= VOICE_SESSION_CAPACITY) {
+      throw new VoiceRuntimeError('queue-full')
+    }
+    if (this.shuttingDown || this.running || this.queue.length || this.pendingAdmissions.size || this.isStreaming()) {
+      return null
+    }
+    const sessionId = randomUUID()
+    const stream = create(sessionId, () => {
+      const current = this.sessions.get(sessionId)
+      if (current?.phase === 'recording') {
+        this.emitSession({ ...toPublicSession(current), type: 'stop-requested' }, context.ownerId)
+      }
+    })
+    this.sessions.set(sessionId, {
+      sessionId, threadId: threadId.trim(), intent: 'insert', phase: 'recording', durationMs: 0,
+      source: { stream, remainingBytes: 2 * sampleRate * VOICE_MAX_DURATION_MS / 1000 },
+      discarded: false, context
+    })
+    this.emitSnapshot()
+    return sessionId
+  }
+
+  appendStream(sessionId: string, pcm: ArrayBuffer, ownerId: number): void {
+    const session = this.sessions.get(sessionId)
+    if (session?.context?.ownerId !== ownerId || session.phase !== 'recording' || !('stream' in session.source)) return
+    if (!(pcm instanceof ArrayBuffer) || !pcm.byteLength || pcm.byteLength % 2) return
+    const source = session.source
+    const frame = pcm.byteLength > source.remainingBytes ? pcm.slice(0, source.remainingBytes) : pcm
+    if (frame.byteLength === 0) return
+    source.remainingBytes -= frame.byteLength
+    source.stream.append(frame)
+  }
+
+  finishStream(input: VoiceStreamEnd, ownerId: number): void {
+    const session = this.sessions.get(input.sessionId)
+    if (session?.context?.ownerId !== ownerId || session.phase !== 'recording' || !('stream' in session.source) ||
+      !isVoiceIntent(input.intent) || !Number.isFinite(input.durationMs) ||
+      input.durationMs < VOICE_MIN_DURATION_MS || input.durationMs > VOICE_MAX_DURATION_MS ||
+      !(input.webm instanceof ArrayBuffer) || !input.webm.byteLength || input.webm.byteLength > 10_000_000) {
+      throw new VoiceRuntimeError('invalid-audio')
+    }
+    session.source.recording = input
+    session.intent = input.intent
+    session.durationMs = input.durationMs
+    session.phase = 'queued'
+    this.queue.unshift(session.sessionId)
+    void this.drainQueue()
+  }
+
+  private isStreaming(): boolean {
+    return [...this.sessions.values()].some((session) => session.phase === 'recording')
+  }
+
   async submitTranscription(input: VoiceTranscriptionInput, context?: VoiceSessionContext): Promise<{ sessionId: string }> {
     this.validateInput(input)
     context?.signal.throwIfAborted()
@@ -191,7 +257,7 @@ export class VoiceRuntimeService {
         intent: input.intent,
         phase: 'queued',
         durationMs: Math.round(input.durationMs),
-        wavPath,
+        source: { wavPath },
         discarded: false,
         context
       }
@@ -212,7 +278,8 @@ export class VoiceRuntimeService {
 
   async retryTranscription(sessionId: string, ownerId?: number): Promise<void> {
     const session = this.sessions.get(sessionId)
-    if (!session || (ownerId !== undefined && session.context?.ownerId !== ownerId) || session.phase !== 'retryable' || !existsSync(session.wavPath)) {
+    if (!session || (ownerId !== undefined && session.context?.ownerId !== ownerId) ||
+      session.phase !== 'retryable' || ('wavPath' in session.source && !existsSync(session.source.wavPath))) {
       throw new VoiceRuntimeError('invalid-audio')
     }
     session.phase = 'queued'
@@ -229,16 +296,18 @@ export class VoiceRuntimeService {
     if (ownerId !== undefined && session.context?.ownerId !== ownerId) throw new VoiceRuntimeError('invalid-audio')
     session.discarded = true
     this.removeFromQueue(sessionId)
+    if ('stream' in session.source) session.source.stream.cancel()
     if (this.running?.sessionId === sessionId) await this.running.transcriber?.cancel(sessionId)
     this.sessions.delete(sessionId)
-    await rm(session.wavPath, { force: true })
+    if ('wavPath' in session.source) await rm(session.source.wavPath, { force: true })
     this.emitSession({ ...toPublicSession(session), type: 'discarded' }, session.context?.ownerId)
     this.emitSnapshot()
+    if (session.phase === 'recording') void this.drainQueue()
   }
 
-  async discardOwnerSessions(ownerId: number): Promise<void> {
+  async discardOwnerSessions(ownerId: number, scope: 'all' | 'streams' = 'all'): Promise<void> {
     await Promise.all([...this.sessions.values()]
-      .filter((session) => session.context?.ownerId === ownerId)
+      .filter((session) => session.context?.ownerId === ownerId && (scope === 'all' || 'stream' in session.source))
       .map((session) => this.discardSession(session.sessionId, ownerId)))
   }
 
@@ -258,26 +327,25 @@ export class VoiceRuntimeService {
   }
 
   private async drainQueue(): Promise<void> {
-    if (this.running || this.shuttingDown) return
+    if (this.running || this.shuttingDown || this.isStreaming()) return
     while (this.queue.length > 0 && !this.running && !this.shuttingDown) {
       const sessionId = this.queue.shift()!
       const session = this.sessions.get(sessionId)
       if (!session || session.discarded) continue
       this.running = { sessionId, transcriber: null }
       try {
-        const transcriber = await this.chooseTranscriber(session)
-        if (session.discarded || !this.sessions.has(sessionId) || this.shuttingDown) continue
-        if (!transcriber) {
-          session.phase = 'retryable'
-          session.errorCode = 'model-missing'
-          this.emitSession({ ...toPublicSession(session), type: 'changed' }, session.context?.ownerId)
-          continue
+        const source = session.source
+        if ('wavPath' in source) {
+          this.running.transcriber = await this.chooseTranscriber(session)
+          if (session.discarded || this.shuttingDown) continue
+          if (!this.running.transcriber) throw new VoiceRuntimeError('model-missing')
         }
-        this.running.transcriber = transcriber
         session.phase = 'transcribing'
         this.emitSession({ ...toPublicSession(session), type: 'changed' }, session.context?.ownerId)
         this.emitSnapshot()
-        const result = await transcriber.transcribe(sessionId, session.wavPath)
+        const result = 'stream' in source
+          ? await source.stream.transcribe(source.recording!)
+          : await this.running.transcriber!.transcribe(sessionId, source.wavPath)
         if (session.discarded || !this.sessions.has(sessionId)) continue
         this.sessions.delete(sessionId)
         this.emitSession({
@@ -285,7 +353,7 @@ export class VoiceRuntimeService {
           type: 'completed',
           transcript: result.transcript.trim()
         }, session.context?.ownerId)
-        await rm(session.wavPath, { force: true })
+        if ('wavPath' in session.source) await rm(session.source.wavPath, { force: true })
       } catch (error) {
         if (session.discarded || !this.sessions.has(sessionId)) continue
         session.phase = 'retryable'
@@ -333,6 +401,7 @@ export class VoiceRuntimeService {
   }
 
   private async discardAllSessions(): Promise<void> {
+    this.queue.length = 0
     for (const sessionId of [...this.sessions.keys()]) await this.discardSession(sessionId)
   }
 

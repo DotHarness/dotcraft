@@ -4,7 +4,7 @@
 |-------|-------|
 | **Version** | 0.18.3 |
 | **Status** | Living |
-| **Date** | 2026-12-11 |
+| **Date** | 2026-12-12 |
 | **Related Specs** | [OpenAI Subscription Auth](../architecture/openai-subscription-auth.md), [Design System](../architecture/DESIGN.md), [Desktop Client](../clients/desktop-client.md) |
 
 Purpose: define speech-to-text input for the DotCraft Desktop Composer.
@@ -40,7 +40,7 @@ The feature is owned by Desktop. Audio, model state, and transcription jobs do n
 - Voice chat, text-to-speech, or live conversational audio.
 - Other cloud speech providers, API-key speech services, or provider selection.
 - AppServer, SDK, CLI, Channel, or protocol methods for speech-to-text.
-- Streaming dictation, streaming partial transcripts, or model-based transcript cleanup.
+- Displaying partial transcripts or model-based transcript cleanup.
 - Automatic fallback to the local model after a ChatGPT transcription failure.
 - Linux support.
 - Custom model import, model selection, model updates, or manual language selection.
@@ -111,12 +111,22 @@ The ChatGPT route is available when all of these hold:
 
 Main refreshes availability, without keeping the token, when the AppServer connection changes, when `provider/auth/usage/updated` arrives, and when the setting changes. Main reads a fresh token for every request and never caches, persists, logs, or forwards it.
 
-Request contract:
+### 6.1 Streaming dictation
+
+When the ChatGPT route is available and the execution slot is free, Main reserves it for the recording. It reads authentication once for the handshake and opens the ChatGPT backend V1 WebSocket at `/dictation/stream?dictation_surface=composer&client_type=desktop`. Capture proceeds during setup. Main sends `session.start` with mono PCM16 at the actual capture rate, server VAD, automatic language and final-only delivery. Buffer initial audio until `session.started`, then send ordered `audio.append` frames.
+
+Stop drains the capture processor, appends 250 ms of silence to nonempty streams and sends `session.close`. A server stop request ends recording with insert intent. Accumulate the latest final revision per utterance in first-seen order. Wait for the server's closed session update before committing one transcript. No partial text reaches the draft. A successful empty result changes nothing.
+
+Capture retains a WebM recording from the same microphone for recovery. A transport or transcription failure can use one whole-recording request after stop, replacing any incomplete text. Cancellation, confirmed silence, authorization failures and rate limits do not trigger automatic recovery. Closing a window, removing the origin, disabling cloud transcription or losing the authenticated account stops its live stream and suppresses late results. Never forward recovery audio to a different account.
+
+### 6.2 Whole-recording transcription
+
+Use the existing whole-recording path when the execution slot was busy at capture start. Recovery and explicit retry reuse the retained recording.
 
 | Item | Value |
 |------|-------|
 | Endpoint | `POST https://chatgpt.com/backend-api/transcribe` |
-| Body | `multipart/form-data` with one `file` part: the session WAV (16 kHz mono PCM16), content type `audio/wav` |
+| Body | `multipart/form-data` with one `file` part: 16 kHz mono PCM16 WAV or the recovery recording with its actual WebM/Opus MIME type |
 | Language | Not sent; the service detects it |
 | Headers | `Authorization: Bearer <authToken>`, `ChatGPT-Account-Id: <accountId>`, and the same `originator` value DotCraft sends on ChatGPT Responses requests |
 | Response | JSON; only `text` is read |
@@ -130,19 +140,19 @@ Response handling:
 
 ## 7. Desktop voice boundary
 
-The Desktop voice boundary exposes microphone permission and recovery, model install/cancel/remove/repair, runtime snapshots, transcription submit/retry/discard, and session events. One application-level Main service owns ids, queue admission, the model and worker lifecycle; the renderer cannot supply filesystem paths. Each session retains its originating window and authentication-reader identity, while route selection and token lookup occur when transcription or retry actually starts. Snapshots and session actions are window-scoped; closing a window cancels only its sessions, and Main accepts audio-only media requests only from DotCraft windows.
+The Desktop voice boundary exposes microphone permission and recovery, model management, runtime snapshots, stream start/append/finish, whole-recording submission, retry, discard and session events. The Main service owns session IDs, queue admission and the model and worker lifecycles. Renderer cannot supply filesystem paths. Each session retains its originating window and authentication-reader identity, with the route selected at streaming admission or when a queued whole recording starts. Only the owning window can append frames, finish or discard a stream. Snapshots and session actions are window-scoped. Closing a window cancels only its sessions. Main accepts audio-only media requests only from DotCraft windows.
 
 - Model phases: `missing`, `downloading`, `installed`, `damaged`, `failed`.
 - Unresolved session phases: `recording`, `queued`, `transcribing`, `retryable`. A session retains its origin, `insert` or `send` intent, and measured duration.
 - Snapshots include model state, ChatGPT availability, and the two-session capacity.
 
-Submission carries 16 kHz mono PCM16 and returns a session id after admission, before inference. Main validates the payload and rejects a third unresolved session with `queue-full`. The route is chosen when transcription or retry starts. Only a completed event carries transcript text.
+Whole-recording submission carries 16 kHz mono PCM16 and returns a session id after admission, before inference. Main validates the payload and rejects a third unresolved session with `queue-full`. Only a completed event carries transcript text.
 
 Stable error codes: `permission-denied`, `device-missing`, `device-unavailable`, `model-missing`, `model-damaged`, `download-failed`, `queue-full`, `invalid-audio`, `worker-unavailable`, `worker-crashed`, `transcription-failed`, `network-error`, `auth-required`, `usage-limit`, `cancelled`.
 
 ## 8. Audio capture
 
-- Capture one channel, resample to 16 kHz mono, and convert to PCM16. The same frames drive a real RMS waveform; production never substitutes timer-driven animation.
+- An AudioWorklet captures one channel. Stream PCM16 at the declared rate and resample to 16 kHz for WAV files. The same frames drive the RMS waveform.
 - Recording stops at five minutes, which keeps the payload bounded.
 - All media tracks stop after stop, abort, permission failure, device loss, or window unmount.
 - Recordings with no frames or shorter than 250 ms are discarded silently.
@@ -152,11 +162,11 @@ Stable error codes: `permission-denied`, `device-missing`, `device-unavailable`,
 
 ## 9. Session and queue lifecycle
 
-Desktop permits at most two unresolved sessions: one `transcribing`, and one more `recording`, `queued`, or `retryable`. Main runs transcription on either route in FIFO order, never two at once.
+Desktop permits at most two unresolved sessions. A live recording holds the execution slot until completion, failure or cancellation. Other submissions queue in FIFO order. Main never runs two transcriptions at once.
 
 - Starting a new recording discards any existing retryable session and its audio before capture begins.
 - Stopping a recording while another session is transcribing makes it `queued`.
-- Retry reuses the original session id, audio, origin, intent, and capacity slot, waits in the same FIFO queue, and chooses the route again when it starts.
+- Retry reuses the original session id, audio, origin, intent, and capacity slot, waits in the same FIFO queue, and checks the route when it starts. A retained cloud stream recording is only retried through the original ChatGPT account.
 - When both slots are occupied, every other Composer disables its microphone and explains the busy state in a tooltip.
 - Removing an originating thread discards its unresolved session and audio. Quitting Desktop cancels all work, terminates the worker, and deletes every temporary WAV.
 - A late response for a discarded or cancelled session is ignored.
@@ -168,8 +178,8 @@ Successful audio is deleted once the completion is accepted for writeback. Faile
 ### 10.1 Record and insert
 
 1. Capture starts only when a route, permission, device, foreground, and queue state allow it.
-2. Microphone toggle, shortcut release, navigation, or the five-minute limit stops with the `insert` intent; Escape aborts without submission.
-3. Stopping moves the originating Composer atomically into a finalizing state before any audio work begins, so the Composer never shows an idle frame between recording and Main admission. Main admits the session and exposes `queued` or `transcribing`.
+2. Microphone toggle, shortcut release, navigation, or the five-minute limit stops with the `insert` intent. Escape aborts without writeback and stops any pending upload.
+3. Stopping moves the originating Composer atomically into a finalizing state before any audio work begins, so the Composer never shows an idle frame between recording and Main admission. Main finalizes the reserved stream or admits a whole recording and exposes `queued` or `transcribing`.
 4. Success appends to the latest originating draft (§12) without sending, then the temporary audio is deleted.
 
 ### 10.2 Record and explicitly send
@@ -188,7 +198,7 @@ Successful audio is deleted once the completion is accepted for writeback. Faile
 
 ### 10.4 Fail and retry
 
-1. A worker, network, or transcription failure preserves the session audio and turns only the originating microphone into Retry. There is no automatic route fallback.
+1. A worker, network, or transcription failure preserves the session audio and turns only the originating microphone into Retry. Streaming can recover through §6.2 before reporting failure. There is no automatic switch to a different provider or local inference.
 2. A successful Retry follows the original insert or send workflow.
 3. Starting a new recording, discarding the session, removing the model or origin, or exiting Desktop removes retained audio.
 
@@ -252,7 +262,7 @@ Voice is a Personal settings destination with two areas:
 1. **Device**: a microphone selector with the system default and available input devices. The choice is a Desktop application setting and applies without an AppServer restart. A missing saved device falls back to the default with a concise notice.
 2. **Models**: a ChatGPT row with the `voice.chatGptTranscription` switch first, then the managed Whisper model.
 
-- The ChatGPT row states that recordings are sent to ChatGPT. Without a ChatGPT sign-in the switch is disabled and the row asks the user to sign in.
+- The ChatGPT row describes voice transcription with a ChatGPT subscription. Without a ChatGPT sign-in the switch is disabled and the row asks the user to sign in.
 - The model row offers Install, Remove (with confirmation explaining local Voice Input is unavailable until reinstalled), Cancel with detailed progress while downloading, Retry after download failure, and Repair when damaged.
 - Device names are shown in full on hover. Presentation hides OS-appended hardware suffixes; capture uses the unchanged device id.
 
@@ -275,7 +285,7 @@ Failures preserve the latest draft. Permission and device recovery follow §8 an
 
 ## 15. Privacy and security
 
-- Voice Input makes two network transfers: the pinned model download, and the session audio upload to ChatGPT while that route is active. ChatGPT may retain uploaded audio under its own policy.
+- Network transfers are limited to the pinned model download and audio sent to ChatGPT for active cloud transcription. Cancelling cannot retract frames already sent. ChatGPT may retain uploaded audio under its own policy.
 - Recorded audio and transcript text never go to telemetry or logs. Logs use session ids and stable error codes; paths and raw provider exceptions are sensitive diagnostics.
 - Main accepts only the fixed model descriptor and generated session paths. Model validation occurs after every download and before worker initialization.
 

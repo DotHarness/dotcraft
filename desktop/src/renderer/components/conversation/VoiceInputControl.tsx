@@ -120,7 +120,8 @@ export function VoiceInputControl({ threadId, enableShortcut = true, compact = f
   }, [abortRecording, cancelRecordingStart, enableShortcut, startRecording, stopRecording, threadId])
 
   const session = sessionForThread(snapshot, threadId)
-  const occupied = snapshot.sessions.length + (globalRecording ? 1 : 0) + (globalFinalizing ? 1 : 0)
+  const occupied = snapshot.sessions.filter((item) => item.phase !== 'recording').length
+    + (globalRecording ? 1 : 0) + (globalFinalizing ? 1 : 0)
   const queueFull = !recording && !finalizing && !session && occupied >= snapshot.capacity
   const routeAvailable = hasVoiceTranscriptionRoute(snapshot)
   const downloadingWithoutRoute = snapshot.model.phase === 'downloading' && !canTranscribeWithChatGpt(snapshot)

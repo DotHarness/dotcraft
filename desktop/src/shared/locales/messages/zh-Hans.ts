@@ -735,7 +735,7 @@ export const MESSAGES_ZH_HANS = {
   'settings.voice.microphone.openSystemSettings': '打开系统设置',
   'settings.voice.models.title': '模型',
   'settings.voice.chatGpt.name': 'ChatGPT',
-  'settings.voice.chatGpt.description': '使用你的 ChatGPT 订阅转写语音，录音会发送到 ChatGPT。',
+  'settings.voice.chatGpt.description': '使用你的 ChatGPT 订阅转写语音',
   'settings.voice.chatGpt.signedOut': '使用 ChatGPT 登录后，即可用你的订阅转写语音。',
   'settings.voice.model.name': 'Whisper Multilingual',
   'settings.voice.model.installed': '148 MB',

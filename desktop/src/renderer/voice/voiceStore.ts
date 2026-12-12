@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import {
   VOICE_MAX_DURATION_MS,
   VOICE_MIN_DURATION_MS,
+  canTranscribeWithChatGpt,
   type VoiceErrorCode,
   type VoiceIntent,
   type VoiceMicrophonePermissionStatus,
@@ -24,6 +25,7 @@ import { registerVoiceOriginCleanup } from './voiceOriginCleanupBridge'
 
 interface RecordingState {
   threadId: string
+  localOnly?: boolean
   startedAt: number
   elapsedMs: number
   level: number
@@ -114,6 +116,10 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
     }
     if (typeof window.api.voice.onSessionEvent === 'function') {
       window.api.voice.onSessionEvent((event) => {
+        if (event.sessionId === capture?.streamId) {
+          if (event.type === 'stop-requested') void get().stopRecording('insert')
+          if (event.type === 'discarded') void get().abortRecording()
+        }
         if (event.type === 'completed' || event.type === 'discarded') {
           set((state) => ({
             finalizing: state.finalizing && matchesFinalizingSession(state.finalizing, event)
@@ -136,6 +142,7 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
           event.intent === 'send',
           event.sessionId
         ).finally(() => releaseComposerVoiceSubmitter(event.sessionId))
+        performance.mark('voice.completed')
       })
     }
     if (!originCleanupAttached) {
@@ -219,15 +226,26 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
         set({ deviceFallback: true, preferredDeviceId: '' })
         void window.api.settings.set({ voice: { deviceId: '' } })
       })
+      const localOnly = !canTranscribeWithChatGpt(get().snapshot) || settings?.voice?.chatGptTranscription === false
+      if (!localOnly && isCurrentStartup(startup)) {
+        try {
+          await startedCapture.beginStream(threadId, window.api.voice)
+        } catch (error) {
+          await startedCapture.abort()
+          if (isCurrentStartup(startup)) setError(set, get, threadId, normalizeRuntimeError(error))
+          return
+        }
+      }
       if (!isCurrentStartup(startup)) {
-        await startedCapture.abort()
+        await cancelCapture(startedCapture)
         return
       }
       capture = startedCapture
+      performance.mark('voice.recording')
       captureStartup = null
       const startedAt = performance.now()
       set({
-        recording: { threadId, startedAt, elapsedMs: 0, level: 0 },
+        recording: { threadId, startedAt, elapsedMs: 0, level: 0, localOnly },
         microphonePermission: 'granted',
         localErrors: { ...get().localErrors, [threadId]: undefined }
       })
@@ -256,6 +274,8 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
     const activeCapture = capture
     const recording = get().recording
     if (!activeCapture || !recording) return
+    performance.mark('voice.stop')
+    const streamId = activeCapture.streamId
     const transitionId = Symbol('voice-finalizing')
     const originVersion = getOriginVersion(recording.threadId)
     const retainedSubmitter = intent === 'send'
@@ -270,6 +290,7 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
         intent,
         durationMs: recording.elapsedMs,
         transitionId,
+        sessionId: streamId,
         existingSessionIds: get().snapshot.sessions
           .filter((session) => session.threadId === recording.threadId)
           .map((session) => session.sessionId)
@@ -277,20 +298,27 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
     })
     try {
       const audio = await activeCapture.stop()
-      if (getOriginVersion(recording.threadId) !== originVersion) return
-      if (audio.durationMs < VOICE_MIN_DURATION_MS) {
+      if (getOriginVersion(recording.threadId) !== originVersion || audio.durationMs < VOICE_MIN_DURATION_MS) {
+        if (streamId) await window.api.voice.discardSession(streamId)
         clearFinalizing(set, transitionId)
         return
       }
+      const durationMs = Math.min(VOICE_MAX_DURATION_MS, audio.durationMs)
       set((state) => ({
         finalizing: state.finalizing?.transitionId === transitionId
-          ? { ...state.finalizing, durationMs: Math.min(VOICE_MAX_DURATION_MS, audio.durationMs) }
+          ? { ...state.finalizing, durationMs }
           : state.finalizing
       }))
+      if ('webm' in audio) {
+        if (retainedSubmitter) retainComposerVoiceSubmitter(audio.streamId, recording.threadId, retainedSubmitter)
+        await window.api.voice.finishStream({ sessionId: audio.streamId, intent, durationMs, webm: audio.webm })
+        return
+      }
       const { sessionId } = await window.api.voice.submitTranscription({
+        localOnly: recording.localOnly,
         threadId: recording.threadId,
         intent,
-        durationMs: Math.min(VOICE_MAX_DURATION_MS, audio.durationMs),
+        durationMs,
         pcm16: audio.pcm16
       })
       if (getOriginVersion(recording.threadId) !== originVersion) {
@@ -315,6 +343,10 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
       }
       if (snapshot) applySnapshot(set, snapshot)
     } catch (error) {
+      if (streamId) {
+        releaseComposerVoiceSubmitter(streamId)
+        await window.api.voice.discardSession(streamId).catch(() => {})
+      }
       clearFinalizing(set, transitionId)
       const code = normalizeRuntimeError(error)
       if (code !== 'invalid-audio') setError(set, get, recording.threadId, code)
@@ -327,7 +359,7 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
     capture = null
     clearElapsedTimer()
     set({ recording: null })
-    await activeCapture?.abort()
+    if (activeCapture) await cancelCapture(activeCapture)
   },
 
   async discardOrigin(threadId) {
@@ -344,7 +376,7 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
       localErrors: { ...state.localErrors, [threadId]: undefined }
     }))
     forgetComposerVoiceOrigin(threadId)
-    await activeCapture?.abort()
+    if (activeCapture) await cancelCapture(activeCapture)
     const sessions = get().snapshot.sessions.filter((session) => session.threadId === threadId)
     const discardSession = window.api?.voice?.discardSession
     if (typeof discardSession === 'function') {
@@ -397,6 +429,13 @@ export function isVoiceProcessingForThread(
   if (finalizingThreadId === threadId) return true
   const phase = sessionForThread(snapshot, threadId)?.phase
   return phase === 'queued' || phase === 'transcribing'
+}
+
+async function cancelCapture(active: VoiceAudioCapture): Promise<void> {
+  await Promise.all([
+    active.abort(),
+    active.streamId ? window.api.voice.discardSession(active.streamId) : undefined
+  ])
 }
 
 function clearElapsedTimer(): void {
@@ -471,6 +510,7 @@ function clearRecoverableDeviceErrors(
 function normalizeRuntimeError(error: unknown): VoiceErrorCode {
   const message = error instanceof Error ? error.message : String(error)
   const code = message.split(':').at(-1)?.trim()
+  if (code === 'auth-required') return code
   if (code === 'queue-full' || code === 'model-missing' || code === 'model-damaged') return code
   if (code === 'permission-denied' || code === 'device-missing' || code === 'device-unavailable' || code === 'invalid-audio') return code
   return 'transcription-failed'

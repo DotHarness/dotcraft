@@ -587,7 +587,7 @@ export const MESSAGES_FR = {
   'settings.voice.microphone.openSystemSettings': 'Ouvrir les réglages système',
   'settings.voice.models.title': 'Modèles',
   'settings.voice.chatGpt.name': 'ChatGPT',
-  'settings.voice.chatGpt.description': 'Transcrivez avec votre abonnement ChatGPT, auquel les enregistrements sont envoyés.',
+  'settings.voice.chatGpt.description': 'Transcrivez votre voix avec votre abonnement ChatGPT.',
   'settings.voice.chatGpt.signedOut': 'Connectez-vous avec ChatGPT pour transcrire avec votre abonnement.',
   'settings.voice.model.name': 'Whisper Multilingual',
   'settings.voice.model.installed': '148 Mo',

@@ -52,6 +52,48 @@ const context = (ownerId: number, worker: VoiceTranscriber, controller = new Abo
 })
 
 describe('shared voice queue window ownership', () => {
+  it('reserves one slot for live dictation, scopes frames to the owner and drains queued audio afterwards', async () => {
+    const local = transcriber()
+    const runtime = await service(undefined, local.worker)
+    const owner = { ownerId: 1, signal: new AbortController().signal }
+    const events: string[] = []
+    runtime.onSessionEvent((e) => { if (e.type === 'completed') events.push(e.transcript!) })
+    const stream = { append: vi.fn(), transcribe: vi.fn(async () => ({ transcript: 'live' })), cancel: vi.fn() }
+    const sessionId = runtime.beginStream('a', 48_000, owner, () => stream)!
+    expect(runtime.beginStream('b', 48_000, owner, () => stream)).toBeNull()
+    const recording = new ArrayBuffer(8)
+    runtime.appendStream(sessionId, recording, 2)
+    expect(stream.append).not.toHaveBeenCalled()
+    runtime.appendStream(sessionId, recording, 1)
+    expect(stream.append).toHaveBeenCalledExactlyOnceWith(recording)
+    await runtime.submitTranscription(input('queued'))
+    expect(local.worker.transcribe).not.toHaveBeenCalled()
+    const end = { sessionId, intent: 'send' as const, durationMs: 500, webm: recording }
+    expect(() => runtime.finishStream(end, 2)).toThrow('invalid-audio')
+    runtime.finishStream(end, 1)
+    await local.started.promise
+    expect(events).toEqual(['live'])
+    expect(stream.transcribe).toHaveBeenCalledExactlyOnceWith(end)
+    local.result.resolve({ transcript: 'queued' })
+    await vi.waitFor(() => expect(events).toEqual(['live', 'queued']))
+    await runtime.shutdown()
+  })
+
+  it('cancels a live recording on owner change and releases the queue', async () => {
+    const local = transcriber()
+    const runtime = await service(undefined, local.worker)
+    const owner = { ownerId: 1, signal: new AbortController().signal }
+    const stream = { append: vi.fn(), transcribe: vi.fn(), cancel: vi.fn() }
+    runtime.beginStream('a', 16_000, owner, () => stream)
+    await runtime.submitTranscription(input('queued'))
+    await runtime.discardOwnerSessions(1, 'streams')
+    expect(stream.cancel).toHaveBeenCalledOnce()
+    expect(stream.transcribe).not.toHaveBeenCalled()
+    await local.started.promise
+    local.result.resolve({ transcript: 'queued' })
+    await runtime.shutdown()
+  })
+
   it('selects the current owner route when a queued session actually starts', async () => {
     const local = transcriber()
     const runtime = await service(undefined, local.worker)

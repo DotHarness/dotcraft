@@ -62,14 +62,22 @@ export type VoiceMicrophonePermissionStatus =
   | 'unknown'
 
 export interface VoiceTranscriptionInput {
+  localOnly?: boolean
   threadId: string
   intent: VoiceIntent
   durationMs: number
   pcm16: ArrayBuffer
 }
 
+export interface VoiceStreamEnd {
+  sessionId: string
+  intent: VoiceIntent
+  durationMs: number
+  webm: ArrayBuffer
+}
+
 export interface VoiceSessionEvent extends VoiceSessionState {
-  type: 'changed' | 'completed' | 'discarded'
+  type: 'changed' | 'completed' | 'discarded' | 'stop-requested'
   transcript?: string
 }
 
@@ -86,6 +94,9 @@ export interface VoiceApi {
   cancelModelInstall(): Promise<void>
   removeModel(): Promise<void>
   repairModel(): Promise<void>
+  beginStream(threadId: string, sampleRate: number): Promise<string | null>
+  appendStream(sessionId: string, pcm16: ArrayBuffer): void
+  finishStream(input: VoiceStreamEnd): Promise<void>
   submitTranscription(input: VoiceTranscriptionInput): Promise<{ sessionId: string }>
   retryTranscription(sessionId: string): Promise<void>
   discardSession(sessionId: string): Promise<void>

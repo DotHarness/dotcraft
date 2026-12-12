@@ -587,7 +587,7 @@ export const MESSAGES_JA = {
   'settings.voice.microphone.openSystemSettings': 'システム設定を開く',
   'settings.voice.models.title': 'モデル',
   'settings.voice.chatGpt.name': 'ChatGPT',
-  'settings.voice.chatGpt.description': 'ChatGPT サブスクリプションで文字起こしし、録音は ChatGPT に送信されます。',
+  'settings.voice.chatGpt.description': 'ChatGPT サブスクリプションで音声を文字起こしします。',
   'settings.voice.chatGpt.signedOut': 'ChatGPT でサインインすると、サブスクリプションで文字起こしできます。',
   'settings.voice.model.name': 'Whisper Multilingual',
   'settings.voice.model.installed': '148 MB',

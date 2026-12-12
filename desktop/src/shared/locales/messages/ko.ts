@@ -587,7 +587,7 @@ export const MESSAGES_KO = {
   'settings.voice.microphone.openSystemSettings': '시스템 설정 열기',
   'settings.voice.models.title': '모델',
   'settings.voice.chatGpt.name': 'ChatGPT',
-  'settings.voice.chatGpt.description': 'ChatGPT 구독으로 음성을 텍스트로 변환하며, 녹음은 ChatGPT로 전송됩니다.',
+  'settings.voice.chatGpt.description': 'ChatGPT 구독으로 음성을 텍스트로 변환합니다.',
   'settings.voice.chatGpt.signedOut': 'ChatGPT로 로그인하면 구독으로 음성을 텍스트로 변환할 수 있습니다.',
   'settings.voice.model.name': 'Whisper Multilingual',
   'settings.voice.model.installed': '148MB',

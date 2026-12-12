@@ -51,63 +51,29 @@ describe('voice audio conversion', () => {
     })
   })
 
-  it('captures PCM through the compatibility processor when AudioWorklet cannot start', async () => {
-    const stop = vi.fn()
-    const disconnectSource = vi.fn()
-    const disconnectProcessor = vi.fn()
-    const disconnectGain = vi.fn()
-    const gain = {
-      gain: { value: 1 },
-      connect: vi.fn(),
-      disconnect: disconnectGain
-    }
-    const processor = {
-      onaudioprocess: null as ((event: { inputBuffer: { getChannelData(channel: number): Float32Array } }) => void) | null,
-      connect: vi.fn(() => gain),
-      disconnect: disconnectProcessor
-    }
-    const source = {
-      connect: vi.fn(() => processor),
-      disconnect: disconnectSource
-    }
-    const close = vi.fn().mockResolvedValue(undefined)
-    Object.defineProperty(navigator, 'mediaDevices', {
-      configurable: true,
-      value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop }] }) }
-    })
-    Object.defineProperty(URL, 'createObjectURL', {
-      configurable: true,
-      value: vi.fn(() => 'blob:voice-worklet')
-    })
-    Object.defineProperty(URL, 'revokeObjectURL', {
-      configurable: true,
-      value: vi.fn()
-    })
-    Object.defineProperty(globalThis, 'AudioContext', {
-      configurable: true,
-      value: class AudioContextWithFallback {
-        readonly sampleRate = 48_000
-        readonly state = 'running'
-        readonly destination = {}
-        readonly audioWorklet = { addModule: vi.fn().mockRejectedValue(new DOMException('blocked', 'SecurityError')) }
-        createMediaStreamSource = vi.fn(() => source)
-        createGain = vi.fn(() => gain)
-        createScriptProcessor = vi.fn(() => processor)
-        close = close
+  it('emits the first frame immediately and flushes the final partial frame before stop', async () => {
+    const messages: Array<Float32Array | string> = []
+    class Processor {
+      port = {
+        postMessage: (data: Float32Array | string) => messages.push(data),
+        onmessage: () => {}
       }
-    })
-
-    const capture = await VoiceAudioCapture.start(undefined, vi.fn())
-    processor.onaudioprocess?.({
-      inputBuffer: { getChannelData: () => new Float32Array(2_048).fill(0.25) }
-    })
-    const audio = await capture.stop()
-
-    expect(audio.pcm16.byteLength).toBeGreaterThan(0)
-    expect(stop).toHaveBeenCalledTimes(1)
-    expect(disconnectSource).toHaveBeenCalledTimes(1)
-    expect(disconnectProcessor).toHaveBeenCalledTimes(1)
-    expect(disconnectGain).toHaveBeenCalledTimes(1)
-    expect(close).toHaveBeenCalledTimes(1)
+      process(_inputs: Float32Array[][]) {}
+    }
+    let audio!: Processor
+    vi.stubGlobal('AudioWorkletProcessor', Processor)
+    vi.stubGlobal('registerProcessor', (_name: string, Node: typeof Processor) => { audio = new Node() })
+    try {
+      await import('./voiceCapture.worklet.js')
+      const first = new Float32Array(128).fill(0.1)
+      const last = new Float32Array(128).fill(0.2)
+      audio.process([[first]])
+      expect(messages).toEqual([first])
+      audio.process([[last]])
+      audio.port.onmessage()
+      expect(messages).toEqual([first, last, 'stopped'])
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

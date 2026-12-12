@@ -5,7 +5,7 @@ const fake = vi.hoisted(() => ({
   handlers: new Map<string, (...args: any[]) => any>(),
   contexts: [] as any[],
   sessionListener: null as ((event: any, ownerId?: number) => void) | null,
-  discarded: [] as number[],
+  discardOwnerSessions: vi.fn(),
   instances: 0
 }))
 vi.mock('electron', () => ({ ipcMain: {
@@ -29,7 +29,7 @@ vi.mock('../VoiceRuntimeService', () => ({
     onSessionEvent(listener: (event: unknown, ownerId?: number) => void) { fake.sessionListener = listener }
     getSnapshot() { return { sessions: [], capacity: 2 } }
     async submitTranscription(_input: unknown, context: unknown) { fake.contexts.push(context); return { sessionId: `session-${fake.contexts.length}` } }
-    async discardOwnerSessions(id: number) { fake.discarded.push(id) }
+    discardOwnerSessions = fake.discardOwnerSessions
     async shutdown() {}
   }
 }))
@@ -42,7 +42,7 @@ afterEach(async () => {
   await Promise.all(releases.splice(0).map((release) => release()))
   await shutdownVoiceService()
   fake.contexts.length = 0
-  fake.discarded.length = 0
+  fake.discardOwnerSessions.mockClear()
   fake.instances = 0
 })
 
@@ -55,10 +55,12 @@ function owner(id: number, authToken: string) {
     const captured = account
     return async () => ({ authToken: captured.authToken })
   })
-  const release = registerVoiceIpc({ webContents: sender as never, captureChatGptAuth, isChatGptTranscriptionEnabled: () => true }, scope)
+  let enabled = true
+  const release = registerVoiceIpc({ webContents: sender as never, captureChatGptAuth, isChatGptTranscriptionEnabled: () => enabled }, scope)
   releases.push(release, scope.dispose)
   return {
     sender, scope, release, captureChatGptAuth,
+    disable: () => { enabled = false },
     switchAuth: (next: string) => { account = { authToken: next } },
     refreshAuth: (next: string) => { account.authToken = next },
 
@@ -67,6 +69,24 @@ function owner(id: number, authToken: string) {
 }
 
 describe('voice IPC window routing', () => {
+  it('discards only the affected window streams on a change of account or disabled setting', async () => {
+    const a = owner(11, 'a')
+    const b = owner(22, 'b')
+    let accountId = 'a'
+    a.captureChatGptAuth.mockImplementation(() => async () => ({ authToken: 'token', accountId }))
+    await a.invoke('voice:get-snapshot')
+    await b.invoke('voice:get-snapshot')
+    await a.invoke('voice:get-snapshot')
+    expect(fake.discardOwnerSessions).not.toHaveBeenCalled()
+    accountId = 'other'
+    await a.invoke('voice:get-snapshot')
+    expect(fake.discardOwnerSessions).toHaveBeenCalledExactlyOnceWith(11, 'streams')
+    b.disable()
+    await b.invoke('voice:get-snapshot')
+    expect(fake.discardOwnerSessions).toHaveBeenLastCalledWith(22, 'streams')
+    await expect(b.invoke('voice:begin-stream', 'thread', 48000)).rejects.toThrow('auth-required')
+  })
+
   it('captures each sender authentication and sends session events only to that owner', async () => {
     const a = owner(11, 'account-a')
     const b = owner(22, 'account-b')
@@ -86,7 +106,7 @@ describe('voice IPC window routing', () => {
     a.scope.dispose()
     expect(first.signal.aborted).toBe(true)
     expect(second.signal.aborted).toBe(false)
-    expect(fake.discarded).toEqual([11])
+    expect(fake.discardOwnerSessions).toHaveBeenCalledExactlyOnceWith(11)
     await b.invoke('voice:submit-transcription', {})
     expect(fake.contexts.at(-1).ownerId).toBe(22)
   })
