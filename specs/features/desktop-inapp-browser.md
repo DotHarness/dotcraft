@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.18.4 |
+| **Version** | 0.19.0 |
 | **Status** | Living |
 | **Date** | 2026-12-12 |
 | **Parent Specs** | [Node REPL](node-repl.md) |
@@ -259,6 +259,9 @@ Virtual cursor rules:
 - The cursor is shown only while its tab is automation-active and visible. Deactivation hides it; release clears its position.
 - `moveMouse` assigns each move an increasing sequence number. When the owner window is focused and the tab is visible, the move animates and the backend waits, bounded by 1500 ms, for the renderer's arrival acknowledgement for that sequence; otherwise the cursor snaps and the call returns immediately. `waitForArrival: false` never waits. Late acknowledgements for older sequences are ignored.
 - Cursor failures never fail an action, and a cursor wait never exceeds the arrival bound.
+- While a `NodeReplJs` run that has a `title` acts on a tab, the cursor shows that title in a label, the same words the chat shows for the run. A run without a title shows the cursor alone.
+- The label sits below and to the right of the cursor tip, with its corner nearest the tip squared. Near the right edge it moves to the left of the tip, and near the bottom edge above it, so it stays inside the page. It is one line, at most 240 px wide, and longer titles end in an ellipsis.
+- The label moves with the cursor and appears with it. It fades when the run ends or the tab stops being automation-active, and the next run replaces it. Like the cursor, it never takes input and is never part of the page DOM, page screenshots, or DOM reads, and it never delays an action.
 
 Input rules:
 
