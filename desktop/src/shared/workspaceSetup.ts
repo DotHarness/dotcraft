@@ -94,11 +94,11 @@ export interface WorkspaceSetupModelCatalogItem {
   reasoning?: {
     supportsDisable: boolean
     supportedEfforts: Array<{
-      effort: 'low' | 'medium' | 'high' | 'extraHigh' | 'max' | 'ultra'
+      effort: 'low' | 'medium' | 'high' | 'extraHigh' | 'max' | 'ultra' | 'persistent'
       label: string
       description: string
     }>
-    defaultEffort: 'low' | 'medium' | 'high' | 'extraHigh' | 'max' | 'ultra'
+    defaultEffort: 'low' | 'medium' | 'high' | 'extraHigh' | 'max' | 'ultra' | 'persistent'
     supportedOutputs: Array<'none' | 'summary' | 'full'>
     defaultOutput: 'none' | 'summary' | 'full'
   } | null

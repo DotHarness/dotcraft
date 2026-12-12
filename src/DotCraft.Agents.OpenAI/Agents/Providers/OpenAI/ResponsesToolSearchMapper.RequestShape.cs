@@ -1,5 +1,6 @@
 using DotCraft.Configuration;
 using System.ClientModel.Primitives;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -151,13 +152,104 @@ internal static partial class ResponsesToolSearchMapper
         _ => throw new ArgumentOutOfRangeException(nameof(effort), effort, null)
     };
 
+    internal const string PersistentDeadlineDuration = "24h";
+    internal const string PersistentDeadlineExceededReason = "reasoning_deadline_exceeded";
+    private static readonly TimeSpan PersistentRenewalLeadTime = TimeSpan.FromHours(12);
+
+    internal static bool IsApiKeyPersistent(ChatOptions? chatOptions) =>
+        ProviderReasoningOptions.Resolve(chatOptions) == ProviderReasoningEffort.Persistent
+        && ProviderPipelineOptionsScope.Current?.Runtime.IsChatGptOAuth != true;
+
+    internal static void EnsureHostedClockTool(JsonArray tools)
+    {
+        foreach (var node in tools)
+        {
+            if (node is JsonObject obj
+                && string.Equals(obj["type"]?.GetValue<string>(), OpenAIHostedToolNames.ClockType, StringComparison.Ordinal))
+            {
+                return;
+            }
+        }
+        tools.Add(new JsonObject { ["type"] = OpenAIHostedToolNames.ClockType });
+    }
+
+    internal static void AppendPersistentDeadlineRenewalIfNeeded(JsonArray input, DateTimeOffset utcNow)
+    {
+        for (var i = input.Count - 1; i >= 0; i--)
+        {
+            if (input[i] is not JsonObject item)
+                continue;
+            var type = item["type"]?.GetValue<string>();
+            if (string.Equals(type, "configuration_update", StringComparison.Ordinal))
+                return;
+            if (!string.Equals(type, "reasoning_deadline", StringComparison.Ordinal))
+                continue;
+            var rawDeadline = item["deadline"]?.GetValue<string>();
+            if (DateTimeOffset.TryParse(
+                    rawDeadline,
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.RoundtripKind,
+                    out var deadline)
+                && deadline - utcNow < PersistentRenewalLeadTime)
+            {
+                input.Add(new JsonObject
+                {
+                    ["type"] = "configuration_update",
+                    ["reasoning"] = new JsonObject
+                    {
+                        ["experimental"] = new JsonObject
+                        {
+                            ["persistent"] = new JsonObject
+                            {
+                                ["deadline"] = PersistentDeadlineDuration
+                            }
+                        }
+                    }
+                });
+            }
+            return;
+        }
+    }
+
+    internal static string? TryReadLatestReasoningDeadline(JsonArray? input)
+    {
+        if (input is null)
+            return null;
+        for (var i = input.Count - 1; i >= 0; i--)
+        {
+            if (input[i] is JsonObject item
+                && string.Equals(item["type"]?.GetValue<string>(), "reasoning_deadline", StringComparison.Ordinal)
+                && item["deadline"]?.GetValue<string>() is { Length: > 0 } deadline)
+            {
+                return deadline;
+            }
+        }
+        return null;
+    }
+
     private static ResponseReasoningOptions CreateReasoningOptions(ChatOptions? chatOptions)
     {
         var reasoning = chatOptions?.Reasoning;
         var options = new ResponseReasoningOptions();
-        if (ProviderReasoningOptions.Resolve(chatOptions) == ProviderReasoningEffort.Max)
-            options.ReasoningEffortLevel = ResponseReasoningEffortLevel.Max;
-        if (reasoning?.Effort is { } effort)
+        var apiKeyPersistent = false;
+        switch (ProviderReasoningOptions.Resolve(chatOptions))
+        {
+            case ProviderReasoningEffort.Max:
+                options.ReasoningEffortLevel = ResponseReasoningEffortLevel.Max;
+                break;
+            case ProviderReasoningEffort.Persistent when ProviderPipelineOptionsScope.Current?.Runtime.IsChatGptOAuth == true:
+                options.ReasoningEffortLevel = new ResponseReasoningEffortLevel("disabled");
+                break;
+            case ProviderReasoningEffort.Persistent:
+                apiKeyPersistent = true;
+#pragma warning disable SCME0001
+                options.Patch.Set(
+                    "$.experimental"u8,
+                    BinaryData.FromString("""{"persistent":{"deadline":"24h"}}"""));
+#pragma warning restore SCME0001
+                break;
+        }
+        if (!apiKeyPersistent && reasoning?.Effort is { } effort)
         {
             options.ReasoningEffortLevel = ToResponseReasoningEffort(effort);
         }

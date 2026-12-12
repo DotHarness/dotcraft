@@ -20,7 +20,7 @@ import {
   type SetStateAction
 } from 'react'
 import type { DesktopPluginSurfaceContext } from '@dotcraft/plugin'
-import { Bot, FileText, ListChecks, Target } from 'lucide-react'
+import { Bot, FileText, Infinity as InfinityIcon, ListChecks, Target } from 'lucide-react'
 import { useLocale, useT } from '../../contexts/LocaleContext'
 import { useConnectionStore } from '../../stores/connectionStore'
 import { useProviderSummary } from '../../stores/providersStore'
@@ -59,6 +59,14 @@ import { useComposerPrefillRequest } from './useComposerPrefillRequest'
 import { useComposerImageAttachmentRequest } from './useComposerImageAttachmentRequest'
 import { DetailPanelToggleButton } from './DetailPanelToggleButton'
 import { CommandSearchPopover } from './CommandSearchPopover'
+import { useComposerPreferencesStore } from '../../stores/composerPreferencesStore'
+import { PersistentModelPickerPopover } from './PersistentModelPickerPopover'
+import {
+  PERSISTENT_SYSTEM_ACTION_ID,
+  findPersistentModels,
+  isPersistentSlashCommand,
+  modelSupportsPersistent
+} from './persistentSlashCommand'
 import { useSlashSkills } from './useSlashSkills'
 import { CREATOR_SYSTEM_ACTION_ID, isCreatorSlashCommand, useComposerCreatorControls } from './useComposerCreator'
 import { setThreadCreator } from '../../stores/creatorModeStore'
@@ -257,6 +265,10 @@ function ConversationWelcomeCore({
   const canUseThreadGoals = capabilities?.threadGoals === true
   const canUseAgentProfiles = capabilities?.agentProfileManagement === true
   const [profilePickerOpen, setProfilePickerOpen] = useState(false)
+  const [persistentPickerOpen, setPersistentPickerOpen] = useState(false)
+  const visibleReasoningEfforts = useComposerPreferencesStore((s) => s.visibleReasoningEfforts)
+  const persistentSettingEnabled = visibleReasoningEfforts.includes('persistent')
+  const persistentModels = useMemo(() => findPersistentModels(modelCatalog), [modelCatalog])
   const resolvedProfileName = useResolvedProfileName(selectedProfileId ?? undefined, workspacePath)
   const canUseSystemActions = true
   const canUseSlashPicker = canUseCommandPicker || canUseSkillPicker || canUseThreadGoals || canUseSystemActions
@@ -315,6 +327,15 @@ function ConversationWelcomeCore({
           icon: <Bot size={15} strokeWidth={2} aria-hidden />
         })
       }
+      if (persistentSettingEnabled) {
+        actions.push({
+          id: PERSISTENT_SYSTEM_ACTION_ID,
+          label: t('composer.system.persistent'),
+          description: t('composer.system.persistent.description'),
+          keywords: ['persistent', '持久', '持续'],
+          icon: <InfinityIcon size={15} strokeWidth={2} aria-hidden />
+        })
+      }
       if (canUseThreadGoals) {
         actions.push({
           id: 'goal',
@@ -326,7 +347,7 @@ function ConversationWelcomeCore({
       }
       return actions
     },
-    [canUseAgentProfiles, canUseCommandPicker, canUseThreadGoals, creatorControls.action, initAvailable, selectedProfileId, t]
+    [canUseAgentProfiles, canUseCommandPicker, canUseThreadGoals, creatorControls.action, initAvailable, persistentSettingEnabled, selectedProfileId, t]
   )
 
   const handleAtQuery = useCallback((q: string | null): void => {
@@ -775,6 +796,18 @@ function ConversationWelcomeCore({
       return
     }
 
+    if (persistentSettingEnabled && isPersistentSlashCommand(trimmed)) {
+      if (modelSupportsPersistent(modelCatalog, modelName)) {
+        modelControls.handleReasoningChange('persistent')
+      } else {
+        setPersistentPickerOpen(true)
+      }
+      richRef.current?.clear()
+      setImages([])
+      setFiles([])
+      return
+    }
+
     const creatorCommand = creatorControls.action !== null && isCreatorSlashCommand(trimmed)
     const systemCommand = parseWelcomeSystemSlashCommand(trimmed)
     if (creatorCommand || systemCommand) {
@@ -933,10 +966,19 @@ function ConversationWelcomeCore({
       setProfilePickerOpen(true)
       return
     }
+    if (actionId === PERSISTENT_SYSTEM_ACTION_ID) {
+      if (!persistentSettingEnabled) return
+      if (modelSupportsPersistent(modelCatalog, modelName)) {
+        modelControls.handleReasoningChange('persistent')
+      } else {
+        setPersistentPickerOpen(true)
+      }
+      return
+    }
     if (actionId !== 'goal') return
     if (goalComposeMode) setGoalComposeMode(false)
     else enterGoalComposeMode()
-  }, [creatorControls, enterGoalComposeMode, goalComposeMode, sendFromWelcome, toggleWelcomeMode])
+  }, [creatorControls, enterGoalComposeMode, goalComposeMode, modelCatalog, modelControls, modelName, persistentSettingEnabled, sendFromWelcome, toggleWelcomeMode])
 
   const onDragOver = useCallback((e: React.DragEvent): void => {
     e.preventDefault()
@@ -1090,6 +1132,15 @@ function ConversationWelcomeCore({
                         setProfilePickerOpen(false)
                       }}
                     />
+                    <PersistentModelPickerPopover
+                      visible={persistentPickerOpen}
+                      models={persistentModels}
+                      onPick={(nextModel) => {
+                        setPersistentPickerOpen(false)
+                        void modelControls.handleSelectModelWithReasoning(nextModel, 'persistent')
+                      }}
+                      onDismiss={() => setPersistentPickerOpen(false)}
+                    />
                     <CommandSearchPopover
                       query={commandPopoverQuery}
                       visible={showCommandPopover}
@@ -1129,7 +1180,7 @@ function ConversationWelcomeCore({
                       ref={richRef}
                       chrome="minimal"
                       disabled={busy}
-                      suppressSubmit={showMentionPopover || showCommandPopover || showSkillPopover || modelLoading}
+                      suppressSubmit={showMentionPopover || showCommandPopover || showSkillPopover || persistentPickerOpen || modelLoading}
                       voiceOrigin={voiceThreadId}
                       onToggleModeShortcut={toggleWelcomeMode}
                       placeholder={

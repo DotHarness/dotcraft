@@ -57,6 +57,9 @@ internal sealed class ProviderNativeCompactionBackend(
         ProviderNativeCompactionReplacement replacement;
         try
         {
+            using var pipelineScope = ProviderPipelineOptionsScope.Current == null
+                ? ProviderPipelineOptionsScope.Push(new ProviderPipelineOptions(runtime, null, null, false, "standard", false, null))
+                : null;
             replacement = await compactor.CompactAsync(
                     input with { RequestTokenLimit = requestTokenLimit },
                     request.NeutralHistory,

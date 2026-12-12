@@ -1,0 +1,248 @@
+import './setupPluginRuntime'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { LocaleProvider } from '../contexts/LocaleContext'
+import { ModelPicker } from '../components/conversation/ModelPicker'
+import { InputComposer } from '../components/conversation/InputComposer'
+import { MessageStream } from '../components/conversation/MessageStream'
+import { useComposerPreferencesStore } from '../stores/composerPreferencesStore'
+import { useConversationStore } from '../stores/conversationStore'
+import { useConnectionStore } from '../stores/connectionStore'
+import { DEFAULT_VISIBLE_REASONING_EFFORTS } from '../../shared/reasoningVisibility'
+import type { ModelCatalogItem } from '../stores/modelCatalogStore'
+import { installDesktopApiMock } from './desktopApiMock'
+
+const ASTRA_MODEL: ModelCatalogItem = {
+  id: 'gpt-6.3-astra',
+  displayName: 'GPT-6.3 Astra',
+  ownedBy: 'openai',
+  reasoning: {
+    supportsDisable: false,
+    supportedEfforts: [
+      { effort: 'low', label: 'Low' },
+      { effort: 'medium', label: 'Medium' },
+      { effort: 'high', label: 'High' },
+      { effort: 'extraHigh', label: 'Extra High' },
+      { effort: 'max', label: 'Max' },
+      { effort: 'ultra', label: 'Ultra' },
+      { effort: 'persistent', label: 'Persistent' }
+    ],
+    defaultEffort: 'medium',
+    supportedOutputs: ['full'],
+    defaultOutput: 'full'
+  }
+}
+
+const ORDINARY_MODEL: ModelCatalogItem = {
+  id: 'gpt-6.2',
+  displayName: 'GPT-6.2',
+  ownedBy: 'openai',
+  reasoning: {
+    supportsDisable: false,
+    supportedEfforts: [
+      { effort: 'low', label: 'Low' },
+      { effort: 'medium', label: 'Medium' },
+      { effort: 'high', label: 'High' }
+    ],
+    defaultEffort: 'medium',
+    supportedOutputs: ['full'],
+    defaultOutput: 'full'
+  }
+}
+
+beforeEach(() => {
+  installDesktopApiMock({
+    initialLocale: 'en',
+    settings: { get: async () => ({ locale: 'en' }), set: async () => undefined },
+    appServer: { sendRequest: vi.fn().mockResolvedValue({}), onNotification: () => () => {} },
+    voice: undefined
+  })
+  useComposerPreferencesStore.setState({
+    visibleReasoningEfforts: [...DEFAULT_VISIBLE_REASONING_EFFORTS]
+  })
+  useConversationStore.setState({
+    turns: [],
+    turnStatus: 'idle',
+    activeTurnId: null,
+    queuedInputs: [],
+    pendingMessage: null
+  })
+  useConnectionStore.setState({ status: 'connected' })
+})
+
+describe('Persistent reasoning UI', () => {
+  it('offers Persistent only when enabled in visibility settings and selects it on click', () => {
+    const onReasoningChange = vi.fn()
+    const { rerender } = render(
+      <LocaleProvider loadSettings={false}>
+        <ModelPicker
+          modelName="gpt-6.3-astra"
+          modelOptions={['gpt-6.3-astra']}
+          modelCatalog={[ASTRA_MODEL]}
+          reasoningValue="medium"
+          allowDefaultModel={false}
+          triggerStyle={{}}
+          onReasoningChange={onReasoningChange}
+        />
+      </LocaleProvider>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select model' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).queryByRole('button', { name: 'Persistent' })).toBeNull()
+
+    useComposerPreferencesStore.setState({
+      visibleReasoningEfforts: [...DEFAULT_VISIBLE_REASONING_EFFORTS, 'persistent']
+    })
+    rerender(
+      <LocaleProvider loadSettings={false}>
+        <ModelPicker
+          modelName="gpt-6.3-astra"
+          modelOptions={['gpt-6.3-astra']}
+          modelCatalog={[ASTRA_MODEL]}
+          reasoningValue="medium"
+          allowDefaultModel={false}
+          triggerStyle={{}}
+          onReasoningChange={onReasoningChange}
+        />
+      </LocaleProvider>
+    )
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Persistent' }))
+    expect(onReasoningChange).toHaveBeenCalledWith('persistent')
+  })
+
+  it('shows the Working timer pill in the floating composer zone while a Persistent turn runs', () => {
+    useConversationStore.setState({
+      turnStatus: 'running',
+      activeTurnId: 'turn-1',
+      turns: [{
+        id: 'turn-1',
+        status: 'running',
+        startedAt: new Date(Date.now() - 65_000).toISOString(),
+        items: []
+      }]
+    })
+
+    const { rerender } = render(
+      <LocaleProvider loadSettings={false}>
+        <MessageStream persistentWorking />
+      </LocaleProvider>
+    )
+    expect(screen.getByRole('timer').textContent).toMatch(/Working 1m 0[5-9]s/)
+
+    rerender(
+      <LocaleProvider loadSettings={false}>
+        <MessageStream persistentWorking={false} />
+      </LocaleProvider>
+    )
+    expect(screen.queryByRole('timer')).toBeNull()
+  })
+
+  it('switches to Persistent directly on /persistent for a supporting model, and opens the model submenu otherwise', () => {
+    useComposerPreferencesStore.setState({
+      visibleReasoningEfforts: [...DEFAULT_VISIBLE_REASONING_EFFORTS, 'persistent']
+    })
+    const onReasoningChange = vi.fn()
+    const onSelectModelWithReasoning = vi.fn()
+
+    const { rerender } = render(
+      <LocaleProvider loadSettings={false}>
+        <InputComposer
+          threadId="thread-1"
+          workspacePath="X:\repo"
+          modelName="gpt-6.3-astra"
+          modelOptions={['gpt-6.3-astra', 'gpt-6.2']}
+          modelCatalog={[ASTRA_MODEL, ORDINARY_MODEL]}
+          reasoningValue="medium"
+          onReasoningChange={onReasoningChange}
+          onSelectModelWithReasoning={onSelectModelWithReasoning}
+        />
+      </LocaleProvider>
+    )
+
+    const editor = screen.getByRole('textbox')
+    editor.textContent = '/persistent'
+    fireEvent.input(editor)
+    fireEvent.keyDown(editor, { key: 'Enter', code: 'Enter' })
+    expect(onReasoningChange).toHaveBeenCalledWith('persistent')
+    expect(screen.queryByRole('listbox', { name: 'Choose a model for Persistent mode' })).toBeNull()
+
+    rerender(
+      <LocaleProvider loadSettings={false}>
+        <InputComposer
+          threadId="thread-2"
+          workspacePath="X:\repo"
+          modelName="gpt-6.2"
+          modelOptions={['gpt-6.3-astra', 'gpt-6.2']}
+          modelCatalog={[ASTRA_MODEL, ORDINARY_MODEL]}
+          reasoningValue="medium"
+          onReasoningChange={onReasoningChange}
+          onSelectModelWithReasoning={onSelectModelWithReasoning}
+        />
+      </LocaleProvider>
+    )
+
+    const editor2 = screen.getByRole('textbox')
+    editor2.textContent = '/persistent'
+    fireEvent.input(editor2)
+    fireEvent.keyDown(editor2, { key: 'Enter', code: 'Enter' })
+
+    const picker = screen.getByRole('listbox', { name: 'Choose a model for Persistent mode' })
+    const option = within(picker).getByRole('option', { name: /GPT-6.3 Astra/ })
+    expect(within(picker).queryByRole('option', { name: /GPT-6.2/ })).toBeNull()
+    fireEvent.mouseDown(option)
+    expect(onSelectModelWithReasoning).toHaveBeenCalledWith('gpt-6.3-astra', 'persistent')
+  })
+
+  it('distinguishes Ultra and Persistent visual states across trigger pill, header, and slider', () => {
+    useComposerPreferencesStore.setState({
+      visibleReasoningEfforts: [...DEFAULT_VISIBLE_REASONING_EFFORTS, 'max', 'ultra', 'persistent']
+    })
+    const { rerender } = render(
+      <LocaleProvider loadSettings={false}>
+        <ModelPicker
+          modelName="gpt-6.3-astra"
+          modelOptions={['gpt-6.3-astra']}
+          modelCatalog={[ASTRA_MODEL]}
+          reasoningValue="ultra"
+          allowDefaultModel={false}
+          triggerStyle={{}}
+        />
+      </LocaleProvider>
+    )
+
+    const trigger = screen.getByRole('button', { name: 'Select model' })
+    const triggerUltraLabel = trigger.querySelector('[data-reasoning-effort="ultra"]')
+    expect(triggerUltraLabel?.getAttribute('data-highlighted')).toBe('true')
+    expect(triggerUltraLabel?.getAttribute('data-persistent')).toBeNull()
+
+    fireEvent.click(trigger)
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.querySelector('.model-picker-slider')?.getAttribute('data-highlighted')).toBe('true')
+    expect(dialog.querySelector('.model-picker-slider')?.getAttribute('data-orbit')).toBeNull()
+    expect(dialog.querySelector('.model-picker-effort')?.getAttribute('data-highlighted')).toBe('true')
+    expect(dialog.querySelector('.model-picker-trigger-effort')).toBeNull()
+    expect(trigger.querySelector('.model-picker-trigger-effort')).toBeTruthy()
+
+    rerender(
+      <LocaleProvider loadSettings={false}>
+        <ModelPicker
+          modelName="gpt-6.3-astra"
+          modelOptions={['gpt-6.3-astra']}
+          modelCatalog={[ASTRA_MODEL]}
+          reasoningValue="persistent"
+          allowDefaultModel={false}
+          triggerStyle={{}}
+        />
+      </LocaleProvider>
+    )
+
+    const triggerPersistentLabel = trigger.querySelector('[data-reasoning-effort="persistent"]')
+    expect(triggerPersistentLabel?.getAttribute('data-persistent')).toBe('true')
+    expect(triggerPersistentLabel?.getAttribute('data-highlighted')).toBeNull()
+    expect(dialog.querySelector('.model-picker-slider')?.getAttribute('data-orbit')).toBe('true')
+    expect(dialog.querySelector('.model-picker-slider')?.getAttribute('data-highlighted')).toBeNull()
+    expect(dialog.querySelector('.model-picker-effort')?.getAttribute('data-persistent')).toBe('true')
+  })
+})

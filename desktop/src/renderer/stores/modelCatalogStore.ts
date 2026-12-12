@@ -3,7 +3,7 @@ import { hasConfigKeyPathChange } from '../utils/configChanged'
 import { requestWorkspaceResource, workspaceResourceKey, type WorkspaceResourceScope } from './workspaceResourceScope'
 
 export type ModelCatalogStatus = 'idle' | 'loading' | 'ready' | 'error'
-export type ReasoningEffortWire = 'low' | 'medium' | 'high' | 'extraHigh' | 'max' | 'ultra'
+export type ReasoningEffortWire = 'low' | 'medium' | 'high' | 'extraHigh' | 'max' | 'ultra' | 'persistent'
 export type ReasoningOutputWire = 'none' | 'summary' | 'full'
 export type InferenceSpeedWire = 'standard' | 'fast' | 'ultrafast'
 
@@ -106,7 +106,7 @@ const initialState: ModelCatalogState = {
   errorMessage: null
 }
 
-const effortValues = new Set<ReasoningEffortWire>(['low', 'medium', 'high', 'extraHigh', 'max', 'ultra'])
+const effortValues = new Set<ReasoningEffortWire>(['low', 'medium', 'high', 'extraHigh', 'max', 'ultra', 'persistent'])
 const outputValues = new Set<ReasoningOutputWire>(['none', 'summary', 'full'])
 const speedValues = new Set<InferenceSpeedWire>(['standard', 'fast', 'ultrafast'])
 

@@ -38,7 +38,7 @@ function changedFiles(rows: readonly TurnFileChange[]): ChangedFile[] {
   return [...byPath.values()]
 }
 
-export function RunningTurnChangesPill({ bottomPx }: { bottomPx: number }): JSX.Element | null {
+export function RunningTurnChangesPill({ bottomPx }: { bottomPx?: number } = {}): JSX.Element | null {
   const t = useT()
   const rows = useConversationStore(runningTurnFiles)
   const workspacePath = useConversationStore((s) => s.workspacePath)
@@ -79,8 +79,8 @@ export function RunningTurnChangesPill({ bottomPx }: { bottomPx: number }): JSX.
     card.scheduleClose()
   }
 
-  return (
-    <div className={styles.slot} style={{ bottom: bottomPx }}>
+  const content = (
+    <>
       <div
         ref={card.anchorRef}
         className={styles.strip}
@@ -120,6 +120,10 @@ export function RunningTurnChangesPill({ bottomPx }: { bottomPx: number }): JSX.
         </div>,
         document.body
       )}
-    </div>
+    </>
   )
+
+  return bottomPx === undefined
+    ? content
+    : <div className={styles.slot} style={{ bottom: bottomPx }}>{content}</div>
 }

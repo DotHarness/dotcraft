@@ -1,5 +1,7 @@
+using System.ClientModel.Primitives;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using DotCraft.Tracing;
 using Microsoft.Extensions.AI;
@@ -129,8 +131,10 @@ internal sealed class OpenAIResponsesToolSearchChatClient : IChatClient
         var sdkUpdates = preparedResponse.Updates;
         if (traceCollector != null)
             sdkUpdates = RecordProviderResponseDiagnostics(sdkUpdates, traceCollector, cancellationToken);
+        var latestDeadline = ResponsesToolSearchMapper.TryReadLatestReasoningDeadline(canonicalInput?.Input);
         var reasoning = new ResponsesReasoningStream();
         sdkUpdates = reasoning.TrackAsync(sdkUpdates, cancellationToken);
+        sdkUpdates = ObserveReasoningDeadlineAsync(sdkUpdates, deadline => latestDeadline = deadline, cancellationToken);
         if (providerHistory != null)
             sdkUpdates = CaptureProviderHistoryAsync(sdkUpdates, providerHistory, cancellationToken);
         var callState = new ResponsesToolSearchMapper.ResponsesOutputCallState(
@@ -144,6 +148,13 @@ internal sealed class OpenAIResponsesToolSearchChatClient : IChatClient
                            .AsChatResponseUpdatesAsync(responseOptions, cancellationToken)
                            .ConfigureAwait(false))
         {
+            if (update.RawRepresentation is StreamingResponseIncompleteUpdate incompleteUpdate
+                && IsReasoningDeadlineExceeded(incompleteUpdate.Response))
+            {
+                var deadline = latestDeadline ?? TryReadReasoningDeadline(incompleteUpdate.Response);
+                throw CreateReasoningDeadlineExceededException(deadline);
+            }
+
             var terminalResponse = update.RawRepresentation switch
             {
                 StreamingResponseCompletedUpdate completed => completed.Response,
@@ -440,6 +451,86 @@ internal sealed class OpenAIResponsesToolSearchChatClient : IChatClient
                 ["responseId"] = responseId,
                 ["modelId"] = modelId
             }));
+
+    private static async IAsyncEnumerable<StreamingResponseUpdate> ObserveReasoningDeadlineAsync(
+        IAsyncEnumerable<StreamingResponseUpdate> updates,
+        Action<string> onDeadline,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await foreach (var update in updates.WithCancellation(cancellationToken).ConfigureAwait(false))
+        {
+            if (update is StreamingResponseOutputItemDoneUpdate { Item: { } item }
+                && TryReadReasoningDeadline(item) is { } deadline)
+            {
+                onDeadline(deadline);
+            }
+            yield return update;
+        }
+    }
+
+    private static bool IsReasoningDeadlineExceeded(ResponseResult? response)
+    {
+        if (response is null)
+            return false;
+        var reason = response.IncompleteStatusDetails?.Reason?.ToString();
+        if (string.Equals(reason, ResponsesToolSearchMapper.PersistentDeadlineExceededReason, StringComparison.Ordinal))
+            return true;
+        if (!string.IsNullOrWhiteSpace(reason))
+            return false;
+
+        using var doc = JsonDocument.Parse(ModelReaderWriter.Write(response).ToString());
+        return doc.RootElement.TryGetProperty("incomplete_details", out var details)
+               && details.ValueKind == JsonValueKind.Object
+               && details.TryGetProperty("reason", out var reasonElement)
+               && reasonElement.ValueKind == JsonValueKind.String
+               && string.Equals(
+                   reasonElement.GetString(),
+                   ResponsesToolSearchMapper.PersistentDeadlineExceededReason,
+                   StringComparison.Ordinal);
+    }
+
+    private static string? TryReadReasoningDeadline(ResponseItem item)
+    {
+        if (item is MessageResponseItem or FunctionCallResponseItem or ReasoningResponseItem)
+            return null;
+        using var doc = JsonDocument.Parse(ModelReaderWriter.Write(item).ToString());
+        return doc.RootElement.ValueKind == JsonValueKind.Object
+               && doc.RootElement.TryGetProperty("type", out var typeElement)
+               && typeElement.ValueKind == JsonValueKind.String
+               && string.Equals(typeElement.GetString(), "reasoning_deadline", StringComparison.Ordinal)
+               && doc.RootElement.TryGetProperty("deadline", out var deadlineElement)
+               && deadlineElement.ValueKind == JsonValueKind.String
+               && deadlineElement.GetString() is { Length: > 0 } deadline
+            ? deadline
+            : null;
+    }
+
+    private static string? TryReadReasoningDeadline(ResponseResult? response)
+    {
+        if (response is null)
+            return null;
+        for (var i = response.OutputItems.Count - 1; i >= 0; i--)
+        {
+            if (TryReadReasoningDeadline(response.OutputItems[i]) is { } deadline)
+                return deadline;
+        }
+        return null;
+    }
+
+    private static ProviderFailureException CreateReasoningDeadlineExceededException(string? deadline)
+    {
+        var message = string.IsNullOrWhiteSpace(deadline)
+            ? "Persistent reasoning deadline exceeded."
+            : $"Persistent reasoning deadline ({deadline}) exceeded.";
+        return new ProviderFailureException(
+            new ProviderFailure(
+                ProviderFailureKind.Other,
+                ProviderErrorCode: ResponsesToolSearchMapper.PersistentDeadlineExceededReason)
+            {
+                Message = message
+            },
+            new InvalidOperationException(message));
+    }
 
     private sealed class RestoreDiagnosticsScope(IModelRuntimeDiagnostics? previous) : IDisposable
     {

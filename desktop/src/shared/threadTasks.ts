@@ -1,6 +1,6 @@
 export type NewTaskPromptMode = 'ask' | 'newThread' | 'here'
 
-export type ThreadTaskReasoningEffort = 'low' | 'medium' | 'high' | 'extraHigh' | 'max' | 'ultra'
+export type ThreadTaskReasoningEffort = 'low' | 'medium' | 'high' | 'extraHigh' | 'max' | 'ultra' | 'persistent'
 
 export type ThreadTaskKind = 'offer' | 'proposal'
 

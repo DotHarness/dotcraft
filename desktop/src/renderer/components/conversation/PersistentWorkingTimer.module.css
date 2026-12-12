@@ -1,0 +1,86 @@
+@keyframes enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes trace {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--bg-primary) 70%, transparent);
+  backdrop-filter: var(--glass-blur-soft);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  color: var(--text-primary);
+  font-size: var(--conversation-font-size);
+  font-weight: 500;
+  line-height: var(--conversation-line-height);
+  user-select: none;
+  pointer-events: auto;
+  animation: enter 150ms ease-out both;
+}
+
+.icon {
+  position: relative;
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--model-picker-persistent-text);
+}
+
+.outline {
+  display: block;
+  opacity: 0.45;
+}
+
+.trace {
+  position: absolute;
+  inset: 0;
+  display: block;
+  stroke-dasharray: 22 78;
+  animation: trace 2s linear infinite;
+}
+
+.label {
+  white-space: nowrap;
+}
+
+.elapsed {
+  color: var(--text-secondary);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+:global(html[data-reduce-motion='on']) .pill {
+  animation: none;
+}
+
+:global(html[data-reduce-motion='on']) .outline {
+  opacity: 1;
+}
+
+:global(html[data-reduce-motion='on']) .trace {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(html:not([data-reduce-motion='off'])) .pill {
+    animation: none;
+  }
+
+  :global(html:not([data-reduce-motion='off'])) .outline {
+    opacity: 1;
+  }
+
+  :global(html:not([data-reduce-motion='off'])) .trace {
+    display: none;
+  }
+}

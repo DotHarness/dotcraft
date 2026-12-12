@@ -157,7 +157,7 @@ export function parseProfile(rawContent: string | null | undefined): ProfileDraf
     && scalarText(preference.providerId)
     && scalarText(preference.model)
     && typeof reasoning.enabled === 'boolean'
-    && ['low', 'medium', 'high', 'extraHigh', 'max', 'ultra'].includes(effort)
+    && ['low', 'medium', 'high', 'extraHigh', 'max', 'ultra', 'persistent'].includes(effort)
     && (MODEL_PREFERENCE_SPEEDS as readonly string[]).includes(speed)
   ) {
     draft.providerPreference = {

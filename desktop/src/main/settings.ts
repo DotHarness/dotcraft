@@ -38,6 +38,7 @@ import { normalizeSidebarDestinationPins, type SidebarDestinationPins } from '..
 import { forgetProjectInSidebarSections, normalizeSidebarSections, type SidebarSection } from '../shared/sidebarSections'
 import { normalizeProjectAppearances, type ProjectAppearance } from '../shared/projectAppearance'
 import { normalizeNewTabShortcuts, type NewTabShortcuts } from '../shared/newTabShortcuts'
+import { normalizeVisibleReasoningEfforts, type VisibleReasoningEffort } from '../shared/reasoningVisibility'
 import type { NewTaskPromptMode } from '../shared/threadTasks'
 import type {
   BinarySource,
@@ -128,6 +129,7 @@ export interface AppSettings extends SidebarThreadOrderSettings {
   followUpQueueMode?: FollowUpQueueMode
   newTaskPrompt?: NewTaskPromptMode
   newChatApprovalPolicy?: 'prompt' | 'autoApprove'
+  visibleReasoningEfforts?: VisibleReasoningEffort[]
   lastWorkspacePath?: string
   lastForegroundEntry?: LastForegroundEntry
   binarySource?: BinarySource
@@ -643,6 +645,7 @@ export function loadSettings(): AppSettings {
       raw.showThinkingContent = normalizeShowThinkingContent(raw)
       raw.newTaskPrompt = normalizeNewTaskPromptSetting(raw)
       raw.newChatApprovalPolicy = normalizeNewChatApprovalPolicy(raw)
+      raw.visibleReasoningEfforts = normalizeVisibleReasoningEfforts(raw.visibleReasoningEfforts)
       raw.projectsSectionCollapsed = normalizeProjectsSectionCollapsed(raw)
       raw.pinnedSectionCollapsed = normalizePinnedSectionCollapsed(raw)
       raw.chatsSectionCollapsed = normalizeChatsSectionCollapsed(raw)
@@ -717,6 +720,7 @@ export function saveSettings(settings: AppSettings): void {
     settings.showThinkingContent = normalizeShowThinkingContent(settings)
     settings.newTaskPrompt = normalizeNewTaskPromptSetting(settings)
     settings.newChatApprovalPolicy = normalizeNewChatApprovalPolicy(settings)
+    settings.visibleReasoningEfforts = normalizeVisibleReasoningEfforts(settings.visibleReasoningEfforts)
     settings.projectsSectionCollapsed = normalizeProjectsSectionCollapsed(settings)
     settings.pinnedSectionCollapsed = normalizePinnedSectionCollapsed(settings)
     settings.chatsSectionCollapsed = normalizeChatsSectionCollapsed(settings)

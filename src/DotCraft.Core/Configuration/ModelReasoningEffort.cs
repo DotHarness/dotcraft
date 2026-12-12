@@ -11,7 +11,8 @@ public enum ModelReasoningEffort
     High,
     ExtraHigh,
     Ultra,
-    Max
+    Max,
+    Persistent
 }
 
 /// <summary>Maps DotCraft model reasoning efforts to provider-native efforts.</summary>
@@ -26,6 +27,7 @@ public static class ModelReasoningEffortExtensions
         ModelReasoningEffort.High => ProviderReasoningEffort.High,
         ModelReasoningEffort.ExtraHigh => ProviderReasoningEffort.ExtraHigh,
         ModelReasoningEffort.Max or ModelReasoningEffort.Ultra => ProviderReasoningEffort.Max,
+        ModelReasoningEffort.Persistent => ProviderReasoningEffort.Persistent,
         _ => ProviderReasoningEffort.Medium
     };
 
@@ -38,6 +40,7 @@ public static class ModelReasoningEffortExtensions
         ProviderReasoningEffort.High => ModelReasoningEffort.High,
         ProviderReasoningEffort.ExtraHigh => ModelReasoningEffort.ExtraHigh,
         ProviderReasoningEffort.Max => ModelReasoningEffort.Max,
+        ProviderReasoningEffort.Persistent => ModelReasoningEffort.Persistent,
         _ => ModelReasoningEffort.Medium
     };
 }

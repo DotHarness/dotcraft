@@ -154,7 +154,8 @@ internal static partial class ResponsesToolSearchMapper
         JsonArray? canonicalInput = null,
         OpenAIResponsesItemIdentityDiagnostics? canonicalItemIdentity = null,
         IChatClient? rawRepresentationClient = null,
-        bool supportsFreeformTools = true)
+        bool supportsFreeformTools = true,
+        DateTimeOffset? utcNow = null)
     {
         var messages = chatMessages as IReadOnlyList<ChatMessage> ?? chatMessages.ToList();
         var callNames = new Dictionary<string, ResponsesCallReference>(StringComparer.Ordinal);
@@ -193,6 +194,16 @@ internal static partial class ResponsesToolSearchMapper
             itemIdentity.Record(generated: true, invalidSource: false);
         }
         var tools = BuildTools(options, supportsFreeformTools);
+        var apiKeyPersistent = IsApiKeyPersistent(options);
+        if (apiKeyPersistent)
+        {
+            EnsureHostedClockTool(tools);
+            AppendPersistentDeadlineRenewalIfNeeded(input, utcNow ?? DateTimeOffset.UtcNow);
+            responseOptions.TruncationMode = null;
+#pragma warning disable SCME0001
+            responseOptions.Patch.Remove("$.truncation"u8);
+#pragma warning restore SCME0001
+        }
 
         if (tools.Count > 0 && options?.AllowMultipleToolCalls is { } allowMultiple)
             responseOptions.ParallelToolCallsEnabled ??= allowMultiple;

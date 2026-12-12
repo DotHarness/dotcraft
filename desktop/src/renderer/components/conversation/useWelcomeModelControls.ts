@@ -178,6 +178,13 @@ export function useWelcomeModelControls({ workspaceConfig, initialDraftRef, work
     }, catalog.models) }, 'Failed to save model')
   }, [catalog.models, preference, providerId, saveSelection])
 
+  const handleSelectModelWithReasoning = useCallback(async (nextModel: string, reasoning: ReasoningQuickValue): Promise<void> => {
+    if (!nextModel || nextModel === 'Default') return
+    const normalized = normalizePreferenceForModel({ ...preference, model: nextModel }, catalog.models)
+    const nextReasoning = buildReasoningPayload(reasoning, normalized.reasoning) ?? normalized.reasoning
+    await saveSelection({ providerId, preference: { ...normalized, reasoning: nextReasoning } }, 'Failed to save model')
+  }, [catalog.models, preference, providerId, saveSelection])
+
   const handleProviderChange = useCallback(async (nextProviderId: string): Promise<void> => {
     if (!modelApiAvailable || workspaceConfig == null || !nextProviderId || nextProviderId === providerId) return
     settleReasoning()
@@ -239,6 +246,7 @@ export function useWelcomeModelControls({ workspaceConfig, initialDraftRef, work
     loadModels,
     hydrateDraft,
     handleModelChange,
+    handleSelectModelWithReasoning,
     handleProviderChange,
     handleReasoningChange,
     handleSpeedChange

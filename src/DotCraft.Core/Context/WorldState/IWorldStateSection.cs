@@ -44,6 +44,10 @@ public sealed record WorldStateContext
 
     public ThreadGoal? ThreadGoal { get; init; }
 
+    public string? PersistentModeInstructions { get; init; }
+
+    public PersistentTurnBudget? PersistentTurnBudget { get; init; }
+
     public string? SessionStartHookContext { get; init; }
 
     /// <summary>The Thread's memory store, or <c>null</c> when the Thread does not use memory.</summary>

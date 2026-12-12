@@ -160,6 +160,7 @@ public sealed partial class AgentProfileStore
             "extrahigh" or "xhigh" => ModelReasoningEffort.ExtraHigh,
             "ultra" => ModelReasoningEffort.Ultra,
             "max" => ModelReasoningEffort.Max,
+            "persistent" => ModelReasoningEffort.Persistent,
             _ => AddReasoningEffortError(diagnostics)
         };
     }

@@ -1,4 +1,4 @@
-interface ChargeColors {
+export interface ChargeColors {
   accent: [number, number, number]
   hue: [number, number, number]
 }
@@ -6,6 +6,7 @@ interface ChargeColors {
 interface ChargeState {
   fast: boolean
   charged: boolean
+  colors?: ChargeColors
 }
 
 export interface ChargeHandle {
@@ -82,6 +83,24 @@ interface Level {
 }
 
 const levelAt = (level: Level, now: number): number => level.from + (level.to - level.from) * smooth(0, 1, (now - level.at) / 360)
+
+interface ColorLevel {
+  from: [number, number, number]
+  to: [number, number, number]
+  at: number
+}
+
+const colorAt = (level: ColorLevel, now: number): [number, number, number] => {
+  const k = smooth(0, 1, (now - level.at) / 280)
+  return [
+    level.from[0] + (level.to[0] - level.from[0]) * k,
+    level.from[1] + (level.to[1] - level.from[1]) * k,
+    level.from[2] + (level.to[2] - level.from[2]) * k
+  ]
+}
+
+const sameColor = (a: [number, number, number], b: [number, number, number]): boolean =>
+  Math.abs(a[0] - b[0]) < 0.002 && Math.abs(a[1] - b[1]) < 0.002 && Math.abs(a[2] - b[2]) < 0.002
 
 function compile(gl: WebGLRenderingContext, type: number, source: string): WebGLShader | null {
   const shader = gl.createShader(type)
@@ -180,20 +199,21 @@ export function mountCharge(
     accent: uniform('u_accent'),
     hue: uniform('u_hue')
   }
-  gl.uniform3fv(u.accent, colors.accent)
-  gl.uniform3fv(u.hue, colors.hue)
-
   const startedAt = performance.now()
   let chargedAt = startedAt
   let state: ChargeState = { fast: false, charged: false }
   let fast: Level = { from: 0, to: 0, at: startedAt }
   let charged: Level = { from: 0, to: 0, at: startedAt }
+  let accent: ColorLevel = { from: colors.accent, to: colors.accent, at: startedAt }
+  let hue: ColorLevel = { from: colors.hue, to: colors.hue, at: startedAt }
   let phase = 0
   let previous = startedAt
   const draw = (now: number): void => {
     const fastLevel = levelAt(fast, now)
     phase += (6 + 22 * fastLevel) * Math.max(0, now - previous) / 1000
     previous = now
+    gl.uniform3fv(u.accent, colorAt(accent, now))
+    gl.uniform3fv(u.hue, colorAt(hue, now))
     gl.uniform1f(u.time, (now - startedAt) / 1000)
     gl.uniform1f(u.phase, phase)
     gl.uniform1f(u.reveal, options.reducedMotion ? 1 : smooth(0, 1, (now - chargedAt) / 800))
@@ -226,7 +246,7 @@ export function mountCharge(
   const loop = (now: number): void => {
     frame = requestAnimationFrame(loop)
     if (document.hidden || now - last < 33) return
-    if (fast.to === 0 && charged.to === 0 && now - Math.max(fast.at, charged.at) > 400) return
+    if (fast.to === 0 && charged.to === 0 && now - Math.max(fast.at, charged.at, accent.at, hue.at) > 400) return
     last = now
     draw(now)
   }
@@ -239,10 +259,16 @@ export function mountCharge(
       if (next.charged && !state.charged) chargedAt = now
       if (next.fast !== state.fast) fast = { from: levelAt(fast, now), to: next.fast ? 1 : 0, at: now }
       if (next.charged !== state.charged) charged = { from: levelAt(charged, now), to: next.charged ? 1 : 0, at: now }
+      if (next.colors) {
+        if (!sameColor(next.colors.accent, accent.to)) accent = { from: colorAt(accent, now), to: next.colors.accent, at: now }
+        if (!sameColor(next.colors.hue, hue.to)) hue = { from: colorAt(hue, now), to: next.colors.hue, at: now }
+      }
       state = next
       if (options.reducedMotion) {
         fast = { ...fast, from: fast.to }
         charged = { ...charged, from: charged.to }
+        accent = { ...accent, from: accent.to }
+        hue = { ...hue, from: hue.to }
         draw(now)
       }
     },

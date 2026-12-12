@@ -17,7 +17,8 @@ const reasoningLabelKeys: Record<ModelPreferenceReasoningEffort, MessageKey> = {
   high: 'composer.reasoning.high',
   extraHigh: 'composer.reasoning.extraHigh',
   max: 'composer.reasoning.max',
-  ultra: 'composer.reasoning.ultra'
+  ultra: 'composer.reasoning.ultra',
+  persistent: 'composer.reasoning.persistent'
 }
 
 export function ProviderModelSummary({ main, mainLabel }: ProviderModelSummaryProps): JSX.Element | null {

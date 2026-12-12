@@ -5,7 +5,7 @@ import { buildComposerHistory, queuedInputToComposerDraft, linearLengthOfCompose
 import { useComposerContextStore } from '../../stores/composerContextStore'
 import { useRef, useState, useCallback, useEffect, useLayoutEffect, useMemo, type CSSProperties } from 'react'
 import type { DesktopPluginComposerSurfaceContext } from '@dotcraft/plugin'
-import { Bot, ChevronsDown, FileText, ListChecks, MessagesSquare, RefreshCw, Target } from 'lucide-react'
+import { Bot, ChevronsDown, FileText, Infinity as InfinityIcon, ListChecks, MessagesSquare, RefreshCw, Target } from 'lucide-react'
 import { useLocale, useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
 import { sendComposerFollowUp } from '../../utils/composerFollowUp'
@@ -76,6 +76,14 @@ import { ThreadGoalRail } from './ThreadGoalRail'
 import { GoalEditDialog, GoalReplaceConfirmDialog, GoalResumeConfirmDialog } from './GoalDialogs'
 import { useThreadGoalControls } from './useThreadGoalControls'
 import { ModelPicker, type ReasoningQuickValue } from './ModelPicker'
+import { useComposerPreferencesStore } from '../../stores/composerPreferencesStore'
+import { PersistentModelPickerPopover } from './PersistentModelPickerPopover'
+import {
+  PERSISTENT_SYSTEM_ACTION_ID,
+  findPersistentModels,
+  isPersistentSlashCommand,
+  modelSupportsPersistent
+} from './persistentSlashCommand'
 import type { InferenceSpeedWire, ModelCatalogItem } from '../../stores/modelCatalogStore'
 import { useProviderSummary } from '../../stores/providersStore'
 import { ProviderUsageBadge } from './ProviderUsageBadge'
@@ -152,6 +160,7 @@ interface InputComposerProps {
   modelCatalogError?: boolean
   modelCatalogErrorMessage?: string | null
   onModelChange?: (model: string) => void
+  onSelectModelWithReasoning?: (model: string, reasoning: ReasoningQuickValue) => void
   onProviderChange?: (providerId: string) => void
   onReasoningChange?: (value: ReasoningQuickValue) => void
   onSpeedChange?: (value: InferenceSpeedWire) => void
@@ -225,6 +234,7 @@ function InputComposerCore({
   modelCatalogError = false,
   modelCatalogErrorMessage = null,
   onModelChange,
+  onSelectModelWithReasoning,
   onProviderChange,
   onReasoningChange,
   onSpeedChange,
@@ -267,6 +277,10 @@ function InputComposerCore({
   const [skillDismissed, setSkillDismissed] = useState(false)
   const [goalComposeMode, setGoalComposeMode] = useState(false)
   const [profilePickerOpen, setProfilePickerOpen] = useState(false)
+  const [persistentPickerOpen, setPersistentPickerOpen] = useState(false)
+  const visibleReasoningEfforts = useComposerPreferencesStore((s) => s.visibleReasoningEfforts)
+  const persistentSettingEnabled = visibleReasoningEfforts.includes('persistent')
+  const persistentModels = useMemo(() => findPersistentModels(modelCatalog), [modelCatalog])
   const [dragOver, setDragOver] = useState(false)
   const [dragOverThread, setDragOverThread] = useState(false)
   const [editorFocused, setEditorFocused] = useState(false)
@@ -461,6 +475,15 @@ function InputComposerCore({
           icon: <RefreshCw size={15} strokeWidth={2} aria-hidden />
         })
       }
+      if (ownsThreadControls && persistentSettingEnabled) {
+        actions.push({
+          id: PERSISTENT_SYSTEM_ACTION_ID,
+          label: t('composer.system.persistent'),
+          description: t('composer.system.persistent.description'),
+          keywords: ['persistent', '持久', '持续'],
+          icon: <InfinityIcon size={15} strokeWidth={2} aria-hidden />
+        })
+      }
       if (canUseThreadGoals) {
         actions.push({
           id: 'goal',
@@ -481,7 +504,7 @@ function InputComposerCore({
       }
       return actions
     },
-    [canCompactCurrentThread, canOpenSideChat, canUseAgentProfiles, canUseCommandPicker, canUseSystemActions, canUseThreadGoals, creatorControls.action, hasProfile, initAvailable, ownsModeControls, reloadSkillsAvailable, threadId, t]
+    [canCompactCurrentThread, canOpenSideChat, canUseAgentProfiles, canUseCommandPicker, canUseSystemActions, canUseThreadGoals, creatorControls.action, hasProfile, initAvailable, ownsModeControls, ownsThreadControls, persistentSettingEnabled, reloadSkillsAvailable, threadId, t]
   )
 
   useEffect(() => {
@@ -1091,6 +1114,16 @@ function InputComposerCore({
       return
     }
 
+    if (ownsThreadControls && persistentSettingEnabled && isPersistentSlashCommand(trimmed)) {
+      if (modelSupportsPersistent(modelCatalog, modelName)) {
+        onReasoningChange?.('persistent')
+      } else {
+        setPersistentPickerOpen(true)
+      }
+      resetComposerInput()
+      return
+    }
+
     const parsedCommand = ownsThreadControls ? parseSystemSlashCommand(trimmed) : null
     const systemCommand = parsedCommand && (ownsModeControls || (parsedCommand.kind !== 'plan' && parsedCommand.kind !== 'agent'))
       ? parsedCommand
@@ -1524,6 +1557,15 @@ function InputComposerCore({
       setProfilePickerOpen(true)
       return
     }
+    if (actionId === PERSISTENT_SYSTEM_ACTION_ID) {
+      if (!persistentSettingEnabled) return
+      if (modelSupportsPersistent(modelCatalog, modelName)) {
+        onReasoningChange?.('persistent')
+      } else {
+        setPersistentPickerOpen(true)
+      }
+      return
+    }
     if (actionId === 'compact') {
       void compactCurrentThread()
       return
@@ -1545,7 +1587,7 @@ function InputComposerCore({
     } else {
       enterGoalComposeMode()
     }
-  }, [canOpenSideChat, currentGoal, enterGoalComposeMode, goalComposeMode, goalControls, compactCurrentThread, creatorControls, ownsModeControls, reloadSkills, sendMessage, toggleMode, t, threadId])
+  }, [canOpenSideChat, currentGoal, enterGoalComposeMode, goalComposeMode, goalControls, compactCurrentThread, creatorControls, modelCatalog, modelName, onReasoningChange, ownsModeControls, persistentSettingEnabled, reloadSkills, sendMessage, toggleMode, t, threadId])
 
   const onSelectSkill = useCallback((skillName: string): void => {
     richRef.current?.insertSkillTag(skillName)
@@ -1554,6 +1596,7 @@ function InputComposerCore({
     dockPadding === composerDockStyle.padding
       ? composerDockStyle
       : { ...composerDockStyle, padding: dockPadding }
+
   const mascotEffectState = resolveComposerMascotEffectState({
     modelName,
     modelCatalog,
@@ -1705,6 +1748,20 @@ function InputComposerCore({
                   setProfilePickerOpen(false)
                 }}
               />
+              <PersistentModelPickerPopover
+                visible={persistentPickerOpen}
+                models={persistentModels}
+                onPick={(nextModel) => {
+                  setPersistentPickerOpen(false)
+                  if (onSelectModelWithReasoning) {
+                    onSelectModelWithReasoning(nextModel, 'persistent')
+                  } else {
+                    onModelChange?.(nextModel)
+                    onReasoningChange?.('persistent')
+                  }
+                }}
+                onDismiss={() => setPersistentPickerOpen(false)}
+              />
               <CommandSearchPopover
                 query={commandPopoverQuery}
                 visible={showCommandPopover}
@@ -1758,7 +1815,7 @@ function InputComposerCore({
                 }}
                 onDismissSuggestion={promptSuggestion.dismiss}
                 disabled={isWaitingApproval || isWaitingInput}
-                suppressSubmit={showMentionPopover || showCommandPopover || showSkillPopover || modelLoading}
+                suppressSubmit={showMentionPopover || showCommandPopover || showSkillPopover || persistentPickerOpen || modelLoading}
                 voiceOrigin={threadId}
                 onToggleModeShortcut={!ownsModeControls ? undefined : () => {
                   void toggleMode()

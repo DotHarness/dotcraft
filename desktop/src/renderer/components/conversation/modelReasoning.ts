@@ -54,6 +54,7 @@ function normalizeReasoningEffort(value: unknown): ReasoningEffortWire | null {
   if (normalized === 'extrahigh') return 'extraHigh'
   if (normalized === 'max') return 'max'
   if (normalized === 'ultra') return 'ultra'
+  if (normalized === 'persistent') return 'persistent'
   return null
 }
 

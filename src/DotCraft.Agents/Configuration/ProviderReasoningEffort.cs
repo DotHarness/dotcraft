@@ -10,7 +10,8 @@ public enum ProviderReasoningEffort
     Medium,
     High,
     ExtraHigh,
-    Max
+    Max,
+    Persistent
 }
 
 public static class ProviderReasoningOptions
@@ -24,7 +25,7 @@ public static class ProviderReasoningOptions
         ProviderReasoningEffort.Medium => ReasoningEffort.Medium,
         ProviderReasoningEffort.High => ReasoningEffort.High,
         ProviderReasoningEffort.ExtraHigh => ReasoningEffort.ExtraHigh,
-        ProviderReasoningEffort.Max => null,
+        ProviderReasoningEffort.Max or ProviderReasoningEffort.Persistent => null,
         _ => throw new ArgumentOutOfRangeException(nameof(effort))
     };
 
@@ -38,10 +39,10 @@ public static class ProviderReasoningOptions
     {
         options.AdditionalProperties?.Remove(EffortKey);
         options.Reasoning = enabled ? new ReasoningOptions { Effort = effort.ToMeaiEffort(), Output = output } : null;
-        if (enabled && effort == ProviderReasoningEffort.Max)
+        if (enabled && effort.ToMeaiEffort() is null)
         {
             options.AdditionalProperties ??= new();
-            options.AdditionalProperties[EffortKey] = "max";
+            options.AdditionalProperties[EffortKey] = effort.ToToken();
         }
     }
 
@@ -67,8 +68,9 @@ public static class ProviderReasoningOptions
             return Enum.Parse<ProviderReasoningEffort>(effort.ToString());
         if (options?.Reasoning != null
             && options.AdditionalProperties?.TryGetValue(EffortKey, out var value) == true
-            && string.Equals(value?.ToString(), "max", StringComparison.OrdinalIgnoreCase))
-            return ProviderReasoningEffort.Max;
+            && Enum.TryParse<ProviderReasoningEffort>(value?.ToString(), true, out var extended)
+            && extended.ToMeaiEffort() is null)
+            return extended;
         return null;
     }
 

@@ -1,3 +1,21 @@
+:root {
+  --model-picker-ultra: #8b3dff;
+  --model-picker-ultra-start: #2563eb;
+  --model-picker-persistent-solid: #532d8d;
+  --model-picker-persistent-text: #4c248c;
+  --model-picker-persistent-start: #2d1854;
+  --model-picker-persistent-end: #532d8d;
+}
+
+html[data-theme="dark"] {
+  --model-picker-ultra: #9b5cff;
+  --model-picker-ultra-start: #2f6df6;
+  --model-picker-persistent-solid: #532d8d;
+  --model-picker-persistent-text: #d6bcfa;
+  --model-picker-persistent-start: #2f1958;
+  --model-picker-persistent-end: #5b2ea6;
+}
+
 .model-picker-panel {
   display: flex;
   flex-direction: column;
@@ -30,6 +48,82 @@
   font-weight: 640;
   letter-spacing: -0.01em;
   line-height: 1.2;
+}
+
+.model-picker-effort[data-persistent] {
+  color: var(--model-picker-persistent-text);
+}
+
+.model-picker-effort[data-highlighted] {
+  color: var(--model-picker-ultra);
+}
+
+.model-picker-trigger-effort,
+.model-picker-trigger-effort__viewport {
+  --effort-blur: 4px;
+  margin: calc(var(--effort-blur) * -1);
+  padding: var(--effort-blur);
+  overflow: hidden;
+  mask-repeat: no-repeat;
+}
+
+.model-picker-trigger-effort {
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+  box-sizing: content-box;
+  white-space: nowrap;
+  color: var(--composer-footer-text);
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - var(--effort-blur)), transparent);
+  mask-image: linear-gradient(to right, black calc(100% - var(--effort-blur)), transparent);
+}
+
+.model-picker-trigger-effort__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.model-picker-trigger-effort__viewport {
+  display: flex;
+  justify-content: center;
+  -webkit-mask-image: linear-gradient(to right, transparent, black var(--effort-blur));
+  mask-image: linear-gradient(to right, transparent, black var(--effort-blur));
+}
+
+.model-picker-trigger-effort__layers {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: max-content;
+  width: max-content;
+}
+
+.model-picker-trigger-effort__text {
+  grid-area: 1 / 1;
+  justify-self: center;
+  width: max-content;
+  opacity: 0;
+  filter: blur(var(--effort-blur));
+  will-change: opacity, filter;
+  color: var(--composer-footer-text);
+}
+
+.model-picker-trigger-effort__text[data-highlighted] {
+  color: var(--model-picker-ultra);
+}
+
+.model-picker-trigger-effort__text[data-persistent] {
+  color: var(--model-picker-persistent-text);
+}
+
+.model-picker-trigger-effort[data-muted] .model-picker-trigger-effort__text {
+  color: var(--composer-footer-muted);
 }
 
 .model-picker-model {
@@ -75,6 +169,16 @@
   color: var(--text-primary);
 }
 
+.model-picker-head[data-highlighted] .model-picker-fast[aria-pressed='true'],
+.model-picker-head[data-highlighted] .model-picker-fast[data-speed-active] {
+  color: var(--model-picker-ultra);
+}
+
+.model-picker-head[data-persistent] .model-picker-fast[aria-pressed='true'],
+.model-picker-head[data-persistent] .model-picker-fast[data-speed-active] {
+  color: var(--model-picker-persistent-text);
+}
+
 /* An empty slot keeps the head's three columns without offering anything to the pointer. */
 .model-picker-slot {
   width: 32px;
@@ -106,12 +210,35 @@
 .model-picker-slider {
   --model-picker-thumb: 28px;
   --model-picker-dot: 5px;
+  --model-picker-orbit-gap: 8px;
   --model-picker-fraction: 0;
   /* The hue the mascot turns at its highest effort: the accent, warmer and brighter. */
   --model-picker-hue: oklch(from var(--accent) calc(l + 0.08) calc(c * 1.25) calc(h + 28));
+  --model-picker-charge-start: var(--accent);
+  --model-picker-charge-end: var(--model-picker-hue);
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--model-picker-orbit-gap);
   height: var(--model-picker-thumb);
   margin: 4px 2px 8px;
+}
+
+.model-picker-slider[data-highlighted] {
+  --model-picker-charge-start: var(--model-picker-ultra-start);
+  --model-picker-charge-end: var(--model-picker-ultra);
+}
+
+.model-picker-slider[data-orbit] {
+  --model-picker-charge-start: var(--model-picker-persistent-start);
+  --model-picker-charge-end: var(--model-picker-persistent-end);
+}
+
+.model-picker-slider__scale {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
 }
 
 .model-picker-slider__track {
@@ -120,6 +247,11 @@
   overflow: hidden;
   border-radius: 999px;
   background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  transition: right 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.model-picker-slider[data-orbit] .model-picker-slider__track {
+  right: calc(-1 * (var(--model-picker-thumb) + var(--model-picker-orbit-gap)));
 }
 
 .model-picker-slider__fill {
@@ -146,7 +278,7 @@
   height: var(--model-picker-dot);
   border-radius: 50%;
   background: color-mix(in srgb, var(--text-primary) 26%, transparent);
-  transition: opacity 240ms ease-out;
+  transition: opacity 240ms ease-out, transform 200ms ease-out;
 }
 
 .model-picker-slider__dots > i.is-reached {
@@ -204,6 +336,66 @@
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent), 0 1px 2px rgb(0 0 0 / 18%), 0 3px 10px rgb(0 0 0 / 14%);
 }
 
+.model-picker-slider[data-highlighted] .model-picker-slider__fill {
+  background: linear-gradient(90deg, var(--model-picker-ultra-start), var(--model-picker-ultra));
+}
+
+.model-picker-slider[data-highlighted] .model-picker-slider__dots > i {
+  opacity: 0;
+  transform: scale(0.75);
+}
+
+.model-picker-slider[data-highlighted] .model-picker-slider__thumb {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--model-picker-ultra) 28%, transparent), 0 1px 2px rgb(0 0 0 / 18%), 0 3px 10px rgb(0 0 0 / 14%);
+}
+
+.model-picker-slider[data-orbit] .model-picker-slider__fill {
+  background: linear-gradient(
+    90deg,
+    var(--model-picker-persistent-start) 0% 20%,
+    var(--model-picker-persistent-end) 43%,
+    var(--model-picker-persistent-start) 65% 84%,
+    var(--model-picker-persistent-end) 100%
+  );
+}
+
+.model-picker-slider[data-orbit] .model-picker-slider__dots > i {
+  opacity: 0;
+}
+
+.model-picker-slider__orbit {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  flex: 0 0 var(--model-picker-thumb);
+  width: var(--model-picker-thumb);
+  height: var(--model-picker-thumb);
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0.5px solid color-mix(in srgb, #000 14%, transparent);
+  border-radius: 50%;
+  background: #fff;
+  color: #4b4b52;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 16%), 0 2px 6px rgb(0 0 0 / 12%);
+  cursor: pointer;
+  transition: color 160ms ease-out, box-shadow 160ms ease-out, transform 140ms ease-out;
+}
+
+.model-picker-slider__orbit:hover {
+  color: var(--model-picker-persistent-solid);
+}
+
+.model-picker-slider__orbit:focus-visible {
+  outline: 2px solid var(--model-picker-persistent-end);
+  outline-offset: 2px;
+}
+
+.model-picker-slider__orbit[data-active] {
+  color: var(--model-picker-persistent-solid);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--model-picker-persistent-end) 32%, transparent), 0 1px 2px rgb(0 0 0 / 18%), 0 3px 10px rgb(0 0 0 / 16%);
+}
+
 .model-picker-slider__burst {
   position: absolute;
   inset: 0;
@@ -242,10 +434,12 @@
   100% { opacity: 0; translate: calc(-50% + var(--x)) calc(-50% + var(--y)); scale: 0.5; }
 }
 
+html[data-reduce-motion='on'] .model-picker-slider__track,
 html[data-reduce-motion='on'] .model-picker-slider__fill,
 html[data-reduce-motion='on'] .model-picker-slider__thumb,
 html[data-reduce-motion='on'] .model-picker-slider__dots > i,
-html[data-reduce-motion='on'] .model-picker-slider__gl {
+html[data-reduce-motion='on'] .model-picker-slider__gl,
+html[data-reduce-motion='on'] .model-picker-slider__orbit {
   transition: none;
 }
 
@@ -254,10 +448,12 @@ html[data-reduce-motion='on'] .model-picker-slider__burst {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html:not([data-reduce-motion='off']) .model-picker-slider__track,
   html:not([data-reduce-motion='off']) .model-picker-slider__fill,
   html:not([data-reduce-motion='off']) .model-picker-slider__thumb,
   html:not([data-reduce-motion='off']) .model-picker-slider__dots > i,
-  html:not([data-reduce-motion='off']) .model-picker-slider__gl {
+  html:not([data-reduce-motion='off']) .model-picker-slider__gl,
+  html:not([data-reduce-motion='off']) .model-picker-slider__orbit {
     transition: none;
   }
 

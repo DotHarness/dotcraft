@@ -1,4 +1,4 @@
-export type ModelPreferenceReasoningEffort = 'low' | 'medium' | 'high' | 'extraHigh' | 'max' | 'ultra'
+export type ModelPreferenceReasoningEffort = 'low' | 'medium' | 'high' | 'extraHigh' | 'max' | 'ultra' | 'persistent'
 export type ModelPreferenceReasoningOutput = 'none' | 'summary' | 'full'
 export const MODEL_PREFERENCE_SPEEDS = ['standard', 'fast', 'ultrafast'] as const
 export type ModelPreferenceSpeed = (typeof MODEL_PREFERENCE_SPEEDS)[number]
@@ -52,7 +52,7 @@ export function readModelPreference(value: unknown): ModelPreference | null {
   const effort = readEnum(
     reasoningRaw,
     'effort',
-    ['low', 'medium', 'high', 'extraHigh', 'max', 'ultra'] as const
+    ['low', 'medium', 'high', 'extraHigh', 'max', 'ultra', 'persistent'] as const
   ) ?? 'medium'
   const output = readEnum(
     reasoningRaw,
