@@ -160,7 +160,7 @@ internal sealed class ModelServiceProxy(
             var mediaType = response.Content.Headers.ContentType?.MediaType;
             reader = provider.Runtime.Protocol switch
             {
-                ModelProviderProtocols.Anthropic => mediaType is null
+                ModelProviderProtocols.AnthropicMessages => mediaType is null
                     ? AnthropicHttpUsageObserver.CreateAuto()
                     : AnthropicHttpUsageObserver.Create(mediaType == "text/event-stream"),
                 ModelProviderProtocols.GoogleInteractions => mediaType is null
@@ -354,7 +354,7 @@ internal sealed class ModelServiceProxy(
     private static bool IsAllowedOperation(string protocol, string method, string operation) =>
         protocol switch
         {
-            ModelProviderProtocols.Anthropic => (method, operation) is ("GET", "v1/models") or ("POST", "v1/messages"),
+            ModelProviderProtocols.AnthropicMessages => (method, operation) is ("GET", "v1/models") or ("POST", "v1/messages"),
             ModelProviderProtocols.GoogleInteractions => (method, operation) is ("GET", "models") or ("POST", "interactions"),
             _ => (method, operation) is ("GET", "models") or ("POST", "chat/completions")
                 or ("POST", "responses") or ("POST", "responses/compact")

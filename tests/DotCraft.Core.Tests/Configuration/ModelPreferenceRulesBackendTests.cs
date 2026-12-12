@@ -17,7 +17,7 @@ public sealed class ModelPreferenceRulesBackendTests : IDisposable
               "reasoningCapabilities": {
                 "adapters": [
                   {
-                    "protocols": ["anthropic"],
+                    "protocols": ["anthropic-messages"],
                     "models": ["test-reasoning-model"],
                     "supportsDisable": false,
                     "supportedEfforts": ["low", "high"],
@@ -66,7 +66,7 @@ public sealed class ModelPreferenceRulesBackendTests : IDisposable
         {
             ["claude"] = new()
             {
-                Protocol = ModelProviderProtocols.Anthropic,
+                Protocol = ModelProviderProtocols.AnthropicMessages,
                 BackendId = backendId,
                 ApiKey = "test-key",
                 EndPoint = "https://api.example.com"

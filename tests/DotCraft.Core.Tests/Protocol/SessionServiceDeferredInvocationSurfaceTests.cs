@@ -32,14 +32,14 @@ public sealed class SessionServiceDeferredInvocationSurfaceTests : IDisposable
 
     [Theory]
     [InlineData(ModelProviderProtocols.OpenAIResponses, AppConfig.DeferredLoadingStrategy.Native, true)]
-    [InlineData(ModelProviderProtocols.Anthropic, AppConfig.DeferredLoadingStrategy.Native, false)]
+    [InlineData(ModelProviderProtocols.AnthropicMessages, AppConfig.DeferredLoadingStrategy.Native, false)]
     [InlineData(ModelProviderProtocols.OpenAIResponses, AppConfig.DeferredLoadingStrategy.Simulated, false)]
     public async Task SetThreadModeAsync_DeferredInvocationSurfaceMatchesProviderContract(
         string protocol,
         AppConfig.DeferredLoadingStrategy strategy,
         bool exposesAllDeferredLocally)
     {
-        var config = string.Equals(protocol, ModelProviderProtocols.Anthropic, StringComparison.Ordinal)
+        var config = string.Equals(protocol, ModelProviderProtocols.AnthropicMessages, StringComparison.Ordinal)
             ? AppConfigTestFactory.CreateAnthropic()
             : AppConfigTestFactory.CreateOpenAI();
         config.Providers[config.ProviderId].Protocol = protocol;
@@ -248,7 +248,7 @@ public sealed class SessionServiceDeferredInvocationSurfaceTests : IDisposable
             "gateway-fixture",
             "Gateway",
             "auto",
-            ["auto", ModelProviderProtocols.Anthropic],
+            ["auto", ModelProviderProtocols.AnthropicMessages],
             [new(ModelProviderAuthMethods.ApiKey, "API key", "apiKey")],
             new());
 
@@ -256,7 +256,7 @@ public sealed class SessionServiceDeferredInvocationSurfaceTests : IDisposable
 
         private sealed class Provider : IModelProvider, IProviderModelRuntimeResolver
         {
-            public IReadOnlyCollection<string> Protocols => ["auto", ModelProviderProtocols.Anthropic];
+            public IReadOnlyCollection<string> Protocols => ["auto", ModelProviderProtocols.AnthropicMessages];
 
             public object? GetService(Type serviceType, object? serviceKey = null) =>
                 serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
@@ -266,8 +266,8 @@ public sealed class SessionServiceDeferredInvocationSurfaceTests : IDisposable
                     ? runtime
                     : runtime with
                     {
-                        Protocol = ModelProviderProtocols.Anthropic,
-                        Capabilities = ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.Anthropic)
+                        Protocol = ModelProviderProtocols.AnthropicMessages,
+                        Capabilities = ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.AnthropicMessages)
                     };
 
             public IChatClient CreateChatClient(EffectiveModelRuntime runtime) => new NoOpChatClient();

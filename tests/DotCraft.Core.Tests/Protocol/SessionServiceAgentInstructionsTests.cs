@@ -128,7 +128,7 @@ public sealed partial class SessionServiceAgentInstructionsTests : IDisposable
     [Theory]
     [InlineData(ModelProviderProtocols.OpenAI, "user")]
     [InlineData(ModelProviderProtocols.OpenAIResponses, "developer")]
-    [InlineData(ModelProviderProtocols.Anthropic, "user")]
+    [InlineData(ModelProviderProtocols.AnthropicMessages, "user")]
     public async Task ProviderRequest_UsesOnePlainUserInstructionItemAndWorldStateInTheProtocolsOwnRole(
         string protocol,
         string worldStateRole)
@@ -312,7 +312,7 @@ public sealed partial class SessionServiceAgentInstructionsTests : IDisposable
     [Theory]
     [InlineData(ModelProviderProtocols.OpenAI)]
     [InlineData(ModelProviderProtocols.OpenAIResponses)]
-    [InlineData(ModelProviderProtocols.Anthropic)]
+    [InlineData(ModelProviderProtocols.AnthropicMessages)]
     public async Task InstructionUpdates_AppendAcrossColdResumeRemovalAndReaddition(string protocol)
     {
         var agentsPath = Path.Combine(_workspace, "AGENTS.md");
@@ -363,7 +363,7 @@ public sealed partial class SessionServiceAgentInstructionsTests : IDisposable
 
     private AgentFactory CreateAgentFactory(string protocol = ModelProviderProtocols.OpenAI)
     {
-        var config = protocol == ModelProviderProtocols.Anthropic
+        var config = protocol == ModelProviderProtocols.AnthropicMessages
             ? AppConfigTestFactory.CreateAnthropic()
             : AppConfigTestFactory.CreateOpenAI();
         config.Providers[config.ProviderId].Protocol = protocol;

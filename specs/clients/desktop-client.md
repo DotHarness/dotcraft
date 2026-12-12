@@ -314,7 +314,7 @@ The starting point names the foreground project and lets the user switch project
 - Model discovery uses the DotCraft backend model catalog, not Desktop-owned constants or provider-specific parsing. Unsaved provider drafts are passed to the backend without exposing credentials in process arguments or logs. A refreshed catalog keeps the selected model when still listed. Listing is advisory: manual model entry stays available when it fails.
 - Desktop setup requires a provider and model before finishing; CLI setup may allow skipping the provider.
 - Desktop setup saves provider credentials and endpoints to personal provider config, sets the personal provider and model defaults, and removes equivalent workspace overrides. A different model for one folder is chosen later in that folder's composer, which saves it to the workspace.
-- Setup and Settings share provider preset names and API format names: `OpenAI Responses` (`openai-responses`), `OpenAI Chat Completions` (`openai-chat-completions`), and `Anthropic Messages` (`anthropic`).
+- Setup and Settings share provider preset names and API format names: `OpenAI Responses` (`openai-responses`), `OpenAI Chat Completions` (`openai-chat-completions`), `Anthropic Messages` (`anthropic-messages`), and `Google Interactions` (`google-interactions`).
 
 ### 5.2 Start a New Conversation
 

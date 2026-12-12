@@ -27,7 +27,7 @@ public sealed class PromptCacheWarmingChatClientTests
         var inner = new ScriptedChatClient(promptTokens: 20_000);
         const string Model = "cache-warming-telemetry-model";
         var runtime = new EffectiveModelRuntime(
-            "test-provider", Model, ModelProviderProtocols.Anthropic, "test-provider",
+            "test-provider", Model, ModelProviderProtocols.AnthropicMessages, "test-provider",
             string.Empty, string.Empty, 60, null, new ModelProviderCapabilities());
         var client = new PromptCacheWarmingChatClient(
             new ModelCallTelemetryChatClient(inner, new AppConfig(), runtime, ProviderRequestKind.Turn), Ttl, clock);
@@ -228,13 +228,13 @@ public sealed class PromptCacheWarmingChatClientTests
                 new EffectiveModelRuntime(
                     "anthropic",
                     model,
-                    ModelProviderProtocols.Anthropic,
+                    ModelProviderProtocols.AnthropicMessages,
                     "anthropic",
                     string.Empty,
                     string.Empty,
                     60,
                     null,
-                    ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.Anthropic)),
+                    ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.AnthropicMessages)),
                 null,
                 null,
                 false,

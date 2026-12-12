@@ -244,7 +244,7 @@ public sealed partial class CompactionPipelineTests
 
     [Theory]
     [InlineData(ModelProviderProtocols.OpenAIResponses, null, "gpt-test")]
-    [InlineData(ModelProviderProtocols.Anthropic, "1h", "claude-test")]
+    [InlineData(ModelProviderProtocols.AnthropicMessages, "1h", "claude-test")]
     public async Task TryAutoCompactHistoryAsync_ProviderCacheLifetimeSkipsColdCacheMicro(
         string protocol,
         string? ttl,

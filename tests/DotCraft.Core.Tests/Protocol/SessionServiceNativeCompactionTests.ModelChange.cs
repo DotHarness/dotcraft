@@ -99,7 +99,7 @@ public sealed partial class SessionServiceNativeCompactionTests
             {
                 config.Providers["other"] = new AppConfig.ModelProviderConfig
                 {
-                    Protocol = ModelProviderProtocols.Anthropic, ApiKey = "sk-ant-test", EndPoint = "https://127.0.0.1:9"
+                    Protocol = ModelProviderProtocols.AnthropicMessages, ApiKey = "sk-ant-test", EndPoint = "https://127.0.0.1:9"
                 };
                 config.ProviderId = "other";
                 config.ProviderPreferences["other"] = new ModelPreference { Model = "claude-large" };

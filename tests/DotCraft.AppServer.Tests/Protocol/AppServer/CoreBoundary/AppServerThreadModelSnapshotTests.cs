@@ -27,7 +27,7 @@ public sealed class AppServerThreadModelSnapshotTests : IDisposable
     public void Dispose()
     {
         try { Directory.Delete(_tempDir, true); }
-        catch { /* best-effort */ }
+        catch { }
     }
 
     [Fact]
@@ -135,11 +135,11 @@ public sealed class AppServerThreadModelSnapshotTests : IDisposable
             {
               "Providers": {
                 "anthropic-main": {
-                  "Protocol": "anthropic",
+                  "Protocol": "anthropic-messages",
                   "ApiKey": "sk-ant-test"
                 },
                 "explicit-only": {
-                  "Protocol": "anthropic",
+                  "Protocol": "anthropic-messages",
                   "ApiKey": "sk-ant-explicit"
                 },
                 "openrouter": {

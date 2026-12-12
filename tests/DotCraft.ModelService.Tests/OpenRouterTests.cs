@@ -19,7 +19,7 @@ namespace DotCraft.ModelService.Tests;
 public sealed class OpenRouterTests
 {
     [Theory]
-    [InlineData("anthropic/claude-opus-5.5", "anthropic", "/api/v1/messages")]
+    [InlineData("anthropic/claude-opus-5.5", "anthropic-messages", "/api/v1/messages")]
     [InlineData("openai/gpt-test", "openai-responses", "/api/v1/responses")]
     [InlineData("deepseek/test", "openai-chat-completions", "/api/v1/chat/completions")]
     public async Task OneRemoteProviderRetainsModelRoutingAndServerOwnedCredentials(string model, string protocol, string path)
@@ -87,7 +87,7 @@ public sealed class OpenRouterTests
 
     [Theory]
     [InlineData("auto", 3)]
-    [InlineData("anthropic", 2)]
+    [InlineData("anthropic-messages", 2)]
     [InlineData("openai-responses", 2)]
     [InlineData("openai-chat-completions", 3)]
     public async Task CatalogFiltersModelsBeforeResolvingAFixedProtocol(string protocol, int expectedCount)
@@ -111,7 +111,7 @@ public sealed class OpenRouterTests
 
     private static string Response(string protocol)
     {
-        if (protocol == "anthropic") return """{"id":"msg_1","type":"message","role":"assistant","model":"test","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}""";
+        if (protocol == "anthropic-messages") return """{"id":"msg_1","type":"message","role":"assistant","model":"test","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}""";
         if (protocol == "openai-chat-completions") return """{"id":"chat_1","object":"chat.completion","created":1,"model":"test","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}""";
         object item = new { type = "message", id = "msg_1", role = "assistant", status = "completed", content = new[] { new { type = "output_text", text = "ok", annotations = Array.Empty<object>() } } };
         object[] events = [new { type = "response.created", response = new { id = "resp_1", created_at = 1, status = "in_progress", model = "test", output = Array.Empty<object>() } },

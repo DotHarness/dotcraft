@@ -17,7 +17,7 @@ public sealed class ConfigurationServiceProviderTests
             return Task.CompletedTask;
         });
 
-        var result = await fixture.WriteAsync("Providers.p1", """{ "Protocol": "Anthropic", "ApiKey": "sk-p1" }""");
+        var result = await fixture.WriteAsync("Providers.p1", """{ "Protocol": "Anthropic-Messages", "ApiKey": "sk-p1" }""");
 
         Assert.Equal(Path.GetFullPath(fixture.UserPath), result.FilePath);
         var stored = ConfigurationServiceFixture.ReadFile(fixture.UserPath)["Providers"]!["p1"]!.AsObject();
@@ -116,7 +116,7 @@ public sealed class ConfigurationServiceProviderTests
     [InlineData("Providers.p1", """{ "Protocol": "gemini" }""")]
     [InlineData("Providers.p1", """{ "EndPoint": "not a uri" }""")]
     [InlineData("Providers.p1", """{ "StreamMaxRetries": 101 }""")]
-    [InlineData("Providers.p1", """{ "AuthMethod": "chatgptOAuth", "Protocol": "anthropic" }""")]
+    [InlineData("Providers.p1", """{ "AuthMethod": "chatgptOAuth", "Protocol": "anthropic-messages" }""")]
     public async Task Write_InvalidProvider_IsRejectedAndLeavesTheFileUnchanged(string keyPath, string valueJson)
     {
         using var fixture = Create(user: """{ "Providers": { "p0": { "ApiKey": "sk-p0" } } }""");
@@ -149,7 +149,7 @@ public sealed class ConfigurationServiceProviderTests
     {
         using var fixture = Create(user: """{ "Providers": { "unsupported": { "Protocol": "gemini" } } }""");
 
-        await fixture.WriteAsync("Providers.p1", """{ "Protocol": "anthropic" }""");
+        await fixture.WriteAsync("Providers.p1", """{ "Protocol": "anthropic-messages" }""");
 
         Assert.NotNull(ConfigurationServiceFixture.ReadFile(fixture.UserPath)["Providers"]!["p1"]);
     }

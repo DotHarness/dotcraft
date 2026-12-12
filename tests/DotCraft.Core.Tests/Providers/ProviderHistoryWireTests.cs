@@ -13,13 +13,13 @@ public sealed class ProviderHistoryWireTests
     [Theory]
     [InlineData(ModelProviderProtocols.OpenAIChatCompletions)]
     [InlineData(ModelProviderProtocols.OpenAIResponses)]
-    [InlineData(ModelProviderProtocols.Anthropic)]
+    [InlineData(ModelProviderProtocols.AnthropicMessages)]
     public async Task MixedProviderHistory_SendsPortableToolPairsWithoutForeignNativeState(string protocol)
     {
         using var transport = new CaptureTransport(protocol);
         var runtime = new EffectiveModelRuntime("target", "test-model", protocol, "Target", "test-key",
             "https://provider.invalid/v1", 30, 1024, ModelProviderCapabilities.ForProtocol(protocol));
-        IModelProvider provider = protocol == ModelProviderProtocols.Anthropic
+        IModelProvider provider = protocol == ModelProviderProtocols.AnthropicMessages
             ? new AnthropicClientProvider(transport)
             : new OpenAIClientProvider(httpTransport: transport);
         var config = new AppConfig();
@@ -74,7 +74,7 @@ public sealed class ProviderHistoryWireTests
                 }
                 break;
             }
-            case ModelProviderProtocols.Anthropic:
+            case ModelProviderProtocols.AnthropicMessages:
             {
                 var blocks = root.GetProperty("messages").EnumerateArray()
                     .SelectMany(message => message.GetProperty("content").EnumerateArray()).ToArray();
@@ -101,7 +101,7 @@ public sealed class ProviderHistoryWireTests
     [InlineData("", null)]
     public async Task AnthropicCacheMarkers_UseConfiguredTtl(string? configuredTtl, string? expectedTtl)
     {
-        const string protocol = ModelProviderProtocols.Anthropic;
+        const string protocol = ModelProviderProtocols.AnthropicMessages;
         using var transport = new CaptureTransport(protocol);
         var runtime = new EffectiveModelRuntime("target", "claude-test", protocol, "Target", "test-key",
             "https://provider.invalid/v1", 30, 1024, ModelProviderCapabilities.ForProtocol(protocol));
@@ -161,7 +161,7 @@ public sealed class ProviderHistoryWireTests
         string[] protocols = [
             ModelProviderProtocols.OpenAIChatCompletions,
             ModelProviderProtocols.OpenAIResponses,
-            ModelProviderProtocols.Anthropic
+            ModelProviderProtocols.AnthropicMessages
         ];
         var messages = new List<ChatMessage>();
         for (var i = 0; i < protocols.Length; i++)
@@ -204,7 +204,7 @@ public sealed class ProviderHistoryWireTests
             {
                 ModelProviderProtocols.OpenAIResponses =>
                     "data: {\"type\":\"response.completed\",\"sequence_number\":1,\"response\":{\"id\":\"resp_test\",\"object\":\"response\",\"created_at\":1,\"status\":\"completed\",\"model\":\"test-model\",\"output\":[]}}\n\n",
-                ModelProviderProtocols.Anthropic =>
+                ModelProviderProtocols.AnthropicMessages =>
                     """{"id":"msg_test","type":"message","role":"assistant","model":"test-model","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}""",
                 _ =>
                     """{"id":"chat_test","object":"chat.completion","created":1,"model":"test-model","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}"""

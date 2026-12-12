@@ -1712,7 +1712,7 @@ public sealed partial class SessionServiceRuntimeSignalTests : SessionServiceRun
             config.Providers["anthropic"] = new AppConfig.ModelProviderConfig
             {
                 DisplayName = "Anthropic",
-                Protocol = ModelProviderProtocols.Anthropic,
+                Protocol = ModelProviderProtocols.AnthropicMessages,
                 ApiKey = "sk-ant-test",
                 EndPoint = "https://api.anthropic.com"
             };

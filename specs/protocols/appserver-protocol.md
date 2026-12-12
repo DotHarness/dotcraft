@@ -1820,7 +1820,7 @@ With a remote [model service](../architecture/model-service.md), provider record
 
 Non-obvious fields:
 
-- `protocol`: `openai-chat-completions`, `openai-responses`, or `anthropic`; a backend instance reports its backend's protocol.
+- `protocol`: `openai-chat-completions`, `openai-responses`, `anthropic-messages`, or `google-interactions`; a backend instance reports its backend's protocol.
 - `backendId`: present for [model backend](../architecture/model-backend-plugins.md) instances.
 - `pluginId`: present when `backendId` resolves to an active plugin-contributed model backend.
 - `isAuthenticated`: present when the provider's configured method supports sign-in or a model service manages it.
@@ -2327,7 +2327,7 @@ Apply ordered `edits` (`{ keyPath, value, mergeStrategy }`) to one layer atomica
 `Providers` maps a provider id to an object with `DisplayName`, `Protocol`, `ApiKey`, `AuthMethod`, `BackendId`, `BackendSettings`, `EndPoint`, `NetworkTimeoutSeconds`, `MaxOutputTokens`, `StreamMaxRetries`, `StreamIdleTimeoutMs`, `SupportsImageGeneration`, and `SupportsFreeformTools`. Writing `Providers.<id>` or `Providers.<id>.<Field>` creates or edits a provider; writing `null` to `Providers.<id>` deletes it. Ids compare case-insensitively. To edit without touching the key, clients send the masked `"***"` back or omit it from an `upsert`.
 
 - Provider edits persist to the user layer. Naming the workspace layer fails with `configValidationError`, as does any edit under `Providers` while a remote model service manages providers.
-- Each changed entry needs an id that is non-empty without `/`, `\`, or `:`; a `Protocol` of `openai-chat-completions`, `openai-responses`, or `anthropic`; an absolute-URI `EndPoint` when non-empty; positive `NetworkTimeoutSeconds`, `MaxOutputTokens`, and `StreamIdleTimeoutMs`; `StreamMaxRetries` from 0 to 100; and an `AuthMethod` of `apiKey` or `chatgptOAuth` (which requires an OpenAI protocol). An entry with a `BackendId` needs an object `BackendSettings` and positive limits; its backend validates protocol and method.
+- Each changed entry needs an id that is non-empty without `/`, `\`, or `:`; a `Protocol` of `openai-chat-completions`, `openai-responses`, `anthropic-messages`, or `google-interactions`; an absolute-URI `EndPoint` when non-empty; positive `NetworkTimeoutSeconds`, `MaxOutputTokens`, and `StreamIdleTimeoutMs`; `StreamMaxRetries` from 0 to 100; and an `AuthMethod` of `apiKey` or `chatgptOAuth` (which requires an OpenAI protocol). An entry with a `BackendId` needs an object `BackendSettings` and positive limits; its backend validates protocol and method.
 - After editing `ProviderId` or `Providers`, a non-empty effective `ProviderId` must name a defined (or service-managed) provider; deleting or selecting an unavailable provider fails with `configValidationError`.
 - Omitted fields are resolved at apply time as `provider/list` reports them; defaults are not written to the file.
 - Changes take effect for new Turns, model listing, and provider tests without restart; `config/changed` lists `Providers` and the domain tag `providers`.

@@ -236,7 +236,7 @@ public sealed class InitHelperSetupTests : IDisposable
             {
                 Id = "anthropic",
                 DisplayName = "Anthropic",
-                Protocol = "anthropic",
+                Protocol = "anthropic-messages",
                 ApiKey = "sk-ant",
                 EndPoint = "https://api.anthropic.com",
                 NetworkTimeoutSeconds = 120
@@ -248,7 +248,7 @@ public sealed class InitHelperSetupTests : IDisposable
         var globalNode = JsonNode.Parse(File.ReadAllText(globalConfigPath))!.AsObject();
         var provider = globalNode["Providers"]!["anthropic"]!;
         Assert.Equal("Anthropic", provider["DisplayName"]?.GetValue<string>());
-        Assert.Equal("anthropic", provider["Protocol"]?.GetValue<string>());
+        Assert.Equal("anthropic-messages", provider["Protocol"]?.GetValue<string>());
         Assert.Equal("sk-ant", provider["ApiKey"]?.GetValue<string>());
         Assert.Equal("https://api.anthropic.com", provider["EndPoint"]?.GetValue<string>());
         Assert.Equal(120, provider["NetworkTimeoutSeconds"]?.GetValue<int>());

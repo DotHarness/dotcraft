@@ -91,7 +91,7 @@ public sealed class DeepSeekBalanceUsageTests : IDisposable
         GlobalConfigPath = Path.Combine(_root, "config.json"),
         Providers = new Dictionary<string, AppConfig.ModelProviderConfig>(StringComparer.OrdinalIgnoreCase)
         {
-            ["ds"] = new() { Protocol = "anthropic", EndPoint = endpoint, ApiKey = "sk-test" }
+            ["ds"] = new() { Protocol = "anthropic-messages", EndPoint = endpoint, ApiKey = "sk-test" }
         }
     };
 

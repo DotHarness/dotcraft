@@ -11,8 +11,35 @@ using Xunit;
 
 namespace DotCraft.Tests.Agents;
 
-public sealed class DeepSeekAnthropicReasoningHistoryChatClientTests
+public sealed class DeepSeekAnthropicReasoningHistoryChatClientTests : IDisposable
 {
+    private readonly string _catalogDir = Path.Combine(Path.GetTempPath(), $"dotcraft_reasoning_history_{Guid.NewGuid():N}");
+
+    public DeepSeekAnthropicReasoningHistoryChatClientTests()
+    {
+        Directory.CreateDirectory(_catalogDir);
+        File.WriteAllText(Path.Combine(_catalogDir, ModelThinkingAdapterCatalog.FileName), """
+            {
+              "anthropicMessageContent": {
+                "adapters": [
+                  {
+                    "endpoints": ["compatible-reasoning.example/anthropic"],
+                    "reasoningHistory": { "blockType": "thinking" }
+                  }
+                ]
+              }
+            }
+            """);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_catalogDir, recursive: true); }
+        catch { }
+    }
+
+    private AppConfig CatalogConfig() => new() { WorkspaceConfigPath = Path.Combine(_catalogDir, "config.json") };
+
     [Fact]
     public async Task GetResponseAsync_AnnotatesReasoningHistoryAsThinkingBlock()
     {
@@ -47,8 +74,8 @@ public sealed class DeepSeekAnthropicReasoningHistoryChatClientTests
     }
 
     [Theory]
-    [InlineData(ModelProviderProtocols.Anthropic, "claude-opus-4-7", "https://api.anthropic.com")]
-    [InlineData(ModelProviderProtocols.OpenAIChatCompletions, "deepseek-v4-pro", "https://api.deepseek.com/v1")]
+    [InlineData(ModelProviderProtocols.AnthropicMessages, "test-model", "https://other-provider.example")]
+    [InlineData(ModelProviderProtocols.OpenAIChatCompletions, "test-model", "https://compatible-reasoning.example/anthropic")]
     public async Task ProviderAdapters_OtherProvidersDoNotApplyDeepSeekAnthropicHistoryAdapter(
         string protocol,
         string model,
@@ -56,7 +83,7 @@ public sealed class DeepSeekAnthropicReasoningHistoryChatClientTests
     {
         using var inner = new CapturingChatClient();
         var runtime = CreateRuntime(protocol, model, endpoint);
-        using var client = ProviderChatClientAdapters.CreateRequestAdaptedClient(inner, new AppConfig(), runtime);
+        using var client = ProviderChatClientAdapters.CreateRequestAdaptedClient(inner, CatalogConfig(), runtime);
         var reasoning = new TextReasoningContent("native reasoning");
         var history = new ChatMessage(ChatRole.Assistant, [reasoning]);
         ProviderMessageProjection.Stamp(history, new(runtime.ProviderId, runtime.Protocol, runtime.Model));
@@ -78,9 +105,9 @@ public sealed class DeepSeekAnthropicReasoningHistoryChatClientTests
             HttpClient = new HttpClient(handler) { BaseAddress = new Uri("http://localhost") },
             ApiKey = "test-key"
         };
-        var runtime = CreateRuntime(ModelProviderProtocols.Anthropic, "deepseek-v4-pro", "https://api.deepseek.com/anthropic");
+        var runtime = CreateRuntime(ModelProviderProtocols.AnthropicMessages, "test-model", "https://compatible-reasoning.example/anthropic");
         using var client = ProviderChatClientAdapters.CreateRequestAdaptedClient(
-            anthropicClient.Beta.AsIChatClient(runtime.Model), new AppConfig(), runtime);
+            anthropicClient.Beta.AsIChatClient(runtime.Model), CatalogConfig(), runtime);
         var history = new ChatMessage(ChatRole.Assistant,
         [
             new TextReasoningContent("need a tool"),

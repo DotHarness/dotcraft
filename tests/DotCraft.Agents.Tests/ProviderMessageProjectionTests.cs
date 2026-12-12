@@ -11,7 +11,7 @@ public sealed class ProviderMessageProjectionTests
 
     [Theory]
     [InlineData("target", "openai-responses", "model-a")]
-    [InlineData("source", "anthropic", "model-a")]
+    [InlineData("source", "anthropic-messages", "model-a")]
     [InlineData("source", "openai-responses", "model-b")]
     public void Foreign_projection_preserves_visible_content_without_mutating_private_history(
         string provider, string protocol, string model)

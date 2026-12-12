@@ -13,17 +13,44 @@ using Xunit;
 
 namespace DotCraft.Core.Tests.Agents;
 
-public sealed class FastModeChatClientTests
+public sealed class FastModeChatClientTests : IDisposable
 {
+    private readonly string _catalogDir = Path.Combine(Path.GetTempPath(), $"dotcraft_fast_catalog_{Guid.NewGuid():N}");
+
+    public FastModeChatClientTests()
+    {
+        Directory.CreateDirectory(_catalogDir);
+        File.WriteAllText(Path.Combine(_catalogDir, ModelCatalog.FileName), """
+            {
+              "models": {
+                "test-responses-fast": {
+                  "fast": { "protocols": ["openai-responses"] }
+                },
+                "test-anthropic-fast": {
+                  "fast": { "protocols": ["anthropic-messages"] }
+                }
+              }
+            }
+            """);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_catalogDir, recursive: true); }
+        catch { }
+    }
+
+    private AppConfig CatalogConfig() => new() { WorkspaceConfigPath = Path.Combine(_catalogDir, "config.json") };
+
     [Fact]
     public void ResponsesFast_AddsPriorityServiceTier()
     {
         using var inner = new CaptureChatClient();
         using var client = new FastModeChatClient(
             inner,
-            new AppConfig(),
+            CatalogConfig(),
             ModelProviderProtocols.OpenAIResponses,
-            "gpt-5.4",
+            "test-responses-fast-v1",
             InferenceSpeed.Fast);
 
         var prepared = client.PrepareOptions(new ChatOptions());
@@ -34,16 +61,16 @@ public sealed class FastModeChatClientTests
     }
 
     [Theory]
-    [InlineData(InferenceSpeed.Standard, ModelProviderProtocols.OpenAIResponses, "gpt-5.4")]
-    [InlineData(InferenceSpeed.Fast, ModelProviderProtocols.OpenAIChatCompletions, "gpt-5.4")]
-    [InlineData(InferenceSpeed.Fast, ModelProviderProtocols.OpenAIResponses, "gpt-5.4-mini")]
+    [InlineData(InferenceSpeed.Standard, ModelProviderProtocols.OpenAIResponses, "test-responses-fast")]
+    [InlineData(InferenceSpeed.Fast, ModelProviderProtocols.OpenAIChatCompletions, "test-responses-fast")]
+    [InlineData(InferenceSpeed.Fast, ModelProviderProtocols.OpenAIResponses, "test-regular-model")]
     public void UnsupportedOrStandard_DoesNotPatchRequest(
         InferenceSpeed speed,
         string protocol,
         string model)
     {
         using var inner = new CaptureChatClient();
-        using var client = new FastModeChatClient(inner, new AppConfig(), protocol, model, speed);
+        using var client = new FastModeChatClient(inner, CatalogConfig(), protocol, model, speed);
 
         Assert.Null(client.PrepareOptions(new ChatOptions())?.RawRepresentationFactory);
     }
@@ -54,15 +81,15 @@ public sealed class FastModeChatClientTests
         using var inner = new CaptureChatClient();
         using var client = new FastModeChatClient(
             inner,
-            new AppConfig(),
-            ModelProviderProtocols.Anthropic,
-            "claude-opus-4-8",
+            CatalogConfig(),
+            ModelProviderProtocols.AnthropicMessages,
+            "test-anthropic-fast",
             InferenceSpeed.Fast);
         var options = new ChatOptions
         {
             RawRepresentationFactory = _ => new AnthropicBetaMessageCreateParams
             {
-                Model = "claude-opus-4-8",
+                Model = "test-anthropic-fast",
                 MaxTokens = 1024,
                 Messages = [],
                 Betas = [AnthropicBeta.McpClient2025_11_20]
@@ -78,42 +105,6 @@ public sealed class FastModeChatClientTests
         Assert.Single(betas, beta => beta == "fast-mode-2026-02-01");
     }
 
-    [Fact]
-    public void ResponsesFast_UsesWorkspaceModelCatalogOverride()
-    {
-        var directory = Path.Combine(Path.GetTempPath(), $"dotcraft_fast_catalog_{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
-        try
-        {
-            File.WriteAllText(Path.Combine(directory, ModelCatalog.FileName), """
-                {
-                  "models": {
-                    "custom-fast": {
-                      "fast": { "protocols": ["openai-responses"] }
-                    }
-                  }
-                }
-                """);
-            var config = new AppConfig { WorkspaceConfigPath = Path.Combine(directory, "config.json") };
-            using var inner = new CaptureChatClient();
-            using var client = new FastModeChatClient(
-                inner,
-                config,
-                ModelProviderProtocols.OpenAIResponses,
-                "custom-fast-v1",
-                InferenceSpeed.Fast);
-
-            var prepared = client.PrepareOptions(new ChatOptions());
-            var raw = Assert.IsType<CreateResponseOptions>(prepared!.RawRepresentationFactory!(inner));
-            using var json = JsonDocument.Parse(ModelReaderWriter.Write(raw).ToString());
-            Assert.Equal("priority", json.RootElement.GetProperty("service_tier").GetString());
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
-    }
-
     [Theory]
     [InlineData(ModelProviderAuthMethods.ChatGptOAuth, "Ultrafast")]
     [InlineData(ModelProviderAuthMethods.ApiKey, "Standard")]
@@ -122,7 +113,7 @@ public sealed class FastModeChatClientTests
         var inner = new CaptureChatClient();
         var runtime = new EffectiveModelRuntime(
             "test",
-            "gpt-5.4",
+            "test-regular-model",
             ModelProviderProtocols.OpenAIResponses,
             "test",
             "test-key",
@@ -131,9 +122,11 @@ public sealed class FastModeChatClientTests
             null,
             ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.OpenAIResponses),
             AuthMethod: authMethod);
+        var config = CatalogConfig();
+        config.Speed = InferenceSpeed.Ultrafast;
         using var client = ProviderChatClientAdapters.CreateRequestAdaptedClient(
             inner,
-            new AppConfig { Speed = InferenceSpeed.Ultrafast },
+            config,
             runtime);
 
         await client.GetResponseAsync("hello");
@@ -187,7 +180,7 @@ public sealed class FastModeChatClientTests
                 protocol,
                 "test",
                 "test-key",
-                protocol == ModelProviderProtocols.Anthropic
+                protocol == ModelProviderProtocols.AnthropicMessages
                     ? "https://api.anthropic.com"
                     : "https://api.openai.com/v1",
                 30,
@@ -204,7 +197,7 @@ public sealed class FastModeChatClientTests
                 effectiveSpeed.ToString(),
                 false,
                 null);
-            _client = protocol == ModelProviderProtocols.Anthropic
+            _client = protocol == ModelProviderProtocols.AnthropicMessages
                 ? new AnthropicFastModeChatClient(inner, runtime)
                 : new OpenAIFastModeChatClient(inner);
         }

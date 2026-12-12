@@ -70,7 +70,7 @@ public static class ProviderConfiguration
         }
         catch (ArgumentException)
         {
-            return $"'{ProviderKeyPath(id, "Protocol")}' must be one of: {ModelProviderProtocols.OpenAIChatCompletions}, {ModelProviderProtocols.OpenAIResponses}, {ModelProviderProtocols.Anthropic}.";
+            return $"'{ProviderKeyPath(id, "Protocol")}' must be one of: {ModelProviderProtocols.OpenAIChatCompletions}, {ModelProviderProtocols.OpenAIResponses}, {ModelProviderProtocols.AnthropicMessages}, {ModelProviderProtocols.GoogleInteractions}.";
         }
 
         if (!string.IsNullOrWhiteSpace(provider.EndPoint) && !Uri.TryCreate(provider.EndPoint.Trim(), UriKind.Absolute, out _))

@@ -16,29 +16,20 @@ using static DotCraft.Tests.Runtime.Plugins.PluginRuntimeHarness;
 
 namespace DotCraft.Tests.Runtime.Plugins;
 
-/// <summary>
-/// One assertion per contribution point the sample covers, each checking the consequence the Host's own
-/// reader produces rather than the fact that something was registered.
-/// </summary>
-/// <remarks>The expected strings are duplicated from the sample rather than shared with it: the bundle is
-/// loaded as compiled bytes into its own load context, so breaking a contribution has to break an assertion.</remarks>
 internal static class DotNetExtensionSampleEffects
 {
     internal const string ThreadId = "sample-thread";
     internal const string ProviderId = "acme.review-core";
     internal const string ConsumerId = "acme.review-consumer";
 
-    /// <summary>A line of the built-in <c>response-style</c> section, absent while the replacement holds.</summary>
     private const string BuiltInResponseStyle = "## Response Style";
 
-    /// <summary>Prompt sections, the Tier-B replacement, the Tier-C takeover, and the two context bridges.</summary>
     internal static void AssertPromptEffects(DotNetExtensionSampleHost host, SampleCoverageLedger ledger)
     {
         var prompt = host.BuildPrompt(ThreadId);
 
         Assert.Contains("## Review checklist", prompt, StringComparison.Ordinal);
         Assert.Contains("The review.normalize Tool shares the review-core checklist.", prompt, StringComparison.Ordinal);
-        // The Tier-B replacement holds the built-in's slot: its text is in, and the built-in's is gone.
         Assert.Contains("## Review Response Style", prompt, StringComparison.Ordinal);
         Assert.DoesNotContain(BuiltInResponseStyle, prompt, StringComparison.Ordinal);
         ledger.Prove<ISystemPromptSection>();
@@ -70,13 +61,11 @@ internal static class DotNetExtensionSampleEffects
         ledger.Prove<IWorldStateSection>();
     }
 
-    /// <summary>The section is sized from the plugin's settings snapshot.</summary>
     internal static void AssertChecklistFollowsSettings(DotNetExtensionSampleHost host)
     {
         Assert.Equal(2, ChecklistItemCount(host.BuildPrompt(ThreadId)));
     }
 
-    /// <summary>The Tier-B summary replacement, and the policy that makes plugin Tool results prunable.</summary>
     internal static async Task AssertCompactionEffectsAsync(
         DotNetExtensionSampleHost host,
         SampleCoverageLedger ledger)
@@ -94,19 +83,15 @@ internal static class DotNetExtensionSampleEffects
         Assert.Single(attempt.Result.PreservedTail);
         ledger.Prove<ICompactionSummarizer>();
 
-        // The built-in allow-list defers on a plugin Tool name, so only the contributed policy can allow it.
         Assert.True(CompactableToolPolicyCatalog.IsCompactable(host.Registry, ThreadId, "review.summary"));
         Assert.False(CompactableToolPolicyCatalog.IsCompactable(host.Registry, ThreadId, "acme.unclaimed"));
         ledger.Prove<ICompactableToolPolicy>();
     }
 
-    /// <summary>The contributed middleware observes a real model call.</summary>
     internal static async Task AssertModelPipelineEffectsAsync(
         DotNetExtensionSampleHost host,
         SampleCoverageLedger ledger)
     {
-        // ChatMiddlewareCatalog.Compose is internal to DotCraft.Core, so the resolved list is folded here
-        // the way the kernel folds it: lowest order outermost, around the client the pipeline ends at.
         var inner = new CountingChatClient();
         var pipeline = ContributionRead.Fold(
             host.Registry.Resolve<IChatMiddleware>(ThreadId),
@@ -142,7 +127,7 @@ internal static class DotNetExtensionSampleEffects
         {
             Providers = new()
             {
-                ["review-gateway"] = new() { Protocol = "anthropic", EndPoint = "https://review.example/v1", ApiKey = "sk-review" }
+                ["review-gateway"] = new() { Protocol = "anthropic-messages", EndPoint = "https://review.example/v1", ApiKey = "sk-review" }
             }
         };
         var usage = await authentication.ReadUsageAsync(gateway, "review-gateway", default);
@@ -151,7 +136,6 @@ internal static class DotNetExtensionSampleEffects
         ledger.Prove<IProviderUsageSource>();
     }
 
-    /// <summary>Both bundles' Tools dispatch, and the four dispatch stages change what dispatch does.</summary>
     internal static async Task AssertToolEffectsAsync(
         DotNetExtensionSampleHost host,
         DotNetExtensionRuntimeManager manager,
@@ -174,11 +158,9 @@ internal static class DotNetExtensionSampleEffects
         Assert.Contains("spaced text", summary.Content!, StringComparison.Ordinal);
         ledger.Prove<IToolSource>();
 
-        // The normalizer folds, so the plugin's stamp sits on what the Host's own normalizer produced.
         Assert.EndsWith("[reviewed by acme.review-core]", summary.Content!.TrimEnd(), StringComparison.Ordinal);
         ledger.Prove<IToolResultNormalizer>();
 
-        // The recorder fans out: the Host's recorder and the plugin's both saw the same dispatch.
         Assert.Contains("review.summary", host.HostRecorder.Terminal);
         await host.AssertJournalContainsAsync(ProviderId, "dispatch finished success=True");
         ledger.Prove<IToolInvocationRecorder>();
@@ -259,8 +241,6 @@ internal static class DotNetExtensionSampleEffects
         ledger.Prove<IMemoryWriteGate>();
     }
 
-    /// <summary>The contribution points whose only Host reader this harness cannot reach; see the coverage table.</summary>
-    /// <remarks>These get the weaker claim on purpose: the sample contributes, and nothing here asserts an effect.</remarks>
     internal static void AssertRegistrationOnlyPoints(DotNetExtensionSampleHost host, SampleCoverageLedger ledger)
     {
         AssertPluginContributed<IAgentContextSource>(host, ledger);
@@ -268,7 +248,6 @@ internal static class DotNetExtensionSampleEffects
         AssertPluginContributed<ITurnLifecycleContributor>(host, ledger);
     }
 
-    /// <summary>The contributions the kernel restores to their built-ins once the provider stops.</summary>
     internal static void AssertBuiltInsRestored(DotNetExtensionSampleHost host)
     {
         var prompt = host.BuildPrompt(ThreadId);
@@ -347,7 +326,6 @@ internal static class DotNetExtensionSampleEffects
             host.Registry.Resolve<IToolRestriction>(ThreadId),
             planning);
 
-        // A mask removes the registration; a rewrite leaves the Tool dispatchable with new text.
         Assert.DoesNotContain(restricted, entry => entry.Definition.Name.ToString() == "review.publish");
         var summary = Assert.Single(restricted, entry => entry.Definition.Name.ToString() == "review.summary");
         Assert.Contains("coaching", summary.Definition.Description, StringComparison.Ordinal);
@@ -398,7 +376,6 @@ internal static class DotNetExtensionSampleEffects
     private static ToolInvocationRequest Request(string callId) =>
         new(ThreadId, "sample-turn", callId, ToolInvocationAudience.Model);
 
-    /// <summary>The client a composed pipeline ends at, so a middleware that swallows the call is visible.</summary>
     private sealed class CountingChatClient : IChatClient
     {
         internal const string Reply = "inner-client-reply";

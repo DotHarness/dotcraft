@@ -49,7 +49,7 @@ internal sealed class DeferredToolSearchRuntime(
             ? null
             : activationIndex.GetActivatedToolNames().ToHashSet(StringComparer.Ordinal);
         var isAnthropic = plan.Mode == DeferredToolLoadingMode.Native
-                          && string.Equals(plan.ProviderProtocol, ModelProviderProtocols.Anthropic, StringComparison.Ordinal);
+                          && string.Equals(plan.ProviderProtocol, ModelProviderProtocols.AnthropicMessages, StringComparison.Ordinal);
         IReadOnlyList<ToolSearchResult> selected = [];
         var hasSelection = isAnthropic
                            && activationIndex.TrySelectAndActivate(query, maxResults, out selected);

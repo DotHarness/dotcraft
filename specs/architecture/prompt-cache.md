@@ -105,7 +105,7 @@ model-visible prompt content, and are not part of DotCraft's prompt-prefix ident
 omitted OAuth-unsupported transport parameters such as `max_output_tokens`, are never classified as
 prompt/input/tool drift.
 
-### 2.4 `anthropic`
+### 2.4 `anthropic-messages`
 
 | Aspect | Setting |
 |--------|---------|
@@ -136,7 +136,7 @@ or workflow wait, or a pending approval. The next request then pays a full cache
 prefix. While `PromptCaching.Warming` is enabled (default `true`), DotCraft refreshes the cache by
 replaying the turn's latest sampling request before the TTL runs out.
 
-1. **Eligibility.** Only a main agent sampling request on the `anthropic` protocol whose model
+1. **Eligibility.** Only a main agent sampling request on the `anthropic-messages` protocol whose model
    receives cache markers is armed. Maintenance forks, title generation, and other auxiliary requests
    are never armed. A request whose total prompt (`input + cache read + cache write` from its usage)
    is below 16,000 tokens is not worth refreshing and stops warming.

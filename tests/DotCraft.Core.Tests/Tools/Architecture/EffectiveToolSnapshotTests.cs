@@ -230,7 +230,7 @@ public sealed class EffectiveToolSnapshotTests
         var snapshot = new EffectiveToolSnapshotBuilder().Build(
             [deferred],
             13,
-            Capabilities(DeferredToolLoadingMode.Native, ModelProviderProtocols.Anthropic));
+            Capabilities(DeferredToolLoadingMode.Native, ModelProviderProtocols.AnthropicMessages));
 
         var result = await new ToolDispatcher().DispatchProviderFlatCallAsync(
             snapshot,
@@ -256,7 +256,7 @@ public sealed class EffectiveToolSnapshotTests
         var snapshot = new EffectiveToolSnapshotBuilder().Build(
             [deferred],
             15,
-            Capabilities(DeferredToolLoadingMode.Native, ModelProviderProtocols.Anthropic));
+            Capabilities(DeferredToolLoadingMode.Native, ModelProviderProtocols.AnthropicMessages));
 
         var result = await new ToolDispatcher().DispatchProviderFlatCallAsync(
             snapshot,

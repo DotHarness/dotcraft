@@ -1008,7 +1008,7 @@ public sealed partial class OpenAIClientProviderTests : IDisposable
         Protocol: protocol,
         DisplayName: protocol,
         ApiKey: "sk-test",
-        EndPoint: endpoint ?? (protocol == ModelProviderProtocols.Anthropic
+        EndPoint: endpoint ?? (protocol == ModelProviderProtocols.AnthropicMessages
             ? "https://api.anthropic.com"
             : "https://example.test/v1"),
         NetworkTimeoutSeconds: networkTimeoutSeconds,

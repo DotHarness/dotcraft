@@ -37,7 +37,7 @@ public sealed class WebSearchResolverTests
     public void CurrentProviderWinsAndKeyUpdatesAreNotCopied()
     {
         var config = Config();
-        config.Providers["second"] = new() { EndPoint = "https://api.deepseek.com/anthropic", ApiKey = "second-key", Protocol = "anthropic" };
+        config.Providers["second"] = new() { EndPoint = "https://api.deepseek.com/anthropic", ApiKey = "second-key", Protocol = "anthropic-messages" };
         Assert.Equal("first-key", WebSearchResolver.Resolve(config, ModelProviderResolver.ResolveProvider(config)).ApiKey);
         Assert.Equal("second-key", WebSearchResolver.Resolve(config, ModelProviderResolver.ResolveProvider(config, "second")).ApiKey);
         config.Providers["first"].ApiKey = "updated";

@@ -21,11 +21,11 @@ public sealed class ModelProviderRegistryTests
     public void Constructor_RejectsDuplicateProtocolOwnership()
     {
         var error = Assert.Throws<InvalidOperationException>(() => new ModelProviderRegistry([
-            new TestProvider(ModelProviderProtocols.Anthropic),
-            new TestProvider(ModelProviderProtocols.Anthropic)
+            new TestProvider(ModelProviderProtocols.AnthropicMessages),
+            new TestProvider(ModelProviderProtocols.AnthropicMessages)
         ]));
 
-        Assert.Contains(ModelProviderProtocols.Anthropic, error.Message);
+        Assert.Contains(ModelProviderProtocols.AnthropicMessages, error.Message);
     }
 
     [Fact]

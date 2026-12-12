@@ -10,11 +10,30 @@ using BetaMessageCreateParams = Anthropic.Models.Beta.Messages.MessageCreatePara
 
 namespace DotCraft.Tests.Agents;
 
-public sealed class AnthropicThinkingBindingTests
+public sealed class AnthropicThinkingBindingTests : IDisposable
 {
     private const string Model = "claude-opus-5-5";
     private const string BindingBeta = "thinking-binding-controls-2026-08-01";
     private const string ExistingBeta = "fast-mode-2026-02-01";
+    private readonly string _catalogDir = Path.Combine(Path.GetTempPath(), $"anthropic_binding_{Guid.NewGuid():N}");
+
+    public AnthropicThinkingBindingTests()
+    {
+        Directory.CreateDirectory(_catalogDir);
+        File.WriteAllText(Path.Combine(_catalogDir, ModelThinkingAdapterCatalog.FileName), """
+            {"anthropicThinking":{"adapters":[{
+              "models":["claude-opus-"],
+              "thinking":{"type":"adaptive","display":"fromReasoningOutput"},
+              "outputConfig":{"effort":"fromReasoningEffort"}
+            }]}}
+            """);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_catalogDir, recursive: true); }
+        catch { }
+    }
 
     [Theory]
     [InlineData(false, true)]
@@ -148,10 +167,17 @@ public sealed class AnthropicThinkingBindingTests
         try
         {
             File.WriteAllText(Path.Combine(directory.FullName, ModelThinkingAdapterCatalog.FileName), """
-                {"anthropicThinking":{"adapters":[{
-                  "endpoints":["proxy.example"],"models":["claude-opus-5-5"],
-                  "thinking":{"supportsBlockBinding":false}
-                }]}}
+                {"anthropicThinking":{"adapters":[
+                  {
+                    "models":["claude-opus-"],
+                    "thinking":{"type":"adaptive","display":"fromReasoningOutput"},
+                    "outputConfig":{"effort":"fromReasoningEffort"}
+                  },
+                  {
+                    "endpoints":["proxy.example"],"models":["claude-opus-5-5"],
+                    "thinking":{"supportsBlockBinding":false}
+                  }
+                ]}}
                 """);
 
             using var handler = new CaptureHandler(false);
@@ -174,9 +200,10 @@ public sealed class AnthropicThinkingBindingTests
         }
     }
 
-    private static EffectiveModelRuntime Runtime(string endpoint, string model) =>
-        new("test", model, ModelProviderProtocols.Anthropic, "Test", "key", endpoint, 10, 1024,
-            ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.Anthropic));
+    private EffectiveModelRuntime Runtime(string endpoint, string model) =>
+        new("test", model, ModelProviderProtocols.AnthropicMessages, "Test", "key", endpoint, 10, 1024,
+            ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.AnthropicMessages),
+            ProviderStateDirectory: _catalogDir);
 
     private static ModelThinkingAdapterCatalog.AnthropicThinkingAdapterData Adapter(bool supported) => new()
     {

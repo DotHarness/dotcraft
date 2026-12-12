@@ -66,7 +66,7 @@ public sealed partial class OpenRouterProvider : IModelProvider, IProviderModelR
         var adaptation = runtime.IsRemote
             ? runtime.RemoteModels![model.Id]
             : _adaptations.GetOrAdd((model.Id, protocol, snapshot.Revision), _ => new ProviderRequestAdaptation(false, false,
-                protocol == "anthropic" && model.Reasoning is not null
+                protocol == ModelProviderProtocols.AnthropicMessages && model.Reasoning is not null
                     ? ModelThinkingAdapterCatalog.ResolveAnthropicThinkingAdapter(_root, model.Id,
                         globalCatalogPath: string.IsNullOrWhiteSpace(runtime.ProviderStateDirectory)
                             ? null : Path.Combine(runtime.ProviderStateDirectory, ModelThinkingAdapterCatalog.FileName),
@@ -78,7 +78,7 @@ public sealed partial class OpenRouterProvider : IModelProvider, IProviderModelR
             : capacity ?? modelLimit;
         return resolved with
         {
-            Protocol = protocol, EndPoint = protocol == "anthropic" ? _root[..^3] : _root,
+            Protocol = protocol, EndPoint = protocol == ModelProviderProtocols.AnthropicMessages ? _root[..^3] : _root,
             ModelMetadata = model, MaxOutputTokens = maxOutput, RequestAdaptation = adaptation,
             Capabilities = ModelProviderCapabilities.ForProtocol(protocol) with
             {
@@ -89,7 +89,7 @@ public sealed partial class OpenRouterProvider : IModelProvider, IProviderModelR
     }
 
     private static bool SupportsNativeDeferredToolLoading(string modelId, string protocol) =>
-        protocol == ModelProviderProtocols.Anthropic
+        protocol == ModelProviderProtocols.AnthropicMessages
         && (modelId.StartsWith("anthropic/", StringComparison.Ordinal)
             || modelId.StartsWith("~anthropic/", StringComparison.Ordinal));
 
@@ -104,7 +104,7 @@ public sealed partial class OpenRouterProvider : IModelProvider, IProviderModelR
         if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("OpenRouter API key is not configured.");
         var transport = new OpenRouterHttpTransport(resolved, key, _remote);
         var wire = resolved with { ApiKey = key, AuthMethod = "apiKey" };
-        IChatClient client = resolved.Protocol == "anthropic"
+        IChatClient client = resolved.Protocol == ModelProviderProtocols.AnthropicMessages
             ? new AnthropicClientProvider(transport).CreateChatClient(wire)
             : new OpenAIClientProvider(httpTransport: transport).CreateChatClient(wire);
         return new OpenRouterChatClient(client, resolved, _routing, cost => { lock (_usageGate) _lastRequestCost = cost; });

@@ -81,7 +81,7 @@ internal sealed class OpenRouterChatClient(IChatClient inner, EffectiveModelRunt
         options.RawRepresentationFactory = client =>
         {
             var raw = factory?.Invoke(client);
-            if (runtime.Protocol == "anthropic")
+            if (runtime.Protocol == ModelProviderProtocols.AnthropicMessages)
             {
                 var native = raw as NativeMessageParams ?? new NativeMessageParams
                 {

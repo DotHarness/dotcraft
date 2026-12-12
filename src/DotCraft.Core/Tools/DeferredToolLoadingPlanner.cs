@@ -21,7 +21,7 @@ internal static class DeferredToolLoadingPlanner
         var normalizedProtocol = nativeSupported.HasValue ? protocol.Trim().ToLowerInvariant() : ModelProviderProtocols.Normalize(protocol);
         var supportsNative = nativeSupported ?? (
             normalizedProtocol == ModelProviderProtocols.OpenAIResponses
-            || normalizedProtocol == ModelProviderProtocols.Anthropic);
+            || normalizedProtocol == ModelProviderProtocols.AnthropicMessages);
         return config.Strategy switch
         {
             AppConfig.DeferredLoadingStrategy.Off => DeferredToolLoadingMode.Off,
@@ -44,7 +44,7 @@ internal static class DeferredToolLoadingPlanner
         var runtime = context.ChatClientRegistry.ResolveMainRuntime(context.Config, context.EffectiveProviderId, context.EffectiveMainModel);
         return ResolveMode(context.Config.Tools.DeferredLoading, context.EffectiveProviderProtocol,
             runtime.BackendId is null ? null : runtime.Capabilities.NativeDeferredToolLoading
-                && runtime.Protocol is ModelProviderProtocols.Anthropic or ModelProviderProtocols.OpenAIResponses);
+                && runtime.Protocol is ModelProviderProtocols.AnthropicMessages or ModelProviderProtocols.OpenAIResponses);
     }
 
     public static void Apply(List<AITool> tools, AgentRuntimeContext context)
@@ -93,7 +93,7 @@ internal static class DeferredToolLoadingPlanner
         tools.RemoveAll(tool => deferredNames.Contains(tool.Name));
         if (mode == DeferredToolLoadingMode.Native)
         {
-            var toolName = normalizedProtocol == ModelProviderProtocols.Anthropic
+            var toolName = normalizedProtocol == ModelProviderProtocols.AnthropicMessages
                 ? AnthropicToolSearchTool.ToolName
                 : NativeToolSearchTool.ToolName;
             var traceContext = context.TraceCollector == null
@@ -106,7 +106,7 @@ internal static class DeferredToolLoadingPlanner
                     toolName,
                     sanitizedEntries.Length,
                     cfg.MaxSearchResults);
-            tools.Add(normalizedProtocol == ModelProviderProtocols.Anthropic
+            tools.Add(normalizedProtocol == ModelProviderProtocols.AnthropicMessages
                 ? new AnthropicToolSearchTool(registry, cfg.MaxSearchResults, traceContext)
                 : new NativeToolSearchTool(registry, cfg.MaxSearchResults, traceContext));
         }

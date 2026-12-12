@@ -23,7 +23,7 @@ describe('canProviderCreateImages', () => {
   it('needs an OpenAI-compatible protocol with image support turned on and a usable credential', () => {
     expect(canProviderCreateImages(provider({}))).toBe(true)
     expect(canProviderCreateImages(provider({ protocol: 'openai-chat-completions' }))).toBe(true)
-    expect(canProviderCreateImages(provider({ protocol: 'anthropic' }))).toBe(false)
+    expect(canProviderCreateImages(provider({ protocol: 'anthropic-messages' }))).toBe(false)
     expect(canProviderCreateImages(provider({ supportsImageGeneration: false }))).toBe(false)
     expect(canProviderCreateImages(provider({ hasApiKey: false }))).toBe(false)
     expect(canProviderCreateImages(provider({ hasApiKey: false, authMethod: 'chatgptOAuth' }))).toBe(true)
@@ -39,7 +39,7 @@ describe('canProviderCreateImages', () => {
 
 describe('resolveImageGenerationTrouble', () => {
   const able = provider({ id: 'able', displayName: 'Able' })
-  const unable = provider({ id: 'unable', displayName: 'Unable', protocol: 'anthropic' })
+  const unable = provider({ id: 'unable', displayName: 'Unable', protocol: 'anthropic-messages' })
 
   it('reports nothing while off, before providers load, or when no provider can create images', () => {
     expect(resolveImageGenerationTrouble({ enabled: false, providerId: 'unable' }, [able, unable], 'unable')).toBeNull()

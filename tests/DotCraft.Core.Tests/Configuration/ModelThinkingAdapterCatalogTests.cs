@@ -145,7 +145,7 @@ public sealed class ModelThinkingAdapterCatalogTests : IDisposable
               "reasoningCapabilities": {
                 "adapters": [
                   {
-                    "protocols": ["anthropic"],
+                    "protocols": ["anthropic-messages"],
                     "models": ["test-reasoner"],
                     "supportedEfforts": ["low", "high"],
                     "defaultEffort": "high"
@@ -156,7 +156,7 @@ public sealed class ModelThinkingAdapterCatalogTests : IDisposable
             """);
 
         Assert.NotNull(ModelThinkingAdapterCatalog.ResolveReasoningCapability(
-            protocol: ModelProviderProtocols.Anthropic,
+            protocol: ModelProviderProtocols.AnthropicMessages,
             endpoint: null,
             model: "test-reasoner",
             workspaceCatalogPath: workspacePath));

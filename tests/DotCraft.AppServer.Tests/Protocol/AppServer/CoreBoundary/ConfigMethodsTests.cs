@@ -157,7 +157,7 @@ public sealed class ConfigMethodsTests : IDisposable
     public async Task ValueWrite_ProviderSelection_InvalidatesThreadAgentsOnlyWhenChanged()
     {
         using var harness = new AppServerTestHarness(workspaceCraftPath: _craftPath);
-        WriteUserConfig(harness, """{ "Providers": { "anthropic-main": { "Protocol": "anthropic" } } }""");
+        WriteUserConfig(harness, """{ "Providers": { "anthropic-main": { "Protocol": "anthropic-messages" } } }""");
         await harness.Configuration!.ReloadUserLayerAsync();
         var invalidations = harness.Service.AgentInvalidationCount;
         using var bridge = ConfigChangedTests.AttachConfigChangedBridge(harness);

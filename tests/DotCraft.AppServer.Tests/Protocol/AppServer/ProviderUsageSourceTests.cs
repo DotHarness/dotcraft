@@ -27,7 +27,7 @@ public sealed class ProviderUsageSourceTests : IDisposable
         var result = ProviderUsageMapping.ToResult(await auth.ReadUsageAsync(Config("https://proxy.example/v1"), "proxy", default));
 
         var request = Assert.Single(reporting.Requests);
-        Assert.Equal(new ProviderUsageRequest("proxy", "anthropic", "https://proxy.example/v1", "sk-test"), request);
+        Assert.Equal(new ProviderUsageRequest("proxy", "anthropic-messages", "https://proxy.example/v1", "sk-test"), request);
         Assert.Single(declining.Requests);
         using var wire = JsonDocument.Parse(JsonSerializer.Serialize(result));
         Assert.Equal("acme.usage", wire.RootElement.GetProperty("pluginId").GetString());
@@ -78,7 +78,7 @@ public sealed class ProviderUsageSourceTests : IDisposable
         GlobalConfigPath = Path.Combine(_root, "config.json"),
         Providers = new Dictionary<string, AppConfig.ModelProviderConfig>(StringComparer.OrdinalIgnoreCase)
         {
-            ["proxy"] = new() { Protocol = "anthropic", EndPoint = endpoint, ApiKey = apiKey }
+            ["proxy"] = new() { Protocol = "anthropic-messages", EndPoint = endpoint, ApiKey = apiKey }
         }
     };
 

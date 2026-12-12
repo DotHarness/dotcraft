@@ -1761,7 +1761,7 @@ export const MESSAGES_JA = {
   'providerPreset.auth.signIn': 'サインイン',
   'providerPreset.format.openai-responses': 'OpenAI Responses',
   'providerPreset.format.openai-chat-completions': 'OpenAI Chat Completions',
-  'providerPreset.format.anthropic': 'Anthropic Messages',
+  'providerPreset.format.anthropic-messages': 'Anthropic Messages',
   'providerPreset.format.google-interactions': 'Google Interactions',
   'settings.llm.signIn.hintChatGpt': 'ChatGPT アカウントでサインインします。',
   'settings.llm.signIn.hintBackend': 'このバックエンドが使うアカウントでサインインします。',

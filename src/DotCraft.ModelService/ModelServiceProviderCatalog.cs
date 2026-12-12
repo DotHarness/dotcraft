@@ -25,7 +25,7 @@ public static class ModelServiceProviderCatalog
             };
         IModelProvider provider = runtime.Protocol switch
         {
-            ModelProviderProtocols.Anthropic => new AnthropicClientProvider(),
+            ModelProviderProtocols.AnthropicMessages => new AnthropicClientProvider(),
             ModelProviderProtocols.GoogleInteractions => new GoogleClientProvider(),
             _ => new OpenAIClientProvider(source.Authentication)
         };
@@ -197,7 +197,7 @@ public static class ModelServiceProviderCatalog
             throw new InvalidOperationException("A backend description requires asynchronous catalog resolution.");
         IModelProvider provider = runtime.Protocol switch
         {
-            ModelProviderProtocols.Anthropic => new AnthropicClientProvider(),
+            ModelProviderProtocols.AnthropicMessages => new AnthropicClientProvider(),
             ModelProviderProtocols.GoogleInteractions => new GoogleClientProvider(),
             _ => new OpenAIClientProvider(source.Authentication)
         };

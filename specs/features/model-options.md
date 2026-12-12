@@ -272,7 +272,7 @@ the model advertises an accelerated speed. Availability depends on the provider:
 | Protocol | Standard | Fast | Ultrafast |
 |----------|----------|------|-----------|
 | `openai-responses` | Omit `service_tier` | Send `service_tier: "priority"` | Send `service_tier: "ultrafast"` |
-| `anthropic` | Omit Fast fields | Send `speed: "fast"` and beta `fast-mode-2026-02-01` | Unsupported |
+| `anthropic-messages` | Omit Fast fields | Send `speed: "fast"` and beta `fast-mode-2026-02-01` | Unsupported |
 | `openai-chat-completions` | No change | Unsupported; never send Fast fields | Unsupported |
 
 ChatGPT requests send a tier only while the account catalog advertises it for the requested model,

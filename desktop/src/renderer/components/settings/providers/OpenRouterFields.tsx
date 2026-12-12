@@ -45,7 +45,7 @@ export function OpenRouterFields({ draft, setDraft, provider }: {
       value={draft.protocol || 'auto'}
       options={[
         { value: 'auto', label: t('settings.llm.openrouter.auto') },
-        { value: 'anthropic', label: 'Anthropic Messages' },
+        { value: 'anthropic-messages', label: 'Anthropic Messages' },
         { value: 'openai-responses', label: 'OpenAI Responses' },
         { value: 'openai-chat-completions', label: 'OpenAI Chat Completions' }
       ]}

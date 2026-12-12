@@ -40,13 +40,13 @@ public sealed class CompactSmokeTests
     public void Summary_ComputesExitCodeForSkippedPassedAndFailedCases()
     {
         var skipped = CompactSmokeSummary.FromCases([
-            CompactSmokeCaseReport.Skipped("anthropic", "", "", CompactSmokeScenarios.AutoSnapshotFork, "missing_protocol_mapping")
+            CompactSmokeCaseReport.Skipped("anthropic-messages", "", "", CompactSmokeScenarios.AutoSnapshotFork, "missing_protocol_mapping")
         ]);
         Assert.Equal(2, skipped.ExitCode);
 
         var passed = CompactSmokeSummary.FromCases([
             new CompactSmokeCaseReport { Status = CompactSmokeStatuses.Passed },
-            CompactSmokeCaseReport.Skipped("anthropic", "", "", CompactSmokeScenarios.AutoSnapshotFork, "missing_protocol_mapping")
+            CompactSmokeCaseReport.Skipped("anthropic-messages", "", "", CompactSmokeScenarios.AutoSnapshotFork, "missing_protocol_mapping")
         ]);
         Assert.Equal(0, passed.ExitCode);
 
@@ -112,7 +112,7 @@ public sealed class CompactSmokeTests
 
         var legacy = CompactSmokeTraceValidator.Validate(
             CompactSmokeScenarios.ManualLegacyPartial,
-            new CompactSmokeProviderSelection(ModelProviderProtocols.Anthropic, "anthropic", "claude-test"),
+            new CompactSmokeProviderSelection(ModelProviderProtocols.AnthropicMessages, "anthropic", "claude-test"),
             Trace(new { mode = "legacy" }, new { fallbackReason = (string?)null }));
         Assert.True(legacy.Success);
     }

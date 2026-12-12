@@ -226,9 +226,9 @@ public sealed class AnthropicCompactionReplayTests
     private static IChatClient CreateClient(
         HttpClient http, string model = "test-model", string endpoint = "https://example.invalid") =>
         new AnthropicClientProvider(new Transport(http)).CreateChatClient(new EffectiveModelRuntime(
-            "test", model, ModelProviderProtocols.Anthropic, "Test", "key",
+            "test", model, ModelProviderProtocols.AnthropicMessages, "Test", "key",
             endpoint, 30, 1024,
-            ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.Anthropic)));
+            ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.AnthropicMessages)));
 
     private static CompactionConfig Config() => new()
     {

@@ -142,8 +142,8 @@ public sealed class AnthropicInterruptedThinkingReplayTests
         JsonSerializer.SerializeToElement(new { type = "thinking", thinking = text, signature }));
 
     private static EffectiveModelRuntime Runtime() => new(
-        "test", "test-model", ModelProviderProtocols.Anthropic, "Test", "key", "https://provider.example", 30, 1024,
-        ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.Anthropic));
+        "test", "test-model", ModelProviderProtocols.AnthropicMessages, "Test", "key", "https://provider.example", 30, 1024,
+        ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.AnthropicMessages));
 
     private static IChatClient CreateClient(HttpClient http) => new AnthropicClientProvider(new Transport(http)).CreateChatClient(Runtime());
 

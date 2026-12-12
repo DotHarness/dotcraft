@@ -95,8 +95,8 @@ public sealed class ModelBackendCatalogTests
     private sealed class Source : IModelBackendSource, IModelBackend, IModelProvider, IModelCatalogProvider, IProviderRoutingCatalog
     {
         public IModelBackend Backend => this;
-        public ModelBackendDescriptor Descriptor => new("catalog-demo", "Catalog demo", "anthropic", ["anthropic"], [], new ModelProviderCapabilities());
-        public IReadOnlyCollection<string> Protocols => ["anthropic"];
+        public ModelBackendDescriptor Descriptor => new("catalog-demo", "Catalog demo", "anthropic-messages", ["anthropic-messages"], [], new ModelProviderCapabilities());
+        public IReadOnlyCollection<string> Protocols => ["anthropic-messages"];
         public IModelProvider CreateProvider(ModelBackendContext context) => this;
         public IChatClient CreateChatClient(EffectiveModelRuntime runtime) => throw new NotSupportedException();
         public object? GetService(Type type, object? key = null) => type.IsInstanceOfType(this) ? this : null;

@@ -186,6 +186,6 @@ internal static class PromptCacheSmokeJson
     [
         ModelProviderProtocols.OpenAIChatCompletions,
         ModelProviderProtocols.OpenAIResponses,
-        ModelProviderProtocols.Anthropic
+        ModelProviderProtocols.AnthropicMessages
     ];
 }

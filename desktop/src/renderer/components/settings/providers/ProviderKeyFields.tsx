@@ -1,6 +1,6 @@
 import type { Dispatch, JSX, SetStateAction } from 'react'
 import { useT } from '../../../contexts/LocaleContext'
-import { ANTHROPIC_PROTOCOL, GOOGLE_INTERACTIONS_PROTOCOL, defaultProviderEndpoint } from '../../../../shared/providerProtocols'
+import { ANTHROPIC_MESSAGES_PROTOCOL, GOOGLE_INTERACTIONS_PROTOCOL, defaultProviderEndpoint } from '../../../../shared/providerProtocols'
 import { SecretInput } from '../../channels/FormShared'
 import { Input } from '../../ui/Input'
 import { SettingsGroup, SettingsRow } from '../SettingsGroup'
@@ -72,7 +72,7 @@ export function ProviderEndpointRow({ draft, setDraft }: ProviderFieldProps): JS
     : draft.preset === 'deepseek'
       ? undefined
       : t(
-          draftBuiltInProtocol(draft) === ANTHROPIC_PROTOCOL
+          draftBuiltInProtocol(draft) === ANTHROPIC_MESSAGES_PROTOCOL
             ? 'settings.llm.field.endpointAnthropicHint'
             : draftBuiltInProtocol(draft) === GOOGLE_INTERACTIONS_PROTOCOL
               ? 'settings.llm.field.endpointGoogleHint'

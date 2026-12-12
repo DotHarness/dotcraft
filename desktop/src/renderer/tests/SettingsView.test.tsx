@@ -52,7 +52,7 @@ const providerListResult = {
     {
       id: 'anthropic-main',
       displayName: 'Anthropic',
-      protocol: 'anthropic',
+      protocol: 'anthropic-messages',
       hasApiKey: true,
       endPoint: 'https://api.anthropic.com',
       networkTimeoutSeconds: null,
@@ -214,7 +214,7 @@ describe('SettingsView', () => {
       if (method === 'provider/test') {
         return {
           success: true,
-          protocol: 'anthropic',
+          protocol: 'anthropic-messages',
           models: [
             { id: 'claude-sonnet-4-5' },
             { id: 'claude-opus-4-1' }

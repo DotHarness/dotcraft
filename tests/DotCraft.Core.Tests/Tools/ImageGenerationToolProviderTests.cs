@@ -39,7 +39,7 @@ public sealed class ImageGenerationToolProviderTests : IDisposable
         { "official opted out", OpenAIConfig(supportsImageGeneration: false), false },
         { "missing api key", OpenAIConfig(apiKey: string.Empty, supportsImageGeneration: true), false },
         { "unsupported auth", OpenAIConfig(authMethod: "customOAuth", supportsImageGeneration: true), false },
-        { "anthropic", OpenAIConfig(protocol: ModelProviderProtocols.Anthropic, supportsImageGeneration: true), false },
+        { "anthropic", OpenAIConfig(protocol: ModelProviderProtocols.AnthropicMessages, supportsImageGeneration: true), false },
         { "tool disabled", Disabled(OpenAIConfig()), false },
         { "missing image provider", WithImageProvider(OpenAIConfig(), "missing"), false },
         { "anthropic image provider", WithImageProvider(AddAnthropicProvider(OpenAIConfig()), "claude"), false },
@@ -401,7 +401,7 @@ public sealed class ImageGenerationToolProviderTests : IDisposable
     {
         config.Providers["claude"] = new AppConfig.ModelProviderConfig
         {
-            Protocol = ModelProviderProtocols.Anthropic,
+            Protocol = ModelProviderProtocols.AnthropicMessages,
             ApiKey = "sk-ant-test"
         };
         return config;

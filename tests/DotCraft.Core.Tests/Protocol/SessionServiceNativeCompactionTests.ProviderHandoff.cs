@@ -118,7 +118,7 @@ public sealed partial class SessionServiceNativeCompactionTests
                 config.Providers.Remove("openai");
                 config.Providers["other"] = new AppConfig.ModelProviderConfig
                 {
-                    Protocol = ModelProviderProtocols.Anthropic, ApiKey = "sk-ant-test", EndPoint = "https://127.0.0.1:9"
+                    Protocol = ModelProviderProtocols.AnthropicMessages, ApiKey = "sk-ant-test", EndPoint = "https://127.0.0.1:9"
                 };
                 config.ProviderId = "other";
                 config.ProviderPreferences["other"] = new ModelPreference { Model = "claude-test" };
@@ -160,7 +160,7 @@ public sealed partial class SessionServiceNativeCompactionTests
     private AgentFactory CreateHandoffFactory() => CreateFactory(
         configure: config => config.Providers["other"] = new AppConfig.ModelProviderConfig
         {
-            Protocol = ModelProviderProtocols.Anthropic, ApiKey = "sk-ant-test", EndPoint = "https://127.0.0.1:9"
+            Protocol = ModelProviderProtocols.AnthropicMessages, ApiKey = "sk-ant-test", EndPoint = "https://127.0.0.1:9"
         },
         otherProvider: _neutral);
 
@@ -195,7 +195,7 @@ public sealed partial class SessionServiceNativeCompactionTests
         public List<IReadOnlyList<ChatMessage>> Requests { get; } = [];
         public List<string> RequestModels { get; } = [];
         public long? InputTokensNextResponse { get; set; }
-        public IReadOnlyCollection<string> Protocols => [ModelProviderProtocols.Anthropic];
+        public IReadOnlyCollection<string> Protocols => [ModelProviderProtocols.AnthropicMessages];
         public IChatClient CreateChatClient(EffectiveModelRuntime runtime) => new Client(this, runtime.Model);
 
         private sealed class Client(NeutralProvider owner, string model) : IChatClient

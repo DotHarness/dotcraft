@@ -259,7 +259,7 @@ public sealed class ModelServiceTransportTests
 
     [Theory]
     [InlineData(ModelProviderProtocols.OpenAIChatCompletions, "https://api.deepseek.com/v1")]
-    [InlineData(ModelProviderProtocols.Anthropic, "https://api.deepseek.com/anthropic")]
+    [InlineData(ModelProviderProtocols.AnthropicMessages, "https://api.deepseek.com/anthropic")]
     public async Task DeepSeekSearchUsesServerCredentialsAndCanonicalEndpoint(string protocol, string endpoint)
     {
         string? path = null;
@@ -391,7 +391,7 @@ public sealed class ModelServiceTransportTests
     [InlineData(ModelProviderProtocols.OpenAIResponses, "chat/completions", "gpt-5.5", 5)]
     [InlineData(ModelProviderProtocols.OpenAIChatCompletions, "responses", "gpt-5.5", 12.5)]
     [InlineData(ModelProviderProtocols.OpenAIChatCompletions, "responses/compact", "gpt-5.5", 12.5)]
-    [InlineData(ModelProviderProtocols.Anthropic, "v1/messages", "claude-opus-5-5", 4)]
+    [InlineData(ModelProviderProtocols.AnthropicMessages, "v1/messages", "claude-opus-5-5", 4)]
     public async Task CostAdjustmentsFollowTheActualOperationNotTheProviderDefault(string protocol, string operation, string model, double expected)
     {
         await using var fixture = await Fixture.CreateAsync(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)

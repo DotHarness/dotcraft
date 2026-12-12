@@ -29,7 +29,7 @@ public static class OpenRouterModelCatalog
             var supportsReasoning = item.SupportedParameters.Contains("reasoning");
             var upstreamDefault = ParseEffort(reasoning?.DefaultEffort);
             var known = supportsReasoning && (reasoning is not { HasSupportedEfforts: true, Mandatory: not null } || upstreamDefault is null)
-                ? ModelThinkingAdapterCatalog.ResolveReasoningCapability("anthropic", null, id) : null;
+                ? ModelThinkingAdapterCatalog.ResolveReasoningCapability(ModelProviderProtocols.AnthropicMessages, null, id) : null;
             if (known?.Models.Count == 0) known = null;
             var efforts = (reasoning?.SupportedEfforts ?? []).Select(ParseEffort).OfType<ProviderReasoningEffort>().Distinct().OrderBy(effort => effort).ToArray();
             if (supportsReasoning && reasoning is not { HasSupportedEfforts: true })
@@ -65,10 +65,10 @@ public static class OpenRouterModelCatalog
         if (!string.IsNullOrWhiteSpace(requested) && requested != "auto")
             return available.Contains(requested) ? requested : throw new ArgumentException($"Model '{model.Id}' does not support protocol '{requested}'.");
         string[] preferred = model.Id.StartsWith("anthropic/", StringComparison.Ordinal) || model.Id.StartsWith("~anthropic/", StringComparison.Ordinal)
-            ? ["anthropic", "openai-chat-completions", "openai-responses"]
+            ? [ModelProviderProtocols.AnthropicMessages, ModelProviderProtocols.OpenAIChatCompletions, ModelProviderProtocols.OpenAIResponses]
             : model.Id.StartsWith("openai/", StringComparison.Ordinal) || model.Id.StartsWith("~openai/", StringComparison.Ordinal)
-                ? ["openai-responses", "openai-chat-completions", "anthropic"]
-                : ["openai-chat-completions", "openai-responses", "anthropic"];
+                ? [ModelProviderProtocols.OpenAIResponses, ModelProviderProtocols.OpenAIChatCompletions, ModelProviderProtocols.AnthropicMessages]
+                : [ModelProviderProtocols.OpenAIChatCompletions, ModelProviderProtocols.OpenAIResponses, ModelProviderProtocols.AnthropicMessages];
         return preferred.FirstOrDefault(available.Contains) ?? throw new ArgumentException($"Model '{model.Id}' has no supported protocol.");
     }
 
@@ -82,8 +82,8 @@ public static class OpenRouterModelCatalog
     };
     internal static string? ProtocolForPath(string? path) => path?.Split('?')[0].TrimEnd('/') switch
     {
-        "/api/v1/messages" => "anthropic", "/api/v1/chat/completions" => "openai-chat-completions",
-        "/api/v1/responses" => "openai-responses", _ => null
+        "/api/v1/messages" => ModelProviderProtocols.AnthropicMessages, "/api/v1/chat/completions" => ModelProviderProtocols.OpenAIChatCompletions,
+        "/api/v1/responses" => ModelProviderProtocols.OpenAIResponses, _ => null
     };
     private static int? Positive(int? value) => value is > 0 ? value : null;
     private static decimal? Price(decimal? value) => value is >= 0 ? value * 1_000_000 : null;

@@ -47,7 +47,7 @@ public sealed class ModelProviderResolverOAuthTests
                 ["anthropic"] = new AppConfig.ModelProviderConfig
                 {
                     DisplayName = "Anthropic",
-                    Protocol = ModelProviderProtocols.Anthropic,
+                    Protocol = ModelProviderProtocols.AnthropicMessages,
                     AuthMethod = ModelProviderAuthMethods.ChatGptOAuth
                 }
             }

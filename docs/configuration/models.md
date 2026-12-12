@@ -18,7 +18,7 @@ Personal provider example:
   "Providers": {
     "anthropic": {
       "DisplayName": "Anthropic",
-      "Protocol": "anthropic",
+      "Protocol": "anthropic-messages",
       "ApiKey": "${ANTHROPIC_API_KEY}"
     },
     "google": {
@@ -74,7 +74,7 @@ Provider object fields:
 |-------|-------------|---------|
 | `DisplayName` | User-facing provider name; falls back to the provider id when empty | Empty |
 | `BackendId` | Provider integration. Use `openrouter` for OpenRouter | Empty |
-| `Protocol` | `anthropic`, `google-interactions`, `openai-chat-completions`, or `openai-responses`. OpenRouter accepts `auto` to select by model | `openai-chat-completions`, or `auto` for OpenRouter |
+| `Protocol` | `anthropic-messages`, `google-interactions`, `openai-chat-completions`, or `openai-responses`. OpenRouter accepts `auto` to select by model | `openai-chat-completions`, or `auto` for OpenRouter |
 | `ApiKey` | Provider API key; prefer `${ENV_NAME}` environment variable references | Empty |
 | `AuthMethod` | `apiKey` for an API key, `chatgptOAuth` for ChatGPT sign-in, or `openrouterOAuth` for OpenRouter browser sign-in | `apiKey` |
 | `EndPoint` | Provider base URL | OpenAI: `https://api.openai.com/v1`, Anthropic: `https://api.anthropic.com`, Google: `https://generativelanguage.googleapis.com/v1`, OpenRouter: `https://openrouter.ai/api/v1` |
@@ -190,7 +190,7 @@ DotCraft ships a built-in catalog for model context windows and Fast Mode suppor
     },
     "custom-anthropic-model": {
       "fast": {
-        "protocols": ["anthropic"]
+        "protocols": ["anthropic-messages"]
       }
     }
   }

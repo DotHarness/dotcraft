@@ -136,7 +136,7 @@ internal static class DeferredLoadingSmokeTraceValidator
     public static string ExpectedWireShape(string protocol) =>
         protocol switch
         {
-            ModelProviderProtocols.Anthropic => "anthropic_tool_reference",
+            ModelProviderProtocols.AnthropicMessages => "anthropic_tool_reference",
             ModelProviderProtocols.OpenAIResponses => "openai_responses_tool_search_output",
             _ => throw new ArgumentException($"Unsupported deferred loading smoke protocol: {protocol}", nameof(protocol))
         };

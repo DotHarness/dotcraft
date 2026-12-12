@@ -88,7 +88,6 @@ public sealed partial class SessionServiceNativeCompactionTests
         var error = Assert.IsType<ErrorPayload>(Assert.Single(failedTurn.Items, item => item.Type == ItemType.Error).Payload);
         Assert.Equal("agent_context_compaction_failed", error.Code);
 
-        // Next turn succeeds once compaction recovers: native compacted generation is preserved without protocol_return.
         _provider.FailCompactionForModel = null;
         await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("turn-four-recovery")]));
 
@@ -184,8 +183,6 @@ public sealed partial class SessionServiceNativeCompactionTests
         await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("turn-one-high-usage")]));
         var requestsBeforeTurnTwo = _provider.Requests.Count;
 
-        // PreTurn compaction succeeds and records an automatic compacted notice on turn_002;
-        // then the oversized new user input triggers pre-sampling compaction, which fails before sampling.
         _provider.BeforeNextCompact = _ =>
         {
             _provider.BeforeNextCompact = _ => throw new IOException("second compaction unavailable");
@@ -226,13 +223,10 @@ public sealed partial class SessionServiceNativeCompactionTests
         });
         await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("initial-question")]));
 
-        // Append a foreign-origin reasoning-only assistant message to persisted neutral history.
-        // Without explicit ProviderMessageOrigin projection, PrepareProviderVisibleHistory retains
-        // the empty-after-projection message while OpenAIResponsesProviderHistoryRuntime drops it.
         var foreignReasoning = new ChatMessage(ChatRole.Assistant, [new TextReasoningContent("hidden") { ProtectedData = "opaque-anthropic-sig" }]);
         ProviderMessageProjection.Stamp(
             foreignReasoning,
-            new ProviderMessageOrigin("anthropic", ModelProviderProtocols.Anthropic, "claude-test"));
+            new ProviderMessageOrigin("anthropic", ModelProviderProtocols.AnthropicMessages, "claude-test"));
         var persistence = new SessionPersistenceService(new ThreadStore(Path.Combine(_workspace, ".craft")));
         var loaded = await service.GetThreadAsync(thread.Id);
         var existingHistory = await persistence.LoadModelHistoryAsync(thread.Id, CancellationToken.None);

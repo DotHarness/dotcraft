@@ -149,7 +149,7 @@ internal static class DotCraftApplication
                     providerId = providerBackendId
                         ?? (providerProtocol switch
                         {
-                            ModelProviderProtocols.Anthropic => "anthropic",
+                            ModelProviderProtocols.AnthropicMessages => "anthropic",
                             ModelProviderProtocols.GoogleInteractions => "google",
                             _ => "openai"
                         });

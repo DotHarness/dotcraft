@@ -48,7 +48,7 @@ public sealed class DeferredLoadingSmokeTests
     }
 
     [Theory]
-    [InlineData(ModelProviderProtocols.Anthropic, "anthropic_tool_reference")]
+    [InlineData(ModelProviderProtocols.AnthropicMessages, "anthropic_tool_reference")]
     [InlineData(ModelProviderProtocols.OpenAIResponses, "openai_responses_tool_search_output")]
     public void TraceValidator_PassesNativeDeferredLoadingForEachProtocol(string protocol, string wireShape)
     {
@@ -66,13 +66,13 @@ public sealed class DeferredLoadingSmokeTests
     [Fact]
     public void TraceValidator_RejectsMissingMismatchedOrCacheExtendingDeferredLoading()
     {
-        var missing = DeferredLoadingSmokeTraceValidator.Validate([], ModelProviderProtocols.Anthropic, DeferredLoadingSmokeTools.Echo);
+        var missing = DeferredLoadingSmokeTraceValidator.Validate([], ModelProviderProtocols.AnthropicMessages, DeferredLoadingSmokeTools.Echo);
         Assert.False(missing.Success);
         Assert.Equal("deferred_loading_missing", missing.Message);
 
         var mismatched = DeferredLoadingSmokeTraceValidator.Validate(
-            ValidEvents(ModelProviderProtocols.Anthropic, "openai_responses_tool_search_output"),
-            ModelProviderProtocols.Anthropic,
+            ValidEvents(ModelProviderProtocols.AnthropicMessages, "openai_responses_tool_search_output"),
+            ModelProviderProtocols.AnthropicMessages,
             DeferredLoadingSmokeTools.Echo);
         Assert.False(mismatched.Success);
         Assert.Equal("deferred_loading_wire_shape_mismatch", mismatched.Message);
@@ -82,14 +82,14 @@ public sealed class DeferredLoadingSmokeTests
             [
                 Event(
                     nameof(TraceEventType.DeferredToolLoading),
-                    metadataJson: DeferredMetadata(ModelProviderProtocols.Anthropic, "anthropic_tool_reference"),
+                    metadataJson: DeferredMetadata(ModelProviderProtocols.AnthropicMessages, "anthropic_tool_reference"),
                     promptCacheEventKind: PromptCacheEventKinds.ToolExtension,
                     promptCacheChangedFields: [PromptCacheChangedFields.Tools]),
                 Event(nameof(TraceEventType.ToolCallStarted), toolName: QualifiedEchoToolName),
                 Event(nameof(TraceEventType.ToolCallCompleted), toolName: QualifiedEchoToolName),
                 Event(nameof(TraceEventType.Response), content: DeferredLoadingSmokeTools.SuccessToken)
             ],
-            ModelProviderProtocols.Anthropic,
+            ModelProviderProtocols.AnthropicMessages,
             DeferredLoadingSmokeTools.Echo);
         Assert.False(extension.Success);
         Assert.Equal("deferred_loading_marked_prompt_cache_extension", extension.Message);

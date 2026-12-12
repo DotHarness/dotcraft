@@ -45,7 +45,7 @@ public sealed class ChatClientRegistryTests
                 ["anthropic-main"] = new AppConfig.ModelProviderConfig
                 {
                     DisplayName = "Anthropic",
-                    Protocol = "anthropic",
+                    Protocol = "anthropic-messages",
                     ApiKey = "sk-ant-test",
                     MaxOutputTokens = 4096
                 }
@@ -56,7 +56,7 @@ public sealed class ChatClientRegistryTests
         var runtime = registry.ResolveMainRuntime(config);
 
         Assert.Equal("anthropic-main", runtime.ProviderId);
-        Assert.Equal("anthropic", runtime.Protocol);
+        Assert.Equal("anthropic-messages", runtime.Protocol);
         Assert.Equal("claude-sonnet-4-5", runtime.Model);
         Assert.Equal("https://api.anthropic.com", runtime.EndPoint);
         Assert.Equal(4096, runtime.MaxOutputTokens);
@@ -67,7 +67,7 @@ public sealed class ChatClientRegistryTests
     public void GetChatClient_OnlyAnthropicNormalizesMissingMaxOutputTokensToDefault()
     {
         var registry = TestModelProviderRegistry.Create();
-        var missingRuntime = Runtime(ModelProviderProtocols.Anthropic, networkTimeoutSeconds: 600);
+        var missingRuntime = Runtime(ModelProviderProtocols.AnthropicMessages, networkTimeoutSeconds: 600);
 
         var missing = registry.GetChatClient(missingRuntime);
 
@@ -171,7 +171,7 @@ public sealed class ChatClientRegistryTests
             {
                 ["anthropic-main"] = new AppConfig.ModelProviderConfig
                 {
-                    Protocol = "anthropic",
+                    Protocol = "anthropic-messages",
                     ApiKey = "sk-ant-test"
                 }
             }
@@ -182,7 +182,7 @@ public sealed class ChatClientRegistryTests
         var subAgent = registry.ResolveSubAgentRuntime(config, main.ProviderId, main.Model);
 
         Assert.Equal("anthropic-main", subAgent.ProviderId);
-        Assert.Equal("anthropic", subAgent.Protocol);
+        Assert.Equal("anthropic-messages", subAgent.Protocol);
         Assert.Equal("sub-model", subAgent.Model);
     }
 
@@ -308,7 +308,7 @@ public sealed class ChatClientRegistryTests
         Protocol: protocol,
         DisplayName: protocol,
         ApiKey: "sk-test",
-        EndPoint: protocol == ModelProviderProtocols.Anthropic
+        EndPoint: protocol == ModelProviderProtocols.AnthropicMessages
             ? "https://api.anthropic.com"
             : "https://example.test/v1",
         NetworkTimeoutSeconds: networkTimeoutSeconds,

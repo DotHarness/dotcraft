@@ -130,7 +130,7 @@ public sealed class RoutedBackendTests : IDisposable
                 Models = GatewayHandler.Models.Select(item => new ModelCatalogEntry
                 {
                     Id = item.Model, DefaultProtocol = item.Protocol, SupportedProtocols = [item.Protocol],
-                    MaxOutputTokens = item.Protocol == ModelProviderProtocols.Anthropic ? 2_000 : null
+                    MaxOutputTokens = item.Protocol == ModelProviderProtocols.AnthropicMessages ? 2_000 : null
                 }).ToList()
             });
 
@@ -140,7 +140,7 @@ public sealed class RoutedBackendTests : IDisposable
         public ProviderHttpRoute ResolveRoute(EffectiveModelRuntime runtime)
         {
             var (model, protocol, _) = GatewayHandler.Models.Single(item => item.Model == runtime.Model);
-            return new ProviderHttpRoute(protocol, protocol == ModelProviderProtocols.Anthropic
+            return new ProviderHttpRoute(protocol, protocol == ModelProviderProtocols.AnthropicMessages
                 ? "https://gateway.invalid/anthropic" : "https://gateway.invalid/openai/v1", model);
         }
 
@@ -155,7 +155,7 @@ public sealed class RoutedBackendTests : IDisposable
     {
         public static readonly (string Model, string Protocol, string Path)[] Models =
         [
-            ("opus", ModelProviderProtocols.Anthropic, "/anthropic/v1/messages"),
+            ("opus", ModelProviderProtocols.AnthropicMessages, "/anthropic/v1/messages"),
             ("gpt", ModelProviderProtocols.OpenAIResponses, "/openai/v1/responses"),
             ("deepseek", ModelProviderProtocols.OpenAIChatCompletions, "/openai/v1/chat/completions")
         ];

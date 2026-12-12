@@ -51,7 +51,7 @@ appConfig.Providers["openai"] = new AppConfig.ModelProviderConfig
 
 这种模式下 Provider 的解析规则不同：
 
-- 协议必须是 OpenAI 协议。`anthropic` 搭配 `chatgptOAuth` 会在解析 Provider 时抛出 `ModelProviderConfigurationException`，最终生效的协议始终是 `openai-responses`。
+- 协议必须是 OpenAI 协议。`anthropic-messages` 搭配 `chatgptOAuth` 会在解析 Provider 时抛出 `ModelProviderConfigurationException`，最终生效的协议始终是 `openai-responses`。
 - `ApiKey` 与 `EndPoint` 会被忽略，请求发往 ChatGPT 后端 `https://chatgpt.com/backend-api/codex`。
 - 每个请求都会附带最新的 access token，来自用户数据目录下 `auth.json` 中保存的 token 包。token 自动刷新，收到 `401` 时会先采用其他进程轮换后的凭据，再向签发方刷新。
 
@@ -79,7 +79,7 @@ var appConfig = new AppConfig
         [providerId] = new AppConfig.ModelProviderConfig
         {
             DisplayName = "Anthropic",
-            Protocol = ModelProviderProtocols.Anthropic,
+            Protocol = ModelProviderProtocols.AnthropicMessages,
             ApiKey = Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY")
                 ?? throw new InvalidOperationException("Set ANTHROPIC_API_KEY.")
         }

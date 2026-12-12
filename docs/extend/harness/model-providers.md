@@ -51,7 +51,7 @@ appConfig.Providers["openai"] = new AppConfig.ModelProviderConfig
 
 In this mode the provider resolves differently:
 
-- The protocol must be an OpenAI protocol. `anthropic` combined with `chatgptOAuth` throws a `ModelProviderConfigurationException` when the provider is resolved, and the effective protocol is always `openai-responses`.
+- The protocol must be an OpenAI protocol. `anthropic-messages` combined with `chatgptOAuth` throws a `ModelProviderConfigurationException` when the provider is resolved, and the effective protocol is always `openai-responses`.
 - `ApiKey` and `EndPoint` are ignored. Requests go to the ChatGPT backend at `https://chatgpt.com/backend-api/codex`.
 - Every request attaches a fresh access token from the token bundle stored as `auth.json` in the user data directory. Tokens refresh automatically, and a `401` first adopts credentials rotated by another process before refreshing at the issuer.
 
@@ -79,7 +79,7 @@ var appConfig = new AppConfig
         [providerId] = new AppConfig.ModelProviderConfig
         {
             DisplayName = "Anthropic",
-            Protocol = ModelProviderProtocols.Anthropic,
+            Protocol = ModelProviderProtocols.AnthropicMessages,
             ApiKey = Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY")
                 ?? throw new InvalidOperationException("Set ANTHROPIC_API_KEY.")
         }
