@@ -9,7 +9,7 @@ import {
 import { useDetailPanelStore } from '../../stores/detailPanelStore'
 import { isDetailPanelVisible, useDetailPanelPresentation } from '../../stores/detailPanelPresentation'
 import { useResponsiveLayout } from '../../hooks/useResponsiveLayout'
-import { ConversationTargetWidthContext } from '../../contexts/ConversationLayoutContext'
+import { FloatingChatHost, useShouldShowFloatingChat } from './FloatingChatHost'
 import { prefersReducedMotion } from '../../utils/appearance'
 import { DragHandle } from './DragHandle'
 import { ResizeEdgeGlow } from './ResizeEdgeGlow'
@@ -79,6 +79,7 @@ export function ThreePanel({ sidebar, conversation, detail }: ThreePanelProps): 
   const mainSurfaceRef = useRef<HTMLDivElement>(null)
   const mainSurfaceWidthRef = useRef<number | null>(null)
   const [observedMainSurfaceWidth, setObservedMainSurfaceWidth] = useState<number | null>(null)
+  const [observedMainSurfaceHeight, setObservedMainSurfaceHeight] = useState<number | null>(null)
   const [sidebarDividerActive, setSidebarDividerActive] = useState(false)
   const [detailDividerActive, setDetailDividerActive] = useState(false)
   const [resizingEdge, setResizingEdge] = useState<ResizeEdge>(null)
@@ -107,6 +108,7 @@ export function ThreePanel({ sidebar, conversation, detail }: ThreePanelProps): 
 
   const fallbackMainSurfaceWidth = window.innerWidth - effectiveSidebarWidth
   const mainSurfaceWidth = observedMainSurfaceWidth ?? fallbackMainSurfaceWidth
+  const mainSurfaceHeight = observedMainSurfaceHeight ?? window.innerHeight
   mainSurfaceWidthRef.current = mainSurfaceWidth
   const effectiveDetailPanelWidth = resolveDetailPanelWidth(
     detailPanelWidth,
@@ -115,6 +117,7 @@ export function ThreePanel({ sidebar, conversation, detail }: ThreePanelProps): 
     effectiveDetailPanelVisible
   )
   const fullView = effectiveDetailPanelVisible && (detailPanelFullView || detailPanelCompact)
+  const floatingChatActive = useShouldShowFloatingChat(fullView, detailPanelCompact)
   const detailDividerVisible = effectiveDetailPanelVisible && !fullView
   const detailShellWidth = fullView
     ? Math.max(effectiveDetailPanelWidth, mainSurfaceWidth)
@@ -142,18 +145,20 @@ export function ThreePanel({ sidebar, conversation, detail }: ThreePanelProps): 
     const element = mainSurfaceRef.current
     if (!element) return
 
-    const updateWidth = (width: number): void => {
+    const updateBounds = (width: number, height: number): void => {
       setObservedMainSurfaceWidth(width > 0 ? Math.round(width) : null)
+      setObservedMainSurfaceHeight(height > 0 ? Math.round(height) : null)
     }
 
-    updateWidth(element.getBoundingClientRect().width)
+    const initialRect = element.getBoundingClientRect()
+    updateBounds(initialRect.width, initialRect.height)
 
     if (typeof ResizeObserver === 'undefined') return
 
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0]
       if (!entry) return
-      updateWidth(entry.contentRect.width)
+      updateBounds(entry.contentRect.width, entry.contentRect.height)
     })
     observer.observe(element)
     return () => observer.disconnect()
@@ -293,22 +298,17 @@ export function ThreePanel({ sidebar, conversation, detail }: ThreePanelProps): 
             hairline drawn by the frame shadow. */}
         <ResizeEdgeGlow active={sidebarDividerHighlighted} testId="sidebar-divider-glow" />
 
-        <div
-          data-testid="conversation-column"
-          inert={fullView}
-          style={{
-            flex: 1,
-            minWidth: fullView ? '0px' : `${CONVERSATION_MIN_WIDTH}px`,
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column',
-            background: 'transparent'
-          }}
+        <FloatingChatHost
+          active={floatingChatActive}
+          fullView={fullView}
+          viewportWidth={mainSurfaceWidth}
+          viewportHeight={mainSurfaceHeight}
+          normalTargetWidth={Math.max(CONVERSATION_MIN_WIDTH, mainSurfaceWidth - effectiveDetailPanelWidth)}
+          conversationMinWidth={CONVERSATION_MIN_WIDTH}
+          onExitFullView={() => useDetailPanelStore.getState().setDetailPanelFullView(false)}
         >
-          <ConversationTargetWidthContext.Provider value={Math.max(CONVERSATION_MIN_WIDTH, mainSurfaceWidth - effectiveDetailPanelWidth)}>
-            {conversation}
-          </ConversationTargetWidthContext.Provider>
-        </div>
+          {conversation}
+        </FloatingChatHost>
 
         {/* The outer shell owns the width animation. Divider, glow, and drag handle
             anchor to its left edge so they follow the interpolated width instead of

@@ -7,6 +7,7 @@ import { useRef, useState, useCallback, useEffect, useLayoutEffect, useMemo, typ
 import type { DesktopPluginComposerSurfaceContext } from '@dotcraft/plugin'
 import { Bot, ChevronsDown, FileText, Infinity as InfinityIcon, ListChecks, MessagesSquare, RefreshCw, Target } from 'lucide-react'
 import { useLocale, useT } from '../../contexts/LocaleContext'
+import { useFloatingChatContext } from '../../contexts/FloatingChatContext'
 import { useConversationStore } from '../../stores/conversationStore'
 import { sendComposerFollowUp } from '../../utils/composerFollowUp'
 import { ComposerAsyncQuestionDock, useComposerAsyncQuestions } from './AsyncQuestionDock'
@@ -257,6 +258,7 @@ function InputComposerCore({
   desktopPluginSurfaceContext
 }: InputComposerCoreProps): JSX.Element {
   const t = useT()
+  const floatingInline = useFloatingChatContext().active
   const isAgentBuilder = variant === 'agentBuilder'
   const isSideChat = variant === 'sideChat'
   const ownsThreadControls = !isAgentBuilder && !isSideChat
@@ -549,7 +551,8 @@ function InputComposerCore({
   const applyComposerSnapshot = useCallback((
     snapshot: ComposerHistoryEntry,
     nextFiles: ComposerFileAttachment[] = [],
-    nextImages: ImageAttachment[] = snapshot.images ?? []
+    nextImages: ImageAttachment[] = snapshot.images ?? [],
+    options?: { focus?: boolean }
   ): void => {
     restoredSubmissionId.current = snapshot.clientUserMessageId
     applyingHistoryRef.current = true
@@ -558,8 +561,10 @@ function InputComposerCore({
         text: snapshot.text,
         segments: snapshot.segments
       })
-      const cursor = linearLengthOfComposerEntry(snapshot)
-      richRef.current?.setSelectionRange({ start: cursor, end: cursor })
+      if (options?.focus !== false) {
+        const cursor = linearLengthOfComposerEntry(snapshot)
+        richRef.current?.setSelectionRange({ start: cursor, end: cursor })
+      }
       useComposerContextStore.getState().setContexts(threadId, snapshot.contexts ?? [])
       setFiles([...nextFiles])
       setImages([...nextImages])
@@ -674,7 +679,8 @@ function InputComposerCore({
           contexts: restoredContexts
         },
         initialDraft.files,
-        initialDraft.images
+        initialDraft.images,
+        { focus: !floatingInline }
       )
     }
     if (isSideChat || !useUIStore.getState().composerPrefill) {
@@ -688,7 +694,7 @@ function InputComposerCore({
         useComposerDraftStore.getState().clearDraft(id)
       }
     }
-  }, [threadId, initialDraft, applyComposerSnapshot, isSideChat])
+  }, [threadId, initialDraft, applyComposerSnapshot, isSideChat, floatingInline])
 
   const handleHistoryNavigate = useCallback((direction: 'previous' | 'next'): boolean => {
     if (showMentionPopover || showCommandPopover || showSkillPopover || goalControls.editDialogOpen) {
@@ -1808,10 +1814,29 @@ function InputComposerCore({
                 threadMentions={threadReferences.mentions}
                 browserMentions={browserMentions}
               />
+              <div className={floatingInline ? 'dc-floating-chat-inline-row' : undefined}>
+                {floatingInline && (
+                  <ComposerCommandTrigger
+                    label={t('composer.openCommands')}
+                    expanded={showCommandPopover}
+                    active={showCommandQueryPopover}
+                    disabled={!canUseSlashPicker || isWaitingApproval || isWaitingInput}
+                    onClick={() => {
+                      if (showCommandPopover) {
+                        if (commandQuery !== null) richRef.current?.endCommandQuery()
+                        else setSlashDismissed(true)
+                        return
+                      }
+                      setSlashDismissed(false)
+                      richRef.current?.beginCommandQuery()
+                    }}
+                  />
+                )}
+                <div className={floatingInline ? 'dc-floating-chat-inline-editor' : undefined}>
               <LiveTranscriptEditorFrame threadId={threadId}>
                 <RichInputArea
                   ref={richRef}
-                  chrome="minimal"
+                  chrome={floatingInline ? 'inline' : 'minimal'}
                   suggestion={promptSuggestion.suggestion}
                   suggestionHint={t('composer.promptSuggestionHint')}
                   onAcceptSuggestion={() => {
@@ -1862,10 +1887,40 @@ function InputComposerCore({
                   refCatalog={richRefCatalog}
                 />
               </LiveTranscriptEditorFrame>
+                </div>
+                {floatingInline && (
+                  <div className="dc-floating-chat-inline-actions">
+                    {!isWaitingApproval && !isWaitingInput && (
+                      <VoiceInputControl threadId={threadId} />
+                    )}
+                    {!isWaitingApproval && !isWaitingInput && (
+                      isBusyForInput ? (
+                        canSend ? (
+                          <ComposerSubmitButton mode={queuedEditing.isEditingQueuedInput ? 'queue' : followUpMode} onClick={submitOrStopVoice} />
+                        ) : (
+                          <ComposerSubmitButton
+                            mode={stopping ? 'stopping' : 'stop'}
+                            tone="enabled"
+                            disabled={stopping}
+                            onClick={stopTurn}
+                          />
+                        )
+                      ) : (
+                        <ComposerSubmitButton
+                          mode={voiceIntent === 'send' ? 'transcribing' : resumeAvailable ? 'resume' : 'send'}
+                          tone={canSendWithVoice || resumeAvailable || voiceIntent === 'send' ? 'enabled' : 'disabled'}
+                          disabled={!canSendWithVoice && !resumeAvailable}
+                          onClick={resumeAvailable ? resumeFailedTurn : submitOrStopVoice}
+                        />
+                      )
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         }
-        footerLeading={
+        footerLeading={floatingInline ? null : (
           <ComposerToolbarLeadingSlots
             context={desktopPluginSurfaceContext}
             compact={compactVoiceFooter}
@@ -1925,8 +1980,8 @@ function InputComposerCore({
               />
             ) : null}
           />
-        }
-        footerAction={
+        )}
+        footerAction={floatingInline ? null : (
           <ComposerToolbarTrailingSlots
             context={desktopPluginSurfaceContext}
             contextUsage={compactVoiceFooter ? null : runtime ? (
@@ -1989,7 +2044,7 @@ function InputComposerCore({
               )
             ) : null}
           />
-        }
+        )}
         belowFooter={(
           <ComposerStatusContent
             context={desktopPluginSurfaceContext}
@@ -2018,7 +2073,7 @@ const queuedDockAnchorStyle: CSSProperties = { position: 'relative' }
 
 const composerDockStyle: CSSProperties = {
   flexShrink: 0,
-  padding: '0 clamp(20px, 4vw, 40px)'
+  padding: '0 var(--dc-conversation-gutter, clamp(20px, 4vw, 40px))'
 }
 
 function parseSystemSlashCommand(text: string): { kind: 'plan' | 'agent' | 'compact' | 'reloadSkills' } | null {

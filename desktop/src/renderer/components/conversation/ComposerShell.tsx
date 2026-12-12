@@ -23,6 +23,7 @@ import { MascotBubble, type MascotBubbleAction, type MascotBubbleTone } from './
 import { useComposerOverlayLiftHost } from './composerOverlayLift'
 import { ContextMenu } from '../ui/ContextMenu'
 import { useT } from '../../contexts/LocaleContext'
+import { useFloatingChatContext } from '../../contexts/FloatingChatContext'
 import { useUIStore } from '../../stores/uiStore'
 import type { ShortcutSpec } from '../ui/shortcutKeys'
 import { useDocumentThemeMode } from '../../utils/theme'
@@ -153,7 +154,10 @@ export function ComposerShell({
   const showInputEffects = inputEffectsVoiceOrigin !== undefined && effectsMode === 'colorful'
   const typingEffect = useComposerTypingEffect()
   const petAppearance = usePetStore((state) => state.appearance)
-  const showMascot = usePetStore((state) => state.settings.visible) && mascotRequested
+  const floatingChat = useFloatingChatContext()
+  const showMascot = usePetStore((state) => state.settings.visible) && mascotRequested && !floatingChat.active
+  const showBelowFooter = belowFooter != null && !floatingChat.active
+  const showToolbar = !(floatingChat.active && footerLeading == null && footerAction == null)
   const petRoot = useRef<HTMLDivElement>(null)
   const [renderedMascotAvatar, setRenderedMascotAvatar] = useState(mascotName)
   const canChat = !desktopPluginSurfaceContext.awaitingApproval && mascotInteraction?.hold !== 'sign'
@@ -242,7 +246,7 @@ export function ComposerShell({
       ref={petRoot}
       style={{
         position: 'relative',
-        padding: belowFooter ? 0 : '0 0 14px',
+        padding: showBelowFooter ? 0 : '0 0 var(--dc-composer-bottom-padding, 14px)',
         display: 'flex',
         flexDirection: 'column',
         gap: 0,
@@ -312,6 +316,7 @@ export function ComposerShell({
         )}
         <div
           data-composer-card
+          data-floating-inline={floatingChat.active && !showToolbar ? 'true' : undefined}
           className={adaptiveToolbar ? css.adaptiveCard : undefined}
           style={{
             position: 'relative',
@@ -370,6 +375,7 @@ export function ComposerShell({
             </DesktopPluginSurface>
           </DesktopPluginSurface>
 
+          {showToolbar && (
           <DesktopPluginSurface name="composer.toolbar" context={desktopPluginSurfaceContext}>
             <div
               ref={toolbarRef}
@@ -415,11 +421,14 @@ export function ComposerShell({
               </div>
             </div>
           </DesktopPluginSurface>
+          )}
         </div>
       </div>
-      <DesktopPluginSurface name="composer.status" context={desktopPluginSurfaceContext}>
-        {belowFooter}
-      </DesktopPluginSurface>
+      {showBelowFooter && (
+        <DesktopPluginSurface name="composer.status" context={desktopPluginSurfaceContext}>
+          {belowFooter}
+        </DesktopPluginSurface>
+      )}
     </div>
     </>
   )

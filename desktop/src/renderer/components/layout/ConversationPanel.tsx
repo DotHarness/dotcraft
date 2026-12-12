@@ -44,6 +44,7 @@ import { Spinner } from '../ui/Spinner'
 import { isDefaultChatWorkspacePathCandidate } from '../../../shared/defaultChatWorkspace'
 import { sameWorkspaceProjectKey } from '../../../shared/workspaceProjectKey'
 import { useComposerSendScroll } from '../../hooks/useComposerSendScroll'
+import { useFloatingChatContext } from '../../contexts/FloatingChatContext'
 
 interface ConversationPanelProps {
   workspacePath?: string
@@ -75,6 +76,7 @@ export function ConversationPanel({
   onBeforeSend
 }: ConversationPanelProps): JSX.Element {
   const t = useT()
+  const floatingChat = useFloatingChatContext()
   const isAgentBuilder = variant === 'agentBuilder'
   const welcomeContentRef = useWelcomeContentRef()
   const [composerPrefillRequest, setComposerPrefillRequest] = useState<{ id: number; text: string } | null>(null)
@@ -276,7 +278,7 @@ export function ConversationPanel({
     provider: composerProvider
   }
   const threadSurfaceContext: DesktopPluginThreadSurfaceContext | null =
-    isAgentBuilder || creating || selectedConversationView
+    isAgentBuilder || creating || selectedConversationView || floatingChat.active
       ? null
       : {
           workspacePath: isDefaultChatWorkspacePathCandidate(threadStateWorkspacePath)
@@ -289,8 +291,11 @@ export function ConversationPanel({
   const covered = covers > 0 && !hasContent
 
   return (
-    <ConversationAsideProvider thread={threadSurfaceContext} style={panelStyle}>
-      {!isAgentBuilder && !covered && (
+    <ConversationAsideProvider
+      thread={threadSurfaceContext}
+      style={floatingChat.active ? floatingPanelStyle : panelStyle}
+    >
+      {!isAgentBuilder && !covered && !floatingChat.active && (
         <ThreadHeader
           threadName={threadName}
           threadId={thread.id}
@@ -342,38 +347,67 @@ export function ConversationPanel({
         </div>
       )}
 
-      {!isAgentBuilder && !covered && <DesktopPluginConversationTabs threadId={thread.id} />}
+      {!isAgentBuilder && !covered && !floatingChat.active && <DesktopPluginConversationTabs threadId={thread.id} />}
 
-      {selectedConversationView ? (
-        <DesktopPluginConversationViewOutlet
-          contribution={selectedConversationView}
-          threadId={thread.id}
-        />
-      ) : worktreeCreation ? (
-        <ThreadCreatingContent text={creating?.text} inputParts={creating?.inputParts} sentAsGoal={creating?.sentAsGoal}>
-          <WorktreeCreationCard creation={worktreeCreation} />
-        </ThreadCreatingContent>
-      ) : creating ? (
-        <ThreadCreatingContent text={creating.text} inputParts={creating.inputParts} sentAsGoal={creating.sentAsGoal} />
-      ) : !hasContent && pendingWelcomeTurn?.threadId === thread.id ? (
-        <ThreadCreatingContent
-          text={pendingWelcomeTurn.text}
-          inputParts={pendingWelcomeTurn.inputParts}
-          sentAsGoal={pendingWelcomeTurn.sentAsGoal}
-        />
-      ) : openingThread || !conversationReady ? (
-        loadingIndicator
-      ) : hasContent ? (
-        <MessageStream key={viewportKey} viewportKey={viewportKey} sendScrollRequest={scrollRequest} captureTurnSettings={modelControls.captureTurnSettings} persistentWorking={modelControls.reasoningValue === 'persistent'} />
-      ) : isAgentBuilder ? (
-        <AgentBuilderChatEmptyState
-          onPick={(text) => {
-            setComposerPrefillRequest({ id: Date.now(), text })
-          }}
-        />
-      ) : (
-        <EmptyConversation context={threadSurfaceContext} cover={cover} covered={covered} />
+      {floatingChat.active && floatingChat.isCompact && (floatingChat.working || (floatingChat.unread && floatingChat.latestPreview)) && (
+        <button
+          type="button"
+          className="dc-floating-chat-compact-preview"
+          data-testid="floating-chat-compact-preview"
+          onClick={floatingChat.expand}
+          aria-label={t('floatingChat.expand')}
+        >
+          {floatingChat.working ? (
+            <span className="dc-floating-chat-compact-preview__working">
+              <span className="dc-floating-chat-spinner" aria-hidden="true" />
+              <span className="dc-floating-chat-shimmer">{t('floatingChat.working')}</span>
+            </span>
+          ) : (
+            <span className="dc-floating-chat-compact-preview__text">{floatingChat.latestPreview}</span>
+          )}
+        </button>
       )}
+
+      <div
+        className={floatingChat.active ? 'dc-floating-chat-stream-slot' : undefined}
+        data-open={floatingChat.active ? (!floatingChat.isCompact ? 'true' : 'false') : undefined}
+        aria-hidden={floatingChat.active && floatingChat.isCompact ? true : undefined}
+        inert={floatingChat.active && floatingChat.isCompact ? true : undefined}
+        style={floatingChat.active
+          ? undefined
+          : { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+      >
+        {selectedConversationView ? (
+          <DesktopPluginConversationViewOutlet
+            contribution={selectedConversationView}
+            threadId={thread.id}
+          />
+        ) : worktreeCreation ? (
+          <ThreadCreatingContent text={creating?.text} inputParts={creating?.inputParts} sentAsGoal={creating?.sentAsGoal}>
+            <WorktreeCreationCard creation={worktreeCreation} />
+          </ThreadCreatingContent>
+        ) : creating ? (
+          <ThreadCreatingContent text={creating.text} inputParts={creating.inputParts} sentAsGoal={creating.sentAsGoal} />
+        ) : !hasContent && pendingWelcomeTurn?.threadId === thread.id ? (
+          <ThreadCreatingContent
+            text={pendingWelcomeTurn.text}
+            inputParts={pendingWelcomeTurn.inputParts}
+            sentAsGoal={pendingWelcomeTurn.sentAsGoal}
+          />
+        ) : openingThread || !conversationReady ? (
+          loadingIndicator
+        ) : hasContent ? (
+          <MessageStream key={viewportKey} viewportKey={viewportKey} sendScrollRequest={scrollRequest} captureTurnSettings={modelControls.captureTurnSettings} persistentWorking={modelControls.reasoningValue === 'persistent'} />
+        ) : isAgentBuilder ? (
+          <AgentBuilderChatEmptyState
+            onPick={(text) => {
+              setComposerPrefillRequest({ id: Date.now(), text })
+            }}
+          />
+        ) : (
+          <EmptyConversation context={threadSurfaceContext} cover={cover} covered={covered} />
+        )}
+      </div>
 
       {covered ? null : (
       <ConductorPausedComposer threadId={thread.id}>
@@ -419,7 +453,10 @@ export function ConversationPanel({
           mascotName={mascotName}
           variant={variant}
           prefillRequest={composerPrefillRequest}
-          onBeforeSend={onBeforeSend}
+          onBeforeSend={() => {
+            if (floatingChat.active && floatingChat.isCompact) floatingChat.expand()
+            return onBeforeSend?.()
+          }}
           captureTurnSettings={modelControls.captureTurnSettings}
           onOptimisticEcho={onOptimisticEcho}
           modelName={modelControls.modelName}
@@ -452,6 +489,15 @@ const panelStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   height: '100%',
+  background: 'transparent',
+  overflow: 'hidden'
+}
+
+const floatingPanelStyle: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  flex: '1 1 auto',
+  minHeight: 0,
   background: 'transparent',
   overflow: 'hidden'
 }

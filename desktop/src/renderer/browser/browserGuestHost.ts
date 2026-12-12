@@ -51,6 +51,7 @@ export function startBrowserGuestHost(api: BrowserHostApi, parent: HTMLElement =
     guest.userEngaged = true
     if (guest.deflected && document.activeElement !== guest.page) guest.page.focus()
     guest.deflected = false
+    window.dispatchEvent(new CustomEvent('dotcraft:browser-guest-pointer-down'))
   }
 
   function applyLayer(tabId: string): void {

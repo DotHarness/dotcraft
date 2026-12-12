@@ -77,3 +77,8 @@ export function useT(): LocaleContextValue['t'] {
   if (!ctx) throw new Error('useT must be used within LocaleProvider')
   return ctx.t
 }
+
+export function useOptionalT(): LocaleContextValue['t'] {
+  const ctx = useContext(LocaleContext)
+  return ctx ? ctx.t : (key, vars) => translate(DEFAULT_LOCALE, key, vars)
+}

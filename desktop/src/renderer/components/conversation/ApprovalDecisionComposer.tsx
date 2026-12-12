@@ -300,7 +300,7 @@ function isActivatableTarget(target: EventTarget | null): boolean {
 
 const composerDockStyle: CSSProperties = {
   flexShrink: 0,
-  padding: '0 clamp(20px, 4vw, 40px)'
+  padding: '0 var(--dc-conversation-gutter, clamp(20px, 4vw, 40px))'
 }
 
 const DETAIL_PANEL_MAX_HEIGHT = 'min(34vh, 300px)'
