@@ -13,14 +13,14 @@ import { addToast } from '../stores/toastStore'
 
 type Translator = (key: string, params?: Record<string, string | number>) => string
 
-export function useDevServerScope(threadId: string | null): DevServerScope | null {
+export function useDevServerScope(threadId: string | null, folderOverride?: string): DevServerScope | null {
   const remote = useConversationStore((state) => state.remoteWorkspaceActive)
   const workspacePath = useConversationStore((state) => state.workspacePath)
   const threadFolder = useThreadStore((state) => {
     const thread = state.activeThread?.id === threadId ? state.activeThread : state.threadList.find((entry) => entry.id === threadId)
     return thread?.worktree?.path || thread?.effectiveWorkspacePath || thread?.workspacePath || ''
   })
-  const folder = remote || !threadId ? null : threadFolder || workspacePath || null
+  const folder = folderOverride || (remote || !threadId ? null : threadFolder || workspacePath || null)
   return useMemo(() => (folder && threadId ? { folder, threadId } : null), [folder, threadId])
 }
 

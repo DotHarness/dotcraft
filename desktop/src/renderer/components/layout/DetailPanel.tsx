@@ -7,7 +7,7 @@ import { useConversationStore } from '../../stores/conversationStore'
 import { useThreadStore } from '../../stores/threadStore'
 import { useConnectionStore } from '../../stores/connectionStore'
 import { latestTurnDiff, turnPatchTotals } from '../../stores/turnDiffs'
-import { FilePlus2, FolderOpen, ListChecks, Plus, SquarePlus, Globe, MousePointer2, Bot, MessagesSquare, Workflow, CalendarClock, Maximize2, Minimize2, Link } from 'lucide-react'
+import { FilePlus2, FolderOpen, ListChecks, Plus, SquarePlus, Bot, MessagesSquare, Workflow, CalendarClock, Maximize2, Minimize2, Link } from 'lucide-react'
 import { TerminalGlyph } from '../ui/TerminalGlyph'
 import { ChangesTab } from '../detail/ChangesTab'
 import { PlanTab } from '../detail/PlanTab'
@@ -31,6 +31,7 @@ import { performAddTabAction } from '../../utils/detailTabActions'
 import { IconButton } from '../ui/IconButton'
 import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
 import { DetailPanelTab } from './DetailPanelTab'
+import { BrowserTabIcon } from '../detail/viewers/BrowserTabIcon'
 import { isPinnedDetailTab, useDetailPanelTabClose, type DetailTabRef } from './useDetailPanelTabClose'
 import { useDetailTabMenuItems } from './detailTabMenu'
 import { useTabStripOverflow } from './useTabStripOverflow'
@@ -39,21 +40,6 @@ import { useHostFilesUnavailable } from '../../hooks/useHostFilesUnavailable'
 interface DetailPanelProps {
   workspacePath?: string
   remoteWorkspace?: boolean
-}
-
-function browserTabIcon(faviconDataUrl?: string): JSX.Element {
-  if (faviconDataUrl) {
-    return (
-      <img
-        src={faviconDataUrl}
-        alt=""
-        width={14}
-        height={14}
-        style={{ display: 'block', borderRadius: '2px', flexShrink: 0 }}
-      />
-    )
-  }
-  return <Globe size={14} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
 }
 
 export function DetailPanel({
@@ -213,9 +199,7 @@ export function DetailPanel({
               const icon = tab.kind === 'newTab'
                 ? <SquarePlus size={14} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
                 : tab.kind === 'browser'
-                  ? (automationActive
-                      ? <MousePointer2 size={14} strokeWidth={2} aria-hidden style={{ display: 'block', color: 'var(--accent)' }} />
-                      : browserTabIcon(tab.faviconDataUrl))
+                  ? <BrowserTabIcon tab={tab} />
                   : tab.kind === 'terminal'
                     ? <TerminalGlyph size={14} strokeWidth={2} aria-hidden style={{ display: 'block' }} />
                     : tab.kind === 'workflow'

@@ -3,6 +3,13 @@ import { useDetailPanelStore } from '../stores/detailPanelStore'
 import { startDetailPanelPersistence } from '../stores/detailPanelPersistence'
 import { useUIStore } from '../stores/uiStore'
 import { presentPendingBrowserUseTab } from '../utils/browserUseOpenHandler'
+import type { PanelScope } from '../../shared/viewer/panelState'
+
+let livePersistence: ReturnType<typeof startDetailPanelPersistence> | null = null
+
+export function hydrateDetailPanel(scope: PanelScope): Promise<void> {
+  return livePersistence?.hydrate(scope) ?? Promise.resolve()
+}
 
 export function useDetailPanelLifecycle(params: { projectKey: string; workspacePath: string; browserWorkspacePath: string; threadId: string | null; selectionProjectKey: string | null; welcomeScopeId: string }) {
   const { projectKey, workspacePath, browserWorkspacePath, welcomeScopeId } = params
@@ -54,11 +61,13 @@ export function useDetailPanelLifecycle(params: { projectKey: string; workspaceP
       })
     })
     persistence.current = manager
+    livePersistence = manager
     const scope = useDetailPanelStore.getState().getCurrentScope()
     if (scope?.projectKey && useDetailPanelStore.getState().getCurrentPanel().browserWorkspacePath) void manager.hydrate(scope)
     return () => {
       manager.dispose()
       persistence.current = null
+      if (livePersistence === manager) livePersistence = null
     }
   }, [])
   useEffect(() => {

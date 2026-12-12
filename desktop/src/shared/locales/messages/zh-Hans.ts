@@ -2402,6 +2402,7 @@ export const MESSAGES_ZH_HANS = {
   'conductor.preview.page': '页面',
   'conductor.preview.file': '文件',
   'conductor.preview.chat': '对话',
+  'conductor.preview.tabs': '浏览器标签页',
   'conductor.preview.failedTitle': '无法加载此页面',
   'conductor.preview.failedBody': '文件可能已删除，或服务已停止。可以让对话恢复它，或再试一次。',
   'conductor.preview.chatFailed': '无法打开此对话',

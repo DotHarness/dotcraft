@@ -65,6 +65,13 @@ afterEach(() => {
   for (const manager of managers.splice(0)) manager.dispose()
 })
 describe('panel checkpoint hydration', () => {
+  it('keeps a browser tab an agent opened this session in a panel hydrated later', async () => {
+    const background = { projectKey: '/project-b', threadId: 'thread-b' }
+    store().openBrowser({ threadId: background.threadId, projectKey: background.projectKey, tabId: 'agent', initialUrl: 'http://localhost:4173/', activate: false })
+    const fixture = setup(async () => saved())
+    await fixture.manager.hydrate(background)
+    expect(store().getPanel(background.threadId, background.projectKey).tabs.map(tab => tab.id)).toEqual(['browser', 'agent'])
+  })
   it('does not overwrite saved data with the initial empty panel and registers hidden browser routes', async () => {
     const read = deferred<PanelCheckpoint | null>()
     const fixture = setup(() => read.promise)

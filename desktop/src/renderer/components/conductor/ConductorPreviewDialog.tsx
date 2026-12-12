@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { LayerBoundary } from '../../contexts/LayerContext'
 import { useT } from '../../contexts/LocaleContext'
@@ -18,6 +18,7 @@ import { SideChatView } from '../sideChat/SideChatTab'
 import { Button } from '../ui/Button'
 import { DialogCloseButton } from '../ui/DialogCloseButton'
 import { Spinner } from '../ui/Spinner'
+import { PreviewBrowserContent } from './PreviewBrowserContent'
 import { PreviewFileContent } from './PreviewFileContent'
 import { PreviewPageContent } from './PreviewPageContent'
 import styles from './ConductorPreviewDialog.module.css'
@@ -113,6 +114,30 @@ function useShownPage({ parentThreadId, chat, page }: ConductorPreview, revision
   return { shown, close }
 }
 
+function usePageHole(page: HTMLElement | null): string | undefined {
+  const [clip, setClip] = useState<string>()
+  useLayoutEffect(() => {
+    if (!page) {
+      setClip(undefined)
+      return
+    }
+    const update = (): void => {
+      const { left, top, right, bottom } = page.getBoundingClientRect()
+      const { innerWidth: width, innerHeight: height } = window
+      setClip(`path(evenodd, "M0 0H${width}V${height}H0Z M${left} ${top}H${right}V${bottom}H${left}Z")`)
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(page)
+    window.addEventListener('resize', update)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', update)
+    }
+  }, [page])
+  return clip
+}
+
 function PreviewChatPane({ children }: { children: ReactNode }): JSX.Element {
   const share = useConductorPreviewStore((state) => state.chatShare)
   const pane = useRef<HTMLDivElement>(null)
@@ -151,13 +176,14 @@ function PreviewDialog({ preview, revision }: { preview: ConductorPreview; revis
   const [opener] = useState(() => document.activeElement as HTMLElement | null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const [actions, setActions] = useState<HTMLElement | null>(null)
+  const [heading, setHeading] = useState<HTMLElement | null>(null)
+  const [pageBody, setPageBody] = useState<HTMLElement | null>(null)
+  const clipPath = usePageHole(pageBody)
   const [view, setView] = useState<'page' | 'chat'>('page')
   const { side, failed: chatFailed, retry } = useWatchedChat(parentThreadId, chat)
   const name = page.kind === 'file' ? basename(page.path) : page.name
   const workspacePath = side?.effectiveWorkspacePath || chat.workspacePath
-  const address = page.kind === 'file'
-    ? toWorkspaceRelativePath(workspacePath, page.path)
-    : page.url.replace(/^https?:\/\//, '')
+  const address = page.kind === 'file' ? toWorkspaceRelativePath(workspacePath, page.path) : ''
 
   const returnFocus = useRef(0)
   useEffect(() => {
@@ -221,7 +247,7 @@ function PreviewDialog({ preview, revision }: { preview: ConductorPreview; revis
       <ConversationFilesContext.Provider value={files}>
         <div
           className={styles.scrim}
-          style={{ '--preview-dialog-top': `${Math.max(EDGE, titleBar + 8)}px` } as CSSProperties}
+          style={{ '--preview-dialog-top': `${Math.max(EDGE, titleBar + 8)}px`, clipPath } as CSSProperties}
           onMouseDown={(event) => { if (event.target === event.currentTarget) close() }}
         >
           <div
@@ -235,9 +261,13 @@ function PreviewDialog({ preview, revision }: { preview: ConductorPreview; revis
             onKeyDown={onKeyDown}
           >
             <header className={styles.header}>
-              <span className={styles.heading}>
-                <span className={styles.title}>{name}</span>
-                {address !== name ? <span className={styles.address}>{address}</span> : null}
+              <span ref={setHeading} className={styles.heading}>
+                {page.kind === 'server' ? null : (
+                  <>
+                    <span className={styles.title}>{name}</span>
+                    {address !== name ? <span className={styles.address}>{address}</span> : null}
+                  </>
+                )}
               </span>
               <span className={styles.switch}>
                 <SegmentedControl
@@ -265,7 +295,19 @@ function PreviewDialog({ preview, revision }: { preview: ConductorPreview; revis
                   side={side}
                   actions={actions}
                 />
-              ) : <PreviewPageContent chat={chat} page={page} chatKey={side?.key ?? null} running={running} actions={actions} />}
+              ) : page.kind === 'file' ? (
+                <PreviewPageContent chat={chat} page={page} chatKey={side?.key ?? null} running={running} actions={actions} onPageShown={setPageBody} />
+              ) : (
+                <PreviewBrowserContent
+                  chat={chat}
+                  page={page}
+                  folder={workspacePath}
+                  draftKey={side?.key ?? null}
+                  heading={heading}
+                  onPageShown={setPageBody}
+                  onEmpty={close}
+                />
+              )}
               <PreviewChatPane>
                 {side && (side.status !== 'starting' || side.turns.length > 0) ? <SideChatView chat={side} /> : (
                   <div className={styles.notice} role="status">

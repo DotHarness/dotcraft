@@ -2822,6 +2822,7 @@ export const MESSAGES_ES = {
   'conductor.preview.page': 'Página',
   'conductor.preview.file': 'Archivo',
   'conductor.preview.chat': 'Chat',
+  'conductor.preview.tabs': 'Pestañas del navegador',
   'conductor.preview.failedTitle': 'No se pudo cargar esta página',
   'conductor.preview.failedBody': 'Puede que el archivo ya no exista o que el servidor se haya detenido. Pide al chat que la recupere o inténtalo de nuevo.',
   'conductor.preview.chatFailed': 'No se pudo abrir este chat',

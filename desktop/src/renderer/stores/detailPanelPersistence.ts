@@ -74,7 +74,7 @@ export function startDetailPanelPersistence(api: PanelStateApi, restoreBrowserSt
         const tabs: ViewerTab[] = saved.tabs.filter(tab => !closed.has(tab.id)).map(tab => tab.kind === 'browser' || tab.kind === 'file'
           ? { ...tab, restore: 'required' as const }
           : tab)
-        for (const tab of changed ? current.tabs : []) {
+        for (const tab of current.tabs) {
           const index = tabs.findIndex(item => item.id === tab.id)
           if (index < 0) tabs.push(tab)
           else tabs[index] = tab

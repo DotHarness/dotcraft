@@ -2822,6 +2822,7 @@ export const MESSAGES_JA = {
   'conductor.preview.page': 'ページ',
   'conductor.preview.file': 'ファイル',
   'conductor.preview.chat': 'チャット',
+  'conductor.preview.tabs': 'ブラウザのタブ',
   'conductor.preview.failedTitle': 'このページを読み込めませんでした',
   'conductor.preview.failedBody': 'ファイルが削除されたか、サーバーが停止した可能性があります。チャットに復旧を依頼するか、もう一度お試しください。',
   'conductor.preview.chatFailed': 'このチャットを開けませんでした',

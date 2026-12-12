@@ -83,6 +83,20 @@
   isolation: isolate;
 }
 
+.browser {
+  min-height: 0;
+  flex-direction: column;
+}
+
+.browser > * {
+  min-height: 0;
+  flex: 1;
+}
+
+.tabs {
+  height: 30px;
+}
+
 .file {
   min-height: 0;
   flex-direction: column;
@@ -151,6 +165,7 @@
 
   .dialog[data-view='page'] .chat,
   .dialog[data-view='chat'] .actions,
+  .dialog[data-view='chat'] .tabs,
   .dialog[data-view='chat'] .page {
     display: none;
   }

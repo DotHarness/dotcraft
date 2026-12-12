@@ -2822,6 +2822,7 @@ export const MESSAGES_DE = {
   'conductor.preview.page': 'Seite',
   'conductor.preview.file': 'Datei',
   'conductor.preview.chat': 'Chat',
+  'conductor.preview.tabs': 'Browser-Tabs',
   'conductor.preview.failedTitle': 'Diese Seite konnte nicht geladen werden',
   'conductor.preview.failedBody': 'Die Datei fehlt möglicherweise oder der Server wurde beendet. Bitte den Chat, sie wiederherzustellen, oder versuche es erneut.',
   'conductor.preview.chatFailed': 'Dieser Chat konnte nicht geöffnet werden',

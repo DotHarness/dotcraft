@@ -1,4 +1,4 @@
-import { BROWSER_DIALOG_TAB_PREFIX, BROWSER_GUEST_BOOTSTRAP_PREFIX, type BrowserHostApi, type BrowserHostDescriptor } from '../../shared/viewer/browserHost'
+import { BROWSER_GUEST_BOOTSTRAP_PREFIX, type BrowserHostApi, type BrowserHostDescriptor } from '../../shared/viewer/browserHost'
 import { createBrowserCursorOverlay, type BrowserCursorOverlay } from './browserCursorOverlay'
 import { layoutBrowserGuest } from './browserGuestLayout'
 
@@ -11,14 +11,22 @@ interface MountedGuest {
   deflected: boolean
 }
 
+const raised = new Set<string>()
+const raiseListeners = new Set<(tabId: string) => void>()
+
+export function raiseBrowserGuest(tabId: string): () => void {
+  raised.add(tabId)
+  for (const listener of raiseListeners) listener(tabId)
+  return () => {
+    raised.delete(tabId)
+    for (const listener of raiseListeners) listener(tabId)
+  }
+}
+
 export function startBrowserGuestHost(api: BrowserHostApi, parent: HTMLElement = document.body): () => void {
   const root = document.createElement('div')
   root.className = 'dc-browser-hosts'
   parent.append(root)
-  // A dialog page must stack above the dialog's scrim, which the parent's stacking context would keep it under.
-  const dialogRoot = document.createElement('div')
-  dialogRoot.className = 'dc-browser-hosts'
-  document.body.append(dialogRoot)
   const guests = new Map<string, MountedGuest>()
   const changed = new Set<string>()
   let stopped = false
@@ -45,6 +53,14 @@ export function startBrowserGuestHost(api: BrowserHostApi, parent: HTMLElement =
     guest.deflected = false
   }
 
+  function applyLayer(tabId: string): void {
+    const guest = guests.get(tabId)
+    if (!guest) return
+    if (raised.has(tabId)) guest.container.dataset.layer = 'dialog'
+    else delete guest.container.dataset.layer
+  }
+  raiseListeners.add(applyLayer)
+
   function update(host: BrowserHostDescriptor): void {
     if (stopped) return
     let guest = guests.get(host.tabId)
@@ -52,8 +68,6 @@ export function startBrowserGuestHost(api: BrowserHostApi, parent: HTMLElement =
       const container = document.createElement('div')
       const page = document.createElement('webview') as Electron.WebviewTag
       container.className = 'dc-browser-guest'
-      const dialog = host.tabId.startsWith(BROWSER_DIALOG_TAB_PREFIX)
-      if (dialog) container.dataset.layer = 'dialog'
       page.setAttribute('partition', host.partition)
       page.setAttribute('src', `${BROWSER_GUEST_BOOTSTRAP_PREFIX}${host.bootstrapToken}`)
       container.append(page)
@@ -69,8 +83,8 @@ export function startBrowserGuestHost(api: BrowserHostApi, parent: HTMLElement =
       }
       guardFocus(guest)
       guests.set(host.tabId, guest)
-      if (dialog) dialogRoot.append(container)
-      else root.append(container)
+      root.append(container)
+      applyLayer(host.tabId)
     }
     guest.agentControlled = host.automation
     const { box, page: explicit, captureScale } = layoutBrowserGuest(host, { width: window.innerWidth, height: window.innerHeight })
@@ -121,10 +135,10 @@ export function startBrowserGuestHost(api: BrowserHostApi, parent: HTMLElement =
   return () => {
     stopped = true
     unsubscribe()
+    raiseListeners.delete(applyLayer)
     document.removeEventListener('focusin', rememberFocus, true)
     for (const guest of guests.values()) guest.cursor.destroy()
     root.remove()
-    dialogRoot.remove()
     guests.clear()
   }
 }

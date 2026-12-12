@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Globe } from 'lucide-react'
 import { useT } from '../../../contexts/LocaleContext'
+import { raiseBrowserGuest } from '../../../browser/browserGuestHost'
 import { useDetailPanelStore } from '../../../stores/detailPanelStore'
 import { useDetailPanelPresentation } from '../../../stores/detailPanelPresentation'
 import { useTransientOverlayStore } from '../../../stores/transientOverlayStore'
@@ -13,8 +14,19 @@ import { BrowserServerLogs, BrowserServerState } from './BrowserDevServerPanels'
 import { BrowserServersMenu } from './BrowserServersMenu'
 import { useBrowserDevServer } from './useBrowserDevServer'
 
+export interface BrowserTabPlace {
+  readonly threadId: string
+  readonly projectKey: string
+  readonly workspacePath: string
+  readonly folder: string
+  readonly draftKey: string | null
+  readonly visible: boolean
+  readonly onPageShown: (body: HTMLElement | null) => void
+}
+
 interface BrowserViewerTabProps {
   tabId: string
+  place?: BrowserTabPlace
 }
 
 type ViewerStoreSnapshot = ReturnType<typeof useDetailPanelStore.getState>
@@ -22,29 +34,34 @@ type ViewerStoreSnapshot = ReturnType<typeof useDetailPanelStore.getState>
 function findBrowserTab(
   state: ViewerStoreSnapshot,
   threadId: string | null,
-  tabId: string
+  tabId: string,
+  projectKey?: string
 ) {
   if (!threadId) return null
-  const found = state.getThreadState(threadId).tabs.find((item) => item.id === tabId)
+  const found = state.getThreadState(threadId, projectKey).tabs.find((item) => item.id === tabId)
   return found?.kind === 'browser' ? found : null
 }
 
-export function BrowserViewerTab({ tabId }: BrowserViewerTabProps): JSX.Element {
+export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.Element {
   const t = useT()
   const feedback = useBrowserFeedback(tabId)
-  const currentThreadId = useDetailPanelStore((s) => s.currentThreadId)
-  const existsTab = useDetailPanelStore((s) => Boolean(findBrowserTab(s, currentThreadId, tabId)))
-  const restore = useDetailPanelStore((s) => findBrowserTab(s, currentThreadId, tabId)?.restore ?? 'none')
-  const loading = useDetailPanelStore((s) => findBrowserTab(s, currentThreadId, tabId)?.loading ?? false)
-  const canGoBack = useDetailPanelStore((s) => findBrowserTab(s, currentThreadId, tabId)?.canGoBack ?? false)
-  const canGoForward = useDetailPanelStore((s) => findBrowserTab(s, currentThreadId, tabId)?.canGoForward ?? false)
-  const currentUrl = useDetailPanelStore((s) => findBrowserTab(s, currentThreadId, tabId)?.currentUrl ?? '')
-  const crashed = useDetailPanelStore((s) => Boolean(findBrowserTab(s, currentThreadId, tabId)?.crashed))
-  const blockedMessage = useDetailPanelStore((s) => findBrowserTab(s, currentThreadId, tabId)?.blockedMessage ?? '')
-  const downloadMessage = useDetailPanelStore((s) => findBrowserTab(s, currentThreadId, tabId)?.downloadMessage ?? '')
-  const errorMessage = useDetailPanelStore((s) => findBrowserTab(s, currentThreadId, tabId)?.errorMessage ?? '')
-  const workspacePath = useDetailPanelStore((s) => s.currentWorkspacePath)
-  const scope = useDetailPanelStore((s) => s.getCurrentScope())
+  const panelThreadId = useDetailPanelStore((s) => s.currentThreadId)
+  const currentThreadId = place?.threadId ?? panelThreadId
+  const placeProjectKey = place?.projectKey
+  const existsTab = useDetailPanelStore((s) => Boolean(findBrowserTab(s, currentThreadId, tabId, placeProjectKey)))
+  const restore = useDetailPanelStore((s) => findBrowserTab(s, currentThreadId, tabId, placeProjectKey)?.restore ?? 'none')
+  const loading = useDetailPanelStore((s) => findBrowserTab(s, currentThreadId, tabId, placeProjectKey)?.loading ?? false)
+  const canGoBack = useDetailPanelStore((s) => findBrowserTab(s, currentThreadId, tabId, placeProjectKey)?.canGoBack ?? false)
+  const canGoForward = useDetailPanelStore((s) => findBrowserTab(s, currentThreadId, tabId, placeProjectKey)?.canGoForward ?? false)
+  const currentUrl = useDetailPanelStore((s) => findBrowserTab(s, currentThreadId, tabId, placeProjectKey)?.currentUrl ?? '')
+  const crashed = useDetailPanelStore((s) => Boolean(findBrowserTab(s, currentThreadId, tabId, placeProjectKey)?.crashed))
+  const blockedMessage = useDetailPanelStore((s) => findBrowserTab(s, currentThreadId, tabId, placeProjectKey)?.blockedMessage ?? '')
+  const downloadMessage = useDetailPanelStore((s) => findBrowserTab(s, currentThreadId, tabId, placeProjectKey)?.downloadMessage ?? '')
+  const errorMessage = useDetailPanelStore((s) => findBrowserTab(s, currentThreadId, tabId, placeProjectKey)?.errorMessage ?? '')
+  const panelWorkspacePath = useDetailPanelStore((s) => s.currentWorkspacePath)
+  const workspacePath = place?.workspacePath ?? panelWorkspacePath
+  const panelProjectKey = useDetailPanelStore((s) => s.getCurrentScope()?.projectKey)
+  const projectKey = placeProjectKey ?? panelProjectKey
   const updateBrowserTab = useDetailPanelStore((s) => s.updateBrowserTab)
   const activeMainView = useUIStore((s) => s.activeMainView)
   const quickOpen = useUIStore((s) => s.quickOpenVisible)
@@ -53,31 +70,31 @@ export function BrowserViewerTab({ tabId }: BrowserViewerTabProps): JSX.Element 
 
   const [readyTab, setReadyTab] = useState<string | null>(null)
   const [logsOpen, setLogsOpen] = useState(false)
-  const devServer = useBrowserDevServer({ threadId: currentThreadId, tabId, currentUrl })
+  const devServer = useBrowserDevServer({ threadId: currentThreadId, tabId, currentUrl, folder: place?.folder })
   const serverCoversPage = devServer.state.kind !== 'none'
   const bodyRef = useRef<HTMLDivElement>(null)
 
   const isBlank = !currentUrl || currentUrl === 'about:blank' || currentUrl.startsWith('data:')
-  const isActiveBrowserSurface = existsTab &&
+  const isActiveBrowserSurface = existsTab && (place ? place.visible : (
     activeMainView === 'conversation' &&
     detailPanelVisible &&
     !quickOpen &&
     !blocked &&
     activeDetailTab.kind === 'viewer' &&
-    activeDetailTab.id === tabId
+    activeDetailTab.id === tabId))
   const pageVisible = isActiveBrowserSurface && !isBlank && !serverCoversPage && readyTab === tabId
 
   useEffect(() => {
     if (!currentThreadId || !workspacePath || !existsTab) return
     let disposed = false
     const state = useDetailPanelStore.getState()
-    const found = findBrowserTab(state, currentThreadId, tabId)
+    const found = findBrowserTab(state, currentThreadId, tabId, placeProjectKey)
     const initialUrl = found?.currentUrl || 'about:blank'
     void window.api.workspace.viewer.browser.create({
       tabId,
       threadId: currentThreadId,
       workspacePath,
-      projectKey: scope?.projectKey,
+      projectKey,
       ...(found?.browserStorageId ? { browserStorageId: found.browserStorageId } : {}),
       restore,
       initialUrl
@@ -102,7 +119,17 @@ export function BrowserViewerTab({ tabId }: BrowserViewerTabProps): JSX.Element 
       if (!disposed) updateBrowserTab(currentThreadId, tabId, { errorMessage: String(error instanceof Error ? error.message : error) })
     })
     return () => { disposed = true }
-  }, [currentThreadId, existsTab, tabId, updateBrowserTab, workspacePath, scope?.projectKey, restore, t, feedback.initialize])
+  }, [currentThreadId, existsTab, tabId, updateBrowserTab, workspacePath, projectKey, placeProjectKey, restore, t, feedback.initialize])
+
+  const raised = place !== undefined
+  useEffect(() => raised ? raiseBrowserGuest(tabId) : undefined, [raised, tabId])
+
+  const onPageShown = place?.onPageShown
+  useEffect(() => {
+    if (!onPageShown || !pageVisible) return
+    onPageShown(bodyRef.current)
+    return () => onPageShown(null)
+  }, [onPageShown, pageVisible])
 
   const pushBounds = useCallback(() => {
     if (!pageVisible) return
@@ -202,7 +229,7 @@ export function BrowserViewerTab({ tabId }: BrowserViewerTabProps): JSX.Element 
         onNavigate={(url) => { void window.api.workspace.viewer.browser.navigate({ tabId, url }) }}
         onOpenExternal={() => window.api.workspace.viewer.browser.openExternal({ tabId })}
         onAddressDismiss={() => { if (pageVisible) void window.api.workspace.viewer.browser.setActive({ tabId }) }}
-        annotate={<BrowserPageFeedback tabId={tabId} threadId={currentThreadId} body={bodyRef} disabled={isBlank} run={feedback.run} />}
+        annotate={<BrowserPageFeedback tabId={tabId} threadId={place ? place.draftKey : currentThreadId} body={bodyRef} disabled={isBlank} run={feedback.run} />}
         controls={(
           <>
             <BrowserFeedbackControls active={isActiveBrowserSurface} tabId={tabId} state={feedback.state} run={feedback.run} />

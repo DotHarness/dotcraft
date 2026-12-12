@@ -2822,6 +2822,7 @@ export const MESSAGES_FR = {
   'conductor.preview.page': 'Page',
   'conductor.preview.file': 'Fichier',
   'conductor.preview.chat': 'Discussion',
+  'conductor.preview.tabs': 'Onglets du navigateur',
   'conductor.preview.failedTitle': 'Impossible de charger cette page',
   'conductor.preview.failedBody': 'Le fichier a peut-être été supprimé ou le serveur arrêté. Demandez à la discussion de la rétablir, ou réessayez.',
   'conductor.preview.chatFailed': 'Impossible d’ouvrir cette discussion',

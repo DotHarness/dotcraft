@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { RotateCw } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
-import type { ConductorPreview } from '../../stores/conductorPreviewStore'
+import type { PreviewFile } from '../../stores/conductorPreviewStore'
+import type { WatchedChat } from '../../stores/sideChatStore'
 import { addToast } from '../../stores/toastStore'
 import { BrowserPageFeedback } from '../detail/viewers/BrowserPageFeedback'
 import { Button } from '../ui/Button'
@@ -11,14 +12,17 @@ import { Spinner } from '../ui/Spinner'
 import { usePreviewPage } from './usePreviewPage'
 import styles from './ConductorPreviewDialog.module.css'
 
-export function PreviewPageContent({ chat, page, chatKey, running, actions }: Pick<ConductorPreview, 'chat' | 'page'> & {
+export function PreviewPageContent({ chat, page, chatKey, running, actions, onPageShown }: {
+  chat: WatchedChat
+  page: PreviewFile
   chatKey: string | null
   running: boolean
   actions: HTMLElement | null
+  onPageShown: (body: HTMLElement | null) => void
 }): JSX.Element {
   const t = useT()
   const body = useRef<HTMLDivElement>(null)
-  const { tabId, state, reload } = usePreviewPage(chat, page, body)
+  const { tabId, state, reload } = usePreviewPage(chat, page, body, onPageShown)
 
   const run = useCallback((operation: () => Promise<unknown>): void => {
     operation().catch((error: unknown) => addToast(error instanceof Error ? error.message : String(error), 'error'))
@@ -28,8 +32,8 @@ export function PreviewPageContent({ chat, page, chatKey, running, actions }: Pi
   useEffect(() => {
     const ended = wasRunning.current && !running
     wasRunning.current = running
-    if (ended && (page.kind === 'file' || state === 'failed')) reload()
-  }, [page.kind, reload, running, state])
+    if (ended) reload()
+  }, [reload, running])
 
   return (
     <>

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { startBrowserGuestHost } from '../browser/browserGuestHost'
-import { BROWSER_DIALOG_TAB_PREFIX, type BrowserHostApi, type BrowserHostDescriptor, type BrowserHostEvent } from '../../shared/viewer/browserHost'
+import { raiseBrowserGuest, startBrowserGuestHost } from '../browser/browserGuestHost'
+import type { BrowserHostApi, BrowserHostDescriptor, BrowserHostEvent } from '../../shared/viewer/browserHost'
 
 it('retains guest nodes and navigation while switching visibility and ignores stale bootstrap records', async () => {
   let listener!: (event: BrowserHostEvent) => void
@@ -57,18 +57,22 @@ function mountAgentGuest() {
   }
 }
 
-it('keeps a dialog page out of the app seat so it stacks above the dialog', () => {
+it('raises a page above the app seat in place, so a dialog shows it without reloading it', () => {
   let listener!: (event: BrowserHostEvent) => void
   const api: BrowserHostApi = { list: async () => [], cursorArrived: vi.fn(), onEvent: callback => { listener = callback; return vi.fn() } }
   const seat = document.body.appendChild(document.createElement('div'))
   const stop = startBrowserGuestHost(api, seat)
-  const host = { bootstrapToken: 'b', partition: 'persist:example', automation: false, visible: true, bounds: { x: 0, y: 0, width: 10, height: 10 } }
-  listener({ type: 'update', host: { ...host, tabId: 'tab' } })
-  listener({ type: 'update', host: { ...host, tabId: `${BROWSER_DIALOG_TAB_PREFIX}preview` } })
+  const host = { tabId: 'tab', bootstrapToken: 'b', partition: 'persist:example', automation: false, visible: true, bounds: { x: 0, y: 0, width: 10, height: 10 } }
+  listener({ type: 'update', host })
+  const guest = document.querySelector<HTMLElement>('.dc-browser-guest')!
+  const page = guest.querySelector('webview')
 
-  const [inSeat, inDialog] = [...document.querySelectorAll('.dc-browser-guest')]
-  expect(seat.contains(inSeat)).toBe(true)
-  expect(seat.contains(inDialog)).toBe(false)
+  const lower = raiseBrowserGuest('tab')
+  expect(guest.dataset.layer).toBe('dialog')
+  lower()
+  expect(guest.dataset.layer).toBeUndefined()
+  expect(seat.contains(guest)).toBe(true)
+  expect(guest.querySelector('webview')).toBe(page)
   stop()
   seat.remove()
 })

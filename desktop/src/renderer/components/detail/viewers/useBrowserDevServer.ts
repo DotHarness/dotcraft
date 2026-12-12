@@ -63,8 +63,8 @@ function useNotListening(port: number | null, probe: boolean, revision: unknown)
   return quiet
 }
 
-export function useBrowserDevServer(params: { threadId: string | null; tabId: string; currentUrl: string }): BrowserDevServer {
-  const scope = useDevServerScope(params.threadId)
+export function useBrowserDevServer(params: { threadId: string | null; tabId: string; currentUrl: string; folder?: string }): BrowserDevServer {
+  const scope = useDevServerScope(params.threadId, params.folder)
   const list = useDevServers(scope)
   const port = devServerPortOfUrl(params.currentUrl)
   const server = boundServer(list, port)

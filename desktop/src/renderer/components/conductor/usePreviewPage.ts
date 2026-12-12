@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useState, type RefObject } from 'react'
-import { BROWSER_DIALOG_TAB_PREFIX } from '../../../shared/viewer/browserHost'
-import { useConductorPreviewStore, type PreviewPage } from '../../stores/conductorPreviewStore'
+import { raiseBrowserGuest } from '../../browser/browserGuestHost'
+import type { PreviewFile } from '../../stores/conductorPreviewStore'
 import type { WatchedChat } from '../../stores/sideChatStore'
 
 export type PreviewPageState = 'loading' | 'ready' | 'failed'
 
-const PICTURE_DELAY_MS = 1000
-
-async function pageUrl({ workspacePath, projectId }: WatchedChat, page: PreviewPage): Promise<string> {
-  if (page.kind === 'server') return page.url
+async function pageUrl({ workspacePath, projectId }: WatchedChat, page: PreviewFile): Promise<string> {
   const { url } = await window.api.workspace.viewer.toViewerUrl({
     absolutePath: page.path,
     scope: { workspacePath, projectKey: projectId }
@@ -16,7 +13,12 @@ async function pageUrl({ workspacePath, projectId }: WatchedChat, page: PreviewP
   return url
 }
 
-export function usePreviewPage(chat: WatchedChat, page: PreviewPage, body: RefObject<HTMLElement | null>): {
+export function usePreviewPage(
+  chat: WatchedChat,
+  page: PreviewFile,
+  body: RefObject<HTMLElement | null>,
+  onPageShown: (body: HTMLElement | null) => void
+): {
   tabId: string | null
   state: PreviewPageState
   reload: () => void
@@ -24,21 +26,18 @@ export function usePreviewPage(chat: WatchedChat, page: PreviewPage, body: RefOb
   const [tabId, setTabId] = useState<string | null>(null)
   const [state, setState] = useState<PreviewPageState>('loading')
   const [attempt, setAttempt] = useState(0)
-  const [loads, setLoads] = useState(0)
 
   useEffect(() => {
     const { browser } = window.api.workspace.viewer
-    const id = `${BROWSER_DIALOG_TAB_PREFIX}${crypto.randomUUID()}`
+    const id = `preview-page:${crypto.randomUUID()}`
+    const lower = raiseBrowserGuest(id)
     let disposed = false
     let failed = false
     setState('loading')
     const stopListening = browser.onEvent((event) => {
       if (event.tabId !== id) return
       if (event.type === 'did-start-loading') failed = false
-      else if (event.type === 'did-stop-loading' && !failed) {
-        setState('ready')
-        setLoads((value) => value + 1)
-      }
+      else if (event.type === 'did-stop-loading' && !failed) setState('ready')
       else if (event.type === 'did-fail-load' || event.type === 'crashed') {
         failed = true
         setState('failed')
@@ -55,6 +54,7 @@ export function usePreviewPage(chat: WatchedChat, page: PreviewPage, body: RefOb
     return () => {
       disposed = true
       stopListening()
+      lower()
       setTabId(null)
       void browser.destroy({ tabId: id })
     }
@@ -71,6 +71,7 @@ export function usePreviewPage(chat: WatchedChat, page: PreviewPage, body: RefOb
         void browser.setBounds({ tabId, x: Math.round(left), y: Math.round(top), width: Math.round(width), height: Math.round(height) })
       }
       void browser.setVisible({ tabId, visible })
+      onPageShown(visible ? element : null)
     }
     place()
     const observer = new ResizeObserver(place)
@@ -79,20 +80,9 @@ export function usePreviewPage(chat: WatchedChat, page: PreviewPage, body: RefOb
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', place)
+      onPageShown(null)
     }
-  }, [body, state, tabId])
-
-  useEffect(() => {
-    if (!tabId || state !== 'ready' || page.kind !== 'server') return
-    const timer = window.setTimeout(() => {
-      if (!body.current?.clientWidth) return
-      window.api.workspace.viewer.browser.capture({ tabId }).then(
-        (picture) => useConductorPreviewStore.getState().setPicture(page.url, picture),
-        () => undefined
-      )
-    }, PICTURE_DELAY_MS)
-    return () => window.clearTimeout(timer)
-  }, [body, loads, page, state, tabId])
+  }, [body, onPageShown, state, tabId])
 
   const reload = useCallback(() => {
     if (state !== 'ready' || !tabId) {

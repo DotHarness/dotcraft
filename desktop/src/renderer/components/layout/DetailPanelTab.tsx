@@ -21,7 +21,7 @@ export interface DetailPanelTabProps {
   ariaControls?: string
   onActivate: () => void
   onClose?: () => void
-  onContextMenu: (position: ContextMenuPosition) => void
+  onContextMenu?: (position: ContextMenuPosition) => void
   className?: string
 }
 
@@ -57,7 +57,7 @@ export function DetailPanelTab({
   }, [label])
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
-    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+    if (onContextMenu && (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) {
       event.preventDefault()
       const rect = event.currentTarget.getBoundingClientRect()
       onContextMenu({ x: rect.left, y: rect.bottom + 4 })
@@ -93,10 +93,10 @@ export function DetailPanelTab({
       data-active={active ? 'true' : undefined}
       data-has-badge={badge !== undefined ? 'true' : undefined}
       data-pinned={onClose ? undefined : 'true'}
-      onContextMenu={(e) => {
+      onContextMenu={onContextMenu && ((e) => {
         e.preventDefault()
         onContextMenu({ x: e.clientX, y: e.clientY })
-      }}
+      })}
       onAuxClick={(e) => {
         if (e.button === 1 && onClose) {
           e.preventDefault()

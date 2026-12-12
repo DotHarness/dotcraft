@@ -2824,6 +2824,7 @@ export const MESSAGES_KO = {
   'conductor.preview.page': '페이지',
   'conductor.preview.file': '파일',
   'conductor.preview.chat': '채팅',
+  'conductor.preview.tabs': '브라우저 탭',
   'conductor.preview.failedTitle': '이 페이지를 불러올 수 없습니다',
   'conductor.preview.failedBody': '파일이 삭제되었거나 서버가 중지되었을 수 있습니다. 채팅에 복구를 요청하거나 다시 시도하세요.',
   'conductor.preview.chatFailed': '이 채팅을 열 수 없습니다',

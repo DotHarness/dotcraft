@@ -2446,6 +2446,7 @@ export const MESSAGES_EN = {
   'conductor.preview.page': 'Page',
   'conductor.preview.file': 'File',
   'conductor.preview.chat': 'Chat',
+  'conductor.preview.tabs': 'Browser tabs',
   'conductor.preview.failedTitle': 'This page could not be loaded',
   'conductor.preview.failedBody': 'Its file may be gone or its server may have stopped. Ask the chat to bring it back, or try again.',
   'conductor.preview.chatFailed': 'Could not open this chat',

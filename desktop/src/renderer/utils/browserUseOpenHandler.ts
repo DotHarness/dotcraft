@@ -4,7 +4,7 @@ import type { BrowserUseClosePayload, BrowserUseOpenPayload } from '../../shared
 import { useUIStore } from '../stores/uiStore'
 import { useDetailPanelStore } from '../stores/detailPanelStore'
 
-function matchesPreviewUrl(currentUrl: string, previewUrl: string): boolean {
+export function matchesPreviewUrl(currentUrl: string, previewUrl: string): boolean {
   const port = devServerPortOfUrl(previewUrl)
   if (port !== null) return devServerPortOfUrl(currentUrl) === port
   try {
