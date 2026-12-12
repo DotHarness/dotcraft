@@ -263,6 +263,32 @@ describe('Persistent reasoning UI', () => {
     expect(screen.queryByRole('switch', { name: 'Persistent mode' })).toBeNull()
   })
 
+  it('toggles Available reasoning levels and resets to Use default', () => {
+    useComposerPreferencesStore.setState({
+      visibleReasoningEfforts: [...DEFAULT_VISIBLE_REASONING_EFFORTS]
+    })
+    useProvidersStore.setState({ providers: [], status: 'ready' })
+    useModelCatalogStore.setState({ catalogs: new Map() })
+
+    render(
+      <LocaleProvider loadSettings={false}>
+        <ReasoningLevelsRows />
+      </LocaleProvider>
+    )
+
+    const trigger = screen.getByRole('button', { name: 'Available reasoning levels' })
+    expect(trigger.textContent).toContain('Use default')
+
+    fireEvent.click(trigger)
+    const ultraItem = screen.getByRole('menuitemcheckbox', { name: 'Ultra' })
+    expect(ultraItem.getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(ultraItem)
+    expect(trigger.textContent).toContain('5 selected')
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Use default' }))
+    expect(trigger.textContent).toContain('Use default')
+  })
+
   it('distinguishes Ultra and Persistent visual states across trigger pill, header, and slider', () => {
     useComposerPreferencesStore.setState({
       visibleReasoningEfforts: [...DEFAULT_VISIBLE_REASONING_EFFORTS, 'max', 'ultra', 'persistent']

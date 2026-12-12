@@ -1,14 +1,19 @@
-import { useEffect, type JSX } from 'react'
-import { SELECTABLE_REASONING_LEVELS, type VisibleReasoningEffort } from '../../../../shared/reasoningVisibility'
+import { useEffect, useState, type JSX } from 'react'
+import { Check } from 'lucide-react'
+import {
+  DEFAULT_VISIBLE_REASONING_EFFORTS,
+  SELECTABLE_REASONING_LEVELS,
+  type VisibleReasoningEffort
+} from '../../../../shared/reasoningVisibility'
 import type { MessageKey } from '../../../../shared/locales'
 import { useT } from '../../../contexts/LocaleContext'
 import { useModelCatalog } from '../../../hooks/useModelCatalog'
 import { useComposerPreferencesStore } from '../../../stores/composerPreferencesStore'
 import { useConnectionStore } from '../../../stores/connectionStore'
 import { useModelCatalogStore } from '../../../stores/modelCatalogStore'
+import { tryNormalizeProviderProtocol } from '../../../../shared/providerProtocols'
 import { useProvidersStore } from '../../../stores/providersStore'
 import { addToast } from '../../../stores/toastStore'
-import { Checkbox } from '../../ui/Checkbox'
 import { PillDropdown } from '../../ui/PillDropdown'
 import { PillSwitch } from '../../ui/PillSwitch'
 import { SettingsRow } from '../SettingsGroup'
@@ -20,6 +25,74 @@ const levelLabelKeys: Record<(typeof SELECTABLE_REASONING_LEVELS)[number], Messa
   extraHigh: 'composer.reasoning.extraHigh',
   max: 'composer.reasoning.max',
   ultra: 'composer.reasoning.ultra'
+}
+
+const DEFAULT_LEVEL_SET = new Set<VisibleReasoningEffort>(DEFAULT_VISIBLE_REASONING_EFFORTS)
+
+function ReasoningMenuItem({
+  label,
+  role,
+  checked,
+  disabled = false,
+  muted = false,
+  onSelect
+}: {
+  label: string
+  role: 'menuitem' | 'menuitemcheckbox'
+  checked?: boolean
+  disabled?: boolean
+  muted?: boolean
+  onSelect: () => void
+}): JSX.Element {
+  const [hover, setHover] = useState(false)
+  return (
+    <button
+      type="button"
+      role={role}
+      aria-checked={role === 'menuitemcheckbox' ? checked : undefined}
+      disabled={disabled}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      onClick={onSelect}
+      style={{
+        width: '100%',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '12px',
+        border: 'none',
+        borderRadius: '8px',
+        padding: '7px 9px',
+        background: hover && !disabled ? 'var(--sidebar-control-hover)' : 'transparent',
+        color: muted ? 'var(--text-secondary)' : checked ? 'var(--text-primary)' : 'var(--text-secondary)',
+        fontSize: '12.5px',
+        fontWeight: checked ? 500 : 400,
+        lineHeight: 1.35,
+        textAlign: 'left',
+        cursor: disabled ? 'not-allowed' : 'pointer',
+        opacity: disabled ? 0.45 : 1,
+        transition: 'background-color 80ms ease'
+      }}
+    >
+      <span>{label}</span>
+      {role === 'menuitemcheckbox' && (
+        <span
+          aria-hidden
+          style={{
+            width: '14px',
+            height: '14px',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+            color: 'var(--text-primary)'
+          }}
+        >
+          {checked && <Check size={14} strokeWidth={2.2} />}
+        </span>
+      )}
+    </button>
+  )
 }
 
 export function ReasoningLevelsRows(): JSX.Element {
@@ -54,6 +127,7 @@ export function ReasoningLevelsRows(): JSX.Element {
     const store = useModelCatalogStore.getState()
     if (store.scopeKey !== catalogScopeKey) return
     for (const provider of providers) {
+      if (!provider.backendId && tryNormalizeProviderProtocol(provider.protocol) === null) continue
       void store.loadIfNeeded(false, provider.id)
     }
   }, [catalogAvailable, catalogRevision, catalogScopeKey, providers])
@@ -67,7 +141,13 @@ export function ReasoningLevelsRows(): JSX.Element {
       model.reasoning?.supportedEfforts.some((option) => option.effort === 'persistent')
     )
   )
-  const levelCount = visible.filter((effort) => effort !== 'persistent').length
+  const selectedLevels = visible.filter((effort) => effort !== 'persistent')
+  const levelCount = selectedLevels.length
+  const usingDefaults = levelCount === DEFAULT_LEVEL_SET.size
+    && selectedLevels.every((effort) => DEFAULT_LEVEL_SET.has(effort))
+  const triggerLabel = usingDefaults
+    ? t('settings.general.reasoningLevelsDefault')
+    : t('settings.general.reasoningLevelsSelected', { count: levelCount })
 
   function save(next: VisibleReasoningEffort[]): void {
     void useComposerPreferencesStore.getState().saveVisibleReasoningEfforts(next).catch((error: unknown) => {
@@ -79,6 +159,14 @@ export function ReasoningLevelsRows(): JSX.Element {
     save(on ? [...visible, effort] : visible.filter((item) => item !== effort))
   }
 
+  function resetToDefault(close: () => void): void {
+    const next: VisibleReasoningEffort[] = visible.includes('persistent')
+      ? [...DEFAULT_VISIBLE_REASONING_EFFORTS, 'persistent']
+      : [...DEFAULT_VISIBLE_REASONING_EFFORTS]
+    save(next)
+    close()
+  }
+
   return (
     <>
       <SettingsRow
@@ -86,22 +174,34 @@ export function ReasoningLevelsRows(): JSX.Element {
         description={t('settings.general.reasoningLevelsHint')}
         control={
           <PillDropdown
-            label={t('settings.general.reasoningLevelsSelected', { count: levelCount })}
+            label={triggerLabel}
             ariaLabel={t('settings.general.reasoningLevels')}
+            panelMinWidth={210}
           >
-            {() => (
-              <div role="group" aria-label={t('settings.general.reasoningLevels')} style={{ display: 'grid', gap: '2px', padding: '4px' }}>
-                {SELECTABLE_REASONING_LEVELS.map((effort) => (
-                  <Checkbox
-                    key={effort}
-                    checked={visible.includes(effort)}
-                    // Keep one level so the picker always has a scale.
-                    disabled={levelCount === 1 && visible.includes(effort)}
-                    label={t(levelLabelKeys[effort])}
-                    onChange={(checked) => toggle(effort, checked)}
-                    style={{ padding: '6px 8px' }}
-                  />
-                ))}
+            {(close) => (
+              <div role="group" aria-label={t('settings.general.reasoningLevels')} style={{ display: 'grid', gap: '2px' }}>
+                <ReasoningMenuItem
+                  role="menuitem"
+                  label={t('settings.general.reasoningLevelsDefault')}
+                  muted={!usingDefaults}
+                  onSelect={() => resetToDefault(close)}
+                />
+                <div role="separator" style={{ height: '1px', background: 'var(--border-subtle)', margin: '4px 6px' }} />
+                {SELECTABLE_REASONING_LEVELS.map((effort) => {
+                  const checked = visible.includes(effort)
+                  // Keep one level so the picker always has a scale.
+                  const disabled = levelCount === 1 && checked
+                  return (
+                    <ReasoningMenuItem
+                      key={effort}
+                      role="menuitemcheckbox"
+                      checked={checked}
+                      disabled={disabled}
+                      label={t(levelLabelKeys[effort])}
+                      onSelect={() => toggle(effort, !checked)}
+                    />
+                  )
+                })}
               </div>
             )}
           </PillDropdown>

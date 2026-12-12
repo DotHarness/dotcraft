@@ -176,7 +176,12 @@ export function isStoredApiKey(draft: Pick<ProviderDraft, 'apiKey'>): boolean {
   return draft.apiKey === STORED_API_KEY
 }
 
+export function providerHasUnsupportedProtocol(provider: Pick<ProviderInfoWire, 'backendId' | 'protocol'>): boolean {
+  return !provider.backendId && tryNormalizeProviderProtocol(provider.protocol) === null
+}
+
 export function providerUsable(provider: ProviderInfoWire): boolean {
+  if (providerHasUnsupportedProtocol(provider)) return false
   if (provider.isAuthenticated !== undefined) return provider.isAuthenticated === true
   if (provider.managedBy === 'modelService' || provider.backendId) return true
   return provider.hasApiKey
@@ -187,6 +192,9 @@ export function providerProblem(
   backends: readonly ProviderBackendInfo[] | null,
   t: Translate
 ): string | null {
+  if (providerHasUnsupportedProtocol(provider)) {
+    return t('settings.llm.providerProtocolUnsupported', { protocol: provider.protocol || 'unknown' })
+  }
   if (provider.backendId) {
     if (backends && !backends.some((backend) => backend.id === provider.backendId)) {
       return t('settings.llm.providerBackendUnavailable')
@@ -209,12 +217,15 @@ export function providerDetails(
 ): string {
   const backend = provider.backendId ? backends?.find((candidate) => candidate.id === provider.backendId) : null
   const preset = providerPresetIdFor(provider)
+  const formatLabel = providerHasUnsupportedProtocol(provider)
+    ? t('settings.llm.providerProtocolUnsupported', { protocol: provider.protocol || 'unknown' })
+    : preset === 'custom'
+      ? t(`providerPreset.format.${normalizeProviderProtocol(provider.protocol)}`)
+      : t(`providerPreset.${preset as 'chatgpt' | 'openai' | 'anthropic' | 'deepseek'}`)
   return [
     provider.backendId
       ? backend?.displayName ?? provider.backendId
-      : preset === 'custom'
-        ? t(`providerPreset.format.${normalizeProviderProtocol(provider.protocol)}`)
-        : t(`providerPreset.${preset as 'chatgpt' | 'openai' | 'anthropic' | 'deepseek'}`),
+      : formatLabel,
     provider.endPoint.trim() || null,
     provider.managedBy === 'modelService' && provider.isAuthenticated ? t('settings.llm.managedByService') : null
   ].filter(Boolean).join(' · ')

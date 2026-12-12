@@ -15,7 +15,7 @@ import { canProviderCreateImages } from '../panels/imageGeneration/imageGenerati
 import type { ProviderInfoWire } from '../providerInfo'
 import { ProviderModelSummary } from '../ProviderModelSummary'
 import { SettingsEmptyRow, SettingsGroup, SettingsRow } from '../SettingsGroup'
-import { providerDetails, providerProblem } from './providerDraft'
+import { providerDetails, providerHasUnsupportedProtocol, providerProblem } from './providerDraft'
 import { ProviderIdentityIcon } from './ProviderIdentityIcon'
 import { ProviderUsageMeter } from './ProviderUsageMeter'
 
@@ -99,24 +99,41 @@ export function ProviderListGroup({
             ? workspacePreference
             : findProviderPreference(providerPreferences, provider.id)
           const problem = providerProblem(provider, providerBackends, t)
+          const unsupportedProtocol = providerHasUnsupportedProtocol(provider)
+          const activateRow = (): void => {
+            if (applying) return
+            if (unsupportedProtocol) {
+              if (editingEnabled) onEdit(provider)
+              return
+            }
+            if (!active) onUse(provider.id)
+          }
           return (
             <div
               key={provider.id}
               role="button"
               tabIndex={0}
-              aria-label={t('settings.llm.useProviderAria', { name: provider.displayName })}
-              aria-pressed={active}
-              aria-disabled={applying || undefined}
-              onClick={() => {
-                if (!active && !applying) onUse(provider.id)
-              }}
+              aria-label={unsupportedProtocol
+                ? t('settings.llm.editProviderAria', { name: provider.displayName })
+                : t('settings.llm.useProviderAria', { name: provider.displayName })}
+              aria-pressed={unsupportedProtocol ? undefined : active}
+              aria-disabled={applying || (unsupportedProtocol && !editingEnabled) || undefined}
+              onClick={activateRow}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
                   event.preventDefault()
-                  if (!active && !applying) onUse(provider.id)
+                  activateRow()
                 }
               }}
-              style={providerRowStyle(active)}
+              style={{
+                ...providerRowStyle(active),
+                ...(unsupportedProtocol
+                  ? {
+                      borderColor: 'color-mix(in srgb, var(--warning-text) 40%, var(--border-default))',
+                      cursor: editingEnabled ? 'pointer' : 'default'
+                    }
+                  : {})
+              }}
             >
               <ActionTooltip label={providerDetails(provider, providerBackends, t)}>
                 <span style={{ display: 'inline-flex', flexShrink: 0 }}>

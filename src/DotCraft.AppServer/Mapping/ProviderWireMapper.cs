@@ -41,8 +41,23 @@ public static class ProviderContractMapper
         bool managedByModelService = false)
     {
         var custom = !string.IsNullOrWhiteSpace(provider.BackendId);
-        var protocol = custom ? runtime?.Protocol ?? provider.Protocol : ModelProviderProtocols.Normalize(provider.Protocol);
+        var normalizedProtocol = string.Empty;
+        var protocolValid = custom || ModelProviderProtocols.TryNormalize(provider.Protocol, out normalizedProtocol);
+        var protocol = custom
+            ? runtime?.Protocol ?? provider.Protocol
+            : protocolValid
+                ? normalizedProtocol
+                : provider.Protocol?.Trim() ?? string.Empty;
         var authMethod = custom ? runtime?.AuthMethod ?? provider.AuthMethod : ModelProviderAuthMethods.Normalize(provider.AuthMethod);
+        var builtInValid = !custom && protocolValid
+            && (!ModelProviderAuthMethods.IsChatGptOAuth(authMethod) || ModelProviderProtocols.IsOpenAIProtocol(protocol));
+        var emptyCapabilities = new ModelProviderCapabilities
+        {
+            StreamingChat = false,
+            ToolCalling = false,
+            ModelListing = false,
+            TokenUsageReporting = false
+        };
         return new Contract.ProviderInfo
         {
             Id = id,
@@ -64,11 +79,13 @@ public static class ProviderContractMapper
             StreamIdleTimeoutMs = provider.StreamIdleTimeoutMs,
             SupportsImageGeneration = custom
                 ? runtime is { IsRemote: false, Capabilities.ImageGeneration: true }
-                : ModelProviderResolver.ResolveImageGenerationSupport(provider),
+                : builtInValid && ModelProviderResolver.ResolveImageGenerationSupport(provider),
             AuthMethod = authMethod,
             Capabilities = MapProviderCapabilities(custom
-                ? runtime?.Capabilities ?? new ModelProviderCapabilities { StreamingChat = false, ToolCalling = false, ModelListing = false, TokenUsageReporting = false }
-                : ModelProviderCapabilities.ForProtocol(protocol))
+                ? runtime?.Capabilities ?? emptyCapabilities
+                : builtInValid
+                    ? ModelProviderCapabilities.ForProtocol(protocol)
+                    : emptyCapabilities)
         };
     }
 

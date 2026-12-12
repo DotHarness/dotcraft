@@ -330,6 +330,48 @@ public sealed class ProviderManagementTests : IDisposable
         Assert.Equal("MissingApiKey", result.GetProperty("errorCode").GetString());
     }
 
+    [Fact]
+    public async Task ProviderList_IsolatesUnsupportedProtocolProviderWithoutBlockingValidProviders()
+    {
+        using var harness = new CoreAppServerTestHarness(workspaceCraftPath: _workspaceCraftPath);
+        await WritePersonalConfigAsync(harness, """
+            {
+              "ProviderId": "openai",
+              "Providers": {
+                "openai": {
+                  "DisplayName": "OpenAI",
+                  "Protocol": "openai-responses",
+                  "ApiKey": "sk-openai"
+                },
+                "deepseek": {
+                  "DisplayName": "DeepSeek",
+                  "Protocol": "anthropic",
+                  "ApiKey": "sk-deepseek",
+                  "EndPoint": "https://api.deepseek.com/anthropic"
+                }
+              }
+            }
+            """);
+
+        await harness.InitializeAsync();
+        await harness.ExecuteRequestAsync(harness.BuildRequest(DotCraft.Protocol.AppServer.AppServerMethodNames.ProviderList, new { }));
+        var result = AssertSingleResult(await harness.Transport.WaitAndDrainAsync(1, TimeSpan.FromSeconds(5))).RootElement.GetProperty("result");
+        var providers = result.GetProperty("providers").EnumerateArray().ToList();
+
+        Assert.Equal(2, providers.Count);
+
+        var deepseek = Assert.Single(providers, item => item.GetProperty("id").GetString() == "deepseek");
+        Assert.Equal("anthropic", deepseek.GetProperty("protocol").GetString());
+        Assert.False(deepseek.GetProperty("supportsImageGeneration").GetBoolean());
+        Assert.False(deepseek.GetProperty("capabilities").GetProperty("streamingChat").GetBoolean());
+        Assert.False(deepseek.GetProperty("capabilities").GetProperty("modelListing").GetBoolean());
+
+        var openai = Assert.Single(providers, item => item.GetProperty("id").GetString() == "openai");
+        Assert.Equal("openai-responses", openai.GetProperty("protocol").GetString());
+        Assert.True(openai.GetProperty("capabilities").GetProperty("streamingChat").GetBoolean());
+        Assert.True(openai.GetProperty("capabilities").GetProperty("modelListing").GetBoolean());
+    }
+
     private static async Task WritePersonalConfigAsync(CoreAppServerTestHarness harness, string json)
     {
         var path = harness.Monitor.Current.GlobalConfigPath!;

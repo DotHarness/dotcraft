@@ -1,4 +1,4 @@
-import { normalizeProviderProtocol } from '../../../shared/providerProtocols'
+import { tryNormalizeProviderProtocol } from '../../../shared/providerProtocols'
 
 interface ProviderCapabilitiesWire {
   streamingChat?: boolean
@@ -47,7 +47,9 @@ export function normalizeProviderList(value: unknown): ProviderInfoWire[] {
         backendId: typeof raw.backendId === 'string' ? raw.backendId : undefined,
         pluginId: typeof raw.pluginId === 'string' && raw.pluginId ? raw.pluginId : undefined,
         displayName: typeof raw.displayName === 'string' && raw.displayName.trim() !== '' ? raw.displayName : id,
-        protocol: raw.backendId && typeof raw.protocol === 'string' ? raw.protocol : normalizeProviderProtocol(raw.protocol),
+        protocol: raw.backendId && typeof raw.protocol === 'string'
+          ? raw.protocol
+          : tryNormalizeProviderProtocol(raw.protocol) ?? (typeof raw.protocol === 'string' ? raw.protocol.trim() : ''),
         apiKey: typeof raw.apiKey === 'string' ? raw.apiKey : null,
         managedBy: raw.managedBy,
         isAuthenticated: raw.isAuthenticated,

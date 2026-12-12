@@ -25,6 +25,7 @@ import {
   canConfigureImageGeneration,
   draftBuiltInProtocol,
   providerConnectionMode,
+  providerHasUnsupportedProtocol,
   type ProviderDraft
 } from './providerDraft'
 import {
@@ -95,6 +96,7 @@ export function ProviderEditor({
   const auth = preset ? providerPresetAuth(preset, draft.authMethod) : null
   const connectionMode = providerConnectionMode(draft, knownBackends)
   const backendUnavailable = draft.backendId !== null && backends !== null && preset === null
+  const savedProtocolUnsupported = savedProvider !== null && providerHasUnsupportedProtocol(savedProvider)
   const presetOptions: SelectOption[] = presets.map((item) => ({
     value: item.id,
     label: item.label,
@@ -206,6 +208,13 @@ export function ProviderEditor({
                     onValueChange={selectAuthMethod}
                   />
                 )}
+          />
+        )}
+        {savedProtocolUnsupported && savedProvider && (
+          <SettingsRow
+            label={t('settings.llm.providerProtocolUnsupported', { protocol: savedProvider.protocol || 'unknown' })}
+            description={t('settings.llm.providerProtocolUnsupportedHint', { protocol: savedProvider.protocol || 'unknown' })}
+            control={<StatusIndicator tone="warning" label={savedProvider.protocol || 'unknown'} />}
           />
         )}
         {draft.preset === 'custom' && (

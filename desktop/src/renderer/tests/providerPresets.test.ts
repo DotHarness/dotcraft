@@ -21,7 +21,7 @@ import {
   type ProviderPresetId
 } from '../components/settings/providers/providerPresets'
 import { providerCreateValue } from '../components/settings/providerConfigWrites'
-import type { ProviderInfoWire } from '../components/settings/providerInfo'
+import { normalizeProviderList, type ProviderInfoWire } from '../components/settings/providerInfo'
 
 const t = (key: Parameters<typeof translate>[1], vars?: Record<string, string | number>): string => translate('en', key, vars)
 const plugin: ProviderBackendInfo = {
@@ -36,6 +36,26 @@ function saved(overrides: Partial<ProviderInfoWire>): ProviderInfoWire {
 }
 
 describe('provider availability', () => {
+  it('preserves unsupported protocols, marks only that provider unusable, and surfaces a warning', () => {
+    const normalized = normalizeProviderList({
+      providers: [
+        { id: 'deepseek', displayName: 'DeepSeek', protocol: 'anthropic', hasApiKey: true, endPoint: 'https://api.deepseek.com/anthropic' },
+        { id: 'openai', displayName: 'OpenAI', protocol: 'openai-responses', hasApiKey: true, endPoint: '' }
+      ]
+    })
+    const deepseek = normalized.find((p) => p.id === 'deepseek')!
+    const openai = normalized.find((p) => p.id === 'openai')!
+
+    expect(deepseek.protocol).toBe('anthropic')
+    expect(providerUsable(deepseek)).toBe(false)
+    expect(providerProblem(deepseek, [], t)).toBe('Unsupported protocol (anthropic)')
+    expect(providerPresetMark(deepseek)).toBeNull()
+
+    expect(openai.protocol).toBe('openai-responses')
+    expect(providerUsable(openai)).toBe(true)
+    expect(providerProblem(openai, [], t)).toBeNull()
+  })
+
   it('lets users select a service-managed native provider until authentication fails', () => {
     const provider = saved({ managedBy: 'modelService', hasApiKey: false })
     expect(providerUsable(provider)).toBe(true)

@@ -4,7 +4,7 @@ import type { ProviderInfoWire } from '../providerInfo'
 import { findProvider } from '../panels/subAgentModels/subAgentModels'
 import { SettingsSelect, type SettingsSelectOption } from '../ui/SettingsSelect'
 import { ProviderPresetMark } from './ProviderPresetMark'
-import { providerUsable } from './providerDraft'
+import { providerHasUnsupportedProtocol, providerUsable } from './providerDraft'
 import { providerPresetMark } from './providerPresets'
 
 interface ProviderSelectProps {
@@ -31,13 +31,16 @@ export function ProviderSelect({
   const t = useT()
   const selected = findProvider(providers, value)
   const options: SettingsSelectOption[] = providers.map((provider) => {
-    const ready = !requireReady || providerUsable(provider)
+    const unsupportedProtocol = providerHasUnsupportedProtocol(provider)
+    const ready = !unsupportedProtocol && (!requireReady || providerUsable(provider))
     return {
       value: provider.id,
       label: provider.displayName,
       icon: <ProviderPresetMark mark={providerPresetMark(provider)} pluginId={provider.pluginId} size={15} />,
       disabled: !ready,
-      description: ready ? undefined : t('settings.llm.subAgentModels.signedOut')
+      description: unsupportedProtocol
+        ? t('settings.llm.providerProtocolUnsupported', { protocol: provider.protocol || 'unknown' })
+        : ready ? undefined : t('settings.llm.subAgentModels.signedOut')
     }
   })
   if (value && !selected) {

@@ -248,6 +248,7 @@ export function providerPresetMark(provider: ProviderConnectionShape): ProviderM
   if (preset === 'anthropic' || preset === 'google' || preset === 'deepseek') return preset
   if (preset === 'custom') {
     const protocol = tryNormalizeProviderProtocol(provider.protocol)
+    if (protocol === null) return null
     if (protocol === ANTHROPIC_MESSAGES_PROTOCOL) return 'anthropic'
     if (protocol === GOOGLE_INTERACTIONS_PROTOCOL) return 'google'
     return 'openai'
