@@ -336,7 +336,6 @@ function WindowFrame({
         height: '100%',
         width: '100%',
         overflow: 'hidden',
-        isolation: 'isolate',
         borderRadius: useRendererRadius && !maximized ? 'var(--shell-window-radius)' : 0,
         boxShadow: 'inset 0 0 0 1px var(--shell-chrome-border)'
       }}

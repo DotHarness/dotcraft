@@ -136,6 +136,7 @@ export function ThreePanel({ sidebar, conversation, detail }: ThreePanelProps): 
     return () => window.clearTimeout(timer)
   }, [effectiveDetailPanelVisible])
   const detailFrameWidth = effectiveDetailPanelVisible ? detailShellWidth : closingDetailWidth
+  const detailContentInset = !fullView && (effectiveDetailPanelVisible || closingDetailWidth != null) ? 1 : 0
 
   useEffect(() => {
     const element = mainSurfaceRef.current
@@ -329,7 +330,14 @@ export function ThreePanel({ sidebar, conversation, detail }: ThreePanelProps): 
           <div
             data-testid="detail-panel-content-clip"
             data-detail-panel-viewport
-            style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}
+            style={{
+              position: 'absolute',
+              top: 0,
+              right: 0,
+              bottom: 0,
+              left: `${detailContentInset}px`,
+              overflow: 'hidden'
+            }}
           >
             {detailFrameWidth != null && (
               <div
@@ -339,7 +347,7 @@ export function ThreePanel({ sidebar, conversation, detail }: ThreePanelProps): 
                   top: 0,
                   bottom: 0,
                   left: 0,
-                  width: `${detailFrameWidth}px`,
+                  width: `${Math.max(0, detailFrameWidth - detailContentInset)}px`,
                   display: 'flex',
                   flexDirection: 'column'
                 }}

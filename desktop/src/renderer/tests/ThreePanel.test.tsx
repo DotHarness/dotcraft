@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest'
-import { resolveDetailPanelWidth } from '../components/layout/ThreePanel'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { ThreePanel, resolveDetailPanelWidth } from '../components/layout/ThreePanel'
+import { useDetailPanelStore } from '../stores/detailPanelStore'
+import { useThreadStore } from '../stores/threadStore'
 import { DETAIL_DEFAULT_WIDTH_RATIO, DETAIL_MIN_WIDTH } from '../stores/uiStore'
+import { installDesktopApiMock } from './desktopApiMock'
+import { setRendererTestState } from './panelTestState'
 
 describe('resolveDetailPanelWidth', () => {
   it.each([
@@ -13,5 +18,71 @@ describe('resolveDetailPanelWidth', () => {
     ['returns zero while the panel is hidden', 600, DETAIL_DEFAULT_WIDTH_RATIO, 1156, false, 0]
   ] as const)('%s', (_name, preferred, ratio, available, visible, expected) => {
     expect(resolveDetailPanelWidth(preferred, ratio, available, visible)).toBe(expected)
+  })
+})
+
+describe('ThreePanel detail divider alignment and hover glow', () => {
+  beforeEach(() => {
+    installDesktopApiMock({ platform: 'win32' })
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1916 })
+    useDetailPanelStore.getState().reset()
+    useThreadStore.getState().reset()
+    useThreadStore.setState({ activeThreadId: 'thread-1' })
+    setRendererTestState({
+      activeMainView: 'conversation',
+      sidebarPreferredCollapsed: false,
+      sidebarCollapsed: false,
+      detailPanelPreferredVisible: true,
+      detailPanelVisible: true,
+      detailPanelFullView: false,
+      detailPanelWidth: 600,
+      detailPanelWidthRatio: DETAIL_DEFAULT_WIDTH_RATIO,
+      responsiveLayout: 'full',
+      activeDetailTab: { kind: 'system', id: 'changes' },
+      openSystemTabs: ['changes'],
+      lastActiveSystemTab: 'changes'
+    })
+  })
+
+  afterEach(() => {
+    cleanup()
+  })
+
+  it('insets detail content by 1px for the divider in split view and lights up on hover', () => {
+    render(
+      <ThreePanel
+        sidebar={<div>Sidebar</div>}
+        conversation={<div>Conversation</div>}
+        detail={<div>Detail</div>}
+      />
+    )
+
+    const clip = screen.getByTestId('detail-panel-content-clip')
+    expect(clip.style.left).toBe('1px')
+
+    const glow = screen.getByTestId('detail-divider-glow')
+    expect(glow.style.opacity).toBe('0')
+
+    const separators = screen.getAllByRole('separator')
+    const detailHandle = separators[separators.length - 1]!
+    fireEvent.pointerEnter(detailHandle)
+    expect(glow.style.opacity).toBe('1')
+
+    fireEvent.pointerLeave(detailHandle)
+    expect(glow.style.opacity).toBe('0')
+  })
+
+  it('removes the 1px inset when the detail panel enters full view', () => {
+    setRendererTestState({ detailPanelFullView: true })
+
+    render(
+      <ThreePanel
+        sidebar={<div>Sidebar</div>}
+        conversation={<div>Conversation</div>}
+        detail={<div>Detail</div>}
+      />
+    )
+
+    expect(screen.getByTestId('detail-panel-content-clip').style.left).toBe('0px')
   })
 })

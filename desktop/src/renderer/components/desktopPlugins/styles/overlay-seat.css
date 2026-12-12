@@ -84,13 +84,21 @@ html[data-desktop-plugin-backdrop="true"] .dotcraft-window-frame {
   background: transparent;
 }
 
-html[data-desktop-plugin-backdrop="true"] .dotcraft-custom-menu-bar,
-html[data-desktop-plugin-backdrop="true"] .dotcraft-shell-panels {
+html[data-desktop-plugin-backdrop="true"] .dotcraft-custom-menu-bar {
+  background: var(--desktop-plugin-backdrop-surface);
+}
+
+html[data-desktop-plugin-backdrop="true"] .dotcraft-shell-panels::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
   background: var(--desktop-plugin-backdrop-surface);
 }
 
 html[data-desktop-plugin-backdrop-blur]:not([data-software-compositing]) .dotcraft-custom-menu-bar,
-html[data-desktop-plugin-backdrop-blur]:not([data-software-compositing]) .dotcraft-shell-panels {
+html[data-desktop-plugin-backdrop-blur]:not([data-software-compositing]) .dotcraft-shell-panels::before {
   -webkit-backdrop-filter: blur(var(--desktop-plugin-backdrop-blur));
   backdrop-filter: blur(var(--desktop-plugin-backdrop-blur));
 }
