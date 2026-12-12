@@ -1,8 +1,20 @@
-import { useContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  type RefObject
+} from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronRight } from 'lucide-react'
 import { useMenuAim } from '../../hooks/useMenuAim'
 import { ActionTooltip } from './ActionTooltip'
+import { ShortcutBadge } from './ShortcutBadge'
+import type { ShortcutSpec } from './shortcutKeys'
 import { LayerBoundary, LayerContext } from '../../contexts/LayerContext'
 
 export interface ContextMenuItem {
@@ -12,13 +24,13 @@ export interface ContextMenuItem {
   icon?: ReactNode
   /** Content aligned to the trailing edge, such as a selected-state check. */
   trailing?: ReactNode
-  /** Keyboard shortcut shown dimmed at the trailing edge. */
-  shortcut?: string
+  /** Keyboard shortcut shown at the trailing edge (chip for ShortcutSpec, dimmed text for string). */
+  shortcut?: string | ShortcutSpec
   detail?: ReactNode
   selection?: 'radio' | 'checkbox'
   checked?: boolean
   leadingCheck?: boolean
-  /** Native tooltip describing what the item does (shown on hover). */
+  /** Tooltip describing what the item does (shown on hover). */
   title?: string
   danger?: boolean
   disabled?: boolean
@@ -36,8 +48,12 @@ export interface ContextMenuLabel {
 
 export type ContextMenuEntry = ContextMenuItem | ContextMenuSeparator | ContextMenuLabel
 
+const MENU_ITEM_HEIGHT = 30
+const MENU_PADDING = 8
 const MENU_SEPARATOR_HEIGHT = 9
 const MENU_LABEL_HEIGHT = 26
+// Submenus meet the parent edge-to-edge (~1px seam) with a hairline on the meeting edge only.
+const SUBMENU_OVERLAP = 1
 const MENU_FOCUS_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End'])
 
 function menuItemRole(item: ContextMenuItem): 'menuitem' | 'menuitemradio' | 'menuitemcheckbox' {
@@ -97,125 +113,115 @@ interface SubmenuAnchor {
   top: number
 }
 
-export function ContextMenu({
+interface ContextMenuPanelProps {
+  items: ContextMenuEntry[]
+  left: number
+  top: number
+  menuWidth: number
+  zIndex: number
+  depth: number
+  opensLeft?: boolean
+  panelRef?: RefObject<HTMLDivElement | null>
+  autoFocusFirst?: boolean
+  onAutoFocused?: () => void
+  onPointerEnterPanel?: () => void
+  onCloseSelf?: () => void
+  onCloseAll: () => void
+}
+
+function ContextMenuPanel({
   items,
-  position,
-  onClose,
+  left,
+  top,
+  menuWidth,
   zIndex,
-  width = 200,
-  autoFocus = false,
-  ignoreOutsidePress
-}: ContextMenuProps): JSX.Element {
-  const menuRef = useRef<HTMLDivElement>(null)
-  const submenuRef = useRef<HTMLDivElement>(null)
-  const layerDepth = useContext(LayerContext)
-  const menuZIndex = zIndex ?? (layerDepth > 0 ? 10100 : 9999)
+  depth,
+  opensLeft = false,
+  panelRef: externalPanelRef,
+  autoFocusFirst = false,
+  onAutoFocused,
+  onPointerEnterPanel,
+  onCloseSelf,
+  onCloseAll
+}: ContextMenuPanelProps): JSX.Element {
+  const internalPanelRef = useRef<HTMLDivElement>(null)
+  const panelRef = externalPanelRef ?? internalPanelRef
+  const childSubmenuRef = useRef<HTMLDivElement>(null)
   const [openSubmenuIndex, setOpenSubmenuIndex] = useState<number | null>(null)
   const [submenuAnchor, setSubmenuAnchor] = useState<SubmenuAnchor | null>(null)
   const [hoveredItemIndex, setHoveredItemIndex] = useState<number | null>(null)
-  const [hoveredSubmenuItemIndex, setHoveredSubmenuItemIndex] = useState<number | null>(null)
-  const focusSubmenuOnOpenRef = useRef(false)
+  const [focusSubmenuOnOpen, setFocusSubmenuOnOpen] = useState(false)
 
-  const menuWidth = width
-  const menuItemHeight = 30
-  const menuPadding = 8
-  // The submenu meets the parent edge-to-edge (a ~1px seam, not an obvious overlap
-  // that covers the parent); that meeting edge takes a hairline — the only border on
-  // an ordinary overlay.
-  const submenuOverlap = 1
-  const estimatedHeight = estimateMenuHeight(items, menuItemHeight, menuPadding)
-
-  const left = clampMenuLeft(position.x, menuWidth)
-  const top = clampMenuTop(position.y, estimatedHeight)
   const openSubmenuItem = openSubmenuIndex == null ? null : items[openSubmenuIndex]
   const submenuItems =
     openSubmenuItem && isMenuItem(openSubmenuItem)
       ? openSubmenuItem.submenu ?? null
       : null
-  const submenuEstimatedHeight = estimateMenuHeight(submenuItems ?? [], menuItemHeight, menuPadding)
-  const submenuPreferredLeft = left + menuWidth - submenuOverlap
-  const submenuFlippedLeft = left - menuWidth + submenuOverlap
+  const submenuEstimatedHeight = estimateMenuHeight(submenuItems ?? [], MENU_ITEM_HEIGHT, MENU_PADDING)
+  const submenuPreferredLeft = left + menuWidth - SUBMENU_OVERLAP
+  const submenuFlippedLeft = left - menuWidth + SUBMENU_OVERLAP
   const submenuOpensLeft = submenuPreferredLeft + menuWidth + 8 > window.innerWidth
   const submenuLeft = clampMenuLeft(submenuOpensLeft ? submenuFlippedLeft : submenuPreferredLeft, menuWidth)
   const submenuTop = clampMenuTop(submenuAnchor?.top ?? top, submenuEstimatedHeight)
-  const submenuLeftOffset = submenuLeft - left
-  const submenuTopOffset = submenuTop - top
+
   const {
     track: trackMenuAim,
     guard: guardMenuAim,
     cancel: cancelMenuAim
   } = useMenuAim({
-    submenuRef,
+    submenuRef: childSubmenuRef,
     side: submenuOpensLeft ? 'left' : 'right'
   })
 
   useEffect(() => {
-    function handleMouseDown(e: MouseEvent): void {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node) && !ignoreOutsidePress?.(e)) {
-        cancelMenuAim()
-        onClose()
-      }
-    }
-    function handleKeyDown(e: KeyboardEvent): void {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        cancelMenuAim()
-        onClose()
-      } else if (moveMenuFocus(submenuRef.current?.contains(document.activeElement) ? submenuRef.current : menuRef.current, e.key)) {
-        e.preventDefault()
-      }
-    }
-    document.addEventListener('mousedown', handleMouseDown)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', handleMouseDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [cancelMenuAim, ignoreOutsidePress, onClose])
+    if (!autoFocusFirst) return
+    moveMenuFocus(panelRef.current, 'Home')
+    onAutoFocused?.()
+  }, [autoFocusFirst, onAutoFocused, panelRef])
 
   useEffect(() => {
-    if (autoFocus) moveMenuFocus(menuRef.current, 'Home')
-  }, [autoFocus])
-
-  useEffect(() => {
-    if (!focusSubmenuOnOpenRef.current) return
-    focusSubmenuOnOpenRef.current = false
-    moveMenuFocus(submenuRef.current, 'Home')
-  }, [openSubmenuIndex])
+    return () => cancelMenuAim()
+  }, [cancelMenuAim])
 
   function openSubmenu(index: number, element: HTMLElement): void {
     setOpenSubmenuIndex(index)
-    setSubmenuAnchor(getSubmenuAnchor(element, index, top, items, menuPadding, menuItemHeight))
+    setSubmenuAnchor(getSubmenuAnchor(element, index, top, items, MENU_PADDING, MENU_ITEM_HEIGHT))
   }
 
-  function closeSubmenu(): void {
+  const closeSubmenu = useCallback((): void => {
     setOpenSubmenuIndex(null)
     setSubmenuAnchor(null)
-    setHoveredSubmenuItemIndex(null)
-  }
+    setFocusSubmenuOnOpen(false)
+  }, [])
 
-  function handleParentItemKeyDown(item: ContextMenuItem, index: number, event: ReactKeyboardEvent<HTMLButtonElement>): void {
-    if (event.key !== 'ArrowRight' || item.disabled || !item.submenu) return
-    event.preventDefault()
-    cancelMenuAim()
-    if (openSubmenuIndex === index) {
-      moveMenuFocus(submenuRef.current, 'Home')
-      return
-    }
-    focusSubmenuOnOpenRef.current = true
-    openSubmenu(index, event.currentTarget)
-  }
-
-  function handleSubmenuKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): void {
-    if (event.key !== 'ArrowLeft') return
-    event.preventDefault()
-    const parentItem = menuRef.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')
+  const handleCloseChildSubmenu = useCallback((): void => {
+    const parentItem = panelRef.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')
     closeSubmenu()
     parentItem?.focus()
+  }, [closeSubmenu, panelRef])
+
+  function handleItemKeyDown(item: ContextMenuItem, index: number, event: ReactKeyboardEvent<HTMLButtonElement>): void {
+    if (event.key === 'ArrowRight' && !item.disabled && item.submenu) {
+      event.preventDefault()
+      event.stopPropagation()
+      cancelMenuAim()
+      if (openSubmenuIndex === index) {
+        moveMenuFocus(childSubmenuRef.current, 'Home')
+        return
+      }
+      setFocusSubmenuOnOpen(true)
+      openSubmenu(index, event.currentTarget)
+    }
   }
 
-  function handleParentItemPointer(
+  function handlePanelKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): void {
+    if (event.key !== 'ArrowLeft' || !onCloseSelf) return
+    event.preventDefault()
+    event.stopPropagation()
+    onCloseSelf()
+  }
+
+  function handleItemPointer(
     item: ContextMenuItem,
     index: number,
     event: ReactMouseEvent<HTMLButtonElement>
@@ -261,253 +267,231 @@ export function ContextMenu({
     closeSubmenu()
   }
 
-  const menu = (
-    <div
-      ref={menuRef}
-      role="menu"
-      style={{
-        position: 'fixed',
-        top,
-        left,
-        width: menuWidth,
-        background: 'var(--glass-surface-strong)',
-        border: 'none',
-        borderRadius: '10px',
-        boxShadow: 'var(--glass-shadow-soft)',
-        backdropFilter: 'var(--glass-blur)',
-        WebkitBackdropFilter: 'var(--glass-blur)',
-        zIndex: menuZIndex,
-        padding: `${menuPadding}px 0`,
-        overflow: 'visible'
-      }}
-    >
-      {items.map((item, i) => {
-        if (item.type === 'separator') {
-          return (
-            <div
-              key={i}
-              role="separator"
-              style={{
-                height: 0,
-                margin: '4px 0',
-                borderTop: '1px solid var(--glass-border)'
-              }}
-            />
-          )
-        }
-        if (item.type === 'label') return <MenuLabel key={i} label={item.label} />
+  const isSubmenu = depth > 0
 
-        const itemActive = !item.disabled && (hoveredItemIndex === i || openSubmenuIndex === i)
-        const trailing = menuItemTrailing(item)
-        const button = (
-          <button
-            role={menuItemRole(item)}
-            aria-checked={item.selection ? item.checked === true : undefined}
-            aria-haspopup={item.submenu ? 'menu' : undefined}
-            aria-expanded={item.submenu ? openSubmenuIndex === i : undefined}
-            disabled={item.disabled}
-            onClick={(event) => {
-              cancelMenuAim()
-              if (!item.disabled) {
+  return (
+    <>
+      <div
+        ref={panelRef}
+        role="menu"
+        onMouseEnter={onPointerEnterPanel}
+        onMouseMove={onPointerEnterPanel}
+        onKeyDown={handlePanelKeyDown}
+        style={{
+          position: 'fixed',
+          top,
+          left,
+          width: menuWidth,
+          background: 'var(--glass-surface-strong)',
+          borderTop: 'none',
+          borderBottom: 'none',
+          borderLeft: isSubmenu && !opensLeft ? '1px solid var(--glass-border)' : 'none',
+          borderRight: isSubmenu && opensLeft ? '1px solid var(--glass-border)' : 'none',
+          borderRadius: '10px',
+          boxShadow: 'var(--glass-shadow-soft)',
+          backdropFilter: 'var(--glass-blur)',
+          WebkitBackdropFilter: 'var(--glass-blur)',
+          zIndex,
+          padding: `${MENU_PADDING}px 0`,
+          maxHeight: 'calc(100vh - 16px)',
+          overflowX: 'hidden',
+          overflowY: 'auto'
+        }}
+      >
+        {items.map((item, i) => {
+          if (item.type === 'separator') {
+            return (
+              <div
+                key={i}
+                role="separator"
+                style={{
+                  height: 0,
+                  margin: '4px 0',
+                  borderTop: '1px solid var(--glass-border)'
+                }}
+              />
+            )
+          }
+          if (item.type === 'label') return <MenuLabel key={i} label={item.label} />
+
+          const itemActive = !item.disabled && (hoveredItemIndex === i || openSubmenuIndex === i)
+          const trailing = menuItemTrailing(item)
+          const button = (
+            <button
+              type="button"
+              role={menuItemRole(item)}
+              aria-checked={item.selection ? item.checked === true : undefined}
+              aria-haspopup={item.submenu ? 'menu' : undefined}
+              aria-expanded={item.submenu ? openSubmenuIndex === i : undefined}
+              disabled={item.disabled}
+              onClick={(event) => {
+                cancelMenuAim()
+                if (!item.disabled) {
                 if (item.submenu) {
-                  if (openSubmenuIndex === i) {
-                    closeSubmenu()
-                  } else {
+                  if (openSubmenuIndex !== i) {
                     openSubmenu(i, event.currentTarget)
                   }
                   return
                 }
-                item.onClick()
-                onClose()
-              }
-            }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              width: 'calc(100% - 12px)',
-              margin: '0 6px',
-              padding: '6px 8px',
-              borderRadius: '6px',
-              textAlign: 'left',
-              background: itemActive ? 'var(--sidebar-control-hover)' : 'transparent',
-              border: 'none',
-              fontSize: '13px',
-              color: item.danger
-                ? 'var(--error)'
-                : item.disabled
-                  ? 'var(--text-dimmed)'
-                  : 'var(--text-primary)',
-              cursor: item.disabled ? 'default' : 'pointer',
-              transition: 'background-color 80ms ease'
-            }}
-            onFocus={() => setHoveredItemIndex(i)}
-            onKeyDown={(event) => handleParentItemKeyDown(item, i, event)}
-            onMouseEnter={(event) => handleParentItemPointer(item, i, event)}
-            onMouseMove={(event) => handleParentItemPointer(item, i, event)}
-            onMouseLeave={() => {
-              setHoveredItemIndex((current) => current === i ? null : current)
-            }}
-          >
-            {menuItemIcon(item) && (
-              <span
-                aria-hidden="true"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  width: 16,
-                  height: 16,
-                  flexShrink: 0
-                }}
-              >
-                {menuItemIcon(item)}
-              </span>
-            )}
-            {item.detail ? <span style={MENU_ITEM_LABEL_STYLE}>{item.label}</span> : item.label}
-            {item.detail ? <MenuItemDetail>{item.detail}</MenuItemDetail> : null}
-            {item.shortcut ? <MenuItemShortcut>{item.shortcut}</MenuItemShortcut> : null}
-            {trailing ? <MenuItemTrailing>{trailing}</MenuItemTrailing> : null}
-            {item.submenu && (
-              <ChevronRight
-                size={14}
-                aria-hidden="true"
-                style={{ marginLeft: 'auto', flexShrink: 0, color: 'var(--text-dimmed)' }}
-              />
-            )}
-          </button>
-        )
-
-        return item.title ? (
-          <ActionTooltip key={i} label={item.title} placement="right" wrapperStyle={{ width: '100%' }}>
-            {button}
-          </ActionTooltip>
-        ) : (
-          <div key={i}>{button}</div>
-        )
-      })}
-      {submenuItems && submenuItems.length > 0 && (
-        <div
-          ref={submenuRef}
-          role="menu"
-          onMouseEnter={cancelMenuAim}
-          onMouseMove={cancelMenuAim}
-          onKeyDown={handleSubmenuKeyDown}
-          style={{
-            position: 'absolute',
-            top: submenuTopOffset,
-            left: submenuLeftOffset,
-            width: menuWidth,
-            background: 'var(--glass-surface-strong)',
-            borderTop: 'none',
-            borderBottom: 'none',
-            // Hairline on the overlapping edge only (faces the parent menu).
-            borderLeft: submenuOpensLeft ? 'none' : '1px solid var(--glass-border)',
-            borderRight: submenuOpensLeft ? '1px solid var(--glass-border)' : 'none',
-            borderRadius: '10px',
-            boxShadow: 'var(--glass-shadow-soft)',
-            backdropFilter: 'var(--glass-blur)',
-            WebkitBackdropFilter: 'var(--glass-blur)',
-            zIndex: menuZIndex + 1,
-            padding: `${menuPadding}px 0`,
-            maxHeight: 'calc(100vh - 16px)',
-            overflowX: 'hidden',
-            overflowY: 'auto'
-          }}
-        >
-          {submenuItems.map((item, i) => {
-            if (item.type === 'separator') {
-              return (
-                <div
-                  key={i}
-                  role="separator"
+                  item.onClick()
+                  onCloseAll()
+                }
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                width: 'calc(100% - 12px)',
+                margin: '0 6px',
+                padding: '6px 8px',
+                borderRadius: '6px',
+                textAlign: 'left',
+                background: itemActive ? 'var(--sidebar-control-hover)' : 'transparent',
+                border: 'none',
+                fontSize: '13px',
+                color: item.danger
+                  ? 'var(--error)'
+                  : item.disabled
+                    ? 'var(--text-dimmed)'
+                    : 'var(--text-primary)',
+                cursor: item.disabled ? 'default' : 'pointer',
+                transition: 'background-color 80ms ease'
+              }}
+              onFocus={() => setHoveredItemIndex(i)}
+              onKeyDown={(event) => handleItemKeyDown(item, i, event)}
+              onMouseEnter={(event) => handleItemPointer(item, i, event)}
+              onMouseMove={(event) => handleItemPointer(item, i, event)}
+              onMouseLeave={() => {
+                setHoveredItemIndex((current) => current === i ? null : current)
+              }}
+            >
+              {menuItemIcon(item) && (
+                <span
+                  aria-hidden="true"
                   style={{
-                    height: 0,
-                    margin: '4px 0',
-                    borderTop: '1px solid var(--glass-border)'
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: 16,
+                    height: 16,
+                    flexShrink: 0
                   }}
+                >
+                  {menuItemIcon(item)}
+                </span>
+              )}
+              <span style={MENU_ITEM_LABEL_STYLE}>{item.label}</span>
+              {item.detail ? <MenuItemDetail>{item.detail}</MenuItemDetail> : null}
+              {item.shortcut ? <MenuItemShortcut shortcut={item.shortcut} /> : null}
+              {trailing ? <MenuItemTrailing>{trailing}</MenuItemTrailing> : null}
+              {item.submenu && (
+                <ChevronRight
+                  size={14}
+                  aria-hidden="true"
+                  style={{ marginLeft: 'auto', flexShrink: 0, color: 'var(--text-dimmed)' }}
                 />
-              )
-            }
-            if (item.type === 'label') return <MenuLabel key={i} label={item.label} />
-            const submenuItemActive = !item.disabled && hoveredSubmenuItemIndex === i
-            const trailing = menuItemTrailing(item)
-            const submenuButton = (
-              <button
-                key={i}
-                role={menuItemRole(item)}
-                aria-checked={item.selection ? item.checked === true : undefined}
-                disabled={item.disabled}
-                onClick={() => {
-                  cancelMenuAim()
-                  if (!item.disabled) {
-                    item.onClick()
-                    onClose()
-                  }
-                }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  width: 'calc(100% - 12px)',
-                  margin: '0 6px',
-                  padding: '6px 8px',
-                  borderRadius: '6px',
-                  textAlign: 'left',
-                  background: submenuItemActive ? 'var(--sidebar-control-hover)' : 'transparent',
-                  border: 'none',
-                  fontSize: '13px',
-                  color: item.danger
-                    ? 'var(--error)'
-                    : item.disabled
-                      ? 'var(--text-dimmed)'
-                      : 'var(--text-primary)',
-                  cursor: item.disabled ? 'default' : 'pointer',
-                  transition: 'background-color 80ms ease'
-                }}
-                onMouseEnter={() => {
-                  setHoveredSubmenuItemIndex(i)
-                }}
-                onMouseLeave={() => {
-                  setHoveredSubmenuItemIndex((current) => current === i ? null : current)
-                }}
-              >
-                {menuItemIcon(item) && (
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      width: 16,
-                      height: 16,
-                      flexShrink: 0
-                    }}
-                  >
-                    {menuItemIcon(item)}
-                  </span>
-                )}
-                {item.detail ? <span style={MENU_ITEM_LABEL_STYLE}>{item.label}</span> : item.label}
-                {item.detail ? <MenuItemDetail>{item.detail}</MenuItemDetail> : null}
-                {item.shortcut ? <MenuItemShortcut>{item.shortcut}</MenuItemShortcut> : null}
-                {trailing ? <MenuItemTrailing>{trailing}</MenuItemTrailing> : null}
-              </button>
-            )
-            return item.title ? (
-              <ActionTooltip key={i} label={item.title} placement="right" wrapperStyle={{ width: '100%' }}>
-                {submenuButton}
-              </ActionTooltip>
-            ) : submenuButton
-          })}
-        </div>
+              )}
+            </button>
+          )
+
+          return item.title ? (
+            <ActionTooltip key={i} label={item.title} placement="right" wrapperStyle={{ width: '100%' }}>
+              {button}
+            </ActionTooltip>
+          ) : (
+            <div key={i}>{button}</div>
+          )
+        })}
+      </div>
+      {submenuItems && submenuItems.length > 0 && (
+        <ContextMenuPanel
+          key={openSubmenuIndex}
+          items={submenuItems}
+          left={submenuLeft}
+          top={submenuTop}
+          menuWidth={menuWidth}
+          zIndex={zIndex + 1}
+          depth={depth + 1}
+          opensLeft={submenuOpensLeft}
+          panelRef={childSubmenuRef}
+          autoFocusFirst={focusSubmenuOnOpen}
+          onAutoFocused={() => setFocusSubmenuOnOpen(false)}
+          onPointerEnterPanel={cancelMenuAim}
+          onCloseSelf={handleCloseChildSubmenu}
+          onCloseAll={onCloseAll}
+        />
       )}
+    </>
+  )
+}
+
+export function ContextMenu({
+  items,
+  position,
+  onClose,
+  zIndex,
+  width = 200,
+  autoFocus = false,
+  ignoreOutsidePress
+}: ContextMenuProps): JSX.Element {
+  const rootContainerRef = useRef<HTMLDivElement>(null)
+  const rootMenuRef = useRef<HTMLDivElement>(null)
+  const layerDepth = useContext(LayerContext)
+  const menuZIndex = zIndex ?? (layerDepth > 0 ? 10100 : 9999)
+
+  const estimatedHeight = estimateMenuHeight(items, MENU_ITEM_HEIGHT, MENU_PADDING)
+  const left = clampMenuLeft(position.x, width)
+  const top = clampMenuTop(position.y, estimatedHeight)
+
+  useEffect(() => {
+    function handleMouseDown(e: MouseEvent): void {
+      if (rootContainerRef.current && !rootContainerRef.current.contains(e.target as Node) && !ignoreOutsidePress?.(e)) {
+        onClose()
+      }
+    }
+    function handleKeyDown(e: KeyboardEvent): void {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        onClose()
+      } else {
+        const activeMenu = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[role="menu"]')
+        const targetMenu = activeMenu && rootContainerRef.current?.contains(activeMenu)
+          ? activeMenu
+          : rootMenuRef.current
+        if (moveMenuFocus(targetMenu, e.key)) {
+          e.preventDefault()
+        }
+      }
+    }
+    document.addEventListener('mousedown', handleMouseDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [ignoreOutsidePress, onClose])
+
+  const menu = (
+    <div ref={rootContainerRef} style={{ display: 'contents' }}>
+      <ContextMenuPanel
+        items={items}
+        left={left}
+        top={top}
+        menuWidth={width}
+        zIndex={menuZIndex}
+        depth={0}
+        panelRef={rootMenuRef}
+        autoFocusFirst={autoFocus}
+        onCloseAll={onClose}
+      />
     </div>
   )
 
   return createPortal(<LayerBoundary>{menu}</LayerBoundary>, document.body) as JSX.Element
 }
 
-const MENU_ITEM_LABEL_STYLE = { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const
+const MENU_ITEM_LABEL_STYLE = { flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const
 
 function MenuItemDetail({ children }: { children: ReactNode }): JSX.Element {
   return (
@@ -517,7 +501,22 @@ function MenuItemDetail({ children }: { children: ReactNode }): JSX.Element {
   )
 }
 
-function MenuItemShortcut({ children }: { children: string }): JSX.Element {
+function MenuItemShortcut({ shortcut }: { shortcut: string | ShortcutSpec }): JSX.Element {
+  if (Array.isArray(shortcut)) {
+    return (
+      <span
+        style={{
+          marginLeft: 'auto',
+          paddingLeft: 12,
+          flexShrink: 0,
+          display: 'inline-flex',
+          alignItems: 'center'
+        }}
+      >
+        <ShortcutBadge shortcut={shortcut} />
+      </span>
+    )
+  }
   return (
     <span
       aria-hidden="true"
@@ -530,7 +529,7 @@ function MenuItemShortcut({ children }: { children: string }): JSX.Element {
         whiteSpace: 'nowrap'
       }}
     >
-      {children}
+      {shortcut}
     </span>
   )
 }

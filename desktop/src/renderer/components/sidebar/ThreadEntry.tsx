@@ -35,7 +35,7 @@ import { useThreadWaitingStatus } from './threadWaitingStatus'
 import { useThreadShowsRunning } from './threadRunningStatus'
 import { useRememberRowSelection, useThreadRowSelected } from './threadRowSelection'
 import { buildWorkspaceOpenDeepLink } from '../../../shared/desktopDeepLink'
-import { buildOpenInSubmenu, useOpenTargets } from '../../utils/openTargets'
+import { buildOpenInSubmenu, resolveProjectOpenFolders, useOpenTargets } from '../../utils/openTargets'
 import { useMoveToSectionMenuEntry } from './sections/moveToSectionMenu'
 import { useSidebarSectionDrag } from './sections/sidebarSectionDrag'
 import { NestedChatsToggle, useLinkedChatRow } from './linkedChatRow'
@@ -593,6 +593,14 @@ function ThreadEntryContextMenu({
 }: ThreadEntryContextMenuProps): JSX.Element {
   const t = useT()
   const openTargets = useOpenTargets(openRoot, openRoot != null)
+  const projects = useWorkspaceProjectsStore((s) => s.projects)
+  const openFolders = openRoot
+    ? resolveProjectOpenFolders({
+        effectiveWorkspacePath: openRoot,
+        projectWorkspacePath: deepLinkWorkspacePath ?? thread.workspacePath,
+        projects
+      })
+    : []
   const confirm = useConfirmDialog()
   const capabilities = useConnectionStore((s) => s.capabilities)
   const canFork = canForkThread(capabilities)
@@ -663,7 +671,21 @@ function ThreadEntryContextMenu({
       items={[
         ...(openRoot
           ? [
-              buildOpenInSubmenu({ view: openTargets, projectRoot: openRoot, t, onPicked: onClose }),
+              buildOpenInSubmenu({
+                view: openTargets,
+                projectRoot: openRoot,
+                projectRoots: openFolders,
+                onOpenInNewWindow: deepLinkWorkspacePath
+                  ? () => {
+                      void window.api.workspace.openNewWindow({
+                        workspacePath: deepLinkWorkspacePath,
+                        threadId
+                      })
+                    }
+                  : undefined,
+                t,
+                onPicked: onClose
+              }),
               { type: 'separator' as const }
             ]
           : []),

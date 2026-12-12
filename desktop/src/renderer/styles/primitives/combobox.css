@@ -31,16 +31,9 @@
   cursor: text;
 }
 
-.dc-combobox:hover:not([data-disabled="true"]) .dc-combobox__toggle {
+.dc-combobox:hover:not([data-disabled="true"]) .dc-combobox__toggle,
+.dc-combobox[data-open="true"] .dc-combobox__toggle {
   color: var(--text-primary);
-}
-
-.dc-combobox[data-open="true"] .dc-combobox__toggle svg {
-  transform: rotate(180deg);
-}
-
-.dc-combobox__toggle svg {
-  transition: transform 120ms ease;
 }
 
 .dc-combobox-menu {

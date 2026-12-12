@@ -5,7 +5,7 @@ import { normalizeLocale, type AppLocale } from '../shared/locales'
 import { type ConnectionSettingsDraft } from '../shared/remoteConnection'
 import type { SshMachine } from '../shared/sshMachines'
 import type { UserInputAutoResolutionState } from '../shared/userInputAutoResolution'
-import type { WorkspaceProjectsPayload, WorkspaceSwitchOptions } from '../shared/workspaceProjects'
+import type { OpenNewWindowOptions, WorkspaceProjectsPayload, WorkspaceSwitchOptions } from '../shared/workspaceProjects'
 import type { UsageStatisticsConnection } from '../shared/usageStatistics'
 import type {
   WorkspaceSetupModelListRequest,
@@ -32,7 +32,7 @@ export interface IpcHandlerCallbacks {
   onRunWorkspaceSetup: (request: WorkspaceSetupRequest) => Promise<void>
   onListSetupModels: (request: WorkspaceSetupModelListRequest) => Promise<WorkspaceSetupModelListResult>
   onLoginSetupProvider?: (request: WorkspaceSetupModelListRequest) => Promise<WorkspaceSetupSignInResult>
-  onOpenNewWindow: () => void
+  onOpenNewWindow: (options?: OpenNewWindowOptions) => void
   onRestartManagedAppServer: () => Promise<void>
   onRetryAppServerConnection?: (request?: RetryConnectionRequest) => Promise<void>
   onApplyConnectionSettings?: (draft: ConnectionSettingsDraft) => Promise<void>

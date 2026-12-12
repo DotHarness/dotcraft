@@ -1,0 +1,122 @@
+.header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  flex-shrink: 0;
+  height: var(--chrome-header-height);
+  box-sizing: border-box;
+}
+
+.titleCluster {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+
+.heading {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.headingWithTrigger {
+  margin-left: -8px;
+  max-width: calc(100% + 8px);
+}
+
+.titleTrigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: var(--conversation-font-size);
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.titleTrigger:hover {
+  background: var(--bg-hover);
+}
+
+.titleTrigger[aria-expanded='true'] {
+  background: var(--bg-hover-strong);
+}
+
+.titleTrigger:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
+}
+
+.titleText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.staticTitle {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--conversation-font-size);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+
+.chevron {
+  flex-shrink: 0;
+  color: var(--text-dimmed);
+  transition: color 120ms ease;
+}
+
+.titleTrigger:hover .chevron,
+.titleTrigger[aria-expanded='true'] .chevron {
+  color: var(--text-secondary);
+}
+
+.renameInput {
+  width: auto;
+  min-width: 120px;
+  max-width: 100%;
+  height: 28px;
+  margin-left: -8px;
+  padding: 0 7px;
+  field-sizing: content;
+  font-size: var(--conversation-font-size);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  border: 1px solid var(--border-active);
+  border-radius: 7px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .titleTrigger,
+  .chevron {
+    transition: none;
+  }
+}

@@ -6,6 +6,11 @@ export interface WorkspaceSwitchOptions {
   existingProjectOnly?: boolean
 }
 
+export interface OpenNewWindowOptions {
+  workspacePath?: string | null
+  threadId?: string | null
+}
+
 export interface WorkspaceRemoteProjectMetadata {
   source: WorkspaceRemoteProjectSource
   displayPath?: string

@@ -597,7 +597,9 @@ for content that opens below the control (points down, turns `180deg`). A chevro
 that is its own target sits in an icon button that exposes its expanded state.
 A labelled toggle that reveals more fields below it ("Advanced options") is the
 shared disclosure button: plain secondary text with a reveal chevron, no padding
-or fill, aligned with the field labels.
+or fill, aligned with the field labels. Dropdown, menu, select, and combobox
+triggers are not disclosures: their downward chevron stays pointing down when
+open and signals the open state through surface and ink only.
 
 ### Rail magnification
 

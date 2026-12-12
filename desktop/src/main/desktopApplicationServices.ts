@@ -11,6 +11,7 @@ import type { DesktopHubClient } from './desktopHub'
 import type { DesktopThreadTasks } from './threadTasks/threadTaskService'
 import type { WindowAttentionNotifier } from './windowAttentionNotifier'
 import type { AppUpdateService } from './appUpdate'
+import type { OpenNewWindowOptions } from '../shared/workspaceProjects'
 import type { DesktopWindowRuntime } from './windows/windowRuntime'
 
 export interface DesktopApplicationServices {
@@ -34,7 +35,7 @@ export interface DesktopApplicationServices {
   restoreRecentProjects(window: DesktopWindowRuntime): Promise<void>
   refreshAppMenu(): void
   hasTray(): boolean
-  openNewWindow(): void
+  openNewWindow(options?: OpenNewWindowOptions): void
   openDesktopWindow(workspacePath?: string | null, threadId?: string | null): Promise<void>
   focusedWindow(): DesktopWindowRuntime | undefined
   windowFor(owner: BrowserWindow): DesktopWindowRuntime | undefined

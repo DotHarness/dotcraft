@@ -205,7 +205,7 @@ import type {
   WorkspaceStatusPayload
 } from '../shared/workspaceSetup'
 export type * from '../shared/workspaceSetup'
-import type { WorkspaceProjectsPayload, WorkspaceSwitchOptions } from '../shared/workspaceProjects'
+import type { OpenNewWindowOptions, WorkspaceProjectsPayload, WorkspaceSwitchOptions } from '../shared/workspaceProjects'
 import type { OpenInTargetRequest, OpenTargetInfo, OpenTargetPreferences } from '../shared/openTargets'
 export type { OpenInTargetRequest, OpenTargetInfo, OpenTargetPreferences } from '../shared/openTargets'
 import type {
@@ -1061,8 +1061,8 @@ const api = {
       return ipcRenderer.invoke('workspace:run-setup', request)
     },
 
-    openNewWindow(): Promise<void> {
-      return ipcRenderer.invoke('workspace:open-new-window')
+    openNewWindow(options?: OpenNewWindowOptions): Promise<void> {
+      return ipcRenderer.invoke('workspace:open-new-window', options)
     },
 
     /** Locked reports another running DotCraft process, but is a hint rather than a gate. */

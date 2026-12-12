@@ -1,6 +1,6 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect } from 'react'
 import type { DesktopPluginThreadSurfaceContext } from '@dotcraft/plugin'
-import { Archive, ArrowRightLeft, GitFork, Laptop, MessagesSquare, Pencil, Pin } from 'lucide-react'
+import { Archive, ArrowRightLeft, ChevronDown, GitFork, Laptop, MessagesSquare, Pencil, Pin } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
 import { writtenFileSummaries } from '../../stores/turnDiffs'
@@ -10,6 +10,7 @@ import { useOwnedThread } from '../../stores/ownedThreadsStore'
 import { conductorMenuEntries } from '../conductor/ConductorControls'
 import { isConductorRecord } from '../conductor/conductorThread'
 import { useThreadStore } from '../../stores/threadStore'
+import { useWorkspaceProjectsStore } from '../../stores/workspaceProjectsStore'
 import { addToast, useToastStore } from '../../stores/toastStore'
 import { CommitDialog } from '../detail/CommitDialog'
 import { toRelativePath } from '../detail/diff/diffRows'
@@ -20,46 +21,58 @@ import { DetailPanelToggleButton } from './DetailPanelToggleButton'
 import { toContextMenuEntry } from '../desktopPlugins/DesktopPluginMenu'
 import { DesktopPluginSurface } from '../desktopPlugins/DesktopPluginSurface'
 import { resolveDesktopPluginThreadMenuItems, useDesktopPluginRegistry } from '../../plugins/desktopPluginRegistry'
-import { ActionTooltip } from '../ui/ActionTooltip'
 import { ContextMenu, type ContextMenuEntry, type ContextMenuPosition } from '../ui/ContextMenu'
-import { MoreActionsButton } from '../ui/MoreActionsButton'
 import { Input } from '../ui/Input'
+import { ACTION_SHORTCUTS } from '../ui/shortcutKeys'
 import { isSubAgentThread } from '../../utils/subAgentThreads'
 import { canForkThread, canForkWorktree, runThreadFork } from '../../utils/threadFork'
 import { openSideChat, useCanOpenSideChat } from '../../utils/sideChat'
 import { archiveThreadWithUndo } from '../../utils/threadArchive'
-import { buildOpenInSubmenu, useOpenTargets } from '../../utils/openTargets'
+import { buildOpenInSubmenu, resolveProjectOpenFolders, useOpenTargets } from '../../utils/openTargets'
 import { isDefaultChatWorkspacePathCandidate } from '../../../shared/defaultChatWorkspace'
 import { SummaryHeaderAction } from './summary/SummaryHeaderAction'
+import styles from './ThreadHeader.module.css'
 
 interface ThreadHeaderProps {
   threadName: string
   threadId: string
   workspacePath: string
+  projectWorkspacePath?: string
   remoteWorkspace?: boolean
   pluginSurfaceContext?: DesktopPluginThreadSurfaceContext | null
+}
+
+interface TitleMenuState {
+  position: ContextMenuPosition
+  keyboard: boolean
 }
 
 export function ThreadHeader({
   threadName,
   threadId,
   workspacePath,
+  projectWorkspacePath,
   remoteWorkspace = false,
   pluginSurfaceContext = null
 }: ThreadHeaderProps): JSX.Element {
   const t = useT()
   const [commitOpen, setCommitOpen] = useState(false)
   const [prepareOpen, setPrepareOpen] = useState(false)
-  const [menuPosition, setMenuPosition] = useState<ContextMenuPosition | null>(null)
+  const [menuState, setMenuState] = useState<TitleMenuState | null>(null)
   const [renaming, setRenaming] = useState(false)
   const [renameValue, setRenameValue] = useState(threadName)
   const renameInputRef = useRef<HTMLInputElement>(null)
+  const titleButtonRef = useRef<HTMLButtonElement>(null)
+  const titleTextRef = useRef<HTMLSpanElement>(null)
+  const [titleOverflowing, setTitleOverflowing] = useState(false)
+  const renameSettledRef = useRef(false)
   const hasWrittenFiles = useConversationStore((s) => writtenFileSummaries(s.turnDiffs).length > 0)
   const ownedThread = useOwnedThread(threadId)
   const threadMenuResolvers = useDesktopPluginRegistry((s) => s.threadMenuResolvers)
   const activeThread = useThreadStore((s) => s.activeThread)
   const pinnedThreadIds = useThreadStore((s) => s.pinnedThreadIds)
   const togglePinnedThread = useThreadStore((s) => s.togglePinnedThread)
+  const projects = useWorkspaceProjectsStore((s) => s.projects)
   const capabilities = useConnectionStore((s) => s.capabilities)
   const sourceControlEnabled = capabilities?.sourceControlManagement === true
   const ensureSourceControl = useSourceControlStore((s) => s.ensure)
@@ -99,6 +112,7 @@ export function ThreadHeader({
     void usePerforceChangelistStore.getState().ensure(threadId)
   }, [canPreparePerforce, threadId])
 
+  const canRename = !ownedThread
   const activeThreadIsSubAgent = activeThread ? isSubAgentThread(activeThread) : false
   const pinned = pinnedThreadIds.includes(threadId)
   const canFork = canForkThread(capabilities)
@@ -107,6 +121,13 @@ export function ThreadHeader({
   const canForkIntoWorktree = canForkWorktree(capabilities) && !remoteWorkspace && !chatThread
 
   const openTargets = useOpenTargets(workspacePath, !remoteWorkspace)
+  const openFolders = resolveProjectOpenFolders({
+    effectiveWorkspacePath: workspacePath,
+    projectWorkspacePath: projectWorkspacePath ?? activeThread?.workspacePath,
+    projects
+  })
+  const newWindowWorkspacePath = (projectWorkspacePath ?? activeThread?.workspacePath ?? workspacePath).trim()
+  const canOpenInNewWindow = !remoteWorkspace && Boolean(newWindowWorkspacePath)
 
   useEffect(() => {
     if (!renaming) setRenameValue(threadName)
@@ -119,15 +140,56 @@ export function ThreadHeader({
     }
   }, [renaming])
 
+  useLayoutEffect(() => {
+    const el = titleTextRef.current
+    if (!el || renaming) {
+      setTitleOverflowing(false)
+      return
+    }
+    const measure = (): void => setTitleOverflowing(el.scrollWidth > el.clientWidth + 1)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [threadName, renaming, ownedThread])
+
+  function closeMenu(): void {
+    setMenuState(null)
+  }
+
+  function openMenuFromTrigger(keyboard: boolean): void {
+    if (menuState) {
+      setMenuState(null)
+      return
+    }
+    const rect = titleButtonRef.current?.getBoundingClientRect()
+    if (!rect) return
+    if (!remoteWorkspace) void openTargets.refresh()
+    setMenuState({ position: { x: rect.left, y: rect.bottom + 4 }, keyboard })
+  }
+
+  function handleTitleContextMenu(event: React.MouseEvent<HTMLButtonElement>): void {
+    event.preventDefault()
+    if (!remoteWorkspace) void openTargets.refresh()
+    setMenuState({ position: { x: event.clientX, y: event.clientY }, keyboard: false })
+  }
+
   function startRename(): void {
-    setMenuPosition(null)
+    renameSettledRef.current = false
+    setMenuState(null)
     setRenameValue(threadName)
     setRenaming(true)
   }
 
-  async function commitRename(): Promise<void> {
+  async function commitRename(restoreFocus = false): Promise<void> {
+    if (renameSettledRef.current) return
+    renameSettledRef.current = true
     const newName = renameValue.trim()
     setRenaming(false)
+    if (restoreFocus) {
+      requestAnimationFrame(() => titleButtonRef.current?.focus())
+    }
     if (!newName || newName === threadName) return
     useThreadStore.getState().renameThread(threadId, newName)
     try {
@@ -140,23 +202,34 @@ export function ThreadHeader({
     }
   }
 
-  function cancelRename(): void {
+  function cancelRename(restoreFocus = false): void {
+    renameSettledRef.current = true
     setRenaming(false)
     setRenameValue(threadName)
+    if (restoreFocus) {
+      requestAnimationFrame(() => titleButtonRef.current?.focus())
+    }
   }
 
   function handleRenameKeyDown(e: React.KeyboardEvent<HTMLInputElement>): void {
-    if (e.key === 'Enter') { e.preventDefault(); void commitRename() }
-    if (e.key === 'Escape') { e.preventDefault(); cancelRename() }
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      void commitRename(true)
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      cancelRename(true)
+    }
   }
 
   async function archiveThread(): Promise<void> {
-    setMenuPosition(null)
+    closeMenu()
     await archiveThreadWithUndo({ threadId, t })
   }
 
   function forkThread(mode: 'local' | 'worktree'): void {
-    setMenuPosition(null)
+    closeMenu()
     void runThreadFork({ threadId, mode, t })
   }
 
@@ -295,24 +368,33 @@ export function ThreadHeader({
       : !hasWrittenFiles
         ? t('threadHeader.noCommitTitle')
         : undefined
-  const showOpenIn = !remoteWorkspace && Boolean(workspacePath)
+  const showOpenIn = !remoteWorkspace && (openFolders.length > 0 || canOpenInNewWindow)
   const threadMenuContext: DesktopPluginThreadSurfaceContext = pluginSurfaceContext ?? {
     workspacePath: workspacePath || null,
     threadId,
     busy: false
   }
   const pluginMenuItems: ContextMenuEntry[] = resolveDesktopPluginThreadMenuItems(threadMenuResolvers, threadMenuContext)
-    .map((entry) => toContextMenuEntry(entry, () => setMenuPosition(null)))
-  const ownedMenuItems = ownedThread ? conductorMenuEntries(isConductorRecord(ownedThread) ? ownedThread : null, t, () => setMenuPosition(null)) : []
+    .map((entry) => toContextMenuEntry(entry, closeMenu))
+  const ownedMenuItems = ownedThread ? conductorMenuEntries(isConductorRecord(ownedThread) ? ownedThread : null, t, closeMenu) : []
   const menuItems: ContextMenuEntry[] = ownedThread
-    ? ownedMenuItems
+    ? [...ownedMenuItems, ...pluginMenuItems]
     : [
     ...(showOpenIn
       ? [buildOpenInSubmenu({
           view: openTargets,
           projectRoot: workspacePath,
+          projectRoots: openFolders,
+          onOpenInNewWindow: canOpenInNewWindow
+            ? () => {
+                void window.api.workspace.openNewWindow({
+                  workspacePath: newWindowWorkspacePath,
+                  threadId
+                })
+              }
+            : undefined,
           t,
-          onPicked: () => setMenuPosition(null)
+          onPicked: closeMenu
         })]
       : []),
     ...(!chatThread
@@ -322,7 +404,7 @@ export function ThreadHeader({
           title: commitDisabledReason,
           disabled: commitDisabledReason != null,
           onClick: () => {
-            setMenuPosition(null)
+            closeMenu()
             if (isPerforceWorkspace) setPrepareOpen(true)
             else setCommitOpen(true)
           }
@@ -353,8 +435,9 @@ export function ThreadHeader({
       ? [{
           label: t('sideChat.new'),
           icon: <MessagesSquare size={14} aria-hidden />,
+          shortcut: ACTION_SHORTCUTS.newSideChat,
           onClick: () => {
-            setMenuPosition(null)
+            closeMenu()
             void openSideChat(threadId, t)
           }
         }]
@@ -387,97 +470,60 @@ export function ThreadHeader({
 
   return (
     <>
-      <div
-        style={{
-          position: 'relative',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px',
-          padding: '10px 16px',
-          flexShrink: 0,
-          height: 'var(--chrome-header-height)',
-          boxSizing: 'border-box'
-        }}
-      >
+      <div className={styles.header}>
         {renaming ? (
-          <Input
-            ref={renameInputRef}
-            value={renameValue}
-            onChange={(e) => setRenameValue(e.target.value)}
-            onKeyDown={handleRenameKeyDown}
-            onBlur={() => { void commitRename() }}
-            aria-label={t('threadHeader.renameAria')}
-            style={{
-              flex: 1,
-              height: 'auto',
-              fontSize: 'var(--conversation-font-size)',
-              fontWeight: 600,
-              background: 'var(--bg-secondary)',
-              borderRadius: '4px',
-              padding: '2px 6px'
-            }}
-          />
-        ) : (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-              flex: 1,
-              minWidth: 0
-            }}
-          >
-            <ActionTooltip
-              label={ownedThread ? '' : t('threadHeader.renameTitle')}
-              placement="bottom"
-              wrapperStyle={{ flex: '0 1 auto', minWidth: 0, maxWidth: '100%' }}
-            >
-              <h1
-                onDoubleClick={ownedThread ? undefined : startRename}
-                style={{
-                  margin: 0,
-                  minWidth: 0,
-                  maxWidth: '100%',
-                  fontSize: 'var(--conversation-font-size)',
-                  fontWeight: 600,
-                  color: 'var(--text-primary)',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                  cursor: 'default',
-                  userSelect: 'none'
-                }}
-              >
-                <span
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '7px',
-                    minWidth: 0,
-                    maxWidth: '100%',
-                    overflow: 'hidden'
-                  }}
-                >
-                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {threadName}
-                  </span>
-                </span>
-              </h1>
-            </ActionTooltip>
+          <div className={styles.titleCluster}>
+            <Input
+              ref={renameInputRef}
+              value={renameValue}
+              onChange={(e) => setRenameValue(e.target.value)}
+              onKeyDown={handleRenameKeyDown}
+              onBlur={() => { void commitRename(false) }}
+              aria-label={t('threadHeader.renameAria')}
+              className={styles.renameInput}
+            />
           </div>
-        )}
-
-        {menuItems.length > 0 && (
-          <MoreActionsButton
-            size={28}
-            label={t('threadHeader.moreActions')}
-            open={menuPosition != null}
-            onClick={(event) => {
-              const rect = event.currentTarget.getBoundingClientRect()
-              if (!remoteWorkspace) void openTargets.refresh()
-              setMenuPosition({ x: rect.right - 200, y: rect.bottom + 4 })
-            }}
-          />
+        ) : (
+          <div className={styles.titleCluster}>
+            <h1 className={menuItems.length > 0 ? `${styles.heading} ${styles.headingWithTrigger}` : styles.heading}>
+              {menuItems.length > 0 ? (
+                <button
+                  ref={titleButtonRef}
+                  type="button"
+                  className={styles.titleTrigger}
+                  title={titleOverflowing ? threadName : undefined}
+                  aria-label={t('threadHeader.titleMenuAria', { title: threadName })}
+                  aria-haspopup="menu"
+                  aria-expanded={menuState != null}
+                  onClick={(event) => {
+                    if (canRename && event.detail > 1) return
+                    openMenuFromTrigger(event.detail === 0)
+                  }}
+                  onDoubleClick={
+                    canRename
+                      ? (event) => {
+                          event.preventDefault()
+                          startRename()
+                        }
+                      : undefined
+                  }
+                  onContextMenu={handleTitleContextMenu}
+                >
+                  <span ref={titleTextRef} className={styles.titleText}>{threadName}</span>
+                  <ChevronDown size={14} className={styles.chevron} aria-hidden="true" />
+                </button>
+              ) : (
+                <span
+                  ref={titleTextRef}
+                  className={styles.staticTitle}
+                  title={titleOverflowing ? threadName : undefined}
+                  onDoubleClick={canRename ? startRename : undefined}
+                >
+                  {threadName}
+                </span>
+              )}
+            </h1>
+          </div>
         )}
 
         {pluginSurfaceContext && (
@@ -508,11 +554,14 @@ export function ThreadHeader({
           onClose={() => setPrepareOpen(false)}
         />
       )}
-      {menuPosition && (
+      {menuState && (
         <ContextMenu
-          position={menuPosition}
-          onClose={() => setMenuPosition(null)}
+          position={menuState.position}
+          onClose={closeMenu}
           items={menuItems}
+          width={236}
+          autoFocus={menuState.keyboard}
+          ignoreOutsidePress={(event) => Boolean(titleButtonRef.current?.contains(event.target as Node))}
         />
       )}
     </>

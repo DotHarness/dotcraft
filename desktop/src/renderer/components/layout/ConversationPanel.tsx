@@ -300,6 +300,7 @@ export function ConversationPanel({
           threadName={threadName}
           threadId={thread.id}
           workspacePath={activeEffectiveWorkspacePath}
+          projectWorkspacePath={threadStateWorkspacePath}
           remoteWorkspace={remoteWorkspace}
           pluginSurfaceContext={threadSurfaceContext}
         />

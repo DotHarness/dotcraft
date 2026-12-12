@@ -83,7 +83,7 @@ describe('Owned thread host UI', () => {
         />
       </LocaleProvider>
     )
-    fireEvent.click(screen.getByRole('button', { name: 'More chat actions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Assistant, chat actions' }))
     const resumeItem = screen.getByRole('menuitem', { name: 'Resume' })
     expect(resumeItem).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Archive' })).toBeInTheDocument()

@@ -316,9 +316,8 @@ function Chevron({ open }: { open: boolean }): JSX.Element {
         width: '12px',
         height: '12px',
         flexShrink: 0,
-        color: 'var(--text-dimmed)',
-        transform: open ? 'rotate(180deg)' : 'none',
-        transition: 'transform 120ms ease'
+        color: open ? 'var(--text-secondary)' : 'var(--text-dimmed)',
+        transition: 'color 120ms ease'
       }}
     >
       <svg width="10" height="10" viewBox="0 0 12 12" fill="none">

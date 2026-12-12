@@ -101,8 +101,8 @@ export function buildCallbacks(ctx: DesktopWindowRuntime): IpcHandlerCallbacks {
     },
     onLoginSetupProvider: async (request: WorkspaceSetupModelListRequest) =>
       loginSetupProvider(request, { settings: ctx.settings }),
-    onOpenNewWindow: () => {
-      ctx.app.openNewWindow()
+    onOpenNewWindow: (options) => {
+      ctx.app.openNewWindow(options)
     },
     onRestartManagedAppServer: ctx.restartCurrentManagedAppServer,
     onRetryAppServerConnection: ctx.retryCurrentAppServerConnection,

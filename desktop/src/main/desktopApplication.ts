@@ -54,6 +54,8 @@ import {
   setOwnedChannelThreadIds,
   setOwnedThreadIds
 } from '../shared/ownedThreads'
+import { buildWorkspaceOpenDeepLink } from '../shared/desktopDeepLink'
+import type { OpenNewWindowOptions } from '../shared/workspaceProjects'
 import { hasRemoteEndpointArg, NO_WORKSPACE_ARG } from './workspaceArgs'
 
 const WINDOW_CONNECTION_SETTINGS = new Set<keyof AppSettings>([
@@ -356,7 +358,12 @@ export class DesktopApplication implements DesktopApplicationServices {
   focusedWindow = (): DesktopWindowRuntime | undefined => this.manager.focused()
   windowFor = (window: BrowserWindow): DesktopWindowRuntime | undefined =>
     this.windows.get(window.webContents.id)
-  openNewWindow = (): void => {
+  openNewWindow = (options?: OpenNewWindowOptions): void => {
+    const workspacePath = options?.workspacePath?.trim()
+    if (workspacePath) {
+      this.manager.open([buildWorkspaceOpenDeepLink(workspacePath, options?.threadId)])
+      return
+    }
     this.manager.open([NO_WORKSPACE_ARG])
   }
   openDesktopWindow = (workspacePath?: string | null, threadId?: string | null): Promise<void> =>

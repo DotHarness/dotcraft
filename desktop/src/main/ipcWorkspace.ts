@@ -1,7 +1,7 @@
 import { dialog } from 'electron'
 import { promises as fs } from 'fs'
 import { DESKTOP_TOOL_CONFIRM_RESPOND_CHANNEL } from '../shared/desktopToolConfirm'
-import type { WorkspaceSwitchOptions } from '../shared/workspaceProjects'
+import type { OpenNewWindowOptions, WorkspaceSwitchOptions } from '../shared/workspaceProjects'
 import type {
   WorkspaceSetupModelListRequest,
   WorkspaceSetupRequest,
@@ -138,8 +138,8 @@ export function registerWorkspaceHandlers(context: WindowIpcContext): void {
     return callbacks.onLoginSetupProvider(request)
   })
 
-  handleSafe('workspace:open-new-window', () => {
-    callbacks.onOpenNewWindow()
+  handleSafe('workspace:open-new-window', (_event, options?: OpenNewWindowOptions) => {
+    callbacks.onOpenNewWindow(options)
   })
 
   handleSafe('workspace:check-lock', (_event, wsPath: string) => {

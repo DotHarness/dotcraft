@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import type { CSSProperties } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import {
   closestCenter,
   DndContext,
@@ -15,7 +15,7 @@ import {
   verticalListSortingStrategy
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { CornerDownRight, GripVertical, ListChecks, MessagesSquare, Pencil, Play, Send, Trash2 } from 'lucide-react'
+import { CornerDownRight, GripVertical, MessagesSquare, Pause, Pencil, Play, Send, Trash2 } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Spinner } from '../ui/Spinner'
 import { useT } from '../../contexts/LocaleContext'
@@ -28,8 +28,27 @@ import { ContextMenu, type ContextMenuEntry, type ContextMenuPosition } from '..
 import { RunningShimmer } from '../ui/RunningShimmer'
 import { projectInputParts } from '../../utils/inputPresentation'
 import { parseAsyncQuestionReply } from '../../utils/asyncQuestions'
+import { attachmentImageScope, ImageReadScopeContext, loadScopedImageDataUrl } from './imagePreview/galleryImages'
+import styles from './QueuedInputDock.module.css'
 
 const EMPTY_QUEUED_INPUTS: QueuedTurnInput[] = []
+const PREVIEW_OPEN_DELAY_MS = 450
+const PREVIEW_CLOSE_DELAY_MS = 140
+const PREVIEW_MAX_WIDTH = 432
+const PREVIEW_VIEWPORT_MARGIN = 12
+const PREVIEW_GAP = 8
+
+interface QueuedImageRef {
+  key: string
+  src?: string
+  localPath?: string
+}
+
+interface QueuedPresentation {
+  singleLine: string
+  fullText: string
+  images: QueuedImageRef[]
+}
 
 interface QueuedInputDockProps {
   queuedInputs?: QueuedTurnInput[]
@@ -45,7 +64,6 @@ interface QueuedInputDockProps {
   attachedAbove?: boolean
 }
 
-/** The inputs queued behind the running turn, shown above the composer. */
 export function QueuedInputDock({
   queuedInputs = EMPTY_QUEUED_INPUTS,
   onQueueSteer,
@@ -67,10 +85,7 @@ export function QueuedInputDock({
 
   if (queuedInputs.length === 0) return null
 
-  const title = t(
-    queuedInputs.length === 1 ? 'composer.queueDockTitleOne' : 'composer.queueDockTitleMany',
-    { count: queuedInputs.length }
-  )
+  const canReorderList = Boolean(onQueueReorder) && queuedInputs.length > 1
 
   const handleDragEnd = (event: DragEndEvent): void => {
     if (!onQueueReorder) return
@@ -83,114 +98,136 @@ export function QueuedInputDock({
     onQueueReorder(arrayMove(queuedIds, oldIndex, newIndex))
   }
 
-  return (
-    <div data-testid="subagent-dock" style={attachedAbove ? dockFrameAttachedAboveStyle : dockFrameStyle}>
-      <div style={dockHeaderStyle}>
-        <div style={headerStaticStyle}>
-          <DockTitle title={title} paused={paused} />
-        </div>
-        {paused && onQueueResume && (
-          <Button
-            variant="ghost"
-            size="sm"
-            iconLeft={<Play size={13} strokeWidth={1.9} />}
-            onClick={onQueueResume}
-          >
-            {t('composer.queueResume')}
-          </Button>
-        )}
-      </div>
-
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-        <SortableContext items={queuedIds} strategy={verticalListSortingStrategy}>
-          <QueuedInputDockSection
-            queuedInputs={queuedInputs}
-            showSectionLabel={false}
-            separated={false}
-            onSteer={onQueueSteer}
-            onRemove={onQueueRemove}
-            onEdit={onQueueEdit}
-            onReorder={onQueueReorder}
-            onSideChat={onQueueSideChat}
-            onSendNow={onQueueSendNow}
-            editingQueuedInputId={editingQueuedInputId}
-          />
-        </SortableContext>
-      </DndContext>
-    </div>
-  )
-}
-
-function DockTitle({ title, paused }: { title: string; paused: boolean }): JSX.Element {
-  const t = useT()
-  return (
-    <span style={titleStyle}>
-      <ListChecks size={13} aria-hidden="true" style={{ color: 'var(--text-dimmed)' }} />
-      <span>{title}</span>
-      {paused && <span style={pausedLabelStyle}>· {t('composer.queuePaused')}</span>}
-    </span>
-  )
-}
-
-function QueuedInputDockSection({
-  queuedInputs,
-  showSectionLabel,
-  separated,
-  onSteer,
-  onRemove,
-  onEdit,
-  onReorder,
-  onSideChat,
-  onSendNow,
-  editingQueuedInputId
-}: {
-  queuedInputs: QueuedTurnInput[]
-  showSectionLabel: boolean
-  separated: boolean
-  onSteer?: (id: string) => void
-  onRemove?: (id: string) => void
-  onEdit?: (id: string) => void
-  onReorder?: (orderedQueuedInputIds: string[]) => void
-  onSideChat?: (id: string) => void
-  onSendNow?: (id: string) => void
-  editingQueuedInputId?: string | null
-}): JSX.Element {
-  const t = useT()
-  const queuedIds = useMemo(() => queuedInputs.map((item) => item.id), [queuedInputs])
   const moveQueuedInput = (queuedInputId: string, delta: -1 | 1): void => {
-    if (!onReorder) return
+    if (!onQueueReorder) return
     const oldIndex = queuedInputs.findIndex((item) => item.id === queuedInputId)
     const newIndex = oldIndex + delta
     if (oldIndex < 0 || newIndex < 0 || newIndex >= queuedInputs.length) return
-    onReorder(arrayMove(queuedIds, oldIndex, newIndex))
+    onQueueReorder(arrayMove(queuedIds, oldIndex, newIndex))
   }
 
   return (
-    <div style={queueSectionStyle(separated)}>
-      {showSectionLabel && <div style={queueSectionLabelStyle}>{t('composer.queueSection')}</div>}
-      <div style={queueRowsStyle}>
-        {queuedInputs.map((item) => (
-          <QueuedInputDockRow
-            key={item.id}
-            item={item}
-            label={summarizeQueuedInput(item, t)}
-            onSteer={onSteer}
-            onRemove={onRemove}
-            onEdit={onEdit}
-            onSideChat={onSideChat}
-            onSendNow={onSendNow}
-            onKeyboardMove={moveQueuedInput}
-            editing={editingQueuedInputId === item.id}
-          />
-        ))}
+    <div
+      data-testid="subagent-dock"
+      className={attachedAbove ? `${styles.frame} ${styles.attachedAbove}` : styles.frame}
+    >
+      <div className={styles.scrollArea}>
+        {paused && (
+          <>
+            <div className={styles.pausedBanner}>
+              <span className={styles.pausedTitle}>
+                <Pause size={13} strokeWidth={1.9} className={styles.pausedIcon} aria-hidden="true" />
+                <span>{t('composer.queuePausedBanner')}</span>
+              </span>
+              {onQueueResume && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconLeft={<Play size={13} strokeWidth={1.9} />}
+                  onClick={onQueueResume}
+                >
+                  {t('composer.queueResume')}
+                </Button>
+              )}
+            </div>
+            <div className={styles.separator} aria-hidden="true" />
+          </>
+        )}
+
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+          <SortableContext items={queuedIds} strategy={verticalListSortingStrategy}>
+            <div className={styles.rows}>
+              {queuedInputs.map((item) => (
+                <QueuedInputDockRow
+                  key={item.id}
+                  item={item}
+                  presentation={presentQueuedInput(item, t)}
+                  canReorderList={canReorderList}
+                  onSteer={onQueueSteer}
+                  onRemove={onQueueRemove}
+                  onEdit={onQueueEdit}
+                  onSideChat={onQueueSideChat}
+                  onSendNow={onQueueSendNow}
+                  onKeyboardMove={moveQueuedInput}
+                  editing={editingQueuedInputId === item.id}
+                />
+              ))}
+            </div>
+          </SortableContext>
+        </DndContext>
       </div>
     </div>
+  )
+}
+
+function FollowUpIcon(): JSX.Element {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 20 20"
+      fill="none"
+      className={styles.followUpIcon}
+      aria-hidden="true"
+    >
+      <path
+        d="M3.17 2.73c.36 0 .66.3.66.67v9.3c0 1 .81 1.8 1.81 1.8h9.59l-1.23-1.23a.66.66 0 0 1 0-.94.66.66 0 0 1 .94 0l2.2 2.19c.34.36.34.94 0 1.3l-2.2 2.2a.66.66 0 0 1-.94 0 .66.66 0 0 1 0-.94l1.23-1.25H5.64A3.13 3.13 0 0 1 2.5 12.7V3.4c0-.37.3-.67.67-.67Z"
+        fill="currentColor"
+      />
+      <path
+        d="M11.67 9.38c.36 0 .66.3.66.67 0 .36-.3.65-.66.65H7.42a.66.66 0 0 1-.67-.65c0-.37.3-.67.67-.67h4.25ZM14.25 5.09c.36 0 .67.3.67.66 0 .37-.31.67-.67.67H7.42a.66.66 0 0 1-.67-.67c0-.36.3-.66.67-.66h6.83Z"
+        fill="currentColor"
+      />
+    </svg>
+  )
+}
+
+function QueuedImageThumbnail({
+  image,
+  threadId,
+  className,
+  alt
+}: {
+  image: QueuedImageRef
+  threadId: string
+  className: string
+  alt: string
+}): JSX.Element | null {
+  const imageScope = useContext(ImageReadScopeContext)
+  const [resolvedSrc, setResolvedSrc] = useState(image.src ?? '')
+
+  useEffect(() => {
+    let active = true
+    if (image.src) {
+      setResolvedSrc(image.src)
+      return () => { active = false }
+    }
+    setResolvedSrc('')
+    if (!image.localPath) return () => { active = false }
+    void loadScopedImageDataUrl(image.localPath, imageScope ?? attachmentImageScope(threadId))
+      .then((result) => {
+        if (active) setResolvedSrc(result)
+      })
+      .catch(() => undefined)
+    return () => { active = false }
+  }, [image.src, image.localPath, imageScope, threadId])
+
+  if (!resolvedSrc) return null
+  return (
+    <img
+      src={resolvedSrc}
+      alt={alt}
+      className={className}
+      draggable={false}
+      onError={() => setResolvedSrc('')}
+    />
   )
 }
 
 function QueuedInputDockRow({
   item,
-  label,
+  presentation,
+  canReorderList,
   onSteer,
   onRemove,
   onEdit,
@@ -200,7 +237,8 @@ function QueuedInputDockRow({
   editing
 }: {
   item: QueuedTurnInput
-  label: string
+  presentation: QueuedPresentation
+  canReorderList: boolean
   onSteer?: (id: string) => void
   onRemove?: (id: string) => void
   onEdit?: (id: string) => void
@@ -212,8 +250,10 @@ function QueuedInputDockRow({
   const t = useT()
   const isGuidancePending = item.status === 'guidancePending'
   const isLocalEcho = isOptimisticQueuedInput(item)
+  const isReorderable = canReorderList && !isGuidancePending && !isLocalEcho
   const canEdit = (item.status === 'queued' || isGuidancePending) && !item.triggerKind && item.sentAsGoal !== true && Boolean(onEdit) && !isLocalEcho
     && !parseAsyncQuestionReply(item.displayText)
+
   const {
     attributes,
     listeners,
@@ -222,8 +262,110 @@ function QueuedInputDockRow({
     transform,
     transition,
     isDragging
-  } = useSortable({ id: item.id, disabled: isGuidancePending || isLocalEcho })
+  } = useSortable({ id: item.id, disabled: !isReorderable })
+
   const [menuPosition, setMenuPosition] = useState<ContextMenuPosition | null>(null)
+  const labelRef = useRef<HTMLSpanElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [previewPos, setPreviewPos] = useState<{ left: number; bottom: number } | null>(null)
+  const openTimerRef = useRef<number | null>(null)
+  const closeTimerRef = useRef<number | null>(null)
+
+  const clearPreviewTimers = useCallback((): void => {
+    if (openTimerRef.current !== null) {
+      window.clearTimeout(openTimerRef.current)
+      openTimerRef.current = null
+    }
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+  }, [])
+
+  const isPreviewable = useCallback((): boolean => {
+    if (!presentation.fullText) return false
+    if (presentation.fullText !== presentation.singleLine) return true
+    const el = labelRef.current
+    return Boolean(el && el.scrollWidth > el.clientWidth + 1)
+  }, [presentation.fullText, presentation.singleLine])
+
+  const computePreviewPos = useCallback((): { left: number; bottom: number } | null => {
+    const el = labelRef.current
+    if (!el) return null
+    const rect = el.getBoundingClientRect()
+    const width = Math.min(PREVIEW_MAX_WIDTH, window.innerWidth - PREVIEW_VIEWPORT_MARGIN * 2)
+    const left = Math.max(
+      PREVIEW_VIEWPORT_MARGIN,
+      Math.min(rect.left, window.innerWidth - width - PREVIEW_VIEWPORT_MARGIN)
+    )
+    const bottom = Math.max(PREVIEW_VIEWPORT_MARGIN, window.innerHeight - rect.top + PREVIEW_GAP)
+    return { left, bottom }
+  }, [])
+
+  const openPreviewNow = useCallback((): void => {
+    clearPreviewTimers()
+    if (isDragging || !isPreviewable()) return
+    const pos = computePreviewPos()
+    if (!pos) return
+    setPreviewPos(pos)
+    setPreviewOpen(true)
+  }, [clearPreviewTimers, computePreviewPos, isDragging, isPreviewable])
+
+  const schedulePreviewOpen = useCallback((): void => {
+    clearPreviewTimers()
+    if (isDragging || !isPreviewable()) return
+    openTimerRef.current = window.setTimeout(() => {
+      openTimerRef.current = null
+      openPreviewNow()
+    }, PREVIEW_OPEN_DELAY_MS)
+  }, [clearPreviewTimers, isDragging, isPreviewable, openPreviewNow])
+
+  const schedulePreviewClose = useCallback((): void => {
+    clearPreviewTimers()
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null
+      setPreviewOpen(false)
+    }, PREVIEW_CLOSE_DELAY_MS)
+  }, [clearPreviewTimers])
+
+  useEffect(() => clearPreviewTimers, [clearPreviewTimers])
+
+  useEffect(() => {
+    if (isDragging && previewOpen) {
+      clearPreviewTimers()
+      setPreviewOpen(false)
+    }
+  }, [clearPreviewTimers, isDragging, previewOpen])
+
+  useLayoutEffect(() => {
+    if (!previewOpen) return
+    const reposition = (): void => {
+      const pos = computePreviewPos()
+      if (pos) setPreviewPos(pos)
+    }
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        clearPreviewTimers()
+        setPreviewOpen(false)
+      }
+    }
+    const handlePointerDown = (event: MouseEvent): void => {
+      const target = event.target as Node | null
+      if (target && (popoverRef.current?.contains(target) || labelRef.current?.contains(target))) return
+      clearPreviewTimers()
+      setPreviewOpen(false)
+    }
+    window.addEventListener('resize', reposition)
+    document.addEventListener('keydown', handleKeyDown, true)
+    document.addEventListener('mousedown', handlePointerDown, true)
+    return () => {
+      window.removeEventListener('resize', reposition)
+      document.removeEventListener('keydown', handleKeyDown, true)
+      document.removeEventListener('mousedown', handlePointerDown, true)
+    }
+  }, [clearPreviewTimers, computePreviewPos, previewOpen])
+
   const menuEntries: ContextMenuEntry[] = []
   if (onSendNow) {
     menuEntries.push({
@@ -249,89 +391,162 @@ function QueuedInputDockRow({
       onClick: () => { setMenuPosition(null); onSideChat(item.id) }
     })
   }
+
   const rowDragStyle: CSSProperties = {
     transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.62 : 1,
-    zIndex: isDragging ? 2 : 1
+    transition
   }
 
+  const imageAlt = t('composer.queueImagePreview')
+
   return (
-    <div ref={setNodeRef} style={{ ...queueRowStyle, ...rowDragStyle }}>
-      <ActionTooltip label={t('composer.queueReorderAria')} placement="top">
-        <button
-          type="button"
-          ref={setActivatorNodeRef}
-          disabled={isGuidancePending || isLocalEcho}
-          aria-label={t('composer.queueReorderAria')}
-          style={queueDragHandleStyle(isGuidancePending, isDragging)}
-          {...attributes}
-          {...listeners}
-          onKeyDown={(event) => {
-            if (event.key === 'ArrowUp') {
-              event.preventDefault()
-              onKeyboardMove?.(item.id, -1)
-              return
-            }
-            if (event.key === 'ArrowDown') {
-              event.preventDefault()
-              onKeyboardMove?.(item.id, 1)
-            }
+    <div
+      ref={setNodeRef}
+      className={styles.row}
+      data-pending={isLocalEcho ? 'true' : undefined}
+      data-dragging={isDragging ? 'true' : undefined}
+      style={rowDragStyle}
+    >
+      {isLocalEcho ? (
+        <span className={styles.leadingSlot} aria-busy="true">
+          <Spinner size={13} />
+        </span>
+      ) : isReorderable ? (
+        <ActionTooltip label={t('composer.queueReorderAria')} placement="top">
+          <button
+            type="button"
+            ref={setActivatorNodeRef}
+            aria-label={t('composer.queueReorderAria')}
+            className={styles.dragActivator}
+            {...attributes}
+            {...listeners}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowUp') {
+                event.preventDefault()
+                onKeyboardMove?.(item.id, -1)
+                return
+              }
+              if (event.key === 'ArrowDown') {
+                event.preventDefault()
+                onKeyboardMove?.(item.id, 1)
+              }
+            }}
+          >
+            <GripVertical size={12} strokeWidth={1.9} className={styles.dragGrip} aria-hidden="true" />
+            <FollowUpIcon />
+          </button>
+        </ActionTooltip>
+      ) : (
+        <span className={styles.leadingSlot} aria-hidden="true">
+          <FollowUpIcon />
+        </span>
+      )}
+
+      <div className={styles.content}>
+        {presentation.images.length > 0 && (
+          <div className={styles.thumbs}>
+            {presentation.images.map((image) => (
+              <QueuedImageThumbnail
+                key={image.key}
+                image={image}
+                threadId={item.threadId}
+                className={styles.thumb}
+                alt={imageAlt}
+              />
+            ))}
+          </div>
+        )}
+        <span
+          ref={labelRef}
+          className={styles.labelTrigger}
+          onMouseEnter={schedulePreviewOpen}
+          onMouseLeave={schedulePreviewClose}
+          onClick={() => {
+            if (isPreviewable()) openPreviewNow()
           }}
         >
-          <GripVertical size={14} strokeWidth={1.8} aria-hidden />
-        </button>
-      </ActionTooltip>
-      <ActionTooltip label={label} wrapperStyle={{ display: 'block', minWidth: 0, overflow: 'hidden', flexShrink: 1 }}>
-        <span style={{ ...queueLabelStyle, display: 'block' }}>{label}</span>
-      </ActionTooltip>
-      <ActionTooltip
-        label={isGuidancePending ? t('composer.queueGuidancePending') : t('composer.queueGuide')}
-        placement="top"
-      >
-        <Button
-          variant="ghost"
-          size="sm"
-          iconLeft={<CornerDownRight size={13} strokeWidth={1.9} />}
-          onClick={() => onSteer?.(item.id)}
-          disabled={!onSteer || isLocalEcho}
-          aria-pressed={isGuidancePending}
-          aria-label={isGuidancePending ? t('composer.queueGuidancePending') : t('composer.queueGuide')}
-        >
-          <RunningShimmer active={isGuidancePending} style={queueGuideLabelStyle}>
-            {isGuidancePending ? t('composer.queueGuidancePending') : t('composer.queueGuide')}
-          </RunningShimmer>
-        </Button>
-      </ActionTooltip>
-      <IconButton
-        icon={<Trash2 size={14} aria-hidden />}
-        label={t('composer.queueRemove')}
-        tooltipLabel={t('composer.queueRemove')}
-        tooltipPlacement="top"
-        size={24}
-        radius={6}
-        onClick={() => onRemove?.(item.id)}
-        disabled={!onRemove || isLocalEcho}
-      />
-      {editing ? (
-        <span style={queueBusyStyle} aria-busy>
-          <Spinner size={14} testId={`queued-editing-${item.id}`} />
+          {presentation.singleLine}
         </span>
-      ) : (
-        <MoreActionsButton
-          label={t('composer.queueActions')}
+      </div>
+
+      <div className={styles.actions}>
+        <ActionTooltip
+          label={isGuidancePending ? t('composer.queueGuidancePending') : t('composer.queueGuide')}
+          placement="top"
+        >
+          <Button
+            variant="ghost"
+            size="sm"
+            iconLeft={<CornerDownRight size={13} strokeWidth={1.9} />}
+            onClick={() => onSteer?.(item.id)}
+            disabled={!onSteer || isLocalEcho}
+            aria-pressed={isGuidancePending}
+            aria-label={isGuidancePending ? t('composer.queueGuidancePending') : t('composer.queueGuide')}
+          >
+            <RunningShimmer active={isGuidancePending} className={styles.guideLabel}>
+              {isGuidancePending ? t('composer.queueGuidancePending') : t('composer.queueGuide')}
+            </RunningShimmer>
+          </Button>
+        </ActionTooltip>
+        <IconButton
+          icon={<Trash2 size={14} aria-hidden />}
+          label={t('composer.queueRemove')}
+          tooltipLabel={t('composer.queueRemove')}
+          tooltipPlacement="top"
           size={24}
           radius={6}
-          iconSize={14}
-          tooltipPlacement="top"
-          open={menuPosition != null}
-          disabled={menuEntries.length === 0}
-          onClick={(event) => {
-            const rect = event.currentTarget.getBoundingClientRect()
-            setMenuPosition({ x: rect.right - 200, y: rect.bottom + 4 })
-          }}
+          onClick={() => onRemove?.(item.id)}
+          disabled={!onRemove || isLocalEcho}
         />
+        {editing ? (
+          <span className={styles.busySpinner} aria-busy>
+            <Spinner size={14} testId={`queued-editing-${item.id}`} />
+          </span>
+        ) : (
+          <MoreActionsButton
+            label={t('composer.queueActions')}
+            size={24}
+            radius={6}
+            iconSize={14}
+            tooltipPlacement="top"
+            open={menuPosition != null}
+            disabled={menuEntries.length === 0}
+            onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect()
+              setMenuPosition({ x: rect.right - 200, y: rect.bottom + 4 })
+            }}
+          />
+        )}
+      </div>
+
+      {previewOpen && previewPos && createPortal(
+        <div
+          ref={popoverRef}
+          role="dialog"
+          aria-label={t('composer.queuePreviewAria')}
+          className={styles.previewPopover}
+          style={{ left: previewPos.left, bottom: previewPos.bottom }}
+          onMouseEnter={clearPreviewTimers}
+          onMouseLeave={schedulePreviewClose}
+        >
+          {presentation.images.length > 0 && (
+            <div className={styles.previewThumbs}>
+              {presentation.images.map((image) => (
+                <QueuedImageThumbnail
+                  key={`preview-${image.key}`}
+                  image={image}
+                  threadId={item.threadId}
+                  className={styles.previewThumb}
+                  alt={imageAlt}
+                />
+              ))}
+            </div>
+          )}
+          <div>{presentation.fullText}</div>
+        </div>,
+        document.body
       )}
+
       {menuPosition && (
         <ContextMenu position={menuPosition} onClose={() => setMenuPosition(null)} items={menuEntries} />
       )}
@@ -339,159 +554,63 @@ function QueuedInputDockRow({
   )
 }
 
-function summarizeQueuedInput(
+function presentQueuedInput(
   item: QueuedTurnInput,
   t: (key: string, vars?: Record<string, string | number>) => string
-): string {
+): QueuedPresentation {
   const parts = item.nativeInputParts ?? []
   const decoded = projectInputParts(parts)
   const replies = parseAsyncQuestionReply(item.displayText)
-  const text = replies
+
+  const images: QueuedImageRef[] = []
+  parts.forEach((part, index) => {
+    if (part.type === 'image' && part.url) {
+      images.push({ key: `img-${index}-${part.url.slice(0, 24)}`, src: part.url })
+    } else if (part.type === 'localImage' && part.path) {
+      images.push({ key: `local-${index}-${part.path}`, localPath: part.path })
+    }
+  })
+  decoded.contexts.forEach((context, cIndex) => {
+    if (context.kind !== 'pageReference' || !context.image) return
+    const ctxImage = context.image
+    if (ctxImage.dataUrl || ctxImage.tempPath) {
+      images.push({
+        key: `ctx-${cIndex}-${ctxImage.tempPath ?? 'inline'}`,
+        src: ctxImage.dataUrl,
+        localPath: ctxImage.dataUrl ? undefined : ctxImage.tempPath
+      })
+    }
+  })
+
+  const rawText = replies
     ? replies.map((reply) => reply.answer).join('\n\n').trim()
     : decoded.contexts.length
-    ? decoded.parts.filter((part) => part.type === 'text').map((part) => part.text).join('').trim()
-    : item.displayText?.trim()
-  if (text) return text.length > 90 ? `${text.slice(0, 90)}...` : text
+      ? decoded.parts.filter((part) => part.type === 'text').map((part) => part.text).join('').trim()
+      : item.displayText?.trim() ?? ''
+
+  if (rawText) {
+    return {
+      singleLine: rawText.replace(/\s+/g, ' ').trim(),
+      fullText: rawText,
+      images
+    }
+  }
+
   const files = parts.filter((part) => part.type === 'fileRef').length
-  const images = parts.filter((part) => part.type === 'image' || part.type === 'localImage').length
+  const imageCount = images.length || parts.filter((part) => part.type === 'image' || part.type === 'localImage').length
   const labels: string[] = []
   if (decoded.contexts.some((context) => context.kind === 'pastedText')) labels.push(t('composer.context.pastedText'))
   if (decoded.contexts.some((context) => context.kind !== 'pastedText')) labels.push(t('composer.context.comment'))
   if (files > 0) {
     labels.push(t(files === 1 ? 'composer.queueFileCountOne' : 'composer.queueFileCountMany', { count: files }))
   }
-  if (images > 0) {
-    labels.push(t(images === 1 ? 'composer.queueImageCountOne' : 'composer.queueImageCountMany', { count: images }))
+  if (imageCount > 0) {
+    labels.push(t(imageCount === 1 ? 'composer.queueImageCountOne' : 'composer.queueImageCountMany', { count: imageCount }))
   }
-  return labels.length > 0 ? labels.join(', ') : t('composer.queueFallbackLabel')
-}
-
-const dockFrameStyle: CSSProperties = {
-  width: 'calc(100% - 40px)',
-  maxWidth: 'none',
-  margin: '0 auto -1px',
-  borderTop: '1px solid var(--composer-input-border)',
-  borderRight: '1px solid var(--composer-input-border)',
-  borderBottom: '0 solid transparent',
-  borderLeft: '1px solid var(--composer-input-border)',
-  borderRadius: '16px 16px 0 0',
-  background: 'var(--background-activity-dock-background)',
-  backdropFilter: 'var(--glass-blur-soft)',
-  WebkitBackdropFilter: 'var(--glass-blur-soft)',
-  boxShadow: 'var(--background-activity-dock-shadow)',
-  overflow: 'hidden',
-  pointerEvents: 'auto'
-}
-
-const dockFrameAttachedAboveStyle: CSSProperties = {
-  ...dockFrameStyle,
-  margin: '0 auto'
-}
-
-
-const dockHeaderStyle: CSSProperties = {
-  minHeight: '28px',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: '8px',
-  padding: '0 4px 0 10px',
-  color: 'var(--text-secondary)',
-  fontSize: 'var(--type-ui-size)'
-}
-
-
-const headerStaticStyle: CSSProperties = {
-  minWidth: 0,
-  minHeight: '28px',
-  flex: '1 1 auto',
-  display: 'inline-flex',
-  alignItems: 'center',
-  padding: '4px 0 3px',
-  color: 'var(--text-secondary)'
-}
-
-const pausedLabelStyle: CSSProperties = {
-  color: 'var(--text-dimmed)'
-}
-
-const titleStyle: CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: '6px',
-  minWidth: 0,
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap'
-}
-
-
-function queueSectionStyle(separated: boolean): CSSProperties {
+  const fallback = labels.length > 0 ? labels.join(', ') : t('composer.queueFallbackLabel')
   return {
-    padding: separated ? '0 10px 7px' : '0 10px 8px',
-    borderBottom: separated ? '1px solid color-mix(in srgb, var(--glass-border) 46%, transparent)' : 'none'
+    singleLine: fallback,
+    fullText: '',
+    images
   }
-}
-
-const queueSectionLabelStyle: CSSProperties = {
-  padding: '1px 0 5px 18px',
-  color: 'var(--text-dimmed)',
-  fontSize: 'var(--type-secondary-size)',
-  lineHeight: 'var(--type-secondary-line-height)'
-}
-
-const queueRowsStyle: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: '3px'
-}
-
-const queueRowStyle: CSSProperties = {
-  position: 'relative',
-  minHeight: '26px',
-  display: 'grid',
-  gridTemplateColumns: '18px minmax(0, 1fr) auto 24px 24px',
-  alignItems: 'center',
-  gap: '6px',
-  color: 'var(--text-secondary)',
-  fontSize: 'var(--type-ui-size)',
-  borderRadius: '7px',
-  background: 'transparent'
-}
-
-function queueDragHandleStyle(disabled: boolean, isDragging: boolean): CSSProperties {
-  return {
-    width: 18,
-    height: 22,
-    padding: 0,
-    border: 'none',
-    borderRadius: 5,
-    background: 'transparent',
-    color: isDragging ? 'var(--text-secondary)' : 'var(--text-dimmed)',
-    opacity: disabled ? 0.45 : 1,
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    cursor: disabled ? 'default' : isDragging ? 'grabbing' : 'grab'
-  }
-}
-
-const queueLabelStyle: CSSProperties = {
-  minWidth: 0,
-  overflow: 'hidden',
-  whiteSpace: 'nowrap',
-  textOverflow: 'ellipsis'
-}
-
-const queueGuideLabelStyle: CSSProperties = {
-  lineHeight: 1.25
-}
-
-const queueBusyStyle: CSSProperties = {
-  width: 24,
-  height: 24,
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  color: 'var(--text-dimmed)'
 }

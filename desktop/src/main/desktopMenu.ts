@@ -16,7 +16,7 @@ export function refreshDesktopMenu(services: DesktopApplicationServices): void {
       id: 'file',
       label: t('menu.file'),
       submenu: [
-        { label: t('menu.newWindow'), accelerator: 'CmdOrCtrl+Shift+N', click: services.openNewWindow },
+        { label: t('menu.newWindow'), accelerator: 'CmdOrCtrl+Shift+N', click: () => services.openNewWindow() },
         { type: 'separator' },
         { role: isMac ? 'close' : 'quit' }
       ]

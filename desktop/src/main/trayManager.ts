@@ -151,7 +151,7 @@ export function createDesktopTray(host: DesktopTrayHost): DesktopTray {
       items.push({ type: 'separator' })
     }
     items.push(
-      { label: t('tray.newChat'), click: host.newWindow },
+      { label: t('tray.newChat'), click: () => host.newWindow() },
       {
         label: t('tray.appServers'),
         submenu: servers.length
