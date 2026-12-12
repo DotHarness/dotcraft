@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 async function importPopup() {
   const source = await readFile(
-    new URL('../../../resources/plugins/dotcraft-bundled/plugins/chrome/extension/popup.js', import.meta.url),
+    new URL('../../../resources/plugins/dotcraft-bundled/plugins/browser/extension/popup.js', import.meta.url),
     'utf8'
   )
   return await import(`data:text/javascript;base64,${Buffer.from(source, 'utf8').toString('base64')}`)

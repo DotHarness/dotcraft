@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.16.1 |
+| **Version** | 0.18.4 |
 | **Status** | Living |
-| **Date** | 2026-12-01 |
+| **Date** | 2026-12-12 |
 | **Parent Specs** | [Plugin Architecture](../architecture/plugin-architecture.md), [Desktop In-App Browser Runtime](desktop-inapp-browser.md) |
 
 Purpose: define how DotCraft automates the user's own Chromium browsers, Google Chrome and Microsoft Edge, through the DotCraft browser extension. Each running extension instance is a browser-use backend of its own. It serves the shared backend primitives with `chrome.tabs` and `chrome.debugger`, and owns tab ownership, tab groups, and the automation overlay in its browser. A native messaging host only bridges it into the browser-use pipe namespace. Page semantics run in the Node REPL page engine that drives every backend, so the in-app browser and the extension share one implementation and differ only where a user-owned browser profile requires it.
@@ -52,6 +52,8 @@ Every family loads the same unpacked extension. Its manifest carries a fixed pub
 | Native host | Process started by the browser | Registers one browser-use pipe for its extension instance and forwards frames between pipe connections and the extension's native messaging port. It never interprets commands. |
 | Extension backend | Extension service worker | Serves the backend primitives with `chrome.tabs` and `chrome.debugger`, owns tab ownership, tab groups, and the overlay, and reports its identity. |
 | Desktop | Desktop main process | Sends `turnEnded` to every extension backend in the namespace when a Node REPL thread's turn ends, and checks backend reachability for setup status. It holds no extension backend state. |
+
+The extension, its native host, and the setup scripts ship in the bundled `browser` plugin together with the in-app browser, so one plugin enables the in-app browser, Chrome, and Edge.
 
 The extension keeps its native messaging port open while the browser runs. When the port closes, the extension detaches every tab, hides every overlay, and forgets session state, because no client can reach it to finalize.
 
@@ -128,7 +130,7 @@ The browser client discovers every backend in the namespace. When a requested ba
 
 A family or `extension` request with no connected backend fails with `BridgeDisconnected` naming the browser. `agent.browsers.list()` discovers newly connected extension backends, drops closed ones, and returns every backend with its `id`, `name`, `type`, `family`, and capabilities.
 
-The bundled extension skill selects once per task. When the user names Chrome or Edge, it uses exactly that family and, when that family is unavailable, says so instead of substituting another browser. A mention of the extension plugin whose path carries `browserFamily=chrome` or `browserFamily=edge` names that browser. Otherwise it uses `extension`.
+The bundled Browser skill selects once per task. When the user names Chrome or Edge, it uses exactly that family and, when that family is unavailable, says so instead of substituting another browser. A mention of the Browser plugin whose path carries `browserFamily=chrome` or `browserFamily=edge` names that browser. A request for the user's own browser, its tabs, or a signed-in session with no named family uses `extension`; other browser work uses `iab`.
 
 ## 10. Connection Recovery
 
@@ -164,7 +166,7 @@ Each check has `ok`, a stable `code`, a short user-safe `message`, and optional 
 
 The `backend` check succeeds when an extension backend of that family answers `getInfo`. Overall status per family follows this priority: browser missing, extension not ready, native host missing, browser not running, backend disconnected, connected.
 
-Setup scripts that concern one browser accept `--browser chrome|edge`, default to `chrome`, and read that family's descriptor. The installed browsers check reports every installed supported family. The extension check inspects the last used profile of the family's user data directory. The native host check verifies every family's manifest location, and on Windows every family's registry key, unless `--browser` limits it to one family. Opening the extension management page uses the family's own page.
+Setup scripts that concern one browser accept `--browser chrome|edge`, default to `chrome`, and read that family's descriptor. The installed browsers check reports every installed supported family. The extension check inspects the last used profile of the family's user data directory. The native host check verifies every family's manifest location, and on Windows every family's registry key, unless `--browser` limits it to one family. It reports `nativeHostNeedsRepair` when the installed launcher does not start the current plugin's native host script, such as after the plugin moved. Opening the extension management page uses the family's own page.
 
 Allowed diagnostics: session, turn, evaluation, and command ids, backend family, method, status, elapsed time, timeout, cancellation flag, error category, and candidate count. Forbidden diagnostics are listed in §2.
 

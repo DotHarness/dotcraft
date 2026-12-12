@@ -8,7 +8,7 @@ import { browserUseManagers } from '../browserUseManagers'
 import { computerUseManager, rememberAlwaysAllowedApp } from '../computerUse/runtime'
 import { nodeReplManager, type NodeReplApprovalRequest, type NodeReplEvaluateResult, type NodeReplManager } from '../nodeReplManager'
 
-export type NodeReplMcpSurface = 'browser' | 'chrome' | 'computer'
+export type NodeReplMcpSurface = 'browser' | 'computer'
 
 export interface NodeReplMcpWorkspaceBinding {
   workspacePath: string

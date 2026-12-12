@@ -4,7 +4,7 @@ import type { ToolKindSource } from './toolKind'
 
 const TITLE_LIMIT = 80
 
-export type NodeReplSurface = 'browser' | 'chrome' | 'computer'
+export type NodeReplSurface = 'browser' | 'computer'
 
 type NodeReplSource = ToolKindSource & Partial<Pick<ConversationItem, 'structuredResult' | 'type' | 'pluginNamespace'>>
 
@@ -17,7 +17,7 @@ export function isNodeReplToolCall(item: NodeReplSource): boolean {
 export function getNodeReplSurface(item: NodeReplSource): NodeReplSurface | null {
   if (!isNodeReplToolCall(item)) return null
   const result = item.structuredResult as { surface?: unknown } | null | undefined
-  if (result?.surface === 'computer' || result?.surface === 'chrome' || result?.surface === 'browser') {
+  if (result?.surface === 'computer' || result?.surface === 'browser') {
     return result.surface
   }
   return null
@@ -33,7 +33,6 @@ export function normalizeNodeReplTitle(value: unknown): string | null {
 export function formatNodeReplSurfaceLabel(surface: NodeReplSurface | null, locale: AppLocale): string {
   switch (surface) {
     case 'browser': return translate(locale, 'toolCall.nodeRepl.usedBrowser')
-    case 'chrome': return translate(locale, 'toolCall.nodeRepl.usedChrome')
     case 'computer': return translate(locale, 'toolCall.nodeRepl.usedComputer')
     default: return translate(locale, 'toolCall.nodeRepl.ranJavaScript')
   }

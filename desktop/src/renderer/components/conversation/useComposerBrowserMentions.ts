@@ -14,7 +14,7 @@ export interface BrowserMentionSource {
 export function useComposerBrowserMentions(richRef: RefObject<RichInputAreaHandle | null>): BrowserMentionSource | undefined {
   const remoteWorkspaceActive = useConversationStore((s) => s.remoteWorkspaceActive)
   const pluginReady = usePluginStore((s) => {
-    const plugin = findPluginEntry(s.plugins, 'chrome')
+    const plugin = findPluginEntry(s.plugins, 'browser')
     return plugin?.installed === true && plugin.enabled
   })
   const setup = useBrowserControlStore((s) => s.setup)

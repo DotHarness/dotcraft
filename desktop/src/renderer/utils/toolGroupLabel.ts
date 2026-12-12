@@ -74,9 +74,9 @@ function getWriteCounts(items: ConversationItem[], itemDiffs: ReadonlyMap<string
   return { createdCount: createdPaths.size, modifiedCount: modifiedPaths.size }
 }
 
-type ActivityPart = 'browser' | 'chrome' | 'computer' | 'skill' | 'tool' | DesktopToolOperation | 'write' | 'memory' | 'recall' | 'explore' | 'board' | 'boardUpdate' | 'shell' | 'search' | 'fetch' | 'message'
+type ActivityPart = 'browser' | 'computer' | 'skill' | 'tool' | DesktopToolOperation | 'write' | 'memory' | 'recall' | 'explore' | 'board' | 'boardUpdate' | 'shell' | 'search' | 'fetch' | 'message'
 
-const PART_ORDER: readonly ActivityPart[] = ['browser', 'chrome', 'computer', 'skill', 'tool', ...DESKTOP_TOOL_OPERATIONS, 'write', 'memory', 'recall', 'explore', 'board', 'boardUpdate', 'shell', 'search', 'fetch', 'message']
+const PART_ORDER: readonly ActivityPart[] = ['browser', 'computer', 'skill', 'tool', ...DESKTOP_TOOL_OPERATIONS, 'write', 'memory', 'recall', 'explore', 'board', 'boardUpdate', 'shell', 'search', 'fetch', 'message']
 
 function getActivityPart(item: ConversationItem): ActivityPart | null {
   if (item.type === 'reasoningContent') return null
@@ -125,7 +125,6 @@ function formatActivityPart(
   const count = items.length
   switch (part) {
     case 'browser':
-    case 'chrome':
     case 'computer': return formatNodeReplSurfaceLabel(part, locale)
     case 'skill': return formatSkillActivity(items, locale)
     case 'tool': return translate(locale, plural(count, 'toolCall.activity.calledTool.one', 'toolCall.activity.calledTool.other'))

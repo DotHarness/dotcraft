@@ -69,8 +69,8 @@ DotCraft doesn't operate password managers, security or antivirus software, sign
 
 For websites, DotCraft uses its browser tools rather than computer use. It can also work in your own Google Chrome or Microsoft Edge, with the accounts you're signed in to and the extensions you've installed. Chrome and Edge load the same DotCraft extension:
 
-1. On the same Settings page, each installed browser has its own row. Select **Install** on it until it offers **Manage**: the first time it installs the browser plugin, the next time it opens `chrome://extensions` in Chrome or `edge://extensions` in Edge.
-2. On the extensions page, turn on **Developer mode**, select **Load unpacked**, and choose the `resources/plugins/dotcraft-bundled/plugins/chrome/extension` folder in the DotCraft installation folder. On macOS, the `resources` folder is `DotCraft.app/Contents/Resources`.
+1. On the same Settings page, each installed browser has its own row. Select **Install** on it until it offers **Manage**: the first time it installs the Browser plugin, which also runs the in-app browser, the next time it opens `chrome://extensions` in Chrome or `edge://extensions` in Edge.
+2. On the extensions page, turn on **Developer mode**, select **Load unpacked**, and choose the `resources/plugins/dotcraft-bundled/plugins/browser/extension` folder in the DotCraft installation folder. On macOS, the `resources` folder is `DotCraft.app/Contents/Resources`.
 3. Back in DotCraft, select **Manage** on the browser's row to see each setup step. Repair the connection component if it asks, then refresh the status until it shows **Connected**.
 
 To pick a browser, type **@** in the composer and choose **Chrome** or **Edge**, or name it in your request. Otherwise DotCraft uses whichever is connected. The toggle on a browser's row shows or hides it in the **@** menu.

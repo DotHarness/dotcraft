@@ -20,7 +20,7 @@ interface WorkspaceNodeReplState {
   disposed: boolean
 }
 
-const NODE_REPL_PLUGINS: ReadonlySet<NodeReplMcpSurface> = new Set(['browser', 'chrome', 'computer'])
+const NODE_REPL_PLUGINS: ReadonlySet<NodeReplMcpSurface> = new Set(['browser', 'computer'])
 
 const states = new WeakMap<WorkspaceConnectionEntry['client'], WorkspaceNodeReplState>()
 
@@ -210,7 +210,6 @@ async function syncWorkspaceNodeReplPlugins(
 function pickDefaultSurface(enabled: ReadonlySet<NodeReplMcpSurface>): NodeReplMcpSurface | undefined {
   if (enabled.size === 1) return enabled.values().next().value
   if (enabled.has('browser')) return 'browser'
-  if (enabled.has('chrome')) return 'chrome'
   if (enabled.has('computer')) return 'computer'
   return undefined
 }

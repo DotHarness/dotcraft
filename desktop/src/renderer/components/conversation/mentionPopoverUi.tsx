@@ -205,8 +205,7 @@ export const mentionRowDescStyle: CSSProperties = {
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
   minWidth: 0,
-  flex: 1,
-  textAlign: 'right'
+  flex: 1
 }
 
 /** Wraps a leading icon and tints it (lucide glyphs inherit via currentColor). */

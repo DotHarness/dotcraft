@@ -5,6 +5,7 @@ const { FAMILIES, nativeMessagingDestinations, readJson, selectedFamilies, setup
 
 const metadata = JSON.parse(fs.readFileSync(path.join(__dirname, 'extension-id.json'), 'utf8'));
 const expectedOrigin = `chrome-extension://${metadata.extensionId}/`;
+const nativeHostScript = path.join(__dirname, 'native-host.mjs');
 
 function readText(file) {
   try {
@@ -25,7 +26,7 @@ function checkDestination(destination, context) {
   const hostPath = typeof manifest?.path === 'string' ? manifest.path : '';
   const hostExists = hostPath ? fs.existsSync(hostPath) : false;
   const wrapperText = hostExists ? readText(hostPath) : '';
-  const wrapperPointsToNativeHost = wrapperText.includes('native-host.mjs');
+  const wrapperPointsToNativeHost = wrapperText.includes(`"${nativeHostScript}"`);
   const wrapperHasElectronRunAsNode = wrapperText.includes('ELECTRON_RUN_AS_NODE=1');
   const wrapperValid = hostExists && wrapperPointsToNativeHost && wrapperHasElectronRunAsNode;
   const ok = exists && nameMatches && allowedOriginMatches && wrapperValid;

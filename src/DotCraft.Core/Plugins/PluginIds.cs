@@ -3,7 +3,6 @@ namespace DotCraft.Plugins;
 public static class PluginIds
 {
     public const string Browser = "browser";
-    public const string Chrome = "chrome";
     public const string Computer = "computer";
     public const string BundledMarketplace = "dotcraft-bundled";
 

@@ -122,7 +122,7 @@ describe('NodeReplMcpServer', () => {
       resultText: 'done',
       logs: ['step 1'],
       images: [{ mediaType: 'image/png', dataBase64: 'AQID' }],
-      surface: 'chrome'
+      surface: 'computer'
     })
 
     const result = await client.callTool({
@@ -143,7 +143,7 @@ describe('NodeReplMcpServer', () => {
       { type: 'text', text: 'step 1\ndone' },
       { type: 'image', data: 'AQID', mimeType: 'image/png' }
     ])
-    expect(result.structuredContent).toEqual({ surface: 'chrome' })
+    expect(result.structuredContent).toEqual({ surface: 'computer' })
     expect(binding.retainBrowserTurn).toHaveBeenCalledWith('thread-1', 'turn-1')
     expect(replManager.evaluate).toHaveBeenCalledWith(
       expect.anything(),

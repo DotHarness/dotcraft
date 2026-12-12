@@ -1,6 +1,6 @@
 import { isBrowserFamily, type BrowserFamily } from '../../shared/chromeSetup'
 
-const PLUGIN_KEY = 'chrome@dotcraft-bundled'
+const PLUGIN_KEY = 'browser@dotcraft-bundled'
 const MENTION_PATTERN = /\[@[^\]\n]*\]\((plugin:\/\/[^\s)]+)\)/g
 
 export const BROWSER_MENTION_NAMES: Record<BrowserFamily, string> = { chrome: 'Chrome', edge: 'Edge' }

@@ -21,7 +21,7 @@ describe('browser mentions', () => {
     const { inputParts } = buildComposerInputParts({ text: '', segments })
 
     expect(inputParts).toEqual([
-      { type: 'mentionRef', name: 'Edge', path: 'plugin://chrome@dotcraft-bundled?browserFamily=edge' },
+      { type: 'mentionRef', name: 'Edge', path: 'plugin://browser@dotcraft-bundled?browserFamily=edge' },
       { type: 'text', text: ' check the order status' }
     ])
     expect(segmentsFromNativeInputParts(inputParts)[0]).toEqual({ type: 'browserRef', family: 'edge' })
@@ -67,7 +67,8 @@ describe('browser mentions', () => {
     )
 
     const options = await screen.findAllByRole('option')
-    expect(options.map((option) => option.textContent)).toEqual(['EdgeBrowser'])
+    expect(options).toHaveLength(1)
+    expect(options[0]!.textContent).toContain('Edge')
 
     act(() => { fireEvent.keyDown(window, { key: 'Enter' }) })
     expect(onSelect).toHaveBeenCalledWith('edge')

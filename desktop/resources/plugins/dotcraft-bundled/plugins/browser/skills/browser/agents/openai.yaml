@@ -1,6 +1,6 @@
 interface:
   display_name: "Browser"
-  short_description: "Control the in-app browser with DotCraft."
+  short_description: "Control the in-app browser, Chrome, or Edge with DotCraft."
   icon_small: "../../assets/browser-small.svg"
   icon_large: "../../assets/browser.svg"
-  default_prompt: "Use $browser to inspect, navigate, or test a local browser target."
+  default_prompt: "Use $browser to inspect, navigate, or test a page in the in-app browser, Chrome, or Edge."

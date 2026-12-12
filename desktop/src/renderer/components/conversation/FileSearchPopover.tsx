@@ -373,7 +373,7 @@ export function FileSearchPopover({
               <img src={BROWSER_LOGO_URLS[entry.family]} alt="" width={16} height={16} />
             </MentionRowIcon>
             <span style={mentionRowNameStyle}>{BROWSER_MENTION_NAMES[entry.family]}</span>
-            <span style={mentionRowDescStyle}>{t('fileSearch.browserDetail')}</span>
+            <span style={mentionRowDescStyle}>{t('settings.tab.computerControl')}</span>
           </button>
         ) : entry.kind === 'thread' ? (
           <button

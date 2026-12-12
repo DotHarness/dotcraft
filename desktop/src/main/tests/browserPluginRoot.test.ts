@@ -17,23 +17,23 @@ vi.mock('fs', () => ({
 }))
 
 import { existsSync } from 'fs'
-import { resolveBundledChromePluginRoot, resolveChromePluginRoot } from '../chromeSetup'
+import { resolveBundledBrowserPluginRoot, resolveBrowserPluginRoot } from '../chromeSetup'
 
-describe('chrome plugin root resolution', () => {
+describe('browser plugin root resolution', () => {
   const mockExistsSync = existsSync as ReturnType<typeof vi.fn>
 
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  it('prefers an installed workspace chrome plugin and falls back to the desktop-bundled root', () => {
+  it('prefers an installed workspace browser plugin and falls back to the desktop-bundled root', () => {
     const workspace = path.join('C:', 'workspace')
-    const installed = path.join(workspace, '.craft', 'plugins', 'chrome')
-    const bundled = resolveBundledChromePluginRoot()
+    const installed = path.join(workspace, '.craft', 'plugins', 'browser')
+    const bundled = resolveBundledBrowserPluginRoot()
 
     mockExistsSync.mockImplementation((candidate: string) => candidate === installed || candidate === bundled)
-    expect(resolveChromePluginRoot(workspace)).toBe(installed)
+    expect(resolveBrowserPluginRoot(workspace)).toBe(installed)
     mockExistsSync.mockImplementation((candidate: string) => candidate === bundled)
-    expect(resolveChromePluginRoot(workspace)).toBe(bundled)
+    expect(resolveBrowserPluginRoot(workspace)).toBe(bundled)
   })
 })

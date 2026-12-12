@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.16.1 |
+| **Version** | 0.18.4 |
 | **Status** | Living |
-| **Date** | 2026-12-01 |
+| **Date** | 2026-12-12 |
 | **Parent Specs** | [Node REPL](node-repl.md) |
 
 Purpose: define the behavior contract for DotCraft Desktop's browser automation runtime and its embedded in-app browser backend. The runtime is exposed to AppServer as `desktop-iab` and presents a browser-use compatible `iab` backend inside the thread-bound Node REPL. Page semantics run in a page engine inside the Node REPL task process, next to the browser client, and drive every backend through backend primitives. The in-app backend serves those primitives plus in-app commands: capture-surface screenshots, visibility, viewport, virtual cursor, input focus isolation, and domain approval. Extension backends, defined by [Browser Extension Runtime](browser-extension-runtime.md), reuse the same client, page engine, and primitives. This spec owns them for every backend.
@@ -336,7 +336,7 @@ Agent recovery guidance:
 The bundled Browser skill and the runtime documentation returned by `browser.documentation()` are part of the runtime contract because they teach the model how to call the browser API.
 
 - The bundled plugin resource and the browser client's bundled documentation are the sources of truth; workspace-installed copies are derived artifacts.
-- The skill covers surface choice, user-facing progress wording, bootstrap through `dotcraft.browserClientPath`, the `NodeReplJs` tool and the `iab` browser id, output through `nodeRepl.write` and `nodeRepl.emitImage`, persistent bindings, and stale-tab recovery. It states that `agent` comes from the bundled browser client and requires reading the complete runtime documentation before the first browser action.
+- The skill covers surface choice, the choice between the in-app browser (`iab`) and the user's Chrome or Edge (`chrome`, `edge`, or `extension`, as [Browser Extension Runtime](browser-extension-runtime.md#9-backend-selection) defines), user-facing progress wording, bootstrap through `dotcraft.browserClientPath`, the `NodeReplJs` tool, output through `nodeRepl.write` and `nodeRepl.emitImage`, persistent bindings, and stale-tab recovery. It states that `agent` comes from the bundled browser client and requires reading the complete runtime documentation before the first browser action.
 - The runtime documentation contains the supported API (tabs, the Playwright-compatible subset, DOM-CUA, coordinate actions), operating guidance (observation, locator discipline, strict locator failures, search-result narrowing, bounded evaluate, tab reuse, temporary-tab cleanup, search and URL fallback limits, and stopping repeated verification once an authoritative page signal is present), visibility guidance, browser safety, and the confirmation policy for data transmission, account and permission changes, uploads, messages, purchases, browser permission prompts, and actions that require user hand-off.
 - Topic guidance for screenshots, viewport, page assets, and WebMCP is listed with when to read it, returned by `agent.documentation.get(name)`, and filtered by backend capabilities.
 - Examples match the actual asynchronous API shape, including the explicit capability-handle form. `tab.playwright` is described as a supported subset; methods absent from the bundled client, such as `locator.evaluate()`, are not encouraged.

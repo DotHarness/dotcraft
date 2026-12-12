@@ -19,7 +19,7 @@ function chromeEvent() {
   }
 }
 
-const backendModule = new URL('../../../../resources/plugins/dotcraft-bundled/plugins/chrome/extension/backend.js', import.meta.url).href
+const backendModule = new URL('../../../../resources/plugins/dotcraft-bundled/plugins/browser/extension/backend.js', import.meta.url).href
 
 export const CHROME_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36'
 export const EDGE_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0'

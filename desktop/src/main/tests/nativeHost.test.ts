@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 type Frame = Record<string, any>
 
 const { bridgePipePath, createNativeBridge, createBridgeServer, encodeFrame, FrameDecoder, startNativeHost, MAX_NATIVE_MESSAGE_BYTES } = await import(
-  new URL('../../../resources/plugins/dotcraft-bundled/plugins/chrome/scripts/native-host.mjs', import.meta.url).href
+  new URL('../../../resources/plugins/dotcraft-bundled/plugins/browser/scripts/native-host.mjs', import.meta.url).href
 )
 
 const servers: net.Server[] = []

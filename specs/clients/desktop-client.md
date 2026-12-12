@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.18.3 |
+| **Version** | 0.18.4 |
 | **Status** | Living |
-| **Date** | 2026-12-11 |
+| **Date** | 2026-12-12 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
 | **Related Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Plugin Architecture](../architecture/plugin-architecture.md), [Hub Architecture](../architecture/hub-architecture.md), [Device Gateway](../protocols/device-gateway.md), [Remote Tool Host](../architecture/remote-tool-host.md), [Goal Design](../features/goal.md), [Session Import](../features/session-import.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
@@ -888,9 +888,9 @@ A user can point the model at earlier chats of the current workspace from the we
 
 A user can name the browser the agent should use by mentioning it in a local workspace composer.
 
-- The `@` menu lists Chrome and Edge above chats and files when the bundled browser extension plugin is installed and enabled, the browser is installed, and its mention is turned on in Settings › Computer use. Mentions are on by default. Remote workspace composers offer no browsers.
-- A query filters browsers by their short name.
-- Choosing a browser inserts a chip with the browser's logo that serializes to `[@Edge](plugin://chrome@dotcraft-bundled?browserFamily=edge)`. Submission sends it as a `mentionRef` input part with the browser's short name and that path.
+- The `@` menu lists Chrome and Edge above chats and files when the bundled Browser plugin is installed and enabled, the browser is installed, and its mention is turned on in Settings › Computer use. Mentions are on by default. Remote workspace composers offer no browsers.
+- A query filters browsers by their short name. Each browser row shows its short name followed by "Computer use".
+- Choosing a browser inserts a chip with the browser's logo that serializes to `[@Edge](plugin://browser@dotcraft-bundled?browserFamily=edge)`. Submission sends it as a `mentionRef` input part with the browser's short name and that path.
 - Sent messages, queued messages, and drafts restore the chip from the `mentionRef` part or the serialized link.
 
 ### 5.16 Turn Navigation
@@ -1068,7 +1068,7 @@ project. A remote-only window exposes import only when its connection advertises
 
 #### 6.7.2 Computer Use
 
-Settings has a Computer use tab. Its control list toggles the bundled `computer` plugin (any app) and `chrome` plugin, installing the plugin when missing and disabling without uninstalling; Chrome reports its extension state. An always-allowed applications list shows an empty state when empty, supports removal after confirmation, and gains entries only from always-allow approval answers ([5.6](#56-approval-handling)). On platforms without computer use, only Chrome is offered and the allow list is hidden.
+Settings has a Computer use tab. Its control list toggles the bundled `computer` plugin (any app) and lists Chrome and Edge, which need the bundled `browser` plugin, installing the plugin when missing and disabling without uninstalling. Each browser reports its extension state. An always-allowed applications list shows an empty state when empty, supports removal after confirmation, and gains entries only from always-allow approval answers ([5.6](#56-approval-handling)). On platforms without computer use, only the browsers are offered and the allow list is hidden.
 
 #### 6.7.3 Provider Sign-in
 

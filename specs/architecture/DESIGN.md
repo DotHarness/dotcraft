@@ -1,5 +1,5 @@
 ---
-version: "0.18.0"
+version: "0.18.4"
 name: "DotCraft Desktop"
 description: "Quiet operational desktop UI for repeated agent work."
 colors:
@@ -1386,6 +1386,10 @@ and state already say.
   hover leave that frame unchanged; the caret is the focus cue.
 - Approval, question, and plan-confirmation composers take the composer's place
   with the same frame.
+- The `@` and `/` menus share one row shape: a small leading icon, a bold name,
+  and dimmed secondary text (folder path, description, or origin) that follows
+  the name on the same line and truncates at the row's end. The name keeps at most
+  60% of the row.
 - The action row holds model, context-window, and send. The context row below the
   card holds project, Run on, work location, branch or changelist, and provider
   usage (right after the branch). When subagent providers also report usage, their

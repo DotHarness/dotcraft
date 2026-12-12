@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.16.1 |
+| Version | 0.18.4 |
 | Status | Living |
-| Date | 2026-12-01 |
+| Date | 2026-12-12 |
 
 The Desktop exposes `NodeReplJs` through a local, in-process MCP server (`node_repl`) backed by one lazily created Electron utility process per task. This execution contract is shared by the in-app browser and Chrome clients and by Windows computer use. Evaluation runs as a standard MCP `tools/call` carrying `_meta["dotcraft/callContext"]`, returning text, base64 image blocks, structured surface metadata, and MCP error results.
 
@@ -28,7 +28,7 @@ The `node_repl` MCP server exposes two tools:
 - `NodeReplJs` (model-visible): `code` is required, `title` is an optional short, user-facing description of the run, and `timeoutMs` is an optional integer timeout in milliseconds. Annotations mark the tool non-destructive and closed-world so MCP policy does not require a generic outer approval prompt, while browser and computer-use approvals remain fine-grained inside the runtime.
 - `turn_ended` (app-only, `_meta.ui.visibility = ["app"]`, hidden from the model): invoked idempotently by the bundled plugins' `Stop`, `Interrupt`, and `SubagentStop` `mcp_tool` hooks (`skipIfDormant: true`). For main threads it runs browser turn finalization and ends any active computer-use turn. For SubAgent threads it disposes the task's worker and browser tabs.
 
-Because one MCP tool serves every enabled plugin, `NodeReplJs` reports `structuredContent.surface` (`"computer"`, `"chrome"`, or `"browser"` when applicable). Desktop recognizes MCP calls from `node_repl` / `NodeReplJs`, labels each call with its `title` or surface fallback, derives the row icon and tool group from the surface, and shows result text and images rather than code when expanded.
+Because one MCP tool serves every enabled plugin, `NodeReplJs` reports `structuredContent.surface` (`"computer"` or `"browser"` when applicable). Desktop recognizes MCP calls from `node_repl` / `NodeReplJs`, labels each call with its `title` or surface fallback, derives the row icon and tool group from the surface, and shows result text and images rather than code when expanded.
 
 Standard MCP `notifications/cancelled` maps directly to cancelling the in-flight evaluation for that thread and call. Thread deletion (`thread/deleted`) and Desktop connection teardown reset the thread's REPL worker and release resources.
 

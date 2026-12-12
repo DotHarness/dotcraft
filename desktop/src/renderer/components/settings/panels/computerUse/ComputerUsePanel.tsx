@@ -24,7 +24,7 @@ import { useChromeSetup } from './useChromeSetup'
 import styles from './ComputerUsePanel.module.css'
 
 const COMPUTER_PLUGIN_ID = 'computer'
-const CHROME_PLUGIN_ID = 'chrome'
+const BROWSER_PLUGIN_ID = 'browser'
 
 export function ComputerUsePanel(): JSX.Element {
   const t = useT()
@@ -44,8 +44,8 @@ export function ComputerUsePanel(): JSX.Element {
   const [busyPluginId, setBusyPluginId] = useState<string | null>(null)
 
   const computerPlugin = isWindows ? findPluginEntry(plugins, COMPUTER_PLUGIN_ID) ?? null : null
-  const chromePlugin = findPluginEntry(plugins, CHROME_PLUGIN_ID) ?? null
-  const chromeReady = chromePlugin?.installed === true && chromePlugin.enabled
+  const browserPlugin = findPluginEntry(plugins, BROWSER_PLUGIN_ID) ?? null
+  const browserPluginReady = browserPlugin?.installed === true && browserPlugin.enabled
 
   useEffect(() => {
     if (pluginManagementEnabled) void fetchPlugins()
@@ -115,12 +115,12 @@ export function ComputerUsePanel(): JSX.Element {
   }
 
   function setUpChromePlugin(): void {
-    if (!chromePlugin) return
-    if (!chromePlugin.installed) {
+    if (!browserPlugin) return
+    if (!browserPlugin.installed) {
       setInstallDialogOpen(true)
       return
     }
-    void runPluginAction(chromePlugin, () => turnPluginOn(chromePlugin))
+    void runPluginAction(browserPlugin, () => turnPluginOn(browserPlugin))
   }
 
   function openPlugin(plugin: PluginEntry): void {
@@ -133,7 +133,7 @@ export function ComputerUsePanel(): JSX.Element {
   function browserRow(family: BrowserFamily, status: BrowserSetupStatus): JSX.Element {
     const name = BROWSER_NAMES[family]
     const logo = <img src={BROWSER_LOGO_URLS[family]} alt="" width={38} height={38} />
-    if (!chromeReady) {
+    if (!browserPluginReady) {
       return (
         <ComputerUseControlRow
           key={family}
@@ -142,7 +142,7 @@ export function ComputerUsePanel(): JSX.Element {
           detail={t('settings.computerUse.browser.pluginMissing')}
           action={
             <Button size="toolbar" variant="secondary" disabled={busyPluginId != null} onClick={setUpChromePlugin}>
-              {t(chromePlugin?.installed ? 'settings.computerUse.browser.turnOn' : 'settings.computerUse.browser.install')}
+              {t(browserPlugin?.installed ? 'settings.computerUse.browser.turnOn' : 'settings.computerUse.browser.install')}
             </Button>
           }
         />
@@ -228,14 +228,14 @@ export function ComputerUsePanel(): JSX.Element {
 
       {isWindows && <AlwaysAllowedAppsGroup />}
 
-      {chromePlugin && installDialogOpen && (
+      {browserPlugin && installDialogOpen && (
         <PluginInstallDialog
-          plugin={chromePlugin}
-          installing={busyPluginId === chromePlugin.id}
+          plugin={browserPlugin}
+          installing={busyPluginId === browserPlugin.id}
           onClose={() => setInstallDialogOpen(false)}
           onInstall={() => {
-            void runPluginAction(chromePlugin, async () => {
-              if (await turnPluginOn(chromePlugin)) setInstallDialogOpen(false)
+            void runPluginAction(browserPlugin, async () => {
+              if (await turnPluginOn(browserPlugin)) setInstallDialogOpen(false)
             })
           }}
         />

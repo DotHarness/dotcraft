@@ -85,8 +85,8 @@ describe('Node REPL labels', () => {
       .toBe('Open the pricing page')
     expect(formatCollapsedToolLabel(repl('2', 'computer'), repl('2', 'computer').arguments, 'en')).toBe('Used the computer')
     expect(formatCollapsedToolLabel(repl('3'), repl('3').arguments, 'en')).toBe('Ran JavaScript')
-    expect(formatToolGroupLabel([repl('1', 'chrome'), makeCall('2', CORE_TOOL_PRESENTATION_IDS.shell, {})], 'en', new Map()))
-      .toBe('Used Chrome, ran a command')
+    expect(formatToolGroupLabel([repl('1', 'browser'), makeCall('2', CORE_TOOL_PRESENTATION_IDS.shell, {})], 'en', new Map()))
+      .toBe('Used the browser, ran a command')
   })
 
   it('names a call by the surface returned in structuredResult', () => {

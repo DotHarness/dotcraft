@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import nodeProcess from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { checkBrowserSetup, parseBrowserSetupRequest, resolveChromePluginRoot, runChromeSetupScript } from '../chromeSetup'
+import { checkBrowserSetup, parseBrowserSetupRequest, resolveBrowserPluginRoot, runChromeSetupScript } from '../chromeSetup'
 
 function resolveBrowserClientPath(): string {
   const dev = join(app.getAppPath(), 'resources', 'browser', 'scripts', 'browser-client.mjs')
@@ -21,10 +21,9 @@ function resolveBrowserClientPath(): string {
 }
 
 export function createReplHostContext(workspacePath: string, browserSession: Record<string, unknown>): Record<string, unknown> {
-  const chromePluginRoot = resolveChromePluginRoot(workspacePath)
   return {
     browserClientPath: resolveBrowserClientPath(),
-    workspacePath, browserSession, chromePluginRoot, chromeScriptsPath: join(chromePluginRoot, 'scripts')
+    workspacePath, browserSession, chromeScriptsPath: join(resolveBrowserPluginRoot(workspacePath), 'scripts')
   }
 }
 

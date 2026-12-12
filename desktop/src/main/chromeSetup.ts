@@ -20,33 +20,33 @@ interface BrowserDescriptor {
   extensionsUrl: string
 }
 
-export function resolveBundledChromePluginRoot(): string {
+export function resolveBundledBrowserPluginRoot(): string {
   if (app.isPackaged) {
-    return join(process.resourcesPath, 'plugins', 'dotcraft-bundled', 'plugins', 'chrome')
+    return join(process.resourcesPath, 'plugins', 'dotcraft-bundled', 'plugins', 'browser')
   }
-  return join(app.getAppPath(), 'resources', 'plugins', 'dotcraft-bundled', 'plugins', 'chrome')
+  return join(app.getAppPath(), 'resources', 'plugins', 'dotcraft-bundled', 'plugins', 'browser')
 }
 
-export function resolveChromePluginRoot(workspacePath?: string): string {
+export function resolveBrowserPluginRoot(workspacePath?: string): string {
   const workspace = workspacePath?.trim()
   if (workspace) {
-    const installed = join(workspace, '.craft', 'plugins', 'chrome')
+    const installed = join(workspace, '.craft', 'plugins', 'browser')
     if (existsSync(installed)) return installed
 
-    const userInstalled = join(homedir(), '.craft', 'plugins', 'chrome')
+    const userInstalled = join(homedir(), '.craft', 'plugins', 'browser')
     if (existsSync(userInstalled)) return userInstalled
 
-    const bundled = resolveBundledChromePluginRoot()
+    const bundled = resolveBundledBrowserPluginRoot()
     if (existsSync(bundled)) return bundled
 
     return installed
   }
 
-  return resolveBundledChromePluginRoot()
+  return resolveBundledBrowserPluginRoot()
 }
 
 function chromeScriptPath(workspacePath: string | undefined, scriptName: string): string {
-  return join(resolveChromePluginRoot(workspacePath), 'scripts', scriptName)
+  return join(resolveBrowserPluginRoot(workspacePath), 'scripts', scriptName)
 }
 
 function readBrowserDescriptor(workspacePath: string | undefined, browser: BrowserFamily): BrowserDescriptor {

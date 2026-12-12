@@ -144,7 +144,6 @@ describe('NodeReplManager', () => {
           browserClientPath: typeof dotcraft.browserClientPath,
           browserSession: dotcraft.browserSession,
           workspacePath: dotcraft.workspacePath,
-          chromePluginRoot: dotcraft.chromePluginRoot,
           chromeScriptsPath: dotcraft.chromeScriptsPath,
           hasCheckSetup: typeof dotcraft.chrome.checkSetup,
           requireType: typeof require,
@@ -189,8 +188,7 @@ describe('NodeReplManager', () => {
       fetch: 'function',
       tmpDir: 'string'
     })
-    expect(payload.chromePluginRoot).toContain('chrome')
-    expect(payload.chromeScriptsPath).toContain('scripts')
+    expect(payload.chromeScriptsPath).toMatch(/browser[\\/]scripts$/)
     expect(Object.keys(payload.requestMeta)).toEqual(['x-dotcraft-turn-metadata'])
     expect(payload.requestMeta['x-dotcraft-turn-metadata'].session_id).toBe('thread-1')
     expect(JSON.parse(second.resultText ?? '{}')).toMatchObject({ sessionId: 'thread-1', turnId: 'turn-1', evaluationId: 'eval-2' })

@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-const scriptsRoot = path.resolve(process.cwd(), 'resources/plugins/dotcraft-bundled/plugins/chrome/scripts')
+const scriptsRoot = path.resolve(process.cwd(), 'resources/plugins/dotcraft-bundled/plugins/browser/scripts')
 const { extensionId } = JSON.parse(fs.readFileSync(path.join(scriptsRoot, 'extension-id.json'), 'utf8')) as { extensionId: string }
 const SCRIPT_TIMEOUT_MS = 20_000
 
