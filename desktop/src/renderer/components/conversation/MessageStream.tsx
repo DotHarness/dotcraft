@@ -360,6 +360,7 @@ const TurnBlock = memo(function TurnBlock({
         <UserMessageBlock
           key={item.id}
           messageId={item.id}
+          entranceId={item.clientUserMessageId ?? item.id}
           text={item.text ?? ''}
           nativeInputParts={item.nativeInputParts}
           imageDataUrls={item.imageDataUrls}

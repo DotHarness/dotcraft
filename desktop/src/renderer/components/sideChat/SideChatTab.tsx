@@ -115,7 +115,7 @@ export function SideChatView({ chat, readOnly = false }: { chat: SideChat; readO
 
   return (
     <ConversationFilesContext.Provider value={files}>
-      <div className={styles.root} data-side-chat={chat.key} onKeyDown={onKeyDown}>
+      <div className={styles.root} data-conversation-surface="" data-side-chat={chat.key} onKeyDown={onKeyDown}>
         <SideChatTranscript chat={chat} running={running} />
         {readOnly ? null : expired ? (
           <div className={styles.expired} role="status">

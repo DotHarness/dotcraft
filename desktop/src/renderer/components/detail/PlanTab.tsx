@@ -94,6 +94,8 @@ export function PlanTab(): JSX.Element {
     )
   }
 
+  const planIntro = plan.intro.trim()
+
   return (
     <div style={planScrollContainerStyle}>
       <h2
@@ -118,6 +120,10 @@ export function PlanTab(): JSX.Element {
 
       {plan.overview && (
         <PlanOverview content={plan.overview} />
+      )}
+
+      {planIntro && (
+        <p style={planIntroStyle}>{planIntro}</p>
       )}
 
       {plan.todos.length > 0 && (
@@ -263,4 +269,12 @@ const planTextContainmentStyle: CSSProperties = {
   maxWidth: '100%',
   overflowWrap: 'anywhere',
   wordBreak: 'break-word'
+}
+
+const planIntroStyle: CSSProperties = {
+  ...planTextContainmentStyle,
+  margin: '0 0 10px',
+  fontSize: 'var(--type-ui-size)',
+  lineHeight: '20px',
+  color: 'var(--text-primary)'
 }

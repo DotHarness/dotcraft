@@ -258,6 +258,9 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
           kind: 'user',
           node: (
             <UserMessageBlock
+              messageId={item.id}
+              entranceId={item.clientUserMessageId ?? item.id}
+              entranceMode="fade"
               text={item.text ?? ''}
               nativeInputParts={item.nativeInputParts}
               imageDataUrls={item.imageDataUrls}

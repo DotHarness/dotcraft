@@ -35,6 +35,7 @@ import type {
   QueuedTurnInput
 } from '../../types/conversation'
 import { startTurnWithOptimisticUI } from '../../utils/startTurn'
+import { markUserMessageSent } from '../../utils/userMessageEntrance'
 import type { TurnModelSettings } from '../../utils/turnModelSettings'
 import { mergeVisibleQueueOrder } from '../../utils/visibleUserMessage'
 import { useIsConductorThread } from '../conductor/conductorThread'
@@ -1042,7 +1043,10 @@ function InputComposerCore({
       }
       const conversation = useConversationStore.getState()
       conversation.setQueuedInputs([...conversation.queuedInputs, echo])
-      if (mode === 'steer') onOptimisticEcho?.()
+      if (mode === 'steer') {
+        markUserMessageSent(messageId)
+        onOptimisticEcho?.()
+      }
       try {
         const result = await sendComposerFollowUp({ clientUserMessageId: messageId, mode, threadId, identityWorkspacePath: workspacePath, activeTurnId, input: parts, request: target.request })
         if (placeEdited) await placeEditedSubmission(result)

@@ -7,6 +7,7 @@ import type { ComposerDraftSegment } from '../types/composerDraft'
 import type { ComposerFileAttachment, ConversationTurn, ImageAttachment } from '../types/conversation'
 import { buildComposerInputParts } from '../utils/composeInputParts'
 import { createOptimisticUserMessage } from '../utils/inputPresentation'
+import { markUserMessageSent } from '../utils/userMessageEntrance'
 import { parsePendingApproval, parseUserInputRequest } from '../utils/interactiveRequestParsing'
 import { runtimeWorkspaceUpdateFor } from '../utils/workspaceRuntimeRoots'
 import {
@@ -653,6 +654,7 @@ export const useSideChatStore = create<SideChatStore>((set, get) => ({
     const chat = get().chats.get(key)
     if (!chat || chat.status === 'expired' || inputParts.length === 0) return
     const clientUserMessageId = crypto.randomUUID()
+    markUserMessageSent(clientUserMessageId)
     const runningTurn = isSideChatRunning(chat) ? chat.turns.at(-1) : undefined
     if (runningTurn) {
       await request(key, 'turn/steer', {

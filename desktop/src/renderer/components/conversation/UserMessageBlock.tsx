@@ -36,9 +36,12 @@ import { openThread } from '../sidebar/projectConnectionActions'
 import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
 import { MessageHoverTray } from './MessageHoverTray'
 import { Button } from '../ui/Button'
+import { useUserMessageEntrance, type UserMessageEntranceMode } from '../../utils/userMessageEntrance'
 
 interface UserMessageBlockProps {
   messageId?: string
+  entranceId?: string
+  entranceMode?: UserMessageEntranceMode
   text: string
   nativeInputParts?: InputPart[]
   imageDataUrls?: string[]
@@ -67,6 +70,8 @@ interface UserMessageBlockProps {
  */
 export function UserMessageBlock({
   messageId,
+  entranceId,
+  entranceMode = 'rise',
   text,
   nativeInputParts,
   imageDataUrls: persistedImageDataUrls,
@@ -87,6 +92,8 @@ export function UserMessageBlock({
   onSubmitEdit,
   presentation
 }: UserMessageBlockProps): JSX.Element {
+  const containerRef = useRef<HTMLDivElement>(null)
+  useUserMessageEntrance(containerRef, entranceId, entranceMode)
   const projected = useMemo(() => nativeInputParts ? projectInputParts(nativeInputParts) : null, [nativeInputParts])
   const images = projected?.images ?? persistedImages
   const imageDataUrls = projected?.imageDataUrls ?? persistedImageDataUrls
@@ -182,6 +189,7 @@ export function UserMessageBlock({
   return (
     <>
       <div
+        ref={containerRef}
         data-user-message-id={messageId}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}

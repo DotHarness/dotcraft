@@ -132,7 +132,7 @@ export function ConversationAsideProvider({ thread, style, children }: Conversat
     <ConversationAsideControlContext.Provider value={control}>
       <ConversationAsideStateContext.Provider value={state}>
         <ConversationColumnShiftContext.Provider value={shift}>
-          <div style={{ ...style, '--conversation-column-shift': `${shift}px` } as CSSProperties}>
+          <div data-conversation-surface="" style={{ ...style, '--conversation-column-shift': `${shift}px` } as CSSProperties}>
             {children}
           </div>
         </ConversationColumnShiftContext.Provider>

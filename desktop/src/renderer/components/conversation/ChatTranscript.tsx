@@ -99,6 +99,7 @@ export function ChatTranscript({
           <UserMessageBlock
             key={entry.key}
             messageId={entry.item.id}
+            entranceId={entry.item.clientUserMessageId ?? entry.item.id}
             text={entry.item.text ?? ''}
             nativeInputParts={entry.item.nativeInputParts}
             imageDataUrls={entry.item.imageDataUrls}

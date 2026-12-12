@@ -1,5 +1,6 @@
 import { captureComposerAttachmentTarget, prepareComposerAttachments, type ComposerAttachmentTarget } from './prepareComposerAttachments'
 import { createOptimisticUserMessage } from './inputPresentation'
+import { markUserMessageSent } from './userMessageEntrance'
 import type { ComposerContextRecord } from '../../shared/composerContext'
 import type { TypedAppServerRequestApi } from '../../shared/appServerBoundary'
 import type { ComposerFileAttachment, ImageAttachment, InputPart } from '../types/conversation'
@@ -112,6 +113,7 @@ export function echoOptimisticTurn({
     startedAt: new Date().toISOString()
   }
   if (onScreen) {
+    markUserMessageSent(clientUserMessageId)
     useConversationStore.getState().addOptimisticTurn(optimisticTurn)
     onOptimisticEcho?.()
   }
