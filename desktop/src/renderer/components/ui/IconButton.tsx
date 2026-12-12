@@ -1,5 +1,6 @@
 import { forwardRef, type ButtonHTMLAttributes, type CSSProperties, type JSX, type ReactNode } from 'react'
 import { ActionTooltip } from './ActionTooltip'
+import { Spinner } from './Spinner'
 import type { ShortcutSpec } from './shortcutKeys'
 
 export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
@@ -16,6 +17,7 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
   tone?: 'neutral' | 'danger'
   /** Paint a visible neutral border. Reserve for special / important framed controls. */
   bordered?: boolean
+  loading?: boolean
   tooltipLabel?: string
   shortcut?: ShortcutSpec
   tooltipPlacement?: 'top' | 'bottom' | 'left' | 'right'
@@ -32,6 +34,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
   activeTone = 'accent',
   tone = 'neutral',
   bordered = false,
+  loading = false,
   disabled = false,
   className,
   style,
@@ -42,12 +45,15 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
   disabledReason,
   ...props
 }: IconButtonProps, ref): JSX.Element {
+  const isDisabled = disabled || loading
   const button = (
     <button
       ref={ref}
       type="button"
       aria-label={label}
-      disabled={disabled}
+      disabled={isDisabled}
+      data-loading={loading || undefined}
+      aria-busy={loading || undefined}
       className={className ? `dc-icon-button ${className}` : 'dc-icon-button'}
       data-active={active || undefined}
       data-active-tone={activeTone}
@@ -59,7 +65,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       }}
       {...props}
     >
-      {icon}
+      {loading ? <Spinner size={15} /> : icon}
     </button>
   )
 
@@ -71,7 +77,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       shortcut={shortcut}
       placement={tooltipPlacement}
       wrapperStyle={tooltipWrapperStyle}
-      disabledReason={disabled ? disabledReason : undefined}
+      disabledReason={isDisabled ? disabledReason : undefined}
     >
       {button}
     </ActionTooltip>

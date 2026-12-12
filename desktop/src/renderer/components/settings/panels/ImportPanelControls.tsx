@@ -114,7 +114,7 @@ export function ImportSources({ sources, detecting, detectError, running, lastSy
           <span role="status" className={styles.status} data-tone={status?.error ? 'error' : undefined} title={status?.text}>
             {status?.text}
           </span>
-          <Button iconLeft={<RefreshCw size={15} aria-hidden />} disabled={detecting} onClick={onRefresh}>
+          <Button iconLeft={<RefreshCw size={15} aria-hidden />} loading={detecting} onClick={onRefresh}>
             {t('settings.import.sources.checkAgain')}
           </Button>
         </div>

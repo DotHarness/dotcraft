@@ -103,7 +103,8 @@ export function AddSshConnectionDialog({ onClose }: { onClose: () => void }): JS
                 icon={<RefreshCw size={15} aria-hidden />}
                 label={t('settings.ssh.add.refresh')}
                 size={30}
-                disabled={loading}
+                disabled={adding}
+                loading={loading}
                 onClick={() => void discoverHosts()}
               />
             ) : null

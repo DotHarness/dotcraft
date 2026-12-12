@@ -114,6 +114,10 @@
   cursor: default;
 }
 
+.dc-icon-button[data-loading]:disabled {
+  color: var(--text-secondary);
+}
+
 /* High-contrast neutral close affordance over attachment media thumbnails. */
 .dc-icon-button.dc-attachment-image-remove {
   background: var(--text-primary);

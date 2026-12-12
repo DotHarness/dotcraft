@@ -159,7 +159,7 @@ export function AddPhoneDialog({ onClose }: { onClose: () => void }): JSX.Elemen
         <Button
           variant="secondary"
           iconLeft={<RefreshCw size={15} aria-hidden />}
-          disabled={creating}
+          loading={creating}
           onClick={restart}
         >
           {t('settings.phones.pair.refresh')}

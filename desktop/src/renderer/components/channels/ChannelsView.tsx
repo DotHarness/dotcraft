@@ -239,6 +239,7 @@ export function ChannelsView({ navigation, active }: { navigation: ReactNode; ac
     <div style={styles.page}>
       <CatalogTopBar navigation={navigation} actions={(
         <CatalogToolbarIconButton label={t('channels.modules.refresh')} onClick={() => void refresh()}
+          loading={refreshing}
           icon={<RefreshIcon size={15} />} />
       )} />
       <header style={styles.browseHeader}>

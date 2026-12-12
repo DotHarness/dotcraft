@@ -132,7 +132,7 @@ export function PluginBrowseSurface({
             <CatalogToolbarIconButton
               label={t('plugins.refresh')}
               onClick={onRefresh}
-              disabled={refreshing}
+              loading={refreshing}
               icon={<RefreshIcon size={15} />}
             />
             <CatalogToolbarIconButton

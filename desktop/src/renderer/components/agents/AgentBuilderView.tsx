@@ -248,6 +248,7 @@ export function AgentBuilderView({ initialRoute = 'gallery', leadingAction }: Ag
   const t = useT()
   const [profiles, setProfiles] = useState<ProfileEntry[]>([])
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [refreshing, setRefreshing] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [route, setRoute] = useState<Route>(() => (initialRoute === 'new' ? { name: 'builder', draft: createEmptyDraft(), id: null, source: null, readOnly: false, isNew: true, saveTarget: 'workspace', saving: false, created: false, updatedAt: null } : { name: 'gallery' }))
@@ -444,6 +445,16 @@ export function AgentBuilderView({ initialRoute = 'gallery', leadingAction }: Ag
   useEffect(() => {
     void loadProfiles()
   }, [loadProfiles])
+
+  const handleRefresh = useCallback(async (): Promise<void> => {
+    if (refreshing) return
+    setRefreshing(true)
+    try {
+      await loadProfiles()
+    } finally {
+      setRefreshing(false)
+    }
+  }, [loadProfiles, refreshing])
 
   const loadCatalogs = useCallback((): void => {
     void rpc<{ tools?: ToolInfo[] }>('tool/list', {})
@@ -780,7 +791,8 @@ export function AgentBuilderView({ initialRoute = 'gallery', leadingAction }: Ag
           <>
             <CatalogToolbarIconButton
               label={t('agentBuilder.refresh')}
-              onClick={() => void loadProfiles()}
+              onClick={() => void handleRefresh()}
+              loading={refreshing}
               icon={<RefreshIcon size={15} />}
             />
             <Button

@@ -16,12 +16,14 @@ export function CatalogToolbarIconButton({
   icon,
   onClick,
   disabled,
+  loading,
   ...props
 }: {
   label: string
   icon: ReactNode
   onClick: (event: MouseEvent<HTMLButtonElement>) => void
   disabled?: boolean
+  loading?: boolean
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'children'>): JSX.Element {
   return (
     <IconButton
@@ -33,6 +35,7 @@ export function CatalogToolbarIconButton({
       icon={icon}
       onClick={onClick}
       disabled={disabled}
+      loading={loading}
       {...props}
     />
   )

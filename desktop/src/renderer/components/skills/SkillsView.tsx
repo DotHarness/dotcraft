@@ -70,6 +70,7 @@ export function SkillsView({ onManage, topNavigation }: SkillsViewProps = {}): J
   const [mode, setMode] = useState<ViewMode>('browse')
   const [query, setQuery] = useState('')
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all')
+  const [refreshing, setRefreshing] = useState(false)
 
   useEffect(() => {
     void fetchSkills()
@@ -103,8 +104,14 @@ export function SkillsView({ onManage, topNavigation }: SkillsViewProps = {}): J
   const bodyMd = selected && skillContent != null ? stripYamlFrontmatter(skillContent) : ''
 
   async function handleRefresh(): Promise<void> {
-    await fetchSkills()
-    if (query.trim()) await search()
+    if (refreshing) return
+    setRefreshing(true)
+    try {
+      await fetchSkills()
+      if (query.trim()) await search()
+    } finally {
+      setRefreshing(false)
+    }
   }
 
   function handleTrySkillInChat(skill: SkillEntry): void {
@@ -221,6 +228,7 @@ export function SkillsView({ onManage, topNavigation }: SkillsViewProps = {}): J
             <CatalogToolbarIconButton
               label={t('skills.refresh')}
               onClick={() => void handleRefresh()}
+              loading={refreshing}
               icon={<RefreshIcon size={15} />}
             />
             <CatalogToolbarIconButton
