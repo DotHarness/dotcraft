@@ -12,7 +12,7 @@ namespace DotCraft.Agents;
 public sealed class AnthropicClientProvider(IProviderHttpTransport? httpTransport = null) : IModelProvider, IModelCatalogProvider
 {
     private static readonly IReadOnlyCollection<string> SupportedProtocols =
-        Array.AsReadOnly([ModelProviderProtocols.Anthropic]);
+        Array.AsReadOnly([ModelProviderProtocols.AnthropicMessages]);
 
     /// <summary>
     /// DotCraft's default Anthropic maximum output token budget when provider config does not override it.
@@ -170,7 +170,7 @@ public sealed class AnthropicClientProvider(IProviderHttpTransport? httpTranspor
     public AnthropicClient GetAnthropicClient(EffectiveModelRuntime runtime)
     {
         ArgumentNullException.ThrowIfNull(runtime);
-        if (!string.Equals(runtime.Protocol, ModelProviderProtocols.Anthropic, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(runtime.Protocol, ModelProviderProtocols.AnthropicMessages, StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException($"Provider '{runtime.ProviderId}' does not use the Anthropic protocol.", nameof(runtime));
 
         return GetAnthropicClient(AnthropicClientKey.From(runtime));

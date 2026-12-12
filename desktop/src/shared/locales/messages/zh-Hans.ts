@@ -1723,7 +1723,7 @@ export const MESSAGES_ZH_HANS = {
   'providerPreset.auth.signIn': '登录',
   'providerPreset.format.openai-responses': 'OpenAI Responses',
   'providerPreset.format.openai-chat-completions': 'OpenAI Chat Completions',
-  'providerPreset.format.anthropic': 'Anthropic Messages',
+  'providerPreset.format.anthropic-messages': 'Anthropic Messages',
   'providerPreset.format.google-interactions': 'Google Interactions',
   'settings.llm.signIn.hintChatGpt': '使用你的 ChatGPT 账户登录。',
   'settings.llm.signIn.hintBackend': '使用该后端的账户登录。',

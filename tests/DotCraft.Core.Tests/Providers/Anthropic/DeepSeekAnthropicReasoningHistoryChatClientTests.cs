@@ -2,7 +2,6 @@ using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
-using Anthropic;
 using AnthropicBetaContentBlockParam = Anthropic.Models.Beta.Messages.BetaContentBlockParam;
 using DotCraft.Agents;
 using DotCraft.Configuration;
@@ -11,8 +10,33 @@ using Xunit;
 
 namespace DotCraft.Tests.Agents;
 
-public sealed class DeepSeekAnthropicReasoningHistoryChatClientTests
+public sealed class DeepSeekAnthropicReasoningHistoryChatClientTests : IDisposable
 {
+    private readonly string _catalogDir = Path.Combine(Path.GetTempPath(), $"dotcraft_reasoning_history_{Guid.NewGuid():N}");
+
+    public DeepSeekAnthropicReasoningHistoryChatClientTests()
+    {
+        Directory.CreateDirectory(_catalogDir);
+        File.WriteAllText(Path.Combine(_catalogDir, ModelThinkingAdapterCatalog.FileName), """
+            {
+              "anthropicMessageContent": {
+                "adapters": [
+                  {
+                    "endpoints": ["compatible-reasoning.example"],
+                    "reasoningHistory": { "blockType": "thinking" }
+                  }
+                ]
+              }
+            }
+            """);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_catalogDir, recursive: true); }
+        catch { }
+    }
+
     [Fact]
     public async Task GetResponseAsync_AnnotatesReasoningHistoryAsThinkingBlock()
     {
@@ -46,41 +70,40 @@ public sealed class DeepSeekAnthropicReasoningHistoryChatClientTests
         Assert.Same(call, prepared.Contents[2]);
     }
 
-    [Theory]
-    [InlineData(ModelProviderProtocols.Anthropic, "claude-opus-4-7", "https://api.anthropic.com")]
-    [InlineData(ModelProviderProtocols.OpenAIChatCompletions, "deepseek-v4-pro", "https://api.deepseek.com/v1")]
-    public async Task ProviderAdapters_OtherProvidersDoNotApplyDeepSeekAnthropicHistoryAdapter(
-        string protocol,
-        string model,
-        string endpoint)
+    [Fact]
+    public async Task AnthropicProvider_UnmatchedEndpointOmitsUnsignedReasoningHistory()
     {
-        using var inner = new CapturingChatClient();
-        var runtime = CreateRuntime(protocol, model, endpoint);
-        using var client = ProviderChatClientAdapters.CreateRequestAdaptedClient(inner, new AppConfig(), runtime);
-        var reasoning = new TextReasoningContent("native reasoning");
-        var history = new ChatMessage(ChatRole.Assistant, [reasoning]);
+        using var handler = new CaptureHandler();
+        using var http = new HttpClient(handler);
+        var runtime = CreateRuntime(ModelProviderProtocols.AnthropicMessages, "test-model", "https://other-provider.example");
+        using var client = new AnthropicClientProvider(new Transport(http)).CreateChatClient(runtime);
+        var history = new ChatMessage(ChatRole.Assistant,
+        [
+            new TextReasoningContent("native reasoning"),
+            new FunctionCallContent("call_1", "ReadFile", new Dictionary<string, object?>())
+        ]);
         ProviderMessageProjection.Stamp(history, new(runtime.ProviderId, runtime.Protocol, runtime.Model));
 
-        await client.GetResponseAsync([history]);
+        await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello"), history]);
 
-        var message = Assert.Single(inner.LastMessages);
-        var capturedReasoning = Assert.Single(message.Contents.OfType<TextReasoningContent>());
-        Assert.Same(reasoning, capturedReasoning);
-        Assert.Null(capturedReasoning.RawRepresentation);
+        Assert.NotNull(handler.LastRequestJson);
+        using var document = JsonDocument.Parse(handler.LastRequestJson);
+        var content = document.RootElement
+            .GetProperty("messages")[1]
+            .GetProperty("content")
+            .EnumerateArray()
+            .ToArray();
+        var block = Assert.Single(content);
+        Assert.Equal("tool_use", block.GetProperty("type").GetString());
     }
 
     [Fact]
-    public async Task ProviderAdapters_DeepSeekAnthropicSerializesReasoningHistoryAsThinking()
+    public async Task AnthropicProvider_ConfiguredEndpointSerializesUnsignedReasoningHistoryAsThinking()
     {
-        var handler = new CaptureHandler();
-        var anthropicClient = new AnthropicClient
-        {
-            HttpClient = new HttpClient(handler) { BaseAddress = new Uri("http://localhost") },
-            ApiKey = "test-key"
-        };
-        var runtime = CreateRuntime(ModelProviderProtocols.Anthropic, "deepseek-v4-pro", "https://api.deepseek.com/anthropic");
-        using var client = ProviderChatClientAdapters.CreateRequestAdaptedClient(
-            anthropicClient.Beta.AsIChatClient(runtime.Model), new AppConfig(), runtime);
+        using var handler = new CaptureHandler();
+        using var http = new HttpClient(handler);
+        var runtime = CreateRuntime(ModelProviderProtocols.AnthropicMessages, "test-model", "https://compatible-reasoning.example/anthropic");
+        using var client = new AnthropicClientProvider(new Transport(http)).CreateChatClient(runtime);
         var history = new ChatMessage(ChatRole.Assistant,
         [
             new TextReasoningContent("need a tool"),
@@ -109,7 +132,7 @@ public sealed class DeepSeekAnthropicReasoningHistoryChatClientTests
         return adapter;
     }
 
-    private static EffectiveModelRuntime CreateRuntime(
+    private EffectiveModelRuntime CreateRuntime(
         string protocol,
         string model,
         string endpoint) =>
@@ -122,7 +145,13 @@ public sealed class DeepSeekAnthropicReasoningHistoryChatClientTests
             endpoint,
             600,
             null,
-            ModelProviderCapabilities.ForProtocol(protocol));
+            ModelProviderCapabilities.ForProtocol(protocol),
+            ProviderStateDirectory: _catalogDir);
+
+    private sealed class Transport(HttpClient client) : IProviderHttpTransport
+    {
+        public HttpClient CreateClient(string providerId, Uri providerEndpoint) => client;
+    }
 
     private sealed class CaptureHandler : HttpMessageHandler
     {

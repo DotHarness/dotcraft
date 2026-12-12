@@ -50,22 +50,22 @@ describe('provider availability', () => {
 describe('provider presets', () => {
   it('maps saved providers to the preset that describes them', () => {
     expect(providerPresetIdFor(saved({ endPoint: 'https://api.openai.com/v1/' }))).toBe('openai')
-    expect(providerPresetIdFor(saved({ protocol: 'anthropic', endPoint: '' }))).toBe('anthropic')
+    expect(providerPresetIdFor(saved({ protocol: 'anthropic-messages', endPoint: '' }))).toBe('anthropic')
     expect(providerPresetIdFor(saved({ protocol: 'google-interactions', endPoint: '' }))).toBe('google')
     expect(providerPresetIdFor(saved({ protocol: 'google-interactions', endPoint: 'https://generativelanguage.googleapis.com/v1/' }))).toBe('google')
     expect(providerPresetIdFor(saved({ authMethod: 'chatgptOAuth' }))).toBe('chatgpt')
     expect(providerPresetIdFor(saved({ backendId: 'openrouter', protocol: 'auto' }))).toBe('backend:openrouter')
     expect(providerPresetIdFor(saved({ protocol: 'openai-chat-completions', endPoint: 'https://api.openai.com/v1' }))).toBe('custom')
     expect(providerPresetIdFor(saved({ endPoint: 'https://api.deepseek.com' }))).toBe('custom')
-    expect(providerPresetIdFor(saved({ protocol: 'anthropic', endPoint: 'https://api.deepseek.com/anthropic/' }))).toBe('deepseek')
+    expect(providerPresetIdFor(saved({ protocol: 'anthropic-messages', endPoint: 'https://api.deepseek.com/anthropic/' }))).toBe('deepseek')
     expect(providerDraftFromInfo(saved({ endPoint: 'http://localhost:11434/v1' })).preset).toBe('custom')
   })
 
   it('marks providers by their preset, then by the API format of a custom endpoint', () => {
     expect(providerPresetMark(saved({ authMethod: 'chatgptOAuth' }))).toBe('openai')
-    expect(providerPresetMark(saved({ backendId: 'openrouter', protocol: 'anthropic' }))).toBe('openrouter')
-    expect(providerPresetMark(saved({ protocol: 'anthropic', endPoint: 'https://api.deepseek.com/anthropic' }))).toBe('deepseek')
-    expect(providerPresetMark(saved({ protocol: 'anthropic', endPoint: 'https://proxy.example/anthropic' }))).toBe('anthropic')
+    expect(providerPresetMark(saved({ backendId: 'openrouter', protocol: 'anthropic-messages' }))).toBe('openrouter')
+    expect(providerPresetMark(saved({ protocol: 'anthropic-messages', endPoint: 'https://api.deepseek.com/anthropic' }))).toBe('deepseek')
+    expect(providerPresetMark(saved({ protocol: 'anthropic-messages', endPoint: 'https://proxy.example/anthropic' }))).toBe('anthropic')
     expect(providerPresetMark(saved({ protocol: 'google-interactions', endPoint: '' }))).toBe('google')
     expect(providerPresetMark(saved({ protocol: 'google-interactions', endPoint: 'https://proxy.example/gemini' }))).toBe('google')
     expect(providerPresetMark(saved({ protocol: 'openai-chat-completions', endPoint: 'http://localhost:11434/v1' }))).toBe('openai')
@@ -95,7 +95,7 @@ describe('provider presets', () => {
     const anthropic = applyProviderPreset(createProviderDraft(), preset('anthropic'), { previous: preset('openai'), providers: [] })
     expect(anthropic).toMatchObject({ id: 'anthropic', displayName: 'Anthropic', endPoint: 'https://api.anthropic.com' })
     const deepseek = applyProviderPreset(createProviderDraft(), preset('deepseek'), { previous: preset('openai'), providers: [] })
-    expect(deepseek).toMatchObject({ id: 'deepseek', protocol: 'anthropic', endPoint: 'https://api.deepseek.com/anthropic' })
+    expect(deepseek).toMatchObject({ id: 'deepseek', protocol: 'anthropic-messages', endPoint: 'https://api.deepseek.com/anthropic' })
   })
 
   it('recomputes image support when an image-capable backend becomes a custom provider', () => {

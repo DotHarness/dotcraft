@@ -309,7 +309,7 @@ public sealed class AnthropicDeferredToolLoadingChatClientTests : IDisposable
                 collector,
                 "Auto",
                 "Native",
-                ModelProviderProtocols.Anthropic,
+                ModelProviderProtocols.AnthropicMessages,
                 AnthropicToolSearchTool.ToolName,
                 DeferredToolCount: 1,
                 MaxSearchResults: 5));
@@ -349,7 +349,7 @@ public sealed class AnthropicDeferredToolLoadingChatClientTests : IDisposable
         var root = metadata.RootElement;
         Assert.Equal("Auto", root.GetProperty("strategy").GetString());
         Assert.Equal("Native", root.GetProperty("effectiveMode").GetString());
-        Assert.Equal(ModelProviderProtocols.Anthropic, root.GetProperty("providerProtocol").GetString());
+        Assert.Equal(ModelProviderProtocols.AnthropicMessages, root.GetProperty("providerProtocol").GetString());
         Assert.Equal(AnthropicToolSearchTool.ToolName, root.GetProperty("trigger").GetString());
         Assert.Equal("anthropic_tool_reference", root.GetProperty("wireShape").GetString());
         Assert.Equal("select:issues__TicketLookup", root.GetProperty("query").GetString());

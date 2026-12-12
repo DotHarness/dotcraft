@@ -115,9 +115,9 @@ public sealed class AnthropicSdkResponseTests
         Assert.Contains("fast-mode-2026-02-01", handler.BetaHeaders);
     }
 
-    private static readonly EffectiveModelRuntime Runtime = new("test", "test-model", ModelProviderProtocols.Anthropic,
+    private static readonly EffectiveModelRuntime Runtime = new("test", "test-model", ModelProviderProtocols.AnthropicMessages,
         "Test", "test-key", "https://example.invalid", 10, 1024,
-        ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.Anthropic));
+        ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.AnthropicMessages));
 
     private static IChatClient Client(HttpClient http) =>
         new AnthropicClientProvider(new Transport(http)).CreateChatClient(Runtime);

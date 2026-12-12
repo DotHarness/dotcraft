@@ -215,7 +215,7 @@ public sealed class FullHistorySubAgentPrefixTests : IDisposable
     {
         var inner = new RecordingChatClient();
         var anthropicClient = new AnthropicPromptCachingChatClient(inner, "claude-sonnet-4-5");
-        await using var factory = CreateFactory(anthropicClient, ModelProviderProtocols.Anthropic, model: "claude-sonnet-4-5");
+        await using var factory = CreateFactory(anthropicClient, ModelProviderProtocols.AnthropicMessages, model: "claude-sonnet-4-5");
         var service = CreateService(factory);
         var parent = await CreateParentAsync(service);
 
@@ -369,7 +369,7 @@ public sealed class FullHistorySubAgentPrefixTests : IDisposable
     private sealed class RecordingProvider(IChatClient client) : IModelProvider
     {
         public IReadOnlyCollection<string> Protocols =>
-            [ModelProviderProtocols.OpenAIChatCompletions, ModelProviderProtocols.OpenAIResponses, ModelProviderProtocols.Anthropic];
+            [ModelProviderProtocols.OpenAIChatCompletions, ModelProviderProtocols.OpenAIResponses, ModelProviderProtocols.AnthropicMessages];
 
         public IChatClient CreateChatClient(EffectiveModelRuntime runtime) => client;
     }

@@ -80,7 +80,7 @@ Write an environment reference and tell the user which variable to set.
   "Providers": {
     "anthropic": {
       "DisplayName": "Anthropic",
-      "Protocol": "anthropic",
+      "Protocol": "anthropic-messages",
       "AuthMethod": "apiKey",
       "ApiKey": "${ANTHROPIC_API_KEY}"
     }
@@ -97,7 +97,7 @@ To inspect configuration, prefer `dotcraft config show --json`, which masks sens
 ```json
 {
   "Providers": {
-    "anthropic": { "Protocol": "anthropic", "ApiKey": "${ANTHROPIC_API_KEY}" }
+    "anthropic": { "Protocol": "anthropic-messages", "ApiKey": "${ANTHROPIC_API_KEY}" }
   }
 }
 ```

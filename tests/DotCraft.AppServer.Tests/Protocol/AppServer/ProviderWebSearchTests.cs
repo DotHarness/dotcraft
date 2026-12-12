@@ -14,7 +14,7 @@ public sealed class ProviderWebSearchTests
         var provider = new AppConfig.ModelProviderConfig
         {
             EndPoint = "https://api.deepseek.com/anthropic",
-            Protocol = "anthropic",
+            Protocol = "anthropic-messages",
             ApiKey = "provider-secret"
         };
         var info = ProviderContractMapper.BuildProviderInfo("renamed", provider);

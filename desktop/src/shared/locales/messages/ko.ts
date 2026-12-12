@@ -1763,7 +1763,7 @@ export const MESSAGES_KO = {
   'providerPreset.auth.signIn': '로그인',
   'providerPreset.format.openai-responses': 'OpenAI Responses',
   'providerPreset.format.openai-chat-completions': 'OpenAI Chat Completions',
-  'providerPreset.format.anthropic': 'Anthropic Messages',
+  'providerPreset.format.anthropic-messages': 'Anthropic Messages',
   'providerPreset.format.google-interactions': 'Google Interactions',
   'settings.llm.signIn.hintChatGpt': 'ChatGPT 계정으로 로그인하세요.',
   'settings.llm.signIn.hintBackend': '이 백엔드에서 사용하는 계정으로 로그인하세요.',

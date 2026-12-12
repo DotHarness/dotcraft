@@ -3,7 +3,6 @@ using DotCraft.Configuration;
 
 namespace DotCraft.Tests.Agents;
 
-/// <summary>Supplies the request-scoped policy and diagnostics the Anthropic cache client reads.</summary>
 internal static class PromptCachePolicyScope
 {
     internal static IDisposable Use(bool enabled = true, string? ttl = null) =>
@@ -11,13 +10,13 @@ internal static class PromptCachePolicyScope
             new EffectiveModelRuntime(
                 "anthropic",
                 "claude-opus-4-1",
-                ModelProviderProtocols.Anthropic,
+                ModelProviderProtocols.AnthropicMessages,
                 "anthropic",
                 string.Empty,
                 string.Empty,
                 60,
                 null,
-                ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.Anthropic)),
+                ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.AnthropicMessages)),
             null,
             null,
             false,

@@ -174,6 +174,6 @@ internal static class DeferredLoadingSmokeJson
     public static readonly string[] SupportedProtocols =
     [
         ModelProviderProtocols.OpenAIResponses,
-        ModelProviderProtocols.Anthropic
+        ModelProviderProtocols.AnthropicMessages
     ];
 }

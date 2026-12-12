@@ -47,7 +47,7 @@ public sealed class ProviderManagementTests : IDisposable
                 "responses-off": { "Protocol": "openai-responses", "SupportsImageGeneration": false },
                 "anthropic-main": {
                   "DisplayName": "Anthropic Main",
-                  "Protocol": "anthropic",
+                  "Protocol": "anthropic-messages",
                   "ApiKey": "sk-ant-test",
                   "NetworkTimeoutSeconds": 180,
                   "MaxOutputTokens": 64000,
@@ -166,7 +166,7 @@ public sealed class ProviderManagementTests : IDisposable
     {
         await File.WriteAllTextAsync(Path.Combine(_workspaceCraftPath, "config.json"), """{ "ProviderId": "anthropic-main" }""");
         using var harness = new CoreAppServerTestHarness(workspaceCraftPath: _workspaceCraftPath);
-        await WritePersonalConfigAsync(harness, """{ "Providers": { "anthropic-main": { "Protocol": "anthropic", "ApiKey": "sk-ant-test" } } }""");
+        await WritePersonalConfigAsync(harness, """{ "Providers": { "anthropic-main": { "Protocol": "anthropic-messages", "ApiKey": "sk-ant-test" } } }""");
         await harness.InitializeAsync();
         var before = await File.ReadAllBytesAsync(harness.Monitor.Current.GlobalConfigPath!);
 
@@ -193,7 +193,7 @@ public sealed class ProviderManagementTests : IDisposable
             JsonNode.Parse("""
                 {
                   "edits": [
-                    { "keyPath": "Providers.p1", "value": { "Protocol": "anthropic", "ApiKey": "sk-p1" }, "mergeStrategy": "replace" }
+                    { "keyPath": "Providers.p1", "value": { "Protocol": "anthropic-messages", "ApiKey": "sk-p1" }, "mergeStrategy": "replace" }
                   ]
                 }
                 """)));
@@ -233,7 +233,7 @@ public sealed class ProviderManagementTests : IDisposable
             {
               "Providers": {
                 "anthropic-main": {
-                  "Protocol": "anthropic",
+                  "Protocol": "anthropic-messages",
                   "ApiKey": "old-key"
                 }
               }
@@ -269,7 +269,7 @@ public sealed class ProviderManagementTests : IDisposable
 
     [Theory]
     [InlineData("openai-chat-completions", "/v1", """{ "object": "list", "data": [{ "id": "gpt-test", "object": "model", "created": 1778544000, "owned_by": "dotcraft-test" }] }""", "gpt-test")]
-    [InlineData("anthropic", "", """{ "data": [{ "id": "claude-test", "display_name": "Claude Test", "created_at": "2026-05-12T00:00:00Z" }] }""", "claude-test")]
+    [InlineData("anthropic-messages", "", """{ "data": [{ "id": "claude-test", "display_name": "Claude Test", "created_at": "2026-05-12T00:00:00Z" }] }""", "claude-test")]
     public async Task ProviderTest_DraftProvider_ReturnsModelsAndDoesNotPersistDraft(
         string protocol,
         string endpointSuffix,
@@ -313,7 +313,7 @@ public sealed class ProviderManagementTests : IDisposable
             {
               "Providers": {
                 "anthropic-main": {
-                  "Protocol": "anthropic"
+                  "Protocol": "anthropic-messages"
                 }
               }
             }
@@ -326,7 +326,7 @@ public sealed class ProviderManagementTests : IDisposable
         var result = response.RootElement.GetProperty("result");
         Assert.False(result.GetProperty("success").GetBoolean());
         Assert.Equal("anthropic-main", result.GetProperty("providerId").GetString());
-        Assert.Equal("anthropic", result.GetProperty("protocol").GetString());
+        Assert.Equal("anthropic-messages", result.GetProperty("protocol").GetString());
         Assert.Equal("MissingApiKey", result.GetProperty("errorCode").GetString());
     }
 

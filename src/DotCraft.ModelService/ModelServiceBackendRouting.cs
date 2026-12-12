@@ -16,7 +16,7 @@ internal static class ModelServiceBackendRouting
         var route = router.ResolveRoute(runtime);
         var operation = route.Protocol switch
         {
-            ModelProviderProtocols.Anthropic => "v1/messages",
+            ModelProviderProtocols.AnthropicMessages => "v1/messages",
             ModelProviderProtocols.GoogleInteractions => "interactions",
             ModelProviderProtocols.OpenAIResponses => "responses",
             ModelProviderProtocols.OpenAIChatCompletions => "chat/completions",

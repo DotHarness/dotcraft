@@ -18,7 +18,7 @@ public sealed class RemoteModelRuntimeConnectionTests
     {
         var config = new AppConfig { ModelService = new() { Endpoint = "https://service.test", Token = "caller" } };
         RemoteModelConfiguration.Apply(config, new ModelServiceCatalog("caller", [
-            new RemoteModelProvider("account", "Account", "anthropic", "https://api.deepseek.com/anthropic",
+            new RemoteModelProvider("account", "Account", "anthropic-messages", "https://api.deepseek.com/anthropic",
                 "apiKey", false, false, new ProviderAuthenticationStatus(true), WebSearchBackend: backend)
         ]));
         var runtime = ModelProviderResolver.ResolveProvider(config, "account");

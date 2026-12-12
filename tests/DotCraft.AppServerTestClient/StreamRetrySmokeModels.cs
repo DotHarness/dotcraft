@@ -193,6 +193,6 @@ internal static class StreamRetrySmokeProtocols
     [
         ModelProviderProtocols.OpenAIChatCompletions,
         ModelProviderProtocols.OpenAIResponses,
-        ModelProviderProtocols.Anthropic
+        ModelProviderProtocols.AnthropicMessages
     ];
 }

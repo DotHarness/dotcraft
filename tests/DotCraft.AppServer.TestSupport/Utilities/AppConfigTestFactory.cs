@@ -46,7 +46,7 @@ public static class AppConfigTestFactory
                 [providerId] = new AppConfig.ModelProviderConfig
                 {
                     DisplayName = "Anthropic",
-                    Protocol = ModelProviderProtocols.Anthropic,
+                    Protocol = ModelProviderProtocols.AnthropicMessages,
                     ApiKey = apiKey,
                     EndPoint = endPoint
                 }

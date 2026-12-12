@@ -343,7 +343,7 @@ public sealed class WebSearchToolProviderTests : IDisposable
         };
         config.Providers["claude"] = new AppConfig.ModelProviderConfig
         {
-            Protocol = ModelProviderProtocols.Anthropic,
+            Protocol = ModelProviderProtocols.AnthropicMessages,
             ApiKey = "sk-ant-test"
         };
         return config;
@@ -360,7 +360,7 @@ public sealed class WebSearchToolProviderTests : IDisposable
         public CancellationTokenSource? CancelWith { get; init; }
 
         public IReadOnlyCollection<string> Protocols { get; } =
-            [ModelProviderProtocols.OpenAIChatCompletions, ModelProviderProtocols.OpenAIResponses, ModelProviderProtocols.Anthropic];
+            [ModelProviderProtocols.OpenAIChatCompletions, ModelProviderProtocols.OpenAIResponses, ModelProviderProtocols.AnthropicMessages];
 
         public IChatClient CreateChatClient(EffectiveModelRuntime runtime) => throw new NotSupportedException();
 

@@ -13,9 +13,9 @@ public sealed class AnthropicStreamingCompatibilityTests
     public async Task UnknownEvents_PreserveTextAndUsage()
     {
         using var http = new HttpClient(new StreamHandler());
-        var runtime = new EffectiveModelRuntime("test", "test-model", ModelProviderProtocols.Anthropic,
+        var runtime = new EffectiveModelRuntime("test", "test-model", ModelProviderProtocols.AnthropicMessages,
             "Test", "configured-key", "https://example.invalid", 10, 1024,
-            ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.Anthropic));
+            ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.AnthropicMessages));
         using var client = new AnthropicClientProvider(new Transport(http)).CreateChatClient(runtime);
         var updates = new List<ChatResponseUpdate>();
         await foreach (var update in client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "Probe")]))

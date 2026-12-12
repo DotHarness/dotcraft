@@ -6,7 +6,7 @@ public static class ModelProviderProtocols
     public const string OpenAIChatCompletions = "openai-chat-completions";
     public const string OpenAIResponses = "openai-responses";
     public const string OpenAI = OpenAIChatCompletions;
-    public const string Anthropic = "anthropic";
+    public const string AnthropicMessages = "anthropic-messages";
     public const string GoogleInteractions = "google-interactions";
 
     public static string Normalize(string? protocol) =>
@@ -21,7 +21,7 @@ public static class ModelProviderProtocols
             "" or null => OpenAIChatCompletions,
             OpenAIChatCompletions => OpenAIChatCompletions,
             OpenAIResponses => OpenAIResponses,
-            Anthropic => Anthropic,
+            AnthropicMessages => AnthropicMessages,
             GoogleInteractions => GoogleInteractions,
             _ => string.Empty
         };
@@ -130,7 +130,7 @@ public sealed record ModelProviderCapabilities
                 ResponsesApi = true,
                 NativeDeferredToolLoading = true
             },
-            ModelProviderProtocols.Anthropic => new ModelProviderCapabilities
+            ModelProviderProtocols.AnthropicMessages => new ModelProviderCapabilities
             {
                 CachedInputUsageReporting = true,
                 ExtendedThinking = true,

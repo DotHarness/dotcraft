@@ -209,6 +209,6 @@ internal static class CompactSmokeJson
     [
         ModelProviderProtocols.OpenAIChatCompletions,
         ModelProviderProtocols.OpenAIResponses,
-        ModelProviderProtocols.Anthropic
+        ModelProviderProtocols.AnthropicMessages
     ];
 }

@@ -7,7 +7,7 @@
 
 ## Provider and protocol routing
 
-`BackendId: openrouter` identifies the provider. `Protocol` accepts `auto`, `anthropic`,
+`BackendId: openrouter` identifies the provider. `Protocol` accepts `auto`, `anthropic-messages`,
 `openai-chat-completions`, or `openai-responses`. Model IDs remain unchanged in configuration,
 requests and history.
 

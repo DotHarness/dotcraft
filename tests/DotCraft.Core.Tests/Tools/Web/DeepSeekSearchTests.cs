@@ -103,8 +103,8 @@ public sealed class DeepSeekSearchTests
             return Json("""{"results":[]}""");
         });
         var transport = new SearchTransport(new HttpClient(handler));
-        var runtime = new EffectiveModelRuntime("account", "", "anthropic", "Account", "", "https://api.deepseek.com/anthropic",
-            30, null, ModelProviderCapabilities.ForProtocol("anthropic"), IsRemote: true, WebSearchBackend: "deepseek");
+        var runtime = new EffectiveModelRuntime("account", "", "anthropic-messages", "Account", "", "https://api.deepseek.com/anthropic",
+            30, null, ModelProviderCapabilities.ForProtocol("anthropic-messages"), IsRemote: true, WebSearchBackend: "deepseek");
         var tools = new WebTools(new AppConfig.WebToolsConfig(), null,
             new HttpClient(new StubHttpHandler(_ => throw new InvalidOperationException("Unexpected direct request."))),
             new WebSearchTarget("DeepSeek", Runtime: runtime), transport);

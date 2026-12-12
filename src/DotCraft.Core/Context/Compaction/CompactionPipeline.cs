@@ -725,7 +725,7 @@ public sealed class CompactionPipeline
         {
             return string.Equals(
                 ModelProviderProtocols.Normalize(protocol),
-                ModelProviderProtocols.Anthropic,
+                ModelProviderProtocols.AnthropicMessages,
                 StringComparison.Ordinal);
         }
         catch (ArgumentException)

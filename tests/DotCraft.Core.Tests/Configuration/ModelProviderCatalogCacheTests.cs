@@ -155,7 +155,7 @@ public sealed class ModelProviderCatalogCacheTests
         {
             ["test-provider"] = new()
             {
-                Protocol = oauth ? ModelProviderProtocols.OpenAIResponses : ModelProviderProtocols.Anthropic,
+                Protocol = oauth ? ModelProviderProtocols.OpenAIResponses : ModelProviderProtocols.AnthropicMessages,
                 AuthMethod = oauth ? ModelProviderAuthMethods.ChatGptOAuth : ModelProviderAuthMethods.ApiKey,
                 ApiKey = apiKey,
                 EndPoint = "https://models.test"
@@ -179,7 +179,7 @@ public sealed class ModelProviderCatalogCacheTests
 
         public string? ResolveAccountId(EffectiveModelRuntime runtime) => AccountId;
 
-        public IReadOnlyCollection<string> Protocols => [ModelProviderProtocols.Anthropic, ModelProviderProtocols.OpenAIResponses];
+        public IReadOnlyCollection<string> Protocols => [ModelProviderProtocols.AnthropicMessages, ModelProviderProtocols.OpenAIResponses];
 
         public IChatClient CreateChatClient(EffectiveModelRuntime runtime) =>
             throw new NotSupportedException();

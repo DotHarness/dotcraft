@@ -367,7 +367,7 @@ Task: {FormatKind(task.Kind)}
             return null;
 
         var protocol = MaintenanceForkCacheShaper.NormalizeProtocol(cacheOptions.ProviderProtocol);
-        if (protocol != ModelProviderProtocols.Anthropic)
+        if (protocol != ModelProviderProtocols.AnthropicMessages)
             return null;
 
         return new MaintenanceForkPromptCacheState(
@@ -437,7 +437,7 @@ internal static class MaintenanceForkCacheShaper
         var protocol = NormalizeProtocol(cacheOptions.ProviderProtocol);
         return protocol switch
         {
-            ModelProviderProtocols.Anthropic => ApplyAnthropic(promptCacheState),
+            ModelProviderProtocols.AnthropicMessages => ApplyAnthropic(promptCacheState),
             ModelProviderProtocols.OpenAIResponses => ApplyOpenAIResponses(snapshot, options),
             _ => MaintenanceForkCacheDiagnostics.None
         };

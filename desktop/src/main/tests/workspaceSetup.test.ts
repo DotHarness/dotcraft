@@ -116,7 +116,7 @@ describe('getWorkspaceStatus', () => {
       Providers: {
         anthropic: {
           DisplayName: 'Anthropic',
-          Protocol: 'anthropic',
+          Protocol: 'anthropic-messages',
           ApiKey: 'sk-ant',
           EndPoint: 'https://api.anthropic.com'
         }
@@ -127,7 +127,7 @@ describe('getWorkspaceStatus', () => {
     expect(getWorkspaceStatus(workspace, { userConfigPath })).toMatchObject({
       status: 'ready',
       hasUserConfig: true,
-      providers: [expect.objectContaining({ id: 'anthropic', protocol: 'anthropic' })]
+      providers: [expect.objectContaining({ id: 'anthropic', protocol: 'anthropic-messages' })]
     })
 
     writeJson(join(workspace, '.craft', 'config.json'), { ProviderId: 'missing' })
@@ -162,7 +162,7 @@ describe('getWorkspaceStatus', () => {
           },
           anthropic: {
             DisplayName: 'Anthropic',
-            Protocol: 'anthropic',
+            Protocol: 'anthropic-messages',
             ApiKey: 'sk-ant',
             EndPoint: 'https://api.anthropic.com',
             NetworkTimeoutSeconds: 120
@@ -191,7 +191,7 @@ describe('getWorkspaceStatus', () => {
         {
           id: 'anthropic',
           displayName: 'Anthropic',
-          protocol: 'anthropic',
+          protocol: 'anthropic-messages',
           hasApiKey: true,
           endPoint: 'https://api.anthropic.com',
           networkTimeoutSeconds: 120,
@@ -330,7 +330,7 @@ describe('listSetupModels', () => {
 
   it.each([
     [{ kind: 'auth-required' }, { id: 'openai-chatgpt', displayName: 'OpenAI (ChatGPT)', protocol: 'openai-responses', endPoint: '', apiKey: '', authMethod: 'chatgptOAuth' }],
-    [{ kind: 'missing-key' }, { id: 'anthropic', displayName: 'Anthropic', protocol: 'anthropic', endPoint: 'https://api.anthropic.com', apiKey: '' }]
+    [{ kind: 'missing-key' }, { id: 'anthropic', displayName: 'Anthropic', protocol: 'anthropic-messages', endPoint: 'https://api.anthropic.com', apiKey: '' }]
   ] as const)('preserves the backend %o classification', async (backendResult, provider) => {
     const runBackend = vi.fn().mockResolvedValue(backendResult)
 
@@ -347,7 +347,7 @@ describe('listSetupModels', () => {
         Providers: {
           anthropic: {
             DisplayName: 'Anthropic',
-            Protocol: 'anthropic',
+            Protocol: 'anthropic-messages',
             ApiKey: 'sk-inherited',
             EndPoint: 'https://api.anthropic.com'
           }

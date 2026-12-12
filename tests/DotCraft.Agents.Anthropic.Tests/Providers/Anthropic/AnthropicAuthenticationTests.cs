@@ -30,13 +30,13 @@ public sealed class AnthropicAuthenticationTests
             var runtime = new EffectiveModelRuntime(
                 ProviderId: "test-provider",
                 Model: "test-model",
-                Protocol: ModelProviderProtocols.Anthropic,
+                Protocol: ModelProviderProtocols.AnthropicMessages,
                 DisplayName: "Test provider",
                 ApiKey: "configured-key",
                 EndPoint: "https://example.invalid",
                 NetworkTimeoutSeconds: 10,
                 MaxOutputTokens: 1024,
-                Capabilities: ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.Anthropic));
+                Capabilities: ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.AnthropicMessages));
             using var client = provider.GetAnthropicClient(runtime)
                 .WithOptions(options => options with { HttpClient = httpClient })
                 .Beta.AsIChatClient(runtime.Model, 1024);

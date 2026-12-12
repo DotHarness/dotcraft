@@ -99,7 +99,7 @@ describe('MessageStream', () => {
       }
     }
     useProvidersStore.setState({
-      providers: [{ id: 'claude', displayName: 'Anthropic', protocol: 'anthropic', authMethod: 'apiKey' }]
+      providers: [{ id: 'claude', displayName: 'Anthropic', protocol: 'anthropic-messages', authMethod: 'apiKey' }]
     })
     useConversationStore.setState({
       turns: [wireTurnToConversationTurn(rawTurn)],

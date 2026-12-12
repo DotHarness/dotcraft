@@ -166,7 +166,7 @@ internal sealed class PromptCacheSmokeRunner(string dotcraftBin, PromptCacheSmok
             ModelProviderProtocols.OpenAIResponses
                 when string.Equals(authMethod, ModelProviderAuthMethods.ChatGptOAuth, StringComparison.Ordinal) => 0.35,
             ModelProviderProtocols.OpenAIResponses => 0.30,
-            ModelProviderProtocols.Anthropic => 0.50,
+            ModelProviderProtocols.AnthropicMessages => 0.50,
             _ => 0.01
         };
     }

@@ -67,7 +67,7 @@ internal static class CompactSmokeCli
                 "providers": [
                   { "protocol": "openai-chat-completions", "providerId": "openai-chat", "model": "..." },
                   { "protocol": "openai-responses", "providerId": "openai-responses", "model": "..." },
-                  { "protocol": "anthropic", "providerId": "anthropic", "model": "..." }
+                  { "protocol": "anthropic-messages", "providerId": "anthropic", "model": "..." }
                 ]
               }
             """);

@@ -174,7 +174,7 @@
       "contextWindow": 1000000,
       "fast": {
         "protocols": [
-          "anthropic"
+          "anthropic-messages"
         ]
       },
       "pricingProvider": "anthropic",
@@ -189,7 +189,7 @@
       "contextWindow": 1000000,
       "fast": {
         "protocols": [
-          "anthropic"
+          "anthropic-messages"
         ]
       },
       "pricingProvider": "anthropic",
@@ -204,7 +204,7 @@
       "contextWindow": 1000000,
       "fast": {
         "protocols": [
-          "anthropic"
+          "anthropic-messages"
         ]
       },
       "pricingProvider": "anthropic",
@@ -3212,7 +3212,7 @@
           "maxOutputTokens": 32768,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -3240,7 +3240,7 @@
           "maxOutputTokens": 32768,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -3268,7 +3268,7 @@
           "maxOutputTokens": 32768,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -3301,7 +3301,7 @@
           "maxOutputTokens": 32768,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -3334,7 +3334,7 @@
           "maxOutputTokens": 32768,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -3362,7 +3362,7 @@
           "maxOutputTokens": 65535,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -3386,7 +3386,7 @@
           "maxOutputTokens": 5120,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -3408,7 +3408,7 @@
           "maxOutputTokens": 5120,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -3429,7 +3429,7 @@
           "maxOutputTokens": 32000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -3452,7 +3452,7 @@
           "maxOutputTokens": 5120,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -3487,10 +3487,10 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
-          "defaultProtocol": "anthropic",
+          "defaultProtocol": "anthropic-messages",
           "inputModalities": [
             "text",
             "image",
@@ -3525,10 +3525,10 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
-          "defaultProtocol": "anthropic",
+          "defaultProtocol": "anthropic-messages",
           "inputModalities": [
             "text",
             "image",
@@ -3563,10 +3563,10 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
-          "defaultProtocol": "anthropic",
+          "defaultProtocol": "anthropic-messages",
           "inputModalities": [
             "text",
             "image",
@@ -3594,10 +3594,10 @@
           "maxOutputTokens": 64000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
-          "defaultProtocol": "anthropic",
+          "defaultProtocol": "anthropic-messages",
           "inputModalities": [
             "text",
             "image",
@@ -3632,10 +3632,10 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
-          "defaultProtocol": "anthropic",
+          "defaultProtocol": "anthropic-messages",
           "inputModalities": [
             "text",
             "image",
@@ -3663,10 +3663,10 @@
           "maxOutputTokens": 32000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
-          "defaultProtocol": "anthropic",
+          "defaultProtocol": "anthropic-messages",
           "inputModalities": [
             "image",
             "text",
@@ -3694,10 +3694,10 @@
           "maxOutputTokens": 64000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
-          "defaultProtocol": "anthropic",
+          "defaultProtocol": "anthropic-messages",
           "inputModalities": [
             "file",
             "image",
@@ -3731,10 +3731,10 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
-          "defaultProtocol": "anthropic",
+          "defaultProtocol": "anthropic-messages",
           "inputModalities": [
             "text",
             "image",
@@ -3769,10 +3769,10 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
-          "defaultProtocol": "anthropic",
+          "defaultProtocol": "anthropic-messages",
           "inputModalities": [
             "text",
             "image",
@@ -3807,10 +3807,10 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
-          "defaultProtocol": "anthropic",
+          "defaultProtocol": "anthropic-messages",
           "inputModalities": [
             "text",
             "image",
@@ -3845,10 +3845,10 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
-          "defaultProtocol": "anthropic",
+          "defaultProtocol": "anthropic-messages",
           "inputModalities": [
             "text",
             "image",
@@ -3883,10 +3883,10 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
-          "defaultProtocol": "anthropic",
+          "defaultProtocol": "anthropic-messages",
           "inputModalities": [
             "text",
             "image",
@@ -3914,10 +3914,10 @@
           "maxOutputTokens": 64000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
-          "defaultProtocol": "anthropic",
+          "defaultProtocol": "anthropic-messages",
           "inputModalities": [
             "text",
             "image",
@@ -3951,10 +3951,10 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
-          "defaultProtocol": "anthropic",
+          "defaultProtocol": "anthropic-messages",
           "inputModalities": [
             "text",
             "image",
@@ -3989,10 +3989,10 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
-          "defaultProtocol": "anthropic",
+          "defaultProtocol": "anthropic-messages",
           "inputModalities": [
             "text",
             "image",
@@ -4027,10 +4027,10 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
-          "defaultProtocol": "anthropic",
+          "defaultProtocol": "anthropic-messages",
           "inputModalities": [
             "text",
             "image",
@@ -4061,7 +4061,7 @@
           "maxOutputTokens": 921600,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4093,7 +4093,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4121,7 +4121,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4155,7 +4155,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4189,7 +4189,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4212,7 +4212,7 @@
           "maxOutputTokens": 8192,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4239,7 +4239,7 @@
           "maxOutputTokens": 64000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4262,7 +4262,7 @@
           "maxOutputTokens": 4000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4283,7 +4283,7 @@
           "maxOutputTokens": 4000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4304,7 +4304,7 @@
           "maxOutputTokens": 4000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4325,7 +4325,7 @@
           "maxOutputTokens": 16000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4346,7 +4346,7 @@
           "maxOutputTokens": 147456,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4373,7 +4373,7 @@
           "maxOutputTokens": 147456,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4401,7 +4401,7 @@
           "maxOutputTokens": 32000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4428,7 +4428,7 @@
           "maxOutputTokens": 147456,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4455,7 +4455,7 @@
           "maxOutputTokens": 147456,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4483,7 +4483,7 @@
           "maxOutputTokens": 147456,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4514,7 +4514,7 @@
           "maxOutputTokens": 393216,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4547,7 +4547,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4580,7 +4580,7 @@
           "maxOutputTokens": 262144,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4613,7 +4613,7 @@
           "maxOutputTokens": 393216,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4646,7 +4646,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4679,7 +4679,7 @@
           "maxOutputTokens": 393216,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4713,7 +4713,7 @@
           "maxOutputTokens": 393216,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4742,7 +4742,7 @@
           "maxOutputTokens": 460800,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4770,7 +4770,7 @@
           "maxOutputTokens": 256000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4805,7 +4805,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4834,7 +4834,7 @@
           "maxOutputTokens": 65535,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4867,7 +4867,7 @@
           "maxOutputTokens": 65535,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4900,7 +4900,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4933,7 +4933,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -4970,7 +4970,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5003,7 +5003,7 @@
           "maxOutputTokens": 32768,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5038,7 +5038,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5076,7 +5076,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5114,7 +5114,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5152,7 +5152,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5190,7 +5190,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5228,7 +5228,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5266,7 +5266,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5304,7 +5304,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5342,7 +5342,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5380,7 +5380,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5418,7 +5418,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5457,7 +5457,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5496,7 +5496,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5533,7 +5533,7 @@
           "maxOutputTokens": 58982,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5555,7 +5555,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5577,7 +5577,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5605,7 +5605,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5635,7 +5635,7 @@
           "maxOutputTokens": 32768,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5664,7 +5664,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5693,7 +5693,7 @@
           "maxOutputTokens": 32768,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5726,7 +5726,7 @@
           "maxOutputTokens": 117964,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5754,7 +5754,7 @@
           "maxOutputTokens": 32768,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5782,7 +5782,7 @@
           "maxOutputTokens": 32768,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5812,7 +5812,7 @@
           "maxOutputTokens": 250000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5840,7 +5840,7 @@
           "maxOutputTokens": 262144,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5868,7 +5868,7 @@
           "maxOutputTokens": 262144,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5896,7 +5896,7 @@
           "maxOutputTokens": 235615,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5924,7 +5924,7 @@
           "maxOutputTokens": 8192,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5952,7 +5952,7 @@
           "maxOutputTokens": 8192,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -5980,7 +5980,7 @@
           "maxOutputTokens": 8192,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6001,7 +6001,7 @@
           "maxOutputTokens": 8192,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6022,7 +6022,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6043,7 +6043,7 @@
           "maxOutputTokens": 115200,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6065,7 +6065,7 @@
           "maxOutputTokens": 32768,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6088,7 +6088,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6123,7 +6123,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6162,7 +6162,7 @@
           "maxOutputTokens": 117964,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6197,7 +6197,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6234,7 +6234,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6271,7 +6271,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6309,7 +6309,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6347,7 +6347,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6384,7 +6384,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6423,7 +6423,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6455,7 +6455,7 @@
           "maxOutputTokens": 32768,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6483,7 +6483,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6510,7 +6510,7 @@
           "maxOutputTokens": 512000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6547,7 +6547,7 @@
           "maxOutputTokens": 524288,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6571,7 +6571,7 @@
           "maxOutputTokens": 204800,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6594,7 +6594,7 @@
           "maxOutputTokens": 209715,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6617,7 +6617,7 @@
           "maxOutputTokens": 209715,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6640,7 +6640,7 @@
           "maxOutputTokens": 104857,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6663,7 +6663,7 @@
           "maxOutputTokens": 209715,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6686,7 +6686,7 @@
           "maxOutputTokens": 102400,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6709,7 +6709,7 @@
           "maxOutputTokens": 104857,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6732,7 +6732,7 @@
           "maxOutputTokens": 209715,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6765,7 +6765,7 @@
           "maxOutputTokens": 262144,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6788,7 +6788,7 @@
           "maxOutputTokens": 104857,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6821,7 +6821,7 @@
           "maxOutputTokens": 209715,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6844,7 +6844,7 @@
           "maxOutputTokens": 104857,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6868,7 +6868,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6889,7 +6889,7 @@
           "maxOutputTokens": 26214,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6921,7 +6921,7 @@
           "maxOutputTokens": 209715,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6944,7 +6944,7 @@
           "maxOutputTokens": 102400,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6966,7 +6966,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -6988,7 +6988,7 @@
           "maxOutputTokens": 52428,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7011,7 +7011,7 @@
           "maxOutputTokens": 26214,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7035,7 +7035,7 @@
           "maxOutputTokens": 98304,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7056,7 +7056,7 @@
           "maxOutputTokens": 98304,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7083,7 +7083,7 @@
           "maxOutputTokens": 98304,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7111,7 +7111,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7140,7 +7140,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7169,7 +7169,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7203,7 +7203,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7238,7 +7238,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7268,7 +7268,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7300,7 +7300,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7333,7 +7333,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7362,7 +7362,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7390,7 +7390,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7424,7 +7424,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7455,7 +7455,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7487,7 +7487,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7514,7 +7514,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7542,7 +7542,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7569,7 +7569,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7599,7 +7599,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -7622,7 +7622,7 @@
           "maxOutputTokens": 3685,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -7643,7 +7643,7 @@
           "maxOutputTokens": 4096,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -7664,7 +7664,7 @@
           "maxOutputTokens": 4096,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -7685,7 +7685,7 @@
           "maxOutputTokens": 32768,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -7709,7 +7709,7 @@
           "maxOutputTokens": 32768,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -7733,7 +7733,7 @@
           "maxOutputTokens": 942818,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -7757,7 +7757,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -7781,7 +7781,7 @@
           "maxOutputTokens": 4096,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -7804,7 +7804,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -7828,7 +7828,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -7852,7 +7852,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -7876,7 +7876,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -7911,7 +7911,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -7946,7 +7946,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -7981,7 +7981,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8014,7 +8014,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8048,7 +8048,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8083,7 +8083,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8118,7 +8118,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8152,7 +8152,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8187,7 +8187,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8211,7 +8211,7 @@
           "maxOutputTokens": 32000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8247,7 +8247,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8281,7 +8281,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8316,7 +8316,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8352,7 +8352,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8388,7 +8388,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8424,7 +8424,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8459,7 +8459,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8494,7 +8494,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8529,7 +8529,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8565,7 +8565,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8603,7 +8603,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8641,7 +8641,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8679,7 +8679,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8717,7 +8717,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8755,7 +8755,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8793,7 +8793,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8831,7 +8831,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8869,7 +8869,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8907,7 +8907,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8945,7 +8945,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -8983,7 +8983,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -9021,7 +9021,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -9059,7 +9059,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -9097,7 +9097,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -9135,7 +9135,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -9173,7 +9173,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -9211,7 +9211,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -9249,7 +9249,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -9287,7 +9287,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -9312,7 +9312,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -9334,7 +9334,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -9356,7 +9356,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -9391,7 +9391,7 @@
           "maxOutputTokens": 117964,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -9424,7 +9424,7 @@
           "maxOutputTokens": 117964,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -9452,7 +9452,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -9480,7 +9480,7 @@
           "maxOutputTokens": 100000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -9510,7 +9510,7 @@
           "maxOutputTokens": 100000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -9538,7 +9538,7 @@
           "contextWindow": 2000000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -9566,7 +9566,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -9594,7 +9594,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -9621,7 +9621,7 @@
           "contextWindow": 200000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -9648,7 +9648,7 @@
           "contextWindow": 2000000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -9679,7 +9679,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -9715,7 +9715,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -9748,7 +9748,7 @@
           "maxOutputTokens": 8192,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -9782,7 +9782,7 @@
           "maxOutputTokens": 32768,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -9811,7 +9811,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -9834,7 +9834,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -9855,7 +9855,7 @@
           "maxOutputTokens": 32768,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -9884,7 +9884,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -9905,7 +9905,7 @@
           "maxOutputTokens": 117964,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -9933,7 +9933,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -9960,7 +9960,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -9981,7 +9981,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10009,7 +10009,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10030,7 +10030,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10052,7 +10052,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10073,7 +10073,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10096,7 +10096,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10118,7 +10118,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10140,7 +10140,7 @@
           "maxOutputTokens": 32768,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10163,7 +10163,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10185,7 +10185,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10214,7 +10214,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10243,7 +10243,7 @@
           "maxOutputTokens": 81920,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10272,7 +10272,7 @@
           "maxOutputTokens": 81920,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10302,7 +10302,7 @@
           "maxOutputTokens": 81920,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10332,7 +10332,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10361,7 +10361,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10390,7 +10390,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10419,7 +10419,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10449,7 +10449,7 @@
           "maxOutputTokens": 81920,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10478,7 +10478,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10508,7 +10508,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10538,7 +10538,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10568,7 +10568,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10599,7 +10599,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10628,7 +10628,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10663,7 +10663,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10696,7 +10696,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10726,7 +10726,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10762,7 +10762,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10798,7 +10798,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10828,7 +10828,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10864,7 +10864,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10900,7 +10900,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10929,7 +10929,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10963,7 +10963,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -10985,7 +10985,7 @@
           "maxOutputTokens": 14745,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11008,7 +11008,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11035,7 +11035,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11068,7 +11068,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11103,7 +11103,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11137,7 +11137,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11170,7 +11170,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11205,7 +11205,7 @@
           "maxOutputTokens": 230400,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11240,7 +11240,7 @@
           "maxOutputTokens": 64000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11274,7 +11274,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11306,7 +11306,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11335,7 +11335,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11368,7 +11368,7 @@
           "maxOutputTokens": 64000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11402,7 +11402,7 @@
           "maxOutputTokens": 471859,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11438,7 +11438,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11473,7 +11473,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11508,7 +11508,7 @@
           "maxOutputTokens": 262144,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11538,7 +11538,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11560,7 +11560,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11583,7 +11583,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11606,7 +11606,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11642,7 +11642,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11677,7 +11677,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11705,7 +11705,7 @@
           "maxOutputTokens": 1800000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11740,7 +11740,7 @@
           "maxOutputTokens": 900000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11775,7 +11775,7 @@
           "maxOutputTokens": 450000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11811,7 +11811,7 @@
           "maxOutputTokens": 450000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11847,7 +11847,7 @@
           "maxOutputTokens": 450000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11877,7 +11877,7 @@
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11908,7 +11908,7 @@
           "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11936,7 +11936,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11967,7 +11967,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -11998,7 +11998,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12029,7 +12029,7 @@
           "maxOutputTokens": 98304,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12057,7 +12057,7 @@
           "maxOutputTokens": 98304,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12085,7 +12085,7 @@
           "maxOutputTokens": 16384,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12114,7 +12114,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12142,7 +12142,7 @@
           "maxOutputTokens": 32768,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12172,7 +12172,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12200,7 +12200,7 @@
           "maxOutputTokens": 117964,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12227,7 +12227,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12255,7 +12255,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12283,7 +12283,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12315,7 +12315,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12348,7 +12348,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12381,7 +12381,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12416,7 +12416,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12451,7 +12451,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12486,7 +12486,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12514,7 +12514,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12551,10 +12551,10 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
-          "defaultProtocol": "anthropic",
+          "defaultProtocol": "anthropic-messages",
           "inputModalities": [
             "text",
             "image",
@@ -12589,10 +12589,10 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
-          "defaultProtocol": "anthropic",
+          "defaultProtocol": "anthropic-messages",
           "inputModalities": [
             "text",
             "image",
@@ -12627,10 +12627,10 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
-          "defaultProtocol": "anthropic",
+          "defaultProtocol": "anthropic-messages",
           "inputModalities": [
             "text",
             "image",
@@ -12665,10 +12665,10 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
-          "defaultProtocol": "anthropic",
+          "defaultProtocol": "anthropic-messages",
           "inputModalities": [
             "text",
             "image",
@@ -12701,7 +12701,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12735,7 +12735,7 @@
           "maxOutputTokens": 393216,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12768,7 +12768,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12802,7 +12802,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12840,7 +12840,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12878,7 +12878,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -12915,7 +12915,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -12953,7 +12953,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -12990,7 +12990,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -13027,7 +13027,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -13065,7 +13065,7 @@
           "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-responses",
@@ -13090,7 +13090,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -13125,7 +13125,7 @@
           "maxOutputTokens": 450000,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -13161,7 +13161,7 @@
           "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",
@@ -13196,7 +13196,7 @@
           "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
-            "anthropic",
+            "anthropic-messages",
             "openai-responses"
           ],
           "defaultProtocol": "openai-chat-completions",

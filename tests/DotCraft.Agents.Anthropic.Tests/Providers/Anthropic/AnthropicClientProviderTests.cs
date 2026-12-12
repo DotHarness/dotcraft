@@ -12,9 +12,9 @@ public sealed class AnthropicClientProviderTests
     public void GetAnthropicClient_CacheKeyIncludesNetworkTimeout()
     {
         var provider = new AnthropicClientProvider();
-        var baseRuntime = Runtime(ModelProviderProtocols.Anthropic, networkTimeoutSeconds: 600);
-        var sameRuntime = Runtime(ModelProviderProtocols.Anthropic, networkTimeoutSeconds: 600);
-        var differentTimeoutRuntime = Runtime(ModelProviderProtocols.Anthropic, networkTimeoutSeconds: 900);
+        var baseRuntime = Runtime(ModelProviderProtocols.AnthropicMessages, networkTimeoutSeconds: 600);
+        var sameRuntime = Runtime(ModelProviderProtocols.AnthropicMessages, networkTimeoutSeconds: 600);
+        var differentTimeoutRuntime = Runtime(ModelProviderProtocols.AnthropicMessages, networkTimeoutSeconds: 900);
 
         var first = provider.GetAnthropicClient(baseRuntime);
         var same = provider.GetAnthropicClient(sameRuntime);
@@ -29,7 +29,7 @@ public sealed class AnthropicClientProviderTests
     {
         var provider = new AnthropicClientProvider();
 
-        var client = provider.GetAnthropicClient(Runtime(ModelProviderProtocols.Anthropic));
+        var client = provider.GetAnthropicClient(Runtime(ModelProviderProtocols.AnthropicMessages));
 
         Assert.Equal(0, client.MaxRetries.GetValueOrDefault());
         Assert.True(client.MaxRetries.HasValue);
@@ -41,8 +41,8 @@ public sealed class AnthropicClientProviderTests
         var provider = new AnthropicClientProvider();
 
         Assert.Throws<ArgumentException>(() => provider.GetAnthropicClient(Runtime(ModelProviderProtocols.OpenAI)));
-        Assert.Throws<ArgumentException>(() => provider.GetAnthropicClient(Runtime(ModelProviderProtocols.Anthropic) with { ApiKey = " " }));
-        Assert.Throws<ArgumentException>(() => provider.GetAnthropicClient(Runtime(ModelProviderProtocols.Anthropic) with { EndPoint = "not a uri" }));
+        Assert.Throws<ArgumentException>(() => provider.GetAnthropicClient(Runtime(ModelProviderProtocols.AnthropicMessages) with { ApiKey = " " }));
+        Assert.Throws<ArgumentException>(() => provider.GetAnthropicClient(Runtime(ModelProviderProtocols.AnthropicMessages) with { EndPoint = "not a uri" }));
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public sealed class AnthropicClientProviderTests
             {
                 ["anthropic-main"] = new AppConfig.ModelProviderConfig
                 {
-                    Protocol = ModelProviderProtocols.Anthropic,
+                    Protocol = ModelProviderProtocols.AnthropicMessages,
                     ApiKey = "sk-ant-test"
                 }
             }
@@ -72,7 +72,7 @@ public sealed class AnthropicClientProviderTests
     public void CreateChatClient_RegistersPauseTurnContinuationPolicy()
     {
         var provider = new AnthropicClientProvider();
-        using var client = provider.CreateChatClient(Runtime(ModelProviderProtocols.Anthropic));
+        using var client = provider.CreateChatClient(Runtime(ModelProviderProtocols.AnthropicMessages));
 
         var policy = Assert.IsAssignableFrom<IProviderManagedContinuationPolicy>(
             client.GetService(typeof(IProviderManagedContinuationPolicy)));
@@ -91,7 +91,7 @@ public sealed class AnthropicClientProviderTests
         Protocol: protocol,
         DisplayName: protocol,
         ApiKey: "sk-test",
-        EndPoint: protocol == ModelProviderProtocols.Anthropic
+        EndPoint: protocol == ModelProviderProtocols.AnthropicMessages
             ? "https://api.anthropic.com"
             : "https://example.test/v1",
         NetworkTimeoutSeconds: networkTimeoutSeconds,

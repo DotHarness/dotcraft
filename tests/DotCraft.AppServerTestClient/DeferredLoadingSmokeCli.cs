@@ -65,7 +65,7 @@ internal static class DeferredLoadingSmokeCli
               {
                 "providers": [
                   { "protocol": "openai-responses", "providerId": "openai-responses", "model": "..." },
-                  { "protocol": "anthropic", "providerId": "anthropic", "model": "..." }
+                  { "protocol": "anthropic-messages", "providerId": "anthropic", "model": "..." }
                 ]
               }
             """);

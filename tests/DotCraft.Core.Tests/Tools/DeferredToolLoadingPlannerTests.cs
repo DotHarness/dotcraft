@@ -68,7 +68,7 @@ public sealed class DeferredToolLoadingPlannerTests
     {
         var config = new AppConfig();
         config.Tools.DeferredLoading.Strategy = AppConfig.DeferredLoadingStrategy.Native;
-        var context = CreateContext(config, ModelProviderProtocols.Anthropic);
+        var context = CreateContext(config, ModelProviderProtocols.AnthropicMessages);
         var tools = new List<AITool> { new MetadataFunction("DeferredRuntimeTool", deferLoading: true) };
 
         DeferredToolLoadingPlanner.Apply(tools, context);
@@ -83,7 +83,7 @@ public sealed class DeferredToolLoadingPlannerTests
     {
         var config = new AppConfig();
         config.Tools.DeferredLoading.Strategy = AppConfig.DeferredLoadingStrategy.Simulated;
-        var context = CreateContext(config, ModelProviderProtocols.Anthropic);
+        var context = CreateContext(config, ModelProviderProtocols.AnthropicMessages);
         var tools = new List<AITool> { new MetadataFunction("DeferredRuntimeTool", deferLoading: true) };
 
         DeferredToolLoadingPlanner.Apply(tools, context);

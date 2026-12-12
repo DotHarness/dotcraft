@@ -149,7 +149,7 @@ public static class InitHelper
         catch (ArgumentException)
         {
             throw new ArgumentException(
-                $"Unsupported provider protocol '{protocol}'. Expected openai-chat-completions, openai-responses, anthropic, or google-interactions.");
+                $"Unsupported provider protocol '{protocol}'. Expected openai-chat-completions, openai-responses, anthropic-messages, or google-interactions.");
         }
     }
 

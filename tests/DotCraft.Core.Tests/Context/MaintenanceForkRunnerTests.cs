@@ -190,7 +190,7 @@ public sealed class MaintenanceForkRunnerTests : IDisposable
             new AnthropicPromptCachingChatClient(chatClient, "claude-haiku-4-5"),
             collector,
             cacheOptions: new MaintenanceForkCacheOptions(
-                ModelProviderProtocols.Anthropic,
+                ModelProviderProtocols.AnthropicMessages,
                 new AppConfig.PromptCachingConfig(),
                 "claude-haiku-4-5"));
         var snapshot = PromptRequestSnapshot.Capture(
@@ -243,7 +243,7 @@ public sealed class MaintenanceForkRunnerTests : IDisposable
             ApiKey = "test-key"
         };
         var config = CreateReasoningConfig();
-        var runtime = Runtime(ModelProviderProtocols.Anthropic, "claude-opus-4-8");
+        var runtime = Runtime(ModelProviderProtocols.AnthropicMessages, "claude-opus-4-8");
         var chatClient = ProviderChatClientAdapters.CreateRequestAdaptedClient(
             new AnthropicThinkingChatClient(
                 anthropicClient.AsIChatClient("claude-opus-4-8"),

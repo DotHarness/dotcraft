@@ -183,7 +183,7 @@ public sealed class ChatClientRegistry
         if (value is > 0)
             return value.Value;
 
-        return string.Equals(ModelProviderProtocols.Normalize(protocol), ModelProviderProtocols.Anthropic, StringComparison.OrdinalIgnoreCase)
+        return string.Equals(ModelProviderProtocols.Normalize(protocol), ModelProviderProtocols.AnthropicMessages, StringComparison.OrdinalIgnoreCase)
             ? ModelProviderDefaults.DefaultAnthropicMaxOutputTokens
             : null;
     }

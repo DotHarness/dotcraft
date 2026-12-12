@@ -24,13 +24,13 @@ public sealed class RemoteHttpBackendTests
                 "apiKey", false, false, new ProviderAuthenticationStatus(true), MaxOutputTokens: 8_000,
                 Models: new Dictionary<string, ProviderRequestAdaptation>
                 {
-                    [modelId] = new(false, false, null, null, model, ModelProviderProtocols.Anthropic)
+                    [modelId] = new(false, false, null, null, model, ModelProviderProtocols.AnthropicMessages)
                     {
                         ContextBudget = budget,
                         Capabilities = new ModelProviderCapabilities { ToolCalling = false }
                     },
                     ["fixture-default-caps"] = new(false, false, null, null,
-                        new ModelCatalogEntry { Id = "fixture-default-caps" }, ModelProviderProtocols.Anthropic)
+                        new ModelCatalogEntry { Id = "fixture-default-caps" }, ModelProviderProtocols.AnthropicMessages)
                 },
                 BackendId: backendId,
                 OpenRouterRouting: JsonSerializer.SerializeToElement(new { Only = new[] { "not-applicable" } }),
@@ -53,7 +53,7 @@ public sealed class RemoteHttpBackendTests
         var defaultCapsRuntime = clients.ResolveMainRuntime(config, providerId, "fixture-default-caps");
         Assert.True(defaultCapsRuntime.Capabilities.NativeDeferredToolLoading);
         var runtime = clients.ResolveMainRuntime(config, providerId, modelId);
-        Assert.Equal(ModelProviderProtocols.Anthropic, runtime.Protocol);
+        Assert.Equal(ModelProviderProtocols.AnthropicMessages, runtime.Protocol);
         Assert.NotEqual(new Uri(catalog.Providers[0].Endpoint).Host, new Uri(runtime.EndPoint).Host);
         Assert.Empty(runtime.ApiKey);
         Assert.Empty(config.Providers[providerId].BackendSettings);

@@ -6,7 +6,7 @@ namespace DotCraft.Agents;
 internal sealed class RemoteHttpModelProvider(ModelProviderRegistry native) : IModelProvider, IModelCatalogProvider
 {
     private static readonly IReadOnlyCollection<string> SupportedProtocols = Array.AsReadOnly([
-        ModelProviderProtocols.Anthropic,
+        ModelProviderProtocols.AnthropicMessages,
         ModelProviderProtocols.OpenAIResponses,
         ModelProviderProtocols.OpenAIChatCompletions
     ]);
@@ -33,7 +33,7 @@ internal sealed class RemoteHttpModelProvider(ModelProviderRegistry native) : IM
         return runtime with
         {
             Protocol = protocol,
-            EndPoint = protocol == ModelProviderProtocols.Anthropic
+            EndPoint = protocol == ModelProviderProtocols.AnthropicMessages
                 ? ModelProviderResolver.RemoteBackendEndpoint : ModelProviderResolver.RemoteBackendEndpoint + "/v1",
             ApiKey = string.Empty,
             IsBuiltInBackend = true,

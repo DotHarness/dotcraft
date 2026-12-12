@@ -8,7 +8,7 @@ public sealed class OpenRouterBackend(IProviderHttpTransport? transport = null) 
 {
     public const string Id = "openrouter";
     public const string OAuth = "openrouterOAuth";
-    public static readonly string[] SupportedProtocols = ["auto", ModelProviderProtocols.Anthropic,
+    public static readonly string[] SupportedProtocols = ["auto", ModelProviderProtocols.AnthropicMessages,
         ModelProviderProtocols.OpenAIChatCompletions, ModelProviderProtocols.OpenAIResponses];
 
     public ModelBackendDescriptor Descriptor { get; } = new(Id, "OpenRouter", "auto", SupportedProtocols,

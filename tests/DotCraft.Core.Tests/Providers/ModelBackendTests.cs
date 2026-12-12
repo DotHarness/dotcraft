@@ -69,7 +69,6 @@ public sealed class ModelBackendTests : IDisposable
         var runtime = ModelProviderResolver.ResolveProvider(Config(("a", "alpha")), "a");
         var previous = resolver.ResolveBackend(runtime);
 
-        // Pause on the descriptor read in cache selection, after finding and normalizing the backend.
         Interlocked.Exchange(ref readsUntilPause, 3);
         var pending = Task.Run(() => resolver.ResolveBackend(runtime));
         try
@@ -178,7 +177,7 @@ public sealed class ModelBackendTests : IDisposable
         };
         var backend = new Backend("alpha")
         {
-            Protocols = ["anthropic", "gemini"],
+            Protocols = ["anthropic-messages", "gemini"],
             RuntimeResolver = runtime =>
             {
                 if (string.IsNullOrWhiteSpace(runtime.Model))
@@ -208,7 +207,7 @@ public sealed class ModelBackendTests : IDisposable
         config.RuntimeResolver = resolver;
 
         var providerOnly = resolver.Normalize(ModelProviderResolver.ResolveProvider(config, "a"));
-        Assert.Equal("anthropic", providerOnly.Protocol);
+        Assert.Equal("anthropic-messages", providerOnly.Protocol);
         Assert.Equal("alpha", Assert.Single((await ModelProviderCatalog.FetchAsync(config, resolver, "a")).Models).Id);
 
         var raw = ModelProviderResolver.ResolveProvider(config, "a") with { Model = "reasoner-4" };
@@ -291,7 +290,7 @@ public sealed class ModelBackendTests : IDisposable
     {
         GlobalConfigPath = Path.Combine(_root, "config.json"),
         Providers = entries.ToDictionary(entry => entry.Id, entry => new AppConfig.ModelProviderConfig
-        { BackendId = entry.Backend, Protocol = "anthropic" }, StringComparer.OrdinalIgnoreCase)
+        { BackendId = entry.Backend, Protocol = "anthropic-messages" }, StringComparer.OrdinalIgnoreCase)
     };
 
     private static async Task<ProviderLoginState> WaitAsync(ProviderAuthenticationCoordinator auth, string id, string status)
@@ -327,7 +326,7 @@ public sealed class ModelBackendTests : IDisposable
     private sealed class Backend(string id) : IModelBackend
     {
         public Func<IChatClient>? ClientFactory { get; init; }
-        public IReadOnlyList<string> Protocols { get; init; } = ["anthropic"];
+        public IReadOnlyList<string> Protocols { get; init; } = ["anthropic-messages"];
         public Func<EffectiveModelRuntime, EffectiveModelRuntime>? RuntimeResolver { get; init; }
         public Func<string, IProviderLoginInteraction, CancellationToken, Task<ProviderAuthenticationStatus>>? LoginHandler { get; init; }
         public string? Description { get; init; }

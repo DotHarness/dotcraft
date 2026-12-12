@@ -1,7 +1,7 @@
 import type { ProviderBackendInfo } from '@dotcraft/sdk/contracts'
 import type { MessageKey } from '../../../../shared/locales'
 import {
-  ANTHROPIC_PROTOCOL,
+  ANTHROPIC_MESSAGES_PROTOCOL,
   DEFAULT_ANTHROPIC_ENDPOINT,
   DEFAULT_GOOGLE_ENDPOINT,
   DEFAULT_OPENAI_ENDPOINT,
@@ -74,7 +74,7 @@ export const BUILT_IN_BACKENDS: readonly ProviderBackendInfo[] = [{
   id: OPENROUTER_BACKEND_ID,
   displayName: 'OpenRouter',
   defaultProtocol: 'auto',
-  protocols: ['auto', 'anthropic', 'openai-responses', 'openai-chat-completions'],
+  protocols: ['auto', 'anthropic-messages', 'openai-responses', 'openai-chat-completions'],
   authenticationMethods: [
     { id: API_KEY_METHOD, displayName: 'API key', kind: 'apiKey' },
     { id: 'openrouterOAuth', displayName: 'Sign in with OpenRouter', kind: 'oauth' }
@@ -119,7 +119,7 @@ export function providerPresets(
       hint: t('providerPreset.anthropicHint'),
       mark: 'anthropic',
       backendId: null,
-      protocol: ANTHROPIC_PROTOCOL,
+      protocol: ANTHROPIC_MESSAGES_PROTOCOL,
       endPoint: DEFAULT_ANTHROPIC_ENDPOINT,
       defaultId: 'anthropic',
       defaultDisplayName: 'Anthropic',
@@ -143,7 +143,7 @@ export function providerPresets(
       hint: t('providerPreset.deepseekHint'),
       mark: 'deepseek',
       backendId: null,
-      protocol: ANTHROPIC_PROTOCOL,
+      protocol: ANTHROPIC_MESSAGES_PROTOCOL,
       endPoint: DEEPSEEK_ENDPOINT,
       defaultId: 'deepseek',
       defaultDisplayName: 'DeepSeek',
@@ -235,9 +235,9 @@ export function providerPresetIdFor(provider: ProviderConnectionShape): Provider
   const protocol = tryNormalizeProviderProtocol(provider.protocol)
   const endPoint = provider.endPoint?.trim() ?? ''
   if (protocol === OPENAI_RESPONSES_PROTOCOL && (!endPoint || sameEndpoint(endPoint, DEFAULT_OPENAI_ENDPOINT))) return 'openai'
-  if (protocol === ANTHROPIC_PROTOCOL && (!endPoint || sameEndpoint(endPoint, DEFAULT_ANTHROPIC_ENDPOINT))) return 'anthropic'
+  if (protocol === ANTHROPIC_MESSAGES_PROTOCOL && (!endPoint || sameEndpoint(endPoint, DEFAULT_ANTHROPIC_ENDPOINT))) return 'anthropic'
   if (protocol === GOOGLE_INTERACTIONS_PROTOCOL && (!endPoint || sameEndpoint(endPoint, DEFAULT_GOOGLE_ENDPOINT))) return 'google'
-  if (protocol === ANTHROPIC_PROTOCOL && sameEndpoint(endPoint, DEEPSEEK_ENDPOINT)) return 'deepseek'
+  if (protocol === ANTHROPIC_MESSAGES_PROTOCOL && sameEndpoint(endPoint, DEEPSEEK_ENDPOINT)) return 'deepseek'
   return 'custom'
 }
 
@@ -248,7 +248,7 @@ export function providerPresetMark(provider: ProviderConnectionShape): ProviderM
   if (preset === 'anthropic' || preset === 'google' || preset === 'deepseek') return preset
   if (preset === 'custom') {
     const protocol = tryNormalizeProviderProtocol(provider.protocol)
-    if (protocol === ANTHROPIC_PROTOCOL) return 'anthropic'
+    if (protocol === ANTHROPIC_MESSAGES_PROTOCOL) return 'anthropic'
     if (protocol === GOOGLE_INTERACTIONS_PROTOCOL) return 'google'
     return 'openai'
   }

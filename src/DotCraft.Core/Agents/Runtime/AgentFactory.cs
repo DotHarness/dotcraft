@@ -536,7 +536,7 @@ public sealed class AgentFactory : IAsyncDisposable
         {
             directTools.Add(string.Equals(
                     runtime.Plan.ProviderProtocol,
-                    ModelProviderProtocols.Anthropic,
+                    ModelProviderProtocols.AnthropicMessages,
                     StringComparison.Ordinal)
                 ? new AnthropicToolSearchTool(runtime.ActivationIndex, runtime.Plan.MaxSearchResults)
                 : new NativeToolSearchTool(runtime.ActivationIndex, runtime.Plan.MaxSearchResults));
@@ -602,7 +602,7 @@ public sealed class AgentFactory : IAsyncDisposable
             tools, deferredRegistry?.DeferredTools.Values);
         var promptCaching = ctx.Config.PromptCaching;
         var warmsPromptCache = !replaceDefaultPrompt && promptCaching.Warming
-            && string.Equals(runtime.Protocol, ModelProviderProtocols.Anthropic, StringComparison.Ordinal)
+            && string.Equals(runtime.Protocol, ModelProviderProtocols.AnthropicMessages, StringComparison.Ordinal)
             && promptCaching.ShouldApply(runtime.Model);
         var pipelineContext = new ChatPipelineContext(ctx.CurrentThreadId)
         {
@@ -656,7 +656,7 @@ public sealed class AgentFactory : IAsyncDisposable
         if (warmsPromptCache)
             requestAdaptedChatClient = new PromptCacheWarmingChatClient(requestAdaptedChatClient, promptCaching.ResolveTtl());
         if (deferredRegistry is { Mode: DeferredToolLoadingMode.Native }
-            && string.Equals(runtime.Protocol, ModelProviderProtocols.Anthropic, StringComparison.Ordinal))
+            && string.Equals(runtime.Protocol, ModelProviderProtocols.AnthropicMessages, StringComparison.Ordinal))
         {
             requestAdaptedChatClient = new AnthropicDeferredToolCatalogChatClient(
                 requestAdaptedChatClient,

@@ -376,12 +376,12 @@ public sealed class ModelCatalogTests : IDisposable
         var catalogPath = WriteCatalog("fast-protocol", """
             {
               "models": {
-                "fast-model": { "fast": { "protocols": ["anthropic"] } }
+                "fast-model": { "fast": { "protocols": ["anthropic-messages"] } }
               }
             }
             """);
 
-        Assert.True(ModelCatalog.SupportsFast(ModelProviderProtocols.Anthropic, "fast-model", globalCatalogPath: catalogPath));
+        Assert.True(ModelCatalog.SupportsFast(ModelProviderProtocols.AnthropicMessages, "fast-model", globalCatalogPath: catalogPath));
         Assert.False(ModelCatalog.SupportsFast("claude-code", "fast-model", globalCatalogPath: catalogPath));
     }
 

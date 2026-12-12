@@ -122,7 +122,7 @@
       },
       {
         "protocols": [
-          "anthropic"
+          "anthropic-messages"
         ],
         "supportsDisable": true,
         "supportedEfforts": [
@@ -142,7 +142,7 @@
       },
       {
         "protocols": [
-          "anthropic"
+          "anthropic-messages"
         ],
         "models": [
           "claude-opus-5",
@@ -168,7 +168,7 @@
       },
       {
         "protocols": [
-          "anthropic"
+          "anthropic-messages"
         ],
         "models": [
           "claude-opus-4-6",
@@ -192,7 +192,7 @@
       },
       {
         "protocols": [
-          "anthropic"
+          "anthropic-messages"
         ],
         "models": [
           "claude-fable-5-2",
@@ -220,7 +220,7 @@
       },
       {
         "protocols": [
-          "anthropic"
+          "anthropic-messages"
         ],
         "models": [
           "claude-opus-5-5"

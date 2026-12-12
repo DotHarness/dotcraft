@@ -20,7 +20,7 @@ public sealed class NativeProviderParityTests
     [Theory]
     [InlineData(ModelProviderProtocols.OpenAIChatCompletions)]
     [InlineData(ModelProviderProtocols.OpenAIResponses)]
-    [InlineData(ModelProviderProtocols.Anthropic)]
+    [InlineData(ModelProviderProtocols.AnthropicMessages)]
     public async Task NativeClientsShapeTheSameRequestsAndParseTheSameToolStreams(string protocol)
     {
         var requests = new List<JsonNode>();
@@ -34,12 +34,12 @@ public sealed class NativeProviderParityTests
             requests.Add(JsonNode.Parse(await new StreamReader(context.Request.Body).ReadToEndAsync())!);
             headers.Add(context.Request.Headers.Authorization.ToString());
             Assert.False(context.Request.Headers.ContainsKey("x-api-key"));
-            if (protocol == ModelProviderProtocols.Anthropic)
+            if (protocol == ModelProviderProtocols.AnthropicMessages)
                 Assert.Equal("2026-10-21", context.Request.Headers["anthropic-version"].ToString());
             context.Response.ContentType = "text/event-stream";
             await context.Response.WriteAsync(protocol switch
             {
-                ModelProviderProtocols.Anthropic => AnthropicStream,
+                ModelProviderProtocols.AnthropicMessages => AnthropicStream,
                 ModelProviderProtocols.OpenAIResponses => ResponsesStream,
                 _ => OpenAIStream
             });
@@ -48,7 +48,7 @@ public sealed class NativeProviderParityTests
         {
             Assert.Equal("Bearer upstream-secret", context.Request.Headers.Authorization.ToString());
             Assert.False(context.Request.Headers.ContainsKey("x-api-key"));
-            if (protocol == ModelProviderProtocols.Anthropic)
+            if (protocol == ModelProviderProtocols.AnthropicMessages)
                 Assert.Equal("2026-10-21", context.Request.Headers["anthropic-version"].ToString());
             await context.Response.WriteAsJsonAsync(new { data = new[] { new { id = "catalog-model" } } });
         });
@@ -83,7 +83,7 @@ public sealed class NativeProviderParityTests
         Assert.Equal("turn", conversation.TurnId);
         Assert.Equal("test-model", call.Context.Model);
         Assert.Equal(new ProviderHttpUsage(12, 8), call.Usage);
-        if (protocol == ModelProviderProtocols.Anthropic)
+        if (protocol == ModelProviderProtocols.AnthropicMessages)
         {
             var directCatalog = await ((IModelCatalogProvider)new AnthropicClientProvider()).FetchModelsAsync(runtime, default);
             var remoteCatalog = await ((IModelCatalogProvider)new AnthropicClientProvider(transport))
@@ -127,7 +127,7 @@ public sealed class NativeProviderParityTests
 
     private static async Task<string> ExecuteAsync(EffectiveModelRuntime runtime, IProviderHttpTransport? transport, string? cacheKey = null)
     {
-        IModelProvider provider = runtime.Protocol == ModelProviderProtocols.Anthropic
+        IModelProvider provider = runtime.Protocol == ModelProviderProtocols.AnthropicMessages
             ? new AnthropicClientProvider(transport) : new OpenAIClientProvider(httpTransport: transport);
         using var client = provider.CreateChatClient(runtime);
         using var pipeline = ProviderPipelineOptionsScope.Push(new ProviderPipelineOptions(runtime, null, null, false, "standard", true, "5m"));
