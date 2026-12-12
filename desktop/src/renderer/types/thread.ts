@@ -150,7 +150,7 @@ export interface ThreadConfigurationWire {
   [key: string]: unknown
 }
 
-export type ReasoningEffortWire = 'low' | 'medium' | 'high' | 'extraHigh' | 'max' | 'ultra'
+export type ReasoningEffortWire = 'low' | 'medium' | 'high' | 'extraHigh' | 'max' | 'ultra' | 'persistent'
 export type ReasoningOutputWire = 'none' | 'summary' | 'full'
 export type InferenceSpeedWire = 'standard' | 'fast' | 'ultrafast'
 

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.18.0 |
+| **Version** | 0.18.4 |
 | **Status** | Living |
-| **Date** | 2026-12-09 |
+| **Date** | 2026-12-12 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md) |
 
 Purpose: define the provider-neutral, model-aware options that control how DotCraft runs a selected
@@ -171,6 +171,7 @@ Clients recompute effective model options when:
 | `Extra High` | Request xhigh reasoning effort. |
 | `Max` | Request max reasoning effort. |
 | `Ultra` | Request Max provider reasoning and enable proactive Dynamic Workflow orchestration for substantive tasks. |
+| `Persistent` | Request the provider's persistent reasoning: the model keeps working on long-running tasks within a time budget (§3.4). |
 
 The provider-neutral object is:
 
@@ -183,9 +184,9 @@ The provider-neutral object is:
 ```
 
 - `enabled=false` represents Off; Off is never encoded as `effort=none`.
-- `effort` supports `low`, `medium`, `high`, `extraHigh`, `max`, and `ultra` on the wire. `ultra` is a
-  DotCraft-owned thread tier; provider adapters map it to the same effective provider effort as
-  `max`.
+- `effort` supports `low`, `medium`, `high`, `extraHigh`, `max`, `ultra`, and `persistent` on the
+  wire. `ultra` is a DotCraft-owned thread tier; provider adapters map it to the same effective
+  provider effort as `max`. `persistent` is a provider effort (§3.4).
 - `output` supports `none`, `summary`, and `full`. The quick picker changes effort only.
 - Preference persistence uses `ModelPreference.reasoning`.
 - A new thread always captures the effective preference reasoning.
@@ -199,6 +200,9 @@ The server adds `ultra` to `supportedEfforts` only when the model supports `max`
 Workflow runtime is available. Clients derive availability from this metadata and do not infer it from
 the model id. `ultra` is persisted in the thread reasoning configuration and does not create an
 agent mode.
+
+`persistent` is listed only when the merged reasoning catalog lists it for the model and protocol.
+It is never a `defaultEffort` and comes last, after `ultra`.
 
 When `supportsDisable=false`, clients do not offer Off as an enabled action. If an explicit effort is
 unsupported for a known model, normalization repairs it to the model's default effort.
@@ -217,6 +221,7 @@ For OpenAI Chat Completions and Responses:
 - disabled reasoning omits `ChatOptions.Reasoning` and provider-specific thinking patches
 - ordinary enabled efforts and output use `ChatOptions.Reasoning`
 - Max is mapped to native `max` by the provider adapter; Ultra resolves to Max before request construction
+- Persistent is sent only on OpenAI Responses (§3.4)
 - internal reasoning metadata is consumed before sending the native request
 - non-standard compatible models use catalog-driven deep-thinking adapters
 
@@ -244,6 +249,58 @@ For Anthropic:
 
 Anthropic-compatible reasoning-history adapters may map historical assistant reasoning to supported
 `thinking` block shapes; they are not generic unsupported-block filters.
+
+### 3.4 Persistent
+
+Persistent is offered for models whose reasoning catalog entry lists `persistent`; the bundled
+catalog lists it for GPT-6.3 Astra on OpenAI Responses. It applies to root threads only: a SubAgent
+child whose selection resolves to `persistent` runs at the model's default effort.
+
+The request shape depends on authentication:
+
+| Authentication | Request | Deadline |
+|----------------|---------|----------|
+| ChatGPT subscription | `reasoning.effort = "disabled"` | Client-managed: the `persistent_turn_budget` section below. |
+| API key | `reasoning.experimental.persistent.deadline = "24h"` without `effort`, plus the hosted `{"type":"clock"}` tool; `truncation` is never sent | Server-managed. The provider returns `reasoning_deadline`, `current_time_reminder`, `clock_call`, and `clock_call_output` items, which stay in [canonical provider history](../architecture/responses-provider-history.md) and are replayed in order. |
+
+While the thread's effective effort is `persistent`, [World State](../architecture/world-state.md)
+carries these developer sections:
+
+- `persistent_mode`: DotCraft's single unified persistent-mode instructions across all models and
+  protocols (rather than switching prompts per model catalog entry), on both request shapes. The
+  instructions guide persistent follow-through, verification, background-task/automation waiting,
+  `TodoWrite` checkpoints, and user-input/approval boundaries. Its snapshot fingerprints the rendered
+  text, with an empty value when the mode is off. Turning the mode on states the instructions inside
+  `<persistent_mode>`; a later change states them inside `<persistent_mode>` behind a replacement
+  notice, and turning it off states only the removal notice inside `<persistent_mode>`.
+- `persistent_turn_budget`: subscription requests only. Each root Turn gets a 24-hour budget anchored
+  at its start, referencing the turn's actual exposed current-time tool name (default
+  `clock__CurrentTime`). The first statement in a Turn, and every statement after compaction, gives
+  the budget instructions and the deadline as `yyyy-MM-dd HH:mm:ss UTC`. Once 12 hours have passed
+  since the anchor, the next request moves the anchor to the current time and states only the new
+  deadline, noting that it replaces the previous one. Leaving Persistent states that the previous
+  budget and deadline no longer apply. A Turn started later begins its own budget.
+
+On the subscription shape, DotCraft also emits a `<current_time_reminder>It is yyyy-MM-dd HH:mm:ss UTC.</current_time_reminder>`
+thread context item at Turn start, after compaction, and at most once every 3 minutes on subsequent
+mid-turn tool or input boundaries, giving the model periodic time awareness without breaking prompt
+caching on every step. Mid-turn World State draining runs on tool/input boundaries regardless of
+whether the thread has a message board. Because replacing the system prompt suppresses World State,
+subscription Persistent is rejected before sampling on threads whose system prompt is replaced via
+[Thread Composition](../architecture/thread-composition.md).
+
+On the API-key shape, once less than 12 hours remain before the latest returned deadline, the next
+request appends `{"type":"configuration_update","reasoning":{"experimental":{"persistent":{"deadline":"24h"}}}}`
+to its input. A response that ends `incomplete` with `reasoning_deadline_exceeded` fails the Turn
+as a provider failure classified `other` whose message names the expired deadline. Because the
+API-key shape relies on server-managed canonical provider history to replay deadline and clock items
+and requires the hosted `clock` tool, API-key Persistent is rejected before sampling on threads
+without server-managed provider history (such as `historyMode = "client"`) or with explicit exact
+tool selection ([Thread Composition](../architecture/thread-composition.md)).
+
+Persistent adds no `sleep` or waiting tool. The model waits for background work the same way in
+every Turn: it ends the Turn, and a task notification, agent message, goal continuation, or
+thread-level automation starts the next one ([Session Core](../architecture/session-core.md)).
 
 ## 4. Inference Speed
 
@@ -335,10 +392,14 @@ with a speed indicator when the model uses an accelerated speed it advertises. T
 - The headline is the active model's reasoning level, with the model name beneath it leading one
   level in. A model without reasoning metadata has no level: its name takes the headline's place and
   the panel has no scale.
-- The scale is a slider with one stop per effort the active model advertises, in catalog order, with
+- The scale is a slider with one stop per visible effort the active model advertises, in catalog order, with
   an `Off` stop at the near end only when the model supports disabling reasoning. Moving the thumb
-  applies the level at once and leaves the panel open. The top stop and accelerated speeds have distinct visual
+  applies the level at once and leaves the panel open. The top stop, Ultra, and accelerated speeds have distinct visual
   treatments; reduced-motion mode shows them still.
+- When Persistent is visible and advertised, it is a single-stop segment after the scale,
+  marked with an infinity sign. Selecting it connects the slider track continuously into the
+  infinity thumb: the tick dots hide, the fill takes the Persistent palette (distinct from Ultra's
+  highlight palette), and the level label uses the Persistent color across both header and trigger.
 - A speed control appears only when the model advertises an accelerated speed. Without Ultrafast it is
   a Fast toggle pressed while Fast is active. With Ultrafast, resting the pointer on the control opens
   a flyout after a short delay so sweeping across the button does not cover the panel, while clicking
@@ -366,6 +427,14 @@ never show Default, update only their own snapshot, load `model/list` for their 
 and do not follow later workspace provider changes. Without a remembered model Desktop chooses the
 first listed model; if no list is available, it leaves state unchanged and directs the user to the
 model provider settings.
+
+Visible efforts are a Desktop user setting. Settings › General › **Available reasoning levels**
+selects among Low, Medium, High, Extra High, Max, and Ultra, with Low through Extra High on by
+default. A separate **Persistent mode** toggle, shown only when a listed model advertises
+Persistent and off by default, controls Persistent. The setting filters the picker scale, the
+Persistent slash action, and effort choices in Agent Builder and task options. It never changes
+metadata, validation, or a stored selection: a thread whose current effort is hidden keeps it and
+shows it until the user picks another. Default-effort resolution never yields Ultra or Persistent.
 
 Settings and Setup reuse the same panel and capability handling, without the Provider row because
 those screens already establish the provider. In Settings, MainAgent and SubAgent each have a model

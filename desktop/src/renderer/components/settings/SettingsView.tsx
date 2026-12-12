@@ -96,6 +96,7 @@ import { NewTaskBehaviorRow } from './panels/NewTaskBehaviorRow'
 import { DefaultOpenTargetRow } from './panels/DefaultOpenTargetRow'
 import { ChatsFolderRow } from './panels/ChatsFolderRow'
 import { FeatureTipsRow } from './panels/FeatureTipsRow'
+import { ReasoningLevelsRows } from './panels/ReasoningLevelsRows'
 import { AutoInstallUpdatesRow } from './panels/AutoInstallUpdatesRow'
 import { NotificationsSettingsGroup } from './panels/NotificationsSettingsGroup'
 import { useComposerPreferencesStore } from '../../stores/composerPreferencesStore'
@@ -1478,6 +1479,7 @@ export function SettingsView({
                   <FollowUpBehaviorRow />
                   <NewTaskBehaviorRow />
                   <InstantInterruptRow />
+                  <ReasoningLevelsRows />
                   {configManagementEnabled && <PromptSuggestionsRow />}
                 </SettingsGroup>
 

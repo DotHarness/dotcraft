@@ -364,7 +364,7 @@ export function ConversationPanel({
       ) : openingThread || !conversationReady ? (
         loadingIndicator
       ) : hasContent ? (
-        <MessageStream key={viewportKey} viewportKey={viewportKey} sendScrollRequest={scrollRequest} captureTurnSettings={modelControls.captureTurnSettings} />
+        <MessageStream key={viewportKey} viewportKey={viewportKey} sendScrollRequest={scrollRequest} captureTurnSettings={modelControls.captureTurnSettings} persistentWorking={modelControls.reasoningValue === 'persistent'} />
       ) : isAgentBuilder ? (
         <AgentBuilderChatEmptyState
           onPick={(text) => {
@@ -435,6 +435,7 @@ export function ConversationPanel({
           modelCatalogError={modelControls.modelCatalogError}
           modelCatalogErrorMessage={modelControls.modelCatalogErrorMessage}
           onModelChange={modelControls.onModelChange}
+          onSelectModelWithReasoning={modelControls.onSelectModelWithReasoning}
           onProviderChange={modelControls.onProviderChange}
           onReasoningChange={modelControls.onReasoningChange}
           onSpeedChange={modelControls.onSpeedChange}

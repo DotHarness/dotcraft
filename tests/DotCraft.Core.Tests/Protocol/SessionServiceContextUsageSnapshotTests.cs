@@ -98,8 +98,8 @@ public sealed class SessionServiceContextUsageSnapshotTests : IDisposable
         var snapshot = service.TryGetContextUsageSnapshot(threadId);
 
         Assert.NotNull(snapshot);
-        Assert.Equal(180_000, snapshot!.ContextWindow);
-        Assert.Equal(167_000, snapshot.AutoCompactThreshold);
+        Assert.Equal(182_752, snapshot!.ContextWindow);
+        Assert.Equal(169_752, snapshot.AutoCompactThreshold);
     }
 
     [Theory]

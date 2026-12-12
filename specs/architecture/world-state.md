@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.10.3 |
+| **Version** | 0.18.4 |
 | **Status** | Draft |
-| **Date** | 2026-11-05 |
+| **Date** | 2026-12-12 |
 | **Parent Specs** | [Prompt Composition](prompt-composition.md) |
 
 Purpose: define the model-visible state DotCraft re-sends only when it changes — what counts as a
@@ -31,7 +31,7 @@ State qualifies as a section when it persists across turns and the model must be
 the environment the agent runs in, the active mode and the actions that mode allows, an active goal's
 identity and status, the availability of a capability such as a remote tool host, the client surface the latest request
 came from, the chat a channel conversation is connected to, the model-visible state saved by a visualization, the memory index,
-the Skills the agent may use, the thread's role and developer instructions, the context a client bound to the thread, and
+the Skills the agent may use, Persistent reasoning's instructions and Turn deadline ([Model Options §3.4](../features/model-options.md#34-persistent)), the thread's role and developer instructions, the context a client bound to the thread, and
 equivalent state contributed by a plugin.
 
 The following are not sections and stay in the turn's own reminder:

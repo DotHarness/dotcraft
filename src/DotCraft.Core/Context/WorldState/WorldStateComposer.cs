@@ -26,6 +26,8 @@ public static class WorldStateComposer
         world.AddSection(new ModeSection());
         world.AddSection(new SessionStartHookSection());
         world.AddSection(new ThreadGoalSection());
+        world.AddSection(new PersistentModeSection());
+        world.AddSection(new PersistentTurnBudgetSection());
         world.AddSection(new MemoryIndexSection());
         world.AddSection(new SkillsSection());
         world.AddSection(new SubAgentModelsSection());

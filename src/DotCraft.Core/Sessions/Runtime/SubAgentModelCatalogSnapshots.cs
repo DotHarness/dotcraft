@@ -248,6 +248,7 @@ internal static class SubAgentModelCatalogSnapshots
             ProviderId = providerId,
             Model = model,
             SupportedReasoningEfforts = capability?.SupportedEfforts
+                .Where(static option => option.Effort != ProviderReasoningEffort.Persistent)
                 .Select(static option => option.Effort.ToModelReasoningEffort())
                 .Distinct()
                 .ToList() ?? [],

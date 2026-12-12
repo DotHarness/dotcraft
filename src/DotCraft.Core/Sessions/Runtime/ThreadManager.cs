@@ -411,6 +411,8 @@ internal sealed class TurnExecutionState : IDisposable
 
     public TokenUsageInfo? LatestGoalUsage { get; set; }
 
+    public PersistentTurnClock? Persistent { get; set; }
+
     /// <summary>The immutable tool registry frozen for this Turn.</summary>
     public EffectiveToolSnapshot? ToolSnapshot { get; set; }
 

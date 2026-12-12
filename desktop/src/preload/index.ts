@@ -194,6 +194,7 @@ import type {
   ResolvedBinaryPayload,
   RetryConnectionRequest
 } from '../shared/connectionStatus'
+import type { VisibleReasoningEffort } from '../shared/reasoningVisibility'
 export type {
   ConnectionErrorType,
   ConnectionStatus,
@@ -327,6 +328,7 @@ export interface ComposerPreferencesChangedPayload {
   followUpQueueMode?: FollowUpQueueMode
   newTaskPrompt?: NewTaskPromptMode
   newChatApprovalPolicy?: 'prompt' | 'autoApprove'
+  visibleReasoningEfforts?: VisibleReasoningEffort[]
 }
 
 export interface PinnedThreadIdsChangedPayload {
@@ -1643,6 +1645,7 @@ const api = {
       followUpQueueMode?: FollowUpQueueMode
       newTaskPrompt?: NewTaskPromptMode
       newChatApprovalPolicy?: 'prompt' | 'autoApprove'
+      visibleReasoningEfforts?: VisibleReasoningEffort[]
       projectsSectionCollapsed?: boolean
       pinnedSectionCollapsed?: boolean
       chatsSectionCollapsed?: boolean
@@ -1742,6 +1745,7 @@ const api = {
       followUpQueueMode?: FollowUpQueueMode
       newTaskPrompt?: NewTaskPromptMode
       newChatApprovalPolicy?: 'prompt' | 'autoApprove'
+      visibleReasoningEfforts?: VisibleReasoningEffort[]
       projectsSectionCollapsed?: boolean
       pinnedSectionCollapsed?: boolean
       chatsSectionCollapsed?: boolean

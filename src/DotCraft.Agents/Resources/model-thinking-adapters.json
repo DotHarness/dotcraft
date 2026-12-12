@@ -94,6 +94,30 @@
       },
       {
         "protocols": [
+          "openai-responses"
+        ],
+        "models": [
+          "gpt-6.3"
+        ],
+        "supportsDisable": true,
+        "supportedEfforts": [
+          "low",
+          "medium",
+          "high",
+          "extraHigh",
+          "max",
+          "persistent"
+        ],
+        "defaultEffort": "medium",
+        "supportedOutputs": [
+          "none",
+          "summary",
+          "full"
+        ],
+        "defaultOutput": "full"
+      },
+      {
+        "protocols": [
           "openai-chat-completions",
           "openai-responses"
         ],

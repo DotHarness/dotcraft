@@ -643,11 +643,12 @@ public sealed class AgentFactory : IAsyncDisposable
             ?? _chatClientRegistry.GetChatClient(runtime);
         var steeringMode = baseChatClient.GetService<ModelSteeringPolicy>()?.Mode ?? ModelSteeringMode.Immediate;
         var chatClientBuilder = new ChatClientBuilder(baseChatClient);
+        var reasoning = ResolveRequestReasoning(ctx, runtime);
         ProviderChatClientAdapters.UseProviderAdapters(
             chatClientBuilder,
             ctx.Config,
             runtime,
-            ctx.EffectiveReasoning,
+            reasoning,
             ctx.EffectiveSpeed,
             ctx.Config.PromptCaching);
         chatClientBuilder.Use(innerClient => new ModelCallTelemetryChatClient(
@@ -668,7 +669,7 @@ public sealed class AgentFactory : IAsyncDisposable
             requestAdaptedChatClient,
             pipelineContext,
             _logger);
-        var chatOptions = CreateChatOptions(tools, ctx.EffectiveReasoning, runtime, instructions);
+        var chatOptions = CreateChatOptions(tools, reasoning, runtime, instructions);
         if (replaceDefaultPrompt)
             chatOptions.Instructions = ThreadCompositionContextProvider.JoinInstructions(instructions, appendSystemPrompt);
 
@@ -1046,6 +1047,21 @@ public sealed class AgentFactory : IAsyncDisposable
             return modeDecision.Kind == ModeToolPolicyDecisionKind.Allow
                 ? threadPolicy(context)
                 : modeDecision;
+        };
+    }
+
+    private static AppConfig.ReasoningConfig ResolveRequestReasoning(AgentRuntimeContext ctx, EffectiveModelRuntime runtime)
+    {
+        var reasoning = ctx.EffectiveReasoning;
+        if (ctx.CurrentThreadSource?.SubAgent == null || reasoning.Effort != ModelReasoningEffort.Persistent)
+            return reasoning;
+        var defaultEffort = ModelThinkingAdapterResolver.ResolveReasoningCapability(ctx.Config, runtime)?.DefaultEffort
+            ?? ProviderReasoningEffort.Medium;
+        return new AppConfig.ReasoningConfig
+        {
+            Enabled = reasoning.Enabled,
+            Effort = defaultEffort.ToModelReasoningEffort(),
+            Output = reasoning.Output
         };
     }
 

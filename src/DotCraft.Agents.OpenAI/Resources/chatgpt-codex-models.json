@@ -1,7 +1,7 @@
 {
   "models": [
     {
-      "slug": "gpt-6.2-sol",
+      "slug": "gpt-6.3-astra",
       "max_context_window": 872000,
       "visibility": "list",
       "priority": 1,
@@ -15,7 +15,7 @@
       ]
     },
     {
-      "slug": "gpt-6.2-astra",
+      "slug": "gpt-6.2-sol",
       "max_context_window": 872000,
       "visibility": "list",
       "priority": 2,
@@ -29,10 +29,24 @@
       ]
     },
     {
-      "slug": "gpt-6.1-terra",
+      "slug": "gpt-6.2-astra",
       "max_context_window": 872000,
       "visibility": "list",
       "priority": 3,
+      "use_responses_lite": true,
+      "service_tiers": [
+        {
+          "id": "priority",
+          "name": "Fast",
+          "description": "2x speed, increased usage"
+        }
+      ]
+    },
+    {
+      "slug": "gpt-6.1-terra",
+      "max_context_window": 872000,
+      "visibility": "list",
+      "priority": 4,
       "use_responses_lite": true,
       "service_tiers": [
         {
@@ -46,7 +60,7 @@
       "slug": "gpt-6.1-sol",
       "max_context_window": 872000,
       "visibility": "list",
-      "priority": 4,
+      "priority": 5,
       "use_responses_lite": true,
       "service_tiers": [
         {
@@ -60,7 +74,7 @@
       "slug": "gpt-6-astra",
       "max_context_window": 872000,
       "visibility": "list",
-      "priority": 5,
+      "priority": 6,
       "use_responses_lite": true,
       "service_tiers": [
         {
@@ -74,7 +88,7 @@
       "slug": "gpt-6-sol",
       "max_context_window": 872000,
       "visibility": "list",
-      "priority": 6,
+      "priority": 7,
       "use_responses_lite": true,
       "service_tiers": [
         {
@@ -88,7 +102,7 @@
       "slug": "gpt-6-luna",
       "max_context_window": 872000,
       "visibility": "list",
-      "priority": 7,
+      "priority": 8,
       "use_responses_lite": true,
       "service_tiers": [
         {
@@ -102,7 +116,7 @@
       "slug": "gpt-5.6-sol",
       "max_context_window": 872000,
       "visibility": "list",
-      "priority": 8,
+      "priority": 9,
       "use_responses_lite": true,
       "service_tiers": [
         {
@@ -116,7 +130,7 @@
       "slug": "gpt-5.6-terra",
       "max_context_window": 872000,
       "visibility": "list",
-      "priority": 9,
+      "priority": 10,
       "use_responses_lite": true,
       "service_tiers": [
         {
@@ -130,7 +144,7 @@
       "slug": "gpt-5.6-luna",
       "max_context_window": 872000,
       "visibility": "list",
-      "priority": 10,
+      "priority": 11,
       "use_responses_lite": true,
       "service_tiers": [
         {
@@ -144,7 +158,7 @@
       "slug": "gpt-5.5",
       "max_context_window": 272000,
       "visibility": "list",
-      "priority": 13,
+      "priority": 14,
       "use_responses_lite": false,
       "service_tiers": [
         {

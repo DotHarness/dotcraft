@@ -91,17 +91,21 @@ public static class ProviderContractMapper
         if (capability == null)
             return null;
 
-        var efforts = capability.SupportedEfforts.Select(option => new Contract.ModelReasoningEffortOption
-        {
-            Effort = ReasoningEffortToken(option.Effort),
-            Label = string.IsNullOrWhiteSpace(option.Label) ? DefaultReasoningEffortLabel(option.Effort) : option.Label!,
-            Description = string.IsNullOrWhiteSpace(option.Description)
-                ? DefaultReasoningEffortDescription(option.Effort)
-                : option.Description!
-        }).ToList();
+        var ordered = capability.SupportedEfforts
+            .OrderBy(static option => option.Effort == ProviderReasoningEffort.Persistent)
+            .ToList();
+        var efforts = ordered.Select(option => new Contract.ModelReasoningEffortOption
+            {
+                Effort = ReasoningEffortToken(option.Effort),
+                Label = string.IsNullOrWhiteSpace(option.Label) ? DefaultReasoningEffortLabel(option.Effort) : option.Label!,
+                Description = string.IsNullOrWhiteSpace(option.Description)
+                    ? DefaultReasoningEffortDescription(option.Effort)
+                    : option.Description!
+            }).ToList();
         if (includeUltra && capability.SupportedEfforts.Any(static option => option.Effort == ProviderReasoningEffort.Max))
         {
-            efforts.Add(new Contract.ModelReasoningEffortOption
+            var persistentIndex = ordered.FindIndex(static option => option.Effort == ProviderReasoningEffort.Persistent);
+            efforts.Insert(persistentIndex < 0 ? efforts.Count : persistentIndex, new Contract.ModelReasoningEffortOption
             {
                 Effort = "ultra",
                 Label = "Ultra",
@@ -209,6 +213,7 @@ public static class ProviderContractMapper
         ProviderReasoningEffort.High => "High",
         ProviderReasoningEffort.ExtraHigh => "Extra High",
         ProviderReasoningEffort.Max => "Max",
+        ProviderReasoningEffort.Persistent => "Persistent",
         _ => effort.ToString()
     };
 
@@ -219,6 +224,7 @@ public static class ProviderContractMapper
         ProviderReasoningEffort.High => "Deeper reasoning.",
         ProviderReasoningEffort.ExtraHigh => "Extra high reasoning.",
         ProviderReasoningEffort.Max => "Maximum reasoning effort.",
+        ProviderReasoningEffort.Persistent => "Keeps working on long-running tasks.",
         _ => string.Empty
     };
 
@@ -230,6 +236,7 @@ public static class ProviderContractMapper
         ProviderReasoningEffort.High => "high",
         ProviderReasoningEffort.ExtraHigh => "extraHigh",
         ProviderReasoningEffort.Max => "max",
+        ProviderReasoningEffort.Persistent => "persistent",
         _ => effort.ToString()
     };
 

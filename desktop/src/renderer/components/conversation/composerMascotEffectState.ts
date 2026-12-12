@@ -42,5 +42,5 @@ export function resolveComposerMascotEffectState({
 export function toComposerMascotReasoningEffort(
   value: 'off' | ReasoningEffortWire
 ): ComposerMascotReasoningEffort {
-  return value === 'ultra' ? 'max' : value
+  return value === 'ultra' || value === 'persistent' ? 'max' : value
 }

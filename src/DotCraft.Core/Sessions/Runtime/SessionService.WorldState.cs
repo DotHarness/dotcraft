@@ -1,5 +1,6 @@
 using DotCraft.Agents;
 using DotCraft.Channels;
+using DotCraft.Configuration;
 using DotCraft.Context;
 using DotCraft.Context.WorldState;
 using DotCraft.Memory;
@@ -43,6 +44,8 @@ public sealed partial class SessionService
         RecordAgentInstructionsSnapshot(thread.Id, instructions);
         var memoryStores = ResolveMemoryIndexStores(thread.Configuration);
         _runtimeRegistry.TryGetRuntime(thread.Id, out var runtime);
+        var persistent = runtime != null && runtime.TryGetTurn(turnId, out var turnRuntime) ? turnRuntime.Persistent : null;
+        var now = DateTimeOffset.UtcNow;
         var context = new WorldStateContext
         {
             Thread = thread,
@@ -57,12 +60,22 @@ public sealed partial class SessionService
                 : null,
             HasActivePlan = hasActivePlan,
             ThreadGoal = threadGoal,
+            PersistentModeInstructions = persistent == null
+                ? null
+                : PersistentModeSection.Render(
+                    IsToolAvailable(runtime?.LatestToolSnapshot, AsyncQuestionTool) ? AsyncQuestionTool : null),
+            PersistentTurnBudget = persistent is { ClientDeadline: true }
+                ? new PersistentTurnBudget(
+                    turnId,
+                    persistent.DeadlineAt(now),
+                    ResolveCurrentTimeToolName(runtime?.LatestToolSnapshot))
+                : null,
             SessionStartHookContext = sessionStartHookContext,
             MemoryStore = memoryStores?.Own,
             PersonalMemoryStore = memoryStores?.Personal,
             AttachedMemoryStores = memoryStores?.Attached ?? [],
             Skills = ResolveSkillCatalog(thread),
-            SkillViewAvailable = IsSkillViewAvailable(runtime?.LatestToolSnapshot),
+            SkillViewAvailable = IsToolAvailable(runtime?.LatestToolSnapshot, "SkillView"),
             ContextWindowTokens = (runtime?.ActiveCompactionPipeline ?? GetCompactionPipelineForThread(thread.Id, thread)).EffectiveContextWindow,
             SubAgentModels = ResolveSubAgentModels(thread.Id, turnId),
             ClientSurface = clientSurface
@@ -82,20 +95,85 @@ public sealed partial class SessionService
                     WorldStateComposer.ItemKind(fragment.SectionId),
                     fragment.Text))
             .ToList();
+        if (persistent?.TryConsumeTimeReminder(now, force: forceFull) == true)
+        {
+            items.Add(ThreadContextItems.Create(
+                carrier,
+                PersistentTurnClock.CurrentTimeReminderKind,
+                PersistentTurnClock.FormatCurrentTimeReminder(now)));
+        }
         if (!forceFull && await BuildStaleTaskListReminderAsync(thread, history, carrier, ct).ConfigureAwait(false) is { } staleList)
             items.Add(staleList);
 
         return new WorldStateTurnUpdate(items, render, full);
     }
 
-    private static bool IsSkillViewAvailable(EffectiveToolSnapshot? snapshot) =>
+    internal static (string Message, string ErrorCode)? ValidatePersistentExecutionConstraints(
+        SessionThread thread,
+        bool isChatGptOAuth,
+        ProviderReasoningEffort? turnReasoning)
+    {
+        if (turnReasoning != ProviderReasoningEffort.Persistent
+            || thread.Source.SubAgent != null)
+        {
+            return null;
+        }
+
+        if (isChatGptOAuth)
+        {
+            if (thread.Composition is { InheritPrompt: false })
+            {
+                return (
+                    "ChatGPT subscription Persistent reasoning requires the default prompt and is not supported with a replacement system prompt.",
+                    "persistent_requires_inherited_prompt");
+            }
+
+            return null;
+        }
+
+        if (!SupportsServerManagedProviderHistory(thread))
+        {
+            return (
+                "API-key Persistent reasoning requires server-managed provider history and is not supported with client-managed history.",
+                "persistent_requires_server_history");
+        }
+
+        if (thread.Composition is { InheritTools: false })
+        {
+            return (
+                "API-key Persistent reasoning requires the provider's hosted clock tool and is not supported with explicit exact tool selection.",
+                "persistent_requires_hosted_clock");
+        }
+
+        return null;
+    }
+
+    private const string AsyncQuestionTool = "RequestUserInputAsync";
+
+    private static string ResolveCurrentTimeToolName(EffectiveToolSnapshot? snapshot)
+    {
+        if (snapshot is null)
+            return PersistentTurnBudgetSection.DefaultCurrentTimeTool;
+        var canonical = new ToolName(UserCoordinationToolSource.ClockNamespace, nameof(UserCoordinationTools.CurrentTime));
+        if (snapshot.ProviderFlatNames.TryGetValue(canonical, out var flatName) && !string.IsNullOrWhiteSpace(flatName))
+            return flatName;
+        foreach (var entry in snapshot.ProviderFlatNames)
+        {
+            if (string.Equals(entry.Key.Name, nameof(UserCoordinationTools.CurrentTime), StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(entry.Value))
+                return entry.Value;
+        }
+        return PersistentTurnBudgetSection.DefaultCurrentTimeTool;
+    }
+
+    private static bool IsToolAvailable(EffectiveToolSnapshot? snapshot, string name) =>
         snapshot is null
         || snapshot.ModelVisibleDefinitions
             .Concat(snapshot.ModelHiddenDefinitions)
             .Concat(snapshot.DeferredDefinitions.Values.SelectMany(static group => group))
             .Any(definition => string.Equals(
                 snapshot.ProviderFlatNames[definition.Name],
-                "SkillView",
+                name,
                 StringComparison.OrdinalIgnoreCase));
 
     private async Task<ChatMessage?> BuildStaleTaskListReminderAsync(

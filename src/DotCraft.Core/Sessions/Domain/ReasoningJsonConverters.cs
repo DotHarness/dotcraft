@@ -36,10 +36,11 @@ internal sealed class ModelReasoningEffortJsonConverter : JsonConverter<ModelRea
             "extrahigh" or "xhigh" => ModelReasoningEffort.ExtraHigh,
             "ultra" => ModelReasoningEffort.Ultra,
             "max" => ModelReasoningEffort.Max,
+            "persistent" => ModelReasoningEffort.Persistent,
             _ => default
         };
 
-        return normalized is "none" or "low" or "medium" or "high" or "extrahigh" or "xhigh" or "ultra" or "max";
+        return normalized is "none" or "low" or "medium" or "high" or "extrahigh" or "xhigh" or "ultra" or "max" or "persistent";
     }
 
     private static string ToJsonValue(ModelReasoningEffort value) => value switch
@@ -51,6 +52,7 @@ internal sealed class ModelReasoningEffortJsonConverter : JsonConverter<ModelRea
         ModelReasoningEffort.ExtraHigh => "extraHigh",
         ModelReasoningEffort.Ultra => "ultra",
         ModelReasoningEffort.Max => "max",
+        ModelReasoningEffort.Persistent => "persistent",
         _ => value.ToString()
     };
 

@@ -21,7 +21,9 @@ import { ContextHandoffNotice } from './ContextHandoffNotice'
 import { AgentResponseBlock } from './AgentResponseBlock'
 import { placeResponses, sameTurns } from './responseRuns'
 import { ScrollToBottomButton } from './ScrollToBottomButton'
+import { PersistentWorkingTimer } from './PersistentWorkingTimer'
 import { RunningTurnChangesPill } from './RunningTurnChangesPill'
+import changesPillStyles from './RunningTurnChangesPill.module.css'
 import { StreamRetryNotice } from './StreamRetryNotice'
 import { FeedbackSurvey } from './FeedbackSurvey'
 import { SystemStatusDivider } from './SystemStatusDivider'
@@ -61,9 +63,10 @@ interface MessageStreamProps {
   sendScrollRequest?: ComposerSendScrollRequest | null
   viewportKey?: string
   captureTurnSettings?: () => Promise<TurnModelSettings>
+  persistentWorking?: boolean
 }
 
-export function MessageStream({ sendScrollRequest = null, viewportKey, captureTurnSettings }: MessageStreamProps): JSX.Element {
+export function MessageStream({ sendScrollRequest = null, viewportKey, captureTurnSettings, persistentWorking = false }: MessageStreamProps): JSX.Element {
   const threadId = useThreadStore(s => s.activeThreadId)
   const workspacePath = useConversationStore(s => s.workspacePath)
   const connectionEpoch = useConnectionStore(s => s.connectionEpoch)
@@ -72,14 +75,14 @@ export function MessageStream({ sendScrollRequest = null, viewportKey, captureTu
     <ImageReadScopeContext.Provider value={scope}>
     <ConversationImagesContext.Provider value={getStoreConversationImages}>
       <ConversationVisualizationsContext.Provider value={getStoreConversationVisualizations}>
-        <MessageStreamContent viewportKey={viewportKey} sendScrollRequest={sendScrollRequest} captureTurnSettings={captureTurnSettings} />
+        <MessageStreamContent viewportKey={viewportKey} sendScrollRequest={sendScrollRequest} captureTurnSettings={captureTurnSettings} persistentWorking={persistentWorking} />
       </ConversationVisualizationsContext.Provider>
     </ConversationImagesContext.Provider>
     </ImageReadScopeContext.Provider>
   )
 }
 
-function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTurnSettings }: MessageStreamProps): JSX.Element {
+function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTurnSettings, persistentWorking = false }: MessageStreamProps): JSX.Element {
   const turns = useConversationStore((s) => s.turns)
   const turnStatus = useConversationStore((s) => s.turnStatus)
   const activeTurnId = useConversationStore((s) => s.activeTurnId)
@@ -146,13 +149,24 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
   useToolCallReveal(scrollRef)
   useHistoryGapLoading(scrollRef, historyGaps, turns.length)
   useScrollToLatestOnSend(sendScrollRequest, scrollToBottom)
+  const persistentWorkingStartedAt = useMemo(() => {
+    if (chat || !persistentWorking || turnStatus !== 'running') return null
+    const active = activeTurnId ? turns.find((turn) => turn.id === activeTurnId) : undefined
+    if (active?.startedAt) return active.startedAt
+    for (let i = turns.length - 1; i >= 0; i--) {
+      if (turns[i].status === 'running' && turns[i].startedAt) return turns[i].startedAt
+    }
+    return turns[turns.length - 1]?.startedAt ?? null
+  }, [activeTurnId, chat, persistentWorking, turnStatus, turns])
   // The dock floats over the bottom of the scroll region, so its height is reserved
   // below the last message and the scroll-to-bottom button is lifted by the same amount.
   const dockHeightPx = estimateQueuedInputDockHeightPx(queuedInputCount)
+  const floatingPillVisible = changesPillVisible || persistentWorkingStartedAt !== null
+  const floatingPillBottomPx = dockHeightPx + (dockHeightPx > 0 ? SCROLL_BUTTON_DOCK_GAP_PX : CHANGES_PILL_BOTTOM_GAP_PX)
   const scrollButtonBottomOffsetPx =
     SCROLL_BUTTON_BASE_BOTTOM_PX
     + (dockHeightPx > 0 ? dockHeightPx + SCROLL_BUTTON_DOCK_GAP_PX : 0)
-    + (changesPillVisible ? CHANGES_PILL_CELL_PX : 0)
+    + (floatingPillVisible ? CHANGES_PILL_CELL_PX : 0)
   const bottomClearancePx = MESSAGE_STREAM_BOTTOM_BASE_PX + dockHeightPx
 
   return (
@@ -269,7 +283,10 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
       <ConversationAsides scrollRef={scrollRef} />
 
       <div className="dc-conversation-column-controls">
-        <RunningTurnChangesPill bottomPx={dockHeightPx + CHANGES_PILL_BOTTOM_GAP_PX} />
+        <div className={changesPillStyles.slot} style={{ bottom: floatingPillBottomPx }}>
+          {persistentWorkingStartedAt !== null && <PersistentWorkingTimer startedAt={persistentWorkingStartedAt} />}
+          <RunningTurnChangesPill />
+        </div>
 
         {showScrollButton && (
           <ScrollToBottomButton

@@ -16,6 +16,8 @@ import { Bot, ChevronDown, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-r
 import { useT } from '../../contexts/LocaleContext'
 import { useMenuAim } from '../../hooks/useMenuAim'
 import type { InferenceSpeedWire, ModelCatalogItem, ReasoningEffortWire } from '../../stores/modelCatalogStore'
+import { useComposerPreferencesStore } from '../../stores/composerPreferencesStore'
+import { isReasoningEffortVisible } from '../../../shared/reasoningVisibility'
 import { ActionTooltip } from '../ui/ActionTooltip'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
@@ -23,6 +25,7 @@ import type { ShortcutSpec } from '../ui/shortcutKeys'
 import {
   composerFooterControlBoxStyle,
 } from './ComposerShell'
+import { AnimatedEffortLabel } from './AnimatedEffortLabel'
 import { EffortSlider } from './EffortSlider'
 import { ComposerOverlapBand, useComposerOverlapBandHeight } from './useComposerOverlapBand'
 import css from './ModelPicker.module.css'
@@ -145,13 +148,35 @@ export function ModelPicker({
     return [modelName, ...withDefault]
   }, [allowDefaultModel, modelListReady, modelName, modelOptions])
 
-  const effortStops = useMemo(() => {
+  const visibleEfforts = useComposerPreferencesStore((state) => state.visibleReasoningEfforts)
+  const { scaleStops, orbitStop } = useMemo(() => {
     const next: EffectiveReasoningValue[] = []
     if (capability?.supportsDisable) next.push('off')
-    for (const option of capability?.supportedEfforts ?? []) next.push(option.effort)
-    if (!next.includes(effectiveReasoning)) next.unshift(effectiveReasoning)
-    return Array.from(new Set(next)).map((value) => ({ value, label: reasoningValueLabel(t, value) }))
-  }, [capability, effectiveReasoning, t])
+    let persistentStop: { value: EffectiveReasoningValue; label: string } | null = null
+    for (const option of capability?.supportedEfforts ?? []) {
+      if (!isReasoningEffortVisible(option.effort, visibleEfforts, effectiveReasoning)) continue
+      if (option.effort === 'persistent') {
+        persistentStop = { value: 'persistent', label: reasoningValueLabel(t, 'persistent') }
+      } else {
+        next.push(option.effort)
+      }
+    }
+    if (effectiveReasoning === 'persistent' && !persistentStop) {
+      persistentStop = { value: 'persistent', label: reasoningValueLabel(t, 'persistent') }
+    } else if (effectiveReasoning !== 'persistent' && !next.includes(effectiveReasoning)) {
+      next.unshift(effectiveReasoning)
+    }
+    return {
+      scaleStops: Array.from(new Set(next)).map((value) => ({ value, label: reasoningValueLabel(t, value) })),
+      orbitStop: persistentStop
+    }
+  }, [capability, effectiveReasoning, t, visibleEfforts])
+  const triggerEffortOptions = useMemo(
+    () => (orbitStop ? [...scaleStops, orbitStop] : scaleStops),
+    [orbitStop, scaleStops]
+  )
+  const isPersistentReasoning = capability !== null && effectiveReasoning === 'persistent'
+  const isUltraReasoning = capability !== null && effectiveReasoning === 'ultra'
 
   const hasError = Boolean(errorMessage)
   const interactive = !disabled && !loading && (!unsupported || hasError)
@@ -605,7 +630,7 @@ export function ModelPicker({
           {loading ? (
             <span className={css.loadingLabel} style={ellipsisStyle}>{t('composer.modelListLoading')}</span>
           ) : (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', minWidth: 0, whiteSpace: 'nowrap' }}>
               {activeSpeed !== 'standard' && (
                 <SpeedIcon
                   speed={activeSpeed}
@@ -628,16 +653,16 @@ export function ModelPicker({
               >
                 {modelLabel}
               </span>
-              <span
+              <AnimatedEffortLabel
+                effortKey={effectiveReasoning}
+                label={reasoningDisplayLabel}
+                options={triggerEffortOptions}
                 className={css.reasoningLabel}
+                muted={disabled && triggerVariant === 'composer'}
                 style={{
-                  flexShrink: 0,
-                  color: disabled && triggerVariant === 'composer' ? 'var(--composer-footer-muted)' : 'var(--composer-footer-text)',
                   fontWeight: 'var(--type-ui-weight)'
                 }}
-              >
-                {reasoningDisplayLabel}
-              </span>
+              />
             </span>
           )}
           {triggerVariant === 'field' && (
@@ -723,7 +748,11 @@ export function ModelPicker({
               onMouseMove={speedFlyout.onPanelMouseMove}
               onMouseLeave={speedFlyout.onPanelMouseLeave}
             >
-              <div className="model-picker-head">
+              <div
+                className="model-picker-head"
+                data-persistent={isPersistentReasoning || undefined}
+                data-highlighted={isUltraReasoning || undefined}
+              >
                 {speedVisible ? (
                   <SpeedControl
                     advertised={advertisedSpeeds}
@@ -737,8 +766,12 @@ export function ModelPicker({
                 )}
                 <div className={`model-picker-title${capability ? '' : ' model-picker-title--model'}`}>
                   {capability && (
-                    <span className="model-picker-effort">
-                      {capability && reasoningDisplayLabel}
+                    <span
+                      className="model-picker-effort"
+                      data-persistent={isPersistentReasoning || undefined}
+                      data-highlighted={isUltraReasoning || undefined}
+                    >
+                      {reasoningDisplayLabel}
                     </span>
                   )}
                   <button type="button" className="model-picker-model" data-panel-model aria-haspopup="menu" onClick={showMenu}>
@@ -762,10 +795,12 @@ export function ModelPicker({
               {capability && (
                 <EffortSlider
                   active={view === 'panel'}
-                  stops={effortStops}
+                  stops={scaleStops}
+                  orbitStop={orbitStop}
                   value={effectiveReasoning}
                   ariaLabel={t('composer.reasoning.heading')}
                   fast={activeSpeed !== 'standard'}
+                  highlighted={isUltraReasoning}
                   onChange={(value) => onReasoningChange?.(value)}
                 />
               )}
@@ -885,5 +920,6 @@ function reasoningValueLabel(t: ReturnType<typeof useT>, value: EffectiveReasoni
     case 'extraHigh': return t('composer.reasoning.extraHigh')
     case 'max': return t('composer.reasoning.max')
     case 'ultra': return t('composer.reasoning.ultra')
+    case 'persistent': return t('composer.reasoning.persistent')
   }
 }

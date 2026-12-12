@@ -39,6 +39,7 @@ export interface ComposerModelControls {
   modelCatalogError: boolean
   modelCatalogErrorMessage: string | null
   onModelChange: (model: string) => void
+  onSelectModelWithReasoning: (model: string, reasoning: ReasoningQuickValue) => void
   onProviderChange: (providerId: string) => void
   onReasoningChange: (value: ReasoningQuickValue) => void
   onSpeedChange: (value: InferenceSpeedWire) => void
@@ -227,11 +228,17 @@ export function useComposerModelControls({
   ])
 
   const handleModelChange = useCallback(
-    async (nextModel: string, isCurrent: () => boolean): Promise<void> => {
-      if (!nextModel || nextModel === 'Default' || nextModel === modelName) return
+    async (nextModel: string, isCurrent: () => boolean, reasoningOverride?: ReasoningQuickValue): Promise<void> => {
+      if (!nextModel || nextModel === 'Default' || (nextModel === modelName && !reasoningOverride)) return
       if (detached) {
         setDetachedModelTouched(true)
         setModelName(nextModel)
+        if (reasoningOverride) {
+          const nextPayload = buildReasoningPayload(reasoningOverride, reasoningConfigRef.current)
+          setReasoningConfig(nextPayload ?? DEFAULT_REASONING_CONFIG)
+          setDetachedReasoningTouched(true)
+          setDetachedReasoningOverride(nextPayload)
+        }
         return
       }
       if (!activeThread) return
@@ -249,6 +256,10 @@ export function useComposerModelControls({
         setCaseInsensitiveField(existingConfig, 'providerId', providerId)
         setCaseInsensitiveField(existingConfig, 'model', nextModel)
         applyModelCompatibility(existingConfig, modelCatalog.find((item) => item.id === nextModel) ?? null)
+        if (reasoningOverride) {
+          const overridePayload = buildReasoningPayload(reasoningOverride, resolveReasoningFromConfiguration(existingConfig))
+          if (overridePayload) setCaseInsensitiveField(existingConfig, 'reasoning', overridePayload)
+        }
 
         await target.request('thread/config/update', {
           threadId: activeThread.id,
@@ -484,6 +495,10 @@ export function useComposerModelControls({
     onModelChange: (model) => {
       reasoningCommit.flush()
       enqueue((isCurrent) => handleModelChange(model, isCurrent))
+    },
+    onSelectModelWithReasoning: (model, reasoning) => {
+      reasoningCommit.flush()
+      enqueue((isCurrent) => handleModelChange(model, isCurrent, reasoning))
     },
     onProviderChange: (nextProviderId) => {
       reasoningCommit.flush()

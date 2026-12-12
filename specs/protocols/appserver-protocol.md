@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.18.3 |
+| **Version** | 0.18.4 |
 | **Status** | Living |
-| **Date** | 2026-12-11 |
+| **Date** | 2026-12-12 |
 | **Parent Spec** | [Session Core](../architecture/session-core.md) (Section 20) |
 | **Related Specs** | [Plugin Architecture](../architecture/plugin-architecture.md), [.NET Extension Runtime](../architecture/dotnet-extensions.md), [Context Compaction](../architecture/context-compaction.md), [Tool Architecture](../architecture/tools-architecture.md) |
 
@@ -315,7 +315,7 @@ A request carrying `chat` from a connection without `capabilities.channelAdapter
 | `pluginPolicy` | Source-aware `allow`/`deny` where metadata exists, falling back to tool-name denial. |
 | `skillsPolicy` | `allow`/`deny` by skill name. Omitted `allow` means every enabled skill; excluded skills are left out of skill context and refused by `SkillView`. |
 | `approvalPolicy` | `default`, `prompt`, `autoApprove`, or `deny` (below). |
-| `reasoning` | Effort (`low` … `ultra`) and output (`none`, `summary`, `full`); absent falls back to workspace defaults. |
+| `reasoning` | Effort (`low` … `ultra`, `persistent`) and output (`none`, `summary`, `full`); absent falls back to workspace defaults. |
 | `speed` | `standard`, `fast`, or `ultrafast`. New threads capture the workspace value; absent means `standard`. Changes affect future and queued turns, not a running request. |
 | `requireApprovalOutsideWorkspace` | `true` routes outside-workspace file/shell operations through approval; `false` rejects them without prompting; omitted uses workspace defaults. |
 | `autoCompactWindow` | Effective context window for the thread, in tokens (at least 100000). It replaces the window resolved for the model and may exceed it ([Model Options §5](../features/model-options.md#5-context-window)). Omitted or null is Auto. Changing the thread's `providerId` or `model`, by update or turn settings, resets it to Auto, and a SubAgent keeps its parent's value only on the parent's model. Applies to queued and future work, not a running request. |
@@ -1841,7 +1841,7 @@ Non-obvious fields:
 
 - `id`: the model id used in provider preferences and thread configuration. `ownedBy` may be empty.
 - `displayName`: optional name clients show instead of `id`.
-- `reasoning`: optional server-authored capability metadata; clients use it rather than hardcoding compatibility. A model backend's models carry only the reasoning their backend reports, and preference repair and reasoning validation never apply built-in protocol catalogs to them; built-in providers use the merged model catalog. `supportsDisable` (an Off choice is allowed), `supportedEfforts` (`effort` among `low`, `medium`, `high`, `extraHigh`, `max`, `ultra`, plus a display `label`; `ultra` is advertised only when the model supports `max` and the Dynamic Workflow runtime is available), `defaultEffort`, `supportedOutputs` (`none`, `summary`, `full`), `defaultOutput`.
+- `reasoning`: optional server-authored capability metadata; clients use it rather than hardcoding compatibility. A model backend's models carry only the reasoning their backend reports, and preference repair and reasoning validation never apply built-in protocol catalogs to them; built-in providers use the merged model catalog. `supportsDisable` (an Off choice is allowed), `supportedEfforts` (`effort` among `low`, `medium`, `high`, `extraHigh`, `max`, `ultra`, `persistent`, plus a display `label`; `ultra` is advertised only when the model supports `max` and the Dynamic Workflow runtime is available, and `persistent` only when the model's reasoning catalog lists it ([Model Options §3.4](../features/model-options.md#34-persistent))), `defaultEffort`, `supportedOutputs` (`none`, `summary`, `full`), `defaultOutput`.
 - `speed`: optional ordered `supportedModes` (`standard` followed by each accelerated mode the model advertises, `fast` and/or `ultrafast`) and `defaultMode` (`standard`). Present only when at least one accelerated mode is advertised. When missing, clients must not offer accelerated speeds. Model backend models never carry it.
 - `contextWindow`: raw model capacity from the merged model catalog, independent of compaction limits.
 - Built-in backend models may report `supportedProtocols`, `defaultProtocol`, `maxOutputTokens`,
