@@ -17,15 +17,6 @@
   gap: 8px;
 }
 
-.interval {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-primary);
-  font-size: var(--type-ui-size);
-}
-
 .issue {
   color: var(--error-text);
   font-size: var(--type-secondary-size);

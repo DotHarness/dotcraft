@@ -6,12 +6,9 @@ internal static class CacheSharingFork
     public const string CacheRootKey = "dotcraft.fork.cacheRoot";
     public const string ToolKindKey = "dotcraft.fork.toolKind";
 
-    private const int MemoryExtractionModelRequestLimit = 5;
-
     public static string InternalValue(ThreadForkPurpose purpose) => purpose switch
     {
         ThreadForkPurpose.PromptSuggestion => "prompt-suggest",
-        ThreadForkPurpose.MemoryExtraction => "memory-extract",
         ThreadForkPurpose.SideChat => "side-chat",
         _ => throw new ArgumentOutOfRangeException(nameof(purpose), purpose, null)
     };
@@ -37,7 +34,4 @@ internal static class CacheSharingFork
 
         return null;
     }
-
-    public static int? ModelRequestLimit(SessionThread thread) =>
-        PurposeOf(thread) == ThreadForkPurpose.MemoryExtraction ? MemoryExtractionModelRequestLimit : null;
 }

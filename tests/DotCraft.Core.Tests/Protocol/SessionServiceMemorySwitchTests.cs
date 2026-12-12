@@ -33,13 +33,10 @@ public sealed class SessionServiceMemorySwitchTests : IDisposable
 
         var withMemory = await service.CreateThreadAsync(MakeIdentity());
         _config.Memory.Enabled = false;
-        _config.Memory.AutoExtract = true;
         var withoutMemory = await service.CreateThreadAsync(MakeIdentity());
 
         Assert.True(withMemory.Configuration?.MemoryEnabled);
-        Assert.False(withMemory.Configuration?.MemoryAutoExtract);
         Assert.False(withoutMemory.Configuration?.MemoryEnabled);
-        Assert.True(withoutMemory.Configuration?.MemoryAutoExtract);
 
         await DrainAsync(service.SubmitInputAsync(withoutMemory.Id, [new TextContent("hello")]));
         Assert.DoesNotContain("remembered-lesson", _recorder.LastPrompt, StringComparison.Ordinal);
@@ -99,7 +96,6 @@ public sealed class SessionServiceMemorySwitchTests : IDisposable
     public async Task UpdateThreadConfiguration_KeepsTheCapturedMemorySettings()
     {
         _config.Memory.Enabled = false;
-        _config.Memory.AutoExtract = true;
         _config.Memory.Personal = false;
         await using var factory = CreateAgentFactory();
         var service = CreateService(factory);
@@ -107,11 +103,10 @@ public sealed class SessionServiceMemorySwitchTests : IDisposable
 
         await service.UpdateThreadConfigurationAsync(
             thread.Id,
-            new ThreadConfiguration { Mode = "agent", MemoryScope = "agent-after", MemoryAutoExtract = false, MemoryPersonal = true });
+            new ThreadConfiguration { Mode = "agent", MemoryScope = "agent-after", MemoryPersonal = true });
 
         var reloaded = await service.GetThreadAsync(thread.Id);
         Assert.False(reloaded.Configuration?.MemoryEnabled);
-        Assert.True(reloaded.Configuration?.MemoryAutoExtract);
         Assert.False(reloaded.Configuration?.MemoryPersonal);
         Assert.Equal("agent-before", reloaded.Configuration?.MemoryScope);
     }
@@ -137,14 +132,12 @@ public sealed class SessionServiceMemorySwitchTests : IDisposable
     public async Task ForkWithPartialConfig_InheritsTheSourceMemorySettings()
     {
         _config.Memory.Enabled = false;
-        _config.Memory.AutoExtract = true;
         _config.Memory.Personal = false;
         await using var factory = CreateAgentFactory();
         var service = CreateService(factory);
         var source = await service.CreateThreadAsync(MakeIdentity(), new ThreadConfiguration { MemoryScope = "nightly" });
         await DrainAsync(service.SubmitInputAsync(source.Id, [new TextContent("hello")]));
         _config.Memory.Enabled = true;
-        _config.Memory.AutoExtract = false;
         _config.Memory.Personal = true;
 
         var fork = await service.ForkThreadAsync(
@@ -152,7 +145,6 @@ public sealed class SessionServiceMemorySwitchTests : IDisposable
             new ThreadForkOptions { Config = new ThreadConfiguration { Mode = "agent" } });
 
         Assert.False(fork.Configuration?.MemoryEnabled);
-        Assert.True(fork.Configuration?.MemoryAutoExtract);
         Assert.False(fork.Configuration?.MemoryPersonal);
         Assert.Equal("nightly", fork.Configuration?.MemoryScope);
     }

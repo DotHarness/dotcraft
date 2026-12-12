@@ -10,7 +10,6 @@ internal static class ThreadConfigurationCloner
         MemoryScope = source.MemoryScope,
         MemoryStores = source.MemoryStores == null ? null : [.. source.MemoryStores],
         MemoryEnabled = source.MemoryEnabled,
-        MemoryAutoExtract = source.MemoryAutoExtract,
         MemoryPersonal = source.MemoryPersonal,
         AgentProfileSource = source.AgentProfileSource,
         AgentProfileFingerprint = source.AgentProfileFingerprint,

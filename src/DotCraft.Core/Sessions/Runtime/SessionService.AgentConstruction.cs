@@ -81,7 +81,6 @@ public sealed partial class SessionService
         MemoryScopes.ValidateAttachments(captured.MemoryStores);
         ThreadAutoCompactWindow.Validate(captured.AutoCompactWindow);
         captured.MemoryEnabled ??= currentConfig.Memory.Enabled;
-        captured.MemoryAutoExtract ??= currentConfig.Memory.AutoExtract;
         captured.MemoryPersonal ??= currentConfig.Memory.Personal;
         captured.Reasoning ??= ThreadConfigurationCloner.CloneReasoningConfig(preference.Reasoning);
         captured.Speed ??= preference.Speed;

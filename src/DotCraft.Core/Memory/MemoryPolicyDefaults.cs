@@ -2,18 +2,11 @@ namespace DotCraft.Memory;
 
 public static class MemoryPolicyDefaults
 {
-    public const int ExtractionInterval = 7;
-
     public const string SaveGuidance =
 """
 Save knowledge that will apply to future conversations in the same reply that responds to the user, before continuing the task. Do not save on your own what the repository or AGENTS.md already records (code structure, past fixes, history) or what only matters to the current task. Before saving, check whether an existing memory covers it; update that file instead of adding a duplicate, and delete memories that turn out to be wrong. If you are unsure that something outlasts the current task, do not save it.
 
 For feedback and project memories, follow the fact with **Why:** and **How to apply:** lines. Link related memories with [[name]].
-""";
-
-    public const string ExtractionGuidance =
-"""
-Save any knowledge that your memory instructions say to save but that was not saved while responding. Update an existing memory rather than adding a duplicate.
 """;
 
     public const string ConsolidationGuidance =

@@ -56,10 +56,6 @@ Changes to memory reach chats that are already open, whether you made them, anot
 
 In Desktop, memory shows up in the chat itself. "Recalled N memories" lists the memory files DotCraft read, and "Memory updated" lists the files it saved, with **Manage** to open the memory settings.
 
-## Save missed memories
-
-DotCraft usually saves memory while it replies. To catch what it missed, turn on **Settings → Personalization → Save missed memories**: every few replies, DotCraft checks the chat in the background for anything worth remembering that was not saved. These background saves don't appear in the chat. The switch applies to chats you start afterwards.
-
 ## Dreams
 
 ![A Dreams run](https://github.com/DotHarness/resources/raw/master/dotcraft/docs/dreams.webp)
@@ -78,7 +74,7 @@ An agent's own memory follows its name, so renaming the agent starts it with emp
 
 ## Turn off or delete memory
 
-To stop using memory, turn off **Settings → Personalization → Enable memories** in Desktop. New chats then neither use nor save memory, and chats already open keep the setting they started with. Save missed memories and Dreams pause too, and resume with their settings when you turn memory back on.
+To stop using memory, turn off **Settings → Personalization → Enable memories** in Desktop. New chats then neither use nor save memory, and chats already open keep the setting they started with. Dreams pauses too, and resumes with its settings when you turn memory back on.
 
 To forget one thing, ask DotCraft to forget it, or delete its file and its line in `MEMORY.md`. To clear the workspace's memory, open **Settings → Personalization → Delete memories**. This deletes every memory in the workspace, including the memories that agents and automations keep for themselves, and every Dreams run. Personal memory, chat history, settings, skills, and Agent Profiles stay. To clear personal memory, delete the files in `~/.craft/memory/`.
 

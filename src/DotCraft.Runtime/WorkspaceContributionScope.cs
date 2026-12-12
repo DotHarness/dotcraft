@@ -3,7 +3,6 @@ using DotCraft.Context;
 using DotCraft.Context.Compaction;
 using DotCraft.Contributions;
 using DotCraft.Memory;
-using DotCraft.Memory.Extraction;
 using DotCraft.Plugins;
 using DotCraft.Sessions;
 using DotCraft.Tools;
@@ -72,18 +71,12 @@ internal sealed class WorkspaceContributionScope(IContributionRegistry registry)
 
     /// <summary>Registers the built-in defaults the session layer owns, so a plugin can replace them by target name.</summary>
     /// <remarks>Scope-owned, not self-guarding: the instances are minted per start, so a restart must re-register its own.</remarks>
-    public void RegisterSessionContributions(
-        ICommitMessageSuggester commitMessageSuggest,
-        MemoryExtractionScheduler? memoryExtraction = null)
+    public void RegisterSessionContributions(ICommitMessageSuggester commitMessageSuggest)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var registrar = _registry.CreateRegistrar(ContributionOrigin.Builtin);
         _owned.Add(registrar);
         SuggestionServiceCatalog.RegisterBuiltIn(_registry, commitMessageSuggest, registrar);
-        if (memoryExtraction is null)
-            return;
-        registrar.Add<ITurnLifecycleContributor>(memoryExtraction);
-        registrar.Add<IThreadLifecycleContributor>(memoryExtraction);
     }
 
     /// <summary>Registers the composed tool sources as contributions, spacing orders by ten to leave room between them.</summary>

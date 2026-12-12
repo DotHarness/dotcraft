@@ -13,7 +13,6 @@ public sealed class ConfigurationServiceMemoryPolicyTests
     [InlineData("Memory.Types", """[{ "Name": "Not A Slug", "Description": "One fact." }]""")]
     [InlineData("Memory.Types", """[{ "Name": "fact", "Description": "Two\nlines." }]""")]
     [InlineData("Memory.SaveGuidance", "\"  \"")]
-    [InlineData("Memory.ExtractionInterval", "0")]
     public async Task InvalidPolicyWrites_AreRejectedAndLeaveTheFileUnchanged(string keyPath, string valueJson)
     {
         using var fixture = Create();

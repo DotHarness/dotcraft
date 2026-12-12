@@ -9,7 +9,6 @@ using DotCraft.Lsp;
 using DotCraft.Mcp;
 using DotCraft.Dreams;
 using DotCraft.Memory;
-using DotCraft.Memory.Extraction;
 using DotCraft.Modules;
 using DotCraft.Security;
 using DotCraft.Skills;

@@ -36,7 +36,6 @@ public sealed partial class SessionService
                 thread.Configuration.MemoryScope = previous?.MemoryScope;
                 thread.Configuration.MemoryStores ??= previous?.MemoryStores;
                 thread.Configuration.MemoryEnabled = previous?.MemoryEnabled;
-                thread.Configuration.MemoryAutoExtract = previous?.MemoryAutoExtract;
                 thread.Configuration.MemoryPersonal = previous?.MemoryPersonal;
                 ThreadAutoCompactWindow.ResetOnModelChange(previous, thread.Configuration,
                     owner._appConfigMonitor?.Current ?? owner.AgentFactory.RuntimeContext.Config);

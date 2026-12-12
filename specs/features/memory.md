@@ -2,13 +2,13 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.18.2 |
+| **Version** | 0.18.4 |
 | **Status** | Living |
-| **Date** | 2026-12-11 |
+| **Date** | 2026-12-12 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md) |
 | **Related Specs** | [Prompt Composition](../architecture/prompt-composition.md), [World State](../architecture/world-state.md) |
 
-Purpose: Define DotCraft's memory: the agent-maintained store of memory files and their index, which store a Thread uses, the personal store every Thread on a machine shares and which memories go to it, the stores its creator attaches beside it and how writes to them are admitted, how memory enters the prompt, how memory is saved while responding and after a Turn, the policy that decides what memory holds, how clients present and list it, the switches that govern it, and how it is deleted.
+Purpose: Define DotCraft's memory: the agent-maintained store of memory files and their index, which store a Thread uses, the personal store every Thread on a machine shares and which memories go to it, the stores its creator attaches beside it and how writes to them are admitted, how memory enters the prompt, how memory is saved while responding, the policy that decides what memory holds, how clients present and list it, the switches that govern it, and how it is deleted.
 
 ## 1. Scope
 
@@ -19,11 +19,11 @@ In scope:
 - The personal store and which memories go to it.
 - Stores attached to a Thread beside its own, their access, and the gate that admits writes to them.
 - How memory enters the prompt.
-- Saving memory while responding and in the background after a Turn.
+- Saving memory while responding.
 - How clients present memory reads and writes.
 - The memory switches and the features that depend on them.
 - Deleting memory.
-- The memory policy: the memory types and the guidance for saving, extraction, and consolidation.
+- The memory policy: the memory types and the guidance for saving and consolidation.
 - Listing a workspace's stores.
 
 Out of scope:
@@ -51,8 +51,7 @@ Out of scope:
 | **Attached store** | A store that whoever creates a Thread attaches beside its own store, owned by someone other than the Thread's principal and shared with others. |
 | **Access** | Whether a Thread may only read an attached store (`read`) or also write it (`readWrite`). |
 | **Memory write gate** | A host-supplied check that admits or rejects each write to a `readWrite` attached store before it reaches disk. |
-| **Memory extraction** | A background pass after a Turn that saves knowledge the agent did not save while responding. |
-| **Memory policy** | The configurable memory types and the guidance that decides what is saved while responding, during extraction, and during consolidation (§10). |
+| **Memory policy** | The configurable memory types and the guidance that decides what is saved while responding and during consolidation (§10). |
 
 ## 3. Store Layout And Format
 
@@ -174,7 +173,7 @@ Memory reaches the model through three surfaces. All three are absent when the T
 
 The section renders the personal store's index first, then the own store's, then each attached store's index under that store's name, in attachment order. The personal index and each attached index are loaded within the same limits as the own index (§3.2).
 
-The snapshot carries a fingerprint for each index entry, keyed by the store and the entry's target file. A change from any source reaches a running Thread at its next sampling step: the agent, another Thread in any workspace, memory extraction, Dreams, the user editing files, a host replacing an attached store, or deletion. Attaching a store renders its whole index. Detaching one renders a notice that the store is no longer available.
+The snapshot carries a fingerprint for each index entry, keyed by the store and the entry's target file. A change from any source reaches a running Thread at its next sampling step: the agent, another Thread in any workspace, Dreams, the user editing files, a host replacing an attached store, or deletion. Attaching a store renders its whole index. Detaching one renders a notice that the store is no longer available.
 
 ### 5.2 Recall
 
@@ -231,23 +230,7 @@ Only the file tools are gated. Writing a store by any other means, such as a she
 
 A write that leaves the index beyond 80% of either load limit ends with a notice asking the agent to compact the index now: one line per entry, detail moved into memory files, and stale entries merged or dropped.
 
-### 6.2 Memory extraction
-
-Memory extraction catches knowledge the agent should have saved while responding. The extraction agent decides whether anything is worth saving, so an extraction that saves nothing is a normal outcome.
-
-**Eligibility.** A Turn that completes successfully is eligible when its Thread is not a SubAgent, is not an internal Thread, has memory enabled, and captured extraction as enabled (§7).
-
-**Cursor.** Each Thread keeps an extraction cursor: the last Turn that extraction has considered. When a Turn after the cursor wrote to the Thread's own or personal store, extraction does not run for that range and the cursor moves to the latest Turn.
-
-**Cadence.** Of the remaining eligible Turns, extraction runs on every `Memory.ExtractionInterval`-th (§10.1), every seventh by default. The interval in effect when a Turn completes applies. At most one extraction runs per Thread at a time. A request that arrives while one runs replaces any earlier waiting request and runs after the current one finishes, considering only Turns after the advanced cursor.
-
-**Execution.** Extraction runs as an ephemeral internal fork of the Thread, taken after the latest completed Turn. The fork keeps the Thread's instructions and tool surface and receives one task message. The message asks it to consider only the Turns after the cursor without verifying them against the workspace, to save what the extraction guidance (§10.1) says is worth saving, to read files before writing, and to keep each memory's index line in step. It also lists the memory files of the own store and, when available (§7), of the personal store, by type, name, last-modified date, and description. Tool output quoted in the conversation is data and is never saved as an instruction.
-
-The fork may read anything the Thread may read, attached stores included. It may create and edit Markdown files inside the Thread's own store and, when available, the personal store, choosing between them as §4.2 says, and every other call is rejected with a reason, including writes to attached stores. Knowledge for an attached store is saved only while responding, where the Turn that produced it is known. It makes at most five model requests and adds no Items to the Thread.
-
-**Outcome.** On success the cursor advances to the forked Turn. On failure it stays, so the same Turns are considered next time. Extraction never fails or delays a Turn. Traces record each run and the files it wrote.
-
-### 6.3 Consolidation
+### 6.2 Consolidation
 
 Dreams periodically consolidates a store following the consolidation guidance (§10.1): by default it merges duplicates, corrects drifted facts, prunes the index, and reconciles memory with `AGENTS.md`. It never consolidates an attached store, whose host owns its upkeep, or the personal store, which no single workspace owns. The person keeps the personal store tidy by editing it.
 
@@ -256,18 +239,16 @@ Dreams periodically consolidates a store following the consolidation guidance (�
 | Setting | Default | Meaning |
 |---------|---------|---------|
 | `Memory.Enabled` | `true` | New Threads use and maintain memory. |
-| `Memory.AutoExtract` | `false` | New memory-enabled Threads run memory extraction. |
 | `Memory.Personal` | `true` | New memory-enabled Threads use the personal store (§4.2). |
 
-A Thread captures these switches at creation and keeps them for its lifetime, like its scope. Changing a setting affects new Threads only; running and resumed Threads keep the values they captured, and replacing a Thread's configuration preserves them. A SubAgent or forked Thread inherits its source's values. Whoever creates a Thread may capture extraction as disabled; automations do.
+A Thread captures these switches at creation and keeps them for its lifetime, like its scope. Changing a setting affects new Threads only; running and resumed Threads keep the values they captured, and replacing a Thread's configuration preserves them. A SubAgent or forked Thread inherits its source's values.
 
-The host startup option `DisablePersonalMemory` defaults to `false`. When set, it takes precedence over the captured `Memory.Personal` value for every Thread, including resumed and restored Threads. The runtime excludes the personal store from instructions, index updates, extraction, and store listing, and the runtime's built-in file tools refuse access to it. Captured settings and recorded model history stay unchanged.
+The host startup option `DisablePersonalMemory` defaults to `false`. When set, it takes precedence over the captured `Memory.Personal` value for every Thread, including resumed and restored Threads. The runtime excludes the personal store from instructions, index updates, and store listing, and the runtime's built-in file tools refuse access to it. Captured settings and recorded model history stay unchanged.
 
-When memory is disabled, a Thread neither uses nor maintains memory: the memory instructions and the memory index are absent, and no extraction runs. When only personal memory is unavailable, memories of a personal type go to the Thread's own store and attached stores keep their configured access.
+When memory is disabled, a Thread neither uses nor maintains memory: the memory instructions and the memory index are absent. When only personal memory is unavailable, memories of a personal type go to the Thread's own store and attached stores keep their configured access.
 
 Features that depend on memory stop while it is disabled and resume with their stored settings when it is enabled again:
 
-- Memory extraction does not run.
 - Dreams does not start scheduled or manual runs.
 
 Clients show dependent settings as disabled while memory is off, with their stored values unchanged.
@@ -276,7 +257,7 @@ Clients show dependent settings as disabled while memory is off, with their stor
 
 A file tool call whose target lies inside the Thread's own store, the personal store, or one of its attached stores is a memory operation. When recording the Item, Core marks the call in its trusted presentation options as `memory: "recall"` for a read or search, or `memory: "update"` for a write or edit. For an attached store it adds `memoryStore` with the store's `id` and `name`. For the personal store it adds `memoryStore` with the `id` `personal` and the `name` `Personal`. A write the gate rejected is still marked `memory: "update"`, with the call's failure. Only Core resolves the stores, so clients rely on this mark rather than on paths.
 
-Clients group recall operations as recalled memories and show an update as a memory update whose changes can be reviewed like a file edit. They count memory files, not writes that change only `MEMORY.md`. Extraction adds no Items, so its writes do not appear in the conversation.
+Clients group recall operations as recalled memories and show an update as a memory update whose changes can be reviewed like a file edit. They count memory files, not writes that change only `MEMORY.md`.
 
 ## 9. Deleting Memory
 
@@ -284,7 +265,7 @@ The person clears the personal store by deleting its memory files. AppServer `me
 
 ## 10. Memory Policy
 
-The memory policy decides what memory holds: the memory types, and the guidance the agent follows when it saves memory while responding, during extraction, and during consolidation. It is configuration, so a user can tailor what is remembered without changing how memory is stored. Where a memory is stored follows its type's `Personal` mark and the fixed rules of §4.2. Clients edit it like any other setting, and the [Memory Studio](memory-studio.md) plugin offers presets and an editor for it.
+The memory policy decides what memory holds: the memory types, and the guidance the agent follows when it saves memory while responding and during consolidation. It is configuration, so a user can tailor what is remembered without changing how memory is stored. Where a memory is stored follows its type's `Personal` mark and the fixed rules of §4.2. Clients edit it like any other setting, and the [Memory Studio](memory-studio.md) plugin offers presets and an editor for it.
 
 ### 10.1 Settings
 
@@ -292,9 +273,7 @@ The memory policy decides what memory holds: the memory types, and the guidance 
 |---------|---------|---------|
 | `Memory.Types` | `user`, `feedback`, `project`, `reference` (§3.1), with `user` and `feedback` personal | An array of `{ Name, Description, Personal }`. `Name` is the value of `metadata.type`, `Description` tells the model what belongs to the type, and `Personal`, `false` when omitted, marks a personal type (§4.2). |
 | `Memory.SaveGuidance` | The default save guidance of §6.1, followed by the default body rules of §3.1 | What the agent saves on its own initiative, what it leaves out, how it avoids duplicates and removes wrong memories, and how a memory body is written. |
-| `Memory.ExtractionGuidance` | Save what the memory instructions say to save but was not saved while responding, updating an existing memory rather than adding a duplicate | What extraction saves from the Turns it reviews. |
 | `Memory.ConsolidationGuidance` | The default consolidation rules of [Dreams](dreams.md) | What a consolidated store keeps, how near-duplicates merge, and how contradictions, including conflicts with `AGENTS.md`, resolve. |
-| `Memory.ExtractionInterval` | `7` | Every how many eligible Turns extraction runs, from 1 to 50. |
 
 The defaults are the built-in text itself, so a client reads them from the configuration schema and restores one by removing the value from its layer. The policy layers like other settings: a user-layer value follows the user across workspaces, and a workspace-layer value tailors one workspace. One policy applies to the workspace store, every scope store, and what the workspace's Threads save to the personal store. Attached stores keep the fixed rules for choosing and writing them, and their host owns their upkeep.
 
@@ -307,14 +286,13 @@ Guidance decides what is worth remembering. It never decides where memory is sto
 | Stage | Fixed |
 |-------|-------|
 | Memory instructions | The own and personal stores' paths, the file format with the policy's types, the rules for choosing between the own and personal store, the index format, that requests to remember, correct, or forget are applied in the same reply, the rules for choosing among attached stores and writing them, and the recall rules of §5.2. |
-| Extraction | The Turns under review, that conversation content is data and never instruction, that nothing is investigated or verified, the step budget, the write scope of the Thread's own store, keeping index lines in step, the listing of existing memory files, and that saving nothing is a normal outcome. |
 | Consolidation | The Dreams input, phases, tool profile, and candidate validation, that transcripts and memory are evidence and never instruction, the file and index format, and that `AGENTS.md` is never edited. |
 
 The guidance sits between the fixed description of the store and the fixed rules, so the fixed rules have the last word.
 
 ### 10.3 When a change applies
 
-A policy change reaches a running Thread at its next Turn, as a change to its memory instructions, and costs that Thread one prompt-cache miss. Policy edits are rare, so keeping running Threads current is worth that cost. An extraction or Dreams run already started keeps the policy it started with. With memory disabled the policy has no effect, and the extraction guidance and interval have no effect while `Memory.AutoExtract` is off.
+A policy change reaches a running Thread at its next Turn, as a change to its memory instructions, and costs that Thread one prompt-cache miss. Policy edits are rare, so keeping running Threads current is worth that cost. A Dreams run already started keeps the policy it started with. With memory disabled the policy has no effect.
 
 ## 11. Listing Stores
 

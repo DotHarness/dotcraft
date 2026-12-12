@@ -168,7 +168,7 @@ describe('SettingsView', () => {
       ProviderPreferences: {},
       InstantInterruptEnabled: true,
       PromptSuggestions: { Enabled: true },
-      Memory: { Enabled: true, AutoExtract: false },
+      Memory: { Enabled: true },
       Skills: { IncludeSharedSkills: true },
       Dreams: { Enabled: true, Interval: '1.00:00:00' },
       Permissions: { DefaultApprovalPolicy: 'default' },

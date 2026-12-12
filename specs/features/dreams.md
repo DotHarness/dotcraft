@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.18.2 |
+| **Version** | 0.18.4 |
 | **Status** | Living |
-| **Date** | 2026-12-11 |
+| **Date** | 2026-12-12 |
 | **Related Specs** | [Session Core](../architecture/session-core.md), [Memory](memory.md) |
 
 Purpose: Define **Dreams**, DotCraft's background consolidation of memory stores. A Dream Run reviews one [memory store](memory.md) together with the recent Threads that used it, and replaces that store with a consolidated version when it succeeds.
@@ -47,7 +47,6 @@ How memory is maintained:
 | Workflow | Trigger | Writes |
 |----------|---------|--------|
 | Saving while responding | The agent, in the reply | The Thread's own or personal store directly. |
-| Memory extraction | A completed Turn, see [Memory](memory.md#62-memory-extraction) | The Thread's own or personal store directly. |
 | Dreams | AppServer schedule or a manual request | A candidate store, which replaces the store's files when applied. |
 
 Dreams depends on the memory switch. While `Memory.Enabled` is `false`, Dreams starts no runs, and `Dreams.*` settings keep their stored values.

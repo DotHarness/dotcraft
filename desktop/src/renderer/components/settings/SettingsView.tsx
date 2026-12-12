@@ -341,8 +341,6 @@ export function SettingsView({
   )
   const memory = useConfigSetting('Memory.Enabled', (error) =>
     t('settings.personalization.memory.saveFailed', { error }))
-  const memoryAutoExtract = useConfigSetting('Memory.AutoExtract', (error) =>
-    t('settings.personalization.memory.saveFailed', { error }))
   const memoryPersonal = useConfigSetting('Memory.Personal', (error) =>
     t('settings.personalization.memory.saveFailed', { error }))
   const includeSharedSkills = readConfigValue(workspaceConfig, 'Skills.IncludeSharedSkills') === true
@@ -1671,15 +1669,6 @@ export function SettingsView({
                           applying: memory.pending,
                           onToggle: (checked) => {
                             void memory.set(checked)
-                          }
-                        }
-                      : null}
-                    autoExtractToggle={configManagementEnabled
-                      ? {
-                          enabled: memoryAutoExtract.value === true,
-                          applying: memoryAutoExtract.pending,
-                          onToggle: (checked) => {
-                            void memoryAutoExtract.set(checked)
                           }
                         }
                       : null}

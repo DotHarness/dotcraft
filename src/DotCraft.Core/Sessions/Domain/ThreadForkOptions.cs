@@ -23,7 +23,6 @@ public static class ThreadForkPositions
 public enum ThreadForkPurpose
 {
     PromptSuggestion,
-    MemoryExtraction,
     SideChat
 }
 

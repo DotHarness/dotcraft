@@ -9,7 +9,6 @@ const FIELD_CHANGE = {
 
 const FORK_PURPOSES = {
   promptSuggestion: 'Prompt suggestion fork',
-  memoryExtraction: 'Memory extraction fork',
   sideChat: 'Side chat fork'
 };
 

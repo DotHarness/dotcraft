@@ -2530,7 +2530,7 @@ Server-authoritative workspace memory maintenance: deleting memory and listing s
 
 Params none. Result `{}`. Clears the contents of every memory store of the workspace (the workspace store and every scope store) and the Dreams artifacts under `.craft/dreams`, keeping the directories themselves. The personal store and attached stores are untouched.
 
-- Sessions, thread history, skills, plugins, automations, Agent Profiles, and configuration are untouched; `Memory.Enabled` and `Memory.AutoExtract` are preserved, so later threads may save memory again.
+- Sessions, thread history, skills, plugins, automations, Agent Profiles, and configuration are untouched; `Memory.Enabled` is preserved, so later threads may save memory again.
 - Success emits `config/changed` with `source: "memory/reset"` and `regions: ["memory"]`.
 
 ### 26.2 `memory/listStores`
@@ -2638,7 +2638,7 @@ Group keys are raw; clients map labels:
 - `surface`: the root thread's origin channel. Clients display built-in surface IDs with friendly names, including `dotcraft-desktop` as Desktop and `dotcraft-mobile` as Mobile, while preserving the raw IDs for grouping and requests.
 - `model`, `reasoning` (`low`, `medium`, `high`, `extrahigh`), `speed` (`standard`, `fast`, `ultrafast`): as recorded on the Turn; `unknown` when absent (or reasoning off).
 - `trigger`: the Turn's `turnTrigger`, such as `user`, `automation`, or `agentSendMessage`. Facts without a trigger group as `unknown`.
-- `feature`: the kind of thread the Turn ran in, so all of a chat's usage counts toward one feature whatever started each Turn. It is the first that applies of `subagent` (a SubAgent thread), `sideChat`, `promptSuggestion`, or `memoryExtraction` (a thread forked for that purpose), `dreams`, `commitMessage`, or `agentBuilder` (DotCraft's internal thread for that work), `agentCreatedChat` (a top-level chat started from another thread through `spawnedFromThreadId`), `automation` (a thread an automation run started), and `chat`. Facts without a feature group as `unknown`.
+- `feature`: the kind of thread the Turn ran in, so all of a chat's usage counts toward one feature whatever started each Turn. It is the first that applies of `subagent` (a SubAgent thread), `sideChat`, or `promptSuggestion` (a thread forked for that purpose), `dreams`, `commitMessage`, or `agentBuilder` (DotCraft's internal thread for that work), `agentCreatedChat` (a top-level chat started from another thread through `spawnedFromThreadId`), `automation` (a thread an automation run started), and `chat`. Facts without a feature group as `unknown`.
 - `toolSource`: `builtin`, `mcp:<server>`, `plugin:<pluginId>`, `client`, `binding`, or `unknown`.
 - `tool`: tool name as invoked. `skill`: skill name without `$`.
 

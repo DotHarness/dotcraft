@@ -104,7 +104,7 @@ fingerprint 同时覆盖内容和有序来源。等价快照会去重。该诊�
 
 返回 Dashboard 可见的会话列表。子会话包含 `parentSessionKey`、`forkMode` 和 `firstRequest`。
 
-`forkMode` 是 SubAgent 的 `forkTurns` 值（`none` 或 `all`），或缓存共享分叉的用途（`promptSuggestion`、`memoryExtraction` 或 `sideChat`），未记录时为 `null`。只有 `all` 和这些分叉用途会继承父会话的缓存前缀，`none` 会建立独立的上下文。
+`forkMode` 是 SubAgent 的 `forkTurns` 值（`none` 或 `all`），或缓存共享分叉的用途（`promptSuggestion` 或 `sideChat`），未记录时为 `null`。只有 `all` 和这些分叉用途会继承父会话的缓存前缀，`none` 会建立独立的上下文。
 
 `firstRequest` 包含子会话第一次模型请求的 `inputTokens` 和 `cachedInputTokens`，第一次请求完成前为 `null`。
 

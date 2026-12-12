@@ -232,7 +232,7 @@ public sealed class AutomationLifecycleTests : IDisposable
         finally { await service.StopAsync(); }
     }
     [Fact]
-    public async Task EveryRun_OfOneAutomation_CarriesThatAutomationsMemoryScope_WithExtractionDisabled()
+    public async Task EveryRun_OfOneAutomation_CarriesThatAutomationsMemoryScope()
     {
         var service = Service(); var client = new Sessions(); service.SetSessionClient(client);
         var definition = await service.CreateAsync(Input() with { Status = "paused", ExecutionMode = "independent" });
@@ -242,7 +242,6 @@ public sealed class AutomationLifecycleTests : IDisposable
             await Finish(service, await service.RunAsync(definition.Id));
             await Finish(service, await service.RunAsync(definition.Id));
             Assert.Equal([definition.Id, definition.Id], client.MemoryScopes);
-            Assert.Equal([false, false], client.MemoryAutoExtract);
         }
         finally { await service.StopAsync(); }
     }
@@ -389,11 +388,9 @@ public sealed class AutomationLifecycleTests : IDisposable
         public Action<string>? DuringTurn;
         public string? LastMessage;
         public List<string?> MemoryScopes { get; } = [];
-        public List<bool?> MemoryAutoExtract { get; } = [];
         public Task<string> CreateThreadAsync(string channelName, string userId, string? channelContext, ThreadConfiguration config, CancellationToken ct, string? displayName = null)
         {
             MemoryScopes.Add(config.MemoryScope);
-            MemoryAutoExtract.Add(config.MemoryAutoExtract);
             return Task.FromResult(userId);
         }
         public Task<ThreadWorktreeInfo> EnsureRunWorktreeAsync(string threadId, string taskId, CancellationToken ct) => throw new InvalidOperationException("worktree failed");

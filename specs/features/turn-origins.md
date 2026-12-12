@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.18.0 |
+| **Version** | 0.18.4 |
 | **Status** | Draft |
-| **Date** | 2026-12-09 |
+| **Date** | 2026-12-12 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md), [AppServer Protocol](../protocols/appserver-protocol.md) |
 
 Every Turn records why it started: its trigger, which names the mechanism or client action that started it, and its lineage, which names the Turn in another thread that it does work for, when there is one. Clients use the two to tell a person's own work from work an agent handed out, to attribute usage to the request that caused it, and to show statistics by source. The trigger is an attribution label: it never changes what the model sees or how a client presents the input, which the input's own trigger fields (`triggerKind`) decide.
@@ -15,7 +15,7 @@ A Turn's `turnTrigger` is a short identifier, such as `user` or `task:review`, f
 
 1. the trigger the client supplied with the input that started the Turn, when it supplied one,
 2. otherwise the `triggerKind` of that input, for input a server or client mechanism synthesized (`automation`, `goal`, `kickoff`, `subagentFollowupTask`, a task notification kind such as `terminal` or `thread`, and the others [Session Core](../architecture/session-core.md#41-entities) lists),
-3. otherwise, in a thread where DotCraft writes the prompt itself, that thread's feature: `promptSuggestion`, `memoryExtraction`, `dreams`, or `commitMessage` ([AppServer Protocol §27A](../protocols/appserver-protocol.md#27a-usage-telemetry-methods)),
+3. otherwise, in a thread where DotCraft writes the prompt itself, that thread's feature: `promptSuggestion`, `dreams`, or `commitMessage` ([AppServer Protocol §27A](../protocols/appserver-protocol.md#27a-usage-telemetry-methods)),
 4. otherwise `user`, since input with no trigger of any of these kinds is a person's message from some client.
 
 Clients supply a trigger only to name an action the other rules cannot tell apart, so a person typing in any client is `user` without the client doing anything. Input that joins a running Turn as guidance never changes that Turn's trigger. A queued input keeps the trigger it was submitted with until it starts its Turn.

@@ -10,7 +10,6 @@ internal static class ThreadUsageFeature
     public const string SubAgent = "subagent";
     public const string SideChat = "sideChat";
     public const string PromptSuggestion = "promptSuggestion";
-    public const string MemoryExtraction = "memoryExtraction";
     public const string Dreams = "dreams";
     public const string CommitMessage = "commitMessage";
     public const string AgentBuilder = "agentBuilder";
@@ -29,8 +28,6 @@ internal static class ThreadUsageFeature
                 return SideChat;
             case ThreadForkPurpose.PromptSuggestion:
                 return PromptSuggestion;
-            case ThreadForkPurpose.MemoryExtraction:
-                return MemoryExtraction;
         }
 
         thread.Metadata.TryGetValue(ThreadVisibility.InternalMetadataKey, out var internalKind);
@@ -49,7 +46,7 @@ internal static class ThreadUsageFeature
     public static string? GeneratedPromptTrigger(SessionThread thread)
     {
         var feature = Of(thread);
-        return feature is PromptSuggestion or MemoryExtraction or Dreams or CommitMessage ? feature : null;
+        return feature is PromptSuggestion or Dreams or CommitMessage ? feature : null;
     }
 
     private static bool IsChannel(SessionThread thread, string channel) =>

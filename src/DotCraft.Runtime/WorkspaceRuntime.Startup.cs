@@ -10,7 +10,6 @@ using DotCraft.Lsp;
 using DotCraft.Mcp;
 using DotCraft.Dreams;
 using DotCraft.Memory;
-using DotCraft.Memory.Extraction;
 using DotCraft.Modules;
 using DotCraft.Security;
 using DotCraft.Skills;
@@ -200,25 +199,7 @@ public sealed partial class WorkspaceRuntime
                         Paths.WorkspacePath,
                         loggerFactory?.CreateLogger<CommitMessageSuggestService>(),
                         () => _appConfigMonitor.Current.SourceControl);
-                var memoryExtractionRunner = new MemoryExtractionRunner(
-                    sessionService,
-                    contributionRegistry,
-                    MemoryStore,
-                    Paths.Data.RootPath,
-                    traceCollector,
-                    loggerFactory?.CreateLogger<MemoryExtractionRunner>(),
-                    () => MemoryPolicy.From(Config.Memory),
-                    agentFactory.RuntimeContext.PersonalMemoryUserDataPath);
-                var memoryExtraction = new MemoryExtractionScheduler(
-                    sessionService.GetThreadAsync,
-                    (thread, ct) => sessionService.ReadThreadTurnsAsync(
-                        thread.Id, ThreadHistorySortDirection.Descending, ct: ct),
-                    memoryExtractionRunner,
-                    loggerFactory?.CreateLogger<MemoryExtractionScheduler>(),
-                    () => Config.Memory.ExtractionInterval);
-                _contributionScope.RegisterSessionContributions(
-                    commitMessageSuggestService,
-                    memoryExtraction);
+                _contributionScope.RegisterSessionContributions(commitMessageSuggestService);
                 // Handed out instead of the built-in so a caller that captures it — an open AppServer
                 // connection, say — still observes a replacement registered after it captured.
                 var commitMessageSuggest =

@@ -9,9 +9,7 @@ export interface MemoryType {
 export interface PolicyValues {
   types: MemoryType[]
   saveGuidance: string
-  extractionGuidance: string
   consolidationGuidance: string
-  extractionInterval: number
 }
 
 export type PolicySetting = keyof PolicyValues
@@ -19,15 +17,13 @@ export type PolicyOrigin = 'default' | 'user' | 'workspace'
 export type PolicyLayerKind = 'user' | 'workspace'
 
 export const POLICY_SETTINGS: readonly PolicySetting[] = [
-  'types', 'saveGuidance', 'extractionGuidance', 'consolidationGuidance', 'extractionInterval'
+  'types', 'saveGuidance', 'consolidationGuidance'
 ]
 
 const FIELD_KEYS: Record<PolicySetting, string> = {
   types: 'Types',
   saveGuidance: 'SaveGuidance',
-  extractionGuidance: 'ExtractionGuidance',
-  consolidationGuidance: 'ConsolidationGuidance',
-  extractionInterval: 'ExtractionInterval'
+  consolidationGuidance: 'ConsolidationGuidance'
 }
 
 export function policyKeyPath(setting: PolicySetting): string {
@@ -39,9 +35,7 @@ export const POLICY_LIMITS = {
   maxTypes: 8,
   maxTypeName: 40,
   maxTypeDescription: 200,
-  maxGuidance: 8000,
-  minInterval: 1,
-  maxInterval: 50
+  maxGuidance: 8000
 } as const
 
 export interface PolicyLayer {
@@ -84,7 +78,6 @@ function readTypes(value: unknown): MemoryType[] | undefined {
 function readSetting(setting: PolicySetting, value: unknown): PolicyValues[PolicySetting] | undefined {
   if (value === undefined || value === null) return undefined
   if (setting === 'types') return readTypes(value)
-  if (setting === 'extractionInterval') return typeof value === 'number' ? value : undefined
   return typeof value === 'string' ? value : undefined
 }
 
@@ -142,7 +135,6 @@ export function settingEquals<S extends PolicySetting>(setting: S, a: PolicyValu
       type.name.trim() === right[index].name.trim() && type.description.trim() === right[index].description.trim()
       && type.personal === right[index].personal)
   }
-  if (setting === 'extractionInterval') return a === b
   return normalizeText(a as string) === normalizeText(b as string)
 }
 
@@ -154,7 +146,7 @@ function wireValue(setting: PolicySetting, value: PolicyValues[PolicySetting]): 
       ...(type.personal ? { Personal: true } : {})
     }))
   }
-  return typeof value === 'string' ? value.replace(/\r\n/g, '\n').trim() : value as number
+  return (value as string).replace(/\r\n/g, '\n').trim()
 }
 
 export function settingEdit(setting: PolicySetting, value: PolicyValues[PolicySetting] | null): ConfigEdit {
@@ -163,7 +155,7 @@ export function settingEdit(setting: PolicySetting, value: PolicyValues[PolicySe
 
 export type PolicyIssue =
   | 'typesCount' | 'typeName' | 'typeDuplicate' | 'typeDescription'
-  | 'guidanceEmpty' | 'guidanceTooLong' | 'interval'
+  | 'guidanceEmpty' | 'guidanceTooLong'
 
 export function validateSetting<S extends PolicySetting>(setting: S, value: PolicyValues[S]): PolicyIssue | null {
   if (setting === 'types') {
@@ -179,10 +171,6 @@ export function validateSetting<S extends PolicySetting>(setting: S, value: Poli
       if (!description || description.length > POLICY_LIMITS.maxTypeDescription || /[\r\n]/.test(description)) return 'typeDescription'
     }
     return null
-  }
-  if (setting === 'extractionInterval') {
-    const interval = value as number
-    return Number.isInteger(interval) && interval >= POLICY_LIMITS.minInterval && interval <= POLICY_LIMITS.maxInterval ? null : 'interval'
   }
   const text = normalizeText(value as string)
   if (!text) return 'guidanceEmpty'

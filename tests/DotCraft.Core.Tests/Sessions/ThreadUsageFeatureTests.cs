@@ -13,7 +13,7 @@ public sealed class ThreadUsageFeatureTests
         Assert.Equal("automation", ThreadUsageFeature.Of(Thread(channel: "automations")));
         Assert.Equal("subagent", ThreadUsageFeature.Of(Thread(source: new ThreadSource { Kind = ThreadSourceKinds.SubAgent })));
         Assert.Equal("sideChat", ThreadUsageFeature.Of(Thread(internalKind: "side-chat", source: ThreadSource.SpawnedFromThread("parent"))));
-        Assert.Equal("memoryExtraction", ThreadUsageFeature.Of(Thread(internalKind: "memory-extract", ephemeral: true)));
+        Assert.Equal("promptSuggestion", ThreadUsageFeature.Of(Thread(internalKind: "prompt-suggest", ephemeral: true)));
         Assert.Equal("commitMessage", ThreadUsageFeature.Of(Thread(channel: "commit-suggest")));
         Assert.Equal("dreams", ThreadUsageFeature.Of(Thread(internalKind: "dreams")));
     }

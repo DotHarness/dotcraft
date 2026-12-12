@@ -1430,8 +1430,6 @@ public sealed partial class SessionService
                             NotifyAttemptCompleted = diagnostic =>
                                 traceCollector?.RecordStreamAttemptDiagnostic(threadId, diagnostic)
                         });
-                    using var modelRequestLimitScope = ModelRequestLimitScope.Set(CacheSharingFork.ModelRequestLimit(thread));
-
                     turnModelHistory = new TurnModelHistory(session, turn.Id, turnCommitter,
                         (delta, historyCt) => thread.Ephemeral
                             ? Task.CompletedTask

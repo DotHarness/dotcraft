@@ -7,27 +7,14 @@ import { POLICY_SETTINGS, settingEdit, type PolicyOrigin, type PolicySetting, ty
 import { usePolicyWrite } from './usePolicyWrite'
 import styles from './policy.module.css'
 
-/** The extraction interval has no page of its own: it is edited on the extraction guidance page. */
-export type PolicyEditorSetting = Exclude<PolicySetting, 'extractionInterval'>
-
 const MODIFIED_KEYS: Partial<Record<PolicyOrigin, MessageKey>> = {
   user: 'policy.modified.user',
   workspace: 'policy.modified.workspace'
 }
 
-export function editorSettings(setting: PolicyEditorSetting): PolicySetting[] {
-  return setting === 'extractionGuidance' ? ['extractionGuidance', 'extractionInterval'] : [setting]
-}
-
-/** The nearest layer that sets any of the page's settings. */
-export function editorOrigin(state: PolicyState, setting: PolicyEditorSetting): PolicyOrigin {
-  const origins = editorSettings(setting).map((candidate) => state.origins[candidate])
-  return origins.includes('workspace') ? 'workspace' : origins.includes('user') ? 'user' : 'default'
-}
-
 export function PolicyTab({ state, onEdit, onChanged }: {
   state: PolicyState
-  onEdit(setting: PolicyEditorSetting): void
+  onEdit(setting: PolicySetting): void
   onChanged(): void
 }): JSX.Element {
   const t = useT()
@@ -49,8 +36,8 @@ export function PolicyTab({ state, onEdit, onChanged }: {
     }
   }
 
-  const row = (setting: PolicyEditorSetting): JSX.Element => {
-    const modified = MODIFIED_KEYS[editorOrigin(state, setting)]
+  const row = (setting: PolicySetting): JSX.Element => {
+    const modified = MODIFIED_KEYS[state.origins[setting]]
     return (
       <SettingsRow
         key={setting}
@@ -84,7 +71,6 @@ export function PolicyTab({ state, onEdit, onChanged }: {
     >
       {row('types')}
       {row('saveGuidance')}
-      {row('extractionGuidance')}
       {row('consolidationGuidance')}
     </SettingsGroup>
   )

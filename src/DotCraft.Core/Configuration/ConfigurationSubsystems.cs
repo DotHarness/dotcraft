@@ -48,8 +48,6 @@ public static class ConfigurationSubsystems
         configuration.RegisterValidator("Memory.Types", candidate => MemoryPolicyRules.ValidateTypes(candidate.Memory.Types));
         configuration.RegisterValidator("Memory.SaveGuidance", candidate =>
             MemoryPolicyRules.ValidateGuidance("Memory.SaveGuidance", candidate.Memory.SaveGuidance));
-        configuration.RegisterValidator("Memory.ExtractionGuidance", candidate =>
-            MemoryPolicyRules.ValidateGuidance("Memory.ExtractionGuidance", candidate.Memory.ExtractionGuidance));
         configuration.RegisterValidator("Memory.ConsolidationGuidance", candidate =>
             MemoryPolicyRules.ValidateGuidance("Memory.ConsolidationGuidance", candidate.Memory.ConsolidationGuidance));
         configuration.RegisterValidator("ProviderPreferences", candidate =>

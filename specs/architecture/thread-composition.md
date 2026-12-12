@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.16.2 |
+| Version | 0.18.4 |
 | Status | Living |
-| Date | 2026-12-03 |
+| Date | 2026-12-12 |
 
 Thread Composition lets a host choose the system prompt and tools of a Thread. The host can also accept a restricted composition request from an authorized AppServer connection. It uses the same Thread, Turn, and Item lifecycle as [Session Core](session-core.md).
 
@@ -38,7 +38,7 @@ With a replaced system prompt, the request includes the supplied instructions, t
 
 When the base prompt is replaced, configured `UserPromptSubmit` and `PrePrompt` hooks keep their blocking decisions at their usual input boundaries. Their context output is not included in the model request.
 
-There is no implicit model call for title generation, memory extraction, model-driven compaction, or goal continuation when the base prompt is replaced. A manual compaction request is rejected because it would replace the supplied instructions or history. Provider serialization and runtime policy continue to apply. Failing a model constraint must not restart the Turn under ordinary composition.
+There is no implicit model call for title generation, model-driven compaction, or goal continuation when the base prompt is replaced. A manual compaction request is rejected because it would replace the supplied instructions or history. Provider serialization and runtime policy continue to apply. Failing a model constraint must not restart the Turn under ordinary composition.
 
 ## Persistence and recovery
 

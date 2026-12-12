@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.9.1 |
+| Version | 0.18.4 |
 | Status | Living |
-| Date | 2026-10-19 |
+| Date | 2026-12-12 |
 | Parent Specs | [Session Core](../architecture/session-core.md), [AppServer Protocol](../protocols/appserver-protocol.md) |
 
 Automations is the single workspace capability for scheduled agent work. The optional
@@ -108,7 +108,7 @@ Interrupted runs are recorded on restart.
 Thread mode (the default for follow-ups) continues the target conversation, which carries
 continuity. Independent runs create a new conversation each time, record the automation id as
 their channel context, and name the automation as their memory scope so successive runs share one
-agent-maintained long-term memory; memory extraction is disabled for them. A channel-origin run
+agent-maintained long-term memory. A channel-origin run
 conversation is bound to the origin chat; a thread-mode run uses the target conversation's own
 chat binding. An independent channel-origin run may send to other chats only under fullAuto.
 

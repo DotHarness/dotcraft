@@ -162,11 +162,7 @@ public sealed partial class SessionService
             config.MemoryScope = source.Configuration?.MemoryScope;
             config.MemoryStores = source.Configuration?.MemoryStores is { } stores ? [.. stores] : null;
             config.MemoryEnabled = source.Configuration?.MemoryEnabled;
-            config.MemoryAutoExtract = source.Configuration?.MemoryAutoExtract;
             config.MemoryPersonal = source.Configuration?.MemoryPersonal;
-            // Nobody answers an extraction fork's approval prompts; the policy is not model-visible, so the cache is kept.
-            if (options.Purpose == ThreadForkPurpose.MemoryExtraction)
-                config.ApprovalPolicy = ApprovalPolicy.Deny;
             config = ThreadWorkspaceResolver.Apply(
                 identity.WorkspacePath,
                 config,

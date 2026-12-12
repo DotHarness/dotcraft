@@ -4,7 +4,8 @@ import { usePolicyState } from '../hooks/useMemoryData'
 import { useT } from '../i18n'
 import { Notice } from '../shared/ui'
 import { PolicySettingEditor } from './PolicySettingEditor'
-import { PolicyTab, type PolicyEditorSetting } from './PolicyTab'
+import type { PolicySetting } from './policy'
+import { PolicyTab } from './PolicyTab'
 import styles from './policy.module.css'
 
 export function MemoryPolicySettings({
@@ -14,7 +15,7 @@ export function MemoryPolicySettings({
 }: DesktopPluginSurfaceWrapperProps<'settings.personalization'>): JSX.Element {
   const t = useT()
   const policy = usePolicyState(host)
-  const [editing, setEditing] = useState<PolicyEditorSetting | null>(null)
+  const [editing, setEditing] = useState<PolicySetting | null>(null)
 
   if (policy.status === 'unsupported') return <>{children}</>
 

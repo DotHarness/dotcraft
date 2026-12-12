@@ -23,7 +23,6 @@ const FEATURE_KEYS: Record<string, MessageKey> = {
   sideChat: 'settings.usage.feature.sideChat',
   automation: 'settings.usage.feature.automation',
   promptSuggestion: 'settings.usage.feature.promptSuggestion',
-  memoryExtraction: 'settings.usage.feature.memoryExtraction',
   dreams: 'settings.usage.feature.dreams',
   commitMessage: 'settings.usage.feature.commitMessage',
   agentBuilder: 'settings.usage.feature.agentBuilder'
@@ -50,7 +49,6 @@ const TRIGGER_KEYS: Record<string, MessageKey> = {
   workflow: 'settings.usage.trigger.workflow',
   thread: 'settings.usage.trigger.thread',
   promptSuggestion: 'settings.usage.feature.promptSuggestion',
-  memoryExtraction: 'settings.usage.feature.memoryExtraction',
   dreams: 'settings.usage.feature.dreams',
   commitMessage: 'settings.usage.feature.commitMessage'
 }

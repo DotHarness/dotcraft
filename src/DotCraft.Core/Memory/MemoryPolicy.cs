@@ -17,23 +17,17 @@ public sealed class MemoryTypeDefinition
 public sealed record MemoryPolicy(
     IReadOnlyList<MemoryTypeDefinition> Types,
     string SaveGuidance,
-    string ExtractionGuidance,
-    string ConsolidationGuidance,
-    int ExtractionInterval)
+    string ConsolidationGuidance)
 {
     public static MemoryPolicy Default { get; } = new(
         MemoryPolicyDefaults.CreateTypes(),
         MemoryPolicyDefaults.SaveGuidance,
-        MemoryPolicyDefaults.ExtractionGuidance,
-        MemoryPolicyDefaults.ConsolidationGuidance,
-        MemoryPolicyDefaults.ExtractionInterval);
+        MemoryPolicyDefaults.ConsolidationGuidance);
 
     public static MemoryPolicy From(MemoryConfig config) => new(
         [.. config.Types],
         config.SaveGuidance,
-        config.ExtractionGuidance,
-        config.ConsolidationGuidance,
-        config.ExtractionInterval);
+        config.ConsolidationGuidance);
 
     public IReadOnlySet<string> TypeNames => Types.Select(static type => type.Name).ToHashSet(StringComparer.Ordinal);
 
@@ -49,15 +43,11 @@ public static partial class MemoryPolicyRules
     public const int MaxTypeNameLength = 40;
     public const int MaxTypeDescriptionLength = 200;
     public const int MaxGuidanceLength = 8000;
-    public const int MinExtractionInterval = 1;
-    public const int MaxExtractionInterval = 50;
 
     public static string? Validate(MemoryPolicy policy) =>
         ValidateTypes(policy.Types)
         ?? ValidateGuidance("Memory.SaveGuidance", policy.SaveGuidance)
-        ?? ValidateGuidance("Memory.ExtractionGuidance", policy.ExtractionGuidance)
-        ?? ValidateGuidance("Memory.ConsolidationGuidance", policy.ConsolidationGuidance)
-        ?? ValidateInterval(policy.ExtractionInterval);
+        ?? ValidateGuidance("Memory.ConsolidationGuidance", policy.ConsolidationGuidance);
 
     public static string? ValidateTypes(IReadOnlyList<MemoryTypeDefinition>? types)
     {
@@ -84,11 +74,6 @@ public static partial class MemoryPolicyRules
     public static string? ValidateGuidance(string keyPath, string? guidance) =>
         string.IsNullOrWhiteSpace(guidance) || guidance.Length > MaxGuidanceLength
             ? $"'{keyPath}' must be non-empty text of at most {MaxGuidanceLength:N0} characters."
-            : null;
-
-    public static string? ValidateInterval(int interval) =>
-        interval is < MinExtractionInterval or > MaxExtractionInterval
-            ? $"'Memory.ExtractionInterval' must be between {MinExtractionInterval} and {MaxExtractionInterval}."
             : null;
 
     [GeneratedRegex("^[a-z0-9]+(-[a-z0-9]+)*$")]

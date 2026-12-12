@@ -16,7 +16,6 @@ interface MemoryToggle {
 
 interface MemorySettingsGroupProps {
   memoryToggle: MemoryToggle | null
-  autoExtractToggle: MemoryToggle | null
   personalToggle: MemoryToggle | null
   dreams: DreamsSettings | null
   deleteMemories: {
@@ -27,7 +26,6 @@ interface MemorySettingsGroupProps {
 
 export function MemorySettingsGroup({
   memoryToggle,
-  autoExtractToggle,
   personalToggle,
   dreams,
   deleteMemories
@@ -51,25 +49,6 @@ export function MemorySettingsGroup({
               aria-label={t('settings.personalization.memory.enable')}
               onChange={memoryToggle.onToggle}
             />
-          }
-        />
-      )}
-      {autoExtractToggle && (
-        <SettingsRow
-          label={t('settings.personalization.memory.autoExtract')}
-          description={t('settings.personalization.memory.autoExtractHint')}
-          control={
-            <ActionTooltip
-              label=""
-              disabledReason={memoryEnabled ? undefined : t('settings.personalization.memory.requiredForAutoExtract')}
-            >
-              <PillSwitch
-                checked={autoExtractToggle.enabled}
-                disabled={!memoryEnabled || autoExtractToggle.applying}
-                aria-label={t('settings.personalization.memory.autoExtract')}
-                onChange={autoExtractToggle.onToggle}
-              />
-            </ActionTooltip>
           }
         />
       )}

@@ -19,8 +19,7 @@ public sealed class AuxiliaryProviderRequestScope : IDisposable
             AgentHistoryRuntimeScope.Suppress(),
             StreamingSamplingRuntimeScope.Suppress(),
             StreamingGuidanceRuntimeScope.Suppress(),
-            StreamingToolInvocationRuntimeScope.Suppress(),
-            ModelRequestLimitScope.Suppress()
+            StreamingToolInvocationRuntimeScope.Suppress()
         ];
     }
 
