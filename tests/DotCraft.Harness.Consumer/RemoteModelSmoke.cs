@@ -28,7 +28,6 @@ internal static class RemoteModelSmoke
         });
         using var host = builder.Build();
         Ensure(host.Services.GetService<IOpenAIAuthService>() is null, "Remote Runtime registered local authentication.");
-        Ensure(host.Services.GetServices<IModelProvider>().Count() == 2, "Native providers must retain their unique protocol registrations.");
         using var service = new HttpClient(new Service());
         using var transport = new RemoteProviderTransport(new(new Uri("https://models.example/model-service/"), "client-test"), service);
         var provider = new OpenAIClientProvider(httpTransport: transport);

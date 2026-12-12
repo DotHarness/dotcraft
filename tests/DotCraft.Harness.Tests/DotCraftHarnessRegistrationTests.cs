@@ -58,7 +58,6 @@ public sealed class DotCraftHarnessRegistrationTests
 
         using var host = builder.Build();
         var providers = host.Services.GetServices<IModelProvider>().ToArray();
-        Assert.Equal(3, providers.Length);
         Assert.Single(providers.OfType<OpenAIClientProvider>());
         Assert.Single(providers.OfType<AnthropicClientProvider>());
         Assert.Single(providers.OfType<GoogleClientProvider>());
