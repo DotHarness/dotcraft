@@ -32,52 +32,66 @@ public sealed class RequestTests
     public async Task NativeSdkRequestsUseBearerAndPreserveIdAndPreferences(string protocol, string path, ProviderReasoningEffort effort, string expectedEffort)
     {
         using var server = new LocalServer();
-        var runtime = RoutingTests.Runtime() with { Protocol = protocol, ConfiguredProtocol = protocol,
-            EndPoint = server.Root, ConfiguredEndPoint = server.Root, Model = "anthropic/claude-opus-5.5",
-            BackendSettingsJson = """{"order":["anthropic","amazon-bedrock"],"only":["anthropic"],"ignore":["other"],"sort":"latency","allow_fallbacks":false,"require_parameters":true}""" };
-        var provider = await RoutingTests.CreateWithCatalogAsync(runtime);
-        var captured = server.Reply(protocol);
-        using var client = provider.CreateChatClient(runtime);
-        var options = new ChatOptions
+        var stateDirectory = Directory.CreateTempSubdirectory();
+        try
         {
-            RawRepresentationFactory = _ => protocol switch
+            await File.WriteAllTextAsync(Path.Combine(stateDirectory.FullName, ModelThinkingAdapterCatalog.FileName), """
+                {"anthropicThinking":{"adapters":[
+                  {"models":["claude-opus-"],"thinking":{"type":"adaptive","display":"fromReasoningOutput"},"outputConfig":{"effort":"fromReasoningEffort"}}
+                ]}}
+                """);
+            var runtime = RoutingTests.Runtime() with { Protocol = protocol, ConfiguredProtocol = protocol,
+                EndPoint = server.Root, ConfiguredEndPoint = server.Root, Model = "anthropic/claude-opus-5.5",
+                ProviderStateDirectory = stateDirectory.FullName,
+                BackendSettingsJson = """{"order":["anthropic","amazon-bedrock"],"only":["anthropic"],"ignore":["other"],"sort":"latency","allow_fallbacks":false,"require_parameters":true}""" };
+            var provider = await RoutingTests.CreateWithCatalogAsync(runtime);
+            var captured = server.Reply(protocol);
+            using var client = provider.CreateChatClient(runtime);
+            var options = new ChatOptions
             {
-                "anthropic-messages" => new MessageCreateParams { Model = runtime.Model, MaxTokens = 128, Messages = [] },
-                "openai-responses" => new CreateResponseOptions { MaxOutputTokenCount = 128 },
-                _ => new ChatCompletionOptions { MaxOutputTokenCount = 128 }
+                RawRepresentationFactory = _ => protocol switch
+                {
+                    "anthropic-messages" => new MessageCreateParams { Model = runtime.Model, MaxTokens = 128, Messages = [] },
+                    "openai-responses" => new CreateResponseOptions { MaxOutputTokenCount = 128 },
+                    _ => new ChatCompletionOptions { MaxOutputTokenCount = 128 }
+                }
+            };
+            ProviderReasoningOptions.Apply(options, true, effort, ReasoningOutput.Full);
+            using var pipeline = ProviderPipelineOptionsScope.Push(new(runtime, null, null, true, "standard", true, "5m"));
+            var response = await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")], options);
+            Assert.Equal("ok", response.Text);
+            Assert.False(response.AdditionalProperties?.ContainsKey(ProviderReportedCost.Key) == true);
+            var request = await captured;
+            Assert.Equal(path, request.Path);
+            Assert.Equal("Bearer test-key", request.Authorization);
+            Assert.Null(request.ApiKey);
+            Assert.Equal("anthropic/claude-opus-5.5", request.Body["model"]!.GetValue<string>());
+            Assert.Equal(128, request.Body[protocol == "anthropic-messages" ? "max_tokens"
+                : protocol == "openai-responses" ? "max_output_tokens" : "max_completion_tokens"]!.GetValue<int>());
+            Assert.Equal("anthropic", request.Body["provider"]!["only"]![0]!.GetValue<string>());
+            Assert.Equal(["anthropic", "amazon-bedrock"], request.Body["provider"]!["order"]!.AsArray().Select(item => item!.GetValue<string>()));
+            Assert.Equal("other", request.Body["provider"]!["ignore"]![0]!.GetValue<string>());
+            Assert.Equal("latency", request.Body["provider"]!["sort"]!.GetValue<string>());
+            Assert.False(request.Body["provider"]!["allow_fallbacks"]!.GetValue<bool>());
+            Assert.True(request.Body["provider"]!["require_parameters"]!.GetValue<bool>());
+            if (protocol == "anthropic-messages")
+            {
+                Assert.Equal("adaptive", request.Body["thinking"]!["type"]!.GetValue<string>());
+                Assert.Equal(expectedEffort, request.Body["output_config"]!["effort"]!.GetValue<string>());
             }
-        };
-        ProviderReasoningOptions.Apply(options, true, effort, ReasoningOutput.Full);
-        using var pipeline = ProviderPipelineOptionsScope.Push(new(runtime, null, null, true, "standard", true, "5m"));
-        var response = await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")], options);
-        Assert.Equal("ok", response.Text);
-        Assert.False(response.AdditionalProperties?.ContainsKey(ProviderReportedCost.Key) == true);
-        var request = await captured;
-        Assert.Equal(path, request.Path);
-        Assert.Equal("Bearer test-key", request.Authorization);
-        Assert.Null(request.ApiKey);
-        Assert.Equal("anthropic/claude-opus-5.5", request.Body["model"]!.GetValue<string>());
-        Assert.Equal(128, request.Body[protocol == "anthropic-messages" ? "max_tokens"
-            : protocol == "openai-responses" ? "max_output_tokens" : "max_completion_tokens"]!.GetValue<int>());
-        Assert.Equal("anthropic", request.Body["provider"]!["only"]![0]!.GetValue<string>());
-        Assert.Equal(["anthropic", "amazon-bedrock"], request.Body["provider"]!["order"]!.AsArray().Select(item => item!.GetValue<string>()));
-        Assert.Equal("other", request.Body["provider"]!["ignore"]![0]!.GetValue<string>());
-        Assert.Equal("latency", request.Body["provider"]!["sort"]!.GetValue<string>());
-        Assert.False(request.Body["provider"]!["allow_fallbacks"]!.GetValue<bool>());
-        Assert.True(request.Body["provider"]!["require_parameters"]!.GetValue<bool>());
-        if (protocol == "anthropic-messages")
-        {
-            Assert.Equal("adaptive", request.Body["thinking"]!["type"]!.GetValue<string>());
-            Assert.Equal(expectedEffort, request.Body["output_config"]!["effort"]!.GetValue<string>());
+            else if (protocol == "openai-chat-completions")
+                Assert.Equal(expectedEffort, request.Body["reasoning"]!["effort"]!.GetValue<string>());
+            else
+            {
+                Assert.False(request.Body["store"]!.GetValue<bool>());
+                Assert.Equal(expectedEffort, request.Body["reasoning"]!["effort"]!.GetValue<string>());
+            }
+            if (protocol != "anthropic-messages") Assert.Equal("ephemeral", request.Body["cache_control"]!["type"]!.GetValue<string>());
         }
-        else if (protocol == "openai-chat-completions")
-            Assert.Equal(expectedEffort, request.Body["reasoning"]!["effort"]!.GetValue<string>());
-        else
+        finally
         {
-            Assert.False(request.Body["store"]!.GetValue<bool>());
-            Assert.Equal(expectedEffort, request.Body["reasoning"]!["effort"]!.GetValue<string>());
+            stateDirectory.Delete(recursive: true);
         }
-        if (protocol != "anthropic-messages") Assert.Equal("ephemeral", request.Body["cache_control"]!["type"]!.GetValue<string>());
     }
 
     [Theory]

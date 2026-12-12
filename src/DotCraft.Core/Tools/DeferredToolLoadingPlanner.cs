@@ -32,7 +32,7 @@ internal static class DeferredToolLoadingPlanner
             AppConfig.DeferredLoadingStrategy.Native when supportsNative
                 => DeferredToolLoadingMode.Native,
             AppConfig.DeferredLoadingStrategy.Native => throw new InvalidOperationException(
-                "Deferred tool loading strategy 'Native' requires provider protocol 'openai-responses' or 'anthropic'."),
+                $"Deferred tool loading strategy 'Native' requires provider protocol '{ModelProviderProtocols.OpenAIResponses}' or '{ModelProviderProtocols.AnthropicMessages}'."),
             _ => DeferredToolLoadingMode.Off
         };
     }

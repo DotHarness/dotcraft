@@ -44,10 +44,13 @@ public sealed class ModelProviderProtocolTests
     [Fact]
     public void DeferredLoadingStrategy_NativeRejectsChatCompletionsProtocol()
     {
-        Assert.Throws<InvalidOperationException>(() =>
+        var error = Assert.Throws<InvalidOperationException>(() =>
             DeferredToolLoadingPlanner.ResolveMode(new AppConfig.DeferredLoadingConfig
             {
                 Strategy = AppConfig.DeferredLoadingStrategy.Native
             }, ModelProviderProtocols.OpenAIChatCompletions));
+
+        Assert.Contains($"'{ModelProviderProtocols.OpenAIResponses}'", error.Message);
+        Assert.Contains($"'{ModelProviderProtocols.AnthropicMessages}'", error.Message);
     }
 }
