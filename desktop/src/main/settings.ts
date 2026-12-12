@@ -121,7 +121,6 @@ export interface VoiceSettings {
   deviceId?: string
   chatGptTranscription?: boolean
   alwaysShowLiveTranscription?: boolean
-  liveTranscriptionHintDismissed?: boolean
 }
 
 export interface AppSettings extends SidebarThreadOrderSettings {
@@ -303,7 +302,6 @@ export function normalizeVoiceSettings(settings: AppSettings): VoiceSettings | u
   if (deviceId && !/[\u0000-\u001f]/.test(deviceId)) voice.deviceId = deviceId
   if (raw.chatGptTranscription === false) voice.chatGptTranscription = false
   if (raw.alwaysShowLiveTranscription === true) voice.alwaysShowLiveTranscription = true
-  if (raw.liveTranscriptionHintDismissed === true) voice.liveTranscriptionHintDismissed = true
   return Object.keys(voice).length > 0 ? voice : undefined
 }
 

@@ -264,7 +264,7 @@ A streaming ChatGPT recording (§6.1) shows its transcript in the originating ed
 5. Escape, discard, failure or removing the origin removes the live range and leaves the rest of the draft as it was. Text already frozen by typing stays.
 6. Leaving the Composer while recording keeps the live text in its draft. Completion then adds only the rest of the final transcript through the hidden-Composer path above.
 7. The live transcript starts shown when *Always show live transcription* is on (§13) or the draft already has content, and hidden otherwise. Hidden is presentation only: updates still write into the draft, and the editor collapses so the Composer shows only its footer. The recording waveform is a toggle labeled *Show live transcription* or *Hide live transcription*. Showing expands the editor and puts the caret after the live text. While hidden, Enter sends and Escape aborts as in §11.2, and pasting shows the transcript and pastes at the caret.
-8. Until the user dismisses it, a hint above a hidden waveform reads *Click to see live transcription*. Clicking the waveform or the hint's close button dismisses it on this device for good.
+8. A hidden waveform carries the *Click to see live transcription* hint, a feature guide ([Desktop §6.9](../clients/desktop-client.md#69-feature-guides)). Showing the transcript from the waveform or the hint, or closing the hint, settles it. Feature tips turns it off.
 
 For `send`, Voice Input never bypasses turn-busy, attachment, permission, or validation behavior owned by the Composer. If the originating thread no longer exists, the transcript and audio are discarded without creating a thread or notification.
 

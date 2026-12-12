@@ -26,6 +26,8 @@ interface FeatureGuideState {
   openRelease: () => void
   closeRelease: () => void
   close: (id: FeatureGuideId, acted: boolean) => void
+  /** Gives up the slot without recording a showing, when the guide's moment passed unanswered. */
+  withdraw: (id: FeatureGuideId) => void
   settle: (id: FeatureGuideId) => void
   noteSubagentChat: (threadId: string) => void
   setEnabled: (enabled: boolean) => Promise<void>
@@ -98,9 +100,13 @@ export const useFeatureGuideStore = create<FeatureGuideState>((set, get) => {
       const { settings, active } = get()
       if (active === id) set({ active: null })
       if (!settings) return
-      update(acted || featureGuideMoment(id) === 'entry'
+      update(acted || featureGuideMoment(id) === 'entry' || featureGuideMoment(id) === 'hint'
         ? settleFeatureGuide(settings, id)
         : recordFeatureGuideClosed(settings, id, Date.now()))
+    },
+
+    withdraw(id) {
+      if (get().active === id) set({ active: null })
     },
 
     settle(id) {

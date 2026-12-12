@@ -1,10 +1,11 @@
 import { compareVersions, parseDotCraftVersion } from './sshMachineRemote'
 
-const FEATURE_GUIDE_IDS = ['creator', 'subagentModels', 'findOutWhy', 'worktrees', 'environments', 'sideChat', 'autoCompact', 'conductor'] as const
+const FEATURE_GUIDE_IDS = ['creator', 'subagentModels', 'findOutWhy', 'worktrees', 'environments', 'sideChat', 'autoCompact', 'conductor', 'liveTranscription'] as const
 
 export type FeatureGuideId = (typeof FEATURE_GUIDE_IDS)[number]
 
-export type FeatureGuideMoment = 'entry' | 'readiness' | 'friction'
+/** A `hint` labels a control at the moment of use, so it ignores the pacing limits. */
+export type FeatureGuideMoment = 'entry' | 'readiness' | 'friction' | 'hint'
 
 const FEATURE_GUIDE_MOMENTS: Record<FeatureGuideId, FeatureGuideMoment> = {
   creator: 'entry',
@@ -14,7 +15,8 @@ const FEATURE_GUIDE_MOMENTS: Record<FeatureGuideId, FeatureGuideMoment> = {
   environments: 'readiness',
   sideChat: 'friction',
   autoCompact: 'readiness',
-  conductor: 'readiness'
+  conductor: 'readiness',
+  liveTranscription: 'hint'
 }
 
 export function featureGuideMoment(id: FeatureGuideId): FeatureGuideMoment {
@@ -106,6 +108,7 @@ export function canShowFeatureGuide(
   if (!state.enabled) return false
   const record = state.guides[id]
   if (record?.settled) return false
+  if (featureGuideMoment(id) === 'hint') return true
   const shown = record?.shown ?? 0
   if (shown >= MAX_SHOWINGS) return false
   if (shown > 0 && (record?.lastClosedAt == null || now - record.lastClosedAt < RETURN_AFTER_MS)) return false
@@ -132,6 +135,7 @@ export function recordReleaseSpotlightShown(state: FeatureGuidesSettings, spotli
 }
 
 export function recordFeatureGuideShown(state: FeatureGuidesSettings, id: FeatureGuideId, now: number): FeatureGuidesSettings {
+  if (featureGuideMoment(id) === 'hint') return state
   const record = state.guides[id] ?? { shown: 0 }
   return {
     ...state,

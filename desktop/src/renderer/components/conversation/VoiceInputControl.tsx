@@ -13,6 +13,7 @@ import type { MessageKey } from '../../../shared/locales'
 import { canTranscribeWithChatGpt, hasVoiceTranscriptionRoute, type VoiceErrorCode } from '../../../shared/voice'
 import { useT } from '../../contexts/LocaleContext'
 import { useComposerEffectsMode } from '../../utils/appearance'
+import { useFeatureGuideStore } from '../../stores/featureGuideStore'
 import { isVoiceProcessingForThread, sessionForThread, useVoiceStore, voiceProcessingIntent } from '../../voice/voiceStore'
 import { isBlockedMicrophonePermission } from '../../voice/microphoneAccess'
 import { ActionTooltip } from '../ui/ActionTooltip'
@@ -54,10 +55,16 @@ function LiveTranscriptToggle({ threadId, waveform }: { threadId: string; wavefo
   const recording = useVoiceStore((state) => (
     state.recording?.threadId === threadId ? state.recording : null
   ))
-  const hintDismissed = useVoiceStore((state) => state.liveTranscriptionHintDismissed)
   const setVisible = useVoiceStore((state) => state.setLiveTranscriptVisible)
-  const dismissHint = useVoiceStore((state) => state.dismissLiveTranscriptionHint)
-  const hint = !hintDismissed && !visible && recording != null
+  const hintActive = useFeatureGuideStore((state) => state.active === 'liveTranscription')
+  const wantsHint = !visible && recording != null
+  const hint = hintActive && wantsHint
+  useEffect(() => {
+    if (!wantsHint) return
+    useFeatureGuideStore.getState().request('liveTranscription')
+    return () => useFeatureGuideStore.getState().withdraw('liveTranscription')
+  }, [wantsHint])
+  const dismissHint = (): void => useFeatureGuideStore.getState().close('liveTranscription', true)
   const label = t(visible ? 'voice.liveTranscript.hide' : 'voice.liveTranscript.show')
   const toggle = (): void => {
     if (!visible) dismissHint()

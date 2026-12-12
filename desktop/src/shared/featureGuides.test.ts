@@ -49,6 +49,17 @@ describe('feature guide scheduling', () => {
     expect(canShowFeatureGuide(state, 'creator', start, false)).toBe(false)
   })
 
+  it('shows a control hint on every use until settled, outside the pacing limits, unless feature tips are off', () => {
+    let state = recordFeatureGuideShown(normalizeFeatureGuides({ initializedAt: start }), 'subagentModels', start)
+    for (let use = 0; use < 3; use += 1) {
+      expect(canShowFeatureGuide(state, 'liveTranscription', start + 60_000, true)).toBe(true)
+      state = recordFeatureGuideShown(state, 'liveTranscription', start + 60_000)
+    }
+    expect(canShowFeatureGuide(state, 'findOutWhy', start + DAY, false)).toBe(true)
+    expect(canShowFeatureGuide({ ...state, enabled: false }, 'liveTranscription', start, false)).toBe(false)
+    expect(canShowFeatureGuide(settleFeatureGuide(state, 'liveTranscription'), 'liveTranscription', start, false)).toBe(false)
+  })
+
   it('keeps distinct subagent chats through a settings round trip', () => {
     let state = recordSubagentChat(normalizeFeatureGuides({}), 'thread-a')
     state = recordSubagentChat(state, 'thread-a')

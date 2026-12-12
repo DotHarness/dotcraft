@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.18.4 |
+| **Version** | 0.19.0 |
 | **Status** | Living |
 | **Date** | 2026-12-12 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
@@ -1123,7 +1123,7 @@ tab and detail. If that detail becomes unavailable, Desktop returns to the Chann
 
 ### 6.9 Feature Guides
 
-Desktop introduces a few signature features when they become useful, never on first launch. Each guide belongs to one moment: **entry** (the person just turned the feature on), **readiness** (their usage shows the feature would help), **friction** (they just hit the problem it solves), or **release** (they just updated to a release that features it). Its form follows [DESIGN.md](../architecture/DESIGN.md#feature-guides).
+Desktop introduces a few signature features when they become useful, never on first launch. Each guide belongs to one moment: **entry** (the person just turned the feature on), **readiness** (their usage shows the feature would help), **friction** (they just hit the problem it solves), **release** (they just updated to a release that features it), or **hint** (they are using a control whose state is easy to miss). Its form follows [DESIGN.md](../architecture/DESIGN.md#feature-guides).
 
 | Guide | Moment | Shows when | Settled when |
 |---|---|---|---|
@@ -1135,10 +1135,12 @@ Desktop introduces a few signature features when they become useful, never on fi
 | Auto-compact | Readiness | an idle chat is set to Auto, Settings' Auto-compact at is Auto, the chat's Auto window is above 400K and at most 1M, and the chat holds 200K to 300K tokens. Shows above the composer's context ring, and its action sets the chat to 400K with a toast that offers Undo | any chat picks an auto-compact size |
 | Side chat | Friction | a second follow-up is queued in one app session while side chats are available. Shows above the queue while the turn runs, and its action sends the newest queued follow-up to a side chat | a side chat has been opened |
 | Find out why | Friction | a retried turn fails again, or turns fail in two different chats in one app session. Shows in place of the mascot's error bubble, and its action starts the same diagnosis | a diagnosis has been started |
+| Live transcription | Hint | a streaming dictation is recording with its live transcript hidden ([voice input §12.1](../features/voice-input.md#121-live-transcript)). Shows above the waveform on every such recording, even while a turn runs, and its action shows the transcript | the waveform or the hint shows the transcript, or the hint is closed |
 | What's new | Release | the app runs a release that features one signature feature, and the installation first initialized feature guides on an earlier release. Shows at app start as a modal, its action opens the featured feature, and Release notes opens the release's page while the guide stays open | it has shown once for that release |
 
 - One guide is visible at a time, only in the normal workspace UI while the window is visible and no turn of the current chat is running. The side chat guide is the exception, because it answers waiting on a running turn. A guide that cannot show when its condition fires tries again at its next trigger.
 - Readiness, friction, and release guides never show during the app session in which feature guides were first initialized, and at most one of them shows per local day. A new installation therefore never sees What's new for the release it installed.
+- A hint guide is exempt from the first-session hold, the daily limit and the showing limits below, because it labels a control the person is already using. It gives up its slot when its moment passes unanswered.
 - A guide shows at most twice. Its primary action settles it. Closing it any other way lets it return once, no sooner than seven days later. What's new is the exception: it shows once per release, because it announces that release.
 - Showing What's new settles the featured feature's own guide, so the feature is not introduced twice. What's new still shows when that guide is already settled, because it announces the release, not the feature.
 - Help › **What's New** opens the What's new modal on demand, even when it has already been shown or Feature tips is turned off, without changing guide state.

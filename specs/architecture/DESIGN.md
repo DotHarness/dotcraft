@@ -1440,9 +1440,8 @@ and state already say.
 - The streaming recording's waveform area spans the remaining toolbar width as
   one frameless, pressable toggle. With Plain effects it holds the bar waveform
   and takes the composer hover fill. With Colorful effects it stays empty and
-  unfilled over the ribbon, marked only by the pointer cursor and tooltip. The
-  first-use hint is a small tooltip-surface coachmark above it with a close
-  button.
+  unfilled over the ribbon, marked only by the pointer cursor and tooltip. Its
+  first-use hint is a feature guide control hint.
 - Appearance › Composer effects controls typing and voice input feedback on
   conversation and welcome Composers regardless of Agent, Plan, or Creator mode.
   Colorful is the default. While recording, the microphone level drives a low, theme-aware
@@ -1994,13 +1993,17 @@ with the conversation.
 
 A feature guide introduces one signature feature when it becomes useful
 ([Desktop §6.9](../clients/desktop-client.md#69-feature-guides)). It shows the
-feature instead of describing it, so a guide without media is not built.
+feature instead of describing it, so a guide without media is not built, except
+the control hint below.
 
-- Three forms. A **coachmark** is a 300px card beside the control it explains, in that
+- Four forms. A **coachmark** is a 300px card beside the control it explains, in that
   control's layer, never covering it. Using the card does not dismiss the control.
   A **spotlight** is a 440px modal dialog, used when the person turns a mode on or
   the feature has no control to stand beside. A **release spotlight** announces a
-  release's feature in What's new and is described below.
+  release's feature in What's new and is described below. A **control hint** is
+  one line on the tooltip surface above a control whose state is easy to miss,
+  with a close button. The line itself is the action. It carries no media,
+  because the control it labels is already in view.
 - Media fills the top of the card edge to edge: real product UI, captured or
   mounted inert, on the brand gradient field in the theme's light or dark variant.
   Coachmark media is 120 to 188px tall, spotlight media about 208px. This band is

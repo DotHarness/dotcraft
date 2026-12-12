@@ -68,7 +68,6 @@ interface VoiceStoreState {
   localErrors: Record<string, VoiceErrorCode | undefined>
   liveTranscript: LiveTranscriptState | null
   alwaysShowLiveTranscription: boolean
-  liveTranscriptionHintDismissed: boolean
   initialize(): void
   setPreferredDeviceId(deviceId: string): void
   setMicrophones(microphones: VoiceMicrophoneOption[]): void
@@ -88,7 +87,6 @@ interface VoiceStoreState {
   clearError(threadId: string): void
   reportError(threadId: string, code: VoiceErrorCode): void
   setLiveTranscriptVisible(threadId: string, visible: boolean): void
-  dismissLiveTranscriptionHint(): void
   setAlwaysShowLiveTranscription(enabled: boolean): Promise<void>
 }
 
@@ -119,7 +117,6 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
   localErrors: {},
   liveTranscript: null,
   alwaysShowLiveTranscription: false,
-  liveTranscriptionHintDismissed: false,
 
   initialize() {
     if (get().initialized) return
@@ -129,8 +126,7 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
     void window.api.settings.get()
       .then((settings) => set({
         preferredDeviceId: settings.voice?.deviceId ?? '',
-        alwaysShowLiveTranscription: settings.voice?.alwaysShowLiveTranscription === true,
-        liveTranscriptionHintDismissed: settings.voice?.liveTranscriptionHintDismissed === true
+        alwaysShowLiveTranscription: settings.voice?.alwaysShowLiveTranscription === true
       }))
       .catch(() => {})
     void get().refreshMicrophonePermission()
@@ -440,12 +436,6 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
     if (live?.threadId !== threadId || live.visible === visible) return
     set({ liveTranscript: { ...live, visible } })
     setComposerVoiceLiveVisible(threadId, live.sessionId, visible)
-  },
-
-  dismissLiveTranscriptionHint() {
-    if (get().liveTranscriptionHintDismissed) return
-    set({ liveTranscriptionHintDismissed: true })
-    void window.api.settings.set({ voice: { liveTranscriptionHintDismissed: true } }).catch(() => {})
   },
 
   async setAlwaysShowLiveTranscription(enabled) {
