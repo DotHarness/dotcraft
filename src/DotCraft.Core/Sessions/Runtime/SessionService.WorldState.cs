@@ -114,9 +114,20 @@ public sealed partial class SessionService
         ProviderReasoningEffort? turnReasoning)
     {
         if (turnReasoning != ProviderReasoningEffort.Persistent
-            || thread.Source.SubAgent != null
-            || isChatGptOAuth)
+            || thread.Source.SubAgent != null)
         {
+            return null;
+        }
+
+        if (isChatGptOAuth)
+        {
+            if (thread.Composition is { InheritPrompt: false })
+            {
+                return (
+                    "ChatGPT subscription Persistent reasoning requires the default prompt and is not supported with a replacement system prompt.",
+                    "persistent_requires_inherited_prompt");
+            }
+
             return null;
         }
 

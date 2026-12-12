@@ -285,7 +285,9 @@ On the subscription shape, DotCraft also emits a `<current_time_reminder>It is y
 thread context item at Turn start, after compaction, and at most once every 3 minutes on subsequent
 mid-turn tool or input boundaries, giving the model periodic time awareness without breaking prompt
 caching on every step. Mid-turn World State draining runs on tool/input boundaries regardless of
-whether the thread has a message board.
+whether the thread has a message board. Because replacing the system prompt suppresses World State,
+subscription Persistent is rejected before sampling on threads whose system prompt is replaced via
+[Thread Composition](../architecture/thread-composition.md).
 
 On the API-key shape, once less than 12 hours remain before the latest returned deadline, the next
 request appends `{"type":"configuration_update","reasoning":{"experimental":{"persistent":{"deadline":"24h"}}}}`

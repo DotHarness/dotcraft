@@ -58,8 +58,12 @@ export function ReasoningLevelsRows(): JSX.Element {
     }
   }, [catalogAvailable, catalogRevision, catalogScopeKey, providers])
 
+  const configuredProviderIds = providerManagementAvailable && providersStatus === 'ready'
+    ? new Set(providers.map((provider) => provider.id.toLowerCase()))
+    : null
   const persistentAdvertised = Array.from(catalogs.values()).some((catalog) =>
-    catalog.models.some((model) =>
+    (configuredProviderIds === null || (catalog.providerId !== null && configuredProviderIds.has(catalog.providerId.toLowerCase())))
+    && catalog.models.some((model) =>
       model.reasoning?.supportedEfforts.some((option) => option.effort === 'persistent')
     )
   )

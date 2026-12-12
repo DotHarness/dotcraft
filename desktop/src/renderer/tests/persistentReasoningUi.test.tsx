@@ -240,6 +240,27 @@ describe('Persistent reasoning UI', () => {
       </LocaleProvider>
     )
     expect(screen.getByRole('switch', { name: 'Persistent mode' })).toBeTruthy()
+
+    act(() => {
+      useConnectionStore.setState({
+        status: 'connected',
+        capabilities: {
+          ...useConnectionStore.getState().capabilities,
+          providerManagement: true
+        }
+      })
+      useProvidersStore.setState({
+        providers: [{ id: 'anthropic', displayName: 'Anthropic', protocol: 'anthropic-messages', authMethod: 'apiKey' }],
+        status: 'ready'
+      })
+    })
+
+    rerender(
+      <LocaleProvider loadSettings={false}>
+        <ReasoningLevelsRows />
+      </LocaleProvider>
+    )
+    expect(screen.queryByRole('switch', { name: 'Persistent mode' })).toBeNull()
   })
 
   it('distinguishes Ultra and Persistent visual states across trigger pill, header, and slider', () => {

@@ -146,6 +146,10 @@ public sealed class PersistentSectionsTests
         };
         Assert.Null(SessionService.ValidatePersistentExecutionConstraints(
             promptOnlyCompositionThread, isChatGptOAuth: false, ProviderReasoningEffort.Persistent));
+        var oauthPromptRejection = SessionService.ValidatePersistentExecutionConstraints(
+            promptOnlyCompositionThread, isChatGptOAuth: true, ProviderReasoningEffort.Persistent);
+        Assert.NotNull(oauthPromptRejection);
+        Assert.Equal("persistent_requires_inherited_prompt", oauthPromptRejection.Value.ErrorCode);
     }
 
     private static WorldStateContext Budget(string turnId, DateTimeOffset deadline) =>
