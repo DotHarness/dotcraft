@@ -1,5 +1,5 @@
 ---
-version: "0.18.4"
+version: "0.19.0"
 name: "DotCraft Desktop"
 description: "Quiet operational desktop UI for repeated agent work."
 colors:
@@ -1430,6 +1430,19 @@ and state already say.
   numerals, right alignment, and no wrapping, independent of toolbar gaps. The
   primary action stays outside the group. Voice buttons are 32px standard and
   28px compact.
+- A streaming dictation writes its live transcript into the editor at the caret.
+  New words fade in from `--accent-text` at 20% opacity to the text color over
+  500 ms, staggered 30 ms per word up to 120 ms. Reduced motion shows them at once.
+- A hidden live transcript collapses the editor to zero height over 220 ms
+  (`cubic-bezier(0.2, 0, 0, 1)`) and fades it over 150 ms, leaving the footer.
+  Showing it reverses the motion, with the fade 40 ms behind. Reduced motion
+  switches at once.
+- The streaming recording's waveform area spans the remaining toolbar width as
+  one frameless, pressable toggle. With Plain effects it holds the bar waveform
+  and takes the composer hover fill. With Colorful effects it stays empty and
+  unfilled over the ribbon, marked only by the pointer cursor and tooltip. The
+  first-use hint is a small tooltip-surface coachmark above it with a close
+  button.
 - Appearance › Composer effects controls typing and voice input feedback on
   conversation and welcome Composers regardless of Agent, Plan, or Creator mode.
   Colorful is the default. While recording, the microphone level drives a low, theme-aware

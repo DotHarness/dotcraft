@@ -25,6 +25,7 @@ import type { BrowserFamily } from '../../../shared/chromeSetup'
 import { usePetEditorBridge } from '../desktopPet/editorBridge'
 import { useRichInputSelectionReferences } from './useRichInputSelectionReferences'
 import { useSkillRefIcons } from './useSkillRefIcons'
+import { RichInputDictation, type RichInputDictationHandle } from './richInputDictation'
 
 const MAX_ROWS = 8
 const MAX_TEXT_LEN = 100_000
@@ -35,7 +36,7 @@ type RefType = 'file' | 'skill' | 'thread' | 'project' | 'browser'
 type RichInputContent = string | { text?: string; segments?: ComposerDraftSegment[] }
 type SelectionRange = { start: number; end: number }
 
-export interface RichInputAreaHandle {
+export interface RichInputAreaHandle extends RichInputDictationHandle {
   getText: () => string
   getSegments: () => ComposerDraftSegment[]
   getSelectionRange: () => SelectionRange | null
@@ -361,6 +362,15 @@ export const RichInputArea = forwardRef(function RichInputArea(
     const compositionJustEndedRef = useRef(false)
     const compositionResetTimerRef = useRef<number | null>(null)
     const [showPh, setShowPh] = useState(true)
+    const dictationChangedRef = useRef<() => void>(() => {})
+    const dictationRef = useRef<RichInputDictation | null>(null)
+    dictationRef.current ??= new RichInputDictation({
+      editor: () => editorRef.current,
+      isComposing: () => compositionActiveRef.current,
+      changed: () => dictationChangedRef.current()
+    })
+    const dictation = dictationRef.current
+    useEffect(() => () => dictation.dispose(), [dictation])
     useSkillRefIcons(editorRef)
 
     const clearCompositionJustEndedTimer = useCallback((): void => {
@@ -470,6 +480,7 @@ export const RichInputArea = forwardRef(function RichInputArea(
     const clear = useCallback((): void => {
       const el = editorRef.current
       if (!el) return
+      dictation.freeze()
       el.innerHTML = ''
       onAtQuery?.(null)
       onSlashQuery?.(null)
@@ -481,7 +492,7 @@ export const RichInputArea = forwardRef(function RichInputArea(
       lastSelectionRangeRef.current = { start: 0, end: 0 }
       onSelectionChange?.({ start: 0, end: 0 })
       onContentChange?.()
-    }, [adjustHeight, onAtQuery, onCommandQuery, onContentChange, onSelectionChange, onSkillQuery, onSlashQuery])
+    }, [adjustHeight, dictation, onAtQuery, onCommandQuery, onContentChange, onSelectionChange, onSkillQuery, onSlashQuery])
 
     const focusEditor = useCallback((): void => {
       editorRef.current?.focus()
@@ -738,6 +749,7 @@ export const RichInputArea = forwardRef(function RichInputArea(
       (text: string): void => {
         const el = editorRef.current
         if (!el) return
+        dictation.freeze()
         el.textContent = text
         commandQueryRangeRef.current = null
         onAtQuery?.(null)
@@ -756,13 +768,14 @@ export const RichInputArea = forwardRef(function RichInputArea(
         })
         onContentChange?.()
       },
-      [adjustHeight, onAtQuery, onCommandQuery, onContentChange, onSelectionChange, onSkillQuery, onSlashQuery, syncEmpty]
+      [adjustHeight, dictation, onAtQuery, onCommandQuery, onContentChange, onSelectionChange, onSkillQuery, onSlashQuery, syncEmpty]
     )
 
     const setStructuredContent = useCallback(
       (segments: ComposerDraftSegment[]): void => {
         const el = editorRef.current
         if (!el) return
+        dictation.freeze()
         replaceEditorContentFromSegments(el, segments)
         if (serializeEditor(el).length > MAX_TEXT_LEN) {
           truncateEditorDomToSerializedLength(el, MAX_TEXT_LEN)
@@ -785,7 +798,7 @@ export const RichInputArea = forwardRef(function RichInputArea(
         })
         onContentChange?.()
       },
-      [adjustHeight, onAtQuery, onCommandQuery, onContentChange, onSelectionChange, onSkillQuery, onSlashQuery, syncEmpty]
+      [adjustHeight, dictation, onAtQuery, onCommandQuery, onContentChange, onSelectionChange, onSkillQuery, onSlashQuery, syncEmpty]
     )
 
     // `segments` is the whole content, not a set of annotations on `text`: when it is
@@ -829,9 +842,17 @@ export const RichInputArea = forwardRef(function RichInputArea(
         insertProjectTag,
         insertBrowserTag,
         setContent,
-        setPlainText
+        setPlainText,
+        beginDictation: (start) => dictation.beginDictation(start),
+        setDictationVisible: (visible: boolean) => dictation.setDictationVisible(visible),
+        hasDraftContent: () => dictation.hasDraftContent(),
+        updateDictation: (text: string) => dictation.updateDictation(text),
+        finishDictation: (text: string) => dictation.finishDictation(text),
+        cancelDictation: () => dictation.cancelDictation(),
+        releaseDictation: () => dictation.releaseDictation()
       }),
       [
+        dictation,
         getText,
         getSegments,
         getSelectionRange,
@@ -931,6 +952,7 @@ export const RichInputArea = forwardRef(function RichInputArea(
     }, [onAtQuery, onSkillQuery, onSlashQuery])
 
     const onInput = useCallback((): void => {
+      dictation.freeze()
       syncEmpty()
       adjustHeight()
       syncCommandQuery()
@@ -947,7 +969,14 @@ export const RichInputArea = forwardRef(function RichInputArea(
         captureSelectionRange()
         onContentChange?.()
       }
-    }, [adjustHeight, captureSelectionRange, emitTriggerQueries, onContentChange, syncCommandQuery, syncEmpty])
+    }, [adjustHeight, captureSelectionRange, dictation, emitTriggerQueries, onContentChange, syncCommandQuery, syncEmpty])
+
+    dictationChangedRef.current = () => {
+      syncEmpty()
+      adjustHeight()
+      captureSelectionRange()
+      onContentChange?.()
+    }
 
     const captureSelectionAndSyncCommandQuery = useCallback((): void => {
       captureSelectionRange()
@@ -1055,7 +1084,8 @@ export const RichInputArea = forwardRef(function RichInputArea(
       clearCompositionJustEndedTimer()
       compositionActiveRef.current = true
       compositionJustEndedRef.current = false
-    }, [clearCompositionJustEndedTimer])
+      dictation.freeze()
+    }, [clearCompositionJustEndedTimer, dictation])
 
     const onCompositionEnd = useCallback((): void => {
       compositionActiveRef.current = false
@@ -1065,7 +1095,8 @@ export const RichInputArea = forwardRef(function RichInputArea(
         compositionJustEndedRef.current = false
         compositionResetTimerRef.current = null
       }, 0)
-    }, [clearCompositionJustEndedTimer])
+      dictation.compositionEnded()
+    }, [clearCompositionJustEndedTimer, dictation])
 
     const insertClipboardSegmentsAtCaret = useCallback(
       (segments: ComposerDraftSegment[]): void => {
@@ -1176,6 +1207,26 @@ export const RichInputArea = forwardRef(function RichInputArea(
             color: var(--composer-placeholder, var(--text-dimmed));
             pointer-events: none;
             position: absolute;
+          }
+          .rich-input-area[data-dictation-caret="hidden"] {
+            caret-color: transparent;
+          }
+          .dc-dictation-word {
+            animation: dc-dictation-word 500ms ease-in-out both;
+          }
+          @keyframes dc-dictation-word {
+            0% { color: var(--accent-text); opacity: 0.2; }
+            18% { color: var(--accent-text); }
+            48% { opacity: 1; }
+            100% { color: inherit; opacity: 1; }
+          }
+          html[data-reduce-motion="on"] .dc-dictation-word {
+            animation: none;
+          }
+          @media (prefers-reduced-motion: reduce) {
+            html:not([data-reduce-motion="off"]) .dc-dictation-word {
+              animation: none;
+            }
           }
           .rich-input-area[data-chrome="default"]:focus {
             border-color: var(--border-active);

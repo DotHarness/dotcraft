@@ -32,3 +32,98 @@
 .square {
   display: block;
 }
+
+.liveTranscript {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  align-items: center;
+}
+
+.liveToggle {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  align-items: center;
+  padding: 0 6px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--composer-footer-text);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.liveToggle[data-waveform]:hover:not(:disabled) {
+  background: var(--sidebar-control-hover);
+}
+
+.liveToggle:disabled {
+  cursor: default;
+}
+
+.liveToggle:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
+  outline-offset: 2px;
+}
+
+.liveHint {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 4px 4px 10px;
+  border-radius: 10px;
+  background: var(--tooltip-bg);
+  box-shadow: var(--tooltip-shadow);
+  color: var(--tooltip-text);
+  font-size: var(--type-ui-size);
+  white-space: nowrap;
+}
+
+.liveHintAction {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.liveHintClose {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.liveHintClose:hover {
+  background: var(--sidebar-control-hover);
+  color: var(--text-primary);
+}
+
+.editorFrame {
+  overflow: clip;
+  overflow-clip-margin: 6px;
+  interpolate-size: allow-keywords;
+  transition: height 220ms cubic-bezier(0.2, 0, 0, 1), opacity 150ms ease 40ms;
+}
+
+.editorFrame[data-hidden] {
+  height: 0;
+  opacity: 0;
+  transition: height 220ms cubic-bezier(0.2, 0, 0, 1), opacity 150ms ease;
+}

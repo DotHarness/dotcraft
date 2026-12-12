@@ -41,6 +41,7 @@ const SECTION_ENTRIES: SectionEntry[] = [
   { panel: 'appearance', key: 'settings.appearance.contrast.label' },
   { panel: 'voice', key: 'settings.voice.microphone.title', keywords: 'microphone' },
   { panel: 'voice', key: 'settings.voice.models.title', keywords: 'whisper' },
+  { panel: 'voice', key: 'settings.voice.liveTranscription.label', keywords: 'dictation transcript' },
   { panel: 'personalization', key: 'settings.personalization.group.memory' },
   { panel: 'sourceControl', key: 'settings.sourceControl.provider.label', keywords: 'git perforce' },
   { panel: 'hooks', key: 'settings.hooks.pluginTrust.title' }

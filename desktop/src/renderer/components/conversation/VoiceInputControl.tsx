@@ -4,15 +4,16 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type PointerEvent as ReactPointerEvent
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode
 } from 'react'
-import { Mic, RotateCcw, Square } from 'lucide-react'
+import { Mic, RotateCcw, Square, X } from 'lucide-react'
 
 import type { MessageKey } from '../../../shared/locales'
 import { canTranscribeWithChatGpt, hasVoiceTranscriptionRoute, type VoiceErrorCode } from '../../../shared/voice'
 import { useT } from '../../contexts/LocaleContext'
 import { useComposerEffectsMode } from '../../utils/appearance'
-import { sessionForThread, useVoiceStore, voiceProcessingIntent } from '../../voice/voiceStore'
+import { isVoiceProcessingForThread, sessionForThread, useVoiceStore, voiceProcessingIntent } from '../../voice/voiceStore'
 import { isBlockedMicrophonePermission } from '../../voice/microphoneAccess'
 import { ActionTooltip } from '../ui/ActionTooltip'
 import { Spinner } from '../ui/Spinner'
@@ -27,7 +28,73 @@ interface VoiceInputControlProps {
 }
 
 export function ComposerVoiceInputStatus({ threadId }: VoiceInputControlProps): JSX.Element | null {
-  return useComposerEffectsMode() === 'plain' ? <VoiceInputStatus threadId={threadId} /> : null
+  const plain = useComposerEffectsMode() === 'plain'
+  const live = useVoiceStore((state) => liveTranscriptFor(state, threadId) != null)
+  if (live) return <LiveTranscriptToggle threadId={threadId} waveform={plain} />
+  return plain ? <VoiceInputStatus threadId={threadId} /> : null
+}
+
+/** A live transcript left behind by a session that never ended must not keep the editor collapsed. */
+function liveTranscriptFor(state: ReturnType<typeof useVoiceStore.getState>, threadId: string) {
+  const live = state.liveTranscript
+  if (live?.threadId !== threadId) return null
+  const active = state.recording?.threadId === threadId
+    || isVoiceProcessingForThread(state.snapshot, state.finalizing?.threadId, threadId)
+  return active ? live : null
+}
+
+export function LiveTranscriptEditorFrame({ threadId, children }: { threadId: string; children: ReactNode }): JSX.Element {
+  const hidden = useVoiceStore((state) => liveTranscriptFor(state, threadId)?.visible === false)
+  return <div className={styles.editorFrame} data-hidden={hidden || undefined}>{children}</div>
+}
+
+function LiveTranscriptToggle({ threadId, waveform }: { threadId: string; waveform: boolean }): JSX.Element {
+  const t = useT()
+  const visible = useVoiceStore((state) => state.liveTranscript?.visible ?? false)
+  const recording = useVoiceStore((state) => (
+    state.recording?.threadId === threadId ? state.recording : null
+  ))
+  const hintDismissed = useVoiceStore((state) => state.liveTranscriptionHintDismissed)
+  const setVisible = useVoiceStore((state) => state.setLiveTranscriptVisible)
+  const dismissHint = useVoiceStore((state) => state.dismissLiveTranscriptionHint)
+  const hint = !hintDismissed && !visible && recording != null
+  const label = t(visible ? 'voice.liveTranscript.hide' : 'voice.liveTranscript.show')
+  const toggle = (): void => {
+    if (!visible) dismissHint()
+    setVisible(threadId, !visible)
+  }
+  return (
+    <div className={styles.liveTranscript}>
+      {hint && (
+        <div className={styles.liveHint}>
+          <button type="button" className={styles.liveHintAction} onClick={toggle}>
+            {t('voice.liveTranscript.hint')}
+          </button>
+          <button
+            type="button"
+            className={styles.liveHintClose}
+            aria-label={t('voice.liveTranscript.dismissHint')}
+            onClick={dismissHint}
+          >
+            <X size={12} aria-hidden />
+          </button>
+        </div>
+      )}
+      <ActionTooltip label={hint ? '' : label} placement="top" wrapperStyle={liveToggleWrapperStyle}>
+        <button
+          type="button"
+          className={styles.liveToggle}
+          data-waveform={waveform || undefined}
+          aria-label={label}
+          aria-pressed={visible}
+          disabled={!recording}
+          onClick={toggle}
+        >
+          {waveform && recording && <VoiceWaveform level={recording.level} />}
+        </button>
+      </ActionTooltip>
+    </div>
+  )
 }
 
 export function VoiceInputStatus({ threadId }: VoiceInputControlProps): JSX.Element | null {
@@ -431,6 +498,12 @@ function DownloadRing({ progress }: { progress: number }): JSX.Element {
 function formatElapsed(elapsedMs: number): string {
   const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1_000))
   return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, '0')}`
+}
+
+const liveToggleWrapperStyle: CSSProperties = {
+  display: 'flex',
+  flex: 1,
+  minWidth: 0
 }
 
 const waveformStatusStyle: CSSProperties = {

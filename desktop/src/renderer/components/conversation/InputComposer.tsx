@@ -112,8 +112,9 @@ import { ACTION_SHORTCUTS } from '../ui/shortcutKeys'
 import { useChoiceDialog } from '../ui/ConfirmDialog'
 import { ConversationColumn } from './ConversationColumn'
 import { resolveComposerMascotEffectState } from './composerMascotEffectState'
-import { ComposerVoiceInputStatus, VoiceInputControl } from './VoiceInputControl'
+import { ComposerVoiceInputStatus, LiveTranscriptEditorFrame, VoiceInputControl } from './VoiceInputControl'
 import { useComposerProvider } from './useComposerProvider'
+import { richInputVoiceLive } from './richInputDictation'
 import { registerComposerVoiceTarget } from '../../voice/composerDraftBridge'
 import { shouldUseCompactVoiceFooter, useVoiceStore, voiceProcessingIntent } from '../../voice/voiceStore'
 import {
@@ -290,6 +291,7 @@ function InputComposerCore({
   const [historyCursor, setHistoryCursor] = useState<number | null>(null)
   const [mascotBounce, setMascotBounce] = useState(0)
   const richRef = useRef<RichInputAreaHandle>(null)
+  const voiceLive = useMemo(() => richInputVoiceLive(richRef), [])
   const [hydratedThreadId, setHydratedThreadId] = useState<string | null>(null)
   const [appliedPrefillRequestId, setAppliedPrefillRequestId] = useState<number | null>(null)
   const threadReferences = useComposerThreadReferences(threadId, richRef, { crossProject: conductor })
@@ -1302,8 +1304,9 @@ function InputComposerCore({
         images: [...draft.images]
       }
     },
-    submit: sendMessage
-  }), [applyComposerSnapshot, captureComposerDraft, sendMessage, threadId])
+    submit: sendMessage,
+    live: voiceLive
+  }), [applyComposerSnapshot, captureComposerDraft, sendMessage, threadId, voiceLive])
 
   useEffect(() => () => {
     if (transientVoiceOrigin) void useVoiceStore.getState().discardOrigin(threadId)
@@ -1805,58 +1808,60 @@ function InputComposerCore({
                 threadMentions={threadReferences.mentions}
                 browserMentions={browserMentions}
               />
-              <RichInputArea
-                ref={richRef}
-                chrome="minimal"
-                suggestion={promptSuggestion.suggestion}
-                suggestionHint={t('composer.promptSuggestionHint')}
-                onAcceptSuggestion={() => {
-                  const value = promptSuggestion.accept()
-                  if (value) {
-                    richRef.current?.setPlainText(value)
-                    richRef.current?.setSelectionRange({ start: value.length, end: value.length })
+              <LiveTranscriptEditorFrame threadId={threadId}>
+                <RichInputArea
+                  ref={richRef}
+                  chrome="minimal"
+                  suggestion={promptSuggestion.suggestion}
+                  suggestionHint={t('composer.promptSuggestionHint')}
+                  onAcceptSuggestion={() => {
+                    const value = promptSuggestion.accept()
+                    if (value) {
+                      richRef.current?.setPlainText(value)
+                      richRef.current?.setSelectionRange({ start: value.length, end: value.length })
+                    }
+                  }}
+                  onDismissSuggestion={promptSuggestion.dismiss}
+                  disabled={isWaitingApproval || isWaitingInput}
+                  suppressSubmit={showMentionPopover || showCommandPopover || showSkillPopover || persistentPickerOpen || modelLoading}
+                  voiceOrigin={threadId}
+                  onToggleModeShortcut={!ownsModeControls ? undefined : () => {
+                    void toggleMode()
+                  }}
+                  onHistoryNavigate={handleHistoryNavigate}
+                  historyNavigationActive={historyCursor !== null}
+                  placeholder={
+                    isWaitingApproval
+                      ? t('composer.placeholder.approval')
+                      : isWaitingInput
+                        ? t('composer.placeholder.userInput')
+                        : goalComposeMode
+                          ? t('goal.objective.placeholder')
+                          : !hasProfile && ownsModeControls && threadMode === 'plan'
+                            ? t('composer.placeholder.plan')
+                            : placeholder ?? t('composer.placeholder.ask')
                   }
-                }}
-                onDismissSuggestion={promptSuggestion.dismiss}
-                disabled={isWaitingApproval || isWaitingInput}
-                suppressSubmit={showMentionPopover || showCommandPopover || showSkillPopover || persistentPickerOpen || modelLoading}
-                voiceOrigin={threadId}
-                onToggleModeShortcut={!ownsModeControls ? undefined : () => {
-                  void toggleMode()
-                }}
-                onHistoryNavigate={handleHistoryNavigate}
-                historyNavigationActive={historyCursor !== null}
-                placeholder={
-                  isWaitingApproval
-                    ? t('composer.placeholder.approval')
-                    : isWaitingInput
-                      ? t('composer.placeholder.userInput')
-                      : goalComposeMode
-                        ? t('goal.objective.placeholder')
-                        : !hasProfile && ownsModeControls && threadMode === 'plan'
-                          ? t('composer.placeholder.plan')
-                          : placeholder ?? t('composer.placeholder.ask')
-                }
-                onSubmit={(options) => {
-                  promptSuggestion.dismiss()
-                  submitOrStopVoice(options)
-                }}
-                onAtQuery={remoteWorkspace ? undefined : handleAtQuery}
-                onSlashQuery={handleSlashQuery}
-                onCommandQuery={handleCommandQuery}
-                onSkillQuery={handleSkillQuery}
-                onContentChange={handleComposerContentChange}
-                onFocusChange={setEditorFocused}
-                onPasteImage={onPasteImage}
-                onPasteText={pastedText.onPasteText}
-                onPasteTextOversized={() => {
-                  addToast(
-                    t('input.truncated', { max: MAX_TEXT_LENGTH.toLocaleString() }),
-                    'warning'
-                  )
-                }}
-                refCatalog={richRefCatalog}
-              />
+                  onSubmit={(options) => {
+                    promptSuggestion.dismiss()
+                    submitOrStopVoice(options)
+                  }}
+                  onAtQuery={remoteWorkspace ? undefined : handleAtQuery}
+                  onSlashQuery={handleSlashQuery}
+                  onCommandQuery={handleCommandQuery}
+                  onSkillQuery={handleSkillQuery}
+                  onContentChange={handleComposerContentChange}
+                  onFocusChange={setEditorFocused}
+                  onPasteImage={onPasteImage}
+                  onPasteText={pastedText.onPasteText}
+                  onPasteTextOversized={() => {
+                    addToast(
+                      t('input.truncated', { max: MAX_TEXT_LENGTH.toLocaleString() }),
+                      'warning'
+                    )
+                  }}
+                  refCatalog={richRefCatalog}
+                />
+              </LiveTranscriptEditorFrame>
             </div>
           </div>
         }

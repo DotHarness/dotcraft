@@ -64,7 +64,7 @@ export function registerVoiceIpc(host: VoiceHost, ipc: WindowIpcMain): () => Pro
         return host.isChatGptTranscriptionEnabled() && auth?.accountId === accountId ? auth : null
       }
       return service.beginStream(threadId, sampleRate, { ownerId: id, signal: owner.controller.signal },
-        (sessionId, onStop) => new VoiceStreamSession(sessionId, sampleRate, readAuth, onStop))
+        (sessionId, onStop, onTranscript) => new VoiceStreamSession(sessionId, sampleRate, readAuth, onStop, onTranscript))
     })
   })
   ipc.on('voice:append-stream', (_event, sessionId: string, frame: ArrayBuffer) => {

@@ -166,7 +166,7 @@ export class VoiceRuntimeService {
     threadId: string,
     sampleRate: number,
     context: VoiceSessionContext,
-    create: (id: string, onStop: () => void) => VoiceStream
+    create: (id: string, onStop: () => void, onTranscript: (text: string) => void) => VoiceStream
   ): string | null {
     context.signal.throwIfAborted()
     if (typeof threadId !== 'string' || !threadId.trim() || threadId.length > 256 ||
@@ -184,6 +184,11 @@ export class VoiceRuntimeService {
       const current = this.sessions.get(sessionId)
       if (current?.phase === 'recording') {
         this.emitSession({ ...toPublicSession(current), type: 'stop-requested' }, context.ownerId)
+      }
+    }, (transcript) => {
+      const current = this.sessions.get(sessionId)
+      if (current && !current.discarded && current.phase !== 'retryable') {
+        this.emitSession({ ...toPublicSession(current), type: 'transcript', transcript }, context.ownerId)
       }
     })
     this.sessions.set(sessionId, {

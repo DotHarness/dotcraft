@@ -14,11 +14,15 @@ import { useThreadStore } from '../stores/threadStore'
 import { VoiceAudioCapture, VoiceCaptureError } from './audioCapture'
 import {
   appendVoiceTranscript,
+  beginComposerVoiceLive,
+  cancelComposerVoiceLive,
   captureComposerVoiceSubmitter,
   forgetComposerVoiceOrigin,
   isAvailableComposerVoiceOrigin,
   releaseComposerVoiceSubmitter,
-  retainComposerVoiceSubmitter
+  retainComposerVoiceSubmitter,
+  setComposerVoiceLiveVisible,
+  updateComposerVoiceLive
 } from './composerDraftBridge'
 import { requestMicrophoneAccess } from './microphoneAccess'
 import { registerVoiceOriginCleanup } from './voiceOriginCleanupBridge'
@@ -40,6 +44,12 @@ interface VoiceFinalizingState {
   sessionId?: string
 }
 
+interface LiveTranscriptState {
+  threadId: string
+  sessionId: string
+  visible: boolean
+}
+
 export interface VoiceMicrophoneOption {
   deviceId: string
   label: string
@@ -56,6 +66,9 @@ interface VoiceStoreState {
   microphonePermission: VoiceMicrophonePermissionStatus
   deviceFallback: boolean
   localErrors: Record<string, VoiceErrorCode | undefined>
+  liveTranscript: LiveTranscriptState | null
+  alwaysShowLiveTranscription: boolean
+  liveTranscriptionHintDismissed: boolean
   initialize(): void
   setPreferredDeviceId(deviceId: string): void
   setMicrophones(microphones: VoiceMicrophoneOption[]): void
@@ -74,6 +87,9 @@ interface VoiceStoreState {
   retry(sessionId: string): Promise<void>
   clearError(threadId: string): void
   reportError(threadId: string, code: VoiceErrorCode): void
+  setLiveTranscriptVisible(threadId: string, visible: boolean): void
+  dismissLiveTranscriptionHint(): void
+  setAlwaysShowLiveTranscription(enabled: boolean): Promise<void>
 }
 
 const EMPTY_SNAPSHOT: VoiceRuntimeSnapshot = {
@@ -101,6 +117,9 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
   microphonePermission: 'unknown',
   deviceFallback: false,
   localErrors: {},
+  liveTranscript: null,
+  alwaysShowLiveTranscription: false,
+  liveTranscriptionHintDismissed: false,
 
   initialize() {
     if (get().initialized) return
@@ -108,7 +127,11 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
     set({ initialized: true })
     void window.api.voice.getSnapshot().then((snapshot) => applySnapshot(set, snapshot)).catch(() => {})
     void window.api.settings.get()
-      .then((settings) => set({ preferredDeviceId: settings.voice?.deviceId ?? '' }))
+      .then((settings) => set({
+        preferredDeviceId: settings.voice?.deviceId ?? '',
+        alwaysShowLiveTranscription: settings.voice?.alwaysShowLiveTranscription === true,
+        liveTranscriptionHintDismissed: settings.voice?.liveTranscriptionHintDismissed === true
+      }))
       .catch(() => {})
     void get().refreshMicrophonePermission()
     if (typeof window.api.voice.onSnapshot === 'function') {
@@ -116,6 +139,13 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
     }
     if (typeof window.api.voice.onSessionEvent === 'function') {
       window.api.voice.onSessionEvent((event) => {
+        if (event.type === 'transcript') {
+          updateComposerVoiceLive(event.threadId, event.sessionId, event.transcript ?? '')
+          return
+        }
+        if (event.type === 'discarded' || event.phase === 'retryable') {
+          cancelComposerVoiceLive(event.threadId, event.sessionId)
+        }
         if (event.sessionId === capture?.streamId) {
           if (event.type === 'stop-requested') void get().stopRecording('insert')
           if (event.type === 'discarded') void get().abortRecording()
@@ -241,10 +271,21 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
         return
       }
       capture = startedCapture
+      const streamId = startedCapture.streamId
+      const liveVisible = streamId
+        ? beginComposerVoiceLive(threadId, streamId, {
+          alwaysShow: settings?.voice?.alwaysShowLiveTranscription === true,
+          reveal: () => get().setLiveTranscriptVisible(threadId, true),
+          ended: () => {
+            if (get().liveTranscript?.sessionId === streamId) set({ liveTranscript: null })
+          }
+        })
+        : null
       performance.mark('voice.recording')
       captureStartup = null
       const startedAt = performance.now()
       set({
+        liveTranscript: streamId && liveVisible !== null ? { threadId, sessionId: streamId, visible: liveVisible } : null,
         recording: { threadId, startedAt, elapsedMs: 0, level: 0, localOnly },
         microphonePermission: 'granted',
         localErrors: { ...get().localErrors, [threadId]: undefined }
@@ -356,9 +397,11 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
   async abortRecording() {
     captureStartup = null
     const activeCapture = capture
+    const threadId = get().recording?.threadId
     capture = null
     clearElapsedTimer()
     set({ recording: null })
+    if (threadId && activeCapture?.streamId) cancelComposerVoiceLive(threadId, activeCapture.streamId)
     if (activeCapture) await cancelCapture(activeCapture)
   },
 
@@ -390,6 +433,24 @@ export const useVoiceStore = create<VoiceStoreState>((set, get) => ({
 
   clearError(threadId) {
     set({ localErrors: { ...get().localErrors, [threadId]: undefined } })
+  },
+
+  setLiveTranscriptVisible(threadId, visible) {
+    const live = get().liveTranscript
+    if (live?.threadId !== threadId || live.visible === visible) return
+    set({ liveTranscript: { ...live, visible } })
+    setComposerVoiceLiveVisible(threadId, live.sessionId, visible)
+  },
+
+  dismissLiveTranscriptionHint() {
+    if (get().liveTranscriptionHintDismissed) return
+    set({ liveTranscriptionHintDismissed: true })
+    void window.api.settings.set({ voice: { liveTranscriptionHintDismissed: true } }).catch(() => {})
+  },
+
+  async setAlwaysShowLiveTranscription(enabled) {
+    set({ alwaysShowLiveTranscription: enabled })
+    await window.api.settings.set({ voice: { alwaysShowLiveTranscription: enabled } })
   },
 
   reportError(threadId, code) {

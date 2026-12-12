@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.18.3 |
+| **Version** | 0.19.0 |
 | **Status** | Living |
 | **Date** | 2026-12-12 |
 | **Related Specs** | [OpenAI Subscription Auth](../architecture/openai-subscription-auth.md), [Design System](../architecture/DESIGN.md), [Desktop Client](../clients/desktop-client.md) |
@@ -40,7 +40,7 @@ The feature is owned by Desktop. Audio, model state, and transcription jobs do n
 - Voice chat, text-to-speech, or live conversational audio.
 - Other cloud speech providers, API-key speech services, or provider selection.
 - AppServer, SDK, CLI, Channel, or protocol methods for speech-to-text.
-- Displaying partial transcripts or model-based transcript cleanup.
+- Model-based transcript cleanup.
 - Automatic fallback to the local model after a ChatGPT transcription failure.
 - Linux support.
 - Custom model import, model selection, model updates, or manual language selection.
@@ -113,9 +113,9 @@ Main refreshes availability, without keeping the token, when the AppServer conne
 
 ### 6.1 Streaming dictation
 
-When the ChatGPT route is available and the execution slot is free, Main reserves it for the recording. It reads authentication once for the handshake and opens the ChatGPT backend V1 WebSocket at `/dictation/stream?dictation_surface=composer&client_type=desktop`. Capture proceeds during setup. Main sends `session.start` with mono PCM16 at the actual capture rate, server VAD, automatic language and final-only delivery. Buffer initial audio until `session.started`, then send ordered `audio.append` frames.
+When the ChatGPT route is available and the execution slot is free, Main reserves it for the recording. It reads authentication once for the handshake and opens the ChatGPT backend V1 WebSocket at `/dictation/stream?dictation_surface=composer&client_type=desktop`. Capture proceeds during setup. Main sends `session.start` with mono PCM16 at the actual capture rate, server VAD, automatic language and `segment` delivery. Buffer initial audio until `session.started`, then send ordered `audio.append` frames.
 
-Stop drains the capture processor, appends 250 ms of silence to nonempty streams and sends `session.close`. A server stop request ends recording with insert intent. Accumulate the latest final revision per utterance in first-seen order. Wait for the server's closed session update before committing one transcript. No partial text reaches the draft. A successful empty result changes nothing.
+Stop drains the capture processor, appends 250 ms of silence to nonempty streams and sends `session.close`. A server stop request ends recording with insert intent. Keep the latest revision per utterance in first-seen order. A `transcript.final` replaces that utterance's segment text. While recording, every segment or final sends the owning window a `transcript` session event carrying the joined live text (§12.1). Wait for the server's closed session update before committing one transcript from the finals. A successful empty result changes nothing.
 
 Capture retains a WebM recording from the same microphone for recovery. A transport or transcription failure can use one whole-recording request after stop, replacing any incomplete text. Cancellation, confirmed silence, authorization failures and rate limits do not trigger automatic recovery. Closing a window, removing the origin, disabling cloud transcription or losing the authenticated account stops its live stream and suppresses late results. Never forward recovery audio to a different account.
 
@@ -214,7 +214,7 @@ Successful audio is deleted once the completion is accepted for writeback. Faile
 | No route | ChatGPT route unavailable and model missing. Microphone opens first-use setup. |
 | Downloading | Model downloading and ChatGPT unavailable. The microphone slot shows only a compact progress ring. |
 | Idle | Microphone enabled when device and queue state allow. |
-| Recording | Elapsed time, live waveform, and inline Stop. |
+| Recording | Elapsed time, live waveform, and inline Stop. A streaming recording also writes its live transcript into the editor, and its waveform shows or hides it (§12.1). |
 | Finalizing, queued, transcribing | Frozen duration. The control that ended the recording shows a spinner at full strength until the transcript lands: the microphone slot for insert, Send for send. The other stays disabled. No status text. |
 | Retryable | Microphone becomes Retry; no inline error row. `usage-limit`, `auth-required`, and `network-error` tooltips name the recovery. |
 | Queue full | Microphone disabled with a tooltip explaining another voice input is processing. |
@@ -253,6 +253,19 @@ A transcript applies to the latest draft, not the draft or caret captured when r
 
 The append operates on structured Composer content: existing file, command, skill, image, and attachment data is unchanged; the transcript becomes or extends the trailing text segment and is never reinterpreted as a mention. A mounted Composer updates immediately and moves the selection to the end; an unmounted or hidden one updates the stored draft and applies it when it is shown again. A `send` that runs while its Composer is hidden is not applied again on return. The Composer text-length limit stays authoritative.
 
+### 12.1 Live transcript
+
+A streaming ChatGPT recording (§6.1) shows its transcript in the originating editor while the user speaks. Local Whisper, a recording queued behind another transcription, and inline answer inputs keep the final-only insertion above.
+
+1. Recording start fixes an insertion point at the caret. A selection collapses to its end, and an editor without a caret uses the end. Each live update rewrites the live range in place, so text already shown and the caret stay put. Spacing follows the neighbouring characters: a space between words, none before punctuation or between CJK characters.
+2. Newly arrived words fade in from the accent color over 500 ms, staggered 30 ms per word and capped at 120 ms. Reduced motion shows them at once. When the draft was empty at start, the caret stays hidden until the user moves it.
+3. Live text is ordinary draft text: Send, draft persistence and the length limit see it. Typing, pasting, or the Composer replacing or clearing its content freezes the text shown so far, and later speech continues at the caret. IME composition defers updates until it ends.
+4. Completion replaces the live range with the final transcript instead of appending it again. Whole-recording recovery replaces it the same way. `send` then follows §10.2.
+5. Escape, discard, failure or removing the origin removes the live range and leaves the rest of the draft as it was. Text already frozen by typing stays.
+6. Leaving the Composer while recording keeps the live text in its draft. Completion then adds only the rest of the final transcript through the hidden-Composer path above.
+7. The live transcript starts shown when *Always show live transcription* is on (§13) or the draft already has content, and hidden otherwise. Hidden is presentation only: updates still write into the draft, and the editor collapses so the Composer shows only its footer. The recording waveform is a toggle labeled *Show live transcription* or *Hide live transcription*. Showing expands the editor and puts the caret after the live text. While hidden, Enter sends and Escape aborts as in §11.2, and pasting shows the transcript and pastes at the caret.
+8. Until the user dismisses it, a hint above a hidden waveform reads *Click to see live transcription*. Clicking the waveform or the hint's close button dismisses it on this device for good.
+
 For `send`, Voice Input never bypasses turn-busy, attachment, permission, or validation behavior owned by the Composer. If the originating thread no longer exists, the transcript and audio are discarded without creating a thread or notification.
 
 ## 13. Settings and first use
@@ -260,9 +273,10 @@ For `send`, Voice Input never bypasses turn-busy, attachment, permission, or val
 Voice is a Personal settings destination with two areas:
 
 1. **Device**: a microphone selector with the system default and available input devices. The choice is a Desktop application setting and applies without an AppServer restart. A missing saved device falls back to the default with a concise notice.
-2. **Models**: a ChatGPT row with the `voice.chatGptTranscription` switch first, then the managed Whisper model.
+2. **Models**: a ChatGPT row with the `voice.chatGptTranscription` switch first, then *Always show live transcription*, then the managed Whisper model.
 
 - The ChatGPT row describes voice transcription with a ChatGPT subscription. Without a ChatGPT sign-in the switch is disabled and the row asks the user to sign in.
+- *Always show live transcription* (`voice.alwaysShowLiveTranscription`, default off) shows the transcript from the start of dictation (§12.1). It is disabled while the ChatGPT route is off.
 - The model row offers Install, Remove (with confirmation explaining local Voice Input is unavailable until reinstalled), Cancel with detailed progress while downloading, Retry after download failure, and Repair when damaged.
 - Device names are shown in full on hover. Presentation hides OS-appended hardware suffixes; capture uses the unchanged device id.
 

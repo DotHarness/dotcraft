@@ -23,10 +23,16 @@ export async function openDictationSocket(auth: VoiceChatGptAuth): Promise<WebSo
 
 type Outcome = { transcript: string } | { error: VoiceErrorCode }
 
+interface Utterance {
+  final?: { revision: number; text: string }
+  segment?: { revision: number; text: string }
+}
+
 export class ChatGptDictation {
   private socket?: WebSocket
   private readonly result = Promise.withResolvers<Outcome>()
-  private readonly utterances = new Map<string, { revision: number; text?: string; partial?: boolean }>()
+  private readonly utterances = new Map<string, Utterance>()
+  private liveText = ''
   private pending: Buffer[] | null = []
   private timer?: NodeJS.Timeout
   private stopping = false
@@ -37,7 +43,8 @@ export class ChatGptDictation {
   constructor(
     private readonly sampleRate: number,
     connect: () => Promise<WebSocket>,
-    private readonly onStop: () => void
+    private readonly onStop: () => void,
+    private readonly onTranscript: (text: string) => void
   ) {
     this.timeout(10_000)
     void connect().then((socket) => {
@@ -65,7 +72,7 @@ export class ChatGptDictation {
           max_utterance_duration_ms: 30_000,
           session_ttl_ms: 300_000,
           provider_mode: 'streaming_sse',
-          transcript_delivery_mode: 'final_only',
+          transcript_delivery_mode: 'segment',
           vad: { type: 'server_vad', threshold: 0.5, prefix_padding_ms: 300, silence_duration_ms: 500 }
         }
       }))
@@ -102,7 +109,7 @@ export class ChatGptDictation {
 
   private receive(event: Record<string, unknown>): void {
     const { type, utterance_id: id, revision, text } = event
-    if (typeof id === 'string' && !this.utterances.has(id)) this.utterances.set(id, { revision: -1 })
+    if (typeof id === 'string' && !this.utterances.has(id)) this.utterances.set(id, {})
     switch (type) {
       case 'session.started':
         if (!this.pending) return
@@ -116,21 +123,27 @@ export class ChatGptDictation {
         if (!this.stopping) this.onStop()
         break
       case 'transcript.segment':
-        if (typeof id === 'string') this.utterances.get(id)!.partial = true
-        break
       case 'transcript.final': {
         if (typeof id !== 'string' || typeof text !== 'string' || typeof revision !== 'number') {
+          if (type === 'transcript.segment') return
           return this.fail('transcription-failed')
         }
         const current = this.utterances.get(id)!
-        if (revision >= current.revision) this.utterances.set(id, { revision, text })
+        if (type === 'transcript.final') {
+          if (revision < (current.final?.revision ?? -1)) return
+          current.final = { revision, text }
+        } else {
+          if (current.final || revision < (current.segment?.revision ?? -1)) return
+          current.segment = { revision, text }
+        }
+        this.publishLiveText()
         break
       }
       case 'session.updated': {
         if ((event.session as { status?: string })?.status !== 'closed') return
         const ordered = [...this.utterances.values()]
-        if (!this.closeSent || ordered.some((item) => item.partial && item.text === undefined)) return this.fail('transcription-failed')
-        this.complete({ transcript: ordered.map((item) => item.text?.trim()).filter(Boolean).join(' ') })
+        if (!this.closeSent || ordered.some((item) => item.segment && !item.final)) return this.fail('transcription-failed')
+        this.complete({ transcript: joinUtterances(ordered.map((item) => item.final?.text)) })
         break
       }
       case 'session.error':
@@ -141,6 +154,13 @@ export class ChatGptDictation {
         this.fail('transcription-failed')
         break
     }
+  }
+
+  private publishLiveText(): void {
+    const text = joinUtterances([...this.utterances.values()].map((item) => (item.final ?? item.segment)?.text))
+    if (text === this.liveText) return
+    this.liveText = text
+    this.onTranscript(text)
   }
 
   private sendFrame(frame: Buffer): void {
@@ -177,4 +197,8 @@ export class ChatGptDictation {
     this.socket?.close()
     this.socket = undefined
   }
+}
+
+function joinUtterances(texts: Array<string | undefined>): string {
+  return texts.map((text) => text?.trim()).filter(Boolean).join(' ')
 }

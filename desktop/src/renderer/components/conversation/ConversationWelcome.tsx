@@ -96,13 +96,14 @@ import { useResolvedProfileName } from '../../stores/agentProfileNameStore'
 import { ActionTooltip } from '../ui/ActionTooltip'
 import { Skeleton } from '../ui/Skeleton'
 import { ACTION_SHORTCUTS } from '../ui/shortcutKeys'
-import { ComposerVoiceInputStatus, VoiceInputControl } from './VoiceInputControl'
+import { ComposerVoiceInputStatus, LiveTranscriptEditorFrame, VoiceInputControl } from './VoiceInputControl'
 import { DesktopPluginSurface } from '../desktopPlugins/DesktopPluginSurface'
 import {
   ComposerStatusContent,
   ComposerToolbarLeadingSlots,
   ComposerToolbarTrailingSlots
 } from './ComposerSurfaceSlots'
+import { richInputVoiceLive } from './richInputDictation'
 import { registerComposerVoiceTarget, releaseComposerVoiceSubmittersForOrigin } from '../../voice/composerDraftBridge'
 import { shouldUseCompactVoiceFooter, useVoiceStore, voiceProcessingIntent } from '../../voice/voiceStore'
 import { resolveWorkspaceProviderFromConfig } from '../../utils/workspaceCoreConfig'
@@ -229,6 +230,7 @@ function ConversationWelcomeCore({
   const modelControls = useWelcomeModelControls({ workspaceConfig, initialDraftRef: initialWelcomeDraftRef, workspaceReady })
   const { providerId, modelName, reasoningConfig, speedValue, modelLoading, modelCatalog, hydrateDraft } = modelControls
   const richRef = useRef<RichInputAreaHandle>(null)
+  const voiceLive = useMemo(() => richInputVoiceLive(richRef), [])
   const threadReferences = useComposerThreadReferences(null, richRef)
   const browserMentions = useComposerBrowserMentions(richRef)
   const voiceRecording = useVoiceStore((state) => state.recording?.threadId === voiceThreadId)
@@ -941,8 +943,9 @@ function ConversationWelcomeCore({
   useEffect(() => draftHydrated ? registerComposerVoiceTarget(voiceThreadId, {
     capture: captureWelcomeVoiceDraft,
     apply: applyWelcomeVoiceDraft,
-    submit: sendFromWelcome
-  }) : undefined, [applyWelcomeVoiceDraft, captureWelcomeVoiceDraft, draftHydrated, sendFromWelcome, voiceThreadId])
+    submit: sendFromWelcome,
+    live: voiceLive
+  }) : undefined, [applyWelcomeVoiceDraft, captureWelcomeVoiceDraft, draftHydrated, sendFromWelcome, voiceThreadId, voiceLive])
 
   useEffect(() => () => releaseComposerVoiceSubmittersForOrigin(voiceThreadId), [voiceThreadId])
 
@@ -1176,54 +1179,56 @@ function ConversationWelcomeCore({
                       threadMentions={threadReferences.mentions}
                       browserMentions={browserMentions}
                     />
-                    <RichInputArea
-                      ref={richRef}
-                      chrome="minimal"
-                      disabled={busy}
-                      suppressSubmit={showMentionPopover || showCommandPopover || showSkillPopover || persistentPickerOpen || modelLoading}
-                      voiceOrigin={voiceThreadId}
-                      onToggleModeShortcut={toggleWelcomeMode}
-                      placeholder={
-                        !isConnected
-                          ? t('composer.placeholder.connecting')
-                          : goalComposeMode
-                            ? t('goal.objective.placeholder')
-                            : !selectedProfileId && welcomeMode === 'plan'
-                              ? t('composer.placeholder.plan')
-                              : t(remoteWorkspace ? 'composer.placeholder.ask' : 'welcomeComposer.placeholder.ask')
-                      }
-                      onSubmit={() => {
-                        submitOrStopVoice()
-                      }}
-                      onAtQuery={remoteWorkspace ? undefined : handleAtQuery}
-                      onSlashQuery={handleSlashQuery}
-                      onCommandQuery={handleCommandQuery}
-                      onSkillQuery={handleSkillQuery}
-                      onContentChange={() => {
-                        if (!draftHydratedRef.current && !draftHydratingRef.current) {
-                          userEditedBeforeHydrationRef.current = true
+                    <LiveTranscriptEditorFrame threadId={voiceThreadId}>
+                      <RichInputArea
+                        ref={richRef}
+                        chrome="minimal"
+                        disabled={busy}
+                        suppressSubmit={showMentionPopover || showCommandPopover || showSkillPopover || persistentPickerOpen || modelLoading}
+                        voiceOrigin={voiceThreadId}
+                        onToggleModeShortcut={toggleWelcomeMode}
+                        placeholder={
+                          !isConnected
+                            ? t('composer.placeholder.connecting')
+                            : goalComposeMode
+                              ? t('goal.objective.placeholder')
+                              : !selectedProfileId && welcomeMode === 'plan'
+                                ? t('composer.placeholder.plan')
+                                : t(remoteWorkspace ? 'composer.placeholder.ask' : 'welcomeComposer.placeholder.ask')
                         }
-                        latestDraftTextRef.current = richRef.current?.getText() ?? latestDraftTextRef.current
-                        latestDraftSegmentsRef.current =
-                          richRef.current?.getSegments() ?? latestDraftSegmentsRef.current
-                        setContentRevision((n) => n + 1)
-                      }}
-                      onSelectionChange={(range) => {
-                        if (range) {
-                          latestDraftSelectionRef.current = range
-                        }
-                      }}
-                      onFocusChange={setEditorFocused}
-                      onPasteImage={onPasteImage}
-                      onPasteText={pastedText.onPasteText}
-                      onPasteTextOversized={() => {
-                        addToast(
-                          t('input.truncated', { max: MAX_TEXT_LENGTH.toLocaleString() }),
-                          'warning'
-                        )
-                      }}
-                      refCatalog={richRefCatalog}
-                    />
+                        onSubmit={() => {
+                          submitOrStopVoice()
+                        }}
+                        onAtQuery={remoteWorkspace ? undefined : handleAtQuery}
+                        onSlashQuery={handleSlashQuery}
+                        onCommandQuery={handleCommandQuery}
+                        onSkillQuery={handleSkillQuery}
+                        onContentChange={() => {
+                          if (!draftHydratedRef.current && !draftHydratingRef.current) {
+                            userEditedBeforeHydrationRef.current = true
+                          }
+                          latestDraftTextRef.current = richRef.current?.getText() ?? latestDraftTextRef.current
+                          latestDraftSegmentsRef.current =
+                            richRef.current?.getSegments() ?? latestDraftSegmentsRef.current
+                          setContentRevision((n) => n + 1)
+                        }}
+                        onSelectionChange={(range) => {
+                          if (range) {
+                            latestDraftSelectionRef.current = range
+                          }
+                        }}
+                        onFocusChange={setEditorFocused}
+                        onPasteImage={onPasteImage}
+                        onPasteText={pastedText.onPasteText}
+                        onPasteTextOversized={() => {
+                          addToast(
+                            t('input.truncated', { max: MAX_TEXT_LENGTH.toLocaleString() }),
+                            'warning'
+                          )
+                        }}
+                        refCatalog={richRefCatalog}
+                      />
+                    </LiveTranscriptEditorFrame>
                   </div>
                 </div>
               }

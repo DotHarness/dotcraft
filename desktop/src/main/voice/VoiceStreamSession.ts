@@ -20,7 +20,8 @@ export class VoiceStreamSession implements VoiceStream {
     private readonly sessionId: string,
     sampleRate: number,
     readAuth: ReadVoiceChatGptAuth,
-    onStop: () => void
+    onStop: () => void,
+    onTranscript: (text: string) => void
   ) {
     this.upload = new ChatGptVoiceTranscriber(readAuth)
     this.dictation = new ChatGptDictation(sampleRate, async () => {
@@ -28,7 +29,7 @@ export class VoiceStreamSession implements VoiceStream {
       if (!auth) throw new VoiceRuntimeError('auth-required')
       if (this.cancelled) throw new VoiceRuntimeError('cancelled')
       return openDictationSocket(auth)
-    }, onStop)
+    }, onStop, onTranscript)
   }
 
   append(pcm: ArrayBuffer): void {

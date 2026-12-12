@@ -27,6 +27,8 @@ export function VoicePanel(): JSX.Element {
   const snapshot = useVoiceStore((state) => state.snapshot)
   const snapshotLoaded = useVoiceStore((state) => state.snapshotLoaded)
   const setChatGptEnabled = useVoiceStore((state) => state.setChatGptEnabled)
+  const alwaysShowLiveTranscription = useVoiceStore((state) => state.alwaysShowLiveTranscription)
+  const setAlwaysShowLiveTranscription = useVoiceStore((state) => state.setAlwaysShowLiveTranscription)
   const devices = useVoiceStore((state) => state.microphones)
   const setDevices = useVoiceStore((state) => state.setMicrophones)
   const deviceId = useVoiceStore((state) => state.preferredDeviceId)
@@ -153,6 +155,7 @@ export function VoicePanel(): JSX.Element {
   }
 
   const model = snapshot.model
+  const chatGptOn = snapshot.chatGpt.signedIn && (chatGptPending ?? snapshot.chatGpt.enabled)
   const permissionBlocked = isBlockedMicrophonePermission(microphonePermission)
   const progress = model.bytesTotal && model.bytesTotal > 0
     ? Math.min(100, Math.round((model.bytesDownloaded / model.bytesTotal) * 100))
@@ -209,10 +212,22 @@ export function VoicePanel(): JSX.Element {
             : t('settings.voice.chatGpt.signedOut')}
           control={snapshotLoaded && (
             <PillSwitch
-              checked={snapshot.chatGpt.signedIn && (chatGptPending ?? snapshot.chatGpt.enabled)}
+              checked={chatGptOn}
               disabled={!snapshot.chatGpt.signedIn}
               aria-label={t('settings.voice.chatGpt.name')}
               onChange={(checked) => { void setChatGptTranscription(checked) }}
+            />
+          )}
+        />
+        <SettingsRow
+          label={t('settings.voice.liveTranscription.label')}
+          description={t('settings.voice.liveTranscription.help')}
+          control={snapshotLoaded && (
+            <PillSwitch
+              checked={alwaysShowLiveTranscription}
+              disabled={!chatGptOn}
+              aria-label={t('settings.voice.liveTranscription.label')}
+              onChange={(checked) => { void setAlwaysShowLiveTranscription(checked) }}
             />
           )}
         />

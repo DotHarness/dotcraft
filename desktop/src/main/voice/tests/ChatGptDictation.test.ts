@@ -19,15 +19,16 @@ async function setup() {
   const address = server.address()
   if (typeof address !== 'object' || !address) throw new Error('Expected a local TCP socket')
   const stop = vi.fn()
+  const live: string[] = []
   const messages: Array<{ type: string; audio?: string }> = []
   const connected = once(server, 'connection')
   const stream = new ChatGptDictation(48_000,
-    async () => new WebSocket(`ws://127.0.0.1:${address.port}`), stop)
+    async () => new WebSocket(`ws://127.0.0.1:${address.port}`), stop, (text) => live.push(text))
   const [peer] = await connected as [WebSocket]
   peer.on('message', (data) => messages.push(JSON.parse(data.toString())))
   const send = (type: string, fields: Record<string, unknown> = {}) => peer.send(JSON.stringify({ type, ...fields }))
   await vi.waitFor(() => expect(messages).toHaveLength(1), { interval: 2 })
-  return { stream, peer, send, messages, stop }
+  return { stream, peer, send, messages, stop, live }
 }
 
 describe('ChatGPT streaming dictation', () => {
@@ -35,7 +36,7 @@ describe('ChatGPT streaming dictation', () => {
     const { stream, messages, send } = await setup()
     expect(messages[0]).toMatchObject({
       type: 'session.start',
-      config: { input_audio_format: 'pcm16', sample_rate_hz: 48_000, transcript_delivery_mode: 'final_only' }
+      config: { input_audio_format: 'pcm16', sample_rate_hz: 48_000, transcript_delivery_mode: 'segment' }
     })
     stream.append(new Uint8Array([1, 2]).buffer)
     send('session.started')
@@ -51,6 +52,28 @@ describe('ChatGPT streaming dictation', () => {
     expect(Buffer.from(messages[3].audio!, 'base64').equals(Buffer.alloc(24_000))).toBe(true)
     send('session.updated', { session: { status: 'closed' } })
     await expect(finished).resolves.toBe('hello world')
+  })
+
+  it('publishes live text per utterance in speech order, with finals replacing segments', async () => {
+    const { stream, send, live } = await setup()
+    send('session.started')
+    send('transcript.segment', { utterance_id: 'a', revision: 1, text: 'Polish the' })
+    send('transcript.segment', { utterance_id: 'a', revision: 2, text: 'Polish the settings' })
+    send('transcript.segment', { utterance_id: 'a', revision: 1, text: 'stale' })
+    send('transcript.segment', { utterance_id: 'b', revision: 1, text: 'then add' })
+    send('transcript.final', { utterance_id: 'a', revision: 3, text: 'Polish the settings panel,' })
+    send('transcript.segment', { utterance_id: 'a', revision: 4, text: 'late segment' })
+    send('transcript.final', { utterance_id: 'b', revision: 2, text: 'then add tests.' })
+    await vi.waitFor(() => expect(live).toEqual([
+      'Polish the',
+      'Polish the settings',
+      'Polish the settings then add',
+      'Polish the settings panel, then add',
+      'Polish the settings panel, then add tests.'
+    ]), { interval: 2 })
+    const finished = stream.finish()
+    send('session.updated', { session: { status: 'closed' } })
+    await expect(finished).resolves.toBe('Polish the settings panel, then add tests.')
   })
 
   it('drains the initial audio when stopped before the session is ready', async () => {

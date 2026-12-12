@@ -77,7 +77,8 @@ export interface VoiceStreamEnd {
 }
 
 export interface VoiceSessionEvent extends VoiceSessionState {
-  type: 'changed' | 'completed' | 'discarded' | 'stop-requested'
+  type: 'changed' | 'completed' | 'discarded' | 'stop-requested' | 'transcript'
+  /** The final transcript on `completed`, the joined live text on `transcript`. */
   transcript?: string
 }
 

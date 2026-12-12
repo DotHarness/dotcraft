@@ -25,7 +25,7 @@ describe('live recording recovery', () => {
   it('uploads one complete WebM on network failure and reuses it on manual retry', async () => {
     fetch.mockResolvedValueOnce(new Response(null, { status: 503 }))
       .mockResolvedValueOnce(Response.json({ text: 'done' }))
-    const stream = new VoiceStreamSession('voice', 48_000, readAuth, vi.fn())
+    const stream = new VoiceStreamSession('voice', 48_000, readAuth, vi.fn(), vi.fn())
     stream.append(speech)
     await expect(stream.transcribe(input)).rejects.toMatchObject({ code: 'transcription-failed' })
     expect(fetch).toHaveBeenCalledOnce()
@@ -39,17 +39,17 @@ describe('live recording recovery', () => {
 
   it.each(['auth-required', 'usage-limit'] as const)('never reuploads after %s', async (code) => {
     connect.mockRejectedValueOnce(new VoiceRuntimeError(code))
-    const stream = new VoiceStreamSession('voice', 48_000, readAuth, vi.fn())
+    const stream = new VoiceStreamSession('voice', 48_000, readAuth, vi.fn(), vi.fn())
     stream.append(speech)
     await expect(stream.transcribe(input)).rejects.toMatchObject({ code })
     expect(fetch).not.toHaveBeenCalled()
   })
 
   it('does not recover silence or a cancelled recording', async () => {
-    const silent = new VoiceStreamSession('voice', 16_000, readAuth, vi.fn())
+    const silent = new VoiceStreamSession('voice', 16_000, readAuth, vi.fn(), vi.fn())
     silent.append(new ArrayBuffer(32))
     await expect(silent.transcribe(input)).resolves.toEqual({ transcript: '' })
-    const cancelled = new VoiceStreamSession('voice', 16_000, readAuth, vi.fn())
+    const cancelled = new VoiceStreamSession('voice', 16_000, readAuth, vi.fn(), vi.fn())
     cancelled.append(speech)
     cancelled.cancel()
     await expect(cancelled.transcribe(input)).rejects.toMatchObject({ code: 'cancelled' })
