@@ -45,6 +45,7 @@ import { isDefaultChatWorkspacePathCandidate } from '../../../shared/defaultChat
 import { sameWorkspaceProjectKey } from '../../../shared/workspaceProjectKey'
 import { useComposerSendScroll } from '../../hooks/useComposerSendScroll'
 import { useFloatingChatContext } from '../../contexts/FloatingChatContext'
+import { formatDurationShort } from '../../utils/formatDurationShort'
 
 interface ConversationPanelProps {
   workspacePath?: string
@@ -61,6 +62,23 @@ interface ConversationPanelProps {
 
 function approvalComposerKey(request: PendingApproval): string {
   return `${request.source ?? 'tool'}:${request.requestId || request.itemId || request.bridgeId}`
+}
+
+function useCompactWorkingPlaceholder(active: boolean, startedAtMs: number | null): string | undefined {
+  const t = useT()
+  const [now, setNow] = useState(() => Date.now())
+
+  useEffect(() => {
+    if (!active) return
+    setNow(Date.now())
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [active, startedAtMs])
+
+  if (!active) return undefined
+  const elapsedMs = startedAtMs != null && Number.isFinite(startedAtMs) ? Math.max(0, now - startedAtMs) : 0
+  if (elapsedMs < 1000) return t('conversation.working')
+  return t('conversation.workingFor', { duration: formatDurationShort(elapsedMs) })
 }
 
 export function ConversationPanel({
@@ -89,6 +107,11 @@ export function ConversationPanel({
       ? s.threadList.find((entry) => entry.id === s.activeThreadId) : undefined)
   const turns = useConversationStore((s) => s.turns)
   const turnStatus = useConversationStore((s) => conversationReady ? s.turnStatus : 'idle')
+  const turnStartedAt = useConversationStore((s) => conversationReady ? s.turnStartedAt : null)
+  const compactWorkingPlaceholder = useCompactWorkingPlaceholder(
+    floatingChat.active && floatingChat.isCompact && floatingChat.working,
+    turnStartedAt
+  )
   const threadMode = useConversationStore((s) => conversationReady ? s.threadMode : 'agent')
   const pendingApproval = useConversationStore((s) => conversationReady ? s.pendingApproval : null)
   const genericApproval = useConversationStore((s) => conversationReady ? s.genericApproval : null)
@@ -350,7 +373,7 @@ export function ConversationPanel({
 
       {!isAgentBuilder && !covered && !floatingChat.active && <DesktopPluginConversationTabs threadId={thread.id} />}
 
-      {floatingChat.active && floatingChat.isCompact && (floatingChat.working || (floatingChat.unread && floatingChat.latestPreview)) && (
+      {floatingChat.active && floatingChat.isCompact && !floatingChat.working && floatingChat.unread && floatingChat.latestPreview && (
         <button
           type="button"
           className="dc-floating-chat-compact-preview"
@@ -358,14 +381,7 @@ export function ConversationPanel({
           onClick={floatingChat.expand}
           aria-label={t('floatingChat.expand')}
         >
-          {floatingChat.working ? (
-            <span className="dc-floating-chat-compact-preview__working">
-              <span className="dc-floating-chat-spinner" aria-hidden="true" />
-              <span className="dc-floating-chat-shimmer">{t('floatingChat.working')}</span>
-            </span>
-          ) : (
-            <span className="dc-floating-chat-compact-preview__text">{floatingChat.latestPreview}</span>
-          )}
+          <span className="dc-floating-chat-compact-preview__text">{floatingChat.latestPreview}</span>
         </button>
       )}
 
@@ -446,7 +462,7 @@ export function ConversationPanel({
           threadId={thread.id}
           sessionThreadId={creating || worktreeCreation ? null : thread.id}
           submitOverride={creating ? parkWhileCreating : worktreeCreation ? waitForWorktree : openingThread || interactionLoading ? waitForThread : undefined}
-          placeholder={worktreeCreation ? t('worktreeCreation.composerPlaceholder') : undefined}
+          placeholder={worktreeCreation ? t('worktreeCreation.composerPlaceholder') : compactWorkingPlaceholder}
           workspacePath={threadStateWorkspacePath}
           fileWorkspacePath={activeEffectiveWorkspacePath}
           remoteWorkspace={remoteWorkspace}

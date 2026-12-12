@@ -8,6 +8,7 @@ import { useConversationStore } from '../../stores/conversationStore'
 import { useConnectionStore } from '../../stores/connectionStore'
 import { runningTurnFiles } from '../../stores/turnDiffs'
 import { useThreadStore } from '../../stores/threadStore'
+import { useHasPendingThreadOffer } from '../../stores/threadTasksStore'
 import { useOwnedThreadsStore } from '../../stores/ownedThreadsStore'
 import { useOwnedChannelMessages } from '../../stores/ownedChannelStore'
 import { ChatTranscript } from './ChatTranscript'
@@ -122,6 +123,10 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
     const parent = threadList.find((t) => t.id === parentId)
     return { refId: parentId, label: parent?.displayName?.trim() || undefined }
   }, [threadList, activeThreadId])
+  const waitingOnThreadOffer = useHasPendingThreadOffer(
+    turnStatus === 'running' && activeThreadId ? activeThreadId : '',
+    activeTurnId ?? undefined
+  )
   const queuedInputCount = useConversationStore((s) => s.queuedInputs.filter(isVisibleQueuedInput).length)
   const changesPillVisible = useConversationStore((s) => runningTurnFiles(s).length > 0)
   const { editing, startEdit, changeDraft, cancelEdit, submitEdit } = useInlineMessageEdit(captureTurnSettings)
@@ -229,7 +234,8 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
                     showWorkingLine={
                       turnStatus === 'running' &&
                       isActiveTurn &&
-                      !systemLabel
+                      !systemLabel &&
+                      !waitingOnThreadOffer
                     }
                     isActiveTurn={isActiveTurn}
                     isLastTurn={idx === turns.length - 1}
@@ -292,7 +298,7 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
           <ScrollToBottomButton
             onClick={scrollToBottom}
             bottomOffsetPx={scrollButtonBottomOffsetPx}
-            working={turnStatus === 'running'}
+            working={turnStatus === 'running' && !waitingOnThreadOffer}
           />
         )}
       </div>

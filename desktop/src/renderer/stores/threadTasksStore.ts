@@ -23,9 +23,25 @@ function subscribe(): void {
   unsubscribe = window.api.threadTasks.onChanged((snapshot) => useThreadTasksStore.getState().apply(snapshot))
 }
 
+export function hasPendingThreadOffer(
+  snapshot: ThreadTasksSnapshot | undefined,
+  turnId?: string
+): boolean {
+  if (!snapshot) return false
+  return snapshot.tasks.some(
+    (task) => task.kind === 'offer'
+      && task.state === 'pending'
+      && (turnId === undefined || task.turnId === undefined || task.turnId === turnId)
+  )
+}
+
+export function useHasPendingThreadOffer(threadId: string, turnId?: string): boolean {
+  return hasPendingThreadOffer(useThreadTasks(threadId), turnId)
+}
+
 export function useThreadAwaitsAnswer(threadId: string): boolean {
   const snapshot = useThreadTasks(threadId)
-  return snapshot?.question != null || snapshot?.tasks.some((task) => task.kind === 'offer' && task.state === 'pending') === true
+  return snapshot?.question != null || hasPendingThreadOffer(snapshot)
 }
 
 export function useThreadTasks(threadId: string): ThreadTasksSnapshot | undefined {

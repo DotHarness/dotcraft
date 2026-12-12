@@ -1862,9 +1862,10 @@ function InputComposerCore({
                         ? t('composer.placeholder.userInput')
                         : goalComposeMode
                           ? t('goal.objective.placeholder')
-                          : !hasProfile && ownsModeControls && threadMode === 'plan'
-                            ? t('composer.placeholder.plan')
-                            : placeholder ?? t('composer.placeholder.ask')
+                          : placeholder
+                            ?? (!hasProfile && ownsModeControls && threadMode === 'plan'
+                              ? t('composer.placeholder.plan')
+                              : t('composer.placeholder.ask'))
                   }
                   onSubmit={(options) => {
                     promptSuggestion.dismiss()

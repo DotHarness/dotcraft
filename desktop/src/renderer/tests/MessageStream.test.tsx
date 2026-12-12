@@ -4,6 +4,7 @@ import { LocaleProvider } from '../contexts/LocaleContext'
 import { MessageStream } from '../components/conversation/MessageStream'
 import { useConversationStore } from '../stores/conversationStore'
 import { useThreadStore } from '../stores/threadStore'
+import { useThreadTasksStore } from '../stores/threadTasksStore'
 import { useOwnedThreadsStore } from '../stores/ownedThreadsStore'
 import { useOwnedChannelStore } from '../stores/ownedChannelStore'
 import { useProvidersStore } from '../stores/providersStore'
@@ -22,6 +23,7 @@ describe('MessageStream', () => {
     appServerSendRequest.mockResolvedValue({})
     useConversationStore.getState().reset()
     useThreadStore.getState().reset()
+    useThreadTasksStore.setState({ byThread: {} })
     useConversationStore.getState().setWorkspacePath('X:\\fixtures\\workspace')
     useThreadStore.setState({
       activeThreadId: 'thread-1',
@@ -434,5 +436,174 @@ describe('MessageStream', () => {
       expect(screen.queryByRole('textbox', { name: 'Edit message text' })).toBeNull()
     })
     expect(appServerSendRequest).not.toHaveBeenCalled()
+  })
+
+  it('hides Thinking below a pending CreateThread offer card and restores it when the turn continues', () => {
+    vi.useFakeTimers()
+    const threadId = 'thread-1'
+    const turnId = 'turn-offer'
+    const callId = 'call-offer-1'
+    const createdAt = '2026-01-01T00:00:00Z'
+    const offerTool = {
+      id: 'item-offer',
+      type: 'mcpToolCall' as const,
+      status: 'running' as const,
+      toolName: 'CreateThread',
+      toolCallId: callId,
+      arguments: { initiation: 'offer', title: 'Audit login flow' },
+      createdAt
+    }
+    const baseTurn: ConversationTurn = {
+      id: turnId,
+      threadId,
+      status: 'running',
+      startedAt: createdAt,
+      items: [{ id: 'u1', type: 'userMessage', status: 'completed', text: 'Audit login flow', createdAt }]
+    }
+
+    useConversationStore.setState({ turns: [baseTurn], activeTurnId: turnId, turnStatus: 'running' })
+    renderWithLocale(<MessageStream />)
+
+    const workingLine = () => screen.getByTestId('turn-working-line')
+    expect(workingLine()).not.toHaveAttribute('data-exited')
+    expect(within(workingLine()).getByText('Thinking').closest('[data-visible]')).toHaveAttribute('data-visible', 'true')
+
+    act(() => {
+      useThreadTasksStore.getState().apply({
+        threadId,
+        tasks: [{
+          id: 'task-offer-1',
+          threadId,
+          workspacePath: 'X:\\fixtures\\workspace',
+          kind: 'offer',
+          state: 'pending',
+          title: 'Audit login flow',
+          defaults: {},
+          toolCallId: callId,
+          turnId,
+          createdAt
+        }]
+      })
+      useConversationStore.setState({
+        turns: [{ ...baseTurn, items: [...baseTurn.items, offerTool] }]
+      })
+    })
+
+    expect(screen.getByRole('group', { name: 'Start this in its own chat?' })).toBeInTheDocument()
+    expect(workingLine()).toHaveAttribute('data-exited', 'true')
+    const hiddenLabel = within(workingLine()).getByText('Thinking').closest('[data-visible]')
+    expect(hiddenLabel).toHaveAttribute('data-visible', 'false')
+    expect(hiddenLabel).toHaveAttribute('aria-hidden', 'true')
+
+    act(() => {
+      vi.advanceTimersByTime(200)
+    })
+
+    act(() => {
+      useThreadTasksStore.getState().apply({
+        threadId,
+        tasks: [{
+          id: 'task-offer-1',
+          threadId,
+          workspacePath: 'X:\\fixtures\\workspace',
+          kind: 'offer',
+          state: 'keptHere',
+          title: 'Audit login flow',
+          defaults: {},
+          toolCallId: callId,
+          turnId,
+          createdAt
+        }]
+      })
+      useConversationStore.setState({
+        turns: [{ ...baseTurn, items: [...baseTurn.items, { ...offerTool, status: 'completed' }] }]
+      })
+    })
+
+    expect(workingLine()).not.toHaveAttribute('data-exited')
+    const resumedLabel = within(workingLine()).getByText('Thinking').closest('[data-visible]')
+    expect(resumedLabel).toHaveAttribute('data-visible', 'true')
+    expect(resumedLabel).toHaveAttribute('aria-hidden', 'false')
+  })
+
+  it('omits the working line on initial render with a pending offer and keeps it for non-blocking proposals', () => {
+    const threadId = 'thread-1'
+    const turnId = 'turn-initial-offer'
+    const callId = 'call-offer-2'
+    const createdAt = '2026-01-01T00:00:00Z'
+    const offerTool = {
+      id: 'item-offer-2',
+      type: 'mcpToolCall' as const,
+      status: 'running' as const,
+      toolName: 'CreateThread',
+      toolCallId: callId,
+      arguments: { initiation: 'offer', title: 'Refactor cache' },
+      createdAt
+    }
+
+    useThreadTasksStore.getState().apply({
+      threadId,
+      tasks: [{
+        id: 'task-offer-2',
+        threadId,
+        workspacePath: 'X:\\fixtures\\workspace',
+        kind: 'offer',
+        state: 'pending',
+        title: 'Refactor cache',
+        defaults: {},
+        toolCallId: callId,
+        turnId,
+        createdAt
+      }]
+    })
+    useConversationStore.setState({
+      turns: [{ id: turnId, threadId, status: 'running', startedAt: createdAt, items: [offerTool] }],
+      activeTurnId: turnId,
+      turnStatus: 'running'
+    })
+
+    renderWithLocale(<MessageStream />)
+    expect(screen.getByRole('group', { name: 'Start this in its own chat?' })).toBeInTheDocument()
+    expect(screen.queryByTestId('turn-working-line')).toBeNull()
+
+    act(() => {
+      useThreadTasksStore.getState().apply({
+        threadId,
+        tasks: [{
+          id: 'task-proposal-1',
+          threadId,
+          workspacePath: 'X:\\fixtures\\workspace',
+          kind: 'proposal',
+          state: 'pending',
+          title: 'Follow-up cleanup',
+          prompt: 'Clean up unused helpers',
+          defaults: {},
+          toolCallId: 'call-proposal-1',
+          turnId,
+          createdAt
+        }]
+      })
+      useConversationStore.setState({
+        turns: [{
+          id: turnId,
+          threadId,
+          status: 'running',
+          startedAt: createdAt,
+          items: [{
+            id: 'item-proposal-1',
+            type: 'mcpToolCall',
+            status: 'completed',
+            toolName: 'CreateThread',
+            toolCallId: 'call-proposal-1',
+            arguments: { initiation: 'ownInitiative', title: 'Follow-up cleanup', prompt: 'Clean up unused helpers' },
+            createdAt
+          }]
+        }]
+      })
+    })
+
+    const workingLine = screen.getByTestId('turn-working-line')
+    expect(workingLine).not.toHaveAttribute('data-exited')
+    expect(within(workingLine).getByText('Thinking').closest('[data-visible]')).toHaveAttribute('data-visible', 'true')
   })
 })

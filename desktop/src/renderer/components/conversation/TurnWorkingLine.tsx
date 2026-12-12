@@ -54,7 +54,7 @@ export function TurnWorkingLine({ turnId, working, label, keepSpace, afterTool, 
       {showTasks && current ? <span className={styles.separator} aria-hidden="true">·</span> : null}
       {shown ? (
         <span className={styles.label} data-visible={current ? 'true' : 'false'} aria-hidden={!current}>
-          <RunningShimmer active={shown.live} className={styles.text}>
+          <RunningShimmer active={shown.live && !faded} className={styles.text}>
             {shown.text}
           </RunningShimmer>
         </span>

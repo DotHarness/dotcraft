@@ -41,6 +41,7 @@ import {
   type FloatingDropTarget,
   type FloatingPoint
 } from './floatingChatGeometry'
+import { Spinner } from '../ui/Spinner'
 import { FloatingChatDropLayer, FloatingChatToast } from './FloatingChatOverlays'
 
 export const BROWSER_GUEST_POINTER_DOWN_EVENT = 'dotcraft:browser-guest-pointer-down'
@@ -188,7 +189,7 @@ export function FloatingChatHost({
   const latestAssistant = useMemo(() => extractLatestAssistantPreview(turns), [turns])
   const threadTitle = activeThread?.displayName?.trim() || t('floatingChat.defaultTitle')
   const headerRevealed = !isCompact || hovered || focusedWithin || working || unread || isDragging
-  const hasCompactPreview = isCompact && (working || (unread && latestAssistant != null))
+  const hasCompactPreview = isCompact && !working && unread && latestAssistant != null
   const hasContentAboveComposer = headerRevealed || hasCompactPreview || !isCompact
 
   useEffect(() => {
@@ -648,11 +649,6 @@ export function FloatingChatHost({
                       onClick={() => (isCompact ? openExpanded() : collapseToCompact())}
                       aria-label={t(isCompact ? 'floatingChat.expand' : 'floatingChat.compact')}
                     >
-                      {working ? (
-                        <span className="dc-floating-chat-spinner" aria-hidden="true" />
-                      ) : unread ? (
-                        <span className="dc-floating-chat-unread-dot" aria-hidden="true" />
-                      ) : null}
                       <span className="dc-floating-chat-truncate">{threadTitle}</span>
                       {!forceExpanded && (
                         <ChevronDown
@@ -669,6 +665,19 @@ export function FloatingChatHost({
                   </div>
 
                   <div className="dc-floating-chat-header__actions" data-no-drag>
+                    {working ? (
+                      <span className="dc-floating-chat-header__status">
+                        <span className="dc-status-indicator">
+                          <Spinner label={t('threadEntry.turnRunning')} />
+                        </span>
+                      </span>
+                    ) : unread ? (
+                      <span className="dc-floating-chat-header__status">
+                        <span className="dc-status-indicator" role="img" aria-label={t('threadEntry.unread')}>
+                          <span className="dc-status-indicator__dot" data-tone="unread" />
+                        </span>
+                      </span>
+                    ) : null}
                     <button
                       type="button"
                       className="dc-floating-chat-icon-btn"
@@ -716,7 +725,7 @@ export function FloatingChatHost({
               }}
             >
               {working ? (
-                <span className="dc-floating-chat-spinner" aria-hidden="true" />
+                <Spinner size={16} />
               ) : (
                 <MessageSquare size={16} aria-hidden="true" />
               )}

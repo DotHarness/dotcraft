@@ -33,6 +33,7 @@ import { useConversationStore } from '../../stores/conversationStore'
 import { useUIStore } from '../../stores/uiStore'
 import { useSideChatStore } from '../../stores/sideChatStore'
 import { useThreadStore } from '../../stores/threadStore'
+import { useHasPendingThreadOffer } from '../../stores/threadTasksStore'
 import { findSideChat } from '../../utils/sideChat'
 import { isSideChatMainMessage } from './SideChatMainMessageRow'
 import { resolveDesktopPluginToolRenderer, useDesktopPluginRegistry } from '../../plugins/desktopPluginRegistry'
@@ -146,6 +147,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
   const citationSources = useWebCitationSources(turn, streamingMessage)
 
   const inSideChat = useSideChatStore((state) => findSideChat(state.chats, turn.threadId) != null)
+  const waitingOnThreadOffer = useHasPendingThreadOffer(readOnly || !isRunning ? '' : turn.threadId, turn.id)
   const renderableItems = hydrateToolCallItems(turn.items)
     .filter((item) => item.systemNotice?.kind !== 'contextHandoff' && !shouldHideCoordinationTool(item, isRunning))
     .filter((item) => isDefaultRenderableItem(item) || (inSideChat && isSideChatMainMessageItem(item)))
@@ -333,7 +335,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
   }
 
   const activity = getTurnActivityState(turn, renderableItems, isRunning)
-  const working = showWorkingLine && isRunning
+  const working = showWorkingLine && isRunning && !waitingOnThreadOffer
   const thinkingLabel = turnThinkingLabel({
     items: renderableItems,
     working,

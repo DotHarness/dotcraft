@@ -334,7 +334,18 @@
 .dc-floating-chat-header__actions {
   display: flex;
   align-items: center;
+  gap: 4px;
   flex-shrink: 0;
+}
+
+.dc-floating-chat-header__status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  color: var(--text-primary);
 }
 
 .dc-floating-chat-icon-btn {
@@ -483,12 +494,6 @@
   overflow: hidden;
 }
 
-.dc-floating-chat-compact-preview__working {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .dc-floating-chat-resize {
   position: absolute;
   z-index: 15;
@@ -558,24 +563,6 @@
   animation: dc-fc-pulse 1.4s ease-in-out infinite;
 }
 
-.dc-floating-chat-unread-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--accent);
-  flex-shrink: 0;
-}
-
-.dc-floating-chat-spinner {
-  width: 13px;
-  height: 13px;
-  border-radius: 999px;
-  border: 2px solid color-mix(in srgb, var(--accent) 26%, transparent);
-  border-top-color: var(--accent);
-  flex-shrink: 0;
-  animation: dc-fc-spin 850ms linear infinite;
-}
-
 .dc-floating-chat-shimmer {
   background: linear-gradient(
     90deg,
@@ -595,10 +582,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-@keyframes dc-fc-spin {
-  to { transform: rotate(360deg); }
 }
 
 @keyframes dc-fc-shimmer {
@@ -624,7 +607,6 @@
     transition-duration: 0ms !important;
   }
 
-  .dc-floating-chat-spinner,
   .dc-floating-chat-shimmer,
   .dc-floating-chat-minimized-btn__badge {
     animation: none !important;

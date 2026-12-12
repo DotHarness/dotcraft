@@ -1,6 +1,7 @@
 import type { CSSProperties, JSX } from 'react'
 import { CheckCircle2, X } from 'lucide-react'
 import { useOptionalT } from '../../contexts/LocaleContext'
+import { Spinner } from '../ui/Spinner'
 import type { FloatingDropTarget } from './floatingChatGeometry'
 
 interface FloatingChatDropLayerProps {
@@ -110,7 +111,9 @@ export function FloatingChatToast({
           >
             <div className="dc-floating-chat-toast__title">
               {working ? (
-                <span className="dc-floating-chat-spinner" aria-hidden="true" />
+                <span className="dc-status-indicator">
+                  <Spinner />
+                </span>
               ) : (
                 <CheckCircle2 size={14} className="dc-floating-chat-toast__check" aria-hidden="true" />
               )}
