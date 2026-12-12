@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "browser",
-  "version": "0.18.3",
+  "version": "0.19.0",
   "displayName": "Browser",
   "description": "Use DotCraft's in-app browser, or your existing Chrome and Edge tabs through the DotCraft extension.",
   "capabilities": ["interactive", "read", "write", "browser", "chrome", "javascript", "desktop", "native-messaging"],
