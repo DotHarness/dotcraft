@@ -1,15 +1,17 @@
 import './setupPluginRuntime'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { ModelPicker } from '../components/conversation/ModelPicker'
 import { InputComposer } from '../components/conversation/InputComposer'
 import { MessageStream } from '../components/conversation/MessageStream'
+import { ReasoningLevelsRows } from '../components/settings/panels/ReasoningLevelsRows'
 import { useComposerPreferencesStore } from '../stores/composerPreferencesStore'
 import { useConversationStore } from '../stores/conversationStore'
 import { useConnectionStore } from '../stores/connectionStore'
+import { useModelCatalogStore, type ModelCatalogItem, type ModelCatalogState } from '../stores/modelCatalogStore'
+import { useProvidersStore } from '../stores/providersStore'
 import { DEFAULT_VISIBLE_REASONING_EFFORTS } from '../../shared/reasoningVisibility'
-import type { ModelCatalogItem } from '../stores/modelCatalogStore'
 import { installDesktopApiMock } from './desktopApiMock'
 
 const ASTRA_MODEL: ModelCatalogItem = {
@@ -191,8 +193,53 @@ describe('Persistent reasoning UI', () => {
     const picker = screen.getByRole('listbox', { name: 'Choose a model for Persistent mode' })
     const option = within(picker).getByRole('option', { name: /GPT-6.3 Astra/ })
     expect(within(picker).queryByRole('option', { name: /GPT-6.2/ })).toBeNull()
-    fireEvent.mouseDown(option)
+    fireEvent.mouseDown(option, { button: 2 })
+    expect(onSelectModelWithReasoning).not.toHaveBeenCalled()
+    fireEvent.click(option)
     expect(onSelectModelWithReasoning).toHaveBeenCalledWith('gpt-6.3-astra', 'persistent')
+  })
+
+  it('shows the Persistent mode setting when a non-default provider advertises Persistent', () => {
+    const emptyCatalog = (providerId: string | null, models: ModelCatalogItem[]): ModelCatalogState => ({
+      source: undefined,
+      refreshedAt: undefined,
+      refreshNotice: undefined,
+      status: 'ready',
+      models,
+      modelOptions: models.map((model) => model.id),
+      providerId,
+      modelListUnsupportedEndpoint: false,
+      errorCode: null,
+      errorMessage: null
+    })
+
+    useProvidersStore.setState({ providers: [], status: 'ready' })
+    useModelCatalogStore.setState({
+      catalogs: new Map([[null, emptyCatalog('anthropic', [ORDINARY_MODEL])]])
+    })
+
+    const { rerender } = render(
+      <LocaleProvider loadSettings={false}>
+        <ReasoningLevelsRows />
+      </LocaleProvider>
+    )
+    expect(screen.queryByRole('switch', { name: 'Persistent mode' })).toBeNull()
+
+    act(() => {
+      useModelCatalogStore.setState({
+        catalogs: new Map([
+          [null, emptyCatalog('anthropic', [ORDINARY_MODEL])],
+          ['chatgpt', emptyCatalog('chatgpt', [ASTRA_MODEL])]
+        ])
+      })
+    })
+
+    rerender(
+      <LocaleProvider loadSettings={false}>
+        <ReasoningLevelsRows />
+      </LocaleProvider>
+    )
+    expect(screen.getByRole('switch', { name: 'Persistent mode' })).toBeTruthy()
   })
 
   it('distinguishes Ultra and Persistent visual states across trigger pill, header, and slider', () => {

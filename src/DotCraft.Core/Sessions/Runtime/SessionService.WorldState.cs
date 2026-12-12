@@ -1,5 +1,6 @@
 using DotCraft.Agents;
 using DotCraft.Channels;
+using DotCraft.Configuration;
 using DotCraft.Context;
 using DotCraft.Context.WorldState;
 using DotCraft.Memory;
@@ -105,6 +106,35 @@ public sealed partial class SessionService
             items.Add(staleList);
 
         return new WorldStateTurnUpdate(items, render, full);
+    }
+
+    internal static (string Message, string ErrorCode)? ValidatePersistentExecutionConstraints(
+        SessionThread thread,
+        bool isChatGptOAuth,
+        ProviderReasoningEffort? turnReasoning)
+    {
+        if (turnReasoning != ProviderReasoningEffort.Persistent
+            || thread.Source.SubAgent != null
+            || isChatGptOAuth)
+        {
+            return null;
+        }
+
+        if (!SupportsServerManagedProviderHistory(thread))
+        {
+            return (
+                "API-key Persistent reasoning requires server-managed provider history and is not supported with client-managed history.",
+                "persistent_requires_server_history");
+        }
+
+        if (thread.Composition is { InheritTools: false })
+        {
+            return (
+                "API-key Persistent reasoning requires the provider's hosted clock tool and is not supported with explicit exact tool selection.",
+                "persistent_requires_hosted_clock");
+        }
+
+        return null;
     }
 
     private const string AsyncQuestionTool = "RequestUserInputAsync";

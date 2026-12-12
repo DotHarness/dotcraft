@@ -903,6 +903,11 @@ public sealed partial class SessionService
                 modelRuntime = executionResources.ModelRuntime;
                 admittedMessageOrigin = executionResources.MessageOrigin;
                 var turnReasoning = ProviderReasoningOptions.Resolve(agent.ChatOptions);
+                if (ValidatePersistentExecutionConstraints(thread, modelRuntime?.IsChatGptOAuth == true, turnReasoning) is { } persistentRejection)
+                {
+                    await FailAndPersistTurnAsync(persistentRejection.Message, persistentRejection.ErrorCode);
+                    return;
+                }
                 turnRuntime.Persistent = turnReasoning == ProviderReasoningEffort.Persistent && thread.Source.SubAgent == null
                     ? new PersistentTurnClock(modelRuntime?.IsChatGptOAuth == true, turn.StartedAt)
                     : null;

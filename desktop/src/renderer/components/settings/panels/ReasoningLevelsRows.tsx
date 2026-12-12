@@ -1,9 +1,12 @@
-import type { JSX } from 'react'
+import { useEffect, type JSX } from 'react'
 import { SELECTABLE_REASONING_LEVELS, type VisibleReasoningEffort } from '../../../../shared/reasoningVisibility'
 import type { MessageKey } from '../../../../shared/locales'
 import { useT } from '../../../contexts/LocaleContext'
 import { useModelCatalog } from '../../../hooks/useModelCatalog'
 import { useComposerPreferencesStore } from '../../../stores/composerPreferencesStore'
+import { useConnectionStore } from '../../../stores/connectionStore'
+import { useModelCatalogStore } from '../../../stores/modelCatalogStore'
+import { useProvidersStore } from '../../../stores/providersStore'
 import { addToast } from '../../../stores/toastStore'
 import { Checkbox } from '../../ui/Checkbox'
 import { PillDropdown } from '../../ui/PillDropdown'
@@ -22,8 +25,44 @@ const levelLabelKeys: Record<(typeof SELECTABLE_REASONING_LEVELS)[number], Messa
 export function ReasoningLevelsRows(): JSX.Element {
   const t = useT()
   const visible = useComposerPreferencesStore((state) => state.visibleReasoningEfforts)
-  const persistentAdvertised = useModelCatalog().models
-    .some((model) => model.reasoning?.supportedEfforts.some((option) => option.effort === 'persistent'))
+  useModelCatalog()
+  const catalogs = useModelCatalogStore((state) => state.catalogs)
+  const catalogScope = useModelCatalogStore((state) => state.scope)
+  const catalogScopeKey = useModelCatalogStore((state) => state.scopeKey)
+  const catalogRevision = useModelCatalogStore((state) => state.revision)
+  const providers = useProvidersStore((state) => state.providers)
+  const providersStatus = useProvidersStore((state) => state.status)
+  const providerManagementAvailable = useConnectionStore((state) =>
+    state.status === 'connected' && state.capabilities?.providerManagement === true
+  )
+  const catalogAvailable = useConnectionStore((state) =>
+    state.status === 'connected'
+    && state.capabilities?.modelCatalogManagement === true
+    && catalogScope != null
+    && state.connectionKey === catalogScope.connectionKey
+    && state.connectionId === catalogScope.connectionId
+  )
+
+  useEffect(() => {
+    if (providerManagementAvailable && providersStatus === 'idle') {
+      void useProvidersStore.getState().reload()
+    }
+  }, [providerManagementAvailable, providersStatus])
+
+  useEffect(() => {
+    if (!catalogAvailable || !catalogScopeKey) return
+    const store = useModelCatalogStore.getState()
+    if (store.scopeKey !== catalogScopeKey) return
+    for (const provider of providers) {
+      void store.loadIfNeeded(false, provider.id)
+    }
+  }, [catalogAvailable, catalogRevision, catalogScopeKey, providers])
+
+  const persistentAdvertised = Array.from(catalogs.values()).some((catalog) =>
+    catalog.models.some((model) =>
+      model.reasoning?.supportedEfforts.some((option) => option.effort === 'persistent')
+    )
+  )
   const levelCount = visible.filter((effort) => effort !== 'persistent').length
 
   function save(next: VisibleReasoningEffort[]): void {

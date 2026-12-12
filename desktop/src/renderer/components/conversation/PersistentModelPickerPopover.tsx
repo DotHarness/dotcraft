@@ -93,10 +93,8 @@ export function PersistentModelPickerPopover({
               aria-selected={active}
               style={mentionRowStyle(active)}
               onMouseEnter={() => setHighlight(index)}
-              onMouseDown={(event) => {
-                event.preventDefault()
-                onPick(model.id)
-              }}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => onPick(model.id)}
             >
               <MentionRowIcon tint="var(--model-picker-persistent-text)">
                 <InfinityIcon size={15} strokeWidth={2.1} aria-hidden />

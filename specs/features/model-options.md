@@ -290,7 +290,11 @@ whether the thread has a message board.
 On the API-key shape, once less than 12 hours remain before the latest returned deadline, the next
 request appends `{"type":"configuration_update","reasoning":{"experimental":{"persistent":{"deadline":"24h"}}}}`
 to its input. A response that ends `incomplete` with `reasoning_deadline_exceeded` fails the Turn
-as a provider failure classified `other` whose message names the expired deadline.
+as a provider failure classified `other` whose message names the expired deadline. Because the
+API-key shape relies on server-managed canonical provider history to replay deadline and clock items
+and requires the hosted `clock` tool, API-key Persistent is rejected before sampling on threads
+without server-managed provider history (such as `historyMode = "client"`) or with explicit exact
+tool selection ([Thread Composition](../architecture/thread-composition.md)).
 
 Persistent adds no `sleep` or waiting tool. The model waits for background work the same way in
 every Turn: it ends the Turn, and a task notification, agent message, goal continuation, or

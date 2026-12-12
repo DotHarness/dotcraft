@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using DotCraft.Configuration;
 using DotCraft.Context.WorldState;
 using DotCraft.Sessions;
 using Xunit;
@@ -92,6 +93,59 @@ public sealed class PersistentSectionsTests
         Assert.Equal(
             "<current_time_reminder>It is 2026-12-12 08:03:00 UTC.</current_time_reminder>",
             PersistentTurnClock.FormatCurrentTimeReminder(Start.AddMinutes(3)));
+    }
+
+    [Fact]
+    public void ApiKeyPersistentConstraints_RejectClientHistoryAndExactTools_AllowSupportedShapes()
+    {
+        var serverThread = new SessionThread
+        {
+            Id = "thread-server",
+            WorkspacePath = "/workspace",
+            HistoryMode = HistoryMode.Server,
+            ProviderHistorySchemaVersion = ProviderHistorySchema.CurrentSchemaVersion
+        };
+        Assert.Null(SessionService.ValidatePersistentExecutionConstraints(
+            serverThread, isChatGptOAuth: false, ProviderReasoningEffort.Persistent));
+
+        var clientHistoryThread = new SessionThread
+        {
+            Id = "thread-client",
+            WorkspacePath = "/workspace",
+            HistoryMode = HistoryMode.Client
+        };
+        var clientRejection = SessionService.ValidatePersistentExecutionConstraints(
+            clientHistoryThread, isChatGptOAuth: false, ProviderReasoningEffort.Persistent);
+        Assert.NotNull(clientRejection);
+        Assert.Equal("persistent_requires_server_history", clientRejection.Value.ErrorCode);
+        Assert.Null(SessionService.ValidatePersistentExecutionConstraints(
+            clientHistoryThread, isChatGptOAuth: true, ProviderReasoningEffort.Persistent));
+
+        var exactToolsThread = new SessionThread
+        {
+            Id = "thread-exact-tools",
+            WorkspacePath = "/workspace",
+            HistoryMode = HistoryMode.Server,
+            ProviderHistorySchemaVersion = ProviderHistorySchema.CurrentSchemaVersion,
+            Composition = ThreadComposition.ForClientOverrides(systemPrompt: null, appendSystemPrompt: null, tools: [])
+        };
+        var toolsRejection = SessionService.ValidatePersistentExecutionConstraints(
+            exactToolsThread, isChatGptOAuth: false, ProviderReasoningEffort.Persistent);
+        Assert.NotNull(toolsRejection);
+        Assert.Equal("persistent_requires_hosted_clock", toolsRejection.Value.ErrorCode);
+        Assert.Null(SessionService.ValidatePersistentExecutionConstraints(
+            exactToolsThread, isChatGptOAuth: true, ProviderReasoningEffort.Persistent));
+
+        var promptOnlyCompositionThread = new SessionThread
+        {
+            Id = "thread-prompt-only",
+            WorkspacePath = "/workspace",
+            HistoryMode = HistoryMode.Server,
+            ProviderHistorySchemaVersion = ProviderHistorySchema.CurrentSchemaVersion,
+            Composition = ThreadComposition.ForClientOverrides(systemPrompt: "Custom prompt", appendSystemPrompt: null, tools: null)
+        };
+        Assert.Null(SessionService.ValidatePersistentExecutionConstraints(
+            promptOnlyCompositionThread, isChatGptOAuth: false, ProviderReasoningEffort.Persistent));
     }
 
     private static WorldStateContext Budget(string turnId, DateTimeOffset deadline) =>
