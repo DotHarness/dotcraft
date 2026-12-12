@@ -426,6 +426,7 @@ export class NodeReplMcpServer {
           ...(callContext.isSubagent ? { isSubagent: true } : {})
         },
         code: args.code,
+        title: typeof args.title === 'string' ? args.title : undefined,
         timeoutMs: typeof args.timeoutMs === 'number' ? args.timeoutMs : undefined,
         workspacePath: callContext.workspacePath || route.binding.workspacePath,
         projectKey: route.binding.projectId,

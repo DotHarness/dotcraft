@@ -14,6 +14,7 @@ export class BrowserUseRuntime {
   async prepareNodeRepl(owner: BrowserWindow, params: PrepareParams): Promise<{
     display: (imageLike: unknown) => Promise<void>
     collect: () => { images: BrowserUseImageResult[]; logs: string[] }
+    finish: () => void
   }> {
     return await this.manager.prepareNodeRepl(owner, params)
   }

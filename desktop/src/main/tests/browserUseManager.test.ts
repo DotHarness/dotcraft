@@ -173,6 +173,7 @@ function createFakeHost(webContents = createFakeWebContents()) {
       loading: webContents.isLoading()
     })),
     setAutomationState: vi.fn(),
+    clearCursorLabel: vi.fn(),
     setViewport: vi.fn((_win: Electron.BrowserWindow, params: { tabId: string; viewport?: { width: number; height: number } }) => {
       if (params.viewport) viewports.set(params.tabId, params.viewport)
       else viewports.delete(params.tabId)
@@ -203,13 +204,15 @@ async function openSession(
   manager: BrowserUseManager,
   owner: Electron.BrowserWindow,
   threadId: string,
-  workspacePath?: string
+  workspacePath?: string,
+  title?: string
 ) {
   activeManagers.add(manager)
   const runtime = await manager.prepareNodeRepl(owner as BrowserWindow, {
     threadId,
     workspacePath,
     evaluationId: 'eval-1',
+    title,
     browserSession: { sessionId: threadId, turnId: 'turn-1' }
   })
   const session = { session_id: threadId, turn_id: 'turn-1' }
@@ -234,7 +237,7 @@ async function openSession(
     call('executeCdp', { target: { tabId: tab.id }, method: 'Page.navigate', commandParams: { url } })
   const domSnapshot = async (tab: { id: number }, params: Record<string, unknown> = {}) =>
     String((await command('playwright_dom_snapshot', { tab_id: tab.id, ...params })).dom_snapshot)
-  return { call, command, createTab, navigate, domSnapshot, collect }
+  return { call, command, createTab, navigate, domSnapshot, collect, finish: runtime.finish }
 }
 
 function backendServerOf(manager: BrowserUseManager) {
@@ -1169,6 +1172,28 @@ describe('BrowserUseManager IAB backend', () => {
     })
     await expect(navigate(created, 'http://127.0.0.1:5173/missing'))
       .rejects.toThrow('NavigationFailed: Chromium error page after navigation.')
+  })
+
+  it('labels the cursor of each tab a run acts on with the run title until the run finishes', async () => {
+    const host = createFakeHost()
+    const manager = new BrowserUseManager(host)
+    const owner = createFakeOwner()
+    const { call, createTab, finish } = await openSession(manager, owner, 'thread-label', undefined, '  Search the\n trail list ')
+    const tab = await createTab()
+    const viewerId = host.createAutomationTab.mock.calls[0]![1].tabId as string
+
+    await call('moveMouse', { tabId: tab.id, x: 10, y: 20 })
+    expect(host.setAutomationState).toHaveBeenLastCalledWith(owner, expect.objectContaining({
+      tabId: viewerId, active: true, label: 'Search the trail list'
+    }))
+    finish()
+    expect(host.clearCursorLabel).toHaveBeenCalledWith(owner, { tabId: viewerId, label: 'Search the trail list' })
+
+    await manager.prepareNodeRepl(owner as BrowserWindow, {
+      threadId: 'thread-label', evaluationId: 'eval-2', browserSession: { sessionId: 'thread-label', turnId: 'turn-1' }
+    })
+    await call('moveMouse', { tabId: tab.id, x: 30, y: 40 })
+    expect(host.setAutomationState).toHaveBeenLastCalledWith(owner, expect.objectContaining({ tabId: viewerId, active: true, label: undefined }))
   })
 
   it('moves and activates the viewer cursor, then deactivates it when a turn or evaluation ends', async () => {

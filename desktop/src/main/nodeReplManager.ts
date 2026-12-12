@@ -20,6 +20,7 @@ export interface NodeReplEvaluateParams {
   evaluationId?: string
   browserSession?: Record<string, unknown>
   code: string
+  title?: string
   timeoutMs?: number
   workspacePath?: string
   projectKey?: string
@@ -207,7 +208,7 @@ export class NodeReplManager {
       const result = await this.withTimeout((async () => {
         browserRuntime = await this.browserManager.prepareNodeRepl(owner, {
           threadId: params.threadId, workspacePath: params.workspacePath, projectKey: params.projectKey, evaluationId,
-          signal: abortController.signal, browserSession
+          title: params.title, signal: abortController.signal, browserSession
         })
         if (abortController.signal.aborted) throw new NodeReplEvaluationCancelledError(runtime.phase)
         const workspacePath = params.workspacePath || process.cwd()
@@ -259,6 +260,7 @@ export class NodeReplManager {
       return { error: outer && error instanceof Error ? error.message : formatError(error, runtime.phase),
         images: collected?.images ?? [], logs: [...runtime.worker.logs, ...(collected?.logs ?? [])], surface }
     } finally {
+      browserRuntime?.finish()
       if (runtime.activeEvaluationId === evaluationId) {
         runtime.activeEvaluationId = undefined
         runtime.activeAbortController = undefined

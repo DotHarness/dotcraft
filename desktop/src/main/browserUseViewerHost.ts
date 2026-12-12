@@ -34,7 +34,9 @@ export interface BrowserUseViewerHost {
     release?: boolean
     sessionName?: string
     action?: string
+    label?: string
   }): void
+  clearCursorLabel(win: BrowserWindow, params: { tabId: string; label: string }): void
   setViewport(win: BrowserWindow, params: { tabId: string; viewport: ViewportSize | undefined }): void
   getLayoutSize(win: BrowserWindow, tabId: string): ViewportSize
   isVisible(win: BrowserWindow, tabId: string): boolean

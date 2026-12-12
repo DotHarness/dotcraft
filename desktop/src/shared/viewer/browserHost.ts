@@ -4,6 +4,7 @@ export interface BrowserHostCursor {
   y?: number
   moveSequence?: number
   animate?: boolean
+  label?: string
 }
 
 export const BROWSER_GUEST_BOOTSTRAP_PREFIX = 'about:blank#dotcraft-browser-host='

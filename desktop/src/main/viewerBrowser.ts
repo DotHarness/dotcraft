@@ -49,6 +49,7 @@ export interface BrowserAutomationStateParams {
   release?: boolean
   sessionName?: string
   action?: string
+  label?: string
 }
 
 function emitBrowserEvent(win: BrowserWindow, payload: BrowserEventPayload): void {
@@ -432,7 +433,7 @@ export class ViewerBrowserManager {
     const entry = this.pages.get(win, params.tabId)
     if (entry) entry.automation = params.active
     this.hosts.update(win, tab.tabId, { automation: params.active })
-    if (params.active) this.hosts.cursors.activate(win, tab.tabId)
+    if (params.active) this.hosts.cursors.activate(win, tab.tabId, params.label)
     else if (params.release) this.hosts.cursors.release(win, tab.tabId)
     else this.hosts.cursors.deactivate(win, tab.tabId)
     if (params.sessionName !== undefined) {
@@ -447,6 +448,11 @@ export class ViewerBrowserManager {
       action: params.action
     })
     this.pages.enforce(win)
+  }
+
+  clearCursorLabel(win: BrowserWindow, params: { tabId: string; label: string }): void {
+    const tab = this.getTab(win, params.tabId)
+    if (tab) this.hosts.cursors.clearLabel(win, tab.tabId, params.label)
   }
 
   async moveMouse(win: BrowserWindow, params: BrowserAutomationMoveParams): Promise<void> {

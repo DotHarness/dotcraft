@@ -55,6 +55,22 @@ it('shows an activated cursor at rest, hides it on deactivation, forgets the pos
   expect(cursorOf()).toBeUndefined()
 })
 
+it('keeps a run label across moves, replaces it for the next run and clears only the label it was given', async () => {
+  const { cursors, win, cursorOf } = fixture()
+  cursors.activate(win, 'tab', 'Search the trail list')
+  await cursors.move(win, 'tab', { x: 12, y: 34 }, { waitForArrival: false })
+  expect(cursorOf()).toMatchObject({ visible: true, x: 12, y: 34, label: 'Search the trail list' })
+  cursors.activate(win, 'tab', 'Open Lake path')
+  cursors.clearLabel(win, 'tab', 'Search the trail list')
+  expect(cursorOf()).toMatchObject({ x: 12, y: 34, label: 'Open Lake path' })
+  cursors.clearLabel(win, 'tab', 'Open Lake path')
+  expect(cursorOf()).toMatchObject({ visible: true, x: 12, y: 34 })
+  expect(cursorOf()!.label).toBeUndefined()
+  cursors.activate(win, 'tab', 'Accept the cookie notice')
+  cursors.deactivate(win, 'tab')
+  expect(cursorOf()).toEqual({ visible: false, x: 12, y: 34 })
+})
+
 it('ignores moves for tabs that are not automation-active', async () => {
   const { cursors, win, cursorOf } = fixture()
   await cursors.move(win, 'tab', { x: 5, y: 6 })

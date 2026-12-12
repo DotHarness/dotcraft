@@ -476,7 +476,8 @@ export function createFakeBrowserManager(options: {
             dataBase64: imageLike.dataBase64 ?? ''
           })
         }),
-        collect: () => ({ images: [...images], logs: [...logs] })
+        collect: () => ({ images: [...images], logs: [...logs] }),
+        finish: () => {}
       }
     }),
     abortEvaluation: vi.fn(() => {

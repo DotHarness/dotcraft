@@ -22,6 +22,10 @@ const HIDDEN_SCALE = 0.4
 const HIDDEN_BLUR = 5
 const SNAP_DISTANCE = 0.5
 const FIRST_FRAME = 1 / 60
+const LABEL_OFFSET_X = 14
+const LABEL_OFFSET_Y = 20
+const LABEL_GAP = 6
+const LABEL_EDGE = 8
 
 function createArt(): SVGSVGElement {
   const art = document.createElementNS(SVG_NAMESPACE, 'svg')
@@ -52,7 +56,12 @@ export function createBrowserCursorOverlay(
   layer.hidden = true
   mark.className = 'dc-browser-cursor-mark'
   mark.append(createArt())
-  layer.append(mark)
+  const tag = document.createElement('div')
+  const label = document.createElement('div')
+  tag.className = 'dc-browser-cursor-tag'
+  label.className = 'dc-browser-cursor-label'
+  tag.append(label)
+  layer.append(mark, tag)
   parent.append(layer)
 
   let motion: CursorMotion | undefined
@@ -62,6 +71,7 @@ export function createBrowserCursorOverlay(
   let handled: number | undefined
   let frame: number | undefined
   let lastFrame: number | undefined
+  let size: Size = { width: 0, height: 0 }
 
   function snap(cursor: CursorMotion, target: Point): void {
     cursor.snapTo(target)
@@ -90,7 +100,26 @@ export function createBrowserCursorOverlay(
     mark.style.transform = transform.join(' ')
     mark.style.opacity = String(round(visibility))
     mark.style.filter = `blur(${round(HIDDEN_BLUR * (1 - visibility))}px)`
+    placeLabel(pose.point, visibility)
     layer.hidden = !shown && visibility <= 0.001
+  }
+
+  function placeLabel(point: Point, visibility: number): void {
+    if (!label.textContent) return
+    const width = label.offsetWidth
+    const height = label.offsetHeight
+    const left = point.x + LABEL_OFFSET_X + width > size.width - LABEL_EDGE
+    const above = point.y + LABEL_OFFSET_Y + height > size.height - LABEL_EDGE
+    const x = left ? point.x - LABEL_GAP - width : point.x + LABEL_OFFSET_X
+    const y = above ? point.y - LABEL_GAP - height : point.y + LABEL_OFFSET_Y
+    tag.style.transform = `translate3d(${round(Math.max(LABEL_EDGE, x))}px, ${round(Math.max(LABEL_EDGE, y))}px, 0)`
+    tag.style.opacity = String(round(visibility))
+    label.dataset.side = `${above ? 'above' : 'below'}-${left ? 'left' : 'right'}`
+  }
+
+  function setLabel(text: string | undefined): void {
+    if (text) label.textContent = text
+    label.dataset.shown = text ? 'true' : 'false'
   }
 
   function tick(time: number): void {
@@ -109,7 +138,9 @@ export function createBrowserCursorOverlay(
   }
 
   function update(view: BrowserCursorView): void {
-    const { cursor, size } = view
+    const { cursor } = view
+    size = view.size
+    setLabel(view.shown ? cursor?.label : undefined)
     const position = cursor?.x !== undefined && cursor.y !== undefined ? { x: cursor.x, y: cursor.y } : undefined
     const sequence = cursor?.moveSequence !== undefined && cursor.moveSequence !== handled ? cursor.moveSequence : undefined
     if (sequence !== undefined) handled = sequence

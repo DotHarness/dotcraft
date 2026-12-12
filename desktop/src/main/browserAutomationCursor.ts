@@ -1,7 +1,11 @@
 import type { BrowserWindow } from 'electron'
-import type { BrowserHostDescriptor } from '../shared/viewer/browserHost'
+import type { BrowserHostCursor, BrowserHostDescriptor } from '../shared/viewer/browserHost'
 
 export const CURSOR_ARRIVAL_TIMEOUT_MS = 1500
+
+function withoutLabel({ label: _label, ...cursor }: BrowserHostCursor): BrowserHostCursor {
+  return cursor
+}
 
 interface CursorHost {
   get(win: BrowserWindow, tabId: string): BrowserHostDescriptor | undefined
@@ -20,9 +24,17 @@ export class BrowserAutomationCursors {
 
   constructor(private readonly host: CursorHost) {}
 
-  activate(win: BrowserWindow, tabId: string): void {
-    if (this.host.get(win, tabId)?.cursor?.visible) return
-    this.host.update(win, tabId, { cursor: { visible: true } })
+  activate(win: BrowserWindow, tabId: string, label?: string): void {
+    const cursor = this.host.get(win, tabId)?.cursor
+    if (cursor?.visible && cursor.label === label) return
+    const base = cursor?.visible ? withoutLabel(cursor) : { visible: true }
+    this.host.update(win, tabId, { cursor: label ? { ...base, label } : base })
+  }
+
+  clearLabel(win: BrowserWindow, tabId: string, label: string): void {
+    const cursor = this.host.get(win, tabId)?.cursor
+    if (cursor?.label !== label) return
+    this.host.update(win, tabId, { cursor: withoutLabel(cursor) })
   }
 
   deactivate(win: BrowserWindow, tabId: string): void {
@@ -54,7 +66,8 @@ export class BrowserAutomationCursors {
     const arrival = animate && options.waitForArrival !== false
       ? this.waitForArrival(win.id, tabId, moveSequence)
       : undefined
-    this.host.update(win, tabId, { cursor: { visible: true, x: point.x, y: point.y, moveSequence, animate } })
+    const { label } = host.cursor
+    this.host.update(win, tabId, { cursor: { visible: true, x: point.x, y: point.y, moveSequence, animate, ...(label ? { label } : {}) } })
     await arrival
   }
 

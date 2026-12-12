@@ -117,6 +117,8 @@ interface BrowserUseThreadRuntime {
   hasFocusedFirstTab: boolean
   activeEvaluationId?: string
   activeAbortSignal?: AbortSignal
+  runTitle?: string
+  labelledTabs: Set<BrowserUseTabRuntime>
   browserSession?: BrowserSessionMetadata
   backendTabIds: Map<string, number>
   backendTabs: Map<number, BrowserUseTabRuntime>
@@ -220,11 +222,13 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     workspacePath?: string
     projectKey?: string
     evaluationId?: string
+    title?: string
     signal?: AbortSignal
     browserSession?: BrowserSessionMetadata
   }): Promise<{
     display: (imageLike: unknown) => Promise<void>
     collect: () => { images: BrowserUseImageResult[]; logs: string[] }
+    finish: () => void
   }> {
     await this.backendServer.ensureStarted()
     const runtime = this.getOrCreateRuntime(owner, params.threadId, params.workspacePath)
@@ -236,6 +240,8 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     runtime.activeOperation = undefined
     runtime.activeEvaluationId = params.evaluationId
     runtime.activeAbortSignal = params.signal
+    this.clearRunLabels(runtime)
+    runtime.runTitle = params.title?.trim().replace(/\s+/g, ' ') || undefined
     if (params.browserSession?.isSubagent === true) runtime.isSubagent = true
     runtime.browserSession = {
       ...(params.browserSession ?? {}),
@@ -252,8 +258,18 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
       collect: () => ({
         images: [...runtime.images],
         logs: [...runtime.logs]
-      })
+      }),
+      finish: () => this.clearRunLabels(runtime)
     }
+  }
+
+  private clearRunLabels(runtime: BrowserUseThreadRuntime): void {
+    const label = runtime.runTitle
+    runtime.runTitle = undefined
+    if (label) {
+      for (const tab of runtime.labelledTabs) this.viewerHost.clearCursorLabel(tab.owner, { tabId: tab.id, label })
+    }
+    runtime.labelledTabs.clear()
   }
 
   abortEvaluation(threadId: string, evaluationId?: string): { ok: boolean } {
@@ -361,6 +377,7 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
       recentUserBackendTabIds: new Set<number>(),
       pendingBackendCommands: new Map<unknown, BackendPendingCommand>(),
       operationHistory: [],
+      labelledTabs: new Set<BrowserUseTabRuntime>(),
       browserVisible: false,
       isSubagent: false
     }
@@ -1384,13 +1401,16 @@ export class BrowserUseManager implements BrowserUseBackendRequestHandler {
     action?: string,
     release?: boolean
   ): void {
+    const label = active ? runtime.runTitle : undefined
+    if (label) runtime.labelledTabs.add(tab)
     this.viewerHost.setAutomationState(tab.owner, {
       tabId: tab.id,
       threadId: runtime.threadId,
       active,
       release,
       sessionName: runtime.sessionName,
-      action
+      action,
+      label
     })
   }
 

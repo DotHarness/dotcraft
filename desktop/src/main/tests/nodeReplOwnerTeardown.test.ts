@@ -34,7 +34,7 @@ afterEach(async () => {
 function createManager(onDisplay: () => void = () => {}) {
   const browserManager = {
     prepareNodeRepl: vi.fn(async () => ({
-      display: async () => { onDisplay() }, collect: () => ({ images: [], logs: [] })
+      display: async () => { onDisplay() }, collect: () => ({ images: [], logs: [] }), finish: () => {}
     })),
     abortEvaluation: vi.fn(), reset: vi.fn(() => ({ ok: true }))
   }

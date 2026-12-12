@@ -59,6 +59,53 @@
   stroke-linejoin: round;
 }
 
+.dc-browser-cursor-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform, opacity;
+}
+
+.dc-browser-cursor-label {
+  box-sizing: border-box;
+  max-width: 240px;
+  height: 22px;
+  padding: 3px 8px;
+  overflow: hidden;
+  border-radius: 3px 10px 10px;
+  background: #2f8af5;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  color: #fff;
+  font: 500 12px/16px var(--font-ui);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+}
+
+.dc-browser-cursor-label[data-shown='true'] {
+  opacity: 1;
+  transition-duration: 120ms;
+}
+
+.dc-browser-cursor-label[data-side='below-left'] {
+  border-radius: 10px 3px 10px 10px;
+}
+
+.dc-browser-cursor-label[data-side='above-right'] {
+  border-radius: 10px 10px 10px 3px;
+}
+
+.dc-browser-cursor-label[data-side='above-left'] {
+  border-radius: 10px 10px 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dc-browser-cursor-label {
+    transition: none;
+  }
+}
+
 .dc-browser-guest[data-presentation='parked'] {
   visibility: hidden;
   pointer-events: none;
