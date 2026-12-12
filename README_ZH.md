@@ -144,3 +144,14 @@ DotCraft 受以下项目启发，并向它们致谢：
 ## License
 
 Apache License 2.0
+
+<p>
+  <a href="https://github.com/DotHarness">
+    <picture>
+      <source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" type="image/webp" srcset="https://github.com/DotHarness/resources/raw/master/dotharness/signature-dark.webp">
+      <source media="(prefers-color-scheme: dark)" srcset="https://github.com/DotHarness/resources/raw/master/dotharness/signature-dark.png">
+      <source media="(prefers-reduced-motion: no-preference)" type="image/webp" srcset="https://github.com/DotHarness/resources/raw/master/dotharness/signature-light.webp">
+      <img src="https://github.com/DotHarness/resources/raw/master/dotharness/signature-light.png" width="168" alt="DotHarness 组织主页">
+    </picture>
+  </a>
+</p>
