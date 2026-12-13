@@ -10,7 +10,7 @@ export type ChannelModuleDetailMode = 'preview' | 'manage'
 
 export interface ChannelDetailInfoItem {
   label: string
-  value: string
+  value: ReactNode
 }
 
 interface ChannelModuleDetailPageProps {

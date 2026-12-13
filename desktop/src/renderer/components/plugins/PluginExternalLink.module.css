@@ -1,0 +1,15 @@
+.header {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.info {
+  display: inline-flex;
+  color: var(--accent);
+}

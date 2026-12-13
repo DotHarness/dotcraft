@@ -8,6 +8,7 @@ import { mutateDesktopPluginSettings, readDesktopPluginSettings, type PluginSett
 import { Button } from '../ui/Button'
 import { Select } from '../ui/Select'
 import { PluginDetailActionsMenu } from '../plugins/PluginDetailActionsMenu'
+import { PluginExternalLink, resolvePluginExternalUrl } from '../plugins/PluginExternalLink'
 import { MorphingActionPill } from '../plugins/MorphingActionPill'
 import { ChannelModuleDetailPage, type ChannelModuleDetailMode } from './ChannelModuleDetailPage'
 import { ModuleConfigForm } from './ModuleConfigForm'
@@ -194,6 +195,9 @@ export function ChannelPluginDetail({
     : null
   const capabilities = capabilityLabels(channel.capabilitySummary, t)
   const info = channel.interface
+  const developer = plugin.interface?.developerName
+  const website = resolvePluginExternalUrl(plugin.interface?.websiteUrl)
+  const websiteLabel = t('plugins.detail.website')
   const moduleStatus: ModuleStatusEntry | undefined = status && {
     processState: failed ? 'crashed' : status.runtimeState === 'starting' ? 'starting' : running ? 'running' : 'stopped',
     connected: status.running,
@@ -210,6 +214,9 @@ export function ChannelPluginDetail({
         description={info?.localizedLongDescription?.[locale] ?? info?.longDescription ?? subtitle}
         setupSteps={info?.localizedSetupSteps?.[locale] ?? info?.setupSteps}
         infoItems={[
+          ...(plugin.version ? [{ label: t('plugins.detail.version'), value: plugin.version }] : []),
+          ...(developer ? [{ label: t('plugins.detail.developer'), value: developer }] : []),
+          ...(website ? [{ label: websiteLabel, value: <PluginExternalLink label={websiteLabel} href={website} /> }] : []),
           { label: t('channels.detail.package'), value: channel.packageName },
           { label: t('channels.detail.source'), value: marketplace?.displayName ?? plugin.marketplaceName ?? t('channels.modules.source.user') },
           { label: t('channels.detail.transports'), value: channel.supportedTransports.map(transportLabel).join(', ') },

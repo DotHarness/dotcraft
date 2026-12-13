@@ -446,8 +446,9 @@ slides back out.
   channel plugins. Channel details use the shared breadcrumb and plugin actions menu for
   Manage and Uninstall. The morphing primary button shows Connect or Disconnect without
   a second connection-status badge in the detail header.
-- A channel detail shows the manifest's complete localized setup steps and its package
-  name, source, transports, and declared capabilities.
+- A channel detail shows the manifest's complete localized setup steps. Its information
+  section lists the plugin version, developer, and website when provided, followed by
+  the package name, source, transports, and declared capabilities.
 - Catalog browse, manage, and detail surfaces share one 48px top control band:
   navigation (tabs or breadcrumb) left, page-level management actions right, on
   one vertical center. Item-scoped actions on a detail page may sit beside the

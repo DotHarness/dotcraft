@@ -1,5 +1,5 @@
-import type { CSSProperties, MouseEvent } from 'react'
-import { Code2, ExternalLink, Link, MessageCircle, Plus } from 'lucide-react'
+import type { CSSProperties } from 'react'
+import { Code2, MessageCircle, Plus } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import type { PluginEntry } from '../../stores/pluginStore'
 import { getPluginContentSummaries } from '../../utils/pluginContentSummaries'
@@ -8,8 +8,8 @@ import {
   CatalogTopBar,
   styles as catalogStyles
 } from '../catalog/CatalogSurface'
-import { ActionTooltip } from '../ui/ActionTooltip'
 import { Button } from '../ui/Button'
+import { PluginExternalLink, resolvePluginExternalUrl } from './PluginExternalLink'
 import { PluginDetailActionsMenu } from './PluginDetailActionsMenu'
 import { MorphingActionPill } from './MorphingActionPill'
 import { PluginSettingsSection } from './settings/PluginSettingsSection'
@@ -84,16 +84,11 @@ export function PluginDetailView({
           </div>
           <div style={detailActions}>
             {onOpenChannel && <Button variant="secondary" onClick={onOpenChannel}>{t('channels.plugins.open')}</Button>}
-            <ActionTooltip label={t('plugins.detail.website')}>
-              <a
-                href={resolvePluginExternalUrl(info?.websiteUrl) ?? DOTCRAFT_PLUGIN_FALLBACK_URL}
-                style={detailIconButton}
-                aria-label={t('plugins.detail.website')}
-                onClick={(event) => handlePluginExternalLinkClick(event, info?.websiteUrl)}
-              >
-                <Link size={15} aria-hidden />
-              </a>
-            </ActionTooltip>
+            <PluginExternalLink
+              header
+              label={t('plugins.detail.website')}
+              href={resolvePluginExternalUrl(info?.websiteUrl) ?? DOTCRAFT_PLUGIN_FALLBACK_URL}
+            />
             {plugin.installed && <PluginDetailActionsMenu onManage={onManage} onRemove={plugin.removable ? onRemove : undefined} />}
             {plugin.installed || plugin.installable ? (
               <PluginPrimaryAction
@@ -229,39 +224,10 @@ function InfoLinkRow({ label, href }: { label: string; href?: string | null }): 
     <div style={infoRow}>
       <span style={infoLabel}>{label}</span>
       <span style={infoValue}>
-        <ActionTooltip label={label}>
-          <a
-            href={resolvedHref}
-            style={plainLink}
-            aria-label={label}
-            onClick={(event) => handlePluginExternalLinkClick(event, href)}
-          >
-            <ExternalLink size={14} aria-hidden />
-          </a>
-        </ActionTooltip>
+        <PluginExternalLink label={label} href={resolvedHref} />
       </span>
     </div>
   )
-}
-
-function handlePluginExternalLinkClick(event: MouseEvent<HTMLAnchorElement>, href?: string | null): void {
-  event.preventDefault()
-  const resolvedHref = resolvePluginExternalUrl(href) ?? DOTCRAFT_PLUGIN_FALLBACK_URL
-  void window.api.shell.openExternal(resolvedHref).catch(() => undefined)
-}
-
-function resolvePluginExternalUrl(href?: string | null): string | null {
-  const value = href?.trim()
-  if (!value) return null
-  try {
-    const parsed = new URL(value)
-    if (parsed.protocol === 'http:' || parsed.protocol === 'https:' || parsed.protocol === 'mailto:' || parsed.protocol === 'tel:') {
-      return parsed.href
-    }
-  } catch {
-    return null
-  }
-  return null
 }
 
 const page: CSSProperties = catalogStyles.page
@@ -279,7 +245,6 @@ const detailActions: CSSProperties = { display: 'flex', alignItems: 'flex-start'
 const detailTitleLine: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, minHeight: 'var(--type-detail-title-line-height)' }
 const detailTitle: CSSProperties = { margin: 0, fontSize: 'var(--type-detail-title-size)', fontWeight: 'var(--type-detail-title-weight)', lineHeight: 'var(--type-detail-title-line-height)' }
 const detailSubtitle: CSSProperties = { margin: 0, color: 'var(--text-secondary)', fontSize: 'var(--type-body-size)', lineHeight: 'var(--type-body-line-height)' }
-const detailIconButton: CSSProperties = { width: 32, height: 32, borderRadius: 8, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)', textDecoration: 'none' }
 const promptPreview: CSSProperties = { minHeight: 132, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '18px 24px', boxSizing: 'border-box' }
 const promptBubble: CSSProperties = { display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 7, rowGap: 4, maxWidth: '80%', borderRadius: 13, padding: '8px 12px', fontSize: 13, lineHeight: 1.35 }
 const promptBubblePrefix: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 7, flex: '0 1 auto', minWidth: 0, maxWidth: '100%', whiteSpace: 'nowrap' }
@@ -304,4 +269,3 @@ const infoTable: CSSProperties = { display: 'flex', flexDirection: 'column' }
 const infoRow: CSSProperties = { display: 'grid', gridTemplateColumns: '180px 1fr', alignItems: 'center', minHeight: 32 }
 const infoLabel: CSSProperties = { color: 'var(--text-secondary)', fontSize: 13, padding: '6px 0' }
 const infoValue: CSSProperties = { fontSize: 13, padding: '6px 0' }
-const plainLink: CSSProperties = { color: 'var(--accent)', display: 'inline-flex' }
