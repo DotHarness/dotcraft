@@ -9,17 +9,23 @@ import { openThreadProject } from '../windows/windowThreadProjects'
 import { clearOwnedThreadCheckInState } from './ownedThreadCheckIn'
 import { readOwnedThread, type DesktopOwnedThreads } from './ownedThreads'
 
+export function prewarmOwnedChannelMcp(ctx: DesktopWindowRuntime): void {
+  if (ctx.runtimeIsStopping()) return
+  if (!ctx.app?.ownedThreads?.list().some((record) => record.presentation === 'chat')) return
+  void ctx.app.ownedChannelMcp?.ensureStarted().catch(() => {})
+}
+
 export async function ensureOwnedThread(
   ctx: DesktopWindowRuntime,
   ownedThreads: DesktopOwnedThreads,
   request: OwnedThreadRequest
 ): Promise<OwnedThreadRecord> {
   const path = resolveDefaultChatWorkspacePath()
-  const entry = await openThreadProject(ctx, { id: ctx.localProjectId(path), name: 'Chats', path })
+  const [entry, channelMcp] = await Promise.all([
+    openThreadProject(ctx, { id: ctx.localProjectId(path), name: 'Chats', path }),
+    request.presentation === 'chat' ? ctx.app.ownedChannelMcp.ensureStarted() : Promise.resolve(undefined)
+  ])
   const connection = threadTaskConnection(entry.client, entry.workspacePath, ctx.desktopThreadToolOptions(entry))
-  const channelMcp = request.presentation === 'chat'
-    ? await ctx.app.ownedChannelMcp.ensureStarted()
-    : undefined
   return ownedThreads.ensure(request, {
     workspacePath: entry.workspacePath,
     request: (method, params) => connection.request(method, params),

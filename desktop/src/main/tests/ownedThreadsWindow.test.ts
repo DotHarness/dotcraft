@@ -10,7 +10,7 @@ vi.mock('../windows/windowThreadProjects', () => ({ openThreadProject }))
 vi.mock('../threadTasks/ownedThreadCheckIn', () => ({ clearOwnedThreadCheckInState }))
 
 import { DesktopOwnedThreads } from '../threadTasks/ownedThreads'
-import { applyConductorModel, deleteOwnedThread } from '../threadTasks/ownedThreadsWindow'
+import { applyConductorModel, deleteOwnedThread, prewarmOwnedChannelMcp } from '../threadTasks/ownedThreadsWindow'
 
 async function createOwnedThread() {
   const ownedThreads = new DesktopOwnedThreads(null)
@@ -128,5 +128,30 @@ describe('applyConductorModel', () => {
     const ctx = { app: { ownedThreads: new DesktopOwnedThreads(null) } } as never
     await expect(applyConductorModel(ctx, selection)).resolves.toEqual(selection)
     expect(openThreadProject).not.toHaveBeenCalled()
+  })
+})
+
+describe('prewarmOwnedChannelMcp', () => {
+  it('prewarms ownedChannelMcp only when a chat-presentation owned thread exists and runtime is active', async () => {
+    const { ownedThreads } = await createOwnedThread()
+    const ensureStarted = vi.fn(async () => ({}))
+
+    prewarmOwnedChannelMcp({
+      runtimeIsStopping: () => false,
+      app: { ownedThreads: new DesktopOwnedThreads(null), ownedChannelMcp: { ensureStarted } }
+    } as never)
+    expect(ensureStarted).not.toHaveBeenCalled()
+
+    prewarmOwnedChannelMcp({
+      runtimeIsStopping: () => true,
+      app: { ownedThreads, ownedChannelMcp: { ensureStarted } }
+    } as never)
+    expect(ensureStarted).not.toHaveBeenCalled()
+
+    prewarmOwnedChannelMcp({
+      runtimeIsStopping: () => false,
+      app: { ownedThreads, ownedChannelMcp: { ensureStarted } }
+    } as never)
+    expect(ensureStarted).toHaveBeenCalledTimes(1)
   })
 })

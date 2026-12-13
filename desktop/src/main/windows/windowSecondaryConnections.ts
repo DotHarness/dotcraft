@@ -22,6 +22,7 @@ import {
 import { handleWorkspaceThreadPanelDeletion } from './windowThreadPanelDeletion'
 import { showJobResultNotification } from './windowNotifications'
 import { handleDevServerThreadNotification } from '../devServers/devServerThreadEvents'
+import { prewarmOwnedChannelMcp } from '../threadTasks/ownedThreadsWindow'
 import { recoverThreadQuestions } from './windowThreadQuestionRecovery'
 import { connectLinkedChats, linkedChatsNeedProject, observeLinkedChatNotification, threadToolsHoldConnection } from './windowThreadProjects'
 import { resolveDotCraftRuntimeTools } from '../ripgrepRuntime'
@@ -321,6 +322,7 @@ export function createSecondaryWorkspaceConnection(
     entry.initializeResult = result
     recoverThreadQuestions(ctx, entry)
     connectLinkedChats(ctx, entry)
+    if (isDefaultChatWorkspace(entry.workspacePath)) prewarmOwnedChannelMcp(ctx)
     ctx.emitWorkspaceProjects()
     if (entry.role === 'foreground' && ctx.mainWindow && !ctx.mainWindow.isDestroyed()) {
       ctx.emitConnectionStatus(ctx.mainWindow, {

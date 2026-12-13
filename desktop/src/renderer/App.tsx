@@ -94,6 +94,7 @@ import { SettingsViewSkeleton } from './components/settings/SettingsSkeleton'
 import { scheduleIdlePrefetch } from './core/idlePrefetch'
 import { CreatorFeatureGuide } from './components/featureGuides/guides'
 import { WhatsNewFeatureGuide } from './components/featureGuides/WhatsNewFeatureGuide'
+import { registerConductorPrewarmer, startConductorPrewarm } from './components/conductor/conductorPrewarm'
 import { startConductorProactive } from './components/conductor/conductorProactive'
 import { useFeatureGuideStore } from './stores/featureGuideStore'
 import { McpElicitationHost } from './components/mcp/McpElicitationHost'
@@ -449,6 +450,7 @@ export function App(): JSX.Element {
   useEffect(() => startOwnedThreadActivityTracking(), [])
   useEffect(() => startSpaceTracking(), [])
   useEffect(() => startConductorProactive(), [])
+  useEffect(() => startConductorPrewarm(), [])
   const activeSpace = useActiveSpace()
 
   useEffect(() => {
@@ -471,12 +473,13 @@ export function App(): JSX.Element {
     }
   }, [])
 
-  const { reloadThreadList, loadedProjectKey, updateWarmThread, updateWarmThreadMode, releaseWarmThread, foregroundReady } = useForegroundThreadNavigation({
+  const { reloadThreadList, loadedProjectKey, updateWarmThread, updateWarmThreadMode, releaseWarmThread, prewarmThread, foregroundReady } = useForegroundThreadNavigation({
     projectKey: foregroundThreadListKey,
     protocolWorkspacePath: protocolWorkspacePath || workspacePath,
     remoteWorkspace: remoteWorkspaceActive,
     locale
   })
+  useEffect(() => registerConductorPrewarmer(prewarmThread), [prewarmThread])
   useWorkspaceReadinessTiming(foregroundThreadListKey, status, loadedProjectKey)
 
   useEffect(() => window.api.settings.onComposerPreferencesChanged((preferences) => {

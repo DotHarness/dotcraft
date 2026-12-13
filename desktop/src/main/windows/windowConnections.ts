@@ -3,6 +3,8 @@ import { normalizeLocale, translate } from '../../shared/locales'
 import { readBrowserTurnNotification } from '../browserTabLifecycle'
 import { browserUseManagers } from '../browserUseManagers'
 import { computerUseManager } from '../computerUse/runtime'
+import { isDefaultChatWorkspace } from '../defaultChatWorkspace'
+import { prewarmOwnedChannelMcp } from '../threadTasks/ownedThreadsWindow'
 import { DesktopAppServerClient, type InitializeResult } from '../DesktopAppServerClient'
 import { broadcastNotification } from '../ipcBridge'
 import { cancelConnectionServerRequests } from '../ipcServerRequests'
@@ -216,6 +218,7 @@ export async function connectViaWebSocket(
     connectedOnce = true
     recoverThreadQuestions(ctx, entry)
     connectLinkedChats(ctx, entry)
+    if (entry.kind !== 'remote' && isDefaultChatWorkspace(entry.workspacePath)) prewarmOwnedChannelMcp(ctx)
 
     if (entry.role === 'secondary') {
       ctx.emitWorkspaceProjects()

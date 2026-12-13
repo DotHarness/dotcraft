@@ -35,20 +35,73 @@ function replaceRecord(record: OwnedThreadRecord): void {
   store.setRecords([...store.records.filter((candidate) => !isConductorRecord(candidate)), record])
 }
 
-export async function openConductor(): Promise<void> {
-  const record = await window.api.threadTasks.ensureOwned({
+type EnsureOwnedFn = typeof window.api.threadTasks.ensureOwned
+
+const inFlightEnsure = new WeakMap<EnsureOwnedFn, Promise<OwnedThreadRecord>>()
+const verifiedEnsure = new WeakMap<EnsureOwnedFn, string>()
+
+function buildConductorRequest() {
+  return {
     pluginId: CONDUCTOR_KEY,
     key: CONDUCTOR_KEY,
     space: CONDUCTOR_KEY,
     title: text('conductor.name'),
-    presentation: 'chat',
+    presentation: 'chat' as const,
     config: {
       developerInstructions: CONDUCTOR_INSTRUCTIONS,
-      approvalPolicy: 'autoApprove',
+      approvalPolicy: 'autoApprove' as const,
       codeModeExcludedNamespaces: [OWNED_CHANNEL_MCP_SERVER]
     }
+  }
+}
+
+function verificationSignature(record: OwnedThreadRecord, title: string, configFingerprint: string): string {
+  return JSON.stringify([record.threadId, record.workspacePath, title, configFingerprint])
+}
+
+export function ensureConductorRecord(): Promise<OwnedThreadRecord> {
+  const ensureFn = window.api.threadTasks.ensureOwned
+  const request = buildConductorRequest()
+  const configFingerprint = JSON.stringify(request.config)
+  const existing = findConductor()
+  if (
+    existing
+    && existing.fingerprint === configFingerprint
+    && verifiedEnsure.get(ensureFn) === verificationSignature(existing, request.title, configFingerprint)
+  ) {
+    return Promise.resolve(existing)
+  }
+
+  const pending = inFlightEnsure.get(ensureFn)
+  if (pending) return pending
+
+  const work = ensureFn(request).then((record) => {
+    replaceRecord(record)
+    verifiedEnsure.set(ensureFn, verificationSignature(record, request.title, configFingerprint))
+    return record
+  }).finally(() => {
+    if (inFlightEnsure.get(ensureFn) === work) inFlightEnsure.delete(ensureFn)
   })
-  replaceRecord(record)
+  inFlightEnsure.set(ensureFn, work)
+  return work
+}
+
+export async function openConductor(isStillCurrent?: () => boolean): Promise<void> {
+  const existing = findConductor()
+  const verified = ensureConductorRecord()
+  if (existing) {
+    await openThread(existing.threadId, existing.workspacePath)
+    const record = await verified
+    if (
+      (record.threadId !== existing.threadId || record.workspacePath !== existing.workspacePath)
+      && isStillCurrent?.() !== false
+    ) {
+      await openThread(record.threadId, record.workspacePath)
+    }
+    return
+  }
+  const record = await verified
+  if (isStillCurrent?.() === false) return
   await openThread(record.threadId, record.workspacePath)
 }
 
@@ -91,6 +144,7 @@ export async function confirmAndDeleteConductor(): Promise<boolean> {
     const wasViewing = useThreadStore.getState().activeThreadId === record.threadId
     const inSpace = Boolean(useSpaceStore.getState().returnTo) || wasViewing
     if (!await window.api.threadTasks.deleteOwned(record.threadId)) return false
+    verifiedEnsure.delete(window.api.threadTasks.ensureOwned)
     const store = useOwnedThreadsStore.getState()
     store.setRecords(store.records.filter((candidate) => candidate.threadId !== record.threadId))
     if (wasViewing) {

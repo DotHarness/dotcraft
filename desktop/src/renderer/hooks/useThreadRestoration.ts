@@ -9,7 +9,7 @@ import { getThreadConversation } from '../stores/conversationStore'
 import { useThreadStore } from '../stores/threadStore'
 import { useUIStore } from '../stores/uiStore'
 import { useSubAgentStore } from '../stores/subAgentStore'
-import { openThreadState, releaseThreadState } from '../stores/threadState'
+import { openThreadState, prepareThreadState, releaseThreadState } from '../stores/threadState'
 import { createWarmThreads, readyWarmThread, WARM_THREAD_SWEEP_MS, type WarmThreads } from '../stores/warmThreads'
 import { applyThreadHistoryHead } from '../stores/threadHistoryStore'
 import { applyThreadRestoration } from '../stores/applyThreadRestoration'
@@ -43,6 +43,7 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
   updateWarmThread(thread: Thread): void
   updateWarmThreadMode(threadId: string, mode: ThreadMode): void
   releaseWarmThread(threadId: string): void
+  prewarmThread(threadId: string, target: ThreadObservationTarget): Promise<void>
 } {
   const { status, connectionId } = useConnectionStore()
   const projects = useWorkspaceProjectsStore(state => state.projects)
@@ -86,10 +87,73 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
     }
   }, [])
 
+  const inFlightPrewarms = useRef(new Map<string, Promise<void>>())
+
   const releaseWarmThread = useCallback((threadId: string) => {
     if (selected.current?.threadId === threadId) selected.current.ready = false
     const entry = warm.take(threadId)
     if (entry) release(threadId, entry.target)
+  }, [release, warm])
+
+  const prewarmThread = useCallback((threadId: string, target: ThreadObservationTarget): Promise<void> => {
+    if (useThreadStore.getState().activeThreadId === threadId || selected.current?.threadId === threadId) {
+      return Promise.resolve()
+    }
+    if (!isThreadObservationCurrent(target)) return Promise.resolve()
+    const cached = readyWarmThread(warm, threadId)
+    if (cached && isSameThreadObservationTarget(cached.target, target)) return Promise.resolve()
+
+    const key = threadObservationTargetKey(target)
+    const existing = inFlightPrewarms.current.get(key)
+    if (existing) return existing
+
+    const owned = getThreadConnection(threadId)
+    if (owned && !isSameThreadObservationTarget(owned, target)) releaseThreadState(threadId)
+    prepareThreadState(threadId)
+    registerThreadConnection(threadId, target)
+
+    const request = window.api.appServer.sendConnectionRequest(
+      target.connectionKey,
+      'thread/resume',
+      { threadId, initialTurnsPage: THREAD_OPENING_PAGE },
+      undefined,
+      {
+        connectionId: target.connectionId,
+        attachmentOwner: 'warm',
+        onResponse: result => {
+          if (useThreadStore.getState().activeThreadId === threadId || selected.current?.threadId === threadId) return
+          if (!isThreadObservationCurrent(target)) {
+            release(threadId, target)
+            return
+          }
+          const thread = result.thread as unknown as Thread
+          if (thread.status === 'archived' || isHiddenThread(thread)) {
+            release(threadId, target)
+            return
+          }
+          applyThreadRestoration(result, { background: true })
+          for (const evicted of warm.keep({
+            thread: { ...thread, turns: [] },
+            target,
+            viewedAt: Date.now(),
+            defaultWindowVersion: getAutoCompactDefaultVersion()
+          })) {
+            release(evicted)
+          }
+        }
+      }
+    ).then(() => undefined, () => {
+      if (useThreadStore.getState().activeThreadId !== threadId
+        && selected.current?.threadId !== threadId
+        && !warm.peek(threadId)) {
+        releaseThreadState(threadId)
+      }
+    }).finally(() => {
+      if (inFlightPrewarms.current.get(key) === request) inFlightPrewarms.current.delete(key)
+    })
+
+    inFlightPrewarms.current.set(key, request)
+    return request
   }, [release, warm])
 
   useEffect(() => {
@@ -262,6 +326,7 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
       const entry = warm.peek(threadId)
       if (entry) warm.updateThread({ ...entry.thread, configuration: { ...entry.thread.configuration, mode } })
     }, [warm]),
-    releaseWarmThread
+    releaseWarmThread,
+    prewarmThread
   }
 }

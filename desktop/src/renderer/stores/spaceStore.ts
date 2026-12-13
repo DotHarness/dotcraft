@@ -70,16 +70,29 @@ function captureOutside(): ReturnTarget {
   return { projectKey: foregroundProjectKey(), location: captureAppNavigationLocation() }
 }
 
+let enterAttempt = 0
+
 export function enterSpace(): void {
-  if (!currentActiveSpace()) useSpaceStore.setState({ returnTo: captureOutside(), entering: true })
-  openConductor().catch((error: unknown) => {
-    useSpaceStore.setState({ returnTo: null, entering: false })
+  if (currentActiveSpace()) return
+  const attempt = ++enterAttempt
+  if (!useSpaceStore.getState().entering) {
+    useSpaceStore.setState({ returnTo: captureOutside(), entering: true })
+  }
+  useUIStore.getState().setActiveMainView('conversation')
+  const isStillCurrent = (): boolean => (
+    enterAttempt === attempt
+    && (useSpaceStore.getState().entering || currentActiveSpace() !== null)
+  )
+  openConductor(isStillCurrent).catch((error: unknown) => {
+    if (enterAttempt !== attempt) return
+    if (currentActiveSpace()) useSpaceStore.setState({ entering: false })
+    else useSpaceStore.setState({ returnTo: null, entering: false })
     addToast(error instanceof Error ? error.message : String(error), 'error')
   })
 }
 
 export function selectSpace(): void {
-  if (currentActiveSpace()) void leaveSpace()
+  if (currentActiveSpace() || useSpaceStore.getState().entering) void leaveSpace()
   else enterSpace()
 }
 
@@ -89,6 +102,7 @@ function openNewChat(): void {
 }
 
 export async function leaveSpace(): Promise<void> {
+  enterAttempt += 1
   const target = useSpaceStore.getState().returnTo
   useSpaceStore.setState({ returnTo: null, entering: false })
   if (!target) {
@@ -118,14 +132,31 @@ function archiving(threadId: string): boolean {
 
 export function startSpaceTracking(): () => void {
   let previous = currentActiveSpace()
+  let lastThreadId = useThreadStore.getState().activeThreadId
   const update = (): void => {
     const active = currentActiveSpace()
-    if (!active && useUIStore.getState().pendingProjectThreadOpen) return
+    const ui = useUIStore.getState()
+    const activeThreadId = useThreadStore.getState().activeThreadId
     const state = useSpaceStore.getState()
+    if (!active && ui.pendingProjectThreadOpen) {
+      if (state.entering) {
+        enterAttempt += 1
+        useSpaceStore.setState({ entering: false, returnTo: null })
+      }
+      lastThreadId = activeThreadId
+      return
+    }
     if (!active) {
       if (previous && archiving(previous)) {
         void leaveSpace()
-      } else if (!state.entering) {
+      } else if (state.entering) {
+        const navigatedAway = ui.activeMainView !== 'conversation'
+          || (activeThreadId !== null && activeThreadId !== lastThreadId)
+        if (navigatedAway) {
+          enterAttempt += 1
+          useSpaceStore.setState({ entering: false, returnTo: null, outside: captureOutside() })
+        }
+      } else {
         const outside = captureOutside()
         if (state.returnTo || JSON.stringify(outside) !== JSON.stringify(state.outside)) {
           useSpaceStore.setState({ returnTo: null, outside })
@@ -135,6 +166,7 @@ export function startSpaceTracking(): () => void {
       useSpaceStore.setState({ entering: false, returnTo: state.returnTo ?? state.outside })
     }
     previous = active
+    lastThreadId = activeThreadId
   }
   let scheduled = false
   let stopped = false

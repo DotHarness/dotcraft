@@ -6,10 +6,11 @@ import { prefetchCoreMainView } from '../../core/coreMainViewRoutes'
 import { compareContribution, resolveDesktopPluginLabel, useDesktopPluginRegistry } from '../../plugins/desktopPluginRegistry'
 import { useConnectionStore } from '../../stores/connectionStore'
 import { useSidebarDestinationsStore } from '../../stores/sidebarDestinationsStore'
-import { selectSpace, useActiveSpace } from '../../stores/spaceStore'
+import { selectSpace, useActiveSpace, useSpaceStore } from '../../stores/spaceStore'
 import { useUIStore } from '../../stores/uiStore'
 import { conductorMenuEntries } from '../conductor/ConductorControls'
 import { ConductorIcon } from '../conductor/ConductorIcon'
+import { prewarmConductor } from '../conductor/conductorPrewarm'
 import { findConductor, useConductor } from '../conductor/conductorThread'
 import { resolveDesktopPluginIcon } from '../desktopPlugins/DesktopPluginIcon'
 import { ContextMenu, type ContextMenuEntry, type ContextMenuPosition } from '../ui/ContextMenu'
@@ -39,6 +40,8 @@ export function useSidebarDestinations(): { pinned: SidebarDestination[]; more: 
   const automationsAvailable = useConnectionStore((s) => s.capabilities?.automations === true)
   const desktopMainViews = useDesktopPluginRegistry((s) => s.mainViews)
   const activeSpace = useActiveSpace()
+  const enteringSpace = useSpaceStore((s) => s.entering)
+  const conductorActive = activeSpace !== null || enteringSpace
   const conductor = useConductor()
   const pins = useSidebarDestinationsStore((s) => s.pins)
 
@@ -56,7 +59,7 @@ export function useSidebarDestinations(): { pinned: SidebarDestination[]; more: 
     id: CONDUCTOR_DESTINATION_ID,
     label: t('conductor.name'),
     icon: <ConductorIcon size={16} strokeWidth={2} aria-hidden style={{ display: 'block' }} />,
-    status: conductor && activeSpace === null ? (
+    status: conductor && !conductorActive ? (
       <ThreadStatusIndicator
         threadId={conductor.threadId}
         active={false}
@@ -64,9 +67,10 @@ export function useSidebarDestinations(): { pinned: SidebarDestination[]; more: 
         includeLinkedChats
       />
     ) : undefined,
-    active: activeSpace !== null,
+    active: conductorActive,
     testId: 'nav-conductor',
     select: selectSpace,
+    prefetch: prewarmConductor,
     conductor: true
   }
 

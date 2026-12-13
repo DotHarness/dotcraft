@@ -105,6 +105,10 @@ export function subscribeHistoryLayoutChange(listener: () => void): () => void {
   return () => { layoutChangeListeners.delete(listener) }
 }
 
+export function prepareThreadHistory(threadId: string): void {
+  histories.create(threadId)
+}
+
 export function beginThreadHistory(threadId: string | null): void {
   if (threadId) histories.create(threadId)
   histories.activate(threadId)

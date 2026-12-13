@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useDetailPanelStore } from '../stores/detailPanelStore'
+import { getThreadConnection } from '../stores/threadConnectionStore'
 import { startDetailPanelPersistence } from '../stores/detailPanelPersistence'
 import { useUIStore } from '../stores/uiStore'
 import { presentPendingBrowserUseTab } from '../utils/browserUseOpenHandler'
@@ -13,7 +14,11 @@ export function hydrateDetailPanel(scope: PanelScope): Promise<void> {
 
 export function useDetailPanelLifecycle(params: { projectKey: string; workspacePath: string; browserWorkspacePath: string; threadId: string | null; selectionProjectKey: string | null; welcomeScopeId: string }) {
   const { projectKey, workspacePath, browserWorkspacePath, welcomeScopeId } = params
-  const threadId = params.selectionProjectKey === projectKey ? params.threadId : null
+  const threadMatchesProject = params.threadId != null && (
+    params.selectionProjectKey === projectKey
+    || getThreadConnection(params.threadId)?.workspaceKey === projectKey
+  )
+  const threadId = threadMatchesProject ? params.threadId : null
   const persistence = useRef<ReturnType<typeof startDetailPanelPersistence> | null>(null)
   const activeMainView = useUIStore(state => state.activeMainView)
   useLayoutEffect(() => {

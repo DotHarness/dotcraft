@@ -11,7 +11,10 @@ import { isResumableGoalStatus } from '../utils/threadGoal'
 
 export type ThreadResumeResult = ClientRequestMethods['thread/resume']['result']
 
-export function applyThreadRestoration(result: ThreadResumeResult): void {
+export function applyThreadRestoration(
+  result: ThreadResumeResult,
+  options: { background?: boolean } = {}
+): void {
   const thread = result.thread as unknown as Thread
   const threadId = thread.id
   const store = getThreadConversation(threadId)
@@ -74,8 +77,10 @@ export function applyThreadRestoration(result: ThreadResumeResult): void {
   if (current.turnId && current.diff != null) {
     store.getState().onTurnDiffUpdated({ turnId: current.turnId, diff: current.diff })
   }
-  threads.upsertThreads([thread])
-  threads.setActiveThread({ ...thread, turns: [] })
+  if (!options.background) {
+    threads.upsertThreads([thread])
+    threads.setActiveThread({ ...thread, turns: [] })
+  }
   if (thread.goal && isResumableGoalStatus(thread.goal.status)) {
     threads.markGoalResumePrompt(threadId, thread.goal.updatedAt)
   }

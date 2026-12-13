@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { ConductorPausedComposer } from '../conductor/ConductorControls'
 import { ConductorIntro } from '../conductor/ConductorIntro'
+import { ConductorTransitionShell } from '../conductor/ConductorTransitionShell'
 import type {
   DesktopPluginComposerSurfaceContext,
   DesktopPluginDispose,
@@ -8,6 +9,7 @@ import type {
   DesktopPluginThreadSurfaceContext
 } from '@dotcraft/plugin'
 import { useT } from '../../contexts/LocaleContext'
+import { useActiveSpace, useSpaceStore } from '../../stores/spaceStore'
 import { useThreadStore } from '../../stores/threadStore'
 import { selectLatestCreatePlanTurnId, useConversationStore, type PendingApproval } from '../../stores/conversationStore'
 import { useConnectionStore } from '../../stores/connectionStore'
@@ -134,6 +136,8 @@ export function ConversationPanel({
   const pendingThreadCreation = useUIStore((s) => s.pendingThreadCreation)
   const setPendingThreadCreation = useUIStore((s) => s.setPendingThreadCreation)
   const pendingWelcomeTurn = useUIStore((s) => s.pendingWelcomeTurn)
+  const enteringSpace = useSpaceStore((s) => s.entering)
+  const activeSpace = useActiveSpace()
   const pendingProjectThreadOpen = useUIStore((s) => s.pendingProjectThreadOpen)
   const openingProjectThread = pendingProjectThreadOpen != null
     && sameWorkspaceProjectKey(pendingProjectThreadOpen.projectKey, projectKey)
@@ -255,6 +259,16 @@ export function ConversationPanel({
       </div>
     )
   }
+
+  const conductorTransitioning = !isAgentBuilder
+    && !floatingChat.active
+    && !creating
+    && (
+      enteringSpace
+      || (activeSpace != null && (!workspaceReady || activeThread?.id !== activeSpace || !conversationReady))
+    )
+
+  if (conductorTransitioning) return <ConductorTransitionShell />
 
   const loadingIndicator = (
     <div style={centeredStyle} role="status" aria-label={t(isAgentBuilder ? 'conversation.startingBuilder' : 'conversation.loadingThread')}>
