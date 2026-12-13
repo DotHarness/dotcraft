@@ -114,7 +114,9 @@ components:
     border: "1px solid {colors.text-primary}"
   menu-overlay:
     border: "none"
-    rowHover: "var(--sidebar-control-hover)"
+    background: "var(--menu-surface)"
+    shadow: "var(--menu-shadow)"
+    rowHover: "var(--bg-hover)"
   nav-icon-motion:
     trigger: "hover or keyboard focus on a sidebar destination; plays once"
     duration: "340-720ms"
@@ -189,7 +191,7 @@ then is there something for the user to do. It never uses `--accent`.
 Neutral tokens carry most UI structure.
 
 - `--bg-primary`: app and main content background.
-- `--bg-secondary`: cards, panels, menus, secondary controls, and repeated
+- `--bg-secondary`: cards, panels, secondary controls, and repeated
   items.
 - `--bg-tertiary` / `--bg-active`: nested or active neutral surfaces, and the
   hover step of a control that already rests on a surface.
@@ -491,14 +493,13 @@ slides back out.
 Use depth instead of color variety.
 
 - Main content: `--bg-primary`.
-- Panels, cards, menus, secondary controls, and repeated items:
+- Panels, cards, secondary controls, and repeated items:
   `--bg-secondary`.
 - Nested or active surfaces: `--bg-tertiary` / `--bg-active`.
 - State fills on frameless controls: `--bg-hover` / `--bg-hover-strong`.
-- Elevated overlays use a solid, opaque surface (`--glass-surface-strong`,
-  resolving to `--bg-elevated`) plus shadow tokens. A translucent overlay tints
-  differently depending on what sits behind it; an opaque one renders identically
-  everywhere.
+- Elevated overlays use an opaque surface and a shadow. Menus use
+  `--menu-surface` and other overlays use `--glass-surface-strong` so their
+  colors stay consistent over different backdrops.
 - Ordinary menu overlays are borderless and separated by surface plus shadow.
   When an overlay overlaps another elevated overlay (a submenu over its parent),
   add a single `1px` `--glass-border` hairline on the overlapping edge only. This
@@ -1110,8 +1111,10 @@ palettes share one overlay language:
 - a submenu opens beside its row on whichever side fits, stays inside the window,
   and stays open while the pointer travels toward it through the triangle between
   the pointer and the submenu's near corners;
-- rows are borderless at rest; hover, open, highlighted, and selected rows use
-  neutral background elevation;
+- action menus and dropdowns use `--menu-surface` and a compact outer
+  `--menu-shadow`. The surface follows the theme's neutral colors and contrast.
+  Rows are borderless at rest. Hover, keyboard highlight and open submenu
+  rows use `--bg-hover`.
 - focus-visible rings remain available for keyboard accessibility.
 
 The thread sidebar and thread-header overflow menus are the reference treatment.
@@ -1549,6 +1552,9 @@ wrapping.
 A user bubble holds only what the person wrote. Everything the client knows
 *about* the message lives outside it.
 
+In both light and dark themes, `--user-message-bg` overlays the conversation
+with `--text-primary` at 5% opacity.
+
 Origin goes above the bubble: a right-aligned line of small icon plus label in
 `--text-tertiary`, with no pill, border, or fill, naming where the turn came from
 (another thread, an automation). A message that steered a running turn carries
@@ -1688,7 +1694,7 @@ that reports as it works keeps one group. A failed send, and a side chat's messa
 its main thread, keep their own row.
 
 The `Viewed an image` / `Viewed N images` disclosure shows one horizontal strip
-aligned with the label. The indent alone groups the images under it. Thumbnails
+aligned with the leading edge of the row icon. Thumbnails
 keep their aspect ratio, up to 80px high and 320px wide within the column, with
 8px corners and 4px gaps. A soft mask extends up to 16px inward at each edge with
 more content. The trailing edge stays clear while following new images.
@@ -2399,7 +2405,7 @@ Content beside the conversation stays quieter than the conversation itself.
   browser tab, then an "Open" heading over four tiles. Tiles are icon over label
   on a neutral fill, two per row, four once the panel is wide enough. The search
   field and tiles use neutral alpha fills so they read on both themes. The
-  heading's overflow menu shares the context menu's glass surface. Each row ends
+  heading's overflow menu shares the context menu's surface. Each row ends
   in a pin toggle that shows on hover and stays filled while pinned. Customize
   swaps the heading for "Customize" and the overflow button for a quiet Done, and
   turns every entry into a tile with an accent check circle for pinned, an empty

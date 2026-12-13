@@ -4,10 +4,8 @@
   box-sizing: border-box;
   padding: 8px 6px;
   border-radius: 10px;
-  background: var(--glass-surface-strong);
-  box-shadow: var(--glass-shadow-soft);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--menu-surface);
+  box-shadow: var(--menu-shadow);
   font-family: var(--font-ui);
   user-select: none;
 }
@@ -20,7 +18,7 @@
 
 .row:hover,
 .row:focus-within {
-  background: var(--sidebar-control-hover);
+  background: var(--bg-hover);
 }
 
 .item {
@@ -54,7 +52,7 @@
 }
 
 .menu > .item:hover {
-  background: var(--sidebar-control-hover);
+  background: var(--bg-hover);
 }
 
 .item:disabled {

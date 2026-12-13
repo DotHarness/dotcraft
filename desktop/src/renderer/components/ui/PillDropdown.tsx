@@ -184,12 +184,10 @@ export function PillDropdown({
               maxWidth: '320px',
               maxHeight: panelMaxHeight,
               overflowY: 'auto',
-              background: 'var(--glass-surface-strong)',
+              background: 'var(--menu-surface)',
               border: 'none',
               borderRadius: '12px',
-              boxShadow: 'var(--glass-shadow-soft)',
-              backdropFilter: 'var(--glass-blur)',
-              WebkitBackdropFilter: 'var(--glass-blur)',
+              boxShadow: 'var(--menu-shadow)',
               padding: '6px'
             }}
           >
@@ -248,7 +246,7 @@ export function MenuOption({
         border: 'none',
         borderRadius: '8px',
         padding: '7px 9px',
-        background: hover ? 'var(--sidebar-control-hover)' : 'transparent',
+        background: hover ? 'var(--bg-hover)' : 'transparent',
         color: selected ? 'var(--text-primary)' : 'var(--text-secondary)',
         textAlign: 'left',
         fontSize: '12px',

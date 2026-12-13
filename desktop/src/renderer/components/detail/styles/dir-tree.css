@@ -59,9 +59,9 @@ button.dc-path-crumb:focus-visible {
   overflow-y: auto;
   overflow-x: hidden;
   padding: 6px 0;
-  background: var(--glass-surface-strong);
+  background: var(--menu-surface);
   border-radius: 10px;
-  box-shadow: var(--glass-shadow-soft);
+  box-shadow: var(--menu-shadow);
 }
 
 .dc-path-crumb-menu .dc-dir-tree-row {
@@ -70,7 +70,7 @@ button.dc-path-crumb:focus-visible {
 }
 
 .dc-path-crumb-menu .dc-dir-tree-row:hover {
-  background: var(--sidebar-control-hover);
+  background: var(--bg-hover);
 }
 
 .dc-path-crumb-menu .dc-dir-tree-row[aria-selected='true'] {

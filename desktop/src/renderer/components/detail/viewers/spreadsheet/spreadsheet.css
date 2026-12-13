@@ -273,9 +273,8 @@
   flex-direction: column;
   padding: 6px;
   border-radius: 10px;
-  background: var(--glass-surface-strong);
-  box-shadow: var(--glass-shadow-soft);
-  backdrop-filter: var(--glass-blur);
+  background: var(--menu-surface);
+  box-shadow: var(--menu-shadow);
   font-size: 13px;
 }
 
@@ -296,7 +295,7 @@
 .dc-sheet-filter__sort:hover,
 .dc-sheet-filter__sort:focus-visible,
 .dc-sheet-filter__sort[aria-pressed='true'] {
-  background: var(--sidebar-control-hover);
+  background: var(--bg-hover);
   outline: none;
 }
 

@@ -164,9 +164,7 @@ export function submenuStyle(kind: SecondaryMenu, top: number, opensLeft: boolea
     borderBottom: 'none',
     borderLeft: opensLeft ? 'none' : '1px solid var(--glass-border)',
     borderRadius: '10px',
-    background: 'var(--glass-surface-strong)',
-    boxShadow: 'var(--glass-shadow-soft)',
-    backdropFilter: 'var(--glass-blur)',
-    WebkitBackdropFilter: 'var(--glass-blur)'
+    background: 'var(--menu-surface)',
+    boxShadow: 'var(--menu-shadow)'
   }
 }

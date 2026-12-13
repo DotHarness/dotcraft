@@ -338,14 +338,10 @@ function popupStyle(): CSSProperties {
     minWidth: '288px',
     maxWidth: '320px',
     zIndex: 70,
-    // Frameless surface; the overlap hairline is drawn by the band element below,
-    // sized to exactly the part of the popup that overlaps the composer card.
     border: 'none',
     borderRadius: '12px',
-    background: 'var(--glass-surface-strong)',
-    boxShadow: 'var(--glass-shadow-soft)',
-    backdropFilter: 'var(--glass-blur)',
-    WebkitBackdropFilter: 'var(--glass-blur)',
+    background: 'var(--menu-surface)',
+    boxShadow: 'var(--menu-shadow)',
     padding: '6px'
   }
 }

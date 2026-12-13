@@ -127,16 +127,13 @@ export function MentionPopoverSurface({
         width: 'calc(100% + 2 * var(--composer-overlay-inset, 0px))',
         marginBottom: `calc(var(--composer-overlay-inset, 0px) + ${MENTION_POPOVER_GAP}px)`,
         zIndex: 50,
-        boxShadow: 'var(--glass-shadow-soft)',
-        background: 'var(--glass-surface-strong)',
+        boxShadow: 'var(--menu-shadow)',
+        background: 'var(--menu-surface)',
         border: '1px solid var(--glass-border)',
         borderRadius: '12px',
-        overflow: 'hidden',
-        backdropFilter: 'var(--glass-blur)',
-        WebkitBackdropFilter: 'var(--glass-blur)'
+        overflow: 'hidden'
       }}
     >
-      {/* Inset padding so the rounded row highlight floats inside the surface. */}
       <div style={{ maxHeight: listHeight, overflowY: 'auto', padding: '6px' }}>{children}</div>
     </div>
   )

@@ -189,11 +189,9 @@ export function SidebarMoreMenu({ destinations }: { destinations: SidebarDestina
         left: position?.left ?? 0,
         visibility: position ? 'visible' : 'hidden',
         width: MENU_WIDTH,
-        background: 'var(--glass-surface-strong)',
+        background: 'var(--menu-surface)',
         borderRadius: '10px',
-        boxShadow: 'var(--glass-shadow-soft)',
-        backdropFilter: 'var(--glass-blur)',
-        WebkitBackdropFilter: 'var(--glass-blur)',
+        boxShadow: 'var(--menu-shadow)',
         zIndex: layerDepth > 0 ? 10100 : 9999,
         padding: `${MENU_PADDING}px 0`
       }}
@@ -213,7 +211,7 @@ export function SidebarMoreMenu({ destinations }: { destinations: SidebarDestina
               margin: '0 6px',
               paddingRight: '4px',
               borderRadius: '6px',
-              background: rowActive || destination.active ? 'var(--sidebar-control-hover)' : 'transparent',
+              background: rowActive || destination.active ? 'var(--bg-hover)' : 'transparent',
               transition: 'background-color 80ms ease'
             }}
           >

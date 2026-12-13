@@ -284,10 +284,8 @@ const menuStyle: CSSProperties = {
   maxWidth: '280px',
   border: 'none',
   borderRadius: '10px',
-  background: 'var(--glass-surface-strong)',
-  boxShadow: 'var(--glass-shadow-soft)',
-  backdropFilter: 'var(--glass-blur)',
-  WebkitBackdropFilter: 'var(--glass-blur)',
+  background: 'var(--menu-surface)',
+  boxShadow: 'var(--menu-shadow)',
   padding: '6px',
   zIndex: 10001
 }

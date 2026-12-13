@@ -120,10 +120,8 @@
   padding: 5px;
   border: none;
   border-radius: 10px;
-  background: var(--glass-surface-strong);
-  box-shadow: var(--glass-shadow-soft);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--menu-surface);
+  box-shadow: var(--menu-shadow);
   overflow-y: auto;
   overscroll-behavior: contain;
 }

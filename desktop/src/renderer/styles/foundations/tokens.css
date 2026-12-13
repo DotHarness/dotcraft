@@ -103,7 +103,7 @@
   --shimmer-base: color-mix(in srgb, var(--text-primary) 50%, var(--bg-primary));
   --shimmer-peak: color-mix(in srgb, var(--accent) 28%, color-mix(in srgb, white 22%, var(--text-primary)));
 
-  --user-message-bg: var(--bg-tertiary);
+  --user-message-bg: color-mix(in srgb, var(--text-primary) 5%, transparent);
 
   --success-bg: color-mix(in srgb, var(--success) 18%, transparent);
   --warning-bg: color-mix(in srgb, var(--warning) 18%, transparent);
@@ -135,6 +135,8 @@
   --find-match-active-bg: color-mix(in srgb, var(--find-match) 62%, transparent);
 
   --bg-elevated: color-mix(in srgb, var(--text-primary) 2%, var(--bg-secondary));
+  --menu-surface: var(--bg-secondary);
+  --menu-shadow: 0 4px 12px rgb(0 0 0 / 42%);
 
   --shadow-sm: var(--shadow-level-1);
   --shadow-md: var(--shadow-level-2);

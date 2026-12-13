@@ -24,11 +24,9 @@ export const menuStyle: CSSProperties = {
   width: '280px',
   padding: '8px',
   borderRadius: '10px',
-  background: 'var(--glass-surface-strong)',
+  background: 'var(--menu-surface)',
   border: 'none',
-  boxShadow: 'var(--glass-shadow-soft)',
-  backdropFilter: 'var(--glass-blur)',
-  WebkitBackdropFilter: 'var(--glass-blur)',
+  boxShadow: 'var(--menu-shadow)',
   color: 'var(--text-primary)'
 }
 

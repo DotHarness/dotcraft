@@ -51,8 +51,6 @@ html[data-theme="light"] {
   --shimmer-base: color-mix(in srgb, var(--text-primary) 84%, var(--bg-primary));
   --shimmer-peak: color-mix(in srgb, var(--accent) 28%, color-mix(in srgb, white 80%, var(--text-primary)));
 
-  --user-message-bg: color-mix(in srgb, var(--bg-tertiary) 75%, var(--bg-primary));
-
   --success-bg: color-mix(in srgb, var(--success) 14%, transparent);
   --warning-bg: color-mix(in srgb, var(--warning) 14%, transparent);
   --error-bg: color-mix(in srgb, var(--error) 14%, transparent);
@@ -82,6 +80,8 @@ html[data-theme="light"] {
   --find-match-active-bg: color-mix(in srgb, var(--find-match) 62%, transparent);
 
   --bg-elevated: var(--bg-secondary);
+  --menu-surface: color-mix(in srgb, var(--seed-ink) calc(2% + var(--contrast-k) * 2%), var(--seed-surface));
+  --menu-shadow: var(--shadow-md);
 
   /* Derived from the active theme seeds so a custom background carries the chrome with it;
      shared/titleBarOverlay.ts applies the same mix to the native frame. */

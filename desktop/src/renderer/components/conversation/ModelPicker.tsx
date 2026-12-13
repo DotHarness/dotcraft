@@ -701,10 +701,8 @@ export function ModelPicker({
             border: 'none',
             borderRadius: '12px',
             overflow: 'visible',
-            background: 'var(--glass-surface-strong)',
-            boxShadow: 'var(--glass-shadow-soft)',
-            backdropFilter: 'var(--glass-blur)',
-            WebkitBackdropFilter: 'var(--glass-blur)',
+            background: 'var(--menu-surface)',
+            boxShadow: 'var(--menu-shadow)',
             transform: popupShiftX === 0 ? undefined : `translateX(${popupShiftX}px)`
           }}
         >
