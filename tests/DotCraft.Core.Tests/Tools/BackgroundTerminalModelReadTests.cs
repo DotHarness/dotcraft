@@ -33,18 +33,14 @@ public sealed class BackgroundTerminalModelReadTests : IAsyncLifetime
     [Fact]
     public async Task CompletionNotice_IsRaisedOnceAndLeavesItsOutputUnread()
     {
-        var completed = WaitForEvent("completed");
-        var started = await Service.StartAsync(Request(TwoPartCommand("early", "late-tail")) with
-        {
-            RunInBackground = true,
-            YieldTimeMs = 200,
-            NotifyOnCompletion = true
-        });
-        await completed.WaitAsync(TimeSpan.FromSeconds(15));
-        await Task.Delay(200);
-
+        var started = await StartTwoPartCommandAsync("early", "late-tail");
         Assert.Equal(BackgroundTerminalStatus.Running, started.Status);
         Assert.True(started.CompletionNoticeArmed);
+
+        var completed = WaitForCompletionAsync(started.SessionId);
+        File.WriteAllText(Path.Combine(_tempDir, "release"), "");
+        await completed;
+
         var notice = Assert.Single(Notices());
         Assert.Equal(started.SessionId, notice.Terminal.SessionId);
         Assert.Equal(0, notice.Terminal.ExitCode);
@@ -57,16 +53,13 @@ public sealed class BackgroundTerminalModelReadTests : IAsyncLifetime
     public async Task InteractAsync_ReturnsOnlyUnreadOutput_AndNoCompletionNoticeOnceTheModelSawTheFinalStatus()
     {
         var foreground = await Service.StartAsync(Request(EchoCommand("quick")) with { NotifyOnCompletion = true });
-        var started = await Service.StartAsync(Request(TwoPartCommand("first-part", "second-part")) with
-        {
-            RunInBackground = true,
-            YieldTimeMs = 200,
-            NotifyOnCompletion = true
-        });
-
-        var finished = await Service.InteractAsync(started.SessionId, string.Empty, 10000);
+        var started = await StartTwoPartCommandAsync("first-part", "second-part");
+        var completed = WaitForCompletionAsync(started.SessionId);
+        var reading = Service.InteractAsync(started.SessionId, string.Empty, 10000);
+        File.WriteAllText(Path.Combine(_tempDir, "release"), "");
+        var finished = await reading;
+        await completed;
         var again = await Service.InteractAsync(started.SessionId, string.Empty, 1000);
-        await Task.Delay(300);
 
         Assert.Equal(BackgroundTerminalStatus.Completed, foreground.Status);
         Assert.Equal(BackgroundTerminalStatus.Completed, finished.Status);
@@ -89,8 +82,9 @@ public sealed class BackgroundTerminalModelReadTests : IAsyncLifetime
         });
 
         var written = await Service.InteractAsync(started.SessionId, ((char)3).ToString(), 300);
+        var completed = WaitForCompletionAsync(started.SessionId);
         await Service.StopAsync(started.SessionId);
-        await Task.Delay(300);
+        await completed;
 
         Assert.Equal(BackgroundTerminalStatus.Running, written.Status);
         var notice = Assert.Single(Notices());
@@ -121,15 +115,15 @@ public sealed class BackgroundTerminalModelReadTests : IAsyncLifetime
     private IEnumerable<BackgroundTerminalEvent> Notices() =>
         _events.Where(evt => evt.EventType == BackgroundTerminalEventTypes.CompletionNotice);
 
-    private Task WaitForEvent(string eventType)
+    private Task WaitForCompletionAsync(string sessionId)
     {
         var source = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Service.TerminalEvent += evt =>
         {
-            if (evt.EventType == eventType)
+            if (evt.EventType == BackgroundTerminalEventTypes.Completed && evt.Terminal.SessionId == sessionId)
                 source.TrySetResult();
         };
-        return source.Task;
+        return source.Task.WaitAsync(TimeSpan.FromSeconds(15));
     }
 
     private BackgroundTerminalStartRequest Request(string command) => new()
@@ -148,10 +142,19 @@ public sealed class BackgroundTerminalModelReadTests : IAsyncLifetime
     private static string EchoCommand(string text) =>
         OperatingSystem.IsWindows() ? $"Write-Output '{text}'" : $"echo '{text}'";
 
-    private static string TwoPartCommand(string first, string second) =>
-        OperatingSystem.IsWindows()
-            ? $"Write-Output '{first}'; Start-Sleep -Milliseconds 600; Write-Output '{second}'"
-            : $"echo '{first}'; sleep 0.6; echo '{second}'";
+    private Task<BackgroundTerminalSnapshot> StartTwoPartCommandAsync(string first, string second)
+    {
+        var command = OperatingSystem.IsWindows()
+            ? $"Write-Output '{first}'; while (-not (Test-Path -LiteralPath release)) {{ Start-Sleep -Milliseconds 20 }}; Write-Output '{second}'"
+            : $"echo '{first}'; until [ -f release ]; do sleep 0.02; done; echo '{second}'";
+        return Service.StartAsync(Request(command) with
+        {
+            RunInBackground = true,
+            WaitFor = new(first),
+            YieldTimeMs = 10000,
+            NotifyOnCompletion = true
+        });
+    }
 
     private static string LongCommand() =>
         OperatingSystem.IsWindows() ? "Write-Output waiting; Start-Sleep -Seconds 30" : "echo waiting; sleep 30";
