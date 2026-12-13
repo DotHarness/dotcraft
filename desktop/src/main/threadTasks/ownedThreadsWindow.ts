@@ -2,11 +2,12 @@ import { createChatFolderFromSettings } from '../chatFoldersIpc'
 import { resolveDefaultChatWorkspacePath } from '../defaultChatWorkspace'
 import { threadTaskConnection } from '../desktopRuntimeThreadTools'
 import { readAppServerErrorFields } from '../../shared/appServerError'
-import type { OwnedThreadRecord, OwnedThreadRequest } from '../../shared/ownedThreads'
+import { readModelSelection, type ModelSelection } from '../../shared/modelPreference'
+import { isConductorRecord, withConductorModel, type OwnedThreadRecord, type OwnedThreadRequest } from '../../shared/ownedThreads'
 import type { DesktopWindowRuntime } from '../windows/windowRuntime'
 import { openThreadProject } from '../windows/windowThreadProjects'
 import { clearOwnedThreadCheckInState } from './ownedThreadCheckIn'
-import type { DesktopOwnedThreads } from './ownedThreads'
+import { readOwnedThread, type DesktopOwnedThreads } from './ownedThreads'
 
 export async function ensureOwnedThread(
   ctx: DesktopWindowRuntime,
@@ -24,7 +25,24 @@ export async function ensureOwnedThread(
     request: (method, params) => connection.request(method, params),
     createChatFolder: (firstMessage) => createChatFolderFromSettings(ctx.settings, firstMessage),
     ...(channelMcp ? { additionalMcpServers: [channelMcp] } : {})
-  })
+  }, ctx.settings.conductorModel)
+}
+
+export async function applyConductorModel(ctx: DesktopWindowRuntime, value: unknown): Promise<ModelSelection | null> {
+  const selection = readModelSelection(value)
+  if (value != null && !selection) throw new Error('Invalid conductor model.')
+  const record = ctx.app.ownedThreads.list().find(isConductorRecord)
+  if (!record) return selection
+  const { workspacePath, threadId } = record
+  const { client } = await openThreadProject(ctx, { id: ctx.localProjectId(workspacePath), name: 'Chats', path: workspacePath })
+  const thread = await readOwnedThread({ request: (method, params) => client.sendRequest(method, params) }, threadId)
+  if (thread && thread.status !== 'archived') {
+    await client.sendRequest('thread/config/update', {
+      threadId,
+      config: withConductorModel(thread.configuration ?? {}, selection)
+    })
+  }
+  return selection
 }
 
 export function setOwnedThreadPaused(

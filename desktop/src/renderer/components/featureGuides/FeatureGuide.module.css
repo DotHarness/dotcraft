@@ -140,6 +140,32 @@
   overflow-y: auto;
 }
 
+.modelStage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.modelSample {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: var(--bg-secondary);
+  box-shadow: var(--shadow-level-2);
+}
+
+.modelSample strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-primary);
+  font-size: var(--type-heading-size);
+  font-weight: var(--type-heading-weight);
+}
+
 .spaceMedia {
   position: absolute;
   inset: 0;

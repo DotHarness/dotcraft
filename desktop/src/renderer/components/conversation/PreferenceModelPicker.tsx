@@ -87,7 +87,6 @@ export function PreferenceModelPicker({
         onKeyDown={(event) => {
           if (event.key !== 'Enter') return
           event.preventDefault()
-          onManualCommit?.(cloneModelPreference(preference))
           event.currentTarget.blur()
         }}
         placeholder={placeholder}

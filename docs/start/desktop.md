@@ -46,7 +46,9 @@ To keep chat files somewhere else, choose **Change** under **Settings → Genera
 
 Add providers, enter credentials, and pick models under **Settings → Model providers**. Credentials and endpoints go into your personal `~/.craft/config.json` rather than the workspace, so sharing workspace config with a teammate never shares a key. Use **Test** before saving to confirm the credentials and the model list are reachable. If a provider can't list models, type the model name by hand and save anyway. Pick a provider from the same list first-run setup offers: ChatGPT, OpenAI, Anthropic, DeepSeek, OpenRouter, model backends added by plugins, or a custom endpoint for any OpenAI- or Anthropic-compatible service. To use a ChatGPT subscription or an OpenRouter account, choose Sign in and sign in there instead of entering a key. When the selected provider uses the official DeepSeek API with an API key, the composer shows your DeepSeek account balance; click it for granted and topped-up amounts and a link to top up.
 
-The model you pick here only sets the default for new chats. An existing chat keeps the settings it was created with and can switch on its own from its composer. [Subagents](../guide/subagents) follow the main agent's model by default, and you can point them at a faster or cheaper one when it helps.
+The main model sets the default for new chats. An existing chat keeps the settings it was created with and can switch on its own from its composer. [Subagents](../guide/subagents) follow the main agent's model by default, and you can point them at a faster or cheaper one when it helps.
+
+To give Conductor a different model from the chats it follows, open **Models** and choose **Custom** under **Conductor model**. Pick a provider and model. This updates Conductor and leaves the other chats unchanged. Choose **Inherit** to use the main model again.
 
 ## Open files in your own apps
 

@@ -30,6 +30,7 @@ import { EffortSlider } from './EffortSlider'
 import { ComposerOverlapBand, useComposerOverlapBandHeight } from './useComposerOverlapBand'
 import css from './ModelPicker.module.css'
 import { ModelCatalogNotice } from './ModelCatalogNotice'
+import { ConductorModelFeatureGuide } from '../featureGuides/ConductorModelFeatureGuide'
 import { SubagentModelsFeatureGuide } from '../featureGuides/guides'
 import { acceleratedSpeeds, effectiveSpeed } from './modelSpeed'
 import { SpeedControl, SpeedFlyout, SpeedIcon, speedFlyoutStyle, useSpeedFlyoutController } from './ModelPickerSpeed'
@@ -39,6 +40,7 @@ const SUBAGENT_MODELS_GUIDE_STYLE: CSSProperties = { right: 'calc(100% + 12px)',
 export type ReasoningQuickValue = 'default' | 'off' | ReasoningEffortWire
 
 export interface ModelPickerProps {
+  conductor?: boolean
   providerId?: string
   providerOptions?: Array<{ id: string; displayName: string }>
   modelName: string
@@ -74,6 +76,7 @@ const MODEL_ROW = 1
 const PROVIDER_ROW = 2
 
 export function ModelPicker({
+  conductor = false,
   providerId,
   providerOptions = [],
   modelName,
@@ -706,7 +709,15 @@ export function ModelPicker({
           }}
         >
           <ComposerOverlapBand height={overlapBandHeight} />
-          <SubagentModelsFeatureGuide style={SUBAGENT_MODELS_GUIDE_STYLE} />
+          {conductor ? (
+            anchor && !secondary && (
+              <ConductorModelFeatureGuide
+                right={anchor.right}
+                menuWidth={MAIN_MENU_WIDTH}
+                onOpenSettings={() => setOpen(false)}
+              />
+            )
+          ) : <SubagentModelsFeatureGuide style={SUBAGENT_MODELS_GUIDE_STYLE} />}
           <ModelCatalogNotice providerId={providerId} />
           {errorMessage && (
             <div

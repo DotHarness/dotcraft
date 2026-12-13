@@ -51,6 +51,7 @@ import type {
 import { normalizeLinkPreferences } from '../shared/desktopSettings'
 import { normalizeComposerTextDrafts } from '../shared/composerTextDrafts'
 import { normalizeFeatureGuides, type FeatureGuidesSettings } from '../shared/featureGuides'
+import { readModelSelection, type ModelSelection } from '../shared/modelPreference'
 export type {
   BinarySource,
   BrowserUseApprovalMode,
@@ -163,6 +164,7 @@ export interface AppSettings extends SidebarThreadOrderSettings {
   environmentSetupTipDismissed?: boolean
   feedbackSurveyShown?: boolean
   featureGuides?: FeatureGuidesSettings
+  conductorModel?: ModelSelection | null
   chatsFolder?: string
   chatsFolderHistory?: string[]
   /** macOS-only preference controlling whether DotCraft appears in the menu bar. */
@@ -655,6 +657,7 @@ export function loadSettings(): AppSettings {
       raw.environmentSetupTipDismissed = normalizeEnvironmentSetupTipDismissed(raw)
       raw.feedbackSurveyShown = normalizeFeedbackSurveyShown(raw)
       raw.featureGuides = raw.featureGuides === undefined ? undefined : normalizeFeatureGuides(raw.featureGuides)
+      raw.conductorModel = readModelSelection(raw.conductorModel)
       raw.chatsFolder = normalizeChatsFolderSetting(raw.chatsFolder)
       raw.chatsFolderHistory = rememberChatsFolder(raw.chatsFolderHistory, raw.chatsFolder)
       normalizeSidebarThreadOrderSettings(raw)

@@ -84,6 +84,7 @@ import { WebSearchSettingsGroup } from './panels/webSearch/WebSearchSettingsGrou
 import { AgentSettingsGroup } from './panels/agent/AgentSettingsGroup'
 import { PromptSuggestionsRow } from './panels/PromptSuggestionsRow'
 import { InstantInterruptRow } from './panels/instantInterrupt/InstantInterruptRow'
+import { ConductorModelField } from './panels/subAgentModels/ConductorModelField'
 import { SubAgentDefaultModelField } from './panels/subAgentModels/SubAgentDefaultModelField'
 import { SegmentedControl } from './ui/SegmentedControl'
 import { ProviderListGroup } from './providers/ProviderListGroup'
@@ -1360,6 +1361,13 @@ export function SettingsView({
     }
   }, [])
 
+  const defaultModelProps = {
+    mainProviderId: selectedProviderId,
+    mainPreference: workspacePreference,
+    providers,
+    disabled: applyingWorkspaceProvider || providerModelLoading,
+    onEditProvider: providerEditingEnabled ? startEditProvider : undefined
+  }
   const activeCoreSection = coreSettingsSectionForTab(activeSettingsTab)
   const activeCoreSectionTitle = activeCoreSection ? coreSettingsSectionTitle(activeCoreSection, t) : ''
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null)
@@ -1589,13 +1597,10 @@ export function SettingsView({
                           </div>
                         )}
                         {configManagementEnabled && selectedProviderId && (
-                          <SubAgentDefaultModelField
-                            mainProviderId={selectedProviderId}
-                            mainPreference={workspacePreference}
-                            providers={providers}
-                            disabled={applyingWorkspaceProvider || providerModelLoading}
-                            onEditProvider={providerEditingEnabled ? startEditProvider : undefined}
-                          />
+                          <>
+                            <SubAgentDefaultModelField {...defaultModelProps} />
+                            {localConnectionSettingsEnabled && <ConductorModelField {...defaultModelProps} />}
+                          </>
                         )}
                       </div>
                     </SettingsGroup>

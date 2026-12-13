@@ -70,6 +70,26 @@ describe('DesktopOwnedThreads', () => {
     expect(server.request.mock.calls.filter(([method]) => method === 'thread/start')).toHaveLength(1)
   })
 
+  it('starts only the conductor with its saved model and keeps later composer changes on reopen', async () => {
+    const server = appServer()
+    const owned = new DesktopOwnedThreads(null)
+    const conductor = { ...REQUEST, pluginId: 'conductor', space: 'conductor', title: 'Conductor' }
+    const preference = {
+      model: 'review', reasoning: { enabled: true, effort: 'high', output: 'full' }, speed: 'standard'
+    } as const
+    const selection = { providerId: 'second', preference }
+    const record = await owned.ensure(conductor, server.connection, selection)
+    expect(server.request).toHaveBeenCalledWith('thread/start', expect.objectContaining({
+      config: { ...REQUEST.config, providerId: 'second', ...preference }
+    }))
+    server.threads.get(record.threadId)!.configuration.model = 'composer-choice'
+    await owned.ensure(conductor, server.connection, selection)
+    expect(server.threads.get(record.threadId)?.configuration.model).toBe('composer-choice')
+
+    await owned.ensure(REQUEST, server.connection, selection)
+    expect(server.request).toHaveBeenLastCalledWith('thread/start', expect.objectContaining({ config: REQUEST.config }))
+  })
+
   it('joins concurrent calls for the same key into one thread', async () => {
     const server = appServer()
     const owned = new DesktopOwnedThreads(null)

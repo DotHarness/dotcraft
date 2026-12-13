@@ -1,5 +1,5 @@
 import { normalizeLocale, translate, type MessageKey } from '../../../shared/locales'
-import { OWNED_CHANNEL_MCP_SERVER, type OwnedThreadRecord } from '../../../shared/ownedThreads'
+import { CONDUCTOR_KEY, isConductorRecord, OWNED_CHANNEL_MCP_SERVER, type OwnedThreadRecord } from '../../../shared/ownedThreads'
 import { useOwnedThreadsStore } from '../../stores/ownedThreadsStore'
 import { useSpaceStore, leaveSpace } from '../../stores/spaceStore'
 import { useThreadStore } from '../../stores/threadStore'
@@ -8,15 +8,7 @@ import { openThread } from '../../utils/desktopNavigation'
 import { requestConfirmDialog } from '../ui/ConfirmDialog'
 import conductorInstructions from './prompts/conductor.md?raw'
 
-// The record keeps the identity the conductor had as a plugin, so the existing thread is reused.
-const CONDUCTOR_OWNER = 'conductor'
-export const CONDUCTOR_KEY = 'conductor'
-
 const CONDUCTOR_INSTRUCTIONS = conductorInstructions.trimEnd()
-
-export function isConductorRecord(record: OwnedThreadRecord): boolean {
-  return record.pluginId === CONDUCTOR_OWNER && record.key === CONDUCTOR_KEY
-}
 
 export function findConductor(): OwnedThreadRecord | null {
   return useOwnedThreadsStore.getState().records.find(isConductorRecord) ?? null
@@ -45,7 +37,7 @@ function replaceRecord(record: OwnedThreadRecord): void {
 
 export async function openConductor(): Promise<void> {
   const record = await window.api.threadTasks.ensureOwned({
-    pluginId: CONDUCTOR_OWNER,
+    pluginId: CONDUCTOR_KEY,
     key: CONDUCTOR_KEY,
     space: CONDUCTOR_KEY,
     title: text('conductor.name'),

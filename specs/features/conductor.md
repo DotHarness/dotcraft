@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.19.0 |
+| **Version** | 0.20.0 |
 | **Status** | Draft |
-| **Date** | 2026-12-12 |
+| **Date** | 2026-12-13 |
 | **Parent Specs** | [Desktop Client](../clients/desktop-client.md) |
 
 The conductor is one Desktop conversation from which the person hands out and follows work across all of their projects. It hands each piece of work to an ordinary chat in the project that owns it, follows that work, and reports back, so the person talks to one place instead of switching between project chats. The conductor is a role, not a persona: it has no name of its own to set and no appearance of its own to customize. The thread tools it uses to start, follow, and stop chats belong to [Desktop Runtime Thread Tools](../clients/desktop-client.md#514-desktop-runtime-thread-tools) and are available to every Desktop chat.
@@ -49,7 +49,7 @@ The conductor is one Desktop conversation from which the person hands out and fo
 - Desktop leaves the thread out of its lists: Chats, Recents, search, and archived threads. Thread tools such as `ListThreads` still list it, since they report what the workspace holds. Usage statistics still count it, since its tokens are real usage. Other clients, such as mobile, show it as an ordinary Chats thread, because hiding it is a Desktop presentation rule.
 - The thread uses Agent mode with full access, so it never stops to ask for approval. It has the same tools as any chat in Chats. Its developer instructions add the role, hand-off, and reporting rules above to the generated base instructions.
 - It uses the Chats workspace memory and the personal store like any chat in Chats.
-- The thread uses the person's default model and reasoning settings unless they change them in its composer.
+- In Settings → Model providers, the conductor inherits the main model by default. Custom saves a Desktop-wide provider, model, reasoning and speed for the conductor, independent of the main provider. Changing this setting updates the existing conductor and applies to a new one after deletion. Returning to Inherit clears the override. The conductor's composer can still change its current thread until the person changes this setting or deletes the thread. Neither control changes the models of chats the conductor starts or follows.
 - Its first turn starts from the introduction with a hidden kickoff prompt (`triggerKind = "kickoff"`) carrying the interface locale, with no user message shown. The conductor checks active chats across running projects (`ListThreads` with `activeOnly = true`). If anything is active, it greets briefly in the interface locale, follows unlinked active chats, lists waiting chats first, and summarizes running chats in one line each. Otherwise it greets in the interface locale and says in a sentence or two what it can do.
 
 ## 5. Scope

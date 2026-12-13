@@ -1,6 +1,6 @@
 import { create } from 'zustand'
-import type { OwnedThreadRecord } from '../../shared/ownedThreads'
-import { isConductorRecord, openConductor } from '../components/conductor/conductorThread'
+import { isConductorRecord, type OwnedThreadRecord } from '../../shared/ownedThreads'
+import { openConductor } from '../components/conductor/conductorThread'
 import { openProjectConnection, openProjectThread } from '../components/sidebar/projectConnectionActions'
 import { projectIdentity } from '../components/sidebar/projectThreads'
 import { isPendingThreadArchive } from './pendingThreadArchives'

@@ -13,6 +13,19 @@ export interface ModelPreference {
   speed: ModelPreferenceSpeed
 }
 
+export interface ModelSelection {
+  providerId: string
+  preference: ModelPreference
+}
+
+export function readModelSelection(value: unknown): ModelSelection | null {
+  if (value == null || typeof value !== 'object') return null
+  const record = value as Record<string, unknown>
+  const providerId = readString(record, 'providerId')
+  const preference = readModelPreference(record.preference)
+  return providerId && preference ? { providerId, preference } : null
+}
+
 export type ProviderPreferences = Record<string, ModelPreference>
 
 export function createManualModelPreference(model: string): ModelPreference {

@@ -1,7 +1,8 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { readAppServerErrorFields } from '../../shared/appServerError'
-import type { OwnedThreadRecord, OwnedThreadRequest } from '../../shared/ownedThreads'
+import type { ModelSelection } from '../../shared/modelPreference'
+import { isConductorRecord, withConductorModel, type OwnedThreadRecord, type OwnedThreadRequest } from '../../shared/ownedThreads'
 import { desktopIdentity } from './childThreads'
 
 export interface OwnedThreadConnection {
@@ -85,20 +86,20 @@ export class DesktopOwnedThreads {
     return null
   }
 
-  ensure(request: OwnedThreadRequest, connection: OwnedThreadConnection): Promise<OwnedThreadRecord> {
+  ensure(request: OwnedThreadRequest, connection: OwnedThreadConnection, conductorModel?: ModelSelection | null): Promise<OwnedThreadRecord> {
     const key = recordKey(request)
     const existing = this.pending.get(key)
     if (existing) return existing
-    const work = this.resolve(request, connection).finally(() => this.pending.delete(key))
+    const work = this.resolve(request, connection, conductorModel).finally(() => this.pending.delete(key))
     this.pending.set(key, work)
     return work
   }
 
-  private async resolve(request: OwnedThreadRequest, connection: OwnedThreadConnection): Promise<OwnedThreadRecord> {
+  private async resolve(request: OwnedThreadRequest, connection: OwnedThreadConnection, conductorModel?: ModelSelection | null): Promise<OwnedThreadRecord> {
     const fingerprint = JSON.stringify(request.config)
     const record = this.records.get(recordKey(request))
     if (record && record.workspacePath === connection.workspacePath) {
-      const thread = await readThread(connection, record.threadId)
+      const thread = await readOwnedThread(connection, record.threadId)
       if (thread && thread.status !== 'archived') {
         if (record.fingerprint !== fingerprint) {
           await connection.request('thread/config/update', {
@@ -115,7 +116,9 @@ export class DesktopOwnedThreads {
       historyMode: 'server',
       displayName: request.title,
       cwd: await connection.createChatFolder(request.title),
-      config: request.config,
+      config: conductorModel && isConductorRecord(request)
+        ? withConductorModel(request.config, conductorModel)
+        : request.config,
       ...(connection.additionalMcpServers?.length ? { additionalMcpServers: connection.additionalMcpServers } : {})
     })
     const threadId = result.thread?.id
@@ -166,7 +169,7 @@ function stripPaused(record: OwnedThreadRecord): OwnedThreadRecord {
   return rest
 }
 
-async function readThread(connection: OwnedThreadConnection, threadId: string): Promise<ThreadReadResult['thread'] | null> {
+export async function readOwnedThread(connection: Pick<OwnedThreadConnection, 'request'>, threadId: string): Promise<ThreadReadResult['thread'] | null> {
   try {
     const { thread } = await connection.request<ThreadReadResult>('thread/read', { threadId })
     return thread ?? null

@@ -1,4 +1,18 @@
 import type { InputPart } from '@dotcraft/sdk/contracts'
+import type { ModelSelection } from './modelPreference'
+
+export const CONDUCTOR_KEY = 'conductor'
+
+export function isConductorRecord(record: Pick<OwnedThreadRecord, 'pluginId' | 'key'>): boolean {
+  return record.pluginId === CONDUCTOR_KEY && record.key === CONDUCTOR_KEY
+}
+
+export function withConductorModel(config: OwnedThreadConfig | Record<string, unknown>, selection: ModelSelection | null): Record<string, unknown> {
+  if (selection) return { ...config, providerId: selection.providerId, ...selection.preference }
+  const result: Record<string, unknown> = { ...config }
+  for (const key of ['providerId', 'model', 'reasoning', 'speed']) delete result[key]
+  return result
+}
 
 export const OWNED_THREADS_CHANGED_CHANNEL = 'threadTasks:owned-changed'
 export const OWNED_CHANNEL_CHANGED_CHANNEL = 'threadTasks:owned-channel-changed'

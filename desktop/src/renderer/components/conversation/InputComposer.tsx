@@ -1995,6 +1995,7 @@ function InputComposerCore({
             ) : null}
             model={!compactVoiceFooter && (!isSideChat || onModelChange) ? (
               <ModelPicker
+                conductor={conductor}
                 providerId={providerId}
                 providerOptions={providerOptions}
                 modelName={modelName}

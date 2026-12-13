@@ -239,6 +239,7 @@ import {
 } from '../shared/appServerBoundary'
 import type { UserInputAutoResolutionState } from '../shared/userInputAutoResolution'
 import type { FeatureGuidesSettings } from '../shared/featureGuides'
+import type { ModelSelection } from '../shared/modelPreference'
 
 export type UnsubscribeFn = () => void
 
@@ -1604,6 +1605,7 @@ const api = {
       environmentSetupTipDismissed?: boolean
       feedbackSurveyShown?: boolean
       featureGuides?: FeatureGuidesSettings
+      conductorModel?: ModelSelection | null
       chatsFolder?: string
       recentsThreadSort?: SidebarThreadSortMode
       projectsThreadSort?: SidebarThreadSortMode
@@ -1705,6 +1707,7 @@ const api = {
       environmentSetupTipDismissed?: boolean
       feedbackSurveyShown?: boolean
       featureGuides?: FeatureGuidesSettings
+      conductorModel?: ModelSelection | null
       chatsFolder?: string
       recentsThreadSort?: SidebarThreadSortMode
       projectsThreadSort?: SidebarThreadSortMode

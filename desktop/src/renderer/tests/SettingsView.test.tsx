@@ -16,6 +16,10 @@ import { useToastStore } from '../stores/toastStore'
 import { useUIStore } from '../stores/uiStore'
 import type { ModelPreference } from '../../shared/modelPreference'
 
+vi.mock('../components/conversation/AnimatedEffortLabel', () => ({
+  AnimatedEffortLabel: ({ label }: { label: string }) => <span>{label}</span>
+}))
+
 const settingsGet = vi.fn()
 const settingsSet = vi.fn()
 const appServerSendRequest = vi.fn()
@@ -27,7 +31,7 @@ const providerListResult = {
     {
       id: 'openai',
       displayName: 'OpenAI',
-      protocol: 'openai',
+      protocol: 'openai-chat-completions',
       hasApiKey: true,
       endPoint: 'https://api.deepseek.com/v1',
       networkTimeoutSeconds: null,
@@ -276,6 +280,32 @@ describe('SettingsView', () => {
     })
   })
 
+  it('changes only the conductor when choosing another provider in model settings', async () => {
+    enableProviderManagement()
+    serverConfig.ProviderPreferences = { openai: preference('deepseek-v4-pro') }
+    useUIStore.setState({ activeSettingsTab: 'llmService' })
+    renderView()
+
+    const group = await screen.findByRole('group', { name: 'Conductor model' })
+    const custom = within(group).getByRole('button', { name: 'Custom' })
+    await waitFor(() => expect(custom).toBeEnabled())
+    fireEvent.click(custom)
+    await waitFor(() => expect(settingsSet).toHaveBeenCalledWith({
+      conductorModel: { providerId: 'openai', preference: serverConfig.ProviderPreferences.openai }
+    }))
+    const provider = screen.getByRole('combobox', { name: 'Conductor provider' })
+    await waitFor(() => expect(provider).toBeEnabled())
+    await chooseValueIn(provider, 'anthropic-main')
+    await waitFor(() => expect(settingsSet).toHaveBeenCalledWith({
+      conductorModel: { providerId: 'anthropic-main', preference: preference('claude-sonnet-4-5') }
+    }))
+    const inherit = within(group).getByRole('button', { name: 'Inherit' })
+    await waitFor(() => expect(inherit).toBeEnabled())
+    fireEvent.click(inherit)
+    await waitFor(() => expect(settingsSet).toHaveBeenCalledWith({ conductorModel: null }))
+    expect(appServerSendRequest.mock.calls.filter(([method]) => method === 'config/value/write' || method === 'config/batchWrite')).toEqual([])
+  })
+
   it('auto-selects the first listed model when switching provider invalidates the workspace model', async () => {
     enableProviderManagement()
     renderView()
@@ -365,7 +395,11 @@ describe('SettingsView', () => {
     expect(resourceReads()).toEqual(reads)
     expect(reads.filter((method) => method === 'config/read')).toHaveLength(1)
     expect(reads.filter((method) => method === 'provider/list')).toHaveLength(1)
-    expect(reads.filter((method) => method === 'model/list')).toHaveLength(1)
+    const requestedProviders = appServerSendRequest.mock.calls
+      .filter(([method]) => method === 'model/list')
+      .map(([, params]) => params.providerId)
+    expect(requestedProviders).toContain('openai')
+    expect(new Set(requestedProviders).size).toBe(requestedProviders.length)
   })
 
   it('does not seed a missing model preference from an unconfirmed cached configuration', async () => {

@@ -6,6 +6,7 @@ import { DesktopAppServerClient } from '../DesktopAppServerClient'
 import { type IpcHandlerCallbacks } from '../ipcBridge'
 import { resolveDotCraftRuntimeTools } from '../ripgrepRuntime'
 import { registerLocalProject } from '../localProjectOperations'
+import { applyConductorModel } from '../threadTasks/ownedThreadsWindow'
 import { forgetLocalProject } from '../settings'
 import { viewerBrowserManager } from '../viewerBrowser'
 import { invalidateForegroundFileAccess, revokeAllWindowFileAccess } from '../windowFileAccess'
@@ -118,6 +119,9 @@ export function buildCallbacks(ctx: DesktopWindowRuntime): IpcHandlerCallbacks {
     onDisconnectRemoteProject: (projectId) => ctx.disconnectRemoteProject(projectId),
     getSettings: () => ctx.settings,
     updateSettings: async (partial) => {
+      if ('conductorModel' in partial) {
+        partial = { ...partial, conductorModel: await applyConductorModel(ctx, partial.conductorModel) }
+      }
       await ctx.updateSettings(partial)
     },
     getHubClient: () => ctx.app.createHubClient(ctx.settings),

@@ -1,6 +1,7 @@
 import {
   cloneModelPreference,
   readModelPreference,
+  type ModelSelection,
   type ModelPreference
 } from '../../../../../shared/modelPreference'
 import type { ProviderInfoWire } from '../../providerInfo'
@@ -24,12 +25,7 @@ export interface SubAgentModelChoice {
   model: string
 }
 
-export interface SubAgentModelSelection {
-  providerId: string
-  preference: ModelPreference
-}
-
-export type SubAgentSelections = Record<string, SubAgentModelSelection>
+export type SubAgentSelections = Record<string, ModelSelection>
 
 export type ProviderTrouble = 'missing' | 'signedOut'
 
@@ -69,7 +65,7 @@ export function hasSubAgentModelChoice(choices: SubAgentModelChoice[], candidate
     && choice.model.toLowerCase() === candidate.model.trim().toLowerCase())
 }
 
-export function readSubAgentSelection(value: unknown, mainProviderId: string): SubAgentModelSelection | null {
+export function readSubAgentSelection(value: unknown, mainProviderId: string): ModelSelection | null {
   const key = mainProviderId.trim()
   const preference = readModelPreference(value)
   if (!key || !preference) return null
@@ -89,14 +85,14 @@ export function readSubAgentSelections(value: unknown): SubAgentSelections {
   return result
 }
 
-export function findSubAgentSelection(selections: SubAgentSelections, mainProviderId: string): SubAgentModelSelection | null {
+export function findSubAgentSelection(selections: SubAgentSelections, mainProviderId: string): ModelSelection | null {
   const entry = Object.entries(selections).find(([key]) => sameProvider(key, mainProviderId))
   return entry ? { providerId: entry[1].providerId, preference: cloneModelPreference(entry[1].preference) } : null
 }
 
 export function toSubAgentSelectionConfig(
   mainProviderId: string,
-  selection: SubAgentModelSelection
+  selection: ModelSelection
 ): SubAgentModelPreferenceConfig {
   const { model, reasoning, speed } = selection.preference
   const value: SubAgentModelPreferenceConfig = {

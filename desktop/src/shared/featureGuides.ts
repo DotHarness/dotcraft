@@ -1,6 +1,6 @@
 import { compareVersions, parseDotCraftVersion } from './sshMachineRemote'
 
-const FEATURE_GUIDE_IDS = ['creator', 'subagentModels', 'findOutWhy', 'worktrees', 'environments', 'sideChat', 'autoCompact', 'conductor', 'liveTranscription'] as const
+const FEATURE_GUIDE_IDS = ['creator', 'subagentModels', 'findOutWhy', 'worktrees', 'environments', 'sideChat', 'autoCompact', 'conductor', 'conductorModel', 'liveTranscription'] as const
 
 export type FeatureGuideId = (typeof FEATURE_GUIDE_IDS)[number]
 
@@ -16,6 +16,7 @@ const FEATURE_GUIDE_MOMENTS: Record<FeatureGuideId, FeatureGuideMoment> = {
   sideChat: 'friction',
   autoCompact: 'readiness',
   conductor: 'readiness',
+  conductorModel: 'readiness',
   liveTranscription: 'hint'
 }
 
