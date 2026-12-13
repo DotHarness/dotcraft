@@ -21,8 +21,6 @@ export function DetailPanelHeaderControls({
   onToggleDetailPanelFullView
 }: DetailPanelHeaderControlsProps): JSX.Element {
   const t = useOptionalT()
-  const fullViewLabel = t(detailPanelFullView ? 'detailPanel.exitFullView' : 'detailPanel.enterFullView')
-  const toggleLabel = t(panelVisible ? 'detailPanel.closeAria' : 'threadHeader.panelToggleShowLabel')
 
   return (
     <div className={styles.slot} data-testid="detail-panel-header-controls">
@@ -32,8 +30,7 @@ export function DetailPanelHeaderControls({
             size={28}
             active={detailPanelFullView}
             activeTone="neutral"
-            label={fullViewLabel}
-            tooltipLabel={fullViewLabel}
+            label={t(detailPanelFullView ? 'detailPanel.exitFullView' : 'detailPanel.enterFullView')}
             shortcut={ACTION_SHORTCUTS.toggleDetailFullView}
             tooltipPlacement="bottom"
             onClick={onToggleDetailPanelFullView}
@@ -46,8 +43,7 @@ export function DetailPanelHeaderControls({
         <IconButton
           size={28}
           aria-pressed={panelVisible}
-          label={toggleLabel}
-          tooltipLabel={toggleLabel}
+          label={t(panelVisible ? 'detailPanel.hideTabs' : 'detailPanel.showTabs')}
           shortcut={ACTION_SHORTCUTS.toggleDetailPanel}
           tooltipPlacement="bottom"
           onClick={onToggleDetailPanel}

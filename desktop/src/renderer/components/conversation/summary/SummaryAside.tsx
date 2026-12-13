@@ -1,5 +1,5 @@
 import type { DesktopPluginConversationAsideContext } from '@dotcraft/plugin'
-import { useEffect, useState, type JSX } from 'react'
+import { useEffect, useLayoutEffect, useState, type JSX } from 'react'
 import { useT } from '../../../contexts/LocaleContext'
 import { SummaryPanel } from './SummaryPanel'
 import { desktopSummaryServices, type SummaryServices } from './summaryServices'
@@ -25,7 +25,7 @@ export function SummaryAside({
 
   useEffect(() => () => reportLayout(null), [])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!shown) return
     return pin()
   }, [shown, pin])

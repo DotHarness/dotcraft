@@ -38,7 +38,7 @@ export function SummaryHeaderAction({ context }: { context: DesktopPluginThreadS
   const [position, setPosition] = useState<PopoverPosition | null>(null)
   const panelMode = isPanelLayout(view.layout)
   const popoverShown = view.popoverOpen && !panelMode
-  const label = panelMode ? t('summary.togglePinned') : t('summary.toggle')
+  const label = t('summary.panelLabel')
 
   useEffect(() => {
     setPopoverOpen(false)
@@ -97,7 +97,7 @@ export function SummaryHeaderAction({ context }: { context: DesktopPluginThreadS
               ref={popoverRef}
               className="conversation-summary-popover"
               role="dialog"
-              aria-label={t('summary.panelLabel')}
+              aria-label={label}
               style={position}
             >
               <SummaryPanel

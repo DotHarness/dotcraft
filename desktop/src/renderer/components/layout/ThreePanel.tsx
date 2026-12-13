@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   useUIStore,
   SIDEBAR_MIN_WIDTH,
@@ -30,7 +30,6 @@ interface ThreePanelProps {
 
 const CONVERSATION_MIN_WIDTH = 400
 const RESIZE_HANDLE_HIT_WIDTH = 8
-const DETAIL_PANEL_TRANSITION_MS = 200
 const MAC_SIDEBAR_TRAFFIC_LIGHT_SAFE_AREA_PX = 24
 const DRAG_REGION: CSSProperties = { WebkitAppRegion: 'drag' }
 const SIDEBAR_SHELL_TRANSITION = 'width 200ms ease-out, min-width 200ms ease-out'
@@ -127,24 +126,24 @@ export function ThreePanel({ sidebar, conversation, detail }: ThreePanelProps): 
   const detailShellWidth = fullView
     ? Math.max(effectiveDetailPanelWidth, mainSurfaceWidth)
     : effectiveDetailPanelWidth
-  const [closingDetailWidth, setClosingDetailWidth] = useState<number | null>(null)
-  const openDetailWidthRef = useRef(detailShellWidth)
-  if (effectiveDetailPanelVisible) openDetailWidthRef.current = detailShellWidth
-  const shellTransition = resizingEdge === 'detail' || prefersReducedMotion()
-    ? 'none'
-    : `width ${DETAIL_PANEL_TRANSITION_MS}ms ease-out, min-width ${DETAIL_PANEL_TRANSITION_MS}ms ease-out`
+  const detailContentInset = detailDividerVisible ? 1 : 0
+  const shellTransition = resizingEdge === 'detail' || prefersReducedMotion() ? 'none' : 'width 200ms ease-out'
+  const lastPanelVisible = useRef(effectiveDetailPanelVisible)
 
-  useEffect(() => {
-    if (effectiveDetailPanelVisible || shellTransition === 'none') {
-      setClosingDetailWidth(null)
-      return
+  useLayoutEffect(() => {
+    const surface = mainSurfaceRef.current
+    if (!surface || lastPanelVisible.current === effectiveDetailPanelVisible) return
+    lastPanelVisible.current = effectiveDetailPanelVisible
+    surface.setAttribute('data-tabs-changing', '')
+    const restore = (): void => surface.removeAttribute('data-tabs-changing')
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(restore)
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      restore()
     }
-    setClosingDetailWidth(openDetailWidthRef.current)
-    const timer = window.setTimeout(() => setClosingDetailWidth(null), DETAIL_PANEL_TRANSITION_MS)
-    return () => window.clearTimeout(timer)
   }, [effectiveDetailPanelVisible])
-  const detailFrameWidth = effectiveDetailPanelVisible ? detailShellWidth : closingDetailWidth
-  const detailContentInset = !fullView && (effectiveDetailPanelVisible || closingDetailWidth != null) ? 1 : 0
 
   useEffect(() => {
     const element = mainSurfaceRef.current
@@ -299,8 +298,6 @@ export function ThreePanel({ sidebar, conversation, detail }: ThreePanelProps): 
           boxShadow: 'var(--main-surface-frame-shadow)'
         }}
       >
-        {/* The rest-state left edge stays the plain --main-surface-left-border
-            hairline drawn by the frame shadow. */}
         <ResizeEdgeGlow active={sidebarDividerHighlighted} testId="sidebar-divider-glow" />
 
         <FloatingChatHost
@@ -315,96 +312,72 @@ export function ThreePanel({ sidebar, conversation, detail }: ThreePanelProps): 
           {conversation}
         </FloatingChatHost>
 
-        {/* The outer shell owns the width animation. Divider, glow, and drag handle
-            anchor to its left edge so they follow the interpolated width instead of
-            jumping to effectiveDetailPanelWidth before the drawer arrives. */}
-        <div
-          data-testid="detail-panel-shell"
-          style={{
-            width: `${detailShellWidth}px`,
-            minWidth: effectiveDetailPanelVisible ? `${DETAIL_MIN_WIDTH}px` : '0px',
-            flexShrink: 0,
-            position: 'relative',
-            overflow: 'visible',
-            transition: shellTransition,
-            background: 'transparent',
-            display: 'flex',
-            flexDirection: 'column'
-          }}
-        >
+        {effectiveDetailPanelVisible && (
           <div
-            data-testid="detail-panel-content-clip"
-            data-detail-panel-viewport
             style={{
-              position: 'absolute',
-              top: 0,
-              right: 0,
-              bottom: 0,
-              left: `${detailContentInset}px`,
-              overflow: 'hidden'
+              width: `${detailShellWidth}px`,
+              flexShrink: 0,
+              position: 'relative',
+              transition: shellTransition
             }}
           >
-            {detailFrameWidth != null && (
+            <div
+              data-detail-panel-viewport
+              style={{
+                position: 'absolute',
+                top: 0,
+                right: 0,
+                bottom: 0,
+                left: `${detailContentInset}px`,
+                overflow: 'hidden'
+              }}
+            >
               <div
-                inert={!effectiveDetailPanelVisible}
                 style={{
                   position: 'absolute',
                   top: 0,
                   bottom: 0,
                   left: 0,
-                  width: `${Math.max(0, detailFrameWidth - detailContentInset)}px`,
+                  width: `${detailShellWidth - detailContentInset}px`,
                   display: 'flex',
                   flexDirection: 'column'
                 }}
               >
                 {detail}
               </div>
+            </div>
+
+            {detailDividerVisible && (
+              <>
+                <DragHandle
+                  onDrag={handleDetailDrag}
+                  onActiveChange={setDetailDividerActive}
+                  onDragStateChange={handleDetailDragStateChange}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    bottom: 0,
+                    left: `${-RESIZE_HANDLE_HIT_WIDTH / 2}px`
+                  }}
+                />
+                <div
+                  aria-hidden
+                  style={{
+                    position: 'absolute',
+                    top: '1px',
+                    bottom: '1px',
+                    left: 0,
+                    width: 0,
+                    borderLeft: '1px solid var(--glass-border)',
+                    pointerEvents: 'none',
+                    zIndex: 3
+                  }}
+                />
+                <ResizeEdgeGlow active={detailDividerHighlighted} testId="detail-divider-glow" />
+              </>
             )}
           </div>
-
-          {detailDividerVisible && (
-            <DragHandle
-              onDrag={handleDetailDrag}
-              onActiveChange={setDetailDividerActive}
-              onDragStateChange={handleDetailDragStateChange}
-              style={{
-                position: 'absolute',
-                top: 0,
-                bottom: 0,
-                left: `${-RESIZE_HANDLE_HIT_WIDTH / 2}px`
-              }}
-            />
-          )}
-
-          {/* Keep the divider mounted through close so it rides the collapsing shell
-              to the right edge. Inset by the card frame's own 1px hairlines so it butts
-              against them instead of overpainting the top and bottom edges. */}
-          <div
-            aria-hidden
-            data-testid="detail-divider-line"
-            style={{
-              position: 'absolute',
-              top: '1px',
-              bottom: '1px',
-              left: 0,
-              width: 0,
-              borderLeft: '1px solid var(--glass-border)',
-              opacity: detailDividerVisible ? 1 : 0,
-              transition: detailDividerVisible
-                ? 'opacity 0ms linear'
-                : `opacity 0ms linear ${DETAIL_PANEL_TRANSITION_MS}ms`,
-              pointerEvents: 'none',
-              zIndex: 3
-            }}
-          />
-
-          {/* The resize highlight shares the exact moving edge. Hover/drag
-              opacity remains independent from the panel transition. */}
-          <ResizeEdgeGlow
-            active={detailDividerVisible && detailDividerHighlighted}
-            testId="detail-divider-glow"
-          />
-        </div>
+        )}
 
         {showDetailPanelControls && (
           <DetailPanelHeaderControls

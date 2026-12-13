@@ -2382,9 +2382,10 @@ Content beside the conversation stays quieter than the conversation itself.
   servers, instruction and memory files) opens, from a chevron after its name; a
   file path keeps its head and file name around a middle ellipsis. A footer gives the room left before auto-compaction and a
   secondary Compact button.
-- **Summary motion.** When a shell panel leaves too little room for the pinned
-  card, it fades and slides out as that panel opens, non-interactive during the
-  exit, and reverses if room returns. Reduced motion completes the exit at once.
+- **Tabs and Summary motion.** Showing or hiding the right-hand tabs places
+  the conversation, its controls, and the pinned Summary in their final positions
+  in the same frame. Pinning or unpinning Summary on its own keeps the slide and
+  fade. The card is non-interactive during exit. Reduced motion completes it at once.
 - **Revealed item.** A transcript item revealed from a side surface is centred and
   flashed once with a `--text-primary` 10% fill that fades over 1.4s on
   `--ease-expand`.

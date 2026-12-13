@@ -38,6 +38,7 @@
     width 260ms var(--ease-standard);
 }
 
+.dotcraft-shell-main[data-tabs-changing] :is(.dc-conversation-column, .dc-conversation-column-controls, .dc-conversation-aside),
 html[data-reduce-motion='on'] .dc-conversation-column,
 html[data-reduce-motion='on'] .dc-conversation-column-controls,
 html[data-reduce-motion='on'] .dc-conversation-aside {

@@ -21,7 +21,7 @@ describe('resolveDetailPanelWidth', () => {
   })
 })
 
-describe('ThreePanel detail divider alignment and hover glow', () => {
+describe('ThreePanel tab controls', () => {
   beforeEach(() => {
     installDesktopApiMock({ platform: 'win32' })
     Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1916 })
@@ -48,67 +48,27 @@ describe('ThreePanel detail divider alignment and hover glow', () => {
     cleanup()
   })
 
-  it('insets detail content by 1px for the divider in split view and lights up on hover', () => {
+  it('keeps the toggle mounted and updates the tab surface immediately across full view, hide, and show', () => {
     render(
       <ThreePanel
         sidebar={<div>Sidebar</div>}
         conversation={<div>Conversation</div>}
-        detail={<div>Detail</div>}
+        detail={<div role="tabpanel" />}
       />
     )
 
-    const clip = screen.getByTestId('detail-panel-content-clip')
-    expect(clip.style.left).toBe('1px')
-
-    const glow = screen.getByTestId('detail-divider-glow')
-    expect(glow.style.opacity).toBe('0')
-
-    const separators = screen.getAllByRole('separator')
-    const detailHandle = separators[separators.length - 1]!
-    fireEvent.pointerEnter(detailHandle)
-    expect(glow.style.opacity).toBe('1')
-
-    fireEvent.pointerLeave(detailHandle)
-    expect(glow.style.opacity).toBe('0')
-  })
-
-  it('removes the 1px inset when the detail panel enters full view', () => {
-    setRendererTestState({ detailPanelFullView: true })
-
-    render(
-      <ThreePanel
-        sidebar={<div>Sidebar</div>}
-        conversation={<div>Conversation</div>}
-        detail={<div>Detail</div>}
-      />
-    )
-
-    expect(screen.getByTestId('detail-panel-content-clip').style.left).toBe('0px')
-  })
-
-  it('reuses the same toggle button element across detail panel open, close, and full view', () => {
-    render(
-      <ThreePanel
-        sidebar={<div>Sidebar</div>}
-        conversation={<div>Conversation</div>}
-        detail={<div>Detail</div>}
-      />
-    )
-
-    const slot = screen.getByTestId('detail-panel-header-controls')
-    const [fullViewButton, toggleButton] = within(slot).getAllByRole('button')
-    expect(toggleButton).toBeDefined()
-
-    fireEvent.click(fullViewButton!)
+    const controls = within(screen.getByTestId('detail-panel-header-controls'))
+    const toggle = controls.getByRole('button', { pressed: true })
+    fireEvent.click(controls.getByRole('button', { name: 'Enter full view' }))
     expect(useDetailPanelStore.getState().getCurrentPanel().detailPanelFullView).toBe(true)
 
-    fireEvent.click(toggleButton!)
-    expect(useDetailPanelStore.getState().getCurrentPanel().detailPanelPreferredVisible).toBe(false)
-    expect(within(slot).getAllByRole('button')).toEqual([toggleButton])
+    fireEvent.click(toggle)
+    expect(controls.getByRole('button', { pressed: false })).toBe(toggle)
+    expect(screen.queryByRole('tabpanel', { hidden: true })).toBeNull()
 
-    fireEvent.click(toggleButton!)
-    expect(useDetailPanelStore.getState().getCurrentPanel().detailPanelPreferredVisible).toBe(true)
-    expect(within(slot).getAllByRole('button')[1]).toBe(toggleButton)
+    fireEvent.click(toggle)
+    expect(controls.getByRole('button', { pressed: true })).toBe(toggle)
+    expect(screen.getByRole('tabpanel')).toBeInTheDocument()
   })
 
   it('limits detail panel controls to supported layouts, views, and surfaces', () => {

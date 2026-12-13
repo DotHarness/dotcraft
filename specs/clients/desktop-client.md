@@ -476,7 +476,7 @@ When a native product surface opens a Thread, it supplies the Thread id and cano
 
 **Summary**
 
-- The thread header carries a Summary toggle beside the Detail Panel toggle. When the conversation leaves room beside its reading column, the Summary is a card pinned there; the toggle pins and unpins it, and the choice persists across restarts (pinned by default). Without room, the toggle opens the Summary as a popover under the button that closes on Escape or an outside click.
+- The thread header labels the Summary toggle **Summary** in both layouts. When the conversation leaves room beside its reading column, the toggle pins or unpins the Summary card. The choice persists across restarts (pinned by default). Without room, the toggle opens a popover under the button that closes on Escape or an outside click.
 - The Summary lists, for the active thread: its plan or progress (opens Plan); its side chats with needs-response, running, and unread states (shows the tab, Archive); its subagents with working and finished counts (opens Subagents); running workflows and background terminals, each with Stop, revealing the call that started them; automations that target the thread (opens the automation); the files, skills, MCP tools, and websites it used, plus web search, three at a time with View all (files, websites, and skills open); its context window usage; and its environment: the current review source's changed-line totals (opens Changes on that source) and the workspace's project actions. A multi-folder project splits the totals by the project folder that contains each changed file. Sections with nothing to show are left out.
 - The Summary is Core content of the `conversation.aside.trailing` seat ([Desktop Extensions](../architecture/desktop-plugins.md)), so a Desktop extension can add to, wrap, or replace it there.
 
@@ -1353,6 +1353,7 @@ Surfaces beyond the conversation follow the same rules: protocol-driven behavior
 **Ownership**
 
 - The right-side viewer panel coexists with the changes, plan, and terminal tabs and hosts native file viewers, embedded browser tabs, and terminals.
+- The header toggle reads **Show tabs** when the panel is hidden and **Hide tabs** when visible. Its tooltip includes the platform shortcut.
 - It belongs to the conversation surface: an open thread and Welcome show it; other main views hide it without changing its saved state. [Thread Panels](../features/desktop-thread-panels.md) owns per-project/thread tabs, selection, visibility, durable recovery and resource lifetime. Thread/project switches change presentation, not ownership; transcript warm-cache release never closes panel resources.
 - On Welcome, the panel belongs to the foreground project's Welcome draft (open state, tabs, unsent comments). It offers only what works without a thread (files, browser, terminal), and comments and files added from it attach to the Welcome composer. When the first message creates the thread, that panel state moves to the thread with live terminal and browser sessions intact, and Welcome starts fresh.
 

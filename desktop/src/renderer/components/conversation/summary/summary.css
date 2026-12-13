@@ -438,6 +438,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.dotcraft-shell-main[data-tabs-changing] .conversation-summary-pinned {
+  transition: none;
+}
+
 html[data-reduce-motion='on'] .conversation-summary-pinned {
   transform: none;
   transition-duration: 0.001ms;
