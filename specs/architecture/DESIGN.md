@@ -2348,8 +2348,10 @@ Content beside the conversation stays quieter than the conversation itself.
   other sections, with the primary folder expanded by default and secondary
   folders collapsed by default.
 - **Summary context.** The Context section is one row with no leading glyph (the
-  composer ring already shows usage): "n% used", and used / window tokens as meta
-  with a reveal chevron. Open, it shows an 8px segmented bar, an "Auto-compact at"
+  composer ring already shows usage): "n% used" followed by an inline chevron
+  (shown while collapsed, and appearing on hover or keyboard focus while expanded,
+  matching Summary section titles), with used / window tokens flush right as meta.
+  Open, it shows an 8px segmented bar, an "Auto-compact at"
   row with a frameless size menu and one secondary hint line, and one flat legend at
   secondary size, largest first, with swatches on the section's left edge: the four
   largest categories take

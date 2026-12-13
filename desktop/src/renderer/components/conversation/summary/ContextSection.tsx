@@ -124,14 +124,16 @@ export function ContextSection({ services, threadId }: { services: SummaryServic
         <button
           ref={toggleRef}
           type="button"
-          className="conversation-summary-row conversation-summary-row--action"
+          className="conversation-summary-row conversation-summary-row--action conversation-summary-context__toggle"
           aria-expanded={contextExpanded}
           onClick={() => setContextExpanded(!contextExpanded)}
         >
-          <span className="conversation-summary-row__label">{t('summary.context.used', { percent })}</span>
+          <span className="conversation-summary-context__summary-label">
+            <span className="conversation-summary-row__label">{t('summary.context.used', { percent })}</span>
+            <DisclosureChevron expanded={contextExpanded} />
+          </span>
           <span className="conversation-summary-row__meta">
             {t('summary.context.tokens', { used: formatCompactCount(used), total: formatCompactCount(contextWindow) })}
-            <DisclosureChevron expanded={contextExpanded} direction="reveal" />
           </span>
         </button>
       </li>
