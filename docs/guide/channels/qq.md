@@ -20,6 +20,7 @@ Connect a QQ account to DotCraft through NapCat or another OneBot v11 gateway.
 ## Using the bot
 
 - Each QQ user has a separate DotCraft chat in private messages. Each group shares one DotCraft chat. Group messages require an @mention by default.
+- To ask about an image, reply to the message containing it and @mention the bot. You can also ask it to find an earlier image in the same chat. It retrieves only the image it needs, not every image in the history.
 - Admin users can run commands such as `/model`. Allowed users and group members can use the other [chat commands](./#commands-in-a-chat). Command choices appear as a numbered list.
 - DotCraft reacts to handled messages through gateways that support `set_msg_emoji_like`, such as NapCat.
 - The agent sends text, images, files, voice, and video. With your approval, it can send to another group or to a QQ user who has messaged the bot.

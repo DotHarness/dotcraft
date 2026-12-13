@@ -378,10 +378,15 @@ public sealed class ChannelDeliveryTests : IDisposable
     {
         var registry = new ChannelHostRegistry();
         var host = CreateHost("telegram");
+        const string preview = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
         var transport = new StubTransport(new ChannelToolInvocationResult
         {
             Success = true,
-            ContentItems = [new ChannelToolInvocationContentItem { Type = "text", Text = "Document sent." }]
+            ContentItems =
+            [
+                new ChannelToolInvocationContentItem { Type = "text", Text = "Export preview." },
+                new ChannelToolInvocationContentItem { Type = "image", MediaType = "image/png", DataBase64 = preview }
+            ]
         });
         AttachFakeAdapter(host, transport, CreateToolAdapterConnection(
             "telegram",
@@ -439,7 +444,10 @@ public sealed class ChannelDeliveryTests : IDisposable
                 ToolInvocationAudience.Model));
 
         Assert.True(result.Success);
-        Assert.Equal("Document sent.", result.Content);
+        Assert.Contains("Export preview.", result.Content);
+        Assert.Collection(result.ContentItems!,
+            item => Assert.Equal("Export preview.", Assert.IsType<TextContent>(item).Text),
+            item => Assert.Equal(Convert.FromBase64String(preview), Assert.IsType<DataContent>(item).Data.ToArray()));
         var toolParams = Assert.IsType<Contract.ExtChannelToolCallParams>(transport.LastParams);
         Assert.Equal("provider-call-42", toolParams.CallId.Value);
         var toolContext = Assert.IsType<Contract.ExtChannelToolCallContext>(toolParams.Context.Value);

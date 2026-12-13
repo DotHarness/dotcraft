@@ -34,13 +34,6 @@ public interface IChannelRuntime
         string? deliveryId = null,
         CancellationToken cancellationToken = default);
 
-    Task<ChannelHistoryResult> ReadHistoryAsync(
-        ChannelHistoryRequest request,
-        CancellationToken cancellationToken = default)
-        => Task.FromResult(ChannelHistoryResult.Fail(
-            "HistoryUnavailable",
-            $"Channel '{Name}' cannot read chat history."));
-
     Task<ChannelToolInvocationResult> ExecuteToolAsync(
         ChannelToolInvocationRequest request,
         CancellationToken cancellationToken = default)

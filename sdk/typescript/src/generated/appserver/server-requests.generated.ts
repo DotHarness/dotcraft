@@ -12,7 +12,6 @@ export interface ServerRequestMethods {
   "ext/acp/terminal/wait_for_exit": { params: Models.AcpTerminalWaitForExitParams; result: Models.AcpTerminalWaitForExitResult };
   "ext/channel/configOptionAvailability": { params: Models.ExtChannelConfigOptionAvailabilityParams; result: Models.ExtChannelConfigOptionAvailabilityResult };
   "ext/channel/heartbeat": { params: Models.RpcEmpty; result: Models.RpcEmpty };
-  "ext/channel/history": { params: Models.ExtChannelHistoryParams; result: Models.ExtChannelHistoryResult };
   "ext/channel/send": { params: Models.ExtChannelSendParams; result: Models.ExtChannelSendResult };
   "ext/channel/toolCall": { params: Models.ExtChannelToolCallParams; result: Models.ExtChannelToolCallResult };
   "item/approval/request": { params: Models.ApprovalRequestParams; result: Models.ApprovalResponseResult };
