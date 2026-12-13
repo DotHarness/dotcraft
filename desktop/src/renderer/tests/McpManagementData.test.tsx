@@ -108,4 +108,27 @@ describe('MCP management scope', () => {
     })
     await waitFor(() => expect(Object.keys(result.current.mcpStatuses)).toEqual(['refreshed']))
   })
+
+  it('records startup duration across starting and terminal startup notifications', () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-12-13T08:00:00.000Z'))
+      applyMcpNotification({
+        method: 'mcpServer/startupStatus/updated', connectionKey: 'A', connectionId: 'A1',
+        params: { name: 'local-api', status: 'starting' }
+      }, 'en')
+      vi.advanceTimersByTime(42)
+      applyMcpNotification({
+        method: 'mcpServer/startupStatus/updated', connectionKey: 'A', connectionId: 'A1',
+        params: { name: 'local-api', status: 'failed' }
+      }, 'en')
+      expect(useMcpStore.getState().startupStats['local-api']).toEqual({
+        status: 'failed',
+        durationMs: 42,
+        completedAtMs: Date.parse('2026-12-13T08:00:00.042Z')
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

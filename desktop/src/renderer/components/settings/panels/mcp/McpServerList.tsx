@@ -1,18 +1,15 @@
 import type { JSX } from 'react'
-import { useT } from '../../../../contexts/LocaleContext'
-import type { McpServerConfigWire, McpServerStatusWire } from '../../../../stores/mcpStore'
+import { RefreshCw, Settings } from 'lucide-react'
+import { useLocale, useT } from '../../../../contexts/LocaleContext'
+import type { McpServerConfigWire, McpServerStatusWire, McpStartupStat } from '../../../../stores/mcpStore'
+import { ActionTooltip } from '../../../ui/ActionTooltip'
 import { Button } from '../../../ui/Button'
+import { IconButton } from '../../../ui/IconButton'
 import { PillSwitch } from '../../../ui/PillSwitch'
-import { StatusIndicator, type StatusIndicatorTone } from '../../../ui/StatusIndicator'
 import { SettingsEmptyRow, SettingsGroup, SettingsRow } from '../../SettingsGroup'
-import {
-  settingsHintStyle,
-  settingsLabelStyle,
-  settingsMetaTextStyle
-} from '../../settingsTypography'
+import { settingsHintStyle, settingsLabelStyle } from '../../settingsTypography'
+import { buildMcpServerStats } from './mcpServerStats'
 import styles from './McpServerList.module.css'
-
-type Translate = ReturnType<typeof useT>
 
 export function isPluginManagedMcpServer(server: McpServerConfigWire, originsEnabled: boolean): boolean {
   return (originsEnabled && server.origin?.kind === 'plugin') || server.readOnly === true
@@ -21,8 +18,10 @@ export function isPluginManagedMcpServer(server: McpServerConfigWire, originsEna
 interface McpServerListProps {
   servers: McpServerConfigWire[]
   statuses: Record<string, McpServerStatusWire>
+  startupStats: Record<string, McpStartupStat>
   loading: boolean
   error: string | null
+  reloading: boolean
   originsEnabled: boolean
   togglingServerName: string | null
   authenticatingServerName: string | null
@@ -30,6 +29,7 @@ interface McpServerListProps {
   onToggle: (server: McpServerConfigWire, enabled: boolean) => void
   onAuthenticate: (server: McpServerConfigWire) => void
   onViewPlugin: (server: McpServerConfigWire) => void
+  onReload: () => void
 }
 
 type RowHandlers = Pick<McpServerListProps, 'onEdit' | 'onToggle' | 'onAuthenticate' | 'onViewPlugin'>
@@ -37,31 +37,50 @@ type RowHandlers = Pick<McpServerListProps, 'onEdit' | 'onToggle' | 'onAuthentic
 export function McpServerList({
   servers,
   statuses,
+  startupStats,
   loading,
   error,
+  reloading,
   originsEnabled,
   togglingServerName,
   authenticatingServerName,
+  onReload,
   ...handlers
 }: McpServerListProps): JSX.Element {
   const t = useT()
   const own = servers.filter((server) => !isPluginManagedMcpServer(server, originsEnabled))
   const fromPlugins = servers.filter((server) => isPluginManagedMcpServer(server, originsEnabled))
-  const row = (server: McpServerConfigWire, pluginManaged: boolean) => (
-    <McpServerRow
-      key={server.name}
-      server={server}
-      status={statuses[server.name.trim().toLowerCase()]}
-      pluginManaged={pluginManaged}
-      toggling={togglingServerName === server.name}
-      authenticating={authenticatingServerName === server.name}
-      {...handlers}
-    />
-  )
+  const row = (server: McpServerConfigWire, pluginManaged: boolean) => {
+    const key = server.name.trim().toLowerCase()
+    return (
+      <McpServerRow
+        key={server.name}
+        server={server}
+        status={statuses[key]}
+        startupStat={startupStats[key]}
+        pluginManaged={pluginManaged}
+        toggling={togglingServerName === server.name}
+        authenticating={authenticatingServerName === server.name}
+        {...handlers}
+      />
+    )
+  }
 
   return (
     <>
-      <SettingsGroup title={t('settings.group.servers')}>
+      <SettingsGroup
+        title={t('settings.group.servers')}
+        headerAction={
+          !loading && !error && own.length > 0 ? (
+            <IconButton
+              icon={<RefreshCw size={14} aria-hidden="true" />}
+              label={t('settings.mcp.reloadServers')}
+              loading={reloading}
+              onClick={onReload}
+            />
+          ) : undefined
+        }
+      >
         {loading ? (
           <SettingsEmptyRow>{t('settings.mcp.loading')}</SettingsEmptyRow>
         ) : error ? (
@@ -84,6 +103,7 @@ export function McpServerList({
 function McpServerRow({
   server,
   status,
+  startupStat,
   pluginManaged,
   toggling,
   authenticating,
@@ -94,60 +114,36 @@ function McpServerRow({
 }: {
   server: McpServerConfigWire
   status: McpServerStatusWire | undefined
+  startupStat: McpStartupStat | undefined
   pluginManaged: boolean
   toggling: boolean
   authenticating: boolean
 } & RowHandlers): JSX.Element {
   const t = useT()
-  const needsSignIn = status?.authStatus === 'notLoggedIn'
-  const trouble = needsSignIn ? null : troubleState(t, status)
-  const details = [
-    pluginManaged ? server.origin?.pluginDisplayName || server.origin?.pluginId : null,
-    server.transport === 'stdio' ? t('settings.mcp.transport.stdio') : t('settings.mcp.transport.http'),
-    typeof status?.toolCount === 'number' ? t('settings.mcp.toolsCount', { count: status.toolCount }) : null
-  ].filter(Boolean)
-
-  const identity = (
-    <span className={styles.text}>
-      <strong className={styles.name} style={settingsLabelStyle()}>
-        {server.name}
-      </strong>
-      {trouble ? (
-        <span className={styles.trouble} style={settingsHintStyle()}>
-          <span className={styles.indicator}>
-            <StatusIndicator tone={trouble.tone} />
-          </span>
-          <span>
-            {trouble.label}
-            {trouble.reason && ` · ${trouble.reason}`}
-          </span>
-        </span>
-      ) : (
-        <span className={styles.details} style={settingsMetaTextStyle(true)}>
-          {details.join(' · ')}
-        </span>
-      )}
-    </span>
-  )
+  const locale = useLocale()
+  const needsSignIn = server.enabled && status?.authStatus === 'notLoggedIn'
+  const stats = buildMcpServerStats(server, status, startupStat, pluginManaged, locale, t)
 
   return (
     <SettingsRow>
       <div className={styles.row} data-busy={toggling || undefined}>
-        {pluginManaged ? (
-          identity
-        ) : (
-          <button
-            type="button"
-            className={styles.open}
-            aria-label={`Edit MCP server ${server.name}`}
-            onClick={() => onEdit(server)}
-          >
-            {identity}
-          </button>
-        )}
+        <div className={styles.text}>
+          <strong className={styles.name} style={settingsLabelStyle()}>
+            {server.name}
+          </strong>
+          {stats && (
+            <div className={styles.statsWrap}>
+              <ActionTooltip label={stats.tooltip} multiline placement="top">
+                <span className={styles.stats} style={settingsHintStyle()}>
+                  {stats.text}
+                </span>
+              </ActionTooltip>
+            </div>
+          )}
+        </div>
         <div className={styles.actions}>
           {needsSignIn && (
-            <Button disabled={authenticating} onClick={() => onAuthenticate(server)}>
+            <Button loading={authenticating} onClick={() => onAuthenticate(server)}>
               {authenticating
                 ? t('settings.mcp.authenticating')
                 : status?.failureReason === 'reauthenticationRequired'
@@ -160,30 +156,23 @@ function McpServerRow({
               <Button onClick={() => onViewPlugin(server)}>{t('settings.mcp.viewPlugin')}</Button>
             )
           ) : (
-            <PillSwitch
-              checked={server.enabled}
-              disabled={toggling}
-              onChange={(checked) => onToggle(server, checked)}
-              aria-label={`Toggle MCP server ${server.name}`}
-            />
+            <>
+              <IconButton
+                icon={<Settings size={15} aria-hidden="true" />}
+                label={`Edit MCP server ${server.name}`}
+                tooltipLabel={t('settings.mcp.serverSettings')}
+                onClick={() => onEdit(server)}
+              />
+              <PillSwitch
+                checked={server.enabled}
+                disabled={toggling}
+                onChange={(checked) => onToggle(server, checked)}
+                aria-label={`Toggle MCP server ${server.name}`}
+              />
+            </>
           )}
         </div>
       </div>
     </SettingsRow>
   )
-}
-
-/** Healthy and quiet states stay unannounced; a sign-in requirement is carried by the Authenticate action. */
-function troubleState(
-  t: Translate,
-  status: McpServerStatusWire | undefined
-): { tone: StatusIndicatorTone; label: string; reason?: string | null } | null {
-  switch (status?.startupState) {
-    case 'starting':
-      return { tone: 'pending', label: t('settings.mcp.status.connecting') }
-    case 'error':
-      return { tone: 'error', label: t('settings.mcp.status.error'), reason: status.lastError }
-    default:
-      return null
-  }
 }

@@ -125,7 +125,7 @@ import {
   isDesktopPluginSettingsTab,
   useDesktopPluginRegistry
 } from '../../plugins/desktopPluginRegistry'
-import type { McpServerConfigWire } from '../../stores/mcpStore'
+import { useMcpStore, type McpServerConfigWire } from '../../stores/mcpStore'
 import { useMcpManagementData } from './panels/mcp/useMcpManagementData'
 import type {
   BinarySource,
@@ -355,11 +355,11 @@ export function SettingsView({
   const [deletingMcp, setDeletingMcp] = useState(false)
   const [togglingServerName, setTogglingServerName] = useState<string | null>(null)
   const [authenticatingMcpName, setAuthenticatingMcpName] = useState<string | null>(null)
+  const [reloadingMcp, setReloadingMcp] = useState(false)
   const [mcpTestResult, setMcpTestResult] = useState<McpTestResultWire | null>(null)
-  const [mcpSavedHint, setMcpSavedHint] = useState('')
 
   const mcpEnabled = capabilities?.mcpManagement === true
-  const { mcpStatuses, mcpServers, mcpLoading, mcpError, reloadMcpServers, reloadMcpStatuses } = useMcpManagementData(mcpEnabled)
+  const { mcpStatuses, mcpStartupStats, mcpServers, mcpLoading, mcpError, reloadMcpServers, reloadMcpStatuses } = useMcpManagementData(mcpEnabled)
   const mcpOriginsEnabled = capabilities?.mcpServerOrigins === true
   const hooksEnabled = capabilities?.hooksManagement === true
   const sourceControlEnabled = capabilities?.sourceControlManagement === true
@@ -891,12 +891,6 @@ export function SettingsView({
     }
   }, [binaryPath, binarySource])
 
-  useEffect(() => {
-    if (!mcpSavedHint) return
-    const timer = window.setTimeout(() => setMcpSavedHint(''), 1500)
-    return () => window.clearTimeout(timer)
-  }, [mcpSavedHint])
-
   const mergedMcpServers = useMemo(() => {
     return [...mcpServers].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
   }, [mcpServers])
@@ -968,7 +962,7 @@ export function SettingsView({
         server: toContractMcpServer(payload)
       })
       await Promise.all([reloadMcpServers(), reloadMcpStatuses()])
-      setMcpSavedHint(t('settings.savedToast'))
+      addToast(t('settings.savedToast'), 'success')
       cancelMcpEdit()
     } catch (err) {
       addToast(`Failed to save MCP server: ${err instanceof Error ? err.message : String(err)}`, 'error')
@@ -980,12 +974,22 @@ export function SettingsView({
   async function handleMcpQuickToggle(server: McpServerConfigWire, nextEnabled: boolean): Promise<void> {
     if (isPluginManagedMcpServer(server, mcpOriginsEnabled)) return
     setTogglingServerName(server.name)
+    const startedAtMs = Date.now()
+    if (nextEnabled) useMcpStore.getState().markStartupStarted(server.name, startedAtMs)
     try {
       await window.api.appServer.sendRequest('mcp/upsert', {
         scope: mcpWriteScope(server),
         server: { ...toContractMcpServer(server), enabled: nextEnabled }
       })
       await Promise.all([reloadMcpServers(), reloadMcpStatuses()])
+      if (nextEnabled) {
+        const latest = useMcpStore.getState().statuses[server.name.trim().toLowerCase()]
+        if (latest?.startupState === 'ready') {
+          useMcpStore.getState().recordStartupResult(server.name, 'ready')
+        } else if (latest?.startupState === 'error') {
+          useMcpStore.getState().recordStartupResult(server.name, 'failed')
+        }
+      }
     } catch (err) {
       addToast(
         `Failed to ${nextEnabled ? 'enable' : 'disable'} MCP server: ${err instanceof Error ? err.message : String(err)}`,
@@ -1003,7 +1007,7 @@ export function SettingsView({
     try {
       await window.api.appServer.sendRequest('mcp/remove', { name, scope: mcpWriteScope(mcpServers.find(server => server.name === name)) })
       await Promise.all([reloadMcpServers(), reloadMcpStatuses()])
-      setMcpSavedHint(t('settings.savedToast'))
+      addToast(t('settings.savedToast'), 'success')
       cancelMcpEdit()
     } catch (err) {
       addToast(`Failed to remove MCP server: ${err instanceof Error ? err.message : String(err)}`, 'error')
@@ -1021,6 +1025,38 @@ export function SettingsView({
       setActiveMainView('skills')
     } catch (err) {
       addToast(`Failed to open plugin: ${err instanceof Error ? err.message : String(err)}`, 'error')
+    }
+  }
+
+  async function handleMcpReload(): Promise<void> {
+    if (reloadingMcp) return
+    setReloadingMcp(true)
+    const startedAtMs = Date.now()
+    for (const server of mcpServers) {
+      if (server.enabled) useMcpStore.getState().markStartupStarted(server.name, startedAtMs)
+    }
+    try {
+      await window.api.appServer.sendRequest('config/mcpServer/reload', {})
+      await Promise.all([reloadMcpServers(), reloadMcpStatuses()])
+      const latestStatuses = useMcpStore.getState().statuses
+      const completedAtMs = Date.now()
+      for (const server of mcpServers) {
+        if (!server.enabled) continue
+        const status = latestStatuses[server.name.trim().toLowerCase()]
+        if (status?.startupState === 'ready') {
+          useMcpStore.getState().recordStartupResult(server.name, 'ready', undefined, completedAtMs)
+        } else if (status?.startupState === 'error') {
+          useMcpStore.getState().recordStartupResult(server.name, 'failed', undefined, completedAtMs)
+        }
+      }
+      addToast(t('settings.mcp.reloaded'), 'success')
+    } catch (err) {
+      addToast(
+        t('settings.mcp.reloadFailed', { error: err instanceof Error ? err.message : String(err) }),
+        'error'
+      )
+    } finally {
+      setReloadingMcp(false)
     }
   }
 
@@ -1929,13 +1965,6 @@ export function SettingsView({
                       </Button>
                     ) : undefined
                 }
-                headerChildren={
-                  mcpSavedHint && editingServerName === null ? (
-                    <div style={{ fontSize: '12px', color: 'var(--success)', marginTop: '6px' }}>
-                      {mcpSavedHint}
-                    </div>
-                  ) : undefined
-                }
               >
                 {!mcpEnabled && (
                   <SettingsGroup>
@@ -1947,8 +1976,10 @@ export function SettingsView({
                   <McpServerList
                     servers={mergedMcpServers}
                     statuses={mcpStatuses}
+                    startupStats={mcpStartupStats}
                     loading={mcpLoading}
                     error={mcpError}
+                    reloading={reloadingMcp}
                     originsEnabled={mcpOriginsEnabled}
                     togglingServerName={togglingServerName}
                     authenticatingServerName={authenticatingMcpName}
@@ -1956,6 +1987,7 @@ export function SettingsView({
                     onToggle={(server, enabled) => void handleMcpQuickToggle(server, enabled)}
                     onAuthenticate={(server) => void handleMcpOAuthLogin(server)}
                     onViewPlugin={(server) => void handleViewPluginMcp(server)}
+                    onReload={() => void handleMcpReload()}
                   />
                 )}
 

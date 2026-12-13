@@ -7,6 +7,7 @@ export function useMcpManagementData(enabled: boolean) {
   const { status, connectionKey, connectionId } = useConnectionStore()
   const catalogRevision = useMcpStore((state) => state.catalogRevision)
   const mcpStatuses = useMcpStore((state) => state.statuses)
+  const mcpStartupStats = useMcpStore((state) => state.startupStats)
   const [mcpServers, setMcpServers] = useState<McpServerConfigWire[]>([])
   const [mcpLoading, setMcpLoading] = useState(false)
   const [mcpError, setMcpError] = useState<string | null>(null)
@@ -57,5 +58,5 @@ export function useMcpManagementData(enabled: boolean) {
     return () => { cancelled = true }
   }, [enabled, status, connectionKey, connectionId, catalogRevision, reloadMcpServers, reloadMcpStatuses])
 
-  return { mcpStatuses, mcpServers, mcpLoading, mcpError, reloadMcpServers, reloadMcpStatuses }
+  return { mcpStatuses, mcpStartupStats, mcpServers, mcpLoading, mcpError, reloadMcpServers, reloadMcpStatuses }
 }

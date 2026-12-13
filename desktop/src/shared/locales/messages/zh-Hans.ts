@@ -4606,10 +4606,25 @@ export const MESSAGES_ZH_HANS = {
   'settings.mcp.save': '保存',
   'settings.mcp.saving': '保存中…',
   'settings.mcp.toolsCount': '{{count}} 个工具',
-  'settings.mcp.status.connecting': '连接中',
-  'settings.mcp.status.error': '错误',
   'settings.mcp.viewPlugin': '查看插件',
   'settings.mcp.fromPlugins': '来自插件',
+  'settings.mcp.serverSettings': '设置',
+  'settings.mcp.reloadServers': '重新加载 MCP 服务器',
+  'settings.mcp.reloaded': '已重新加载 MCP 服务器。',
+  'settings.mcp.reloadFailed': '无法重新加载 MCP 服务器：{{error}}',
+  'settings.mcp.stats.starting': '正在启动…',
+  'settings.mcp.stats.noStartup': '暂无启动耗时',
+  'settings.mcp.stats.startup': '启动耗时 {{time}}',
+  'settings.mcp.stats.startupFailed': '启动失败',
+  'settings.mcp.stats.startupFailedAfter': '启动失败（{{time}}）',
+  'settings.mcp.stats.noTools': '无工具',
+  'settings.mcp.stats.toolsUnavailable': '工具不可用',
+  'settings.mcp.stats.toolWithTokens': '{{count}} 个工具（约 {{tokens}} tokens）',
+  'settings.mcp.stats.toolsWithTokens': '{{count}} 个工具（约 {{tokens}} tokens）',
+  'settings.mcp.stats.tooltipMeasured':
+    '启动耗时上次记录于 {{date}}。Token 数为所有已列出工具预估占用的上下文大小。DotCraft 可能会按需加载工具。',
+  'settings.mcp.stats.tooltipUnmeasured':
+    '将在该服务器下次启动时记录启动耗时。Token 数为所有已列出工具预估占用的上下文大小。DotCraft 可能会按需加载工具。',
 
 
 

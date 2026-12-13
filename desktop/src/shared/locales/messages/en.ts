@@ -4703,10 +4703,25 @@ export const MESSAGES_EN = {
   'settings.mcp.save': 'Save',
   'settings.mcp.saving': 'Saving…',
   'settings.mcp.toolsCount': '{{count}} tools',
-  'settings.mcp.status.connecting': 'Connecting',
-  'settings.mcp.status.error': 'Error',
   'settings.mcp.viewPlugin': 'View plugin',
   'settings.mcp.fromPlugins': 'From plugins',
+  'settings.mcp.serverSettings': 'Settings',
+  'settings.mcp.reloadServers': 'Reload MCP servers',
+  'settings.mcp.reloaded': 'MCP servers reloaded.',
+  'settings.mcp.reloadFailed': 'Could not reload MCP servers: {{error}}',
+  'settings.mcp.stats.starting': 'Starting…',
+  'settings.mcp.stats.noStartup': 'No startup time yet',
+  'settings.mcp.stats.startup': '{{time}} startup',
+  'settings.mcp.stats.startupFailed': 'Startup failed',
+  'settings.mcp.stats.startupFailedAfter': 'Startup failed after {{time}}',
+  'settings.mcp.stats.noTools': 'No tools',
+  'settings.mcp.stats.toolsUnavailable': 'Tools unavailable',
+  'settings.mcp.stats.toolWithTokens': '{{count}} tool (~{{tokens}} tokens)',
+  'settings.mcp.stats.toolsWithTokens': '{{count}} tools (~{{tokens}} tokens)',
+  'settings.mcp.stats.tooltipMeasured':
+    'Startup was last measured on {{date}}. Tokens estimate the context needed for all listed tools. DotCraft may load tools on demand.',
+  'settings.mcp.stats.tooltipUnmeasured':
+    'Startup time is recorded the next time this server starts. Tokens estimate the context needed for all listed tools. DotCraft may load tools on demand.',
 
 
 
