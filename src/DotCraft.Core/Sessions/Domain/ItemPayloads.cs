@@ -86,9 +86,6 @@ public sealed record SystemNoticePayload
     /// </summary>
     public string? WorkspaceName { get; init; }
 
-    /// <summary>
-    /// External channel the notice is about, such as a chat platform name.
-    /// </summary>
     public string? ChannelName { get; init; }
 
     /// <summary>

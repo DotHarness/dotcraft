@@ -20,7 +20,7 @@ public sealed class ChannelToolDescriptor : ExtensibleJsonObject
 
     [JsonPropertyName("approval")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public ChannelToolApprovalDescriptor? Approval { get; init; }
+    public ToolApprovalDescriptor? Approval { get; init; }
 
     [JsonPropertyName("requiresChatContext")]
     public bool RequiresChatContext { get; init; }
@@ -28,24 +28,6 @@ public sealed class ChannelToolDescriptor : ExtensibleJsonObject
     [JsonPropertyName("deferLoading")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? DeferLoading { get; init; }
-}
-
-/// <summary>Server-owned approval target metadata for a channel tool.</summary>
-public sealed class ChannelToolApprovalDescriptor : ExtensibleJsonObject
-{
-    [JsonPropertyName("kind")]
-    public required string Kind { get; init; }
-
-    [JsonPropertyName("targetArgument")]
-    public required string TargetArgument { get; init; }
-
-    [JsonPropertyName("operation")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Operation { get; init; }
-
-    [JsonPropertyName("operationArgument")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? OperationArgument { get; init; }
 }
 
 public sealed class ChannelDeliveryCapabilities : ExtensibleJsonObject
@@ -59,16 +41,6 @@ public sealed class ChannelDeliveryCapabilities : ExtensibleJsonObject
     [JsonPropertyName("media")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ChannelMediaCapabilitySet? Media { get; init; }
-
-    [JsonPropertyName("history")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public ChannelHistoryCapability? History { get; init; }
-}
-
-public sealed class ChannelHistoryCapability : ExtensibleJsonObject
-{
-    [JsonPropertyName("maxMessages")]
-    public required int MaxMessages { get; init; }
 }
 
 public sealed class ChannelTextCapability : ExtensibleJsonObject

@@ -75,7 +75,7 @@ The source discovers or declares a definition and owns source-specific lifecycle
 | Source kind | Lifecycle | Executor owner | Typical examples |
 |---|---|---|---|
 | Core Native | process/workspace | DotCraft server | file, web, subagent |
-| Plugin Native | plugin enablement | trusted in-process plugin | plugin-contributed functions, managed channel tools |
+| Plugin Native | plugin enablement | plugin or bound adapter connection | plugin-contributed functions, managed channel tools |
 | MCP | MCP connection/session | MCP server | workspace, thread, or plugin MCP |
 | Runtime Dynamic | Thread declarations, connection lease | connected AppServer client | client-owned thread management and run callbacks |
 
@@ -317,16 +317,16 @@ Each Turn executes against one immutable `EffectiveToolSnapshot`. Registration, 
 
 The following invalidate the next snapshot:
 
-- workspace, thread, or plugin MCP configuration changes;
-- tool-source enablement changes;
-- Runtime Dynamic declaration replacement;
-- binding capability snapshot acceptance;
-- external channel tool connection publication, disconnection, or replacement;
-- mode or profile changes that truly alter the runtime surface.
+- Workspace, thread, or plugin MCP configuration changes.
+- Tool-source enablement changes.
+- Runtime Dynamic declaration replacement.
+- Binding capability snapshot acceptance.
+- Channel tool connection publication, disconnection, or replacement.
+- Mode or profile changes that alter the runtime surface.
 
 Immediate safety checks are not frozen. Revocation, disconnect, expired authority, binding removal, and execution-policy invalidation block dispatch immediately, including for an invocation named in an older snapshot.
 
-Adapter-declared channel tools are connection-bound: binding id, descriptor set, lease, and executor refer to the same adapter connection, and a call is never retargeted to a newer connection. When the connection changes, the current Turn keeps its snapshot but loses dispatch authority; the next Turn rebuilds.
+Adapters contribute plugin tools under `channel:<channelName>`. The `channel` plugin switch applies to all adapters. Adapter-declared tools are connection-bound: binding id, descriptor set, lease, and executor refer to the same adapter connection, and a call is never retargeted to a newer connection. When the connection changes, the current Turn keeps its snapshot but loses dispatch authority. The next Turn rebuilds.
 
 Operational mode restrictions SHOULD keep stable tool schemas and enforce policy at execution time unless the mode is a genuinely different role or runtime surface.
 

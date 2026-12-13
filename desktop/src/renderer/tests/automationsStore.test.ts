@@ -15,18 +15,18 @@ beforeEach(() => {
   useAutomationsStore.setState({ pendingActions: {} })
 })
 describe('unified automations', () => {
-  it('stages the automation skill in Welcome before conversation creation', () => {
+  it('opens the automation request as an editable Welcome draft without submitting it', () => {
     useUIStore.setState({ activeMainView: 'automations', welcomeDraft: null })
 
     stageAutomationCreationInWelcome('Set up a weekly review.')
 
     const state = useUIStore.getState()
     expect(state.activeMainView).toBe('conversation')
-    expect(state.welcomeDraft?.segments).toEqual([
-      { type: 'skill', skillName: 'automations' },
-      { type: 'text', value: ' Set up a weekly review.' }
-    ])
-    expect(state.welcomeDraft?.text).toContain('$automations')
+    expect(state.welcomeDraft).toMatchObject({
+      text: 'Set up a weekly review.',
+      segments: [{ type: 'text', value: 'Set up a weekly review.' }]
+    })
+    expect(sendRequest).not.toHaveBeenCalled()
   })
   it('sends optimistic concurrency with only editable fields and keeps the definition on rejection', async () => {
     sendRequest.mockResolvedValue({ automation: { ...definition, version: 4 } })

@@ -60,7 +60,7 @@ internal sealed class AppServerWorkspaceRuntimeFeature(IServiceProvider services
             if (_channelRunner != null)
             {
                 _channelRunner.Initialize(context.SessionService, context.DreamsService);
-                await _channelRunner.StartWebPoolAsync();
+                _channelRunner.StartDashboard();
             }
 
             LogStartupStage(startupTimer, "feature-dashboard-and-channels");

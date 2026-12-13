@@ -513,7 +513,7 @@ public sealed class AppServerEventDispatcher
             deltaText = toolCallDelta.Delta;
         }
 
-        var connectionKind = _connection.IsChannelAdapter ? "externalChannel" : _connection.Surface.Id;
+        var connectionKind = _connection.IsChannelAdapter ? "channel" : _connection.Surface.Id;
 
         _streamDebugLogger.Log(
             "appserver_outbound_delta",

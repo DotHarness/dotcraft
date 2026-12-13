@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DotCraft.Tools;
-using DotCraft.Channels;
+using DotCraft.Plugins;
 using Microsoft.Extensions.AI;
 using Contract = DotCraft.Protocol.AppServer;
 using DotCraft.AppServer;
@@ -235,7 +235,7 @@ public sealed class WireDynamicToolProxyTests
     {
         var proxy = new WireDynamicToolProxy();
         var transport = SuccessTransport("unexpected");
-        var declarations = WireDynamicToolProxy.Describe([CreateReviewToolSpec(new ChannelToolApprovalSpec
+        var declarations = WireDynamicToolProxy.Describe([CreateReviewToolSpec(new PluginFunctionApprovalDescriptor
         {
             Kind = "remoteResource",
             TargetArgument = "body",
@@ -353,7 +353,7 @@ public sealed class WireDynamicToolProxyTests
         Assert.False(WireDynamicToolProxy.TryValidateSpecs([deferred], out var deferredMessage));
         Assert.Contains("cannot set deferLoading=true", deferredMessage, StringComparison.Ordinal);
 
-        var invalidApproval = CreateReviewToolSpec(new ChannelToolApprovalSpec
+        var invalidApproval = CreateReviewToolSpec(new PluginFunctionApprovalDescriptor
         {
             Kind = "remoteResource",
             TargetArgument = "missing",
@@ -381,7 +381,7 @@ public sealed class WireDynamicToolProxyTests
                 dynamicToolDeclarations: declarations ?? ReviewDeclarations));
 
     private static RuntimeDynamicToolFunctionSpec CreateReviewToolSpec(
-        ChannelToolApprovalSpec? approval = null) =>
+        PluginFunctionApprovalDescriptor? approval = null) =>
         new()
         {
             Name = "SubmitReviewDraft",

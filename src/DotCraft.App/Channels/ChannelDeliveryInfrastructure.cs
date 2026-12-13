@@ -400,7 +400,7 @@ internal sealed class ChannelMessageDispatcher(
                     Metadata = metadata
                 };
                 var response = await transport.RequestAsync(
-                    Contract.AppServerRpc.ExtChannelSend,
+                    Contract.AppServerRpc.ChannelSend,
                     ChannelWireMapper.ToContract(request),
                     cancellationToken,
                     TimeSpan.FromSeconds(10));
@@ -452,7 +452,7 @@ internal sealed class ChannelMessageDispatcher(
             };
 
             var response = await transport.RequestAsync(
-                Contract.AppServerRpc.ExtChannelSend,
+                Contract.AppServerRpc.ChannelSend,
                 ChannelWireMapper.ToContract(request),
                 cancellationToken,
                 TimeSpan.FromSeconds(10));
@@ -567,7 +567,7 @@ internal sealed class ChannelMessageDispatcher(
     }
 
     private static ChannelDeliveryResult ParseResult(
-        AppServerTypedClientResponse<Contract.ExtChannelSendResult> response)
+        AppServerTypedClientResponse<Contract.ChannelSendResult> response)
     {
         if (response.Result is not { } result)
             return Failure("AdapterProtocolViolation", "Adapter returned an invalid response payload.");

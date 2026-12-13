@@ -48,15 +48,7 @@ internal static class WorktreeContractMapper
                 ? JsonNode.Parse(schema.GetRawText())?.AsObject()
                 : null,
             DeferLoading = function.DeferLoading,
-            Approval = function.Approval is null
-                ? null
-                : new ChannelToolApprovalSpec
-                {
-                    Kind = function.Approval.Kind,
-                    TargetArgument = function.Approval.TargetArgument,
-                    Operation = function.Approval.Operation,
-                    OperationArgument = function.Approval.OperationArgument
-                }
+            Approval = InitializeContractMapper.ToToolApproval(function.Approval)
         },
         Contract.RuntimeDynamicToolNamespace toolNamespace => new RuntimeDynamicToolNamespaceSpec
         {

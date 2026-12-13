@@ -35,8 +35,8 @@ public sealed class ChannelPluginLifecycleTests
             var key = PluginIds.Key("channel-fixture", marketplaceName: null);
             Assert.Empty(deployer.DeployPlugin(key));
 
-            await using var first = await TestHost.StartAsync(Path.Combine(root, "one"), user);
-            await using var second = await TestHost.StartAsync(Path.Combine(root, "two"), user);
+            await using var first = TestHost.Start(Path.Combine(root, "one"), user);
+            await using var second = TestHost.Start(Path.Combine(root, "two"), user);
             Assert.Null(first.Runner.GetChannelStatuses().SingleOrDefault(c => c.Name == "fixture"));
             Assert.False(File.Exists(Path.Combine(first.CraftPath, "running.json")));
             await first.ConnectAsync();
@@ -143,7 +143,7 @@ public sealed class ChannelPluginLifecycleTests
         public ChannelRunner Runner => runner;
         public string CraftPath => craftPath;
 
-        public static async Task<TestHost> StartAsync(string workspace, string user)
+        public static TestHost Start(string workspace, string user)
         {
             var craftPath = Path.Combine(workspace, ".craft");
             Directory.CreateDirectory(craftPath);
@@ -160,19 +160,16 @@ public sealed class ChannelPluginLifecycleTests
                 .AddSingleton(new ChatClientRegistry(modelProviders))
                 .AddSingleton(DotCraft.Commands.Core.CommandRegistry.CreateDefault(".craft"))
                 .AddSingleton(new PathBlacklist([]))
-                .AddSingleton(new ChannelHostRegistry())
-                .AddSingleton<IChannelRuntimeRegistry>(new ChannelRuntimeRegistry())
-                .AddSingleton(sp => new MessageRouter(sp.GetRequiredService<IChannelRuntimeRegistry>()))
+                .AddSingleton<ChannelRuntimeRegistry>()
                 .AddSingleton(new WireRuntimeAdditionalContextProvider())
                 .AddSingleton<IAppConfigMonitor>(new AppConfigMonitor(config))
                 .AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance)
                 .BuildServiceProvider();
             var runner = ChannelRunner.CreateForAppServer(services, config,
                 DotCraftPaths.Create(workspace, craftPath, user), new ModuleRegistry());
-            runner.BuildPoolThroughBuildAll();
             var threads = new ThreadStore(craftPath);
-            runner.CompleteAfterSession(new TestableSessionService(threads));
-            await runner.StartWebPoolAsync();
+            runner.Initialize(new TestableSessionService(threads));
+            runner.StartDashboard();
             runner.BeginChannelLoops(CancellationToken.None);
             return new TestHost(runner, services, threads, craftPath);
         }

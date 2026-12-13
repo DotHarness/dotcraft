@@ -280,7 +280,7 @@ export const MESSAGES_EN = {
   "automation.discard": "Discard changes",
   "automation.discardHint": "Your unsaved changes will be lost.",
   "automation.deleteHint": "Stop future runs and remove this automation? Existing chats and worktrees are retained.",
-  "automation.createPrompt": "Help me create an automation. Ask what should happen and when, then create it using the Automation tool.",
+  "automation.createPrompt": "Help me create an automation.",
   "automation.status.all": "All",
   "automation.status.active": "Active",
   "automation.status.paused": "Paused",

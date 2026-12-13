@@ -761,8 +761,8 @@
       ]
     },
     {
-      "name": "external-channel",
-      "tags": ["clientRequest", "serverRequest", "firstPartyExtension", "externalChannel"],
+      "name": "channel",
+      "tags": ["clientRequest", "serverRequest", "firstPartyExtension", "channel"],
       "messages": [
         { "jsonrpc": "2.0", "id": 40, "method": "channel/setEnabled", "params": { "name": "fixture", "pluginId": "channel-fixture", "enabled": true } },
         { "jsonrpc": "2.0", "id": 40, "result": {} },

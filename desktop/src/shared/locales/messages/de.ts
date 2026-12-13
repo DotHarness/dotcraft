@@ -282,7 +282,7 @@ export const MESSAGES_DE = {
   "automation.discard": "Änderungen verwerfen",
   "automation.discardHint": "Nicht gespeicherte Änderungen gehen verloren.",
   "automation.deleteHint": "Künftige Ausführungen stoppen und löschen? Chats und Worktrees bleiben erhalten.",
-  "automation.createPrompt": "Hilf mir eine Automatisierung zu erstellen. Frage nach Aufgabe und Zeit und verwende Automation.",
+  "automation.createPrompt": "Hilf mir, eine Automatisierung zu erstellen.",
   "automation.status.all": "Alle",
   "automation.status.active": "Aktiv",
   "automation.status.paused": "Pausiert",

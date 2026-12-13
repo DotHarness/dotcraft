@@ -282,7 +282,7 @@ export const MESSAGES_ZH_HANS = {
   "automation.discard": "放弃修改",
   "automation.discardHint": "未保存的修改将丢失。",
   "automation.deleteHint": "停止后续运行并删除此自动化？已有对话和工作树将保留。",
-  "automation.createPrompt": "帮我创建自动化。先确认执行内容和时间，然后使用 Automation 工具创建。",
+  "automation.createPrompt": "帮我创建一个自动化任务。",
   "automation.status.all": "全部",
   "automation.status.active": "启用",
   "automation.status.paused": "已暂停",

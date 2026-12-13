@@ -10,7 +10,8 @@ internal sealed record ChatBinding(
     string Target,
     ChannelChatDescriptor? Chat,
     bool RefusesOtherChats = false,
-    bool CanDeliver = true)
+    string? SenderId = null,
+    string? GroupId = null)
 {
     public string Address => ChatAddress.Format(ChannelName, Target);
 }
@@ -35,10 +36,10 @@ internal static class ChatAddress
 }
 
 internal sealed class ChatBindingResolver(
-    IChannelRuntimeRegistry registry,
+    ChannelRuntimeRegistry registry,
     AutomationService? automations = null)
 {
-    public IChannelRuntimeRegistry Registry => registry;
+    public ChannelRuntimeRegistry Registry => registry;
 
     public static bool IsRootThread(SessionThread thread) =>
         thread.Source?.SubAgent is null
@@ -48,16 +49,14 @@ internal sealed class ChatBindingResolver(
 
     public ChatBinding? Resolve(string threadId, string? originChannel, string? channelContext)
     {
-        if (automations?.FindRunDefinition(originChannel, channelContext) is { } automation
-            && ResolveAutomationRun(automation) is { } run)
-        {
-            return run;
-        }
+        if (originChannel == AutomationService.RunChannel)
+            return automations?.FindRunDefinition(originChannel, channelContext) is { } automation
+                ? ResolveAutomationRun(automation)
+                : null;
 
         if (!string.IsNullOrWhiteSpace(originChannel)
             && !string.IsNullOrWhiteSpace(channelContext)
-            && registry.TryGet(originChannel, out var runtime)
-            && runtime != null)
+            && registry.TryGet(originChannel, out var runtime))
         {
             return new ChatBinding(runtime.Name, channelContext.Trim(), runtime.GetThreadChat(threadId));
         }
@@ -68,8 +67,7 @@ internal sealed class ChatBindingResolver(
     private ChatBinding? ResolveAutomationRun(AutomationDefinition automation)
     {
         if (automation.Origin is not { IsChat: true } origin
-            || !registry.TryGet(origin.Channel, out var runtime)
-            || runtime == null)
+            || !registry.TryGet(origin.Channel, out var runtime))
         {
             return null;
         }
@@ -78,6 +76,8 @@ internal sealed class ChatBindingResolver(
             runtime.Name,
             origin.DeliveryTarget!,
             origin.Chat,
-            RefusesOtherChats: automation.ApprovalPolicy != "fullAuto");
+            RefusesOtherChats: automation.ApprovalPolicy != "fullAuto",
+            SenderId: origin.UserId,
+            GroupId: origin.GroupId);
     }
 }

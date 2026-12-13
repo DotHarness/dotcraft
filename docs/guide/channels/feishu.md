@@ -18,6 +18,7 @@ Grant resource access to send or receive images and files, chat metadata access 
 ## Using the bot
 
 - Group messages require an @mention by default. Each group topic has its own DotCraft chat.
+- Ask the bot about earlier messages in the current chat or topic. The plugin uses the official Feishu CLI when enabled. Otherwise it reads messages the bot can access directly through Feishu.
 - The agent sends formatted text as cards, plus images, files, audio, and video. Approvals and [command choices](./#commands-in-a-chat) appear as card buttons.
 - DotCraft reacts to your message while it works and adds a small usage line under its last reply.
 - Card text follows your Feishu display language.

@@ -297,8 +297,9 @@ export class DesktopApplication implements DesktopApplicationServices {
     Object.assign(this.settings, mergeUpdatedSettings(this.settings, partial))
     saveSettings(this.settings)
     if ('followUpQueueMode' in partial || 'newTaskPrompt' in partial || 'newChatApprovalPolicy' in partial
-      || 'visibleReasoningEfforts' in partial) {
+      || 'visibleReasoningEfforts' in partial || 'conductorModel' in partial) {
       this.broadcast('settings:composer-preferences-changed', {
+        conductorModel: this.settings.conductorModel ?? null,
         followUpQueueMode: this.settings.followUpQueueMode,
         newTaskPrompt: this.settings.newTaskPrompt,
         newChatApprovalPolicy: this.settings.newChatApprovalPolicy,

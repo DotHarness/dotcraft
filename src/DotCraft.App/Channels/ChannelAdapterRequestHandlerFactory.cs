@@ -8,10 +8,6 @@ using Microsoft.Extensions.Logging;
 
 namespace DotCraft.Channels;
 
-/// <summary>
-/// Composes the workspace-scoped AppServer request handler used by every external-channel
-/// transport. Keeping this composition in one place prevents transport-specific capability drift.
-/// </summary>
 internal sealed class ChannelAdapterRequestHandlerFactory(
     ISessionService sessionService,
     string serverVersion,

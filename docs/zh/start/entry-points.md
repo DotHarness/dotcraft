@@ -24,4 +24,4 @@
 
 对话不属于任何一个入口。在 Desktop 开始的对话，可以在编辑器或另一个客户端里接着聊，审批则按当前平台原生的方式弹出来。背后是同一套[会话核心](../contribute/architecture/session-core)。
 
-配置也只有一份。模型、安全策略和自动化都写在工作区的 `.craft/config.json` 和个人的 `~/.craft/config.json` 里，所有入口读同一份。一个工作区始终只跑一个 AppServer，本机由 [Hub](../contribute/lifecycle/hub) 自动协调，不用你管。ACP、Dashboard、自动化和外部渠道则按工作区各自启用，用得上再打开。
+配置也只有一份。模型、安全策略和自动化都写在工作区的 `.craft/config.json` 和个人的 `~/.craft/config.json` 里，所有入口读同一份。一个工作区始终只跑一个 AppServer，本机由 [Hub](../contribute/lifecycle/hub) 自动协调，不用你管。ACP、Dashboard、自动化和渠道则按工作区各自启用，用得上再打开。

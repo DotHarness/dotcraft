@@ -10,7 +10,7 @@ public sealed class ChannelAdapterProtocolTests : IDisposable
     public void Dispose() => _h.Dispose();
 
     [Fact]
-    public async Task Initialize_WithChannelAdapter_RecordsAdapterDeliveryCapabilitiesAndDeclaredTools()
+    public async Task Initialize_WithChannelAdapter_RegistersValidPluginToolsAndDeliveryCapabilities()
     {
         var initMsg = InMemoryTransport.BuildRequest(DotCraft.Protocol.AppServer.AppServerMethodNames.Initialize, new
         {
@@ -42,6 +42,12 @@ public sealed class ChannelAdapterProtocolTests : IDisposable
                     {
                         new
                         {
+                            name = "InvalidRequired",
+                            description = "Read messages.",
+                            inputSchema = new { type = "object", required = new[] { true } }
+                        },
+                        new
+                        {
                             name = "TelegramExportChatHistory",
                             description = "Export the current chat history to a file.",
                             requiresChatContext = true,
@@ -51,6 +57,13 @@ public sealed class ChannelAdapterProtocolTests : IDisposable
                                 properties = new { fileName = new { type = "string" } },
                                 required = new[] { "fileName" }
                             }
+                        },
+                        new
+                        {
+                            name = "InvalidTool",
+                            description = "Read a file.",
+                            inputSchema = new { type = "object" },
+                            approval = new { kind = "file", operation = "read", targetArgument = "missing" }
                         }
                     }
                 }
@@ -71,9 +84,13 @@ public sealed class ChannelAdapterProtocolTests : IDisposable
         Assert.Equal("knownOnly", delivery.Targets.Direct);
         Assert.True(delivery.Media!.File!.SupportsHostPath);
         Assert.True(delivery.Media.File.SupportsBase64);
-        Assert.Equal("TelegramExportChatHistory", Assert.Single(_h.Connection.DeclaredChannelTools).Name);
-        Assert.Empty(_h.Connection.RegisteredChannelTools);
-        Assert.False(_h.Connection.ChannelToolRegistrationFinalized);
+        var tool = Assert.Single(_h.Connection.RegisteredChannelTools);
+        Assert.Equal("TelegramExportChatHistory", tool.Name);
+        Assert.Equal("channel:telegram", tool.PluginId);
+        Assert.True(tool.RequiresChatContext);
+        Assert.Contains(_h.Connection.ChannelToolDiagnostics,
+            diagnostic => diagnostic.ToolName == "InvalidRequired" && diagnostic.Code == "InvalidChannelToolSpec");
+        Assert.Contains(_h.Connection.ChannelToolDiagnostics, diagnostic => diagnostic.ToolName == "InvalidTool");
     }
 
     [Fact]

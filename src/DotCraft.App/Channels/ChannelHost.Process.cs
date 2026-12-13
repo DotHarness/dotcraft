@@ -28,10 +28,10 @@ public sealed partial class ChannelHost
 
         using var channelScope = _logger.BeginScope(new Dictionary<string, object?>
         {
-            ["Module"] = "ExternalChannel",
+            ["Module"] = "Channel",
             ["Channel"] = Name
         });
-        _logger.LogInformation("Starting external channel");
+        _logger.LogInformation("Starting channel");
 
         try
         {
@@ -54,7 +54,7 @@ public sealed partial class ChannelHost
                         _permanentlyFailed = true;
                         _logger.LogError(
                             ex,
-                            "External channel permanently failed after {FailureCount} consecutive failures",
+                            "Channel permanently failed after {FailureCount} consecutive failures",
                             _consecutiveFailures);
                         break;
                     }
@@ -62,7 +62,7 @@ public sealed partial class ChannelHost
                     var backoff = CalculateBackoff(_consecutiveFailures);
                     _logger.LogWarning(
                         ex,
-                        "External channel failed on attempt {FailureCount}/{MaxFailures}; retrying in {BackoffSeconds}s",
+                        "Channel failed on attempt {FailureCount}/{MaxFailures}. Retrying in {BackoffSeconds}s",
                         _consecutiveFailures,
                         _maxConsecutiveFailures,
                         backoff.TotalSeconds);
@@ -75,7 +75,7 @@ public sealed partial class ChannelHost
         {
             _stopped = true;
             StopHeartbeatTimer();
-            _logger.LogInformation("External channel {Channel} stopped", Name);
+            _logger.LogInformation("Channel {Channel} stopped", Name);
             lock (_adapterProcessLock)
             {
                 if (ReferenceEquals(_runCompletion, runCompletion))
@@ -332,13 +332,13 @@ public sealed partial class ChannelHost
         try
         {
             await _transport.RequestAsync(
-                Contract.AppServerRpc.ExtChannelHeartbeat,
+                Contract.AppServerRpc.ChannelHeartbeat,
                 new DotCraft.Protocol.RpcEmpty(),
                 timeout: HeartbeatTimeout);
         }
         catch (OperationCanceledException) when (!_stopped && _runCts is { IsCancellationRequested: false })
         {
-            _logger.LogError("External channel heartbeat timed out; reconnecting");
+            _logger.LogError("Channel heartbeat timed out. Reconnecting");
 
             // Dispose only the transport so the host lifetime can reconnect.
             if (_transport is IAsyncDisposable disposable)
@@ -346,7 +346,7 @@ public sealed partial class ChannelHost
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "External channel heartbeat failed");
+            _logger.LogWarning(ex, "Channel heartbeat failed");
         }
     }
 

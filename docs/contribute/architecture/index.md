@@ -29,7 +29,7 @@ DotCraft.App (official composition root)
 | **`DotCraft.AppServer`** | JSON-RPC request handling, contract mapping, connection state, and stdio and WebSocket transports |
 | **`DotCraft.App`** | Official composition root for process entry points, providers, optional features, logging, and process policy |
 | **`DotCraft.Oratorio`** | [Oratorio](./oratorio) web application and orchestration over workspace AppServers through the SDK |
-| **Workspace feature assemblies** | Automations, Dynamic Workflows, channels, and other feature-owned behavior built on Core contracts |
+| **Workspace feature assemblies** | Automations, Dynamic Workflows, and other features built on Core contracts |
 
 Core builds on the provider-neutral Agents foundation. Runtime and workspace feature assemblies build on Core. AppServer adapts Core domain capabilities to Protocol contracts. The official App picks these components and connects feature-specific protocol adapters at the composition boundary. Runtime and AppServer share the same host-owned `ISessionService`.
 
@@ -40,8 +40,7 @@ Core builds on the provider-neutral Agents foundation. Runtime and workspace fea
 | Facet | Contribution |
 |---|---|
 | **`IToolSourceModule`** | Tool sources exposed to the Agent runtime |
-| **`IChannelServiceModule`** | A managed channel service |
-| **`ISessionChannelModule`** | Session origins exposed by a channel |
+| **`ISessionChannelModule`** | Session origins such as CLI, ACP, and Automations |
 
 `DotCraft.App` owns host selection and process composition. Its host factories use `IModuleHostComposition` to decide which compiled modules each official host's service graph contains.
 
@@ -55,7 +54,7 @@ CLI, ACP, Automations, and channel adapters use the same Session Core and persis
 
 AppServer is the optional protocol and transport boundary over Session Core, and the host owns it. It projects `ISessionService` through JSON-RPC 2.0 over stdio and WebSocket, maps Core domain models to `DotCraft.Protocol` contracts, and manages connection-scoped resources.
 
-Desktop, CLI, ACP, external channel adapters, and [SDK](../../extend/sdks/) clients all use this out-of-process boundary. See [AppServer Protocol](../../extend/protocols/appserver) and [AppServer mode](../lifecycle/appserver).
+Channel adapters run as [plugins](../../extend/channel-modules) and connect to AppServer over WebSocket. Desktop, CLI, ACP, and [SDK](../../extend/sdks/) clients also use AppServer. See [AppServer Protocol](../../extend/protocols/appserver) and [AppServer mode](../lifecycle/appserver).
 
 ## Hub
 

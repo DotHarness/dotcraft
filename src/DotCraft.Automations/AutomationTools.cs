@@ -19,15 +19,16 @@ public sealed class AutomationTools(AutomationService service, string? planningT
     [GeneratedTool]
     [Tool]
     [ToolPresentation("core.automation")]
-    [Description("Manage scheduled work. Create and update take a complete definition; update also requires expectedVersion. Report records the current run's outcome.")]
+    [Description("Schedule reminders, recurring checks and follow-ups. Clarify only missing or ambiguous task details or timing. " +
+        "Run queues work. Report records the current run's outcome.")]
     public async Task<string> Automation(
         [Description("Operation to perform.")] AutomationToolAction action,
         [Description("Existing automation identifier.")] string? automationId = null,
-        [Description("Editable definition for create/update.")] AutomationToolInput? automation = null,
-        [Description("Current version required for update.")] int? expectedVersion = null,
+        [Description("Complete definition for create or update. Read before editing to preserve unrelated settings.")] AutomationToolInput? automation = null,
+        [Description("Required for update. Use the current definition's version.")] int? expectedVersion = null,
         [MaxLength(AutomationService.MaxOutcomeSummaryChars)]
         [Description("Optional report summary.")] string? summary = null,
-        [Description("Whether the user should know about this run now. True for completion, failure, a material state change, or required user action. False when the state is unchanged or still in progress.")] bool? important = null,
+        [Description("Notify on completion, failure, significant change or required action. Use false for unchanged or pending checks.")] bool? important = null,
         CancellationToken cancellationToken = default)
     {
         var context = ToolHostExecutionScope.Current;
@@ -41,9 +42,7 @@ public sealed class AutomationTools(AutomationService service, string? planningT
         if (action == AutomationToolAction.Create)
         {
             if (automation == null) throw new ArgumentException("automation.definitionRequired");
-            var input = Normalize(automation);
-            if (input.ExecutionMode == "thread" && input.TargetThreadId == null)
-                input = input with { TargetThreadId = context?.ThreadId ?? planningThreadId };
+            var input = Normalize(automation, context?.ThreadId ?? planningThreadId);
             return Result(action, await service.CreateAsync(input, AutomationOrigin.Capture(ChannelSessionScope.Current), cancellationToken));
         }
         if (string.IsNullOrWhiteSpace(automationId)) throw new ArgumentException("automation.idRequired");
@@ -53,25 +52,40 @@ public sealed class AutomationTools(AutomationService service, string? planningT
             run = await service.RunAsync(automationId, cancellationToken) }, AutomationStore.Json);
         if (action == AutomationToolAction.Read) return Result(action, current);
         var next = action switch {
-            AutomationToolAction.Update => Normalize(automation ?? throw new ArgumentException("automation.definitionRequired")),
+            AutomationToolAction.Update => Normalize(automation ?? throw new ArgumentException("automation.definitionRequired"),
+                current.TargetThreadId, current.ExecutionMode),
             AutomationToolAction.Pause => current with { Status = "paused" }, AutomationToolAction.Resume => current with { Status = "active" },
             _ => throw new ArgumentException("automation.invalidAction") };
-        var version = action == AutomationToolAction.Update ? expectedVersion ?? throw new ArgumentException("automation.expectedVersionRequired") : current.Version;
+        var version = action switch
+        {
+            AutomationToolAction.Update => expectedVersion ?? throw new ArgumentException("automation.expectedVersionRequired"),
+            AutomationToolAction.Pause when context != null => service.PauseVersion(current, context.ThreadId, context.TurnId),
+            _ => current.Version
+        };
         return Result(action, await service.UpdateAsync(automationId, version, next, cancellationToken));
     }
-    private static AutomationInput Normalize(AutomationToolInput input) => new()
+    private static AutomationInput Normalize(AutomationToolInput input, string? defaultTarget, string defaultMode = "thread")
     {
-        Name = input.Name,
-        Prompt = input.Prompt,
-        Status = input.Status == AutomationToolStatus.Active ? "active" : "paused",
-        ExecutionMode = input.ExecutionMode == AutomationToolExecutionMode.Thread ? "thread" : "independent",
-        TargetThreadId = EmptyToNull(input.TargetThreadId),
-        WorkspaceMode = input.WorkspaceMode switch { AutomationToolWorkspaceMode.Project => "project", AutomationToolWorkspaceMode.Worktree => "worktree", _ => null },
-        AgentProfileId = EmptyToNull(input.AgentProfileId),
-        ApprovalPolicy = input.ApprovalPolicy == AutomationToolApprovalPolicy.FullAuto ? "fullAuto" : "workspaceScope",
-        Schedule = Normalize(input.Schedule),
-        NotificationPolicy = input.NotificationPolicy switch { AutomationToolNotificationPolicy.Important => "important", AutomationToolNotificationPolicy.All => "all", AutomationToolNotificationPolicy.Failures => "failures", _ => null }
-    };
+        var mode = input.ExecutionMode switch
+        {
+            AutomationToolExecutionMode.Thread => "thread",
+            AutomationToolExecutionMode.Independent => "independent",
+            _ => defaultMode
+        };
+        return new AutomationInput
+        {
+            Name = input.Name,
+            Prompt = input.Prompt,
+            Status = input.Status == AutomationToolStatus.Active ? "active" : "paused",
+            ExecutionMode = mode,
+            TargetThreadId = mode == "thread" ? EmptyToNull(input.TargetThreadId) ?? defaultTarget : null,
+            WorkspaceMode = input.WorkspaceMode switch { AutomationToolWorkspaceMode.Project => "project", AutomationToolWorkspaceMode.Worktree => "worktree", _ => null },
+            AgentProfileId = EmptyToNull(input.AgentProfileId),
+            ApprovalPolicy = input.ApprovalPolicy == AutomationToolApprovalPolicy.FullAuto ? "fullAuto" : "workspaceScope",
+            Schedule = Normalize(input.Schedule),
+            NotificationPolicy = input.NotificationPolicy switch { AutomationToolNotificationPolicy.Important => "important", AutomationToolNotificationPolicy.All => "all", AutomationToolNotificationPolicy.Failures => "failures", _ => null }
+        };
+    }
     private static AutomationSchedule Normalize(AutomationToolSchedule schedule)
     {
         var kind = schedule.Kind switch

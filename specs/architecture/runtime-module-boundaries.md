@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.11.1 |
+| Version | 0.19.1 |
 | Status | Living |
-| Date | 2026-11-13 |
+| Date | 2026-12-13 |
 
 This specification defines the stable ownership, dependency, composition, and lifecycle rules for
 the DotCraft runtime.
@@ -77,7 +77,7 @@ role, such as `.Abstractions`, are not introduced. A domain type does not use tr
 names merely because AppServer projects it to a protocol contract.
 
 Core does not own JSON-RPC handlers, protocol mappers, transport DTOs, client proxies, ASP.NET
-hosting, process entry-point selection, or web-channel pooling.
+hosting, process entry-point selection, or web hosting.
 
 ## Runtime ownership
 
@@ -135,14 +135,16 @@ CLI controls. Like the native device gateway, it is composed inside Hub; it star
 Core and does not change the mobile relay.
 
 The official application owns CLI, ACP, AppServer, and Hub entry-point selection. Host factories,
-process policy, web-channel pooling, shared web addresses, logging policy, and exit codes are
+process policy, web hosting, logging policy, and exit codes are
 application responsibilities rather than Runtime contracts.
 
 Modules contribute services and domain capabilities through compile-time discovery and dependency
 injection; they do not select process hosts or mix protocol, channel, tool, and UI-projection
 responsibilities in one contract. Tool providers contribute through the Core tool-source contract.
-Protocol registration belongs to AppServer. Channel creation and web hosting belong to the
-application or the feature that owns the channel. Configuration-schema generation and application
+Protocol registration belongs to AppServer. The application hosts messaging channels as adapter
+plugins connected through AppServer. Session entry points such as CLI, ACP and Automations
+participate in the session lifecycle independently of messaging adapters.
+Configuration-schema generation and application
 module registration each require an explicit opt-in; an embedded Harness can expose the schema
 without composing product modules or host factories.
 

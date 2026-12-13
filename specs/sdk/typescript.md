@@ -5,7 +5,7 @@
 | **Version** | 0.17.1 |
 | **Status** | Living |
 | **Date** | 2026-12-07 |
-| **Related Specs** | [Unified SDK Specification](sdk.md), [AppServer Protocol](../protocols/appserver-protocol.md), [AppServer Protocol Contracts and SDK Generation](protocol-contract-generation.md), [Hub Architecture](../architecture/hub-architecture.md), [External Channel Adapter](../protocols/external-channel-adapter.md), [Session Core](../architecture/session-core.md), [Plugin Architecture](../architecture/plugin-architecture.md) |
+| **Related Specs** | [Unified SDK Specification](sdk.md), [AppServer Protocol](../protocols/appserver-protocol.md), [AppServer Protocol Contracts and SDK Generation](protocol-contract-generation.md), [Hub Architecture](../architecture/hub-architecture.md), [Channel Adapter](../protocols/channel-adapter.md), [Session Core](../architecture/session-core.md), [Plugin Architecture](../architecture/plugin-architecture.md) |
 
 Purpose: Define the TypeScript binding, package contract, Node.js runtime requirements, channel runtime, and compatibility strategy for `@dotcraft/sdk`.
 
@@ -93,7 +93,7 @@ Direct stdio AppServer process management is not a high-level default. It remain
 
 High-level clients send `approvalSupport`, `requestUserInputSupport`, `streamingSupport`, and `configChange`. Advertising `approvalSupport` or `requestUserInputSupport` requires the matching handler before initialization; otherwise connection fails with a stable configuration error.
 
-Channel adapters additionally send `capabilities.channelAdapter` as defined in [External Channel Adapter](../protocols/external-channel-adapter.md).
+Channel adapters additionally send `capabilities.channelAdapter` as defined in [Channel Adapter](../protocols/channel-adapter.md).
 
 ## 5. Hub Client
 
@@ -197,7 +197,7 @@ type RunInput =
 
 The high-level API does not interpret text starting with `/` or parse `$skill` text into `skillRef` parts. Applications call `command/execute` through the wire API or their own command layer, and use `skillRefPart()` directly.
 
-Channel adapters route slash commands through `CommandRouter`: only names and aliases from `command/list` are commands ([External Channel Adapter](../protocols/external-channel-adapter.md#74-commands)).
+Channel adapters route slash commands through `CommandRouter`: only names and aliases from `command/list` are commands ([Channel Adapter](../protocols/channel-adapter.md#74-commands)).
 
 ## 11. Streaming Event Model
 
@@ -299,7 +299,7 @@ Error `code` strings are stable API; message text may evolve.
 
 `ModuleChannelAdapter` adds workspace context, module config loading, state and temp path resolution, lifecycle status reporting, and hosted module startup through AppServer channel management.
 
-The Channel package owns thread resolution and caching, per-identity inbound serialization, slash command routing through `command/execute`, inbound routing to `turn/steer`, `turn/enqueue` or `turn/start` ([External Channel Adapter](../protocols/external-channel-adapter.md#72-thread-and-turn-management)), turn activity reduction, the generic Turn failure notice, `ext/channel/send` and `ext/channel/toolCall` dispatch, approval and user-input dispatch, plain-text approval reply parsing and pending-approval tracking, media source normalization, module config loading and validation, and module lifecycle state. First-party channel packages use these rather than duplicating equivalent logic.
+The Channel package owns thread resolution and caching, per-identity inbound serialization, slash command routing through `command/execute`, inbound routing to `turn/steer`, `turn/enqueue` or `turn/start` ([Channel Adapter](../protocols/channel-adapter.md#72-thread-and-turn-management)), turn activity reduction, the generic Turn failure notice, `ext/channel/send` and `ext/channel/toolCall` dispatch, approval and user-input dispatch, plain-text approval reply parsing and pending-approval tracking, media source normalization, module config loading and validation, and module lifecycle state. First-party channel packages use these rather than duplicating equivalent logic.
 
 ### 14.3 Channel Adapter Hooks
 
@@ -337,7 +337,7 @@ First-party channel adapters advertise `requestUserInputSupport` and resolve `it
 
 The channel identity key is `{userId}:{channelContext}`. `userId` is the thread identity, not necessarily the physical sender: first-party group-capable adapters use the conversation as the thread identity for group/chat contexts, for example QQ `userId = "group:{groupId}"` and WeCom `userId = "chat:{chatId}"`. `SessionIdentity.channelName` must match the adapter's declared channel name.
 
-Adapters pass the platform sender separately through `sender`, following [External Channel Adapter](../protocols/external-channel-adapter.md#73-sender-context).
+Adapters pass the platform sender separately through `sender`, following [Channel Adapter](../protocols/channel-adapter.md#73-sender-context).
 
 ### 14.5 Channel Tools
 
@@ -347,7 +347,7 @@ Adapters declare tools through `capabilities.channelAdapter.channelTools` during
 
 `@dotcraft/channel/media` implements the [shared media source contract](sdk.md#47-media-source-handling) in the Node.js process and may materialize temporary files when a platform SDK requires a local path.
 
-`saveInboundImage(craftPath, bytes, mediaType)` persists an inbound platform image as the [workspace-managed attachment](../protocols/external-channel-adapter.md#72-thread-and-turn-management) the adapter submits as a `localImage` part.
+`saveInboundImage(craftPath, bytes, mediaType)` persists an inbound platform image as the [workspace-managed attachment](../protocols/channel-adapter.md#72-thread-and-turn-management) the adapter submits as a `localImage` part.
 
 A tool that accepts both host paths and non-local sources must expose the host path in a dedicated argument usable as `approval.targetArgument`; an overloaded path/URL argument cannot enforce the server's argument-based file approval.
 
@@ -373,7 +373,7 @@ Enum fields may declare structured `options`. Each `ConfigFieldOption` has a sta
 
 List fields may also declare `options`; the stored value is then the array of chosen option values, and the host offers a choice among them instead of free text. The descriptor's `optionGroups` arrange them for display: each group has a unique `id`, a default label, an optional description, localized text, and the `values` of the options it holds. A value may belong to several groups, and choosing it in one chooses it in all; groups display in array order. A host drops saved values that no option names when the field is saved.
 
-An adapter may report which option values the platform currently allows for a field by answering `ext/channel/configOptionAvailability` ([External Channel Adapter](../protocols/external-channel-adapter.md#44-extchannelconfigoptionavailability)). `ChannelAdapter.onConfigOptionAvailability(key)` returns the allowed values, or `null` when unknown; the default returns `null`.
+An adapter may report which option values the platform currently allows for a field by answering `ext/channel/configOptionAvailability` ([Channel Adapter](../protocols/channel-adapter.md#44-extchannelconfigoptionavailability)). `ChannelAdapter.onConfigOptionAvailability(key)` returns the allowed values, or `null` when unknown. The default returns `null`.
 
 Hosts display `defaultValue` when the stored configuration omits a field. Rendering an effective default must not mutate configuration; the host writes a value only after an explicit edit.
 

@@ -1,7 +1,21 @@
 using System.Text.Json;
+using DotCraft.Plugins;
 using System.Text.Json.Serialization;
 
 namespace DotCraft.AppServer;
+
+public sealed class ChannelAdapterRuntimeCapability
+{
+    /// <summary>Must match the channel's workspace selection name.</summary>
+    public string ChannelName { get; set; } = string.Empty;
+
+    public string DisplayName { get; set; } = string.Empty;
+
+    public ChannelDeliveryCapabilitySnapshot DeliveryCapabilities { get; set; } = new();
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PluginFunctionDescriptor>? ChannelTools { get; set; }
+}
 
 // ───── Inbound message (parsed from wire) ─────
 
@@ -113,11 +127,6 @@ public sealed class ClientConnectionCapabilities
     /// <summary>Whether the user's device is a different machine from the one running this server.</summary>
     public bool? RemoteHost { get; set; }
 
-    /// <summary>
-    /// Channel adapter capability (external-channel-adapter.md §5.1).
-    /// Null for regular clients (CLI, VS Code, etc.).
-    /// When present, identifies this connection as an external channel adapter.
-    /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ChannelAdapterRuntimeCapability? ChannelAdapter { get; set; }
 

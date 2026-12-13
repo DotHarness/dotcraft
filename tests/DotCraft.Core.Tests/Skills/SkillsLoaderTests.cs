@@ -115,7 +115,7 @@ public sealed class SkillsLoaderTests : IDisposable
     }
 
     [Fact]
-    public void DeployBuiltInSkills_WritesCanonicalProductVersionAndIncludesAutomations()
+    public void DeployBuiltInSkills_WritesCanonicalProductVersion()
     {
         Directory.CreateDirectory(_tempRoot);
         var loader = new SkillsLoader(_tempRoot);
@@ -128,10 +128,6 @@ public sealed class SkillsLoaderTests : IDisposable
                 loader.WorkspaceSkillsPath,
                 "plugin-creator",
                 ".builtin")));
-        var skill = loader.ResolveSkillInfo("automations");
-        Assert.NotNull(skill);
-        Assert.Equal("builtin", skill.Source);
-        Assert.Contains("Automation", loader.LoadSkill("automations"));
     }
 
     [Fact]

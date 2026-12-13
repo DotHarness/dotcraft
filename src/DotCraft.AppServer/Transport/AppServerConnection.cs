@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using DotCraft.Sessions;
+using DotCraft.Plugins;
 
 namespace DotCraft.AppServer;
 
@@ -160,19 +161,8 @@ public sealed class AppServerConnection
     /// <summary>True when the client declared Generative UI support.</summary>
     public bool SupportsGenerativeUi => _clientCapabilities?.GenerativeUi == true;
 
-    // -------------------------------------------------------------------------
-    // Channel adapter state (external-channel-adapter.md §5.1)
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// The canonical channel name if this connection is an external channel adapter.
-    /// Null for regular AppServer clients (CLI, VS Code extension, etc.).
-    /// </summary>
     public string? ChannelAdapterName { get; private set; }
 
-    /// <summary>
-    /// True if this connection represents an external channel adapter.
-    /// </summary>
     public bool IsChannelAdapter => ChannelAdapterName != null;
 
     public string? ChannelDisplayName { get; private set; }
@@ -188,26 +178,9 @@ public sealed class AppServerConnection
         return found;
     }
 
-    /// <summary>
-    /// Raw channel tool descriptors declared by the adapter during initialize.
-    /// Registration diagnostics are resolved separately after the connection is attached.
-    /// </summary>
-    public IReadOnlyList<ChannelToolSpec> DeclaredChannelTools { get; private set; } = [];
+    public IReadOnlyList<PluginFunctionDescriptor> RegisteredChannelTools { get; private set; } = [];
 
-    /// <summary>
-    /// Validated channel tool descriptors that are currently available for runtime injection.
-    /// </summary>
-    public IReadOnlyList<ChannelToolSpec> RegisteredChannelTools { get; private set; } = [];
-
-    /// <summary>
-    /// Diagnostics produced while validating or registering channel tool descriptors.
-    /// </summary>
     public IReadOnlyList<ChannelToolRegistrationDiagnostic> ChannelToolDiagnostics { get; private set; } = [];
-
-    /// <summary>
-    /// True once descriptor validation has been finalized for this connection.
-    /// </summary>
-    public bool ChannelToolRegistrationFinalized { get; private set; }
 
     // -------------------------------------------------------------------------
     // ACP extension state (appserver-protocol.md §11.2)
@@ -251,32 +224,44 @@ public sealed class AppServerConnection
             ? new HashSet<string>(caps.OptOutNotificationMethods, StringComparer.Ordinal)
             : null;
 
-        // Extract channel adapter capability (external-channel-adapter.md §5.1)
         if (caps?.ChannelAdapter is { } ca)
         {
             ChannelAdapterName = ca.ChannelName;
             ChannelDisplayName = ca.DisplayName;
             DeliveryCapabilities = ca.DeliveryCapabilities;
-            DeclaredChannelTools = ca.ChannelTools?.ToArray() ?? [];
-            RegisteredChannelTools = [];
-            ChannelToolDiagnostics = [];
-            ChannelToolRegistrationFinalized = false;
+            (RegisteredChannelTools, ChannelToolDiagnostics) = RegisterChannelTools(ca.ChannelTools ?? []);
         }
 
         _isInitialized = true;
         return true;
     }
 
-    /// <summary>
-    /// Replaces the registered channel tool snapshot and associated diagnostics after host-level validation.
-    /// </summary>
-    public void SetChannelToolRegistration(
-        IReadOnlyList<ChannelToolSpec>? registeredTools,
-        IReadOnlyList<ChannelToolRegistrationDiagnostic>? diagnostics)
+    private static (IReadOnlyList<PluginFunctionDescriptor>, IReadOnlyList<ChannelToolRegistrationDiagnostic>)
+        RegisterChannelTools(IReadOnlyList<PluginFunctionDescriptor> declaredTools)
     {
-        RegisteredChannelTools = registeredTools?.ToArray() ?? [];
-        ChannelToolDiagnostics = diagnostics?.ToArray() ?? [];
-        ChannelToolRegistrationFinalized = true;
+        var registered = new List<PluginFunctionDescriptor>();
+        var warnings = new List<ChannelToolRegistrationDiagnostic>();
+        var acceptedNames = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var descriptor in declaredTools)
+        {
+            if (!PluginFunctionSchemaValidator.TryValidateDescriptor(descriptor, out var message))
+            {
+                warnings.Add(new(descriptor.Name, "InvalidChannelToolSpec", message));
+                continue;
+            }
+
+            if (!acceptedNames.Add(descriptor.Name))
+            {
+                warnings.Add(new(descriptor.Name, "DuplicateChannelToolSpec",
+                    $"Channel tool '{descriptor.Name}' is declared more than once. Only the first declaration is used."));
+                continue;
+            }
+
+            registered.Add(descriptor);
+        }
+
+        return (registered, warnings);
     }
 
     /// <summary>
@@ -438,11 +423,4 @@ public sealed class AppServerConnection
 
 }
 
-public sealed class ChannelToolRegistrationDiagnostic
-{
-    public string ToolName { get; init; } = string.Empty;
-
-    public string Code { get; init; } = string.Empty;
-
-    public string Message { get; init; } = string.Empty;
-}
+public sealed record ChannelToolRegistrationDiagnostic(string ToolName, string Code, string Message);

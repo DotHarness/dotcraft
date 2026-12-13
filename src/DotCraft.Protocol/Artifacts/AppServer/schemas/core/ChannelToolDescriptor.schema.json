@@ -7,7 +7,7 @@
     "approval": {
       "anyOf": [
         {
-          "$ref": "./ChannelToolApprovalDescriptor.schema.json"
+          "$ref": "./ToolApprovalDescriptor.schema.json"
         },
         {
           "type": "null"

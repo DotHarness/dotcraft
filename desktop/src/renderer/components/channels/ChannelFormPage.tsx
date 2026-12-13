@@ -17,10 +17,6 @@ interface ChannelFormPageProps {
   children?: ReactNode
 }
 
-/**
- * Shared by module management and external channel creation and management, so
- * the three keep one intro rhythm and one breadcrumb instead of drifting apart.
- */
 export function ChannelFormPage({
   trail,
   breadcrumbLabel,

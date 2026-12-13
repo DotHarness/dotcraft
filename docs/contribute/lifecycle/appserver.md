@@ -1,6 +1,6 @@
 # AppServer mode
 
-This page targets integrators and contributors who manage AppServer directly; day-to-day Desktop and `dotcraft exec` go through [Hub local coordination](./hub). AppServer is an optional protocol and transport boundary over the host-owned [Session Core](../architecture/session-core): it projects the host's single `ISessionService` to external clients through JSON-RPC rather than creating a second session kernel. One AppServer process owns one Session Core, the stdio and WebSocket transports can be open at once, and Desktop, ACP, `dotcraft exec`, external channel adapters, and custom integrations all share the same session state when connected.
+This page targets integrators and contributors who manage AppServer directly. Day-to-day Desktop and `dotcraft exec` go through [Hub local coordination](./hub). AppServer is an optional protocol and transport boundary over the host-owned [Session Core](../architecture/session-core): it projects the host's single `ISessionService` to external clients through JSON-RPC rather than creating a second session kernel. One AppServer process owns one Session Core, the stdio and WebSocket transports can be open at once, and Desktop, ACP, `dotcraft exec`, channel adapters, and custom integrations all share the same session state when connected.
 
 See [DotCraft SDKs](../../extend/sdks/) for client library APIs and [AppServer Protocol](../../extend/protocols/appserver) for wire messages.
 

@@ -16,15 +16,15 @@
       "stability": "stable"
     },
     {
+      "name": "channel",
+      "stability": "stable"
+    },
+    {
       "name": "core",
       "stability": "stable"
     },
     {
       "name": "dynamic-workflows",
-      "stability": "stable"
-    },
-    {
-      "name": "external-channel",
       "stability": "stable"
     }
   ],
@@ -3203,6 +3203,42 @@
       "variants": []
     },
     {
+      "id": "channel.ChannelAdapterConfigOptionAvailabilityParams",
+      "name": "ChannelAdapterConfigOptionAvailabilityParams",
+      "module": "channel",
+      "kind": "object",
+      "schema": "schemas/channel/ChannelAdapterConfigOptionAvailabilityParams.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "key",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "channel.ChannelAdapterConfigOptionAvailabilityResult",
+      "name": "ChannelAdapterConfigOptionAvailabilityResult",
+      "module": "channel",
+      "kind": "object",
+      "schema": "schemas/channel/ChannelAdapterConfigOptionAvailabilityResult.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "available",
+          "type": "array<string>",
+          "required": true,
+          "nullable": true,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
       "id": "core.ChannelChat",
       "name": "ChannelChat",
       "module": "core",
@@ -3300,13 +3336,6 @@
       "additionalProperties": true,
       "fields": [
         {
-          "name": "history",
-          "type": "core.ChannelHistoryCapability",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
           "name": "media",
           "type": "core.ChannelMediaCapabilitySet",
           "required": false,
@@ -3324,77 +3353,6 @@
           "name": "text",
           "type": "core.ChannelTextCapability",
           "required": true,
-          "nullable": false,
-          "const": null
-        }
-      ],
-      "variants": []
-    },
-    {
-      "id": "core.ChannelHistoryCapability",
-      "name": "ChannelHistoryCapability",
-      "module": "core",
-      "kind": "object",
-      "schema": "schemas/core/ChannelHistoryCapability.schema.json",
-      "additionalProperties": true,
-      "fields": [
-        {
-          "name": "maxMessages",
-          "type": "integer",
-          "required": true,
-          "nullable": false,
-          "const": null
-        }
-      ],
-      "variants": []
-    },
-    {
-      "id": "external-channel.ChannelHistoryMessage",
-      "name": "ChannelHistoryMessage",
-      "module": "external-channel",
-      "kind": "object",
-      "schema": "schemas/external-channel/ChannelHistoryMessage.schema.json",
-      "additionalProperties": true,
-      "fields": [
-        {
-          "name": "fromBot",
-          "type": "boolean",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "messageId",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "senderId",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "senderName",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "sentAt",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "text",
-          "type": "string",
-          "required": false,
           "nullable": false,
           "const": null
         }
@@ -3596,11 +3554,11 @@
       "variants": []
     },
     {
-      "id": "external-channel.ChannelMediaSource",
+      "id": "channel.ChannelMediaSource",
       "name": "ChannelMediaSource",
-      "module": "external-channel",
+      "module": "channel",
       "kind": "object",
-      "schema": "schemas/external-channel/ChannelMediaSource.schema.json",
+      "schema": "schemas/channel/ChannelMediaSource.schema.json",
       "additionalProperties": true,
       "fields": [
         {
@@ -3642,11 +3600,11 @@
       "variants": []
     },
     {
-      "id": "external-channel.ChannelOutboundMessage",
+      "id": "channel.ChannelOutboundMessage",
       "name": "ChannelOutboundMessage",
-      "module": "external-channel",
+      "module": "channel",
       "kind": "object",
-      "schema": "schemas/external-channel/ChannelOutboundMessage.schema.json",
+      "schema": "schemas/channel/ChannelOutboundMessage.schema.json",
       "additionalProperties": true,
       "fields": [
         {
@@ -3679,13 +3637,98 @@
         },
         {
           "name": "source",
-          "type": "external-channel.ChannelMediaSource",
+          "type": "channel.ChannelMediaSource",
           "required": false,
           "nullable": true,
           "const": null
         },
         {
           "name": "text",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "channel.ChannelSendParams",
+      "name": "ChannelSendParams",
+      "module": "channel",
+      "kind": "object",
+      "schema": "schemas/channel/ChannelSendParams.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "deliveryId",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "message",
+          "type": "channel.ChannelOutboundMessage",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "metadata",
+          "type": "json",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "target",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "channel.ChannelSendResult",
+      "name": "ChannelSendResult",
+      "module": "channel",
+      "kind": "object",
+      "schema": "schemas/channel/ChannelSendResult.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "delivered",
+          "type": "boolean",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "errorCode",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "errorMessage",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "remoteMediaId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "remoteMessageId",
           "type": "string",
           "required": false,
           "nullable": true,
@@ -3923,39 +3966,184 @@
       "variants": []
     },
     {
-      "id": "core.ChannelToolApprovalDescriptor",
-      "name": "ChannelToolApprovalDescriptor",
-      "module": "core",
+      "id": "channel.ChannelToolCallContext",
+      "name": "ChannelToolCallContext",
+      "module": "channel",
       "kind": "object",
-      "schema": "schemas/core/ChannelToolApprovalDescriptor.schema.json",
+      "schema": "schemas/channel/ChannelToolCallContext.schema.json",
       "additionalProperties": true,
       "fields": [
         {
-          "name": "kind",
-          "type": "string",
-          "required": true,
-          "nullable": false,
-          "const": null
-        },
-        {
-          "name": "operation",
+          "name": "channelContext",
           "type": "string",
           "required": false,
           "nullable": true,
           "const": null
         },
         {
-          "name": "operationArgument",
+          "name": "channelName",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "groupId",
           "type": "string",
           "required": false,
           "nullable": true,
           "const": null
         },
         {
-          "name": "targetArgument",
+          "name": "senderId",
           "type": "string",
-          "required": true,
+          "required": false,
+          "nullable": true,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "channel.ChannelToolCallParams",
+      "name": "ChannelToolCallParams",
+      "module": "channel",
+      "kind": "object",
+      "schema": "schemas/channel/ChannelToolCallParams.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "arguments",
+          "type": "json",
+          "required": false,
           "nullable": false,
+          "const": null
+        },
+        {
+          "name": "callId",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "context",
+          "type": "channel.ChannelToolCallContext",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "threadId",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "tool",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "turnId",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "channel.ChannelToolCallResult",
+      "name": "ChannelToolCallResult",
+      "module": "channel",
+      "kind": "object",
+      "schema": "schemas/channel/ChannelToolCallResult.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "contentItems",
+          "type": "array<channel.ChannelToolContentItem>",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "errorCode",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "errorMessage",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "structuredResult",
+          "type": "json",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "success",
+          "type": "boolean",
+          "required": false,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "channel.ChannelToolContentItem",
+      "name": "ChannelToolContentItem",
+      "module": "channel",
+      "kind": "object",
+      "schema": "schemas/channel/ChannelToolContentItem.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "dataBase64",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "mediaType",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": false,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "url",
+          "type": "string",
+          "required": false,
+          "nullable": true,
           "const": null
         }
       ],
@@ -3971,7 +4159,7 @@
       "fields": [
         {
           "name": "approval",
-          "type": "core.ChannelToolApprovalDescriptor",
+          "type": "core.ToolApprovalDescriptor",
           "required": false,
           "nullable": true,
           "const": null
@@ -6239,382 +6427,6 @@
           "type": "string",
           "required": true,
           "nullable": false,
-          "const": null
-        }
-      ],
-      "variants": []
-    },
-    {
-      "id": "external-channel.ExtChannelConfigOptionAvailabilityParams",
-      "name": "ExtChannelConfigOptionAvailabilityParams",
-      "module": "external-channel",
-      "kind": "object",
-      "schema": "schemas/external-channel/ExtChannelConfigOptionAvailabilityParams.schema.json",
-      "additionalProperties": true,
-      "fields": [
-        {
-          "name": "key",
-          "type": "string",
-          "required": false,
-          "nullable": false,
-          "const": null
-        }
-      ],
-      "variants": []
-    },
-    {
-      "id": "external-channel.ExtChannelConfigOptionAvailabilityResult",
-      "name": "ExtChannelConfigOptionAvailabilityResult",
-      "module": "external-channel",
-      "kind": "object",
-      "schema": "schemas/external-channel/ExtChannelConfigOptionAvailabilityResult.schema.json",
-      "additionalProperties": true,
-      "fields": [
-        {
-          "name": "available",
-          "type": "array<string>",
-          "required": true,
-          "nullable": true,
-          "const": null
-        }
-      ],
-      "variants": []
-    },
-    {
-      "id": "external-channel.ExtChannelHistoryParams",
-      "name": "ExtChannelHistoryParams",
-      "module": "external-channel",
-      "kind": "object",
-      "schema": "schemas/external-channel/ExtChannelHistoryParams.schema.json",
-      "additionalProperties": true,
-      "fields": [
-        {
-          "name": "before",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "limit",
-          "type": "integer",
-          "required": false,
-          "nullable": false,
-          "const": null
-        },
-        {
-          "name": "target",
-          "type": "string",
-          "required": false,
-          "nullable": false,
-          "const": null
-        }
-      ],
-      "variants": []
-    },
-    {
-      "id": "external-channel.ExtChannelHistoryResult",
-      "name": "ExtChannelHistoryResult",
-      "module": "external-channel",
-      "kind": "object",
-      "schema": "schemas/external-channel/ExtChannelHistoryResult.schema.json",
-      "additionalProperties": true,
-      "fields": [
-        {
-          "name": "before",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "errorCode",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "errorMessage",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "messages",
-          "type": "array<external-channel.ChannelHistoryMessage>",
-          "required": false,
-          "nullable": false,
-          "const": null
-        }
-      ],
-      "variants": []
-    },
-    {
-      "id": "external-channel.ExtChannelSendParams",
-      "name": "ExtChannelSendParams",
-      "module": "external-channel",
-      "kind": "object",
-      "schema": "schemas/external-channel/ExtChannelSendParams.schema.json",
-      "additionalProperties": true,
-      "fields": [
-        {
-          "name": "deliveryId",
-          "type": "string",
-          "required": false,
-          "nullable": false,
-          "const": null
-        },
-        {
-          "name": "message",
-          "type": "external-channel.ChannelOutboundMessage",
-          "required": false,
-          "nullable": false,
-          "const": null
-        },
-        {
-          "name": "metadata",
-          "type": "json",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "target",
-          "type": "string",
-          "required": false,
-          "nullable": false,
-          "const": null
-        }
-      ],
-      "variants": []
-    },
-    {
-      "id": "external-channel.ExtChannelSendResult",
-      "name": "ExtChannelSendResult",
-      "module": "external-channel",
-      "kind": "object",
-      "schema": "schemas/external-channel/ExtChannelSendResult.schema.json",
-      "additionalProperties": true,
-      "fields": [
-        {
-          "name": "delivered",
-          "type": "boolean",
-          "required": false,
-          "nullable": false,
-          "const": null
-        },
-        {
-          "name": "errorCode",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "errorMessage",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "remoteMediaId",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "remoteMessageId",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        }
-      ],
-      "variants": []
-    },
-    {
-      "id": "external-channel.ExtChannelToolCallContext",
-      "name": "ExtChannelToolCallContext",
-      "module": "external-channel",
-      "kind": "object",
-      "schema": "schemas/external-channel/ExtChannelToolCallContext.schema.json",
-      "additionalProperties": true,
-      "fields": [
-        {
-          "name": "channelContext",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "channelName",
-          "type": "string",
-          "required": false,
-          "nullable": false,
-          "const": null
-        },
-        {
-          "name": "groupId",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "senderId",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        }
-      ],
-      "variants": []
-    },
-    {
-      "id": "external-channel.ExtChannelToolCallParams",
-      "name": "ExtChannelToolCallParams",
-      "module": "external-channel",
-      "kind": "object",
-      "schema": "schemas/external-channel/ExtChannelToolCallParams.schema.json",
-      "additionalProperties": true,
-      "fields": [
-        {
-          "name": "arguments",
-          "type": "json",
-          "required": false,
-          "nullable": false,
-          "const": null
-        },
-        {
-          "name": "callId",
-          "type": "string",
-          "required": false,
-          "nullable": false,
-          "const": null
-        },
-        {
-          "name": "context",
-          "type": "external-channel.ExtChannelToolCallContext",
-          "required": false,
-          "nullable": false,
-          "const": null
-        },
-        {
-          "name": "threadId",
-          "type": "string",
-          "required": false,
-          "nullable": false,
-          "const": null
-        },
-        {
-          "name": "tool",
-          "type": "string",
-          "required": false,
-          "nullable": false,
-          "const": null
-        },
-        {
-          "name": "turnId",
-          "type": "string",
-          "required": false,
-          "nullable": false,
-          "const": null
-        }
-      ],
-      "variants": []
-    },
-    {
-      "id": "external-channel.ExtChannelToolCallResult",
-      "name": "ExtChannelToolCallResult",
-      "module": "external-channel",
-      "kind": "object",
-      "schema": "schemas/external-channel/ExtChannelToolCallResult.schema.json",
-      "additionalProperties": true,
-      "fields": [
-        {
-          "name": "contentItems",
-          "type": "array<external-channel.ExtChannelToolContentItem>",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "errorCode",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "errorMessage",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "structuredResult",
-          "type": "json",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "success",
-          "type": "boolean",
-          "required": false,
-          "nullable": false,
-          "const": null
-        }
-      ],
-      "variants": []
-    },
-    {
-      "id": "external-channel.ExtChannelToolContentItem",
-      "name": "ExtChannelToolContentItem",
-      "module": "external-channel",
-      "kind": "object",
-      "schema": "schemas/external-channel/ExtChannelToolContentItem.schema.json",
-      "additionalProperties": true,
-      "fields": [
-        {
-          "name": "dataBase64",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "mediaType",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "text",
-          "type": "string",
-          "required": false,
-          "nullable": true,
-          "const": null
-        },
-        {
-          "name": "type",
-          "type": "string",
-          "required": false,
-          "nullable": false,
-          "const": null
-        },
-        {
-          "name": "url",
-          "type": "string",
-          "required": false,
-          "nullable": true,
           "const": null
         }
       ],
@@ -28881,12 +28693,12 @@
     },
     {
       "name": "ext/channel/configOptionAvailability",
-      "descriptorMember": "ExtChannelConfigOptionAvailability",
+      "descriptorMember": "ChannelAdapterConfigOptionAvailability",
       "kind": "request",
       "direction": "serverToClient",
-      "paramsType": "external-channel.ExtChannelConfigOptionAvailabilityParams",
-      "resultType": "external-channel.ExtChannelConfigOptionAvailabilityResult",
-      "module": "external-channel",
+      "paramsType": "channel.ChannelAdapterConfigOptionAvailabilityParams",
+      "resultType": "channel.ChannelAdapterConfigOptionAvailabilityResult",
+      "module": "channel",
       "capability": "channelAdapter",
       "scope": "connection",
       "notificationOptOut": false,
@@ -28896,17 +28708,17 @@
         "MethodNotFound"
       ],
       "since": "1",
-      "specRef": "specs/protocols/external-channel-adapter.md",
+      "specRef": "specs/protocols/channel-adapter.md",
       "stability": "stable"
     },
     {
       "name": "ext/channel/heartbeat",
-      "descriptorMember": "ExtChannelHeartbeat",
+      "descriptorMember": "ChannelHeartbeat",
       "kind": "request",
       "direction": "serverToClient",
       "paramsType": "core.RpcEmpty",
       "resultType": "core.RpcEmpty",
-      "module": "external-channel",
+      "module": "channel",
       "capability": "channelAdapter",
       "scope": "connection",
       "notificationOptOut": false,
@@ -28916,37 +28728,17 @@
         "MethodNotFound"
       ],
       "since": "1",
-      "specRef": "specs/protocols/external-channel-adapter.md",
-      "stability": "stable"
-    },
-    {
-      "name": "ext/channel/history",
-      "descriptorMember": "ExtChannelHistory",
-      "kind": "request",
-      "direction": "serverToClient",
-      "paramsType": "external-channel.ExtChannelHistoryParams",
-      "resultType": "external-channel.ExtChannelHistoryResult",
-      "module": "external-channel",
-      "capability": "channelAdapter",
-      "scope": "connection",
-      "notificationOptOut": false,
-      "errors": [
-        "InvalidParams",
-        "InvalidRequest",
-        "MethodNotFound"
-      ],
-      "since": "1",
-      "specRef": "specs/protocols/external-channel-adapter.md",
+      "specRef": "specs/protocols/channel-adapter.md",
       "stability": "stable"
     },
     {
       "name": "ext/channel/send",
-      "descriptorMember": "ExtChannelSend",
+      "descriptorMember": "ChannelSend",
       "kind": "request",
       "direction": "serverToClient",
-      "paramsType": "external-channel.ExtChannelSendParams",
-      "resultType": "external-channel.ExtChannelSendResult",
-      "module": "external-channel",
+      "paramsType": "channel.ChannelSendParams",
+      "resultType": "channel.ChannelSendResult",
+      "module": "channel",
       "capability": "channelAdapter",
       "scope": "connection",
       "notificationOptOut": false,
@@ -28956,17 +28748,17 @@
         "MethodNotFound"
       ],
       "since": "1",
-      "specRef": "specs/protocols/external-channel-adapter.md",
+      "specRef": "specs/protocols/channel-adapter.md",
       "stability": "stable"
     },
     {
       "name": "ext/channel/toolCall",
-      "descriptorMember": "ExtChannelToolCall",
+      "descriptorMember": "ChannelToolCall",
       "kind": "request",
       "direction": "serverToClient",
-      "paramsType": "external-channel.ExtChannelToolCallParams",
-      "resultType": "external-channel.ExtChannelToolCallResult",
-      "module": "external-channel",
+      "paramsType": "channel.ChannelToolCallParams",
+      "resultType": "channel.ChannelToolCallResult",
+      "module": "channel",
       "capability": "channelAdapter",
       "scope": "connection",
       "notificationOptOut": false,
@@ -28976,7 +28768,7 @@
         "MethodNotFound"
       ],
       "since": "1",
-      "specRef": "specs/protocols/external-channel-adapter.md",
+      "specRef": "specs/protocols/channel-adapter.md",
       "stability": "stable"
     },
     {

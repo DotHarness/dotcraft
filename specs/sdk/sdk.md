@@ -5,7 +5,7 @@
 | **Version** | 0.9.1 |
 | **Status** | Living |
 | **Date** | 2026-10-19 |
-| **Related Specs** | [AppServer Protocol](../protocols/appserver-protocol.md), [AppServer Protocol Contracts and SDK Generation](protocol-contract-generation.md), [Hub Architecture](../architecture/hub-architecture.md), [External Channel Adapter](../protocols/external-channel-adapter.md), [Session Core](../architecture/session-core.md) |
+| **Related Specs** | [AppServer Protocol](../protocols/appserver-protocol.md), [AppServer Protocol Contracts and SDK Generation](protocol-contract-generation.md), [Hub Architecture](../architecture/hub-architecture.md), [Channel Adapter](../protocols/channel-adapter.md), [Session Core](../architecture/session-core.md) |
 
 Purpose: define the shared SDK design contract for DotCraft across languages while allowing each language binding to keep idiomatic package structure, runtime constraints, publishing rules, and environment-specific helpers.
 
@@ -83,7 +83,7 @@ Every typed SDK wrapper maps to its owning protocol contract and one of the capa
 
 A few SDK surfaces are naturally language-specific. Examples:
 
-- The first-party **hosted** channel module runtime (manifests, module lifecycle, Desktop-managed startup) is TypeScript-only, because hosted channel modules are Node packages. The channel **adapter** base class is a shared capability that any SDK building external channels may provide.
+- The first-party **hosted** channel module runtime (manifests, module lifecycle, Desktop-managed startup) is TypeScript-only, because hosted channel modules are Node packages. The channel **adapter** base class is a shared capability that any SDK building channels may provide.
 - Publishing, packaging, and runtime baselines remain language binding concerns.
 
 Everything else is a shared capability with parallel surfaces across every general-purpose SDK. Language-specific profiles still use the shared protocol semantics and wire shapes.
@@ -156,7 +156,7 @@ The Run profile is the high-level one-turn application API and is **required for
 
 ### 3.5 Channel Adapter Profile
 
-The Channel Adapter profile is required only for languages that ship first-party external channel adapters. The hosted-module runtime (manifests, config descriptors, module lifecycle, conformance helpers) is a TypeScript-only sub-profile.
+The Channel Adapter profile is required only for languages that ship first-party channel adapters. The hosted-module runtime (manifests, config descriptors, module lifecycle, conformance helpers) is a TypeScript-only sub-profile.
 
 - Channel adapter initialize capability declaration.
 - Per-identity message queueing.
@@ -292,7 +292,7 @@ SDKs must not assume that a downstream messaging platform, gateway, or helper pr
 
 ## 5. Profile coverage
 
-Every general-purpose binding implements Core, Hub Bootstrap, Application, and Run profiles. Channel Adapter is required only for bindings that ship external channel adapters; hosted Node module authoring remains a TypeScript-specific profile.
+Every general-purpose binding implements Core, Hub Bootstrap, Application, and Run profiles. Channel Adapter is required only for bindings that ship channel adapters. Hosted Node module authoring remains a TypeScript-specific profile.
 
 Typed wrappers may cover a subset of optional management methods. Explicit raw APIs provide access to the remaining protocol without changing server semantics.
 

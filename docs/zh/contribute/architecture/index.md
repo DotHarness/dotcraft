@@ -29,7 +29,7 @@ DotCraft.App（官方组合根）
 | **`DotCraft.AppServer`** | JSON-RPC 请求处理、契约映射、连接状态，以及 stdio 和 WebSocket 传输 |
 | **`DotCraft.App`** | 官方组合根，负责进程入口、模型提供商、可选功能、日志与进程策略 |
 | **`DotCraft.Oratorio`** | [Oratorio](./oratorio) Web 应用与编排，通过 SDK 访问工作区 AppServer |
-| **工作区功能程序集** | 基于 Core 契约实现 Automations、Dynamic Workflows、渠道等功能行为 |
+| **工作区功能程序集** | 基于 Core 契约实现 Automations、Dynamic Workflows 等功能 |
 
 Core 构建在与模型提供商无关的 Agents 基础之上。Runtime 与工作区功能程序集构建在 Core 之上。AppServer 把 Core 的领域能力映射为 Protocol 契约。官方 App 挑选这些组件，并在组合边界接上各功能专用的协议适配器。Runtime 与 AppServer 共用宿主持有的同一个 `ISessionService`。
 
@@ -40,8 +40,7 @@ Core 构建在与模型提供商无关的 Agents 基础之上。Runtime 与工�
 | 能力接口 | 提供的能力 |
 |---|---|
 | **`IToolSourceModule`** | 向 Agent Runtime 提供工具源 |
-| **`IChannelServiceModule`** | 提供托管的渠道服务 |
-| **`ISessionChannelModule`** | 提供渠道所暴露的会话来源 |
+| **`ISessionChannelModule`** | 提供 CLI、ACP、Automations 等会话来源 |
 
 `DotCraft.App` 负责宿主选择与进程组合。宿主工厂通过 `IModuleHostComposition` 决定每个官方宿主的服务图包含哪些模块。
 
@@ -55,7 +54,7 @@ CLI、ACP、Automations 与渠道适配器使用同一个 Session Core 和持久
 
 AppServer 是 Session Core 之上可选的协议与传输边界，由宿主持有。它通过 stdio 和 WebSocket 上的 JSON-RPC 2.0 投影 `ISessionService`，把 Core 领域模型映射为 `DotCraft.Protocol` 契约，并管理连接级资源。
 
-Desktop、CLI、ACP、外部渠道适配器和 [SDK](../../extend/sdks/) 客户端都可以使用这个进程外边界。详见 [AppServer 协议](../../extend/protocols/appserver)与 [AppServer 模式](../lifecycle/appserver)。
+渠道适配器以[插件](../../extend/channel-modules)形式运行，通过 WebSocket 连接 AppServer。Desktop、CLI、ACP 和 [SDK](../../extend/sdks/) 客户端也使用 AppServer。详见 [AppServer 协议](../../extend/protocols/appserver)与 [AppServer 模式](../lifecycle/appserver)。
 
 ## Hub
 

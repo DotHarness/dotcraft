@@ -17,7 +17,6 @@ public sealed class ClientInfo : ExtensibleJsonObject
     public required string Version { get; init; }
 }
 
-/// <summary>External-channel client capability.</summary>
 public sealed class ChannelAdapterCapability : ExtensibleJsonObject
 {
     [JsonPropertyName("channelName")]
@@ -417,7 +416,6 @@ public abstract class RuntimeDynamicToolDeclaration : ExtensibleJsonObject
     public required string Description { get; init; }
 }
 
-/// <summary>Approval metadata for a runtime dynamic tool.</summary>
 public sealed class ToolApprovalDescriptor : ExtensibleJsonObject
 {
     [JsonPropertyName("kind")]

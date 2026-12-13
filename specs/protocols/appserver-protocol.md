@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.18.4 |
+| **Version** | 0.19.1 |
 | **Status** | Living |
-| **Date** | 2026-12-12 |
+| **Date** | 2026-12-13 |
 | **Parent Spec** | [Session Core](../architecture/session-core.md) (Section 20) |
 | **Related Specs** | [Plugin Architecture](../architecture/plugin-architecture.md), [.NET Extension Runtime](../architecture/dotnet-extensions.md), [Context Compaction](../architecture/context-compaction.md), [Tool Architecture](../architecture/tools-architecture.md) |
 
@@ -155,11 +155,10 @@ The surface id is the channel of every Turn the connection starts, enqueues, or 
 **`channelAdapter`**:
 
 - `channelName`: canonical messaging channel name (for example `telegram`, `feishu`); `displayName`: platform product name shown to the model and clients.
-- `deliveryCapabilities`: what the adapter's `ext/channel/send` accepts and whether it serves `ext/channel/history`. Fixed for the connection lifetime.
+- `deliveryCapabilities`: what the adapter's `ext/channel/send` accepts. Fixed for the connection lifetime.
   - `text.format`: `plain` when the platform shows text as written; `markdown` when the sender writes Markdown and the platform renders it (natively or after adapter conversion). The adapter splits text too long for one platform message.
   - `targets.group`: whether the adapter can send to a group other than the bound chat. `targets.direct`: `any` (any user), `knownOnly` (only users who have messaged the bot), or `none`.
   - `media`: optional map keyed by delivery kind (`file`, `audio`, `image`, `video`); an absent kind is unsupported. Entries declare size, MIME, and extension limits and which sources (host path, URL, base64) and captions are supported.
-  - `history`: optional `{ maxMessages }`, present when the adapter serves `ext/channel/history`; `maxMessages` (1–50) is the most messages one read returns.
 - `channelTools`: optional channel tool descriptors (PascalCase names) with `inputSchema`, optional `outputSchema`, `requiresChatContext`, optional `approval`, and optional `deferLoading`.
 
 `deferLoading` requests lazy exposure: with a provider that supports native deferred tool loading the server may omit the tool from the top-level tool list and expose it through the provider's deferred-search flow; otherwise it may use DotCraft's local tool search.
@@ -1219,8 +1218,8 @@ The core protocol (Sections 3-10) covers the `ISessionService` surface. Modules 
 
 Channel adapters are served through **server → client** requests under `ext/channel/*`, following the same request/response pattern as approvals. Capabilities are negotiated through `capabilities.channelAdapter` ([Section 3.2](#32-initialize)):
 
-- Every adapter implements `ext/channel/send`; `deliveryCapabilities` describes what it accepts, including which media kinds and source forms. An adapter that declares `history` also implements `ext/channel/history`.
-- `channelTools` are validated and registered once per connection and may be injected into threads whose origin channel matches, for the lifetime of the connection. The declared set is immutable for the connection; registration comes from the handshake, not from static configuration. Thread tool construction only filters visibility by origin channel and reserved names.
+- Every adapter implements `ext/channel/send`. Its `deliveryCapabilities` describe accepted media kinds and source forms.
+- `channelTools` are validated and registered as plugin functions once per connection at initialization. An invalid tool declaration produces a diagnostic without blocking delivery or other valid tools. The set is immutable for that connection. Direct channel threads use their originating adapter. Independent runs use the [chat-bound subset](../features/channel-messaging.md#10-adapter-channel-tools).
 - Each injected binding retains the exact connection that declared it. Disconnect or replacement revokes dispatch immediately, and an invocation from an older Turn snapshot is never routed through a newer connection. While no connection is attached, the last connection's declarations stay visible and fail dispatch as unavailable.
 
 #### 11.2.1 `ext/channel/send`
@@ -1240,19 +1239,11 @@ Structured delivery of text and media. **Direction**: server → client (request
 
 Invocation of an adapter-declared channel tool. **Direction**: server → client (request).
 
-**Params**: `threadId`, `turnId`, `callId`, `tool`, `arguments`, and `context` (`channelName`, `channelContext`, `senderId`, `groupId`). **Result**: the same envelope as `item/tool/call` ([Section 11.3](#113-itemtoolcall)).
+**Params**: `threadId`, `turnId`, `callId`, `tool`, `arguments`, and `context` (`channelName`, `channelContext`, `senderId`, `groupId`). **Result**: `success`, optional `contentItems` (text or base64 images), optional `structuredResult`, and `errorCode` and `errorMessage` on failure.
 
 - The server calls only tools the connection declared in `initialize`; an adapter that declares tools must handle their calls.
 - When a descriptor declares `approval`, the server may gate execution before sending the request, resolved from the same server-owned thread and workspace policy as built-in tools. The metadata never defines adapter-local policy.
 - Channel tools project as standard `toolCall` + `toolResult` items with channel provenance.
-
-#### 11.2.3 `ext/channel/history`
-
-Read of a chat's earlier messages for `ReadChannelHistory` ([Channel Messaging](../features/channel-messaging.md#13-readchannelhistory)). **Direction**: server → client (request). Sent only to adapters that declare `history`.
-
-**Params**: `target` (adapter target syntax), `limit` (1 to the declared `maxMessages`), optional `before` (a cursor from an earlier result; omitted for the latest messages).
-
-**Result**: `messages`, oldest first, and optional `before`, the cursor for the page before them, omitted when the adapter knows no older messages exist. Each message has `text` and optional `messageId`, `senderId`, `senderName`, `sentAt` (ISO 8601), and `fromBot`. `text` renders non-text content as short placeholders such as `[image]`. On failure `messages` is empty and `errorCode`/`errorMessage` are set. Standard error codes: `UnsupportedTarget` (a chat the adapter cannot read or a malformed target), `InvalidCursor`, `HistoryUnavailable` (the platform refused or failed the read), `AdapterProtocolViolation`.
 
 ### 11.3 `item/tool/call`
 
@@ -2348,7 +2339,7 @@ A rejected write leaves the file unchanged and returns `-32600` with `data.confi
 Notification `{ source, regions, changedAt }`, emitted after write completion and in-process state update.
 
 - `source`: the RPC method or runtime operation that caused the change; each method states its `source` and `regions`.
-- `regions`: changed key paths for `config/value/write` and `config/batchWrite`, or coarse domain tags for domain operations: `providers`, `skills`, `plugins`, `plugins.config`, `memory`, `lsp`, `mcp`, `hooks`, `externalChannel`, `subagent`, `sourceControl`. `providers` accompanies `Providers` whenever a change alters the provider set.
+- `regions`: changed key paths for `config/value/write` and `config/batchWrite`, or coarse domain tags for domain operations: `providers`, `skills`, `plugins`, `plugins.config`, `memory`, `lsp`, `mcp`, `hooks`, `channel`, `subagent`, `sourceControl`. `providers` accompanies `Providers` whenever a change alters the provider set.
 - Key paths match `config/schema` key paths ordinally. Clients refresh a configuration view when a path under a displayed prefix appears and refresh domain state (`skills/list`, `mcp/list`, …) when its tag appears. Unknown regions are ignored.
 
 ## 25A. Source Control Methods

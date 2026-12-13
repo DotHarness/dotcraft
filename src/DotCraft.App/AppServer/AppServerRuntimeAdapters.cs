@@ -18,7 +18,7 @@ public interface IAppServerChannelRunner : IChannelStatusProvider, IChannelRunti
         ISessionService sessionService,
         DreamsService dreamsService);
 
-    Task StartWebPoolAsync();
+    void StartDashboard();
 
     void BeginChannelLoops(CancellationToken ct);
 
@@ -61,7 +61,7 @@ internal sealed class ChannelRunnerAdapter(ChannelRunner inner) : IAppServerChan
         DreamsService dreamsService) =>
         inner.Initialize(sessionService, dreamsService);
 
-    public Task StartWebPoolAsync() => inner.StartWebPoolAsync();
+    public void StartDashboard() => inner.StartDashboard();
 
     public void BeginChannelLoops(CancellationToken ct) => inner.BeginChannelLoops(ct);
 
@@ -123,7 +123,7 @@ internal sealed class AppServerAutomationRuntime(IServiceProvider services) : IA
                     run.ThreadId, null, null));
                 return;
             }
-            await services.GetRequiredService<DotCraft.Channels.MessageRouter>().DeliverRequiredAsync(
+            await services.GetRequiredService<DotCraft.Channels.ChannelRuntimeRegistry>().DeliverRequiredAsync(
                 origin.Channel, origin.DeliveryTarget!, new DotCraft.Channels.ChannelDeliveryMessage
                 { Kind = "text", Text = $"Automation \"{definition.Name}\" did not finish." }, token);
         };

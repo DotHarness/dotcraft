@@ -4,6 +4,7 @@ using DotCraft.Workspaces;
 using DotCraft.Configuration;
 using DotCraft.Context;
 using DotCraft.Modules;
+using DotCraft.Plugins;
 using DotCraft.Processes;
 using DotCraft.Logging;
 using DotCraft.Security;
@@ -15,10 +16,7 @@ using DotCraft.Agents;
 
 namespace DotCraft.Channels;
 
-/// <summary>
-/// Exposes one external adapter connection as a channel; subprocess modes also own the adapter process and its restarts.
-/// </summary>
-public sealed partial class ChannelHost : IChannelService, IAdapterChannelToolRuntime
+public sealed partial class ChannelHost : IChannelRuntime, IAsyncDisposable
 {
     private sealed record AdapterToolBinding(
         IAppServerTransport Transport,
@@ -255,17 +253,8 @@ public sealed partial class ChannelHost : IChannelService, IAdapterChannelToolRu
         ? ChannelFailureCodes.ChannelStartFailed
         : null;
 
-    public AppServerConnection? AdapterConnection => _connection;
-
-    AppServerConnection? IAdapterChannelToolRuntime.ChannelToolConnection =>
-        Volatile.Read(ref _toolBinding)?.Connection;
-
-    AppServerConnection? IAdapterChannelToolRuntime.LastChannelToolConnection =>
-        Volatile.Read(ref _lastToolConnection);
-
-
-    /// <summary>Adapters present approvals themselves.</summary>
-    public IApprovalService? ApprovalService => null;
+    internal AppServerConnection? ToolConnection => Volatile.Read(ref _toolBinding)?.Connection;
+    internal AppServerConnection? LastToolConnection => Volatile.Read(ref _lastToolConnection);
 
     public string DisplayName => _connection?.ChannelDisplayName is { Length: > 0 } displayName ? displayName : Name;
 
@@ -275,12 +264,6 @@ public sealed partial class ChannelHost : IChannelService, IAdapterChannelToolRu
     public ChannelChatDescriptor? GetThreadChat(string threadId)
         => _connection is { IsClosed: false } connection && connection.TryGetThreadChat(threadId, out var chat) ? chat : null;
 
-    public IReadOnlyList<ChannelToolSpec> GetChannelTools()
-        => _connection is { IsClientReady: true } connection
-            ? connection.RegisteredChannelTools
-            : [];
-
-    /// <summary>Ready only after the adapter's handshake, so a Turn never starts without its channel tools.</summary>
     public bool IsReady => IsAdapterConnected;
 
     public IReadOnlyList<string> GetRecentLogs(int? tail = null)
@@ -325,7 +308,7 @@ public sealed partial class ChannelHost : IChannelService, IAdapterChannelToolRu
         if (!result.Delivered)
         {
             _logger.LogWarning(
-                "External channel delivery to {Target} failed: {ErrorCode} {ErrorMessage}",
+                "Channel delivery to {Target} failed: {ErrorCode} {ErrorMessage}",
                 target,
                 result.ErrorCode ?? "AdapterDeliveryFailed",
                 result.ErrorMessage);
@@ -334,66 +317,34 @@ public sealed partial class ChannelHost : IChannelService, IAdapterChannelToolRu
         return result;
     }
 
-    public Task<ChannelHistoryResult> ReadHistoryAsync(
-        ChannelHistoryRequest request,
-        CancellationToken cancellationToken = default)
-        => _stopped || _permanentlyFailed || _transport is not { } transport || _connection is not { IsClientReady: true }
-            ? Task.FromResult(ChannelHistoryResult.Fail("AdapterDisconnected", "Adapter is not connected."))
-            : ChannelHistoryReader.ReadAsync(transport, request, cancellationToken);
-
-    public async Task<ChannelToolInvocationResult> ExecuteToolAsync(
-        ChannelToolInvocationRequest request,
-        CancellationToken cancellationToken = default)
-    {
-        var binding = Volatile.Read(ref _toolBinding);
-        if (binding == null)
-        {
-            return AdapterDisconnected();
-        }
-
-        return await ExecuteToolAsync(binding.Connection, request, cancellationToken);
-    }
-
-    async Task<ChannelToolInvocationResult> IAdapterChannelToolRuntime.ExecuteToolAsync(
+    internal async ValueTask<PluginFunctionInvocationResult> ExecuteToolAsync(
         AppServerConnection expectedConnection,
-        ChannelToolInvocationRequest request,
-        CancellationToken cancellationToken)
-        => await ExecuteToolAsync(expectedConnection, request, cancellationToken);
-
-    private async Task<ChannelToolInvocationResult> ExecuteToolAsync(
-        AppServerConnection expectedConnection,
-        ChannelToolInvocationRequest request,
+        PluginToolInvocationContext request,
         CancellationToken cancellationToken)
     {
         var binding = Volatile.Read(ref _toolBinding);
-        if (_stopped || _permanentlyFailed
-            || binding == null
-            || !ReferenceEquals(binding.Connection, expectedConnection))
-        {
-            return AdapterDisconnected();
-        }
+        if (_stopped || _permanentlyFailed || binding == null || !ReferenceEquals(binding.Connection, expectedConnection))
+            return PluginFunctionInvocationResult.Failed("AdapterDisconnected", "Adapter is not connected.");
 
         try
         {
             var response = await binding.Transport.RequestAsync(
-                Contract.AppServerRpc.ExtChannelToolCall,
+                Contract.AppServerRpc.ChannelToolCall,
                 ChannelWireMapper.ToContract(request),
                 cancellationToken,
                 TimeSpan.FromSeconds(20));
-            return ParseToolResult(response);
+            return response.Result is { } result
+                ? ChannelWireMapper.FromContract(result)
+                : PluginFunctionInvocationResult.Failed("AdapterProtocolViolation", "Adapter returned an invalid tool response payload.");
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw;
+            return PluginFunctionInvocationResult.Failed("ChannelToolTimeout",
+                $"Tool '{request.Descriptor.Name}' timed out while waiting for adapter response.");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return new ChannelToolInvocationResult
-            {
-                Success = false,
-                ErrorCode = "AdapterToolCallFailed",
-                ErrorMessage = ex.Message
-            };
+            return PluginFunctionInvocationResult.Failed("AdapterToolCallFailed", ex.Message);
         }
     }
 
@@ -406,8 +357,8 @@ public sealed partial class ChannelHost : IChannelService, IAdapterChannelToolRu
         try
         {
             var response = await binding.Transport.RequestAsync(
-                Contract.AppServerRpc.ExtChannelConfigOptionAvailability,
-                new Contract.ExtChannelConfigOptionAvailabilityParams { Key = key },
+                Contract.AppServerRpc.ChannelAdapterConfigOptionAvailability,
+                new Contract.ChannelAdapterConfigOptionAvailabilityParams { Key = key },
                 cancellationToken,
                 TimeSpan.FromSeconds(15));
             return response.Result?.Available;
@@ -418,19 +369,11 @@ public sealed partial class ChannelHost : IChannelService, IAdapterChannelToolRu
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "External channel option availability failed");
+            _logger.LogWarning(ex, "Channel option availability failed");
             return null;
         }
     }
 
-    private static ChannelToolInvocationResult AdapterDisconnected() => new()
-    {
-        Success = false,
-        ErrorCode = "AdapterDisconnected",
-        ErrorMessage = "Adapter is not connected."
-    };
-
-    /// <summary>Hands over a WebSocket adapter that already completed <c>initialize</c>.</summary>
     private static readonly SemaphoreSlim RequestGate = new(32, 32);
 
     private async Task RunMessageLoopAsync(
@@ -535,7 +478,7 @@ public sealed partial class ChannelHost : IChannelService, IAdapterChannelToolRu
             catch (Exception ex)
             {
                 var internalErr = AppServerErrors.InternalError(ex.Message).ToError();
-                _logger.LogError(ex, "Unhandled external channel request failure");
+                _logger.LogError(ex, "Unhandled channel request failure");
                 await transport.WriteMessageAsync(
                     AppServerRequestHandler.BuildErrorResponse(msg.Id, internalErr), ct);
                 return;
@@ -621,29 +564,6 @@ public sealed partial class ChannelHost : IChannelService, IAdapterChannelToolRu
         var resolver = new ChannelMediaResolver(artifactStore, workspaceTempPath, fileAccessGuard);
         var dispatcher = new ChannelMessageDispatcher(resolver, artifactStore);
         return new ChannelDeliveryDependencies(artifactStore, resolver, dispatcher);
-    }
-
-    private static ChannelToolInvocationResult ParseToolResult(
-        AppServerTypedClientResponse<Contract.ExtChannelToolCallResult> response)
-    {
-        if (response.Result is not { } result)
-        {
-            return new ChannelToolInvocationResult
-            {
-                Success = false,
-                ErrorCode = "AdapterProtocolViolation",
-                ErrorMessage = "Adapter returned an invalid tool response payload."
-            };
-        }
-
-        var parsed = ChannelWireMapper.FromContract(result);
-
-        if (!parsed.Success && string.IsNullOrWhiteSpace(parsed.ErrorCode))
-            parsed.ErrorCode = "AdapterToolCallFailed";
-        if (!parsed.Success && string.IsNullOrWhiteSpace(parsed.ErrorMessage))
-            parsed.ErrorMessage = "Adapter reported a failed tool call.";
-
-        return parsed;
     }
 
     public async ValueTask DisposeAsync()

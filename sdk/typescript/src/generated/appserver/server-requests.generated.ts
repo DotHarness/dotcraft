@@ -10,11 +10,10 @@ export interface ServerRequestMethods {
   "ext/acp/terminal/output": { params: Models.AcpTerminalOutputParams; result: Models.AcpTerminalOutputResult };
   "ext/acp/terminal/release": { params: Models.AcpTerminalReleaseParams; result: Models.RpcEmpty };
   "ext/acp/terminal/wait_for_exit": { params: Models.AcpTerminalWaitForExitParams; result: Models.AcpTerminalWaitForExitResult };
-  "ext/channel/configOptionAvailability": { params: Models.ExtChannelConfigOptionAvailabilityParams; result: Models.ExtChannelConfigOptionAvailabilityResult };
+  "ext/channel/configOptionAvailability": { params: Models.ChannelAdapterConfigOptionAvailabilityParams; result: Models.ChannelAdapterConfigOptionAvailabilityResult };
   "ext/channel/heartbeat": { params: Models.RpcEmpty; result: Models.RpcEmpty };
-  "ext/channel/history": { params: Models.ExtChannelHistoryParams; result: Models.ExtChannelHistoryResult };
-  "ext/channel/send": { params: Models.ExtChannelSendParams; result: Models.ExtChannelSendResult };
-  "ext/channel/toolCall": { params: Models.ExtChannelToolCallParams; result: Models.ExtChannelToolCallResult };
+  "ext/channel/send": { params: Models.ChannelSendParams; result: Models.ChannelSendResult };
+  "ext/channel/toolCall": { params: Models.ChannelToolCallParams; result: Models.ChannelToolCallResult };
   "item/approval/request": { params: Models.ApprovalRequestParams; result: Models.ApprovalResponseResult };
   "item/resource/read": { params: Models.UiResourceReadParams; result: Models.UiResourceReadResult };
   "item/tool/call": { params: Models.DynamicToolCallParams; result: Models.DynamicToolCallResult };

@@ -202,8 +202,7 @@ public sealed partial class ChannelRunner
             await StopPluginChannelAsync(entry.Name);
             lock (_channelsLock)
             {
-                if (_channelCts?.IsCancellationRequested != false || _nativeChannels.Any(c =>
-                        string.Equals(c.Name, entry.Name, StringComparison.OrdinalIgnoreCase)))
+                if (_channelCts?.IsCancellationRequested != false)
                 {
                     launch.Reclaim();
                     return;
@@ -213,11 +212,9 @@ public sealed partial class ChannelRunner
                 host.SetChannelPluginLaunch(launch);
                 _pluginProcesses.Add(entry.Name, new PluginChannelProcess(revision!, host, launch));
                 _pluginFailures.Remove(entry.Name);
-                _allChannels.Add(host);
-                _router.RegisterChannel(host);
-                _channelHostRegistry.Register(entry.Name, host);
-                _channelTasks?.RemoveAll(task => task.IsCompleted);
-                _channelTasks?.Add(RunChannelAsync(host, _channelCts.Token));
+                _channels.Register(host);
+                _channelTasks.RemoveAll(task => task.IsCompleted);
+                _channelTasks.Add(RunChannelAsync(host, _channelCts.Token));
             }
         }
         catch
@@ -245,7 +242,7 @@ public sealed partial class ChannelRunner
         {
             if (!_pluginProcesses.Remove(name, out process))
                 return;
-            UnregisterChannelHost_NoLock(process.Host);
+            _channels.Unregister(process.Host.Name);
         }
 
         await process.Host.DisposeAsync();

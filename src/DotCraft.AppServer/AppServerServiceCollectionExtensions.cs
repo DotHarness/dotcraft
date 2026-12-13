@@ -26,7 +26,6 @@ public static class AppServerServiceCollectionExtensions
             return services;
 
         services.AddSingleton<RegistrationMarker>();
-        services.TryAddSingleton<ChannelToolRegistrationService>();
         services.TryAddSingleton<AppServerPluginManagementState>();
         services.TryAddSingleton<AppServerThreadSubscribers>();
         services.TryAddSingleton<IMcpElicitationHandler, AppServerMcpElicitationHandler>();

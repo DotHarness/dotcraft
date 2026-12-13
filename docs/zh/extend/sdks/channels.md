@@ -56,8 +56,9 @@ class MyChannel extends ChannelAdapter {
 
 有两件事帮 Agent 弄清它后来才加入的会话，都是可选的，也不改变聊天里看到的内容。
 
-- **聊天上下文。** 把引用消息的文本 part 放在消息自身内容之前，例如用 `quotedMessagePart(senderName, text)`。adapter 只在被 @ 时转发群消息时，`new UnaddressedMessageBuffer(limit)` 会保留最近没有 @ 机器人的消息，`snapshot(channelContext)` 返回它们的文本 part 和 `consume` 回调。把这个回调作为消息参数里的 `onAccepted` 传入：只有服务端接受了这条输入它才执行，所以命令或失败的请求不会丢掉上下文。`onCurrentThreadChanged` 报告新 thread 时清空缓冲。
-- **历史。** 只有平台允许机器人读取更早的消息时，才在 `getDeliveryCapabilities` 中声明 `history: { maxMessages }`，并实现 `onReadHistory`。它收到会话目标、条数和可选的 `before` 游标，按从旧到新返回消息，并可选返回更早消息的游标。不要抛异常，改为返回 `historyFailure(code, message)`；`UnsupportedTarget`、`InvalidCursor` 和 `HistoryUnavailable` 会映射成 Agent 看到的错误。Agent 通过 `ReadChannelHistory` 只读当前绑定的会话。
+- **聊天上下文。** 把引用消息的文本 part 放在消息自身内容之前，例如用 `quotedMessagePart(senderName, text)`。如果能获取引用中的图片，将它们作为 `localImage` 放在引用文本之后。adapter 只在被 @ 时转发群消息时，`new UnaddressedMessageBuffer(limit)` 会保留最近没有 @ 机器人的消息，`snapshot(channelContext)` 返回它们的文本 part 和 `consume` 回调。把这个回调作为消息参数里的 `onAccepted` 传入：只有服务端接受了这条输入它才执行，所以命令或失败的请求不会丢掉上下文。`onCurrentThreadChanged` 报告新 thread 时清空缓冲。
+- **平台历史。** 平台的聊天记录与 DotCraft 对话相互独立。通过 `getChannelTools` 声明读取工具，在 `onToolCall` 中调用平台 API 或 CLI。只读当前聊天的工具需声明 `requiresChatContext: true`，目标取自 `request.context.channelContext`，缺少上下文时拒绝查询。
+- **按需取图。** 先返回消息 ID 和图片数量。Agent 选中图片后，先核对消息所属的聊天，再下载图片。通过 `contentItems` 返回说明文本和包含 `mediaType`、`dataBase64` 的 `image` 项。
 
 ## 生命周期与恢复
 
@@ -88,9 +89,8 @@ adapter 本地命令只用于平台设置，例如 `/bind` 和账号授权。平
 | `getDeliveryCapabilities` | 必须实现。声明平台如何呈现文本（`plain` 或 `markdown`）、adapter 能触达哪些其他会话（`targets`），以及 `onSend` 能投递的每种附件类型（`media`）。只声明 adapter 真正能触达的目标。 |
 | `getChatDescriptor` | 必须实现。描述消息所在的会话：类型（`direct`、`group` 或 `topic`）、名称，以及 thread 收到所有成员的消息（`shared`）还是只收到一位发送者的消息（`sender`）。adapter 创建或恢复 thread 时会发送它。 |
 | `onSend` | 覆盖它来投递 `getDeliveryCapabilities` 声明的每种附件类型，无法触达的目标返回 `UnsupportedTarget`。默认实现接受文本，其他类型返回 `UnsupportedDeliveryKind`。基类对重复的投递 id 直接返回首次结果，重试的发送不会重复发出。 |
-| `getChannelTools` + `onToolCall` | 可选。只声明 call hook 已实现的工具。默认 call hook 返回 `UnsupportedTool`。渠道工具用于消息之外的平台操作，发消息已由 `SendChannelMessage` 覆盖。 |
+| `getChannelTools` + `onToolCall` | 可选。只声明已实现的工具，例如读取平台消息。默认返回 `UnsupportedTool`。发送消息统一用 `SendChannelMessage`。 |
 | `onTurnStarted`、`onActivity`、`onTurnRetrying`、`onTurnEnded` | 可选。为 adapter 开启的 turn 显示聊天活动，比如正在输入提示或表情回应。`onActivity` 报告文本、推理和工具 item 的开始与完成，不含内容。服务端重试模型流时触发 `onTurnRetrying`。`onTurnEnded` 只触发一次，结果为 `completed`、`failed`、`cancelled` 或 `disconnected`，服务端报告了用量时还会带上该 turn 的 `usage`。默认实现在 `failed` 时发送一条通用失败通知，adapter 在该 turn 已经回复过时覆盖它。 |
-| `onReadHistory` | 可选。按 `history` 声明读取绑定会话更早的消息，默认返回 `UnsupportedTarget`。 |
 | `onCurrentThreadChanged` | 可选。`/new`、`/resume` 等命令把会话切换到另一个 thread 时调用。 |
 | `renderCommandChoices` | 可选。呈现命令结果中的选项。默认实现通过 `onDeliver` 渲染编号列表。 |
 

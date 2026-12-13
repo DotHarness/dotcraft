@@ -17,6 +17,7 @@ import { useUIStore } from './stores/uiStore'
 import { useComposerPreferencesStore } from './stores/composerPreferencesStore'
 import { useBrowserControlStore } from './stores/browserControlStore'
 import { useLinkPreferencesStore } from './stores/linkPreferencesStore'
+import { useConductorModelStore } from './stores/conductorModelStore'
 import { useSidebarThreadOrderStore } from './stores/sidebarThreadOrderStore'
 import { useSidebarSectionsStore } from './stores/sidebarSectionsStore'
 import { useProjectAppearanceStore } from './stores/projectAppearanceStore'
@@ -484,6 +485,7 @@ export function App(): JSX.Element {
 
   useEffect(() => window.api.settings.onComposerPreferencesChanged((preferences) => {
     useComposerPreferencesStore.getState().hydrate(preferences)
+    useConductorModelStore.getState().hydrate(preferences)
   }), [])
 
   useEffect(() => {
@@ -651,6 +653,7 @@ export function App(): JSX.Element {
         useComposerPreferencesStore.getState().hydrate(s)
         useBrowserControlStore.getState().hydrate(s)
         useLinkPreferencesStore.getState().hydrate(s)
+        useConductorModelStore.getState().hydrate(s)
         usePetStore.getState().hydrate(s)
         useSidebarThreadOrderStore.getState().hydrate(s)
         useSidebarSectionsStore.getState().hydrate(s)

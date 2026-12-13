@@ -282,7 +282,7 @@ export const MESSAGES_JA = {
   "automation.discard": "変更を破棄",
   "automation.discardHint": "未保存の変更は失われます。",
   "automation.deleteHint": "今後の実行を停止して削除しますか？既存のチャットと worktree は保持されます。",
-  "automation.createPrompt": "自動化を作成してください。内容と時刻を確認し、Automation ツールで作成してください。",
+  "automation.createPrompt": "自動化を作成したいです。",
   "automation.status.all": "すべて",
   "automation.status.active": "有効",
   "automation.status.paused": "一時停止中",

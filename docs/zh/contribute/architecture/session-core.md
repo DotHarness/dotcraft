@@ -14,7 +14,7 @@ DotCraft 不给每个客户端配一套独立的 Agent 流程。**Unified Sessio
 | **Turn** | 一轮"用户输入 → Agent 工作 → 用户可见结果"的逻辑单元。 |
 | **Item** | Turn 内的最小事件：用户消息、Agent 消息、工具调用、工具结果、思考、审批等。 |
 
-`ISessionService` 是核心 API，负责 Thread 生命周期、输入提交、流式事件订阅和审批流。所有入口（CLI、ACP、Automations、外部渠道适配器）都通过这一个接口跟引擎对话。
+`ISessionService` 是核心 API，负责 Thread 生命周期、输入提交、流式事件订阅和审批流。CLI、ACP 和 Automations 都使用这个接口，渠道适配器通过 AppServer 访问它。
 
 ## 跨入口共享是怎么发生的
 
@@ -67,6 +67,6 @@ DotCraft 在本机有两层协调：
 | 场景 | 从哪里开始 |
 |---|---|
 | 多个客户端共享同一个工作区 | [AppServer 模式](../lifecycle/appserver) |
-| 构建机器人或外部渠道 | [TypeScript SDK](../../extend/sdks/typescript) |
+| 接入消息平台 | [渠道适配器](../../extend/sdks/channels) |
 | 接入新的 IDE 或编辑器 | [IDE / 编辑器（ACP）](../../start/editors) |
 | 自己实现协议层客户端 | [AppServer 协议](../../extend/protocols/appserver) |

@@ -2,46 +2,52 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Contract = DotCraft.Protocol.AppServer;
 using DotCraft.Sessions.Wire;
+using DotCraft.Plugins;
 
 namespace DotCraft.AppServer;
 
 public static class ChannelWireMapper
 {
-    public static Contract.ExtChannelToolCallParams ToContract(ChannelToolInvocationRequest value) => new()
+    public static Contract.ChannelToolCallParams ToContract(PluginToolInvocationContext value) => new()
     {
-        ThreadId = value.ThreadId,
-        TurnId = value.TurnId,
-        CallId = value.CallId,
-        Tool = value.Tool,
+        ThreadId = value.Invocation.ThreadId,
+        TurnId = value.Invocation.TurnId ?? string.Empty,
+        CallId = value.Invocation.CallId,
+        Tool = value.Descriptor.Name,
         Arguments = JsonSerializer.SerializeToElement(value.Arguments, SessionWireJsonOptions.Default),
-        Context = new Contract.ExtChannelToolCallContext
+        Context = new Contract.ChannelToolCallContext
         {
-            ChannelName = value.Context.ChannelName,
-            ChannelContext = OmitIfNull(value.Context.ChannelContext),
-            SenderId = OmitIfNull(value.Context.SenderId),
-            GroupId = OmitIfNull(value.Context.GroupId)
+            ChannelName = value.OriginChannel!,
+            ChannelContext = OmitIfNull(value.ChannelContext),
+            SenderId = OmitIfNull(value.SenderId),
+            GroupId = OmitIfNull(value.GroupId)
         }
     };
 
-    public static ChannelToolInvocationResult FromContract(Contract.ExtChannelToolCallResult value) => new()
+    public static PluginFunctionInvocationResult FromContract(Contract.ChannelToolCallResult value)
     {
-        Success = Read(value.Success),
-        ContentItems = Read(value.ContentItems)?.Select(static item => new ChannelToolInvocationContentItem
+        var success = Read(value.Success);
+        var code = Read(value.ErrorCode);
+        var message = Read(value.ErrorMessage);
+        return new PluginFunctionInvocationResult
         {
-            Type = Read(item.Type) ?? "text",
-            Text = Read(item.Text),
-            Url = Read(item.Url),
-            DataBase64 = Read(item.DataBase64),
-            MediaType = Read(item.MediaType)
-        }).ToList(),
-        StructuredResult = Read(value.StructuredResult) is { } structured
-            ? JsonNode.Parse(structured.GetRawText())
-            : null,
-        ErrorCode = Read(value.ErrorCode),
-        ErrorMessage = Read(value.ErrorMessage)
-    };
+            Success = success,
+            ContentItems = Read(value.ContentItems)?.Select(static item => new PluginFunctionContentItem
+            {
+                Type = Read(item.Type) ?? "text",
+                Text = Read(item.Text),
+                DataBase64 = Read(item.DataBase64),
+                MediaType = Read(item.MediaType)
+            }).ToArray(),
+            StructuredResult = Read(value.StructuredResult) is { } structured
+                ? JsonNode.Parse(structured.GetRawText())
+                : null,
+            ErrorCode = !success && string.IsNullOrWhiteSpace(code) ? "AdapterToolCallFailed" : code,
+            ErrorMessage = !success && string.IsNullOrWhiteSpace(message) ? "Adapter reported a failed tool call." : message
+        };
+    }
 
-    public static Contract.ExtChannelSendParams ToContract(ChannelDeliveryRequest value) => new()
+    public static Contract.ChannelSendParams ToContract(ChannelDeliveryRequest value) => new()
     {
         Target = value.Target,
         DeliveryId = value.DeliveryId,
@@ -70,32 +76,11 @@ public static class ChannelWireMapper
                 JsonSerializer.SerializeToElement(value.Metadata, value.Metadata.GetType(), SessionWireJsonOptions.Default))
     };
 
-    public static ChannelDeliveryResult FromContract(Contract.ExtChannelSendResult value) => new()
+    public static ChannelDeliveryResult FromContract(Contract.ChannelSendResult value) => new()
     {
         Delivered = Read(value.Delivered),
         RemoteMessageId = Read(value.RemoteMessageId),
         RemoteMediaId = Read(value.RemoteMediaId),
-        ErrorCode = Read(value.ErrorCode),
-        ErrorMessage = Read(value.ErrorMessage)
-    };
-
-    public static Contract.ExtChannelHistoryParams ToContract(ChannelHistoryRequest value) => new()
-    {
-        Target = value.Target,
-        Limit = value.Limit,
-        Before = OmitIfNull(value.Before)
-    };
-
-    public static ChannelHistoryResult FromContract(Contract.ExtChannelHistoryResult value) => new()
-    {
-        Messages = Read(value.Messages)?.Select(static message => new ChannelHistoryEntry(
-            Read(message.Text) ?? string.Empty,
-            Read(message.MessageId),
-            Read(message.SenderId),
-            Read(message.SenderName),
-            Read(message.SentAt),
-            Read(message.FromBot))).ToList() ?? [],
-        Before = Read(value.Before),
         ErrorCode = Read(value.ErrorCode),
         ErrorMessage = Read(value.ErrorMessage)
     };

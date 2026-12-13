@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using DotCraft.AppServer;
-using DotCraft.Channels;
+using DotCraft.Plugins;
 using DotCraft.Sessions;
 using DotHarness.Acp.V1;
 using Contract = DotCraft.Protocol.AppServer;
@@ -191,7 +191,7 @@ internal static class AcpRuntimeTools
                 DeferLoading = normalized.DeferLoading,
                 Approval = normalized.Approval == null
                     ? null
-                    : new ChannelToolApprovalSpec
+                    : new PluginFunctionApprovalDescriptor
                     {
                         Kind = normalized.Approval.Kind,
                         TargetArgument = normalized.Approval.TargetArgument,

@@ -4,6 +4,7 @@ using DotCraft.Automations;
 using DotCraft.Automations.Protocol;
 using DotCraft.Channels;
 using DotCraft.Sessions;
+using DotCraft.Tools;
 using DotCraft.Workspaces;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -135,6 +136,40 @@ public sealed class AutomationLifecycleTests : IDisposable
         }
     }
     [Fact]
+    public async Task SelfPause_RejectsAnEditAfterQueueing_ButAnotherTurnCanPauseTheNewVersion()
+    {
+        var service = Service();
+        var client = new BlockingSessions();
+        service.SetSessionClient(client);
+        var tools = new AutomationTools(service);
+        var original = await service.CreateAsync(Input() with { ExecutionMode = "thread", TargetThreadId = "chat" });
+        await service.StartAsync();
+        try
+        {
+            await service.RunAsync(original.Id);
+            await client.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            var edited = await service.UpdateAsync(original.Id, original.Version, original with { Prompt = "Wait for approval" });
+
+            using (ToolHostExecutionScope.Set(new("chat", "turn-1", _root, null!, null!)))
+            {
+                var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    tools.Automation(AutomationToolAction.Pause, original.Id));
+                Assert.Equal("automation.versionConflict", error.Message);
+            }
+            Assert.Equal(edited, await service.ReadAsync(original.Id));
+
+            using (ToolHostExecutionScope.Set(new("chat", "user-turn", _root, null!, null!)))
+                await tools.Automation(AutomationToolAction.Pause, original.Id);
+            Assert.Equal("paused", (await service.ReadAsync(original.Id)).Status);
+        }
+        finally
+        {
+            client.Release.TrySetResult();
+            await service.StopAsync();
+        }
+    }
+
+    [Fact]
     public async Task Stop_RejectsNewRunsAndWaitsForAcceptedRun()
     {
         var service = Service(); var client = new BlockingSessions(); service.SetSessionClient(client);
@@ -167,6 +202,28 @@ public sealed class AutomationLifecycleTests : IDisposable
             if (stopping == null) await service.StopAsync();
             else await stopping;
         }
+    }
+    [Theory]
+    [InlineData(null, "thread", "original")]
+    [InlineData(AutomationToolExecutionMode.Independent, "independent", null)]
+    public async Task EditingFromAnotherThread_PreservesExecutionModeAndTarget(
+        AutomationToolExecutionMode? mode, string expectedMode, string? expectedTarget)
+    {
+        var service = Service();
+        var input = new AutomationToolInput
+        {
+            Name = "Check", Prompt = "Check progress", ExecutionMode = mode,
+            Schedule = new() { Kind = AutomationToolScheduleKind.Every, EveryMs = 60000 }
+        };
+        await new AutomationTools(service, "original").Automation(AutomationToolAction.Create, automation: input);
+        var created = Assert.Single(await service.ListAsync());
+        await new AutomationTools(service, "editor").Automation(AutomationToolAction.Update, created.Id,
+            input with { Prompt = "Check progress until complete", ExecutionMode = null }, created.Version);
+
+        var updated = await service.ReadAsync(created.Id);
+        Assert.Equal(created.Version + 1, updated.Version);
+        Assert.Equal(expectedMode, updated.ExecutionMode);
+        Assert.Equal(expectedTarget, updated.TargetThreadId);
     }
     [Fact]
     public async Task ImportantPolicy_SkipsUnchangedSuccess_AndRestoresChannelOrigin()
@@ -386,7 +443,6 @@ public sealed class AutomationLifecycleTests : IDisposable
         public int Submissions;
         public bool Fail;
         public Action<string>? DuringTurn;
-        public string? LastMessage;
         public List<string?> MemoryScopes { get; } = [];
         public Task<string> CreateThreadAsync(string channelName, string userId, string? channelContext, ThreadConfiguration config, CancellationToken ct, string? displayName = null)
         {
@@ -399,7 +455,8 @@ public sealed class AutomationLifecycleTests : IDisposable
             TurnTriggerInfo? trigger = null, Func<CancellationToken, Task>? beforeAdmission = null)
         {
             if (beforeAdmission != null) await beforeAdmission(ct);
-            Submissions++; LastMessage = message; Assert.Equal("automation", trigger?.Kind);
+            Submissions++;
+            Assert.Equal("automation", trigger?.Kind);
             yield return new() { EventType = SessionEventType.TurnStarted, ThreadId = threadId, TurnId = "turn-1" };
             await Task.Yield(); DuringTurn?.Invoke(threadId);
             yield return new() { EventType = Fail ? SessionEventType.TurnFailed : SessionEventType.TurnCompleted, ThreadId = threadId, TurnId = "turn-1", Payload = new SessionTurn { Id = "turn-1" } };
@@ -420,8 +477,8 @@ public sealed class AutomationLifecycleTests : IDisposable
         {
             if (beforeAdmission != null) await beforeAdmission(ct);
             using var registration = ct.Register(() => Cancelled.TrySetResult());
-            Started.TrySetResult();
             yield return new() { EventType = SessionEventType.TurnStarted, ThreadId = threadId, TurnId = "turn-1" };
+            Started.TrySetResult();
             await Release.Task;
             yield return new() { EventType = SessionEventType.TurnCompleted, ThreadId = threadId, TurnId = "turn-1", Payload = new SessionTurn { Id = "turn-1" } };
         }

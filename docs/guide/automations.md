@@ -12,7 +12,7 @@ Automations run local work in your workspace, on a schedule or whenever you trig
 
 Ask DotCraft what to do and when, for example: “Every Friday at 9, summarize this week's changes.” The agent creates the automation and shows its schedule. Open **Automations** to edit it directly, pause it, or run it now. Manual setup is available from the same page.
 
-Follow-up requests continue an existing chat. Independent scheduled work starts a new chat for each run and shares memory across runs. Advanced settings let you select an [Agent Profile](./agent-profiles) and execution directory. The host running the automation must be online.
+When you schedule work in a chat, it runs in that chat by default. Ask for a new chat on each run to make the task independent. Independent runs share memory. Advanced settings let you select an [Agent Profile](./agent-profiles) and execution directory. The host running the automation must be online.
 
 ## Review task output
 
