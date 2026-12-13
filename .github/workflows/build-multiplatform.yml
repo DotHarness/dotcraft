@@ -10,6 +10,10 @@ on:
     types: [labeled]
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') && github.event_name != 'workflow_dispatch' }}
+
 jobs:
   test:
     name: test / ${{ matrix.suite }}
@@ -61,7 +65,7 @@ jobs:
 
   build:
     needs: test
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'build')
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'build'))
     strategy:
       fail-fast: false
       matrix:
@@ -317,7 +321,7 @@ jobs:
 
   android:
     needs: test
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'build')
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'build'))
     runs-on: ubuntu-latest
 
     steps:
