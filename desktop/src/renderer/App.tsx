@@ -485,6 +485,7 @@ export function App(): JSX.Element {
 
   useEffect(() => window.api.settings.onComposerPreferencesChanged((preferences) => {
     useComposerPreferencesStore.getState().hydrate(preferences)
+    useConductorModelStore.getState().hydrate(preferences)
   }), [])
 
   useEffect(() => {

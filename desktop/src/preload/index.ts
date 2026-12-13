@@ -327,6 +327,7 @@ export interface OpenNewChatPayload {
 }
 
 export interface ComposerPreferencesChangedPayload {
+  conductorModel: ModelSelection | null
   followUpQueueMode?: FollowUpQueueMode
   newTaskPrompt?: NewTaskPromptMode
   newChatApprovalPolicy?: 'prompt' | 'autoApprove'
