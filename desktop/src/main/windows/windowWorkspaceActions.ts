@@ -258,6 +258,7 @@ export async function clearWorkspaceSelection(ctx: DesktopWindowRuntime): Promis
   ctx.currentWorkspacePath = ''
 
   ctx.settings.lastForegroundEntry = 'welcome'
+  ctx.settings.lastSessionTarget = undefined
   ctx.app.persistWindowSettings(ctx.settings)
 
   const win = ctx.mainWindow

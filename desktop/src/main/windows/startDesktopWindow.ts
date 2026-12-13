@@ -19,6 +19,7 @@ import { registerVoiceIpc } from '../voice/voiceIpc'
 import { createWindowIpcMain } from '../windowIpc'
 import { registerThemeIpc } from '../themes/themeIpc'
 import { installThemeNavigationGuard } from '../themes/themeNavigation'
+import { shouldRestoreLastSession } from '../startupSessionRestore'
 import { hasRemoteEndpointArg, NO_WORKSPACE_ARG, resolveStartupWorkspacePath } from '../workspaceArgs'
 import { createWindowRuntime, type DesktopWindowRuntime } from './windowRuntime'
 import { deleteOwnedThread, ensureOwnedThread, setOwnedThreadPaused } from '../threadTasks/ownedThreadsWindow'
@@ -45,6 +46,17 @@ export function startDesktopWindow(
   if (workspace && isDefaultChatWorkspace(workspace)) workspace = ensureDefaultChatWorkspace()
   const remote = workspace ? ctx.buildInitialRemoteProject(ctx.settings, workspace) : null
   ctx.setActiveRemoteProject(remote)
+  ctx.restoreLastSession = shouldRestoreLastSession({
+    workspace,
+    argv,
+    settings: ctx.settings,
+    hasPendingNavigation: Boolean(
+      ctx.pendingWorkspaceOpenThread ||
+      ctx.pendingNewThreadLink ||
+      ctx.pendingChromeSettingsDeepLink ||
+      ctx.pendingPairingLink
+    )
+  })
   const status = ctx.getWorkspaceStatusForRenderer(workspace)
   const win = ctx.createWindow(workspace, status)
   ctx.mainWindow = win

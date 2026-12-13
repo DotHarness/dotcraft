@@ -52,6 +52,12 @@ import { normalizeLinkPreferences } from '../shared/desktopSettings'
 import { normalizeComposerTextDrafts } from '../shared/composerTextDrafts'
 import { normalizeFeatureGuides, type FeatureGuidesSettings } from '../shared/featureGuides'
 import { readModelSelection, type ModelSelection } from '../shared/modelPreference'
+import {
+  normalizeLastSessionTarget,
+  normalizeStartScreenMode,
+  type LastSessionTarget,
+  type StartScreenMode
+} from '../shared/startupSessionRestore'
 export type {
   BinarySource,
   BrowserUseApprovalMode,
@@ -134,6 +140,8 @@ export interface AppSettings extends SidebarThreadOrderSettings {
   visibleReasoningEfforts?: VisibleReasoningEffort[]
   lastWorkspacePath?: string
   lastForegroundEntry?: LastForegroundEntry
+  startScreen?: StartScreenMode
+  lastSessionTarget?: LastSessionTarget | null
   binarySource?: BinarySource
   appServerBinaryPath?: string
   connectionMode?: ConnectionMode
@@ -637,6 +645,8 @@ export function loadSettings(): AppSettings {
       const raw = JSON.parse(readFileSync(filePath, 'utf8')) as AppSettings
       raw.composerTextDrafts = normalizeComposerTextDrafts(raw.composerTextDrafts)
       raw.lastForegroundEntry = normalizeLastForegroundEntry(raw)
+      raw.startScreen = raw.startScreen === undefined ? undefined : normalizeStartScreenMode(raw.startScreen)
+      raw.lastSessionTarget = normalizeLastSessionTarget(raw.lastSessionTarget)
       raw.binarySource = normalizeBinarySource(raw)
       raw.connectionMode = normalizeConnectionMode(raw)
       raw.openTargetPreferences = normalizeOpenTargetPreferences(raw.openTargetPreferences)
@@ -714,6 +724,8 @@ export function saveSettings(settings: AppSettings): void {
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
     settings.binarySource = normalizeBinarySource(settings)
     settings.lastForegroundEntry = normalizeLastForegroundEntry(settings)
+    settings.startScreen = settings.startScreen === undefined ? undefined : normalizeStartScreenMode(settings.startScreen)
+    settings.lastSessionTarget = normalizeLastSessionTarget(settings.lastSessionTarget)
     settings.connectionMode = normalizeConnectionMode(settings)
     settings.openTargetPreferences = normalizeOpenTargetPreferences(settings.openTargetPreferences)
     settings.projectActionPreferences = normalizeProjectActionPreferences(settings.projectActionPreferences)

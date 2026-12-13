@@ -106,6 +106,13 @@ describe('application window ownership', () => {
     expect(manager.windows.size).toBe(3)
   })
 
+  it('reopens with empty argv when openWorkspace is called without a target and no window exists', async () => {
+    const { manager, create } = fixture()
+    await manager.openWorkspace()
+    expect(create).toHaveBeenCalledOnce()
+    expect(create.mock.calls[0][1]).toEqual([])
+  })
+
   it('stops admission and cleans every window once during application exit', async () => {
     const { manager, lifecycle, create } = fixture()
     const first = manager.open(['--workspace', '/one'])!

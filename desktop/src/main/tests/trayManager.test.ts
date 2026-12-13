@@ -113,7 +113,7 @@ describe('application-owned tray', () => {
       ;(fake.trays[0] as EventEmitter).emit('click')
       await Promise.resolve()
       await Promise.resolve()
-      expect(openWindow).toHaveBeenCalledWith('/one')
+      expect(openWindow).toHaveBeenCalledWith()
       tray.dispose()
       expect(signal?.aborted).toBe(true)
       expect(exit).not.toHaveBeenCalled()

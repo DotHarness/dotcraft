@@ -9,7 +9,13 @@ import { getThreadConversation } from '../stores/conversationStore'
 import { useThreadStore } from '../stores/threadStore'
 import { useUIStore } from '../stores/uiStore'
 import { useSubAgentStore } from '../stores/subAgentStore'
+import {
+  clearStartupRestoredThread,
+  isStartupRestoredThread,
+  notifyStartupRestoreTargetCleared
+} from '../stores/startupSessionRestoreState'
 import { openThreadState, prepareThreadState, releaseThreadState } from '../stores/threadState'
+import { isSubAgentThread } from '../utils/subAgentThreads'
 import { createWarmThreads, readyWarmThread, WARM_THREAD_SWEEP_MS, type WarmThreads } from '../stores/warmThreads'
 import { applyThreadHistoryHead } from '../stores/threadHistoryStore'
 import { applyThreadRestoration } from '../stores/applyThreadRestoration'
@@ -72,7 +78,8 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
       threadListWorkspaceKey: threads.threadListProjectKey,
       threadIds: threads.threadList.map(thread => thread.id)
     }, threadId, selected.current?.threadId === threadId && selected.current.ready
-      ? selected.current.target : readyWarmThread(warm, threadId)?.target)
+      ? selected.current.target : readyWarmThread(warm, threadId)?.target,
+    isStartupRestoredThread(threadId, latest.current.workspaceKey))
     const summary = threads.threadListProjectKey === latest.current.workspaceKey
       ? threads.threadList.find(thread => thread.id === threadId) : undefined
     return target ? { ...target, originChannel: summary?.originChannel ?? target.originChannel } : null
@@ -179,6 +186,9 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
     if (previous?.threadId === activeThreadId && isSameThreadObservationTarget(previous.target, target)) return
 
     finishThreadRestoration()
+    if (previous && previous.threadId !== activeThreadId) {
+      clearStartupRestoredThread(previous.threadId)
+    }
     if (previous) {
       const oldHeader = previous.thread
       if (previous.ready && oldHeader?.id === previous.threadId && !isHiddenThread(oldHeader)
@@ -244,6 +254,22 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
       && useThreadStore.getState().activeThreadId === threadId
       && isSameThreadObservationTarget(target, targetFor(threadId))
     let authoritative = false
+    const fallbackStartupRestore = (removeMissing = false): void => {
+      clearStartupRestoredThread(threadId)
+      finishThreadRestoration(gate, true)
+      useUIStore.getState().cancelPendingWelcomeTurnForThread(threadId)
+      release(threadId, target)
+      if (removeMissing) useThreadStore.getState().removeThread(threadId)
+      useThreadStore.getState().setActiveThreadId(null)
+      notifyStartupRestoreTargetCleared()
+      void window.api.settings.set({ lastSessionTarget: null }).catch(() => {})
+    }
+    const summary = useThreadStore.getState().threadList.find(thread => thread.id === threadId)
+    if (summary && isStartupRestoredThread(threadId)
+      && (summary.status === 'archived' || isHiddenThread(summary) || isSubAgentThread(summary))) {
+      fallbackStartupRestore()
+      return
+    }
     const previewStore = getThreadConversation(threadId)!
     const previewTurns = previewStore.getState().turns
     const preview = readThreadHistoryHead(
@@ -255,6 +281,10 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
       if (!isCurrent() || authoritative || previewTurns.length !== 0
         || getThreadConversation(threadId) !== previewStore
         || previewStore.getState().turns !== previewTurns) return
+      if (isStartupRestoredThread(threadId)
+        && (result.thread.status === 'archived' || isHiddenThread(result.thread) || isSubAgentThread(result.thread))) {
+        return
+      }
       useThreadStore.getState().setActiveThread(result.thread)
       previewStore.getState().setTurns(
         result.thread.turns.map(turn => wireTurnToConversationTurn(turn as unknown as Record<string, unknown>))
@@ -272,16 +302,20 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
     }
     const fail = (error: unknown): void => {
       if (!isCurrent()) return
+      const missing = readAppServerErrorFields(error).rpcCode === -32010
+      if (isStartupRestoredThread(threadId)) {
+        fallbackStartupRestore(missing)
+        return
+      }
       finishThreadRestoration(gate, true)
       useUIStore.getState().cancelPendingWelcomeTurnForThread(threadId)
-      if (readAppServerErrorFields(error).rpcCode === -32010) {
+      if (missing) {
         useThreadStore.getState().removeThread(threadId)
         addToast(translate(latest.current.locale, 'toast.threadNotFound'), 'warning')
       } else {
         useThreadStore.getState().setActiveThreadLoadError(threadId, describeAppServerError(latest.current.locale, error))
       }
     }
-    const summary = useThreadStore.getState().threadList.find(thread => thread.id === threadId)
     if (summary?.status === 'archived') {
       void preview.then(result => {
         if (!isCurrent()) return
@@ -308,6 +342,14 @@ export function useThreadRestoration(props: Props, warmThreads?: WarmThreads): {
           return
         }
         authoritative = true
+        const restoredThread = result.thread as unknown as Thread
+        if (isStartupRestoredThread(threadId)) {
+          if (restoredThread.status === 'archived' || isHiddenThread(restoredThread) || isSubAgentThread(restoredThread)) {
+            fallbackStartupRestore()
+            return
+          }
+          clearStartupRestoredThread(threadId)
+        }
         applyThreadRestorationBoundary(gate, () => {
           applyThreadRestoration(result)
           selection.ready = true

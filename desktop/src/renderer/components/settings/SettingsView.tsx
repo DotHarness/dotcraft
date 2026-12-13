@@ -99,6 +99,7 @@ import { ChatsFolderRow } from './panels/ChatsFolderRow'
 import { FeatureTipsRow } from './panels/FeatureTipsRow'
 import { ReasoningLevelsRows } from './panels/ReasoningLevelsRows'
 import { AutoInstallUpdatesRow } from './panels/AutoInstallUpdatesRow'
+import { StartScreenRow } from './panels/StartScreenRow'
 import { NotificationsSettingsGroup } from './panels/NotificationsSettingsGroup'
 import { useComposerPreferencesStore } from '../../stores/composerPreferencesStore'
 import { UsagePanel } from './panels/UsagePanel'
@@ -1439,6 +1440,8 @@ export function SettingsView({
                       />
                     }
                   />
+
+                  <StartScreenRow />
 
                   <DefaultOpenTargetRow />
 

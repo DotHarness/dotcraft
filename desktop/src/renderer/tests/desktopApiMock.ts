@@ -75,7 +75,13 @@ const APP_SERVER_DEFAULT: ApiOverrides<Api>['appServer'] = {
 export function installDesktopApiMock(overrides: ApiOverrides<Api>): Api {
   const api = strictApi({
     titleBarOverlayHeight: 0,
+    initialRestoreLastSession: false,
     ...overrides,
+    settings: {
+      get: () => Promise.resolve({}),
+      set: () => Promise.resolve(),
+      ...overrides.settings
+    },
     appServer: {
       ...APP_SERVER_DEFAULT,
       sendConnectionRequest: (_key: string, method: string, params: Record<string, unknown>, timeout?: number) => {
@@ -113,7 +119,14 @@ export function installDesktopApiMock(overrides: ApiOverrides<Api>): Api {
       onOwnedChannelChanged: () => () => undefined,
       ...overrides.threadTasks
     },
-    window: { onOpenThread: () => () => undefined, onOpenWhatsNew: () => () => undefined, ...overrides.window },
+    window: {
+      onOpenThread: () => () => undefined,
+      onOpenNewChat: () => () => undefined,
+      onOpenWhatsNew: () => () => undefined,
+      onVisibilityChanged: () => () => undefined,
+      getVisibilityState: () => Promise.resolve({ minimized: false, visible: true, focused: true }),
+      ...overrides.window
+    },
     satellites: { ...SATELLITES_DEFAULT, ...overrides.satellites },
     pairedComputers: { ...PAIRED_COMPUTERS_DEFAULT, ...overrides.pairedComputers },
     desktopPet: { ...DESKTOP_PET_DEFAULT, ...overrides.desktopPet },

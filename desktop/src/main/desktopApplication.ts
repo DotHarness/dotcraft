@@ -305,8 +305,10 @@ export class DesktopApplication implements DesktopApplicationServices {
         visibleReasoningEfforts: this.settings.visibleReasoningEfforts
       })
     }
-    const draftOnly = Object.keys(partial).length === 1 && partial.composerTextDrafts !== undefined
-    if (!draftOnly && partial.theme !== undefined) applyNativeThemeSource(nativeTheme, this.settings)
+    const quietOnly =
+      Object.keys(partial).length > 0 &&
+      Object.keys(partial).every((key) => key === 'composerTextDrafts' || key === 'lastSessionTarget')
+    if (!quietOnly && partial.theme !== undefined) applyNativeThemeSource(nativeTheme, this.settings)
     for (const window of this.windows.values()) {
       const update =
         window === owner
@@ -322,9 +324,9 @@ export class DesktopApplication implements DesktopApplicationServices {
         const theme = resolveInitialTheme(this.settings, nativeTheme.shouldUseDarkColors)
         applyNativeChromeTheme(win, theme, resolveThemeSurface(this.settings, theme))
       }
-      if (!draftOnly) window.emitWorkspaceProjects()
+      if (!quietOnly) window.emitWorkspaceProjects()
     }
-    if (draftOnly) return
+    if (quietOnly) return
     if (partial.voice !== undefined) refreshVoiceChatGptAvailability()
     if (partial.autoInstallUpdates !== undefined) this.updater?.refreshAutoInstall()
     if (!this.lifecycle.isStopping) void this.tray?.refresh()

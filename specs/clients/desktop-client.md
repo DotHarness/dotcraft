@@ -97,6 +97,14 @@ Desktop is a host adapter over the TypeScript SDK. Its AppServer and Hub transpo
 - Conversation content becomes visible after protocol initialization and workspace readiness. Git controls load branch data independently, and page-code prefetch uses delayed idle scheduling.
 - Startup diagnostics record local ensure, protocol initialization, foreground list, and selected-content data readiness separately. Diagnostics contain stage, workspace identity and elapsed time; transport URLs, tokens and conversation contents are excluded.
 
+#### Last session startup restore
+
+- Desktop remembers the last focused main window's active restorable session target (`projectKey`, built-in `mainView`, and active non-archived, non-hidden, non-sub-agent `threadId`) in desktop settings as the user navigates. Returning to New Chat or Welcome clears the remembered target.
+- In General settings, **Start screen** defaults to **Last item** and can be switched to **New chat**.
+- On cold launch or window reactivation when no main window is open, Main enables one-shot last-session restore only when **Start screen** is **Last item**, a foreground workspace is resolved, and no explicit override (`--workspace`, `--no-workspace`, `--remote`, `dotcraft://` deep link, or explicit new-window launch) is present.
+- Once the foreground workspace connection is ready, the renderer consumes the restore intent once and restores the remembered conversation or built-in view only when its `projectKey` matches the connected foreground workspace and the user has not already navigated elsewhere. Conversation restoration starts immediately without waiting for full sidebar pagination.
+- If a startup-restored conversation is missing, archived, hidden, a sub-agent thread, or fails to open while still selected, Desktop silently falls back to New Chat without a warning toast and clears the stale remembered target.
+
 #### Recent project startup restore
 
 - Once the initial foreground workspace is connected, local or remote, Desktop makes one best-effort restoration pass per application launch. Startup eligibility remains pending while that workspace requires setup; completing setup triggers restoration from the normal foreground-ready path. A local foreground project counts toward a maximum of four local projects. Chats and a remote foreground project do not. Remaining candidates come from Hub's registered local projects, ordered by descending `lastOpenedAt`, excluding Chats, missing directories, and workspaces requiring setup. Background restoration never records an open or changes recency, project ordering, foreground selection, or selected conversation.

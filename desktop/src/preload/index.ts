@@ -35,6 +35,11 @@ import { resolveThemeMode, type ThemeMode } from '../shared/theme'
 import type { ComposerEffectsMode, ComposerTypingEffect } from '../shared/appearance'
 import { readInitialWorkspaceStatusFromArgv } from '../shared/initialWorkspaceStatus'
 import { INITIAL_CDP_DEBUGGING_ARG } from '../shared/initialCdpDebugging'
+import {
+  RESTORE_LAST_SESSION_ARG,
+  type LastSessionTarget,
+  type StartScreenMode
+} from '../shared/startupSessionRestore'
 import { localeToHtmlLang, normalizeLocale, type AppLocale } from '../shared/locales'
 import { deriveThemeProperties } from '../shared/themeDerive'
 import {
@@ -287,6 +292,7 @@ const initialNativePrefersDark = readInitialNativePrefersDark()
 const initialLocale = readInitialLocale()
 const initialAppearance = readInitialAppearance()
 const initialCdpDebuggingEnabled = process.argv.includes(INITIAL_CDP_DEBUGGING_ARG)
+const initialRestoreLastSession = process.argv.includes(RESTORE_LAST_SESSION_ARG)
 const initialWorkspaceStatus = readInitialWorkspaceStatusFromArgv(process.argv) as WorkspaceStatusPayload
 
 function applyInitialDocumentState(): void {
@@ -491,6 +497,8 @@ const api = {
   initialLocale,
 
   initialCdpDebuggingEnabled,
+
+  initialRestoreLastSession,
 
   initialWorkspaceStatus,
 
@@ -1564,6 +1572,8 @@ const api = {
       binarySource?: BinarySource
       appServerBinaryPath?: string
       lastWorkspacePath?: string
+      startScreen?: StartScreenMode
+      lastSessionTarget?: LastSessionTarget | null
       connectionMode?: ConnectionMode
       webSocket?: {
         host?: string
@@ -1666,6 +1676,8 @@ const api = {
       composerTextDrafts?: Record<string, string>
       binarySource?: BinarySource
       appServerBinaryPath?: string
+      startScreen?: StartScreenMode
+      lastSessionTarget?: LastSessionTarget | null
       connectionMode?: ConnectionMode
       webSocket?: {
         host?: string

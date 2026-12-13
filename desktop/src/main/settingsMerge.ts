@@ -3,6 +3,7 @@ import { normalizeLocale } from '../shared/locales'
 import { mergeOpenTargetPreferences } from '../shared/openTargets'
 import { normalizeComposerTextDrafts } from '../shared/composerTextDrafts'
 import { normalizeProjectAppearances } from '../shared/projectAppearance'
+import { normalizeLastSessionTarget, normalizeStartScreenMode } from '../shared/startupSessionRestore'
 
 export function mergeUpdatedSettings(current: AppSettings, partial: Partial<AppSettings>): Partial<AppSettings> {
   const next: Partial<AppSettings> = { ...partial }
@@ -97,6 +98,14 @@ export function mergeUpdatedSettings(current: AppSettings, partial: Partial<AppS
       ...(current.turnBookmarksByThread ?? {}),
       ...partial.turnBookmarksByThread
     }
+  }
+
+  if ('startScreen' in partial) {
+    next.startScreen = normalizeStartScreenMode(partial.startScreen)
+  }
+
+  if ('lastSessionTarget' in partial) {
+    next.lastSessionTarget = normalizeLastSessionTarget(partial.lastSessionTarget)
   }
 
   return next

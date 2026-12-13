@@ -53,6 +53,7 @@ export interface DesktopWindowState {
   secondaryRefreshTimer: ReturnType<typeof setTimeout> | null
   startupProjectStates: Map<string, ProjectRestoreState>
   startupProjectRestore?: 'pending' | 'running'
+  restoreLastSession: boolean
   pendingChromeSettingsDeepLink: boolean
   pendingPairingLink: string | null
   pendingWorkspaceOpenThread: { projectKey: string; threadId: string } | null
@@ -142,6 +143,7 @@ export function createWindowRuntime(app: DesktopApplicationServices, argv: strin
     hubEventAbortController: null,
     secondaryRefreshTimer: null,
     startupProjectStates: new Map(),
+    restoreLastSession: false,
     pendingChromeSettingsDeepLink: false,
     pendingPairingLink: null,
     pendingWorkspaceOpenThread: workspaceLink?.threadId

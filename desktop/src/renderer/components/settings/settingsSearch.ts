@@ -22,6 +22,7 @@ interface SectionEntry {
 
 const SECTION_ENTRIES: SectionEntry[] = [
   { panel: 'general', key: 'settings.language', keywords: 'locale' },
+  { panel: 'general', key: 'settings.general.startScreen', keywords: 'startup launch reopen last session' },
   { panel: 'general', key: 'settings.notifications.title' },
   { panel: 'general', key: 'settings.group.composer', keywords: 'follow up interrupt' },
   { panel: 'general', key: 'settings.general.showInMenuBar', keywords: 'tray' },

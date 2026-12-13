@@ -54,7 +54,7 @@ export class DesktopWindowManager {
       this.open([buildWorkspaceOpenDeepLink(workspacePath, threadId)])
       return
     }
-    this.open([NO_WORKSPACE_ARG])
+    this.open([])
   }
 
   async routeLaunch(argv: string[], initial = false): Promise<void> {

@@ -13,6 +13,7 @@ import { useThreadStore } from '../stores/threadStore'
 import { useUIStore, type PendingProjectThreadOpen } from '../stores/uiStore'
 import { createWarmThreads, readyWarmThread } from '../stores/warmThreads'
 import { canReloadForegroundThreadList, useForegroundThreadList } from './useForegroundThreadList'
+import { useStartupSessionRestore } from './useStartupSessionRestore'
 import { useThreadRestoration } from './useThreadRestoration'
 
 interface Props {
@@ -112,6 +113,8 @@ export function useForegroundThreadNavigation(props: Props) {
     useThreadStore.getState().setActiveThreadId(consumed.threadId)
   }, [identityKey, connectionKey, connectionId, status, foregroundReady, workspaceKey,
     remoteWorkspace, pending, invalidateThreadList, warm])
+
+  useStartupSessionRestore({ workspaceKey, foregroundReady, capabilities })
 
   const restoration = useThreadRestoration({ workspaceKey, protocolWorkspacePath, locale }, warm)
 

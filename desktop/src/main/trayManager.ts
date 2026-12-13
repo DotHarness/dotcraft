@@ -223,11 +223,7 @@ export function createDesktopTray(host: DesktopTrayHost): DesktopTray {
         if (process.platform === 'darwin') icon.setTemplateImage(true)
         tray = new Tray(icon)
         tray.on('click', () => {
-          void host
-            .getHubClient()
-            .listProjects()
-            .then((projects) => host.openWindow(projects[0]?.path ?? host.getSettings().lastWorkspacePath))
-            .catch(() => host.openWindow())
+          void host.openWindow()
         })
         buildMenu([], [], 0)
       }

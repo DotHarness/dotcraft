@@ -22,7 +22,8 @@ export interface ActiveThreadObservationState {
 export function resolveThreadObservationTarget(
   state: ActiveThreadObservationState,
   threadId: string,
-  retained?: ThreadObservationTarget
+  retained?: ThreadObservationTarget,
+  allowUnlisted = false
 ): ThreadObservationTarget | null {
   if (!state.connected || !state.connectionKey || !state.connectionId) return null
   if (!state.workspaceKey || normalizeWorkspaceProjectKey(state.connectionKey) !== state.workspaceKey) return null
@@ -30,8 +31,10 @@ export function resolveThreadObservationTarget(
     && retained.connectionKey === state.connectionKey && retained.connectionId === state.connectionId) {
     return { ...retained, capabilities: state.capabilities }
   }
-  if (state.threadListWorkspaceKey !== state.workspaceKey) return null
-  if (!state.threadIds.includes(threadId)) return null
+  if (!allowUnlisted) {
+    if (state.threadListWorkspaceKey !== state.workspaceKey) return null
+    if (!state.threadIds.includes(threadId)) return null
+  }
 
   return {
     threadId, workspaceKey: state.workspaceKey,

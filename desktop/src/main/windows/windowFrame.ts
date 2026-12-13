@@ -5,6 +5,7 @@ import { join } from 'path'
 import { normalizeAccentHex, normalizeInterfaceZoom } from '../../shared/appearance'
 import { INITIAL_CDP_DEBUGGING_ARG } from '../../shared/initialCdpDebugging'
 import { encodeInitialWorkspaceStatusArg } from '../../shared/initialWorkspaceStatus'
+import { RESTORE_LAST_SESSION_ARG } from '../../shared/startupSessionRestore'
 import { normalizeLocale, translate } from '../../shared/locales'
 import { resolveThemeMode } from '../../shared/theme'
 import { EMPTY_THEME_SEEDS } from '../../shared/themeSeed'
@@ -81,6 +82,7 @@ export function createWindow(
         `--dotcraft-appearance=${encodeURIComponent(JSON.stringify(initialAppearance))}`,
         `--dotcraft-initial-locale=${initialLocale}`,
         ...(cdpDebuggingEnabled ? [INITIAL_CDP_DEBUGGING_ARG] : []),
+        ...(ctx.restoreLastSession ? [RESTORE_LAST_SESSION_ARG] : []),
         encodeInitialWorkspaceStatusArg(initialWorkspaceStatus)
       ],
       sandbox: false,
