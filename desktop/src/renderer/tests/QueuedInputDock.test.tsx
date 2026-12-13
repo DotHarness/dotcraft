@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueuedInputDock } from '../components/conversation/QueuedInputDock'
 import { LocaleProvider } from '../contexts/LocaleContext'
@@ -28,6 +28,7 @@ describe('QueuedInputDock', () => {
   })
 
   afterEach(() => {
+    vi.unstubAllGlobals()
     vi.useRealTimers()
     cleanup()
   })
@@ -45,7 +46,7 @@ describe('QueuedInputDock', () => {
     )
 
     expect(screen.queryByRole('button', { name: 'Reorder queued message' })).not.toBeInTheDocument()
-    expect(screen.getByText('Check loading states')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Steer' })).toBeEnabled()
   })
 
   it('invokes resume from the paused queue banner', () => {
@@ -64,43 +65,28 @@ describe('QueuedInputDock', () => {
     expect(onResume).toHaveBeenCalledTimes(1)
   })
 
-  it('shows inline image thumbnails and full hover preview popover for multi-line messages', () => {
+  it('keeps images in the row and only the full message text in the hover preview', () => {
     vi.useFakeTimers()
-    const longMultiline = [
-      'First line explaining the root cause in detail with more than ninety characters so nothing is clipped off.',
-      'Second line listing the follow-up verification steps.'
-    ].join('\n')
-
+    const text = 'Compare the screenshots.\nCheck the second one.'
+    const item = makeQueued({
+      id: 'q-img',
+      displayText: text,
+      nativeInputParts: [{ type: 'image', url: TINY_PNG_DATA_URL }, { type: 'text', text }]
+    })
     render(
-      <LocaleProvider>
-        <QueuedInputDock
-          queuedInputs={[
-            makeQueued({
-              id: 'q-img',
-              displayText: longMultiline,
-              nativeInputParts: [
-                { type: 'image', url: TINY_PNG_DATA_URL },
-                { type: 'text', text: longMultiline }
-              ]
-            })
-          ]}
-          onQueueSteer={vi.fn()}
-          onQueueRemove={vi.fn()}
-        />
+      <LocaleProvider loadSettings={false}>
+        <QueuedInputDock queuedInputs={[item]} />
       </LocaleProvider>
     )
 
-    expect(screen.getByAltText('Image attachment')).toHaveAttribute('src', TINY_PNG_DATA_URL)
-
-    const label = screen.getByText(longMultiline.replace(/\s+/g, ' ').trim())
+    const label = screen.getByText(/Compare the screenshots/)
     fireEvent.mouseEnter(label)
-    act(() => {
-      vi.advanceTimersByTime(500)
-    })
+    act(() => { vi.advanceTimersByTime(500) })
 
     const dialog = screen.getByRole('dialog', { name: 'Queued message preview' })
-    expect(dialog).toHaveTextContent('First line explaining the root cause')
-    expect(dialog).toHaveTextContent('Second line listing the follow-up verification steps.')
+    expect(dialog.textContent).toBe(text)
+    expect(screen.getByRole('button', { name: 'View attached image 1' })).toBeInTheDocument()
+    expect(within(dialog).queryByRole('img')).toBeNull()
 
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: 'Queued message preview' })).not.toBeInTheDocument()
@@ -125,26 +111,40 @@ describe('QueuedInputDock', () => {
     expect(onReorder).toHaveBeenCalledWith(['q-2', 'q-1'])
   })
 
-  it('resolves localImage attachments into inline thumbnails', async () => {
+  it('copies the selected local attachment and suppresses the text preview while its menu is open', async () => {
+    const write = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { write } })
+    vi.stubGlobal('ClipboardItem', class {
+      constructor(readonly data: Record<string, Blob>) {}
+    })
+    const item = makeQueued({
+      id: 'q-local-img',
+      displayText: 'Compare these images.\nCheck the second one.',
+      nativeInputParts: [
+        { type: 'image', url: 'data:image/png;base64,QQ==' },
+        { type: 'localImage', path: 'shot.png', mimeType: 'image/png', fileName: 'shot.png' }
+      ]
+    })
     render(
-      <LocaleProvider>
-        <QueuedInputDock
-          queuedInputs={[
-            makeQueued({
-              id: 'q-local-img',
-              displayText: 'Inspect this screenshot',
-              nativeInputParts: [
-                { type: 'localImage', path: '/tmp/shot.png', mimeType: 'image/png', fileName: 'shot.png' },
-                { type: 'text', text: 'Inspect this screenshot' }
-              ]
-            })
-          ]}
-        />
+      <LocaleProvider loadSettings={false}>
+        <QueuedInputDock queuedInputs={[item]} />
       </LocaleProvider>
     )
 
-    await waitFor(() => {
-      expect(screen.getByAltText('Image attachment')).toHaveAttribute('src', TINY_PNG_DATA_URL)
-    })
+    const second = await screen.findByRole('button', { name: 'View attached image 2' })
+    fireEvent.contextMenu(second)
+    const copy = screen.getByRole('menuitem', { name: 'Copy image' })
+    vi.useFakeTimers()
+    fireEvent.mouseEnter(screen.getByText(/Compare these images/))
+    act(() => { vi.advanceTimersByTime(500) })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    vi.useRealTimers()
+
+    fireEvent.click(copy)
+    await waitFor(() => expect(write).toHaveBeenCalledOnce())
+    const [copied] = write.mock.calls[0][0]
+    const bytes = await copied.data['image/png'].arrayBuffer()
+    expect(btoa(String.fromCharCode(...new Uint8Array(bytes)))).toBe(TINY_PNG_DATA_URL.split(',')[1])
+    expect(window.api.workspace.readImageAsDataUrl).toHaveBeenCalledOnce()
   })
 })

@@ -169,8 +169,21 @@
   border-radius: 5px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface);
-  object-fit: cover;
+  padding: 0;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.thumb:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.thumb img {
   display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .labelTrigger {
@@ -208,8 +221,12 @@
 .previewPopover {
   position: fixed;
   z-index: 10020;
-  width: min(432px, calc(100vw - 24px));
-  max-height: min(24rem, 45vh);
+  --preview-width: min(432px, calc(100vw - 24px));
+  position-area: top;
+  place-self: end start;
+  left: clamp(12px, anchor(var(--queue-preview-label) left), calc(100vw - var(--preview-width) - 12px));
+  width: var(--preview-width);
+  max-height: min(24rem, 45vh, calc(100% - 12px));
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 12px 14px;
@@ -227,23 +244,6 @@
   overflow-wrap: anywhere;
   user-select: text;
   box-sizing: border-box;
-}
-
-.previewThumbs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.previewThumb {
-  width: 48px;
-  height: 48px;
-  border-radius: 7px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  object-fit: cover;
-  display: block;
 }
 
 @media (prefers-reduced-motion: reduce) {

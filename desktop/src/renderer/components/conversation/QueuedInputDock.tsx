@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useId, useMemo, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import {
   closestCenter,
@@ -18,6 +18,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { CornerDownRight, GripVertical, MessagesSquare, Pause, Pencil, Play, Send, Trash2 } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { Spinner } from '../ui/Spinner'
+import { useTransientOverlay } from '../../hooks/useTransientOverlay'
 import { useT } from '../../contexts/LocaleContext'
 import type { QueuedTurnInput } from '../../types/conversation'
 import { isOptimisticQueuedInput } from '../../stores/optimisticMessages'
@@ -28,26 +29,18 @@ import { ContextMenu, type ContextMenuEntry, type ContextMenuPosition } from '..
 import { RunningShimmer } from '../ui/RunningShimmer'
 import { projectInputParts } from '../../utils/inputPresentation'
 import { parseAsyncQuestionReply } from '../../utils/asyncQuestions'
-import { attachmentImageScope, ImageReadScopeContext, loadScopedImageDataUrl } from './imagePreview/galleryImages'
+import type { GalleryImage } from './imagePreview/galleryImages'
+import { QueuedImageThumbnails } from './QueuedImageThumbnails'
 import styles from './QueuedInputDock.module.css'
 
 const EMPTY_QUEUED_INPUTS: QueuedTurnInput[] = []
 const PREVIEW_OPEN_DELAY_MS = 450
 const PREVIEW_CLOSE_DELAY_MS = 140
-const PREVIEW_MAX_WIDTH = 432
-const PREVIEW_VIEWPORT_MARGIN = 12
-const PREVIEW_GAP = 8
-
-interface QueuedImageRef {
-  key: string
-  src?: string
-  localPath?: string
-}
 
 interface QueuedPresentation {
   singleLine: string
   fullText: string
-  images: QueuedImageRef[]
+  images: GalleryImage[]
 }
 
 interface QueuedInputDockProps {
@@ -78,6 +71,7 @@ export function QueuedInputDock({
   attachedAbove = false
 }: QueuedInputDockProps): JSX.Element | null {
   const t = useT()
+  const dockAnchor = `--queue-dock-${useId()}`
   const queuedIds = useMemo(() => queuedInputs.map((item) => item.id), [queuedInputs])
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } })
@@ -108,7 +102,8 @@ export function QueuedInputDock({
 
   return (
     <div
-      data-testid="subagent-dock"
+      data-queued-input-dock
+      style={{ anchorName: dockAnchor }}
       className={attachedAbove ? `${styles.frame} ${styles.attachedAbove}` : styles.frame}
     >
       <div className={styles.scrollArea}>
@@ -140,6 +135,7 @@ export function QueuedInputDock({
               {queuedInputs.map((item) => (
                 <QueuedInputDockRow
                   key={item.id}
+                  dockAnchor={dockAnchor}
                   item={item}
                   presentation={presentQueuedInput(item, t)}
                   canReorderList={canReorderList}
@@ -182,49 +178,8 @@ function FollowUpIcon(): JSX.Element {
   )
 }
 
-function QueuedImageThumbnail({
-  image,
-  threadId,
-  className,
-  alt
-}: {
-  image: QueuedImageRef
-  threadId: string
-  className: string
-  alt: string
-}): JSX.Element | null {
-  const imageScope = useContext(ImageReadScopeContext)
-  const [resolvedSrc, setResolvedSrc] = useState(image.src ?? '')
-
-  useEffect(() => {
-    let active = true
-    if (image.src) {
-      setResolvedSrc(image.src)
-      return () => { active = false }
-    }
-    setResolvedSrc('')
-    if (!image.localPath) return () => { active = false }
-    void loadScopedImageDataUrl(image.localPath, imageScope ?? attachmentImageScope(threadId))
-      .then((result) => {
-        if (active) setResolvedSrc(result)
-      })
-      .catch(() => undefined)
-    return () => { active = false }
-  }, [image.src, image.localPath, imageScope, threadId])
-
-  if (!resolvedSrc) return null
-  return (
-    <img
-      src={resolvedSrc}
-      alt={alt}
-      className={className}
-      draggable={false}
-      onError={() => setResolvedSrc('')}
-    />
-  )
-}
-
 function QueuedInputDockRow({
+  dockAnchor,
   item,
   presentation,
   canReorderList,
@@ -236,6 +191,7 @@ function QueuedInputDockRow({
   onKeyboardMove,
   editing
 }: {
+  dockAnchor: string
   item: QueuedTurnInput
   presentation: QueuedPresentation
   canReorderList: boolean
@@ -265,106 +221,18 @@ function QueuedInputDockRow({
   } = useSortable({ id: item.id, disabled: !isReorderable })
 
   const [menuPosition, setMenuPosition] = useState<ContextMenuPosition | null>(null)
-  const labelRef = useRef<HTMLSpanElement>(null)
-  const popoverRef = useRef<HTMLDivElement>(null)
-  const [previewOpen, setPreviewOpen] = useState(false)
-  const [previewPos, setPreviewPos] = useState<{ left: number; bottom: number } | null>(null)
-  const openTimerRef = useRef<number | null>(null)
-  const closeTimerRef = useRef<number | null>(null)
+  const { anchorRef, overlayRef, visible, scheduleOpen, scheduleClose, open, cancelClose } =
+    useTransientOverlay<HTMLSpanElement, HTMLDivElement>({
+      disabled: isDragging || !presentation.fullText,
+      interactive: true,
+      openDelayMs: PREVIEW_OPEN_DELAY_MS,
+      closeDelayMs: PREVIEW_CLOSE_DELAY_MS
+    })
+  const labelAnchor = `--queue-label-${useId()}`
 
-  const clearPreviewTimers = useCallback((): void => {
-    if (openTimerRef.current !== null) {
-      window.clearTimeout(openTimerRef.current)
-      openTimerRef.current = null
-    }
-    if (closeTimerRef.current !== null) {
-      window.clearTimeout(closeTimerRef.current)
-      closeTimerRef.current = null
-    }
-  }, [])
-
-  const isPreviewable = useCallback((): boolean => {
-    if (!presentation.fullText) return false
-    if (presentation.fullText !== presentation.singleLine) return true
-    const el = labelRef.current
-    return Boolean(el && el.scrollWidth > el.clientWidth + 1)
-  }, [presentation.fullText, presentation.singleLine])
-
-  const computePreviewPos = useCallback((): { left: number; bottom: number } | null => {
-    const el = labelRef.current
-    if (!el) return null
-    const rect = el.getBoundingClientRect()
-    const width = Math.min(PREVIEW_MAX_WIDTH, window.innerWidth - PREVIEW_VIEWPORT_MARGIN * 2)
-    const left = Math.max(
-      PREVIEW_VIEWPORT_MARGIN,
-      Math.min(rect.left, window.innerWidth - width - PREVIEW_VIEWPORT_MARGIN)
-    )
-    const bottom = Math.max(PREVIEW_VIEWPORT_MARGIN, window.innerHeight - rect.top + PREVIEW_GAP)
-    return { left, bottom }
-  }, [])
-
-  const openPreviewNow = useCallback((): void => {
-    clearPreviewTimers()
-    if (isDragging || !isPreviewable()) return
-    const pos = computePreviewPos()
-    if (!pos) return
-    setPreviewPos(pos)
-    setPreviewOpen(true)
-  }, [clearPreviewTimers, computePreviewPos, isDragging, isPreviewable])
-
-  const schedulePreviewOpen = useCallback((): void => {
-    clearPreviewTimers()
-    if (isDragging || !isPreviewable()) return
-    openTimerRef.current = window.setTimeout(() => {
-      openTimerRef.current = null
-      openPreviewNow()
-    }, PREVIEW_OPEN_DELAY_MS)
-  }, [clearPreviewTimers, isDragging, isPreviewable, openPreviewNow])
-
-  const schedulePreviewClose = useCallback((): void => {
-    clearPreviewTimers()
-    closeTimerRef.current = window.setTimeout(() => {
-      closeTimerRef.current = null
-      setPreviewOpen(false)
-    }, PREVIEW_CLOSE_DELAY_MS)
-  }, [clearPreviewTimers])
-
-  useEffect(() => clearPreviewTimers, [clearPreviewTimers])
-
-  useEffect(() => {
-    if (isDragging && previewOpen) {
-      clearPreviewTimers()
-      setPreviewOpen(false)
-    }
-  }, [clearPreviewTimers, isDragging, previewOpen])
-
-  useLayoutEffect(() => {
-    if (!previewOpen) return
-    const reposition = (): void => {
-      const pos = computePreviewPos()
-      if (pos) setPreviewPos(pos)
-    }
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        clearPreviewTimers()
-        setPreviewOpen(false)
-      }
-    }
-    const handlePointerDown = (event: MouseEvent): void => {
-      const target = event.target as Node | null
-      if (target && (popoverRef.current?.contains(target) || labelRef.current?.contains(target))) return
-      clearPreviewTimers()
-      setPreviewOpen(false)
-    }
-    window.addEventListener('resize', reposition)
-    document.addEventListener('keydown', handleKeyDown, true)
-    document.addEventListener('mousedown', handlePointerDown, true)
-    return () => {
-      window.removeEventListener('resize', reposition)
-      document.removeEventListener('keydown', handleKeyDown, true)
-      document.removeEventListener('mousedown', handlePointerDown, true)
-    }
-  }, [clearPreviewTimers, computePreviewPos, previewOpen])
+  function isPreviewable(label: HTMLSpanElement): boolean {
+    return presentation.fullText !== presentation.singleLine || label.scrollWidth > label.clientWidth + 1
+  }
 
   const menuEntries: ContextMenuEntry[] = []
   if (onSendNow) {
@@ -396,8 +264,6 @@ function QueuedInputDockRow({
     transform: CSS.Transform.toString(transform),
     transition
   }
-
-  const imageAlt = t('composer.queueImagePreview')
 
   return (
     <div
@@ -444,26 +310,16 @@ function QueuedInputDockRow({
 
       <div className={styles.content}>
         {presentation.images.length > 0 && (
-          <div className={styles.thumbs}>
-            {presentation.images.map((image) => (
-              <QueuedImageThumbnail
-                key={image.key}
-                image={image}
-                threadId={item.threadId}
-                className={styles.thumb}
-                alt={imageAlt}
-              />
-            ))}
-          </div>
+          <QueuedImageThumbnails images={presentation.images} threadId={item.threadId} />
         )}
         <span
-          ref={labelRef}
+          ref={anchorRef}
+          data-queued-input-text
+          style={{ anchorName: labelAnchor }}
           className={styles.labelTrigger}
-          onMouseEnter={schedulePreviewOpen}
-          onMouseLeave={schedulePreviewClose}
-          onClick={() => {
-            if (isPreviewable()) openPreviewNow()
-          }}
+          onMouseEnter={(event) => { if (isPreviewable(event.currentTarget)) scheduleOpen() }}
+          onMouseLeave={scheduleClose}
+          onClick={(event) => { if (isPreviewable(event.currentTarget)) open() }}
         >
           {presentation.singleLine}
         </span>
@@ -519,30 +375,17 @@ function QueuedInputDockRow({
         )}
       </div>
 
-      {previewOpen && previewPos && createPortal(
+      {visible && createPortal(
         <div
-          ref={popoverRef}
+          ref={overlayRef}
           role="dialog"
           aria-label={t('composer.queuePreviewAria')}
           className={styles.previewPopover}
-          style={{ left: previewPos.left, bottom: previewPos.bottom }}
-          onMouseEnter={clearPreviewTimers}
-          onMouseLeave={schedulePreviewClose}
+          style={{ positionAnchor: dockAnchor, '--queue-preview-label': labelAnchor } as CSSProperties}
+          onMouseEnter={cancelClose}
+          onMouseLeave={scheduleClose}
         >
-          {presentation.images.length > 0 && (
-            <div className={styles.previewThumbs}>
-              {presentation.images.map((image) => (
-                <QueuedImageThumbnail
-                  key={`preview-${image.key}`}
-                  image={image}
-                  threadId={item.threadId}
-                  className={styles.previewThumb}
-                  alt={imageAlt}
-                />
-              ))}
-            </div>
-          )}
-          <div>{presentation.fullText}</div>
+          {presentation.fullText}
         </div>,
         document.body
       )}
@@ -562,12 +405,12 @@ function presentQueuedInput(
   const decoded = projectInputParts(parts)
   const replies = parseAsyncQuestionReply(item.displayText)
 
-  const images: QueuedImageRef[] = []
+  const images: GalleryImage[] = []
   parts.forEach((part, index) => {
     if (part.type === 'image' && part.url) {
       images.push({ key: `img-${index}-${part.url.slice(0, 24)}`, src: part.url })
     } else if (part.type === 'localImage' && part.path) {
-      images.push({ key: `local-${index}-${part.path}`, localPath: part.path })
+      images.push({ key: `local-${index}-${part.path}`, localPath: part.path, title: part.fileName })
     }
   })
   decoded.contexts.forEach((context, cIndex) => {

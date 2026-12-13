@@ -1,5 +1,5 @@
 ---
-version: "0.20.0"
+version: "0.21.0"
 name: "DotCraft Desktop"
 description: "Quiet operational desktop UI for repeated agent work."
 colors:
@@ -1390,6 +1390,11 @@ and state already say.
   microphone, and send or stop stay available. The context row below the card
   stays on one line the same way, dropping secondary labels and status before
   project and location, with accessible names kept for icon-only controls.
+- Queued messages show image thumbnails to the left of the one-line message.
+  Hovering or clicking truncated or multiline text opens a scrollable preview
+  of the full text alone. Its bottom edge meets the top edge of the queue
+  without a gap or overlap, including when the queue has multiple rows.
+  Thumbnails stay in the row. A message with only attachments has no text preview.
 - The primary composer uses `--composer-input-rest-border`, so the light theme
   has a subtle frame while the dark theme can stay effectively frameless. Focus and
   hover leave that frame unchanged; the caret is the focus cue.

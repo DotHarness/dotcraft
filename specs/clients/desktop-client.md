@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.20.0 |
+| **Version** | 0.21.0 |
 | **Status** | Living |
 | **Date** | 2026-12-13 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
@@ -408,6 +408,7 @@ When a native product surface opens a Thread, it supplies the Thread id and cano
 - The client prevents submission of an empty turn.
 - The composer placeholder is one short shared invitation. It changes only when input means something else, in priority order: connecting, waiting on an approval or answer, composing a thread goal, then Plan mode.
 - A submission while the thread is running follows [Composer System Actions](#513-composer-system-actions); the path taken is visible before submission.
+- Queued image thumbnails use the composer attachment actions. Clicking opens the image. The context menu offers Open image, Copy image where the clipboard supports it, and Download a copy. Actions target the original image in that queued message and leave the draft and queue unchanged.
 - If attachments cannot be preserved in a queued or deferred path, the user is warned before sending.
 
 ### 5.6 Approval Handling

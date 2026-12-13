@@ -11,10 +11,11 @@ interface ImagePreviewControls {
   overlay: ReactNode
 }
 
-export function useImagePreview(): ImagePreviewControls {
+export function useImagePreview(source: 'conversation' | 'attachment' = 'conversation'): ImagePreviewControls {
   const t = useT()
   const locale = useLocale()
-  const getConversationImages = useContext(ConversationImagesContext)
+  const conversationImages = useContext(ConversationImagesContext)
+  const getConversationImages = source === 'conversation' ? conversationImages : null
   const [preview, setPreview] = useState<{ images: GalleryImage[]; index: number } | null>(null)
   const [menu, setMenu] = useState<{
     position: ContextMenuPosition
@@ -46,6 +47,7 @@ export function useImagePreview(): ImagePreviewControls {
           items={imageContextMenuEntries(menu.image, {
             t,
             locale,
+            allowAddToChat: source === 'conversation',
             onOpen: () => open(menu.image, menu.local)
           })}
           position={menu.position}
