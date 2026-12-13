@@ -8,10 +8,17 @@ import { TurnWorkingLine } from './TurnWorkingLine'
 import { TurnStatusSeat } from './TurnStatusSeat'
 import { turnThinkingLabel } from './turnThinkingStatus'
 import { ToolCallCard, type ShellRuntimeScope } from './ToolCallCard'
-import { isMcpAppCandidate } from '../../utils/mcpAppCandidate'
 import { AgentMessage } from './AgentMessage'
-import { TurnActivitySummary } from './TurnActivitySummary'
+import { TurnActivityFold, TurnActivitySummary, type TurnActivityDisclosureState } from './TurnActivitySummary'
 import { getTaskWake, getTurnActivityState } from './turnActivityModel'
+import {
+  buildActivityTimeline,
+  collectGuidanceUserIndices,
+  collectPinnedIntermediateIndices,
+  isGuidanceUserMessage,
+  resolveCoreFallbackPlan,
+  type ActivityTimelineEntry
+} from './turnActivityTimeline'
 import { ResponseCompletionContent } from './ResponseCompletionContent'
 import { TurnNextStep } from './TurnNextStep'
 import { isThreadActionToolItem, isWrapUpItem, parseThreadToolAction, threadTaskCardKind } from '../../utils/threadToolDisplay'
@@ -36,7 +43,7 @@ import { useThreadStore } from '../../stores/threadStore'
 import { useHasPendingThreadOffer } from '../../stores/threadTasksStore'
 import { findSideChat } from '../../utils/sideChat'
 import { isSideChatMainMessage } from './SideChatMainMessageRow'
-import { resolveDesktopPluginToolRenderer, useDesktopPluginRegistry } from '../../plugins/desktopPluginRegistry'
+import { useDesktopPluginRegistry } from '../../plugins/desktopPluginRegistry'
 import { ToolDisclosure } from './ToolDisclosure'
 import { ToolIconHandoff } from './ToolIconHandoff'
 import { ToolRowPluginIcon } from './ToolRowPluginIcon'
@@ -53,11 +60,10 @@ import { useLocale } from '../../contexts/LocaleContext'
 import { translate } from '../../../shared/locales'
 import { formatActiveToolLabel, formatToolGroupLabel, getToolGroupIconItem } from '../../utils/toolGroupLabel'
 import { RunningShimmer } from '../ui/RunningShimmer'
-import { CORE_TOOL_PRESENTATION_IDS, resolveCoreToolRenderPlan } from '../../utils/toolRendererRegistry'
+import { CORE_TOOL_PRESENTATION_IDS } from '../../utils/toolRendererRegistry'
 import { resolveToolKind } from '../../utils/toolKind'
 import { CapacityRetryRow } from './CapacityRetryRow'
 import { TurnFailureNotice } from './TurnFailureNotice'
-import { parseWorkflowLaunch } from '../workflow/WorkflowToolCard'
 import { TurnWorkLoader, type TurnItemsExpansionLoader } from './TurnWorkLoader'
 import { ResponseLeadingTurn, ResponseLeadingTurns, TaskWakeLine } from './ResponseLeadingTurn'
 import { responseStartedAt } from './responseRuns'
@@ -78,7 +84,7 @@ interface AgentResponseBlockProps {
   renderTurnCompletion?: (turnIds: readonly string[]) => ReactNode
   loadTurnItems?: TurnItemsExpansionLoader
   leadingTurns?: readonly ConversationTurn[]
-  embedded?: { open: boolean; expanded: boolean; wakeLine: boolean }
+  embedded?: { open: boolean; expanded: boolean; mounted: boolean; collapsible: boolean; wakeLine: boolean }
 }
 
 const NO_TURNS: readonly ConversationTurn[] = []
@@ -365,11 +371,11 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
   const wakeLine = continuationWake && wakeNotice
     ? <TaskWakeLine threadId={turn.threadId} wake={continuationWake} notice={wakeNotice} />
     : null
-  const leadingWork = (state: { open: boolean; expanded: boolean }): ReactNode => leadingTurns.map((leadingTurn, index) => (
+  const leadingWork = (state: TurnActivityDisclosureState, collapsible: boolean): ReactNode => leadingTurns.map((leadingTurn, index) => (
     <ResponseLeadingTurn key={leadingTurn.id} turnId={leadingTurn.id}>
       <AgentResponseBlock
         turn={leadingTurn}
-        embedded={{ ...state, wakeLine: index > 0 }}
+        embedded={{ ...state, collapsible, wakeLine: index > 0 }}
         shellRuntimeScope={shellRuntimeScope}
         readOnly={readOnly}
         renderTurnCompletion={renderTurnCompletion}
@@ -377,53 +383,84 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
       />
     </ResponseLeadingTurn>
   ))
-  const renderNodes: ConversationRenderNode[] = []
-  const activitySummary = (intermediateNodes: ConversationRenderNode[]): ConversationRenderNode => ({
-    key: `turn-activity-${turn.id}`,
-    kind: 'other',
-    lastKind: intermediateNodes.at(-1)?.kind,
-    node: (
-      <TurnActivitySummary
-        status={activity.status!}
-        collapsible={collapsesIntermediate}
-        threadId={turn.threadId} turnId={turn.id}
-        startedAt={responseStartedAt(leadingTurns, turn.startedAt)} completedAt={activity.completedAt}
-        taskWake={getTaskWake(leadingTurns[0] ?? turn)}
-        responseTurnIds={leadingTurns.length > 0 ? responseTurnIds : undefined}
-      >
-        {(state) => {
-          const own = <>
-            {intermediateNodes.length > 0 && <ConversationNodeFlow nodes={intermediateNodes} defaultGap="var(--conversation-tool-assistant-gap)" />}
-            {omitsWork && <TurnWorkLoader threadId={turn.threadId} turnId={turn.id}
-              enabled={state.open} complete={state.expanded} cursor={turn.summary?.nextCursor} loadItems={loadTurnItems} />}
-          </>
-          return leadingTurns.length > 0
-            ? <ResponseLeadingTurns>{leadingWork(state)}{wakeLine}{own}</ResponseLeadingTurns>
-            : own
-        }}
-      </TurnActivitySummary>
+  const renderWorkLoader = (state: { open: boolean; expanded: boolean }): ReactNode => (
+    omitsWork ? (
+      <TurnWorkLoader
+        threadId={turn.threadId}
+        turnId={turn.id}
+        enabled={state.open}
+        complete={state.expanded}
+        cursor={turn.summary?.nextCursor}
+        loadItems={loadTurnItems}
+      />
+    ) : null
+  )
+
+  if (embedded?.collapsible) {
+    const pinnedGuidanceIndices = collectGuidanceUserIndices(renderableItems)
+    const timeline = buildActivityTimeline(renderableItems, pinnedGuidanceIndices, renderItemSequence)
+    return (
+      <div style={conversationFlowStyle}>
+        {renderFoldableTimeline({
+          state: embedded,
+          timeline,
+          leading: wakeLine,
+          loader: renderWorkLoader(embedded)
+        })}
+      </div>
     )
-  })
+  }
+
+  const renderNodes: ConversationRenderNode[] = []
 
   if (activity.status && !embedded) {
     const splitIndex = collapsesIntermediate ? Math.max(lastFinalAgentMessageIndex, 0)
       : activity.status === 'worked' && !awaitingTasks ? 0 : renderableItems.length
     const pinnedIndices = collapsesIntermediate ? collectPinnedIntermediateIndices(renderableItems, splitIndex) : []
-    const intermediateNodes: ConversationRenderNode[] = []
-    let segmentStart = 0
-    for (const boundary of [...pinnedIndices, splitIndex]) {
-      intermediateNodes.push(...renderItemSequence(renderableItems.slice(segmentStart, boundary)))
-      segmentStart = boundary + 1
-    }
-    renderNodes.push(activitySummary(intermediateNodes))
-    renderNodes.push(...pinnedIndices.flatMap((pinnedIndex) => renderItemSequence([renderableItems[pinnedIndex]])))
+    const timeline = buildActivityTimeline(renderableItems.slice(0, splitIndex), pinnedIndices, renderItemSequence)
+    const leadingHasPinnedGuidance = collapsesIntermediate
+      && leadingTurns.some((leadingTurn) => leadingTurn.items.some(isGuidanceUserMessage))
+    const hasFoldableWork = timeline.some((entry) => entry.kind === 'fold') || leadingTurns.length > 0 || omitsWork
+    const summaryCollapsible = collapsesIntermediate && hasFoldableWork
+    const hasSummaryBody = hasFoldableWork || timeline.length > 0
+    const lastTimelineEntry = timeline.at(-1)
+    const lastTimelineKind = lastTimelineEntry?.kind === 'pinned'
+      ? lastTimelineEntry.node.kind
+      : lastTimelineEntry?.nodes.at(-1)?.kind
+
+    renderNodes.push({
+      key: `turn-activity-${turn.id}`,
+      kind: 'other',
+      lastKind: lastTimelineKind,
+      node: (
+        <TurnActivitySummary
+          status={activity.status}
+          collapsible={summaryCollapsible}
+          threadId={turn.threadId} turnId={turn.id}
+          startedAt={responseStartedAt(leadingTurns, turn.startedAt)} completedAt={activity.completedAt}
+          taskWake={getTaskWake(leadingTurns[0] ?? turn)}
+          responseTurnIds={leadingTurns.length > 0 ? responseTurnIds : undefined}
+          renderBody={hasSummaryBody ? (state) => renderFoldableTimeline({
+            state,
+            timeline,
+            unfoldedLeading: leadingHasPinnedGuidance ? leadingWork(state, summaryCollapsible) : null,
+            leading: leadingTurns.length > 0
+              ? leadingHasPinnedGuidance
+                ? wakeLine
+                : <>{leadingWork(state, false)}{wakeLine}</>
+              : null,
+            loader: renderWorkLoader(state)
+          }) : undefined}
+        />
+      )
+    })
     renderNodes.push(...renderItemSequence(renderableItems.slice(splitIndex)))
   } else {
     if (leadingTurns.length > 0) {
       renderNodes.push({
         key: `response-leading-${turn.id}`,
         kind: 'other',
-        node: <ResponseLeadingTurns>{leadingWork({ open: true, expanded: true })}{wakeLine}</ResponseLeadingTurns>
+        node: <ResponseLeadingTurns>{leadingWork({ open: true, expanded: true, mounted: true }, false)}{wakeLine}</ResponseLeadingTurns>
       })
     } else if (wakeLine) {
       renderNodes.push({ key: `task-wake-${turn.id}`, kind: 'tool', node: wakeLine })
@@ -433,8 +470,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
       renderNodes.push({
         key: `turn-work-${turn.id}`,
         kind: 'other',
-        node: <TurnWorkLoader threadId={turn.threadId} turnId={turn.id}
-          enabled={embedded.open} complete={embedded.expanded} cursor={turn.summary?.nextCursor} loadItems={loadTurnItems} />
+        node: renderWorkLoader(embedded)
       })
     }
   }
@@ -774,79 +810,95 @@ function isToolRunItem(item: ConversationItem): boolean {
   return (isToolRowItem(item) || item.type === 'reasoningContent') && threadTaskCardKind(item) == null
 }
 
-function resolveCoreFallbackPlan(item: ConversationItem) {
-  const presentationId = item.presentation?.presentationId
-  return presentationId && resolveDesktopPluginToolRenderer(presentationId)
-    ? null
-    : resolveCoreToolRenderPlan(item)
+function PinnedFlowItem({ node }: { node: ConversationRenderNode }): JSX.Element {
+  return (
+    <div
+      data-testid="conversation-flow-item"
+      data-kind={node.kind}
+      style={{
+        ...(node.kind === 'user' ? userFlowItemStyle : {}),
+        marginTop: node.kind === 'tool'
+          ? 'var(--conversation-tool-run-gap)'
+          : 'var(--conversation-tool-assistant-gap)'
+      }}
+    >
+      {node.node}
+    </div>
+  )
 }
 
+function renderFoldableTimeline({
+  state,
+  timeline,
+  unfoldedLeading = null,
+  leading = null,
+  loader = null
+}: {
+  state: TurnActivityDisclosureState
+  timeline: ActivityTimelineEntry<ConversationRenderNode>[]
+  unfoldedLeading?: ReactNode
+  leading?: ReactNode
+  loader?: ReactNode
+}): ReactNode {
+  const parts: ReactNode[] = []
 
-function findLastPinnedCoreRendererIndexBefore(items: ConversationItem[], beforeIndex: number): number {
-  for (let i = beforeIndex - 1; i >= 0; i--) {
-    const item = items[i]
-    const isToolCall = isToolLikeItemType(item.type)
-    if (
-      isToolCall
-      && resolveCoreFallbackPlan(item)?.placement === 'pin-last-per-turn'
-      && item.status === 'completed'
-      && item.success !== false
-    ) {
-      return i
+  let startIndex = 0
+  let loaderPlaced = false
+
+  if (leading) {
+    if (timeline[0]?.kind === 'fold') {
+      const firstFold = timeline[0]
+      const attachLoader = timeline.length === 1 && loader != null
+      parts.push(
+        <TurnActivityFold key={firstFold.key} open={state.open} mounted={state.mounted}>
+          <ResponseLeadingTurns>
+            {leading}
+            <ConversationNodeFlow nodes={firstFold.nodes} defaultGap="var(--conversation-tool-assistant-gap)" />
+            {attachLoader ? loader : null}
+          </ResponseLeadingTurns>
+        </TurnActivityFold>
+      )
+      startIndex = 1
+      loaderPlaced = attachLoader
+    } else {
+      const attachLoader = timeline.length === 0 && loader != null
+      parts.push(
+        <TurnActivityFold key="fold-leading" open={state.open} mounted={state.mounted}>
+          <ResponseLeadingTurns>
+            {leading}
+            {attachLoader ? loader : null}
+          </ResponseLeadingTurns>
+        </TurnActivityFold>
+      )
+      loaderPlaced = attachLoader
     }
   }
-  return -1
-}
 
-function isInteractiveCardItem(item: ConversationItem): boolean {
-  return isToolLikeItemType(item.type)
-    && item.status === 'completed'
-    && isMcpAppCandidate(item)
-}
-
-function findLastInteractiveCardIndexBefore(items: ConversationItem[], beforeIndex: number): number {
-  for (let i = beforeIndex - 1; i >= 0; i--) {
-    if (isInteractiveCardItem(items[i])) return i
+  for (let index = startIndex; index < timeline.length; index++) {
+    const entry = timeline[index]
+    if (entry.kind === 'pinned') {
+      parts.push(<PinnedFlowItem key={entry.node.key} node={entry.node} />)
+    } else {
+      const attachLoader = index === timeline.length - 1 && loader != null && !loaderPlaced
+      parts.push(
+        <TurnActivityFold key={entry.key} open={state.open} mounted={state.mounted}>
+          <ConversationNodeFlow nodes={entry.nodes} defaultGap="var(--conversation-tool-assistant-gap)" />
+          {attachLoader ? loader : null}
+        </TurnActivityFold>
+      )
+      if (attachLoader) loaderPlaced = true
+    }
   }
-  return -1
-}
 
-function isCompletedImageGenerationResult(item: ConversationItem): boolean {
-  const status = item.imageGenerationStatus ?? (item.status === 'completed' ? 'completed' : undefined)
-  return item.type === 'imageGeneration'
-    && status === 'completed'
-    && (item.result ?? '').trim().length > 0
-}
-
-function findLastImageGenerationIndexBefore(items: ConversationItem[], beforeIndex: number): number {
-  for (let i = beforeIndex - 1; i >= 0; i--) {
-    if (isCompletedImageGenerationResult(items[i])) return i
+  if (loader && !loaderPlaced) {
+    parts.push(
+      <TurnActivityFold key="fold-loader" open={state.open} mounted={state.mounted}>
+        {loader}
+      </TurnActivityFold>
+    )
   }
-  return -1
-}
 
-function collectPinnedIntermediateIndices(items: ConversationItem[], beforeIndex: number): number[] {
-  const indices = new Set<number>()
-  items.slice(0, beforeIndex).forEach((item, index) => { if (isGuidanceUserMessage(item)) indices.add(index) })
-  const planIndex = findLastPinnedCoreRendererIndexBefore(items, beforeIndex)
-  if (planIndex >= 0) indices.add(planIndex)
-  const cardIndex = findLastInteractiveCardIndexBefore(items, beforeIndex)
-  if (cardIndex >= 0) indices.add(cardIndex)
-  const imageIndex = findLastImageGenerationIndexBefore(items, beforeIndex)
-  if (imageIndex >= 0) indices.add(imageIndex)
-  const workflowIndex = findLastSuccessfulWorkflowIndexBefore(items, beforeIndex)
-  if (workflowIndex >= 0) indices.add(workflowIndex)
-  const taskCardIndex = findFirstThreadTaskIndexBefore(items, beforeIndex)
-  if (taskCardIndex >= 0) indices.add(taskCardIndex)
-  return Array.from(indices).sort((a, b) => a - b)
-}
-
-function findFirstThreadTaskIndexBefore(items: ConversationItem[], beforeIndex: number): number {
-  return items.slice(0, beforeIndex).findIndex((item) => threadTaskCardKind(item) != null)
-}
-
-function isGuidanceUserMessage(item: ConversationItem): boolean {
-  return item.type === 'userMessage' && item.deliveryMode === 'guidance' && !isMidTurnSubAgentEnding(item)
+  return unfoldedLeading ? <>{unfoldedLeading}{parts}</> : parts
 }
 
 /** A side chat shows its message to the main thread, which other threads hide like any successful SendMessage. */
@@ -871,23 +923,6 @@ function isDefaultRenderableItem(item: ConversationItem): boolean {
     && item.type !== 'commandExecution'
     && item.type !== 'toolExecution'
   )
-}
-
-function isSuccessfulWorkflowLaunchItem(item: ConversationItem): boolean {
-  return isToolLikeItemType(item.type)
-    && item.status === 'completed'
-    && item.success !== false
-    && parseWorkflowLaunch(item.toolName ?? '', item.result) != null
-}
-
-function findLastSuccessfulWorkflowIndexBefore(
-  items: ConversationItem[],
-  beforeIndex: number
-): number {
-  for (let index = beforeIndex - 1; index >= 0; index--) {
-    if (isSuccessfulWorkflowLaunchItem(items[index])) return index
-  }
-  return -1
 }
 
 function hydrateToolCallItems(items: ConversationItem[]): ConversationItem[] {

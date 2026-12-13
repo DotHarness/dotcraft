@@ -21,10 +21,33 @@ import styles from './TurnActivitySummary.module.css'
 
 const SCROLL_ANCHOR_MS = 350
 
+export interface TurnActivityDisclosureState {
+  open: boolean
+  expanded: boolean
+  mounted: boolean
+}
+
+export function TurnActivityFold({
+  open,
+  mounted,
+  children
+}: {
+  open: boolean
+  mounted: boolean
+  children: ReactNode
+}): JSX.Element {
+  return (
+    <div className={styles.body} data-open={open ? 'true' : undefined} inert={!open}>
+      <div className={styles.bodyContent}>{mounted ? children : null}</div>
+    </div>
+  )
+}
+
 interface TurnActivitySummaryProps {
   status: TurnActivityStatus
   collapsible?: boolean
   children?: ReactNode | ((state: { open: boolean; expanded: boolean }) => ReactNode)
+  renderBody?: (state: TurnActivityDisclosureState) => ReactNode
   threadId: string
   turnId: string
   startedAt?: string
@@ -47,7 +70,7 @@ function SubAgentTurnActivitySummary(props: TurnActivitySummaryProps): JSX.Eleme
     subAgentThreadId={child?.childThreadId} />
 }
 
-function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, status, collapsible = false, taskWake, subAgentThreadId, responseTurnIds, children }: TurnActivitySummaryProps): JSX.Element {
+function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, status, collapsible = false, taskWake, subAgentThreadId, responseTurnIds, children, renderBody }: TurnActivitySummaryProps): JSX.Element {
   const locale = useLocale()
   const byUser = useTurnStopStore(state => state.requested.has(turnStopKey(threadId, turnId)))
   const projectKey = useWorkspaceProjectsStore((state) => state.foregroundProjectId)
@@ -104,8 +127,9 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
     </ActionTooltip>
   ) : null
 
+  const hasContent = Boolean(renderBody ?? children)
   return <div className={styles.summary}>
-    {collapsible && children ? (
+    {collapsible && hasContent ? (
       <div className={styles.header}>
         {originButton}
         <button
@@ -126,10 +150,12 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
     ) : (
       <div className={styles.header} role="status" aria-label={accessibleName}>{originButton}{labelContent}</div>
     )}
-    {children ? (
-      <div className={styles.body} data-open={open ? 'true' : undefined} inert={!open}>
-        <div className={styles.bodyContent}>{mounted.current.body ? typeof children === 'function' ? children({ open, expanded }) : children : null}</div>
-      </div>
+    {renderBody ? (
+      renderBody({ open, expanded, mounted: mounted.current.body })
+    ) : children ? (
+      <TurnActivityFold open={open} mounted={mounted.current.body}>
+        {typeof children === 'function' ? children({ open, expanded }) : children}
+      </TurnActivityFold>
     ) : null}
   </div>
 }

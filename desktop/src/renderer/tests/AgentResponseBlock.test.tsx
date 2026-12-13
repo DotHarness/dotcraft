@@ -374,3 +374,225 @@ describe('AgentResponseBlock summary turns', () => {
     expect(useConversationStore.getState().turns[0].items.map((item) => item.id)).toEqual(['commentary', 'reasoning', 'final'])
   })
 })
+
+describe('AgentResponseBlock mid-turn user message ordering', () => {
+  beforeEach(() => {
+    installDesktopApiMock({
+      settings: { get: async () => ({ locale: 'en' }) },
+      appServer: { sendRequest: vi.fn().mockResolvedValue({}) },
+      shell: { openExternal: vi.fn().mockResolvedValue(undefined) }
+    })
+    useThreadStore.setState({ activeThreadId: 'thread-1' })
+  })
+
+  function expectDomOrder(elements: HTMLElement[]): void {
+    for (let i = 0; i < elements.length - 1; i++) {
+      const relation = elements[i].compareDocumentPosition(elements[i + 1])
+      expect(
+        Boolean(relation & Node.DOCUMENT_POSITION_FOLLOWING),
+        `Expected "${elements[i].textContent?.trim()}" to precede "${elements[i + 1].textContent?.trim()}"`
+      ).toBe(true)
+    }
+  }
+
+  it('keeps mid-turn user bubbles visible while collapsed and restores them to chronological order when expanded', () => {
+    const turn: ConversationTurn = {
+      id: 'turn-mid-guidance',
+      threadId: 'thread-1',
+      status: 'completed',
+      startedAt: '2026-06-10T12:00:00.000Z',
+      completedAt: '2026-06-10T12:00:30.000Z',
+      items: [
+        {
+          id: 'prompt-0',
+          type: 'userMessage',
+          status: 'completed',
+          text: 'Initial request',
+          createdAt: '2026-06-10T12:00:00.000Z'
+        },
+        {
+          id: 'commentary-1',
+          type: 'agentMessage',
+          status: 'completed',
+          phase: 'commentary',
+          text: 'Step one work',
+          createdAt: '2026-06-10T12:00:02.000Z'
+        },
+        {
+          id: 'guidance-1',
+          type: 'userMessage',
+          status: 'completed',
+          deliveryMode: 'guidance',
+          text: 'First mid-turn steer',
+          createdAt: '2026-06-10T12:00:08.000Z'
+        },
+        {
+          id: 'commentary-2',
+          type: 'agentMessage',
+          status: 'completed',
+          phase: 'commentary',
+          text: 'Step two work',
+          createdAt: '2026-06-10T12:00:12.000Z'
+        },
+        {
+          id: 'guidance-2',
+          type: 'userMessage',
+          status: 'completed',
+          deliveryMode: 'guidance',
+          text: 'Second mid-turn steer',
+          createdAt: '2026-06-10T12:00:18.000Z'
+        },
+        {
+          id: 'commentary-3',
+          type: 'agentMessage',
+          status: 'completed',
+          phase: 'commentary',
+          text: 'Step three work',
+          createdAt: '2026-06-10T12:00:22.000Z'
+        },
+        {
+          id: 'final-1',
+          type: 'agentMessage',
+          status: 'completed',
+          phase: 'final',
+          text: 'Final summary reply',
+          createdAt: '2026-06-10T12:00:28.000Z'
+        }
+      ]
+    }
+    useConversationStore.setState({ turns: [turn] })
+
+    render(
+      <LocaleProvider>
+        <AgentResponseBlock turn={turn} />
+      </LocaleProvider>
+    )
+
+    const toggle = screen.getByRole('button', { name: /Worked for/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+    const firstBubble = screen.getByText('First mid-turn steer')
+    const secondBubble = screen.getByText('Second mid-turn steer')
+    expect(screen.queryByText('Step one work')).toBeNull()
+    expect(screen.queryByText('Step two work')).toBeNull()
+    expect(screen.queryByText('Step three work')).toBeNull()
+    expectDomOrder([
+      toggle,
+      firstBubble,
+      secondBubble,
+      screen.getByText('Final summary reply')
+    ])
+
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('First mid-turn steer')).toBe(firstBubble)
+    expect(screen.getByText('Second mid-turn steer')).toBe(secondBubble)
+
+    expectDomOrder([
+      toggle,
+      screen.getByText('Step one work'),
+      firstBubble,
+      screen.getByText('Step two work'),
+      secondBubble,
+      screen.getByText('Step three work'),
+      screen.getByText('Final summary reply')
+    ])
+
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText('First mid-turn steer')).toBe(firstBubble)
+    expect(screen.getByText('Second mid-turn steer')).toBe(secondBubble)
+    expect(firstBubble.closest('[inert]')).toBeNull()
+    expect(secondBubble.closest('[inert]')).toBeNull()
+    expect(screen.getByText('Step one work').closest('[inert]')).not.toBeNull()
+    expect(screen.getByText('Step two work').closest('[inert]')).not.toBeNull()
+    expect(screen.getByText('Step three work').closest('[inert]')).not.toBeNull()
+  })
+
+  it('folds work around a mid-turn user bubble when a running turn finishes and restores order on expand', () => {
+    const baseItems: ConversationItem[] = [
+      { id: 'prompt-0', type: 'userMessage', status: 'completed', text: 'Run checks', createdAt: '2026-06-10T12:10:00.000Z' },
+      { id: 'c1', type: 'agentMessage', status: 'completed', phase: 'commentary', text: 'Before steer', createdAt: '2026-06-10T12:10:02.000Z' },
+      { id: 'g1', type: 'userMessage', status: 'completed', deliveryMode: 'guidance', text: 'Include lint', createdAt: '2026-06-10T12:10:05.000Z' },
+      { id: 'c2', type: 'agentMessage', status: 'completed', phase: 'commentary', text: 'After steer', createdAt: '2026-06-10T12:10:08.000Z' }
+    ]
+    const runningTurn: ConversationTurn = {
+      id: 'turn-live-to-done',
+      threadId: 'thread-1',
+      status: 'running',
+      startedAt: '2026-06-10T12:10:00.000Z',
+      items: baseItems
+    }
+    const completedTurn: ConversationTurn = {
+      ...runningTurn,
+      status: 'completed',
+      completedAt: '2026-06-10T12:10:15.000Z',
+      items: [
+        ...baseItems,
+        { id: 'final', type: 'agentMessage', status: 'completed', phase: 'final', text: 'Checks green.', createdAt: '2026-06-10T12:10:14.000Z' }
+      ]
+    }
+    useConversationStore.setState({ turns: [runningTurn] })
+
+    const { rerender } = render(
+      <LocaleProvider>
+        <AgentResponseBlock turn={runningTurn} isRunning />
+      </LocaleProvider>
+    )
+    expectDomOrder([
+      screen.getByText('Before steer'),
+      screen.getByText('Include lint'),
+      screen.getByText('After steer')
+    ])
+
+    useConversationStore.setState({ turns: [completedTurn] })
+    rerender(
+      <LocaleProvider>
+        <AgentResponseBlock turn={completedTurn} />
+      </LocaleProvider>
+    )
+
+    const toggle = screen.getByRole('button', { name: /Worked for/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText('Include lint').closest('[inert]')).toBeNull()
+    expect(screen.getByText('Before steer').closest('[inert]')).not.toBeNull()
+    expect(screen.getByText('After steer').closest('[inert]')).not.toBeNull()
+
+    fireEvent.click(toggle)
+    expectDomOrder([
+      toggle,
+      screen.getByText('Before steer'),
+      screen.getByText('Include lint'),
+      screen.getByText('After steer'),
+      screen.getByText('Checks green.')
+    ])
+  })
+
+  it('does not show a disclosure toggle when only mid-turn user bubbles precede the final reply', () => {
+    const turn: ConversationTurn = {
+      id: 'turn-only-guidance',
+      threadId: 'thread-1',
+      status: 'completed',
+      startedAt: '2026-06-10T12:20:00.000Z',
+      completedAt: '2026-06-10T12:20:05.000Z',
+      items: [
+        { id: 'prompt-0', type: 'userMessage', status: 'completed', text: 'Hi', createdAt: '2026-06-10T12:20:00.000Z' },
+        { id: 'g1', type: 'userMessage', status: 'completed', deliveryMode: 'guidance', text: 'Quick note', createdAt: '2026-06-10T12:20:02.000Z' },
+        { id: 'final', type: 'agentMessage', status: 'completed', phase: 'final', text: 'Got it.', createdAt: '2026-06-10T12:20:04.000Z' }
+      ]
+    }
+    useConversationStore.setState({ turns: [turn] })
+
+    render(
+      <LocaleProvider>
+        <AgentResponseBlock turn={turn} />
+      </LocaleProvider>
+    )
+
+    expect(screen.queryByRole('button', { name: /Worked for/ })).toBeNull()
+    expectDomOrder([
+      screen.getByText('Quick note'),
+      screen.getByText('Got it.')
+    ])
+  })
+})

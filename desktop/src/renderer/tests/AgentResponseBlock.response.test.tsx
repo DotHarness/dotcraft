@@ -223,4 +223,58 @@ describe('AgentResponseBlock responses spanning turns', () => {
 
     expect(useSubAgentStore.getState().selectedChildByParent.get('thread-1')).toBe('helper-thread')
   })
+
+  it('keeps mid-turn user bubbles across leading and continuing turns visible when collapsed and in chronological order when expanded', () => {
+    const leadingWithGuidance: ConversationTurn = {
+      ...asked,
+      items: [
+        asked.items[0],
+        { id: 'c1', type: 'agentMessage', status: 'completed', phase: 'commentary', text: 'starting build', createdAt: '2026-06-10T11:00:02.000Z' },
+        { id: 'g1', type: 'userMessage', status: 'completed', deliveryMode: 'guidance', text: 'check lint too', createdAt: '2026-06-10T11:00:04.000Z' },
+        { id: 'c2', type: 'agentMessage', status: 'completed', phase: 'commentary', text: 'waiting for build', createdAt: '2026-06-10T11:00:06.000Z' }
+      ]
+    }
+    const wokenWithGuidance: ConversationTurn = {
+      ...woken,
+      items: [
+        woken.items[0],
+        { id: 'c3', type: 'agentMessage', status: 'completed', phase: 'commentary', text: 'running lint', createdAt: '2026-06-10T11:05:04.000Z' },
+        { id: 'g2', type: 'userMessage', status: 'completed', deliveryMode: 'guidance', text: 'keep summary short', createdAt: '2026-06-10T11:05:08.000Z' },
+        { id: 'c4', type: 'agentMessage', status: 'completed', phase: 'commentary', text: 'wrapping up', createdAt: '2026-06-10T11:05:11.000Z' },
+        woken.items[1]
+      ]
+    }
+
+    const { container } = render(
+      <LocaleProvider>
+        <AgentResponseBlock turn={wokenWithGuidance} leadingTurns={[leadingWithGuidance]} />
+      </LocaleProvider>
+    )
+
+    const toggle = container.querySelector('button[aria-expanded]')!
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('starting build')).toBeNull()
+    expect(screen.queryByText('waiting for build')).toBeNull()
+    expect(screen.queryByText('running lint')).toBeNull()
+    expect(screen.queryByText('wrapping up')).toBeNull()
+    expect(screen.getByText('check lint too')).toBeInTheDocument()
+    expect(screen.getByText('keep summary short')).toBeInTheDocument()
+    expect(screen.getByText('the build passed')).toBeInTheDocument()
+
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+
+    const ordered = [
+      screen.getByText('starting build'),
+      screen.getByText('check lint too'),
+      screen.getByText('waiting for build'),
+      screen.getByText('running lint'),
+      screen.getByText('keep summary short'),
+      screen.getByText('wrapping up'),
+      screen.getByText('the build passed')
+    ]
+    for (let i = 0; i < ordered.length - 1; i++) {
+      expect(Boolean(ordered[i].compareDocumentPosition(ordered[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+    }
+  })
 })
