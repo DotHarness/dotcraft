@@ -56,7 +56,12 @@ public sealed class AutomationTools(AutomationService service, string? planningT
                 current.TargetThreadId, current.ExecutionMode),
             AutomationToolAction.Pause => current with { Status = "paused" }, AutomationToolAction.Resume => current with { Status = "active" },
             _ => throw new ArgumentException("automation.invalidAction") };
-        var version = action == AutomationToolAction.Update ? expectedVersion ?? throw new ArgumentException("automation.expectedVersionRequired") : current.Version;
+        var version = action switch
+        {
+            AutomationToolAction.Update => expectedVersion ?? throw new ArgumentException("automation.expectedVersionRequired"),
+            AutomationToolAction.Pause when context != null => service.PauseVersion(current, context.ThreadId, context.TurnId),
+            _ => current.Version
+        };
         return Result(action, await service.UpdateAsync(automationId, version, next, cancellationToken));
     }
     private static AutomationInput Normalize(AutomationToolInput input, string? defaultTarget, string defaultMode = "thread")

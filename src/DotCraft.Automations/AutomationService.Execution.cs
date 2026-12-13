@@ -16,25 +16,32 @@ public sealed partial class AutomationService
     private readonly SemaphoreSlim _executionSlots = new(Math.Max(1, config.MaxConcurrentTasks));
     private readonly ConcurrentDictionary<string, AutomationOutcome> _outcomes = new();
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _threadGates = new();
-    private sealed class AutomationOutcome
+    private sealed class AutomationOutcome(AutomationRun run)
     {
-        public string? TurnId;
+        public AutomationRun Run = run;
         public string? Summary;
         public bool? Important;
     }
+    private AutomationOutcome? ActiveOutcome(string threadId, string turnId) =>
+        _outcomes.TryGetValue(threadId, out var outcome) && outcome.Run.TurnId == turnId ? outcome : null;
+
+    internal int PauseVersion(AutomationDefinition current, string threadId, string turnId) =>
+        ActiveOutcome(threadId, turnId)?.Run is { } run && run.AutomationId == current.Id
+            ? run.DefinitionVersion
+            : current.Version;
+
     /// <summary>Records optional semantics for the current attempt without setting execution status.</summary>
     public void ReportOutcome(string threadId, string turnId, string? summary, bool? important)
     {
         if (summary?.Length > MaxOutcomeSummaryChars)
             throw new ArgumentException("automation.outcomeTooLong");
-        if (!_outcomes.TryGetValue(threadId, out var outcome) || outcome.TurnId != turnId)
-            throw new InvalidOperationException("automation.noActiveRun");
+        var outcome = ActiveOutcome(threadId, turnId) ?? throw new InvalidOperationException("automation.noActiveRun");
         outcome.Summary = summary; outcome.Important = important;
     }
     private async Task ExecuteAsync(AutomationDefinition definition, AutomationRun run, bool manual, CancellationToken ct)
     {
         var acquired = false;
-        var outcome = new AutomationOutcome();
+        var outcome = new AutomationOutcome(run);
         var chatOrigin = definition.Origin is { IsChat: true };
         SemaphoreSlim? threadGate = null;
         try
@@ -112,7 +119,11 @@ public sealed partial class AutomationService
                 }))
             {
                 if (evt.TurnId != null && evt.TurnId != run.TurnId)
-                { run = run with { TurnId = evt.TurnId }; outcome.TurnId = evt.TurnId; await SaveRunAsync(run); }
+                {
+                    run = run with { TurnId = evt.TurnId };
+                    outcome.Run = run;
+                    await SaveRunAsync(run);
+                }
                 if (evt.EventType == SessionEventType.TurnFailed) throw new InvalidOperationException(evt.TurnFailedPayload?.Error ?? "automation.turnFailed");
                 if (evt.EventType == SessionEventType.TurnCancelled) throw new OperationCanceledException("automation.turnCancelled");
                 if (evt.EventType == SessionEventType.TurnCompleted)

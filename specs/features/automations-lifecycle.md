@@ -139,8 +139,10 @@ mark unchanged successful work as non-important. For important-only notification
 reports unchanged or still-pending work as non-important. Missing importance counts as important.
 
 A recurring check includes any user-specified stopping condition. When it is met, the agent
-pauses that schedule and reports whether the pause succeeded. A recurring report with no
-stopping condition continues on its schedule.
+pauses that schedule and reports whether the pause succeeded. A run can pause its own
+schedule only at the version it started with. If a later edit changed the version after
+queueing, the pause returns `automation.versionConflict` and leaves the edited schedule
+intact. A recurring report with no stopping condition continues on its schedule.
 
 The execution terminal state persists before delivery. Delivery failure is distinct from
 execution failure and never replays agent work. If the host stops during delivery, recovery marks
