@@ -1683,7 +1683,15 @@ tool group around it, named last as `Sent a message` / `Sent messages`, so a sub
 that reports as it works keeps one group. A failed send, and a side chat's message to
 its main thread, keep their own row.
 
-Tool output images never nest in a tool group. The calls that produced them keep their rows in the group, while one `Viewed an image` / `Viewed N images` disclosure sits below the run, collapsed to its summary.
+The `Viewed an image` / `Viewed N images` disclosure shows one horizontal strip
+aligned with the label. The indent alone groups the images under it. Thumbnails
+keep their aspect ratio, up to 80px high and 320px wide within the column, with
+8px corners and 4px gaps. A soft mask extends up to 16px inward at each edge with
+more content. The trailing edge stays clear while following new images.
+
+While following live output, each new thumbnail fades in from its top left
+over 580ms. The strip scrolls smoothly to the end.
+Restored images appear still. Reduced motion shows the final state immediately.
 
 A web search row is one two-tone line: the action in tertiary text at 90% (under
 the running shimmer while it runs), then the query, URL, or pattern in tertiary at

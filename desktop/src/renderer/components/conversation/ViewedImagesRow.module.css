@@ -1,0 +1,101 @@
+.strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin-block: 6px 4px;
+  margin-inline-start: 22px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  mask-image: linear-gradient(to right, transparent, black var(--dc-viewed-left),
+    black calc(100% - var(--dc-viewed-right)), transparent);
+  animation: leftFade linear both, rightFade linear reverse both;
+  animation-timeline: scroll(self x);
+  animation-range: 0px 16px, calc(100% - 16px) 100%;
+}
+
+.strip:dir(rtl) {
+  animation-name: rightFade, leftFade;
+}
+
+.strip[data-following] {
+  scroll-behavior: smooth;
+}
+
+.strip[data-following]:dir(ltr) {
+  --dc-viewed-right: 0px !important;
+}
+
+.strip[data-following]:dir(rtl) {
+  --dc-viewed-left: 0px !important;
+}
+
+@property --dc-viewed-left {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --dc-viewed-right {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes leftFade {
+  from { --dc-viewed-left: 0px; }
+  to { --dc-viewed-left: 16px; }
+}
+
+@keyframes rightFade {
+  from { --dc-viewed-right: 0px; }
+  to { --dc-viewed-right: 16px; }
+}
+
+.thumbnail {
+  flex: none;
+  max-width: min(320px, 100%);
+  padding: 0;
+  overflow: clip;
+  border: none;
+  border-radius: var(--control-radius-md);
+  outline: 1px solid var(--border-default);
+  outline-offset: -1px;
+  background: var(--bg-secondary);
+  cursor: zoom-in;
+  scroll-margin-inline: 16px;
+}
+
+.thumbnail img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 80px;
+}
+
+.thumbnail:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+@property --dc-viewed-progress {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
+@keyframes reveal {
+  from { --dc-viewed-progress: 0; }
+  to { --dc-viewed-progress: 1; }
+}
+
+.thumbnail[data-enter="true"] {
+  animation: reveal 580ms cubic-bezier(.34, .06, .26, 1);
+  --progress: var(--dc-viewed-progress);
+  --spread: calc(.74 * var(--progress) * (1 - var(--progress)));
+  mask-image: radial-gradient(circle farthest-corner at top left,
+    rgb(0 0 0 / calc(var(--progress) + var(--spread))),
+    rgb(0 0 0 / calc(var(--progress) - var(--spread))));
+}

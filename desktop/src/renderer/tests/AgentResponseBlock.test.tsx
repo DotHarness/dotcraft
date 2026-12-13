@@ -55,20 +55,17 @@ afterEach(() => {
 describe('AgentResponseBlock tool output images', () => {
   beforeEach(() => {
     installDesktopApiMock({
-      settings: { get: async () => ({ locale: 'en' }) },
-      appServer: { sendRequest: vi.fn().mockResolvedValue({}) },
-      shell: { openExternal: vi.fn().mockResolvedValue(undefined) }
+      settings: { get: async () => ({ locale: 'en' }) }
     })
     useThreadStore.setState({ activeThreadId: 'thread-1' })
   })
 
-  it('shows images from a tool result in their own expandable row', () => {
+  it('opens tool images by default and keeps a manual collapse as images arrive', () => {
     const turn: ConversationTurn = {
       id: 'turn-tool-image',
       threadId: 'thread-1',
-      status: 'completed',
+      status: 'running',
       startedAt: '2026-06-10T11:50:00.000Z',
-      completedAt: '2026-06-10T11:50:01.000Z',
       items: [{
         id: 'tool-image',
         type: 'toolCall',
@@ -87,16 +84,24 @@ describe('AgentResponseBlock tool output images', () => {
       }]
     }
 
-    render(
+    const block = (items: ConversationItem[]) => (
       <LocaleProvider>
-        <AgentResponseBlock turn={turn} />
+        <AgentResponseBlock turn={{ ...turn, items }} isRunning />
       </LocaleProvider>
     )
+    const { rerender } = render(block(turn.items))
 
+    fireEvent.load(screen.getByAltText('Tool output image 1'))
     const imageRow = screen.getByRole('button', { name: 'Viewed an image' })
-    expect(imageRow).toBeInTheDocument()
+    expect(imageRow).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'Preview tool output image 1' })).toBeVisible()
     fireEvent.click(imageRow)
-    expect(screen.getAllByTestId('tool-output-image')).toHaveLength(1)
+    rerender(block([...turn.items, { ...turn.items[0], id: 'another-image', toolCallId: 'another-call' }]))
+    fireEvent.load(screen.getByAltText('Tool output image 2'))
+    const updatedRow = screen.getByRole('button', { name: 'Viewed 2 images' })
+    expect(updatedRow).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(updatedRow)
+    expect(screen.getByRole('button', { name: 'Preview tool output image 2' })).toBeVisible()
   })
 })
 

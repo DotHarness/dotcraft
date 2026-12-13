@@ -1,0 +1,29 @@
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.output {
+  align-self: flex-start;
+}
+
+.preview {
+  display: block;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  line-height: 0;
+  cursor: zoom-in;
+}
+
+.preview img {
+  display: block;
+  max-width: 240px;
+  max-height: 180px;
+  object-fit: contain;
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  background: var(--bg-primary);
+}

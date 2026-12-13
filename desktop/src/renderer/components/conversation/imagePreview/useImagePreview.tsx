@@ -6,6 +6,7 @@ import { ConversationImagesContext, galleryForImage, type GalleryImage } from '.
 import { imageContextMenuEntries } from './imageActions'
 
 interface ImagePreviewControls {
+  active: boolean
   open: (image: GalleryImage, local: GalleryImage[]) => void
   openMenu: (event: ReactMouseEvent, image: GalleryImage, local: GalleryImage[]) => void
   overlay: ReactNode
@@ -57,5 +58,5 @@ export function useImagePreview(source: 'conversation' | 'attachment' = 'convers
     </>
   )
 
-  return { open, openMenu, overlay }
+  return { open, openMenu, overlay, active: preview !== null || menu !== null }
 }

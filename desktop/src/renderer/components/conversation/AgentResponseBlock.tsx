@@ -1,6 +1,5 @@
 import { memo, useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import { AsyncQuestionAnswerButton } from './AsyncQuestionDock'
-import { Image as ImageIcon } from 'lucide-react'
 import type { ConversationItem, ConversationTurn } from '../../types/conversation'
 import { isToolLikeItemType } from '../../types/conversation'
 import { ThinkingIndicator } from './ThinkingIndicator'
@@ -27,10 +26,11 @@ import { ApprovalCard } from './ApprovalCard'
 import { SystemNoticeBlock } from './SystemNoticeBlock'
 import { SystemStatusDivider } from './SystemStatusDivider'
 import { UserMessageBlock } from './UserMessageBlock'
-import { ImageGenerationStatus } from './ImageGenerationStatus'
+import { ImageGenerationEntry } from './ImageGenerationEntry'
 import { WebSearchItemRow } from './WebSearchItemRow'
 import { useWebCitationSources } from './useWebCitationSources'
-import { getToolOutputImages, ToolOutputImageGallery, useGeneratedOutputImage, type ToolOutputImageItem } from './ToolOutputImageGallery'
+import { toolOutputImages } from './imagePreview/galleryImages'
+import { ViewedImagesRow } from './ViewedImagesRow'
 import { planToolRunRender } from '../../utils/toolCallAggregation'
 import type { AggregatedToolCall } from '../../utils/toolCallAggregation'
 import { isToolItemLive } from '../../utils/toolCallAggregation'
@@ -57,7 +57,6 @@ import { getSubAgentChipDisplay, SubAgentEndingChips } from './SubAgentChips'
 import { isMidTurnSubAgentEnding, subAgentEndingInterrupted } from '../../utils/subAgentEndings'
 import { SubAgentGroupChips } from './SubAgentGroupChips'
 import { useLocale } from '../../contexts/LocaleContext'
-import { translate } from '../../../shared/locales'
 import { formatActiveToolLabel, formatToolGroupLabel, getToolGroupIconItem } from '../../utils/toolGroupLabel'
 import { RunningShimmer } from '../ui/RunningShimmer'
 import { CORE_TOOL_PRESENTATION_IDS } from '../../utils/toolRendererRegistry'
@@ -218,7 +217,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
         const isTrailingRun = itemsToRender[i] === renderableItems[renderableItems.length - 1]
         const entries = planToolRunRender(toolRun, { isRunning, isTrailingRun })
         const runNodes = entries.map(renderToolRunEntry)
-        const images = getToolOutputImages(toolRun)
+        const images = toolRun.flatMap(toolOutputImages)
 
         if (entries.every((entry) => entry.kind === 'reasoning')) {
           entries.forEach((entry, index) => {
@@ -236,7 +235,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
             nodes.push({
               key: `tool-images-${item.id}`,
               kind: 'tool',
-              node: <ImageViewRow images={images} />
+              node: <ViewedImagesRow images={images} live={isRunning} />
             })
           }
         }
@@ -580,11 +579,6 @@ function ToolRunStack({ children }: { children: ReactNode }): JSX.Element {
   )
 }
 
-function ImageGenerationEntry({ item }: { item: ConversationItem }): JSX.Element {
-  const image = useGeneratedOutputImage(item)
-  return <ToolEntryWithOutputs images={image ? [image] : []}><ImageGenerationStatus item={item} /></ToolEntryWithOutputs>
-}
-
 const conversationFlowStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
@@ -640,48 +634,10 @@ function ToolItemRow(props: ComponentProps<typeof ToolCallCard>): JSX.Element {
   return props.item.type === 'webSearch' ? <WebSearchItemRow item={props.item} /> : <ToolCallCard {...props} />
 }
 
-function ImageViewRow({ images }: { images: ToolOutputImageItem[] }): JSX.Element {
-  const locale = useLocale()
-  const [expanded, setExpanded] = useState(false)
-  return (
-    <ToolDisclosure
-      expanded={expanded}
-      onToggle={() => setExpanded((v) => !v)}
-      icon={{ icon: ImageIcon }}
-      title={images.length === 1
-        ? translate(locale, 'toolCall.activity.viewedImages.one')
-        : translate(locale, 'toolCall.activity.viewedImages.other', { count: images.length })}
-    >
-      <ToolOutputImageGallery images={images} />
-    </ToolDisclosure>
-  )
-}
-
-function ToolEntryWithOutputs({
-  children,
-  images
-}: {
-  children: ReactNode
-  images: ToolOutputImageItem[]
-}): JSX.Element {
-  return (
-    <div style={toolEntryWithOutputsStyle}>
-      {children}
-      {images.length > 0 ? <ToolOutputImageGallery images={images} /> : null}
-    </div>
-  )
-}
-
 const toolRunStackStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: 'var(--conversation-tool-run-gap)'
-}
-
-const toolEntryWithOutputsStyle: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: '6px'
 }
 
 interface ToolActivityRowProps {

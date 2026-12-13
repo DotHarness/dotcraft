@@ -73,7 +73,7 @@ export function resolveGalleryImageSrc(image: GalleryImage): Promise<string> {
   return Promise.reject(new Error('Image is unavailable.'))
 }
 
-export function toolOutputImageKey(itemId: string, contentIndex: number): string {
+function toolOutputImageKey(itemId: string, contentIndex: number): string {
   return `${itemId}-image-${contentIndex}`
 }
 
@@ -105,17 +105,21 @@ export function collectConversationImages(
         if (image) images.push(image)
         continue
       }
-      ;(item.contentItems ?? []).forEach((content, index) => {
-        const data = content.dataBase64?.trim()
-        if (content.type !== 'image' || !data) return
-        images.push({
-          key: toolOutputImageKey(item.id, index),
-          src: `data:${content.mediaType?.trim() || 'image/png'};base64,${data}`
-        })
-      })
+      images.push(...toolOutputImages(item))
     }
   }
   return images
+}
+
+export function toolOutputImages(item: ConversationItem): GalleryImage[] {
+  return (item.contentItems ?? []).flatMap((content, index) => {
+    const data = content.dataBase64?.trim()
+    if (content.type !== 'image' || !data) return []
+    return [{
+      key: toolOutputImageKey(item.id, index),
+      src: `data:${content.mediaType?.trim() || 'image/png'};base64,${data}`
+    }]
+  })
 }
 
 export function generatedImage(item: ConversationItem, localFiles: boolean): GalleryImage | null {
