@@ -26,6 +26,7 @@ internal sealed class McpOAuthSmokeServer : IAsyncDisposable
     public string BaseUrl { get; private set; } = string.Empty;
     public string McpUrl => BaseUrl + "/mcp";
     public int RegistrationRequests => _registrations;
+    public string? RegisteredClientName { get; private set; }
     public int AuthorizationRequests => _authorizations;
     public int RefreshRequests => _refreshes;
     public int OldClientRequests => _oldClientRequests;
@@ -80,6 +81,7 @@ internal sealed class McpOAuthSmokeServer : IAsyncDisposable
             Interlocked.Increment(ref _registrations);
             if (!AllowDynamicRegistration) return Results.BadRequest(new { error = "registration_not_supported" });
             using var body = await JsonDocument.ParseAsync(context.Request.Body);
+            RegisteredClientName = body.RootElement.TryGetProperty("client_name", out var name) ? name.GetString() : null;
             var callback = body.RootElement.GetProperty("redirect_uris")[0].GetString()!;
             RegisterClient("dynamic-client", "dynamic-secret", callback);
             return Results.Json(new { client_id = "dynamic-client", client_secret = "dynamic-secret", token_endpoint_auth_method = "client_secret_post" });

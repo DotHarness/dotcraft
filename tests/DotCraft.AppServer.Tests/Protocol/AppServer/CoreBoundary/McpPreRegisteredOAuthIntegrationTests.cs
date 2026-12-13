@@ -212,6 +212,7 @@ public sealed class McpPreRegisteredOAuthIntegrationTests : IAsyncLifetime
         await ConnectAsync(manager, config);
         await EchoAsync(manager);
         Assert.Equal(1, dynamicServer.RegistrationRequests);
+        Assert.Equal("DotCraft", dynamicServer.RegisteredClientName);
         Assert.Equal(1, dynamicServer.AuthorizationRequests);
         Assert.Equal(1, dynamicServer.RefreshRequests);
     }
