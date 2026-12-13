@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.18.3 |
+| Version | 0.18.4 |
 | Status | Living |
-| Date | 2026-12-11 |
+| Date | 2026-12-13 |
 | Scope | Agent tools, authority binding, execution, session projection, and interactive presentation |
 
 ## 1. Purpose
@@ -446,6 +446,8 @@ case-sensitive on other platforms. Connection identity uses the same effective e
 On Unix, the filesystem resolves the startup working directory, including symbolic links followed by `..`.
 
 Reconciliation retains available connections with matching transport, effective environment/working directory, endpoint, and authentication inputs. Call policy and timeout changes do not replace ready connections. Removed, disabled, changed, or closed connections are released or replaced.
+
+Dynamic OAuth registration sets `client_name` to `DotCraft` so authorization screens and connected app lists can identify the client.
 
 An OAuth login requests the scopes the login request names, else the declaration's `oauth.scopes`, else the scopes the server names in its authorization challenge or protected resource metadata. Requested or configured scopes replace the server's list entirely. Successful OAuth login invalidates loaded threads' next snapshots. Failed authentication is retried during preparation when that server's saved credentials change; ready clients retain SDK-managed authentication across token renewal.
 

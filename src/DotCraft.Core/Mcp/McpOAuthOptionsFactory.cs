@@ -55,6 +55,7 @@ internal static class McpOAuthOptionsFactory
         {
             ClientId = string.IsNullOrWhiteSpace(server.OAuth?.ClientId) ? null : server.OAuth.ClientId.Trim(),
             ClientSecret = ResolveSecret(server),
+            DynamicClientRegistration = new() { ClientName = "DotCraft" },
             RedirectUri = redirectUri ?? ResolveCallback(server, allocatePort: false),
             TokenCache = McpOAuthTokenStore.Create(server, userDataPath),
             // The SDK's Scopes option only applies when the server advertises none, so requested scopes replace its choice.
