@@ -42,6 +42,12 @@ public sealed class ChannelAdapterProtocolTests : IDisposable
                     {
                         new
                         {
+                            name = "InvalidRequired",
+                            description = "Read messages.",
+                            inputSchema = new { type = "object", required = new[] { true } }
+                        },
+                        new
+                        {
                             name = "TelegramExportChatHistory",
                             description = "Export the current chat history to a file.",
                             requiresChatContext = true,
@@ -82,7 +88,9 @@ public sealed class ChannelAdapterProtocolTests : IDisposable
         Assert.Equal("TelegramExportChatHistory", tool.Name);
         Assert.Equal("channel:telegram", tool.PluginId);
         Assert.True(tool.RequiresChatContext);
-        Assert.Equal("InvalidTool", Assert.Single(_h.Connection.ChannelToolDiagnostics).ToolName);
+        Assert.Contains(_h.Connection.ChannelToolDiagnostics,
+            diagnostic => diagnostic.ToolName == "InvalidRequired" && diagnostic.Code == "InvalidChannelToolSpec");
+        Assert.Contains(_h.Connection.ChannelToolDiagnostics, diagnostic => diagnostic.ToolName == "InvalidTool");
     }
 
     [Fact]

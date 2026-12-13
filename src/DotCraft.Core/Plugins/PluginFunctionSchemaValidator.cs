@@ -163,8 +163,9 @@ public static class PluginFunctionSchemaValidator
                         var props = schema["properties"] as JsonObject;
                         foreach (var item in required)
                         {
-                            var name = item?.GetValue<string>();
-                            if (string.IsNullOrWhiteSpace(name))
+                            if (item is not JsonValue entry
+                                || !entry.TryGetValue<string>(out var name)
+                                || string.IsNullOrWhiteSpace(name))
                             {
                                 message = $"{path}.required entries must be strings.";
                                 return false;

@@ -1219,7 +1219,7 @@ The core protocol (Sections 3-10) covers the `ISessionService` surface. Modules 
 Channel adapters are served through **server → client** requests under `ext/channel/*`, following the same request/response pattern as approvals. Capabilities are negotiated through `capabilities.channelAdapter` ([Section 3.2](#32-initialize)):
 
 - Every adapter implements `ext/channel/send`. Its `deliveryCapabilities` describe accepted media kinds and source forms.
-- `channelTools` are validated and registered as plugin functions once per connection at initialization. The set is immutable for that connection. Direct channel threads use their originating adapter. Independent runs use the [chat-bound subset](../features/channel-messaging.md#10-adapter-channel-tools).
+- `channelTools` are validated and registered as plugin functions once per connection at initialization. An invalid tool declaration produces a diagnostic without blocking delivery or other valid tools. The set is immutable for that connection. Direct channel threads use their originating adapter. Independent runs use the [chat-bound subset](../features/channel-messaging.md#10-adapter-channel-tools).
 - Each injected binding retains the exact connection that declared it. Disconnect or replacement revokes dispatch immediately, and an invocation from an older Turn snapshot is never routed through a newer connection. While no connection is attached, the last connection's declarations stay visible and fail dispatch as unavailable.
 
 #### 11.2.1 `ext/channel/send`
