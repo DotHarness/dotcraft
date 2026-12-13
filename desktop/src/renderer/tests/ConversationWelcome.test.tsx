@@ -79,7 +79,7 @@ function renderWelcome({
 
 async function selectResearchProfile(): Promise<void> {
   fireEvent.click(screen.getByRole('button', { name: 'Open commands' }))
-  fireEvent.click(await screen.findByRole('option', { name: /Agent profile/u }))
+  fireEvent.click(await screen.findByRole('option', { name: /Custom/u }))
   const profile = await screen.findByRole('button', { name: 'Research profile' })
   await act(async () => {
     fireEvent.click(profile)
@@ -299,6 +299,7 @@ describe('ConversationWelcome composer', () => {
     await waitFor(() => {
       expect(getRendererTestState().pendingWelcomeTurn).toMatchObject({
         threadId: 'thread-welcome',
+        clientUserMessageId: getRendererTestState().pendingThreadCreation?.requestId,
         text: 'Use the configured workspace default'
       })
     })
@@ -477,6 +478,7 @@ describe('ConversationWelcome composer', () => {
     }
     await waitFor(() => expect(getRendererTestState().pendingWelcomeTurn).toMatchObject({
       threadId: mode === 'local fallback' ? 'thread-welcome' : 'thread-worktree',
+      clientUserMessageId: getRendererTestState().pendingThreadCreation?.requestId,
       text: 'Keep this draft across primary changes'
     }))
   })

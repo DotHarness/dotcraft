@@ -1,5 +1,5 @@
 import { captureComposerAttachmentTarget } from './prepareComposerAttachments'
-import type { PendingWelcomeTurnInput } from '../stores/uiStore'
+import type { PendingWelcomeTurn } from '../stores/uiStore'
 import { showThreadRouteFailureToast, useThreadRouteStore } from '../stores/threadRouteStore'
 import { useThreadStore } from '../stores/threadStore'
 import { restoreRejectedWelcomeInput } from './welcomeSubmissionRecovery'
@@ -14,7 +14,7 @@ export async function startPendingWelcomeTurn({
   translate
 }: {
   threadId: string
-  pending: Omit<PendingWelcomeTurnInput, 'threadId'>
+  pending: Omit<PendingWelcomeTurn, 'threadId'>
   workspacePath: string
   translate: TranslateFn
 }): Promise<void> {
@@ -22,6 +22,7 @@ export async function startPendingWelcomeTurn({
   const onScreen = useThreadStore.getState().activeThreadId === threadId
   const echo = echoOptimisticTurn({
     threadId,
+    clientUserMessageId: pending.clientUserMessageId,
     workspacePath,
     text: pending.text.trim(),
     inputParts: pending.inputParts,

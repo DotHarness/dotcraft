@@ -2,8 +2,8 @@ import { useLayoutEffect, type RefObject } from 'react'
 
 export type UserMessageEntranceMode = 'rise' | 'fade'
 
-export const USER_MESSAGE_ENTRANCE_DURATION_MS = 150
-export const USER_MESSAGE_ENTRANCE_MAX_OFFSET_PX = 16
+const USER_MESSAGE_ENTRANCE_DURATION_MS = 150
+const USER_MESSAGE_ENTRANCE_MAX_OFFSET_PX = 16
 const COMPOSER_CLEARANCE_PX = 8
 const MAX_PENDING_ENTRIES = 32
 const PENDING_TTL_MS = 10_000
@@ -21,8 +21,7 @@ function pruneExpired(now: number): void {
   }
 }
 
-export function markUserMessageSent(messageId: string | undefined): void {
-  if (!messageId) return
+export function markUserMessageSent(messageId: string): void {
   const now = Date.now()
   pruneExpired(now)
   pendingEntrances.delete(messageId)

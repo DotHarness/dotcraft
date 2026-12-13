@@ -12,6 +12,7 @@ function pending(): Parameters<typeof startPendingWelcomeTurn>[0] {
   return {
     threadId: 'thread-1',
     pending: {
+      clientUserMessageId: 'welcome-message',
       text: 'List my board items',
       inputParts: [{ type: 'text', text: 'List my board items' }]
     },
@@ -41,7 +42,7 @@ describe('startPendingWelcomeTurn', () => {
   it('starts the turn directly on the active thread', async () => {
     await startPendingWelcomeTurn(pending())
 
-    expect(sendRequest.mock.calls.map(([method]) => method)).toContain('turn/start')
+    expect(sendRequest).toHaveBeenCalledWith('turn/start', expect.objectContaining({ clientUserMessageId: 'welcome-message' }))
     expect(useConversationStore.getState().turns.map((turn) => turn.id)).toEqual(['turn-server'])
     expect(useConversationStore.getState().systemLabel).toBeNull()
   })

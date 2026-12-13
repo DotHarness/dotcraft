@@ -209,10 +209,12 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
             const gapId = gapIdBeforeTurn.get(turn.id)
             const response = responses.get(turn.id)
             const absorbed = response?.absorbed === true
+            const openingMessage = turn.items.find(isVisibleUserMessage)
             const showTurn = visibleTurnIds.has(turn.id) &&
-              (!absorbed || turn.items.some(isVisibleUserMessage) || getTurnContextHandoff(turn) != null)
+              (!absorbed || openingMessage != null || getTurnContextHandoff(turn) != null)
+            const submissionId = openingMessage?.clientUserMessageId
             return (
-              <Fragment key={turn.id}>
+              <Fragment key={submissionId ? `submission-${submissionId}` : turn.id}>
                 {gapId !== undefined && (
                   <div className="dc-conversation-history-gap" data-history-gap={gapId} aria-hidden="true" />
                 )}
@@ -364,7 +366,7 @@ const TurnBlock = memo(function TurnBlock({
         const showOrigin = isFirstTurn && idx === 0 && threadOrigin != null && !item.triggerKind
         return (
         <UserMessageBlock
-          key={item.id}
+          key={item.clientUserMessageId ?? item.id}
           messageId={item.id}
           entranceId={item.clientUserMessageId ?? item.id}
           text={item.text ?? ''}

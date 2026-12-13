@@ -9,6 +9,7 @@ import { useThreadStore } from './threadStore'
 import { useDetailPanelStore } from './detailPanelStore'
 import type { ThreadTitleRequest } from '../utils/threadTitleGeneration'
 import type { TurnModelSettings } from '../utils/turnModelSettings'
+import { markUserMessageSent } from '../utils/userMessageEntrance'
 import {
   projectThreadNavigationActions,
   type ProjectThreadNavigationActions,
@@ -76,8 +77,9 @@ export interface WelcomeDraft {
   updatedAt: number
 }
 
-export interface PendingWelcomeTurnInput {
+interface PendingWelcomeTurnInput {
   threadId: string
+  clientUserMessageId?: string
   text: string
   inputParts: InputPart[]
   images?: ImageAttachment[]
@@ -87,10 +89,8 @@ export interface PendingWelcomeTurnInput {
   title?: ThreadTitleRequest
 }
 
-/**
- * A welcome submission whose thread does not exist yet. `requestId` is client-only and never
- * becomes a thread id; `threadId` fills in once creation answers.
- */
+export type PendingWelcomeTurn = PendingWelcomeTurnInput & { clientUserMessageId: string }
+
 export interface PendingThreadCreation {
   requestId: string
   createdAt: number
@@ -139,7 +139,7 @@ export interface UIState extends ProjectThreadNavigationState {
     id: number
     image: ComposerImageAttachmentRequest
   } | null
-  pendingWelcomeTurn: (PendingWelcomeTurnInput & { createdAt: number }) | null
+  pendingWelcomeTurn: (PendingWelcomeTurn & { createdAt: number }) | null
   pendingThreadCreation: PendingThreadCreation | null
   welcomeDraft: WelcomeDraft | null
 
@@ -191,7 +191,7 @@ interface UIStore extends UIState, ProjectThreadNavigationActions {
   setPendingWelcomeTurn(payload: PendingWelcomeTurnInput | null): void
   setPendingThreadCreation(payload: PendingThreadCreation | null): void
   resolvePendingThreadCreation(requestId: string, threadId: string): void
-  consumePendingWelcomeTurnIfMatch(threadId: string): Omit<PendingWelcomeTurnInput, 'threadId'> | null
+  consumePendingWelcomeTurnIfMatch(threadId: string): Omit<PendingWelcomeTurn, 'threadId'> | null
   cancelPendingWelcomeTurnForThread(threadId: string): void
   setWelcomeDraft(draft: Omit<WelcomeDraft, 'updatedAt'> | null, workspacePath?: string): void
   clearWelcomeDraft(workspacePath?: string): void
@@ -460,6 +460,7 @@ export const useUIStore = create<UIStore & InternalState>((set, get) => ({
   },
 
   setPendingThreadCreation(payload) {
+    if (payload) markUserMessageSent(payload.requestId)
     set({ pendingThreadCreation: payload })
   },
 
@@ -480,6 +481,8 @@ export const useUIStore = create<UIStore & InternalState>((set, get) => ({
       return
     }
 
+    const clientUserMessageId = payload.clientUserMessageId ?? crypto.randomUUID()
+    if (!payload.clientUserMessageId) markUserMessageSent(clientUserMessageId)
     const timer = setTimeout(() => {
       const current = get().pendingWelcomeTurn
       if (current != null) {
@@ -491,6 +494,7 @@ export const useUIStore = create<UIStore & InternalState>((set, get) => ({
     set({
       pendingWelcomeTurn: {
         ...payload,
+        clientUserMessageId,
         createdAt: Date.now()
       },
       _pendingWelcomeTimer: timer
@@ -507,6 +511,7 @@ export const useUIStore = create<UIStore & InternalState>((set, get) => ({
       set({ pendingWelcomeTurn: null, _pendingWelcomeTimer: null })
       const { text, inputParts, images, files, sentAsGoal, title } = p
       return {
+        clientUserMessageId: p.clientUserMessageId,
         text,
         inputParts,
         ...(images !== undefined ? { images } : {}),

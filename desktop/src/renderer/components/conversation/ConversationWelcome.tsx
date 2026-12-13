@@ -719,6 +719,7 @@ function ConversationWelcomeCore({
       }
       useUIStore.getState().setPendingWelcomeTurn({
         threadId: thread.id,
+        clientUserMessageId: requestId,
         text: trimmedObjective,
         modelSettings: modelSettingsFromConfiguration(welcomeThreadConfiguration as ThreadConfigurationWire),
         inputParts,
@@ -877,6 +878,7 @@ function ConversationWelcomeCore({
       const { inputParts } = buildComposerInputParts({ text: turnText, segments: isInitCommand ? undefined : capturedSegments, ...prepared })
       useUIStore.getState().setPendingWelcomeTurn({
         threadId: thread.id,
+        clientUserMessageId: requestId,
         text: turnText,
         modelSettings: modelSettingsFromConfiguration(welcomeThreadConfiguration as ThreadConfigurationWire),
         inputParts,

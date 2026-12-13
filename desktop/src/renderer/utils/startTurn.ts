@@ -53,7 +53,7 @@ export interface OptimisticTurn {
 }
 
 export function echoOptimisticTurn({
-  clientUserMessageId = crypto.randomUUID(),
+  clientUserMessageId,
   threadId,
   text,
   inputParts: providedInputParts,
@@ -70,7 +70,7 @@ export function echoOptimisticTurn({
   onOptimisticEcho,
   modelSettings,
   title: namedTitle
-}: StartTurnParams): OptimisticTurn | null {
+}: StartTurnParams & { clientUserMessageId: string }): OptimisticTurn | null {
   const built = providedInputParts ? null : buildComposerInputParts({ text, threadId, segments, files, images, contexts })
   const inputParts = providedInputParts ?? built!.inputParts
   const visibleText = built?.visibleText ?? text
@@ -113,7 +113,6 @@ export function echoOptimisticTurn({
     startedAt: new Date().toISOString()
   }
   if (onScreen) {
-    markUserMessageSent(clientUserMessageId)
     useConversationStore.getState().addOptimisticTurn(optimisticTurn)
     onOptimisticEcho?.()
   }
@@ -188,7 +187,9 @@ export async function reissueFailedTurn({
 export async function startTurnWithOptimisticUI(params: StartTurnParams): Promise<void> {
   const target = params.attachmentTarget ?? captureComposerAttachmentTarget(params.threadId)
   const prepared = params.inputParts || !target.remote ? {} : await prepareComposerAttachments({ ...params, target })
-  const submission = { ...params, ...prepared }
+  const clientUserMessageId = params.clientUserMessageId ?? crypto.randomUUID()
+  if (params.onScreen !== false) markUserMessageSent(clientUserMessageId)
+  const submission = { ...params, ...prepared, clientUserMessageId }
   const echo = echoOptimisticTurn(submission)
   if (echo) await submitOptimisticTurn(echo, {
     ...submission,

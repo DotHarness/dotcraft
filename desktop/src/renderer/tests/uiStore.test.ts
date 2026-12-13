@@ -101,7 +101,9 @@ describe('uiStore welcome state', () => {
     const inputParts = [{ type: 'text' as const, text: 'hello' }]
     ui().setPendingWelcomeTurn({ threadId: 'thread-message', text: 'hello', inputParts })
     expect(ui().consumePendingWelcomeTurnIfMatch('other-thread')).toBeNull()
-    expect(ui().consumePendingWelcomeTurnIfMatch('thread-message')).toEqual({ text: 'hello', inputParts })
+    expect(ui().consumePendingWelcomeTurnIfMatch('thread-message')).toEqual({
+      clientUserMessageId: expect.any(String), text: 'hello', inputParts
+    })
     expect(ui().consumePendingWelcomeTurnIfMatch('thread-message')).toBeNull()
 
     ui().setPendingWelcomeTurn({ threadId: 'thread-goal', text: 'review the branch', inputParts, sentAsGoal: true })

@@ -413,18 +413,12 @@ export function ConversationPanel({
             contribution={selectedConversationView}
             threadId={thread.id}
           />
-        ) : worktreeCreation ? (
-          <ThreadCreatingContent text={creating?.text} inputParts={creating?.inputParts} sentAsGoal={creating?.sentAsGoal}>
-            <WorktreeCreationCard creation={worktreeCreation} />
+        ) : worktreeCreation || creating ? (
+          <ThreadCreatingContent submission={creating}>
+            {worktreeCreation && <WorktreeCreationCard creation={worktreeCreation} />}
           </ThreadCreatingContent>
-        ) : creating ? (
-          <ThreadCreatingContent text={creating.text} inputParts={creating.inputParts} sentAsGoal={creating.sentAsGoal} />
         ) : !hasContent && pendingWelcomeTurn?.threadId === thread.id ? (
-          <ThreadCreatingContent
-            text={pendingWelcomeTurn.text}
-            inputParts={pendingWelcomeTurn.inputParts}
-            sentAsGoal={pendingWelcomeTurn.sentAsGoal}
-          />
+          <ThreadCreatingContent submission={pendingWelcomeTurn} />
         ) : openingThread || !conversationReady ? (
           loadingIndicator
         ) : hasContent ? (

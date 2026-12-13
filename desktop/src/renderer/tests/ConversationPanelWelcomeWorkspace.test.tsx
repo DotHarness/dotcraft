@@ -5,6 +5,7 @@ import { ConversationPanel } from '../components/layout/ConversationPanel'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { clearDesktopPluginRegistry } from '../plugins/desktopPluginRegistry'
 import { useComposerDraftStore } from '../stores/composerDraftStore'
+import { useComposerPreferencesStore } from '../stores/composerPreferencesStore'
 import { useConfigStore } from '../stores/configStore'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useConversationStore } from '../stores/conversationStore'
@@ -18,9 +19,7 @@ import { useVoiceStore } from '../voice/voiceStore'
 import { installDesktopApiMock } from './desktopApiMock'
 import { activateTestWorkspace } from './workspaceResourceFixtures'
 
-vi.mock('../components/conversation/MessageStream', () => ({ MessageStream: () => null }))
 vi.mock('../components/conversation/ThreadHeader', () => ({ ThreadHeader: () => null }))
-vi.mock('../components/conversation/ThreadCreatingContent', () => ({ ThreadCreatingContent: () => null }))
 
 const first: WorkspaceResourceScope = {
   projectKey: 'C:\\workspace-a', connectionKey: 'C:\\workspace-a', connectionId: 'a-1'
@@ -57,6 +56,7 @@ beforeEach(async () => {
   useWorkspaceProjectsStore.getState().reset()
   useGitStore.getState().reset()
   useComposerDraftStore.setState({ draftsByThread: {} })
+  useComposerPreferencesStore.setState({ newChatApprovalPolicy: null })
   useVoiceStore.setState({
     initialized: false, recording: null, finalizing: null,
     snapshot: { model: { phase: 'missing', bytesDownloaded: 0, bytesTotal: null },
@@ -112,10 +112,11 @@ it('parks an input submitted during creation as a draft for the created thread',
     .toMatchObject({ text: 'Follow-up draft' }))
 })
 
-it('keeps Welcome drafts and explicit approval choices isolated when switching projects', async () => {
+it('previews the selected project draft and uses the shared approval preference after switching projects', async () => {
   const ui = useUIStore.getState()
+  useComposerPreferencesStore.setState({ newChatApprovalPolicy: 'autoApprove' })
   ui.setWelcomeDraft({
-    text: 'Draft for workspace A', images: [], mode: 'agent', model: 'Default', approvalPolicy: 'autoApprove'
+    text: 'Draft for workspace A', images: [], mode: 'agent', model: 'Default'
   }, first.projectKey)
   ui.setWelcomeDraft({
     text: 'Draft for workspace B', images: [], mode: 'agent', model: 'Default'
@@ -137,7 +138,6 @@ it('keeps Welcome drafts and explicit approval choices isolated when switching p
     view.rerender(panel(first))
   })
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveTextContent('Edited draft for workspace A'))
-  expect(ui.getWelcomeDraftForWorkspace(first.projectKey)?.approvalPolicy).toBe('autoApprove')
 
   await act(async () => {
     await activate(second)
@@ -148,7 +148,7 @@ it('keeps Welcome drafts and explicit approval choices isolated when switching p
 
   await waitFor(() => expect(sendRequest).toHaveBeenCalledWith('thread/start', expect.objectContaining({
     identity: expect.objectContaining({ workspacePath: second.projectKey }),
-    config: expect.not.objectContaining({ approvalPolicy: expect.anything() })
+    config: expect.objectContaining({ approvalPolicy: 'autoApprove' })
   })))
   expect(useUIStore.getState().pendingThreadCreation?.text).toBe('Draft for workspace B')
   expect(ui.getWelcomeDraftForWorkspace(first.projectKey)?.text).toBe('Edited draft for workspace A')

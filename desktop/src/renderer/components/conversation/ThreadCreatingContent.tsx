@@ -1,25 +1,22 @@
 import { useMemo, type CSSProperties, type ReactNode } from 'react'
-import type { InputPart } from '../../types/conversation'
+import type { PendingThreadCreation, PendingWelcomeTurn } from '../../stores/uiStore'
 import { createOptimisticUserMessage } from '../../utils/inputPresentation'
 import { ConversationColumn } from './ConversationColumn'
 import { MESSAGE_STREAM_BOTTOM_BASE_PX } from './MessageStream'
 import { UserMessageBlock } from './UserMessageBlock'
 
 export function ThreadCreatingContent({
-  text,
-  inputParts,
-  sentAsGoal = false,
+  submission,
   children
 }: {
-  text?: string
-  inputParts?: InputPart[]
-  sentAsGoal?: boolean
+  submission: PendingThreadCreation | PendingWelcomeTurn | null
   children?: ReactNode
 }): JSX.Element {
-  const message = useMemo(
-    () => inputParts ? createOptimisticUserMessage(inputParts, text ?? '', 'pending', sentAsGoal) : null,
-    [inputParts, sentAsGoal, text]
-  )
+  const message = useMemo(() => {
+    if (!submission) return null
+    const id = 'requestId' in submission ? submission.requestId : submission.clientUserMessageId
+    return createOptimisticUserMessage(submission.inputParts, submission.text, id, submission.sentAsGoal)
+  }, [submission])
   return (
     <div style={frameStyle}>
       <div className="dc-conversation-message-stream" style={{ paddingBottom: MESSAGE_STREAM_BOTTOM_BASE_PX }}>
@@ -29,12 +26,13 @@ export function ThreadCreatingContent({
               {message ? (
                 <UserMessageBlock
                   messageId={message.id}
+                  entranceId={message.clientUserMessageId}
                   text={message.text ?? ''}
                   nativeInputParts={message.nativeInputParts}
                   imageDataUrls={message.imageDataUrls}
                   images={message.images}
                   createdAt={message.createdAt}
-                  sentAsGoal={sentAsGoal}
+                  sentAsGoal={message.sentAsGoal}
                 />
               ) : null}
               {children}
