@@ -168,6 +168,28 @@ public sealed class AutomationLifecycleTests : IDisposable
             else await stopping;
         }
     }
+    [Theory]
+    [InlineData(null, "thread", "original")]
+    [InlineData(AutomationToolExecutionMode.Independent, "independent", null)]
+    public async Task EditingFromAnotherThread_PreservesExecutionModeAndTarget(
+        AutomationToolExecutionMode? mode, string expectedMode, string? expectedTarget)
+    {
+        var service = Service();
+        var input = new AutomationToolInput
+        {
+            Name = "Check", Prompt = "Check progress", ExecutionMode = mode,
+            Schedule = new() { Kind = AutomationToolScheduleKind.Every, EveryMs = 60000 }
+        };
+        await new AutomationTools(service, "original").Automation(AutomationToolAction.Create, automation: input);
+        var created = Assert.Single(await service.ListAsync());
+        await new AutomationTools(service, "editor").Automation(AutomationToolAction.Update, created.Id,
+            input with { Prompt = "Check progress until complete", ExecutionMode = null }, created.Version);
+
+        var updated = await service.ReadAsync(created.Id);
+        Assert.Equal(created.Version + 1, updated.Version);
+        Assert.Equal(expectedMode, updated.ExecutionMode);
+        Assert.Equal(expectedTarget, updated.TargetThreadId);
+    }
     [Fact]
     public async Task ImportantPolicy_SkipsUnchangedSuccess_AndRestoresChannelOrigin()
     {
@@ -386,7 +408,6 @@ public sealed class AutomationLifecycleTests : IDisposable
         public int Submissions;
         public bool Fail;
         public Action<string>? DuringTurn;
-        public string? LastMessage;
         public List<string?> MemoryScopes { get; } = [];
         public Task<string> CreateThreadAsync(string channelName, string userId, string? channelContext, ThreadConfiguration config, CancellationToken ct, string? displayName = null)
         {
@@ -399,7 +420,8 @@ public sealed class AutomationLifecycleTests : IDisposable
             TurnTriggerInfo? trigger = null, Func<CancellationToken, Task>? beforeAdmission = null)
         {
             if (beforeAdmission != null) await beforeAdmission(ct);
-            Submissions++; LastMessage = message; Assert.Equal("automation", trigger?.Kind);
+            Submissions++;
+            Assert.Equal("automation", trigger?.Kind);
             yield return new() { EventType = SessionEventType.TurnStarted, ThreadId = threadId, TurnId = "turn-1" };
             await Task.Yield(); DuringTurn?.Invoke(threadId);
             yield return new() { EventType = Fail ? SessionEventType.TurnFailed : SessionEventType.TurnCompleted, ThreadId = threadId, TurnId = "turn-1", Payload = new SessionTurn { Id = "turn-1" } };

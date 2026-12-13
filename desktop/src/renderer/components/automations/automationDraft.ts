@@ -1,21 +1,11 @@
 import { useUIStore } from '../../stores/uiStore'
-import type { ComposerDraftSegment } from '../../types/composerDraft'
-import { stringifyComposerDraftSegments } from '../conversation/richInputSerialization'
 
-export const AUTOMATIONS_SKILL = 'automations'
-
-export function stageAutomationCreationInWelcome(prompt: string): void {
-  const instruction = prompt.trim() || 'Help me create an automation.'
-  const segments: ComposerDraftSegment[] = [
-    { type: 'skill', skillName: AUTOMATIONS_SKILL },
-    { type: 'text', value: ` ${instruction}` }
-  ]
-  const text = stringifyComposerDraftSegments(segments)
+export function stageAutomationCreationInWelcome(text: string): void {
   const ui = useUIStore.getState()
   const existing = ui.welcomeDraft
   ui.stageWelcomeDraft({
     text,
-    segments,
+    segments: [{ type: 'text', value: text }],
     selectionStart: text.length,
     selectionEnd: text.length,
     images: [],

@@ -282,7 +282,7 @@ export const MESSAGES_FR = {
   "automation.discard": "Abandonner les modifications",
   "automation.discardHint": "Vos modifications non enregistrées seront perdues.",
   "automation.deleteHint": "Arrêter et supprimer ? Les discussions et worktrees sont conservés.",
-  "automation.createPrompt": "Aide-moi à créer une automatisation. Confirme la tâche et l’horaire, puis utilise Automation.",
+  "automation.createPrompt": "Aide-moi à créer une automatisation.",
   "automation.status.all": "Toutes",
   "automation.status.active": "Active",
   "automation.status.paused": "Suspendue",

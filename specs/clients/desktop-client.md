@@ -968,7 +968,7 @@ Installed and enabled plugins may contribute trusted Desktop modules through the
 
 The `automations` capability controls the Automations destination; without it the destination is hidden. Loading errors and empty lists are distinct states. Desktop consumes `automation/updated` and `automation/run/updated` and reloads on reconnection.
 
-Creation starts at the Welcome composer by default: Desktop stages an instruction plus the built-in `$automations` skill reference in the Welcome draft. Manual creation and editing are also available, with explicit save and cancel, failed drafts retained, and stale versions rejected. Fields depend on follow-up versus independent execution.
+Creation starts at the Welcome composer by default. Desktop stages an editable plain-text request for the user to complete and send. Manual creation and editing are also available, with explicit save and cancel, failed drafts retained, and stale versions rejected. Fields depend on follow-up versus independent execution.
 
 ### 6.3 Automation Cards
 

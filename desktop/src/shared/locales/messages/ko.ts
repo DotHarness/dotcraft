@@ -282,7 +282,7 @@ export const MESSAGES_KO = {
   "automation.discard": "변경 취소",
   "automation.discardHint": "저장하지 않은 변경 사항이 사라집니다.",
   "automation.deleteHint": "향후 실행을 중지하고 삭제할까요? 기존 채팅과 작업 트리는 유지됩니다.",
-  "automation.createPrompt": "자동화를 만들어 주세요. 작업과 시간을 확인한 후 Automation 도구로 생성해 주세요.",
+  "automation.createPrompt": "자동화를 만들어 주세요.",
   "automation.status.all": "전체",
   "automation.status.active": "활성",
   "automation.status.paused": "일시 중지됨",

@@ -282,7 +282,7 @@ export const MESSAGES_ES = {
   "automation.discard": "Descartar cambios",
   "automation.discardHint": "Se perderán los cambios sin guardar.",
   "automation.deleteHint": "¿Detener y eliminar? Se conservan los chats y worktrees.",
-  "automation.createPrompt": "Ayúdame a crear una automatización. Confirma la tarea y el horario y usa Automation.",
+  "automation.createPrompt": "Ayúdame a crear una automatización.",
   "automation.status.all": "Todas",
   "automation.status.active": "Activa",
   "automation.status.paused": "Pausada",

@@ -55,7 +55,7 @@ The conductor is one Desktop conversation from which the person hands out and fo
 ## 5. Scope
 
 - The conductor starts chats in local projects, including projects whose AppServer is not running, in the default Chat workspace, and in projects on SSH machines and paired computers that Desktop is connected to. When work belongs in a remote project that is not connected, it asks the person to connect it instead of starting the work somewhere else.
-- The conductor does not run an unbounded global polling loop, but may create on-demand thread-scoped Automations targeting its own thread (`executionMode = "thread"`, `notificationPolicy = "important"`) when ongoing external progress (such as CI runs, PR checks, or long-running jobs) warrants periodic follow-up. Each run reports silently (`important = false`) when nothing changed, and the conductor pauses or deletes the automation once the tracked goal is complete.
+- The conductor does not run an unbounded global polling loop, but may create on-demand thread-scoped Automations targeting its own thread (`executionMode = "thread"`, `notificationPolicy = "important"`) when ongoing external progress (such as CI runs, PR checks, or long-running jobs) warrants periodic follow-up. Each run reports silently (`important = false`) when nothing changed, and the conductor pauses the automation once the tracked goal is complete.
 
 ## 6. Desktop Surfaces
 

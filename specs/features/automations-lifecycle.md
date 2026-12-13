@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.18.4 |
+| Version | 0.19.1 |
 | Status | Living |
-| Date | 2026-12-12 |
+| Date | 2026-12-13 |
 | Parent Specs | [Session Core](../architecture/session-core.md), [AppServer Protocol](../protocols/appserver-protocol.md) |
 
 Automations is the single workspace capability for scheduled agent work. The optional
@@ -79,8 +79,10 @@ The `Automation` model tool calls the same service for list, read, create, updat
 delete and run, returning `{ operation, automation?, run? }`. Its schema uses the AppServer JSON
 representation (`schedule.at` is an ISO 8601 date-time string), closed enums for every mode and
 kind, and the same text and numeric bounds the service enforces. At the tool boundary, blank
-optional identifiers are omitted, omitted modes use defaults, and thread mode without a target
-binds the trusted thread from the tool planning snapshot; AppServer validation remains strict.
+optional identifiers are omitted. Creating a schedule in chat defaults to `thread` and binds
+the current thread unless another target is specified. Use `independent` for explicitly standalone
+work. An update that omits the mode or the target of an existing thread follow-up preserves
+that setting. AppServer clients supply their own execution settings.
 `notificationPolicy` applies only to definitions without a channel origin. The `core.automation`
 presentation selects client cards. Queue acceptance is not run success.
 
@@ -133,16 +135,20 @@ and failed when the notice could not be delivered.
 
 Runs without a channel origin use the Desktop result notification: follow-ups default to
 important, independent runs to all. Failures always qualify. An optional structured outcome may
-mark unchanged successful work as non-important; missing importance counts as important.
+mark unchanged successful work as non-important. For important-only notifications, the agent
+reports unchanged or still-pending work as non-important. Missing importance counts as important.
+
+A recurring check includes any user-specified stopping condition. When it is met, the agent
+pauses that schedule and reports whether the pause succeeded. A recurring report with no
+stopping condition continues on its schedule.
 
 The execution terminal state persists before delivery. Delivery failure is distinct from
 execution failure and never replays agent work. If the host stops during delivery, recovery marks
 the delivery failed without resending or rerunning.
 
-Creation defaults to conversation: the primary action opens the Welcome composer with a starting
-instruction and an explicit `$automations` skill reference. The built-in skill teaches the
-`Automation` tool and is available only with it. Presets contain a name, prompt and optional
-defaults and seed a conversation without creating a job.
+The primary creation action opens the Welcome composer with an editable plain-text request.
+It does not submit the request or create a job. A scheduled preset can create an independent
+automation directly.
 
 Manual creation and editing share a detail panel with editable title, prompt, schedule and
 advanced settings whose fields depend on execution mode; channel-origin definitions show no

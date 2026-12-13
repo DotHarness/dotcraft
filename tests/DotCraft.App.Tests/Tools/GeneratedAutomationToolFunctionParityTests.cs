@@ -34,7 +34,7 @@ public sealed class GeneratedAutomationToolFunctionParityTests : IDisposable
         Assert.Equal(["string", "null"], atSchema["type"]!.AsArray().Select(static item => item!.GetValue<string>()));
         Assert.Equal("date-time", atSchema["format"]!.GetValue<string>());
 
-        var validArguments = JsonNode.Parse("""{"action":"create","automation":{"name":"Check","prompt":"Check changes","status":"active","executionMode":"thread","targetThreadId":"","schedule":{"kind":"at","at":"2099-09-09T00:00:00Z"},"notificationPolicy":"important"}}""")!.AsObject();
+        var validArguments = JsonNode.Parse("""{"action":"create","automation":{"name":"Check","prompt":"Check changes","status":"active","targetThreadId":"","schedule":{"kind":"at","at":"2099-09-09T00:00:00Z"},"notificationPolicy":"important"}}""")!.AsObject();
         Assert.True(PluginFunctionSchemaValidator.TryValidateArguments(schema, validArguments, out var validMessage), validMessage);
         var invalidDate = JsonNode.Parse("""{"action":"create","automation":{"schedule":{"kind":"at","at":{"dateTime":"2099-09-09T00:00:00Z"}}}}""")!.AsObject();
         Assert.False(PluginFunctionSchemaValidator.TryValidateArguments(schema, invalidDate, out _));
@@ -57,6 +57,7 @@ public sealed class GeneratedAutomationToolFunctionParityTests : IDisposable
         Assert.Equal("create", result.RootElement.GetProperty("operation").GetString());
         var created = result.RootElement.GetProperty("automation");
         var id = created.GetProperty("id").GetString()!;
+        Assert.Equal("thread", created.GetProperty("executionMode").GetString());
         Assert.Equal("thread", created.GetProperty("targetThreadId").GetString());
         Assert.Equal("project", created.GetProperty("workspaceMode").GetString());
         Assert.Equal("workspaceScope", created.GetProperty("approvalPolicy").GetString());

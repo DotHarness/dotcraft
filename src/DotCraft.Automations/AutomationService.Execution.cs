@@ -89,8 +89,13 @@ public sealed partial class AutomationService
             await SaveRunAsync(run);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             if (config.TurnTimeout > TimeSpan.Zero) timeout.CancelAfter(config.TurnTimeout);
-            var prompt = chatOrigin ? definition.Prompt
-                : definition.Prompt + "\n\nOptionally call Automation(action: report) to save this run's summary and importance.";
+            var prompt = definition.Prompt;
+            if (chatOrigin)
+                prompt += "\n\nSend requested updates with SendChannelMessage. If nothing changed, stay silent unless a report is due.";
+            else if (definition.NotificationPolicy == "important")
+                prompt += "\n\nCall Automation(action: report, important: false) for unchanged or pending checks unless a report is due.";
+            if (definition.Schedule.Kind != "at" && definition.Status == "active")
+                prompt += $"\n\nWhen a specified stopping condition is met, call Automation(action: pause, automationId: \"{definition.Id}\") and report whether it succeeded.";
             var origin = definition.Origin;
             using var channelScope = origin == null ? null : ChannelSessionScope.Set(new ChannelSessionInfo
             {
