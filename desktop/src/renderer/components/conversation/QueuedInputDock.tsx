@@ -35,7 +35,7 @@ import styles from './QueuedInputDock.module.css'
 
 const EMPTY_QUEUED_INPUTS: QueuedTurnInput[] = []
 const PREVIEW_OPEN_DELAY_MS = 450
-const PREVIEW_CLOSE_DELAY_MS = 140
+const PREVIEW_CLOSE_DELAY_MS = 220
 
 interface QueuedPresentation {
   singleLine: string
