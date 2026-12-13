@@ -7,7 +7,7 @@ import { useConversationStore } from '../../stores/conversationStore'
 import { useThreadStore } from '../../stores/threadStore'
 import { useConnectionStore } from '../../stores/connectionStore'
 import { latestTurnDiff, turnPatchTotals } from '../../stores/turnDiffs'
-import { FilePlus2, FolderOpen, ListChecks, Plus, SquarePlus, Bot, MessagesSquare, Workflow, CalendarClock, Maximize2, Minimize2, Link } from 'lucide-react'
+import { FilePlus2, FolderOpen, ListChecks, Plus, SquarePlus, Bot, MessagesSquare, Workflow, CalendarClock, Link } from 'lucide-react'
 import { TerminalGlyph } from '../ui/TerminalGlyph'
 import { ChangesTab } from '../detail/ChangesTab'
 import { PlanTab } from '../detail/PlanTab'
@@ -21,7 +21,6 @@ import { isSubAgentChildWorking, useSubAgentStore } from '../../stores/subAgentS
 import { useSubAgentTaskActivity } from '../../stores/subAgentTaskActivity'
 import { DetailPanelLauncher } from '../detail/DetailPanelLauncher'
 import { useAddTabItems } from '../detail/addTabItems'
-import { SidebarIcon } from '../ui/AppIcons'
 import { FileTypeIcon } from '../ui/FileTypeIcon'
 import { SideChatTabIcon } from '../sideChat/SideChatTabIcon'
 import { useCanOpenSideChat } from '../../utils/sideChat'
@@ -56,11 +55,8 @@ export function DetailPanel({
     openNewTab,
     updateNewTabDraft,
     newTabFocusNonce,
-    toggleDetailPanel,
-    detailPanelFullView,
     detailPanelCompact,
-    detailPanelVisible,
-    toggleDetailPanelFullView
+    detailPanelVisible
   } = { ...useDetailPanelPresentation(), ...useDetailPanelStore() }
 
   const currentThreadId = useDetailPanelStore((s) => s.currentThreadId)
@@ -156,7 +152,7 @@ export function DetailPanel({
         background: 'transparent'
       }}
     >
-      <div className="dotcraft-detail-panel-header">
+      <div className="dotcraft-detail-panel-header" data-reserve-controls={detailPanelCompact ? 'compact' : 'full'}>
         <div className="dotcraft-detail-panel-header__strip">
           <div
             ref={tabScrollerRef}
@@ -248,35 +244,6 @@ export function DetailPanel({
           />
         )}
 
-        <div className="dotcraft-detail-panel-header__actions">
-          {!detailPanelCompact && (
-            <IconButton
-              size={28}
-              active={detailPanelFullView}
-              activeTone="neutral"
-              label={t(detailPanelFullView ? 'detailPanel.exitFullView' : 'detailPanel.enterFullView')}
-              tooltipLabel={t(detailPanelFullView ? 'detailPanel.exitFullView' : 'detailPanel.enterFullView')}
-              shortcut={ACTION_SHORTCUTS.toggleDetailFullView}
-              tooltipPlacement="bottom"
-              tooltipWrapperStyle={{ alignSelf: 'center' }}
-              onClick={toggleDetailPanelFullView}
-              icon={detailPanelFullView
-                ? <Minimize2 size={16} aria-hidden />
-                : <Maximize2 size={16} aria-hidden />}
-            />
-          )}
-
-          <IconButton
-            size={28}
-            label={t('detailPanel.closeAria')}
-            tooltipLabel={t('detailPanel.closeAria')}
-            shortcut={ACTION_SHORTCUTS.toggleDetailPanel}
-            tooltipPlacement="bottom"
-            tooltipWrapperStyle={{ alignSelf: 'center' }}
-            onClick={toggleDetailPanel}
-            icon={<SidebarIcon side="right" />}
-          />
-        </div>
       </div>
 
       {/* No border or shadow here: ThreePanel paints the vertical arm of the T

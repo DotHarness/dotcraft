@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { ThreePanel, resolveDetailPanelWidth } from '../components/layout/ThreePanel'
 import { useDetailPanelStore } from '../stores/detailPanelStore'
 import { useThreadStore } from '../stores/threadStore'
@@ -84,5 +84,74 @@ describe('ThreePanel detail divider alignment and hover glow', () => {
     )
 
     expect(screen.getByTestId('detail-panel-content-clip').style.left).toBe('0px')
+  })
+
+  it('reuses the same toggle button element across detail panel open, close, and full view', () => {
+    render(
+      <ThreePanel
+        sidebar={<div>Sidebar</div>}
+        conversation={<div>Conversation</div>}
+        detail={<div>Detail</div>}
+      />
+    )
+
+    const slot = screen.getByTestId('detail-panel-header-controls')
+    const [fullViewButton, toggleButton] = within(slot).getAllByRole('button')
+    expect(toggleButton).toBeDefined()
+
+    fireEvent.click(fullViewButton!)
+    expect(useDetailPanelStore.getState().getCurrentPanel().detailPanelFullView).toBe(true)
+
+    fireEvent.click(toggleButton!)
+    expect(useDetailPanelStore.getState().getCurrentPanel().detailPanelPreferredVisible).toBe(false)
+    expect(within(slot).getAllByRole('button')).toEqual([toggleButton])
+
+    fireEvent.click(toggleButton!)
+    expect(useDetailPanelStore.getState().getCurrentPanel().detailPanelPreferredVisible).toBe(true)
+    expect(within(slot).getAllByRole('button')[1]).toBe(toggleButton)
+  })
+
+  it('limits detail panel controls to supported layouts, views, and surfaces', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1100 })
+    setRendererTestState({
+      responsiveLayout: 'no-detail',
+      openSystemTabs: ['sources'],
+      activeDetailTab: { kind: 'system', id: 'sources' }
+    })
+
+    const { rerender } = render(
+      <ThreePanel
+        sidebar={<div>Sidebar</div>}
+        conversation={<div>Conversation</div>}
+        detail={<div>Detail</div>}
+      />
+    )
+    expect(within(screen.getByTestId('detail-panel-header-controls')).getAllByRole('button')).toHaveLength(1)
+
+    act(() => {
+      setRendererTestState({
+        responsiveLayout: 'no-detail',
+        openSystemTabs: ['changes'],
+        activeDetailTab: { kind: 'system', id: 'changes' }
+      })
+    })
+    expect(screen.queryByTestId('detail-panel-header-controls')).toBeNull()
+
+    act(() => {
+      setRendererTestState({ responsiveLayout: 'full', activeMainView: 'agents' })
+    })
+    expect(screen.queryByTestId('detail-panel-header-controls')).toBeNull()
+
+    act(() => {
+      setRendererTestState({ responsiveLayout: 'full', activeMainView: 'conversation' })
+    })
+    rerender(
+      <ThreePanel
+        sidebar={<div>Sidebar</div>}
+        conversation={<div>Conversation</div>}
+        detail={null}
+      />
+    )
+    expect(screen.queryByTestId('detail-panel-header-controls')).toBeNull()
   })
 })

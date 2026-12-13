@@ -1,0 +1,19 @@
+.slot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 12;
+  height: var(--chrome-header-height);
+  padding-right: var(--chrome-header-end-inset);
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--chrome-header-control-gap);
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+}

@@ -17,7 +17,8 @@ import { toRelativePath } from '../detail/diff/diffRows'
 import { PerforcePrepareDialog } from '../detail/PerforcePrepareDialog'
 import { CommitIcon } from '../ui/AppIcons'
 import { usePerforceChangelistStore, type PerforceChangelistEntry } from '../../stores/perforceChangelistStore'
-import { DetailPanelToggleButton } from './DetailPanelToggleButton'
+import { useDetailPanelPresentation } from '../../stores/detailPanelPresentation'
+import { useUIStore } from '../../stores/uiStore'
 import { toContextMenuEntry } from '../desktopPlugins/DesktopPluginMenu'
 import { DesktopPluginSurface } from '../desktopPlugins/DesktopPluginSurface'
 import { resolveDesktopPluginThreadMenuItems, useDesktopPluginRegistry } from '../../plugins/desktopPluginRegistry'
@@ -68,6 +69,9 @@ export function ThreadHeader({
   const renameSettledRef = useRef(false)
   const hasWrittenFiles = useConversationStore((s) => writtenFileSummaries(s.turnDiffs).length > 0)
   const ownedThread = useOwnedThread(threadId)
+  const { detailPanelVisible, detailPanelCompact } = useDetailPanelPresentation()
+  const responsiveLayout = useUIStore((s) => s.responsiveLayout)
+  const reservePanelToggle = !detailPanelVisible && (responsiveLayout === 'full' || detailPanelCompact)
   const threadMenuResolvers = useDesktopPluginRegistry((s) => s.threadMenuResolvers)
   const activeThread = useThreadStore((s) => s.activeThread)
   const pinnedThreadIds = useThreadStore((s) => s.pinnedThreadIds)
@@ -470,7 +474,7 @@ export function ThreadHeader({
 
   return (
     <>
-      <div className={styles.header}>
+      <div className={styles.header} data-reserve-panel-toggle={reservePanelToggle ? 'true' : undefined}>
         {renaming ? (
           <div className={styles.titleCluster}>
             <Input
@@ -530,8 +534,6 @@ export function ThreadHeader({
           <DesktopPluginSurface name="thread.header.actions" context={pluginSurfaceContext} />
         )}
         {pluginSurfaceContext && <SummaryHeaderAction context={pluginSurfaceContext} />}
-
-        <DetailPanelToggleButton />
       </div>
 
       {commitOpen && (

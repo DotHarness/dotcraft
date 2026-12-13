@@ -326,6 +326,9 @@
 
   /* Conversation + detail panel top chrome (aligned horizontal rule) */
   --chrome-header-height: 44px;
+  --chrome-header-end-inset: 8px;
+  --chrome-header-control-size: 28px;
+  --chrome-header-control-gap: 6px;
 
   /* Matches the bundled Shiki theme background; syntax palettes stay literal. */
   --code-block-bg: #0d1117;

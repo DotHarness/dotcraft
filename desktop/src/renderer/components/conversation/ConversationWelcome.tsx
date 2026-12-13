@@ -14,7 +14,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type Dispatch,
   type Ref,
   type SetStateAction
@@ -57,7 +56,6 @@ import { handOffWelcomePanel } from '../../utils/welcomePanelHandoff'
 import { useComposerFileReferenceRequest } from './useComposerFileReferenceRequest'
 import { useComposerPrefillRequest } from './useComposerPrefillRequest'
 import { useComposerImageAttachmentRequest } from './useComposerImageAttachmentRequest'
-import { DetailPanelToggleButton } from './DetailPanelToggleButton'
 import { CommandSearchPopover } from './CommandSearchPopover'
 import { useComposerPreferencesStore } from '../../stores/composerPreferencesStore'
 import { PersistentModelPickerPopover } from './PersistentModelPickerPopover'
@@ -1052,9 +1050,6 @@ function ConversationWelcomeCore({
         overflow: 'hidden'
       }}
     >
-      <div style={welcomeHeaderActionsSlot}>
-        <DetailPanelToggleButton />
-      </div>
       <div
         style={{
           position: 'relative',
@@ -1377,17 +1372,6 @@ function WelcomeFooterSkeleton(): JSX.Element {
       <Skeleton width={168} height={18} radius={999} />
     </div>
   )
-}
-
-const welcomeHeaderActionsSlot: CSSProperties = {
-  position: 'absolute',
-  top: 0,
-  right: 16,
-  zIndex: 8,
-  height: 'var(--chrome-header-height)',
-  display: 'flex',
-  alignItems: 'center',
-  gap: 8
 }
 
 function parseWelcomeSystemSlashCommand(text: string): { kind: 'agent' | 'plan' } | null {

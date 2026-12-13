@@ -5,7 +5,15 @@
   height: var(--chrome-header-height);
   box-sizing: border-box;
   flex-shrink: 0;
-  padding: 0 4px;
+  padding: 0 var(--chrome-header-end-inset) 0 4px;
+}
+
+.dotcraft-detail-panel-header[data-reserve-controls='full'] {
+  padding-right: calc(var(--chrome-header-end-inset) + var(--chrome-header-control-size) * 2 + var(--chrome-header-control-gap) * 2);
+}
+
+.dotcraft-detail-panel-header[data-reserve-controls='compact'] {
+  padding-right: calc(var(--chrome-header-end-inset) + var(--chrome-header-control-size) + var(--chrome-header-control-gap));
 }
 
 .dotcraft-detail-panel-header__strip {
@@ -15,13 +23,6 @@
   flex: 1;
   min-width: 0;
   height: 100%;
-}
-
-.dotcraft-detail-panel-header__actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
 }
 
 .dotcraft-detail-panel-tabs {

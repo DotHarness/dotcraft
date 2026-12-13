@@ -11,6 +11,7 @@ import { isDetailPanelVisible, useDetailPanelPresentation } from '../../stores/d
 import { useResponsiveLayout } from '../../hooks/useResponsiveLayout'
 import { FloatingChatHost, useShouldShowFloatingChat } from './FloatingChatHost'
 import { prefersReducedMotion } from '../../utils/appearance'
+import { DetailPanelHeaderControls } from './DetailPanelHeaderControls'
 import { DragHandle } from './DragHandle'
 import { ResizeEdgeGlow } from './ResizeEdgeGlow'
 import {
@@ -73,9 +74,12 @@ export function ThreePanel({ sidebar, conversation, detail }: ThreePanelProps): 
   const {
     sidebarCollapsed,
     sidebarWidth,
-    activeMainView
+    activeMainView,
+    responsiveLayout
   } = useUIStore()
   const { detailPanelVisible, detailPanelWidth, detailPanelWidthRatio, detailPanelFullView, detailPanelCompact } = useDetailPanelPresentation()
+  const toggleDetailPanel = useDetailPanelStore((s) => s.toggleDetailPanel)
+  const toggleDetailPanelFullView = useDetailPanelStore((s) => s.toggleDetailPanelFullView)
   const mainSurfaceRef = useRef<HTMLDivElement>(null)
   const mainSurfaceWidthRef = useRef<number | null>(null)
   const [observedMainSurfaceWidth, setObservedMainSurfaceWidth] = useState<number | null>(null)
@@ -87,6 +91,7 @@ export function ThreePanel({ sidebar, conversation, detail }: ThreePanelProps): 
   const detailDividerHighlighted = detailDividerActive || resizingEdge === 'detail'
 
   const effectiveDetailPanelVisible = isDetailPanelEffectivelyVisible(activeMainView, detailPanelVisible)
+  const showDetailPanelControls = detail != null && activeMainView === 'conversation' && (responsiveLayout === 'full' || detailPanelCompact)
 
   const sidebarPanelRef = useRef<HTMLDivElement>(null)
   const peekOpen = useSidebarPeekStore((s) => s.open)
@@ -401,6 +406,15 @@ export function ThreePanel({ sidebar, conversation, detail }: ThreePanelProps): 
           />
         </div>
 
+        {showDetailPanelControls && (
+          <DetailPanelHeaderControls
+            panelVisible={effectiveDetailPanelVisible}
+            detailPanelFullView={detailPanelFullView}
+            detailPanelCompact={detailPanelCompact}
+            onToggleDetailPanel={toggleDetailPanel}
+            onToggleDetailPanelFullView={toggleDetailPanelFullView}
+          />
+        )}
       </div>
     </div>
   )
