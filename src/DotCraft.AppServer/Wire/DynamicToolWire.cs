@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using DotCraft.Plugins;
 using System.Text.Json.Nodes;
 
 namespace DotCraft.AppServer;
@@ -32,7 +33,7 @@ public sealed class RuntimeDynamicToolFunctionSpec : RuntimeDynamicToolDeclarati
 
     /// <summary>Optional DotCraft approval hint evaluated by the server.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public ChannelToolApprovalSpec? Approval { get; set; }
+    public PluginFunctionApprovalDescriptor? Approval { get; set; }
 }
 /// <summary>
 /// A named namespace containing Runtime Dynamic Functions.

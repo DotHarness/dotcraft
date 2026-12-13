@@ -36,12 +36,6 @@ internal sealed class SendChannelMessageRuntime(
                 "This conversation is no longer connected to a chat.", null, request.Text, []);
         }
 
-        if (!bound.CanDeliver)
-        {
-            return Fail(SendChannelMessageErrorCodes.ChannelUnavailable,
-                $"The connection to {bound.Address} is not active.", null, request.Text, []);
-        }
-
         var (destination, targetError) = ResolveDestination(request, bound);
         if (targetError != null)
             return Fail(targetError.Code, targetError.Message, destination, request.Text, []);
@@ -137,7 +131,7 @@ internal sealed class SendChannelMessageRuntime(
                 $"'{request.To}' is not a chat address. Addresses look like {bound.Address}."));
         }
 
-        if (!resolver.Registry.TryGet(channelName, out var runtime) || runtime == null)
+        if (!resolver.Registry.TryGet(channelName, out var runtime))
         {
             return (null, new SendChannelMessageError(SendChannelMessageErrorCodes.ChannelUnavailable,
                 $"Channel '{channelName}' is not connected."));

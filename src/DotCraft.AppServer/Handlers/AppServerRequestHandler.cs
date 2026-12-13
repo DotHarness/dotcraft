@@ -230,7 +230,7 @@ public sealed class AppServerRequestHandler(
             {
                 Kind: "request",
                 Direction: RpcDirection.ClientToServer,
-                Module: "core" or "automations" or "external-channel"
+                Module: "core" or "automations" or "channel"
             })
             .Select(static descriptor => descriptor.Name)
             .ToHashSet(StringComparer.Ordinal);

@@ -1,13 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://schemas.dotcraft.dev/appserver/v1/core/ChannelToolApprovalDescriptor.schema.json",
-  "title": "ChannelToolApprovalDescriptor",
+  "$id": "https://schemas.dotcraft.dev/appserver/v1/channel/ChannelToolCallContext.schema.json",
+  "title": "ChannelToolCallContext",
   "type": "object",
   "properties": {
-    "kind": {
-      "type": "string"
-    },
-    "operation": {
+    "channelContext": {
       "anyOf": [
         {
           "type": "string"
@@ -17,7 +14,10 @@
         }
       ]
     },
-    "operationArgument": {
+    "channelName": {
+      "type": "string"
+    },
+    "groupId": {
       "anyOf": [
         {
           "type": "string"
@@ -27,13 +27,16 @@
         }
       ]
     },
-    "targetArgument": {
-      "type": "string"
+    "senderId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
-  "additionalProperties": true,
-  "required": [
-    "kind",
-    "targetArgument"
-  ]
+  "additionalProperties": true
 }

@@ -8,6 +8,120 @@ namespace DotCraft.Plugins;
 /// </summary>
 public static class PluginFunctionSchemaValidator
 {
+    public static bool TryValidateDescriptor(PluginFunctionDescriptor descriptor, out string message)
+    {
+        if (string.IsNullOrWhiteSpace(descriptor.Name))
+        {
+            message = "Tool name is required.";
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(descriptor.Description))
+        {
+            message = $"Tool '{descriptor.Name}' must declare a description.";
+            return false;
+        }
+
+        if (descriptor.InputSchema == null)
+        {
+            message = $"Tool '{descriptor.Name}' must declare inputSchema.";
+            return false;
+        }
+
+        if (!TryValidateSchema(descriptor.InputSchema, out message))
+        {
+            message = $"Tool '{descriptor.Name}' has an invalid inputSchema: {message}";
+            return false;
+        }
+
+        if (descriptor.OutputSchema != null
+            && !TryValidateSchema(descriptor.OutputSchema, out message))
+        {
+            message = $"Tool '{descriptor.Name}' has an invalid outputSchema: {message}";
+            return false;
+        }
+
+        if (descriptor.Approval != null
+            && !TryValidateApprovalDescriptor(descriptor.InputSchema, descriptor.Approval, out message))
+        {
+            message = $"Tool '{descriptor.Name}' has an invalid approval descriptor: {message}";
+            return false;
+        }
+
+        message = string.Empty;
+        return true;
+    }
+
+    public static bool TryValidateApprovalDescriptor(
+        JsonObject schema,
+        PluginFunctionApprovalDescriptor approval,
+        out string message)
+    {
+        if (string.IsNullOrWhiteSpace(approval.Kind))
+        {
+            message = "approval.kind is required.";
+            return false;
+        }
+
+        if (!approval.Kind.Equals("file", StringComparison.OrdinalIgnoreCase)
+            && !approval.Kind.Equals("shell", StringComparison.OrdinalIgnoreCase)
+            && !approval.Kind.Equals("remoteResource", StringComparison.OrdinalIgnoreCase))
+        {
+            message = $"approval.kind '{approval.Kind}' is not supported.";
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(approval.TargetArgument))
+        {
+            message = "approval.targetArgument is required.";
+            return false;
+        }
+
+        if (!TryValidateStringProperty(schema, approval.TargetArgument, out message))
+            return false;
+
+        var hasStaticOperation = !string.IsNullOrWhiteSpace(approval.Operation);
+        var hasOperationArgument = !string.IsNullOrWhiteSpace(approval.OperationArgument);
+        if (hasStaticOperation == hasOperationArgument)
+        {
+            message = "exactly one of approval.operation or approval.operationArgument must be set.";
+            return false;
+        }
+
+        if (hasOperationArgument
+            && !TryValidateStringProperty(schema, approval.OperationArgument!, out message))
+        {
+            return false;
+        }
+
+        message = string.Empty;
+        return true;
+    }
+
+    private static bool TryValidateStringProperty(JsonObject schema, string propertyName, out string message)
+    {
+        if (!string.Equals(schema["type"]?.ToString(), "object", StringComparison.Ordinal))
+        {
+            message = "inputSchema.type must be 'object' when approval metadata is declared.";
+            return false;
+        }
+
+        if (schema["properties"] is not JsonObject properties || properties[propertyName] is not JsonObject propertySchema)
+        {
+            message = $"approval references unknown property '{propertyName}'.";
+            return false;
+        }
+
+        if (!string.Equals(propertySchema["type"]?.ToString(), "string", StringComparison.Ordinal))
+        {
+            message = $"approval property '{propertyName}' must be declared as a string.";
+            return false;
+        }
+
+        message = string.Empty;
+        return true;
+    }
+
     public static bool TryValidateSchema(JsonObject schema, out string message) =>
         TryValidateSchemaNode(schema, "$", out message);
 

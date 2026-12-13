@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://schemas.dotcraft.dev/appserver/v1/external-channel/ChannelOutboundMessage.schema.json",
-  "title": "ChannelOutboundMessage",
+  "$id": "https://schemas.dotcraft.dev/appserver/v1/channel/ChannelToolContentItem.schema.json",
+  "title": "ChannelToolContentItem",
   "type": "object",
   "properties": {
-    "caption": {
+    "dataBase64": {
       "anyOf": [
         {
           "type": "string"
@@ -13,19 +13,6 @@
           "type": "null"
         }
       ]
-    },
-    "fileName": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "kind": {
-      "type": "string"
     },
     "mediaType": {
       "anyOf": [
@@ -37,17 +24,20 @@
         }
       ]
     },
-    "source": {
+    "text": {
       "anyOf": [
         {
-          "$ref": "./ChannelMediaSource.schema.json"
+          "type": "string"
         },
         {
           "type": "null"
         }
       ]
     },
-    "text": {
+    "type": {
+      "type": "string"
+    },
+    "url": {
       "anyOf": [
         {
           "type": "string"

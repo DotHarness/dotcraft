@@ -159,7 +159,7 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
             return false;
         }
 
-        if (tool.Approval is { } approval && !TryValidateApprovalDescriptor(tool.InputSchema, approval, out message))
+        if (tool.Approval is { } approval && !PluginFunctionSchemaValidator.TryValidateApprovalDescriptor(tool.InputSchema, approval, out message))
         {
             message = $"Dynamic Function '{tool.Name}' has an invalid approval descriptor: {message}";
             return false;
@@ -437,78 +437,6 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
             && (string.IsNullOrWhiteSpace(result.ErrorCode) || string.IsNullOrWhiteSpace(result.ErrorMessage)))
         {
             message = "A failed Runtime Dynamic Tool result requires errorCode and errorMessage.";
-            return false;
-        }
-
-        message = string.Empty;
-        return true;
-    }
-
-    private static bool TryValidateApprovalDescriptor(
-        JsonObject schema,
-        ChannelToolApprovalSpec approval,
-        out string message)
-    {
-        if (string.IsNullOrWhiteSpace(approval.Kind))
-        {
-            message = "approval.kind is required.";
-            return false;
-        }
-
-        if (!approval.Kind.Equals("file", StringComparison.OrdinalIgnoreCase)
-            && !approval.Kind.Equals("shell", StringComparison.OrdinalIgnoreCase)
-            && !approval.Kind.Equals("remoteResource", StringComparison.OrdinalIgnoreCase))
-        {
-            message = $"approval.kind '{approval.Kind}' is not supported.";
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(approval.TargetArgument))
-        {
-            message = "approval.targetArgument is required.";
-            return false;
-        }
-
-        if (!TryValidateStringProperty(schema, approval.TargetArgument, out message))
-            return false;
-
-        var hasStaticOperation = !string.IsNullOrWhiteSpace(approval.Operation);
-        var hasOperationArgument = !string.IsNullOrWhiteSpace(approval.OperationArgument);
-        if (hasStaticOperation == hasOperationArgument)
-        {
-            message = "exactly one of approval.operation or approval.operationArgument must be set.";
-            return false;
-        }
-
-        if (hasOperationArgument
-            && !TryValidateStringProperty(schema, approval.OperationArgument!, out message))
-        {
-            return false;
-        }
-
-        message = string.Empty;
-        return true;
-    }
-
-    private static bool TryValidateStringProperty(JsonObject schema, string propertyName, out string message)
-    {
-        if (!string.Equals(schema["type"]?.GetValue<string>(), "object", StringComparison.Ordinal))
-        {
-            message = "inputSchema.type must be 'object' when approval metadata is declared.";
-            return false;
-        }
-
-        if (schema["properties"] is not JsonObject properties
-            || !properties.TryGetPropertyValue(propertyName, out var propertySchema)
-            || propertySchema is not JsonObject propertySchemaObject)
-        {
-            message = $"approval references unknown property '{propertyName}'.";
-            return false;
-        }
-
-        if (!string.Equals(propertySchemaObject["type"]?.GetValue<string>(), "string", StringComparison.Ordinal))
-        {
-            message = $"approval property '{propertyName}' must be declared as a string.";
             return false;
         }
 

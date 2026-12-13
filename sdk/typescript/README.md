@@ -1,6 +1,6 @@
 # @dotcraft/sdk
 
-`@dotcraft/sdk` is the Node.js SDK for DotCraft applications, AppServer clients, and external channels.
+`@dotcraft/sdk` is the Node.js SDK for DotCraft applications, AppServer clients, and channels.
 
 ## Install
 

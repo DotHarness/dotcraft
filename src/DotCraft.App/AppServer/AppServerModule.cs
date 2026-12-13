@@ -38,9 +38,7 @@ public sealed partial class AppServerModule : ModuleBase, IModuleHostComposition
         if (context.Config.GetSection<SessionImportConfig>("AgentImport").Enabled)
             services.TryAddEnumerable(ServiceDescriptor.Singleton<IAppServerProtocolExtension, SessionImportProtocolExtension>());
 
-        services.TryAddSingleton<IChannelRuntimeRegistry, ChannelRuntimeRegistry>();
-        services.TryAddSingleton(sp => new MessageRouter(sp.GetRequiredService<IChannelRuntimeRegistry>()));
-        services.TryAddSingleton<ChannelHostRegistry>();
+        services.TryAddSingleton<ChannelRuntimeRegistry>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IThreadPluginToolSourceProvider, ChannelToolProvider>());
         services.TryAddSingleton<ChatBindingResolver>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IThreadPluginToolSourceProvider, SendChannelMessageToolProvider>());

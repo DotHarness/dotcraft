@@ -816,7 +816,7 @@ public sealed partial class AppConfig
         /// <summary>
         /// Plugin ids turned off in this workspace.
         /// </summary>
-        [ConfigField(Hint = "JSON array of plugin ids. Built-in ids include browser and external-channel.")]
+        [ConfigField(Hint = "JSON array of plugin ids. Built-in ids include browser and channel.")]
         public List<string> DisabledPlugins { get; set; } = [];
 
         /// <summary>

@@ -2616,6 +2616,39 @@
         "displayName"
       ]
     },
+    "ChannelAdapterConfigOptionAvailabilityParams": {
+      "title": "ChannelAdapterConfigOptionAvailabilityParams",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "ChannelAdapterConfigOptionAvailabilityResult": {
+      "title": "ChannelAdapterConfigOptionAvailabilityResult",
+      "type": "object",
+      "properties": {
+        "available": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "available"
+      ]
+    },
     "ChannelChat": {
       "title": "ChannelChat",
       "type": "object",
@@ -3029,6 +3062,73 @@
       },
       "additionalProperties": true
     },
+    "ChannelSendParams": {
+      "title": "ChannelSendParams",
+      "type": "object",
+      "properties": {
+        "deliveryId": {
+          "type": "string"
+        },
+        "message": {
+          "$ref": "#/$defs/ChannelOutboundMessage"
+        },
+        "metadata": {},
+        "target": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "ChannelSendResult": {
+      "title": "ChannelSendResult",
+      "type": "object",
+      "properties": {
+        "delivered": {
+          "type": "boolean"
+        },
+        "errorCode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "errorMessage": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "remoteMediaId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "remoteMessageId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
     "ChannelSetEnabledParams": {
       "title": "ChannelSetEnabledParams",
       "type": "object",
@@ -3185,14 +3285,24 @@
         "format"
       ]
     },
-    "ChannelToolApprovalDescriptor": {
-      "title": "ChannelToolApprovalDescriptor",
+    "ChannelToolCallContext": {
+      "title": "ChannelToolCallContext",
       "type": "object",
       "properties": {
-        "kind": {
+        "channelContext": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "channelName": {
           "type": "string"
         },
-        "operation": {
+        "groupId": {
           "anyOf": [
             {
               "type": "string"
@@ -3202,7 +3312,7 @@
             }
           ]
         },
-        "operationArgument": {
+        "senderId": {
           "anyOf": [
             {
               "type": "string"
@@ -3211,16 +3321,126 @@
               "type": "null"
             }
           ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "ChannelToolCallParams": {
+      "title": "ChannelToolCallParams",
+      "type": "object",
+      "properties": {
+        "arguments": {},
+        "callId": {
+          "type": "string"
         },
-        "targetArgument": {
+        "context": {
+          "$ref": "#/$defs/ChannelToolCallContext"
+        },
+        "threadId": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "turnId": {
           "type": "string"
         }
       },
-      "additionalProperties": true,
-      "required": [
-        "kind",
-        "targetArgument"
-      ]
+      "additionalProperties": true
+    },
+    "ChannelToolCallResult": {
+      "title": "ChannelToolCallResult",
+      "type": "object",
+      "properties": {
+        "contentItems": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ChannelToolContentItem"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "errorCode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "errorMessage": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "structuredResult": {},
+        "success": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    },
+    "ChannelToolContentItem": {
+      "title": "ChannelToolContentItem",
+      "type": "object",
+      "properties": {
+        "dataBase64": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mediaType": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "type": {
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": true
     },
     "ChannelToolDescriptor": {
       "title": "ChannelToolDescriptor",
@@ -3229,7 +3449,7 @@
         "approval": {
           "anyOf": [
             {
-              "$ref": "#/$defs/ChannelToolApprovalDescriptor"
+              "$ref": "#/$defs/ToolApprovalDescriptor"
             },
             {
               "type": "null"
@@ -5169,263 +5389,6 @@
         "fatal",
         "message"
       ]
-    },
-    "ExtChannelConfigOptionAvailabilityParams": {
-      "title": "ExtChannelConfigOptionAvailabilityParams",
-      "type": "object",
-      "properties": {
-        "key": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": true
-    },
-    "ExtChannelConfigOptionAvailabilityResult": {
-      "title": "ExtChannelConfigOptionAvailabilityResult",
-      "type": "object",
-      "properties": {
-        "available": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "additionalProperties": true,
-      "required": [
-        "available"
-      ]
-    },
-    "ExtChannelSendParams": {
-      "title": "ExtChannelSendParams",
-      "type": "object",
-      "properties": {
-        "deliveryId": {
-          "type": "string"
-        },
-        "message": {
-          "$ref": "#/$defs/ChannelOutboundMessage"
-        },
-        "metadata": {},
-        "target": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": true
-    },
-    "ExtChannelSendResult": {
-      "title": "ExtChannelSendResult",
-      "type": "object",
-      "properties": {
-        "delivered": {
-          "type": "boolean"
-        },
-        "errorCode": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "errorMessage": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "remoteMediaId": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "remoteMessageId": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "additionalProperties": true
-    },
-    "ExtChannelToolCallContext": {
-      "title": "ExtChannelToolCallContext",
-      "type": "object",
-      "properties": {
-        "channelContext": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "channelName": {
-          "type": "string"
-        },
-        "groupId": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "senderId": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "additionalProperties": true
-    },
-    "ExtChannelToolCallParams": {
-      "title": "ExtChannelToolCallParams",
-      "type": "object",
-      "properties": {
-        "arguments": {},
-        "callId": {
-          "type": "string"
-        },
-        "context": {
-          "$ref": "#/$defs/ExtChannelToolCallContext"
-        },
-        "threadId": {
-          "type": "string"
-        },
-        "tool": {
-          "type": "string"
-        },
-        "turnId": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": true
-    },
-    "ExtChannelToolCallResult": {
-      "title": "ExtChannelToolCallResult",
-      "type": "object",
-      "properties": {
-        "contentItems": {
-          "anyOf": [
-            {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/ExtChannelToolContentItem"
-              }
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "errorCode": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "errorMessage": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "structuredResult": {},
-        "success": {
-          "type": "boolean"
-        }
-      },
-      "additionalProperties": true
-    },
-    "ExtChannelToolContentItem": {
-      "title": "ExtChannelToolContentItem",
-      "type": "object",
-      "properties": {
-        "dataBase64": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "mediaType": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "text": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "type": {
-          "type": "string"
-        },
-        "url": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "additionalProperties": true
     },
     "FsChangedNotification": {
       "title": "FsChangedNotification",

@@ -40,16 +40,16 @@ Use the [development guide's validation entry points](.agents/skills/dotcraft-de
   `DotCraft.AppServer` projects Core through `DotCraft.Protocol`; and `DotCraft.App` is the official
   composition root. See `specs/architecture/runtime-module-boundaries.md`.
 - **Modules**: compiled modules implement `IDotCraftModule` and are discovered by
-  `DotCraft.Generators`. Functional facets include `IToolSourceModule`, `IChannelServiceModule`, and
-  `ISessionChannelModule`. Host factories and `IModuleHostComposition` belong to `DotCraft.App`, not
-  to the Core module facets.
+  `DotCraft.Generators`. `IToolSourceModule` contributes tool sources and `ISessionChannelModule`
+  contributes session origins. Host factories and `IModuleHostComposition` belong to `DotCraft.App`,
+  not to the Core module facets.
 - **Session Core**: defined in `specs/architecture/session-core.md` with `Thread -> Turn -> Item` model.
   `ISessionService` is the central API for thread lifecycle, input submission, and approvals.
-  Used by CLI, ACP, Automations, and external channel adapters.
+  CLI, ACP, and Automations share Session Core with channel adapters connected through AppServer.
 - **AppServer**: defined in `specs/protocols/appserver-protocol.md`.
   It is an optional JSON-RPC 2.0 boundary over stdio/WebSocket, projecting the host-owned
   `ISessionService` to out-of-process clients without creating a second session kernel.
-  Used by Desktop, CLI, ACP, and external channel adapters.
+  Used by Desktop, CLI, ACP, and channel adapters.
 - **Config**: the official `DotCraft.App` host layers global `~/.craft/config.json` and workspace
   `.craft/config.json`. Modules define their own config sections via `[ConfigSection("Key")]` in
   each module assembly.
@@ -108,7 +108,7 @@ Report only realistic defects under normal use or plausible setups. Do not flag 
 ## Go Deeper
 
 - Runtime boundaries: `specs/architecture/runtime-module-boundaries.md`
-- Session and protocol specs: `specs/architecture/session-core.md`, `specs/protocols/appserver-protocol.md`, `specs/protocols/external-channel-adapter.md`
+- Session and protocol specs: `specs/architecture/session-core.md`, `specs/protocols/appserver-protocol.md`, `specs/protocols/channel-adapter.md`
 - Developer architecture overview: `docs/contribute/architecture/index.md`
 - Desktop visual design: `specs/architecture/DESIGN.md` (read before changing Desktop colors, buttons, inputs, cards, modals, menus, or view styling)
 - Client docs: `desktop/README.md`

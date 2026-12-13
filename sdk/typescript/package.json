@@ -1,7 +1,7 @@
 {
   "name": "@dotcraft/sdk",
   "version": "0.19.1",
-  "description": "TypeScript SDK for DotCraft applications, AppServer wire clients, Hub bootstrap, and external channel modules",
+  "description": "TypeScript SDK for DotCraft applications, AppServer wire clients, Hub bootstrap, and channel modules",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/DotHarness/dotcraft.git",

@@ -10,7 +10,7 @@ public sealed class ChannelAdapterProtocolTests : IDisposable
     public void Dispose() => _h.Dispose();
 
     [Fact]
-    public async Task Initialize_WithChannelAdapter_RecordsAdapterDeliveryCapabilitiesAndDeclaredTools()
+    public async Task Initialize_WithChannelAdapter_RegistersValidPluginToolsAndDeliveryCapabilities()
     {
         var initMsg = InMemoryTransport.BuildRequest(DotCraft.Protocol.AppServer.AppServerMethodNames.Initialize, new
         {
@@ -51,6 +51,13 @@ public sealed class ChannelAdapterProtocolTests : IDisposable
                                 properties = new { fileName = new { type = "string" } },
                                 required = new[] { "fileName" }
                             }
+                        },
+                        new
+                        {
+                            name = "InvalidTool",
+                            description = "Read a file.",
+                            inputSchema = new { type = "object" },
+                            approval = new { kind = "file", operation = "read", targetArgument = "missing" }
                         }
                     }
                 }
@@ -71,9 +78,11 @@ public sealed class ChannelAdapterProtocolTests : IDisposable
         Assert.Equal("knownOnly", delivery.Targets.Direct);
         Assert.True(delivery.Media!.File!.SupportsHostPath);
         Assert.True(delivery.Media.File.SupportsBase64);
-        Assert.Equal("TelegramExportChatHistory", Assert.Single(_h.Connection.DeclaredChannelTools).Name);
-        Assert.Empty(_h.Connection.RegisteredChannelTools);
-        Assert.False(_h.Connection.ChannelToolRegistrationFinalized);
+        var tool = Assert.Single(_h.Connection.RegisteredChannelTools);
+        Assert.Equal("TelegramExportChatHistory", tool.Name);
+        Assert.Equal("channel:telegram", tool.PluginId);
+        Assert.True(tool.RequiresChatContext);
+        Assert.Equal("InvalidTool", Assert.Single(_h.Connection.ChannelToolDiagnostics).ToolName);
     }
 
     [Fact]

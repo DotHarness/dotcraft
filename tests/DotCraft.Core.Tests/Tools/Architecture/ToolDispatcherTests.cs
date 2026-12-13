@@ -530,7 +530,7 @@ public sealed partial class ToolDispatcherTests
             {
                 ["dotcraft/pluginApproval"] = JsonSerializer.SerializeToElement(new
                 {
-                    kind = "externalChannel",
+                    kind = "channel",
                     targetArgument = "recipient",
                     operationArgument = "operation"
                 })
@@ -547,7 +547,7 @@ public sealed partial class ToolDispatcherTests
 
         Assert.True(result.Success);
         Assert.Equal(1, approval.ResourceApprovalCalls);
-        Assert.Equal(("externalChannel", "send", "room-42"), approval.LastResourceApproval);
+        Assert.Equal(("channel", "send", "room-42"), approval.LastResourceApproval);
     }
 
     [Fact]

@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using DotCraft.Agents;
 using DotCraft.AppServer;
 using DotCraft.Channels;
@@ -28,7 +27,7 @@ using Xunit;
 
 namespace DotCraft.Tests.AppServer;
 
-public sealed class ChannelDeliveryTests : IDisposable
+public sealed partial class ChannelDeliveryTests : IDisposable
 {
     private static readonly ModelProviderRegistry EmptyModelProviders = new([]);
     private static readonly ChatClientRegistry EmptyChatClients = new(EmptyModelProviders);
@@ -86,7 +85,6 @@ public sealed class ChannelDeliveryTests : IDisposable
         Assert.NotNull(temporaryFile);
         Assert.Equal(paths.WorkspaceTempPath, Path.GetDirectoryName(temporaryFile));
         Assert.False(File.Exists(temporaryFile));
-        Assert.False(Directory.Exists(Path.Combine(_tempDir, ".craft", "external-channel-media")));
     }
 
     [Fact]
@@ -148,7 +146,7 @@ public sealed class ChannelDeliveryTests : IDisposable
     [InlineData(true)]
     public async Task ChannelMediaResolver_HostPathOutsideWorkspace_RequiresApproval(bool approve)
     {
-        var outsideDir = Path.Combine(Path.GetTempPath(), "ExternalChannelOutside_" + Guid.NewGuid().ToString("N")[..8]);
+        var outsideDir = Path.Combine(Path.GetTempPath(), "ChannelOutside_" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(outsideDir);
         try
         {
@@ -286,7 +284,7 @@ public sealed class ChannelDeliveryTests : IDisposable
             deliveryId: "d1");
 
         Assert.True(result.Delivered);
-        Assert.Equal(DotCraft.Protocol.AppServer.AppServerMethodNames.ExtChannelSend, transport.LastMethod);
+        Assert.Equal(DotCraft.Protocol.AppServer.AppServerMethodNames.ChannelSend, transport.LastMethod);
         var sent = JsonSerializer.SerializeToElement(transport.LastParams, SessionWireJsonOptions.Default);
         Assert.Equal("d1", sent.GetProperty("deliveryId").GetString());
     }
@@ -373,228 +371,6 @@ public sealed class ChannelDeliveryTests : IDisposable
         Assert.Null(host.FailureCode);
     }
 
-    [Fact]
-    public async Task ExternalChannelToolSource_DispatchesWithQualifiedIdentityAndOriginalCallId()
-    {
-        var registry = new ChannelHostRegistry();
-        var host = CreateHost("telegram");
-        const string preview = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
-        var transport = new StubTransport(new ChannelToolInvocationResult
-        {
-            Success = true,
-            ContentItems =
-            [
-                new ChannelToolInvocationContentItem { Type = "text", Text = "Export preview." },
-                new ChannelToolInvocationContentItem { Type = "image", MediaType = "image/png", DataBase64 = preview }
-            ]
-        });
-        AttachFakeAdapter(host, transport, CreateToolAdapterConnection(
-            "telegram",
-            [
-                new ChannelToolSpec
-                {
-                    Name = "TelegramExportChatHistory",
-                    Description = "Export the current Telegram chat history to a file.",
-                    RequiresChatContext = true,
-                    InputSchema = new JsonObject
-                    {
-                        ["type"] = "object",
-                        ["properties"] = new JsonObject
-                        {
-                            ["fileName"] = new JsonObject { ["type"] = "string" }
-                        },
-                        ["required"] = new JsonArray("fileName")
-                    }
-                }
-            ]));
-        registry.Register("telegram", host);
-        var thread = new SessionThread
-        {
-            Id = "thread_m1",
-            WorkspacePath = _tempDir,
-            OriginChannel = "telegram",
-            ChannelContext = "chat_123",
-            UserId = "user_42",
-            Status = ThreadStatus.Active
-        };
-        var provider = new ChannelToolProvider(registry);
-        var source = Assert.Single(provider.CreateToolSourcesForThread(thread));
-        var planning = new ToolPlanningContext(
-            thread.Id,
-            "turn_m1",
-            _tempDir,
-            Path.Combine(_tempDir, ".craft"),
-            null,
-            [],
-            1);
-        var snapshot = await new EffectiveToolSnapshotBuilder().BuildAsync([source], planning);
-        var definition = Assert.Single(snapshot.ModelVisibleDefinitions);
-        Assert.Equal(new ToolName("external_channel", "TelegramExportChatHistory"), definition.Name);
-        Assert.Equal("external-channel:telegram", definition.Id.SourceId);
-
-        var providerName = snapshot.ProviderFlatNames[definition.Name];
-        var result = await new ToolDispatcher().DispatchProviderFlatCallAsync(
-            snapshot,
-            providerName,
-            new JsonObject { ["fileName"] = "report.pdf" },
-            new ToolInvocationRequest(
-                thread.Id,
-                "turn_m1",
-                "provider-call-42",
-                ToolInvocationAudience.Model));
-
-        Assert.True(result.Success);
-        Assert.Contains("Export preview.", result.Content);
-        Assert.Collection(result.ContentItems!,
-            item => Assert.Equal("Export preview.", Assert.IsType<TextContent>(item).Text),
-            item => Assert.Equal(Convert.FromBase64String(preview), Assert.IsType<DataContent>(item).Data.ToArray()));
-        var toolParams = Assert.IsType<Contract.ExtChannelToolCallParams>(transport.LastParams);
-        Assert.Equal("provider-call-42", toolParams.CallId.Value);
-        var toolContext = Assert.IsType<Contract.ExtChannelToolCallContext>(toolParams.Context.Value);
-        Assert.Equal("chat_123", toolContext.ChannelContext.Value);
-        Assert.Equal("user_42", toolContext.SenderId.Value);
-    }
-
-    [Fact]
-    public async Task ExternalChannelToolSource_ReconnectDoesNotRetargetFrozenSnapshot()
-    {
-        var sessionService = new FakeSessionService();
-        var registry = new ChannelHostRegistry();
-        var host = CreateHost("feishu", sessionService);
-        registry.Register("feishu", host);
-        var descriptor = new ChannelToolSpec
-        {
-            Name = "ExternalReadResource",
-            Description = "Read an external resource.",
-            InputSchema = new JsonObject { ["type"] = "object" }
-        };
-        var firstTransport = new StubTransport(new ChannelToolInvocationResult
-        {
-            Success = true,
-            ContentItems = [new ChannelToolInvocationContentItem { Type = "text", Text = "first" }]
-        });
-        AttachFakeAdapter(host, firstTransport, CreateToolAdapterConnection("feishu", [descriptor]));
-
-        var thread = new SessionThread
-        {
-            Id = "thread_reconnect",
-            WorkspacePath = _tempDir,
-            OriginChannel = "feishu",
-            ChannelContext = "chat_1",
-            Status = ThreadStatus.Active
-        };
-        var provider = new ChannelToolProvider(registry);
-        var firstSource = Assert.Single(provider.CreateToolSourcesForThread(thread));
-        var firstSnapshot = await new EffectiveToolSnapshotBuilder().BuildAsync(
-            [firstSource],
-            new ToolPlanningContext(thread.Id, "turn_1", _tempDir, Path.Combine(_tempDir, ".craft"), null, [], 1));
-        var toolName = Assert.Single(firstSnapshot.ModelVisibleDefinitions).Name;
-
-        var secondTransport = new StubTransport(new ChannelToolInvocationResult
-        {
-            Success = true,
-            ContentItems = [new ChannelToolInvocationContentItem { Type = "text", Text = "second" }]
-        });
-        AttachFakeAdapter(host, secondTransport, CreateToolAdapterConnection("feishu", [descriptor]));
-
-        var staleResult = await new ToolDispatcher().DispatchAsync(
-            firstSnapshot,
-            toolName,
-            [],
-            new ToolInvocationRequest(
-                thread.Id,
-                "turn_1",
-                "call_stale",
-                ToolInvocationAudience.Model));
-        Assert.False(staleResult.Success);
-        Assert.Null(firstTransport.LastMethod);
-        Assert.Null(secondTransport.LastMethod);
-
-        var secondSource = Assert.Single(provider.CreateToolSourcesForThread(thread));
-        var secondSnapshot = await new EffectiveToolSnapshotBuilder().BuildAsync(
-            [secondSource],
-            new ToolPlanningContext(thread.Id, "turn_2", _tempDir, Path.Combine(_tempDir, ".craft"), null, [], 2));
-        var currentResult = await new ToolDispatcher().DispatchAsync(
-            secondSnapshot,
-            toolName,
-            [],
-            new ToolInvocationRequest(
-                thread.Id,
-                "turn_2",
-                "call_current",
-                ToolInvocationAudience.Model));
-
-        Assert.True(currentResult.Success);
-        Assert.Equal("second", currentResult.Content);
-        Assert.Equal(Contract.AppServerRpc.ExtChannelToolCall.Name, secondTransport.LastMethod);
-        Assert.Equal(2, sessionService.AgentInvalidationCount);
-    }
-
-    [Fact]
-    public async Task ExternalChannelToolSource_DisconnectKeepsTheDeclaredToolsAndFailsDispatch()
-    {
-        var registry = new ChannelHostRegistry();
-        var host = CreateHost("feishu");
-        registry.Register("feishu", host);
-        var transport = new StubTransport(new ChannelToolInvocationResult { Success = true });
-        var connection = CreateToolAdapterConnection("feishu", [ReadResourceTool()]);
-        AttachFakeAdapter(host, transport, connection);
-        var thread = new SessionThread
-        {
-            Id = "thread_disconnect",
-            WorkspacePath = _tempDir,
-            OriginChannel = "feishu",
-            ChannelContext = "chat_1",
-            Status = ThreadStatus.Active
-        };
-        var provider = new ChannelToolProvider(registry);
-        var connected = await SnapshotAsync(Assert.Single(provider.CreateToolSourcesForThread(thread)), thread.Id);
-
-        DetachFakeAdapter(host, connection);
-        var disconnected = await SnapshotAsync(Assert.Single(provider.CreateToolSourcesForThread(thread)), thread.Id);
-        var definition = Assert.Single(disconnected.ModelVisibleDefinitions);
-        var result = await new ToolDispatcher().DispatchAsync(
-            disconnected,
-            definition.Name,
-            [],
-            new ToolInvocationRequest(thread.Id, "turn_1", "call_offline", ToolInvocationAudience.Model));
-
-        Assert.Equal(Assert.Single(connected.ModelVisibleDefinitions).Name, definition.Name);
-        Assert.False(result.Success);
-        Assert.Null(transport.LastMethod);
-    }
-
-    [Fact]
-    public void ExternalChannelToolSource_WhenPluginDisabled_ReturnsNoSources()
-    {
-        var registry = new ChannelHostRegistry();
-        var host = CreateHost("telegram");
-        AttachFakeAdapter(host, new StubTransport(), CreateToolAdapterConnection(
-            "telegram",
-            [
-                new ChannelToolSpec
-                {
-                    Name = "TelegramExportChatHistory",
-                    Description = "Export the chat history.",
-                    InputSchema = new JsonObject { ["type"] = "object" }
-                }
-            ]));
-        registry.Register("telegram", host);
-        var config = new AppConfig();
-        config.Plugins.DisabledPlugins.Add("external-channel");
-        var provider = new ChannelToolProvider(registry, config);
-
-        var sources = provider.CreateToolSourcesForThread(new SessionThread
-        {
-            Id = "thread_disabled",
-            WorkspacePath = _tempDir,
-            OriginChannel = "telegram",
-            Status = ThreadStatus.Active
-        });
-
-        Assert.Empty(sources);
-    }
-
     private static AppServerConnection CreateAdapterConnection(
         ChannelMediaConstraintSnapshot? fileConstraints)
     {
@@ -614,25 +390,6 @@ public sealed class ChannelDeliveryTests : IDisposable
                             File = fileConstraints
                         }
                     }
-                }
-            });
-        connection.MarkClientReady();
-        return connection;
-    }
-
-    private static AppServerConnection CreateToolAdapterConnection(
-        string channelName,
-        IReadOnlyList<ChannelToolSpec> tools)
-    {
-        var connection = new AppServerConnection();
-        connection.TryMarkInitialized(
-            new ClientConnectionInfo { Name = $"{channelName}-adapter", Version = "1.0.0" },
-            new ClientConnectionCapabilities
-            {
-                ChannelAdapter = new ChannelAdapterRuntimeCapability
-                {
-                    ChannelName = channelName,
-                    ChannelTools = tools.ToList()
                 }
             });
         connection.MarkClientReady();
@@ -668,23 +425,6 @@ public sealed class ChannelDeliveryTests : IDisposable
             WorkspacePaths,
             EmptyChatClients,
             EmptyModelProviders);
-
-    private static ChannelToolSpec ReadResourceTool() => new()
-    {
-        Name = "ExternalReadResource",
-        Description = "Read an external resource.",
-        InputSchema = new JsonObject { ["type"] = "object" }
-    };
-
-    private ValueTask<EffectiveToolSnapshot> SnapshotAsync(IToolSource source, string threadId) =>
-        new EffectiveToolSnapshotBuilder().BuildAsync(
-            [source],
-            new ToolPlanningContext(threadId, "turn_1", _tempDir, Path.Combine(_tempDir, ".craft"), null, [], 1));
-
-    private static void DetachFakeAdapter(ChannelHost host, AppServerConnection connection) =>
-        typeof(ChannelHost)
-            .GetMethod("ClearCurrentSession", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(host, [connection]);
 
     private static void AttachFakeAdapter(
         ChannelHost host,

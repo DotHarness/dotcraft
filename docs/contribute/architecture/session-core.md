@@ -14,7 +14,7 @@ This page targets integrators and contributors. It explains the session model an
 | **Turn** | One logical "user input → agent work → user-visible result" unit. |
 | **Item** | The smallest event inside a Turn: user message, agent message, tool call, tool result, thought, approval, and so on. |
 
-`ISessionService` is the core API: thread lifecycle, input submission, streaming event subscription, approval flow. Every entry point (CLI, ACP, Automations, external channel adapters) talks to the engine through it.
+`ISessionService` is the core API: thread lifecycle, input submission, streaming event subscription, approval flow. CLI, ACP, and Automations use this API, and channel adapters access it through AppServer.
 
 ## How cross-entry sharing works
 
@@ -67,6 +67,6 @@ When you need direct control (remote deploy, CI, bots, debugging), see:
 | Scenario | Where to start |
 |---|---|
 | Sharing one workspace across several clients | [AppServer Mode](../lifecycle/appserver) |
-| Building bots or external channels | [TypeScript SDK](../../extend/sdks/typescript) |
+| Connecting a messaging platform | [Channel adapters](../../extend/sdks/channels) |
 | Integrating a new IDE or editor | [IDE / Editors (ACP)](../../start/editors) |
 | Building your own protocol-level client | [AppServer Protocol](../../extend/protocols/appserver) |

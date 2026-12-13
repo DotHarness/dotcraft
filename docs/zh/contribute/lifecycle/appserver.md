@@ -1,6 +1,6 @@
 # AppServer 模式
 
-本页面向直接管理 AppServer 的集成方与贡献者，日常 Desktop 与 `dotcraft exec` 走 [Hub 本地协调](./hub)。AppServer 是建立在宿主所拥有的 [Session Core](../architecture/session-core) 之上的可选协议与传输边界：它通过 JSON-RPC 将宿主唯一的 `ISessionService` 投影给外部客户端，而不会创建第二套会话内核。一个 AppServer 进程持有一份 Session Core，stdio 与 WebSocket 两种传输可以同时开着，Desktop、ACP、`dotcraft exec`、外部渠道适配器和自定义集成连上来共享同一份会话状态。
+本页面向直接管理 AppServer 的集成方与贡献者，日常 Desktop 与 `dotcraft exec` 走 [Hub 本地协调](./hub)。AppServer 是建立在宿主所拥有的 [Session Core](../architecture/session-core) 之上的可选协议与传输边界：它通过 JSON-RPC 将宿主唯一的 `ISessionService` 投影给外部客户端，而不会创建第二套会话内核。一个 AppServer 进程持有一份 Session Core，stdio 与 WebSocket 两种传输可以同时开着，Desktop、ACP、`dotcraft exec`、渠道适配器和自定义集成连上来共享同一份会话状态。
 
 客户端库 API 见 [DotCraft SDK](../../extend/sdks/)，wire message 定义见 [AppServer 协议](../../extend/protocols/appserver)。
 

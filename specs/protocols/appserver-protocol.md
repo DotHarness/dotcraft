@@ -1219,7 +1219,7 @@ The core protocol (Sections 3-10) covers the `ISessionService` surface. Modules 
 Channel adapters are served through **server → client** requests under `ext/channel/*`, following the same request/response pattern as approvals. Capabilities are negotiated through `capabilities.channelAdapter` ([Section 3.2](#32-initialize)):
 
 - Every adapter implements `ext/channel/send`. Its `deliveryCapabilities` describe accepted media kinds and source forms.
-- `channelTools` are validated and registered once per connection and may be injected into threads whose origin channel matches, for the lifetime of the connection. The declared set is immutable for the connection; registration comes from the handshake, not from static configuration. Thread tool construction only filters visibility by origin channel and reserved names.
+- `channelTools` are validated and registered as plugin functions once per connection at initialization. The set is immutable for that connection. Direct channel threads use their originating adapter. Independent runs use the [chat-bound subset](../features/channel-messaging.md#10-adapter-channel-tools).
 - Each injected binding retains the exact connection that declared it. Disconnect or replacement revokes dispatch immediately, and an invocation from an older Turn snapshot is never routed through a newer connection. While no connection is attached, the last connection's declarations stay visible and fail dispatch as unavailable.
 
 #### 11.2.1 `ext/channel/send`
@@ -2339,7 +2339,7 @@ A rejected write leaves the file unchanged and returns `-32600` with `data.confi
 Notification `{ source, regions, changedAt }`, emitted after write completion and in-process state update.
 
 - `source`: the RPC method or runtime operation that caused the change; each method states its `source` and `regions`.
-- `regions`: changed key paths for `config/value/write` and `config/batchWrite`, or coarse domain tags for domain operations: `providers`, `skills`, `plugins`, `plugins.config`, `memory`, `lsp`, `mcp`, `hooks`, `externalChannel`, `subagent`, `sourceControl`. `providers` accompanies `Providers` whenever a change alters the provider set.
+- `regions`: changed key paths for `config/value/write` and `config/batchWrite`, or coarse domain tags for domain operations: `providers`, `skills`, `plugins`, `plugins.config`, `memory`, `lsp`, `mcp`, `hooks`, `channel`, `subagent`, `sourceControl`. `providers` accompanies `Providers` whenever a change alters the provider set.
 - Key paths match `config/schema` key paths ordinally. Clients refresh a configuration view when a path under a displayed prefix appears and refresh domain state (`skills/list`, `mcp/list`, …) when its tag appears. Unknown regions are ignored.
 
 ## 25A. Source Control Methods

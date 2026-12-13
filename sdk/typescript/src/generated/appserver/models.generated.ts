@@ -657,6 +657,16 @@ export interface ChannelAdapterCapability {
   [key: string]: unknown;
 }
 
+export interface ChannelAdapterConfigOptionAvailabilityParams {
+  key?: string;
+  [key: string]: unknown;
+}
+
+export interface ChannelAdapterConfigOptionAvailabilityResult {
+  available: string[] | null;
+  [key: string]: unknown;
+}
+
 export interface ChannelChat {
   kind: string;
   label?: string | null;
@@ -745,6 +755,23 @@ export interface ChannelOutboundMessage {
   [key: string]: unknown;
 }
 
+export interface ChannelSendParams {
+  deliveryId?: string;
+  message?: ChannelOutboundMessage;
+  metadata?: JsonValue;
+  target?: string;
+  [key: string]: unknown;
+}
+
+export interface ChannelSendResult {
+  delivered?: boolean;
+  errorCode?: string | null;
+  errorMessage?: string | null;
+  remoteMediaId?: string | null;
+  remoteMessageId?: string | null;
+  [key: string]: unknown;
+}
+
 export interface ChannelSetEnabledParams {
   enabled: boolean;
   name: string;
@@ -797,16 +824,44 @@ export interface ChannelTextCapability {
   [key: string]: unknown;
 }
 
-export interface ChannelToolApprovalDescriptor {
-  kind: string;
-  operation?: string | null;
-  operationArgument?: string | null;
-  targetArgument: string;
+export interface ChannelToolCallContext {
+  channelContext?: string | null;
+  channelName?: string;
+  groupId?: string | null;
+  senderId?: string | null;
+  [key: string]: unknown;
+}
+
+export interface ChannelToolCallParams {
+  arguments?: JsonValue;
+  callId?: string;
+  context?: ChannelToolCallContext;
+  threadId?: string;
+  tool?: string;
+  turnId?: string;
+  [key: string]: unknown;
+}
+
+export interface ChannelToolCallResult {
+  contentItems?: ChannelToolContentItem[] | null;
+  errorCode?: string | null;
+  errorMessage?: string | null;
+  structuredResult?: JsonValue;
+  success?: boolean;
+  [key: string]: unknown;
+}
+
+export interface ChannelToolContentItem {
+  dataBase64?: string | null;
+  mediaType?: string | null;
+  text?: string | null;
+  type?: string;
+  url?: string | null;
   [key: string]: unknown;
 }
 
 export interface ChannelToolDescriptor {
-  approval?: ChannelToolApprovalDescriptor | null;
+  approval?: ToolApprovalDescriptor | null;
   deferLoading?: boolean | null;
   description: string;
   inputSchema: JsonValue;
@@ -1255,69 +1310,6 @@ export interface ErrorPayload {
   code: string;
   fatal: boolean;
   message: string;
-  [key: string]: unknown;
-}
-
-export interface ExtChannelConfigOptionAvailabilityParams {
-  key?: string;
-  [key: string]: unknown;
-}
-
-export interface ExtChannelConfigOptionAvailabilityResult {
-  available: string[] | null;
-  [key: string]: unknown;
-}
-
-export interface ExtChannelSendParams {
-  deliveryId?: string;
-  message?: ChannelOutboundMessage;
-  metadata?: JsonValue;
-  target?: string;
-  [key: string]: unknown;
-}
-
-export interface ExtChannelSendResult {
-  delivered?: boolean;
-  errorCode?: string | null;
-  errorMessage?: string | null;
-  remoteMediaId?: string | null;
-  remoteMessageId?: string | null;
-  [key: string]: unknown;
-}
-
-export interface ExtChannelToolCallContext {
-  channelContext?: string | null;
-  channelName?: string;
-  groupId?: string | null;
-  senderId?: string | null;
-  [key: string]: unknown;
-}
-
-export interface ExtChannelToolCallParams {
-  arguments?: JsonValue;
-  callId?: string;
-  context?: ExtChannelToolCallContext;
-  threadId?: string;
-  tool?: string;
-  turnId?: string;
-  [key: string]: unknown;
-}
-
-export interface ExtChannelToolCallResult {
-  contentItems?: ExtChannelToolContentItem[] | null;
-  errorCode?: string | null;
-  errorMessage?: string | null;
-  structuredResult?: JsonValue;
-  success?: boolean;
-  [key: string]: unknown;
-}
-
-export interface ExtChannelToolContentItem {
-  dataBase64?: string | null;
-  mediaType?: string | null;
-  text?: string | null;
-  type?: string;
-  url?: string | null;
   [key: string]: unknown;
 }
 

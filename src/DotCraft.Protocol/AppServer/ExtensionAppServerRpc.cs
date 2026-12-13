@@ -17,11 +17,11 @@ public static partial class AppServerRpc
 
     public static readonly RpcRequest<AcpTerminalWaitForExitParams, AcpTerminalWaitForExitResult> ExtAcpTerminalWaitForExit = new("ext/acp/terminal/wait_for_exit", RpcDirection.ServerToClient, "1", "specs/protocols/appserver-protocol.md", module: "acp", scope: "connection", capability: "acpExtensions", errors: CommonErrors);
 
-    public static readonly RpcRequest<ExtChannelConfigOptionAvailabilityParams, ExtChannelConfigOptionAvailabilityResult> ExtChannelConfigOptionAvailability = new("ext/channel/configOptionAvailability", RpcDirection.ServerToClient, "1", "specs/protocols/external-channel-adapter.md", module: "external-channel", scope: "connection", capability: "channelAdapter", errors: CommonErrors);
+    public static readonly RpcRequest<ChannelAdapterConfigOptionAvailabilityParams, ChannelAdapterConfigOptionAvailabilityResult> ChannelAdapterConfigOptionAvailability = new("ext/channel/configOptionAvailability", RpcDirection.ServerToClient, "1", "specs/protocols/channel-adapter.md", module: "channel", scope: "connection", capability: "channelAdapter", errors: CommonErrors);
 
-    public static readonly RpcRequest<global::DotCraft.Protocol.RpcEmpty, global::DotCraft.Protocol.RpcEmpty> ExtChannelHeartbeat = new("ext/channel/heartbeat", RpcDirection.ServerToClient, "1", "specs/protocols/external-channel-adapter.md", module: "external-channel", scope: "connection", capability: "channelAdapter", errors: CommonErrors);
+    public static readonly RpcRequest<global::DotCraft.Protocol.RpcEmpty, global::DotCraft.Protocol.RpcEmpty> ChannelHeartbeat = new("ext/channel/heartbeat", RpcDirection.ServerToClient, "1", "specs/protocols/channel-adapter.md", module: "channel", scope: "connection", capability: "channelAdapter", errors: CommonErrors);
 
-    public static readonly RpcRequest<ExtChannelSendParams, ExtChannelSendResult> ExtChannelSend = new("ext/channel/send", RpcDirection.ServerToClient, "1", "specs/protocols/external-channel-adapter.md", module: "external-channel", scope: "connection", capability: "channelAdapter", errors: CommonErrors);
+    public static readonly RpcRequest<ChannelSendParams, ChannelSendResult> ChannelSend = new("ext/channel/send", RpcDirection.ServerToClient, "1", "specs/protocols/channel-adapter.md", module: "channel", scope: "connection", capability: "channelAdapter", errors: CommonErrors);
 
-    public static readonly RpcRequest<ExtChannelToolCallParams, ExtChannelToolCallResult> ExtChannelToolCall = new("ext/channel/toolCall", RpcDirection.ServerToClient, "1", "specs/protocols/external-channel-adapter.md", module: "external-channel", scope: "connection", capability: "channelAdapter", errors: CommonErrors);
+    public static readonly RpcRequest<ChannelToolCallParams, ChannelToolCallResult> ChannelToolCall = new("ext/channel/toolCall", RpcDirection.ServerToClient, "1", "specs/protocols/channel-adapter.md", module: "channel", scope: "connection", capability: "channelAdapter", errors: CommonErrors);
 }

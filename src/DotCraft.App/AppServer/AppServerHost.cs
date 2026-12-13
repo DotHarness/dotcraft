@@ -43,7 +43,7 @@ namespace DotCraft.AppServer;
 /// </summary>
 public sealed partial class AppServerHost(
     WorkspaceRuntime runtime,
-    ChannelHostRegistry? channelHostRegistry = null) : IDotCraftHost
+    ChannelRuntimeRegistry? channelRegistry = null) : IDotCraftHost
 {
     private readonly IServiceProvider _services = runtime.Services;
     private readonly ILoggerFactory _loggerFactory = runtime.Services.GetRequiredService<ILoggerFactory>();

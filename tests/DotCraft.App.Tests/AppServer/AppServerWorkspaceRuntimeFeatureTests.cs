@@ -51,10 +51,10 @@ public sealed class AppServerWorkspaceRuntimeFeatureTests
         Assert.Equal(1, automationFactory.Instance.StartCalls);
         Assert.Same(context, automationFactory.Instance.LastContext);
         Assert.Equal(1, runnerFactory.Instance!.InitializeCalls);
-        Assert.Equal(1, runnerFactory.Instance.StartWebPoolCalls);
+        Assert.Equal(1, runnerFactory.Instance.StartDashboardCalls);
         Assert.Equal(1, runnerFactory.Instance.BeginLoopCalls);
         Assert.Equal(
-            ["channel.initialize", "channel.web-pool", "automation.start", "channel.loops"],
+            ["channel.initialize", "channel.dashboard", "automation.start", "channel.loops"],
             lifecycleCalls);
         Assert.Same(runnerFactory.Instance, feature.ChannelStatusProvider);
         Assert.Equal(FakeChannelRunner.DashboardAddress, feature.DashboardUrl);
@@ -76,7 +76,7 @@ public sealed class AppServerWorkspaceRuntimeFeatureTests
         Assert.Equal(
             [
                 "channel.initialize",
-                "channel.web-pool",
+                "channel.dashboard",
                 "automation.start",
                 "channel.loops",
                 "automation.stop",
@@ -122,41 +122,6 @@ public sealed class AppServerWorkspaceRuntimeFeatureTests
         await successfulFeature.StopAsync();
     }
 
-    [Fact]
-    public async Task StartAsync_RegistersChannelsBeforeAutomation_WithoutForcingExternalReadiness()
-    {
-        using var fixture = new WorkspaceFixture();
-        var nativeRuntimeObserved = false;
-        var externalRuntimeObservedNotReady = false;
-        var runnerFactory = new FakeChannelRunnerFactory(
-            new FakeChannelRunner(),
-            services =>
-            {
-                var registry = services.GetRequiredService<IChannelRuntimeRegistry>();
-                registry.Register(new FakeChannelRuntime("native", isReady: true));
-                registry.Register(new FakeChannelRuntime("external", isReady: false));
-            });
-        var automationFactory = new FakeAutomationRuntimeFactory(
-            new FakeAutomationRuntime(),
-            services =>
-            {
-                var registry = services.GetRequiredService<IChannelRuntimeRegistry>();
-                nativeRuntimeObserved = registry.TryGet("native", out var nativeRuntime)
-                    && nativeRuntime is { IsReady: true };
-                externalRuntimeObservedNotReady = registry.TryGet("external", out var externalRuntime)
-                    && externalRuntime is { IsReady: false };
-            });
-        await using var provider = CreateProvider(runnerFactory, automationFactory);
-        var feature = CreateFeature(provider);
-
-        await feature.StartAsync(CreateContext(fixture));
-
-        Assert.True(nativeRuntimeObserved);
-        Assert.True(externalRuntimeObservedNotReady);
-
-        await feature.StopAsync();
-    }
-
     private static IWorkspaceRuntimeAppServerFeature CreateFeature(ServiceProvider provider) =>
         new AppServerWorkspaceRuntimeFeatureFactory().Create(provider);
 
@@ -164,9 +129,7 @@ public sealed class AppServerWorkspaceRuntimeFeatureTests
         FakeChannelRunnerFactory? runnerFactory,
         FakeAutomationRuntimeFactory? automationFactory)
     {
-        var services = new ServiceCollection()
-            .AddSingleton<IChannelRuntimeRegistry, ChannelRuntimeRegistry>()
-            .AddSingleton(sp => new MessageRouter(sp.GetRequiredService<IChannelRuntimeRegistry>()));
+        var services = new ServiceCollection();
 
         if (runnerFactory != null)
             services.AddSingleton<IAppServerChannelRunnerFactory>(runnerFactory);
@@ -225,9 +188,7 @@ public sealed class AppServerWorkspaceRuntimeFeatureTests
         }
     }
 
-    private sealed class FakeChannelRunnerFactory(
-        FakeChannelRunner? instance,
-        Action<IServiceProvider>? onCreate = null) : IAppServerChannelRunnerFactory
+    private sealed class FakeChannelRunnerFactory(FakeChannelRunner? instance) : IAppServerChannelRunnerFactory
     {
         public FakeChannelRunner? Instance { get; } = instance;
 
@@ -235,14 +196,7 @@ public sealed class AppServerWorkspaceRuntimeFeatureTests
             IServiceProvider services,
             AppConfig config,
             DotCraftPaths paths,
-            ModuleRegistry moduleRegistry)
-        {
-            _ = config;
-            _ = paths;
-            _ = moduleRegistry;
-            onCreate?.Invoke(services);
-            return Instance;
-        }
+            ModuleRegistry moduleRegistry) => Instance;
     }
 
     private sealed class FakeChannelRunner : IAppServerChannelRunner
@@ -250,7 +204,7 @@ public sealed class AppServerWorkspaceRuntimeFeatureTests
         public const string DashboardAddress = "http://127.0.0.1:9910/dashboard";
 
         public int InitializeCalls { get; private set; }
-        public int StartWebPoolCalls { get; private set; }
+        public int StartDashboardCalls { get; private set; }
         public int BeginLoopCalls { get; private set; }
         public int DisposeCalls { get; private set; }
         public List<string>? LifecycleCalls { get; init; }
@@ -270,11 +224,10 @@ public sealed class AppServerWorkspaceRuntimeFeatureTests
             LifecycleCalls?.Add("channel.initialize");
         }
 
-        public Task StartWebPoolAsync()
+        public void StartDashboard()
         {
-            StartWebPoolCalls++;
-            LifecycleCalls?.Add("channel.web-pool");
-            return Task.CompletedTask;
+            StartDashboardCalls++;
+            LifecycleCalls?.Add("channel.dashboard");
         }
 
         public void BeginChannelLoops(CancellationToken ct)
@@ -292,7 +245,7 @@ public sealed class AppServerWorkspaceRuntimeFeatureTests
             new ChannelStatusSnapshot
             {
                 Name = "demo",
-                Category = "external",
+                Category = "social",
                 Enabled = true,
                 Running = true
             }
@@ -316,17 +269,11 @@ public sealed class AppServerWorkspaceRuntimeFeatureTests
         }
     }
 
-    private sealed class FakeAutomationRuntimeFactory(
-        FakeAutomationRuntime instance,
-        Action<IServiceProvider>? onCreate = null) : IAppServerAutomationRuntimeFactory
+    private sealed class FakeAutomationRuntimeFactory(FakeAutomationRuntime instance) : IAppServerAutomationRuntimeFactory
     {
         public FakeAutomationRuntime Instance { get; } = instance;
 
-        public IAppServerAutomationRuntime? Create(IServiceProvider services)
-        {
-            onCreate?.Invoke(services);
-            return Instance;
-        }
+        public IAppServerAutomationRuntime? Create(IServiceProvider services) => Instance;
     }
 
     private sealed class FakeAutomationRuntime : IAppServerAutomationRuntime
@@ -373,27 +320,6 @@ public sealed class AppServerWorkspaceRuntimeFeatureTests
         public void EmitTaskUpdated(Contract.AutomationUpdatedNotification task)
         {
             AutomationUpdated?.Invoke(task);
-        }
-    }
-
-    private sealed class FakeChannelRuntime(string name, bool isReady) : IChannelRuntime
-    {
-        public string Name { get; } = name;
-
-        public bool IsReady { get; } = isReady;
-
-        public Task<ChannelDeliveryResult> DeliverAsync(
-            string target,
-            ChannelDeliveryMessage message,
-            object? metadata = null,
-            string? deliveryId = null,
-            CancellationToken cancellationToken = default)
-        {
-            _ = target;
-            _ = message;
-            _ = metadata;
-            _ = cancellationToken;
-            return Task.FromResult(new ChannelDeliveryResult { Delivered = true });
         }
     }
 

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DotCraft.Plugins;
 using Contract = DotCraft.Protocol.AppServer;
 
 namespace DotCraft.AppServer;
@@ -121,26 +122,32 @@ internal static class InitializeContractMapper
             ChannelName = value.ChannelName,
             DisplayName = value.DisplayName,
             DeliveryCapabilities = ToDeliveryCapabilities(value.DeliveryCapabilities),
-            ChannelTools = value.ChannelTools?.Select(ToChannelTool).ToList()
+            ChannelTools = value.ChannelTools?.Select(tool => ToChannelTool(value.ChannelName, tool)).ToArray()
         };
     }
 
-    private static ChannelToolSpec ToChannelTool(Contract.ChannelToolDescriptor value) => new()
+    private static PluginFunctionDescriptor ToChannelTool(string channel, Contract.ChannelToolDescriptor value) => new()
     {
+        PluginId = $"channel:{channel}",
+        Namespace = "channel",
+        FunctionId = value.Name,
         Name = value.Name,
         Description = value.Description,
         InputSchema = JsonNode.Parse(value.InputSchema.GetRawText()) as JsonObject,
         OutputSchema = value.OutputSchema is { } output ? JsonNode.Parse(output.GetRawText()) as JsonObject : null,
-        Approval = value.Approval is null ? null : new ChannelToolApprovalSpec
-        {
-            Kind = value.Approval.Kind,
-            TargetArgument = value.Approval.TargetArgument,
-            Operation = value.Approval.Operation,
-            OperationArgument = value.Approval.OperationArgument
-        },
+        Approval = ToToolApproval(value.Approval),
         RequiresChatContext = value.RequiresChatContext,
         DeferLoading = value.DeferLoading
     };
+
+    internal static PluginFunctionApprovalDescriptor? ToToolApproval(Contract.ToolApprovalDescriptor? approval) =>
+        approval is null ? null : new PluginFunctionApprovalDescriptor
+        {
+            Kind = approval.Kind,
+            TargetArgument = approval.TargetArgument,
+            Operation = approval.Operation,
+            OperationArgument = approval.OperationArgument
+        };
 
     private static ChannelDeliveryCapabilitySnapshot ToDeliveryCapabilities(Contract.ChannelDeliveryCapabilities value) =>
         new()

@@ -123,8 +123,9 @@ public sealed class AutomationExecutionIntegrationTests
                 new AutoApproveApprovalService(), null, chatClientRegistry: TestModelProviderRegistry.Create(), chatClient: h.Chat, toolSources: []);
             h.Sessions = new SessionService(h._agents, h.Chat.AsAIAgent(), new SessionPersistenceService(new ThreadStore(craft)), new SessionGate());
             h.Service = new AutomationService(new AutomationsConfig { PollingInterval = TimeSpan.FromHours(1) }, paths, NullLogger<AutomationService>.Instance);
-            var router = new MessageRouter(new ChannelRuntimeRegistry()); router.RegisterChannel(h.Channel);
-            h._provider = new ServiceCollection().AddSingleton(h.Service).AddSingleton(router).BuildServiceProvider();
+            var channels = new ChannelRuntimeRegistry();
+            channels.Register(h.Channel);
+            h._provider = new ServiceCollection().AddSingleton(h.Service).AddSingleton(channels).BuildServiceProvider();
             h._runtime = new AppServerAutomationRuntime(h._provider);
             h.Handler = new AutomationsRequestHandler(h.Service);
             h.Service.RunUpdated += run =>
@@ -171,18 +172,13 @@ public sealed class AutomationExecutionIntegrationTests
         public object? GetService(Type serviceType, object? serviceKey = null) => null;
         public void Dispose() { }
     }
-    internal sealed class LocalChannel : IChannelService
+    internal sealed class LocalChannel : IChannelRuntime
     {
         public string Name => "qq";
-        public IApprovalService? ApprovalService => null;
         public string? Target;
         public ChannelDeliveryMessage? Message;
         public int Deliveries;
-        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-        public Task StopAsync() => Task.CompletedTask;
-        public IReadOnlyList<string> GetAdminTargets() => [];
         public Task<ChannelDeliveryResult> DeliverAsync(string target, ChannelDeliveryMessage message, object? metadata = null, string? deliveryId = null, CancellationToken cancellationToken = default)
         { Target = target; Message = message; Deliveries++; return Task.FromResult(new ChannelDeliveryResult { Delivered = true }); }
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

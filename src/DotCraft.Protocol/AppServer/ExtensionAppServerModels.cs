@@ -202,7 +202,7 @@ public sealed class AcpTerminalWaitForExitResult : ExtensibleJsonObject
 }
 
 
-[ContractModule("external-channel")]
+[ContractModule("channel")]
 public sealed class ChannelMediaSource : ExtensibleJsonObject
 {
     [JsonPropertyName("artifactId")]
@@ -227,7 +227,7 @@ public sealed class ChannelMediaSource : ExtensibleJsonObject
 
 }
 
-[ContractModule("external-channel")]
+[ContractModule("channel")]
 public sealed class ChannelOutboundMessage : ExtensibleJsonObject
 {
     [JsonPropertyName("caption")]
@@ -256,8 +256,8 @@ public sealed class ChannelOutboundMessage : ExtensibleJsonObject
 
 }
 
-[ContractModule("external-channel")]
-public sealed class ExtChannelSendParams : ExtensibleJsonObject
+[ContractModule("channel")]
+public sealed class ChannelSendParams : ExtensibleJsonObject
 {
     [JsonPropertyName("deliveryId")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -277,8 +277,8 @@ public sealed class ExtChannelSendParams : ExtensibleJsonObject
 
 }
 
-[ContractModule("external-channel")]
-public sealed class ExtChannelSendResult : ExtensibleJsonObject
+[ContractModule("channel")]
+public sealed class ChannelSendResult : ExtensibleJsonObject
 {
     [JsonPropertyName("delivered")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -302,8 +302,8 @@ public sealed class ExtChannelSendResult : ExtensibleJsonObject
 
 }
 
-[ContractModule("external-channel")]
-public sealed class ExtChannelToolCallContext : ExtensibleJsonObject
+[ContractModule("channel")]
+public sealed class ChannelToolCallContext : ExtensibleJsonObject
 {
     [JsonPropertyName("channelContext")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -323,8 +323,8 @@ public sealed class ExtChannelToolCallContext : ExtensibleJsonObject
 
 }
 
-[ContractModule("external-channel")]
-public sealed class ExtChannelToolCallParams : ExtensibleJsonObject
+[ContractModule("channel")]
+public sealed class ChannelToolCallParams : ExtensibleJsonObject
 {
     [JsonPropertyName("arguments")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -336,7 +336,7 @@ public sealed class ExtChannelToolCallParams : ExtensibleJsonObject
 
     [JsonPropertyName("context")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public Optional<ExtChannelToolCallContext> Context { get; init; }
+    public Optional<ChannelToolCallContext> Context { get; init; }
 
     [JsonPropertyName("threadId")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -352,12 +352,12 @@ public sealed class ExtChannelToolCallParams : ExtensibleJsonObject
 
 }
 
-[ContractModule("external-channel")]
-public sealed class ExtChannelToolCallResult : ExtensibleJsonObject
+[ContractModule("channel")]
+public sealed class ChannelToolCallResult : ExtensibleJsonObject
 {
     [JsonPropertyName("contentItems")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public Optional<IReadOnlyList<ExtChannelToolContentItem>?> ContentItems { get; init; }
+    public Optional<IReadOnlyList<ChannelToolContentItem>?> ContentItems { get; init; }
 
     [JsonPropertyName("errorCode")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -377,8 +377,8 @@ public sealed class ExtChannelToolCallResult : ExtensibleJsonObject
 
 }
 
-[ContractModule("external-channel")]
-public sealed class ExtChannelToolContentItem : ExtensibleJsonObject
+[ContractModule("channel")]
+public sealed class ChannelToolContentItem : ExtensibleJsonObject
 {
     [JsonPropertyName("dataBase64")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -402,8 +402,8 @@ public sealed class ExtChannelToolContentItem : ExtensibleJsonObject
 
 }
 
-[ContractModule("external-channel")]
-public sealed class ExtChannelConfigOptionAvailabilityParams : ExtensibleJsonObject
+[ContractModule("channel")]
+public sealed class ChannelAdapterConfigOptionAvailabilityParams : ExtensibleJsonObject
 {
     [JsonPropertyName("key")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -411,8 +411,8 @@ public sealed class ExtChannelConfigOptionAvailabilityParams : ExtensibleJsonObj
 
 }
 
-[ContractModule("external-channel")]
-public sealed class ExtChannelConfigOptionAvailabilityResult : ExtensibleJsonObject
+[ContractModule("channel")]
+public sealed class ChannelAdapterConfigOptionAvailabilityResult : ExtensibleJsonObject
 {
     [JsonPropertyName("available")]
     [JsonRequired]

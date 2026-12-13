@@ -1,6 +1,6 @@
 # AppServer Protocol
 
-AppServer Protocol is DotCraft's JSON-RPC wire protocol for external clients. Desktop, ACP bridges, external channel adapters, and custom IDE clients can use it to create or resume threads, submit user input, consume streaming events, and participate in command or file-change approvals.
+AppServer Protocol is DotCraft's JSON-RPC wire protocol for external clients. Desktop, ACP bridges, channel adapters, and custom IDE clients can use it to create or resume threads, submit user input, consume streaming events, and participate in command or file-change approvals.
 
 This page defines the AppServer JSON-RPC wire contract: initialization, message directions, method groups, transports, error handling, and client compatibility requirements. The [DotCraft SDK](../sdks/) pages document the per-language client library APIs, and [Hub Protocol](./hub) documents local AppServer discovery and startup.
 

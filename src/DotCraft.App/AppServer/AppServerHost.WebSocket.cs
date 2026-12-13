@@ -72,7 +72,7 @@ public sealed partial class AppServerHost
         Action<string> publishEndpoint,
         CancellationToken cancellationToken)
     {
-        var (app, url) = BuildWebSocketApp(wsConfig, cancellationToken, channelHostRegistry);
+        var (app, url) = BuildWebSocketApp(wsConfig, cancellationToken, channelRegistry);
         try
         {
             app.Urls.Add(url);
@@ -95,7 +95,7 @@ public sealed partial class AppServerHost
     private (WebApplication App, string Url) BuildWebSocketApp(
         WebSocketServerConfig wsConfig,
         CancellationToken hostCt,
-        ChannelHostRegistry? channelRegistry = null)
+        ChannelRuntimeRegistry? channelRegistry = null)
     {
         var isLoopback = wsConfig.Host is "127.0.0.1" or "::1" or "[::1]" or "localhost";
         var token = wsConfig.Token;
@@ -180,7 +180,7 @@ public sealed partial class AppServerHost
                         {
                             var channelName = wsConnection.ChannelAdapterName!;
 
-                            if (channelRegistry.TryGet(channelName, out var host) && host != null)
+                            if (channelRegistry.TryGet(channelName, out var channel) && channel is ChannelHost host)
                             {
                                 var initdMsg = await wsTransport.ReadMessageAsync(hostCt);
                                 if (initdMsg is { IsNotification: true, Method: DotCraft.Protocol.AppServer.AppServerMethodNames.Initialized })

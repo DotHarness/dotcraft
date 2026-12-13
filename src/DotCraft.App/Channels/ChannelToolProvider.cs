@@ -1,189 +1,68 @@
+using DotCraft.AppServer;
+using DotCraft.Channels.Messaging;
 using DotCraft.Configuration;
 using DotCraft.Plugins;
 using DotCraft.Tools;
-using DotCraft.AppServer;
 using SessionThread = DotCraft.Sessions.SessionThread;
 
 namespace DotCraft.Channels;
 
-internal sealed class ChannelToolProvider(
-    IChannelRuntimeRegistry registry,
-    AppConfig? config = null,
-    ChannelToolRegistrationService? channelToolRegistration = null)
+internal sealed class ChannelToolProvider(ChatBindingResolver resolver, AppConfig? config = null)
     : IThreadPluginToolSourceProvider
 {
-    private const string PluginId = "external-channel";
-    private const string PluginIdPrefix = "external-channel:";
-    private readonly ChannelToolRegistrationService _channelToolRegistration =
-        channelToolRegistration ?? new ChannelToolRegistrationService();
-
     public IReadOnlyList<IToolSource> CreateToolSourcesForThread(SessionThread thread)
     {
-        if (string.IsNullOrWhiteSpace(thread.OriginChannel))
+        if (!ChatBindingResolver.IsRootThread(thread) || string.IsNullOrWhiteSpace(thread.OriginChannel))
             return [];
 
-        if (!registry.TryGet(thread.OriginChannel, out var runtime) || runtime == null)
+        var chat = resolver.Resolve(thread.Id, thread.OriginChannel, thread.ChannelContext);
+        var channel = chat?.ChannelName ?? thread.OriginChannel;
+        if (!resolver.Registry.TryGet(channel, out var runtime) || runtime is not ChannelHost host
+            || (host.ToolConnection ?? host.LastToolConnection) is not { } connection)
             return [];
 
-        if (config?.Plugins.IsPluginEnabled(PluginId) == false
-            || config?.Plugins.IsPluginEnabled(PluginIdPrefix + runtime.Name) == false)
-        {
-            return [];
-        }
-
-        if (runtime is not IAdapterChannelToolRuntime adapterRuntime)
+        var pluginId = $"channel:{host.Name}";
+        var binding = new ChannelPluginBinding(resolver.Registry, host, connection, config, pluginId);
+        if (!binding.Enabled)
             return [];
 
-        var descriptors = _channelToolRegistration.GetRegisteredTools(
-            runtime,
-            out _,
-            out var adapterConnection);
-        if (adapterConnection == null)
-            return [];
-
-        var registrations = descriptors
-            .Select(descriptor => new PluginToolRegistration(
-                MapDescriptor(runtime, descriptor),
-                new ChannelPluginToolInvoker(adapterRuntime, adapterConnection, descriptor)))
+        var direct = string.Equals(thread.OriginChannel, host.Name, StringComparison.OrdinalIgnoreCase);
+        var registrations = connection.RegisteredChannelTools
+            .Where(tool => direct || tool.RequiresChatContext)
+            .Select(tool => new PluginToolRegistration(tool, binding))
             .ToArray();
         if (registrations.Length == 0)
             return [];
 
-        return
-        [
-            new PluginToolSource(
-                PluginIdPrefix + runtime.Name,
-                registrations,
-                new PluginToolInvocationMetadata(
-                    thread.OriginChannel,
-                    thread.ChannelContext,
-                    thread.UserId),
-                new ChannelPluginLease(
-                    registry,
-                    runtime,
-                    config,
-                    adapterRuntime,
-                    adapterConnection,
-                    PluginIdPrefix + runtime.Name),
-                priority: 100)
-        ];
+        var metadata = new PluginToolInvocationMetadata(host.Name, chat?.Target, chat?.SenderId ?? thread.UserId, chat?.GroupId);
+        return [new PluginToolSource(pluginId, registrations, metadata, binding)];
     }
 
-    private static PluginFunctionDescriptor MapDescriptor(
-        IChannelRuntime runtime,
-        ChannelToolSpec descriptor)
-        => new()
-        {
-            PluginId = PluginIdPrefix + runtime.Name,
-            FunctionId = descriptor.Name,
-            Namespace = "external_channel",
-            Name = descriptor.Name,
-            Description = descriptor.Description,
-            InputSchema = descriptor.InputSchema,
-            OutputSchema = descriptor.OutputSchema,
-            Approval = descriptor.Approval == null
-                ? null
-                : new PluginFunctionApprovalDescriptor
-                {
-                    Kind = descriptor.Approval.Kind,
-                    TargetArgument = descriptor.Approval.TargetArgument,
-                    Operation = descriptor.Approval.Operation,
-                    OperationArgument = descriptor.Approval.OperationArgument
-                },
-            RequiresChatContext = descriptor.RequiresChatContext,
-            DeferLoading = descriptor.DeferLoading
-        };
-
-    private sealed class ChannelPluginToolInvoker(
-        IAdapterChannelToolRuntime runtime,
+    private sealed class ChannelPluginBinding(
+        ChannelRuntimeRegistry registry,
+        ChannelHost host,
         AppServerConnection connection,
-        ChannelToolSpec descriptor) : IPluginToolInvoker
-    {
-        public async ValueTask<PluginFunctionInvocationResult> InvokeAsync(
-            PluginToolInvocationContext context,
-            CancellationToken cancellationToken)
-        {
-            if (descriptor.RequiresChatContext
-                && string.IsNullOrWhiteSpace(context.ChannelContext)
-                && string.IsNullOrWhiteSpace(context.GroupId))
-            {
-                return PluginFunctionInvocationResult.Failed(
-                    "MissingChatContext",
-                    $"Function '{descriptor.Name}' requires channel chat context, but this thread does not have one.");
-            }
-
-            ChannelToolInvocationResult result;
-            try
-            {
-                result = await runtime.ExecuteToolAsync(
-                    connection,
-                    new ChannelToolInvocationRequest
-                    {
-                        ThreadId = context.Invocation.ThreadId,
-                        TurnId = context.Invocation.TurnId ?? string.Empty,
-                        CallId = context.Invocation.CallId,
-                        Tool = descriptor.Name,
-                        Arguments = context.Arguments,
-                        Context = new ChannelToolInvocationContext
-                        {
-                            ChannelName = context.OriginChannel ?? string.Empty,
-                            ChannelContext = context.ChannelContext,
-                            SenderId = context.SenderId,
-                            GroupId = context.GroupId
-                        }
-                    },
-                    cancellationToken);
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                return PluginFunctionInvocationResult.Failed(
-                    "ChannelToolTimeout",
-                    $"Tool '{descriptor.Name}' timed out while waiting for adapter response.");
-            }
-
-            return new PluginFunctionInvocationResult
-            {
-                Success = result.Success,
-                ContentItems = result.ContentItems?.Select(MapContentItem).ToArray(),
-                StructuredResult = result.StructuredResult,
-                ErrorCode = result.ErrorCode,
-                ErrorMessage = result.ErrorMessage
-            };
-        }
-
-        private static PluginFunctionContentItem MapContentItem(ChannelToolInvocationContentItem item)
-            => new()
-            {
-                Type = item.Type,
-                Text = item.Text,
-                DataBase64 = item.DataBase64,
-                MediaType = item.MediaType
-            };
-    }
-
-    private sealed class ChannelPluginLease(
-        IChannelRuntimeRegistry registry,
-        IChannelRuntime runtime,
         AppConfig? config,
-        IAdapterChannelToolRuntime adapterRuntime,
-        AppServerConnection connection,
-        string pluginId) : IToolBindingLease
+        string pluginId) : IPluginToolInvoker, IToolBindingLease
     {
+        public bool Enabled => config?.Plugins.IsPluginEnabled("channel") != false
+            && config?.Plugins.IsPluginEnabled(pluginId) != false;
+
         public ValueTask<ToolBindingLeaseResult> CheckAsync(
             ToolInvocationContext context,
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var enabled = config?.Plugins.IsPluginEnabled(PluginId) != false
-                && config?.Plugins.IsPluginEnabled(pluginId) != false;
-            var available = enabled
-                && registry.TryGet(runtime.Name, out var current)
-                && ReferenceEquals(current, runtime)
-                && ReferenceEquals(adapterRuntime.ChannelToolConnection, connection);
+            var available = Enabled && registry.TryGet(host.Name, out var current)
+                && ReferenceEquals(current, host) && ReferenceEquals(host.ToolConnection, connection);
             return ValueTask.FromResult(available
                 ? ToolBindingLeaseResult.Available
-                : ToolBindingLeaseResult.Unavailable(
-                    $"External channel plugin runtime '{runtime.Name}' is disconnected or disabled."));
+                : ToolBindingLeaseResult.Unavailable($"Channel '{host.Name}' is disconnected or disabled."));
         }
+
+        public ValueTask<PluginFunctionInvocationResult> InvokeAsync(
+            PluginToolInvocationContext context,
+            CancellationToken cancellationToken)
+            => host.ExecuteToolAsync(connection, context, cancellationToken);
     }
 }

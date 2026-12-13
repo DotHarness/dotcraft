@@ -47,10 +47,9 @@ internal sealed class ChannelChatSection(ChatBindingResolver resolver) : IWorldS
         var binding = resolver.Resolve(thread.Id, thread.OriginChannel, thread.ChannelContext);
         if (binding == null)
             return new ChatState(false, null);
-        if (!binding.CanDeliver
-            || binding.Chat is not { } chat
+        if (binding.Chat is not { } chat
             || !resolver.Registry.TryGet(binding.ChannelName, out var runtime)
-            || runtime is not { IsReady: true }
+            || !runtime.IsReady
             || runtime.GetDeliveryCapabilities() is not { } capabilities)
         {
             return new ChatState(true, null);

@@ -1,6 +1,6 @@
 # AppServer 协议
 
-AppServer Protocol 是 DotCraft 暴露给外部客户端的 JSON-RPC wire protocol。Desktop、ACP bridge、外部 channel adapter 和自定义 IDE client 都可以通过它创建或恢复线程、提交用户输入、消费流式事件，并参与命令执行或文件变更审批。
+AppServer Protocol 是 DotCraft 暴露给外部客户端的 JSON-RPC wire protocol。Desktop、ACP bridge、渠道适配器和自定义 IDE client 都可以通过它创建或恢复线程、提交用户输入、消费流式事件，并参与命令执行或文件变更审批。
 
 本页定义 AppServer JSON-RPC wire contract：初始化、消息方向、方法分组、传输、错误处理和客户端兼容性要求。[DotCraft SDK](../sdks/) 页面介绍各语言客户端库的 API，[Hub 协议](./hub)介绍本地 AppServer 的发现与启动。
 

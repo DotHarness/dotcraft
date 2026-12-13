@@ -5,10 +5,10 @@
 | **Version** | 0.19.1 |
 | **Status** | Living |
 | **Date** | 2026-12-13 |
-| **Parent Specs** | [External Channel Adapter](../protocols/external-channel-adapter.md), [AppServer Protocol](../protocols/appserver-protocol.md) |
+| **Parent Specs** | [Channel Adapter](../protocols/channel-adapter.md), [AppServer Protocol](../protocols/appserver-protocol.md) |
 
 Purpose: Define how agents send messages, receive chat context and handle commands through
-external channel adapters.
+channel adapters.
 
 ## 1. Scope
 
@@ -25,7 +25,7 @@ This specification owns:
 
 Wire shapes belong to [AppServer Protocol](../protocols/appserver-protocol.md) (§3.2, §7, §11.2,
 §19). Adapter process, connection, thread mapping and approval obligations belong to
-[External Channel Adapter](../protocols/external-channel-adapter.md). Automation storage and
+[Channel Adapter](../protocols/channel-adapter.md). Automation storage and
 scheduling belong to [Automations lifecycle](automations-lifecycle.md). Session Core stays
 channel-agnostic: nothing in this specification adds channel behavior to
 [Session Core](../architecture/session-core.md).
@@ -229,7 +229,7 @@ same row.
 
 - An inbound message is ordinary user input in the bound thread, with its `SenderContext`. The
   adapter steers it into an active Turn, queues it, or starts a Turn as
-  [External Channel Adapter](../protocols/external-channel-adapter.md#72-thread-and-turn-management)
+  [Channel Adapter](../protocols/channel-adapter.md#72-thread-and-turn-management)
   defines.
 - The adapter does not project `agentMessage` text, reasoning, plans, generated images or any other
   Item into the chat.
@@ -238,7 +238,7 @@ same row.
   one short generic notice when a Turn fails without having replied. Each adapter uses whichever
   of these its platform offers.
 - Approval and user-input requests keep their platform presentation
-  ([External Channel Adapter](../protocols/external-channel-adapter.md#8-approval-flow-in-external-channels)).
+  ([Channel Adapter](../protocols/channel-adapter.md#8-approval-flow-in-channels)).
 
 ### 8.1 Chat context
 
@@ -280,6 +280,11 @@ for platform operations, including reading earlier platform messages. The adapte
 query, pagination, attachments and access checks. A chat-scoped tool must use the invocation's
 chat context, not a model-supplied target. Platform history is independent of the thread's
 conversation, including after `/new`.
+
+An independent automation with a chat origin receives only the adapter tools declared with
+`requiresChatContext`. The host uses the same trusted channel and target as for delivery and
+the initiating sender and group from the stored origin. The automation id identifies the task,
+not a chat. A run without a chat binding receives no adapter tools.
 
 ## 11. Commands
 

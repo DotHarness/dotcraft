@@ -32,16 +32,16 @@ public sealed class PluginToolSessionHistoryTests
                     Status = ItemStatus.Completed,
                     Payload = new ToolCallPayload
                     {
-                        Namespace = "external_channel",
+                        Namespace = "channel",
                         ToolName = "send_document",
-                        ProviderFlatName = "external_channel__send_document",
-                        ToolDefinitionId = "PluginNative:external-channel:telegram:send_document",
+                        ProviderFlatName = "channel__send_document",
+                        ToolDefinitionId = "PluginNative:channel:telegram:send_document",
                         Source = new ToolSourceProvenancePayload
                         {
                             Kind = "pluginNative",
-                            SourceId = "external-channel:telegram",
+                            SourceId = "channel:telegram",
                             SourceToolId = "send_document",
-                            PluginId = "external-channel:telegram",
+                            PluginId = "channel:telegram",
                             FunctionId = "send_document"
                         },
                         CallId = "provider-call-42",
@@ -72,8 +72,8 @@ public sealed class PluginToolSessionHistoryTests
         var call = Assert.Single(history.SelectMany(message => message.Contents).OfType<FunctionCallContent>());
         Assert.Equal("provider-call-42", call.CallId);
         Assert.Equal("send_document", call.Name);
-        Assert.Equal("external_channel", call.AdditionalProperties!["openai.responses.function_call.namespace"]);
-        Assert.Equal("external_channel__send_document", call.AdditionalProperties["dotcraft.tool.provider_flat_name"]);
+        Assert.Equal("channel", call.AdditionalProperties!["openai.responses.function_call.namespace"]);
+        Assert.Equal("channel__send_document", call.AdditionalProperties["dotcraft.tool.provider_flat_name"]);
         var result = Assert.Single(history.SelectMany(message => message.Contents).OfType<FunctionResultContent>());
         Assert.Equal("provider-call-42", result.CallId);
         var text = Assert.IsType<string>(result.Result);

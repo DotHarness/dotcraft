@@ -18,12 +18,12 @@ Purpose: Define the architecture, protocol extensions, configuration model, and 
 - [5. Adapter Host Lifecycle](#5-adapter-host-lifecycle)
 - [6. Configuration](#6-configuration)
 - [7. Adapter Behavioral Contract](#7-adapter-behavioral-contract)
-- [8. Approval Flow in External Channels](#8-approval-flow-in-external-channels)
+- [8. Approval Flow in Channels](#8-approval-flow-in-channels)
 - [9. Security](#9-security)
 
 ## 1. Scope
 
-An external channel adapter is a full AppServer client. It maps platform conversations to thread identities, controls turns, receives events, and presents approval and user-input requests through the platform. AppServer owns session execution and workspace services; the adapter owns platform credentials and presentation.
+A channel adapter is a full AppServer client. It maps platform conversations to thread identities, controls turns, receives events, and presents approval and user-input requests through the platform. AppServer owns session execution and workspace services. The adapter owns platform credentials and presentation.
 
 [AppServer](appserver-protocol.md) owns framing, initialization, channel descriptors, delivery, and tool-call wire shapes. This specification owns adapter process/connection lifetime, configuration, and platform-facing obligations. The choice of transport is operational and does not limit which platform an adapter supports.
 
@@ -33,10 +33,12 @@ DotCraft starts the plugin's launcher as a child process. The adapter connects b
 AppServer WebSocket endpoint through the same `/ws` endpoint regular clients use. The host
 injects the active endpoint and token into the process environment. Adapter stdout and stderr
 are diagnostic logs, not a JSON-RPC transport. DotCraft owns restart, shutdown, and diagnostics.
+Within a workspace, a channel name identifies one adapter host for WebSocket attachment,
+message delivery and tool invocation.
 
 ## 3. Protocol Extensions
 
-External channel adapters extend the standard `initialize` params with a `channelAdapter` capability object. When it is present, the server treats the connection as a channel adapter and records the channel name on the connection; clients that do not send it are regular AppServer clients.
+Channel adapters extend the standard `initialize` params with a `channelAdapter` capability object. When it is present, the server treats the connection as a channel adapter and records the channel name on the connection. Clients that omit it are regular AppServer clients.
 
 The descriptor and delivery-capability shapes are defined by [AppServer initialization](appserver-protocol.md#32-initialize). An adapter supplies its configured `channelName`, its platform `displayName`, its delivery capabilities, and optional connection-owned `channelTools`. The server responds with the standard `initialize` result.
 
@@ -93,7 +95,7 @@ Delivery capabilities and `channelTools` come from the adapter's initialize hand
 
 ## 7. Adapter Behavioral Contract
 
-This section defines the protocol-level obligations that any conforming external channel adapter must satisfy, regardless of implementation language or SDK.
+This section defines the protocol-level obligations that any conforming channel adapter must satisfy, regardless of implementation language or SDK.
 
 ### 7.1 Initialization
 
@@ -168,7 +170,7 @@ An unanswered approval stays pending until a client answers it or its turn ends 
 - Turns in progress keep running and pending approvals remain pending. The adapter does not restart those Turns. It resumes threads required by actual active consumers to restore current state and pending request identities, not every historical identity in its cache. Observation release never answers a prompt or cancels execution.
 - A reconnect replaces the adapter's connection-owned `channelTools` binding (§5.1).
 
-## 8. Approval Flow in External Channels
+## 8. Approval Flow in Channels
 
 The adapter plays the client role in the [AppServer approval flow](appserver-protocol.md#7-approval-flow), translating the prompt and decision into the platform's interaction model.
 
