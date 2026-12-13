@@ -75,7 +75,7 @@ export function readVisualizationThemeTokens(): VisualizationThemeTokens {
     yellow: read('--chart-series-4', '#c98500'),
     fontFamily: read('--font-ui', '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'),
     fontSizeBase: read('--conversation-font-size', '14px'),
-    cursorInteraction: root.getAttribute('data-pointer-cursors') === 'false' ? 'default' : 'pointer'
+    cursorInteraction: read('--cursor-interaction', 'default')
   }
 }
 

@@ -371,8 +371,11 @@ The Appearance settings expose:
   named by its tooltip (Default, Blue).
 - Code font size, which overrides `--text-code-size`.
 - Diff markers (`color` vs `+/-`) for every diff view.
-- Reduced motion (`system | on | off`), which gates animations, and pointer
-  cursors on interactive elements.
+- Reduced motion (`system | on | off`), which gates animations.
+- Use pointer cursors is off by default. Interactive controls, including sidebar
+  project and thread rows, use `--cursor-interaction`: the standard arrow unless
+  the user opts into the hand. Text, drag, resize, and disabled states keep
+  their own cursors.
 - The [Welcome backdrop](#welcome-backdrop) on or off.
 
 Animated, accent-driven, or code-sized UI relies on these tokens and preferences
@@ -1455,7 +1458,7 @@ and state already say.
 - The streaming recording's waveform area spans the remaining toolbar width as
   one frameless, pressable toggle. With Plain effects it holds the bar waveform
   and takes the composer hover fill. With Colorful effects it stays empty and
-  unfilled over the ribbon, marked only by the pointer cursor and tooltip. Its
+  unfilled over the ribbon, with a tooltip and the configured interaction cursor. Its
   first-use hint is a feature guide control hint.
 - Appearance › Composer effects controls typing and voice input feedback on
   conversation and welcome Composers regardless of Agent, Plan, or Creator mode.

@@ -317,13 +317,11 @@ const manageToolbar: CSSProperties = catalogStyles.manageToolbar
 const manageSurfaceTabs: CSSProperties = { display: 'flex', alignItems: 'center', gap: '8px' }
 const manageSurfaceTab: CSSProperties = {
   ...catalogStyles.chip,
-  border: 'none',
-  cursor: 'pointer'
+  border: 'none'
 }
 const manageSurfaceTabActive: CSSProperties = {
   ...catalogStyles.chipActive,
-  border: 'none',
-  cursor: 'pointer'
+  border: 'none'
 }
 const manageRow: CSSProperties = catalogStyles.manageRow
 const emptyText: CSSProperties = catalogStyles.emptyText

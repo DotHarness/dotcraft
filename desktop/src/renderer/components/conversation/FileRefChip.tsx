@@ -80,7 +80,7 @@ export function FileRefChip({
             t
           })
         }}
-        style={{ cursor: canOpen ? 'pointer' : 'default' }}
+        style={{ cursor: canOpen ? 'var(--cursor-interaction)' : 'default' }}
       >
         <FileTypeIcon path={displayPath} dir={folder} size={12} style={{ display: 'inline-block' }} />
         <span>{label ?? fileName}</span>

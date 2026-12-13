@@ -20,7 +20,7 @@
   border: 0;
   border-radius: 6px;
   background: none;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   pointer-events: auto;
   line-height: 0;
 }

@@ -53,7 +53,7 @@
   font-size: var(--conversation-font-size);
   line-height: var(--conversation-line-height);
   font-variant-numeric: tabular-nums;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: color 100ms ease;
 }
 
@@ -94,7 +94,7 @@
   font-size: var(--type-ui-size);
   line-height: var(--type-ui-line-height);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .file:hover,

@@ -193,7 +193,7 @@
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .dc-ssh-crumbs__link:hover {
@@ -234,7 +234,7 @@
   font: inherit;
   font-size: var(--type-ui-size);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .dc-ssh-folder + .dc-ssh-folder {

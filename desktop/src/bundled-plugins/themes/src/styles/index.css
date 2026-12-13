@@ -37,7 +37,7 @@
   border-radius: 8px;
   background-position: center;
   background-size: cover;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .dcw-tile[aria-pressed='true'] {

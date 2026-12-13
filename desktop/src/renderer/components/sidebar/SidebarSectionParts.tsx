@@ -325,6 +325,5 @@ export const sidebarSectionHeaderStyle: CSSProperties = {
   gap: '4px',
   minHeight: '28px',
   padding: `8px ${SIDEBAR_RAIL_CONTENT_INSET} 2px`,
-  cursor: 'pointer',
   userSelect: 'none'
 }

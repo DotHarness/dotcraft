@@ -29,7 +29,7 @@
   color: inherit;
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .card[data-whole] {

@@ -548,7 +548,6 @@ export const composerModePillStyle: CSSProperties = {
   borderRadius: '999px',
   border: 'none',
   color: 'var(--composer-footer-text)',
-  cursor: 'pointer',
   fontSize: 'var(--type-ui-size)',
   lineHeight: 'var(--type-ui-line-height)',
   fontWeight: 'var(--type-ui-emphasis-weight)'
@@ -584,7 +583,6 @@ export const composerActionButtonStyle: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  cursor: 'pointer',
   boxShadow: 'var(--composer-action-shadow)',
   transition: 'background-color 100ms ease'
 }
@@ -600,7 +598,7 @@ export function composerSendButtonStyle(tone: ComposerActionButtonTone, active =
         : '#f5f6f7'
       : 'color-mix(in srgb, var(--bg-primary) 92%, #ffffff 8%)',
     color: enabled ? '#1f2328' : 'var(--text-dimmed)',
-    cursor: enabled ? 'pointer' : 'default'
+    cursor: enabled ? 'var(--cursor-interaction)' : 'default'
   }
 }
 

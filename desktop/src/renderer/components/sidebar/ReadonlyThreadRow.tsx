@@ -273,7 +273,7 @@ export function ReadonlyThreadRow({
         }
         active={selected}
         hoverable
-        containerStyle={{ cursor: 'pointer', textAlign: 'left', opacity: sectionDrag.dragging ? 0.4 : undefined }}
+        containerStyle={{ textAlign: 'left', opacity: sectionDrag.dragging ? 0.4 : undefined }}
         containerProps={{
           ...sectionDrag.sourceProps,
           'aria-current': selected ? 'true' : undefined,

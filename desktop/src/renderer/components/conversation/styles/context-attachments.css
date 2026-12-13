@@ -51,7 +51,7 @@
   font-weight: 500;
 }
 button.dc-context-attachment__title {
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 .dc-context-attachment__restore,
 .dc-context-attachment__subtitle {
@@ -67,7 +67,7 @@ button.dc-context-attachment__title {
   white-space: nowrap;
 }
 .dc-context-attachment__restore {
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -187,7 +187,7 @@ button.dc-context-attachment__title {
   color: var(--text-primary);
   font-size: var(--type-ui-size);
   line-height: var(--type-ui-line-height);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 .dc-feedback-pill__trigger > svg {
@@ -215,7 +215,7 @@ button.dc-context-attachment__title {
   border-radius: 999px;
   background: transparent;
   color: var(--text-primary);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   opacity: 0;
   pointer-events: none;
   transform: translateY(-50%);
@@ -449,7 +449,7 @@ button.dc-context-attachment__title {
   padding: 0;
   background: transparent;
   font: inherit;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 .dc-diff-feedback__gutter:hover {
   background: var(--bg-hover);

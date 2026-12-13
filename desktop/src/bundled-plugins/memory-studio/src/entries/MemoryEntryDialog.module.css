@@ -30,7 +30,7 @@
 }
 
 button.pill {
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .pillTinted {
@@ -192,7 +192,7 @@ button.previewEmpty:hover {
   font: inherit;
   font-size: var(--type-ui-size);
   font-weight: 500;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: background-color 120ms ease, color 120ms ease;
 }
 

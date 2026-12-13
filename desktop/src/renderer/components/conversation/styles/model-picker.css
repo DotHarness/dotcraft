@@ -138,7 +138,7 @@ html[data-theme="dark"] {
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 540;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .model-picker-model > span {
@@ -197,7 +197,7 @@ html[data-theme="dark"] {
   background: transparent;
   color: var(--text-secondary);
   font-size: 12px;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   text-align: left;
 }
 
@@ -310,7 +310,7 @@ html[data-theme="dark"] {
   height: 100%;
   margin: 0;
   opacity: 0;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .model-picker-slider__input:focus-visible ~ .model-picker-slider__thumb {
@@ -378,7 +378,7 @@ html[data-theme="dark"] {
   background: #fff;
   color: #4b4b52;
   box-shadow: 0 1px 2px rgb(0 0 0 / 16%), 0 2px 6px rgb(0 0 0 / 12%);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: color 160ms ease-out, box-shadow 160ms ease-out, transform 140ms ease-out;
 }
 

@@ -11,7 +11,7 @@
   background: transparent;
   color: var(--composer-footer-text);
   line-height: 1;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: background-color 120ms ease, color 120ms ease;
 }
 

@@ -615,8 +615,7 @@ const sourceRowButtonStyle: CSSProperties = {
   border: 'none',
   background: 'transparent',
   color: 'inherit',
-  textAlign: 'left',
-  cursor: 'pointer'
+  textAlign: 'left'
 }
 
 const sourceIconStyle: CSSProperties = {
@@ -667,7 +666,6 @@ const expandButtonStyle: CSSProperties = {
   fontSize: 13,
   fontWeight: 600,
   padding: 0,
-  cursor: 'pointer',
   minWidth: 86
 }
 

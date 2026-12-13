@@ -14,7 +14,7 @@
   font-size: 12px;
   line-height: 1;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 

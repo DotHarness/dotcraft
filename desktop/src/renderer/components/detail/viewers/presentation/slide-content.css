@@ -72,7 +72,7 @@
 
 .dc-slide__link {
   text-decoration: underline;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .dc-slide__table {

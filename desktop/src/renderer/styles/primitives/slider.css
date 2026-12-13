@@ -12,7 +12,7 @@
   margin: 0;
   appearance: none;
   background: transparent;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .dc-slider__input::-webkit-slider-runnable-track {

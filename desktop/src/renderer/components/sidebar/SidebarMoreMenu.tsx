@@ -243,7 +243,6 @@ export function SidebarMoreMenu({ destinations }: { destinations: SidebarDestina
                 color: 'var(--text-primary)',
                 fontSize: '13px',
                 textAlign: 'left',
-                cursor: 'pointer',
                 outline: 'none'
               }}
             >

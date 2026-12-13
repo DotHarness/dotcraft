@@ -308,7 +308,7 @@ export function ThreadEntry({ thread, nestDepth = 0, nestedFamily }: ThreadEntry
         statusSlotWidth={statusSlotWidth}
         statusJustifySelf={statusSlotJustifySelf}
         containerStyle={{
-          cursor: dimmedTarget ? 'not-allowed' : 'pointer',
+          cursor: dimmedTarget ? 'not-allowed' : undefined,
           backgroundColor: dropActive
             ? 'color-mix(in srgb, var(--accent) 14%, transparent)'
             : selected

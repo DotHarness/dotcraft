@@ -16,7 +16,7 @@
   font-size: var(--type-ui-size);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .badge:hover {

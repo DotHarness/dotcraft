@@ -13,8 +13,7 @@ const pillStyle: CSSProperties = {
   border: 'none',
   borderRadius: '999px',
   color: 'var(--composer-footer-text)',
-  font: 'inherit',
-  cursor: 'pointer'
+  font: 'inherit'
 }
 
 export const menuStyle: CSSProperties = {
@@ -45,7 +44,6 @@ const menuButtonStyle: CSSProperties = {
   gap: '8px',
   padding: '0 8px',
   font: 'inherit',
-  cursor: 'pointer',
   textAlign: 'left',
   transition: 'background 120ms ease, color 120ms ease, box-shadow 120ms ease'
 }

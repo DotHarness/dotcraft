@@ -32,7 +32,6 @@ export function NewThreadButton(): JSX.Element {
           backgroundColor: active ? 'var(--sidebar-control-hover)' : 'transparent',
           color: 'var(--text-primary)',
           borderRadius: 'var(--sidebar-row-radius)',
-          cursor: 'pointer',
           justifyContent: 'space-between',
           transition: 'background-color 120ms ease, color 120ms ease'
         }}

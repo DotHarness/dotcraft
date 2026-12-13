@@ -404,7 +404,6 @@ function ModeTabs({
               padding: 0,
               fontSize: '13px',
               fontWeight: active ? 600 : 500,
-              cursor: 'pointer',
               color: active ? 'var(--text-primary)' : 'var(--text-dimmed)'
             }}
           >
@@ -435,6 +434,5 @@ const handleLinkStyle: CSSProperties = {
   background: 'transparent',
   padding: 0,
   fontSize: '13px',
-  color: 'var(--text-secondary)',
-  cursor: 'pointer'
+  color: 'var(--text-secondary)'
 }

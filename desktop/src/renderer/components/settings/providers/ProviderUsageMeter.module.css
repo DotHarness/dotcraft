@@ -17,7 +17,7 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: background-color 120ms ease, color 120ms ease;
 }
 

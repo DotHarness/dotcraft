@@ -151,7 +151,7 @@
 .dc-file-editor--markdown .dc-md-link {
   color: var(--accent);
   text-decoration: underline;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 .dc-file-editor--markdown .dc-md-image {
   max-width: 100%;

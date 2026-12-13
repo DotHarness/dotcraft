@@ -219,7 +219,7 @@
   color: var(--text-primary);
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -9,7 +9,7 @@
   padding: 0 8px;
   border-radius: 8px;
   color: var(--text-primary);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   text-align: left;
   transition: background-color 120ms ease, color 120ms ease;
 }

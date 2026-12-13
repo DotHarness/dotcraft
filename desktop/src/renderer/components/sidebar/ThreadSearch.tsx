@@ -300,7 +300,6 @@ function ThreadSearchDialog({ workspaceName, onClose }: ThreadSearchDialogProps)
                   padding: '0 12px',
                   background: selected ? 'var(--sidebar-control-active)' : 'transparent',
                   color: selected ? 'var(--text-primary)' : 'var(--text-secondary)',
-                  cursor: 'pointer',
                   textAlign: 'left',
                   fontSize: 'var(--type-body-size)',
                   lineHeight: 'var(--type-body-line-height)'

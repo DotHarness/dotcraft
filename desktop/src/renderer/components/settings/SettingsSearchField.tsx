@@ -92,6 +92,5 @@ const clearStyle: CSSProperties = {
   padding: 0,
   border: 'none',
   background: 'transparent',
-  color: 'var(--text-dimmed)',
-  cursor: 'pointer'
+  color: 'var(--text-dimmed)'
 }

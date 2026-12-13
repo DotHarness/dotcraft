@@ -14,7 +14,7 @@
   color: inherit;
   font: inherit;
   letter-spacing: inherit;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   overflow-wrap: anywhere;
   text-decoration-line: underline;
   text-decoration-style: dotted;

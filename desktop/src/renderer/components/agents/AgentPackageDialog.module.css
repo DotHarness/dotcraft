@@ -16,7 +16,7 @@
   color: var(--text-secondary);
   font: inherit;
   text-align: center;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .drop:hover,

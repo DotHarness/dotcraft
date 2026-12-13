@@ -34,7 +34,7 @@
   color: inherit;
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: color var(--duration-fast) var(--ease-standard);
 }
 

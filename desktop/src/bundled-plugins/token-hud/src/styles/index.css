@@ -18,7 +18,7 @@
 }
 
 .token-hud[data-interactive='true'] {
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .token-hud[data-interactive='true']:hover,
@@ -245,7 +245,7 @@
 }
 
 .token-hud-followed-row--interactive {
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: background-color 0.12s ease;
 }
 
@@ -341,7 +341,7 @@
   color: var(--text-secondary);
   font: inherit;
   font-size: 11px;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: background-color 0.12s ease, color 0.12s ease;
 }
 

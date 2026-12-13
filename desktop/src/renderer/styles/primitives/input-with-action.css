@@ -62,7 +62,7 @@
   border: none;
   background: transparent;
   color: var(--text-secondary);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   outline: none;
   transition: background-color 120ms ease, color 120ms ease;
 }

@@ -40,7 +40,7 @@
   font: inherit;
   font-size: var(--type-ui-size);
   text-align: start;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .item:focus-visible,
@@ -92,7 +92,7 @@
   border-radius: 6px;
   background: transparent;
   color: var(--text-secondary);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   opacity: 0;
 }
 

@@ -16,6 +16,7 @@ import {
   normalizeCodeFontSize,
   normalizeComposerTyping,
   normalizeInterfaceZoom,
+  normalizePointerCursors,
   type ComposerEffectsMode,
   type ComposerTypingEffect,
   type DiffMarkerMode,
@@ -352,7 +353,7 @@ function normalizeComposerTypingSetting(settings: AppSettings): ComposerTypingEf
 }
 
 function normalizePointerCursorsSetting(settings: AppSettings): boolean | undefined {
-  return settings.pointerCursors === false ? false : undefined
+  return normalizePointerCursors(settings.pointerCursors) || undefined
 }
 
 function normalizeInterfaceZoomSetting(settings: AppSettings): number | undefined {

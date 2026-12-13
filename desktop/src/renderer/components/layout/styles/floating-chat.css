@@ -134,7 +134,7 @@
   border: 0;
   background: transparent;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   color: inherit;
   font-family: var(--font-ui);
 }
@@ -176,7 +176,7 @@
   border-radius: 999px;
   background: transparent;
   color: var(--text-tertiary);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .dc-floating-chat-toast__dismiss:hover {
@@ -294,7 +294,7 @@
   font-family: var(--font-ui);
   font-size: 13px;
   font-weight: 500;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: background-color 140ms ease;
 }
 
@@ -358,7 +358,7 @@
   border-radius: 999px;
   background: transparent;
   color: var(--text-secondary);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
 }
 
@@ -475,7 +475,7 @@
   border: 0;
   background: transparent;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   color: var(--text-secondary);
   font-family: var(--font-ui);
   font-size: 12.5px;
@@ -535,7 +535,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   box-shadow:
     0 8px 22px rgba(0, 0, 0, 0.24),
     0 2px 6px rgba(0, 0, 0, 0.14);

@@ -81,7 +81,7 @@
   color: var(--text-secondary);
   font: inherit;
   font-weight: 500;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .dc-link-card__more {
@@ -97,7 +97,7 @@
   border-radius: 6px;
   background: transparent;
   color: var(--text-secondary);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .dc-link-card__open:hover,

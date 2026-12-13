@@ -45,7 +45,6 @@ export function ChannelCard({
         backgroundColor: active ? 'var(--bg-tertiary)' : 'var(--bg-primary)',
         borderRadius: '8px',
         padding: '10px',
-        cursor: 'pointer',
         textAlign: 'left',
         display: 'flex',
         flexDirection: 'column',

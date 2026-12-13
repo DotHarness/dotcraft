@@ -573,8 +573,7 @@ const themeCardStyle: CSSProperties = {
   gap: 8,
   padding: 0,
   border: 'none',
-  background: 'transparent',
-  cursor: 'pointer'
+  background: 'transparent'
 }
 
 function themeThumbStyle(selected: boolean): CSSProperties {
@@ -621,7 +620,6 @@ function swatchStyle(color: string, selected: boolean): CSSProperties {
     height: 24,
     borderRadius: 999,
     padding: 0,
-    cursor: 'pointer',
     background: color,
     border: '2px solid transparent',
     boxShadow: selected
@@ -639,7 +637,6 @@ function customSwatchStyle(customColor: string | null): CSSProperties {
     height: 24,
     borderRadius: 999,
     padding: 0,
-    cursor: 'pointer',
     background: customColor ?? 'var(--bg-tertiary)',
     color: 'var(--text-secondary)',
     border: '2px solid transparent',

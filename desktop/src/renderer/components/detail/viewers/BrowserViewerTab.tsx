@@ -270,7 +270,6 @@ export function BrowserViewerTab({ tabId, place }: BrowserViewerTabProps): JSX.E
                   border: 'none',
                   background: 'transparent',
                   color: 'var(--accent)',
-                  cursor: 'pointer',
                   padding: 0
                 }}
               >

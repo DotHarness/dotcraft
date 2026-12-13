@@ -112,11 +112,11 @@
   font-size: 12px;
 }
 
-.ora-new-task__add-label { border-style: dashed; cursor: pointer; }
-.ora-new-task__suggestions button { border-color: var(--border-subtle); color: var(--text-dimmed); cursor: pointer; }
+.ora-new-task__add-label { border-style: dashed; cursor: var(--cursor-interaction); }
+.ora-new-task__suggestions button { border-color: var(--border-subtle); color: var(--text-dimmed); cursor: var(--cursor-interaction); }
 .ora-new-task__add-label:hover,
 .ora-new-task__suggestions button:hover { color: var(--text-primary); background: var(--bg-hover); }
-.ora-new-task__label button { display: inline-flex; padding: 0; border: 0; color: inherit; background: none; cursor: pointer; }
+.ora-new-task__label button { display: inline-flex; padding: 0; border: 0; color: inherit; background: none; cursor: var(--cursor-interaction); }
 .ora-new-task__label-input { width: 140px; height: 26px; border-radius: 999px; }
 
 .ora-new-task__suggestions {
@@ -137,7 +137,7 @@
   padding: 0 4px;
   color: var(--text-secondary);
   font-size: 13px;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   list-style: none;
 }
 .ora-new-task__advanced > summary::-webkit-details-marker { display: none; }

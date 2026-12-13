@@ -15,7 +15,7 @@
   font-weight: 500;
   line-height: 18px;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition:
     background-color 120ms ease,
     border-color 120ms ease,
@@ -151,7 +151,7 @@
   padding: 7px 8px;
   border-radius: 7px;
   color: var(--text-primary);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   user-select: none;
 }
 

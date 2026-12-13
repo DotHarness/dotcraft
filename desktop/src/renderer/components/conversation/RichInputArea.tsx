@@ -1259,7 +1259,7 @@ export const RichInputArea = forwardRef(function RichInputArea(
           .dc-thread-ref:hover .dc-ref-icon-remove {
             opacity: 1;
             pointer-events: auto;
-            cursor: pointer;
+            cursor: var(--cursor-interaction);
           }
         `}</style>
         <div

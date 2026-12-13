@@ -304,7 +304,7 @@ function menuItemStyle(highlighted: boolean, disabled: boolean): CSSProperties {
     padding: '8px 10px',
     background: highlighted && !disabled ? 'var(--bg-hover)' : 'transparent',
     color: disabled ? 'var(--text-tertiary)' : 'var(--text-primary)',
-    cursor: disabled ? 'default' : 'pointer',
+    cursor: disabled ? 'default' : 'var(--cursor-interaction)',
     textAlign: 'left',
     fontSize: '12.5px'
   }

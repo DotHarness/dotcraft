@@ -626,7 +626,7 @@ export function ModelPicker({
           }}
           style={{
             ...triggerStyle,
-            cursor: interactive ? 'pointer' : 'default'
+            cursor: interactive ? 'var(--cursor-interaction)' : 'default'
           }}
         >
           <Bot className={css.compactIcon} size={14} aria-hidden />

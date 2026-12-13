@@ -11,7 +11,7 @@
   -webkit-backdrop-filter: var(--glass-blur-soft);
   color: var(--text-secondary);
   line-height: 0;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: color 100ms ease;
 }
 

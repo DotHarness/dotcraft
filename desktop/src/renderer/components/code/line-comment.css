@@ -108,7 +108,7 @@
   border-radius: 4px;
   background: var(--text-primary);
   color: var(--bg-primary);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   opacity: 0;
   transform: translateY(-50%);
 }

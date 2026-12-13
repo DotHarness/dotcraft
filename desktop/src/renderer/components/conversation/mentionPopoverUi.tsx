@@ -171,7 +171,6 @@ export function mentionRowStyle(active: boolean): CSSProperties {
     background: active ? 'var(--bg-hover)' : 'transparent',
     borderRadius: 'var(--sidebar-row-radius)',
     color: 'var(--text-primary)',
-    cursor: 'pointer',
     textAlign: 'left',
     font: 'inherit'
   }

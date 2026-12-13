@@ -13,7 +13,7 @@
 .dc-gh-ref {
   margin: 0 4px;
   max-width: min(100%, var(--inline-reference-max-width));
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .dc-gh-ref > .dc-gh-ref__icon {
@@ -262,5 +262,5 @@
   color: var(--composer-footer-text);
   font: inherit;
   font-variant-numeric: tabular-nums;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }

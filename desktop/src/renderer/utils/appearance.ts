@@ -146,11 +146,6 @@ export function useComposerTypingEffect(): ComposerTypingEffect {
   return useSyncExternalStore(subscribeComposerEffects, readComposerTyping, () => DEFAULT_APPEARANCE.composerTyping)
 }
 
-/**
- * Reflect the pointer-cursor preference as `data-pointer-cursors` (`true`/`false`). An explicit
- * value (not removal) lets the off state authoritatively force the native arrow over the
- * `cursor: pointer` many components hardcode inline; see tokens.css.
- */
 export function applyPointerCursors(on: boolean): void {
   document.documentElement.setAttribute('data-pointer-cursors', on ? 'true' : 'false')
 }

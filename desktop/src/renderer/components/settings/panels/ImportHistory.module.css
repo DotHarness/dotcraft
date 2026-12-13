@@ -23,7 +23,7 @@
   color: var(--text-dimmed);
   font: inherit;
   text-align: start;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .disclosure[data-level="category"] {

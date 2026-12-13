@@ -51,7 +51,7 @@
   font-size: var(--type-secondary-size);
   line-height: var(--type-secondary-line-height);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: background-color 100ms ease, color 100ms ease;
 }
 

@@ -10,7 +10,7 @@
   text-align: start;
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .link:hover {

@@ -70,7 +70,7 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   reduceMotion: 'system',
   composerEffects: 'colorful',
   composerTyping: 'rhythm',
-  pointerCursors: true,
+  pointerCursors: false,
   interfaceZoom: DEFAULT_INTERFACE_ZOOM,
   translucentSidebar: true,
   welcomeBackdrop: true
@@ -103,7 +103,7 @@ export function normalizeComposerTyping(raw: unknown): ComposerTypingEffect {
 }
 
 export function normalizePointerCursors(raw: unknown): boolean {
-  return raw !== false
+  return raw === true
 }
 
 /**

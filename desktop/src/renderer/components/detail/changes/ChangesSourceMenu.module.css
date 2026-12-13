@@ -10,7 +10,7 @@
   background: transparent;
   color: var(--text-primary);
   font: inherit;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: background-color 80ms ease;
 }
 

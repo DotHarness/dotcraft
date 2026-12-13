@@ -19,7 +19,7 @@
   color: var(--text-secondary);
   font: inherit;
   font-size: 12px;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   white-space: nowrap;
 }
 

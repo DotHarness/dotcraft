@@ -65,7 +65,7 @@ function trackStyle(
     borderRadius: height / 2,
     border: 'none',
     padding: 0,
-    cursor: disabled ? 'not-allowed' : 'pointer',
+    cursor: disabled ? 'not-allowed' : 'var(--cursor-interaction)',
     backgroundColor: checked
       ? disabled
         ? 'color-mix(in srgb, var(--accent) 45%, var(--border-active))'

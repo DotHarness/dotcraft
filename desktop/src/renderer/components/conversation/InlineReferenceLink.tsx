@@ -134,7 +134,7 @@ export function InlineReferenceLink({
   const anchorStyle = {
     ...(variant === 'message' ? {} : { margin: '0 4px' }),
     maxWidth: variant === 'message' ? '100%' : 'min(100%, var(--inline-reference-max-width))',
-    cursor: href ? 'pointer' : 'default'
+    cursor: href ? 'var(--cursor-interaction)' : 'default'
   }
   const anchorContent = (
     <>

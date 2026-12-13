@@ -48,6 +48,5 @@ const learnMoreButtonStyle: CSSProperties = {
   background: 'transparent',
   color: 'var(--accent)',
   padding: 0,
-  font: 'inherit',
-  cursor: 'pointer'
+  font: 'inherit'
 }

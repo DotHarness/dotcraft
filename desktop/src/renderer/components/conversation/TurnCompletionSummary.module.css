@@ -67,7 +67,7 @@
   min-height: 42px;
   padding: 8px 12px;
   color: var(--text-primary);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .row[aria-expanded='true'] {
@@ -88,7 +88,7 @@
   border: none;
   background: none;
   color: inherit;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   text-align: left;
 }
 
@@ -119,7 +119,7 @@
   border-top: 1px solid var(--border-default);
   background: transparent;
   color: var(--text-secondary);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   font: inherit;
   text-align: left;
 }

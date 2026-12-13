@@ -17,7 +17,7 @@
 .desktop-pet-pill-action {
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
   width: 24px; height: 24px; border: 0; border-radius: 999px; padding: 0;
-  color: var(--text-secondary); background: transparent; cursor: pointer;
+  color: var(--text-secondary); background: transparent; cursor: var(--cursor-interaction);
 }
 .desktop-pet-pill-action:hover { background: var(--sidebar-control-hover); color: var(--text-primary); }
 .desktop-pet-pill-line {
@@ -40,7 +40,7 @@
 .desktop-pet-pill-open {
   display: inline-flex; align-items: center; gap: 6px; align-self: flex-start;
   height: 26px; padding: 0 10px; border: 1px solid var(--border-default); border-radius: 999px;
-  color: var(--text-secondary); background: transparent; font: inherit; font-size: var(--type-secondary-size); cursor: pointer;
+  color: var(--text-secondary); background: transparent; font: inherit; font-size: var(--type-secondary-size); cursor: var(--cursor-interaction);
 }
 .desktop-pet-pill-open:hover { background: var(--sidebar-control-hover); color: var(--text-primary); }
 .desktop-pet-pill-decision { display: flex; flex-direction: column; gap: 6px; padding-top: 2px; }
@@ -52,7 +52,7 @@
 .desktop-pet-pill-decision-options { display: flex; flex-direction: column; gap: 4px; }
 .desktop-pet-pill-choice {
   display: flex; align-items: center; min-height: 26px; padding: 0 10px; border: 1px solid var(--border-default); border-radius: 8px;
-  background: transparent; color: var(--text-primary); font: inherit; font-size: var(--type-secondary-size); text-align: left; cursor: pointer;
+  background: transparent; color: var(--text-primary); font: inherit; font-size: var(--type-secondary-size); text-align: left; cursor: var(--cursor-interaction);
 }
 .desktop-pet-pill-choice:hover:not(:disabled) { background: var(--sidebar-control-hover); }
 .desktop-pet-pill-choice:disabled { opacity: 0.6; cursor: default; }

@@ -78,7 +78,7 @@
   background: transparent;
   font: inherit;
   font-size: var(--type-secondary-size);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .chip:hover {
@@ -110,7 +110,7 @@
   background: transparent;
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: background-color 100ms ease;
 }
 

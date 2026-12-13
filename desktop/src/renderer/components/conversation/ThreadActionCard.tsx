@@ -67,7 +67,6 @@ const cardStyle: CSSProperties = {
   border: '1px solid var(--border-default)',
   borderRadius: '8px',
   color: 'inherit',
-  cursor: 'pointer',
   textAlign: 'left',
   font: 'inherit'
 }

@@ -27,7 +27,7 @@
   border-radius: 999px;
   background: var(--overlay-scrim);
   color: var(--bg-primary);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   backdrop-filter: blur(8px);
 }
 

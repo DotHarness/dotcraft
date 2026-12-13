@@ -29,7 +29,7 @@
 }
 
 button.wake {
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 button.wake:hover {

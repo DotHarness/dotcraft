@@ -18,7 +18,7 @@
   font-size: var(--type-ui-size);
   line-height: 1;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .leadMark {

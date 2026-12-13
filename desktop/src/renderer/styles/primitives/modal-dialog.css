@@ -86,7 +86,7 @@
   font: inherit;
   font-size: var(--type-ui-size);
   line-height: var(--type-ui-line-height);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .dc-disclosure-button:hover {

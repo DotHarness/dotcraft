@@ -478,7 +478,6 @@ export const styles = {
     padding: '6px 10px',
     background: 'transparent',
     color: 'var(--text-secondary)',
-    cursor: 'pointer',
     fontSize: '13px',
     lineHeight: 1.2
   },
@@ -488,7 +487,6 @@ export const styles = {
     padding: '6px 10px',
     background: 'var(--bg-hover)',
     color: 'var(--text-primary)',
-    cursor: 'pointer',
     fontSize: '13px',
     lineHeight: 1.2
   },
@@ -550,7 +548,6 @@ export const styles = {
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: '6px',
-    cursor: 'pointer',
     lineHeight: 1,
     whiteSpace: 'nowrap'
   },
@@ -589,7 +586,6 @@ export const styles = {
     borderRadius: '8px',
     backgroundColor: 'transparent',
     color: 'var(--text-primary)',
-    cursor: 'pointer',
     textAlign: 'left',
     transition: 'background-color 120ms ease, color 120ms ease'
   },

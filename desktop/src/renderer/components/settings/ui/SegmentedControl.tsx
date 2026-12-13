@@ -66,7 +66,7 @@ function segmentStyle(active: boolean, disabled: boolean): CSSProperties {
     fontSize: '12.5px',
     fontWeight: active ? 600 : 500,
     lineHeight: 1,
-    cursor: disabled ? 'default' : 'pointer',
+    cursor: disabled ? 'default' : 'var(--cursor-interaction)',
     background: active ? 'var(--bg-elevated)' : 'transparent',
     color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
     boxShadow: active ? 'var(--shadow-sm)' : 'none',

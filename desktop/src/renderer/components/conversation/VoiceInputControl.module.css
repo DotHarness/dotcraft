@@ -53,7 +53,7 @@
   border-radius: 999px;
   background: transparent;
   color: var(--composer-footer-text);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: background-color 120ms ease;
 }
 
@@ -93,7 +93,7 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .liveHintClose {
@@ -107,7 +107,7 @@
   border-radius: 6px;
   background: transparent;
   color: var(--text-secondary);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .liveHintClose:hover {

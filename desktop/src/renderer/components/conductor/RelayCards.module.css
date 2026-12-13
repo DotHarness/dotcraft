@@ -31,7 +31,7 @@
   color: var(--text-secondary);
   font: inherit;
   font-size: var(--type-ui-size);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .source:hover .sourceTitle,

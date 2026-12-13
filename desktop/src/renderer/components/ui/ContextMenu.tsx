@@ -354,7 +354,7 @@ function ContextMenuPanel({
                   : item.disabled
                     ? 'var(--text-dimmed)'
                     : 'var(--text-primary)',
-                cursor: item.disabled ? 'default' : 'pointer',
+                cursor: item.disabled ? 'default' : 'var(--cursor-interaction)',
                 transition: 'background-color 80ms ease'
               }}
               onFocus={() => setHoveredItemIndex(i)}

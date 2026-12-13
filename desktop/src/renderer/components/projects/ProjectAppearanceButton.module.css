@@ -11,7 +11,7 @@
   border-radius: 6px;
   background: transparent;
   color: var(--text-primary);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: background 120ms ease;
 }
 

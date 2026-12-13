@@ -259,7 +259,6 @@ export function UserMessageBlock({
                   padding: 0,
                   border: 'none',
                   background: 'transparent',
-                  cursor: 'pointer',
                   borderRadius: '6px',
                   overflow: 'hidden',
                   lineHeight: 0
@@ -305,7 +304,7 @@ export function UserMessageBlock({
                     borderRadius: '6px',
                     background: 'var(--bg-secondary)',
                     color: 'var(--text-secondary)',
-                    cursor: !remoteWorkspaceActive && workspacePath && activeThreadId ? 'pointer' : 'default',
+                    cursor: !remoteWorkspaceActive && workspacePath && activeThreadId ? 'var(--cursor-interaction)' : 'default',
                     font: 'inherit',
                     fontSize: 'var(--conversation-secondary-size)',
                     lineHeight: 1.2
@@ -586,7 +585,6 @@ function ThreadRefChip({ threadId, title, projectId }: { threadId: string; title
         useThreadStore.getState().setActiveThreadId(threadId)
         setActiveMainView('conversation')
       }}
-      style={{ cursor: 'pointer' }}
     >
       @{title}
     </button>

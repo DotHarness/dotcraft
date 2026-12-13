@@ -42,7 +42,6 @@ function providerRowStyle(active: boolean): CSSProperties {
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: '16px',
-    cursor: 'pointer',
     textAlign: 'left',
     background: active
       ? 'color-mix(in srgb, var(--accent) 8%, var(--bg-secondary))'
@@ -130,7 +129,7 @@ export function ProviderListGroup({
                 ...(unsupportedProtocol
                   ? {
                       borderColor: 'color-mix(in srgb, var(--warning-text) 40%, var(--border-default))',
-                      cursor: editingEnabled ? 'pointer' : 'default'
+                      cursor: editingEnabled ? 'var(--cursor-interaction)' : 'default'
                     }
                   : {})
               }}

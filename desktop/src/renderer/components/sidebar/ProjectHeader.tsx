@@ -335,7 +335,6 @@ export function ProjectHeader({
         margin: '2px 4px',
         padding: '2px 6px 2px 12px',
         borderRadius: 'var(--sidebar-row-radius)',
-        cursor: 'pointer',
         userSelect: 'none'
       }}
     >

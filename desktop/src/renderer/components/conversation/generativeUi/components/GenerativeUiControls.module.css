@@ -76,7 +76,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   min-width: 0;
   color: var(--text-primary);
 }

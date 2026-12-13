@@ -84,7 +84,7 @@
   color: var(--text-secondary);
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .dc-deck__thumb:hover {
@@ -246,7 +246,7 @@
   color: var(--text-secondary);
   font: inherit;
   font-size: var(--type-secondary-size);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .dc-deck__notes-toggle:hover {

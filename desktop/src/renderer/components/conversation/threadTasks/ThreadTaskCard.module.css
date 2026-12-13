@@ -90,7 +90,7 @@
   border: 0;
   border-radius: 4px;
   background: transparent;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   font-family: inherit;
   text-align: start;
   -webkit-box-orient: vertical;

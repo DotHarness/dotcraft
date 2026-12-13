@@ -1,28 +1,22 @@
-/* DotCraft components hardcode `cursor: pointer` inline, so both states need
-   !important to be authoritative. Scoped to clickable roles so inputs, dividers, and
-   drag handles keep their own cursors, and disabled controls keep not-allowed. */
-html:not([data-pointer-cursors="false"]) button:not(:disabled),
-html:not([data-pointer-cursors="false"]) a[href],
-html:not([data-pointer-cursors="false"]) summary,
-html:not([data-pointer-cursors="false"]) label[for],
-html:not([data-pointer-cursors="false"]) select:not(:disabled),
-html:not([data-pointer-cursors="false"]) [role="button"]:not([aria-disabled="true"]),
-html:not([data-pointer-cursors="false"]) [role="tab"],
-html:not([data-pointer-cursors="false"]) [role="switch"],
-html:not([data-pointer-cursors="false"]) [role="menuitem"],
-html:not([data-pointer-cursors="false"]) [role="option"] {
-  cursor: pointer !important;
+:root {
+  --cursor-interaction: default;
 }
 
-html[data-pointer-cursors="false"] button:not(:disabled),
-html[data-pointer-cursors="false"] a[href],
-html[data-pointer-cursors="false"] summary,
-html[data-pointer-cursors="false"] label[for],
-html[data-pointer-cursors="false"] select:not(:disabled),
-html[data-pointer-cursors="false"] [role="button"]:not([aria-disabled="true"]),
-html[data-pointer-cursors="false"] [role="tab"],
-html[data-pointer-cursors="false"] [role="switch"],
-html[data-pointer-cursors="false"] [role="menuitem"],
-html[data-pointer-cursors="false"] [role="option"] {
-  cursor: default !important;
+:root[data-pointer-cursors="true"] {
+  --cursor-interaction: pointer;
+}
+
+:where(
+  button,
+  a[href],
+  summary,
+  label[for],
+  select,
+  [role="button"],
+  [role="tab"],
+  [role="switch"],
+  [role="menuitem"],
+  [role="option"]
+):where(:not(:disabled, [aria-disabled="true"])) {
+  cursor: var(--cursor-interaction);
 }

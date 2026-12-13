@@ -20,7 +20,7 @@
   border-radius: 4px;
   background: var(--text-primary);
   color: var(--bg-primary);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .dc-preview-comment__marker:focus-visible {

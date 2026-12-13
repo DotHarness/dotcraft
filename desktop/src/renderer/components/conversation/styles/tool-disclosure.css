@@ -34,7 +34,7 @@
 
 .dc-tool-row > summary,
 .dc-thinking-row[data-expandable] {
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .dc-tool-row > summary::-webkit-details-marker {
@@ -260,7 +260,7 @@
   color: inherit;
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .dc-automation-card__icon {
@@ -331,7 +331,7 @@
   color: var(--text-secondary);
   font: inherit;
   font-weight: 500;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: color var(--duration-fast) var(--ease-standard);
 }
 
@@ -359,7 +359,7 @@
   text-decoration: underline;
   text-decoration-color: var(--border-active);
   text-underline-offset: 2px;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .dc-subagent-chips-more:hover {

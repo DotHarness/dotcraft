@@ -19,7 +19,7 @@
   line-height: 1;
   white-space: nowrap;
   user-select: none;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition:
     background-color 120ms ease,
     border-color 120ms ease,

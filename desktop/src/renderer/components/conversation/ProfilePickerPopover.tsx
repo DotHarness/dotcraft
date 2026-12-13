@@ -191,7 +191,6 @@ function itemStyle(active: boolean, hovered: boolean): CSSProperties {
         : 'transparent',
     borderColor: active ? 'color-mix(in srgb, var(--accent) 45%, var(--border-active))' : 'transparent',
     color: 'inherit',
-    cursor: 'pointer',
     textAlign: 'left',
     transition: 'background-color 120ms ease'
   }

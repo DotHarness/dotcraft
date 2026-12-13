@@ -5,7 +5,7 @@
   gap: 7px;
   min-width: 0;
   color: var(--text-primary);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .dc-checkbox[data-disabled="true"] {

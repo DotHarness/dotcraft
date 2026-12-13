@@ -175,7 +175,7 @@ const dirTreeRowStyle: CSSProperties = {
   gap: '5px',
   height: '24px',
   paddingRight: '8px',
-  cursor: 'pointer',
+  cursor: 'var(--cursor-interaction)',
   fontSize: '13px',
   color: 'var(--text-primary)',
   userSelect: 'none'

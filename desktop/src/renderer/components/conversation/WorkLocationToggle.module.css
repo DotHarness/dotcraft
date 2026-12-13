@@ -11,7 +11,7 @@
   border-radius: 999px;
   color: var(--composer-footer-text);
   font: inherit;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .tooltipAnchor {

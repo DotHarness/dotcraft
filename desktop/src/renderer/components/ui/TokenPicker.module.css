@@ -51,7 +51,7 @@
   border-radius: 50%;
   color: var(--text-dimmed);
   background: transparent;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .chip button:hover {
@@ -71,7 +71,7 @@
   font: inherit;
   font-size: var(--type-hint-size);
   line-height: var(--type-hint-line-height);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .add:hover {

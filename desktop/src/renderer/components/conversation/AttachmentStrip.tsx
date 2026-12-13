@@ -160,7 +160,7 @@ export function AttachmentStrip({
                       margin: '-2px -4px',
                       border: 'none',
                       borderRadius: '4px',
-                      cursor: canOpenFileAttachment ? 'pointer' : 'default',
+                      cursor: canOpenFileAttachment ? 'var(--cursor-interaction)' : 'default',
                       font: 'inherit'
                     }}
                   >

@@ -5,7 +5,6 @@ export const listRow: CSSProperties = {
   alignItems: 'center',
   gap: 12,
   padding: '13px 14px',
-  cursor: 'pointer',
   background: 'transparent',
   border: 'none',
   width: '100%',

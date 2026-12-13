@@ -220,7 +220,7 @@ export function ApprovalPolicyPicker({
           }}
           style={{
             ...composerModelPillStyle(triggerColor, !interactive),
-            cursor: interactive ? 'pointer' : 'default'
+            cursor: interactive ? 'var(--cursor-interaction)' : 'default'
           }}
         >
           <PolicyIcon policy={value} testId={`approval-policy-icon-${value}`} />
@@ -360,7 +360,6 @@ function optionStyle(highlighted: boolean): CSSProperties {
     borderRadius: '10px',
     padding: '9px 10px',
     background: highlighted ? 'var(--bg-hover)' : 'transparent',
-    cursor: 'pointer',
     textAlign: 'left'
   }
 }

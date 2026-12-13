@@ -25,7 +25,7 @@
   color: inherit;
   font: inherit;
   text-align: start;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   border-radius: 6px;
 }
 

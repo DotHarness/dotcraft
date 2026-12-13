@@ -188,7 +188,7 @@ const rowStyle: CSSProperties = {
   gap: '6px',
   height: '26px',
   padding: '0 8px',
-  cursor: 'pointer',
+  cursor: 'var(--cursor-interaction)',
   userSelect: 'none',
   transition: 'background-color 80ms ease'
 }

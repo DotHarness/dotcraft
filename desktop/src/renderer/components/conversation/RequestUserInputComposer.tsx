@@ -567,7 +567,7 @@ function questionNavButtonStyle(disabled: boolean): CSSProperties {
     background: 'transparent',
     color: disabled ? 'var(--text-dimmed)' : 'var(--text-secondary)',
     opacity: disabled ? 0.4 : 1,
-    cursor: disabled ? 'default' : 'pointer',
+    cursor: disabled ? 'default' : 'var(--cursor-interaction)',
     padding: 0
   }
 }

@@ -1,5 +1,5 @@
 .anchor { position: relative; min-width: 0; }
-.pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; max-width: 240px; padding: 0 8px; border: none; border-radius: 999px; color: var(--composer-footer-text); font: inherit; cursor: pointer; }
+.pill { display: inline-flex; align-items: center; gap: 6px; height: 28px; max-width: 240px; padding: 0 8px; border: none; border-radius: 999px; color: var(--composer-footer-text); font: inherit; cursor: var(--cursor-interaction); }
 .pill[data-open='true'] { background: var(--bg-hover); }
 .menu { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 100; width: 320px; padding: 8px; border-radius: 10px; background: var(--glass-surface-strong); border: none; box-shadow: var(--glass-shadow-soft); backdrop-filter: var(--glass-blur); color: var(--text-primary); }
 
@@ -25,7 +25,7 @@
   border-radius: 10px;
   background: transparent;
   color: var(--text-primary);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   font-family: inherit;
   text-align: left;
 }

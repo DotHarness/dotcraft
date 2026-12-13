@@ -83,7 +83,6 @@ export function FileDiffSection({
           padding: '5px 10px',
           color: isReverted ? 'var(--text-dimmed)' : 'var(--text-primary)',
           background: expanded ? 'var(--bg-primary)' : 'transparent',
-          cursor: 'pointer',
           userSelect: 'none'
         }}
       >

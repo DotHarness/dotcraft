@@ -16,7 +16,7 @@
   justify-content: center;
   overflow: hidden;
   background: #000000;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .video {
@@ -48,7 +48,7 @@
     var(--text-primary) var(--viewer-video-progress),
     color-mix(in srgb, var(--text-primary) 18%, transparent) var(--viewer-video-progress)
   );
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   appearance: none;
 }
 

@@ -35,7 +35,7 @@
 }
 
 button.dc-path-crumb {
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 button.dc-path-crumb:hover,

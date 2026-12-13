@@ -126,7 +126,7 @@ export function composerChoiceRowStyle(
       ? sidebarControlBackground(selected, highlighted)
       : composerChoiceRowBackground(selected, highlighted),
     color: 'var(--text-primary)',
-    cursor: disabled ? 'default' : 'pointer',
+    cursor: disabled ? 'default' : 'var(--cursor-interaction)',
     opacity: disabled ? 0.72 : 1,
     outline: 'none',
     transition: 'background 100ms ease, border-color 120ms ease, box-shadow 120ms ease'

@@ -60,7 +60,7 @@
 }
 
 label.optionText {
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .optionText[data-disabled] {

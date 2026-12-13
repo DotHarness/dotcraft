@@ -69,7 +69,7 @@ function ReasoningMenuItem({
         fontWeight: checked ? 500 : 400,
         lineHeight: 1.35,
         textAlign: 'left',
-        cursor: disabled ? 'not-allowed' : 'pointer',
+        cursor: disabled ? 'not-allowed' : 'var(--cursor-interaction)',
         opacity: disabled ? 0.45 : 1,
         transition: 'background-color 80ms ease'
       }}

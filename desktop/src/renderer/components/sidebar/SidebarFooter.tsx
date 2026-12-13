@@ -48,7 +48,6 @@ export function SidebarFooter(): JSX.Element {
               ? 'var(--sidebar-control-hover)'
               : 'transparent',
           color: 'var(--text-primary)',
-          cursor: 'pointer',
           justifyContent: 'space-between',
           transition: 'background-color 120ms ease, color 120ms ease'
         }}

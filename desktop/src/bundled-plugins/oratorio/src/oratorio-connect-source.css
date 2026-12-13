@@ -15,7 +15,7 @@
 .ora-connect__workspaces { display: grid; gap: 10px; }
 .ora-connect__cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ora-connect__workspaces { gap: 8px; }
-.ora-connect__choice { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border-default); border-radius: 10px; background: var(--bg-secondary); cursor: pointer; transition: border-color 120ms ease, background-color 120ms ease; }
+.ora-connect__choice { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border-default); border-radius: 10px; background: var(--bg-secondary); cursor: var(--cursor-interaction); transition: border-color 120ms ease, background-color 120ms ease; }
 .ora-connect__choice[data-active='true'] { border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--bg-secondary)); }
 .ora-connect__choice input { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .ora-connect__choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -34,7 +34,7 @@
 .ora-connect__error { font-size: var(--type-hint-size); line-height: var(--type-hint-line-height); }
 .ora-connect__hint { color: var(--text-secondary); }
 .ora-connect__error { color: var(--error); }
-.ora-connect__learn-more { padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; cursor: pointer; }
+.ora-connect__learn-more { padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; cursor: var(--cursor-interaction); }
 .ora-connect__stack { display: grid; gap: 8px; justify-items: start; }
 .ora-connect__stack > textarea,
 .ora-connect__stack > input { width: 100%; justify-self: stretch; }

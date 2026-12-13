@@ -8,7 +8,7 @@
   color: var(--text-primary);
 }
 
-.dc-automations button { cursor: pointer; }
+.dc-automations button { cursor: var(--cursor-interaction); }
 
 .dc-automations-body {
   position: relative;
@@ -397,7 +397,7 @@
   padding: 0 4px;
   color: var(--text-secondary);
   font-size: 13px;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   list-style: none;
 }
 .dc-automation-advanced > summary::-webkit-details-marker { display: none; }
@@ -439,7 +439,7 @@
   color: var(--text-primary);
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 .dc-automation-run-main[aria-disabled="true"] { cursor: default; opacity: 0.5; }
 .dc-automation-run-main:focus-visible { outline: 2px solid var(--border-active); outline-offset: -2px; }

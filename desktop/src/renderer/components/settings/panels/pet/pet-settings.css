@@ -7,8 +7,8 @@
 .pet-settings-ring-segment[data-target='true'] path, .pet-settings-ring-segment path:focus-visible, .pet-settings-ring-segment[data-selected='true'] path { opacity: 1; }
 .pet-settings-ring-segment path:focus-visible { stroke: var(--accent); stroke-width: 2; }
 .pet-settings-ring-mark { fill: #fff; pointer-events: none; transition: transform var(--duration-fast) var(--ease-standard); }
-.pet-settings-ring-band { fill: transparent; cursor: pointer; }
-.pet-settings-figure { position: absolute; top: 44px; left: 44px; z-index: 1; display: flex; align-items: center; justify-content: center; width: 144px; height: 144px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+.pet-settings-ring-band { fill: transparent; cursor: var(--cursor-interaction); }
+.pet-settings-figure { position: absolute; top: 44px; left: 44px; z-index: 1; display: flex; align-items: center; justify-content: center; width: 144px; height: 144px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: var(--cursor-interaction); }
 .pet-settings-figure:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .pet-settings-dial-label { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); color: var(--text-primary); font-size: var(--type-secondary-size); line-height: var(--type-secondary-line-height); white-space: nowrap; }
 .pet-settings-dial-label[data-preview='true'] { color: var(--text-secondary); }
@@ -18,7 +18,7 @@
 .pet-settings-filters { display: flex; flex-wrap: wrap; gap: 4px; }
 .pet-settings-tiles { display: grid; grid-template-columns: repeat(var(--pet-columns), minmax(0, 1fr)); grid-auto-rows: var(--pet-tile); gap: 8px; }
 .pet-settings-slot { border: 1px dashed var(--border-default); border-radius: 8px; }
-.pet-settings-tile { --pet-glow: 0%; position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 14px 6px 10px; overflow: hidden; border: 0; border-radius: 8px; background: var(--bg-tertiary); color: var(--text-primary); cursor: pointer; }
+.pet-settings-tile { --pet-glow: 0%; position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 14px 6px 10px; overflow: hidden; border: 0; border-radius: 8px; background: var(--bg-tertiary); color: var(--text-primary); cursor: var(--cursor-interaction); }
 .pet-settings-tile::before { content: ''; position: absolute; inset: 0; background: radial-gradient(62% 58% at 50% 42%, color-mix(in srgb, var(--pet-rarity) var(--pet-glow), transparent), transparent 72%); pointer-events: none; }
 .pet-settings-tile[data-rarity='uncommon'] { --pet-glow: 22%; }
 .pet-settings-tile[data-rarity='rare'] { --pet-glow: 30%; }
@@ -38,7 +38,7 @@
 .pet-settings-exchange { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .pet-settings-tray { display: flex; flex: 1 1 0; gap: 6px; min-width: calc(10 * 34px + 9 * 6px); }
 .pet-settings-tray-slot { display: inline-flex; flex: 0 1 44px; align-items: center; justify-content: center; min-width: 34px; aspect-ratio: 1; padding: 0; border: 1px dashed var(--border-default); border-radius: 8px; background: transparent; }
-.pet-settings-tray-slot[data-filled='true'] { border-color: transparent; cursor: pointer; }
+.pet-settings-tray-slot[data-filled='true'] { border-color: transparent; cursor: var(--cursor-interaction); }
 .pet-settings-tray-slot[data-filled='true']:hover { filter: brightness(1.12); }
 .pet-settings-tray-slot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pet-settings-exchange-actions { display: flex; flex-shrink: 0; align-items: center; gap: 8px; margin-left: auto; }

@@ -122,7 +122,7 @@
   line-height: var(--type-ui-line-height);
   letter-spacing: 0;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .dotcraft-detail-panel-tab-shell:not([data-pinned='true']):hover .dotcraft-detail-panel-tab,
@@ -191,7 +191,7 @@
   justify-content: center;
   color: var(--text-secondary);
   background: transparent;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   opacity: 0;
   pointer-events: none;
   transition: opacity 100ms ease, color 100ms ease, background-color 100ms ease;

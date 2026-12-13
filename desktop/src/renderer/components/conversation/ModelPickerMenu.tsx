@@ -80,7 +80,6 @@ export function OptionRow({
         borderRadius: '7px',
         background: highlighted ? 'var(--bg-hover)' : 'transparent',
         color: highlighted || selected ? 'var(--text-primary)' : 'var(--text-secondary)',
-        cursor: 'pointer',
         textAlign: 'left'
       }}
     >
@@ -143,7 +142,6 @@ function mainMenuRowStyle(highlighted: boolean): CSSProperties {
     borderRadius: '8px',
     background: highlighted ? 'var(--bg-hover)' : 'transparent',
     color: 'var(--text-primary)',
-    cursor: 'pointer',
     textAlign: 'left'
   }
 }

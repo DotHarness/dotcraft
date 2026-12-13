@@ -32,7 +32,7 @@
   font-weight: 500;
   line-height: 1;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: background-color 120ms ease, border-color 120ms ease;
 }
 

@@ -30,7 +30,7 @@
   color: var(--text-primary);
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .row:has(> .rowButton:hover) {

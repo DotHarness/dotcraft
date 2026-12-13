@@ -296,7 +296,6 @@ const rowStyle: CSSProperties = {
   margin: '0 6px',
   padding: '6px 8px',
   borderRadius: '6px',
-  cursor: 'pointer',
   fontSize: '13px',
   color: 'var(--text-primary)'
 }

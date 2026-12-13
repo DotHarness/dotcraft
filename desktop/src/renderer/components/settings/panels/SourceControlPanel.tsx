@@ -742,7 +742,6 @@ function providerCardStyle(selected: boolean): CSSProperties {
   return {
     position: 'relative',
     appearance: 'none',
-    cursor: 'pointer',
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',

@@ -53,7 +53,7 @@
   background: var(--bg-secondary);
   color: var(--text-primary);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition:
     background-color 120ms ease,
     border-color 120ms ease,

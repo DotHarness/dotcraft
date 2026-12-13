@@ -96,6 +96,5 @@ const agentBuilderQuickButtonStyle: CSSProperties = {
   font: 'inherit',
   fontSize: 14,
   lineHeight: '20px',
-  cursor: 'pointer',
   textAlign: 'left'
 }

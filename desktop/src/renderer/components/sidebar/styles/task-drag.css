@@ -32,7 +32,7 @@
 .dotcraft-sidebar-nav-button {
   background: transparent;
   color: var(--text-primary);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: background-color 120ms ease, color 120ms ease;
 }
 

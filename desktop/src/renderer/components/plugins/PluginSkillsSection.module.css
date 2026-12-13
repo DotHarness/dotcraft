@@ -44,7 +44,7 @@
   color: inherit;
   font: inherit;
   text-align: start;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .text {
@@ -83,7 +83,7 @@
   font-size: var(--type-ui-size);
   line-height: var(--type-ui-line-height);
   text-align: start;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .disclosure:hover {

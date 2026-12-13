@@ -214,8 +214,7 @@ const badgeStyle: CSSProperties = {
   whiteSpace: 'nowrap',
   boxSizing: 'border-box',
   overflow: 'hidden',
-  flexShrink: 0,
-  cursor: 'pointer'
+  flexShrink: 0
 }
 
 const balanceBadgeStyle: CSSProperties = {

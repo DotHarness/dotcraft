@@ -125,7 +125,7 @@
   font: inherit;
   font-size: var(--type-ui-size);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: background 120ms ease, color 120ms ease;
 }
 
@@ -154,7 +154,7 @@
   color: var(--text-dimmed);
   font: inherit;
   font-size: var(--type-secondary-size);
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
   transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
 }
 

@@ -42,7 +42,6 @@ export function BackToAppButton({ onClick, labelKey = 'common.backToApp' }: Back
         border: '1px solid transparent',
         background: 'transparent',
         color: 'var(--text-secondary)',
-        cursor: 'pointer',
         lineHeight: 1,
         transition: 'background-color 120ms ease, border-color 120ms ease, color 120ms ease'
       }}

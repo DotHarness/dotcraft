@@ -120,7 +120,7 @@
   padding: 0;
   border: 1px solid var(--border-default);
   border-radius: 6px;
-  cursor: pointer;
+  cursor: var(--cursor-interaction);
 }
 
 .visualization-design__swatch:focus-visible {
