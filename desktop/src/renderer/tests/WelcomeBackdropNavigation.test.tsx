@@ -6,6 +6,7 @@ import { startWelcomeBackdrop } from '../components/conversation/welcomeBackdrop
 import { ConversationPanel } from '../components/layout/ConversationPanel'
 import { MainViewOutlet, RETAIN_HIDDEN_VIEW_MS } from '../components/layout/MainViewOutlet'
 import { LocaleProvider } from '../contexts/LocaleContext'
+import { applyWelcomeBackdrop } from '../utils/appearance'
 import { installDesktopApiMock } from './desktopApiMock'
 
 vi.mock('../components/conversation/ConversationWelcome', () => ({
@@ -17,9 +18,12 @@ vi.mock('../components/conversation/welcomeBackdrop/backdropEngine', () => ({
   startWelcomeBackdrop: vi.fn()
 }))
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  delete document.documentElement.dataset.welcomeBackdrop
+  vi.unstubAllGlobals()
+})
 
-it('pauses and reuses the Welcome canvas until the hidden conversation view expires', () => {
+it('starts the Welcome canvas only after opt-in and reuses it until the hidden conversation view expires', async () => {
   vi.useFakeTimers()
   vi.stubGlobal('WebGL2RenderingContext', class {})
   vi.stubGlobal('matchMedia', () => ({
@@ -48,6 +52,9 @@ it('pauses and reuses the Welcome canvas until the hidden conversation view expi
   )
 
   const session = render(app('conversation'))
+  expect(startWelcomeBackdrop).not.toHaveBeenCalled()
+
+  await act(async () => applyWelcomeBackdrop(true))
   const canvas = session.container.querySelector('canvas')
   expect(canvas).toBeInTheDocument()
 

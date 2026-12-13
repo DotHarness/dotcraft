@@ -73,7 +73,7 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   pointerCursors: false,
   interfaceZoom: DEFAULT_INTERFACE_ZOOM,
   translucentSidebar: true,
-  welcomeBackdrop: true
+  welcomeBackdrop: false
 }
 
 /** The accent is one field of the theme seed, so it normalizes the same way every color does. */
@@ -122,7 +122,7 @@ export function normalizeTranslucentSidebar(raw: unknown): boolean {
 }
 
 export function normalizeWelcomeBackdrop(raw: unknown): boolean {
-  return raw !== false
+  return raw === true
 }
 
 /** Build a fully-normalized AppearanceSettings from loosely-typed persisted input. */

@@ -17,7 +17,7 @@ const drawable = (): boolean =>
 function readPreference(): BackdropPreference {
   if (!drawable()) return { on: false, still: true }
   return {
-    on: document.documentElement.dataset.welcomeBackdrop !== 'false',
+    on: document.documentElement.dataset.welcomeBackdrop === 'true',
     still: prefersReducedMotion()
   }
 }

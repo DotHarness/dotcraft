@@ -376,7 +376,7 @@ The Appearance settings expose:
   project and thread rows, use `--cursor-interaction`: the standard arrow unless
   the user opts into the hand. Text, drag, resize, and disabled states keep
   their own cursors.
-- The [Welcome backdrop](#welcome-backdrop) on or off.
+- The [Welcome backdrop](#welcome-backdrop) is off by default.
 
 Animated, accent-driven, or code-sized UI relies on these tokens and preferences
 rather than hardcoding colors, sizes, or unconditional animations.

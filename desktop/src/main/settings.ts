@@ -17,6 +17,7 @@ import {
   normalizeComposerTyping,
   normalizeInterfaceZoom,
   normalizePointerCursors,
+  normalizeWelcomeBackdrop,
   type ComposerEffectsMode,
   type ComposerTypingEffect,
   type DiffMarkerMode,
@@ -366,7 +367,7 @@ function normalizeTranslucentSidebarSetting(settings: AppSettings): boolean | un
 }
 
 function normalizeWelcomeBackdropSetting(settings: AppSettings): boolean | undefined {
-  return settings.welcomeBackdrop === false ? false : undefined
+  return normalizeWelcomeBackdrop(settings.welcomeBackdrop) || undefined
 }
 
 function normalizeNewTaskPromptSetting(settings: AppSettings): NewTaskPromptMode | undefined {
