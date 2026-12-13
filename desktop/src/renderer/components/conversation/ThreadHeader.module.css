@@ -7,7 +7,6 @@
   flex-shrink: 0;
   height: var(--chrome-header-height);
   box-sizing: border-box;
-  transition: padding-right 200ms ease-out;
 }
 
 .header[data-reserve-panel-toggle='true'] {
@@ -120,7 +119,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .header,
   .titleTrigger,
   .chevron {
     transition: none;
