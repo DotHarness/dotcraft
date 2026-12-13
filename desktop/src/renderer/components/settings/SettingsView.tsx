@@ -5,6 +5,7 @@ import { createProvider, deleteProvider, ProviderExistsError, providerIdExists, 
 import { BrowserDownloadsSettings } from './BrowserDownloadsSettings'
 import { BrowserLinkSettings } from './BrowserLinkSettings'
 import { useLinkPreferencesStore } from '../../stores/linkPreferencesStore'
+import { useConductorModelStore } from '../../stores/conductorModelStore'
 import { BrowserDownloadHistory } from './BrowserDownloadHistory'
 import { BrowserUseDomainDialog } from './BrowserUseDomainDialog'
 import { ProviderEditor, type ProviderTestResultWire } from './providers/ProviderEditor'
@@ -845,6 +846,7 @@ export function SettingsView({
         setShowThinkingContent(s.showThinkingContent === true)
         useComposerPreferencesStore.getState().hydrate(s)
         useLinkPreferencesStore.getState().hydrate(s)
+        useConductorModelStore.getState().hydrate(s)
         setBrowserUseApprovalMode((s.browserUse?.approvalMode ?? 'alwaysAsk') as BrowserUseApprovalMode)
         setBrowserUseBlockedDomains([...(s.browserUse?.blockedDomains ?? [])])
         setBrowserUseAllowedDomains([...(s.browserUse?.allowedDomains ?? [])])
