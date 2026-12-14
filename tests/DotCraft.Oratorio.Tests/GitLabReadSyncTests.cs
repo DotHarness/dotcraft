@@ -958,6 +958,26 @@ public sealed class GitLabReadSyncTests
         Assert.Empty(fakeGitLab.MergeRequestDiscussionsCreated);
     }
 
+    [Fact]
+    public async Task GitLabAutoReviewPublish_BlocksWhenLiveHeadMovedAfterSync()
+    {
+        var fakeGitLab = new FakeGitLabApiClient();
+
+        var reviewed = await RunCleanGitLabReviewAsync(
+            fakeGitLab,
+            new FakeReviewLocalDiffProvider(),
+            x => x.SourceWrites.Any(write => write.Intent == "reviewDraftPublish" && write.ErrorCode == "stalePullRequestHead"),
+            afterSync: () => fakeGitLab.MergeRequests[0] = fakeGitLab.MergeRequests[0] with
+            {
+                Sha = "head-sha-2",
+                DiffRefs = new GitLabDiffRefs("base-sha", "head-sha-2", "start-sha")
+            });
+
+        Assert.Equal(ReviewDraftStatus.PublishFailed, Assert.Single(reviewed.ReviewDrafts).Status);
+        Assert.Empty(fakeGitLab.MergeRequestNotesCreated);
+        Assert.Empty(fakeGitLab.MergeRequestDiscussionsCreated);
+    }
+
     private static bool PublishedDiscussions(ItemDetailResponse detail) =>
         detail.SourceWrites.Any(write =>
             write.Kind == SourceWriteKind.MergeRequestDiscussion &&
@@ -967,7 +987,8 @@ public sealed class GitLabReadSyncTests
     private static async Task<ItemDetailResponse> RunCleanGitLabReviewAsync(
         FakeGitLabApiClient fakeGitLab,
         FakeReviewLocalDiffProvider localDiffs,
-        Func<ItemDetailResponse, bool> until)
+        Func<ItemDetailResponse, bool> until,
+        Action? afterSync = null)
     {
         var fakeAppServer = new FakeAppServerClientFactory(FakeAppServerOutcome.SubmitCleanReviewDraft);
         await using var app = GitLabApp(
@@ -987,6 +1008,7 @@ public sealed class GitLabReadSyncTests
         await WaitForSourceSyncJobAsync(client, job.JobId);
         var list = await client.GetFromJsonAsync<ItemListResponse>("/api/v1/items?source=gitlab&kind=pullRequest", JsonOptions);
         var mr = Assert.Single(list!.Items);
+        afterSync?.Invoke();
 
         await PostAsync<ItemDetailResponse>(
             client,

@@ -178,7 +178,7 @@ public sealed class ReviewDraftService(
 
         AddTimeline(draft.Item, draft.Round, null, TimelineEventKind.SourceWriteQueued, $"{sourceActor} review draft publish queued", null, now);
 
-        var blocked = PublishBlockReason(draft, enforceAutoPublishGates);
+        var blocked = PublishBlockReason(draft, write, enforceAutoPublishGates);
         if (blocked is not null)
         {
             MarkPublishFailed(draft, write, blocked.Value.Code, blocked.Value.Message);
@@ -427,7 +427,7 @@ public sealed class ReviewDraftService(
             CompletedAt = now
         };
 
-    private static (string Code, string Message)? PublishBlockReason(OratorioReviewDraft draft, bool enforceAutoPublishGates)
+    private static (string Code, string Message)? PublishBlockReason(OratorioReviewDraft draft, OratorioSourceWriteLog write, bool enforceAutoPublishGates)
     {
         var unsafeSuggestion = DraftSuggestionSafetyBlockReason(draft);
         if (unsafeSuggestion is not null)
@@ -447,17 +447,17 @@ public sealed class ReviewDraftService(
             return ("reviewDraftWarnings", "Automatic review publication is blocked because the draft contains warnings or skipped inline comments.");
         }
 
-        var runBaseSha = draft.Run?.BaseSha;
-        var currentHeadSha = draft.Item?.HeadSha;
+        var reviewedHeadSha = string.IsNullOrWhiteSpace(draft.Run?.BaseSha) ? draft.Run?.TargetHeadSha : draft.Run.BaseSha;
+        var currentHeadSha = write.HeadSha;
         if (string.IsNullOrWhiteSpace(currentHeadSha))
         {
             return (draft.Item?.Source == "gitlab" ? "gitlabHeadShaRequired" : "githubHeadShaRequired", "Automatic review publication requires the current review target head SHA.");
         }
 
-        if (!string.IsNullOrWhiteSpace(runBaseSha) &&
-            !string.Equals(runBaseSha, currentHeadSha, StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(reviewedHeadSha) &&
+            !string.Equals(reviewedHeadSha, currentHeadSha, StringComparison.OrdinalIgnoreCase))
         {
-            return ("stalePullRequestHead", $"Automatic review publication is blocked because the run analyzed {runBaseSha}, but the current review target head is {currentHeadSha}.");
+            return ("stalePullRequestHead", $"Automatic review publication is blocked because the run analyzed {reviewedHeadSha}, but the current review target head is {currentHeadSha}.");
         }
 
         return null;
