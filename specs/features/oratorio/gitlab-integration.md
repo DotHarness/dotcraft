@@ -177,7 +177,7 @@ GitLab can list a changed file without a patch, for example when it collapses
 a large diff. Such a file affects only findings on that file. For a file with
 findings, Oratorio first takes the patch from the merge request diff version
 whose base, start and head commits match the current diff refs, then from the
-run's local git diff when the reviewed head is the current head. A file that
+run's local git diff between those base and head commits. A file that
 neither source resolves skips its findings with warnings.
 
 A successful review run's draft is published automatically ([Oratorio

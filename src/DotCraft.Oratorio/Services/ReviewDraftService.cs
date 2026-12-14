@@ -952,7 +952,7 @@ public sealed class ReviewDraftService(
         var recovered = new Dictionary<GitLabMergeRequestDiff, string>(ReferenceEqualityComparer.Instance);
         foreach (var diff in missing)
         {
-            var patch = FindVersionPatch(versionDiffs, diff) ?? await TryGetVerifiedLocalPatchAsync(run, diffRefs, diff, ct);
+            var patch = FindVersionPatch(versionDiffs, diff) ?? await TryGetLocalPatchAsync(run, diffRefs, diff, ct);
             if (patch is not null)
             {
                 recovered[diff] = patch;
@@ -1015,7 +1015,7 @@ public sealed class ReviewDraftService(
         return string.IsNullOrWhiteSpace(patch) ? null : patch;
     }
 
-    private async Task<string?> TryGetVerifiedLocalPatchAsync(
+    private async Task<string?> TryGetLocalPatchAsync(
         OratorioRun? run,
         GitLabDiffRefs diffRefs,
         GitLabMergeRequestDiff diff,
@@ -1027,17 +1027,8 @@ public sealed class ReviewDraftService(
             return null;
         }
 
-        var reviewedHeads = new[] { run.Item?.HeadSha, run.BaseSha }
-            .Where(sha => !string.IsNullOrWhiteSpace(sha))
-            .ToArray();
-        if (reviewedHeads.Length == 0 ||
-            !reviewedHeads.All(sha => string.Equals(sha, diffRefs.HeadSha, StringComparison.OrdinalIgnoreCase)))
-        {
-            return null;
-        }
-
         var path = FirstNonEmpty(NormalizeGitLabDiffPath(diff.NewPath), NormalizeGitLabDiffPath(diff.OldPath));
-        var patch = await localDiffs.GetFilePatchAsync(run, path, ct);
+        var patch = await localDiffs.GetFilePatchAsync(run, path, diffRefs.BaseSha!, diffRefs.HeadSha!, ct);
         return string.IsNullOrWhiteSpace(patch) ? null : patch;
     }
 

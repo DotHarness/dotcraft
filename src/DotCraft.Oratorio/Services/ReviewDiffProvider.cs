@@ -17,6 +17,8 @@ public interface IReviewDiffProvider
 public interface IReviewLocalDiffProvider
 {
     Task<string?> GetFilePatchAsync(OratorioRun run, string path, CancellationToken ct);
+
+    Task<string?> GetFilePatchAsync(OratorioRun run, string path, string baseSha, string headSha, CancellationToken ct);
 }
 
 public sealed class ReviewDiffProvider(
@@ -217,7 +219,18 @@ public sealed class GitReviewLocalDiffProvider(ILogger<GitReviewLocalDiffProvide
             return null;
         }
 
-        var result = await RunGitAsync(workspace, ["diff", "--no-ext-diff", $"{baseRef}...{headRef}", "--", path], ct);
+        return await DiffAsync(workspace, $"{baseRef}...{headRef}", path, ct);
+    }
+
+    public async Task<string?> GetFilePatchAsync(OratorioRun run, string path, string baseSha, string headSha, CancellationToken ct)
+    {
+        var workspace = FirstExistingDirectory(run.WorktreePath, run.BaseWorkspacePath);
+        return workspace is null ? null : await DiffAsync(workspace, $"{baseSha}..{headSha}", path, ct);
+    }
+
+    private async Task<string?> DiffAsync(string workspace, string range, string path, CancellationToken ct)
+    {
+        var result = await RunGitAsync(workspace, ["diff", "--no-ext-diff", range, "--", path], ct);
         if (result.ExitCode != 0)
         {
             logger.LogDebug("Local git diff fallback failed for {Path}: {Error}", path, result.Stderr.Trim());

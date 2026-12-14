@@ -909,7 +909,7 @@ public sealed class GitLabReadSyncTests
         var draft = Assert.Single(reviewed.ReviewDrafts);
         Assert.Equal(ReviewDraftStatus.Published, draft.Status);
         Assert.Equal(0, draft.WarningCount);
-        Assert.Empty(localDiffs.RequestedPaths);
+        Assert.Empty(localDiffs.RequestedRanges);
         Assert.Contains(fakeGitLab.MergeRequestDiscussionsCreated, discussion =>
             discussion.Position.NewPath == "src/Auth/JwtMiddleware.cs" &&
             discussion.Position.NewLine == 22 &&
@@ -930,7 +930,9 @@ public sealed class GitLabReadSyncTests
         var draft = Assert.Single(reviewed.ReviewDrafts);
         Assert.Equal(ReviewDraftStatus.Published, draft.Status);
         Assert.Equal(0, draft.WarningCount);
-        Assert.All(localDiffs.RequestedPaths, path => Assert.Equal("src/Auth/JwtMiddleware.cs", path));
+        Assert.Empty(localDiffs.RequestedPaths);
+        Assert.NotEmpty(localDiffs.RequestedRanges);
+        Assert.All(localDiffs.RequestedRanges, range => Assert.Equal(("src/Auth/JwtMiddleware.cs", "base-sha", "head-sha-1"), range));
         Assert.Contains(fakeGitLab.MergeRequestDiscussionsCreated, discussion =>
             discussion.Position.NewPath == "src/Auth/JwtMiddleware.cs" &&
             discussion.Position.NewLine == 22);

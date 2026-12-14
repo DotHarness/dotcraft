@@ -317,10 +317,17 @@ internal sealed class FakeReviewLocalDiffProvider : IReviewLocalDiffProvider
     }
 
     public List<string> RequestedPaths { get; } = [];
+    public List<(string Path, string BaseSha, string HeadSha)> RequestedRanges { get; } = [];
 
     public Task<string?> GetFilePatchAsync(OratorioRun run, string path, CancellationToken ct)
     {
         RequestedPaths.Add(path);
+        return Task.FromResult(_patches.TryGetValue(path, out var patch) ? patch : null);
+    }
+
+    public Task<string?> GetFilePatchAsync(OratorioRun run, string path, string baseSha, string headSha, CancellationToken ct)
+    {
+        RequestedRanges.Add((path, baseSha, headSha));
         return Task.FromResult(_patches.TryGetValue(path, out var patch) ? patch : null);
     }
 }
