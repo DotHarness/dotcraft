@@ -197,6 +197,7 @@ public sealed class AnthropicClientProvider(IProviderHttpTransport? httpTranspor
                 HttpClient = httpTransport is not null ? RemoteHttpClient(clientKey.ProviderId, clientKey.Endpoint) : SharedHttpClient,
                 BaseUrl = clientKey.Endpoint.ToString().TrimEnd('/'),
                 MaxRetries = 0,
+                StreamIdleTimeout = Timeout.InfiniteTimeSpan,
                 Timeout = TimeSpan.FromSeconds(clientKey.NetworkTimeoutSeconds)
             });
 

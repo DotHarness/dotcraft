@@ -25,14 +25,14 @@ public sealed class AnthropicClientProviderTests
     }
 
     [Fact]
-    public void GetAnthropicClient_DisablesSdkRequestRetries()
+    public void GetAnthropicClient_LeavesRetriesAndStreamIdleTimeoutToTheHost()
     {
         var provider = new AnthropicClientProvider();
 
         var client = provider.GetAnthropicClient(Runtime(ModelProviderProtocols.AnthropicMessages));
 
-        Assert.Equal(0, client.MaxRetries.GetValueOrDefault());
-        Assert.True(client.MaxRetries.HasValue);
+        Assert.Equal(0, client.MaxRetries);
+        Assert.Equal(Timeout.InfiniteTimeSpan, client.StreamIdleTimeout);
     }
 
     [Fact]
