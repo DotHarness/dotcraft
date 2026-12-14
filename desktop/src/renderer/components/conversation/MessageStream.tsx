@@ -20,6 +20,7 @@ import { useScrollToLatestOnSend, type ComposerSendScrollRequest } from '../../h
 import { UserMessageBlock } from './UserMessageBlock'
 import { ContextHandoffNotice } from './ContextHandoffNotice'
 import { AgentResponseBlock } from './AgentResponseBlock'
+import { useAgentSender } from './useAgentSender'
 import { placeResponses, sameTurns } from './responseRuns'
 import { ScrollToBottomButton } from './ScrollToBottomButton'
 import { PersistentWorkingTimer } from './PersistentWorkingTimer'
@@ -358,12 +359,14 @@ const TurnBlock = memo(function TurnBlock({
   )
   const canEditUserMessage = isLastTurn && !isActiveTurn && userItems.length > 0
   const handoff = getTurnContextHandoff(turn)
+  const sender = useAgentSender(turn)
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--conversation-block-gap)' }}>
       {handoff && <ContextHandoffNotice handoff={handoff} />}
       {userItems.map((item: ConversationItem, idx) => {
-        const showOrigin = isFirstTurn && idx === 0 && threadOrigin != null && !item.triggerKind
+        const origin = idx === 0 && !item.triggerKind ? sender ?? (isFirstTurn ? threadOrigin : null) : null
+        const showOrigin = origin != null
         return (
         <UserMessageBlock
           key={item.clientUserMessageId ?? item.id}
@@ -375,8 +378,8 @@ const TurnBlock = memo(function TurnBlock({
           images={item.images}
           createdAt={item.createdAt}
           triggerKind={showOrigin ? 'thread' : item.triggerKind}
-          triggerLabel={showOrigin ? threadOrigin?.label : item.triggerLabel}
-          triggerRefId={showOrigin ? threadOrigin?.refId : item.triggerRefId}
+          triggerLabel={showOrigin ? origin.label : item.triggerLabel}
+          triggerRefId={showOrigin ? origin.refId : item.triggerRefId}
           sentAsGoal={item.sentAsGoal === true}
           editable={canEditUserMessage && idx === userItems.length - 1 && isIdle && isInlineEditableUserMessage(item)}
           onEdit={() => onStartEdit(item)}

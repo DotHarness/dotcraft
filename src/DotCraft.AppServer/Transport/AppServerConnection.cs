@@ -8,7 +8,7 @@ namespace DotCraft.AppServer;
 /// Tracks per-connection state for an AppServer client.
 /// One instance exists per active transport connection.
 /// </summary>
-public sealed class AppServerConnection
+public sealed partial class AppServerConnection
 {
     /// <summary>Process-local identity for this transport connection.</summary>
     public Guid ConnectionId { get; } = Guid.NewGuid();

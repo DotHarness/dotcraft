@@ -1,24 +1,25 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect } from 'react'
 import { useConversationStore } from '../../stores/conversationStore'
 import { useDetailPanelStore } from '../../stores/detailPanelStore'
 
-/** Each time the conductor becomes the open conversation, its Detail Panel shows the Conductor tab. */
+/** Keeps the Conductor tab open without replacing the tab the person picked, and opens the panel once the conductor has a conversation. */
 export function useConductorDetailTab(activeSpace: string | null): void {
   const detailPanelThreadId = useDetailPanelStore((state) => state.currentThreadId)
   const conductorThreadId = activeSpace !== null && detailPanelThreadId === activeSpace ? activeSpace : null
   const loadedThreadId = useConversationStore.useThreadId()
   const started = useConversationStore((state) => state.turns.length > 0 || state.turnStatus === 'running')
   const reveal = conductorThreadId !== null && loadedThreadId === conductorThreadId && started
-  const revealed = useRef<string | null>(null)
 
   useLayoutEffect(() => {
-    if (conductorThreadId) useDetailPanelStore.getState().setActiveDetailTab('conductor', { reveal: false })
-    else revealed.current = null
+    if (!conductorThreadId) return
+    const store = useDetailPanelStore.getState()
+    const panel = store.getPanel()
+    if (!panel.openSystemTabs.includes('conductor') || panel.activeDetailTab.kind === 'none') {
+      store.setActiveDetailTab('conductor', { reveal: false })
+    }
   }, [conductorThreadId])
 
   useLayoutEffect(() => {
-    if (!reveal || revealed.current === conductorThreadId) return
-    revealed.current = conductorThreadId
-    useDetailPanelStore.getState().setActiveDetailTab('conductor')
+    if (reveal) useDetailPanelStore.getState().maybeAutoShowForReason('conductor')
   }, [reveal, conductorThreadId])
 }

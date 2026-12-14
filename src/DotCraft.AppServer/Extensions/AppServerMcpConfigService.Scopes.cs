@@ -33,7 +33,7 @@ internal sealed partial class AppServerMcpConfigService
     {
         var effective = McpScopeStore.Effective(ScopePath("workspace"), appConfigMonitor?.Current.GlobalConfigPath);
         if (appConfigMonitor != null) appConfigMonitor.Current.McpServers = effective;
-        await ReconnectEffectiveRuntimeAsync(effective, ct);
+        await RefreshEffectiveServersAsync(effective, ct);
     }
 
     private void PublishScopeRevision(string scope) => AtomicConfigDocument.Update(

@@ -35,9 +35,9 @@ public sealed partial class ThreadPrivateMcpSessionTests
         };
         try
         {
-            await harness.Workspace.ConnectAsync([.. existing, slow]);
+            await harness.Workspace.ConfigureWorkspaceAsync([.. existing, slow]);
             var refresh = harness.Sessions.RefreshMcpRuntimesAsync();
-            await server.BothClientsStarted.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            await server.ClientStarted.Task.WaitAsync(TimeSpan.FromSeconds(15));
 
             await harness.Sessions.CancelTurnAsync(thread.Id, turnId).WaitAsync(TimeSpan.FromSeconds(15));
             await turn.WaitAsync(TimeSpan.FromSeconds(15));
@@ -89,9 +89,8 @@ public sealed partial class ThreadPrivateMcpSessionTests
     private sealed class GatedMcpServer(WebApplication app) : IAsyncDisposable
     {
         private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private int _clientsStarted;
 
-        public TaskCompletionSource BothClientsStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource ClientStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource RequestCancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string Endpoint => app.Services.GetRequiredService<IServer>()
             .Features.Get<IServerAddressesFeature>()!.Addresses.Single();
@@ -111,8 +110,7 @@ public sealed partial class ThreadPrivateMcpSessionTests
         private async Task HandleAsync(HttpContext context)
         {
             var request = (await JsonNode.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted))!.AsObject();
-            if (Interlocked.Increment(ref _clientsStarted) == 2)
-                BothClientsStarted.TrySetResult();
+            ClientStarted.TrySetResult();
             try
             {
                 await _release.Task.WaitAsync(context.RequestAborted);

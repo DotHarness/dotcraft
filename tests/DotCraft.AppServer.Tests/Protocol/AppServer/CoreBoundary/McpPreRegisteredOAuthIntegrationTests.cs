@@ -43,8 +43,7 @@ public sealed class McpPreRegisteredOAuthIntegrationTests : IAsyncLifetime
                 oauth = new { clientId = "client-a", clientSecret = "secret-a", callbackUrl = _callback }
             } });
             Assert.Equal("********", upsert.RootElement.GetProperty("result").GetProperty("server").GetProperty("oauth").GetProperty("clientSecret").GetString());
-            await manager.WaitForStartupCompletionAsync();
-            harness.Transport.DrainSent().ForEach(document => document.Dispose());
+            Assert.Equal("idle", Assert.Single(await manager.ListStatusesAsync()).StartupState);
             using var login = await RpcAsync(harness, "mcpServer/oauth/login", new { name = config.Name });
             var authorizationUrl = login.RootElement.GetProperty("result").GetProperty("authorizationUrl").GetString()!;
             using var browser = new HttpClient();
@@ -57,8 +56,9 @@ public sealed class McpPreRegisteredOAuthIntegrationTests : IAsyncLifetime
                 Assert.True(message.RootElement.GetProperty("params").GetProperty("success").GetBoolean(), message.RootElement.ToString());
                 break;
             }
-            await manager.WaitForStartupCompletionAsync();
-            await EchoAsync(manager);
+            Assert.Equal("idle", Assert.Single(await manager.ListStatusesAsync()).StartupState);
+            await using var temporary = await manager.OpenTemporaryAsync(await manager.ListConfigsAsync(), CancellationToken.None);
+            await EchoAsync(temporary);
         }
         Assert.Equal(0, _server.RegistrationRequests);
         Assert.Equal(1, _server.AuthorizationRequests);

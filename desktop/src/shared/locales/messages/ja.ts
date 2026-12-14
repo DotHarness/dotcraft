@@ -4429,7 +4429,7 @@ export const MESSAGES_JA = {
   'settings.newTaskBehavior.here': 'このチャット',
   'settings.newTaskBehavior.saveFailed': '新しいタスクの動作を保存できませんでした：{{error}}',
   'thread.triggeredBy.badge': 'DotCraft が別のチャットから送信',
-  'thread.triggeredBy.detail': '{{label}} から開始',
+  'thread.triggeredBy.detail': '{{label}} から',
   'thread.triggeredBy.generic': '別のチャットから開始',
   'subAgent.triggeredBy.badge': 'DotCraft が別のチャットから送信',
   'subAgent.triggeredBy.followup': 'フォローアップタスク · {{label}}',

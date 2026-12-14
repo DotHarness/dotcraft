@@ -18,9 +18,7 @@ function pluginServer(name: string, ready: boolean) {
   }
 }
 
-function otherServer(index: number) {
-  return { name: `server-${index}`, startupState: 'ready', origin: { kind: 'workspace' }, tools: {} }
-}
+const declaration = { name: 'api', runtimeName: 'acme-api', transport: 'stdio' as const, active: true, enabled: true }
 
 beforeEach(() => {
   useMcpStore.getState().reset()
@@ -28,24 +26,34 @@ beforeEach(() => {
 })
 
 describe('usePluginSettingsServers', () => {
-  it('finds a plugin server listed on a later status page', async () => {
-    const sendRequest = vi.fn(async (_scope: string, _method: string, params?: { cursor?: string }) =>
-      params?.cursor === '100'
-        ? { data: [pluginServer('acme', true)], nextCursor: null }
-        : { data: Array.from({ length: 100 }, (_, index) => otherServer(index)), nextCursor: '100' })
+  it('queries only active runtime names and keeps settings from other servers on failure', async () => {
+    const declarations = [
+      declaration,
+      { ...declaration, runtimeName: 'acme-inactive', active: false },
+      { ...declaration, runtimeName: 'acme-offline' }
+    ]
+    const sendRequest = vi.fn(async (_scope: string, _method: string, params: { serverName: string }) => {
+      if (params.serverName === 'acme-offline') throw new Error('offline')
+      return { data: [pluginServer(params.serverName, true)] }
+    })
     installDesktopApiMock({ appServer: { sendConnectionRequest: sendRequest } })
 
-    const { result } = renderHook(() => usePluginSettingsServers('acme', true))
+    const { result } = renderHook(() => usePluginSettingsServers('acme', declarations))
 
-    await waitFor(() => expect(result.current.map((server) => server.status.name)).toEqual(['acme']))
+    await waitFor(() => expect(result.current.map((server) => server.status.name)).toEqual(['acme-api']))
+    expect(sendRequest.mock.calls.map(([, , params]) => params)).toEqual([
+      { detail: 'toolsAndAuthOnly', serverName: 'acme-api' },
+      { detail: 'toolsAndAuthOnly', serverName: 'acme-offline' }
+    ])
   })
 
   it('refreshes capabilities when a management catalog is invalidated', async () => {
     let ready = false
-    const sendRequest = vi.fn(async () => ({ data: [pluginServer('acme', ready)], nextCursor: null }))
+    const declarations = [declaration]
+    const sendRequest = vi.fn(async () => ({ data: [pluginServer('acme-api', ready)], nextCursor: null }))
     installDesktopApiMock({ appServer: { sendConnectionRequest: sendRequest } })
 
-    const { result } = renderHook(() => usePluginSettingsServers('acme', true))
+    const { result } = renderHook(() => usePluginSettingsServers('acme', declarations))
     await waitFor(() => expect(sendRequest).toHaveBeenCalledTimes(1))
     expect(result.current).toEqual([])
 
@@ -54,6 +62,6 @@ describe('usePluginSettingsServers', () => {
       useMcpStore.getState().invalidateCatalog()
     })
 
-    await waitFor(() => expect(result.current.map((server) => server.status.name)).toEqual(['acme']))
+    await waitFor(() => expect(result.current.map((server) => server.status.name)).toEqual(['acme-api']))
   })
 })

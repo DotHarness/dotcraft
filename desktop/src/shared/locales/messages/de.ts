@@ -4429,7 +4429,7 @@ export const MESSAGES_DE = {
   'settings.newTaskBehavior.here': 'Dieser Chat',
   'settings.newTaskBehavior.saveFailed': 'Verhalten bei neuen Aufgaben konnte nicht gespeichert werden: {{error}}',
   'thread.triggeredBy.badge': 'Gesendet von DotCraft aus einem anderen Chat',
-  'thread.triggeredBy.detail': 'Gestartet von {{label}}',
+  'thread.triggeredBy.detail': 'Von {{label}}',
   'thread.triggeredBy.generic': 'Aus einem anderen Chat gestartet',
   'subAgent.triggeredBy.badge': 'Gesendet von DotCraft aus einem anderen Chat',
   'subAgent.triggeredBy.followup': 'Folgeaufgabe · {{label}}',

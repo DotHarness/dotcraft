@@ -8305,6 +8305,18 @@
             }
           ]
         },
+        "durationMs": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "error": {
           "anyOf": [
             {
@@ -8327,6 +8339,16 @@
         },
         "name": {
           "type": "string"
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/McpServerOrigin"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "status": {
           "type": "string"
@@ -8382,6 +8404,16 @@
           "anyOf": [
             {
               "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "serverName": {
+          "anyOf": [
+            {
+              "type": "string"
             },
             {
               "type": "null"

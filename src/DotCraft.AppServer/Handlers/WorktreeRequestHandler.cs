@@ -8,6 +8,8 @@ namespace DotCraft.AppServer;
 
 internal sealed class WorktreeRequestHandler(
     ISessionService sessionService,
+    AppServerConnection connection,
+    IAppServerTransport transport,
     AppServerResponseWriter responseWriter,
     AppServerThreadBinder threadBinder,
     WorkspaceConfigEditor workspaceConfig,
@@ -51,12 +53,15 @@ internal sealed class WorktreeRequestHandler(
         identity = identity == null ? null : NormalizeIdentityWorkspace(identity);
         var operationId = ValueOrDefault(p.OperationId);
         var notifier = new WorktreeOperationNotifier(responseWriter, operationId);
+        var destinationThreadId = SessionIdGenerator.NewThreadId();
+        using var startup = connection.BufferMcpUntilSubscribed(destinationThreadId, transport);
         WorktreeCreateAndForkResult result;
         try
         {
             result = await sessionService.CreateWorktreeAndForkAsync(
                 new WorktreeCreateAndForkOptions
                 {
+                    DestinationThreadId = destinationThreadId,
                     SourceThreadId = ValueOrDefault(p.SourceThreadId) ?? string.Empty,
                     ForkPoint = WorktreeContractMapper.ToDomain(ValueOrDefault(p.ForkPoint)),
                     Identity = identity,
@@ -125,12 +130,15 @@ internal sealed class WorktreeRequestHandler(
 
         var operationId = ValueOrDefault(p.OperationId);
         var notifier = new WorktreeOperationNotifier(responseWriter, operationId);
+        var destinationThreadId = SessionIdGenerator.NewThreadId();
+        using var startup = connection.BufferMcpUntilSubscribed(destinationThreadId, transport);
         WorktreeCreateAndStartResult result;
         try
         {
             result = await sessionService.CreateWorktreeAndStartAsync(
                 new WorktreeCreateAndStartOptions
                 {
+                    DestinationThreadId = destinationThreadId,
                     Identity = identity,
                     Config = config,
                     HistoryMode = ParseHistoryMode(ValueOrDefault(p.HistoryMode)),

@@ -1,10 +1,11 @@
 using DotCraft.AppServer;
 using DotCraft.Protocol;
+using DotCraft.Sessions;
 using Contract = DotCraft.Protocol.AppServer;
 
 namespace DotCraft.SessionImport;
 
-public sealed class SessionImportProtocolExtension(SessionImportService imports, DotCraft.Mcp.McpClientManager? mcp = null) : IAppServerContractExtension
+public sealed class SessionImportProtocolExtension(SessionImportService imports) : IAppServerContractExtension
 {
     public IReadOnlyCollection<string> Methods { get; } =
     [
@@ -41,7 +42,7 @@ public sealed class SessionImportProtocolExtension(SessionImportService imports,
                 "import/run" => Run((Contract.ImportRunParams)parameters),
                 "import/settings/get" => new Contract.ImportSettingsResult { Settings = imports.GetSettings() },
                 "import/settings/set" => UpdateSettings((Contract.ImportSettingsSetParams)parameters),
-                "import/history/list" => await ReadHistoryAsync(context.CancellationToken),
+                "import/history/list" => await ReadHistoryAsync(context),
                 _ => throw AppServerErrors.MethodNotFound(message.Method ?? descriptor.Name)
             };
         }
@@ -58,13 +59,16 @@ public sealed class SessionImportProtocolExtension(SessionImportService imports,
     private async Task<Contract.ImportDetectResult> DetectAsync(Contract.ImportDetectParams p, CancellationToken ct) =>
         new() { Sources = await imports.DetectAsync(p.Sources.IsSet ? p.Sources.Value : null, ct) };
 
-    private async Task<Contract.ImportHistoryResult> ReadHistoryAsync(CancellationToken ct)
+    private async Task<Contract.ImportHistoryResult> ReadHistoryAsync(AppServerExtensionContext context)
     {
-        var statuses = mcp == null ? [] : await mcp.ListStatusesAsync(ct);
+        var history = imports.ReadHistory();
+        var statuses = context.SessionService is IThreadMcpRuntimeService runtime
+            ? await runtime.ListLoadedMcpStatusesAsync(context.CancellationToken)
+            : [];
         return new Contract.ImportHistoryResult
         {
-            Imports = imports.ReadHistory(),
-            Attention = imports.ReadAttention(statuses.Where(s => s.Enabled && (s.StartupState == "error" || s.AuthStatus == "notLoggedIn"))
+            Imports = history,
+            Attention = imports.ReadAttention(statuses.Where(s => s.Enabled && !s.Origin.IsThread && (s.StartupState == "error" || s.AuthStatus == "notLoggedIn"))
                 .Select(s => s.Origin.Kind + "\n" + s.Name).ToHashSet(StringComparer.OrdinalIgnoreCase))
         };
     }

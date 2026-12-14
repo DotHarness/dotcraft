@@ -19,11 +19,11 @@ export function ChatOriginLine({ origin, threadId }: { origin: ChatOrigin; threa
   return <ChatReportOrigin origin={origin} parentThreadId={threadId} />
 }
 
-function Hooked({ children }: { children: ReactNode }): JSX.Element {
+export function Hooked({ children, direction = 'in' }: { children: ReactNode; direction?: 'in' | 'out' }): JSX.Element {
   return (
-    <div className={styles.origin}>
+    <div className={styles.origin} data-direction={direction}>
       <svg className={styles.originHook} viewBox="0 0 17 12" fill="none" aria-hidden="true">
-        <path d="M4 11V9a8 8 0 0 1 8-8h4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        <path d={direction === 'in' ? 'M4 11V9a8 8 0 0 1 8-8h4' : 'M4 1v2a8 8 0 0 0 8 8h4'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
       </svg>
       {children}
     </div>
@@ -63,15 +63,21 @@ function ChatReportOrigin({ origin, parentThreadId }: {
 }
 
 function FollowedChatOrigin({ chat, parentThreadId }: { chat: LinkedChatSummary; parentThreadId: string }): JSX.Element {
+  return <Hooked><FollowedChatName chat={chat} parentThreadId={parentThreadId} /></Hooked>
+}
+
+export function FollowedChatName({ chat, parentThreadId, label = chat.title }: {
+  chat: LinkedChatSummary
+  parentThreadId: string
+  label?: string
+}): JSX.Element {
   const t = useT()
   const { content } = useFollowedChatDetails(chat)
   return (
-    <Hooked>
-      <SidebarEntryDetailsCard label={chat.title} width={260} interactive content={content} wrapperStyle={{ display: 'flex', minWidth: 0 }}>
-        <button type="button" className={styles.originLabel} onClick={() => openFollowedChat(parentThreadId, chat, t)}>
-          <span className={styles.originText}>{chat.title}</span>
-        </button>
-      </SidebarEntryDetailsCard>
-    </Hooked>
+    <SidebarEntryDetailsCard label={chat.title} width={260} interactive content={content} wrapperStyle={{ display: 'flex', minWidth: 0 }}>
+      <button type="button" className={styles.originLabel} onClick={() => openFollowedChat(parentThreadId, chat, t)}>
+        <span className={styles.originText}>{label}</span>
+      </button>
+    </SidebarEntryDetailsCard>
   )
 }

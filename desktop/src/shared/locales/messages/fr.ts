@@ -4430,7 +4430,7 @@ export const MESSAGES_FR = {
   'settings.newTaskBehavior.here': 'Cette discussion',
   'settings.newTaskBehavior.saveFailed': 'Impossible d’enregistrer le comportement des nouvelles tâches : {{error}}',
   'thread.triggeredBy.badge': 'Envoyé par DotCraft depuis une autre discussion',
-  'thread.triggeredBy.detail': 'Démarré depuis {{label}}',
+  'thread.triggeredBy.detail': 'Depuis {{label}}',
   'thread.triggeredBy.generic': 'Démarré depuis une autre discussion',
   'subAgent.triggeredBy.badge': 'Envoyé par DotCraft depuis une autre discussion',
   'subAgent.triggeredBy.followup': 'Tâche de suivi · {{label}}',

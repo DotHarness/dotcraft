@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text.Json;
 using DotCraft.Mcp;
@@ -25,12 +26,13 @@ public sealed class McpStdioStartupBudgetTests
         var joinBudgetCreated = false;
 
         await using var firstGate = CreateGate(gate);
-        var first = pool.ConnectAsync(identity.Configuration, config, launch, null,
+        var first = pool.ConnectAsync(identity.Configuration, config, launch, null, new(),
             () => CancellationTokenSource.CreateLinkedTokenSource(deadline.Token));
         await firstGate.WaitForConnectionAsync(deadline.Token);
 
         await using var secondGate = CreateGate(gate);
-        var second = pool.ConnectAsync(identity.Configuration, config, launch, null, () =>
+        var startup = new Stopwatch();
+        var second = pool.ConnectAsync(identity.Configuration, config, launch, null, startup, () =>
         {
             if (joinBudgetCreated)
                 return CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
@@ -38,11 +40,13 @@ public sealed class McpStdioStartupBudgetTests
             return CancellationTokenSource.CreateLinkedTokenSource(deadline.Token, joinWait.Token);
         });
 
+        Assert.False(startup.IsRunning);
         await firstGate.WriteAsync(new byte[] { 1 }, deadline.Token);
         var firstConnection = await first;
         await using var firstLease = firstConnection.Client;
 
         await secondGate.WaitForConnectionAsync(deadline.Token);
+        Assert.True(startup.IsRunning);
         joinWait.Cancel();
         await secondGate.WriteAsync(new byte[] { 1 }, deadline.Token);
         var secondConnection = await second;

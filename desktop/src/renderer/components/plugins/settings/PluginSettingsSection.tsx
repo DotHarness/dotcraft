@@ -18,7 +18,7 @@ export function PluginSettingsSection({ plugin }: { plugin: PluginEntry }): JSX.
   const active = plugin.installed && plugin.enabled
   const genericConfigActive = active && plugin.channel == null
   const config = usePluginConfig(plugin.id, genericConfigActive)
-  const servers = usePluginSettingsServers(plugin.id, active)
+  const servers = usePluginSettingsServers(plugin.id, active ? plugin.mcpServers : null)
   const ownsSettingsUi = useDesktopPluginRegistry((state) =>
     state.settingsPages.some((page) => page.pluginId === plugin.id)
     || state.mainViews.some((view) => view.pluginId === plugin.id))

@@ -98,6 +98,7 @@ internal sealed partial class ThreadRequestHandler(
             : null;
 
         var threadId = SessionIdGenerator.NewThreadId();
+        using var startup = connection.BufferMcpUntilSubscribed(threadId, transport);
         var dynamicToolDeclarations = dynamicTools is null ? null : WireDynamicToolProxy.Describe(dynamicTools);
         threadBinder.BindThreadRuntimeInputs(threadId, dynamicToolDeclarations, additionalContext);
         SessionThread thread;
@@ -171,10 +172,13 @@ internal sealed partial class ThreadRequestHandler(
         var identity = WorktreeContractMapper.ToDomain(ValueOrDefault(p.Identity));
         if (identity is not null)
             identity = NormalizeIdentityWorkspace(identity);
+        var destinationThreadId = SessionIdGenerator.NewThreadId();
+        using var startup = connection.BufferMcpUntilSubscribed(destinationThreadId, transport);
         var thread = await sessionService.ForkThreadAsync(
             threadId,
             new ThreadForkOptions
             {
+                DestinationThreadId = destinationThreadId,
                 Path = ValueOrDefault(p.Path),
                 ForkPoint = WorktreeContractMapper.ToDomain(ValueOrDefault(p.ForkPoint)),
                 Identity = identity,

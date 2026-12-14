@@ -31,6 +31,8 @@ public enum ThreadForkPurpose
 /// </summary>
 public sealed record ThreadForkOptions
 {
+    public string? DestinationThreadId { get; init; }
+
     public string? Path { get; init; }
 
     public ThreadForkPoint? ForkPoint { get; init; }

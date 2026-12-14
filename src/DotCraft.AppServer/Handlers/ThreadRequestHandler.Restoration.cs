@@ -27,6 +27,7 @@ internal sealed partial class ThreadRequestHandler
             _ = ParseRestorationView(pageOptions);
 
         var wasLoaded = sessionService.TryGetLoadedThread(p.ThreadId) is not null;
+        using var startup = connection.BufferMcpUntilSubscribed(p.ThreadId, transport);
         var thread = await sessionService.ResumeThreadAsync(p.ThreadId, ct);
         if (p.Cwd != null || p.RuntimeWorkspaceRoots != null)
             thread = await sessionService.UpdateThreadWorkspaceAsync(p.ThreadId, p.Cwd, p.RuntimeWorkspaceRoots, ct);

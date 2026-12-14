@@ -65,6 +65,7 @@ public sealed partial class SessionService
                     source.Id,
                     new ThreadForkOptions
                     {
+                        DestinationThreadId = options.DestinationThreadId,
                         ForkPoint = options.ForkPoint,
                         Identity = identity,
                         Config = config,
@@ -99,7 +100,7 @@ public sealed partial class SessionService
                 throw new ArgumentException("identity.workspacePath is required.");
 
             var capturedConfig = owner.CaptureThreadConfigurationForNewThread(options.Config);
-            var threadId = SessionIdGenerator.NewThreadId();
+            var threadId = options.DestinationThreadId ?? SessionIdGenerator.NewThreadId();
             var now = DateTimeOffset.UtcNow;
             var thread = new SessionThread
             {

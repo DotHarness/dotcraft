@@ -853,6 +853,7 @@ export function App(): JSX.Element {
 
     const unsubscribe = window.api.appServer.onNotification(
       function applyNotification(payload) {
+        if (applyMcpNotification(payload, localeRef.current)) return
         const foreground = payload.foreground !== false
           && (!payload.workspacePath || normalizeWorkspacePathForPinnedLookup(payload.workspacePath)
             === normalizeWorkspacePathForPinnedLookup(protocolWorkspacePathRef.current || workspacePathRef.current))
@@ -877,7 +878,6 @@ export function App(): JSX.Element {
         ) {
           return
         }
-        if (applyMcpNotification(payload, localeRef.current)) return
         const method = payload.method
         const p = (payload.params ?? {}) as Record<string, unknown>
         switch (method as string) {

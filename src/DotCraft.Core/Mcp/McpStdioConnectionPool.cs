@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.AI;
 using ModelContextProtocol.Client;
 
@@ -13,6 +14,7 @@ internal sealed class McpStdioConnectionPool
         McpServerConfig server,
         McpStdioLaunch launch,
         IMcpElicitationHandler? elicitationHandler,
+        Stopwatch startup,
         Func<CancellationTokenSource> createStartupTimeout)
     {
         using var startupTimeout = createStartupTimeout();
@@ -30,6 +32,7 @@ internal sealed class McpStdioConnectionPool
             }
             else
             {
+                startup.Start();
                 var created = new Entry(key);
                 created.Startup = Task.Run(() => StartAsync(created, server, launch, elicitationHandler));
                 _entries[key] = entry = created;
@@ -61,6 +64,7 @@ internal sealed class McpStdioConnectionPool
 
         await lease.DisposeAsync();
         using var privateStartupTimeout = createStartupTimeout();
+        startup.Start();
         return await CreateAsync(server, launch, elicitationHandler, privateStartupTimeout.Token);
     }
 

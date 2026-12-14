@@ -1,6 +1,6 @@
 import { clipText, firstSentence, flattenLine } from '../../shared/activityLine'
 import { finalReply, turnWrapUp, type LinkedTurnItem, type RequestPayload } from './linkedChatReports'
-import type { LinkedChatStatus, LinkedChatWait } from '../../shared/linkedChats'
+import type { LinkedChatProgress, LinkedChatStatus, LinkedChatWait } from '../../shared/linkedChats'
 
 const DETAIL_CHARS = 160
 
@@ -17,6 +17,13 @@ export interface PlanWire {
 export function currentStep(plan: PlanWire | null | undefined): string | undefined {
   const todo = plan?.todos?.find(({ status }) => status === 'in_progress')
   return clipText(todo?.content ?? '', DETAIL_CHARS) || undefined
+}
+
+export function currentProgress(plan: PlanWire | null | undefined): LinkedChatProgress | undefined {
+  const todos = plan?.todos ?? []
+  const active = todos.findIndex(({ status }) => status === 'in_progress')
+  const step = active >= 0 ? active : todos.findIndex(({ status }) => status !== 'completed')
+  return step < 0 ? undefined : { step, total: todos.length }
 }
 
 export function requestLine(payload: RequestPayload | undefined): string | undefined {

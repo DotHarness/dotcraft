@@ -97,6 +97,8 @@ public interface IThreadSystemNoticeService
 
 public interface IThreadMcpRuntimeService
 {
+    Task<IReadOnlyList<McpServerStatusSnapshot>> ListLoadedMcpStatusesAsync(CancellationToken cancellationToken);
+
     /// <summary>Requests background MCP refresh for loaded active threads.</summary>
     Task RefreshMcpRuntimesAsync(CancellationToken cancellationToken = default);
 

@@ -12,14 +12,20 @@ export function isCurrentMcpManagementScope(scope: AppServerConnectionSource): b
   return current?.connectionKey === scope.connectionKey && current.connectionId === scope.connectionId
 }
 
-export async function listMcpManagementStatuses(scope: AppServerConnectionSource): Promise<McpServerRuntimeStatus[]> {
+const STATUS_TIMEOUT_MS = 120_000
+
+export async function listMcpManagementStatuses(
+  scope: AppServerConnectionSource,
+  serverName?: string
+): Promise<McpServerRuntimeStatus[]> {
   const statuses: McpServerRuntimeStatus[] = []
   let cursor: string | null | undefined
   do {
     const page = await window.api.appServer.sendConnectionRequest(scope.connectionKey, 'mcpServerStatus/list', {
       detail: 'toolsAndAuthOnly',
+      ...(serverName ? { serverName } : {}),
       ...(cursor ? { cursor } : {})
-    }, undefined, { connectionId: scope.connectionId })
+    }, STATUS_TIMEOUT_MS, { connectionId: scope.connectionId })
     statuses.push(...(page.data ?? []))
     cursor = page.nextCursor
   } while (cursor && isCurrentMcpManagementScope(scope))

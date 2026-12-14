@@ -9,7 +9,7 @@ namespace DotCraft.Tests.Mcp;
 public sealed partial class ThreadPrivateMcpSessionTests
 {
     [Fact]
-    public async Task SuspendPluginMcp_ClosesWorkspaceAndThreadProcessesAndBlocksNewStarts()
+    public async Task SuspendPluginMcp_ClosesTemporaryAndThreadProcessesAndBlocksNewStarts()
     {
         var temp = Directory.CreateTempSubdirectory("plugin-suspension-");
         try
@@ -32,12 +32,13 @@ public sealed partial class ThreadPrivateMcpSessionTests
             unrelated.Origin.PluginRoot = otherRoot;
 
             await using var harness = await Harness.CreateAsync(server: plugin);
-            await harness.Workspace.ConnectAsync([plugin, unrelated]);
+            await harness.Workspace.ConfigureWorkspaceAsync([plugin, unrelated]);
+            await using var probe = await harness.Workspace.OpenTemporaryAsync([plugin], CancellationToken.None);
             var first = await harness.StartAsync();
             var second = await harness.StartAsync();
             var firstManager = (await harness.Sessions.GetEffectiveMcpRuntimeAsync(first.Id))!;
-            using var workspaceProcess = Process.GetProcessById(JsonSerializer.SerializeToElement(
-                (await harness.Workspace.CallToolAsync(plugin.Name, "state")).StructuredContent).GetProperty("pid").GetInt32());
+            using var probeProcess = Process.GetProcessById(JsonSerializer.SerializeToElement(
+                (await probe.CallToolAsync(plugin.Name, "state")).StructuredContent).GetProperty("pid").GetInt32());
             using var firstProcess = Process.GetProcessById((await harness.CallAsync(first.Id)).GetProperty("pid").GetInt32());
             using var secondProcess = Process.GetProcessById((await harness.CallAsync(second.Id)).GetProperty("pid").GetInt32());
             var unaffected = await harness.CallAsync(first.Id, serverName: unrelated.Name);
@@ -45,12 +46,12 @@ public sealed partial class ThreadPrivateMcpSessionTests
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             await using (await harness.Sessions.SuspendPluginMcpAsync(root, timeout.Token))
             {
-                Assert.True(workspaceProcess.HasExited);
+                Assert.True(probeProcess.HasExited);
                 Assert.True(firstProcess.HasExited);
                 Assert.True(secondProcess.HasExited);
-                await harness.Workspace.ConnectAsync([plugin, unrelated], timeout.Token);
+                await probe.ConnectAsync([plugin], timeout.Token);
                 await firstManager.ConnectAsync([plugin, unrelated], timeout.Token);
-                Assert.Null(await harness.Workspace.GetConfigAsync(plugin.Name, timeout.Token));
+                Assert.Null(await probe.GetConfigAsync(plugin.Name, timeout.Token));
                 Assert.Null(await firstManager.GetConfigAsync(plugin.Name, timeout.Token));
 
                 var stillLive = await harness.CallAsync(first.Id, serverName: unrelated.Name);
@@ -58,8 +59,8 @@ public sealed partial class ThreadPrivateMcpSessionTests
                 Directory.Move(root, Path.Combine(temp.FullName, "removed"));
             }
 
-            await harness.Workspace.ConnectAsync([plugin, unrelated], timeout.Token);
-            Assert.Null(await harness.Workspace.GetConfigAsync(plugin.Name, timeout.Token));
+            await probe.ConnectAsync([plugin], timeout.Token);
+            Assert.Null(await probe.GetConfigAsync(plugin.Name, timeout.Token));
         }
         finally
         {

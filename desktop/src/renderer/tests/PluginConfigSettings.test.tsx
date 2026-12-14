@@ -151,7 +151,7 @@ describe('plugin configuration settings', () => {
     expect(state.set).not.toHaveBeenCalled()
   })
 
-  it('keeps channel credentials out of hybrid plugin settings while querying its MCP settings', async () => {
+  it.each([false, true])('skips channel credentials and discovers only active MCP settings (active: %s)', async (active) => {
     const sendRequestRaw = vi.fn(async () => snapshot)
     const sendConnectionRequest = vi.fn(async () => ({ data: [] }))
     installDesktopApiMock({ appServer: { sendRequestRaw, sendConnectionRequest } })
@@ -160,7 +160,8 @@ describe('plugin configuration settings', () => {
     render(<LocaleProvider loadSettings={false}><PluginSettingsSection plugin={{
       id: 'fixture', key: 'fixture', displayName: 'Fixture', source: 'userglobal', rootPath: '/fixtures',
       installed: true, enabled: true, installable: false, removable: true,
-      skills: [], functions: [], mcpServers: [], lspServers: [],
+      skills: [], functions: [], lspServers: [],
+      mcpServers: [{ name: 'api', runtimeName: 'fixture-api', transport: 'stdio', enabled: true, active }],
       channel: {
         moduleId: 'fixture-standard', channelName: 'fixture', displayName: 'Fixture',
         packageName: '@example/channel', variant: 'standard', requiresInteractiveSetup: false,
@@ -168,9 +169,14 @@ describe('plugin configuration settings', () => {
       }
     }} /></LocaleProvider>)
 
-    await waitFor(() => expect(sendConnectionRequest).toHaveBeenCalledWith(
-      'local', 'mcpServerStatus/list', { detail: 'toolsAndAuthOnly' }, undefined, { connectionId: 'fixture-connection' }
-    ))
+    if (active) {
+      await waitFor(() => expect(sendConnectionRequest).toHaveBeenCalledWith(
+        'local', 'mcpServerStatus/list', { detail: 'toolsAndAuthOnly', serverName: 'fixture-api' },
+        expect.any(Number), { connectionId: 'fixture-connection' }
+      ))
+    } else {
+      expect(sendConnectionRequest).not.toHaveBeenCalled()
+    }
     expect(sendRequestRaw).not.toHaveBeenCalled()
   })
 

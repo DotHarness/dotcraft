@@ -296,13 +296,8 @@ internal static class ServiceProviderExtensions
             pluginMcpDiagnostics,
             loggerFactory?.CreateLogger("DotCraft.Plugins"));
 
+        await mcpManager.ConfigureWorkspaceAsync(effectiveMcpServers);
         LogStage("services-mcp-discovery");
-        if (effectiveMcpServers.Count > 0)
-        {
-            await mcpManager.ConnectAsync(effectiveMcpServers);
-        }
-
-        LogStage("services-mcp-connect-scheduling");
         await lspManager.InitializeAsync();
         LogStage("services-lsp-initialize");
 

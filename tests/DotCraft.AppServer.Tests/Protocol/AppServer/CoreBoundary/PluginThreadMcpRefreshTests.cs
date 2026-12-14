@@ -46,7 +46,7 @@ public sealed class PluginThreadMcpRefreshTests : IDisposable
         await using var workspace = new McpClientManager();
         var servers = PluginMcpServerResolver.LoadEffectiveServers(config, _root, CraftPath, out _);
         var server = Assert.Single(servers);
-        await workspace.ConnectAsync(servers);
+        await workspace.ConfigureWorkspaceAsync(servers);
         var skills = new SkillsLoader(CraftPath);
         var memory = new MemoryStore(CraftPath);
         var registry = TestModelProviderRegistry.Create();

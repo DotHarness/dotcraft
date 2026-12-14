@@ -82,6 +82,8 @@ public sealed record WorktreeCreateAndForkOptions
 {
     public string SourceThreadId { get; init; } = string.Empty;
 
+    public string? DestinationThreadId { get; init; }
+
     public ThreadForkPoint? ForkPoint { get; init; }
 
     public SessionIdentity? Identity { get; init; }
@@ -118,6 +120,8 @@ public sealed record WorktreeCreateAndForkResult
 
 public sealed record WorktreeCreateAndStartOptions
 {
+    public string? DestinationThreadId { get; init; }
+
     public SessionIdentity Identity { get; init; } = new();
 
     public ThreadConfiguration? Config { get; init; }

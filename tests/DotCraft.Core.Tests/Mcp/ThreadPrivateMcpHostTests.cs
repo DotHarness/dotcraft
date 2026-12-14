@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Text.Json;
 using DotCraft.Agents;
 using DotCraft.Configuration;
+using DotCraft.Hooks;
+using DotCraft.Mcp;
 using DotCraft.McpTestServer;
 using DotCraft.Modules;
 using DotCraft.Runtime;
@@ -13,6 +15,25 @@ namespace DotCraft.Tests.Mcp;
 
 public sealed class ThreadPrivateMcpHostTests
 {
+    [Fact]
+    public async Task HostHook_SkipsDormantServersAndUsesTemporaryConnectionOnlyWhenRequested()
+    {
+        await using var workspace = new McpClientManager();
+        await workspace.ConfigureWorkspaceAsync([
+            new() { Name = "state", Command = "dotnet", Arguments = [McpFixtureProcess.AssemblyPath, "stateful"] }
+        ]);
+        var executor = new SessionHookMcpExecutor(_ => workspace);
+        var request = new HookMcpExecutionRequest(HookEvent.Stop, "state", "state", null, true, new HookInput());
+
+        var skipped = await executor.ExecuteAsync(request, CancellationToken.None);
+        Assert.True(skipped.Skipped);
+        var result = await executor.ExecuteAsync(request with { SkipIfDormant = false }, CancellationToken.None);
+        Assert.True(result.Succeeded, result.Error);
+        Assert.False(result.Skipped);
+        Assert.EndsWith(":0", result.Output);
+        Assert.Equal("idle", Assert.Single(await workspace.ListStatusesAsync()).StartupState);
+    }
+
     [Fact]
     public async Task WorkspaceStop_ReleasesInheritedThreadProcessAndForwardsScopedStatus()
     {
@@ -35,6 +56,9 @@ public sealed class ThreadPrivateMcpHostTests
             await using var provider = services.BuildServiceProvider();
             var runtime = provider.GetRequiredService<WorkspaceRuntime>();
             await runtime.StartAsync(new ModuleRegistry());
+            var configured = Assert.Single(await runtime.McpClientManager.ListStatusesAsync());
+            Assert.Equal("idle", configured.StartupState);
+            Assert.Empty(runtime.McpClientManager.Tools);
             var ready = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             runtime.ThreadMcpStatusChanged += (id, status) =>
             {

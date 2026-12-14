@@ -99,7 +99,7 @@ internal sealed class AppServerManagedPluginRefresher(
         CancellationToken ct)
     {
         var discovery = RefreshPluginRuntime();
-        await mcpConfig.ReconnectEffectiveRuntimeAsync(
+        await mcpConfig.RefreshEffectiveServersAsync(
                 await mcpConfig.GetWorkspaceServersAsync(ct).ConfigureAwait(false),
                 ct)
             .ConfigureAwait(false);
@@ -175,7 +175,7 @@ internal sealed class AppServerManagedPluginRefresher(
     public async Task RestoreRootBackedContributionsAsync(CancellationToken ct)
     {
         RefreshPluginRuntime();
-        await mcpConfig.ReconnectEffectiveRuntimeAsync(
+        await mcpConfig.RefreshEffectiveServersAsync(
                 await mcpConfig.GetWorkspaceServersAsync(ct).ConfigureAwait(false),
                 ct)
             .ConfigureAwait(false);

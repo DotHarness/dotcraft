@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { LinkedChatGit, LinkedChatOutcome, LinkedChatRequest, LinkedChatStatus, LinkedChatWait } from '../../shared/linkedChats'
+import type { LinkedChatGit, LinkedChatOutcome, LinkedChatProgress, LinkedChatRequest, LinkedChatStatus, LinkedChatWait } from '../../shared/linkedChats'
 
 import { linkedChatDetail, type LinkedChatLines } from './linkedChatDetail'
 
@@ -25,6 +25,7 @@ export interface LinkedChat {
   waitingFor?: LinkedChatWait
   question?: string
   detail?: string
+  progress?: LinkedChatProgress
   unread?: true
   git?: LinkedChatGit
   backgroundTerminals?: number
@@ -58,7 +59,7 @@ export function linkedChatRefKey(ref: LinkedChatRef): string {
 }
 
 export function viewLinkedChat(link: StoredLinkedChat): LinkedChat {
-  const { parent, child, status, followed, waitingFor, question, unread, git, backgroundTerminals, createdAt } = link
+  const { parent, child, status, followed, waitingFor, question, progress, unread, git, backgroundTerminals, createdAt } = link
   const detail = linkedChatDetail(link)
   return {
     parent: { ...parent },
@@ -68,6 +69,7 @@ export function viewLinkedChat(link: StoredLinkedChat): LinkedChat {
     ...(waitingFor ? { waitingFor } : {}),
     ...(question ? { question } : {}),
     ...(detail ? { detail } : {}),
+    ...(progress ? { progress: { ...progress } } : {}),
     ...(unread ? { unread } : {}),
     ...(git ? { git: { ...git } } : {}),
     ...(backgroundTerminals ? { backgroundTerminals } : {}),

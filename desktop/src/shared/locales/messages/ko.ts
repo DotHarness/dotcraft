@@ -4429,7 +4429,7 @@ export const MESSAGES_KO = {
   'settings.newTaskBehavior.here': '이 채팅',
   'settings.newTaskBehavior.saveFailed': '새 작업 동작을 저장하지 못했습니다: {{error}}',
   'thread.triggeredBy.badge': 'DotCraft가 다른 채팅에서 보냄',
-  'thread.triggeredBy.detail': '{{label}}에서 시작됨',
+  'thread.triggeredBy.detail': '{{label}}에서',
   'thread.triggeredBy.generic': '다른 채팅에서 시작됨',
   'subAgent.triggeredBy.badge': 'DotCraft가 다른 채팅에서 보냄',
   'subAgent.triggeredBy.followup': '후속 작업 · {{label}}',

@@ -4061,7 +4061,7 @@ export const MESSAGES_EN = {
   'settings.newTaskBehavior.here': 'This chat',
   'settings.newTaskBehavior.saveFailed': 'Failed to save new task behavior: {{error}}',
   'thread.triggeredBy.badge': 'Sent by DotCraft from another chat',
-  'thread.triggeredBy.detail': 'Started from {{label}}',
+  'thread.triggeredBy.detail': 'From {{label}}',
   'thread.triggeredBy.generic': 'Started from another chat',
   'subAgent.triggeredBy.badge': 'Sent by DotCraft from another chat',
   'subAgent.triggeredBy.followup': 'Follow-up task · {{label}}',

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 
 namespace DotCraft.Mcp;
@@ -236,16 +237,18 @@ public sealed partial class McpClientManager
             McpConnectionResult? result = null;
             McpServerStatusSnapshot status;
             var retryOnNextPreparation = false;
+            var startup = new Stopwatch();
             try
             {
                 CancellationTokenSource StartTimeout() => CreateStartupTimeoutToken(config, lifetimeToken);
                 if (StdioConnectionPool is { } pool && launch is not null)
                 {
-                    result = await pool.ConnectAsync(identity.Configuration, config, launch, ElicitationHandler, StartTimeout);
+                    result = await pool.ConnectAsync(identity.Configuration, config, launch, ElicitationHandler, startup, StartTimeout);
                 }
                 else
                 {
                     using var timeout = StartTimeout();
+                    startup.Start();
                     result = await _connectServer(config, timeout.Token);
                 }
                 client = AttachPluginOwnership(result.Client, ref reservation);
@@ -282,6 +285,8 @@ public sealed partial class McpClientManager
                 _logger?.LogError(ex, "MCP connection to {ServerName} failed", config.Name);
             }
 
+            if (startup.IsRunning)
+                status.StartupDurationMs = startup.ElapsedMilliseconds;
             var accepted = await ApplyConnectResultAsync(config, generation, status,
                 result?.Tools ?? [], client, result?.HasSessionId ?? false, result?.ProtocolClient,
                 result?.Resources ?? [], result?.ResourceTemplates ?? [], retryOnNextPreparation, lifetimeToken);

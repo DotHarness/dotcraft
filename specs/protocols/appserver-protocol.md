@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.19.1 |
+| **Version** | 0.20.0 |
 | **Status** | Living |
-| **Date** | 2026-12-13 |
+| **Date** | 2026-12-14 |
 | **Parent Spec** | [Session Core](../architecture/session-core.md) (Section 20) |
 | **Related Specs** | [Plugin Architecture](../architecture/plugin-architecture.md), [.NET Extension Runtime](../architecture/dotnet-extensions.md), [Context Compaction](../architecture/context-compaction.md), [Tool Architecture](../architecture/tools-architecture.md) |
 
@@ -1319,7 +1319,7 @@ The `agent-import` module, gated by `capabilities.extensions.agentImport`, impor
 | `import/run` | request | `sources`, `items` (source, sourceId, fingerprint), `selection`, optional `offered` categories. An explicitly empty `offered` executes without updating sync preferences. Returns `importId`. |
 | `import/settings/get` | request | Sync state, sources, selection, interval, last sync, workspace opt-out, and whether imports exist. |
 | `import/settings/set` | request | Optional `syncEnabled`, `sources`, `selection`; omitted fields keep their values. |
-| `import/history/list` | request | Recent `imports` and actionable `attention` outcomes. |
+| `import/history/list` | request | Recent `imports` and actionable `attention` outcomes without initiating MCP discovery. |
 | `import/progress` | notification | `importId`, `source`, `completed`, `total`. |
 | `import/completed` | notification | `importId`, `trigger` (`manual`/`sync`), timestamps, outcomes. |
 
@@ -1904,10 +1904,11 @@ These method names and base shapes are fixed; DotCraft may add optional safe pro
 
 #### 22.8.1 `mcpServerStatus/list`
 
-Params: optional `threadId` (omitted reads the latest workspace/plugin configuration), `cursor`, `limit`, `detail` (`full` default, or `toolsAndAuthOnly`). Result `{ data, nextCursor }`; each status includes `name`, nullable `serverInfo`, nullable `serverCapabilities` (the capabilities the server advertised at initialization, including the settings extension of [Tool Architecture §12.4](../architecture/tools-architecture.md#124-settings-extension)), tools, resources, resource templates, `authStatus`, `origin`, `declaredName`, and `runtimeName`. MCP startup is asynchronous and never blocks AppServer readiness.
+Params: optional `threadId` (omitted reads the latest workspace/plugin configuration), `serverName`, `cursor`, `limit`, `detail` (`full` default, or `toolsAndAuthOnly`). Result `{ data, nextCursor }`. Each status includes `name`, nullable `serverInfo`, nullable `serverCapabilities` (the capabilities the server advertised at initialization, including the settings extension of [Tool Architecture §12.4](../architecture/tools-architecture.md#124-settings-extension)), tools, resources, resource templates, `authStatus`, `origin`, `declaredName`, and `runtimeName`. MCP startup is asynchronous and never blocks AppServer readiness.
 
 - `authStatus`: `unsupported`, `notLoggedIn`, `bearerToken`, or `oAuth`. Streamable HTTP alone does not imply OAuth; `notLoggedIn` is reported only after the OAuth challenge/discovery path establishes that login is required, and unknown discovery failures report `unsupported` with the startup error preserved. Clients offer Authenticate only for `notLoggedIn`.
 - `failureReason = reauthenticationRequired` only when stored OAuth credentials can no longer be used.
+- `serverName` selects one runtime name before pagination and workspace discovery. An unknown name returns an empty page. Without `threadId`, discovery uses temporary connections for the requested page and releases them after the request. It does not publish startup measurements. Configuration reads do not start servers.
 - `toolsAndAuthOnly` skips resource enumeration and returns empty collections. In `full`, resource enumeration failure or timeout does not turn a ready server into failed.
 
 #### 22.8.2 `mcpServer/resource/read`
@@ -1933,13 +1934,15 @@ Params none; result `{}`. Marks loaded threads' next tool snapshot dirty without
 
 #### 22.8.6 `mcpServer/startupStatus/updated`
 
-Notification `{ threadId, name, status, error, failureReason, transport?, authStatus? }`, with `status` `starting`, `ready`, `failed`, or `cancelled`. A nullable/omitted `threadId` identifies workspace management state; a non-null value identifies that thread's private runtime and is delivered to its subscribers. The optional transport and auth fields let clients update a status row without guessing defaults.
+Notification `{ threadId, name, status, error, failureReason, transport?, authStatus?, origin?, durationMs? }`, with `status` `starting`, `ready`, `failed`, or `cancelled`. `durationMs` is the non-negative elapsed time in milliseconds for a newly measured `ready` or `failed` startup attempt. It is null for `starting`, `cancelled`, reused connections (including failed discovery on a shared connection) and updates without a new measurement. A null or omitted `threadId` identifies workspace management state. A non-null `threadId` identifies a private thread runtime and limits delivery to its subscribers. The optional transport and auth fields let clients update a status row without guessing defaults.
+
+The client starting, resuming or forking a thread, including through worktree creation, receives measurements from that operation even when startup finishes before subscription. `origin` identifies the declaration that supplied the server. Clients retain the last measured duration for inherited workspace, user and plugin servers independently of live status. Unmeasured updates and thread-only overrides do not replace that measurement.
 
 Clients scope management data by workspace/connection and thread data by connection/thread. Notifications refresh the corresponding catalog rather than overwriting another scope's state. Scope changes reload management data and discard previous owners' responses.
 
 #### 22.8.7 `mcpServer/oauthLogin/completed`
 
-Notification `{ name, threadId, success, error? }`.
+Notification `{ name, threadId, success, error? }`. A successful workspace login refreshes the active management catalog without waiting for a startup notification.
 
 #### 22.8.8 `mcpServer/elicitation/request`
 

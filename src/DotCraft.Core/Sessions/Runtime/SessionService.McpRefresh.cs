@@ -5,6 +5,24 @@ namespace DotCraft.Sessions;
 
 public sealed partial class SessionService
 {
+    public async Task<IReadOnlyList<McpServerStatusSnapshot>> ListLoadedMcpStatusesAsync(CancellationToken cancellationToken)
+    {
+        var declarations = (agentFactory.RuntimeContext.McpClientManager?.ServerConfigs ?? [])
+            .ToDictionary(server => server.Name, StringComparer.OrdinalIgnoreCase);
+        var statuses = new List<McpServerStatusSnapshot>();
+        foreach (var runtime in _runtimeRegistry.Values)
+        {
+            if (runtime.Thread.Status != ThreadStatus.Active || runtime.McpManager is not { } manager)
+                continue;
+
+            var loaded = await manager.ListStatusesAsync(cancellationToken).ConfigureAwait(false);
+            statuses.AddRange(loaded.Where(status => status.Origin.IsThread ||
+                (declarations.TryGetValue(status.Name, out var current) &&
+                 current.Enabled == status.Enabled && current.Origin.Kind == status.Origin.Kind)));
+        }
+        return statuses;
+    }
+
     public Task RefreshMcpRuntimesAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

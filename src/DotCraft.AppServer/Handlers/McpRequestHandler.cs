@@ -16,7 +16,6 @@ internal sealed class McpRequestHandler(
     AppServerMcpConfigService configService,
     IAppServerTransport transport,
     IAppConfigMonitor? appConfigMonitor,
-    Action<McpServerStatusSnapshot>? broadcastMcpStatusChanged,
     IThreadToolDispatchService? threadToolDispatcher,
     IThreadToolSnapshotService? threadToolSnapshots,
     IThreadMcpRuntimeService? threadMcpRuntimeService,
@@ -93,11 +92,6 @@ internal sealed class McpRequestHandler(
             [ConfigChangeRegions.Mcp]);
 
         var updated = await mcpClientManager.GetConfigAsync(server.Name, ct) ?? server;
-        var status = (await mcpClientManager.ListStatusesAsync(ct))
-            .FirstOrDefault(s => string.Equals(s.Name, updated.Name, StringComparison.OrdinalIgnoreCase));
-        if (status != null)
-            broadcastMcpStatusChanged?.Invoke(status);
-
         return new Contract.McpUpsertResult { Server = McpContractMapper.ToContract(Stored(updated)) };
     }
 
@@ -156,16 +150,26 @@ internal sealed class McpRequestHandler(
         if (detail is not null && detail is not "full" and not "toolsAndAuthOnly")
             throw AppServerErrors.InvalidParams("'detail' must be 'full' or 'toolsAndAuthOnly'.");
 
-        var effectiveManager = !string.IsNullOrWhiteSpace(threadId) && threadMcpRuntimeService != null
-            ? await threadMcpRuntimeService.GetEffectiveMcpRuntimeAsync(threadId, ct)
-            : mcpClientManager;
-        if (effectiveManager == null)
-            throw AppServerErrors.MethodNotFound(Protocol.AppServer.AppServerMethodNames.McpServerStatusList);
-        var statuses = await effectiveManager.ListStatusesAsync(ct);
-        var start = ParseCursor(ValueOrDefault(p.Cursor), statuses.Count);
-        var limit = Math.Clamp(ValueOrDefault(p.Limit) ?? 100, 1, 500);
-        var page = statuses.Skip(start).Take(limit).ToList();
+        var threadManager = await GetThreadRuntimeAsync(threadId, Contract.AppServerMethodNames.McpServerStatusList, ct);
         var includeFullInventory = detail is null or "full";
+        if (threadManager != null)
+        {
+            var (page, next) = GetPage(await threadManager.ListStatusesAsync(ct), p, static status => status.Name);
+            return await BuildStatusListAsync(threadManager, page, next, includeFullInventory, ct);
+        }
+
+        var (servers, nextCursor) = GetPage(await mcpClientManager.ListConfigsAsync(ct), p, static server => server.Name);
+        await using var temporary = await mcpClientManager.OpenTemporaryAsync(servers, ct);
+        return await BuildStatusListAsync(temporary, await temporary.ListStatusesAsync(ct), nextCursor, includeFullInventory, ct);
+    }
+
+    private static async Task<Contract.McpServerStatusListResult> BuildStatusListAsync(
+        McpClientManager effectiveManager,
+        IReadOnlyList<McpServerStatusSnapshot> page,
+        string? nextCursor,
+        bool includeFullInventory,
+        CancellationToken ct)
+    {
         if (includeFullInventory)
         {
             await Task.WhenAll(page
@@ -220,11 +224,10 @@ internal sealed class McpRequestHandler(
             });
         }
 
-        var next = start + page.Count;
         return new Contract.McpServerStatusListResult
         {
             Data = new Protocol.Optional<IReadOnlyList<Contract.McpServerRuntimeStatus>>(data),
-            NextCursor = next < statuses.Count ? next.ToString(System.Globalization.CultureInfo.InvariantCulture) : null
+            NextCursor = nextCursor
         };
     }
 
@@ -238,12 +241,19 @@ internal sealed class McpRequestHandler(
         if (mcpClientManager == null)
             throw AppServerErrors.MethodNotFound(Protocol.AppServer.AppServerMethodNames.McpServerResourceRead);
 
-        var effectiveManager = !string.IsNullOrWhiteSpace(threadId) && threadMcpRuntimeService != null
-            ? await threadMcpRuntimeService.GetEffectiveMcpRuntimeAsync(threadId, ct)
-            : mcpClientManager;
-        if (effectiveManager == null)
-            throw AppServerErrors.MethodNotFound(Protocol.AppServer.AppServerMethodNames.McpServerResourceRead);
-        var result = await effectiveManager.ReadResourceAsync(serverName, uri, ct);
+        var threadManager = await GetThreadRuntimeAsync(threadId, Contract.AppServerMethodNames.McpServerResourceRead, ct);
+        ReadResourceResult result;
+        if (threadManager != null)
+        {
+            result = await threadManager.ReadResourceAsync(serverName, uri, ct);
+        }
+        else
+        {
+            var server = await mcpClientManager.GetConfigAsync(serverName, ct)
+                         ?? throw AppServerErrors.McpServerNotFound(serverName);
+            await using var temporary = await mcpClientManager.OpenTemporaryAsync([server], ct);
+            result = await temporary.ReadResourceAsync(serverName, uri, ct);
+        }
         return new Contract.McpServerResourceReadResult { Contents = ToElement(result.Contents) };
     }
 
@@ -301,7 +311,7 @@ internal sealed class McpRequestHandler(
         _ = request;
         configService.EnsureManagementAvailable();
         var workspaceServers = await configService.GetWorkspaceServersAsync(ct);
-        await configService.ReconnectEffectiveRuntimeAsync(workspaceServers, ct);
+        await configService.RefreshEffectiveServersAsync(workspaceServers, ct);
         threadAgentRefreshService?.InvalidateThreadAgents();
         return new Contract.McpServerReloadResult();
     }
@@ -316,15 +326,14 @@ internal sealed class McpRequestHandler(
         if (mcpClientManager == null)
             throw AppServerErrors.MethodNotFound(Protocol.AppServer.AppServerMethodNames.McpServerOAuthLogin);
 
-        var effectiveManager = !string.IsNullOrWhiteSpace(threadId) && threadMcpRuntimeService != null
-            ? await threadMcpRuntimeService.GetEffectiveMcpRuntimeAsync(threadId, ct)
-            : mcpClientManager;
-        if (effectiveManager == null)
-            throw AppServerErrors.MethodNotFound(Protocol.AppServer.AppServerMethodNames.McpServerOAuthLogin);
-
-        var server = await effectiveManager.GetConfigAsync(name, ct)
+        var threadManager = await GetThreadRuntimeAsync(threadId, Contract.AppServerMethodNames.McpServerOAuthLogin, ct);
+        var owner = threadManager ?? mcpClientManager;
+        var server = await owner.GetConfigAsync(name, ct)
                      ?? throw AppServerErrors.McpServerNotFound(name);
-        var runtimeStatus = (await effectiveManager.ListStatusesAsync(ct))
+        await using var temporary = threadManager == null
+            ? await mcpClientManager.OpenTemporaryAsync([server], ct)
+            : null;
+        var runtimeStatus = (await (temporary ?? owner).ListStatusesAsync(ct))
             .FirstOrDefault(status => string.Equals(status.Name, name, StringComparison.OrdinalIgnoreCase));
         if (runtimeStatus == null
             || !string.Equals(runtimeStatus.AuthStatus, McpAuthenticationStatuses.NotLoggedIn, StringComparison.Ordinal))
@@ -336,14 +345,15 @@ internal sealed class McpRequestHandler(
             server,
             ValueOrDefault(p.Scopes)?.ToList(),
             ValueOrDefault(p.TimeoutSecs),
-            effectiveManager.UserDataPath,
+            owner.UserDataPath,
             async (success, error) =>
             {
                 if (success)
                 {
                     try
                     {
-                        await effectiveManager.UpsertAsync(server, CancellationToken.None);
+                        if (threadManager != null)
+                            await threadManager.UpsertAsync(server, CancellationToken.None);
                         threadAgentRefreshService?.InvalidateThreadAgents();
                     }
                     catch (Exception reloadError)
@@ -369,14 +379,32 @@ internal sealed class McpRequestHandler(
         return new Contract.McpServerOAuthLoginResult { AuthorizationUrl = authorizationUrl };
     }
 
-    private static int ParseCursor(string? cursor, int count)
+    private async Task<McpClientManager?> GetThreadRuntimeAsync(string? threadId, string method, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(cursor))
-            return 0;
-        if (!int.TryParse(cursor, System.Globalization.NumberStyles.None,
-                System.Globalization.CultureInfo.InvariantCulture, out var value) || value < 0 || value > count)
+        if (string.IsNullOrWhiteSpace(threadId))
+            return null;
+        if (threadMcpRuntimeService == null)
+            throw AppServerErrors.MethodNotFound(method);
+        return await threadMcpRuntimeService.GetEffectiveMcpRuntimeAsync(threadId, ct)
+               ?? throw AppServerErrors.MethodNotFound(method);
+    }
+
+    private static (T[] Page, string? NextCursor) GetPage<T>(
+        IReadOnlyList<T> items, Contract.McpServerStatusListParams parameters, Func<T, string> runtimeName)
+    {
+        if (ValueOrDefault(parameters.ServerName) is { } name)
+            items = items.Where(item => string.Equals(runtimeName(item), name, StringComparison.OrdinalIgnoreCase)).ToArray();
+
+        var cursor = ValueOrDefault(parameters.Cursor);
+        var limit = Math.Clamp(ValueOrDefault(parameters.Limit) ?? 100, 1, 500);
+        var start = 0;
+        if (!string.IsNullOrWhiteSpace(cursor)
+            && (!int.TryParse(cursor, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out start) || start < 0 || start > items.Count))
             throw AppServerErrors.InvalidParams("'cursor' is invalid.");
-        return value;
+        var page = items.Skip(start).Take(limit).ToArray();
+        var next = start + page.Length;
+        return (page, next < items.Count ? next.ToString(System.Globalization.CultureInfo.InvariantCulture) : null);
     }
 
     private static async Task RefreshOptionalInventoryAsync(

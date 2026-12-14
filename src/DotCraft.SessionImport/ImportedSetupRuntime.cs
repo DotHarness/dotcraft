@@ -44,7 +44,7 @@ public sealed class ImportedSetupRuntime(DotCraftPaths paths, IAppConfigMonitor 
             if (mcp != null)
             {
                 var servers = PluginMcpServerResolver.LoadEffectiveServers(current, paths, out _);
-                await mcp.ConnectAsync(servers, cancellationToken).ConfigureAwait(false);
+                await mcp.ConfigureWorkspaceAsync(servers, cancellationToken).ConfigureAwait(false);
             }
             if (lsp != null) await lsp.InitializeAsync(cancellationToken).ConfigureAwait(false);
             if (dotnet != null) await ConvergeDotnetPluginsAsync(dotnet, current, cancellationToken).ConfigureAwait(false);

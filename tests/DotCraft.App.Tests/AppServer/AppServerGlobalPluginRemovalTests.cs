@@ -47,9 +47,28 @@ public sealed class AppServerGlobalPluginRemovalTests
                 pipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
             var pipeReady = readyPipe.WaitForConnectionAsync(ct);
             await using var peer = await RunningWebSocketAppServer.StartAsync(peerWorkspace, userData, ct);
+            using var declarations = await peer.Wire.SendRequestAsync("mcp/list", new { }, ct: ct);
+            Assert.Contains(Result(declarations).GetProperty("servers").EnumerateArray(),
+                server => server.GetProperty("name").GetString() == $"{PluginId}:state");
+            Assert.False(pipeReady.IsCompleted);
+            var creation = peer.Wire.SendRequestAsync("thread/start", new
+            {
+                identity = new { channelName = "dotcraft-desktop", userId = "local", workspacePath = peerWorkspace }
+            }, ct: ct);
             await pipeReady;
             using var reader = new StreamReader(readyPipe);
             using var ready = JsonDocument.Parse(Assert.IsType<string>(await reader.ReadLineAsync(ct)));
+            using var created = await creation;
+            var threadId = Result(created).GetProperty("thread").GetProperty("id").GetString();
+            using var starting = await peer.Wire.WaitForNotificationAsync("mcpServer/startupStatus/updated", TimeSpan.FromSeconds(5), ct);
+            Assert.NotNull(starting);
+            Assert.Equal("starting", starting.RootElement.GetProperty("params").GetProperty("status").GetString());
+            using var terminal = await peer.Wire.WaitForNotificationAsync("mcpServer/startupStatus/updated", TimeSpan.FromSeconds(5), ct);
+            Assert.NotNull(terminal);
+            var startup = terminal.RootElement.GetProperty("params");
+            Assert.Equal(threadId, startup.GetProperty("threadId").GetString());
+            Assert.Equal("ready", startup.GetProperty("status").GetString());
+            Assert.True(startup.GetProperty("durationMs").GetInt64() >= 0);
             Assert.Equal(".", Path.GetRelativePath(
                 PluginInstallationPath.Normalize(pluginRoot),
                 PluginInstallationPath.Normalize(ready.RootElement.GetProperty("cwd").GetString()!)));

@@ -69,11 +69,11 @@ describe('workspace connection routing', () => {
     expect(bridgesServerRequest(clientB, roleB)).toBe(false)
   })
 
-  it('forwards complete events only for source-retained warm threads', () => {
+  it('forwards secondary thread events according to their retention requirements', () => {
     const win = { isDestroyed: () => false }
     const client = { hasWarmThread: (threadId: string) => threadId === 'warm' }
     const state = { appQuitting: false, mainWindow: win, wireClient: null, client, role: 'secondary' as const }
-    for (const method of ['turn/started', 'item/completed', 'item/agentMessage/delta', 'plan/updated', 'system/event', 'mcpServer/startupStatus/updated']) {
+    for (const method of ['turn/started', 'item/completed', 'item/agentMessage/delta', 'plan/updated', 'system/event']) {
       expect(getWorkspaceNotificationForeground(method, state, { threadId: 'warm' })).toBe(false)
       expect(getWorkspaceNotificationForeground(method, state, { threadId: 'cold' })).toBeNull()
     }
@@ -83,6 +83,7 @@ describe('workspace connection routing', () => {
     }
     expect(getWorkspaceNotificationForeground('subagent/graph/changed', state, { parentThreadId: 'warm' })).toBe(false)
     expect(getWorkspaceNotificationForeground('config/changed', state, { threadId: 'warm' })).toBeNull()
+    expect(getWorkspaceNotificationForeground('mcpServer/startupStatus/updated', state, { threadId: 'cold' })).toBe(false)
     expect(getWorkspaceNotificationForeground('mcpServer/startupStatus/updated', state, { name: 'server', status: 'ready' })).toBeNull()
     expect(getWorkspaceNotificationForeground('item/completed', { ...state, appQuitting: true }, { threadId: 'warm' })).toBeNull()
   })
