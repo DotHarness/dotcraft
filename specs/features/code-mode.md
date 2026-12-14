@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.15.1 |
+| **Version** | 0.19.3 |
 | **Status** | Draft |
-| **Date** | 2026-11-29 |
+| **Date** | 2026-12-15 |
 | **Parent Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Session Core](../architecture/session-core.md), [Prompt Cache](../architecture/prompt-cache.md) |
 | **Related Specs** | [AppServer Protocol](../protocols/appserver-protocol.md), [Shell Command Safety](../architecture/shell-command-safety.md) |
 
@@ -328,8 +328,9 @@ output directory with its path included. Images are kept.
 
 ## 8. Store
 
-`store` and `load` read and write a per-thread map of JSON values. Each cell sees a snapshot taken at
-start; its writes are merged by key when the cell completes successfully, and discarded when it fails.
+`store` and `load` use a per-thread map of JSON values with case-sensitive string keys.
+Each cell starts with a snapshot of the map. The host merges the cell's writes by key on success
+and discards them on failure.
 `load` returns a copy. Storing `undefined` deletes a key. A value is at most 256 KiB of JSON and the
 map at most 1 MiB; larger writes throw inside the program. The merge re-checks the 1 MiB cap against
 the current map, because concurrent cells start from separate snapshots; a merge that would exceed it
@@ -350,6 +351,8 @@ The script host is shared by code mode and workflow scripts:
 - the Jint engine factory and its constraints (§9.3);
 - host calls: a worker request with an id, answered by exactly one host result or cancellation;
 - RSS monitoring, wall-clock deadlines, cancellation, and process-tree termination.
+
+JSON object keys in payloads are case-sensitive in both directions.
 
 Each feature supplies its own globals and host-call handlers; workflow scripts keep a worker per
 execution attempt. Code mode uses one long-lived worker per AppServer process.

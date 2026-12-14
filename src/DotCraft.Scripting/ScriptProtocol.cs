@@ -26,6 +26,7 @@ public sealed class ScriptProtocolConnection(
 
     public static JsonSerializerOptions JsonOptions { get; } = new(JsonSerializerDefaults.Web)
     {
+        PropertyNameCaseInsensitive = false,
         WriteIndented = false
     };
 
