@@ -30,6 +30,8 @@ public sealed partial class OpenAIClientProvider
                 provider._logger);
             if (clientKey.IsRemote || provider._httpTransport is not null)
                 options.Transport = new HttpClientPipelineTransport(provider.RemoteHttpClient(clientKey.ProviderId, clientKey.Endpoint));
+            else if (isOAuth && provider.UsesResponsesWebSocket(clientKey.Endpoint))
+                options.Transport = provider.ChatGptResponsesTransport;
             if (isOAuth)
             {
                 options.AddPolicy(
@@ -77,6 +79,8 @@ public sealed partial class OpenAIClientProvider
                 clientKey.NetworkTimeoutSeconds);
             if (clientKey.IsRemote)
                 options.Transport = new HttpClientPipelineTransport(provider.RemoteHttpClient(clientKey.ProviderId, clientKey.Endpoint));
+            else if (provider.UsesResponsesWebSocket(clientKey.Endpoint))
+                options.Transport = provider.ChatGptResponsesTransport;
             options.AddPolicy(
                 clientKey.IsRemote ? new OpenAIRequestMetadataPolicy(installationId, provider._logger) : new OpenAIOAuthPipelinePolicy(
                     provider._openAIAuthService!,
@@ -163,6 +167,25 @@ public sealed partial class OpenAIClientProvider
         string InstallationId);
 
     private static int NormalizeNetworkTimeoutSeconds(int seconds) => Math.Max(1, seconds);
+
+    private HttpClientPipelineTransport ChatGptResponsesTransport =>
+        LazyInitializer.EnsureInitialized(ref _chatGptResponsesTransport, () =>
+            new HttpClientPipelineTransport(new HttpClient(
+                new ChatGptResponsesWebSocketHandler(
+                    new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false },
+                    _chatGptWebSockets,
+                    _chatGptWebSocketConnector,
+                    _logger))
+            {
+                Timeout = Timeout.InfiniteTimeSpan
+            }));
+
+    // Only the ChatGPT backend serves the Responses WebSocket; a test connector opts other hosts in.
+    private bool UsesResponsesWebSocket(Uri endpoint) =>
+        _chatGptWebSocketConnector is not null
+        || string.Equals(endpoint.Host, ChatGptBackendHost, StringComparison.OrdinalIgnoreCase);
+
+    private static readonly string ChatGptBackendHost = new Uri(OpenAIAuthConstants.ChatGptBackendBaseUrl).Host;
 
     private HttpClient RemoteHttpClient(string providerId, Uri endpoint) =>
         (_httpTransport ?? throw new InvalidOperationException("Remote model transport is not registered."))

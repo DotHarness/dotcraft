@@ -16,6 +16,11 @@ internal class OpenAIRequestMetadataPolicy : PipelinePolicy
     private const string UserAgentHeader = "User-Agent";
     internal const string BetaFeaturesHeader = "x-codex-beta-features";
     internal const string BetaFeaturesValue = "remote_compaction_v2";
+    internal const string ExcludeHeader = "x-codex-exclude";
+    internal const string ExcludeValue = "tools,usage.attribution";
+    internal const string ExcludeStreamFieldsHeader = "x-codex-exclude-stream-fields";
+    internal const string ExcludeStreamFieldsValue = "delta.sequence_number,reasoning.added.encrypted_content";
+    internal const string RoutingHintHeader = "x-codex-routing-hint";
     private const string ResponsesPathSuffix = "/responses";
     private static readonly string[] SdkPlatformMetadataHeaders =
     [
@@ -83,6 +88,9 @@ internal class OpenAIRequestMetadataPolicy : PipelinePolicy
         if (isResponsesRequest)
         {
             message.Request.Headers.Set(BetaFeaturesHeader, BetaFeaturesValue);
+            message.Request.Headers.Set(ExcludeHeader, ExcludeValue);
+            message.Request.Headers.Set(ExcludeStreamFieldsHeader, ExcludeStreamFieldsValue);
+            SetIfPresent(message, RoutingHintHeader, BuildRoutingHint());
             SetIfPresent(message, OpenAIAuthConstants.SessionIdHeader, routingIdentity?.SessionId);
             SetIfPresent(message, OpenAIAuthConstants.ThreadIdHeader, routingIdentity?.ThreadId);
             SetIfPresent(
@@ -124,6 +132,15 @@ internal class OpenAIRequestMetadataPolicy : PipelinePolicy
         }
 
         ApplyExperimentalHeaders(message, isResponsesRequest);
+    }
+
+    private static string? BuildRoutingHint()
+    {
+        var model = NormalizeOptional(ProviderPipelineOptionsScope.Current?.Runtime.Model);
+        if (model is null)
+            return null;
+        var tier = NormalizeOptional(ProviderRequestServiceTierScope.Current);
+        return tier is null ? $"model={model}" : $"model={model};tier={tier}";
     }
 
     private static void RemoveSdkPlatformMetadataHeaders(PipelineMessage message)

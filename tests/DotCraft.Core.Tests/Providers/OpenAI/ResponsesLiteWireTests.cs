@@ -44,9 +44,11 @@ public sealed partial class ResponsesLiteWireTests : IDisposable
         var context = CreateContext(threadId, turnId, windowId);
         context.TryCaptureTurnState("state-existing");
         using var scope = OpenAIResponsesCodexRuntimeScope.Set(context);
+        var runtime = OAuthRuntime(server.Endpoint + "/backend-api/codex");
+        using var pipelineScope = ProviderPipelineOptionsScope.Push(
+            new ProviderPipelineOptions(runtime, null, null, false, "standard", false, null));
 
-        using var client = provider.GetOpenAIResponsesChatClient(
-            OAuthRuntime(server.Endpoint + "/backend-api/codex"));
+        using var client = provider.GetOpenAIResponsesChatClient(runtime);
         await ConsumeAsync(client.GetStreamingResponseAsync([
             new ChatMessage(ChatRole.User, "final wire")
         ]));
@@ -69,6 +71,11 @@ public sealed partial class ResponsesLiteWireTests : IDisposable
         Assert.Equal(
             OpenAIOAuthPipelinePolicy.BetaFeaturesValue,
             request.Headers[OpenAIOAuthPipelinePolicy.BetaFeaturesHeader]);
+        Assert.Equal(OpenAIRequestMetadataPolicy.ExcludeValue, request.Headers[OpenAIRequestMetadataPolicy.ExcludeHeader]);
+        Assert.Equal(
+            OpenAIRequestMetadataPolicy.ExcludeStreamFieldsValue,
+            request.Headers[OpenAIRequestMetadataPolicy.ExcludeStreamFieldsHeader]);
+        Assert.Equal("model=gpt-test", request.Headers[OpenAIRequestMetadataPolicy.RoutingHintHeader]);
         Assert.Equal("text/event-stream", request.Headers["Accept"]);
         Assert.Equal("zstd", request.Headers["Content-Encoding"]);
         Assert.Equal("28B52FFD", Convert.ToHexString(request.Body.AsSpan(0, 4)));
