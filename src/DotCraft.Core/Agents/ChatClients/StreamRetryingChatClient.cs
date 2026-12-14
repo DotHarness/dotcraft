@@ -46,7 +46,7 @@ internal sealed class StreamRetryingChatClient(
         var totalRetries = 0;
         var attemptNumber = 0;
         var nextAttemptRetryLimit = retryOptions.MaxRetries;
-        var transportSwitched = false;
+        int? firstFallbackAttempt = null;
         var providerHistoryBridge = ProviderRequestContextScope.Current?.History;
 
         while (true)
@@ -55,7 +55,8 @@ internal sealed class StreamRetryingChatClient(
             var attemptRetryLimit = nextAttemptRetryLimit;
             using var attemptTraceScope = ModelStreamAttemptRuntimeScope.Begin(attemptNumber);
             var attempt = ModelStreamAttemptRuntimeScope.Current!;
-            attempt.UsesFallbackTransport = transportSwitched;
+            attempt.UsesFallbackTransport = firstFallbackAttempt.HasValue;
+            attempt.IsFirstFallbackAttempt = firstFallbackAttempt == attemptNumber;
             var attemptStopwatch = Stopwatch.StartNew();
             var providerHistoryAttemptId = providerHistoryBridge?.BeginAttempt();
             await using var providerHistoryAttempt = new ProviderHistoryAttemptLease(
@@ -187,14 +188,14 @@ internal sealed class StreamRetryingChatClient(
                 continue;
             }
 
-            if (!transportSwitched
+            if (firstFallbackAttempt is null
                 && !cancellationToken.IsCancellationRequested
                 && !replayBlocked
                 && IsTransportRetryable(failure)
                 && attempt.SwitchToFallbackTransport?.Invoke() == true)
             {
                 await providerHistoryAttempt.AbortAsync().ConfigureAwait(false);
-                transportSwitched = true;
+                firstFallbackAttempt = attemptNumber + 1;
                 transportRetries = 0;
                 providerServerErrorRetries = 0;
                 totalRetries++;

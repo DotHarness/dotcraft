@@ -46,14 +46,17 @@ public sealed partial class StreamRetryingChatClientTests
                 yield return new ChatResponseUpdate(ChatRole.Assistant, "ok");
             }
 
-            using var client = new StreamRetryingChatClient(new SequenceChatClient(_ => Sample()), Options(0));
+            using var client = new StreamRetryingChatClient(new SequenceChatClient(_ => Sample()), Options(1));
             for (var request = 1; request <= 2; request++)
             {
                 using var index = PromptCacheRequestShapeTraceScope.UseRequestIndex(request);
                 await CollectAsync(client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "hi")]));
             }
 
-            Assert.Equal(["websocket", "http", "http"], endpoint.Sends);
+            string[] expected = rejection == 503
+                ? ["websocket", "websocket", "http", "http", "http"]
+                : ["websocket", "http", "http", "http"];
+            Assert.Equal(expected, endpoint.Sends);
             var reader = new TraceStore(database, 5000, synchronousPersist: true);
             Assert.Empty(reader.GetEvents("parent"));
             var events = reader.GetEvents("child");
@@ -63,25 +66,30 @@ public sealed partial class StreamRetryingChatClientTests
                 Assert.DoesNotContain("private-", item.MetadataJson);
             });
             var metadata = events.Select(item => JsonSerializer.Deserialize<JsonElement>(item.MetadataJson!)).ToArray();
-            var handshake = Assert.Single(metadata, m => m.GetProperty("eventType").GetString() == "openai.responses.websocket");
-            Assert.Equal(rejection, handshake.GetProperty("handshakeStatus").GetInt32());
-            Assert.False(handshake.TryGetProperty("frameBytes", out _));
-            Assert.Equal(1, handshake.GetProperty("requestIndex").GetInt32());
-            Assert.Equal(1, handshake.GetProperty("attemptNumber").GetInt32());
+            var handshakes = metadata.Where(m => m.GetProperty("eventType").GetString() == "openai.responses.websocket").ToArray();
+            Assert.Equal(rejection == 503 ? 2 : 1, handshakes.Length);
+            Assert.All(handshakes, (handshake, index) =>
+            {
+                Assert.Equal(rejection, handshake.GetProperty("handshakeStatus").GetInt32());
+                Assert.False(handshake.TryGetProperty("frameBytes", out _));
+                Assert.Equal(1, handshake.GetProperty("requestIndex").GetInt32());
+                Assert.Equal(index + 1, handshake.GetProperty("attemptNumber").GetInt32());
+            });
             Assert.All(metadata, m => Assert.Equal("turn-a", m.GetProperty("turnId").GetString()));
 
             var attempts = metadata.Where(m => m.GetProperty("eventType").GetString() == "stream_attempt").ToArray();
             if (rejection == 503)
             {
-                Assert.Equal("websocket", attempts[0].GetProperty("transport").GetString());
-                Assert.Equal("transport_fallback", attempts[0].GetProperty("retryDecision").GetString());
+                Assert.Equal("websocket", attempts[1].GetProperty("transport").GetString());
+                Assert.Equal("transport_fallback", attempts[1].GetProperty("retryDecision").GetString());
             }
             var sends = attempts.Where(m => m.GetProperty("transport").GetString() == "http").ToArray();
-            Assert.Equal([1, 2], sends.Select(m => m.GetProperty("requestIndex").GetInt32()));
+            Assert.Equal([1, 1, 2], sends.Select(m => m.GetProperty("requestIndex").GetInt32()));
+            Assert.Equal("scheduled", sends[0].GetProperty("retryDecision").GetString());
             Assert.Equal("websocket", sends[0].GetProperty("fallbackFrom").GetString());
             Assert.Equal(reason, sends[0].GetProperty("reason").GetString());
-            Assert.Null(sends[1].GetProperty("fallbackFrom").GetString());
-            Assert.Equal(directReason, sends[1].GetProperty("reason").GetString());
+            Assert.All(sends.Skip(1), send => Assert.Null(send.GetProperty("fallbackFrom").GetString()));
+            Assert.Equal(directReason, sends[2].GetProperty("reason").GetString());
         }
         finally
         {
@@ -102,8 +110,9 @@ public sealed partial class StreamRetryingChatClientTests
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            var result = Sends.Contains("http") ? HttpStatusCode.OK : HttpStatusCode.ServiceUnavailable;
             Sends.Add("http");
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+            return Task.FromResult(new HttpResponseMessage(result));
         }
     }
 }

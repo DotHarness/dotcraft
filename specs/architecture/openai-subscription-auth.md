@@ -361,7 +361,8 @@ Local subscription stream attempts and native compaction report the observed `tr
 entering the HTTP send path marks HTTP. An HTTP resend in the same attempt records
 `fallbackFrom=websocket` and `reason` (`upgrade_required`, `message_too_large`, or
 `retries_exhausted`). Across attempts the failed WebSocket attempt keeps
-`retryDecision=transport_fallback`. The HTTP retry records the switch. Direct HTTP uses
+`retryDecision=transport_fallback`. Only the first HTTP attempt after that decision records
+`fallbackFrom=websocket`. Further retries stay on HTTP without another switch. Direct HTTP uses
 `forced_http`, `non_streaming`, `session_fallback`, or `cooldown` without `fallbackFrom`.
 Reconnecting, receiving a wrapped error, or scheduling a retry does not prove HTTP was used.
 Missing transport is unknown. Dashboard labels only actual HTTP status as HTTP, not the SDK's

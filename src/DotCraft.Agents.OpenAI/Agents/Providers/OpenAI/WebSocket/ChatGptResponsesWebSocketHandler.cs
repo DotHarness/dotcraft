@@ -77,7 +77,7 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
             return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
 
         var diagnostics = new ChatGptResponsesTransportDiagnostics();
-        Task<HttpResponseMessage> SendHttpAsync(string reason, bool fallback = false)
+        Task<HttpResponseMessage> SendHttpAsync(string? reason = null, bool fallback = false)
         {
             if (!cancellationToken.IsCancellationRequested)
                 diagnostics.StartHttp(reason, fallback);
@@ -88,8 +88,10 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
             return await SendHttpAsync("forced_http").ConfigureAwait(false);
 
         var sessionKey = ReadHeader(request, OpenAIAuthConstants.SessionIdHeader) ?? string.Empty;
-        if (diagnostics.Attempt?.UsesFallbackTransport == true)
-            return await SendHttpAsync("retries_exhausted", fallback: true).ConfigureAwait(false);
+        if (diagnostics.Attempt is { UsesFallbackTransport: true } attempt)
+            return attempt.IsFirstFallbackAttempt
+                ? await SendHttpAsync("retries_exhausted", fallback: true).ConfigureAwait(false)
+                : await SendHttpAsync().ConfigureAwait(false);
         if (_pool.ActiveFallbackReason(sessionKey) is { } reason)
             return await SendHttpAsync(reason).ConfigureAwait(false);
 

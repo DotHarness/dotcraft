@@ -15,7 +15,7 @@ internal sealed class ChatGptResponsesTransportDiagnostics
 
     public ModelStreamAttemptRuntimeContext? Attempt { get; }
 
-    public void StartHttp(string reason, bool fallback)
+    public void StartHttp(string? reason, bool fallback)
     {
         if (_transport is null)
             return;

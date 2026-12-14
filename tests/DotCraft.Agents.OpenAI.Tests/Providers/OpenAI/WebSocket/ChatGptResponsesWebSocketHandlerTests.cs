@@ -300,7 +300,7 @@ public sealed partial class ChatGptResponsesWebSocketHandlerTests : IAsyncLifeti
     }
 
     [Fact]
-    public async Task AttemptOnFallbackTransport_UsesHttp()
+    public async Task LaterFallbackRetry_StaysOnHttpWithoutReportingAnotherSwitch()
     {
         using var scope = ModelStreamAttemptRuntimeScope.Begin(3);
         ModelStreamAttemptRuntimeScope.Current!.UsesFallbackTransport = true;
@@ -311,8 +311,8 @@ public sealed partial class ChatGptResponsesWebSocketHandlerTests : IAsyncLifeti
         Assert.Single(_http.Requests);
         var transport = ModelStreamAttemptRuntimeScope.Current!.TransportInfo;
         Assert.Equal("http", transport.Transport);
-        Assert.Equal("websocket", transport.FallbackFrom);
-        Assert.Equal("retries_exhausted", transport.Reason);
+        Assert.Null(transport.FallbackFrom);
+        Assert.Null(transport.Reason);
     }
 
     [Fact]

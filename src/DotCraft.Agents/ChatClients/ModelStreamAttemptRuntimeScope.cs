@@ -36,6 +36,8 @@ public sealed class ModelStreamAttemptRuntimeContext(int attemptNumber)
     /// <summary>An earlier attempt of the same request switched transport, so this one stays on the fallback.</summary>
     public bool UsesFallbackTransport { get; set; }
 
+    public bool IsFirstFallbackAttempt { get; set; }
+
     public void CapturePromptCacheKeyHash(string? promptCacheKeyHash)
     {
         PromptCacheKeyHash = NormalizeHash(promptCacheKeyHash);
