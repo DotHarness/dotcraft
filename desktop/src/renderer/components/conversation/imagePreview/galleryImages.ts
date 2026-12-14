@@ -6,6 +6,7 @@ import { getThreadConnection } from '../../../stores/threadConnectionStore'
 import type { ConversationItem, ConversationTurn } from '../../../types/conversation'
 import { projectInputParts } from '../../../utils/inputPresentation'
 import { isVisibleUserMessage } from '../../../utils/visibleUserMessage'
+import { replyMessageImages } from './replyImages'
 
 export interface ImageReadScope {
   source?: AppServerConnectionSource
@@ -30,6 +31,7 @@ export interface GalleryImage {
   localPath?: string
   title?: string
   revealPath?: string
+  address?: string
   scope?: ImageReadScope
 }
 
@@ -98,6 +100,10 @@ export function collectConversationImages(
       if (isVisibleUserMessage(item)) continue
       if (item.type === 'userMessage') {
         images.push(...userMessageImages(item, options.localFiles, options.scope))
+        continue
+      }
+      if (item.type === 'agentMessage') {
+        images.push(...replyMessageImages(item.text ?? '', { scope: options.scope ?? null, remoteWorkspace: !options.localFiles }))
         continue
       }
       if (item.type === 'imageGeneration') {

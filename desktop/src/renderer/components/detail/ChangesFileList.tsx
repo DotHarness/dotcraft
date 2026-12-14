@@ -8,23 +8,17 @@ import { useT } from '../../contexts/LocaleContext'
 import { Input } from '../ui/Input'
 import { FileTypeIcon } from '../ui/FileTypeIcon'
 import { ActionTooltip } from '../ui/ActionTooltip'
+import { DisclosureChevron } from '../ui/DisclosureChevron'
 import { ReferencePathContextMenu } from '../conversation/ReferencePathContextMenu'
 import type { ContextMenuPosition } from '../ui/ContextMenu'
-import type { FileDiff } from '../../types/toolCall'
 import type { TurnFileChange } from '../../types/turnDiff'
+import { buildChangeTree, changeDisplayPath, type ChangeTreeNode } from './changes/changesFileTree'
 
 interface ChangesFileListProps {
   changes: TurnFileChange[]
   workspacePath: string
   selectedKey: string | null
   onSelect: (key: string) => void
-}
-
-interface FileRow {
-  key: string
-  diff: FileDiff
-  relativePath: string
-  name: string
 }
 
 export function ChangesFileList({
@@ -35,18 +29,77 @@ export function ChangesFileList({
 }: ChangesFileListProps): JSX.Element {
   const t = useT()
   const [filter, setFilter] = useState('')
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
   const [contextMenu, setContextMenu] = useState<{ position: ContextMenuPosition; targetPath: string } | null>(null)
 
-  const rows = useMemo<FileRow[]>(() => {
-    return changes.map(({ key, diff }) => {
-      const relativePath = toRelativePath(diff.filePath, workspacePath)
-      const name = relativePath.split('/').pop() ?? relativePath
-      return { key, diff, relativePath, name }
-    })
-  }, [changes, workspacePath])
-
   const q = filter.trim().toLowerCase()
-  const visible = q ? rows.filter((row) => row.relativePath.toLowerCase().includes(q)) : rows
+  const tree = useMemo(() => {
+    const visible = q
+      ? changes.filter((change) => changeDisplayPath(change.diff.filePath, workspacePath).toLowerCase().includes(q))
+      : changes
+    return buildChangeTree(visible, workspacePath)
+  }, [changes, q, workspacePath])
+
+  function toggleFolder(path: string): void {
+    setCollapsed((current) => {
+      const next = new Set(current)
+      if (next.has(path)) next.delete(path)
+      else next.add(path)
+      return next
+    })
+  }
+
+  function renderNodes(nodes: ChangeTreeNode[], depth: number): JSX.Element[] {
+    return nodes.map((node) => {
+      if (node.kind === 'folder') {
+        const open = q !== '' || !collapsed.has(node.path)
+        return (
+          <div key={`folder:${node.path}`} role="none">
+            <div
+              role="treeitem"
+              aria-level={depth + 1}
+              aria-expanded={open}
+              className="dc-dir-tree-row"
+              onClick={() => toggleFolder(node.path)}
+              style={{ ...rowStyle, paddingLeft: 8 + depth * 14 }}
+            >
+              <span style={chevronSlotStyle}><DisclosureChevron expanded={open} /></span>
+              <FileTypeIcon path={node.label} size={15} dir expanded={open} />
+              <span style={rowLabelStyle}>{node.label}</span>
+            </div>
+            {open && <div role="group">{renderNodes(node.children, depth + 1)}</div>}
+          </div>
+        )
+      }
+      const { change } = node
+      const isReverted = change.diff.status === 'reverted'
+      const selected = selectedKey === change.key
+      return (
+        <ActionTooltip key={change.key} label={node.path} wrapperStyle={{ display: 'block', minWidth: 0 }}>
+          <div
+            role="treeitem"
+            aria-level={depth + 1}
+            aria-selected={selected}
+            className="dc-dir-tree-row dc-changes-tree-file"
+            onClick={() => onSelect(change.key)}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              setContextMenu({ position: { x: event.clientX, y: event.clientY }, targetPath: resolveAbsolutePath(change.diff.filePath, workspacePath) })
+            }}
+            style={{ ...rowStyle, paddingLeft: 8 + depth * 14 }}
+          >
+            <span style={chevronSlotStyle} />
+            <FileTypeIcon path={node.label} size={15} />
+            <span style={{ ...rowLabelStyle, flex: 1, color: isReverted ? 'var(--text-dimmed)' : 'var(--text-primary)' }}>
+              {node.label}
+            </span>
+            <RowStats additions={change.diff.additions} deletions={change.diff.deletions} dim={isReverted} />
+          </div>
+        </ActionTooltip>
+      )
+    })
+  }
 
   return (
     <div style={panelStyle}>
@@ -64,35 +117,10 @@ export function ChangesFileList({
         </div>
       </div>
 
-      <div className="dc-scrollbar-stable" role="list" aria-label={t('changes.fileListTitle')} style={listStyle}>
-        {visible.length === 0
+      <div className="dc-scrollbar-stable dc-changes-tree" role="tree" aria-label={t('changes.fileListTitle')} style={listStyle}>
+        {tree.length === 0
           ? <div style={placeholderStyle}>{t('viewer.explorerNoMatch')}</div>
-          : visible.map((row) => {
-              const isReverted = row.diff.status === 'reverted'
-              const selected = selectedKey === row.key
-              return (
-                <ActionTooltip key={row.key} label={row.relativePath} wrapperStyle={{ display: 'block', minWidth: 0, flexShrink: 1 }}>
-                <div
-                  role="listitem"
-                  onClick={() => onSelect(row.key)}
-                  onContextMenu={(event) => {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    setContextMenu({ position: { x: event.clientX, y: event.clientY }, targetPath: resolveAbsolutePath(row.diff.filePath, workspacePath) })
-                  }}
-                  style={{ ...rowStyle, background: selected ? 'var(--bg-hover)' : 'transparent' }}
-                  onMouseEnter={(e) => { if (!selected) (e.currentTarget as HTMLDivElement).style.background = 'var(--bg-tertiary)' }}
-                  onMouseLeave={(e) => { if (!selected) (e.currentTarget as HTMLDivElement).style.background = 'transparent' }}
-                >
-                  <FileTypeIcon path={row.name} size={15} />
-                  <span style={{ ...rowLabelStyle, color: isReverted ? 'var(--text-dimmed)' : 'var(--text-primary)' }}>
-                    {row.name}
-                  </span>
-                  <RowStats additions={row.diff.additions} deletions={row.diff.deletions} dim={isReverted} />
-                </div>
-                </ActionTooltip>
-              )
-            })}
+          : renderNodes(tree, 0)}
       </div>
 
       {contextMenu && (
@@ -113,14 +141,6 @@ function RowStats({ additions, deletions, dim }: { additions: number; deletions:
       {deletions > 0 && <span style={{ color: dim ? 'var(--text-dimmed)' : 'var(--error)' }}>-{deletions}</span>}
     </span>
   )
-}
-
-function toRelativePath(filePath: string, workspacePath: string): string {
-  if (!workspacePath) return filePath
-  const ws = workspacePath.replace(/\\/g, '/').replace(/\/$/, '')
-  const fp = filePath.replace(/\\/g, '/')
-  if (fp.startsWith(ws + '/')) return fp.slice(ws.length + 1)
-  return filePath
 }
 
 function resolveAbsolutePath(filePath: string, workspacePath: string): string {
@@ -185,22 +205,29 @@ const listStyle: CSSProperties = {
 const rowStyle: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
-  gap: '6px',
-  height: '26px',
-  padding: '0 8px',
+  gap: '5px',
+  height: '24px',
+  paddingRight: '8px',
   cursor: 'var(--cursor-interaction)',
-  userSelect: 'none',
-  transition: 'background-color 80ms ease'
+  fontSize: '13px',
+  color: 'var(--text-primary)',
+  userSelect: 'none'
+}
+
+const chevronSlotStyle: CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  width: '14px',
+  flexShrink: 0,
+  color: 'var(--text-secondary)'
 }
 
 const rowLabelStyle: CSSProperties = {
-  flex: 1,
   minWidth: 0,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
-  fontFamily: 'var(--font-mono)',
-  fontSize: '12px'
+  whiteSpace: 'nowrap'
 }
 
 const statsStyle: CSSProperties = {

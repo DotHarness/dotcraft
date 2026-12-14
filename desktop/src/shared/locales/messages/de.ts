@@ -1545,6 +1545,7 @@ export const MESSAGES_DE = {
   'markdown.enableWordWrap': 'Zeilenumbruch aktivieren',
   'markdown.disableWordWrap': 'Zeilenumbruch deaktivieren',
   "conversation.copyImage": "Bild kopieren",
+  "conversation.image.copyAddress": "Bildadresse kopieren",
   "conversation.image.open": "Bild öffnen",
   "conversation.image.addToChat": "Zum Chat hinzufügen",
   "conversation.image.revealInFinder": "Im Finder anzeigen",

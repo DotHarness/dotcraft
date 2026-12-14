@@ -34,6 +34,16 @@
   height: auto;
 }
 
+.dc-reply-markdown-image-button {
+  border-radius: 4px;
+  cursor: var(--cursor-interaction);
+}
+
+.dc-reply-markdown-image-button:focus-visible {
+  outline: 2px solid var(--border-active);
+  outline-offset: 2px;
+}
+
 .dc-thread-action-card {
   background: var(--bg-primary);
   transition: background-color var(--duration-fast) var(--ease-standard);

@@ -76,3 +76,7 @@ button.dc-path-crumb:focus-visible {
 .dc-path-crumb-menu .dc-dir-tree-row[aria-selected='true'] {
   background: var(--sidebar-control-active);
 }
+
+.dc-changes-tree .dc-changes-tree-file[aria-selected='true'] {
+  background: var(--bg-hover);
+}

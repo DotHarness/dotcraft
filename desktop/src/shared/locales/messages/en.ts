@@ -2321,6 +2321,7 @@ export const MESSAGES_EN = {
   'markdown.enableWordWrap': 'Enable word wrap',
   'markdown.disableWordWrap': 'Disable word wrap',
   "conversation.copyImage": "Copy image",
+  "conversation.image.copyAddress": "Copy image address",
   "conversation.image.open": "Open image",
   "conversation.image.addToChat": "Add to chat",
   "conversation.image.revealInFinder": "Reveal in Finder",

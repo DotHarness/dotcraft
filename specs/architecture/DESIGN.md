@@ -1939,9 +1939,9 @@ The answer sits 8px from the surrounding Markdown and spans the column width.
 
 ### Image preview
 
-Generated, attached, and tool output images open in one fullscreen preview over a
-dark scrim. It pages through every image in the conversation with previous/next
-buttons in side gutters and arrow keys. It opens at Zoom to fit. Download and Close
+Generated, attached, tool output, and assistant Markdown images open in one
+fullscreen preview over a dark scrim. It pages through every image in the
+conversation with previous/next buttons in side gutters and arrow keys. It opens at Zoom to fit. Download and Close
 are separate round buttons at the top right, below the Windows caption buttons; a
 bottom pill holds zoom out, the current percent as plain text, and zoom in.
 Ctrl/⌘ + wheel and pinch zoom between 10% and 400% around the pointer, dragging
@@ -1949,8 +1949,10 @@ pans a large image, and `+`, `-`, `0` zoom in, out, and to fit. `Esc` or a scrim
 click closes it; a press that moves more than 5px is a drag, not a close.
 Switching images returns to Zoom to fit.
 
-An image's context menu offers open, add to chat, copy, reveal on disk (only when
-saved on this machine), and download a copy.
+An image's context menu offers open, add to chat, copy, copy image address (only
+for a web image), reveal on disk (only when saved on this machine), and download a
+copy. An image in an assistant reply keeps its Markdown size and alt text and shows
+only a pointer cursor until clicked; it gains no frame, hover chrome, or caption.
 
 ### Turn errors
 
@@ -2414,6 +2416,14 @@ Content beside the conversation stays quieter than the conversation itself.
 - File viewers and docked file lists inherit the main surface rather than a
   secondary panel fill; secondary and tertiary surfaces are for controls, hover,
   and selected rows within them.
+- The Changes panel's docked file list is a folder tree in the explorer's row
+  geometry: 24px rows, 14px indent per level, a disclosure chevron and folder icon
+  for folders, the file-type icon and the file's line counts for files. Folders sort
+  before files, each by name. A chain of folders holding only one folder collapses
+  into one row named by the joined path (`src/ui/forms`). Every folder starts
+  open, and a collapsed one stays collapsed while the panel shows the same source.
+  Filtering keeps the tree, showing only matching files and opening the folders
+  that hold them. The diff column lists files in the tree's order.
 - Editable and read-only file views share one neutral chrome and one code
   presentation: grammars, paired theme colours, code font, size, line height,
   gutter, indentation, and wrapping. Editing adds no second syntax palette; focus

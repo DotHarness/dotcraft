@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { AssistantMessageContent } from '../components/conversation/AssistantMessageContent'
 import { ImageReadScopeContext, type ImageReadScope } from '../components/conversation/imagePreview/galleryImages'
 import { LocaleProvider } from '../contexts/LocaleContext'
@@ -43,5 +43,17 @@ describe('local images in assistant replies', () => {
     renderReply('![Outside](%2e%2e/other/shot.jpg)')
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
     expect(screen.getByText('Outside')).toBeInTheDocument()
+  })
+
+  it('opens the image preview on click and offers the image menu', async () => {
+    vi.stubGlobal('api', { platform: 'win32', titleBarOverlayHeight: 32 })
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    renderReply('![Diagram](https://example.com/diagram.png)')
+    const image = screen.getByRole('img', { name: 'Diagram' })
+    fireEvent.contextMenu(image)
+    expect(await screen.findByText('Copy image address')).toBeInTheDocument()
+    expect(screen.getByText('Open image')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Open image'))
+    expect(await screen.findByRole('dialog', { name: 'Image preview' })).toBeInTheDocument()
   })
 })

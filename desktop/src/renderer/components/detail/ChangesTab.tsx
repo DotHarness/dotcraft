@@ -14,6 +14,7 @@ import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
 import { ChangesActionsMenu } from './ChangesActionsMenu'
 import { ChangesFileList } from './ChangesFileList'
+import { orderChangesByTree } from './changes/changesFileTree'
 import { JumpToFileButton } from './JumpToFileButton'
 import { ExplorerDock } from './ExplorerDock'
 import { CHANGES_SOURCE_LABEL_KEYS, ChangesSourceMenu } from './changes/ChangesSourceMenu'
@@ -72,7 +73,8 @@ export function ChangesTab({ workspacePath }: ChangesTabProps): JSX.Element {
     workspacePath,
     expanded
   })
-  const rows = gitSource ? git.rows : turnRows
+  const sourceRows = gitSource ? git.rows : turnRows
+  const rows = useMemo(() => orderChangesByTree(sourceRows, workspacePath), [sourceRows, workspacePath])
   const totals = useMemo(
     () => gitView ? { additions: gitView.additions, deletions: gitView.deletions } : turnPatchTotals(turnRows),
     [gitView, turnRows]
@@ -103,18 +105,20 @@ export function ChangesTab({ workspacePath }: ChangesTabProps): JSX.Element {
       return
     }
 
+    // Refs change here, not in the updater, which React may run twice.
+    const available = new Set(rows.map((row) => row.key))
+    let added: string | undefined
+    if (selectedKey && available.has(selectedKey) && appliedSelectedKeyRef.current !== selectedKey) {
+      added = selectedKey
+      appliedSelectedKeyRef.current = selectedKey
+    } else if (!initialExpansionAppliedRef.current) {
+      added = rows[0]?.key
+    }
+    initialExpansionAppliedRef.current = true
     setExpanded((current) => {
-      const available = new Set(rows.map((row) => row.key))
       const next = new Set([...current].filter((key) => available.has(key)))
-      if (selectedKey && available.has(selectedKey) && appliedSelectedKeyRef.current !== selectedKey) {
-        next.add(selectedKey)
-        appliedSelectedKeyRef.current = selectedKey
-      } else if (!initialExpansionAppliedRef.current) {
-        const firstKey = rows[0]?.key
-        if (firstKey) next.add(firstKey)
-      }
-      initialExpansionAppliedRef.current = true
-      return next
+      if (added) next.add(added)
+      return next.size === current.size && [...next].every((key) => current.has(key)) ? current : next
     })
   }, [rows, selectedKey])
 
@@ -252,6 +256,7 @@ export function ChangesTab({ workspacePath }: ChangesTabProps): JSX.Element {
         {explorerVisible && (
           <ExplorerDock width={explorerWidth} onDrag={handleExplorerDrag}>
             <ChangesFileList
+              key={viewKey}
               changes={rows}
               workspacePath={workspacePath}
               selectedKey={selectedKey}

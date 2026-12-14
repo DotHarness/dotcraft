@@ -2278,6 +2278,7 @@ export const MESSAGES_ZH_HANS = {
   'markdown.enableWordWrap': '开启自动换行',
   'markdown.disableWordWrap': '关闭自动换行',
   "conversation.copyImage": "复制图片",
+  "conversation.image.copyAddress": "复制图片地址",
   "conversation.image.open": "打开图片",
   "conversation.image.addToChat": "添加到对话",
   "conversation.image.revealInFinder": "在访达中显示",

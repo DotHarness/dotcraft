@@ -69,11 +69,12 @@ export function useGitReviewRows({
       for (let start = 0; start < group.length; start += DIFF_PATHS_PER_REQUEST) {
         const chunk = group.slice(start, start + DIFF_PATHS_PER_REQUEST)
         const apply = (diffs: ReadonlyMap<string, { diff: string; truncated: boolean }> | null): void => {
-          setLoaded((current) => {
-            const next = new Map(current)
-            for (const entry of chunk) {
-              if (requested.current.get(entry.key) !== entry.file) continue
-              requested.current.delete(entry.key)
+          const current = chunk.filter((entry) => requested.current.get(entry.key) === entry.file)
+          if (current.length === 0) return
+          for (const entry of current) requested.current.delete(entry.key)
+          setLoaded((previous) => {
+            const next = new Map(previous)
+            for (const entry of current) {
               const result = diffs?.get(entry.file.path)
               next.set(entry.key, { file: entry.file, diff: result ? result.diff : null, truncated: result?.truncated ?? false })
             }

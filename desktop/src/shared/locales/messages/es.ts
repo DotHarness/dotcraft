@@ -1545,6 +1545,7 @@ export const MESSAGES_ES = {
   'markdown.enableWordWrap': 'Activar ajuste de línea',
   'markdown.disableWordWrap': 'Desactivar ajuste de línea',
   "conversation.copyImage": "Copiar imagen",
+  "conversation.image.copyAddress": "Copiar dirección de la imagen",
   "conversation.image.open": "Abrir imagen",
   "conversation.image.addToChat": "Añadir al chat",
   "conversation.image.revealInFinder": "Mostrar en Finder",

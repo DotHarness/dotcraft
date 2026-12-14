@@ -115,4 +115,25 @@ describe('conversation image gallery', () => {
       index: 1
     })
   })
+
+  it('pages through images shown in assistant replies, local ones only from this workspace', () => {
+    const scope = { workspacePath: '/workspace/project' }
+    const reply: ConversationTurn[] = [{
+      id: 'turn-r',
+      threadId: 'thread-1',
+      status: 'completed',
+      startedAt: '2026-10-01T00:00:00.000Z',
+      items: [{
+        id: 'reply-1',
+        type: 'agentMessage',
+        status: 'completed',
+        text: '![Chart](docs/chart.png)\n\n`![Not an image](x.png)`\n\n![Web](https://example.com/a.png)\n\n![Outside](../other/b.png)'
+      }]
+    } as ConversationTurn]
+    expect(collectConversationImages(reply, { localFiles: true, scope })).toEqual([
+      expect.objectContaining({ key: 'reply-image:/workspace/project/docs/chart.png', localPath: '/workspace/project/docs/chart.png', revealPath: '/workspace/project/docs/chart.png', title: 'Chart' }),
+      expect.objectContaining({ key: 'reply-image:https://example.com/a.png', src: 'https://example.com/a.png', address: 'https://example.com/a.png' })
+    ])
+    expect(collectConversationImages(reply, { localFiles: false, scope }).map((image) => image.key)).toEqual(['reply-image:https://example.com/a.png'])
+  })
 })

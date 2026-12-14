@@ -98,6 +98,15 @@ async function addImageToChat(image: GalleryImage, t: Translate): Promise<void> 
   }
 }
 
+async function copyImageAddress(address: string, t: Translate): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(address)
+    addToast(t('toast.copied'), 'success', 2000)
+  } catch {
+    addToast(t('conversation.image.copyFailed'), 'error')
+  }
+}
+
 async function revealImage(path: string, t: Translate): Promise<void> {
   try {
     await window.api.shell.revealLocalPath(path)
@@ -124,6 +133,10 @@ export function imageContextMenuEntries(
   }
   if (canCopyImages()) {
     entries.push({ label: t('conversation.copyImage'), onClick: () => { void copyImage(image, t) } })
+  }
+  const address = image.address
+  if (address) {
+    entries.push({ label: t('conversation.image.copyAddress'), onClick: () => { void copyImageAddress(address, t) } })
   }
   const revealPath = image.revealPath
   if (revealPath) {

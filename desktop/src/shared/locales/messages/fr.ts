@@ -1545,6 +1545,7 @@ export const MESSAGES_FR = {
   'markdown.enableWordWrap': 'Activer le retour à la ligne',
   'markdown.disableWordWrap': 'Désactiver le retour à la ligne',
   "conversation.copyImage": "Copier l'image",
+  "conversation.image.copyAddress": "Copier l'adresse de l'image",
   "conversation.image.open": "Ouvrir l'image",
   "conversation.image.addToChat": "Ajouter à la discussion",
   "conversation.image.revealInFinder": "Afficher dans le Finder",

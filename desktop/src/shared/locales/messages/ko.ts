@@ -1545,6 +1545,7 @@ export const MESSAGES_KO = {
   'markdown.enableWordWrap': '자동 줄 바꿈 켜기',
   'markdown.disableWordWrap': '자동 줄 바꿈 끄기',
   "conversation.copyImage": "이미지 복사",
+  "conversation.image.copyAddress": "이미지 주소 복사",
   "conversation.image.open": "이미지 열기",
   "conversation.image.addToChat": "채팅에 추가",
   "conversation.image.revealInFinder": "Finder에서 보기",

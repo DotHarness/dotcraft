@@ -1545,6 +1545,7 @@ export const MESSAGES_JA = {
   'markdown.enableWordWrap': '折り返しを有効にする',
   'markdown.disableWordWrap': '折り返しを無効にする',
   "conversation.copyImage": "画像をコピー",
+  "conversation.image.copyAddress": "画像アドレスをコピー",
   "conversation.image.open": "画像を開く",
   "conversation.image.addToChat": "チャットに追加",
   "conversation.image.revealInFinder": "Finder で表示",
