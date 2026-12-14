@@ -60,6 +60,29 @@ public sealed partial class ThreadPrivateMcpSessionTests
     }
 
     [Fact]
+    public async Task RunningTurn_KeepsItsBindingWhenAnotherThreadRepublishesTheCatalog()
+    {
+        var client = new BlockingReplyClient();
+        await using var harness = await Harness.CreateAsync(chatClient: client);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await harness.CallAsync((await harness.StartAsync()).Id);
+        var thread = await harness.StartAsync();
+        var turn = DrainTurnAsync(harness, thread.Id, timeout.Token);
+        var reply = await client.Requests.Reader.ReadAsync(timeout.Token);
+        try
+        {
+            await harness.CallAsync((await harness.StartAsync()).Id);
+            var result = await harness.CallAsync(thread.Id, 42);
+            Assert.Equal(42, result.GetProperty("value").GetInt32());
+        }
+        finally
+        {
+            reply.SetResult();
+            await turn.WaitAsync(timeout.Token);
+        }
+    }
+
+    [Fact]
     public async Task Refresh_BlockedStartupDoesNotBlockTurnCancellationOrArchive()
     {
         await using var server = await GatedMcpServer.StartAsync();

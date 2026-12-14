@@ -1969,7 +1969,7 @@ Validates and probes a temporary configuration without persisting it. Result `{ 
 
 These methods implement the MCP Apps `io.modelcontextprotocol/ui` `2026-01-26` host boundary. Both server and client must advertise `mcpApps`. They are separate from the runtime methods in Section 22.8.
 
-- Only a terminal `mcpToolCall` whose persisted UI association still matches the current MCP registration and authority is eligible; `view/open` loads the thread when needed and rejects other items.
+- Only a terminal `mcpToolCall` whose persisted UI association still matches the current MCP registration and authority is eligible. Before reading the resource, `view/open` checks the binding lease against the live tool even when a running Turn retains a cached registration. This applies to both successful and failed calls.
 - Every `viewHandle` is random and connection-owned, and internally binds thread, Turn, Item, server and origin, MCP generation, binding identity, authority revision, raw source tool identity, and resource URI. None of these appear as request parameters.
 - Disconnect, thread archive/delete, successful `thread/rollback`, MCP generation replacement, binding revoke, plugin disable, configuration replacement, and close invalidate affected handles immediately; a reconnected same-named server cannot revive them.
 

@@ -97,6 +97,14 @@ internal static class McpAppEligibilityResolver
 
         if (McpToolRouting.Generation(registration) is not { } generation)
             return null;
+
+        var context = new ToolInvocationContext(
+            threadId, turnId, payload.CallId, ToolInvocationAudience.App, canonicalName,
+            registration.Definition.Id, registration.Binding.Id, snapshot.Revision, DateTimeOffset.UtcNow);
+        var lease = await registration.Binding.Lease.CheckAsync(context, cancellationToken).ConfigureAwait(false);
+        if (!lease.IsAvailable)
+            return null;
+
         return new McpAppEligibility(
             payload,
             registration,

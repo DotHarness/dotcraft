@@ -9,6 +9,8 @@ internal sealed class TestThreadMcpRuntime : IThreadMcpRuntimeService, IAsyncDis
     public TaskCompletionSource ReviewStartup { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public McpClientManager Manager { get; }
 
+    public TestThreadMcpRuntime(McpClientManager manager) => Manager = manager;
+
     public TestThreadMcpRuntime()
     {
         Manager = new McpClientManager(async (config, ct) =>

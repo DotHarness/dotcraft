@@ -50,7 +50,7 @@ public sealed partial class McpAppViewLifecycleTests
                 new SessionTurn
                 {
                     Id = turnId, ThreadId = threadId, Status = TurnStatus.Completed, StartedAt = now, CompletedAt = now,
-                    Items = [AppResult("board"), AppResult("calendar")]
+                    Items = [AppResult("board", turnId, now), AppResult("calendar", turnId, now)]
                 }
             ]
         });
@@ -60,12 +60,12 @@ public sealed partial class McpAppViewLifecycleTests
         await using var sessions = new SessionService(factory, null, new SessionPersistenceService(store), new SessionGate());
         var thread = await sessions.GetThreadAsync(threadId);
         var effective = McpServerComposition.Compose(threadId, thread.Configuration!.McpServers, []);
-        await using (var warm = new McpClientManager(ConnectAsync) { CatalogCache = cache })
+        await using (var warm = CreateAppManager(servers, cache))
         {
             await warm.ConnectAsync(effective);
             await warm.WaitForStartupCompletionAsync();
         }
-        var manager = new McpClientManager(ConnectAsync) { CatalogCache = cache };
+        var manager = CreateAppManager(servers, cache);
         sessions.DebugGetRuntime(threadId)!.McpManager = manager;
         await sessions.ResumeThreadAsync(threadId);
         Assert.Equal(["idle", "idle"], (await manager.ListStatusesAsync()).Select(status => status.StartupState));
@@ -91,30 +91,63 @@ public sealed partial class McpAppViewLifecycleTests
             Assert.IsType<Contract.McpAppViewOpenResult>(await open(
                 InMemoryTransport.BuildRequest(Methods.McpAppViewOpen, new { threadId, turnId, itemId = $"item_{server}" }),
                 CancellationToken.None));
-
-        SessionItem AppResult(string server) => new()
-        {
-            Id = $"item_{server}", TurnId = turnId, Type = ItemType.McpToolCall, Status = ItemStatus.Completed,
-            CreatedAt = now, CompletedAt = now,
-            Payload = new McpToolCallPayload
-            {
-                Namespace = McpToolNaming.CanonicalNamespace(server), ToolName = "show",
-                ProviderFlatName = $"mcp__{server}__show",
-                ToolDefinitionId = new ToolDefinitionId(ToolSourceKind.Mcp, server, new SourceToolId("show")).ToString(),
-                Server = server, Origin = "thread", SourceToolId = "show", CallId = $"call_{server}",
-                Status = "completed", Success = true, McpAppResourceUri = $"ui://{server}/show"
-            }
-        };
-
-        async Task<McpConnectionResult> ConnectAsync(McpServerConfig config, CancellationToken ct)
-        {
-            var client = await servers.ConnectAsync(config.Name, AppHandlers(config.Name), ct);
-            var (tools, policy) = await McpToolDiscovery.ListAsync(client, ct);
-            return new McpConnectionResult(client, tools, ProtocolClient: client, CatalogPolicy: policy);
-        }
     }
 
-    private static McpServerHandlers AppHandlers(string server) => new()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FailedCall_RequiresLiveViewAssociationEvenWithFrozenSnapshot(bool stillAssociated)
+    {
+        await using var servers = new InMemoryMcpServers();
+        var cache = new McpToolCatalogCache();
+        var config = new McpServerConfig
+        {
+            Name = "board", Command = "board", Origin = McpServerOrigin.Thread("thread", "board")
+        };
+        await using (var warm = CreateAppManager(servers, cache))
+        {
+            await warm.ConnectAsync([config]);
+            await warm.EnsureServerReadyAsync(config.Name);
+        }
+
+        await using var runtime = new TestThreadMcpRuntime(CreateAppManager(servers, cache, stillAssociated));
+        await runtime.Manager.ConnectAsync([config]);
+        var source = new McpToolSource(runtime.Manager, new AppConfig());
+        var registrations = await source.GetRegistrationsAsync(
+            new ToolPlanningContext("thread", null, "workspace", ".craft", null, null, 1));
+        var frozen = new SnapshotSource(new EffectiveToolSnapshotBuilder().Build(registrations, revision: 1));
+        var item = AppResult(config.Name, "turn", DateTimeOffset.UtcNow, success: false);
+
+        var eligible = await McpAppEligibilityResolver.ResolveAsync(
+            "thread", "turn", item, frozen, runtime, CancellationToken.None);
+
+        Assert.Equal(stillAssociated, eligible is not null);
+    }
+
+    private static SessionItem AppResult(string server, string turnId, DateTimeOffset now, bool success = true) => new()
+    {
+        Id = $"item_{server}", TurnId = turnId, Type = ItemType.McpToolCall, Status = ItemStatus.Completed,
+        CreatedAt = now, CompletedAt = now,
+        Payload = new McpToolCallPayload
+        {
+            Namespace = McpToolNaming.CanonicalNamespace(server), ToolName = "show",
+            ProviderFlatName = $"mcp__{server}__show",
+            ToolDefinitionId = new ToolDefinitionId(ToolSourceKind.Mcp, server, new SourceToolId("show")).ToString(),
+            Server = server, Origin = "thread", SourceToolId = "show", CallId = $"call_{server}",
+            Status = success ? "completed" : "failed", Success = success, McpAppResourceUri = $"ui://{server}/show"
+        }
+    };
+
+    private static McpClientManager CreateAppManager(
+        InMemoryMcpServers servers, McpToolCatalogCache cache, bool hasView = true) =>
+        new(async (config, ct) =>
+        {
+            var client = await servers.ConnectAsync(config.Name, AppHandlers(config.Name, hasView), ct);
+            var (tools, policy) = await McpToolDiscovery.ListAsync(client, ct);
+            return new McpConnectionResult(client, tools, ProtocolClient: client, CatalogPolicy: policy);
+        }) { CatalogCache = cache };
+
+    private static McpServerHandlers AppHandlers(string server, bool hasView) => new()
     {
         ListToolsHandler = (_, _) => ValueTask.FromResult(new ListToolsResult
         {
@@ -126,7 +159,7 @@ public sealed partial class McpAppViewLifecycleTests
                 {
                     Name = "show",
                     InputSchema = JsonSerializer.SerializeToElement(new { type = "object" }),
-                    Meta = new JsonObject { ["ui"] = new JsonObject { ["resourceUri"] = $"ui://{server}/show" } }
+                    Meta = hasView ? new JsonObject { ["ui"] = new JsonObject { ["resourceUri"] = $"ui://{server}/show" } } : null
                 }
             ]
         }),

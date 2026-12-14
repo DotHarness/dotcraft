@@ -49,6 +49,7 @@ public sealed partial class McpClientManager
                     state.Config = config;
                     state.ConnectionIdentity = identity;
                     state.Status.Origin = config.Origin.Clone();
+                    RefreshCachedCatalogUnsafe(state);
                     continue;
                 }
 
@@ -173,7 +174,7 @@ public sealed partial class McpClientManager
         state.ConnectionIdentity.Configuration == identity.Configuration
         && (state.Status.StartupState == "ready" || state.ConnectionIdentity.Credentials == identity.Credentials)
         && state.ProtocolClient?.Completion.IsCompleted != true
-        && (state.Status.StartupState != "idle" || state.CachedCatalog is { IsValid: true } cached
+        && (state.Status.StartupState != "idle" || state.CachedCatalog is { } cached
             && cached.Tools.Any(tool => config.ContributesTool(tool.Name)))
         && !state.RetryOnNextPreparation
         && (state.Status.StartupState != "starting" || GetStartupTimeout(state.Config) == GetStartupTimeout(config));

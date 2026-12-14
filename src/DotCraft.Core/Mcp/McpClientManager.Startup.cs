@@ -5,6 +5,19 @@ public sealed partial class McpClientManager
     private long _catalogRevision;
     internal long CatalogRevision => Volatile.Read(ref _catalogRevision);
 
+    private void RefreshCachedCatalogUnsafe(ServerRuntimeState state)
+    {
+        if (state.CachedCatalog is not { IsValid: false } previous)
+            return;
+
+        var current = CatalogCache?.Find(state.ConnectionIdentity, state.Config, CatalogOwner);
+        state.CachedCatalog = current;
+        if (current is null || !SameRegistrations(previous.Tools, current.Tools, state.Config))
+            Interlocked.Increment(ref _catalogRevision);
+        if (current is null && state.Status.StartupState == "idle")
+            TryStartConnectInBackgroundUnsafe(state, state.DeferredLaunch);
+    }
+
     internal async Task WaitForOptionalCatalogAsync(CancellationToken cancellationToken)
     {
         List<Task> startups = [];
@@ -13,13 +26,7 @@ public sealed partial class McpClientManager
         {
             foreach (var state in _servers.Values)
             {
-                if (state.CachedCatalog is { IsValid: false })
-                {
-                    state.CachedCatalog = CatalogCache?.Find(state.ConnectionIdentity, state.Config, CatalogOwner);
-                    Interlocked.Increment(ref _catalogRevision);
-                    if (state.CachedCatalog is null && state.Status.StartupState == "idle")
-                        TryStartConnectInBackgroundUnsafe(state, state.DeferredLaunch);
-                }
+                RefreshCachedCatalogUnsafe(state);
                 if (!IsStarting(state.Status) || state.GraceUsed || state.CachedCatalog is not null)
                     continue;
                 state.GraceUsed = true;
