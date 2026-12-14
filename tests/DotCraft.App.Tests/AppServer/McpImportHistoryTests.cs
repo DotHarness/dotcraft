@@ -6,8 +6,10 @@ namespace DotCraft.Tests.AppServer;
 
 public sealed class McpImportHistoryTests
 {
-    [Fact]
-    public async Task History_ReportsKnownFailuresWithoutStartingImportedServers()
+    [Theory]
+    [InlineData("mcp/upsert")]
+    [InlineData("mcp/remove")]
+    public async Task History_ReportsKnownFailuresOnlyWhileImportedServerIsEnabled(string method)
     {
         var root = Directory.CreateTempSubdirectory("mcp-history-");
         var workspace = root.CreateSubdirectory("workspace").FullName;
@@ -18,12 +20,13 @@ public sealed class McpImportHistoryTests
         var ct = deadline.Token;
         try
         {
+            const string command = "missing-board-mcp-fixture";
             var defaults = AppConfigTestFactory.CreateOpenAI();
             await File.WriteAllTextAsync(config, JsonSerializer.Serialize(new
             {
                 defaults.ProviderId, defaults.ProviderPreferences, defaults.Providers,
                 Plugins = new { DisableDefaultPluginRegistry = true },
-                McpServers = new { board = new { Command = "missing-board-mcp-fixture" } }
+                McpServers = new { board = new { Command = command } }
             }), ct);
             var outcome = new { category = "mcp", title = "board", source = "fixture", sourceId = "board", targetPath = config, status = "imported" };
             var batch = new
@@ -52,6 +55,18 @@ public sealed class McpImportHistoryTests
             using var after = await server.Wire.SendRequestAsync("import/history/list", new { }, ct: ct);
             var attention = Assert.Single(after.RootElement.GetProperty("result").GetProperty("attention").EnumerateArray());
             Assert.Equal("board", attention.GetProperty("title").GetString());
+
+            object change = method == "mcp/remove"
+                ? new { scope = "workspace", name = "board" }
+                : new
+                {
+                    scope = "workspace",
+                    server = new { name = "board", transport = "stdio", command, enabled = false }
+                };
+            using var changed = await server.Wire.SendRequestAsync(method, change, ct: ct);
+            Assert.False(changed.RootElement.TryGetProperty("error", out error), error.ToString());
+            using var updated = await server.Wire.SendRequestAsync("import/history/list", new { }, ct: ct);
+            Assert.Empty(updated.RootElement.GetProperty("result").GetProperty("attention").EnumerateArray());
         }
         finally
         {
