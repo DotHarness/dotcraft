@@ -178,7 +178,7 @@ public sealed class ReviewDraftService(
 
         AddTimeline(draft.Item, draft.Round, null, TimelineEventKind.SourceWriteQueued, $"{sourceActor} review draft publish queued", null, now);
 
-        var blocked = PublishBlockReason(draft, enforceAutoPublishGates);
+        var blocked = PublishBlockReason(draft, write, enforceAutoPublishGates);
         if (blocked is not null)
         {
             MarkPublishFailed(draft, write, blocked.Value.Code, blocked.Value.Message);
@@ -296,6 +296,14 @@ public sealed class ReviewDraftService(
         try
         {
             diffs = await gitLab.ListMergeRequestDiffsAsync(project, iid, ct);
+            diffs = await RecoverGitLabMissingPatchesAsync(
+                draft.Run,
+                project,
+                iid,
+                diffs,
+                new GitLabDiffRefs(baseSha, headSha, startSha),
+                acceptedComments.Select(x => x.Path),
+                ct);
             anchorMap = BuildGitLabAnchorMapFromDiffs(diffs);
         }
         catch (HttpRequestException ex)
@@ -345,7 +353,9 @@ public sealed class ReviewDraftService(
             {
                 var (code, message) = diffs is null
                     ? ("reviewDiffUnavailable", $"{diffReadFailure} Local git diff fallback could not resolve {comment.Path}:{comment.Line}.")
-                    : ("gitlabDiffAnchorMissing", $"GitLab diff no longer contains a commentable position for {comment.Path}:{comment.Line}.");
+                    : anchorMap.IsPatchUnavailable(comment.Path)
+                        ? ("reviewDiffMissingPatch", $"GitLab did not return a patch for {comment.Path}, and neither the matching merge request diff version nor local git diff resolved it.")
+                        : ("gitlabDiffAnchorMissing", $"GitLab diff no longer contains a commentable position for {comment.Path}:{comment.Line}.");
                 return CreateFailedGitLabPublishWrite(
                     draft,
                     project,
@@ -417,7 +427,7 @@ public sealed class ReviewDraftService(
             CompletedAt = now
         };
 
-    private static (string Code, string Message)? PublishBlockReason(OratorioReviewDraft draft, bool enforceAutoPublishGates)
+    private static (string Code, string Message)? PublishBlockReason(OratorioReviewDraft draft, OratorioSourceWriteLog write, bool enforceAutoPublishGates)
     {
         var unsafeSuggestion = DraftSuggestionSafetyBlockReason(draft);
         if (unsafeSuggestion is not null)
@@ -437,17 +447,17 @@ public sealed class ReviewDraftService(
             return ("reviewDraftWarnings", "Automatic review publication is blocked because the draft contains warnings or skipped inline comments.");
         }
 
-        var runBaseSha = draft.Run?.BaseSha;
-        var currentHeadSha = draft.Item?.HeadSha;
+        var reviewedHeadSha = string.IsNullOrWhiteSpace(draft.Run?.BaseSha) ? draft.Run?.TargetHeadSha : draft.Run.BaseSha;
+        var currentHeadSha = write.HeadSha;
         if (string.IsNullOrWhiteSpace(currentHeadSha))
         {
             return (draft.Item?.Source == "gitlab" ? "gitlabHeadShaRequired" : "githubHeadShaRequired", "Automatic review publication requires the current review target head SHA.");
         }
 
-        if (!string.IsNullOrWhiteSpace(runBaseSha) &&
-            !string.Equals(runBaseSha, currentHeadSha, StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(reviewedHeadSha) &&
+            !string.Equals(reviewedHeadSha, currentHeadSha, StringComparison.OrdinalIgnoreCase))
         {
-            return ("stalePullRequestHead", $"Automatic review publication is blocked because the run analyzed {runBaseSha}, but the current review target head is {currentHeadSha}.");
+            return ("stalePullRequestHead", $"Automatic review publication is blocked because the run analyzed {reviewedHeadSha}, but the current review target head is {currentHeadSha}.");
         }
 
         return null;
@@ -907,7 +917,119 @@ public sealed class ReviewDraftService(
             return await BuildLocalFallbackAnchorMapAsync(run, requestedPaths, BuildGitLabDiffUnavailableDiagnostic(ex), ct);
         }
 
+        diffs = await RecoverGitLabMissingPatchesAsync(run, project, iid, diffs, null, requestedPaths, ct);
         return BuildGitLabAnchorMapFromDiffs(diffs);
+    }
+
+    private async Task<IReadOnlyList<GitLabMergeRequestDiff>> RecoverGitLabMissingPatchesAsync(
+        OratorioRun? run,
+        GitLabProjectRef project,
+        int iid,
+        IReadOnlyList<GitLabMergeRequestDiff> diffs,
+        GitLabDiffRefs? diffRefs,
+        IEnumerable<string> commentedPaths,
+        CancellationToken ct)
+    {
+        var missing = commentedPaths
+            .Select(path => FindGitLabDiff(diffs, path))
+            .OfType<GitLabMergeRequestDiff>()
+            .Where(diff => string.IsNullOrWhiteSpace(diff.Diff))
+            .Distinct(ReferenceEqualityComparer.Instance)
+            .Cast<GitLabMergeRequestDiff>()
+            .ToArray();
+        if (missing.Length == 0)
+        {
+            return diffs;
+        }
+
+        diffRefs ??= await TryGetGitLabDiffRefsAsync(project, iid, ct);
+        if (diffRefs is null)
+        {
+            return diffs;
+        }
+
+        var versionDiffs = await TryGetMatchingVersionDiffsAsync(project, iid, diffRefs, ct);
+        var recovered = new Dictionary<GitLabMergeRequestDiff, string>(ReferenceEqualityComparer.Instance);
+        foreach (var diff in missing)
+        {
+            var patch = FindVersionPatch(versionDiffs, diff) ?? await TryGetLocalPatchAsync(run, diffRefs, diff, ct);
+            if (patch is not null)
+            {
+                recovered[diff] = patch;
+            }
+        }
+
+        return diffs.Select(diff => recovered.TryGetValue(diff, out var patch) ? diff with { Diff = patch } : diff).ToArray();
+    }
+
+    private async Task<GitLabDiffRefs?> TryGetGitLabDiffRefsAsync(GitLabProjectRef project, int iid, CancellationToken ct)
+    {
+        try
+        {
+            var diffRefs = (await gitLab.GetMergeRequestAsync(project, iid, ct)).DiffRefs;
+            return string.IsNullOrWhiteSpace(diffRefs?.BaseSha) ||
+                string.IsNullOrWhiteSpace(diffRefs.HeadSha) ||
+                string.IsNullOrWhiteSpace(diffRefs.StartSha)
+                ? null
+                : diffRefs;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private async Task<IReadOnlyList<GitLabMergeRequestDiff>?> TryGetMatchingVersionDiffsAsync(
+        GitLabProjectRef project,
+        int iid,
+        GitLabDiffRefs diffRefs,
+        CancellationToken ct)
+    {
+        try
+        {
+            var versions = await gitLab.ListMergeRequestVersionsAsync(project, iid, ct);
+            var match = versions.FirstOrDefault(version => VersionMatchesDiffRefs(version, diffRefs));
+            if (match is null)
+            {
+                return null;
+            }
+
+            return (await gitLab.GetMergeRequestVersionAsync(project, iid, match.Id, ct)).Diffs;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private static bool VersionMatchesDiffRefs(GitLabMergeRequestVersion version, GitLabDiffRefs diffRefs) =>
+        string.Equals(version.HeadCommitSha, diffRefs.HeadSha, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(version.BaseCommitSha, diffRefs.BaseSha, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(version.StartCommitSha, diffRefs.StartSha, StringComparison.OrdinalIgnoreCase);
+
+    private static string? FindVersionPatch(IReadOnlyList<GitLabMergeRequestDiff>? versionDiffs, GitLabMergeRequestDiff diff)
+    {
+        var patch = versionDiffs?.FirstOrDefault(candidate =>
+            string.Equals(NormalizeGitLabDiffPath(candidate.NewPath), NormalizeGitLabDiffPath(diff.NewPath), StringComparison.Ordinal) &&
+            string.Equals(NormalizeGitLabDiffPath(candidate.OldPath), NormalizeGitLabDiffPath(diff.OldPath), StringComparison.Ordinal))?.Diff;
+        return string.IsNullOrWhiteSpace(patch) ? null : patch;
+    }
+
+    private async Task<string?> TryGetLocalPatchAsync(
+        OratorioRun? run,
+        GitLabDiffRefs diffRefs,
+        GitLabMergeRequestDiff diff,
+        CancellationToken ct)
+    {
+        // A path-limited local diff shows a rename as a new file, so its old-side anchors would not match GitLab's.
+        if (run is null || diff.RenamedFile)
+        {
+            return null;
+        }
+
+        var path = FirstNonEmpty(NormalizeGitLabDiffPath(diff.NewPath), NormalizeGitLabDiffPath(diff.OldPath));
+        var patch = await localDiffs.GetFilePatchAsync(run, path, diffRefs.BaseSha!, diffRefs.HeadSha!, ct);
+        return string.IsNullOrWhiteSpace(patch) ? null : patch;
     }
 
     private async Task<ReviewDiffAnchorMap> BuildLocalFallbackAnchorMapAsync(
@@ -952,7 +1074,6 @@ public sealed class ReviewDraftService(
     {
         var changedPaths = new HashSet<string>(StringComparer.Ordinal);
         var files = new Dictionary<string, ReviewDiffFileAnchors>(StringComparer.Ordinal);
-        var diagnostics = new List<string>();
         var patchUnavailablePaths = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var diff in diffs)
@@ -971,8 +1092,6 @@ public sealed class ReviewDraftService(
 
             if (string.IsNullOrWhiteSpace(diff.Diff))
             {
-                var path = FirstNonEmpty(newPath, oldPath);
-                diagnostics.Add($"reviewDiffMissingPatch: GitLab did not return a patch for {path}; inline comments for that file will be skipped unless another diff source can resolve them.");
                 if (!string.IsNullOrWhiteSpace(newPath))
                 {
                     patchUnavailablePaths.Add(newPath);
@@ -998,7 +1117,7 @@ public sealed class ReviewDraftService(
             }
         }
 
-        return new ReviewDiffAnchorMap(changedPaths, files, diagnostics, patchUnavailablePaths);
+        return new ReviewDiffAnchorMap(changedPaths, files, [], patchUnavailablePaths);
     }
 
     private static ReviewDiffAnchorMap EmptyAnchorMap() =>
