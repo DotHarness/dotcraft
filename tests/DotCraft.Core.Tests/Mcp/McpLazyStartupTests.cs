@@ -13,6 +13,16 @@ public sealed class McpLazyStartupTests
     private readonly McpServerConfig _server = new() { Name = "fixture", Command = "fixture" };
 
     [Fact]
+    public void CatalogExpiry_UsesEarliestPageDeadlineFromReceipt()
+    {
+        var policy = new McpCatalogCachePolicy()
+            .Include(new() { Tools = [], TimeToLive = TimeSpan.FromSeconds(10) }, receivedAt: 1000)
+            .Include(new() { Tools = [], TimeToLive = TimeSpan.FromSeconds(9) }, receivedAt: 4000);
+        Assert.Equal(11000, policy.ExpiresAt);
+        Assert.Equal(6000, policy.Include(new() { Tools = [], TimeToLive = TimeSpan.FromSeconds(1) }, 5000).ExpiresAt);
+    }
+
+    [Fact]
     public async Task CachedCatalog_ReappliesFiltersAndApproval_RefusesChangedLiveSchema()
     {
         await WarmAsync();
@@ -29,7 +39,9 @@ public sealed class McpLazyStartupTests
         Assert.Equal("idle", Assert.Single(await manager.ListStatusesAsync()).StartupState);
         var invocation = new ToolInvocationContext("thread", "turn", "call", ToolInvocationAudience.Model,
             registration.Definition.Name, registration.Definition.Id, registration.Binding.Id, 1, DateTimeOffset.UtcNow);
+        var revision = manager.CatalogRevision;
         Assert.False((await registration.Binding.Lease.CheckAsync(invocation)).IsAvailable);
+        Assert.NotEqual(revision, manager.CatalogRevision);
         Assert.Equal("ready", Assert.Single(await manager.ListStatusesAsync()).StartupState);
     }
 

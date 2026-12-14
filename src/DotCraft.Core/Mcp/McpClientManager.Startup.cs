@@ -15,7 +15,7 @@ public sealed partial class McpClientManager
             {
                 if (state.CachedCatalog is { IsValid: false })
                 {
-                    state.CachedCatalog = CatalogCache?.Find(state.ConnectionIdentity, state.Config);
+                    state.CachedCatalog = CatalogCache?.Find(state.ConnectionIdentity, state.Config, CatalogOwner);
                     Interlocked.Increment(ref _catalogRevision);
                     if (state.CachedCatalog is null && state.Status.StartupState == "idle")
                         TryStartConnectInBackgroundUnsafe(state, state.DeferredLaunch);

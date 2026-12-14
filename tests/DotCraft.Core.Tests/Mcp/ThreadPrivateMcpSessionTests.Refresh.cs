@@ -126,10 +126,43 @@ public sealed partial class ThreadPrivateMcpSessionTests
         public void Dispose() { }
     }
 
+    [Theory]
+    [InlineData(0, "one", "one", "ready")]
+    [InlineData(60000, "one", "one", "idle")]
+    [InlineData(60000, "one", "two", "ready")]
+    [InlineData(60000, null, null, "ready")]
+    public async Task PrivateDiscovery_RequiresEveryPageFreshAndTheSameUser(
+        int secondPageTtl, string? firstUser, string? nextUser, string expectedState)
+    {
+        await using var server = await GatedMcpServer.StartAsync();
+        server.SecondPageTtl = secondPageTtl;
+        server.Release();
+        var config = server.Config("catalog");
+        var cache = new McpToolCatalogCache();
+        McpClientManager Create(string? user) => new()
+        {
+            CatalogCache = cache,
+            DeferCachedHttp = true,
+            CatalogOwner = user is null ? null : ("fixture", user)
+        };
+
+        await using (var first = Create(firstUser))
+        {
+            await first.ConnectAsync([config]);
+            await first.EnsureServerReadyAsync(config.Name);
+            Assert.Equal(["choose", "next"], first.Tools.Select(tool => tool.Name));
+        }
+        await using var next = Create(nextUser);
+        await next.ConnectAsync([config]);
+        await next.WaitForStartupCompletionAsync();
+        Assert.Equal(expectedState, Assert.Single(await next.ListStatusesAsync()).StartupState);
+    }
+
     private sealed class GatedMcpServer(WebApplication app) : IAsyncDisposable
     {
         private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        public int? SecondPageTtl { get; set; }
         public TaskCompletionSource ClientStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource RequestCancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public McpServerConfig Config(string name) => new()
@@ -168,6 +201,26 @@ public sealed partial class ThreadPrivateMcpSessionTests
             {
                 context.Response.StatusCode = StatusCodes.Status202Accepted;
                 return;
+            }
+            if (SecondPageTtl is { } ttl && request["method"]?.GetValue<string>() == "tools/list")
+            {
+                var result = response["result"]!.AsObject();
+                var second = request["params"]?["cursor"]?.GetValue<string>() == "next";
+                result["ttlMs"] = second ? ttl : 60000;
+                result["cacheScope"] = "private";
+                if (second)
+                {
+                    var tools = result["tools"]!.AsArray();
+                    tools[0]!["name"] = "next";
+                    var rejected = tools[0]!.DeepClone();
+                    rejected["name"] = "invalid_header";
+                    rejected["inputSchema"]!["properties"]!["owner"]!["x-mcp-header"] = "invalid header";
+                    tools.Add(rejected);
+                }
+                else
+                {
+                    result["nextCursor"] = "next";
+                }
             }
             context.Response.ContentType = "application/json";
             await context.Response.WriteAsync(response.ToJsonString(), context.RequestAborted);

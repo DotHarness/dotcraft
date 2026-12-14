@@ -1,11 +1,9 @@
 using System.Collections.Concurrent;
-using System.IO.Pipelines;
 using System.Text.Json;
 using DotCraft.AppServer;
 using DotCraft.Mcp;
 using Contract = DotCraft.Protocol.AppServer;
 using Microsoft.Extensions.AI;
-using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Xunit;
@@ -102,32 +100,23 @@ public sealed class McpOnDemandManagementTests
 
     private async Task<JsonElement> RequestBoardAsync(string method, object parameters)
     {
-        var requests = new Pipe();
-        var responses = new Pipe();
-        await using var transport = new StreamServerTransport(
-            requests.Reader.AsStream(), responses.Writer.AsStream(), "board", loggerFactory: null);
-        await using var server = McpServer.Create(transport, new McpServerOptions
+        await using var servers = new InMemoryMcpServers();
+        var handlers = new McpServerHandlers
         {
-            Handlers = new McpServerHandlers
+            ListResourcesHandler = (_, _) =>
             {
-                ListResourcesHandler = (_, _) =>
+                Interlocked.Increment(ref _resourceListings);
+                return ValueTask.FromResult(new ListResourcesResult
                 {
-                    Interlocked.Increment(ref _resourceListings);
-                    return ValueTask.FromResult(new ListResourcesResult
-                    {
-                        Resources = [new Resource { Name = "items", Uri = BoardUri }]
-                    });
-                },
-                ListResourceTemplatesHandler = (_, _) => ValueTask.FromResult(new ListResourceTemplatesResult()),
-                ReadResourceHandler = (request, _) => ValueTask.FromResult(new ReadResourceResult
-                {
-                    Contents = [new TextResourceContents { Uri = request.Params!.Uri, Text = "current items" }]
-                })
-            }
-        }, loggerFactory: null, serviceProvider: null);
-        var serving = server.RunAsync();
-        await using var input = requests.Writer.AsStream();
-        await using var output = responses.Reader.AsStream();
+                    Resources = [new Resource { Name = "items", Uri = BoardUri }]
+                });
+            },
+            ListResourceTemplatesHandler = (_, _) => ValueTask.FromResult(new ListResourceTemplatesResult()),
+            ReadResourceHandler = (request, _) => ValueTask.FromResult(new ReadResourceResult
+            {
+                Contents = [new TextResourceContents { Uri = request.Params!.Uri, Text = "current items" }]
+            })
+        };
         var opened = new ConcurrentQueue<string>();
         Task? clientClosed = null;
         await using var workspace = new McpClientManager(async (config, ct) =>
@@ -135,8 +124,7 @@ public sealed class McpOnDemandManagementTests
             opened.Enqueue(config.Name);
             if (config.Name != "board")
                 throw new InvalidOperationException("Unrequested server");
-            var client = await McpClient.CreateAsync(new StreamClientTransport(input, output, loggerFactory: null),
-                cancellationToken: ct);
+            var client = await servers.ConnectAsync(config.Name, handlers, ct);
             clientClosed = client.Completion;
             return new McpConnectionResult(client, [AIFunctionFactory.Create(() => "ok", "echo")], ProtocolClient: client);
         });
@@ -155,8 +143,6 @@ public sealed class McpOnDemandManagementTests
         Assert.All(await workspace.ListStatusesAsync(), status => Assert.Equal("idle", status.StartupState));
         Assert.NotNull(clientClosed);
         await clientClosed.WaitAsync(TimeSpan.FromSeconds(5));
-        await input.DisposeAsync();
-        await serving.WaitAsync(TimeSpan.FromSeconds(5));
         return response.RootElement.GetProperty("result").Clone();
     }
 }

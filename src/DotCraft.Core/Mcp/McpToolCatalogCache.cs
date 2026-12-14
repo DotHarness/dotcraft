@@ -8,26 +8,26 @@ namespace DotCraft.Mcp;
 internal sealed class McpToolCatalogCache
 {
     private const int Capacity = 32;
-    private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(30);
     private readonly Lock _gate = new();
     private readonly Dictionary<McpConnectionIdentity, Entry> _entries = [];
     private readonly ConditionalWeakTable<McpClient, IAsyncDisposable> _subscriptions = new();
     private long _access;
 
-    internal sealed class Entry(IReadOnlyList<McpToolDescriptor> tools)
+    internal sealed class Entry(IReadOnlyList<McpToolDescriptor> tools, long expiresAt, (string Channel, string User)? owner)
     {
-        private readonly long _created = Environment.TickCount64;
+        public (string Channel, string User)? Owner { get; } = owner;
         public IReadOnlyList<McpToolDescriptor> Tools { get; } = tools;
         public long LastUse { get; set; }
         public volatile bool Invalidated;
-        public bool IsValid => !Invalidated && Environment.TickCount64 - _created < Lifetime.TotalMilliseconds;
+        public bool IsValid => !Invalidated && Environment.TickCount64 < expiresAt;
     }
 
-    public Entry? Find(McpConnectionIdentity key, McpServerConfig config)
+    public Entry? Find(McpConnectionIdentity key, McpServerConfig config, (string Channel, string User)? owner)
     {
         lock (_gate)
         {
             if (!_entries.TryGetValue(key, out var entry) || !entry.IsValid
+                || (entry.Owner is not null && entry.Owner != owner)
                 || !entry.Tools.Any(tool => config.ContributesTool(tool.Name)))
                 return null;
             entry.LastUse = ++_access;
@@ -35,12 +35,16 @@ internal sealed class McpToolCatalogCache
         }
     }
 
-    public void Publish(McpConnectionIdentity key, IReadOnlyList<McpToolDescriptor> tools, McpClient? client)
+    public void Publish(McpConnectionIdentity key, IReadOnlyList<McpToolDescriptor> tools, McpClient? client,
+        McpCatalogCachePolicy policy, (string Channel, string User)? owner)
     {
         lock (_gate)
         {
             RemoveEntry(key);
-            if (tools.Count == 0 || key.Credentials == "unavailable" || DisablesCache(client?.ServerCapabilities))
+            var now = Environment.TickCount64;
+            var expiresAt = policy.ExpiresAt ?? now + (long)McpCatalogCachePolicy.MaxAge.TotalMilliseconds;
+            if (expiresAt <= now || (policy.IsPrivate && owner is null)
+                || tools.Count == 0 || key.Credentials == "unavailable" || DisablesCache(client?.ServerCapabilities))
                 return;
 
             if (client?.ServerCapabilities.Tools?.ListChanged == true)
@@ -55,7 +59,7 @@ internal sealed class McpToolCatalogCache
             }
             if (_entries.Count == Capacity)
                 RemoveEntry(_entries.MinBy(pair => pair.Value.LastUse).Key);
-            _entries[key] = new Entry(tools) { LastUse = ++_access };
+            _entries[key] = new Entry(tools, expiresAt, policy.IsPrivate ? owner : null) { LastUse = ++_access };
         }
     }
 

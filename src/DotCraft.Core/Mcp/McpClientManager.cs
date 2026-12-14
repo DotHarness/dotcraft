@@ -516,12 +516,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
                 config,
                 observedGeneration,
                 toolName,
-                result.Tools,
-                client,
-                result.HasSessionId,
-                result.ProtocolClient,
-                result.Resources ?? [],
-                result.ResourceTemplates ?? [],
+                result,
                 (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds,
                 _lifetimeCts.Token);
 
@@ -556,12 +551,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
         McpServerConfig config,
         long observedGeneration,
         string toolName,
-        IReadOnlyList<AIFunction> tools,
-        IAsyncDisposable client,
-        bool hasSessionId,
-        McpClient? protocolClient,
-        IReadOnlyList<Resource> resources,
-        IReadOnlyList<ResourceTemplate> resourceTemplates,
+        McpConnectionResult result,
         long durationMs,
         CancellationToken cancellationToken)
     {
@@ -578,21 +568,10 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
                 if (state.Generation == observedGeneration && CanRefreshAfterStaleSession(state))
                 {
                     previousClient = state.Client;
-                    state.Client = client;
-                    state.ProtocolClient = protocolClient;
-                    state.HasSessionId = hasSessionId;
-                    state.CachedTools = [.. tools];
-                    state.CachedResources = resources;
-                    state.CachedResourceTemplates = resourceTemplates;
                     state.Generation = NextGenerationUnsafe();
                     state.Status = CreateStatus(state.Config, "ready");
                     state.Status.StartupDurationMs = durationMs;
-                    state.Status.ToolCount = state.CachedTools.Count;
-                    state.Status.ResourceCount = state.CachedResources.Count;
-                    state.Status.ResourceTemplateCount = state.CachedResourceTemplates.Count;
-                    state.StaleSessionRefreshTask = null;
-                    PublishCatalogUnsafe(state);
-                    RebuildToolIndexUnsafe();
+                    ApplyDiscoveryUnsafe(state, result);
                     target = CreateInvocationTargetUnsafe(state, toolName);
                     snapshot = CloneStatus(state.Status);
                     accepted = true;
@@ -619,9 +598,9 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
             _logger?.LogInformation(
                 "MCP stale session recovery reconnected {ServerName} with {ToolCount} tools (generation {Generation}, sessionIdPresent: {HasSessionId})",
                 config.Name,
-                tools.Count,
+                result.Tools.Count,
                 target?.Generation,
-                hasSessionId);
+                result.HasSessionId);
         }
 
         return (target, accepted);
@@ -645,19 +624,11 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
                 CanRefreshAfterStaleSession(state))
             {
                 previousClient = state.Client;
-                state.Client = null;
-                state.ProtocolClient = null;
-                state.HasSessionId = false;
-                state.CachedTools.Clear();
-                state.CachedResources = [];
-                state.CachedResourceTemplates = [];
                 state.Generation = NextGenerationUnsafe();
                 state.Status = CreateStatus(state.Config, "error");
                 state.Status.StartupDurationMs = durationMs;
                 state.Status.LastError = lastError;
-                state.StaleSessionRefreshTask = null;
-                PublishCatalogUnsafe(state);
-                RebuildToolIndexUnsafe();
+                ApplyDiscoveryUnsafe(state, null);
                 snapshot = CloneStatus(state.Status);
             }
         }
@@ -825,12 +796,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
         McpServerConfig config,
         long generation,
         McpServerStatusSnapshot status,
-        IReadOnlyList<AIFunction> tools,
-        IAsyncDisposable? client,
-        bool hasSessionId,
-        McpClient? protocolClient,
-        IReadOnlyList<Resource> resources,
-        IReadOnlyList<ResourceTemplate> resourceTemplates,
+        McpConnectionResult? result,
         bool retryOnNextPreparation,
         CancellationToken cancellationToken)
     {
@@ -844,22 +810,12 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
             if (!_disposed && _servers.TryGetValue(config.Name, out var state) && state.Generation == generation)
             {
                 previousClient = state.Client;
-                state.Client = status.StartupState == "ready" ? client : null;
-                state.ProtocolClient = status.StartupState == "ready" ? protocolClient : null;
                 state.RetryOnNextPreparation = retryOnNextPreparation;
-                state.HasSessionId = status.StartupState == "ready" && hasSessionId;
-                state.CachedTools = status.StartupState == "ready" ? [.. tools] : [];
-                state.CachedResources = status.StartupState == "ready" ? resources : [];
-                state.CachedResourceTemplates = status.StartupState == "ready" ? resourceTemplates : [];
                 state.Status = status;
-                state.Status.ResourceCount = state.CachedResources.Count;
-                state.Status.ResourceTemplateCount = state.CachedResourceTemplates.Count;
                 state.Status.Origin = state.Config.Origin.Clone();
-                state.StaleSessionRefreshTask = null;
-                RebuildToolIndexUnsafe();
+                ApplyDiscoveryUnsafe(state, result);
                 snapshot = CloneStatus(state.Status);
-                accepted = status.StartupState == "ready";
-                PublishCatalogUnsafe(state);
+                accepted = result is not null;
             }
         }
         finally
@@ -1012,13 +968,14 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
             var hasSessionId = HasSessionId(client);
             try
             {
-                var tools = await client.ListToolsAsync(cancellationToken: cancellationToken);
+                var (tools, policy) = await McpToolDiscovery.ListAsync(client, cancellationToken);
                 return new McpConnectionResult(
                     client,
-                    [.. tools.Cast<AIFunction>()],
+                    tools,
                     hasSessionId,
                     recoveredFromStaleSession,
                     client,
+                    CatalogPolicy: policy,
                     AuthStatus: McpProtocolClientFactory.HasConfiguredBearerToken(server)
                         ? McpAuthenticationStatuses.BearerToken
                         : hadOAuthTokens

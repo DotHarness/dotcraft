@@ -154,6 +154,7 @@ describe('McpAppView in a followed chat', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     releaseThreadConnection(threadId)
     useConnectionStore.getState().reset()
   })
@@ -195,6 +196,26 @@ describe('McpAppView in a followed chat', () => {
     expect(bridgeInstances[0].teardownResource).toHaveBeenCalledTimes(1)
   })
 
+  it('stops loading then closes a late handle once on the original connection', async () => {
+    vi.useFakeTimers()
+    let resolveOpen!: (value: unknown) => void
+    sendConnectionRequest.mockReturnValueOnce(new Promise(resolve => { resolveOpen = resolve }))
+    const view = render(chat())
+    await act(async () => { await vi.advanceTimersByTimeAsync(40_000) })
+    expect(view.getByRole('status', { busy: true })).toBeTruthy()
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000) })
+    expect(view.queryByRole('status', { busy: true })).toBeNull()
+
+    releaseThreadConnection(threadId)
+    useConnectionStore.setState({ connectionKey: 'other', connectionId: 'other-1' })
+    await act(async () => resolveOpen(openResult('late-view')))
+    expect(bridgeInstances).toHaveLength(0)
+    view.unmount()
+    expect(sendConnectionRequest.mock.calls.filter(([, method]) => method === 'mcpApp/view/close')).toEqual([
+      ['project', 'mcpApp/view/close', { viewHandle: 'late-view' }, undefined, { connectionId: 'project-1' }]
+    ])
+  })
+
   it('closes a late open response on its original connection after switching threads', async () => {
     let resolveOpen!: (value: unknown) => void
     sendConnectionRequest.mockReturnValueOnce(new Promise(resolve => { resolveOpen = resolve }))
@@ -206,7 +227,7 @@ describe('McpAppView in a followed chat', () => {
       'project', 'mcpApp/view/close', { viewHandle: 'late-view' }, undefined, { connectionId: 'project-1' }
     )
     expect(sendConnectionRequest).toHaveBeenCalledWith(
-      'chats', 'mcpApp/view/open', expect.objectContaining({ threadId: 'other-thread' }), expect.anything(), { connectionId: 'chats-1' }
+      'chats', 'mcpApp/view/open', expect.objectContaining({ threadId: 'other-thread' }), null, { connectionId: 'chats-1' }
     )
   })
 })
@@ -240,7 +261,7 @@ describe('McpAppView', () => {
     await waitFor(() => expect(sendRequest).toHaveBeenCalledWith(
       'mcpApp/view/open',
       { threadId: 'thread-1', turnId: 'turn-1', itemId: 'item-1' },
-      15_000
+      null
     ))
     expect(container.querySelector('iframe')).toBeNull()
     await act(async () => resolveOpen(openResult('view-1')))
@@ -351,7 +372,7 @@ describe('McpAppView', () => {
     await waitFor(() => expect(sendRequest).toHaveBeenCalledWith(
       'mcpApp/view/open',
       { threadId: 'thread-2', turnId: 'turn-1', itemId: 'item-1' },
-      15_000
+      null
     ))
     await waitFor(() => expect(bridgeInstances).toHaveLength(2))
     expect(bridgeInstances[0].teardownResource).toHaveBeenCalledTimes(1)

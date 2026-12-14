@@ -1975,7 +1975,9 @@ These methods implement the MCP Apps `io.modelcontextprotocol/ui` `2026-01-26` h
 
 #### 22.10.1 `mcpApp/view/open`
 
-Params `threadId`, `turnId`, `itemId`. The server validates the item, persisted association, current registration and authority, resource declaration, and runtime; reads the declared resource with an independent bounded timeout; and returns a new `viewHandle`, the `resource` (absolute `ui://` URI matching the declaration, MIME `text/html;profile=mcp-app`, exactly one of `text` or `blob`, and `_meta.ui` with CSP, permissions, domain, and border preference), `toolInput`, and `toolResult`. No previous handle or view state is restored. A resource timeout reports `resource_timeout` without changing the server's ready state.
+Params `threadId`, `turnId`, `itemId`. The server validates the item, persisted association, current registration and authority, resource declaration, and runtime. The resource read has its own timeout starting when the target server is ready. A timeout reports `resource_timeout` without changing the server's ready state.
+
+Each open returns a fresh View with a new `viewHandle`, the `resource` (absolute `ui://` URI matching the declaration, MIME `text/html;profile=mcp-app`, exactly one of `text` or `blob`, and `_meta.ui` with CSP, permissions, domain, and border preference), `toolInput`, and `toolResult`. A cancelled or failed open releases any handle it registered.
 
 #### 22.10.2 `mcpApp/view/resource/read`
 

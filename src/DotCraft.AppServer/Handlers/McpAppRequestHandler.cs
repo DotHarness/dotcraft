@@ -145,39 +145,43 @@ internal sealed class McpAppRequestHandler : IAppServerDomainHandler, IDisposabl
             Manager = manager
         });
 
-        // Close the publication race between the initial authority check/resource read and
-        // capability registration. A change before Add is observed here; a change after Add is
-        // observed by the snapshot/status subscriptions.
-        var latestSnapshot = await _snapshots!.GetEffectiveToolSnapshotAsync(threadId, cancellationToken).ConfigureAwait(false);
-        var latestGeneration = await manager.GetGenerationAsync(payload.Server, cancellationToken).ConfigureAwait(false);
-        var newerRevisionPublished = _publishedSnapshotRevisions.TryGetValue(state.ThreadId, out var publishedRevision)
-                                      && publishedRevision != state.SnapshotRevision;
-        if (latestGeneration != generation || newerRevisionPublished || !HasCurrentAuthority(latestSnapshot, state))
+        try
         {
-            if (_views.Close(state.Handle, out var staleState) && staleState is not null)
-                staleState.Dispose();
-            throw McpAppViewErrors.Create(
-                latestGeneration != generation ? "stale" : "revoked",
-                latestGeneration != generation
-                    ? "The MCP server generation changed."
-                    : "The MCP App tool authority is no longer valid.");
-        }
-
-        return new Contract.McpAppViewOpenResult
-        {
-            ViewHandle = state.Handle,
-            Resource = McpAppContractMapper.ToContract(resource!),
-            ToolInput = McpAppContractMapper.ToElement(payload.Arguments?.DeepClone().AsObject() ?? []),
-            ToolResult = new Contract.McpAppToolResult
+            var latestSnapshot = await _snapshots!.GetEffectiveToolSnapshotAsync(threadId, cancellationToken).ConfigureAwait(false);
+            var latestGeneration = await manager.GetGenerationAsync(payload.Server, cancellationToken).ConfigureAwait(false);
+            var newerRevisionPublished = _publishedSnapshotRevisions.TryGetValue(state.ThreadId, out var publishedRevision)
+                                          && publishedRevision != state.SnapshotRevision;
+            if (latestGeneration != generation || newerRevisionPublished || !HasCurrentAuthority(latestSnapshot, state))
             {
-                Content = McpAppContractMapper.ToElement(payload.Content?.DeepClone().AsArray() ?? []),
-                StructuredContent = OmitIfNull(McpAppContractMapper.ToNullableElement(payload.StructuredContent?.DeepClone())),
-                Meta = OmitIfNull(McpAppContractMapper.ToNullableElement(payload.Meta?.DeepClone())),
-                IsError = payload.IsError == true,
-                ErrorCode = OmitIfNull(payload.ErrorCode),
-                ErrorMessage = OmitIfNull(payload.ErrorMessage)
+                throw McpAppViewErrors.Create(
+                    latestGeneration != generation ? "stale" : "revoked",
+                    latestGeneration != generation
+                        ? "The MCP server generation changed."
+                        : "The MCP App tool authority is no longer valid.");
             }
-        };
+
+            return new Contract.McpAppViewOpenResult
+            {
+                ViewHandle = state.Handle,
+                Resource = McpAppContractMapper.ToContract(resource!),
+                ToolInput = McpAppContractMapper.ToElement(payload.Arguments?.DeepClone().AsObject() ?? []),
+                ToolResult = new Contract.McpAppToolResult
+                {
+                    Content = McpAppContractMapper.ToElement(payload.Content?.DeepClone().AsArray() ?? []),
+                    StructuredContent = OmitIfNull(McpAppContractMapper.ToNullableElement(payload.StructuredContent?.DeepClone())),
+                    Meta = OmitIfNull(McpAppContractMapper.ToNullableElement(payload.Meta?.DeepClone())),
+                    IsError = payload.IsError == true,
+                    ErrorCode = OmitIfNull(payload.ErrorCode),
+                    ErrorMessage = OmitIfNull(payload.ErrorMessage)
+                }
+            };
+        }
+        catch
+        {
+            if (_views.Close(state.Handle, out var abandoned))
+                abandoned?.Dispose();
+            throw;
+        }
     }
 
     private async Task<object?> ReadResourceAsync(

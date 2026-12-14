@@ -114,6 +114,7 @@ public sealed partial class SessionService
                     WaitForRuntimeRefresh = ct => threadRuntimeState.McpRefresh.WaitAsync(ct),
                     StdioConnectionPool = _threadStdioConnections,
                     CatalogCache = _mcpCatalogCache,
+                    CatalogOwner = string.IsNullOrWhiteSpace(thread.UserId) ? null : (thread.OriginChannel, thread.UserId),
                     DeferCachedHttp = IsSubAgentThread(thread),
                     PluginConnections = PluginMcpConnections
                 };

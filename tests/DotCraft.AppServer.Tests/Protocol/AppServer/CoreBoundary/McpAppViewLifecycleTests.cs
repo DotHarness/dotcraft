@@ -16,7 +16,7 @@ using Xunit;
 
 namespace DotCraft.Tests.Sessions.Protocol.AppServer;
 
-public sealed class McpAppViewLifecycleTests : IDisposable
+public sealed partial class McpAppViewLifecycleTests : IDisposable
 {
     private readonly string _tempDir = Path.Combine(Path.GetTempPath(), $"McpAppViewTests_{Guid.NewGuid():N}");
 

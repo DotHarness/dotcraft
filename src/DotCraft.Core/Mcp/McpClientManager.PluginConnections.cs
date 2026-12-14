@@ -48,7 +48,7 @@ public sealed partial class McpClientManager
         try
         {
             var result = await _connectServer(config, cancellationToken).ConfigureAwait(false);
-            return reservation is null ? result : result with { Client = AttachPluginOwnership(result.Client, ref reservation) };
+            return AttachPluginOwnership(result, ref reservation);
         }
         finally
         {
@@ -56,14 +56,14 @@ public sealed partial class McpClientManager
         }
     }
 
-    private static IAsyncDisposable AttachPluginOwnership(
-        IAsyncDisposable client, ref McpPluginConnections.Reservation? reservation)
+    private static McpConnectionResult AttachPluginOwnership(
+        McpConnectionResult result, ref McpPluginConnections.Reservation? reservation)
     {
         if (reservation is null)
-            return client;
+            return result;
 
-        var owned = reservation.Attach(client);
+        var owned = reservation.Attach(result.Client);
         reservation = null;
-        return owned;
+        return result with { Client = owned };
     }
 }
