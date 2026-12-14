@@ -186,7 +186,7 @@ public sealed class RemoteToolHostServeTests
             ["yieldTimeMs"] = 1
         });
         Assert.True(started.Success, started.Error?.Message);
-        var sessionId = ReadSessionId(started.Content);
+        var sessionId = ReadLine(started.Content, "Session ID:");
 
         var result = await InvokeAsync(client, connected.Route, writeStdin, "stdin", new JsonObject
         {
@@ -197,6 +197,47 @@ public sealed class RemoteToolHostServeTests
 
         Assert.NotEqual(RemoteToolErrorCodes.RemotePolicyDenied, result.Error?.Code);
         Assert.True(result.Success, result.Error?.Message);
+    }
+
+    [Fact]
+    public async Task ReadFile_ReadsOwnSessionData_ButNotAnotherSessions_AndNeverWrites()
+    {
+        using var home = new TemporaryDirectory();
+        using var workspace = new TemporaryDirectory();
+        var storage = new RemoteToolHostStorage(home.Path);
+        RemoteToolHostTestHost.Setup(
+            storage,
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["repo"] = workspace.Path });
+        var foreign = Path.Combine(storage.RootPath, "workspaces", "repo", "sessions", "session_other", "terminals", "other.log");
+        Directory.CreateDirectory(Path.GetDirectoryName(foreign)!);
+        await File.WriteAllTextAsync(foreign, "foreign-output");
+
+        await using var server = new RemoteToolHostTestServer(storage);
+        await using var client = server.CreateClient();
+        var registrations = await RemoteToolHostTestHost.AgentRegistrationsAsync(workspace.Path, home.Path);
+        client.UpdateRemoteToolSnapshot("thread", new EffectiveToolSnapshotBuilder().Build(registrations, 1));
+        var route = (await client.ConnectAsync("thread", server.PeerId, "repo")).Route;
+        var exec = registrations.Single(item => item.Definition.Name.Name == "Exec");
+        var read = registrations.Single(item => item.Definition.Name.Name == "ReadFile");
+
+        var started = await InvokeAsync(client, route, exec, "exec", new JsonObject
+        {
+            ["command"] = "echo terminal-log-marker",
+            ["runInBackground"] = true,
+            ["yieldTimeMs"] = 5000
+        });
+        Assert.True(started.Success, started.Error?.Message);
+        var log = ReadLine(started.Content, "Output path:");
+
+        var own = await InvokeAsync(client, route, read, "own", new JsonObject { ["path"] = log });
+        var other = await InvokeAsync(client, route, read, "other", new JsonObject { ["path"] = foreign });
+        var write = await InvokeAsync(client, route, registrations.Single(item => item.Definition.Name.Name == "WriteFile"), "write",
+            new JsonObject { ["path"] = Path.Combine(Path.GetDirectoryName(log)!, "planted.log"), ["content"] = "x" });
+
+        Assert.True(own.Success, own.Error?.Message);
+        Assert.Contains("terminal-log-marker", own.Content, StringComparison.Ordinal);
+        Assert.Equal(RemoteToolErrorCodes.RemotePolicyDenied, other.Error?.Code);
+        Assert.Equal(RemoteToolErrorCodes.RemotePolicyDenied, write.Error?.Code);
     }
 
     [Fact]
@@ -268,12 +309,12 @@ public sealed class RemoteToolHostServeTests
                 DateTimeOffset.UtcNow),
             arguments);
 
-    private static string ReadSessionId(string? content)
+    private static string ReadLine(string? content, string label)
     {
         var line = (content ?? string.Empty)
             .Split('\n')
-            .FirstOrDefault(item => item.StartsWith("Session ID:", StringComparison.Ordinal));
+            .FirstOrDefault(item => item.StartsWith(label, StringComparison.Ordinal));
         Assert.NotNull(line);
-        return line!["Session ID:".Length..].Trim();
+        return line![label.Length..].Trim();
     }
 }

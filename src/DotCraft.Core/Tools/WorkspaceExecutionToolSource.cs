@@ -18,7 +18,7 @@ public sealed class WorkspaceExecutionToolSource(
     IBackgroundTerminalService backgroundTerminalService,
     PathBlacklist? pathBlacklist = null,
     LspServerManager? lspServerManager = null,
-    string? userDataPath = null,
+    IReadOnlyList<string>? trustedReadPaths = null,
     IApprovalService? approvalService = null,
     bool notifyLspOnFileChanges = true,
     bool managedFileSearch = false) : AIFunctionToolSource
@@ -44,7 +44,7 @@ public sealed class WorkspaceExecutionToolSource(
             config.Tools.File.MaxFileSize,
             approvalService,
             pathBlacklist,
-            trustedReadPaths: userDataPath == null ? [] : [userDataPath],
+            trustedReadPaths: trustedReadPaths ?? [],
             lspServerManager: notifyLspOnFileChanges ? lspServerManager : null,
             ripgrepPath: config.Tools.File.RipgrepPath,
             searchTimeout: fileSearchTimeout,

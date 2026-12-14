@@ -288,6 +288,11 @@ snapshot:
 A completion notice owed when the terminal ends is sent before its `completed` event, so a client that
 has the ending also has its notice.
 
+The log path that an `Exec` result or a completion notice names lies in the session's data directory
+`workspaces/<workspaceId>/sessions/<sessionId>/` (§9). Like the artifact root (§7), that directory is a
+trusted read path of its owning execution runtime, so remote `ReadFile` can read the complete output. It
+is unavailable to other sessions and is never writable by tools.
+
 Snapshots carry the Host's session-scoped Thread id; the execution session correlates events by
 terminal session id with the Thread, Turn, and call that started the terminal. An event can arrive before
 the result of the `Exec` that started its terminal, so the execution session holds it until that result

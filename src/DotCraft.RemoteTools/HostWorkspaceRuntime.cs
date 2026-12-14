@@ -101,7 +101,8 @@ internal sealed class HostWorkspaceRuntime : IAsyncDisposable
                     config,
                     DotCraftPaths.Create(workspacePath, workspaceData, hostDataPath));
             }
-            var registrations = await CreateSource(config, terminals, lsp, Path.Combine(hostDataPath, "artifacts", executionSessionId))
+            var registrations = await CreateSource(config, terminals, lsp,
+                    [Path.Combine(hostDataPath, "artifacts", executionSessionId), workspaceData])
                 .GetRegistrationsAsync(
                     CreatePlanningContext(workspaceId, workspacePath, workspaceData, catalogRevision),
                     cancellationToken)
@@ -147,7 +148,7 @@ internal sealed class HostWorkspaceRuntime : IAsyncDisposable
             : null;
         try
         {
-            var registrations = await CreateSource(config, new DeclarationOnlyTerminals(), lsp, hostDataPath)
+            var registrations = await CreateSource(config, new DeclarationOnlyTerminals(), lsp, [hostDataPath])
                 .GetRegistrationsAsync(
                     CreatePlanningContext(
                         CatalogProbeWorkspaceId,
@@ -186,12 +187,12 @@ internal sealed class HostWorkspaceRuntime : IAsyncDisposable
         AppConfig config,
         IBackgroundTerminalService terminals,
         LspServerManager? lsp,
-        string hostDataPath) => new(
+        IReadOnlyList<string> trustedReadPaths) => new(
             config,
             terminals,
             pathBlacklist: new PathBlacklist(config.Security.BlacklistedPaths),
             lspServerManager: lsp,
-            userDataPath: hostDataPath,
+            trustedReadPaths: trustedReadPaths,
             approvalService: new HostInvocationApprovalService(),
             notifyLspOnFileChanges: false,
             managedFileSearch: true);
