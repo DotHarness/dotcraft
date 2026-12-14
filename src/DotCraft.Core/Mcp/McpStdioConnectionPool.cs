@@ -50,10 +50,10 @@ internal sealed class McpStdioConnectionPool
             if (creator || !entry.Declined.Task.IsCompleted)
             {
                 var started = await entry.Startup.WaitAsync(cancellationToken);
-                var tools = creator
-                    ? started.Tools
-                    : await ListSharedToolsAsync(entry, started.ProtocolClient!, cancellationToken);
-                return started with { Client = lease, Tools = tools };
+                if (creator)
+                    return started with { Client = lease };
+                var (tools, policy) = await ListSharedToolsAsync(entry, started.ProtocolClient!, cancellationToken);
+                return started with { Client = lease, Tools = tools, CatalogPolicy = policy };
             }
         }
         catch
@@ -94,7 +94,8 @@ internal sealed class McpStdioConnectionPool
             oauthOptions: null, userDataPath: null, cancellationToken, launch, declineSharing);
         try
         {
-            return new McpConnectionResult(client, await ListToolsAsync(client, cancellationToken),
+            var (tools, policy) = await McpToolDiscovery.ListAsync(client, cancellationToken);
+            return new McpConnectionResult(client, tools, CatalogPolicy: policy,
                 HasSessionId: !string.IsNullOrWhiteSpace(client.SessionId), ProtocolClient: client,
                 AuthStatus: McpProtocolClientFactory.HasConfiguredBearerToken(server)
                     ? McpAuthenticationStatuses.BearerToken
@@ -107,12 +108,12 @@ internal sealed class McpStdioConnectionPool
         }
     }
 
-    private async Task<IReadOnlyList<AIFunction>> ListSharedToolsAsync(
+    private async Task<(IReadOnlyList<AIFunction>, McpCatalogCachePolicy)> ListSharedToolsAsync(
         Entry entry, McpClient client, CancellationToken cancellationToken)
     {
         try
         {
-            return await ListToolsAsync(client, cancellationToken);
+            return await McpToolDiscovery.ListAsync(client, cancellationToken);
         }
         catch (IOException ex)
         {
@@ -121,9 +122,6 @@ internal sealed class McpStdioConnectionPool
             throw new McpSharedDiscoveryDisconnectedException(ex);
         }
     }
-
-    private static async Task<IReadOnlyList<AIFunction>> ListToolsAsync(McpClient client, CancellationToken cancellationToken) =>
-        [.. await client.ListToolsAsync(cancellationToken: cancellationToken)];
 
     private void Decline(Entry entry)
     {

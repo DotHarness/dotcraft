@@ -33,6 +33,7 @@ public sealed partial class McpClientManager
             {
                 var removed = _servers[name];
                 _servers.Remove(name);
+                Interlocked.Increment(ref _catalogRevision);
                 CancelStartupUnsafe(removed);
                 CollectClientUnsafe(removed, clientsToDispose);
             }
@@ -48,6 +49,7 @@ public sealed partial class McpClientManager
                     state.Config = config;
                     state.ConnectionIdentity = identity;
                     state.Status.Origin = config.Origin.Clone();
+                    RefreshCachedCatalogUnsafe(state);
                     continue;
                 }
 
@@ -58,9 +60,21 @@ public sealed partial class McpClientManager
                 }
                 state = CreateServerState(config, identity);
                 _servers[config.Name] = state;
+                Interlocked.Increment(ref _catalogRevision);
                 if (!config.Enabled)
+                {
                     statuses.Add(CloneStatus(state.Status));
-                else if (!TryStartConnectInBackgroundUnsafe(state, launch))
+                    continue;
+                }
+
+                state.CachedCatalog = CatalogCache?.Find(identity, config, CatalogOwner);
+                if (state.CachedCatalog is not null && (config.NormalizedTransport == "stdio" || DeferCachedHttp))
+                {
+                    state.Status.StartupState = "idle";
+                    state.DeferredLaunch = launch;
+                    continue;
+                }
+                if (!TryStartConnectInBackgroundUnsafe(state, launch))
                     _servers.Remove(config.Name);
             }
             RebuildToolIndexUnsafe();
@@ -160,6 +174,8 @@ public sealed partial class McpClientManager
         state.ConnectionIdentity.Configuration == identity.Configuration
         && (state.Status.StartupState == "ready" || state.ConnectionIdentity.Credentials == identity.Credentials)
         && state.ProtocolClient?.Completion.IsCompleted != true
+        && (state.Status.StartupState != "idle" || state.CachedCatalog is { } cached
+            && cached.Tools.Any(tool => config.ContributesTool(tool.Name)))
         && !state.RetryOnNextPreparation
         && (state.Status.StartupState != "starting" || GetStartupTimeout(state.Config) == GetStartupTimeout(config));
 
@@ -194,6 +210,8 @@ public sealed partial class McpClientManager
         var generation = state.Generation;
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCts.Token);
         state.StartupCancellation = cancellation;
+        state.Status.StartupState = "starting";
+        state.DeferredLaunch = null;
         var task = Task.Run(async () =>
         {
             try
@@ -222,6 +240,7 @@ public sealed partial class McpClientManager
                 cancellation.Dispose();
             }
         }, CancellationToken.None);
+        state.Startup = task;
         TrackBackgroundTaskUnsafe(task);
         return true;
     }
@@ -230,11 +249,10 @@ public sealed partial class McpClientManager
         McpServerConfig config, McpConnectionIdentity identity, McpStdioLaunch? launch,
         long generation, McpPluginConnections.Reservation? reservation, CancellationToken lifetimeToken)
     {
-        IAsyncDisposable? client = null;
+        McpConnectionResult? result = null;
         try
         {
             await UpdateStatusAsync(config.Name, generation, CreateStatus(config, "starting"), lifetimeToken);
-            McpConnectionResult? result = null;
             McpServerStatusSnapshot status;
             var retryOnNextPreparation = false;
             var startup = new Stopwatch();
@@ -251,7 +269,7 @@ public sealed partial class McpClientManager
                     startup.Start();
                     result = await _connectServer(config, timeout.Token);
                 }
-                client = AttachPluginOwnership(result.Client, ref reservation);
+                result = AttachPluginOwnership(result, ref reservation);
                 if (result.RecoveredFromStaleSession)
                     _logger?.LogInformation("MCP connection to {ServerName} recovered from stale session during startup/listTools", config.Name);
                 status = CreateStatus(config, "ready");
@@ -288,15 +306,14 @@ public sealed partial class McpClientManager
             if (startup.IsRunning)
                 status.StartupDurationMs = startup.ElapsedMilliseconds;
             var accepted = await ApplyConnectResultAsync(config, generation, status,
-                result?.Tools ?? [], client, result?.HasSessionId ?? false, result?.ProtocolClient,
-                result?.Resources ?? [], result?.ResourceTemplates ?? [], retryOnNextPreparation, lifetimeToken);
+                status.StartupState == "ready" ? result : null, retryOnNextPreparation, lifetimeToken);
             if (accepted)
-                client = null;
+                result = null;
         }
         finally
         {
-            if (client is not null)
-                await DisposeClientAsync(client);
+            if (result is not null)
+                await DisposeClientAsync(result.Client);
             reservation?.Dispose();
         }
     }

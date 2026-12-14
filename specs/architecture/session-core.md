@@ -1199,7 +1199,7 @@ Every host that exposes mode switching must provide per-thread plan persistence,
 
 Connection ownership and reconciliation follow [Tool Architecture §12](tools-architecture.md#12-mcp-architecture).
 
-- **Prepare**: thread creation/resume or execution preparation waits for effective server startup to settle and publishes ready tools. Individual server failures do not block agent construction. `GetThread` and history reads do not connect servers; explicit MCP discovery may prepare connections.
+- **Prepare**: creation, fork and resume reconcile MCP without waiting for discovery. Optional servers share a one-second discovery window on the first Turn. Late results appear in subsequent snapshots without changing the executing Turn. `GetThread` and history reads do not connect servers. Explicit discovery may wait for the requested inventory.
 - **Retain**: Turn completion/cancellation and agent rebuilds preserve unchanged connections in the loaded runtime.
 - **Release**: archive, deletion, idle unloading, and host shutdown cancel the thread's startup waits and operations, release its MCP leases, and await their cleanup. Builds and release share the thread's agent lock. Loading a released runtime acquires new leases.
 

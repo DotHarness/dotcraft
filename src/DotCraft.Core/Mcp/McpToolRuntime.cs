@@ -11,17 +11,22 @@ namespace DotCraft.Mcp;
 internal sealed class McpGenerationLease(
     McpClientManager manager,
     string serverName,
-    long generation) : IToolBindingLease
+    long generation,
+    McpCatalogTool? cachedTool) : IToolBindingLease
 {
     public async ValueTask<ToolBindingLeaseResult> CheckAsync(
         ToolInvocationContext context,
         CancellationToken cancellationToken = default)
     {
         var current = await manager.GetGenerationAsync(serverName, cancellationToken);
-        return current == generation
-            ? ToolBindingLeaseResult.Available
-            : ToolBindingLeaseResult.Unavailable(
+        if (current != generation)
+            return ToolBindingLeaseResult.Unavailable(
                 $"MCP server '{serverName}' generation {generation} is no longer active.");
+        if (cachedTool is not null &&
+            !await manager.VerifyCachedToolAsync(serverName, generation, cachedTool, cancellationToken))
+            return ToolBindingLeaseResult.Unavailable(
+                $"MCP tool '{cachedTool.SourceToolName}' on '{serverName}' is unavailable or its definition changed.");
+        return ToolBindingLeaseResult.Available;
     }
 }
 

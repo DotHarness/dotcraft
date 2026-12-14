@@ -34,6 +34,12 @@ public sealed partial class SessionService
         if (isExplicit || !_hasExplicitDefaultAgent || _forcePerThreadAgents || runtime.ToolSnapshotDirty
             || (modelRuntime is not null && runtime.Agent is not null))
             await EnsurePerThreadAgentIfMissingAsync(runtime.Thread.Id, runtime.Thread, ct, modelRuntime).ConfigureAwait(false);
+        if (runtime.McpManager is { } mcp)
+        {
+            await mcp.WaitForOptionalCatalogAsync(ct).ConfigureAwait(false);
+            if (runtime.ToolSnapshotDirty)
+                await EnsurePerThreadAgentIfMissingAsync(runtime.Thread.Id, runtime.Thread, ct, modelRuntime).ConfigureAwait(false);
+        }
         TurnExecutionResources resources;
         using (await AcquireThreadAgentLockAsync(runtime.Thread.Id, ct).ConfigureAwait(false))
         {

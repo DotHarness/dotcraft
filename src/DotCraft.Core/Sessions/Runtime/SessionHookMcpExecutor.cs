@@ -29,6 +29,9 @@ internal sealed class SessionHookMcpExecutor(
             : null;
         manager = temporary ?? manager;
 
+        if (!request.SkipIfDormant)
+            await manager.EnsureServerReadyAsync(request.Server, ct).ConfigureAwait(false);
+
         var (exists, enabled, isReady, hasBeenInvoked) = await manager
             .TryGetServerInvocationStateAsync(request.Server, ct)
             .ConfigureAwait(false);

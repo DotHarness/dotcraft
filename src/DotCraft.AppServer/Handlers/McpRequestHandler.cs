@@ -155,7 +155,12 @@ internal sealed class McpRequestHandler(
         if (threadManager != null)
         {
             var (page, next) = GetPage(await threadManager.ListStatusesAsync(ct), p, static status => status.Name);
-            return await BuildStatusListAsync(threadManager, page, next, includeFullInventory, ct);
+            await Task.WhenAll(page.Where(static status => status.Enabled)
+                .Select(status => threadManager.EnsureServerReadyAsync(status.Name, ct)));
+
+            var names = page.Select(static status => status.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var current = (await threadManager.ListStatusesAsync(ct)).Where(status => names.Contains(status.Name)).ToArray();
+            return await BuildStatusListAsync(threadManager, current, next, includeFullInventory, ct);
         }
 
         var (servers, nextCursor) = GetPage(await mcpClientManager.ListConfigsAsync(ct), p, static server => server.Name);
@@ -280,6 +285,10 @@ internal sealed class McpRequestHandler(
                 arguments[name] = JsonNode.Parse(value.GetRawText());
         }
 
+        if (threadMcpRuntimeService != null
+            && await threadMcpRuntimeService.GetEffectiveMcpRuntimeAsync(threadId, ct) is { } manager)
+            await manager.EnsureServerReadyAsync(serverName, ct);
+
         var snapshot = await threadToolSnapshots.GetEffectiveToolSnapshotAsync(threadId, ct);
         var registration = snapshot.Registrations.Values.SingleOrDefault(candidate =>
             candidate.Definition.Id.Kind == ToolSourceKind.Mcp
@@ -333,6 +342,8 @@ internal sealed class McpRequestHandler(
         await using var temporary = threadManager == null
             ? await mcpClientManager.OpenTemporaryAsync([server], ct)
             : null;
+        if (threadManager != null)
+            await threadManager.EnsureServerReadyAsync(server.Name, ct);
         var runtimeStatus = (await (temporary ?? owner).ListStatusesAsync(ct))
             .FirstOrDefault(status => string.Equals(status.Name, name, StringComparison.OrdinalIgnoreCase));
         if (runtimeStatus == null

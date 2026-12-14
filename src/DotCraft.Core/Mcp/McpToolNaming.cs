@@ -71,7 +71,7 @@ public static class McpToolNaming
     /// resolution is independent of enumeration order.
     /// </summary>
     internal static IReadOnlyList<McpToolIdentity> NormalizeBatch(
-        IEnumerable<McpToolIdentityInput> identities)
+        IEnumerable<McpToolIdentityInput> identities, IReadOnlyList<McpServerConfig>? servers = null)
     {
         ArgumentNullException.ThrowIfNull(identities);
         var inputs = identities.ToArray();
@@ -81,10 +81,11 @@ public static class McpToolNaming
         ValidateServerDeclarations(inputs);
 
         var namespaceBases = inputs
-            .Select(static input => new NamespaceCandidate(
-                input.SourceIdentity,
-                NamespacePrefix + SanitizeComponent(input.DeclaredName ?? input.RuntimeName),
-                NamespacePrefix + (input.DeclaredName ?? input.RuntimeName)))
+            .Select(static input => (input.SourceIdentity, Name: input.DeclaredName ?? input.RuntimeName))
+            .Concat((servers ?? []).Where(server => server.Enabled)
+                .Select(server => (SourceIdentity: $"server:{server.Name}", Name: server.Origin.DeclaredName ?? server.Name)))
+            .Select(static server => new NamespaceCandidate(server.SourceIdentity,
+                NamespacePrefix + SanitizeComponent(server.Name), NamespacePrefix + server.Name))
             .Distinct()
             .ToArray();
         var collidingNamespaceBases = namespaceBases

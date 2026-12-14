@@ -34,7 +34,7 @@ public sealed partial class AppServerConnection
     public void QueueMcpStatus(IAppServerTransport transport, string? threadId, McpServerStatusSnapshot server)
     {
         const string method = Contract.AppServerMethodNames.McpServerStartupStatusUpdated;
-        if (IsClosed || !ShouldSendNotification(method))
+        if (server.StartupState == "idle" || IsClosed || !ShouldSendNotification(method))
             return;
 
         lock (_openingMcp)

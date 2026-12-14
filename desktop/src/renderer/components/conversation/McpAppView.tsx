@@ -26,7 +26,7 @@ import { openDesktopPluginUrl } from '../../plugins/desktopPluginOpenUrl'
 import { mcpAppHostStyles } from './mcpAppHostStyles'
 
 const ACTION_TIMEOUT_MS = 120_000
-const OPEN_TIMEOUT_MS = 15_000
+const OPEN_TIMEOUT_MS = 50_000
 const SANDBOX_READY_TIMEOUT_MS = 10_000
 const INITIALIZE_TIMEOUT_MS = 15_000
 const DATA_DELIVERY_TIMEOUT_MS = 15_000
@@ -176,11 +176,16 @@ function McpAppViewImpl({ item, threadId, turnId }: McpAppViewProps): JSX.Elemen
       return
     }
     let cancelled = false
+    // Bound the wait locally so the wire can still deliver a handle for cleanup.
+    const openTimer = window.setTimeout(() => {
+      cancelled = true
+      setStatus('failed')
+    }, OPEN_TIMEOUT_MS)
     void request('mcpApp/view/open', {
       threadId,
       turnId,
       itemId: item.id
-    }, OPEN_TIMEOUT_MS).then((result) => {
+    }, null).then((result) => {
       if (cancelled) {
         const handle = result.viewHandle
         if (handle) void request('mcpApp/view/close', { viewHandle: handle }).catch(() => {})
@@ -197,9 +202,10 @@ function McpAppViewImpl({ item, threadId, turnId }: McpAppViewProps): JSX.Elemen
       }
       setError(reason instanceof Error ? reason.message : String(reason))
       setStatus('failed')
-    })
+    }).finally(() => window.clearTimeout(openTimer))
     return () => {
       cancelled = true
+      window.clearTimeout(openTimer)
     }
   }, [item.id, item.mcpAppResourceUri, item.status, request, threadId, turnId])
 

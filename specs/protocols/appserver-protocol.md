@@ -1969,13 +1969,15 @@ Validates and probes a temporary configuration without persisting it. Result `{ 
 
 These methods implement the MCP Apps `io.modelcontextprotocol/ui` `2026-01-26` host boundary. Both server and client must advertise `mcpApps`. They are separate from the runtime methods in Section 22.8.
 
-- Only a terminal `mcpToolCall` whose persisted UI association still matches the current MCP registration and authority is eligible; `view/open` loads the thread when needed and rejects other items.
+- Only a terminal `mcpToolCall` whose persisted UI association still matches the current MCP registration and authority is eligible. Before reading the resource, `view/open` checks the binding lease against the live tool even when a running Turn retains a cached registration. This applies to both successful and failed calls.
 - Every `viewHandle` is random and connection-owned, and internally binds thread, Turn, Item, server and origin, MCP generation, binding identity, authority revision, raw source tool identity, and resource URI. None of these appear as request parameters.
 - Disconnect, thread archive/delete, successful `thread/rollback`, MCP generation replacement, binding revoke, plugin disable, configuration replacement, and close invalidate affected handles immediately; a reconnected same-named server cannot revive them.
 
 #### 22.10.1 `mcpApp/view/open`
 
-Params `threadId`, `turnId`, `itemId`. The server validates the item, persisted association, current registration and authority, resource declaration, and runtime; reads the declared resource with an independent bounded timeout; and returns a new `viewHandle`, the `resource` (absolute `ui://` URI matching the declaration, MIME `text/html;profile=mcp-app`, exactly one of `text` or `blob`, and `_meta.ui` with CSP, permissions, domain, and border preference), `toolInput`, and `toolResult`. No previous handle or view state is restored. A resource timeout reports `resource_timeout` without changing the server's ready state.
+Params `threadId`, `turnId`, `itemId`. The server validates the item, persisted association, current registration and authority, resource declaration, and runtime. The resource read has its own timeout starting when the target server is ready. A timeout reports `resource_timeout` without changing the server's ready state.
+
+Each open returns a fresh View with a new `viewHandle`, the `resource` (absolute `ui://` URI matching the declaration, MIME `text/html;profile=mcp-app`, exactly one of `text` or `blob`, and `_meta.ui` with CSP, permissions, domain, and border preference), `toolInput`, and `toolResult`. A cancelled or failed open releases any handle it registered.
 
 #### 22.10.2 `mcpApp/view/resource/read`
 
