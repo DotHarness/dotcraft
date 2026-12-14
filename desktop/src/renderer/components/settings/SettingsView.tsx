@@ -361,7 +361,7 @@ export function SettingsView({
 
   const mcpEnabled = capabilities?.mcpManagement === true
   const {
-    mcpStatuses, mcpStartupStats, mcpServers, mcpLoading, mcpError, reloadMcpServers, reloadMcpStatuses
+    mcpStatuses, mcpStartupStats, mcpServers, mcpLoading, mcpError, reloadMcpServers
   } = useMcpManagementData(mcpEnabled && activeSettingsTab === 'mcp')
   const mcpOriginsEnabled = capabilities?.mcpServerOrigins === true
   const hooksEnabled = capabilities?.hooksManagement === true
@@ -796,11 +796,7 @@ export function SettingsView({
 
   useSettingsWorkspaceConfigChangeEffects({
     change: workspaceConfigChange,
-    changeSeq: workspaceConfigChangeSeq,
-    mcpEnabled,
-    reloadMcpData: async () => {
-      await Promise.all([reloadMcpServers(), reloadMcpStatuses()])
-    }
+    changeSeq: workspaceConfigChangeSeq
   })
 
   useEffect(() => {
@@ -965,7 +961,6 @@ export function SettingsView({
         scope: mcpWriteScope(mcpServers.find(server => server.name === editingServerName)),
         server: toContractMcpServer(payload)
       })
-      await Promise.all([reloadMcpServers(), reloadMcpStatuses()])
       addToast(t('settings.savedToast'), 'success')
       cancelMcpEdit()
     } catch (err) {
@@ -983,7 +978,6 @@ export function SettingsView({
         scope: mcpWriteScope(server),
         server: { ...toContractMcpServer(server), enabled: nextEnabled }
       })
-      await Promise.all([reloadMcpServers(), reloadMcpStatuses()])
     } catch (err) {
       addToast(
         `Failed to ${nextEnabled ? 'enable' : 'disable'} MCP server: ${err instanceof Error ? err.message : String(err)}`,
@@ -1000,7 +994,6 @@ export function SettingsView({
     setDeletingMcp(true)
     try {
       await window.api.appServer.sendRequest('mcp/remove', { name, scope: mcpWriteScope(mcpServers.find(server => server.name === name)) })
-      await Promise.all([reloadMcpServers(), reloadMcpStatuses()])
       addToast(t('settings.savedToast'), 'success')
       cancelMcpEdit()
     } catch (err) {
@@ -1026,8 +1019,7 @@ export function SettingsView({
     if (reloadingMcp) return
     setReloadingMcp(true)
     try {
-      await window.api.appServer.sendRequest('config/mcpServer/reload', {})
-      await Promise.all([reloadMcpServers(), reloadMcpStatuses()])
+      await reloadMcpServers()
       addToast(t('settings.mcp.reloaded'), 'success')
     } catch (err) {
       addToast(

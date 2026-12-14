@@ -168,7 +168,7 @@ public sealed partial class SessionService
                 config,
                 options.Cwd,
                 options.RuntimeWorkspaceRoots);
-            var forkedThreadId = SessionIdGenerator.NewThreadId();
+            var forkedThreadId = options.DestinationThreadId ?? SessionIdGenerator.NewThreadId();
             var sourceRequest = owner.TryGetLastPromptRequestSnapshot(source.Id);
             var (forkedTurns, activeSourceTurnId, completedActiveItems) = CloneForkTurns(
                 source, options.ForkPoint, forkedThreadId, source.Id, now);

@@ -111,7 +111,7 @@ public sealed class ThreadSharedMcpSessionTests
         var identity = await McpConnectionIdentity.CreateAsync(config, null, default, launch);
         using var deadline = new CancellationTokenSource(Deadline);
         Task<McpConnectionResult> AcquireAsync() =>
-            pool.ConnectAsync(identity.Configuration, config, launch, null,
+            pool.ConnectAsync(identity.Configuration, config, launch, null, new(),
                 () => CancellationTokenSource.CreateLinkedTokenSource(deadline.Token));
 
         var first = await AcquireAsync();
@@ -150,13 +150,16 @@ public sealed class ThreadSharedMcpSessionTests
         using var original = Process.GetProcessById(originalPid);
 
         await PrepareAsync(joiner);
-        Assert.Equal("error", Assert.Single(await joiner.ListStatusesAsync(deadline.Token)).StartupState);
+        var failed = Assert.Single(await joiner.ListStatusesAsync(deadline.Token));
+        Assert.Equal("error", failed.StartupState);
+        Assert.Null(failed.StartupDurationMs);
         Assert.Empty(joiner.Tools);
         await original.WaitForExitAsync(deadline.Token);
 
         await PrepareAsync(joiner);
         var status = Assert.Single(await joiner.ListStatusesAsync(deadline.Token));
         Assert.True(status.StartupState == "ready", status.LastError);
+        Assert.NotNull(status.StartupDurationMs);
         Assert.Single(joiner.Tools);
         Assert.NotEqual(originalPid, await ReadProcessIdAsync(joiner));
 

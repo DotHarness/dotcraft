@@ -19,7 +19,8 @@ public sealed class ThreadMcpStartupNotificationTests
             harness.Connection.QueueMcpStatus(harness.Transport, id, new() { Name = "board", StartupState = "starting" });
             harness.Connection.QueueMcpStatus(harness.Transport, id, new()
             {
-                Name = "board", StartupState = "error", StartupDurationMs = 0
+                Name = "board", StartupState = "error", StartupDurationMs = 0,
+                Origin = DotCraft.Mcp.McpServerOrigin.Thread(id, "board")
             });
             return Task.FromResult<IReadOnlyList<string>>([]);
         };
@@ -34,6 +35,7 @@ public sealed class ThreadMcpStartupNotificationTests
         CoreAppServerTestHarness.AssertIsNotification(terminal, AppServerMethodNames.McpServerStartupStatusUpdated);
         var update = terminal.RootElement.GetProperty("params");
         Assert.Equal(thread.Id, update.GetProperty("threadId").GetString());
+        Assert.Equal("thread", update.GetProperty("origin").GetProperty("kind").GetString());
         Assert.Equal("failed", update.GetProperty("status").GetString());
         Assert.Equal(0, update.GetProperty("durationMs").GetInt64());
     }

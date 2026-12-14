@@ -10178,6 +10178,13 @@
           "const": null
         },
         {
+          "name": "origin",
+          "type": "core.McpServerOrigin",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
           "name": "status",
           "type": "string",
           "required": false,
@@ -10226,6 +10233,13 @@
         {
           "name": "limit",
           "type": "integer",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "serverName",
+          "type": "string",
           "required": false,
           "nullable": true,
           "const": null

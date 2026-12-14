@@ -16,7 +16,6 @@ internal sealed class McpRequestHandler(
     AppServerMcpConfigService configService,
     IAppServerTransport transport,
     IAppConfigMonitor? appConfigMonitor,
-    Action<McpServerStatusSnapshot>? broadcastMcpStatusChanged,
     IThreadToolDispatchService? threadToolDispatcher,
     IThreadToolSnapshotService? threadToolSnapshots,
     IThreadMcpRuntimeService? threadMcpRuntimeService,
@@ -93,14 +92,6 @@ internal sealed class McpRequestHandler(
             [ConfigChangeRegions.Mcp]);
 
         var updated = await mcpClientManager.GetConfigAsync(server.Name, ct) ?? server;
-        if (!updated.Enabled && broadcastMcpStatusChanged != null)
-        {
-            var status = (await mcpClientManager.ListStatusesAsync(ct))
-                .FirstOrDefault(s => string.Equals(s.Name, updated.Name, StringComparison.OrdinalIgnoreCase));
-            if (status != null)
-                broadcastMcpStatusChanged(status);
-        }
-
         return new Contract.McpUpsertResult { Server = McpContractMapper.ToContract(Stored(updated)) };
     }
 
@@ -160,16 +151,14 @@ internal sealed class McpRequestHandler(
             throw AppServerErrors.InvalidParams("'detail' must be 'full' or 'toolsAndAuthOnly'.");
 
         var threadManager = await GetThreadRuntimeAsync(threadId, Contract.AppServerMethodNames.McpServerStatusList, ct);
-        var cursor = ValueOrDefault(p.Cursor);
-        var limit = Math.Clamp(ValueOrDefault(p.Limit) ?? 100, 1, 500);
         var includeFullInventory = detail is null or "full";
         if (threadManager != null)
         {
-            var (page, next) = GetPage(await threadManager.ListStatusesAsync(ct), cursor, limit);
+            var (page, next) = GetPage(await threadManager.ListStatusesAsync(ct), p, static status => status.Name);
             return await BuildStatusListAsync(threadManager, page, next, includeFullInventory, ct);
         }
 
-        var (servers, nextCursor) = GetPage(await mcpClientManager.ListConfigsAsync(ct), cursor, limit);
+        var (servers, nextCursor) = GetPage(await mcpClientManager.ListConfigsAsync(ct), p, static server => server.Name);
         await using var temporary = await mcpClientManager.OpenTemporaryAsync(servers, ct);
         return await BuildStatusListAsync(temporary, await temporary.ListStatusesAsync(ct), nextCursor, includeFullInventory, ct);
     }
@@ -400,8 +389,14 @@ internal sealed class McpRequestHandler(
                ?? throw AppServerErrors.MethodNotFound(method);
     }
 
-    private static (T[] Page, string? NextCursor) GetPage<T>(IReadOnlyList<T> items, string? cursor, int limit)
+    private static (T[] Page, string? NextCursor) GetPage<T>(
+        IReadOnlyList<T> items, Contract.McpServerStatusListParams parameters, Func<T, string> runtimeName)
     {
+        if (ValueOrDefault(parameters.ServerName) is { } name)
+            items = items.Where(item => string.Equals(runtimeName(item), name, StringComparison.OrdinalIgnoreCase)).ToArray();
+
+        var cursor = ValueOrDefault(parameters.Cursor);
+        var limit = Math.Clamp(ValueOrDefault(parameters.Limit) ?? 100, 1, 500);
         var start = 0;
         if (!string.IsNullOrWhiteSpace(cursor)
             && (!int.TryParse(cursor, System.Globalization.NumberStyles.None,

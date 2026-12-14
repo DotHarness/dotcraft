@@ -78,6 +78,30 @@ describe('MCP management scope', () => {
     expect(result.current.mcpStatuses.server?.startupState).toBe('ready')
   })
 
+  it('refreshes authentication only after successful workspace OAuth on the current connection', async () => {
+    let authStatus = 'notLoggedIn'
+    const sendConnectionRequest = vi.fn(async (_key: string, method: string) => method === 'mcp/list'
+      ? { servers: [] }
+      : { data: [{ ...status('api'), authStatus }] })
+    installDesktopApiMock({ appServer: { sendConnectionRequest } })
+    const { result } = renderHook(() => useMcpManagementData(true))
+    await waitFor(() => expect(result.current.mcpStatuses.api?.authStatus).toBe('notLoggedIn'))
+
+    const method = 'mcpServer/oauthLogin/completed'
+    const scope = { connectionKey: 'A', connectionId: 'A1' }
+    const params = { name: 'api', success: true }
+    act(() => {
+      applyMcpNotification({ method, ...scope, connectionId: 'old', params }, 'en')
+      applyMcpNotification({ method, ...scope, params: { ...params, threadId: 'thread' } }, 'en')
+      applyMcpNotification({ method, ...scope, params: { ...params, success: false } }, 'en')
+    })
+    expect(sendConnectionRequest).toHaveBeenCalledTimes(2)
+
+    authStatus = 'oAuth'
+    act(() => { applyMcpNotification({ method, ...scope, params }, 'en') })
+    await waitFor(() => expect(result.current.mcpStatuses.api?.authStatus).toBe('oAuth'))
+  })
+
   it('refreshes management data only for current unscoped terminal notifications', async () => {
     let currentName = 'initial'
     const sendConnectionRequest = vi.fn(async (_key: string, method: string) =>
@@ -85,16 +109,18 @@ describe('MCP management scope', () => {
     installDesktopApiMock({ appServer: { sendConnectionRequest } })
     const { result } = renderHook(() => useMcpManagementData(true))
     await waitFor(() => expect(Object.keys(result.current.mcpStatuses)).toEqual(['initial']))
-    const initialRevision = useMcpStore.getState().catalogRevision
 
     const method = 'mcpServer/startupStatus/updated'
-    const params = { name: 'initial', status: 'failed', durationMs: 12, threadId: 'thread-A' }
+    const params = { name: 'initial', status: 'failed', durationMs: 12, threadId: 'thread-A', origin: { kind: 'plugin' } }
     act(() => {
       applyMcpNotification({ method, connectionKey: 'A', connectionId: 'A1', params }, 'en')
+      applyMcpNotification({
+        method, connectionKey: 'A', connectionId: 'A1',
+        params: { ...params, origin: { kind: 'thread' }, durationMs: 47 }
+      }, 'en')
       applyMcpNotification({ method, connectionKey: 'A', connectionId: 'old', params: { ...params, durationMs: 99 } }, 'en')
       applyMcpNotification({ method, connectionKey: 'B', connectionId: 'B1', params: { ...params, threadId: null } }, 'en')
     })
-    expect(useMcpStore.getState().catalogRevision).toBe(initialRevision)
     expect(sendConnectionRequest).toHaveBeenCalledTimes(2)
     const measured = result.current.mcpStartupStats.initial
     expect(measured).toMatchObject({ status: 'failed', durationMs: 12 })

@@ -5,6 +5,7 @@ import { LocaleProvider } from '../contexts/LocaleContext'
 import { SettingsView } from '../components/settings/SettingsView'
 import { SettingsSidebar } from '../components/layout/SettingsSidebar'
 import { useConnectionStore } from '../stores/connectionStore'
+import { applyMcpNotification } from '../stores/mcpNotifications'
 import { useConfigStore } from '../stores/configStore'
 import { useModelCatalogStore } from '../stores/modelCatalogStore'
 import { useProvidersStore } from '../stores/providersStore'
@@ -267,11 +268,50 @@ describe('SettingsView', () => {
     expect(queries()).toHaveLength(0)
 
     await act(async () => useUIStore.getState().setActiveSettingsTab('mcp'))
-    expect(queries()).toEqual([['mcpServerStatus/list', { detail: 'toolsAndAuthOnly' }]])
+    expect(queries()).toEqual([['mcpServerStatus/list', { detail: 'toolsAndAuthOnly' }, expect.any(Number)]])
+    expect(queries()[0][2]).toBeGreaterThan(30_000)
+    expect(appServerSendRequest).toHaveBeenCalledWith('mcp/list', {})
 
     await act(async () => useUIStore.getState().setActiveSettingsTab('general'))
     await act(async () => useConnectionStore.setState({ connectionId: 'next' }))
     expect(queries()).toHaveLength(1)
+  })
+
+  it('keeps toggles usable through discovery failure and refreshes once per change or manual reload', async () => {
+    useConnectionStore.setState({ capabilities: { mcpManagement: true } })
+    useUIStore.getState().setActiveSettingsTab('mcp')
+    const discovery = Promise.withResolvers<never>()
+    const server = { name: 'api', transport: 'stdio', command: 'server', enabled: true }
+    const request = appServerSendRequest.getMockImplementation()!
+    appServerSendRequest.mockImplementation(async (method, params) => {
+      if (method === 'mcp/list') return { servers: [{ ...server }] }
+      if (method === 'mcpServerStatus/list') return discovery.promise
+      if (method === 'mcp/upsert') {
+        server.enabled = params.server.enabled
+        applyMcpNotification({
+          method: 'config/changed', ...testWorkspaceScope, params: { source: method, regions: ['mcp'] }
+        }, 'en')
+        return { server }
+      }
+      return request(method, params)
+    })
+    renderView()
+    const toggle = () => screen.getByRole('switch', { name: 'Toggle MCP server api' })
+    await waitFor(() => expect(toggle()).toBeEnabled())
+    await act(async () => discovery.reject(new Error('Discovery failed')))
+    expect(toggle()).toBeEnabled()
+
+    await act(async () => fireEvent.click(toggle()))
+    expect(toggle()).toHaveAttribute('aria-checked', 'false')
+    const calls = (method: string) => appServerSendRequest.mock.calls.filter(([name]) => name === method)
+    expect(calls('mcp/upsert')).toHaveLength(1)
+    expect(calls('mcp/list')).toHaveLength(2)
+    expect(calls('mcpServerStatus/list')).toHaveLength(2)
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Reload MCP servers' })))
+    expect(calls('config/mcpServer/reload')).toHaveLength(1)
+    expect(calls('mcp/list')).toHaveLength(3)
+    expect(calls('mcpServerStatus/list')).toHaveLength(3)
   })
 
   it('saves the shared skills toggle and restarts managed AppServer', async () => {

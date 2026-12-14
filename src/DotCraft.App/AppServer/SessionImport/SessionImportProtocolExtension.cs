@@ -1,10 +1,11 @@
 using DotCraft.AppServer;
 using DotCraft.Protocol;
+using DotCraft.Sessions;
 using Contract = DotCraft.Protocol.AppServer;
 
 namespace DotCraft.SessionImport;
 
-public sealed class SessionImportProtocolExtension(SessionImportService imports, DotCraft.Mcp.McpClientManager? mcp = null) : IAppServerContractExtension
+public sealed class SessionImportProtocolExtension(SessionImportService imports) : IAppServerContractExtension
 {
     public IReadOnlyCollection<string> Methods { get; } =
     [
@@ -41,7 +42,7 @@ public sealed class SessionImportProtocolExtension(SessionImportService imports,
                 "import/run" => Run((Contract.ImportRunParams)parameters),
                 "import/settings/get" => new Contract.ImportSettingsResult { Settings = imports.GetSettings() },
                 "import/settings/set" => UpdateSettings((Contract.ImportSettingsSetParams)parameters),
-                "import/history/list" => await ReadHistoryAsync(context.CancellationToken),
+                "import/history/list" => await ReadHistoryAsync(context),
                 _ => throw AppServerErrors.MethodNotFound(message.Method ?? descriptor.Name)
             };
         }
@@ -58,25 +59,16 @@ public sealed class SessionImportProtocolExtension(SessionImportService imports,
     private async Task<Contract.ImportDetectResult> DetectAsync(Contract.ImportDetectParams p, CancellationToken ct) =>
         new() { Sources = await imports.DetectAsync(p.Sources.IsSet ? p.Sources.Value : null, ct) };
 
-    private async Task<Contract.ImportHistoryResult> ReadHistoryAsync(CancellationToken ct)
+    private async Task<Contract.ImportHistoryResult> ReadHistoryAsync(AppServerExtensionContext context)
     {
         var history = imports.ReadHistory();
-        var outcomes = history.SelectMany(batch => batch.Outcomes)
-            .Where(outcome => outcome.Status is "imported" or "attention").ToArray();
-        var servers = mcp?.ServerConfigs.Where(server => server.Enabled && outcomes.Any(outcome =>
-            outcome.Category switch
-            {
-                "plugins" => server.Origin.PluginId == Path.GetFileName(outcome.TargetPath),
-                "mcp" => outcome.Scope == server.Origin.Kind && outcome.Title.IsSet
-                    && string.Equals(server.Name, outcome.Title.Value, StringComparison.OrdinalIgnoreCase),
-                _ => false
-            })).ToArray();
-        await using var probe = mcp != null && servers is { Length: > 0 } ? await mcp.OpenTemporaryAsync(servers, ct) : null;
-        var statuses = probe == null ? [] : await probe.ListStatusesAsync(ct);
+        var statuses = context.SessionService is IThreadMcpRuntimeService runtime
+            ? await runtime.ListLoadedMcpStatusesAsync(context.CancellationToken)
+            : [];
         return new Contract.ImportHistoryResult
         {
             Imports = history,
-            Attention = imports.ReadAttention(statuses.Where(s => s.Enabled && (s.StartupState == "error" || s.AuthStatus == "notLoggedIn"))
+            Attention = imports.ReadAttention(statuses.Where(s => s.Enabled && !s.Origin.IsThread && (s.StartupState == "error" || s.AuthStatus == "notLoggedIn"))
                 .Select(s => s.Origin.Kind + "\n" + s.Name).ToHashSet(StringComparer.OrdinalIgnoreCase))
         };
     }

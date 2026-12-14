@@ -240,7 +240,7 @@ public sealed class McpAppViewLifecycleTests : IDisposable
         Assert.Equal(appTool.Definition.Name, dispatcher.LastToolName);
 
         new McpRequestHandler(manager, new AppServerMcpConfigService(null, manager, null, null, null),
-            transport, null, null, dispatcher, snapshots, new McpRuntimeService(manager), null).RegisterMethods(table);
+            transport, null, dispatcher, snapshots, new McpRuntimeService(manager), null).RegisterMethods(table);
         Assert.True(table.TryGet(DotCraft.Protocol.AppServer.AppServerMethodNames.McpServerToolCall, out var hostCall));
         _ = await hostCall(InMemoryTransport.BuildRequest(DotCraft.Protocol.AppServer.AppServerMethodNames.McpServerToolCall,
             new { threadId = "thread-1", server = "review", tool = commentName, arguments = new { } }), CancellationToken.None);
@@ -410,6 +410,9 @@ public sealed class McpAppViewLifecycleTests : IDisposable
 
     private sealed class McpRuntimeService(McpClientManager manager) : IThreadMcpRuntimeService
     {
+        public Task<IReadOnlyList<McpServerStatusSnapshot>> ListLoadedMcpStatusesAsync(CancellationToken cancellationToken) =>
+            manager.ListStatusesAsync(cancellationToken);
+
         public Task RefreshMcpRuntimesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
         public Task<McpClientManager?> GetEffectiveMcpRuntimeAsync(

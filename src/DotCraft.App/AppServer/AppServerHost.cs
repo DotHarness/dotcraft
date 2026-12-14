@@ -235,7 +235,6 @@ public sealed partial class AppServerHost(
                 ThreadSubscribers = threadSubscribers,
                 WorkspacePublishesThreadLifecycle = true,
                 LspServerManager = runtime.LspServerManager,
-                BroadcastMcpStatusChanged = BroadcastMcpStatusChanged,
                 BroadcastTrustedNotification = BroadcastTrustedNotification,
                 ProtocolExtensions = ProtocolExtensions,
                 OnChannelSetEnabled = _appServerFeature is null

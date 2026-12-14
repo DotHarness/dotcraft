@@ -7,15 +7,8 @@ import type { ConfigChangedPayload } from '../utils/configChanged'
 function HookHost(props: {
   change: ConfigChangedPayload | null
   changeSeq: number
-  mcpEnabled?: boolean
-  reloadMcpData?: () => Promise<void> | void
 }): JSX.Element {
-  useSettingsWorkspaceConfigChangeEffects({
-    change: props.change,
-    changeSeq: props.changeSeq,
-    mcpEnabled: props.mcpEnabled ?? false,
-    reloadMcpData: props.reloadMcpData ?? vi.fn()
-  })
+  useSettingsWorkspaceConfigChangeEffects(props)
 
   return <div />
 }
@@ -41,35 +34,6 @@ describe('useSettingsWorkspaceConfigChangeEffects', () => {
     )
 
     expect(refreshConfig).not.toHaveBeenCalled()
-  })
-
-  it('refreshes MCP data from incoming config events', async () => {
-    const reloadMcpData = vi.fn()
-    const { rerender } = render(
-      <HookHost
-        change={null}
-        changeSeq={0}
-        mcpEnabled={true}
-        reloadMcpData={reloadMcpData}
-      />
-    )
-
-    rerender(
-      <HookHost
-        change={{
-          source: 'mcp/upsert',
-          regions: ['mcp', 'channels'],
-          changedAt: '2026-04-19T10:15:03Z'
-        }}
-        changeSeq={1}
-        mcpEnabled={true}
-        reloadMcpData={reloadMcpData}
-      />
-    )
-
-    await waitFor(() => {
-      expect(reloadMcpData).toHaveBeenCalledTimes(1)
-    })
   })
 
   it('refreshes configuration from incoming subagent config events', async () => {

@@ -34,6 +34,16 @@
         }
       ]
     },
+    "serverName": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "threadId": {
       "anyOf": [
         {

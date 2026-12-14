@@ -5,6 +5,17 @@ namespace DotCraft.Sessions;
 
 public sealed partial class SessionService
 {
+    public async Task<IReadOnlyList<McpServerStatusSnapshot>> ListLoadedMcpStatusesAsync(CancellationToken cancellationToken)
+    {
+        var statuses = new List<McpServerStatusSnapshot>();
+        foreach (var runtime in _runtimeRegistry.Values)
+        {
+            if (runtime.Thread.Status == ThreadStatus.Active && runtime.McpManager is { } manager)
+                statuses.AddRange(await manager.ListStatusesAsync(cancellationToken).ConfigureAwait(false));
+        }
+        return statuses;
+    }
+
     public Task RefreshMcpRuntimesAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

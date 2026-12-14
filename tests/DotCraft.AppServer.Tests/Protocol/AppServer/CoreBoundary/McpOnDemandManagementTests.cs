@@ -33,6 +33,17 @@ public sealed class McpOnDemandManagementTests
     }
 
     [Fact]
+    public async Task StatusList_FiltersByRuntimeNameBeforeOpeningConnections()
+    {
+        var result = await RequestBoardAsync(AppServerMethodNames.McpServerStatusList,
+            new { serverName = "board", limit = 1, detail = "toolsAndAuthOnly" });
+
+        var status = Assert.Single(result.GetProperty("data").EnumerateArray());
+        Assert.Equal("board", status.GetProperty("name").GetString());
+        Assert.Equal(JsonValueKind.Null, result.GetProperty("nextCursor").ValueKind);
+    }
+
+    [Fact]
     public async Task ResourceRead_OpensOnlyTheNamedServerAndReleasesIt()
     {
         var result = await RequestBoardAsync(AppServerMethodNames.McpServerResourceRead, new { server = "board", uri = BoardUri });

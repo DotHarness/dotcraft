@@ -52,7 +52,6 @@ public sealed record AppServerConnectionServices
     public string? HostWorkspacePath { get; init; }
 
     public IAutomationsRequestHandler? AutomationsHandler { get; init; }
-    public Action<McpServerStatusSnapshot>? BroadcastMcpStatusChanged { get; init; }
     public Action<string, object?>? BroadcastTrustedNotification { get; init; }
     public Action<IAppServerTransport, Contract.PluginSnapshotUpdatedNotification, Task>?
         BroadcastPluginSnapshotUpdated { get; init; }

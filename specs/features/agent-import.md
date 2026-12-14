@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.15.1 |
+| Version | 0.16.0 |
 | Status | Living |
-| Date | 2026-11-28 |
+| Date | 2026-12-14 |
 
 Sources: Claude Code, Codex, and Cursor on the AppServer host.
 
@@ -103,5 +103,6 @@ Global passes coordinate through a process lock and shared last-check time.
 
 Setup sync only fills missing destinations, never updates or deletes installed content. Deleting a
 destination permits later reimport while that category remains selected. History and needs-attention entries link to the existing management surfaces and chats.
-Hooks require trust; MCP authentication and missing environment variables remain visible actions.
+History reads use local records and known MCP status, without starting servers or waiting for discovery.
+Hooks require trust. Known MCP authentication issues and missing environment variables remain visible actions.
 All supported Desktop locales expose the same flows.

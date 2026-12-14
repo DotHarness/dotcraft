@@ -5,10 +5,7 @@ namespace DotCraft.AppServer;
 public sealed partial class AppServerHost
 {
     private void OnRuntimeMcpStatusChanged(McpServerStatusChangedEventArgs args)
-        => BroadcastMcpStatusChanged(args.Status);
-
-    private void BroadcastMcpStatusChanged(McpServerStatusSnapshot server)
-        => BroadcastMcpStatusChanged(server, null);
+        => BroadcastMcpStatusChanged(args.Status, null);
 
     private void BroadcastThreadMcpStatusChanged(string threadId, McpServerStatusSnapshot server)
         => BroadcastMcpStatusChanged(server, threadId);

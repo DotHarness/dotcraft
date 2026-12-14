@@ -49,6 +49,16 @@
     "name": {
       "type": "string"
     },
+    "origin": {
+      "anyOf": [
+        {
+          "$ref": "./McpServerOrigin.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "status": {
       "type": "string"
     },

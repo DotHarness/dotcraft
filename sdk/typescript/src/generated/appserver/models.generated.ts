@@ -2085,6 +2085,7 @@ export interface McpServerStartupStatusUpdatedNotification {
   error?: string | null;
   failureReason?: string | null;
   name?: string;
+  origin?: McpServerOrigin | null;
   status?: string;
   threadId?: string | null;
   transport?: string | null;
@@ -2095,6 +2096,7 @@ export interface McpServerStatusListParams {
   cursor?: string | null;
   detail?: string | null;
   limit?: number | null;
+  serverName?: string | null;
   threadId?: string | null;
   [key: string]: unknown;
 }

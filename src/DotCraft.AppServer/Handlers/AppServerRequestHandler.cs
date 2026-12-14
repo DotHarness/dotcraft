@@ -171,7 +171,7 @@ public sealed class AppServerRequestHandler(
         new ToolRequestHandler(),
         new FileSystemRequestHandler(services.AppConfigMonitor, connection, transport),
         new CommandExecRequestHandler(services.AppConfigMonitor, services.HostWorkspacePath, connection),
-        new McpRequestHandler(services.McpClientManager, McpConfig, transport, services.AppConfigMonitor, services.BroadcastMcpStatusChanged, sessionService as IThreadToolDispatchService, sessionService as IThreadToolSnapshotService, sessionService as IThreadMcpRuntimeService, sessionService as IThreadAgentRefreshService),
+        new McpRequestHandler(services.McpClientManager, McpConfig, transport, services.AppConfigMonitor, sessionService as IThreadToolDispatchService, sessionService as IThreadToolSnapshotService, sessionService as IThreadMcpRuntimeService, sessionService as IThreadAgentRefreshService),
         new McpAppRequestHandler(
             sessionService,
             connection,
@@ -217,7 +217,8 @@ public sealed class AppServerRequestHandler(
         new ThreadRecoveryRequestHandler(sessionService),
         ThreadHandler,
         new TurnRequestHandler(sessionService, connection, transport, ResponseWriter, services.SkillsLoader, services.TraceStore, _defaultApprovalDecision, services.LoggerFactory?.CreateLogger<TurnRequestHandler>()),
-        new WorktreeRequestHandler(sessionService, ResponseWriter, ThreadBinder, WorkspaceConfig, services.AppConfigMonitor, services.HostWorkspacePath, ProfileResolver, ThreadProjector.ProjectAsync, ThreadHandler.AttachCreatedThreadAsync),
+        new WorktreeRequestHandler(sessionService, connection, transport, ResponseWriter, ThreadBinder, WorkspaceConfig,
+            services.AppConfigMonitor, services.HostWorkspacePath, ProfileResolver, ThreadProjector.ProjectAsync, ThreadHandler.AttachCreatedThreadAsync),
         new SubAgentRequestHandler(sessionService, ThreadProjector.ProjectHeaderAsync),
         new SubAgentBoardRequestHandler(sessionService),
         new UsageRequestHandler(services.UsageAnalytics),

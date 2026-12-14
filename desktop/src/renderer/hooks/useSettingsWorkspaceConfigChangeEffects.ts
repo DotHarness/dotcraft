@@ -5,15 +5,11 @@ import type { ConfigChangedPayload } from '../utils/configChanged'
 interface UseSettingsWorkspaceConfigChangeEffectsArgs {
   change: ConfigChangedPayload | null
   changeSeq: number
-  mcpEnabled: boolean
-  reloadMcpData: () => Promise<void> | void
 }
 
 export function useSettingsWorkspaceConfigChangeEffects({
   change,
-  changeSeq,
-  mcpEnabled,
-  reloadMcpData
+  changeSeq
 }: UseSettingsWorkspaceConfigChangeEffectsArgs): void {
   const lastHandledSeqRef = useRef(changeSeq)
 
@@ -28,14 +24,5 @@ export function useSettingsWorkspaceConfigChangeEffects({
     if (changedRegions.has('providers') || changedRegions.has('memory') || changedRegions.has('subagent')) {
       void useConfigStore.getState().refresh()
     }
-
-    if (changedRegions.has('mcp') && mcpEnabled) {
-      void reloadMcpData()
-    }
-  }, [
-    change,
-    changeSeq,
-    mcpEnabled,
-    reloadMcpData
-  ])
+  }, [change, changeSeq])
 }

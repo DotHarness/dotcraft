@@ -55,6 +55,7 @@ public sealed partial class AppServerConnection
                     _ => "failed"
                 },
                 DurationMs = server.StartupDurationMs,
+                Origin = McpContractMapper.ToContract(server.Origin),
                 Error = server.LastError,
                 FailureReason = server.FailureReason,
                 Transport = server.Transport,

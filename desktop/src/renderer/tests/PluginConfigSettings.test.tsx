@@ -171,7 +171,8 @@ describe('plugin configuration settings', () => {
 
     if (active) {
       await waitFor(() => expect(sendConnectionRequest).toHaveBeenCalledWith(
-        'local', 'mcpServerStatus/list', { detail: 'toolsAndAuthOnly' }, undefined, { connectionId: 'fixture-connection' }
+        'local', 'mcpServerStatus/list', { detail: 'toolsAndAuthOnly', serverName: 'fixture-api' },
+        expect.any(Number), { connectionId: 'fixture-connection' }
       ))
     } else {
       expect(sendConnectionRequest).not.toHaveBeenCalled()

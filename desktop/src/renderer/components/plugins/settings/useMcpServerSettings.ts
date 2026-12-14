@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { callDesktopPluginMcpTool } from '../../../plugins/desktopPluginMcp'
 import { useConnectionStore } from '../../../stores/connectionStore'
 import { useMcpStore } from '../../../stores/mcpStore'
+import type { PluginMcpServerInfo } from '../../../stores/pluginStore'
 import { isCurrentMcpManagementScope, listMcpManagementStatuses } from '../../../stores/mcpManagement'
 import {
   parseSettingsDefinition,
@@ -17,34 +18,29 @@ export interface PluginSettingsServer {
   tools: McpSettingsTools
 }
 
-export function usePluginSettingsServers(pluginId: string, active: boolean): PluginSettingsServer[] {
+export function usePluginSettingsServers(pluginId: string, declarations: PluginMcpServerInfo[] | null): PluginSettingsServer[] {
   const [servers, setServers] = useState<PluginSettingsServer[]>([])
   const { status, connectionKey, connectionId } = useConnectionStore()
   const catalogRevision = useMcpStore((state) => state.catalogRevision)
 
   useEffect(() => {
-    if (!active || status !== 'connected' || !connectionKey || !connectionId) {
-      setServers([])
-      return
-    }
+    setServers([])
+    const active = declarations?.filter((server) => server.active && server.runtimeName)
+    if (!active?.length || status !== 'connected' || !connectionKey || !connectionId) return
     const scope = { connectionKey, connectionId }
     let cancelled = false
-    setServers([])
-    void listMcpManagementStatuses(scope)
-      .then((statuses) => {
+    void Promise.all(active.map((server) => listMcpManagementStatuses(scope, server.runtimeName).catch(() => [])))
+      .then((pages) => {
         if (cancelled || !isCurrentMcpManagementScope(scope)) return
-        setServers((statuses as McpSettingsServerStatus[])
+        setServers((pages.flat() as McpSettingsServerStatus[])
           .filter((status) => status.origin?.kind === 'plugin' && status.origin.pluginId === pluginId)
           .flatMap((status) => {
             const tools = settingsToolsForServer(status)
             return tools ? [{ status, tools }] : []
           }))
       })
-      .catch(() => {
-        if (!cancelled && isCurrentMcpManagementScope(scope)) setServers([])
-      })
     return () => { cancelled = true }
-  }, [active, status, connectionKey, connectionId, pluginId, catalogRevision])
+  }, [declarations, status, connectionKey, connectionId, pluginId, catalogRevision])
 
   return servers
 }

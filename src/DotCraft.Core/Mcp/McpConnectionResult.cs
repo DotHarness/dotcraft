@@ -13,5 +13,4 @@ internal sealed record McpConnectionResult(
     IReadOnlyList<Resource>? Resources = null,
     IReadOnlyList<ResourceTemplate>? ResourceTemplates = null,
     string AuthStatus = "unsupported",
-    string? FailureReason = null,
-    bool ReusedConnection = false);
+    string? FailureReason = null);
