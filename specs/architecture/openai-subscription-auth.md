@@ -107,6 +107,10 @@ account; switching accounts preserves it. A missing or invalid file is regenerat
 | ChatGPT OAuth | `https://chatgpt.com/backend-api/codex` | `/responses` | `Authorization: Bearer <access_token>` | `chatgpt-account-id: <account_id>`, `originator: codex_cli_rs`, `x-codex-installation-id: <uuid>`, `session-id: <root_thread_id>`, `thread-id: <current_thread_id>`, `x-client-request-id: <current_thread_id>`, `x-codex-window-id: <window_id>`, `x-codex-turn-metadata: <json>`, `x-codex-turn-state: <state>` when established in the same logical turn |
 | ChatGPT OAuth | `https://chatgpt.com/backend-api/codex` | `/models` | `Authorization: Bearer <access_token>` | `chatgpt-account-id: <account_id>`, `originator: codex_cli_rs` |
 
+OAuth `/responses` requests also carry `x-codex-exclude: tools,usage.attribution`,
+`x-codex-exclude-stream-fields: delta.sequence_number,reasoning.added.encrypted_content`, and
+`x-codex-routing-hint: model=<model>[;tier=<service_tier>]` when the effective model is known.
+
 ChatGPT OAuth requests strip the OpenAI SDK's `X-Stainless-*` platform metadata headers; the OAuth
 path owns its request identity through the headers above and the DotCraft user agent. API-key and
 compatible endpoints keep SDK defaults.
@@ -266,6 +270,93 @@ executing tools or appending intermediate output to live history. Exactly one ra
 and `response.completed` are required. The retained-message window followed by that item becomes
 the next canonical generation after the rollout commit.
 
+## Responses WebSocket transport
+
+ChatGPT OAuth streaming `POST /responses` requests (sampling and compaction) prefer the Responses
+WebSocket at the same endpoint (`wss://chatgpt.com/backend-api/codex/responses`). The transport
+sits below every OAuth pipeline policy, so headers, body shaping, `client_metadata`, 401 recovery,
+retry, and diagnostics are identical to HTTP. Non-streaming requests, `/models`, remote
+model-service clients, and API-key runtimes stay on HTTP. `DOTCRAFT_CHATGPT_OAUTH_TRANSPORT=http`
+disables the WebSocket path.
+
+### Handshake
+
+The upgrade request carries the request's OAuth headers except `Accept`, `Accept-Encoding`,
+hop-by-hop headers, `x-codex-turn-state`, and the Lite marker header, plus
+`OpenAI-Beta: responses_websockets=2026-02-06`. The client offers permessage-deflate. Connect times
+out after 15 seconds. An `x-codex-websocket-max-message-bytes` response header bounds
+outgoing frames for that connection.
+
+### Request frame
+
+Each request is one text message `{"type":"response.create", ...}` built from the shaped (decoded)
+HTTP body: `type`, `model`, `stream`, `service_tier`, `previous_response_id`, and `input` lead,
+followed by the remaining fields. Messages larger than 1 MiB are fragmented. Turn-scoped values
+travel in `client_metadata` instead of headers:
+
+| Key | Value |
+|---|---|
+| `x-codex-turn-state` | Captured turn state, when present |
+| `ws_request_header_x_openai_internal_codex_responses_lite` | `true` for Lite requests |
+| `x-codex-ws-stream-request-start-ms` | Unix ms at frame build |
+
+### Connection reuse and incremental input
+
+A connection is pooled per `session-id` and connection identity (endpoint, credentials, account,
+thread, and subagent headers) and reused across requests and turns. It is closed after 30 minutes
+idle. One request owns a connection until its terminal event.
+
+After `response.completed`, the connection remembers the request (minus `input`,
+`client_metadata`, `stream_options`, and `previous_response_id`), its input, the
+completed output items, and the response id. The next request on that connection sends only the
+new input items with `previous_response_id` when its non-input fields are equal and its input
+starts with the previous input followed by the previous output. Any other request sends full
+input. Incomplete, failed, interrupted, or errored responses leave no continuation.
+
+### Events
+
+Server text messages are SSE event payloads. They are forwarded to the Responses SSE reader
+unchanged, except transport events that are consumed: `response.metadata`,
+`codex.response.metadata`, `codex.rate_limits`, `responsesapi.websocket_timing`, and
+`response.interrupt.accepted` / `.failed`. Turn state from `response.metadata` headers follows the
+same capture rule as the HTTP header. `response.completed`, `.incomplete`, `.failed`, and `error`
+end the request.
+
+A wrapped `error` event before output is mapped to an HTTP error response with its status, headers,
+and `{"error": ...}` body, so 401 recovery and retry classification behave as on HTTP. Error codes
+`websocket_connection_limit_reached` and `previous_response_not_found` discard the connection and
+retry once on a new connection without consuming a stream attempt. A reused connection that fails
+before any server message is retried once the same way. After output has started, an error, close,
+or binary message is a stream transport failure.
+
+### Cancellation
+
+Disposing a stream before its terminal event sends
+`{"type":"response.interrupt","response_id":<id>,"mode":"discard_partial_items"}` in the
+background. The connection returns to the pool (without continuation) only after a matching
+`response.interrupt.accepted` and a completed or incomplete terminal event within 5 seconds;
+otherwise it is closed.
+
+### HTTP fallback
+
+| Condition | Effect |
+|---|---|
+| Handshake 426, or any non-101 status below 400 | HTTP for that `session-id` until the provider is disposed |
+| Frame over the max-message size, or close 1009 before any server message | HTTP for 5 minutes, then WebSocket again |
+| Stream retries are spent on a transport error or a 408 or 5xx status | The retry layer switches the session to HTTP for 5 minutes (or until `retry-after` if later) and retries over HTTP with a fresh retry budget |
+| Streams break after output more times in a row than the stream retry limit | HTTP for 5 minutes |
+| 429 | Returned as that HTTP response; rate limits are retried by the turn layer |
+| Other handshake status | Returned as that HTTP response (401 enters OAuth recovery) |
+
+A request outside a stream retry scope, such as native compaction, has no retry: a transport error
+or 408 or 5xx status switches the session at once, and the request is resent over HTTP once any
+`retry-after` deadline has passed. Fallback state is keyed by `session-id`; an HTTP resend reuses
+the original encoded body. A cooldown never shortens an active fallback.
+
+Each request sent over WebSocket records an `openai.responses.websocket` diagnostic with
+`connectionReused`, `continuation` (`full` or `incremental`), `continuationReason`, and
+`frameBytes`.
+
 ## HTTP 401 recovery
 
 OAuth `/responses` requests use a bounded sequence:
@@ -285,14 +376,16 @@ perform one forced token read and retry once.
 
 ### Optional request profiles
 
-By default OAuth requests use the `DotCraft/<version>` User-Agent and no `OpenAI-Beta` header. Two
-opt-in environment variables exist for controlled A/B testing; their backend effects are not a
+By default OAuth requests use the `DotCraft/<version>` User-Agent, and HTTP requests carry no
+`OpenAI-Beta` header (the WebSocket handshake always sends its own). Opt-in environment variables
+exist for controlled A/B testing; their backend effects are not a
 public contract:
 
 | Variable | Effect |
 |---|---|
 | `DOTCRAFT_CHATGPT_OAUTH_UA_PROFILE=codex` | Use `codex_cli_rs/<version> (<os>; <arch>) dotcraft` as the User-Agent on OAuth-bound SDK requests |
 | `DOTCRAFT_CHATGPT_OAUTH_OPENAI_BETA=<value>` | Send `OpenAI-Beta: <value>` on OAuth Responses-family requests |
+| `DOTCRAFT_CHATGPT_OAUTH_TRANSPORT=http` | Disable the Responses WebSocket transport |
 
 ### Provider normalization and model catalog
 

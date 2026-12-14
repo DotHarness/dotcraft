@@ -49,6 +49,9 @@ public sealed partial class OpenAIClientProvider :
     private readonly HttpClient _chatGptHttpClient;
     private readonly IProviderHttpTransport? _httpTransport;
     private readonly ILogger<OpenAIClientProvider>? _logger;
+    private readonly ChatGptResponsesWebSocketPool _chatGptWebSockets = new();
+    private readonly IChatGptResponsesWebSocketConnector? _chatGptWebSocketConnector;
+    private HttpClientPipelineTransport? _chatGptResponsesTransport;
 
     /// <inheritdoc />
     public IReadOnlyCollection<string> Protocols => SupportedProtocols;
@@ -158,6 +161,7 @@ public sealed partial class OpenAIClientProvider :
     {
         if (_openAIUsageService is IAsyncDisposable disposable)
             await disposable.DisposeAsync().ConfigureAwait(false);
+        await _chatGptWebSockets.DisposeAsync().ConfigureAwait(false);
     }
 
     IProviderNativeCompactor IProviderNativeCompactorFactory.CreateCompactor(
@@ -273,9 +277,11 @@ public sealed partial class OpenAIClientProvider :
         HttpMessageHandler? chatGptHttpMessageHandler,
         ILogger<OpenAIClientProvider>? logger = null,
         IOpenAIUsageService? openAIUsageService = null,
-        IProviderHttpTransport? httpTransport = null)
+        IProviderHttpTransport? httpTransport = null,
+        IChatGptResponsesWebSocketConnector? chatGptWebSocketConnector = null)
     {
         _openAIAuthService = openAIAuthService;
+        _chatGptWebSocketConnector = chatGptWebSocketConnector;
         _httpTransport = httpTransport;
         _openAIUsageService = openAIUsageService;
         _installationIdProvider = installationIdProvider;
