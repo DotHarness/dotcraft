@@ -426,6 +426,41 @@ public sealed class StreamRetryingChatClientTests
         Assert.Equal("ok", string.Concat(updates.SelectMany(update => update.Contents).OfType<TextContent>().Select(text => text.Text)));
     }
 
+    [Fact]
+    public async Task GetStreamingResponseAsync_SwitchesTransportWithFreshBudgetAfterRetriesAreSpent()
+    {
+        var switches = 0;
+        var inner = new SequenceChatClient(
+            _ => OfferFallbackThenThrow(() => ++switches == 1),
+            _ => OfferFallbackThenThrow(() => ++switches == 1),
+            _ => ThrowStream(new IOException("stream closed before completion")),
+            _ => Stream([new ChatResponseUpdate(ChatRole.Assistant, "ok")]));
+        var client = new StreamRetryingChatClient(inner, Options(maxRetries: 1));
+        var attempts = new List<ModelStreamAttemptDiagnostic>();
+        using var scope = ModelStreamRetryRuntimeScope.Set(new ModelStreamRetryRuntimeContext
+        {
+            NotifyRetry = _ => { },
+            NotifyAttemptCompleted = attempts.Add
+        });
+
+        var updates = await CollectAsync(client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "hi")]));
+
+        Assert.Equal(1, switches);
+        Assert.Equal(4, inner.Calls);
+        Assert.Equal(["scheduled", "transport_fallback", "scheduled", "none"], attempts.Select(static attempt => attempt.RetryDecision));
+        Assert.Equal("ok", string.Concat(updates.SelectMany(update => update.Contents).OfType<TextContent>().Select(text => text.Text)));
+    }
+
+    private static async IAsyncEnumerable<ChatResponseUpdate> OfferFallbackThenThrow(Func<bool> switchTransport)
+    {
+        await Task.Yield();
+        ModelStreamAttemptRuntimeScope.Current!.SwitchToFallbackTransport = switchTransport;
+        throw new IOException("stream closed before completion");
+#pragma warning disable CS0162
+        yield break;
+#pragma warning restore CS0162
+    }
+
     private static StreamRetryOptions Options(int maxRetries, int idleTimeoutMs = 30_000) =>
         new(maxRetries, TimeSpan.FromMilliseconds(idleTimeoutMs));
 

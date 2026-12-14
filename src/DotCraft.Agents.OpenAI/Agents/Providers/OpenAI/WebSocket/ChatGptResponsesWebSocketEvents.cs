@@ -128,10 +128,6 @@ internal static class ChatGptResponsesWebSocketEvents
         return JsonSerializer.SerializeToUtf8Bytes(new JsonObject { ["error"] = error });
     }
 
-    public static bool IsUsageLimit(JsonObject? error) =>
-        ReadString(error?["type"]) is "usage_limit_reached" or "usage_not_included" or "insufficient_quota"
-        || ReadString(error?["code"]) is "insufficient_quota" or "credit_balance_exhausted" or "organization_usage_limit_exceeded";
-
     private static string? ReadString(JsonNode? node) =>
         node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 

@@ -181,6 +181,29 @@ internal sealed class StreamRetryingChatClient(
                 continue;
             }
 
+            if (!cancellationToken.IsCancellationRequested
+                && !replayBlocked
+                && IsTransportRetryable(failure)
+                && ModelStreamAttemptRuntimeScope.Current?.SwitchToFallbackTransport?.Invoke() == true)
+            {
+                await providerHistoryAttempt.AbortAsync().ConfigureAwait(false);
+                transportRetries = 0;
+                providerServerErrorRetries = 0;
+                totalRetries++;
+                nextAttemptRetryLimit = retryLimit;
+                ReportAttemptCompleted(
+                    attemptNumber,
+                    retryLimit,
+                    outcome: "failed",
+                    retryDecision: "transport_fallback",
+                    failure,
+                    attemptStopwatch.Elapsed.TotalMilliseconds,
+                    emittedVisibleUpdate);
+                if (classifiedFailure.RetryDeadline?.Remaining is { } wait && wait > TimeSpan.Zero)
+                    await Task.Delay(wait, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
             var retryDelegated = ShouldReportRetryDelegated(
                     failure,
                     cancellationToken,

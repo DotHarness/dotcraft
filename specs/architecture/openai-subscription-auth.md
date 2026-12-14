@@ -343,15 +343,15 @@ otherwise it is closed.
 |---|---|
 | Handshake 426, or any non-101 status below 400 | HTTP for that `session-id` until the provider is disposed |
 | Frame over the max-message size, or close 1009 before any server message | HTTP for 5 minutes, then WebSocket again |
-| Final stream attempt fails with a transport error or retryable status (408, 429, 5xx) | HTTP for 5 minutes, or until `retry-after` if later |
+| Stream retries are spent on a transport error or a 408 or 5xx status | The retry layer switches the session to HTTP for 5 minutes (or until `retry-after` if later) and retries over HTTP with a fresh retry budget |
 | Streams break after output more times in a row than the stream retry limit | HTTP for 5 minutes |
-| Usage or quota limit (429 with `usage_limit_reached`, `usage_not_included`, or `insufficient_quota`) | Returned as that HTTP response |
+| 429 | Returned as that HTTP response; rate limits are retried by the turn layer |
 | Other handshake status | Returned as that HTTP response (401 enters OAuth recovery) |
 
-A request outside a stream retry scope, such as native compaction, is its own final attempt.
-Fallback state is keyed by `session-id`; the request that triggers it is resent over HTTP with the
-original encoded body once any `retry-after` deadline has passed. A cooldown never shortens an
-active fallback.
+A request outside a stream retry scope, such as native compaction, has no retry: a transport error
+or 408 or 5xx status switches the session at once, and the request is resent over HTTP once any
+`retry-after` deadline has passed. Fallback state is keyed by `session-id`; an HTTP resend reuses
+the original encoded body. A cooldown never shortens an active fallback.
 
 Each request sent over WebSocket records an `openai.responses.websocket` diagnostic with
 `connectionReused`, `continuation` (`full` or `incremental`), `continuationReason`, and

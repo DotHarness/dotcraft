@@ -364,6 +364,10 @@ history, tool schema, retry timing, or wire request.
   valid header, including a zero delay. Later handling consumes the same deadline rather than
   restarting it, and both transport replay and tool-loop reissue wait only for the remaining
   duration. Zero or past-date advice means no wait; missing or malformed advice uses local backoff.
+- When the stream retry budget is spent on a transport-replayable failure and the provider offers
+  a fallback transport for that attempt, the retry layer switches to it, waits for any remaining
+  server-advised deadline, and retries with a fresh budget. A session switches at most once per
+  fallback period.
 - Retry deadlines survive classification and exception wrapping. Monotonic timestamps are never
   serialized or sent across hosts; remote boundaries forward supported retry headers and establish
   a new local deadline on receipt.

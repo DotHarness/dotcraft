@@ -116,11 +116,8 @@ public sealed class ChatGptResponsesWebSocketHandlerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task WrappedErrorWithStatus_BecomesHttpErrorResponse()
+    public async Task RateLimit_IsReturnedWithoutFallback()
     {
-        using var pipeline = ProviderPipelineOptionsScope.Push(new ProviderPipelineOptions(
-            Runtime(streamMaxRetries: 1), null, null, false, "standard", false, null));
-        using var attempt = ModelStreamAttemptRuntimeScope.Begin(1);
         _server.Respond = (connection, _) => connection.SendAsync(new JsonObject
         {
             ["type"] = "error",
@@ -173,13 +170,13 @@ public sealed class ChatGptResponsesWebSocketHandlerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task RateLimitOnFinalAttempt_WaitsForRetryAfterBeforeHttp()
+    public async Task ServerErrorWithoutStreamRetry_WaitsForRetryAfterBeforeHttp()
     {
         _server.Respond = (connection, _) => connection.SendAsync(new JsonObject
         {
             ["type"] = "error",
-            ["status"] = 429,
-            ["error"] = new JsonObject { ["type"] = "rate_limit_exceeded", ["message"] = "slow down" },
+            ["status"] = 503,
+            ["error"] = new JsonObject { ["type"] = "server_error", ["message"] = "busy" },
             ["headers"] = new JsonObject { ["retry-after"] = "0.3" }
         });
         var started = DateTimeOffset.UtcNow;
@@ -189,23 +186,6 @@ public sealed class ChatGptResponsesWebSocketHandlerTests : IAsyncLifetime
         Assert.Single(_http.Requests);
         Assert.True(DateTimeOffset.UtcNow - started >= TimeSpan.FromMilliseconds(250));
         Assert.True(_pool.IsFallbackActive("root-1"));
-    }
-
-    [Fact]
-    public async Task UsageLimitOnFinalAttempt_IsReturnedWithoutHttp()
-    {
-        _server.Respond = (connection, _) => connection.SendAsync(new JsonObject
-        {
-            ["type"] = "error",
-            ["status"] = 429,
-            ["error"] = new JsonObject { ["type"] = "usage_limit_reached", ["message"] = "limit" }
-        });
-
-        using var response = await _client.SendAsync(CreateRequest(Body(UserItem("hi"))), HttpCompletionOption.ResponseHeadersRead);
-
-        Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
-        Assert.Empty(_http.Requests);
-        Assert.False(_pool.IsFallbackActive("root-1"));
     }
 
     [Fact]
@@ -305,32 +285,19 @@ public sealed class ChatGptResponsesWebSocketHandlerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task FailureOnFinalAttempt_FallsBackToHttp()
+    public async Task FailureInRetryScope_LeavesTheSwitchToTheRetryLayer()
     {
         _server.FailHandshake = _ => new WebSocketException("refused");
-        using var pipeline = ProviderPipelineOptionsScope.Push(new ProviderPipelineOptions(
-            Runtime(streamMaxRetries: 1), null, null, false, "standard", false, null));
-        using var attempt = ModelStreamAttemptRuntimeScope.Begin(2);
-
-        using var response = await _client.SendAsync(CreateRequest(Body(UserItem("hi"))), HttpCompletionOption.ResponseHeadersRead);
-
-        Assert.Single(_http.Requests);
-        Assert.True(_pool.IsFallbackActive("root-1"));
-    }
-
-    [Fact]
-    public async Task FailureBeforeFinalAttempt_SurfacesTransportError()
-    {
-        _server.FailHandshake = _ => new WebSocketException("refused");
-        using var pipeline = ProviderPipelineOptionsScope.Push(new ProviderPipelineOptions(
-            Runtime(streamMaxRetries: 1), null, null, false, "standard", false, null));
-        using var attempt = ModelStreamAttemptRuntimeScope.Begin(1);
+        using var scope = ModelStreamAttemptRuntimeScope.Begin(1);
+        var attempt = ModelStreamAttemptRuntimeScope.Current!;
 
         await Assert.ThrowsAsync<HttpRequestException>(() =>
             _client.SendAsync(CreateRequest(Body(UserItem("hi"))), HttpCompletionOption.ResponseHeadersRead));
 
         Assert.Empty(_http.Requests);
         Assert.False(_pool.IsFallbackActive("root-1"));
+        Assert.True(attempt.SwitchToFallbackTransport!());
+        Assert.True(_pool.IsFallbackActive("root-1"));
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)
