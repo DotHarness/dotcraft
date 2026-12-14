@@ -1,6 +1,6 @@
 import { DESKTOP_TURN_TRIGGERS } from '../../../shared/turnTriggers'
 import { useOwnedThreadsStore } from '../../stores/ownedThreadsStore'
-import { useThreadStore } from '../../stores/threadStore'
+import { useThreadAcrossWorkspaces } from '../../stores/ownedThreadActivityStore'
 import type { ConversationTurn } from '../../types/conversation'
 
 const AGENT_TRIGGERS: ReadonlySet<string> = new Set([
@@ -20,7 +20,7 @@ export function agentSenderThreadId(turn: Pick<ConversationTurn, 'turnTrigger' |
 export function useAgentSender(turn: Pick<ConversationTurn, 'turnTrigger' | 'parentThreadId'>): AgentSender | null {
   const refId = agentSenderThreadId(turn)
   const owned = useOwnedThreadsStore((s) => refId ? s.records.find((record) => record.threadId === refId)?.title : undefined)
-  const listed = useThreadStore((s) => refId ? s.threadList.find((thread) => thread.id === refId)?.displayName : undefined)
+  const listed = useThreadAcrossWorkspaces(refId)?.displayName
   if (!refId) return null
   const label = owned?.trim() || listed?.trim()
   return label ? { refId, label } : { refId }

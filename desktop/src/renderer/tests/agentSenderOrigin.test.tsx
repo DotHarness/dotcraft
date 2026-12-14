@@ -5,6 +5,7 @@ import { TranscriptTurn } from '../components/conversation/TranscriptTurn'
 import { agentSenderThreadId } from '../components/conversation/useAgentSender'
 import { useOwnedThreadsStore } from '../stores/ownedThreadsStore'
 import { useThreadStore } from '../stores/threadStore'
+import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
 import { wireTurnToConversationTurn, type ConversationTurn } from '../types/conversation'
 import { installDesktopApiMock } from './desktopApiMock'
 
@@ -36,6 +37,7 @@ function renderTurn(turn: ConversationTurn): void {
 beforeEach(() => {
   installDesktopApiMock({ settings: { get: async () => ({ locale: 'en' }) } })
   useThreadStore.getState().reset()
+  useWorkspaceProjectsStore.getState().reset()
   useOwnedThreadsStore.getState().setRecords([{
     pluginId: 'conductor', key: 'conductor', space: CONDUCTOR, title: 'Conductor', threadId: CONDUCTOR,
     workspacePath: '/fixtures/conductor', fingerprint: ''
@@ -47,6 +49,15 @@ describe('messages an agent sent through a thread tool', () => {
     expect(agentSenderThreadId(forwardedTurn({ turnTrigger: 'agentSendMessage', parentThreadId: CONDUCTOR }))).toBe(CONDUCTOR)
     expect(agentSenderThreadId(forwardedTurn({ turnTrigger: 'user' }))).toBeNull()
     expect(agentSenderThreadId(forwardedTurn({ turnTrigger: 'nextStep', parentThreadId: CONDUCTOR }))).toBeNull()
+  })
+
+  it('names the sender from a cached secondary project', () => {
+    useWorkspaceProjectsStore.setState({ projects: [{
+      path: '/fixtures/source', name: 'Source', state: 'secondary', running: true, loaded: true,
+      pinned: false, threadCount: 1, threads: [{ id: 'sender', displayName: 'Planning' }]
+    }] })
+    renderTurn(forwardedTurn({ turnTrigger: 'agentSendMessage', parentThreadId: 'sender' }))
+    expect(screen.getByRole('button', { name: /Planning/ })).toBeInTheDocument()
   })
 
   it('marks a follow-up in a followed chat as sent from the conductor', () => {

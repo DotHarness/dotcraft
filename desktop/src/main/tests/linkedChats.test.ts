@@ -382,6 +382,17 @@ describe('following linked chats', () => {
     expect(questions.has(PARENT.threadId)).toBe(false)
   })
 
+  it('tracks the first unfinished step and clears progress when the plan is done', async () => {
+    const { chats, child } = await fixture()
+    const update = (status: string) => chats.handleNotification(child.connection, 'plan/updated', {
+      threadId: CHILD.threadId, todos: [{ status }, { status: 'completed' }]
+    })
+    update('pending')
+    expect(chats.find(PARENT, CHILD.threadId)?.progress).toEqual({ step: 0, total: 2 })
+    update('completed')
+    expect(chats.find(PARENT, CHILD.threadId)?.progress).toBeUndefined()
+  })
+
   it('describes where the chat stands as it works, waits, and ends', async () => {
     const { chats, child } = await fixture()
     const detail = () => chats.find(PARENT, CHILD.threadId)?.detail

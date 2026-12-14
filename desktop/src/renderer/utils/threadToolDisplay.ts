@@ -43,13 +43,16 @@ export function isThreadActionToolItem(item: ConversationItem): boolean {
     || matchesThreadTool(item, SEND_MESSAGE_TO_THREAD_TOOL_NAME)
 }
 
-export function turnThreadActions(items: readonly ConversationItem[]): ThreadToolAction[] {
+export function turnThreadActions(
+  items: readonly ConversationItem[],
+  groupBy: 'action' | 'chat' = 'action'
+): ThreadToolAction[] {
   const actions = new Map<string, ThreadToolAction>()
   for (const item of items) {
     if (!isThreadActionToolItem(item)) continue
     const action = parseThreadToolAction(item)
     if (!action) continue
-    const key = JSON.stringify([action.kind, threadActionProjectKey(action), action.threadId])
+    const key = JSON.stringify([groupBy === 'action' ? action.kind : null, threadActionProjectKey(action), action.threadId])
     if (!actions.has(key)) actions.set(key, action)
   }
   return [...actions.values()]

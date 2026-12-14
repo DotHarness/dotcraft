@@ -16,13 +16,13 @@ export const ChatHandoffLines = memo(function ChatHandoffLines({ turnId, parentT
   parentThreadId: string | undefined
 }): JSX.Element | null {
   const items = useConversationStore((s) => s.turns.find((turn) => turn.id === turnId)?.items)
-  const actions = useMemo(() => items ? turnThreadActions(items) : [], [items])
+  const actions = useMemo(() => items ? turnThreadActions(items, 'chat') : [], [items])
   if (actions.length === 0) return null
   return (
     <div className={styles.handoffs}>
       {actions.map((action) => (
         <ChatHandoffLine
-          key={JSON.stringify([action.kind, threadActionProjectKey(action), action.threadId])}
+          key={JSON.stringify([threadActionProjectKey(action), action.threadId])}
           action={action}
           parentThreadId={parentThreadId}
         />
