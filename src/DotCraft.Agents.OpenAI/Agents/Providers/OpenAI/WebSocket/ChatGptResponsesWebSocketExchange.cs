@@ -7,7 +7,7 @@ internal sealed class ChatGptResponsesWebSocketExchange(
     ChatGptResponsesWebSocketConnection connection,
     ChatGptResponsesWebSocketContinuation continuation,
     Action<string>? captureTurnState,
-    Action? onStreamFailure)
+    Action<bool> onEnded)
 {
     internal static readonly TimeSpan InterruptDrainTimeout = TimeSpan.FromSeconds(5);
 
@@ -49,13 +49,14 @@ internal sealed class ChatGptResponsesWebSocketExchange(
         }
 
         continuation.ResponseId = ChatGptResponsesWebSocketEvents.ReadResponseId(terminal.Text!) ?? ResponseId;
+        onEnded(true);
         Release(reuse: true);
     }
 
     public void Abort(bool streamFailure = true)
     {
         if (streamFailure)
-            onStreamFailure?.Invoke();
+            onEnded(false);
         Release(reuse: false);
     }
 

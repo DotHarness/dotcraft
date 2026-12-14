@@ -118,6 +118,9 @@ public sealed class ChatGptResponsesWebSocketHandlerTests : IAsyncLifetime
     [Fact]
     public async Task WrappedErrorWithStatus_BecomesHttpErrorResponse()
     {
+        using var pipeline = ProviderPipelineOptionsScope.Push(new ProviderPipelineOptions(
+            Runtime(streamMaxRetries: 1), null, null, false, "standard", false, null));
+        using var attempt = ModelStreamAttemptRuntimeScope.Begin(1);
         _server.Respond = (connection, _) => connection.SendAsync(new JsonObject
         {
             ["type"] = "error",
@@ -129,9 +132,80 @@ public sealed class ChatGptResponsesWebSocketHandlerTests : IAsyncLifetime
         using var response = await _client.SendAsync(CreateRequest(Body(UserItem("hi"))), HttpCompletionOption.ResponseHeadersRead);
 
         Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+        Assert.Empty(_http.Requests);
+        Assert.False(_pool.IsFallbackActive("root-1"));
         Assert.Equal("7", Assert.Single(response.Headers.GetValues("retry-after")));
         var error = JsonNode.Parse(await response.Content.ReadAsStringAsync())!["error"]!;
         Assert.Equal("rate_limit_exceeded", error["code"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task FailureWithoutStreamRetry_FallsBackToHttp()
+    {
+        _server.FailHandshake = _ => new WebSocketException("refused");
+        using var pipeline = ProviderPipelineOptionsScope.Push(new ProviderPipelineOptions(
+            Runtime(streamMaxRetries: 3), null, null, false, "standard", false, null));
+
+        using var response = await _client.SendAsync(CreateRequest(Body(UserItem("compact"))), HttpCompletionOption.ResponseHeadersRead);
+
+        Assert.Single(_http.Requests);
+        Assert.True(_pool.IsFallbackActive("root-1"));
+    }
+
+    [Fact]
+    public async Task RepeatedBreaksAfterOutput_FallBackToHttpOnceRetriesAreSpent()
+    {
+        _server.Respond = async (connection, _) =>
+        {
+            await connection.SendAsync(FakeResponsesWebSocketServer.Created($"resp_{connection.Frames.Count}"));
+            await connection.SendAsync(FakeResponsesWebSocketServer.Delta("partial"));
+            await connection.CloseAsync(WebSocketCloseStatus.InternalServerError);
+        };
+        using var pipeline = ProviderPipelineOptionsScope.Push(new ProviderPipelineOptions(
+            Runtime(streamMaxRetries: 1), null, null, false, "standard", false, null));
+        using var attempt = ModelStreamAttemptRuntimeScope.Begin(1);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => SendAndReadAsync(CreateRequest(Body(UserItem("one")))));
+        Assert.False(_pool.IsFallbackActive("root-1"));
+
+        await Assert.ThrowsAnyAsync<Exception>(() => SendAndReadAsync(CreateRequest(Body(UserItem("one")))));
+        Assert.True(_pool.IsFallbackActive("root-1"));
+    }
+
+    [Fact]
+    public async Task RateLimitOnFinalAttempt_WaitsForRetryAfterBeforeHttp()
+    {
+        _server.Respond = (connection, _) => connection.SendAsync(new JsonObject
+        {
+            ["type"] = "error",
+            ["status"] = 429,
+            ["error"] = new JsonObject { ["type"] = "rate_limit_exceeded", ["message"] = "slow down" },
+            ["headers"] = new JsonObject { ["retry-after"] = "0.3" }
+        });
+        var started = DateTimeOffset.UtcNow;
+
+        using var response = await _client.SendAsync(CreateRequest(Body(UserItem("hi"))), HttpCompletionOption.ResponseHeadersRead);
+
+        Assert.Single(_http.Requests);
+        Assert.True(DateTimeOffset.UtcNow - started >= TimeSpan.FromMilliseconds(250));
+        Assert.True(_pool.IsFallbackActive("root-1"));
+    }
+
+    [Fact]
+    public async Task UsageLimitOnFinalAttempt_IsReturnedWithoutHttp()
+    {
+        _server.Respond = (connection, _) => connection.SendAsync(new JsonObject
+        {
+            ["type"] = "error",
+            ["status"] = 429,
+            ["error"] = new JsonObject { ["type"] = "usage_limit_reached", ["message"] = "limit" }
+        });
+
+        using var response = await _client.SendAsync(CreateRequest(Body(UserItem("hi"))), HttpCompletionOption.ResponseHeadersRead);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+        Assert.Empty(_http.Requests);
+        Assert.False(_pool.IsFallbackActive("root-1"));
     }
 
     [Fact]

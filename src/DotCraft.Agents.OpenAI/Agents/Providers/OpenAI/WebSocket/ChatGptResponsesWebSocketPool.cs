@@ -11,6 +11,7 @@ internal sealed class ChatGptResponsesWebSocketPool : IAsyncDisposable
     private readonly object _gate = new();
     private readonly Dictionary<string, ChatGptResponsesWebSocketConnection> _idle = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DateTimeOffset?> _fallback = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _streamFailures = new(StringComparer.Ordinal);
     private readonly TimeProvider _time = TimeProvider.System;
     private ITimer? _sweeper;
     private bool _disposed;
@@ -98,6 +99,7 @@ internal sealed class ChatGptResponsesWebSocketPool : IAsyncDisposable
                         || current is { } currentUntil && currentUntil <= Now;
             if (activated || current is not null && until is null)
                 _fallback[sessionKey] = until;
+            _streamFailures.Remove(sessionKey);
             foreach (var (key, connection) in _idle.ToArray())
             {
                 if (RouteBelongsToSession(key, sessionKey))
@@ -111,6 +113,22 @@ internal sealed class ChatGptResponsesWebSocketPool : IAsyncDisposable
         foreach (var connection in discarded)
             Discard(connection);
         return activated;
+    }
+
+    /// <summary>Counts consecutive streams of the session that broke after output started.</summary>
+    public int RecordStreamEnd(string sessionKey, bool completed)
+    {
+        lock (_gate)
+        {
+            if (completed)
+            {
+                _streamFailures.Remove(sessionKey);
+                return 0;
+            }
+
+            _streamFailures.TryGetValue(sessionKey, out var failures);
+            return _streamFailures[sessionKey] = failures + 1;
+        }
     }
 
     internal static string RouteKey(string sessionKey, string connectionIdentity) =>

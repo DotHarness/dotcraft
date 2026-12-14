@@ -92,8 +92,10 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
         {
             return await exchange.SendAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (FallbackToHttpException)
+        catch (FallbackToHttpException fallback)
         {
+            if (fallback.RetryAt - _pool.Now is { } wait && wait > TimeSpan.Zero)
+                await Task.Delay(wait, cancellationToken).ConfigureAwait(false);
             captured.Restore(request);
             return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
         }
@@ -150,10 +152,11 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity.ToString())));
     }
 
+    private static int StreamMaxRetries() => ProviderPipelineOptionsScope.Current?.Runtime.StreamMaxRetries ?? 0;
+
+    // Without an attempt scope no stream retry follows this request.
     private static bool IsFinalStreamAttempt() =>
-        ModelStreamAttemptRuntimeScope.Current?.AttemptNumber is { } attempt
-        && ProviderPipelineOptionsScope.Current?.Runtime.StreamMaxRetries is { } maxRetries
-        && attempt > maxRetries;
+        ModelStreamAttemptRuntimeScope.Current is not { } attempt || attempt.AttemptNumber > StreamMaxRetries();
 
     private static bool IsRetryableStatus(int status) =>
         status is 408 or 429 || status >= 500;
@@ -180,14 +183,24 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
             : null;
     }
 
-    private void ActivateCooldown(string sessionKey, string reason, IReadOnlyDictionary<string, string>? headers = null)
+    /// <summary>Returns the server's retry deadline, which the HTTP resend must still honor.</summary>
+    private DateTimeOffset? ActivateCooldown(string sessionKey, string reason, IReadOnlyDictionary<string, string>? headers = null)
     {
         var now = _pool.Now;
+        var retryAfter = ReadRetryAfter(headers, now);
         var until = now + ChatGptResponsesWebSocketPool.FallbackCooldown;
-        if (ReadRetryAfter(headers, now) is { } retryAfter && retryAfter > until)
-            until = retryAfter;
+        if (retryAfter > until)
+            until = retryAfter.Value;
         if (_pool.ActivateFallback(sessionKey, until))
             _logger?.LogWarning("Falling back from Responses WebSocket to HTTP ({Reason}).", reason);
+        return retryAfter;
+    }
+
+    private void RecordStreamEnd(string sessionKey, bool completed, bool finalAttempt, int maxRetries)
+    {
+        var failures = _pool.RecordStreamEnd(sessionKey, completed);
+        if (!completed && (finalAttempt || failures > maxRetries))
+            ActivateCooldown(sessionKey, "retries_exhausted");
     }
 
     private void ActivateSessionFallback(string sessionKey, string reason)
@@ -211,6 +224,7 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
         private readonly Action<string>? _turnStateSink = CreateTurnStateSink();
         private readonly IModelRuntimeDiagnostics? _diagnostics = ProviderRequestContextScope.Current?.Diagnostics;
         private readonly bool _finalAttempt = IsFinalStreamAttempt();
+        private readonly int _maxRetries = StreamMaxRetries();
 
         public async Task<HttpResponseMessage> SendAsync(CancellationToken cancellationToken)
         {
@@ -248,7 +262,7 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
                     connection,
                     frame.Continuation,
                     _turnStateSink,
-                    _finalAttempt ? () => owner.ActivateCooldown(sessionKey, "retries_exhausted") : null);
+                    completed => owner.RecordStreamEnd(sessionKey, completed, _finalAttempt, _maxRetries));
                 ChatGptResponsesWebSocketEvent first;
                 try
                 {
@@ -279,11 +293,8 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
                             continue;
                         if (first.Status is not { } status || first.RequiresReconnect)
                             throw TransportFailure(new IOException($"Responses WebSocket error: {first.ErrorCode ?? "unknown"}."));
-                        if (_finalAttempt && IsRetryableStatus(status))
-                        {
-                            owner.ActivateCooldown(sessionKey, "retries_exhausted", first.Headers);
-                            throw new FallbackToHttpException();
-                        }
+                        if (_finalAttempt && IsRetryableStatus(status) && !ChatGptResponsesWebSocketEvents.IsUsageLimit(first.Error))
+                            throw new FallbackToHttpException(owner.ActivateCooldown(sessionKey, "retries_exhausted", first.Headers));
 
                         return CreateErrorResponse(status, first.Headers, ChatGptResponsesWebSocketEvents.ToHttpErrorBody(first));
                     case ChatGptResponsesWebSocketEventKind.Closed:
@@ -344,10 +355,7 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
             }
 
             if (_finalAttempt && IsRetryableStatus(handshake.StatusCode))
-            {
-                owner.ActivateCooldown(sessionKey, "retries_exhausted", handshake.ResponseHeaders);
-                throw new FallbackToHttpException();
-            }
+                throw new FallbackToHttpException(owner.ActivateCooldown(sessionKey, "retries_exhausted", handshake.ResponseHeaders));
 
             return (null, CreateErrorResponse(handshake.StatusCode, handshake.ResponseHeaders, body: null));
         }
@@ -447,5 +455,8 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
         }
     }
 
-    private sealed class FallbackToHttpException : Exception;
+    private sealed class FallbackToHttpException(DateTimeOffset? retryAt = null) : Exception
+    {
+        public DateTimeOffset? RetryAt { get; } = retryAt;
+    }
 }
