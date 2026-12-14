@@ -25,7 +25,11 @@ export function applyMcpNotification(payload: KnownNotificationPayload, locale: 
     if (typeof name === 'string' && name.trim()
       && (status === 'ready' || status === 'failed')
       && typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs >= 0) {
-      useMcpStore.getState().setStartupStat(connectionKey, name, { status, durationMs, receivedAtMs: Date.now() })
+      const { origin, transport } = payload.params
+      useMcpStore.getState().setStartupStat(connectionKey, name, {
+        status, durationMs, receivedAtMs: Date.now(),
+        originKind: origin?.kind, pluginId: origin?.pluginId, transport
+      })
     }
     if (threadId == null && status !== 'starting') useMcpStore.getState().invalidateCatalog()
   } else if (isCurrentMcpManagementScope(scope)) {

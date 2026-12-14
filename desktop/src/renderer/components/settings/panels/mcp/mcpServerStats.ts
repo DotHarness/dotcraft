@@ -74,13 +74,13 @@ export function buildMcpServerStats(
     parts.push(pluginLabel)
   }
 
-  if (stat) {
+  const measured = stat
+    && (stat.originKind == null || stat.originKind === server.origin?.kind)
+    && (stat.pluginId == null || stat.pluginId === server.origin?.pluginId)
+    && (stat.transport == null || stat.transport === server.transport)
+  if (measured) {
     const key = stat.status === 'failed' ? 'settings.mcp.stats.startupFailedAfter' : 'settings.mcp.stats.startup'
     parts.push(t(key, { time: formatStartupDuration(stat.durationMs) }))
-  } else if (status?.startupState === 'starting') {
-    parts.push(t('settings.mcp.stats.starting'))
-  } else if (status?.startupState === 'error') {
-    parts.push(t('settings.mcp.stats.startupFailed'))
   } else {
     parts.push(t('settings.mcp.stats.noStartup'))
   }
@@ -113,7 +113,7 @@ export function buildMcpServerStats(
     }
   }
 
-  const tooltip = stat?.receivedAtMs
+  const tooltip = measured
     ? t('settings.mcp.stats.tooltipMeasured', { date: formatMeasuredDate(stat.receivedAtMs, locale) })
     : t('settings.mcp.stats.tooltipUnmeasured')
 

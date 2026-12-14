@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { AppServerConnectionSource } from '../../shared/appServerBoundary'
 
 export type McpTransport = 'stdio' | 'streamableHttp'
 export type McpStartupState = 'idle' | 'starting' | 'ready' | 'error' | 'disabled'
@@ -60,6 +61,9 @@ export interface McpStartupStat {
   status: 'ready' | 'failed'
   durationMs: number
   receivedAtMs: number
+  pluginId?: string | null
+  originKind?: string
+  transport?: string | null
 }
 
 type StartupStats = Record<string, McpStartupStat>
@@ -86,29 +90,32 @@ function normalizeKey(name: string): string {
   return name.trim().toLowerCase()
 }
 
-interface McpStore {
+export interface McpCatalog {
+  scope: AppServerConnectionSource
+  revision: number
+  servers?: McpServerConfigWire[]
   statuses: Record<string, McpServerStatusWire>
+  error: string | null
+  refreshing: boolean
+  expiresAt: number
+}
+
+interface McpStore {
+  catalog: McpCatalog | null
   startupStatsByWorkspace: Record<string, StartupStats>
   catalogRevision: number
   invalidateCatalog(): void
-  setStatuses(statuses: McpServerStatusWire[]): void
   setStartupStat(connectionKey: string, name: string, stat: McpStartupStat): void
   reset(): void
 }
 
 export const useMcpStore = create<McpStore>((set) => ({
-  statuses: {},
+  catalog: null,
   startupStatsByWorkspace: {},
   catalogRevision: 0,
 
   invalidateCatalog() {
     set((state) => ({ catalogRevision: state.catalogRevision + 1 }))
-  },
-
-  setStatuses(statuses) {
-    const next: Record<string, McpServerStatusWire> = {}
-    for (const status of statuses) next[normalizeKey(status.name)] = status
-    set({ statuses: next })
   },
 
   setStartupStat(connectionKey, name, stat) {
@@ -125,7 +132,7 @@ export const useMcpStore = create<McpStore>((set) => ({
 
   reset() {
     set((state) => ({
-      statuses: {},
+      catalog: null,
       startupStatsByWorkspace: {},
       catalogRevision: state.catalogRevision + 1
     }))

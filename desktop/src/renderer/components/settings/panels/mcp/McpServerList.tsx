@@ -49,7 +49,11 @@ export function McpServerList({
 }: McpServerListProps): JSX.Element {
   const t = useT()
   const own = servers.filter((server) => !isPluginManagedMcpServer(server, originsEnabled))
-  const fromPlugins = servers.filter((server) => isPluginManagedMcpServer(server, originsEnabled))
+  const fromPlugins = servers.filter((server) => {
+    if (!isPluginManagedMcpServer(server, originsEnabled)) return false
+    const status = statuses[server.name.trim().toLowerCase()]
+    return status && status.origin?.pluginId === server.origin?.pluginId
+  })
   const row = (server: McpServerConfigWire, pluginManaged: boolean) => {
     const key = server.name.trim().toLowerCase()
     return (

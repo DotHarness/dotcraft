@@ -23,6 +23,54 @@ beforeEach(() => {
 })
 
 describe('MCP management scope', () => {
+  it('shares discovery across remounts and keeps the last catalog visible while refreshing after five minutes', async () => {
+    const first = deferred<{ data: McpServerStatusWire[] }>()
+    const next = deferred<{ data: McpServerStatusWire[] }>()
+    const discover = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(next.promise)
+    const sendConnectionRequest = vi.fn(async (_key: string, method: string) =>
+      method === 'mcp/list' ? { servers: [status('api')] } : discover())
+    installDesktopApiMock({ appServer: { sendConnectionRequest } })
+    const open = () => renderHook(() => useMcpManagementData(true))
+
+    open().unmount()
+    const pending = open()
+    expect(discover).toHaveBeenCalledTimes(1)
+    await act(async () => first.resolve({ data: [{ ...status('api'), toolCount: 9 }] }))
+    pending.unmount()
+
+    const fresh = open()
+    expect(fresh.result.current.mcpStatuses.api.toolCount).toBe(9)
+    expect(sendConnectionRequest).toHaveBeenCalledTimes(2)
+    fresh.unmount()
+
+    const later = Date.now() + 5 * 60_000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later)
+    const { result } = open()
+    clock.mockRestore()
+    expect(discover).toHaveBeenCalledTimes(2)
+    expect(result.current.mcpLoading).toBe(false)
+    expect(result.current.mcpStatuses.api.toolCount).toBe(9)
+    await act(async () => next.resolve({ data: [{ ...status('api'), toolCount: 10 }] }))
+    expect(result.current.mcpStatuses.api.toolCount).toBe(10)
+  })
+
+  it('retries failed discovery on reopen without losing the last successful catalog', async () => {
+    const discover = vi.fn()
+      .mockResolvedValueOnce({ data: [status('api')] })
+      .mockRejectedValueOnce(new Error('disconnected'))
+      .mockResolvedValueOnce({ data: [] })
+    installDesktopApiMock({ appServer: { sendConnectionRequest: async (_key: string, method: string) =>
+      method === 'mcp/list' ? { servers: [] } : discover() } })
+    const { result, rerender } = renderHook((active: boolean) => useMcpManagementData(active), { initialProps: true })
+    await waitFor(() => expect(result.current.mcpStatuses.api).toBeDefined())
+    await act(async () => useMcpStore.getState().invalidateCatalog())
+    expect(result.current.mcpStatuses.api).toBeDefined()
+    rerender(false)
+    rerender(true)
+    await waitFor(() => expect(result.current.mcpStatuses).toEqual({}))
+    expect(discover).toHaveBeenCalledTimes(3)
+  })
+
   it('loads the new connection and discards old connection responses', async () => {
     const oldServers = deferred<{ servers: Array<{ name: string }> }>()
     const oldStatuses = deferred<{ data: Array<ReturnType<typeof status>> }>()

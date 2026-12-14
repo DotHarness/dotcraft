@@ -6,6 +6,7 @@ import { SettingsView } from '../components/settings/SettingsView'
 import { SettingsSidebar } from '../components/layout/SettingsSidebar'
 import { useConnectionStore } from '../stores/connectionStore'
 import { applyMcpNotification } from '../stores/mcpNotifications'
+import { useMcpStore } from '../stores/mcpStore'
 import { useConfigStore } from '../stores/configStore'
 import { useModelCatalogStore } from '../stores/modelCatalogStore'
 import { useProvidersStore } from '../stores/providersStore'
@@ -251,6 +252,7 @@ describe('SettingsView', () => {
     })
 
     useConnectionStore.getState().reset()
+    useMcpStore.getState().reset()
     useConnectionStore.setState({
       status: 'connected',
       capabilities: {
@@ -275,6 +277,25 @@ describe('SettingsView', () => {
     await act(async () => useUIStore.getState().setActiveSettingsTab('general'))
     await act(async () => useConnectionStore.setState({ connectionId: 'next' }))
     expect(queries()).toHaveLength(1)
+  })
+
+  it('offers plugin navigation only after discovery identifies the configured plugin', async () => {
+    useConnectionStore.setState({ capabilities: { mcpManagement: true, mcpServerOrigins: true } })
+    useUIStore.getState().setActiveSettingsTab('mcp')
+    const discovery = Promise.withResolvers<{ data: unknown[] }>()
+    const server = { name: 'fixture', enabled: true, transport: 'stdio', origin: { kind: 'plugin', pluginId: 'example' } }
+    const request = appServerSendRequest.getMockImplementation()!
+    appServerSendRequest.mockImplementation(async (method, params) => {
+      if (method === 'mcp/list') return { servers: [server, { name: 'local', enabled: true, transport: 'stdio' }] }
+      if (method === 'mcpServerStatus/list') return discovery.promise
+      return request(method, params)
+    })
+    renderView()
+    await screen.findByRole('switch', { name: 'Toggle MCP server local' })
+    const viewPlugin = () => screen.queryByRole('button', { name: 'View plugin' })
+    expect(viewPlugin()).toBeNull()
+    await act(async () => discovery.resolve({ data: [{ ...server, startupState: 'error' }] }))
+    expect(viewPlugin()).toBeEnabled()
   })
 
   it('keeps toggles usable through discovery failure and refreshes once per change or manual reload', async () => {
