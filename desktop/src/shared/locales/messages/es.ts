@@ -2926,6 +2926,7 @@ export const MESSAGES_ES = {
   'mascot.action.report': 'Avisar a los desarrolladores',
   'mascot.action.cancel': 'Cancelar',
   'mascot.menu.customize': 'Personalizar',
+  'mascot.menu.putOnDesktop': 'Poner en el escritorio',
   'mascot.prompt.diagnose': 'Me encontré con este error mientras trabajaba. Investiga la causa raíz en los registros locales y explica qué ocurrió:\n\n{{error}}',
   'mascot.prompt.report': 'Ayúdame a convertir este error en un informe claro para los desarrolladores y dame un enlace listo para abrir.\n\nID del hilo de DotCraft de origen: {{threadId}}\n\nError:\n\n{{error}}',
   'mascot.toast.startFailed': 'No se pudo iniciar el análisis: {{error}}',

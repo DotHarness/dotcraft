@@ -334,7 +334,7 @@ describe('ComposerShell mascot context menu', () => {
     useUIStore.setState({ settingsOpen: false, activeSettingsTab: 'general' })
   })
 
-  it('offers only Customize and opens Pet settings when clicked', () => {
+  it('opens Pet settings from Customize', () => {
     const { container } = render(
       <LocaleProvider>
         <ComposerShell
@@ -364,11 +364,7 @@ describe('ComposerShell mascot context menu', () => {
     expect(mascot).not.toBeNull()
     fireEvent.contextMenu(mascot!)
 
-    const items = screen.getAllByRole('menuitem')
-    expect(items).toHaveLength(1)
-    expect(items[0]).toHaveTextContent('Customize')
-
-    fireEvent.click(items[0])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Customize' }))
     expect(useUIStore.getState().settingsOpen).toBe(true)
     expect(useUIStore.getState().activeSettingsTab).toBe('pet')
   })

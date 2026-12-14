@@ -11,7 +11,7 @@ import {
 } from 'react'
 import { CONDUCTOR_OUTFIT } from '../conductor/conductorOutfit'
 import { useIsConductorThread } from '../conductor/conductorThread'
-import { Bot, CircleX, Hammer, ListChecks, Play, SlidersHorizontal, Square } from 'lucide-react'
+import { Bot, CircleX, Hammer, ListChecks, PictureInPicture2, Play, SlidersHorizontal, Square } from 'lucide-react'
 import { Spinner } from '../ui/Spinner'
 import type {
   DesktopPluginComposerSurfaceContext,
@@ -161,7 +161,7 @@ export function ComposerShell({
   const petRoot = useRef<HTMLDivElement>(null)
   const [renderedMascotAvatar, setRenderedMascotAvatar] = useState(mascotName)
   const canChat = !desktopPluginSurfaceContext.awaitingApproval && mascotInteraction?.hold !== 'sign'
-  useDesktopPet(petRoot, showMascot, petSurface ?? (canChat ? 'chat' : 'decision'), {
+  const putOnDesktop = useDesktopPet(petRoot, showMascot, petSurface ?? (canChat ? 'chat' : 'decision'), {
     threadId: desktopPluginSurfaceContext.threadId,
     mascotName: renderedMascotAvatar ?? ''
   })
@@ -271,7 +271,12 @@ export function ComposerShell({
                   label: t('mascot.menu.customize'),
                   icon: <SlidersHorizontal size={14} />,
                   onClick: () => useUIStore.getState().openSettings('pet')
-                }
+                },
+                ...(putOnDesktop ? [{
+                  label: t('mascot.menu.putOnDesktop'),
+                  icon: <PictureInPicture2 size={14} />,
+                  onClick: putOnDesktop
+                }] : [])
               ]}
               position={position}
               onClose={close}

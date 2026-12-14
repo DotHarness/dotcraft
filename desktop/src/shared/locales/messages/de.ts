@@ -2926,6 +2926,7 @@ export const MESSAGES_DE = {
   'mascot.action.report': 'Entwicklern melden',
   'mascot.action.cancel': 'Abbrechen',
   'mascot.menu.customize': 'Anpassen',
+  'mascot.menu.putOnDesktop': 'Auf den Desktop',
   'mascot.prompt.diagnose': 'Bei der Arbeit ist dieser Fehler aufgetreten. Bitte untersuche anhand der lokalen Logs die Ursache und erkläre, was passiert ist:\n\n{{error}}',
   'mascot.prompt.report': 'Hilf mir, diesen Fehler in einen klaren Bericht für die Entwickler zu verwandeln, und gib mir einen sofort nutzbaren Link.\n\nDotCraft-Thread-ID der Quelle: {{threadId}}\n\nFehler:\n\n{{error}}',
   'mascot.toast.startFailed': 'Analyse konnte nicht gestartet werden: {{error}}',

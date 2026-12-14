@@ -2483,6 +2483,7 @@ export const MESSAGES_ZH_HANS = {
   'mascot.action.report': '反馈给开发者',
   'mascot.action.cancel': '取消',
   'mascot.menu.customize': '自定义',
+  'mascot.menu.putOnDesktop': '放到桌面',
   'mascot.prompt.diagnose': '我在使用时遇到了这个错误。请从本地日志排查根因并说明发生了什么：\n\n{{error}}',
   'mascot.prompt.report': '请把这个错误整理成一份清晰的、面向开发者的反馈，并给我一个可直接打开的提交链接。\n\n来源 DotCraft Thread ID：{{threadId}}\n\n错误：\n\n{{error}}',
   'mascot.toast.startFailed': '无法开始分析：{{error}}',

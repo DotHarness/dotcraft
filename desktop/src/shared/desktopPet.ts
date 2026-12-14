@@ -121,6 +121,22 @@ export function clampPet(point: PetPoint, area: PetRect, size = 80, snap = false
   return { x, y: Math.max(area.y + margin, Math.min(point.y, area.y + area.height - size - margin)) }
 }
 
-export function inPetDetachZone(point: PetPoint, viewport: { width: number; height: number }, margin = 48): boolean {
-  return point.x <= margin || point.y <= margin || point.x >= viewport.width - margin || point.y >= viewport.height - margin
+const PET_EDGE_ARM = 72
+const PET_EDGE_CUE = 220
+export const PET_EDGE_HANDOFF = 12
+const PET_EDGE_SLACK = 18
+
+/** The bottom edge sits beside the composer and never counts, nor does an edge the seat already sits near. */
+export function petEdgeDistance(point: PetPoint, viewport: { width: number; height: number }, seat?: PetPoint): number {
+  const sides = (at: PetPoint): number[] => [at.x, at.y, viewport.width - at.x]
+  const reach = seat ? sides(seat) : null
+  return Math.min(...sides(point).map((distance, side) => reach && reach[side] <= PET_EDGE_ARM + PET_EDGE_SLACK ? Infinity : distance))
+}
+
+export function petEdgeArmed(distance: number, armed: boolean): boolean {
+  return distance <= (armed ? PET_EDGE_ARM + PET_EDGE_SLACK : PET_EDGE_ARM)
+}
+
+export function petEdgeCue(distance: number): number {
+  return Math.max(0, Math.min(1, (PET_EDGE_CUE - distance) / (PET_EDGE_CUE - PET_EDGE_ARM)))
 }

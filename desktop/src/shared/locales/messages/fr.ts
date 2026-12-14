@@ -2926,6 +2926,7 @@ export const MESSAGES_FR = {
   'mascot.action.report': 'Prévenir les développeurs',
   'mascot.action.cancel': 'Annuler',
   'mascot.menu.customize': 'Personnaliser',
+  'mascot.menu.putOnDesktop': 'Mettre sur le bureau',
   'mascot.prompt.diagnose': 'J\'ai rencontré cette erreur pendant le travail. Veuillez rechercher la cause racine dans les journaux locaux et expliquer ce qui s\'est passé :\n\n{{error}}',
   'mascot.prompt.report': 'Aidez-moi à transformer cette erreur en rapport clair pour les développeurs, puis donnez-moi un lien prêt à ouvrir.\n\nID du thread DotCraft source : {{threadId}}\n\nErreur :\n\n{{error}}',
   'mascot.toast.startFailed': 'Impossible de lancer l\'analyse : {{error}}',

@@ -1,6 +1,6 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import type { PetRect } from '../../../shared/desktopPet'
-import { inPetDetachZone } from '../../../shared/desktopPet'
+import { PET_EDGE_HANDOFF, petEdgeArmed, petEdgeCue, petEdgeDistance } from '../../../shared/desktopPet'
 import { useDesktopPluginRegistry } from '../../plugins/desktopPluginRegistry'
 import {
   adoptPetSource, petSourceCommand, petSourceDetached, petSourceOwner, petSourceSeat,
@@ -10,8 +10,6 @@ import { prefersReducedMotion } from '../../utils/appearance'
 import { usePetActivity } from './usePetActivity'
 import { createPetReadyCue, playPetSeatReturn, type PetReadyCue, type PetSeatReturnPlayback } from './petSeatReturn'
 
-const DETACH_DISTANCE = 112
-const REARM_DISTANCE = DETACH_DISTANCE - 18
 const CUE_START = 24
 // The composer character's parent is scaled to 0.75.
 const SEAT_SCALE = 0.75
@@ -26,7 +24,9 @@ export function useDesktopPet(
   enabled: boolean,
   surface: PetSourceSurface,
   options: DesktopPetSourceOptions
-): void {
+): (() => void) | null {
+  const putOnDesktop = useRef<(() => void) | null>(null)
+  const replaced = useDesktopPluginRegistry(state => state.surfaces.some(surface => surface.surface === 'composer.mascot' && surface.kind === 'replace'))
   const latest = useRef(surface)
   latest.current = surface
   const name = useRef(options.mascotName)
@@ -117,6 +117,14 @@ export function useDesktopPet(
         point: { x: drag.seat.x + drag.seat.width / 2 + event.clientX - drag.x,
           y: drag.seat.y + drag.seat.height / 2 + event.clientY - drag.y } })
     }
+    putOnDesktop.current = () => {
+      if (petSourceDetached() || owns()) return
+      finishLanding()
+      const seat = petSourceSeat(element)
+      if (!seat) return
+      savedFocus = document.activeElement as HTMLElement
+      startPetSource(binding, { seat, pointerHeld: false, point: { x: seat.x + seat.width / 2, y: seat.y + seat.height / 2 } })
+    }
     const move = (event: PointerEvent): void => {
       if (owns()) {
         if (sourcePointer === event.pointerId) petSourceCommand({ type: 'source-drag', stage: 'move' })
@@ -131,20 +139,23 @@ export function useDesktopPet(
       suppressClick = true
       if (!element.hasPointerCapture(event.pointerId)) element.setPointerCapture(event.pointerId)
       event.preventDefault()
-      drag.armed = drag.armed ? drag.distance >= REARM_DISTANCE : drag.distance >= DETACH_DISTANCE
+      const center = { x: drag.seat.x + drag.seat.width / 2, y: drag.seat.y + drag.seat.height / 2 }
+      const viewport = { width: window.innerWidth, height: window.innerHeight }
+      const edge = petEdgeDistance({ x: center.x + x, y: center.y + y }, viewport, center)
+      drag.armed = drag.distance >= CUE_START && petEdgeArmed(edge, drag.armed)
       element.dataset.petDrag = drag.armed ? 'armed' : 'dragging'
       if (!lifted) {
         lifted = true
         if (drag.stage) lift(drag.stage)
       }
-      const center = { x: drag.seat.x + drag.seat.width / 2, y: drag.seat.y + drag.seat.height / 2 }
       drag.mascot.style.translate = `${x / SEAT_SCALE}px ${y / SEAT_SCALE}px`
-      if (drag.distance >= CUE_START) {
+      const progress = drag.distance >= CUE_START ? petEdgeCue(edge) : 0
+      if (progress > 0 || drag.armed) {
         cue ??= createPetReadyCue()
-        cue.update((drag.distance - CUE_START) / (DETACH_DISTANCE - CUE_START), drag.armed, { x: center.x + x, y: center.y + y })
+        cue.update(progress, drag.armed, { x: center.x + x, y: center.y + y })
       } else clearCue()
-      if (drag.distance >= CUE_START && inPetDetachZone({ x: center.x + x, y: center.y + y },
-        { width: window.innerWidth, height: window.innerHeight })) detach(event, true)
+      // The window cannot draw past its own edge, so touching one hands the character over while held.
+      if (drag.distance >= CUE_START && petEdgeDistance({ x: event.clientX, y: event.clientY }, viewport) <= PET_EDGE_HANDOFF) detach(event, true)
     }
     const returnToSeat = (): void => {
       if (!drag || drag.distance < 5 || prefersReducedMotion() || typeof drag.mascot.animate !== 'function') {
@@ -193,6 +204,7 @@ export function useDesktopPet(
     element.addEventListener('click', click, true)
     window.addEventListener('keydown', key, true)
     return () => {
+      putOnDesktop.current = null
       if (sourcePointer !== null && owns()) petSourceCommand({ type: 'source-drag', stage: 'end' })
       releasePetSource(binding)
       reset()
@@ -205,4 +217,6 @@ export function useDesktopPet(
       window.removeEventListener('keydown', key, true)
     }
   }, [root, enabled, activity])
+  const put = useCallback(() => putOnDesktop.current?.(), [])
+  return enabled && !replaced && window.api?.desktopPet ? put : null
 }

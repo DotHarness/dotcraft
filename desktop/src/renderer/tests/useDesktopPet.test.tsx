@@ -30,8 +30,9 @@ function Editor({ spy }: { spy: EditorSpy }): JSX.Element {
 interface HarnessProps { surface?: 'chat' | 'approval' | 'decision'; editor?: EditorSpy; name?: string; threadId?: string | null }
 function Harness({ surface = 'chat', editor, name = 'robot', threadId = 't1' }: HarnessProps): JSX.Element {
   const root = useRef<HTMLDivElement>(null)
-  useDesktopPet(root, true, surface, { threadId, mascotName: name })
+  const putOnDesktop = useDesktopPet(root, true, surface, { threadId, mascotName: name })
   return <div ref={root} data-testid="root">
+    <button data-testid="put" onClick={() => putOnDesktop?.()} />
     <div className="composer-mascot-stage" data-testid="stage"><span className="composer-mascot-jelly" data-testid="mascot" /></div>
     {editor && <Editor spy={editor} />}
   </div>
@@ -77,14 +78,25 @@ describe('desktop pet source handoff', () => {
     document.documentElement.removeAttribute('data-desktop-pet-detached')
   })
 
-  function detachFrom(view: ReturnType<typeof render>): { root: HTMLElement; mascot: HTMLElement; releasePointerCapture: ReturnType<typeof vi.fn> } {
+  function seat(view: ReturnType<typeof render>): { root: HTMLElement; mascot: HTMLElement; releasePointerCapture: ReturnType<typeof vi.fn> } {
     const root = view.getByTestId('root')
     const mascot = view.getByTestId('mascot')
     const releasePointerCapture = vi.fn()
     Object.assign(root, { setPointerCapture: vi.fn(), hasPointerCapture: vi.fn(() => true), releasePointerCapture })
     mascot.getBoundingClientRect = () => ({ x: 100, y: 100, width: 44, height: 44, top: 100, right: 144, bottom: 144, left: 100, toJSON: () => ({}) })
+    return { root, mascot, releasePointerCapture }
+  }
+
+  function grab(view: ReturnType<typeof render>): HTMLElement {
+    const { root, mascot } = seat(view)
     fireEvent.pointerDown(mascot, { button: 0, pointerId: 7, clientX: 122, clientY: 122 })
-    fireEvent.pointerMove(root, { pointerId: 7, clientX: 285, clientY: 122 })
+    return root
+  }
+
+  function detachFrom(view: ReturnType<typeof render>): { root: HTMLElement; mascot: HTMLElement; releasePointerCapture: ReturnType<typeof vi.fn> } {
+    const { root, mascot, releasePointerCapture } = seat(view)
+    fireEvent.pointerDown(mascot, { button: 0, pointerId: 7, clientX: 122, clientY: 122 })
+    fireEvent.pointerMove(root, { pointerId: 7, clientX: 292, clientY: 122 })
     expect(command).toHaveBeenCalledWith(expect.objectContaining({ type: 'detach', pointerHeld: true }))
     expect(root).toHaveAttribute('data-pet-owner')
     expect(mascot.style.translate).not.toBe('')
@@ -113,6 +125,32 @@ describe('desktop pet source handoff', () => {
     fireEvent.pointerDown(mascot, { button: 0, pointerId: 8, clientX: 122, clientY: 122 })
     fireEvent.pointerMove(mascot, { pointerId: 8, clientX: 160, clientY: 122 })
     expect(setPointerCapture).toHaveBeenCalledWith(8)
+  })
+
+  it('never lets go at the bottom edge beside the composer', () => {
+    const view = render(<Welcome />)
+    const root = grab(view)
+    fireEvent.pointerMove(root, { pointerId: 7, clientX: 122, clientY: 296 })
+    expect(root).toHaveAttribute('data-pet-drag', 'dragging')
+    fireEvent.pointerUp(root, { pointerId: 7, clientX: 122, clientY: 296 })
+    expect(sent('detach')).toHaveLength(0)
+  })
+
+  it('lets go on release near the top edge', () => {
+    const view = render(<Welcome />)
+    const root = grab(view)
+    fireEvent.pointerMove(root, { pointerId: 7, clientX: 122, clientY: 40 })
+    expect(root).toHaveAttribute('data-pet-drag', 'armed')
+    expect(sent('detach')).toHaveLength(0)
+    fireEvent.pointerUp(root, { pointerId: 7, clientX: 122, clientY: 40 })
+    expect(sent('detach')).toEqual([expect.objectContaining({ pointerHeld: false, point: { x: 122, y: 40 } })])
+  })
+
+  it('puts the mascot on the desktop from its seat', () => {
+    const view = render(<Welcome />)
+    seat(view)
+    fireEvent.click(view.getByTestId('put'))
+    expect(sent('detach')).toEqual([expect.objectContaining({ pointerHeld: false, point: { x: 122, y: 122 } })])
   })
 
   it('releases the source pointer and visual state when handoff recovery arrives', () => {

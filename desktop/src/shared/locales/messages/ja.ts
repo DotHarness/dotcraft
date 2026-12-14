@@ -2926,6 +2926,7 @@ export const MESSAGES_JA = {
   'mascot.action.report': '開発者に報告',
   'mascot.action.cancel': 'キャンセル',
   'mascot.menu.customize': 'カスタマイズ',
+  'mascot.menu.putOnDesktop': 'デスクトップに出す',
   'mascot.prompt.diagnose': '作業中にこのエラーが発生しました。ローカルログから根本原因を調査し、何が起きたか説明してください:\n\n{{error}}',
   'mascot.prompt.report': 'このエラーを開発者向けの明確な課題報告にまとめ、すぐに開けるリンクをください。\n\nDotCraft スレッド ID: {{threadId}}\n\nエラー:\n\n{{error}}',
   'mascot.toast.startFailed': '分析を開始できませんでした: {{error}}',

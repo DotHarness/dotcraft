@@ -2928,6 +2928,7 @@ export const MESSAGES_KO = {
   'mascot.action.report': '개발자에게 알리기',
   'mascot.action.cancel': '취소',
   'mascot.menu.customize': '사용자 지정',
+  'mascot.menu.putOnDesktop': '데스크톱에 두기',
   'mascot.prompt.diagnose': '작업 중 이 오류가 발생했습니다. 로컬 로그에서 근본 원인을 조사하고 무슨 일이 있었는지 설명해 주세요:\n\n{{error}}',
   'mascot.prompt.report': '이 오류를 개발자에게 전달할 명확한 이슈 보고서로 정리하고 바로 열 수 있는 링크를 주세요.\n\nDotCraft 스레드 ID: {{threadId}}\n\n오류:\n\n{{error}}',
   'mascot.toast.startFailed': '분석을 시작할 수 없습니다: {{error}}',
