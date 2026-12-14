@@ -879,6 +879,121 @@ public sealed class GitLabReadSyncTests
     }
 
     [Fact]
+    public async Task GitLabAutoReviewPublish_IgnoresPatchlessFileWithoutFindings()
+    {
+        var fakeGitLab = new FakeGitLabApiClient();
+        fakeGitLab.Diffs.Add(new GitLabMergeRequestDiff("assets/catalog.json", "assets/catalog.json", "", false, false, false, Collapsed: true, TooLarge: false));
+
+        var reviewed = await RunCleanGitLabReviewAsync(fakeGitLab, new FakeReviewLocalDiffProvider(), PublishedDiscussions);
+
+        var draft = Assert.Single(reviewed.ReviewDrafts);
+        Assert.Equal(ReviewDraftStatus.Published, draft.Status);
+        Assert.Equal(0, draft.WarningCount);
+        Assert.Equal(0, fakeGitLab.MergeRequestVersionReadCount);
+        Assert.Equal(2, fakeGitLab.MergeRequestDiscussionsCreated.Count);
+    }
+
+    [Fact]
+    public async Task GitLabAutoReviewPublish_RecoversCollapsedPatchFromMatchingDiffVersion()
+    {
+        var fakeGitLab = new FakeGitLabApiClient();
+        var fullDiffs = fakeGitLab.Diffs.ToArray();
+        fakeGitLab.Diffs[1] = fakeGitLab.Diffs[1] with { Diff = "", Collapsed = true, TooLarge = false };
+        fakeGitLab.Versions.Add(new GitLabMergeRequestVersion(1, "older-head", "base-sha", "start-sha",
+            [fullDiffs[0], fullDiffs[1] with { Diff = "@@ -1,1 +1,1 @@\n-old\n+new\n" }]));
+        fakeGitLab.Versions.Add(new GitLabMergeRequestVersion(2, "head-sha-1", "base-sha", "start-sha", fullDiffs));
+        var localDiffs = new FakeReviewLocalDiffProvider();
+
+        var reviewed = await RunCleanGitLabReviewAsync(fakeGitLab, localDiffs, PublishedDiscussions);
+
+        var draft = Assert.Single(reviewed.ReviewDrafts);
+        Assert.Equal(ReviewDraftStatus.Published, draft.Status);
+        Assert.Equal(0, draft.WarningCount);
+        Assert.Empty(localDiffs.RequestedPaths);
+        Assert.Contains(fakeGitLab.MergeRequestDiscussionsCreated, discussion =>
+            discussion.Position.NewPath == "src/Auth/JwtMiddleware.cs" &&
+            discussion.Position.NewLine == 22 &&
+            discussion.Position.HeadSha == "head-sha-1");
+    }
+
+    [Fact]
+    public async Task GitLabAutoReviewPublish_RecoversCollapsedPatchFromLocalDiffWhenNoVersionMatches()
+    {
+        var fakeGitLab = new FakeGitLabApiClient();
+        var jwtPatch = fakeGitLab.Diffs[1].Diff!;
+        fakeGitLab.Diffs[1] = fakeGitLab.Diffs[1] with { Diff = "", Collapsed = true, TooLarge = false };
+        fakeGitLab.Versions.Add(new GitLabMergeRequestVersion(1, "older-head", "base-sha", "start-sha", fakeGitLab.Diffs.ToArray()));
+        var localDiffs = new FakeReviewLocalDiffProvider(new Dictionary<string, string> { ["src/Auth/JwtMiddleware.cs"] = jwtPatch });
+
+        var reviewed = await RunCleanGitLabReviewAsync(fakeGitLab, localDiffs, PublishedDiscussions);
+
+        var draft = Assert.Single(reviewed.ReviewDrafts);
+        Assert.Equal(ReviewDraftStatus.Published, draft.Status);
+        Assert.Equal(0, draft.WarningCount);
+        Assert.All(localDiffs.RequestedPaths, path => Assert.Equal("src/Auth/JwtMiddleware.cs", path));
+        Assert.Contains(fakeGitLab.MergeRequestDiscussionsCreated, discussion =>
+            discussion.Position.NewPath == "src/Auth/JwtMiddleware.cs" &&
+            discussion.Position.NewLine == 22);
+    }
+
+    [Fact]
+    public async Task GitLabAutoReviewPublish_BlocksWhenCollapsedPatchCannotBeRecovered()
+    {
+        var fakeGitLab = new FakeGitLabApiClient();
+        fakeGitLab.Diffs[1] = fakeGitLab.Diffs[1] with { Diff = "", Collapsed = true, TooLarge = false };
+
+        var reviewed = await RunCleanGitLabReviewAsync(
+            fakeGitLab,
+            new FakeReviewLocalDiffProvider(),
+            x => x.SourceWrites.Any(write => write.Intent == "reviewDraftPublish" && write.ErrorCode == "reviewDraftWarnings"));
+
+        var draft = Assert.Single(reviewed.ReviewDrafts);
+        Assert.Equal(ReviewDraftStatus.PublishFailed, draft.Status);
+        Assert.Equal(ReviewDraftCommentStatus.Skipped, Assert.Single(draft.Comments, comment => comment.Path == "src/Auth/JwtMiddleware.cs").Status);
+        Assert.Equal(ReviewDraftCommentStatus.Accepted, Assert.Single(draft.Comments, comment => comment.Path == "src/Auth/RefreshTokenStore.cs").Status);
+        Assert.DoesNotContain(draft.Warnings, warning => warning.Contains("reviewDiffMissingPatch", StringComparison.Ordinal));
+        Assert.Empty(fakeGitLab.MergeRequestNotesCreated);
+        Assert.Empty(fakeGitLab.MergeRequestDiscussionsCreated);
+    }
+
+    private static bool PublishedDiscussions(ItemDetailResponse detail) =>
+        detail.SourceWrites.Any(write =>
+            write.Kind == SourceWriteKind.MergeRequestDiscussion &&
+            write.Intent == "reviewDraftPublish" &&
+            write.Status == SourceWriteStatus.Succeeded);
+
+    private static async Task<ItemDetailResponse> RunCleanGitLabReviewAsync(
+        FakeGitLabApiClient fakeGitLab,
+        FakeReviewLocalDiffProvider localDiffs,
+        Func<ItemDetailResponse, bool> until)
+    {
+        var fakeAppServer = new FakeAppServerClientFactory(FakeAppServerOutcome.SubmitCleanReviewDraft);
+        await using var app = GitLabApp(
+            fakeGitLab,
+            GitLabSettings(writesEnabled: true),
+            services =>
+            {
+                services.RemoveAll<IReviewLocalDiffProvider>();
+                services.RemoveAll<IDotCraftAppServerProcessManager>();
+                services.RemoveAll<IDotCraftAppServerClientFactory>();
+                services.AddSingleton<IReviewLocalDiffProvider>(localDiffs);
+                services.AddSingleton<IDotCraftAppServerProcessManager, FakeDotCraftProcessManager>();
+                services.AddSingleton<IDotCraftAppServerClientFactory>(fakeAppServer);
+            });
+        var client = app.CreateClient();
+        var job = await EnqueueGitLabSyncAsync(client, SourceSyncMode.Incremental);
+        await WaitForSourceSyncJobAsync(client, job.JobId);
+        var list = await client.GetFromJsonAsync<ItemListResponse>("/api/v1/items?source=gitlab&kind=pullRequest", JsonOptions);
+        var mr = Assert.Single(list!.Items);
+
+        await PostAsync<ItemDetailResponse>(
+            client,
+            $"/api/v1/items/id/{mr.ItemId}/dispatch",
+            new DispatchRequest("appServer", "Prepare GitLab MR review suggestions.", null, null));
+        return await WaitForItemByIdAsync(client, mr.ItemId!, until);
+    }
+
+    [Fact]
     public async Task GitLabImplementationDraft_AutoPrCreatesGeneratedMergeRequestItem()
     {
         var fakeGitLab = new FakeGitLabApiClient();
@@ -1070,6 +1185,47 @@ public sealed class GitLabReadSyncTests
             api.ListIssuesAsync(new GitLabProjectRef("group/missing/project"), GitLabListState.Opened, null, CancellationToken.None));
         Assert.Equal("gitlabProjectProfileTokenMissing", ex.Code);
         Assert.Equal(2, requests.Count);
+    }
+
+    [Fact]
+    public async Task GitLabApiClient_ReadsMergeRequestDiffVersions()
+    {
+        var requests = new List<Uri>();
+        var handler = new CapturingHandler(request =>
+        {
+            requests.Add(request.RequestUri!);
+            var body = request.RequestUri!.AbsolutePath.EndsWith("/versions/12", StringComparison.Ordinal)
+                ? """{"id":12,"head_commit_sha":"head-sha","base_commit_sha":"base-sha","start_commit_sha":"start-sha","state":"collected","real_size":"1","diffs":[{"old_path":"src/A.cs","new_path":"src/A.cs","a_mode":"100644","b_mode":"100644","diff":"@@ -1 +1 @@\n-old\n+new\n","collapsed":false,"too_large":false,"new_file":false,"renamed_file":false,"deleted_file":false}]}"""
+                : """[{"id":12,"head_commit_sha":"head-sha","base_commit_sha":"base-sha","start_commit_sha":"start-sha","created_at":"2026-05-19T09:00:00Z","merge_request_id":201,"state":"collected","real_size":"1"}]""";
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        });
+        var api = new GitLabApiClient(
+            new StaticHttpClientFactory(new HttpClient(handler)),
+            new StaticOptionsMonitor<GitLabOptions>(new GitLabOptions
+            {
+                Endpoint = "https://gitlab.example.test",
+                ProjectProfiles =
+                [
+                    new GitLabProjectProfileOptions
+                    {
+                        Instance = "gitlab.example.test",
+                        ProjectPath = "group/subgroup/project",
+                        TokenKind = "projectAccessToken",
+                        Token = "project-token"
+                    }
+                ]
+            }),
+            new GitLabCredentialResolver(new PassthroughConfigurationSecretProtector()));
+        var project = new GitLabProjectRef("group/subgroup/project");
+
+        var version = Assert.Single(await api.ListMergeRequestVersionsAsync(project, 7, CancellationToken.None));
+        var detail = await api.GetMergeRequestVersionAsync(project, 7, version.Id, CancellationToken.None);
+
+        Assert.Equal(("head-sha", "base-sha", "start-sha"), (version.HeadCommitSha, version.BaseCommitSha, version.StartCommitSha));
+        Assert.EndsWith("/merge_requests/7/versions/12", requests[1].AbsolutePath, StringComparison.Ordinal);
+        var diff = Assert.Single(detail.Diffs!);
+        Assert.Equal("src/A.cs", diff.NewPath);
+        Assert.Equal("@@ -1 +1 @@\n-old\n+new\n", diff.Diff);
     }
 
     private static TestOratorioApp GitLabApp(
@@ -1370,6 +1526,9 @@ public sealed class GitLabReadSyncTests
                 false)
         ];
 
+        public List<GitLabMergeRequestVersion> Versions { get; } = [];
+        public int MergeRequestVersionReadCount { get; private set; }
+
         public List<(int Iid, string Body)> IssueNotesCreated { get; } = [];
         public List<(int Iid, string Body)> MergeRequestNotesCreated { get; } = [];
         public List<(int Iid, string Body, GitLabMergeRequestPosition Position)> MergeRequestDiscussionsCreated { get; } = [];
@@ -1419,6 +1578,15 @@ public sealed class GitLabReadSyncTests
 
             return Task.FromResult<IReadOnlyList<GitLabMergeRequestDiff>>(Diffs);
         }
+
+        public Task<IReadOnlyList<GitLabMergeRequestVersion>> ListMergeRequestVersionsAsync(GitLabProjectRef project, int iid, CancellationToken ct)
+        {
+            MergeRequestVersionReadCount++;
+            return Task.FromResult<IReadOnlyList<GitLabMergeRequestVersion>>(Versions.Select(version => version with { Diffs = null }).ToArray());
+        }
+
+        public Task<GitLabMergeRequestVersion> GetMergeRequestVersionAsync(GitLabProjectRef project, int iid, long versionId, CancellationToken ct) =>
+            Task.FromResult(Versions.Single(version => version.Id == versionId));
 
         public Task<IReadOnlyList<GitLabNote>> ListIssueNotesAsync(GitLabProjectRef project, int iid, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<GitLabNote>>(

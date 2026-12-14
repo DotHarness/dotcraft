@@ -128,6 +128,13 @@ public sealed record GitLabMergeRequestDiff(
     bool? Collapsed = null,
     bool? TooLarge = null);
 
+public sealed record GitLabMergeRequestVersion(
+    long Id,
+    string? HeadCommitSha,
+    string? BaseCommitSha,
+    string? StartCommitSha,
+    IReadOnlyList<GitLabMergeRequestDiff>? Diffs = null);
+
 public sealed record GitLabWriteResponse(string ExternalId, string? ExternalUrl, string ResponseJson);
 
 public sealed record GitLabMergeRequestPosition(

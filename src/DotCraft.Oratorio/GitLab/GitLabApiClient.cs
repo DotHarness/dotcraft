@@ -12,6 +12,8 @@ public interface IGitLabApiClient
     Task<IReadOnlyList<GitLabMergeRequest>> ListMergeRequestsAsync(GitLabProjectRef project, GitLabListState state, DateTimeOffset? updatedAfter, CancellationToken ct);
     Task<GitLabMergeRequest> GetMergeRequestAsync(GitLabProjectRef project, int iid, CancellationToken ct);
     Task<IReadOnlyList<GitLabMergeRequestDiff>> ListMergeRequestDiffsAsync(GitLabProjectRef project, int iid, CancellationToken ct);
+    Task<IReadOnlyList<GitLabMergeRequestVersion>> ListMergeRequestVersionsAsync(GitLabProjectRef project, int iid, CancellationToken ct);
+    Task<GitLabMergeRequestVersion> GetMergeRequestVersionAsync(GitLabProjectRef project, int iid, long versionId, CancellationToken ct);
     Task<IReadOnlyList<GitLabNote>> ListIssueNotesAsync(GitLabProjectRef project, int iid, CancellationToken ct);
     Task<IReadOnlyList<GitLabNote>> ListMergeRequestNotesAsync(GitLabProjectRef project, int iid, CancellationToken ct);
     Task<IReadOnlyList<GitLabDiscussion>> ListMergeRequestDiscussionsAsync(GitLabProjectRef project, int iid, CancellationToken ct);
@@ -94,6 +96,18 @@ public sealed class GitLabApiClient(
 
     public Task<IReadOnlyList<GitLabMergeRequestDiff>> ListMergeRequestDiffsAsync(GitLabProjectRef project, int iid, CancellationToken ct) =>
         GetPagesAsync<GitLabMergeRequestDiff>(project, $"/projects/{project.EncodedPath}/merge_requests/{iid}/diffs?per_page=100", ct);
+
+    public Task<IReadOnlyList<GitLabMergeRequestVersion>> ListMergeRequestVersionsAsync(GitLabProjectRef project, int iid, CancellationToken ct) =>
+        GetPagesAsync<GitLabMergeRequestVersion>(project, $"/projects/{project.EncodedPath}/merge_requests/{iid}/versions?per_page=100", ct);
+
+    public async Task<GitLabMergeRequestVersion> GetMergeRequestVersionAsync(GitLabProjectRef project, int iid, long versionId, CancellationToken ct)
+    {
+        using var request = CreateRequest(HttpMethod.Get, $"/projects/{project.EncodedPath}/merge_requests/{iid}/versions/{versionId}", project);
+        using var response = await httpClientFactory.CreateClient("GitLab").SendAsync(request, ct);
+        EnsureGitLabSuccess(response);
+        return await response.Content.ReadFromJsonAsync<GitLabMergeRequestVersion>(JsonOptions, ct)
+            ?? throw new InvalidOperationException("GitLab merge request version response was empty.");
+    }
 
     public Task<IReadOnlyList<GitLabNote>> ListIssueNotesAsync(GitLabProjectRef project, int iid, CancellationToken ct) =>
         GetPagesAsync<GitLabNote>(project, $"/projects/{project.EncodedPath}/issues/{iid}/notes?sort=asc&order_by=updated_at&per_page=100", ct);
