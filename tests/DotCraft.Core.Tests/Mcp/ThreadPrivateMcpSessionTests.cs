@@ -58,6 +58,28 @@ public sealed partial class ThreadPrivateMcpSessionTests
     }
 
     [Fact]
+    public async Task WarmCatalog_PublishesToolsWithoutStartingStdioUntilFirstCall()
+    {
+        await using var harness = await Harness.CreateAsync();
+        var first = await harness.StartAsync();
+        var original = await harness.CallAsync(first.Id, 42);
+
+        var second = await harness.StartAsync();
+        var snapshot = await harness.Sessions.GetEffectiveToolSnapshotAsync(second.Id);
+        var tool = Assert.Single(snapshot.ModelVisibleDefinitions, item => item.Id.Kind == ToolSourceKind.Mcp);
+        var manager = (await harness.Sessions.GetEffectiveMcpRuntimeAsync(second.Id))!;
+        Assert.Equal("idle", Assert.Single(await manager.ListStatusesAsync()).StartupState);
+
+        var result = await harness.Sessions.DispatchThreadToolAsync(second.Id, tool.Name, new JsonObject(),
+            "first-call", ToolInvocationAudience.Host);
+        Assert.True(result.Success, result.Error?.Message);
+        Assert.Equal("ready", Assert.Single(await manager.ListStatusesAsync()).StartupState);
+        var state = result.StructuredContent!.Value;
+        Assert.NotEqual(original.GetProperty("session").GetString(), state.GetProperty("session").GetString());
+        Assert.Equal(0, state.GetProperty("value").GetInt32());
+    }
+
+    [Fact]
     public async Task ArchiveAndUnload_ReleaseOnlyOwnedProcesses()
     {
         await using var harness = await Harness.CreateAsync();
@@ -144,6 +166,7 @@ public sealed partial class ThreadPrivateMcpSessionTests
         var gate = new BuildGate();
         await using var harness = await Harness.CreateAsync(finalizer: gate);
         var parent = await harness.StartAsync();
+        await harness.CallAsync(parent.Id);
         gate.Block = true;
         using var cancellation = new CancellationTokenSource();
         var fork = harness.Sessions.ForkThreadAsync(parent.Id, ct: cancellation.Token);
@@ -250,14 +273,21 @@ public sealed partial class ThreadPrivateMcpSessionTests
                     UseToolProfileOnly = profileOnly, ToolProfile = profileOnly ? "local" : null
                 }, ephemeral: ephemeral);
 
+        public async Task<ToolName> GetReadyToolAsync(string threadId, string serverName, CancellationToken ct = default)
+        {
+            var manager = (await Sessions.GetEffectiveMcpRuntimeAsync(threadId, ct))!;
+            await manager.EnsureServerReadyAsync(serverName, ct);
+            var snapshot = await Sessions.GetEffectiveToolSnapshotAsync(threadId, ct);
+            return Assert.Single(snapshot.Registrations.Values, registration =>
+                registration.Definition.Id.Kind == ToolSourceKind.Mcp
+                && registration.Definition.Id.SourceId == serverName).Definition.Name;
+        }
+
         public async Task<JsonElement> CallAsync(string threadId, int? value = null, string? serverName = null)
         {
-            var snapshot = await Sessions.GetEffectiveToolSnapshotAsync(threadId);
-            var tool = Assert.Single(snapshot.Registrations.Values, registration =>
-                registration.Definition.Id.Kind == ToolSourceKind.Mcp
-                && registration.Definition.Id.SourceId == (serverName ?? ServerName));
+            var tool = await GetReadyToolAsync(threadId, serverName ?? ServerName);
             var arguments = value is null ? new JsonObject() : new JsonObject { ["value"] = value.Value };
-            var result = await Sessions.DispatchThreadToolAsync(threadId, tool.Definition.Name, arguments,
+            var result = await Sessions.DispatchThreadToolAsync(threadId, tool, arguments,
                 Guid.NewGuid().ToString("N"), ToolInvocationAudience.Host);
             Assert.True(result.Success, result.Error?.Message);
             return result.StructuredContent!.Value;
@@ -270,7 +300,19 @@ public sealed partial class ThreadPrivateMcpSessionTests
             await _store.DisposeAsync();
             _database.Dispose();
             await Workspace.DisposeAsync();
-            Directory.Delete(_root, recursive: true);
+            // The last Turn's asynchronous Git probe can still hold its working directory on Windows.
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    Directory.Delete(_root, recursive: true);
+                    break;
+                }
+                catch (IOException ex) when (ex.HResult == unchecked((int)0x80070020) && attempt < 20)
+                {
+                    await Task.Delay(50);
+                }
+            }
         }
     }
 

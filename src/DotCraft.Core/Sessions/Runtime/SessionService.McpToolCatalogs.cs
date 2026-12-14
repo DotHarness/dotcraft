@@ -9,6 +9,7 @@ namespace DotCraft.Sessions;
 public sealed partial class SessionService
 {
     private readonly McpStdioConnectionPool _threadStdioConnections = new();
+    private readonly McpToolCatalogCache _mcpCatalogCache = new();
     private readonly McpPluginConnections _threadPluginConnections = new();
 
     private McpPluginConnections PluginMcpConnections =>
@@ -29,16 +30,12 @@ public sealed partial class SessionService
             return null;
         var runtime = _runtimeRegistry.SetThread(thread);
         await runtime.McpRefresh.WaitAsync(cancellationToken).ConfigureAwait(false);
-        McpClientManager? manager;
         using (await AcquireThreadAgentLockAsync(threadId, cancellationToken).ConfigureAwait(false))
         {
             EnsureMcpRuntimeOwner(thread, runtime);
-            manager = await ReconcileMcpRuntimeAsync(
+            return await ReconcileMcpRuntimeAsync(
                 thread, runtime, thread.Configuration ?? new ThreadConfiguration(), cancellationToken).ConfigureAwait(false);
         }
-        if (manager is not null)
-            await manager.WaitForStartupCompletionAsync(cancellationToken).ConfigureAwait(false);
-        return manager;
     }
 
     public async Task SetAdditionalMcpServersAsync(
@@ -116,6 +113,8 @@ public sealed partial class SessionService
                 {
                     WaitForRuntimeRefresh = ct => threadRuntimeState.McpRefresh.WaitAsync(ct),
                     StdioConnectionPool = _threadStdioConnections,
+                    CatalogCache = _mcpCatalogCache,
+                    DeferCachedHttp = IsSubAgentThread(thread),
                     PluginConnections = PluginMcpConnections
                 };
                 threadRuntimeState.McpManager = threadManager;
@@ -143,8 +142,6 @@ public sealed partial class SessionService
         CancellationToken ct)
     {
         var mcpManager = await ReconcileMcpRuntimeAsync(thread, threadRuntimeState, config, ct);
-        if (mcpManager is not null)
-            await mcpManager.WaitForStartupCompletionAsync(ct);
         toolContext = CloneContextWithMcpManager(toolContext, mcpManager);
 
         if (config.McpPolicy?.Servers is { Length: > 0 } selectors && toolContext.McpClientManager is { } manager)

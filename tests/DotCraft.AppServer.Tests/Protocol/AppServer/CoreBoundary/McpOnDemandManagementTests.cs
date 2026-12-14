@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.IO.Pipelines;
 using System.Text.Json;
+using DotCraft.AppServer;
 using DotCraft.Mcp;
+using Contract = DotCraft.Protocol.AppServer;
 using Microsoft.Extensions.AI;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -52,6 +54,50 @@ public sealed class McpOnDemandManagementTests
         Assert.Equal(BoardUri, content.GetProperty("uri").GetString());
         Assert.Equal("current items", content.GetProperty("text").GetString());
         Assert.Equal(0, _resourceListings);
+    }
+
+    [Fact]
+    public async Task ThreadStatusList_WaitsOnlyForTheRequestedPage()
+    {
+        await using var runtime = new TestThreadMcpRuntime();
+        await runtime.ConnectAsync();
+        await using var transport = new InMemoryTransport();
+        var pending = ThreadStatusAsync(runtime, transport,
+            new { threadId = "thread", cursor = "1", limit = 1, detail = "toolsAndAuthOnly" });
+        runtime.ReviewStartup.SetResult();
+
+        var result = Assert.IsType<Contract.McpServerStatusListResult>(await pending.WaitAsync(TimeSpan.FromSeconds(5)));
+        var status = Assert.Single(result.Data.Value!);
+        Assert.Equal("review", status.Name.Value);
+        Assert.Equal("show", Assert.Single(status.Tools.Value!).Key);
+    }
+
+    [Fact]
+    public async Task ThreadStatusList_ReturnsAuthFailureForTheNamedServerWithoutWaitingForOthers()
+    {
+        await using var runtime = new TestThreadMcpRuntime();
+        await runtime.ConnectAsync();
+        await using var transport = new InMemoryTransport();
+        var pending = ThreadStatusAsync(runtime, transport,
+            new { threadId = "thread", serverName = "REVIEW", detail = "full" });
+        runtime.ReviewStartup.SetException(new McpAuthenticationRequiredException(true));
+
+        var result = Assert.IsType<Contract.McpServerStatusListResult>(await pending.WaitAsync(TimeSpan.FromSeconds(5)));
+        var status = Assert.Single(result.Data.Value!);
+        Assert.Equal("notLoggedIn", status.AuthStatus.Value);
+        Assert.Equal("reauthenticationRequired", status.FailureReason.Value);
+    }
+
+    private static Task<object?> ThreadStatusAsync(
+        TestThreadMcpRuntime runtime, InMemoryTransport transport, object parameters)
+    {
+        const string method = AppServerMethodNames.McpServerStatusList;
+        var table = new AppServerMethodTable();
+        var manager = runtime.Manager;
+        new McpRequestHandler(manager, new AppServerMcpConfigService(null, manager, null, null, null),
+            transport, null, null, null, runtime, null).RegisterMethods(table);
+        Assert.True(table.TryGet(method, out var invoke));
+        return invoke(InMemoryTransport.BuildRequest(method, parameters), CancellationToken.None);
     }
 
     private async Task<JsonElement> RequestBoardAsync(string method, object parameters)

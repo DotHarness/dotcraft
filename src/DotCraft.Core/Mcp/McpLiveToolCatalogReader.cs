@@ -7,60 +7,55 @@ using ModelContextProtocol.Protocol;
 
 namespace DotCraft.Mcp;
 
+internal sealed record McpToolDescriptor(
+    string Name, string Description, JsonElement Input, JsonElement? Output, McpAppToolMetadata Metadata,
+    ToolAnnotations? Hints, bool IsSettingsTool, IReadOnlyDictionary<string, JsonElement> Annotations, string? Instructions)
+{
+    public McpCatalogTool Project(McpServerConfig config) => new(
+        Name, Description, Input, Output, Metadata,
+        new ToolPolicyHints(
+            RequiresApproval: !IsSettingsTool && McpLiveToolCatalogReader.RequiresApproval(config.ApprovalModeFor(Name), Hints),
+            ReadOnly: Hints?.ReadOnlyHint == true,
+            Destructive: Hints?.DestructiveHint != false,
+            OpenWorld: Hints?.OpenWorldHint != false),
+        Annotations, Instructions);
+}
+
 internal static class McpLiveToolCatalogReader
 {
-    public static async ValueTask<IReadOnlyList<McpToolCatalog>> ReadAsync(
-        McpClientManager manager,
-        CancellationToken cancellationToken)
+    internal static McpToolDescriptor[] Describe(IReadOnlyList<AIFunction> functions, McpClient? client)
     {
-        var catalogs = new List<McpToolCatalog>();
-        foreach (var status in (await manager.ListStatusesAsync(cancellationToken))
-                     .Where(static status => status.StartupState == "ready")
-                     .OrderBy(static status => status.Name, StringComparer.Ordinal))
+        var settings = McpSettingsExtension.Read(client?.ServerCapabilities);
+        return functions.OrderBy(tool => tool.Name, StringComparer.Ordinal).Select(function =>
         {
-            var inventory = await manager.GetInventoryAsync(status.Name, cancellationToken);
-            if (inventory is null) continue;
-            var config = await manager.GetConfigAsync(status.Name, cancellationToken);
-            var protocol = inventory.Tools.OfType<McpClientTool>()
-                .GroupBy(static tool => tool.Name, StringComparer.Ordinal)
-                .ToDictionary(static group => group.Key, static group => group.First().ProtocolTool, StringComparer.Ordinal);
-            var settings = McpSettingsExtension.Read(inventory.ServerCapabilities);
-            var tools = new List<McpCatalogTool>();
-            foreach (var function in inventory.Tools.OfType<AIFunction>().OrderBy(static tool => tool.Name, StringComparer.Ordinal))
-            {
-                protocol.TryGetValue(function.Name, out var raw);
-                if (!McpAppMetadataParser.TryParseToolMetadata(raw?.Meta, out var metadata))
-                    metadata = new McpAppToolMetadata(null, McpAppVisibility.None);
-                var hints = raw?.Annotations;
-                var annotations = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-                if (hints is not null)
-                    annotations["mcp/toolAnnotations"] = JsonSerializer.SerializeToElement(hints, SessionWireJsonOptions.Default);
-                tools.Add(new McpCatalogTool(
-                    function.Name,
-                    string.IsNullOrWhiteSpace(function.Description) ? function.Name : function.Description,
-                    function.JsonSchema,
-                    function.ReturnJsonSchema,
-                    metadata,
-                    new ToolPolicyHints(
-                        RequiresApproval: !IsUserSettingsTool(settings, function.Name, metadata)
-                                          && RequiresApproval(config?.ApprovalModeFor(function.Name) ?? McpToolApprovalMode.Auto, hints),
-                        ReadOnly: hints?.ReadOnlyHint == true,
-                        Destructive: hints?.DestructiveHint != false,
-                        OpenWorld: hints?.OpenWorldHint != false),
-                    annotations,
-                    inventory.ServerInstructions));
-            }
-            var generation = inventory.Generation;
-            catalogs.Add(new McpToolCatalog($"server:{status.Name}", status.Name, config?.Origin.DeclaredName,
-                config?.Origin.Kind ?? "workspace", tools, (id, rawName) => new ToolRuntimeBinding(
-                    new RuntimeBindingId($"mcp:{status.Name}:{rawName}:{generation}"), id,
-                    new McpToolRuntime(manager, status.Name, rawName, generation),
-                    new McpGenerationLease(manager, status.Name, generation),
-                    $"mcp:{status.Name}:{generation}", generation,
-                    timeout: config?.ToolTimeoutSec is > 0 ? TimeSpan.FromSeconds(config.ToolTimeoutSec.Value) : null),
-                PluginId: config?.Origin.PluginId));
-        }
-        return catalogs;
+            var raw = (function as McpClientTool)?.ProtocolTool;
+            if (!McpAppMetadataParser.TryParseToolMetadata(raw?.Meta, out var metadata))
+                metadata = new McpAppToolMetadata(null, McpAppVisibility.None);
+            var annotations = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            if (raw?.Annotations is { } hints)
+                annotations["mcp/toolAnnotations"] = JsonSerializer.SerializeToElement(hints, SessionWireJsonOptions.Default);
+            return new McpToolDescriptor(function.Name,
+                string.IsNullOrWhiteSpace(function.Description) ? function.Name : function.Description,
+                function.JsonSchema.Clone(), function.ReturnJsonSchema?.Clone(), metadata, raw?.Annotations,
+                IsUserSettingsTool(settings, function.Name, metadata), annotations, client?.ServerInstructions);
+        }).ToArray();
+    }
+
+    internal static McpToolCatalog Bind(McpClientManager manager, McpServerConfig config,
+        IReadOnlyList<McpToolDescriptor> descriptors, long generation, bool cached)
+    {
+        var tools = descriptors.Where(tool => config.ContributesTool(tool.Name))
+            .Select(tool => tool.Project(config)).ToArray();
+        var cachedTools = cached ? tools.ToDictionary(tool => tool.SourceToolName, StringComparer.Ordinal) : null;
+        var name = config.Name;
+        return new McpToolCatalog($"server:{name}", name, config.Origin.DeclaredName, config.Origin.Kind, tools,
+            (id, rawName) => new ToolRuntimeBinding(
+                new RuntimeBindingId($"mcp:{name}:{rawName}:{generation}"), id,
+                new McpToolRuntime(manager, name, rawName, generation),
+                new McpGenerationLease(manager, name, generation, cachedTools?[rawName]),
+                $"mcp:{name}:{generation}", generation,
+                timeout: config.ToolTimeoutSec is > 0 ? TimeSpan.FromSeconds(config.ToolTimeoutSec.Value) : null),
+            PluginId: config.Origin.PluginId);
     }
 
     internal static bool IsUserSettingsTool(

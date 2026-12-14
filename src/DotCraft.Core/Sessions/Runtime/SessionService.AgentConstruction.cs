@@ -457,6 +457,7 @@ public sealed partial class SessionService
             HasExactTools = !inheritTools,
             ReplacesSystemPrompt = !inheritPrompt
         };
+        var mcpRevision = threadRuntimeState.McpManager?.CatalogRevision ?? 0;
         var toolSnapshot = inheritTools || hasBuiltInSelections
             ? await agentFactory.BuildToolSnapshotAsync(snapshotSources, planningContext, toolContext, ct)
             : await agentFactory.BuildToolSnapshotAsync(snapshotSources, planningContext, ct);
@@ -477,7 +478,7 @@ public sealed partial class SessionService
             }
         }
         capabilityPolicy.SetRuntimeManagedTools(toolSnapshot);
-        threadRuntimeState.SetLatestToolSnapshot(toolSnapshot);
+        threadRuntimeState.SetLatestToolSnapshot(toolSnapshot, mcpRevision);
         threadRuntimeState.SubAgentModels = CanSpawn(toolSnapshot, capabilityPolicy)
             ? config.SubAgentModelCatalogSnapshot
             : null;

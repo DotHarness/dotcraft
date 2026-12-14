@@ -17,13 +17,13 @@ public sealed class McpToolSource(
     {
         var catalogs = new List<McpToolCatalog>();
         if (manager is not null)
-            catalogs.AddRange(await McpLiveToolCatalogReader.ReadAsync(manager, cancellationToken));
+            catalogs.AddRange(await manager.ReadToolCatalogsAsync(cancellationToken));
         foreach (var contributor in contributors ?? [])
             catalogs.AddRange(await contributor.GetCatalogsAsync(context, manager, cancellationToken));
 
         var entries = catalogs.SelectMany(catalog => catalog.Tools.Select(tool => (Catalog: catalog, Tool: tool))).ToArray();
         var identities = McpToolNaming.NormalizeBatch(entries.Select(entry => new McpToolIdentityInput(
-            entry.Catalog.RuntimeName, entry.Catalog.DeclaredName, entry.Tool.SourceToolName, entry.Catalog.SourceIdentity)));
+            entry.Catalog.RuntimeName, entry.Catalog.DeclaredName, entry.Tool.SourceToolName, entry.Catalog.SourceIdentity)), manager?.ServerConfigs);
         var deferredConfig = config.Tools.DeferredLoading;
         var alwaysLoaded = deferredConfig.AlwaysLoadedTools.ToHashSet(StringComparer.OrdinalIgnoreCase);
 

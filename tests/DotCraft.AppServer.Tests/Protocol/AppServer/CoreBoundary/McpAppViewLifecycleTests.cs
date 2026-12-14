@@ -7,7 +7,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DotCraft.AppServer;
 using DotCraft.Sessions;
-using McpServerConfig = DotCraft.Mcp.McpServerConfig;
 using SessionIdentity = DotCraft.Sessions.SessionIdentity;
 using SessionItem = DotCraft.Sessions.SessionItem;
 using SessionThread = DotCraft.Sessions.SessionThread;
@@ -26,8 +25,9 @@ public sealed class McpAppViewLifecycleTests : IDisposable
     [InlineData(true)]
     public async Task Eligibility_RequiresPersistedAssociationExactTurnAndCurrentRegistration(bool bindingOwned)
     {
-        await using var manager = await CreateConnectedManagerAsync();
-        var generation = Assert.NotNull(await manager.GetGenerationAsync("review"));
+        await using var runtime = new TestThreadMcpRuntime();
+        await runtime.ConnectAsync();
+        var generation = Assert.NotNull(await runtime.Manager.GetGenerationAsync("review"));
         var registration = Registration(
             "review",
             "show",
@@ -63,20 +63,15 @@ public sealed class McpAppViewLifecycleTests : IDisposable
             }
         };
 
-        var eligible = await McpAppEligibilityResolver.ResolveAsync(
-            "thread-1",
-            "turn_002",
-            item,
-            new SnapshotSource(snapshot),
-            new McpRuntimeService(manager),
-            CancellationToken.None);
+        var snapshots = new SnapshotSource();
+        var resolving = McpAppEligibilityResolver.ResolveAsync(
+            "thread-1", "turn_002", item, snapshots, runtime, CancellationToken.None).AsTask();
+        snapshots.Snapshot = snapshot;
+        runtime.ReviewStartup.SetResult();
+
+        var eligible = await resolving.WaitAsync(TimeSpan.FromSeconds(5));
         var wrongTurn = await McpAppEligibilityResolver.ResolveAsync(
-            "thread-1",
-            "turn_001",
-            item,
-            new SnapshotSource(snapshot),
-            new McpRuntimeService(manager),
-            CancellationToken.None);
+            "thread-1", "turn_001", item, snapshots, runtime, CancellationToken.None);
 
         Assert.NotNull(eligible);
         Assert.Equal(generation, eligible.Generation);
@@ -170,7 +165,11 @@ public sealed class McpAppViewLifecycleTests : IDisposable
             threadId: "thread-1");
         var connection = CreateMcpAppConnection();
         await using var transport = new InMemoryTransport();
-        await using var manager = await CreateConnectedManagerAsync();
+        await using var runtime = new TestThreadMcpRuntime();
+        runtime.ReviewStartup.SetResult();
+        await runtime.ConnectAsync();
+        var manager = runtime.Manager;
+        await manager.EnsureServerReadyAsync("review");
         var generation = Assert.NotNull(await manager.GetGenerationAsync("review"));
         var stableSourceId = bindingOwned ? "binding:board" : null;
         var commentName = "comment-card";
@@ -189,7 +188,7 @@ public sealed class McpAppViewLifecycleTests : IDisposable
             transport,
             dispatcher,
             snapshots,
-            new McpRuntimeService(manager),
+            runtime,
             contexts,
             views);
         var view = views.Add(new McpAppViewState
@@ -237,13 +236,6 @@ public sealed class McpAppViewLifecycleTests : IDisposable
         _ = await call(
             InMemoryTransport.BuildRequest(DotCraft.Protocol.AppServer.AppServerMethodNames.McpAppViewToolCall,
                 new { viewHandle = view.Handle, tool = commentName, arguments = new { } }), CancellationToken.None);
-        Assert.Equal(appTool.Definition.Name, dispatcher.LastToolName);
-
-        new McpRequestHandler(manager, new AppServerMcpConfigService(null, manager, null, null, null),
-            transport, null, dispatcher, snapshots, new McpRuntimeService(manager), null).RegisterMethods(table);
-        Assert.True(table.TryGet(DotCraft.Protocol.AppServer.AppServerMethodNames.McpServerToolCall, out var hostCall));
-        _ = await hostCall(InMemoryTransport.BuildRequest(DotCraft.Protocol.AppServer.AppServerMethodNames.McpServerToolCall,
-            new { threadId = "thread-1", server = "review", tool = commentName, arguments = new { } }), CancellationToken.None);
         Assert.Equal(appTool.Definition.Name, dispatcher.LastToolName);
 
         Assert.True(table.TryGet(DotCraft.Protocol.AppServer.AppServerMethodNames.McpAppViewModelContextUpdate, out var updateContext));
@@ -304,22 +296,33 @@ public sealed class McpAppViewLifecycleTests : IDisposable
             Manager = manager
         });
 
-    private static async Task<McpClientManager> CreateConnectedManagerAsync()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HostToolCall_ResolvesSnapshotAfterOnlyTheTargetStarts(bool bindingOwned)
     {
-        var manager = new McpClientManager((_, _) => Task.FromResult(
-            new McpConnectionResult(new FakeClient(), [new FakeFunction("show")])));
-        await manager.ConnectAsync(
-        [
-            new McpServerConfig
-            {
-                Name = "review",
-                Enabled = true,
-                Transport = "streamableHttp",
-                Url = "https://example.test/mcp"
-            }
-        ]);
-        await manager.WaitForStartupCompletionAsync();
-        return manager;
+        await using var runtime = new TestThreadMcpRuntime();
+        await runtime.ConnectAsync();
+        var manager = runtime.Manager;
+        var generation = Assert.NotNull(await manager.GetGenerationAsync("review"));
+        var tool = Registration("review", "comment-card", McpAppVisibility.App, null, generation,
+            bindingOwned ? "binding:board" : null);
+        var dispatcher = new DispatchService();
+        var snapshots = new SnapshotSource();
+        await using var transport = new InMemoryTransport();
+        var table = new AppServerMethodTable();
+        new McpRequestHandler(manager, new AppServerMcpConfigService(null, manager, null, null, null),
+            transport, null, dispatcher, snapshots, runtime, null).RegisterMethods(table);
+        const string method = Contract.AppServerMethodNames.McpServerToolCall;
+        Assert.True(table.TryGet(method, out var call));
+
+        var pending = call(InMemoryTransport.BuildRequest(method,
+            new { threadId = "thread-1", server = "review", tool = "comment-card" }), CancellationToken.None);
+        snapshots.Snapshot = new EffectiveToolSnapshotBuilder().Build([tool], revision: 4);
+        runtime.ReviewStartup.SetResult();
+
+        await pending.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(tool.Definition.Name, dispatcher.LastToolName);
     }
 
     private static ToolRegistration Registration(
@@ -397,28 +400,16 @@ public sealed class McpAppViewLifecycleTests : IDisposable
 
     private sealed class SnapshotSource(EffectiveToolSnapshot? snapshot = null) : IThreadToolSnapshotService, IThreadToolSnapshotChangeSource
     {
+        public EffectiveToolSnapshot? Snapshot { get; set; } = snapshot;
         public event EventHandler<EffectiveToolSnapshotChangedEventArgs>? EffectiveToolSnapshotChanged;
 
         public Task<EffectiveToolSnapshot> GetEffectiveToolSnapshotAsync(
             string threadId,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(snapshot ?? throw new NotSupportedException());
+            Task.FromResult(Snapshot ?? throw new NotSupportedException());
 
         public void Publish(string threadId, long revision) =>
             EffectiveToolSnapshotChanged?.Invoke(this, new EffectiveToolSnapshotChangedEventArgs(threadId, revision));
-    }
-
-    private sealed class McpRuntimeService(McpClientManager manager) : IThreadMcpRuntimeService
-    {
-        public Task<IReadOnlyList<McpServerStatusSnapshot>> ListLoadedMcpStatusesAsync(CancellationToken cancellationToken) =>
-            manager.ListStatusesAsync(cancellationToken);
-
-        public Task RefreshMcpRuntimesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-        public Task<McpClientManager?> GetEffectiveMcpRuntimeAsync(
-            string threadId,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult<McpClientManager?>(manager);
     }
 
     private sealed class DispatchService : IThreadToolDispatchService
@@ -447,20 +438,5 @@ public sealed class McpAppViewLifecycleTests : IDisposable
             JsonObject arguments,
             CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(ToolExecutionResult.Succeeded("ok"));
-    }
-
-    private sealed class FakeClient : IAsyncDisposable
-    {
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-    }
-
-    private sealed class FakeFunction(string name) : AIFunction
-    {
-        public override string Name { get; } = name;
-
-        protected override ValueTask<object?> InvokeCoreAsync(
-            AIFunctionArguments arguments,
-            CancellationToken cancellationToken) =>
-            ValueTask.FromResult<object?>("ok");
     }
 }

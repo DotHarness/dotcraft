@@ -40,22 +40,14 @@ public sealed partial class SessionService
 
     private async Task RefreshThreadMcpRuntimeAsync(ThreadRuntime runtime, CancellationToken ct)
     {
-        McpClientManager? manager;
         using (await AcquireThreadAgentLockAsync(runtime.Thread.Id, ct).ConfigureAwait(false))
         {
             if (!_runtimeRegistry.IsCurrent(runtime.Thread.Id, runtime)
                 || runtime.Thread.Status != ThreadStatus.Active
                 || IsPendingPermanentDeletion(runtime.Thread.Id))
                 return;
-            manager = await ReconcileMcpRuntimeAsync(
+            await ReconcileMcpRuntimeAsync(
                 runtime.Thread, runtime, runtime.Thread.Configuration ?? new ThreadConfiguration(), ct).ConfigureAwait(false);
-        }
-
-        if (manager is not null)
-            await manager.WaitForStartupCompletionAsync(ct).ConfigureAwait(false);
-
-        using (await AcquireThreadAgentLockAsync(runtime.Thread.Id, ct).ConfigureAwait(false))
-        {
             if (_runtimeRegistry.IsCurrent(runtime.Thread.Id, runtime) && runtime.Thread.Status == ThreadStatus.Active)
                 ClearThreadAgentCaches(runtime.Thread.Id);
         }

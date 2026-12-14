@@ -33,6 +33,7 @@ public sealed partial class McpClientManager
             {
                 var removed = _servers[name];
                 _servers.Remove(name);
+                Interlocked.Increment(ref _catalogRevision);
                 CancelStartupUnsafe(removed);
                 CollectClientUnsafe(removed, clientsToDispose);
             }
@@ -58,9 +59,21 @@ public sealed partial class McpClientManager
                 }
                 state = CreateServerState(config, identity);
                 _servers[config.Name] = state;
+                Interlocked.Increment(ref _catalogRevision);
                 if (!config.Enabled)
+                {
                     statuses.Add(CloneStatus(state.Status));
-                else if (!TryStartConnectInBackgroundUnsafe(state, launch))
+                    continue;
+                }
+
+                state.CachedCatalog = CatalogCache?.Find(identity, config);
+                if (state.CachedCatalog is not null && (config.NormalizedTransport == "stdio" || DeferCachedHttp))
+                {
+                    state.Status.StartupState = "idle";
+                    state.DeferredLaunch = launch;
+                    continue;
+                }
+                if (!TryStartConnectInBackgroundUnsafe(state, launch))
                     _servers.Remove(config.Name);
             }
             RebuildToolIndexUnsafe();
@@ -160,6 +173,8 @@ public sealed partial class McpClientManager
         state.ConnectionIdentity.Configuration == identity.Configuration
         && (state.Status.StartupState == "ready" || state.ConnectionIdentity.Credentials == identity.Credentials)
         && state.ProtocolClient?.Completion.IsCompleted != true
+        && (state.Status.StartupState != "idle" || state.CachedCatalog is { IsValid: true } cached
+            && cached.Tools.Any(tool => config.ContributesTool(tool.Name)))
         && !state.RetryOnNextPreparation
         && (state.Status.StartupState != "starting" || GetStartupTimeout(state.Config) == GetStartupTimeout(config));
 
@@ -194,6 +209,8 @@ public sealed partial class McpClientManager
         var generation = state.Generation;
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCts.Token);
         state.StartupCancellation = cancellation;
+        state.Status.StartupState = "starting";
+        state.DeferredLaunch = null;
         var task = Task.Run(async () =>
         {
             try
@@ -222,6 +239,7 @@ public sealed partial class McpClientManager
                 cancellation.Dispose();
             }
         }, CancellationToken.None);
+        state.Startup = task;
         TrackBackgroundTaskUnsafe(task);
         return true;
     }

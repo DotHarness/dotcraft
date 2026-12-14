@@ -188,11 +188,8 @@ public sealed class ThreadSharedMcpSessionTests
     private static async Task<ToolExecutionResult> CallAsync(Harness harness, string threadId, int count,
         CancellationToken cancellationToken = default)
     {
-        var snapshot = await harness.Sessions.GetEffectiveToolSnapshotAsync(threadId);
-        var tool = Assert.Single(snapshot.Registrations.Values,
-            registration => registration.Definition.Id.Kind == ToolSourceKind.Mcp
-                && registration.Definition.Id.SourceId == "inputs");
-        return await harness.Sessions.DispatchThreadToolAsync(threadId, tool.Definition.Name,
+        var tool = await harness.GetReadyToolAsync(threadId, "inputs", cancellationToken);
+        return await harness.Sessions.DispatchThreadToolAsync(threadId, tool,
             new JsonObject { ["owner"] = threadId, ["count"] = count }, "fixture-call",
             ToolInvocationAudience.Host, cancellationToken: cancellationToken);
     }

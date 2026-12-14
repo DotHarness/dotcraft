@@ -265,12 +265,15 @@ internal sealed class ThreadRuntime(SessionThread thread, ThreadEventBroker brok
 
     public SubAgentModelCatalogSnapshot? SubAgentModels { get; set; }
 
-    public bool ToolSnapshotDirty => Volatile.Read(ref _toolSnapshotDirty) != 0;
+    private long _publishedMcpRevision;
+    public bool ToolSnapshotDirty => Volatile.Read(ref _toolSnapshotDirty) != 0
+        || Volatile.Read(ref _publishedMcpRevision) != (McpManager?.CatalogRevision ?? 0);
 
     public void MarkToolSnapshotDirty() => Volatile.Write(ref _toolSnapshotDirty, 1);
 
-    public void SetLatestToolSnapshot(EffectiveToolSnapshot snapshot)
+    public void SetLatestToolSnapshot(EffectiveToolSnapshot snapshot, long mcpRevision)
     {
+        Volatile.Write(ref _publishedMcpRevision, mcpRevision);
         LatestToolSnapshot = snapshot ?? throw new ArgumentNullException(nameof(snapshot));
         Volatile.Write(ref _toolSnapshotDirty, 0);
     }

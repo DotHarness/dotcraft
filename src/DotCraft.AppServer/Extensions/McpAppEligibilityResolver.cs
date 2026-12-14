@@ -12,49 +12,8 @@ internal sealed record McpAppEligibility(
     long Generation,
     EffectiveToolSnapshot Snapshot);
 
-internal sealed record McpAppEligibilityContext(
-    EffectiveToolSnapshot Snapshot,
-    McpClientManager Manager,
-    IReadOnlyDictionary<string, McpServerStatusSnapshot> Statuses);
-
 internal static class McpAppEligibilityResolver
 {
-    public static async ValueTask<McpAppEligibilityContext?> CreateContextAsync(
-        string threadId,
-        IThreadToolSnapshotService? snapshots,
-        IThreadMcpRuntimeService? mcpRuntime,
-        CancellationToken cancellationToken)
-    {
-        if (snapshots is null || mcpRuntime is null)
-            return null;
-
-        try
-        {
-            var snapshot = await snapshots
-                .GetEffectiveToolSnapshotAsync(threadId, cancellationToken)
-                .ConfigureAwait(false);
-            var manager = await mcpRuntime
-                .GetEffectiveMcpRuntimeAsync(threadId, cancellationToken)
-                .ConfigureAwait(false);
-            if (manager is null)
-                return null;
-
-            var statuses = (await manager.ListStatusesAsync(cancellationToken).ConfigureAwait(false))
-                .ToDictionary(status => status.Name, StringComparer.OrdinalIgnoreCase);
-            return new McpAppEligibilityContext(snapshot, manager, statuses);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch
-        {
-            // Availability is an optional projection. Runtime inspection failures must not make
-            // the underlying tool result or thread unreadable.
-            return null;
-        }
-    }
-
     public static async ValueTask<McpAppEligibility?> ResolveAsync(
         string threadId,
         string turnId,
@@ -63,19 +22,9 @@ internal static class McpAppEligibilityResolver
         IThreadMcpRuntimeService? mcpRuntime,
         CancellationToken cancellationToken)
     {
-        var context = await CreateContextAsync(
-            threadId,
-            snapshots,
-            mcpRuntime,
-            cancellationToken).ConfigureAwait(false);
-        return context is null ? null : Resolve(turnId, item, context);
-    }
+        if (snapshots is null || mcpRuntime is null)
+            return null;
 
-    public static McpAppEligibility? Resolve(
-        string turnId,
-        SessionItem? item,
-        McpAppEligibilityContext context)
-    {
         if (item is null
             || item.Type != ItemType.McpToolCall
             || item.Status != ItemStatus.Completed
@@ -97,7 +46,35 @@ internal static class McpAppEligibilityResolver
             return null;
         }
 
-        if (!context.Snapshot.Registrations.TryGetValue(canonicalName, out var registration)
+        McpClientManager? manager;
+        EffectiveToolSnapshot snapshot;
+        try
+        {
+            manager = await mcpRuntime
+                .GetEffectiveMcpRuntimeAsync(threadId, cancellationToken)
+                .ConfigureAwait(false);
+            if (manager is null)
+                return null;
+
+            await manager.EnsureServerReadyAsync(payload.Server, cancellationToken).ConfigureAwait(false);
+            snapshot = await snapshots
+                .GetEffectiveToolSnapshotAsync(threadId, cancellationToken)
+                .ConfigureAwait(false);
+            var statuses = await manager.ListStatusesAsync(cancellationToken).ConfigureAwait(false);
+            if (!statuses.Any(status => status.Enabled && status.StartupState == "ready"
+                && string.Equals(status.Name, payload.Server, StringComparison.OrdinalIgnoreCase)))
+                return null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return null;
+        }
+
+        if (!snapshot.Registrations.TryGetValue(canonicalName, out var registration)
             || registration.Definition.Id.ToString() != payload.ToolDefinitionId
             || registration.Definition.Id.Kind != ToolSourceKind.Mcp
             || !string.Equals(McpToolRouting.ServerName(registration), payload.Server, StringComparison.Ordinal)
@@ -109,10 +86,7 @@ internal static class McpAppEligibilityResolver
                     persistedResourceUri,
                     UriComponents.AbsoluteUri,
                     UriFormat.SafeUnescaped,
-                    StringComparison.Ordinal) != 0
-            || !context.Statuses.TryGetValue(payload.Server, out var status)
-            || !status.Enabled
-            || !string.Equals(status.StartupState, "ready", StringComparison.OrdinalIgnoreCase))
+                    StringComparison.Ordinal) != 0)
             return null;
 
         // Binding MCP sessions carry thread-scoped authority. A rebind must not make a result
@@ -127,8 +101,8 @@ internal static class McpAppEligibilityResolver
             payload,
             registration,
             appMetadata,
-            context.Manager,
+            manager,
             generation,
-            context.Snapshot);
+            snapshot);
     }
 }

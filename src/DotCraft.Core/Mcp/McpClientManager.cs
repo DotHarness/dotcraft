@@ -51,6 +51,11 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
         public McpServerConfig Config { get; set; } = new();
         public McpConnectionIdentity ConnectionIdentity { get; set; }
         public CancellationTokenSource? StartupCancellation { get; set; }
+        public Task Startup { get; set; } = Task.CompletedTask;
+        public bool GraceUsed { get; set; }
+        public McpStdioLaunch? DeferredLaunch { get; set; }
+        public McpToolCatalogCache.Entry? CachedCatalog { get; set; }
+        public IReadOnlyList<McpToolDescriptor> LiveCatalog { get; set; } = [];
         public IAsyncDisposable? Client { get; set; }
         public McpClient? ProtocolClient { get; set; }
         public bool RetryOnNextPreparation { get; set; }
@@ -421,8 +426,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
         if (string.IsNullOrWhiteSpace(serverName))
             throw new ArgumentException("An MCP server name is required.", nameof(serverName));
 
-        if (WaitForRuntimeRefresh is { } prepare)
-            await prepare(cancellationToken).ConfigureAwait(false);
+        await EnsureServerReadyAsync(serverName, cancellationToken).ConfigureAwait(false);
         await _mutex.WaitAsync(cancellationToken);
         try
         {
@@ -587,6 +591,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
                     state.Status.ResourceCount = state.CachedResources.Count;
                     state.Status.ResourceTemplateCount = state.CachedResourceTemplates.Count;
                     state.StaleSessionRefreshTask = null;
+                    PublishCatalogUnsafe(state);
                     RebuildToolIndexUnsafe();
                     target = CreateInvocationTargetUnsafe(state, toolName);
                     snapshot = CloneStatus(state.Status);
@@ -651,6 +656,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
                 state.Status.StartupDurationMs = durationMs;
                 state.Status.LastError = lastError;
                 state.StaleSessionRefreshTask = null;
+                PublishCatalogUnsafe(state);
                 RebuildToolIndexUnsafe();
                 snapshot = CloneStatus(state.Status);
             }
@@ -853,6 +859,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
                 RebuildToolIndexUnsafe();
                 snapshot = CloneStatus(state.Status);
                 accepted = status.StartupState == "ready";
+                PublishCatalogUnsafe(state);
             }
         }
         finally

@@ -26,6 +26,7 @@ public sealed partial class McpClientManager
                 CancelStartupUnsafe(state);
                 CollectClientUnsafe(state, clients);
             }
+            Interlocked.Increment(ref _catalogRevision);
             RebuildToolIndexUnsafe();
             cleanup = DisposeRetiredClientsUnsafe(clients);
         }
