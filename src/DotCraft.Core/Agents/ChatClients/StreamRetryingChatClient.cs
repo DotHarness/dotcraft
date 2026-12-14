@@ -46,6 +46,7 @@ internal sealed class StreamRetryingChatClient(
         var totalRetries = 0;
         var attemptNumber = 0;
         var nextAttemptRetryLimit = retryOptions.MaxRetries;
+        var transportSwitched = false;
         var providerHistoryBridge = ProviderRequestContextScope.Current?.History;
 
         while (true)
@@ -53,6 +54,7 @@ internal sealed class StreamRetryingChatClient(
             attemptNumber++;
             var attemptRetryLimit = nextAttemptRetryLimit;
             using var attemptTraceScope = ModelStreamAttemptRuntimeScope.Begin(attemptNumber);
+            ModelStreamAttemptRuntimeScope.Current!.UsesFallbackTransport = transportSwitched;
             var attemptStopwatch = Stopwatch.StartNew();
             var providerHistoryAttemptId = providerHistoryBridge?.BeginAttempt();
             await using var providerHistoryAttempt = new ProviderHistoryAttemptLease(
@@ -176,17 +178,22 @@ internal sealed class StreamRetryingChatClient(
                     retryLimit,
                     failure,
                     classifiedFailure));
-                await ProviderFailureCapture.WaitForRetryAsync(classifiedFailure, totalRetries, cancellationToken)
+                await ProviderFailureCapture.WaitForRetryAsync(
+                        classifiedFailure,
+                        transportRetries + providerServerErrorRetries,
+                        cancellationToken)
                     .ConfigureAwait(false);
                 continue;
             }
 
-            if (!cancellationToken.IsCancellationRequested
+            if (!transportSwitched
+                && !cancellationToken.IsCancellationRequested
                 && !replayBlocked
                 && IsTransportRetryable(failure)
                 && ModelStreamAttemptRuntimeScope.Current?.SwitchToFallbackTransport?.Invoke() == true)
             {
                 await providerHistoryAttempt.AbortAsync().ConfigureAwait(false);
+                transportSwitched = true;
                 transportRetries = 0;
                 providerServerErrorRetries = 0;
                 totalRetries++;

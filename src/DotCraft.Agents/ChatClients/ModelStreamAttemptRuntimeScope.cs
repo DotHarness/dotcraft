@@ -17,6 +17,9 @@ public sealed class ModelStreamAttemptRuntimeContext(int attemptNumber)
     /// <summary>Set by a transport that can retry over a fallback; returns whether this call switched it.</summary>
     public Func<bool>? SwitchToFallbackTransport { get; set; }
 
+    /// <summary>An earlier attempt of the same request switched transport, so this one stays on the fallback.</summary>
+    public bool UsesFallbackTransport { get; set; }
+
     public void CapturePromptCacheKeyHash(string? promptCacheKeyHash)
     {
         PromptCacheKeyHash = NormalizeHash(promptCacheKeyHash);

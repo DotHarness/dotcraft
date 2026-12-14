@@ -285,6 +285,18 @@ public sealed class ChatGptResponsesWebSocketHandlerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AttemptOnFallbackTransport_UsesHttp()
+    {
+        using var scope = ModelStreamAttemptRuntimeScope.Begin(3);
+        ModelStreamAttemptRuntimeScope.Current!.UsesFallbackTransport = true;
+
+        using var response = await _client.SendAsync(CreateRequest(Body(UserItem("hi"))), HttpCompletionOption.ResponseHeadersRead);
+
+        Assert.Empty(_server.Handshakes);
+        Assert.Single(_http.Requests);
+    }
+
+    [Fact]
     public async Task FailureInRetryScope_LeavesTheSwitchToTheRetryLayer()
     {
         _server.FailHandshake = _ => new WebSocketException("refused");

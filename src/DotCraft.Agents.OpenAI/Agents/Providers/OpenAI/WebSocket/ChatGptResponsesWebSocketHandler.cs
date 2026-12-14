@@ -77,7 +77,7 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
             return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
 
         var sessionKey = ReadHeader(request, OpenAIAuthConstants.SessionIdHeader) ?? string.Empty;
-        if (_pool.IsFallbackActive(sessionKey))
+        if (ModelStreamAttemptRuntimeScope.Current?.UsesFallbackTransport == true || _pool.IsFallbackActive(sessionKey))
             return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
 
         var captured = await CapturedContent.ReadAsync(request, cancellationToken).ConfigureAwait(false);

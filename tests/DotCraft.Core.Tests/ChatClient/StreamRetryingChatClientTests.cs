@@ -451,6 +451,27 @@ public sealed class StreamRetryingChatClientTests
         Assert.Equal("ok", string.Concat(updates.SelectMany(update => update.Contents).OfType<TextContent>().Select(text => text.Text)));
     }
 
+    [Fact]
+    public async Task GetStreamingResponseAsync_StaysOnTheFallbackTransportAndSwitchesOnce()
+    {
+        var switches = 0;
+        var usedFallback = new List<bool>();
+        IAsyncEnumerable<ChatResponseUpdate> Fail(CancellationToken _)
+        {
+            usedFallback.Add(ModelStreamAttemptRuntimeScope.Current!.UsesFallbackTransport);
+            return OfferFallbackThenThrow(() => ++switches > 0);
+        }
+
+        var inner = new SequenceChatClient(Fail, Fail, Fail, Fail);
+        var client = new StreamRetryingChatClient(inner, Options(maxRetries: 1));
+        using var scope = ModelStreamRetryRuntimeScope.Set(new ModelStreamRetryRuntimeContext { NotifyRetry = _ => { } });
+
+        await Assert.ThrowsAnyAsync<Exception>(() => CollectAsync(client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "hi")])));
+
+        Assert.Equal(1, switches);
+        Assert.Equal([false, false, true, true], usedFallback);
+    }
+
     private static async IAsyncEnumerable<ChatResponseUpdate> OfferFallbackThenThrow(Func<bool> switchTransport)
     {
         await Task.Yield();
