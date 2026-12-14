@@ -271,6 +271,9 @@ export interface ConversationTurn {
   providerError?: string
   /** Reason set when status === 'cancelled' */
   cancelReason?: string
+  /** Why the Turn started, and the thread it works for. */
+  turnTrigger?: string
+  parentThreadId?: string
   /** Retained until every Item page has been loaded on demand. */
   summary?: { itemCount: number; nextCursor?: string }
 }
@@ -895,6 +898,8 @@ export function wireTurnToConversationTurn(raw: Record<string, unknown>): Conver
     error: (raw.error as string | undefined),
     providerError: (raw.providerError as string | undefined),
     cancelReason: (raw.reason as string | undefined),
+    ...(typeof raw.turnTrigger === 'string' ? { turnTrigger: raw.turnTrigger } : {}),
+    ...(typeof raw.parentThreadId === 'string' ? { parentThreadId: raw.parentThreadId } : {}),
     ...(raw.itemsView === 'summary' || raw.itemsView === 'none'
       ? { summary: { itemCount: Number(raw.itemCount ?? rawItems.length) } } : {})
   }

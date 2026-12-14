@@ -395,6 +395,7 @@ describe('following linked chats', () => {
     ] }
     chats.handleNotification(child.connection, 'plan/updated', { threadId: CHILD.threadId, ...child.state.header.plan })
     expect(detail()).toBe('Run the tests')
+    expect(chats.find(PARENT, CHILD.threadId)?.progress).toEqual({ step: 1, total: 2 })
 
     child.state.items = [{ turnId: 'turn', item: { type: 'approvalRequest', payload: { operation: 'npm publish', target: '/repo' } } }]
     runtime(chats, child, { activeTurnId: 'turn', waitingOnApproval: true })

@@ -13,13 +13,13 @@ import { ContextMenu, type ContextMenuEntry, type ContextMenuPosition } from '..
 import { IconButton } from '../ui/IconButton'
 import { assistantMessageCopyText } from './assistantMessageSegments'
 import { AssistantMessageContent } from './AssistantMessageContent'
+import { ChatHandoffLines } from './ChatHandoffLines'
 import { ChatOriginLine } from './ChatOriginLine'
 import { MessageCopyButton } from './MessageCopyButton'
 import { MessageHoverTray } from './MessageHoverTray'
 import { quoteMessageInComposer } from './quoteMessage'
 import { TurnFailureNotice } from './TurnFailureNotice'
 import { TurnNextStep } from './TurnNextStep'
-import { TurnThreadActions } from './TurnThreadActions'
 import { TurnWorkingLine } from './TurnWorkingLine'
 import { turnThinkingLabel } from './turnThinkingStatus'
 import { UserMessageBlock } from './UserMessageBlock'
@@ -117,7 +117,7 @@ export function ChatTranscript({
             {entry.origin ? <ChatOriginLine origin={entry.origin} threadId={threadId} /> : null}
             {entry.parts.map((part) => part.kind === 'cards' ? (
               <div key={part.key} className={styles.cards}>
-                <TurnThreadActions turnId={part.turnId} />
+                <ChatHandoffLines turnId={part.turnId} parentThreadId={threadId} />
                 {part.turnId === firstChatTipTurnId ? <p className={styles.tip}>{t('conductor.firstChatTip')}</p> : null}
               </div>
             ) : part.kind === 'nextStep' ? (

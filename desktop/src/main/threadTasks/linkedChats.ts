@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { readAppServerErrorFields } from '../../shared/appServerError'
 import { WRAP_UP_TOOL } from '../../shared/wrapUp'
 import { personTookPart } from './turnOrigins'
-import { currentStep, endingLine, requestLine, type LinkedChatLines, type PlanWire } from './linkedChatDetail'
+import { currentProgress, currentStep, endingLine, requestLine, type LinkedChatLines, type PlanWire } from './linkedChatDetail'
 import { finalReply, formatBatch, formatEnding, formatRequest, turnWrapUp, type LinkedTurnItem, type RequestPayload } from './linkedChatReports'
 import {
   linkedChatRefKey,
@@ -308,7 +308,7 @@ export class DesktopLinkedChats {
       if (method === 'thread/renamed') {
         this.rename(link, event.displayName)
       } else if (method === 'plan/updated') {
-        this.setLine(link, 'step', currentStep(event))
+        this.setPlan(link, event)
       } else if (method === 'thread/readState/changed') {
         if (event.readState) this.setUnread(link, event.readState)
       } else if (event.runtime) {
@@ -405,7 +405,7 @@ export class DesktopLinkedChats {
             if (thread?.readState) this.setUnread(link, thread.readState)
             if (thread) {
               this.setGit(link, thread)
-              this.setLine(link, 'step', currentStep(thread.plan))
+              this.setPlan(link, thread.plan)
             }
             await this.readBackgroundTerminals(project, link)
             if (!this.current(project, link)) return
@@ -547,6 +547,16 @@ export class DesktopLinkedChats {
     if (ask) link.question = ask
     else delete link.question
     this.store.save()
+  }
+
+  private setPlan(link: StoredLinkedChat, plan: PlanWire | null | undefined): void {
+    const progress = currentProgress(plan)
+    if (link.progress?.step !== progress?.step || link.progress?.total !== progress?.total) {
+      if (progress) link.progress = progress
+      else delete link.progress
+      this.store.save()
+    }
+    this.setLine(link, 'step', currentStep(plan))
   }
 
   private setLine(link: StoredLinkedChat, kind: keyof LinkedChatLines, line: string | undefined): void {

@@ -4695,7 +4695,7 @@ export const MESSAGES_ZH_HANS = {
   'settings.newTaskBehavior.here': '当前对话',
   'settings.newTaskBehavior.saveFailed': '保存新任务行为失败：{{error}}',
   'thread.triggeredBy.badge': 'DotCraft 从另一个对话发送',
-  'thread.triggeredBy.detail': '由 {{label}} 启动',
+  'thread.triggeredBy.detail': '来自 {{label}}',
   'thread.triggeredBy.generic': '由另一个对话启动',
   'subAgent.triggeredBy.badge': 'DotCraft 从另一个对话发送',
   'subAgent.triggeredBy.followup': '后续任务 · {{label}}',

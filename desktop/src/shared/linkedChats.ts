@@ -10,6 +10,11 @@ export interface LinkedChatGit {
   worktreePath?: string
 }
 
+export interface LinkedChatProgress {
+  step: number
+  total: number
+}
+
 export interface LinkedChatSummary {
   threadId: string
   projectId: string
@@ -19,6 +24,7 @@ export interface LinkedChatSummary {
   status: LinkedChatStatus
   waitingFor?: LinkedChatWait
   detail?: string
+  progress?: LinkedChatProgress
   followed?: true
   unread?: true
   git?: LinkedChatGit
