@@ -14,6 +14,7 @@ internal sealed partial class RemoteToolHostMcpHandlers
     internal string PeerId { get; }
     internal string? WorkspaceId { get { lock (_gate) return _admission?.WorkspaceId; } }
     private string ArtifactRoot => Path.Combine(_storage.ArtifactsRootPath, SessionId);
+    private string SessionData(string workspaceId) => Path.Combine(_storage.RootPath, "workspaces", workspaceId, "sessions", SessionId);
 
     internal async ValueTask<T> ExecuteAsync<T>(Func<CancellationToken, ValueTask<T>> execute, CancellationToken ct)
     {
@@ -109,7 +110,7 @@ internal sealed partial class RemoteToolHostMcpHandlers
         if (_admission is { } lease)
         {
             _leaseTerminals.ReleaseLease(lease.LeaseId);
-            var data = Path.Combine(_storage.RootPath, "workspaces", lease.WorkspaceId, "sessions", SessionId);
+            var data = SessionData(lease.WorkspaceId);
             TransferFileTree.RejectLinks(data);
             if (Directory.Exists(data)) Directory.Delete(data, recursive: true);
         }

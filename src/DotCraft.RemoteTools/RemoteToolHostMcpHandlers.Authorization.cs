@@ -48,7 +48,7 @@ internal sealed partial class RemoteToolHostMcpHandlers
             var operation = access.Operation;
             var config = HostWorkspaceRuntime.LoadWorkspaceConfig(_storage.GlobalConfigPath, workspacePath);
             var guard = new FileAccessGuard(workspacePath, approvalService: new HostInvocationApprovalService(),
-                blacklist: new PathBlacklist(config.Security.BlacklistedPaths), trustedReadPaths: [ArtifactRoot]);
+                blacklist: new PathBlacklist(config.Security.BlacklistedPaths), trustedReadPaths: OwnedReadRoots());
             var resolved = guard.ResolvePath(path);
             ValidatePrivatePath(resolved, operation);
             var error = await guard.ValidatePathAsync(resolved, operation, path, ct).ConfigureAwait(false);
@@ -57,12 +57,15 @@ internal sealed partial class RemoteToolHostMcpHandlers
         }
     }
 
+    private string[] OwnedReadRoots() => WorkspaceId is { } workspaceId ? [ArtifactRoot, SessionData(workspaceId)] : [ArtifactRoot];
+
     private void ValidatePrivatePath(string path, string operation)
     {
         var hostState = new FileAccessGuard(_storage.RootPath, requireApprovalOutsideWorkspace: false);
         if (hostState.RequiresOutsideWorkspaceApproval(path, "read")) return;
-        var owned = new FileAccessGuard(ArtifactRoot, requireApprovalOutsideWorkspace: false);
-        if (operation is "read" or "list" && !owned.RequiresOutsideWorkspaceApproval(path, "read")) return;
+        if (operation is "read" or "list" && OwnedReadRoots().Any(root =>
+                !new FileAccessGuard(root, requireApprovalOutsideWorkspace: false).RequiresOutsideWorkspaceApproval(path, "read")))
+            return;
         throw new RemoteToolHostException(RemoteToolErrorCodes.RemotePolicyDenied,
             "Host-private execution resources are available only to their owning session.");
     }
