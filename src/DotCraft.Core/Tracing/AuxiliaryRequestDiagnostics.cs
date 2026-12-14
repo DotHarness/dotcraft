@@ -11,7 +11,7 @@ internal static class AuxiliaryRequestDiagnostics
         [
             "providerProtocol", "protocolVersion", "requestKind", "turnId", "modelId", "status",
             "statusCode", "inputItemCount", "messageCount", "responseId", "inputTokens", "outputTokens",
-            "durationMs", "failureReason"
+            "durationMs", "failureReason", "eventType", "transport", "fallbackFrom", "reason", "handshakeStatus"
         ];
         var metadata = fields.Where(diagnostic.Properties.ContainsKey)
             .ToDictionary(key => key, key => diagnostic.Properties[key]);

@@ -56,7 +56,12 @@ public sealed record ModelStreamAttemptDiagnostic(
     string? RequestId,
     string? SessionIdHash,
     string? ThreadIdHash,
-    string? PromptCacheKeyHash);
+    string? PromptCacheKeyHash,
+    string? TurnId,
+    string? Transport,
+    string? FallbackFrom,
+    string? Reason,
+    int? HandshakeStatus);
 
 /// <summary>
 /// Async-local bridge between provider-neutral chat clients and Session Core

@@ -1,7 +1,7 @@
 namespace DotCraft.Agents;
 
 /// <summary>Keeps one idle Responses WebSocket per conversation route and the per-session HTTP fallback.</summary>
-internal sealed class ChatGptResponsesWebSocketPool : IAsyncDisposable
+internal sealed class ChatGptResponsesWebSocketPool(TimeProvider? time = null) : IAsyncDisposable
 {
     internal static readonly TimeSpan FallbackCooldown = TimeSpan.FromMinutes(5);
     // Bounds open sockets held for threads that are no longer active.
@@ -12,7 +12,7 @@ internal sealed class ChatGptResponsesWebSocketPool : IAsyncDisposable
     private readonly Dictionary<string, ChatGptResponsesWebSocketConnection> _idle = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DateTimeOffset?> _fallback = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _streamFailures = new(StringComparer.Ordinal);
-    private readonly TimeProvider _time = TimeProvider.System;
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
     private ITimer? _sweeper;
     private bool _disposed;
 
@@ -75,16 +75,18 @@ internal sealed class ChatGptResponsesWebSocketPool : IAsyncDisposable
     public static void Discard(ChatGptResponsesWebSocketConnection connection) =>
         _ = connection.DisposeAsync().AsTask();
 
-    public bool IsFallbackActive(string sessionKey)
+    public string? ActiveFallbackReason(string sessionKey)
     {
         lock (_gate)
         {
             if (!_fallback.TryGetValue(sessionKey, out var until))
-                return false;
-            if (until is null || until > Now)
-                return true;
+                return null;
+            if (until is null)
+                return "session_fallback";
+            if (until > Now)
+                return "cooldown";
             _fallback.Remove(sessionKey);
-            return false;
+            return null;
         }
     }
 

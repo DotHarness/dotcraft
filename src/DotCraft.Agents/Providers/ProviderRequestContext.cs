@@ -101,6 +101,8 @@ public sealed record ProviderRequestContext(
 {
     public Action<OpaqueProviderHistorySnapshot>? OnSamplingHistoryPrepared { get; init; }
 
+    public ModelTransportInfo? TransportInfo { get; init; }
+
     public ProviderConversationIdentity CurrentIdentity =>
         ConversationState?.Identity ?? ConversationIdentity;
 }

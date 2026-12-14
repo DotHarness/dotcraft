@@ -30,6 +30,9 @@ internal sealed class SdkChatGptResponsesCompactTransport(ResponsesClient respon
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(requestBody);
+        var context = ProviderRequestContextScope.Current;
+        var transport = new ModelTransportInfo();
+        using var scope = context is null ? null : ProviderRequestContextScope.Push(context with { TransportInfo = transport });
         var started = Stopwatch.GetTimestamp();
         var status = "failed";
         string? failureReason = "provider_compaction_failed";
@@ -76,7 +79,6 @@ internal sealed class SdkChatGptResponsesCompactTransport(ResponsesClient respon
         }
         finally
         {
-            var context = ProviderRequestContextScope.Current;
             context?.Diagnostics?.Record(new ModelRuntimeDiagnostic("provider.compaction", new Dictionary<string, object?>
             {
                 ["sessionKey"] = context.CurrentIdentity.CurrentThreadId,
@@ -88,6 +90,10 @@ internal sealed class SdkChatGptResponsesCompactTransport(ResponsesClient respon
                 ["modelId"] = requestBody.Model,
                 ["status"] = status,
                 ["statusCode"] = statusCode,
+                ["transport"] = transport.Transport,
+                ["fallbackFrom"] = transport.FallbackFrom,
+                ["reason"] = transport.Reason,
+                ["handshakeStatus"] = transport.HandshakeStatus,
                 ["failureReason"] = failureReason,
                 ["inputItemCount"] = requestBody.Input.Count,
                 ["responseId"] = completed?.ResponseId,

@@ -61,6 +61,7 @@ internal sealed class OpenAIResponsesAttemptDiagnosticPipelinePolicy : PipelineP
 
     private static bool ShouldCapture(PipelineMessage message) =>
         ModelStreamAttemptRuntimeScope.Current != null
+        && ProviderRequestContextScope.Current?.TransportInfo is null
         && message.Request.Uri is { } uri
         && uri.AbsolutePath.EndsWith(ResponsesPathSuffix, StringComparison.Ordinal);
 
