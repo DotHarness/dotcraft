@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using DotCraft.Agents;
 using DotCraft.Configuration;
+using DotCraft.Sessions;
 using Microsoft.Extensions.AI;
 using Xunit;
 
@@ -47,7 +48,7 @@ public sealed class AnthropicSdkResponseTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Paused_server_tool_preserves_unknown_result_error_on_continuation(bool streaming)
+    public async Task Completed_server_tool_preserves_input_and_error_on_continuation_and_reload(bool streaming)
     {
         const string toolUse = """{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{"query":"test"}}""";
         const string toolResult = """
@@ -59,7 +60,13 @@ public sealed class AnthropicSdkResponseTests
                 data: {"type":"message_start","message":{"id":"msg_pause","type":"message","role":"assistant","model":"test-model","content":[],"stop_reason":null,"usage":{"input_tokens":12,"output_tokens":0}}}
 
                 event: content_block_start
-                data: {"type":"content_block_start","index":0,"content_block":{{{{toolUse}}}} }
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{}}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"query\":"}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"\"test\"}"}}
 
                 event: content_block_stop
                 data: {"type":"content_block_stop","index":0}
@@ -89,16 +96,51 @@ public sealed class AnthropicSdkResponseTests
         var paused = await Send(client, streaming, messages: [prompt]);
 
         Assert.Equal("pause_turn", paused.FinishReason?.Value);
-        var result = Assert.Single(Assert.Single(paused.Messages).Contents.OfType<WebSearchToolResultContent>());
+        var message = Assert.Single(paused.Messages);
+        var result = Assert.Single(message.Contents.OfType<WebSearchToolResultContent>());
         var error = Assert.IsType<ErrorContent>(Assert.Single(result.Outputs!));
         Assert.Equal("future_search_error", error.ErrorCode);
 
-        await Send(client, streaming, messages: [prompt, .. paused.Messages]);
+        await Send(client, streaming, messages: [prompt, message]);
+        AssertReplay(handler.Request);
 
+        var restored = ModelHistoryJson.Decode(ModelHistoryJson.Encode(message));
+        await Send(client, streaming, messages: [prompt, restored, new(ChatRole.User, "Continue")]);
+        AssertReplay(handler.Request);
+
+        static void AssertReplay(JsonElement request)
+        {
+            var replay = request.GetProperty("messages")[1].GetProperty("content");
+            Assert.Equal(2, replay.GetArrayLength());
+            Assert.True(JsonElement.DeepEquals(JsonElement.Parse(toolUse), replay[0]));
+            Assert.True(JsonElement.DeepEquals(JsonElement.Parse(toolResult), replay[1]));
+        }
+    }
+
+    [Fact]
+    public async Task Pending_server_tool_is_sent_only_on_live_pause_continuation()
+    {
+        const string pausedMessage = """
+            {"id":"msg_pause","type":"message","role":"assistant","model":"test-model",
+             "content":[{"type":"text","text":"Searching"},
+                        {"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{"query":"test"}}],
+             "stop_reason":"pause_turn","usage":{"input_tokens":12,"output_tokens":8}}
+            """;
+        using var handler = new ResponseHandler(streaming: false, firstMessage: pausedMessage);
+        using var http = new HttpClient(handler);
+        using var client = Client(http);
+        ChatMessage prompt = new(ChatRole.User, "Probe");
+        var response = await client.GetResponseAsync([prompt]);
+        var paused = Assert.Single(response.Messages);
+
+        await client.GetResponseAsync([prompt, paused]);
+        var live = handler.Request.GetProperty("messages")[1].GetProperty("content");
+        Assert.Equal("srvtoolu_1", live[1].GetProperty("id").GetString());
+
+        var restored = ModelHistoryJson.Decode(ModelHistoryJson.Encode(paused));
+        await client.GetResponseAsync([prompt, restored]);
         var replay = handler.Request.GetProperty("messages")[1].GetProperty("content");
-        Assert.Equal("srvtoolu_1", replay[0].GetProperty("id").GetString());
-        Assert.Equal("srvtoolu_1", replay[1].GetProperty("tool_use_id").GetString());
-        Assert.Equal("future_search_error", replay[1].GetProperty("content").GetProperty("error_code").GetString());
+        Assert.Equal("Searching", Assert.Single(replay.EnumerateArray()).GetProperty("text").GetString());
     }
 
     [Fact]
