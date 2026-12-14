@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { AssistantMessageContent } from '../components/conversation/AssistantMessageContent'
 import { ImageReadScopeContext, type ImageReadScope } from '../components/conversation/imagePreview/galleryImages'
@@ -7,6 +7,8 @@ import { LocaleProvider } from '../contexts/LocaleContext'
 const workspacePath = '/workspace/project'
 
 function renderReply(text: string, scope: ImageReadScope = { workspacePath }) {
+  vi.stubGlobal('api', { platform: 'win32', titleBarOverlayHeight: 32 })
+  onTestFinished(() => { vi.unstubAllGlobals() })
   return render(
     <LocaleProvider loadSettings={false}>
       <ImageReadScopeContext.Provider value={scope}>
@@ -30,6 +32,14 @@ describe('local images in assistant replies', () => {
     expect(screen.getByText('Composer')).toBeInTheDocument()
   })
 
+  it('opens a workspace image outside the attachment folder using the same scoped viewer URL', async () => {
+    renderReply('![Diagram](assets/diagram.webp)', { workspacePath: 'C:\\workspace\\project' })
+    const inline = screen.getByRole('img')
+    fireEvent.click(inline)
+    const preview = await screen.findByRole('dialog')
+    expect(await within(preview).findByRole('img')).toHaveAttribute('src', inline.getAttribute('src'))
+  })
+
   it('does not interpret a remote reply path as a local workspace file', () => {
     renderReply('![Remote screenshot](shots/result.jpg)', {
       workspacePath,
@@ -46,8 +56,6 @@ describe('local images in assistant replies', () => {
   })
 
   it('opens the image preview on click and offers the image menu', async () => {
-    vi.stubGlobal('api', { platform: 'win32', titleBarOverlayHeight: 32 })
-    onTestFinished(() => { vi.unstubAllGlobals() })
     renderReply('![Diagram](https://example.com/diagram.png)')
     const image = screen.getByRole('img', { name: 'Diagram' })
     fireEvent.contextMenu(image)

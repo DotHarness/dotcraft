@@ -17,15 +17,14 @@ export function ReplyMarkdownImage({ src, alt = '', title }: ImageProps): JSX.El
   if (!src) return alt || null
   const resolved = resolveReplyImage(src, alt, { scope, remoteWorkspace })
   return resolved
-    ? <PreviewableImage key={resolved.image.key} resolved={resolved} alt={alt} title={title} />
+    ? <PreviewableImage key={resolved.key} image={resolved} alt={alt} title={title} />
     : alt || null
 }
 
-function PreviewableImage({ resolved, alt, title }: { resolved: ReplyImage; alt: string; title?: string }): JSX.Element | string | null {
+function PreviewableImage({ image, alt, title }: { image: ReplyImage; alt: string; title?: string }): JSX.Element | string | null {
   const t = useT()
   const [failed, setFailed] = useState(false)
   const { open, openMenu, overlay } = useImagePreview()
-  const { image, displaySrc } = resolved
   if (failed) return alt || null
   return (
     <>
@@ -43,7 +42,7 @@ function PreviewableImage({ resolved, alt, title }: { resolved: ReplyImage; alt:
         }}
         onContextMenu={(event) => openMenu(event, image, [image])}
       >
-        <img className="dc-reply-markdown-image" src={displaySrc} alt={alt} title={title} loading="lazy" onError={() => { markReplyImageFailed(image.key); setFailed(true) }} />
+        <img className="dc-reply-markdown-image" src={image.src} alt={alt} title={title} loading="lazy" onError={() => { markReplyImageFailed(image.key); setFailed(true) }} />
       </span>
       {overlay}
     </>

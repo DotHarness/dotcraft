@@ -131,7 +131,12 @@ describe('conversation image gallery', () => {
       }]
     } as ConversationTurn]
     expect(collectConversationImages(reply, { localFiles: true, scope })).toEqual([
-      expect.objectContaining({ key: 'reply-image:/workspace/project/docs/chart.png', localPath: '/workspace/project/docs/chart.png', revealPath: '/workspace/project/docs/chart.png', title: 'Chart' }),
+      expect.objectContaining({
+        key: 'reply-image:/workspace/project/docs/chart.png',
+        src: 'dotcraft-viewer://workspace/workspace/project/docs/chart.png?workspaceImage=%2Fworkspace%2Fproject',
+        revealPath: '/workspace/project/docs/chart.png',
+        title: 'Chart'
+      }),
       expect.objectContaining({ key: 'reply-image:https://example.com/a.png', src: 'https://example.com/a.png', address: 'https://example.com/a.png' })
     ])
     expect(collectConversationImages(reply, { localFiles: false, scope }).map((image) => image.key)).toEqual(['reply-image:https://example.com/a.png'])

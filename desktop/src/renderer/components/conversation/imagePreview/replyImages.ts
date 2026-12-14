@@ -4,9 +4,8 @@ import { isRemoteProjectKey } from '../../../../shared/workspaceProjectKey'
 import { buildViewerUrlRenderer } from '../../../utils/viewerUrl'
 import type { GalleryImage, ImageReadScope } from './galleryImages'
 
-export interface ReplyImage {
-  displaySrc: string
-  image: GalleryImage
+export interface ReplyImage extends GalleryImage {
+  src: string
 }
 
 const WEB_IMAGE = /^(?:https?:\/\/|\/\/)/i
@@ -24,7 +23,7 @@ export function resolveReplyImage(
 ): ReplyImage | null {
   const title = alt.trim() || undefined
   if (WEB_IMAGE.test(src)) {
-    return { displaySrc: src, image: { key: replyImageKey(src), src, title, address: src } }
+    return { key: replyImageKey(src), src, title, address: src }
   }
   const local = !remoteWorkspace && !isRemoteProjectKey(scope?.source?.connectionKey)
   const workspacePath = scope?.workspacePath
@@ -32,8 +31,10 @@ export function resolveReplyImage(
   const path = workspaceImagePath(src, workspacePath)
   if (!path) return null
   return {
-    displaySrc: `${buildViewerUrlRenderer(path)}?workspaceImage=${encodeURIComponent(workspacePath)}`,
-    image: { key: replyImageKey(path), localPath: path, scope: scope ?? undefined, revealPath: path, title }
+    key: replyImageKey(path),
+    src: `${buildViewerUrlRenderer(path)}?workspaceImage=${encodeURIComponent(workspacePath)}`,
+    revealPath: path,
+    title
   }
 }
 
@@ -46,7 +47,7 @@ export function replyMessageImages(
   const visit = (node: { type: string; url?: string; alt?: string | null; children?: unknown[] }): void => {
     if (node.type === 'image' && node.url) {
       const resolved = resolveReplyImage(node.url, node.alt ?? '', options)
-      if (resolved && !failedReplyImages.has(resolved.image.key)) images.push(resolved.image)
+      if (resolved && !failedReplyImages.has(resolved.key)) images.push(resolved)
     }
     for (const child of node.children ?? []) visit(child as typeof node)
   }
