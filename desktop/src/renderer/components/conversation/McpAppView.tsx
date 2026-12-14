@@ -2,6 +2,7 @@ import { AppBridge, type McpUiHostContext } from '@modelcontextprotocol/ext-apps
 import type { JsonValue } from '@dotcraft/sdk/contracts'
 import { AppWindow, Maximize2, Minimize2 } from 'lucide-react'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { captureThreadConnection } from '../../stores/threadConnectionStore'
 import { useLocale } from '../../contexts/LocaleContext'
 import type { ConversationItem } from '../../types/conversation'
 import { translate } from '../../../shared/locales'
@@ -144,6 +145,7 @@ function asToolResult(result: McpAppOpenResult['toolResult']): Record<string, un
 
 function McpAppViewImpl({ item, threadId, turnId }: McpAppViewProps): JSX.Element {
   const locale = useLocale()
+  const [{ source, request }] = useState(() => captureThreadConnection(threadId))
   const surfaceRef = useRef<HTMLDivElement | null>(null)
   const viewContainerRef = useRef<HTMLDivElement | null>(null)
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
@@ -169,45 +171,19 @@ function McpAppViewImpl({ item, threadId, turnId }: McpAppViewProps): JSX.Elemen
   fullscreenRef.current = fullscreen
 
   useEffect(() => {
-    if (phaseTimeoutRef.current !== null) {
-      window.clearTimeout(phaseTimeoutRef.current)
-      phaseTimeoutRef.current = null
-    }
-    if (sizeUpdateTimerRef.current !== null) {
-      window.clearTimeout(sizeUpdateTimerRef.current)
-      sizeUpdateTimerRef.current = null
-    }
-    pendingSizeRef.current = {}
-    sizeUpdateAt.current = 0
-    const previousBridge = bridgeRef.current
-    bridgeRef.current = null
-    if (previousBridge) {
-      void previousBridge.teardownResource({}, { timeout: 1_000 }).catch(() => {}).finally(() => previousBridge.close())
-    }
-    const previousHandle = handleRef.current
-    handleRef.current = null
-    if (previousHandle) {
-      void window.api.appServer.sendRequest('mcpApp/view/close', { viewHandle: previousHandle }).catch(() => {})
-    }
-    setOpenResult(null)
-    setError('')
-    setHeight(DEFAULT_HEIGHT)
-    setFrameWidth(null)
-    setFullscreen(false)
     if (!threadId || !isMcpAppCandidate(item)) {
       setStatus('stale')
       return
     }
-    setStatus('opening')
     let cancelled = false
-    void window.api.appServer.sendRequest('mcpApp/view/open', {
+    void request('mcpApp/view/open', {
       threadId,
       turnId,
       itemId: item.id
     }, OPEN_TIMEOUT_MS).then((result) => {
       if (cancelled) {
-        const handle = (result as McpAppOpenResult).viewHandle
-        if (handle) void window.api.appServer.sendRequest('mcpApp/view/close', { viewHandle: handle }).catch(() => {})
+        const handle = result.viewHandle
+        if (handle) void request('mcpApp/view/close', { viewHandle: handle }).catch(() => {})
         return
       }
       const opened = result as McpAppOpenResult
@@ -225,13 +201,13 @@ function McpAppViewImpl({ item, threadId, turnId }: McpAppViewProps): JSX.Elemen
     return () => {
       cancelled = true
     }
-  }, [item.id, item.mcpAppResourceUri, item.status, threadId, turnId])
+  }, [item.id, item.mcpAppResourceUri, item.status, request, threadId, turnId])
 
   const closeView = useCallback(() => {
     const handle = handleRef.current
     handleRef.current = null
-    if (handle) void window.api.appServer.sendRequest('mcpApp/view/close', { viewHandle: handle }).catch(() => {})
-  }, [])
+    if (handle) void request('mcpApp/view/close', { viewHandle: handle }).catch(() => {})
+  }, [request])
 
   const clearPhaseTimeout = useCallback(() => {
     if (phaseTimeoutRef.current === null) return
@@ -330,10 +306,13 @@ function McpAppViewImpl({ item, threadId, turnId }: McpAppViewProps): JSX.Elemen
 
   useEffect(() => window.api.appServer.onNotification((notification) => {
     if (notification.method !== 'mcpApp/view/status/updated') return
-    const params = notification.params as { viewHandle?: string; fallbackText?: string } | undefined
+    if (source
+      ? notification.connectionKey !== source.connectionKey || notification.connectionId !== source.connectionId
+      : notification.foreground === false) return
+    const { params } = notification
     if (!params || params.viewHandle !== handleRef.current) return
     failView(params.fallbackText ?? '')
-  }), [failView])
+  }), [failView, source])
 
   const connectBridge = useCallback(async () => {
     const iframe = iframeRef.current
@@ -357,17 +336,17 @@ function McpAppViewImpl({ item, threadId, turnId }: McpAppViewProps): JSX.Elemen
     bridgeRef.current = bridge
 
     bridge.oncalltool = async ({ name, arguments: args }) => {
-      return await window.api.appServer.sendRequest('mcpApp/view/tool/call', {
+      return await request('mcpApp/view/tool/call', {
         viewHandle: handle,
         tool: name,
         arguments: (args ?? {}) as JsonValue
       }, ACTION_TIMEOUT_MS) as never
     }
     ;(bridge as AppBridge & { onlisttools?: (params: Record<string, never>) => Promise<unknown> }).onlisttools = async () => {
-      return await window.api.appServer.sendRequest('mcpApp/view/tools/list', { viewHandle: handle })
+      return await request('mcpApp/view/tools/list', { viewHandle: handle })
     }
     bridge.onreadresource = async ({ uri }) => {
-      return await window.api.appServer.sendRequest('mcpApp/view/resource/read', {
+      return await request('mcpApp/view/resource/read', {
         viewHandle: handle,
         uri
       }, ACTION_TIMEOUT_MS) as never
@@ -377,7 +356,7 @@ function McpAppViewImpl({ item, threadId, turnId }: McpAppViewProps): JSX.Elemen
     bridge.onmessage = async ({ role, content }) => {
       const textBlocks = content.filter((block) => block.type === 'text')
       if (role !== 'user' || content.length !== 1 || textBlocks.length !== 1) return { isError: true }
-      await window.api.appServer.sendRequest('mcpApp/view/message', {
+      await request('mcpApp/view/message', {
         viewHandle: handle,
         role,
         content: textBlocks[0]
@@ -385,7 +364,7 @@ function McpAppViewImpl({ item, threadId, turnId }: McpAppViewProps): JSX.Elemen
       return {}
     }
     bridge.onupdatemodelcontext = async ({ content, structuredContent }) => {
-      await window.api.appServer.sendRequest('mcpApp/view/modelContext/update', {
+      await request('mcpApp/view/modelContext/update', {
         viewHandle: handle,
         content: (content ?? []) as JsonValue,
         structuredContent: structuredContent as JsonValue | undefined
@@ -398,7 +377,7 @@ function McpAppViewImpl({ item, threadId, turnId }: McpAppViewProps): JSX.Elemen
         if (openDesktopPluginUrl(url)) return {}
         throw new Error('The MCP App link scheme is not allowed.')
       }
-      const validated = await window.api.appServer.sendRequest('mcpApp/view/openLink', { viewHandle: handle, url }) as { url: string }
+      const validated = await request('mcpApp/view/openLink', { viewHandle: handle, url }) as { url: string }
       await window.api.shell.openExternal(validated.url)
       return {}
     }
@@ -454,7 +433,7 @@ function McpAppViewImpl({ item, threadId, turnId }: McpAppViewProps): JSX.Elemen
     } catch (reason) {
       failView(reason instanceof Error ? reason.message : String(reason), 'bridge_connect_failed')
     }
-  }, [armPhaseTimeout, clearPhaseTimeout, failView, handleSizeChange, makeHostContext, openResult])
+  }, [armPhaseTimeout, clearPhaseTimeout, failView, handleSizeChange, makeHostContext, openResult, request])
 
   useEffect(() => {
     if (status !== 'opening' || !openResult) return
@@ -652,4 +631,8 @@ function Fallback({ detail }: { detail: string }): JSX.Element {
   return <pre style={{ whiteSpace: 'pre-wrap', margin: 0, padding: 14, font: 'inherit', color: 'var(--text-secondary)' }}>{detail}</pre>
 }
 
-export const McpAppView = memo(McpAppViewImpl)
+export const McpAppView = memo(function McpAppView(props: McpAppViewProps): JSX.Element {
+  const { item, threadId, turnId } = props
+  const key = JSON.stringify([threadId, turnId, item.id, item.status, item.mcpAppResourceUri])
+  return <McpAppViewImpl key={key} {...props} />
+})

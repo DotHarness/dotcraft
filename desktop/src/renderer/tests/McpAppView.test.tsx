@@ -1,7 +1,9 @@
 import './setupPluginRuntime'
 import { StrictMode } from 'react'
 import { act, render, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useConnectionStore } from '../stores/connectionStore'
+import { registerThreadConnection, releaseThreadConnection } from '../stores/threadConnectionStore'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { McpAppView } from '../components/conversation/McpAppView'
 import type { ConversationItem } from '../types/conversation'
@@ -73,7 +75,8 @@ vi.mock('@modelcontextprotocol/ext-apps/app-bridge', () => ({
 vi.mock('../plugins/desktopPluginOpenUrl', () => ({ openDesktopPluginUrl }))
 
 const sendRequest = vi.fn()
-const onNotification = vi.fn(() => vi.fn())
+const sendConnectionRequest = vi.fn()
+const onNotification = vi.fn<typeof window.api.appServer.onNotification>(() => vi.fn())
 let resizeObserverCallbacks: ResizeObserverCallback[] = []
 
 class ResizeObserverMock {
@@ -129,13 +132,83 @@ beforeEach(() => {
     }
     return {}
   })
+  sendConnectionRequest.mockReset().mockImplementation(async (_key: string, method: string) =>
+    method === 'mcpApp/view/open' ? openResult('project-view') : {})
   openDesktopPluginUrl.mockReset().mockReturnValue(false)
   ;(window as unknown as { api: unknown }).api = {
     initialLocale: 'en',
     settings: { get: vi.fn().mockResolvedValue({ locale: 'en' }) },
-    appServer: { sendRequest, onNotification },
+    appServer: { sendRequest, sendConnectionRequest, onNotification },
     shell: { openExternal: vi.fn().mockResolvedValue(undefined) }
   }
+})
+
+describe('McpAppView in a followed chat', () => {
+  const source = { connectionKey: 'project', connectionId: 'project-1' }
+  const threadId = 'followed-thread'
+  const chat = (id = threadId) => <LocaleProvider><McpAppView item={item()} threadId={id} turnId="turn-1" /></LocaleProvider>
+
+  beforeEach(() => {
+    useConnectionStore.setState({ connectionKey: 'chats', connectionId: 'chats-1' })
+    registerThreadConnection(threadId, { ...source, threadId, workspaceKey: 'project', capabilities: null })
+  })
+
+  afterEach(() => {
+    releaseThreadConnection(threadId)
+    useConnectionStore.getState().reset()
+  })
+
+  it('keeps the project connection for bridge calls and teardown after the thread is released', async () => {
+    const view = render(chat())
+    await waitFor(() => expect(bridgeInstances).toHaveLength(1))
+    releaseThreadConnection(threadId)
+    useConnectionStore.setState({ connectionKey: 'other', connectionId: 'other-1' })
+    const call = bridgeInstances[0].oncalltool as (params: { name: string }) => Promise<unknown>
+    await call({ name: 'refresh' })
+    view.unmount()
+
+    expect(sendConnectionRequest.mock.calls.map(([key, method, params, , options]) =>
+      [key, options.connectionId, method, params.threadId ?? params.viewHandle]
+    )).toEqual([
+      ['project', 'project-1', 'mcpApp/view/open', threadId],
+      ['project', 'project-1', 'mcpApp/view/tool/call', 'project-view'],
+      ['project', 'project-1', 'mcpApp/view/close', 'project-view']
+    ])
+    expect(sendRequest).not.toHaveBeenCalled()
+  })
+
+  it('only accepts view invalidation from the owning connection and handle', async () => {
+    render(chat())
+    await waitFor(() => expect(bridgeInstances).toHaveLength(1))
+    const notify = onNotification.mock.calls.at(-1)![0]
+    const event = {
+      ...source, foreground: false, method: 'mcpApp/view/status/updated' as const,
+      params: { viewHandle: 'project-view', status: 'revoked' }
+    }
+    act(() => {
+      notify({ ...event, connectionId: 'project-2' })
+      notify({ ...event, connectionKey: 'other' })
+      notify({ ...event, params: { ...event.params, viewHandle: 'other-view' } })
+    })
+    expect(bridgeInstances[0].teardownResource).not.toHaveBeenCalled()
+    act(() => notify(event))
+    expect(bridgeInstances[0].teardownResource).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes a late open response on its original connection after switching threads', async () => {
+    let resolveOpen!: (value: unknown) => void
+    sendConnectionRequest.mockReturnValueOnce(new Promise(resolve => { resolveOpen = resolve }))
+    const view = render(chat())
+    releaseThreadConnection(threadId)
+    view.rerender(chat('other-thread'))
+    await act(async () => resolveOpen(openResult('late-view')))
+    expect(sendConnectionRequest).toHaveBeenCalledWith(
+      'project', 'mcpApp/view/close', { viewHandle: 'late-view' }, undefined, { connectionId: 'project-1' }
+    )
+    expect(sendConnectionRequest).toHaveBeenCalledWith(
+      'chats', 'mcpApp/view/open', expect.objectContaining({ threadId: 'other-thread' }), expect.anything(), { connectionId: 'chats-1' }
+    )
+  })
 })
 
 describe('McpAppView', () => {
@@ -146,8 +219,8 @@ describe('McpAppView', () => {
     const shell = window.api.shell.openExternal as ReturnType<typeof vi.fn>
 
     openDesktopPluginUrl.mockReturnValueOnce(true)
-    await expect(openLink({ url: 'oratorio://open/board' })).resolves.toEqual({})
-    expect(openDesktopPluginUrl).toHaveBeenCalledWith('oratorio://open/board')
+    await expect(openLink({ url: 'example://open/chart' })).resolves.toEqual({})
+    expect(openDesktopPluginUrl).toHaveBeenCalledWith('example://open/chart')
     expect(sendRequest).not.toHaveBeenCalledWith('mcpApp/view/openLink', expect.anything())
     expect(shell).not.toHaveBeenCalled()
 

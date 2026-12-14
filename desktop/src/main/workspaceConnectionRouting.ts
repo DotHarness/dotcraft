@@ -37,6 +37,7 @@ export const SECONDARY_THREAD_NOTIFICATION_METHODS = new Set([
   'terminal/backgrounded',
   'terminal/completed',
   'terminal/cleaned',
+  'mcpApp/view/status/updated',
   'workflow/run/updated',
   'backgroundTask/changed',
   'subagent/graph/changed'

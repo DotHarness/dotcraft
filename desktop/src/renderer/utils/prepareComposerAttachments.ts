@@ -1,35 +1,23 @@
 import { MAX_ATTACHMENT_BYTES } from '../../shared/attachments'
-import type { AppServerConnectionSource, TypedAppServerRequestApi } from '../../shared/appServerBoundary'
 import type { ComposerContextRecord } from '../../shared/composerContext'
 import type { ComposerFileAttachment, ImageAttachment } from '../types/conversation'
-import { useConnectionStore } from '../stores/connectionStore'
 import { useConversationStore } from '../stores/conversationStore'
-import { getThreadConnection } from '../stores/threadConnectionStore'
+import { captureThreadConnection, type CapturedThreadConnection } from '../stores/threadConnectionStore'
 import { useThreadStore } from '../stores/threadStore'
 import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
 import { translate, type AppLocale } from '../../shared/locales'
 import { describeAppServerError } from './appServerErrorText'
 
-export interface ComposerAttachmentTarget {
-  source?: AppServerConnectionSource
-  request: TypedAppServerRequestApi['sendRequest']
+export interface ComposerAttachmentTarget extends CapturedThreadConnection {
   remote: boolean
 }
 
 export function captureComposerAttachmentTarget(threadId?: string): ComposerAttachmentTarget {
-  const foreground = useConnectionStore.getState()
-  const retained = threadId ? getThreadConnection(threadId) : undefined
-  const connection = retained ?? foreground
-  const source = connection.connectionKey && connection.connectionId
-    ? { connectionKey: connection.connectionKey, connectionId: connection.connectionId } : undefined
+  const { source, request } = captureThreadConnection(threadId)
   const projects = useWorkspaceProjectsStore.getState()
   const project = source && [...projects.projects, ...(projects.chat ? [projects.chat] : [])]
     .find((candidate) => candidate.connectionKey === source.connectionKey)
   const remote = project ? project.kind === 'remote' : useConversationStore.getState().remoteWorkspaceActive
-  const request: ComposerAttachmentTarget['request'] = source
-    ? (method, params, timeout, options) => window.api.appServer.sendConnectionRequest(
-        source.connectionKey, method, params, timeout, { ...options, connectionId: source.connectionId })
-    : window.api.appServer.sendRequest
   return { source, request, remote }
 }
 

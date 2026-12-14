@@ -1,5 +1,5 @@
 import type { ClientRequestMethods } from '@dotcraft/sdk/contracts'
-import type { AppServerResponseOptions, AppServerConnectionSource } from '../../shared/appServerBoundary'
+import type { AppServerResponseOptions, AppServerConnectionSource, TypedAppServerRequestApi } from '../../shared/appServerBoundary'
 import { useConnectionStore } from './connectionStore'
 import { useWorkspaceProjectsStore } from './workspaceProjectsStore'
 import type { ThreadObservationTarget } from '../utils/threadObservationScope'
@@ -8,6 +8,22 @@ const targets = new Map<string, ThreadObservationTarget>()
 
 export function getThreadConnection(threadId: string): ThreadObservationTarget | undefined {
   return targets.get(threadId)
+}
+
+export interface CapturedThreadConnection {
+  source?: AppServerConnectionSource
+  request: TypedAppServerRequestApi['sendRequest']
+}
+
+export function captureThreadConnection(threadId?: string | null): CapturedThreadConnection {
+  const retained = threadId ? getThreadConnection(threadId) : undefined
+  const { connectionKey, connectionId } = retained ?? useConnectionStore.getState()
+  if (!connectionKey || !connectionId) return { request: window.api.appServer.sendRequest }
+  return {
+    source: { connectionKey, connectionId },
+    request: (method, params, timeout, options) => window.api.appServer.sendConnectionRequest(
+      connectionKey, method, params, timeout, { ...options, connectionId })
+  }
 }
 
 export function registerThreadConnection(threadId: string, target: ThreadObservationTarget): void {

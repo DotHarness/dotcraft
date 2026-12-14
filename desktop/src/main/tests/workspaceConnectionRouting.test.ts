@@ -82,6 +82,7 @@ describe('workspace connection routing', () => {
       expect(getWorkspaceNotificationForeground(method, state, { threadId: 'cold' })).toBe(false)
     }
     expect(getWorkspaceNotificationForeground('subagent/graph/changed', state, { parentThreadId: 'warm' })).toBe(false)
+    expect(getWorkspaceNotificationForeground('mcpApp/view/status/updated', state, { viewHandle: 'view-1', status: 'revoked' })).toBe(false)
     expect(getWorkspaceNotificationForeground('config/changed', state, { threadId: 'warm' })).toBeNull()
     expect(getWorkspaceNotificationForeground('mcpServer/startupStatus/updated', state, { threadId: 'cold' })).toBe(false)
     expect(getWorkspaceNotificationForeground('mcpServer/startupStatus/updated', state, { name: 'server', status: 'ready' })).toBeNull()
