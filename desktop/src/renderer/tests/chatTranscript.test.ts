@@ -134,6 +134,23 @@ describe('buildChatEntries', () => {
     expect(shape(buildChatEntries(turns, new Set(), new Map(), NOW))).toEqual(['person'])
   })
 
+  it('holds a running turn\'s handoff line until its first reply has landed, then keeps it', () => {
+    const running = (items: ConversationItem[]): ConversationTurn => ({ ...turn('live', 0, items), status: 'running', completedAt: undefined })
+    const streamingReply = replyToolCall('r1', 0, { argumentsPreview: '{"text":"Started' })
+    const deliveredReply = replyToolCall('r1', 0, { status: 'completed', success: true, arguments: { text: 'Started it.' } })
+
+    expect(shape(buildChatEntries([running([ask('ask', 0), startChat])], new Set(), new Map(), NOW))).toEqual(['person'])
+    expect(shape(buildChatEntries([running([ask('ask', 0), startChat, streamingReply])], new Set(), new Map(), NOW)))
+      .toEqual(['person', ['Started']])
+    expect(shape(buildChatEntries([running([ask('ask', 0), startChat, deliveredReply])], new Set(), new Map(), NOW)))
+      .toEqual(['person', ['Started it.', 'cards']])
+    const laterReply = replyToolCall('r2', 0, { argumentsPreview: '{"text":"Also' })
+    expect(shape(buildChatEntries([running([ask('ask', 0), deliveredReply, startChat, laterReply])], new Set(), new Map(), NOW)))
+      .toEqual(['person', ['Started it.', 'Also', 'cards']])
+    expect(shape(buildChatEntries([turn('quiet', 0, [ask('ask', 0), startChat])], new Set(), new Map(), NOW)))
+      .toEqual(['person', ['cards']])
+  })
+
   it('ends the latest reply with the question its next step leaves the person', () => {
     const wrapUp = (id: string, args: object): ConversationItem => ({
       id, type: 'dynamicToolCall', status: 'completed', toolName: 'WrapUp', pluginNamespace: 'desktop_conversation',

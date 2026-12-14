@@ -147,7 +147,7 @@ export function useThreadEntryDetails({
 }
 
 export function ThreadEntryDetailsContent({
-  title, projectName, relativeTime, origin, startedFrom, branchLabel, checking = false, pull, wrapTitle = false, children
+  title, projectName, relativeTime, origin, startedFrom, branchLabel, checking = false, pull, children
 }: {
   title: string
   projectName: string | null
@@ -157,7 +157,6 @@ export function ThreadEntryDetailsContent({
   branchLabel: string | null
   checking?: boolean
   pull: ForgePullSummary | null
-  wrapTitle?: boolean
   children?: ReactNode
 }): JSX.Element {
   return (
@@ -165,11 +164,11 @@ export function ThreadEntryDetailsContent({
       <div
         className={
           origin
-            ? 'sidebar-entry-details-header sidebar-entry-details-header--with-origin'
-            : 'sidebar-entry-details-header'
+            ? 'sidebar-entry-details-header sidebar-entry-details-header--thread sidebar-entry-details-header--with-origin'
+            : 'sidebar-entry-details-header sidebar-entry-details-header--thread'
         }
       >
-        <span className="sidebar-entry-details-title" data-wrap={wrapTitle || undefined} title={wrapTitle ? undefined : title}>{title}</span>
+        <span className="sidebar-entry-details-title">{title}</span>
         {origin && <span className="sidebar-entry-details-origin">{origin}</span>}
         {relativeTime && <span className="sidebar-entry-details-meta">{relativeTime}</span>}
       </div>

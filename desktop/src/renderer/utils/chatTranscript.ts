@@ -135,8 +135,10 @@ export function buildChatEntries(
       if (message.callId) persistedByCallId.set(message.callId, message)
     }
     const emittedMessageIds = new Set<string>()
+    let delivered = false
 
     const emitReply = (key: string, message: ChatReplyMessage): void => {
+      if (!message.streaming) delivered = true
       stamp('reply', message.createdAt)
       const ms = Date.parse(message.createdAt)
       if (origin) group = null
@@ -189,7 +191,9 @@ export function buildChatEntries(
       })
     }
 
-    if (turn.items.some((item) => isThreadActionToolItem(item) && parseThreadToolAction(item))) {
+    const settled = turn.status === 'completed' || turn.status === 'failed' || turn.status === 'cancelled'
+    const handoffReady = settled || delivered
+    if (handoffReady && turn.items.some((item) => isThreadActionToolItem(item) && parseThreadToolAction(item))) {
       groupFor(`cards-${turn.id}`, Date.parse(turn.completedAt ?? turn.startedAt))
         .parts.push({ kind: 'cards', key: `cards-${turn.id}`, turnId: turn.id })
     }

@@ -122,7 +122,7 @@ export function ProjectHeader({
             onChange={(next) => useProjectAppearanceStore.getState().setAppearance(appearanceKey, next)}
           />
         )}
-        <span className="sidebar-entry-details-title" title={label}>{label}</span>
+        <span className="sidebar-entry-details-title">{label}</span>
         <IconButton
           icon={<Pin size={14} fill={project.pinned ? 'currentColor' : 'none'} aria-hidden />}
           label={project.pinned ? t('projectsRail.unpinProject') : t('projectsRail.pinProject')}

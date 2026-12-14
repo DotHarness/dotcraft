@@ -1176,6 +1176,11 @@ Selection rows). Both are true at the same moment, so they coexist: closing the
 card when the pointer reaches the row's actions would blank out the context the
 reader is acting on.
 
+A details card names its subject in full, since the row it describes may cut the
+name: a long title wraps, and only past three lines ends in an ellipsis. A mark or
+time beside the title stays level with its first line. The card's title carries no
+native tooltip.
+
 Each annotation owns one axis:
 
 - a row's details card owns the **inline** axis: `right`, mirroring to `left`

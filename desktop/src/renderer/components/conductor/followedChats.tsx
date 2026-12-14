@@ -62,7 +62,6 @@ export function useFollowedChatDetails(chat: LinkedChatSummary): {
         relativeTime={relativeTime}
         branchLabel={chat.git?.branch || chat.git?.worktreeBranch || null}
         pull={pull}
-        wrapTitle
       />
     )
   }
