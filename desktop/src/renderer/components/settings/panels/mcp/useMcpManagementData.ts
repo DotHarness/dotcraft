@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useConnectionStore } from '../../../../stores/connectionStore'
 import { isCurrentMcpManagementScope, listMcpManagementStatuses } from '../../../../stores/mcpManagement'
-import { useMcpStore, type McpServerConfigWire, type McpServerStatusWire } from '../../../../stores/mcpStore'
+import { readMcpStartupStats, useMcpStore, type McpServerConfigWire, type McpServerStatusWire } from '../../../../stores/mcpStore'
 
 export function useMcpManagementData(enabled: boolean) {
   const { status, connectionKey, connectionId } = useConnectionStore()
   const catalogRevision = useMcpStore((state) => state.catalogRevision)
   const mcpStatuses = useMcpStore((state) => state.statuses)
-  const mcpStartupStats = useMcpStore((state) => state.startupStats)
+  const stats = useMcpStore((state) => connectionKey ? state.startupStatsByWorkspace[connectionKey] : undefined)
+  const mcpStartupStats = useMemo(() => enabled && status === 'connected' && connectionKey
+    ? stats ?? readMcpStartupStats(connectionKey)
+    : {}, [enabled, status, connectionKey, stats])
   const [mcpServers, setMcpServers] = useState<McpServerConfigWire[]>([])
   const [mcpLoading, setMcpLoading] = useState(false)
   const [mcpError, setMcpError] = useState<string | null>(null)

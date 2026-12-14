@@ -48,12 +48,12 @@ export function formatCompactTokens(tokens: number): string {
   return `${millions}M`
 }
 
-function formatMeasuredDate(completedAtMs: number, locale: AppLocale): string {
+function formatMeasuredDate(receivedAtMs: number, locale: AppLocale): string {
   return new Intl.DateTimeFormat(locale, {
     month: 'short',
     day: 'numeric',
     year: 'numeric'
-  }).format(new Date(completedAtMs))
+  }).format(new Date(receivedAtMs))
 }
 
 export function buildMcpServerStats(
@@ -74,16 +74,13 @@ export function buildMcpServerStats(
     parts.push(pluginLabel)
   }
 
-  if (status?.startupState === 'starting') {
+  if (stat) {
+    const key = stat.status === 'failed' ? 'settings.mcp.stats.startupFailedAfter' : 'settings.mcp.stats.startup'
+    parts.push(t(key, { time: formatStartupDuration(stat.durationMs) }))
+  } else if (status?.startupState === 'starting') {
     parts.push(t('settings.mcp.stats.starting'))
   } else if (status?.startupState === 'error') {
-    if (stat?.status === 'failed') {
-      parts.push(t('settings.mcp.stats.startupFailedAfter', { time: formatStartupDuration(stat.durationMs) }))
-    } else {
-      parts.push(t('settings.mcp.stats.startupFailed'))
-    }
-  } else if (stat?.status === 'ready') {
-    parts.push(t('settings.mcp.stats.startup', { time: formatStartupDuration(stat.durationMs) }))
+    parts.push(t('settings.mcp.stats.startupFailed'))
   } else {
     parts.push(t('settings.mcp.stats.noStartup'))
   }
@@ -116,8 +113,8 @@ export function buildMcpServerStats(
     }
   }
 
-  const tooltip = stat?.completedAtMs
-    ? t('settings.mcp.stats.tooltipMeasured', { date: formatMeasuredDate(stat.completedAtMs, locale) })
+  const tooltip = stat?.receivedAtMs
+    ? t('settings.mcp.stats.tooltipMeasured', { date: formatMeasuredDate(stat.receivedAtMs, locale) })
     : t('settings.mcp.stats.tooltipUnmeasured')
 
   return {

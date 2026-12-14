@@ -50,7 +50,7 @@ internal sealed class McpStdioConnectionPool
                 var tools = creator
                     ? started.Tools
                     : await ListSharedToolsAsync(entry, started.ProtocolClient!, cancellationToken);
-                return started with { Client = lease, Tools = tools };
+                return started with { Client = lease, Tools = tools, ReusedConnection = !creator };
             }
         }
         catch

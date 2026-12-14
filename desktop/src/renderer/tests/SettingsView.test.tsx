@@ -260,6 +260,20 @@ describe('SettingsView', () => {
     activateTestWorkspace()
   })
 
+  it('discovers MCP servers only while the MCP tab is open', async () => {
+    useConnectionStore.setState({ capabilities: { mcpManagement: true } })
+    renderView()
+    const queries = () => appServerSendRequest.mock.calls.filter(([method]) => method === 'mcpServerStatus/list')
+    expect(queries()).toHaveLength(0)
+
+    await act(async () => useUIStore.getState().setActiveSettingsTab('mcp'))
+    expect(queries()).toEqual([['mcpServerStatus/list', { detail: 'toolsAndAuthOnly' }]])
+
+    await act(async () => useUIStore.getState().setActiveSettingsTab('general'))
+    await act(async () => useConnectionStore.setState({ connectionId: 'next' }))
+    expect(queries()).toHaveLength(1)
+  })
+
   it('saves the shared skills toggle and restarts managed AppServer', async () => {
     renderView()
 

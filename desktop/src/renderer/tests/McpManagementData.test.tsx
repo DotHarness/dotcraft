@@ -17,6 +17,7 @@ function status(name: string) {
 }
 
 beforeEach(() => {
+  localStorage.clear()
   useMcpStore.getState().reset()
   useConnectionStore.getState().setStatus({ status: 'connected', connectionKey: 'A', connectionId: 'A1' })
 })
@@ -86,49 +87,59 @@ describe('MCP management scope', () => {
     await waitFor(() => expect(Object.keys(result.current.mcpStatuses)).toEqual(['initial']))
     const initialRevision = useMcpStore.getState().catalogRevision
 
+    const method = 'mcpServer/startupStatus/updated'
+    const params = { name: 'initial', status: 'failed', durationMs: 12, threadId: 'thread-A' }
     act(() => {
-      applyMcpNotification({
-        method: 'mcpServer/startupStatus/updated', connectionKey: 'A', connectionId: 'A1',
-        params: { threadId: 'thread-A', name: 'initial', status: 'failed' }
-      }, 'en')
-      applyMcpNotification({
-        method: 'mcpServer/startupStatus/updated', connectionKey: 'A', connectionId: 'old',
-        params: { name: 'initial', status: 'ready' }
-      }, 'en')
+      applyMcpNotification({ method, connectionKey: 'A', connectionId: 'A1', params }, 'en')
+      applyMcpNotification({ method, connectionKey: 'A', connectionId: 'old', params: { ...params, durationMs: 99 } }, 'en')
+      applyMcpNotification({ method, connectionKey: 'B', connectionId: 'B1', params: { ...params, threadId: null } }, 'en')
     })
     expect(useMcpStore.getState().catalogRevision).toBe(initialRevision)
+    expect(sendConnectionRequest).toHaveBeenCalledTimes(2)
+    const measured = result.current.mcpStartupStats.initial
+    expect(measured).toMatchObject({ status: 'failed', durationMs: 12 })
     expect(result.current.mcpStatuses.initial.startupState).toBe('ready')
 
     currentName = 'refreshed'
     act(() => {
       applyMcpNotification({
-        method: 'mcpServer/startupStatus/updated', connectionKey: 'A', connectionId: 'A1',
+        method, connectionKey: 'A', connectionId: 'A1',
         params: { name: 'initial', status: 'ready' }
       }, 'en')
     })
     await waitFor(() => expect(Object.keys(result.current.mcpStatuses)).toEqual(['refreshed']))
+    expect(result.current.mcpStartupStats.initial).toEqual(measured)
   })
 
-  it('records startup duration across starting and terminal startup notifications', () => {
-    vi.useFakeTimers()
-    try {
-      vi.setSystemTime(new Date('2026-12-13T08:00:00.000Z'))
+  it('restores the last measurement by workspace and runtime name after reconnect', async () => {
+    const sendConnectionRequest = vi.fn(async (_key: string, method: string) =>
+      method === 'mcp/list' ? { servers: [] } : { data: [status('Local-API')] })
+    installDesktopApiMock({ appServer: { sendConnectionRequest } })
+    const notify = (name: string, status: string, durationMs?: number | null) =>
       applyMcpNotification({
         method: 'mcpServer/startupStatus/updated', connectionKey: 'A', connectionId: 'A1',
-        params: { name: 'local-api', status: 'starting' }
+        params: { threadId: 'thread-A', name, status, durationMs }
       }, 'en')
-      vi.advanceTimersByTime(42)
-      applyMcpNotification({
-        method: 'mcpServer/startupStatus/updated', connectionKey: 'A', connectionId: 'A1',
-        params: { name: 'local-api', status: 'failed' }
-      }, 'en')
-      expect(useMcpStore.getState().startupStats['local-api']).toEqual({
-        status: 'failed',
-        durationMs: 42,
-        completedAtMs: Date.parse('2026-12-13T08:00:00.042Z')
-      })
-    } finally {
-      vi.useRealTimers()
-    }
+
+    notify('Local-API', 'failed', 42)
+    notify('local-api', 'ready', 0)
+    notify('local-api', 'ready', null)
+    notify('remote-api', 'failed', 15)
+    notify('remote-api', 'cancelled')
+    notify('unmeasured', 'starting')
+    notify('unmeasured', 'ready')
+
+    useMcpStore.getState().reset()
+    useConnectionStore.getState().setStatus({ status: 'connected', connectionKey: 'B', connectionId: 'B1' })
+    const { result } = renderHook(() => useMcpManagementData(true))
+    await waitFor(() => expect(result.current.mcpStatuses['local-api']).toEqual(status('Local-API')))
+    expect(result.current.mcpStartupStats).toEqual({})
+
+    act(() => useConnectionStore.getState().setStatus({ status: 'connected', connectionKey: 'A', connectionId: 'A2' }))
+    await waitFor(() => expect(result.current.mcpStatuses['local-api']).toEqual(status('Local-API')))
+    expect(result.current.mcpStartupStats).toEqual({
+      'local-api': { status: 'ready', durationMs: 0, receivedAtMs: expect.any(Number) },
+      'remote-api': { status: 'failed', durationMs: 15, receivedAtMs: expect.any(Number) }
+    })
   })
 })

@@ -32,6 +32,7 @@ public sealed class McpClientManagerStaleSessionRecoveryTests
 
         Assert.Same(newTool, refreshedTarget.Tool);
         Assert.True(refreshedTarget.Generation > initialTarget.Generation);
+        Assert.NotNull(Assert.Single(await manager.ListStatusesAsync()).StartupDurationMs);
         Assert.Equal(2, factory.CallCount);
         Assert.True(oldClient.Disposed);
         Assert.False(newClient.Disposed);

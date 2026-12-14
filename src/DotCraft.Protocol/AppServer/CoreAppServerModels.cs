@@ -2264,6 +2264,11 @@ public sealed class McpServerStartupStatusUpdatedNotification : ExtensibleJsonOb
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<string?> AuthStatus { get; init; }
 
+    [JsonPropertyName("durationMs")]
+    [JsonSafeInteger]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<long?> DurationMs { get; init; }
+
     [JsonPropertyName("error")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<string?> Error { get; init; }

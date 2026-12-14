@@ -10148,6 +10148,15 @@
           "const": null
         },
         {
+          "name": "durationMs",
+          "type": "integer",
+          "required": false,
+          "nullable": true,
+          "const": null,
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        {
           "name": "error",
           "type": "string",
           "required": false,

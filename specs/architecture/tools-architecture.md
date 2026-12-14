@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.18.4 |
+| Version | 0.19.0 |
 | Status | Living |
-| Date | 2026-12-13 |
+| Date | 2026-12-14 |
 | Scope | Agent tools, authority binding, execution, session projection, and interactive presentation |
 
 ## 1. Purpose
@@ -432,6 +432,8 @@ Inherited servers retain their configuration origin, names, approval rules, and 
 MCP registrations are governed by the thread's MCP policy (server selection and namespaced tool selectors), not by the Agent Profile's tool allow/deny name lists: MCP origins are chosen by configuration or the thread's host, which the Profile author does not enumerate, so a name list would withhold their tools silently. Mode policy, approval policy, connection leases, and Thread/Turn authority still apply.
 
 ### 12.2 Runtime and control surface
+
+Workspace startup and configuration changes resolve server declarations without starting a workspace-wide set of MCP connections. Operations without a thread acquire the servers they need on demand and release them when finished. A hook that skips dormant servers does not wake them.
 
 Each thread that uses MCP owns its tool catalog, call authority, and connection leases. Child threads and forks inherit configuration and acquire their own leases. Leases span Turns and agent rebuilds as described in [Session Core §12.4](session-core.md#124-mcp-lifecycle). Profile-only tasks do not start servers they cannot use.
 

@@ -65,6 +65,7 @@ export function getWorkspaceNotificationForeground<TClient extends { hasWarmThre
     if (!canBridgeRendererInteractiveServerRequest(state)) return null
     if (SECONDARY_THREAD_NOTIFICATION_METHODS.has(method)) return false
     const threadId = readNotificationThreadId(method, params)
+    if (threadId && method === 'mcpServer/startupStatus/updated') return false
     return threadId && isThreadNotification(method) && state.client.hasWarmThread(threadId) ? false : null
   }
 
@@ -74,7 +75,6 @@ export function getWorkspaceNotificationForeground<TClient extends { hasWarmThre
 function isThreadNotification(method: string): boolean {
   return ['thread/', 'turn/', 'item/', 'terminal/', 'plan/', 'subagent/'].some(prefix => method.startsWith(prefix))
     || method === 'system/event' || method === 'system/jobResult'
-    || method === 'mcpServer/startupStatus/updated'
 }
 
 function readNotificationThreadId(method: string, params: unknown): string | undefined {

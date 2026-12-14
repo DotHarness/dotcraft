@@ -34,8 +34,7 @@ public sealed partial class ThreadPrivateMcpSessionTests
         var parent = await harness.StartAsync();
         var other = await harness.StartAsync();
         var first = await harness.CallAsync(parent.Id, 42);
-        var workspace = await harness.Workspace.CallToolAsync(harness.ServerName, "state");
-        Assert.Equal(0, JsonSerializer.SerializeToElement(workspace.StructuredContent).GetProperty("value").GetInt32());
+        Assert.Equal("idle", Assert.Single(await harness.Workspace.ListStatusesAsync()).StartupState);
         var sibling = await harness.CallAsync(other.Id);
         Assert.Equal(0, sibling.GetProperty("value").GetInt32());
         Assert.NotEqual(first.GetProperty("session").GetString(), sibling.GetProperty("session").GetString());
@@ -99,8 +98,7 @@ public sealed partial class ThreadPrivateMcpSessionTests
         var unchanged = plugin.Clone();
         unchanged.Name = "unchanged";
         unchanged.Origin = McpServerOrigin.Workspace();
-        await harness.Workspace.ConnectAsync([plugin, unchanged]);
-        await harness.Workspace.WaitForStartupCompletionAsync();
+        await harness.Workspace.ConfigureWorkspaceAsync([plugin, unchanged]);
         var first = await harness.StartAsync();
         var second = await harness.StartAsync();
         var firstPluginState = await harness.CallAsync(first.Id, serverName: plugin.Name);
@@ -110,7 +108,7 @@ public sealed partial class ThreadPrivateMcpSessionTests
         using var firstProcess = Process.GetProcessById(firstPluginState.GetProperty("pid").GetInt32());
         using var secondProcess = Process.GetProcessById(secondPluginState.GetProperty("pid").GetInt32());
 
-        await harness.Workspace.ConnectAsync([unchanged]);
+        await harness.Workspace.ConfigureWorkspaceAsync([unchanged]);
         await ((IThreadMcpRuntimeService)harness.Sessions).RefreshMcpRuntimesAsync();
 
         await firstProcess.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
@@ -216,10 +214,7 @@ public sealed partial class ThreadPrivateMcpSessionTests
                 Origin = plugin ? McpServerOrigin.Plugin("fixture", "Fixture", "state") : McpServerOrigin.Workspace()
             };
             var workspace = new McpClientManager(elicitationHandler: elicitationHandler);
-            await workspace.ConnectAsync([server]);
-            await workspace.WaitForStartupCompletionAsync();
-            var status = Assert.Single(await workspace.ListStatusesAsync());
-            Assert.True(status.StartupState == "ready", status.LastError);
+            await workspace.ConfigureWorkspaceAsync([server]);
             var config = AppConfigTestFactory.CreateOpenAI();
             config.Tools.DeferredLoading.Strategy = AppConfig.DeferredLoadingStrategy.Off;
             var memory = new MemoryStore(root);

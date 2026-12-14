@@ -6,10 +6,6 @@ using Microsoft.Extensions.Logging;
 
 namespace DotCraft.AppServer;
 
-/// <summary>
-/// Shared AppServer MCP configuration/runtime helper. It owns scoped MCP persistence and
-/// effective-runtime reconnect logic that is used by both <c>mcp/*</c> and plugin mutations.
-/// </summary>
 internal sealed partial class AppServerMcpConfigService(
     IAppConfigMonitor? appConfigMonitor,
     McpClientManager? mcpClientManager,
@@ -45,7 +41,7 @@ internal sealed partial class AppServerMcpConfigService(
             .ToList();
     }
 
-    public async Task ReconnectEffectiveRuntimeAsync(
+    public async Task RefreshEffectiveServersAsync(
         IReadOnlyList<McpServerConfig> workspaceServers,
         CancellationToken ct)
     {
@@ -66,7 +62,7 @@ internal sealed partial class AppServerMcpConfigService(
             out var diagnostics);
         PluginDiagnosticsLogger.Write(diagnostics, logger);
 
-        await mcpClientManager.ConnectAsync(effective, ct);
+        await mcpClientManager.ConfigureWorkspaceAsync(effective, ct);
     }
 
     public string ResolveHostWorkspacePath() =>

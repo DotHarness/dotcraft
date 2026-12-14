@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.AI;
@@ -15,6 +16,7 @@ public sealed class McpServerStatusSnapshot
     public string Name { get; set; } = string.Empty;
     public bool Enabled { get; set; }
     public string StartupState { get; set; } = "idle";
+    public long? StartupDurationMs { get; set; }
     public int ToolCount { get; set; }
     public int ResourceCount { get; set; }
     public int ResourceTemplateCount { get; set; }
@@ -135,6 +137,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
                 state.Status.ResourceCount = state.CachedResources.Count;
                 state.Status.ResourceTemplateCount = state.CachedResourceTemplates.Count;
                 snapshot = CloneStatus(state.Status);
+                snapshot.StartupDurationMs = null;
             }
         }
         finally
@@ -494,6 +497,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
         long observedGeneration)
     {
         IAsyncDisposable? client = null;
+        var startedAt = Stopwatch.GetTimestamp();
         try
         {
             _logger?.LogWarning(
@@ -514,6 +518,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
                 result.ProtocolClient,
                 result.Resources ?? [],
                 result.ResourceTemplates ?? [],
+                (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds,
                 _lifetimeCts.Token);
 
             if (applyResult.Accepted)
@@ -525,13 +530,15 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
         {
             var message = CreateStartupTimeoutMessage(config);
             _logger?.LogWarning(ex, "MCP stale session recovery timed out for {ServerName}/{ToolName}", config.Name, toolName);
-            await MarkStaleSessionRefreshFailureAsync(config, observedGeneration, message, CancellationToken.None);
+            await MarkStaleSessionRefreshFailureAsync(config, observedGeneration, message,
+                (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds, CancellationToken.None);
             throw new TimeoutException(message, ex);
         }
         catch (Exception ex)
         {
             _logger?.LogWarning(ex, "MCP stale session recovery failed for {ServerName}/{ToolName}", config.Name, toolName);
-            await MarkStaleSessionRefreshFailureAsync(config, observedGeneration, ex.Message, CancellationToken.None);
+            await MarkStaleSessionRefreshFailureAsync(config, observedGeneration, ex.Message,
+                (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds, CancellationToken.None);
             throw;
         }
         finally
@@ -551,6 +558,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
         McpClient? protocolClient,
         IReadOnlyList<Resource> resources,
         IReadOnlyList<ResourceTemplate> resourceTemplates,
+        long durationMs,
         CancellationToken cancellationToken)
     {
         IAsyncDisposable? previousClient = null;
@@ -574,6 +582,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
                     state.CachedResourceTemplates = resourceTemplates;
                     state.Generation = NextGenerationUnsafe();
                     state.Status = CreateStatus(state.Config, "ready");
+                    state.Status.StartupDurationMs = durationMs;
                     state.Status.ToolCount = state.CachedTools.Count;
                     state.Status.ResourceCount = state.CachedResources.Count;
                     state.Status.ResourceTemplateCount = state.CachedResourceTemplates.Count;
@@ -617,6 +626,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
         McpServerConfig config,
         long observedGeneration,
         string lastError,
+        long durationMs,
         CancellationToken cancellationToken)
     {
         IAsyncDisposable? previousClient = null;
@@ -638,6 +648,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
                 state.CachedResourceTemplates = [];
                 state.Generation = NextGenerationUnsafe();
                 state.Status = CreateStatus(state.Config, "error");
+                state.Status.StartupDurationMs = durationMs;
                 state.Status.LastError = lastError;
                 state.StaleSessionRefreshTask = null;
                 RebuildToolIndexUnsafe();
@@ -729,6 +740,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
             Name = status.Name,
             Enabled = status.Enabled,
             StartupState = status.StartupState,
+            StartupDurationMs = status.StartupDurationMs,
             ToolCount = status.ToolCount,
             ResourceCount = status.ResourceCount,
             ResourceTemplateCount = status.ResourceTemplateCount,

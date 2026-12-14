@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using DotCraft.Mcp;
 using DotCraft.AppServer;
 using McpServerConfig = DotCraft.Mcp.McpServerConfig;
@@ -10,15 +11,20 @@ public sealed class McpOAuthBoundaryConformanceTests
     [Fact]
     public async Task PublicHttpServer_IsUnsupportedForOAuth_AndLoginIsRejectedWithoutNotification()
     {
-        await using var manager = PublicHttpManager();
-        await manager.ConnectAsync([PublicServer()]);
-        await manager.WaitForStartupCompletionAsync();
+        var connections = new ConcurrentQueue<(string Name, MemoryStream Client)>();
+        await using var manager = new McpClientManager((config, _) =>
+        {
+            var client = new MemoryStream();
+            connections.Enqueue((config.Name, client));
+            return Task.FromResult(new McpConnectionResult(client, [], AuthStatus: "unsupported"));
+        });
+        await manager.ConfigureWorkspaceAsync([PublicServer("public-http"), PublicServer("unused")]);
         using var harness = new AppServerTestHarness(mcpClientManager: manager);
         await harness.InitializeAsync();
 
         await harness.ExecuteRequestAsync(harness.BuildRequest(
             DotCraft.Protocol.AppServer.AppServerMethodNames.McpServerStatusList,
-            new { detail = "toolsAndAuthOnly" }));
+            new { detail = "toolsAndAuthOnly", limit = 1 }));
         using var statusResponse = harness.Transport.TryReadSent()!;
         var status = statusResponse.RootElement.GetProperty("result").GetProperty("data")[0];
         Assert.Equal("unsupported", status.GetProperty("authStatus").GetString());
@@ -36,21 +42,14 @@ public sealed class McpOAuthBoundaryConformanceTests
             "does not currently require OAuth authentication",
             error.GetProperty("data").GetProperty("detail").GetString());
         Assert.Null(harness.Transport.TryReadSent());
+        Assert.Equal(["public-http", "public-http"], connections.Select(c => c.Name));
+        Assert.All(connections, c => Assert.False(c.Client.CanRead));
     }
 
-    private static McpClientManager PublicHttpManager() => new((_, _) => Task.FromResult(
-        new McpConnectionResult(new FakeClient(), [], AuthStatus: "unsupported")));
-
-    private static McpServerConfig PublicServer() => new()
+    private static McpServerConfig PublicServer(string name) => new()
     {
-        Name = "public-http",
-        Enabled = true,
+        Name = name,
         Transport = "streamableHttp",
-        Url = "https://public.example.test/mcp"
+        Url = $"https://{name}.example.test/mcp"
     };
-
-    private sealed class FakeClient : IAsyncDisposable
-    {
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-    }
 }

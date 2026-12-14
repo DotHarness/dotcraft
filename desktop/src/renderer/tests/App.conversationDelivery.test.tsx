@@ -3,6 +3,7 @@ import type { RawNotificationPayload, RawServerRequestPayload } from '../../shar
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createThreadConversation, getThreadConversation, useConversationStore } from '../stores/conversationStore'
 import { useConnectionStore } from '../stores/connectionStore'
+import { useMcpStore } from '../stores/mcpStore'
 import { useThreadStore } from '../stores/threadStore'
 import { useUIStore } from '../stores/uiStore'
 import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
@@ -18,6 +19,37 @@ describe('App conversation delivery', () => {
     useWorkspaceProjectsStore.getState().reset()
     useUIStore.setState({ activeMainView: 'conversation', pendingProjectThreadOpen: null })
   })
+
+  it('records MCP measurements from active connections before thread retention', async () => {
+    let notify!: (payload: RawNotificationPayload) => void
+    installApi(readyWorkspaceStatus, {
+      onNotification: vi.fn((handler) => { notify = handler; return vi.fn() }),
+      settingsGet: vi.fn().mockResolvedValue({})
+    })
+    const foreground = { connectionKey: readyWorkspaceStatus.workspacePath, connectionId: 'first' }
+    const secondary = { connectionKey: 'secondary', connectionId: 'second' }
+    useConnectionStore.getState().setStatus({ ...foreground, status: 'connected', capabilities: { mcpManagement: true } })
+    useWorkspaceProjectsStore.setState({ projects: [{
+      ...secondary, path: '/other', name: 'Other', state: 'secondary', loaded: true,
+      running: false, threadCount: 0, threads: [], pinned: false
+    }] })
+    renderApp()
+    await flushPromises()
+
+    const method = 'mcpServer/startupStatus/updated'
+    const params = { threadId: 'new-thread', name: 'api', status: 'ready', durationMs: 8 }
+    act(() => {
+      notify({ method, ...foreground, foreground: true, params })
+      notify({ method, ...secondary, foreground: false, params: { ...params, status: 'failed', durationMs: 23 } })
+      notify({ method, ...secondary, foreground: false, connectionId: 'stale', params })
+    })
+
+    const { startupStatsByWorkspace } = useMcpStore.getState()
+    expect(startupStatsByWorkspace[foreground.connectionKey].api).toMatchObject({ status: 'ready', durationMs: 8 })
+    expect(startupStatsByWorkspace.secondary.api).toMatchObject({ status: 'failed', durationMs: 23 })
+    expect(getThreadConversation(params.threadId)).toBeUndefined()
+  })
+
   it('keeps applying active conversation updates while hidden and reads nothing on restore', async () => {
     const threadId = 'thread-hidden'
     let notificationHandler: ((payload: RawNotificationPayload) => void) | undefined

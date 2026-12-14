@@ -2081,6 +2081,7 @@ export interface McpServerRuntimeStatus {
 
 export interface McpServerStartupStatusUpdatedNotification {
   authStatus?: string | null;
+  durationMs?: number | null;
   error?: string | null;
   failureReason?: string | null;
   name?: string;

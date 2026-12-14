@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 
 namespace DotCraft.Mcp;
@@ -236,6 +237,7 @@ public sealed partial class McpClientManager
             McpConnectionResult? result = null;
             McpServerStatusSnapshot status;
             var retryOnNextPreparation = false;
+            var startedAt = Stopwatch.GetTimestamp();
             try
             {
                 CancellationTokenSource StartTimeout() => CreateStartupTimeoutToken(config, lifetimeToken);
@@ -282,6 +284,8 @@ public sealed partial class McpClientManager
                 _logger?.LogError(ex, "MCP connection to {ServerName} failed", config.Name);
             }
 
+            if (result?.ReusedConnection != true)
+                status.StartupDurationMs = (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
             var accepted = await ApplyConnectResultAsync(config, generation, status,
                 result?.Tools ?? [], client, result?.HasSessionId ?? false, result?.ProtocolClient,
                 result?.Resources ?? [], result?.ResourceTemplates ?? [], retryOnNextPreparation, lifetimeToken);

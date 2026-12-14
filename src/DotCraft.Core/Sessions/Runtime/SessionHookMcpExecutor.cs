@@ -21,6 +21,14 @@ internal sealed class SessionHookMcpExecutor(
                 : new HookMcpExecutionResult(Succeeded: false, Error: $"No active MCP runtime is available for server '{request.Server}'.");
         }
 
+        var config = string.IsNullOrWhiteSpace(request.HookInput.SessionId) && !request.SkipIfDormant
+            ? await manager.GetConfigAsync(request.Server, ct)
+            : null;
+        await using var temporary = config is { Enabled: true }
+            ? await manager.OpenTemporaryAsync([config], ct)
+            : null;
+        manager = temporary ?? manager;
+
         var (exists, enabled, isReady, hasBeenInvoked) = await manager
             .TryGetServerInvocationStateAsync(request.Server, ct)
             .ConfigureAwait(false);

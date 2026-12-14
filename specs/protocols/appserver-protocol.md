@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.19.1 |
+| **Version** | 0.20.0 |
 | **Status** | Living |
-| **Date** | 2026-12-13 |
+| **Date** | 2026-12-14 |
 | **Parent Spec** | [Session Core](../architecture/session-core.md) (Section 20) |
 | **Related Specs** | [Plugin Architecture](../architecture/plugin-architecture.md), [.NET Extension Runtime](../architecture/dotnet-extensions.md), [Context Compaction](../architecture/context-compaction.md), [Tool Architecture](../architecture/tools-architecture.md) |
 
@@ -1908,6 +1908,7 @@ Params: optional `threadId` (omitted reads the latest workspace/plugin configura
 
 - `authStatus`: `unsupported`, `notLoggedIn`, `bearerToken`, or `oAuth`. Streamable HTTP alone does not imply OAuth; `notLoggedIn` is reported only after the OAuth challenge/discovery path establishes that login is required, and unknown discovery failures report `unsupported` with the startup error preserved. Clients offer Authenticate only for `notLoggedIn`.
 - `failureReason = reauthenticationRequired` only when stored OAuth credentials can no longer be used.
+- Without `threadId`, discovery uses temporary connections for the requested page and releases them after the request. It does not publish startup measurements. Configuration reads do not start servers.
 - `toolsAndAuthOnly` skips resource enumeration and returns empty collections. In `full`, resource enumeration failure or timeout does not turn a ready server into failed.
 
 #### 22.8.2 `mcpServer/resource/read`
@@ -1933,7 +1934,9 @@ Params none; result `{}`. Marks loaded threads' next tool snapshot dirty without
 
 #### 22.8.6 `mcpServer/startupStatus/updated`
 
-Notification `{ threadId, name, status, error, failureReason, transport?, authStatus? }`, with `status` `starting`, `ready`, `failed`, or `cancelled`. A nullable/omitted `threadId` identifies workspace management state; a non-null value identifies that thread's private runtime and is delivered to its subscribers. The optional transport and auth fields let clients update a status row without guessing defaults.
+Notification `{ threadId, name, status, error, failureReason, transport?, authStatus?, durationMs? }`, with `status` `starting`, `ready`, `failed`, or `cancelled`. `durationMs` is the non-negative elapsed time in milliseconds for a newly measured `ready` or `failed` startup attempt. It is null for `starting`, `cancelled`, reused connections and updates without a new measurement. A null or omitted `threadId` identifies workspace management state. A non-null `threadId` identifies a private thread runtime and limits delivery to its subscribers. The optional transport and auth fields let clients update a status row without guessing defaults.
+
+The client creating or resuming a thread receives measurements from that operation even when startup finishes before subscription. Clients can retain the last measured duration for a matching server in the workspace independently of live status. Unmeasured updates do not replace that measurement.
 
 Clients scope management data by workspace/connection and thread data by connection/thread. Notifications refresh the corresponding catalog rather than overwriting another scope's state. Scope changes reload management data and discard previous owners' responses.
 

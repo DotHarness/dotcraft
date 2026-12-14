@@ -59,70 +59,46 @@ export interface McpServerStatusWire {
 export interface McpStartupStat {
   status: 'ready' | 'failed'
   durationMs: number
-  completedAtMs: number
+  receivedAtMs: number
 }
 
-const STARTUP_STATS_STORAGE_KEY = 'dotcraft:mcp-startup-stats'
+type StartupStats = Record<string, McpStartupStat>
 
-function normalizeKey(name: string): string {
-  return name.trim().toLowerCase()
+function storageKey(connectionKey: string): string {
+  return 'dotcraft.mcpStartupStats:' + connectionKey
 }
 
-function readPersistedStartupStats(): Record<string, McpStartupStat> {
+export function readMcpStartupStats(connectionKey: string): StartupStats {
   try {
-    const raw = window.localStorage.getItem(STARTUP_STATS_STORAGE_KEY)
+    const raw = localStorage.getItem(storageKey(connectionKey))
     if (!raw) return {}
-    const parsed = JSON.parse(raw) as Record<string, unknown>
-    if (!parsed || typeof parsed !== 'object') return {}
-    const next: Record<string, McpStartupStat> = {}
-    for (const [key, value] of Object.entries(parsed)) {
-      if (!value || typeof value !== 'object') continue
-      const candidate = value as Partial<McpStartupStat>
-      if (
-        (candidate.status === 'ready' || candidate.status === 'failed')
-        && typeof candidate.durationMs === 'number'
-        && Number.isFinite(candidate.durationMs)
-        && candidate.durationMs >= 0
-        && typeof candidate.completedAtMs === 'number'
-        && Number.isFinite(candidate.completedAtMs)
-      ) {
-        next[normalizeKey(key)] = {
-          status: candidate.status,
-          durationMs: candidate.durationMs,
-          completedAtMs: candidate.completedAtMs
-        }
-      }
-    }
-    return next
+    const stats = JSON.parse(raw) as StartupStats
+    return Object.fromEntries(Object.entries(stats).filter(([, stat]) =>
+      (stat?.status === 'ready' || stat?.status === 'failed')
+      && Number.isFinite(stat.durationMs) && stat.durationMs >= 0
+      && Number.isFinite(stat.receivedAtMs)))
   } catch {
     return {}
   }
 }
 
-function persistStartupStats(stats: Record<string, McpStartupStat>): void {
-  try {
-    window.localStorage.setItem(STARTUP_STATS_STORAGE_KEY, JSON.stringify(stats))
-  } catch {
-  }
+function normalizeKey(name: string): string {
+  return name.trim().toLowerCase()
 }
 
 interface McpStore {
   statuses: Record<string, McpServerStatusWire>
-  startupStats: Record<string, McpStartupStat>
-  startupStartedAtMs: Record<string, number>
+  startupStatsByWorkspace: Record<string, StartupStats>
   catalogRevision: number
   invalidateCatalog(): void
   setStatuses(statuses: McpServerStatusWire[]): void
-  setStartupStats(stats: Record<string, McpStartupStat>): void
-  markStartupStarted(name: string, startedAtMs?: number): void
-  recordStartupResult(name: string, status: 'ready' | 'failed', durationMs?: number, completedAtMs?: number): void
+  setStartupStat(connectionKey: string, name: string, stat: McpStartupStat): void
   reset(): void
 }
 
 export const useMcpStore = create<McpStore>((set) => ({
   statuses: {},
-  startupStats: readPersistedStartupStats(),
-  startupStartedAtMs: {},
+  startupStatsByWorkspace: {},
   catalogRevision: 0,
 
   invalidateCatalog() {
@@ -131,59 +107,26 @@ export const useMcpStore = create<McpStore>((set) => ({
 
   setStatuses(statuses) {
     const next: Record<string, McpServerStatusWire> = {}
-    for (const status of statuses) {
-      next[normalizeKey(status.name)] = status
-    }
+    for (const status of statuses) next[normalizeKey(status.name)] = status
     set({ statuses: next })
   },
 
-  setStartupStats(stats) {
-    const normalized: Record<string, McpStartupStat> = {}
-    for (const [key, stat] of Object.entries(stats)) {
-      normalized[normalizeKey(key)] = stat
-    }
-    persistStartupStats(normalized)
-    set({ startupStats: normalized })
-  },
-
-  markStartupStarted(name, startedAtMs = Date.now()) {
-    const key = normalizeKey(name)
-    if (!key) return
-    set((state) => ({
-      startupStartedAtMs: { ...state.startupStartedAtMs, [key]: startedAtMs }
-    }))
-  },
-
-  recordStartupResult(name, status, explicitDurationMs, completedAtMs = Date.now()) {
-    const key = normalizeKey(name)
-    if (!key) return
+  setStartupStat(connectionKey, name, stat) {
     set((state) => {
-      const startedAt = state.startupStartedAtMs[key]
-      const { [key]: _removed, ...remainingStarted } = state.startupStartedAtMs
-      const durationMs = typeof explicitDurationMs === 'number'
-        ? Math.max(0, explicitDurationMs)
-        : typeof startedAt === 'number'
-          ? Math.max(1, completedAtMs - startedAt)
-          : null
-      if (durationMs == null) {
-        return { startupStartedAtMs: remainingStarted }
+      const previous = state.startupStatsByWorkspace[connectionKey] ?? readMcpStartupStats(connectionKey)
+      const stats = { ...previous, [normalizeKey(name)]: stat }
+      try {
+        localStorage.setItem(storageKey(connectionKey), JSON.stringify(stats))
+      } catch {
       }
-      const nextStats = {
-        ...state.startupStats,
-        [key]: { status, durationMs, completedAtMs }
-      }
-      persistStartupStats(nextStats)
-      return {
-        startupStats: nextStats,
-        startupStartedAtMs: remainingStarted
-      }
+      return { startupStatsByWorkspace: { ...state.startupStatsByWorkspace, [connectionKey]: stats } }
     })
   },
 
   reset() {
     set((state) => ({
       statuses: {},
-      startupStartedAtMs: {},
+      startupStatsByWorkspace: {},
       catalogRevision: state.catalogRevision + 1
     }))
   }

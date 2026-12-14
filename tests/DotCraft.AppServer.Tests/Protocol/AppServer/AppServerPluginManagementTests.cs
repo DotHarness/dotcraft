@@ -279,12 +279,17 @@ public sealed partial class AppServerPluginManagementTests
     [Fact]
     public async Task PluginOriginMcpServer_IsListedReadOnlyAndCannotBeRemoved()
     {
-        await using var manager = new McpClientManager();
-        await manager.ConnectAsync([
+        var starts = 0;
+        await using var manager = new McpClientManager((_, _) =>
+        {
+            Interlocked.Increment(ref starts);
+            return Task.FromResult(new McpConnectionResult(new MemoryStream(), []));
+        });
+        await manager.ConfigureWorkspaceAsync([
             new McpServerConfig
             {
                 Name = "review-tools:review",
-                Enabled = false,
+                Enabled = true,
                 Transport = "stdio",
                 Command = "node",
                 Origin = McpServerOrigin.Plugin("review-tools", "Review Tools", "review")
@@ -308,6 +313,12 @@ public sealed partial class AppServerPluginManagementTests
         }
 
         await harness.ExecuteRequestAsync(harness.BuildRequest(
+            DotCraft.Protocol.AppServer.AppServerMethodNames.McpGet, new { name = "review-tools:review" }));
+        using var getResponse = await harness.Transport.ReadNextSentAsync();
+        AppServerTestHarness.AssertIsSuccessResponse(getResponse);
+        Assert.Equal(0, starts);
+
+        await harness.ExecuteRequestAsync(harness.BuildRequest(
             DotCraft.Protocol.AppServer.AppServerMethodNames.McpRemove,
             new { name = "review-tools:review", scope = "workspace" }));
         using var removeResponse = await harness.Transport.ReadNextSentAsync();
@@ -318,7 +329,7 @@ public sealed partial class AppServerPluginManagementTests
     public async Task McpServerStatusList_ReturnsCanonicalPaginatedRuntimeShape()
     {
         await using var manager = new McpClientManager();
-        await manager.ConnectAsync([
+        await manager.ConfigureWorkspaceAsync([
             new McpServerConfig
             {
                 Name = "plugin:board:board",

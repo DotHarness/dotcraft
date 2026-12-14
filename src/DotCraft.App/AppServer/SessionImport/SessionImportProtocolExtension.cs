@@ -60,10 +60,22 @@ public sealed class SessionImportProtocolExtension(SessionImportService imports,
 
     private async Task<Contract.ImportHistoryResult> ReadHistoryAsync(CancellationToken ct)
     {
-        var statuses = mcp == null ? [] : await mcp.ListStatusesAsync(ct);
+        var history = imports.ReadHistory();
+        var outcomes = history.SelectMany(batch => batch.Outcomes)
+            .Where(outcome => outcome.Status is "imported" or "attention").ToArray();
+        var servers = mcp?.ServerConfigs.Where(server => server.Enabled && outcomes.Any(outcome =>
+            outcome.Category switch
+            {
+                "plugins" => server.Origin.PluginId == Path.GetFileName(outcome.TargetPath),
+                "mcp" => outcome.Scope == server.Origin.Kind && outcome.Title.IsSet
+                    && string.Equals(server.Name, outcome.Title.Value, StringComparison.OrdinalIgnoreCase),
+                _ => false
+            })).ToArray();
+        await using var probe = mcp != null && servers is { Length: > 0 } ? await mcp.OpenTemporaryAsync(servers, ct) : null;
+        var statuses = probe == null ? [] : await probe.ListStatusesAsync(ct);
         return new Contract.ImportHistoryResult
         {
-            Imports = imports.ReadHistory(),
+            Imports = history,
             Attention = imports.ReadAttention(statuses.Where(s => s.Enabled && (s.StartupState == "error" || s.AuthStatus == "notLoggedIn"))
                 .Select(s => s.Origin.Kind + "\n" + s.Name).ToHashSet(StringComparer.OrdinalIgnoreCase))
         };
