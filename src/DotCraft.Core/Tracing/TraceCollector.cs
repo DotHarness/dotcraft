@@ -37,6 +37,9 @@ public sealed partial class TraceCollector(TraceStore store) : IModelRuntimeDiag
 
         switch (diagnostic.Name)
         {
+            case "openai.responses.websocket":
+                RecordWebSocketDiagnostic(sessionKey, properties);
+                break;
             case "provider.compaction":
             case "maintenance.request":
                 AuxiliaryRequestDiagnostics.Record(store, diagnostic, sessionKey);
@@ -356,40 +359,6 @@ public sealed partial class TraceCollector(TraceStore store) : IModelRuntimeDiag
                 messagePreview,
                 contentType,
                 requestIndex
-            })
-        });
-    }
-
-    public void RecordStreamAttemptDiagnostic(
-        string sessionKey,
-        ModelStreamAttemptDiagnostic diagnostic,
-        DateTimeOffset? timestamp = null)
-    {
-        ArgumentNullException.ThrowIfNull(diagnostic);
-        store.Record(new TraceEvent
-        {
-            Type = TraceEventType.ProviderResponseDiagnostic,
-            SessionKey = sessionKey,
-            Timestamp = timestamp ?? DateTimeOffset.UtcNow,
-            Content = $"Provider stream attempt {diagnostic.AttemptNumber}: {diagnostic.Outcome}",
-            RequestIndex = diagnostic.RequestIndex,
-            DurationMs = diagnostic.DurationMs,
-            MetadataJson = SerializeMetadata(new
-            {
-                eventType = "stream_attempt",
-                requestIndex = diagnostic.RequestIndex,
-                attemptNumber = diagnostic.AttemptNumber,
-                retryLimit = diagnostic.RetryLimit,
-                outcome = diagnostic.Outcome,
-                retryDecision = diagnostic.RetryDecision,
-                failureKind = diagnostic.FailureKind,
-                durationMs = diagnostic.DurationMs,
-                visibleOutputEmitted = diagnostic.VisibleOutputEmitted,
-                statusCode = diagnostic.StatusCode,
-                requestId = diagnostic.RequestId,
-                sessionIdHash = diagnostic.SessionIdHash,
-                threadIdHash = diagnostic.ThreadIdHash,
-                promptCacheKeyHash = diagnostic.PromptCacheKeyHash
             })
         });
     }

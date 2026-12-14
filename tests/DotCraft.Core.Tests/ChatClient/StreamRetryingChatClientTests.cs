@@ -1,13 +1,14 @@
 using System.Net;
 using System.Runtime.CompilerServices;
 using DotCraft.Agents;
+using DotCraft.Tracing;
 using Microsoft.Extensions.AI;
 using DotCraft.Sessions;
 using Xunit;
 
 namespace DotCraft.Tests.Agents;
 
-public sealed class StreamRetryingChatClientTests
+public sealed partial class StreamRetryingChatClientTests
 {
     private const int FastIdleTimeoutMs = 250;
     private static readonly TimeSpan HangingStreamCompletionTimeout = TimeSpan.FromSeconds(10);
@@ -427,6 +428,34 @@ public sealed class StreamRetryingChatClientTests
     }
 
     [Fact]
+    public async Task GetStreamingResponseAsync_KeepsRequestAndTransportAcrossVisibleUpdates()
+    {
+        var inner = new SequenceChatClient(_ =>
+        {
+            ModelStreamAttemptRuntimeScope.Current!.CaptureTransportResponse(200, "request-a", null, null, null);
+            return Stream([new(ChatRole.Assistant, "first"), new(ChatRole.Assistant, "second")]);
+        });
+        var client = new StreamRetryingChatClient(inner, Options(maxRetries: 0));
+        var attempts = new List<ModelStreamAttemptDiagnostic>();
+        using var scope = ModelStreamRetryRuntimeScope.Set(new ModelStreamRetryRuntimeContext
+        {
+            NotifyRetry = _ => { },
+            NotifyAttemptCompleted = attempts.Add
+        });
+
+        await using var stream = client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "hi")])
+            .GetAsyncEnumerator();
+        using (PromptCacheRequestShapeTraceScope.UseRequestIndex(3))
+            Assert.True(await stream.MoveNextAsync());
+        Assert.True(await stream.MoveNextAsync());
+        Assert.False(await stream.MoveNextAsync());
+
+        var attempt = Assert.Single(attempts);
+        Assert.Equal(3, attempt.RequestIndex);
+        Assert.Equal("request-a", attempt.RequestId);
+    }
+
+    [Fact]
     public async Task GetStreamingResponseAsync_SwitchesTransportWithFreshBudgetAfterRetriesAreSpent()
     {
         var switches = 0;
@@ -443,10 +472,13 @@ public sealed class StreamRetryingChatClientTests
             NotifyAttemptCompleted = attempts.Add
         });
 
+        using var request = PromptCacheRequestShapeTraceScope.UseRequestIndex(2);
         var updates = await CollectAsync(client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "hi")]));
 
         Assert.Equal(1, switches);
         Assert.Equal(4, inner.Calls);
+        Assert.All(attempts, attempt => Assert.Equal(2, attempt.RequestIndex));
+        Assert.Equal([1, 2, 3, 4], attempts.Select(attempt => attempt.AttemptNumber));
         Assert.Equal(["scheduled", "transport_fallback", "scheduled", "none"], attempts.Select(static attempt => attempt.RetryDecision));
         Assert.Equal("ok", string.Concat(updates.SelectMany(update => update.Contents).OfType<TextContent>().Select(text => text.Text)));
     }

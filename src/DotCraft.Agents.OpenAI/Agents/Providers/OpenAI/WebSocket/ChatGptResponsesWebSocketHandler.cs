@@ -73,21 +73,37 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
         HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
-        if (!IsResponsesPost(request) || !IsEnabledByEnvironment())
+        if (!IsResponsesPost(request))
             return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
 
+        var diagnostics = new ChatGptResponsesTransportDiagnostics();
+        Task<HttpResponseMessage> SendHttpAsync(string? reason = null, bool fallback = false)
+        {
+            if (!cancellationToken.IsCancellationRequested)
+                diagnostics.StartHttp(reason, fallback);
+            return base.SendAsync(request, cancellationToken);
+        }
+
+        if (!IsEnabledByEnvironment())
+            return await SendHttpAsync("forced_http").ConfigureAwait(false);
+
         var sessionKey = ReadHeader(request, OpenAIAuthConstants.SessionIdHeader) ?? string.Empty;
-        if (ModelStreamAttemptRuntimeScope.Current?.UsesFallbackTransport == true || _pool.IsFallbackActive(sessionKey))
-            return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        if (diagnostics.Attempt is { UsesFallbackTransport: true } attempt)
+            return attempt.IsFirstFallbackAttempt
+                ? await SendHttpAsync("retries_exhausted", fallback: true).ConfigureAwait(false)
+                : await SendHttpAsync().ConfigureAwait(false);
+        if (_pool.ActiveFallbackReason(sessionKey) is { } reason)
+            return await SendHttpAsync(reason).ConfigureAwait(false);
 
         var captured = await CapturedContent.ReadAsync(request, cancellationToken).ConfigureAwait(false);
         if (captured.TryParseStreamingBody() is not { } body)
         {
             captured.Restore(request);
-            return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            return await SendHttpAsync("non_streaming").ConfigureAwait(false);
         }
 
-        var exchange = new WebSocketRequest(this, request, body, sessionKey);
+        var exchange = new WebSocketRequest(this, request, body, sessionKey, diagnostics);
+        diagnostics.StartWebSocket();
         try
         {
             return await exchange.SendAsync(cancellationToken).ConfigureAwait(false);
@@ -97,7 +113,7 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
             if (fallback.RetryAt - _pool.Now is { } wait && wait > TimeSpan.Zero)
                 await Task.Delay(wait, cancellationToken).ConfigureAwait(false);
             captured.Restore(request);
-            return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            return await SendHttpAsync(fallback.Reason, fallback: true).ConfigureAwait(false);
         }
     }
 
@@ -209,7 +225,8 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
         ChatGptResponsesWebSocketHandler owner,
         HttpRequestMessage request,
         JsonObject body,
-        string sessionKey)
+        string sessionKey,
+        ChatGptResponsesTransportDiagnostics diagnostics)
     {
         private readonly Uri _uri = ToWebSocketUri(request.RequestUri!);
         private readonly string? _turnState = ReadHeader(request, OpenAIAuthConstants.TurnStateHeader);
@@ -218,8 +235,6 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
             "true",
             StringComparison.OrdinalIgnoreCase);
         private readonly Action<string>? _turnStateSink = CreateTurnStateSink();
-        private readonly IModelRuntimeDiagnostics? _diagnostics = ProviderRequestContextScope.Current?.Diagnostics;
-        private readonly ModelStreamAttemptRuntimeContext? _attempt = ModelStreamAttemptRuntimeScope.Current;
         private readonly int _maxRetries = StreamMaxRetries();
 
         public async Task<HttpResponseMessage> SendAsync(CancellationToken cancellationToken)
@@ -248,7 +263,7 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
                 {
                     owner._pool.Return(routeKey, connection);
                     owner.ActivateCooldown(sessionKey, "message_too_large");
-                    throw new FallbackToHttpException();
+                    throw new FallbackToHttpException("message_too_large");
                 }
 
                 connection.Continuation = null;
@@ -258,11 +273,21 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
                     connection,
                     frame.Continuation,
                     _turnStateSink,
-                    completed => owner.RecordStreamEnd(sessionKey, completed, _attempt is null, _maxRetries));
+                    completed => owner.RecordStreamEnd(sessionKey, completed, diagnostics.Attempt is null, _maxRetries));
                 ChatGptResponsesWebSocketEvent first;
                 try
                 {
-                    await connection.SendTextAsync(frame.Utf8, cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        await connection.SendTextAsync(frame.Utf8, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        diagnostics.Record("failed", frame, reused);
+                        throw;
+                    }
+
+                    diagnostics.Record("succeeded", frame, reused);
                     first = await exchange.NextAsync(cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is IOException or WebSocketException && !cancellationToken.IsCancellationRequested)
@@ -281,7 +306,6 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
                 switch (first.Kind)
                 {
                     case ChatGptResponsesWebSocketEventKind.Forward:
-                        Record(frame, reused);
                         return CreateStreamingResponse(exchange, first);
                     case ChatGptResponsesWebSocketEventKind.WrappedError:
                         exchange.Abort(streamFailure: false);
@@ -298,7 +322,7 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
                         if (first.CloseStatus == WebSocketCloseStatus.MessageTooBig && !exchange.ReceivedText)
                         {
                             owner.ActivateCooldown(sessionKey, "message_too_large");
-                            throw new FallbackToHttpException();
+                            throw new FallbackToHttpException("message_too_large");
                         }
 
                         if (reused && canReconnect && !exchange.ReceivedText)
@@ -335,6 +359,7 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
                 }
             }
 
+            diagnostics.RecordHandshake(handshake);
             if (handshake.Succeeded)
             {
                 long? maxBytes = handshake.ResponseHeaders.TryGetValue(MaxMessageBytesHeader, out var max)
@@ -347,7 +372,7 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
             if (handshake.StatusCode is (int)HttpStatusCode.UpgradeRequired or < 400)
             {
                 owner.ActivateSessionFallback(sessionKey, "upgrade_required");
-                throw new FallbackToHttpException();
+                throw new FallbackToHttpException("upgrade_required");
             }
 
             if (IsRetryableStatus(handshake.StatusCode))
@@ -367,14 +392,14 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
         // A request outside the stream retry layer has no retry, so it moves to HTTP now.
         private void OfferFallback(IReadOnlyDictionary<string, string>? headers)
         {
-            if (_attempt is not null)
+            if (diagnostics.Attempt is { } attempt)
             {
-                _attempt.SwitchToFallbackTransport = () => owner.ActivateCooldown(sessionKey, "retries_exhausted", headers);
+                attempt.SwitchToFallbackTransport = () => owner.ActivateCooldown(sessionKey, "retries_exhausted", headers);
                 return;
             }
 
             owner.ActivateCooldown(sessionKey, "retries_exhausted", headers);
-            throw new FallbackToHttpException(ReadRetryAfter(headers, owner._pool.Now));
+            throw new FallbackToHttpException("retries_exhausted", ReadRetryAfter(headers, owner._pool.Now));
         }
 
         private HttpResponseMessage CreateStreamingResponse(
@@ -409,17 +434,6 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
 
             return response;
         }
-
-        private void Record(ChatGptResponsesWebSocketRequest.Frame frame, bool reused) =>
-            _diagnostics?.Record(new ModelRuntimeDiagnostic(
-                DiagnosticName,
-                new Dictionary<string, object?>(StringComparer.Ordinal)
-                {
-                    ["connectionReused"] = reused,
-                    ["continuation"] = frame.Mode,
-                    ["continuationReason"] = frame.Reason,
-                    ["frameBytes"] = frame.Utf8.LongLength
-                }));
     }
 
     private sealed class CapturedContent(byte[] wire, HttpContentHeaders headers)
@@ -462,8 +476,9 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
         }
     }
 
-    private sealed class FallbackToHttpException(DateTimeOffset? retryAt = null) : Exception
+    private sealed class FallbackToHttpException(string reason, DateTimeOffset? retryAt = null) : Exception
     {
+        public string Reason { get; } = reason;
         public DateTimeOffset? RetryAt { get; } = retryAt;
     }
 }

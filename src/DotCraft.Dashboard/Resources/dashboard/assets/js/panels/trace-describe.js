@@ -107,6 +107,66 @@ function cacheUsageFacts(event, md) {
   return items;
 }
 
+const TRANSPORT_REASONS = {
+  forced_http: 'Forced HTTP',
+  non_streaming: 'Non-streaming',
+  session_fallback: 'Session fallback',
+  cooldown: 'Cooldown',
+  upgrade_required: 'Upgrade required',
+  message_too_large: 'Message too large',
+  retries_exhausted: 'Retries exhausted'
+};
+
+function providerTransport(event, md) {
+  const request = md.requestIndex ?? event.requestIndex;
+  const detail = [];
+  const facts = [];
+  if (request != null) {
+    detail.push(`Request ${request}`);
+    facts.push(['Request in turn', count(request)]);
+  }
+  if (md.attemptNumber != null) {
+    if (md.eventType !== 'stream_attempt') detail.push(`Attempt ${md.attemptNumber}`);
+    facts.push(['Attempt', count(md.attemptNumber)]);
+  }
+  const http = md.transport === 'http';
+  if (http || md.transport === 'websocket') {
+    let route = http ? 'HTTP' : 'WebSocket';
+    if (http && md.fallbackFrom === 'websocket') route = 'WebSocket → HTTP';
+    detail.push(http && md.statusCode > 0 ? `${route} ${md.statusCode}` : route);
+    facts.push(['Transport', text(route)]);
+  }
+  if (md.reason) {
+    const reason = TRANSPORT_REASONS[md.reason] ?? md.reason;
+    detail.push(reason);
+    facts.push(['Reason', text(reason)]);
+  }
+  if (md.handshakeStatus != null) {
+    detail.push(`Handshake ${md.handshakeStatus}`);
+    facts.push(['Handshake status', count(md.handshakeStatus)]);
+  }
+  if (md.statusCode > 0) facts.push([http ? 'HTTP status' : 'SDK status', count(md.statusCode)]);
+  return { detail, facts };
+}
+
+function webSocketDiagnostic(event, md) {
+  const { detail, facts } = providerTransport(event, md);
+  const frame = md.frameBytes != null;
+  if (frame) {
+    const connection = md.connectionReused ? 'Reused' : 'New';
+    detail.push(connection, md.continuation, `${formatCount(md.frameBytes)} bytes`);
+    facts.push(['Connection', connection], ['Input', text(md.continuation)],
+      ['Continuation reason', text(md.continuationReason)], ['Frame bytes', num(md.frameBytes)]);
+  }
+  return {
+    icon: 'network', label: frame ? 'WebSocket frame send' : 'WebSocket handshake',
+    detail: [...detail, md.outcome],
+    status: md.outcome === 'failed' ? 'warning' : undefined,
+    statusLabel: frame ? 'Frame send failed' : 'Handshake failed',
+    facts: [...facts, ['Outcome', text(md.outcome)]]
+  };
+}
+
 const DESCRIBERS = {
   AgentInstructions: (event, md) => {
     const sources = Array.isArray(md.sources) ? md.sources : [];
@@ -197,6 +257,17 @@ const DESCRIBERS = {
     };
   },
   ProviderResponseDiagnostic: (event, md) => {
+    if (md.eventType === 'openai.responses.websocket') return webSocketDiagnostic(event, md);
+    if (md.eventType === 'compaction.v2') {
+      const { detail, facts } = providerTransport(event, md);
+      return {
+        icon: 'archive', label: 'Provider compaction',
+        detail: [...detail, md.status, md.durationMs != null ? formatDuration(md.durationMs) : ''],
+        status: md.status === 'completed' ? undefined : 'warning', statusLabel: 'Compaction did not complete',
+        facts: [...facts, ['Status', text(md.status)], ['Failure', text(md.failureReason ?? 'None')],
+          ['Model', text(md.modelId)], ['Input items', count(md.inputItemCount)], ['Response', mono(md.responseId)]]
+      };
+    }
     if (md.eventType !== 'stream_attempt') {
       const notes = [md.incompleteReason, md.usagePresent ? 'usage' : '', md.metadataExtractionFailed ? 'metadata partial' : ''].filter(Boolean);
       return {
@@ -205,13 +276,15 @@ const DESCRIBERS = {
         facts: [['Protocol', text(md.providerProtocol)], ['Event', text(md.eventType)], ['Status', text(md.status)], ['Incomplete', text(md.incompleteReason ?? 'No')], ['Usage', md.usagePresent ? 'Recorded' : 'Missing'], ...common(event)]
       };
     }
-    const ok = md.outcome === 'succeeded';
+    const { detail, facts } = providerTransport(event, md);
+    const retry = md.retryDecision && md.retryDecision !== 'none' ? md.retryDecision.replaceAll('_', ' ') : '';
     return {
-      icon: 'network', label: `Provider attempt ${md.attemptNumber ?? '?'} of ${md.retryLimit ?? '?'}`,
-      detail: [md.outcome, md.statusCode != null ? `HTTP ${md.statusCode}` : '', md.durationMs != null ? formatDuration(md.durationMs) : '', md.retryDecision && md.retryDecision !== 'none' ? `retry ${md.retryDecision}` : ''],
-      status: ok ? undefined : 'warning', statusLabel: 'Attempt did not succeed',
+      icon: 'network', label: `Provider attempt ${md.attemptNumber ?? '?'}`,
+      detail: [...detail, md.outcome, md.durationMs != null ? formatDuration(md.durationMs) : '', retry],
+      status: md.outcome === 'succeeded' ? undefined : 'warning', statusLabel: 'Attempt did not succeed',
       facts: [
-        ['Outcome', text(md.outcome)], ['Failure', text(md.failureKind ?? 'None')], ['Visible output', md.visibleOutputEmitted ? 'Yes' : 'No'],
+        ...facts, ['Outcome', text(md.outcome)], ['Failure', text(md.failureKind ?? 'None')],
+        ['Retry decision', text(retry || 'None')], ['Retry limit', count(md.retryLimit)], ['Visible output', md.visibleOutputEmitted ? 'Yes' : 'No'],
         ['Request ID', mono(md.requestId)], ['Session hash', mono(shortHash(md.sessionIdHash))], ['Thread hash', mono(shortHash(md.threadIdHash))], ['Cache key hash', mono(shortHash(md.promptCacheKeyHash))]
       ]
     };

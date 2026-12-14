@@ -21,6 +21,8 @@ internal sealed class FakeResponsesWebSocketServer : IChatGptResponsesWebSocketC
 
     public Func<int, Exception?> FailHandshake { get; set; } = _ => null;
 
+    public bool FailSend { get; set; }
+
     public IReadOnlyDictionary<string, string> HandshakeResponseHeaders { get; set; } =
         new Dictionary<string, string>();
 
@@ -55,7 +57,7 @@ internal sealed class FakeResponsesWebSocketServer : IChatGptResponsesWebSocketC
         var toServer = new Pipe();
         var toClient = new Pipe();
         var client = WebSocket.CreateFromStream(
-            new DuplexStream(toClient.Reader.AsStream(), toServer.Writer.AsStream()),
+            new DuplexStream(toClient.Reader.AsStream(), toServer.Writer.AsStream(), FailSend),
             new WebSocketCreationOptions { IsServer = false, KeepAliveInterval = TimeSpan.Zero });
         var server = WebSocket.CreateFromStream(
             new DuplexStream(toServer.Reader.AsStream(), toClient.Writer.AsStream()),
@@ -146,7 +148,7 @@ internal sealed class FakeResponsesWebSocketServer : IChatGptResponsesWebSocketC
             await connection.DisposeAsync();
     }
 
-    private sealed class DuplexStream(Stream read, Stream write) : Stream
+    private sealed class DuplexStream(Stream read, Stream write, bool failSend = false) : Stream
     {
         public override bool CanRead => true;
         public override bool CanSeek => false;
@@ -160,7 +162,7 @@ internal sealed class FakeResponsesWebSocketServer : IChatGptResponsesWebSocketC
             read.ReadAsync(buffer, cancellationToken);
         public override void Write(byte[] buffer, int offset, int count) => write.Write(buffer, offset, count);
         public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
-            write.WriteAsync(buffer, cancellationToken);
+            failSend ? ValueTask.FromException(new IOException("Failed send")) : write.WriteAsync(buffer, cancellationToken);
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
         public override void SetLength(long value) => throw new NotSupportedException();
 

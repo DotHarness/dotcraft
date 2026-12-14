@@ -1,8 +1,24 @@
+using DotCraft.Tracing;
+
 namespace DotCraft.Agents;
+
+public sealed class ModelTransportInfo
+{
+    public string? Transport { get; set; }
+    public string? FallbackFrom { get; set; }
+    public string? Reason { get; set; }
+    public int? HandshakeStatus { get; set; }
+}
 
 public sealed class ModelStreamAttemptRuntimeContext(int attemptNumber)
 {
     public int AttemptNumber { get; } = attemptNumber;
+
+    public int? RequestIndex { get; } = PromptCacheRequestShapeTraceScope.RequestIndex;
+
+    public string? TurnId { get; } = ProviderRequestContextScope.Current?.CurrentIdentity.TurnId;
+
+    public ModelTransportInfo TransportInfo { get; } = new();
 
     public int? StatusCode { get; private set; }
 
@@ -19,6 +35,8 @@ public sealed class ModelStreamAttemptRuntimeContext(int attemptNumber)
 
     /// <summary>An earlier attempt of the same request switched transport, so this one stays on the fallback.</summary>
     public bool UsesFallbackTransport { get; set; }
+
+    public bool IsFirstFallbackAttempt { get; set; }
 
     public void CapturePromptCacheKeyHash(string? promptCacheKeyHash)
     {

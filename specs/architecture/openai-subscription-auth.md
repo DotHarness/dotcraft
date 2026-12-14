@@ -257,7 +257,8 @@ falls under the turn-level retry contract in [Model Runtime](model-runtime.md).
 Each completed stream attempt records a sanitized `ProviderResponseDiagnostic` trace event with
 `eventType=stream_attempt`: request index, one-based attempt number, retry limit, outcome, retry
 decision, normalized failure kind, duration, whether visible output was emitted, and, for OpenAI
-Responses, final HTTP status and upstream request id. Routing values appear only as SHA-256 hashes
+Responses, SDK response status and upstream request id. The request index and attempt context
+are captured before streaming and survive yielded updates. Routing values appear only as SHA-256 hashes
 of `session-id`, `thread-id`, and `prompt_cache_key`; credentials, account ids, bodies, prompts,
 and raw routing values are never persisted.
 
@@ -353,9 +354,27 @@ or 408 or 5xx status switches the session at once, and the request is resent ove
 `retry-after` deadline has passed. Fallback state is keyed by `session-id`; an HTTP resend reuses
 the original encoded body. A cooldown never shortens an active fallback.
 
-Each request sent over WebSocket records an `openai.responses.websocket` diagnostic with
-`connectionReused`, `continuation` (`full` or `incremental`), `continuationReason`, and
-`frameBytes`.
+### Transport diagnostics
+
+Local subscription stream attempts and native compaction report the observed `transport`
+(`websocket` or `http`). A WebSocket attempt begins at connection checkout or connect. Only
+entering the HTTP send path marks HTTP. An HTTP resend in the same attempt records
+`fallbackFrom=websocket` and `reason` (`upgrade_required`, `message_too_large`, or
+`retries_exhausted`). Across attempts the failed WebSocket attempt keeps
+`retryDecision=transport_fallback`. Only the first HTTP attempt after that decision records
+`fallbackFrom=websocket`. Further retries stay on HTTP without another switch. Direct HTTP uses
+`forced_http`, `non_streaming`, `session_fallback`, or `cooldown` without `fallbackFrom`.
+Reconnecting, receiving a wrapped error, or scheduling a retry does not prove HTTP was used.
+Missing transport is unknown. Dashboard labels only actual HTTP status as HTTP, not the SDK's
+synthetic WebSocket response. An observed handshake status uses `handshakeStatus` separately.
+
+Each WebSocket frame send records a separate `ProviderResponseDiagnostic` with
+`eventType=openai.responses.websocket`, `connectionReused`, `continuation` (`full` or
+`incremental`), `continuationReason`, `frameBytes`, and `outcome` (`succeeded` or `failed`).
+Send success does not imply stream completion. A rejected handshake has no frame. Record its
+status without inventing frame data. Use the current local thread as the trace session, not the
+upstream routing header. Include turn id, request index and attempt number when available.
+These details do not count as additional model calls or usage.
 
 ## HTTP 401 recovery
 

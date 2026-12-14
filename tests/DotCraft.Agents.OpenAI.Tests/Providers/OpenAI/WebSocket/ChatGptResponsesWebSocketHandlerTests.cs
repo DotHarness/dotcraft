@@ -12,7 +12,11 @@ using Xunit;
 
 namespace DotCraft.Tests.Agents;
 
-public sealed class ChatGptResponsesWebSocketHandlerTests : IAsyncLifetime
+[CollectionDefinition("ChatGPT transport environment", DisableParallelization = true)]
+public sealed class ChatGptTransportEnvironment;
+
+[Collection("ChatGPT transport environment")]
+public sealed partial class ChatGptResponsesWebSocketHandlerTests : IAsyncLifetime
 {
     private const string Endpoint = "https://chatgpt.test/backend-api/codex/responses";
 
@@ -118,6 +122,7 @@ public sealed class ChatGptResponsesWebSocketHandlerTests : IAsyncLifetime
     [Fact]
     public async Task RateLimit_IsReturnedWithoutFallback()
     {
+        using var attempt = ModelStreamAttemptRuntimeScope.Begin(1);
         _server.Respond = (connection, _) => connection.SendAsync(new JsonObject
         {
             ["type"] = "error",
@@ -128,9 +133,11 @@ public sealed class ChatGptResponsesWebSocketHandlerTests : IAsyncLifetime
 
         using var response = await _client.SendAsync(CreateRequest(Body(UserItem("hi"))), HttpCompletionOption.ResponseHeadersRead);
 
+        Assert.Equal("websocket", ModelStreamAttemptRuntimeScope.Current!.TransportInfo.Transport);
+        Assert.Null(ModelStreamAttemptRuntimeScope.Current.TransportInfo.FallbackFrom);
         Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
         Assert.Empty(_http.Requests);
-        Assert.False(_pool.IsFallbackActive("root-1"));
+        Assert.Null(_pool.ActiveFallbackReason("root-1"));
         Assert.Equal("7", Assert.Single(response.Headers.GetValues("retry-after")));
         var error = JsonNode.Parse(await response.Content.ReadAsStringAsync())!["error"]!;
         Assert.Equal("rate_limit_exceeded", error["code"]!.GetValue<string>());
@@ -146,7 +153,7 @@ public sealed class ChatGptResponsesWebSocketHandlerTests : IAsyncLifetime
         using var response = await _client.SendAsync(CreateRequest(Body(UserItem("compact"))), HttpCompletionOption.ResponseHeadersRead);
 
         Assert.Single(_http.Requests);
-        Assert.True(_pool.IsFallbackActive("root-1"));
+        Assert.Equal("cooldown", _pool.ActiveFallbackReason("root-1"));
     }
 
     [Fact]
@@ -163,10 +170,10 @@ public sealed class ChatGptResponsesWebSocketHandlerTests : IAsyncLifetime
         using var attempt = ModelStreamAttemptRuntimeScope.Begin(1);
 
         await Assert.ThrowsAnyAsync<Exception>(() => SendAndReadAsync(CreateRequest(Body(UserItem("one")))));
-        Assert.False(_pool.IsFallbackActive("root-1"));
+        Assert.Null(_pool.ActiveFallbackReason("root-1"));
 
         await Assert.ThrowsAnyAsync<Exception>(() => SendAndReadAsync(CreateRequest(Body(UserItem("one")))));
-        Assert.True(_pool.IsFallbackActive("root-1"));
+        Assert.Equal("cooldown", _pool.ActiveFallbackReason("root-1"));
     }
 
     [Fact]
@@ -185,35 +192,32 @@ public sealed class ChatGptResponsesWebSocketHandlerTests : IAsyncLifetime
 
         Assert.Single(_http.Requests);
         Assert.True(DateTimeOffset.UtcNow - started >= TimeSpan.FromMilliseconds(250));
-        Assert.True(_pool.IsFallbackActive("root-1"));
+        Assert.Equal("cooldown", _pool.ActiveFallbackReason("root-1"));
     }
 
     [Fact]
     public async Task UnauthorizedHandshake_ReturnsHttpStatusForOAuthRecovery()
     {
+        using var attempt = ModelStreamAttemptRuntimeScope.Begin(1);
         _server.RejectHandshake = _ => 401;
 
         using var response = await _client.SendAsync(CreateRequest(Body(UserItem("hi"))), HttpCompletionOption.ResponseHeadersRead);
 
+        var transport = ModelStreamAttemptRuntimeScope.Current!.TransportInfo;
+        Assert.Equal("websocket", transport.Transport);
+        Assert.Equal(401, transport.HandshakeStatus);
+        Assert.Null(transport.FallbackFrom);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Empty(_http.Requests);
-    }
-
-    [Fact]
-    public async Task MessageTooBigClose_FallsBackToHttp()
-    {
-        _server.Respond = (connection, _) => connection.CloseAsync(WebSocketCloseStatus.MessageTooBig);
-
-        using var response = await _client.SendAsync(CreateRequest(Body(UserItem("big"))), HttpCompletionOption.ResponseHeadersRead);
-
-        Assert.Single(_http.Requests);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
     public async Task PreviousResponseNotFound_ReconnectsWithFullInput()
     {
         await SendAndReadAsync(CreateRequest(Body(UserItem("one"))));
+        var diagnostics = new RecordingDiagnostics();
+        using var context = ProviderRequestContextScope.Push(new ProviderRequestContext(Identity(), Diagnostics: diagnostics));
+        using var attempt = ModelStreamAttemptRuntimeScope.Begin(1);
         var rejectedOnce = false;
         _server.Respond = async (connection, frame) =>
         {
@@ -236,6 +240,17 @@ public sealed class ChatGptResponsesWebSocketHandlerTests : IAsyncLifetime
 
         Assert.IsType<StreamingResponseCompletedUpdate>(updates[^1]);
         Assert.Equal(2, _server.Handshakes.Count);
+        Assert.Equal(2, diagnostics.Events.Count);
+        var first = diagnostics.Events[0].Properties;
+        Assert.Equal("thread-1", first["sessionKey"]);
+        Assert.Equal("succeeded", first["outcome"]);
+        Assert.Equal(true, first["connectionReused"]);
+        Assert.Equal("incremental", first["continuation"]);
+        Assert.True(Assert.IsType<long>(first["frameBytes"]) > 0);
+        Assert.Equal(false, diagnostics.Events[1].Properties["connectionReused"]);
+        Assert.Equal("full", diagnostics.Events[1].Properties["continuation"]);
+        Assert.Equal("websocket", ModelStreamAttemptRuntimeScope.Current!.TransportInfo.Transport);
+        Assert.Null(ModelStreamAttemptRuntimeScope.Current.TransportInfo.FallbackFrom);
         var retried = _server.Frames[^1];
         Assert.False(retried.ContainsKey("previous_response_id"));
         Assert.Equal(3, retried["input"]!.AsArray().Count);
@@ -285,7 +300,7 @@ public sealed class ChatGptResponsesWebSocketHandlerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task AttemptOnFallbackTransport_UsesHttp()
+    public async Task LaterFallbackRetry_StaysOnHttpWithoutReportingAnotherSwitch()
     {
         using var scope = ModelStreamAttemptRuntimeScope.Begin(3);
         ModelStreamAttemptRuntimeScope.Current!.UsesFallbackTransport = true;
@@ -294,6 +309,10 @@ public sealed class ChatGptResponsesWebSocketHandlerTests : IAsyncLifetime
 
         Assert.Empty(_server.Handshakes);
         Assert.Single(_http.Requests);
+        var transport = ModelStreamAttemptRuntimeScope.Current!.TransportInfo;
+        Assert.Equal("http", transport.Transport);
+        Assert.Null(transport.FallbackFrom);
+        Assert.Null(transport.Reason);
     }
 
     [Fact]
@@ -307,9 +326,11 @@ public sealed class ChatGptResponsesWebSocketHandlerTests : IAsyncLifetime
             _client.SendAsync(CreateRequest(Body(UserItem("hi"))), HttpCompletionOption.ResponseHeadersRead));
 
         Assert.Empty(_http.Requests);
-        Assert.False(_pool.IsFallbackActive("root-1"));
+        Assert.Null(_pool.ActiveFallbackReason("root-1"));
         Assert.True(attempt.SwitchToFallbackTransport!());
-        Assert.True(_pool.IsFallbackActive("root-1"));
+        Assert.Equal("websocket", attempt.TransportInfo.Transport);
+        Assert.Null(attempt.TransportInfo.FallbackFrom);
+        Assert.Equal("cooldown", _pool.ActiveFallbackReason("root-1"));
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)
@@ -394,6 +415,8 @@ public sealed class ChatGptResponsesWebSocketHandlerTests : IAsyncLifetime
 
     private sealed class RecordingHttpHandler : HttpMessageHandler
     {
+        public string ResponseBody { get; set; } = string.Empty;
+
         public List<(HttpRequestMessage Request, string Body)> RequestsWithBodies { get; } = [];
 
         public List<(HttpRequestMessage Request, string Body)> Requests => RequestsWithBodies;
@@ -404,7 +427,7 @@ public sealed class ChatGptResponsesWebSocketHandlerTests : IAsyncLifetime
             RequestsWithBodies.Add((request, body));
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(string.Empty, Encoding.UTF8, "text/event-stream")
+                Content = new StringContent(ResponseBody, Encoding.UTF8, "text/event-stream")
             };
         }
     }

@@ -46,7 +46,7 @@ internal sealed class StreamRetryingChatClient(
         var totalRetries = 0;
         var attemptNumber = 0;
         var nextAttemptRetryLimit = retryOptions.MaxRetries;
-        var transportSwitched = false;
+        int? firstFallbackAttempt = null;
         var providerHistoryBridge = ProviderRequestContextScope.Current?.History;
 
         while (true)
@@ -54,7 +54,9 @@ internal sealed class StreamRetryingChatClient(
             attemptNumber++;
             var attemptRetryLimit = nextAttemptRetryLimit;
             using var attemptTraceScope = ModelStreamAttemptRuntimeScope.Begin(attemptNumber);
-            ModelStreamAttemptRuntimeScope.Current!.UsesFallbackTransport = transportSwitched;
+            var attempt = ModelStreamAttemptRuntimeScope.Current!;
+            attempt.UsesFallbackTransport = firstFallbackAttempt.HasValue;
+            attempt.IsFirstFallbackAttempt = firstFallbackAttempt == attemptNumber;
             var attemptStopwatch = Stopwatch.StartNew();
             var providerHistoryAttemptId = providerHistoryBridge?.BeginAttempt();
             await using var providerHistoryAttempt = new ProviderHistoryAttemptLease(
@@ -134,7 +136,7 @@ internal sealed class StreamRetryingChatClient(
             if (failure == null)
             {
                 ReportAttemptCompleted(
-                    attemptNumber,
+                    attempt,
                     attemptRetryLimit,
                     outcome: "succeeded",
                     retryDecision: "none",
@@ -166,7 +168,7 @@ internal sealed class StreamRetryingChatClient(
                 totalRetries++;
                 nextAttemptRetryLimit = retryLimit;
                 ReportAttemptCompleted(
-                    attemptNumber,
+                    attempt,
                     retryLimit,
                     outcome: "failed",
                     retryDecision: "scheduled",
@@ -186,20 +188,20 @@ internal sealed class StreamRetryingChatClient(
                 continue;
             }
 
-            if (!transportSwitched
+            if (firstFallbackAttempt is null
                 && !cancellationToken.IsCancellationRequested
                 && !replayBlocked
                 && IsTransportRetryable(failure)
-                && ModelStreamAttemptRuntimeScope.Current?.SwitchToFallbackTransport?.Invoke() == true)
+                && attempt.SwitchToFallbackTransport?.Invoke() == true)
             {
                 await providerHistoryAttempt.AbortAsync().ConfigureAwait(false);
-                transportSwitched = true;
+                firstFallbackAttempt = attemptNumber + 1;
                 transportRetries = 0;
                 providerServerErrorRetries = 0;
                 totalRetries++;
                 nextAttemptRetryLimit = retryLimit;
                 ReportAttemptCompleted(
-                    attemptNumber,
+                    attempt,
                     retryLimit,
                     outcome: "failed",
                     retryDecision: "transport_fallback",
@@ -227,7 +229,7 @@ internal sealed class StreamRetryingChatClient(
                                  && IsTransportRetryable(failure)
                                  && retryCount >= retryLimit;
             ReportAttemptCompleted(
-                attemptNumber,
+                attempt,
                 retryLimit,
                 outcome: canceled ? "canceled" : "failed",
                 retryDecision: retryDelegated
@@ -245,8 +247,8 @@ internal sealed class StreamRetryingChatClient(
                     classifiedFailure with
                     {
                         Kind = ProviderFailureKind.ResponseTooManyFailedAttempts,
-                        HttpStatus = ModelStreamAttemptRuntimeScope.Current?.StatusCode ?? classifiedFailure.HttpStatus,
-                        RequestId = ModelStreamAttemptRuntimeScope.Current?.RequestId ?? classifiedFailure.RequestId
+                        HttpStatus = attempt.StatusCode ?? classifiedFailure.HttpStatus,
+                        RequestId = attempt.RequestId ?? classifiedFailure.RequestId
                     },
                     failure)
                 : failure;
@@ -268,7 +270,7 @@ internal sealed class StreamRetryingChatClient(
     }
 
     private void ReportAttemptCompleted(
-        int attemptNumber,
+        ModelStreamAttemptRuntimeContext attempt,
         int retryLimit,
         string outcome,
         string retryDecision,
@@ -276,15 +278,14 @@ internal sealed class StreamRetryingChatClient(
         double durationMs,
         bool visibleOutputEmitted)
     {
-        var transport = ModelStreamAttemptRuntimeScope.Current;
-        var statusCode = transport?.StatusCode
+        var statusCode = attempt.StatusCode
                          ?? (failure == null
                              ? null
                              : (int?)DefaultProviderFailureClassifier.TryReadStatusCode(failure));
         ModelStreamRetryRuntimeScope.Current?.NotifyAttemptCompleted?.Invoke(
             new ModelStreamAttemptDiagnostic(
-                PromptCacheRequestShapeTraceScope.RequestIndex,
-                attemptNumber,
+                attempt.RequestIndex,
+                attempt.AttemptNumber,
                 retryLimit,
                 outcome,
                 retryDecision,
@@ -292,10 +293,15 @@ internal sealed class StreamRetryingChatClient(
                 durationMs,
                 visibleOutputEmitted,
                 statusCode,
-                transport?.RequestId,
-                transport?.SessionIdHash,
-                transport?.ThreadIdHash,
-                transport?.PromptCacheKeyHash));
+                attempt.RequestId,
+                attempt.SessionIdHash,
+                attempt.ThreadIdHash,
+                attempt.PromptCacheKeyHash,
+                attempt.TurnId,
+                attempt.TransportInfo.Transport,
+                attempt.TransportInfo.FallbackFrom,
+                attempt.TransportInfo.Reason,
+                attempt.TransportInfo.HandshakeStatus));
     }
 
     private void StampRequestTiming(
