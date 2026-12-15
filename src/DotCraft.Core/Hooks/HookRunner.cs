@@ -16,6 +16,8 @@ public sealed class HookResult
     public string? RewakeSummary { get; set; }
     public string? StdErr { get; set; }
     public int ExitCode { get; set; }
+    internal string? FailureReason { get; set; }
+    internal bool Skipped { get; set; }
 }
 
 /// <summary>
@@ -158,8 +160,18 @@ public sealed partial class HookRunner
         var outputParts = new List<string>();
         var contextParts = new List<string>();
         var blockReasonParts = new List<string>();
-        var executedMcpHooks = new HashSet<string>(StringComparer.Ordinal);
+        var executedMcpHooks = new Dictionary<string, Task<HookResult>>(StringComparer.Ordinal);
         var tool = HookToolAdapter.Build(input.ToolName, input.ToolArgs);
+
+        HookResult Block(string? reason)
+        {
+            aggregateResult.Blocked = true;
+            aggregateResult.BlockReason = reason;
+            aggregateResult.ExitCode = 2;
+            aggregateResult.Output = string.Join("\n", outputParts);
+            aggregateResult.AdditionalContext = contextParts.Count > 0 ? string.Join("\n", contextParts) : null;
+            return aggregateResult;
+        }
 
         foreach (var group in matcherGroups)
         {
@@ -184,38 +196,48 @@ public sealed partial class HookRunner
                     continue;
                 }
 
+                var required = evt == HookEvent.PreToolUse && hookEntry.OnFailure == "block" && !hookEntry.Async;
                 if (isMcpTool)
                 {
                     if (evt == HookEvent.SessionEnd)
                         continue;
 
                     var dedupeKey = BuildMcpDedupeKey(hookEntry);
-                    if (!executedMcpHooks.Add(dedupeKey))
+                    if (executedMcpHooks.TryGetValue(dedupeKey, out var previous))
                     {
-                        if (isDebug)
-                            WriteDebug($"[Hooks] {eventName}: skipping duplicate mcp_tool '{hookEntry.Server}.{hookEntry.Tool}'");
-                        continue;
+                        if (!required)
+                            continue;
+                        var priorResult = await previous.WaitAsync(ct).ConfigureAwait(false);
+                        if (priorResult.FailureReason is { } reason)
+                            return Block(reason);
+                        if (!priorResult.Skipped || hookEntry.SkipIfDormant)
+                            continue;
                     }
 
                     if (hookEntry.Async)
                     {
-                        _ = Task.Run(async () =>
+                        executedMcpHooks[dedupeKey] = Task.Run(async () =>
                         {
                             try
                             {
                                 var asyncInput = PrepareInput(evt, input, hookEntry, tool);
-                                await ExecuteMcpHookAsync(evt, hookEntry, asyncInput, CancellationToken.None).ConfigureAwait(false);
+                                return await ExecuteMcpHookAsync(evt, hookEntry, asyncInput, CancellationToken.None).ConfigureAwait(false);
                             }
                             catch (Exception ex)
                             {
                                 WriteDebug($"[Hooks] Error executing async mcp_tool hook '{hookEntry.Server}.{hookEntry.Tool}': {ex.Message}");
+                                return new HookResult { FailureReason = "MCP hook execution failed." };
                             }
                         }, CancellationToken.None);
                         continue;
                     }
 
                     var mcpInput = PrepareInput(evt, input, hookEntry, tool);
-                    var mcpResult = await ExecuteMcpHookAsync(evt, hookEntry, mcpInput, ct).ConfigureAwait(false);
+                    var execution = ExecuteMcpHookAsync(evt, hookEntry, mcpInput, ct);
+                    executedMcpHooks[dedupeKey] = execution;
+                    var mcpResult = await execution.ConfigureAwait(false);
+                    if (required && mcpResult.FailureReason is { } failure)
+                        return Block(failure);
                     if (!string.IsNullOrWhiteSpace(mcpResult.Output))
                         outputParts.Add(mcpResult.Output);
                     continue;
@@ -269,14 +291,9 @@ public sealed partial class HookRunner
                     blockReasonParts.Add(result.BlockReason);
 
                 if (result.Blocked && canBlock)
-                {
-                    aggregateResult.Blocked = true;
-                    aggregateResult.BlockReason = result.BlockReason;
-                    aggregateResult.ExitCode = 2;
-                    aggregateResult.Output = string.Join("\n", outputParts);
-                    aggregateResult.AdditionalContext = contextParts.Count > 0 ? string.Join("\n", contextParts) : null;
-                    return aggregateResult; // Stop processing remaining hooks
-                }
+                    return Block(result.BlockReason);
+                if (required && result.FailureReason is { } failureReason)
+                    return Block(failureReason);
             }
         }
 

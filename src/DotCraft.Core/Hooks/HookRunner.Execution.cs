@@ -55,6 +55,7 @@ public sealed partial class HookRunner
             {
                 result.ExitCode = 127;
                 result.StdErr = MissingBashMessage;
+                result.FailureReason = "Hook requires an available Bash shell.";
                 WriteDebug($"[Hooks] Error executing '{hookEntry.Command}': {MissingBashMessage}");
                 return result;
             }
@@ -63,6 +64,7 @@ public sealed partial class HookRunner
             {
                 result.ExitCode = 127;
                 result.StdErr = shellReason;
+                result.FailureReason = "Hook shell unavailable.";
                 WriteDebug($"[Hooks] Error executing '{hookEntry.Command}': {shellReason}");
                 return result;
             }
@@ -88,7 +90,7 @@ public sealed partial class HookRunner
             using var process = Process.Start(psi);
             if (process == null)
             {
-                result.StdErr = "Failed to start hook process";
+                result.StdErr = result.FailureReason = "Failed to start hook process";
                 WriteDebug($"[Hooks] Error: failed to start process for '{hookEntry.Command}'");
                 return result;
             }
@@ -116,7 +118,7 @@ public sealed partial class HookRunner
                 if (ct.IsCancellationRequested)
                     throw;
                 status = "timed_out";
-                result.StdErr = $"Hook timed out after {hookEntry.Timeout} seconds";
+                result.StdErr = result.FailureReason = $"Hook timed out after {hookEntry.Timeout} seconds";
                 return result;
             }
 
@@ -146,6 +148,10 @@ public sealed partial class HookRunner
                 result.BlockReason = parsed.BlockReason;
                 result.ExitCode = 2;
             }
+            else if (process.ExitCode != 0)
+            {
+                result.FailureReason = $"Hook exited with code {process.ExitCode}.";
+            }
 
             if (hookEntry.AsyncRewake
                 && parsed.Continue
@@ -169,6 +175,7 @@ public sealed partial class HookRunner
         catch (Exception ex)
         {
             result.StdErr = $"Hook execution error: {ex.Message}";
+            result.FailureReason = "Hook execution failed.";
             WriteDebug($"[Hooks] Error executing '{hookEntry.Command}': {ex.Message}");
         }
         finally
@@ -212,13 +219,14 @@ public sealed partial class HookRunner
         HookInput input,
         CancellationToken ct)
     {
-        var result = new HookResult();
         if (!TryBeginHook(hookEntry, out var invocation))
-            return result;
+            return new HookResult { Skipped = true };
         using var running = invocation;
+        var result = new HookResult();
 
         if (McpExecutor is null)
         {
+            result.FailureReason = "MCP hook executor unavailable.";
             WriteDebug($"[Hooks] Warning: no MCP executor configured for mcp_tool hook '{hookEntry.Server}.{hookEntry.Tool}'");
             return result;
         }
@@ -245,11 +253,13 @@ public sealed partial class HookRunner
                     hookEntry.SkipIfDormant,
                     input),
                 timeoutCts.Token).ConfigureAwait(false);
+            result.Skipped = outcome.Skipped;
             status = outcome.Skipped ? "skipped" : outcome.Succeeded ? "completed" : "failed";
             if (!outcome.Succeeded && !outcome.Skipped)
             {
                 result.ExitCode = 1;
                 result.StdErr = outcome.Error;
+                result.FailureReason = "MCP hook failed.";
                 WriteDebug($"[Hooks] Warning: mcp_tool hook '{server}.{tool}' failed: {outcome.Error}");
             }
             else if (!string.IsNullOrWhiteSpace(outcome.Output))
@@ -262,6 +272,7 @@ public sealed partial class HookRunner
             status = "timed_out";
             result.ExitCode = 1;
             result.StdErr = $"MCP hook '{server}.{tool}' timed out after {timeoutSeconds} seconds";
+            result.FailureReason = $"MCP hook timed out after {timeoutSeconds} seconds.";
             WriteDebug($"[Hooks] Warning: {result.StdErr}");
         }
         catch (OperationCanceledException)
@@ -273,6 +284,7 @@ public sealed partial class HookRunner
         {
             result.ExitCode = 1;
             result.StdErr = $"MCP hook execution error: {ex.Message}";
+            result.FailureReason = "MCP hook execution failed.";
             WriteDebug($"[Hooks] Warning: mcp_tool hook '{server}.{tool}' threw: {ex.Message}");
         }
         finally

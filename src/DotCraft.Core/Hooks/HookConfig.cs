@@ -44,6 +44,8 @@ public sealed class HookEntry
     /// </summary>
     public int Timeout { get; set; } = 30;
 
+    public string OnFailure { get; set; } = "continue";
+
     /// <summary>
     /// Extra environment variables injected when executing the hook.
     /// </summary>

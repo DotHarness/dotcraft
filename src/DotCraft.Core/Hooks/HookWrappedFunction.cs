@@ -5,18 +5,6 @@ using Microsoft.Extensions.AI;
 
 namespace DotCraft.Hooks;
 
-/// <summary>
-/// Wraps an <see cref="AIFunction"/> with pre/post hook execution using
-/// <see cref="DelegatingAIFunction"/> from Microsoft.Extensions.AI.
-/// <para>
-/// Before execution: runs <see cref="HookEvent.PreToolUse"/> hooks.
-/// If any hook returns exit code 2, the tool call is blocked and an error string is returned.
-/// </para>
-/// <para>
-/// After execution: runs <see cref="HookEvent.PostToolUse"/> (on success) or
-/// <see cref="HookEvent.PostToolUseFailure"/> (on exception) hooks.
-/// </para>
-/// </summary>
 internal sealed class HookWrappedFunction : DelegatingAIFunction,
     IDeferredToolMetadata,
     IGeneratedToolMetadata,

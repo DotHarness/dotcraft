@@ -270,6 +270,16 @@ public sealed class HooksLoader
                     var isSessionEnd = string.Equals(eventName, nameof(HookEvent.SessionEnd), StringComparison.OrdinalIgnoreCase);
                     var effectiveAsync = !isSessionEnd && hook.Async;
                     var effectiveAsyncRewake = !isSessionEnd && isCommand && hook.AsyncRewake;
+                    if (hook.OnFailure is not ("continue" or "block"))
+                    {
+                        warnings.Add($"Skipping hook with invalid onFailure in {sourcePath}. Expected 'continue' or 'block'.");
+                        continue;
+                    }
+                    if (hook.OnFailure == "block" && (eventName != nameof(HookEvent.PreToolUse) || effectiveAsync || effectiveAsyncRewake))
+                    {
+                        warnings.Add($"Skipping hook in {sourcePath}. onFailure 'block' requires a synchronous PreToolUse hook.");
+                        continue;
+                    }
                     if (isSessionEnd && (hook.Async || hook.AsyncRewake))
                     {
                         warnings.Add($"Running async SessionEnd hook synchronously in {sourcePath}.");
@@ -322,6 +332,7 @@ public sealed class HooksLoader
                         If = hook.If,
                         Shell = isCommand ? hook.Shell : null,
                         Timeout = timeout,
+                        OnFailure = hook.OnFailure,
                         StatusMessage = hook.StatusMessage,
                         Async = effectiveAsync,
                         AsyncRewake = effectiveAsyncRewake,
@@ -440,6 +451,9 @@ public sealed class HooksLoader
             var entries = hook.EnvironmentVariables.OrderBy(entry => entry.Key, keyComparer).ToArray();
             normalized += "\n" + JsonSerializer.Serialize(entries);
         }
+
+        if (hook.OnFailure == "block")
+            normalized += "\nonFailure:block";
 
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(normalized));
         return "sha256:" + Convert.ToHexString(bytes).ToLowerInvariant();
