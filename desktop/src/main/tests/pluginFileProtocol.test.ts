@@ -264,4 +264,65 @@ describe('Desktop extension module protocol', () => {
     expect(url).not.toContain('desktop/dist')
     expect(() => pluginUrlToRoute(url.replace('/index.mjs', '/%2e%2e/index.mjs'))).toThrow()
   })
+
+  it('serves local plugin routes when the foreground workspace root changes mid-operation until the window closes', async () => {
+    const switchingOwner = 42
+    let workspaceRead = 0
+    const releaseSwitching = registerWindowFileAccess(switchingOwner, {
+      getWorkspaceRoot: () => `/workspace-${workspaceRead++}`
+    })
+    try {
+      const root = createPluginRoot()
+      const route = await registerRouteForOwner({
+        pluginId: 'fixture.desktop',
+        version: '1.0.0',
+        revision: revisionFixture.expectedRevision,
+        rootPath: root
+      }, { ownerId: switchingOwner })
+
+      const response = await handleRequestForOwner(new Request(route.entryUrl), switchingOwner)
+      expect(response.status).toBe(200)
+
+      releaseSwitching()
+      expect((await handleRequestForOwner(new Request(route.entryUrl), switchingOwner)).status).toBe(403)
+    } finally {
+      clearRoutesForOwner(switchingOwner)
+      releaseSwitching()
+    }
+  })
+
+  it('serves retry attempt URLs for entry modules and relative chunks and rejects malformed attempts', async () => {
+    const sourceKey = 'b'.repeat(64)
+    const rev = revisionFixture.expectedRevision
+    const root = createPluginRoot()
+    const route = await registerDesktopPluginModuleRoute({
+      pluginId: 'fixture.desktop',
+      version: '1.0.0',
+      revision: rev,
+      rootPath: root,
+      sourceKey
+    })
+    const retryEntryUrl = route.entryUrl.replace(`/${rev}/`, `/attempt/1/${rev}/`)
+    const retryChunkUrl = new URL('./styles/base.css', retryEntryUrl).toString()
+
+    expect(pluginUrlToRoute(retryEntryUrl)).toEqual({
+      pluginId: 'fixture.desktop',
+      sourceKey,
+      revision: rev,
+      relativePath: 'index.mjs'
+    })
+    expect((await handlePluginFileRequest(new Request(retryEntryUrl))).status).toBe(200)
+    expect((await handlePluginFileRequest(new Request(retryChunkUrl))).status).toBe(200)
+
+    const bareRetryUrl = `${PLUGIN_FILE_SCHEME}://fixture.desktop/attempt/2/${rev}/index.mjs`
+    expect(pluginUrlToRoute(bareRetryUrl)).toEqual({
+      pluginId: 'fixture.desktop',
+      revision: rev,
+      relativePath: 'index.mjs'
+    })
+
+    expect(() => pluginUrlToRoute(retryEntryUrl.replace('/attempt/1/', '/attempt/0/'))).toThrow()
+    expect(() => pluginUrlToRoute(retryEntryUrl.replace('/attempt/1/', '/attempt/abc/'))).toThrow()
+    expect(() => pluginUrlToRoute(retryEntryUrl.replace('/attempt/1/', '/attempt/1/attempt/2/'))).toThrow()
+  })
 })

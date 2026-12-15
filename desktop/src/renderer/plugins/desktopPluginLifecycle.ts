@@ -57,6 +57,7 @@ export class DesktopPluginRuntime {
   private readonly desired = new Map<string, DesktopPluginTarget>()
   private readonly tokens = new Map<string, number>()
   private readonly pending = new Map<string, PendingGeneration>()
+  private readonly importAttempts = new Map<string, number>()
   private stopped = false
 
   constructor(private readonly dependencies: DesktopPluginRuntimeDependencies) { }
@@ -147,6 +148,17 @@ export class DesktopPluginRuntime {
     let published = false
     const scope: DesktopPluginCleanupScope = { active: true, cleanups: new Set() }
     let pending: PendingGeneration | null = null
+    let activeImportEntryUrl: string | null = null
+    let activeImportAttempt = 0
+    let attemptBumped = false
+    const bumpImportAttempt = (): void => {
+      if (!activeImportEntryUrl || attemptBumped) return
+      attemptBumped = true
+      const nextAttempt = activeImportAttempt + 1
+      if ((this.importAttempts.get(activeImportEntryUrl) ?? 0) < nextAttempt) {
+        this.importAttempts.set(activeImportEntryUrl, nextAttempt)
+      }
+    }
     try {
       const routePromise = this.dependencies.registerModule({
         pluginId,
@@ -162,6 +174,7 @@ export class DesktopPluginRuntime {
       let invalidation: Promise<void> | null = null
       pending = {
         invalidate: () => {
+          bumpImportAttempt()
           disposeDesktopPluginCleanupScope(scope)
           invalidation ??= routePromise.then(async () => {
             if (!routeRegistered) return
@@ -177,7 +190,18 @@ export class DesktopPluginRuntime {
       if (!this.current(pluginId, token, target)) return
 
       const host = createDesktopPluginHost(plugin, pluginId, target.revision, scope)
-      const imported = await this.dependencies.importModule(route.entryUrl)
+      const attempt = this.importAttempts.get(route.entryUrl) ?? 0
+      activeImportEntryUrl = route.entryUrl
+      activeImportAttempt = attempt
+      let imported: unknown
+      try {
+        imported = await this.dependencies.importModule(withPluginModuleAttempt(route.entryUrl, attempt))
+      } catch (error) {
+        bumpImportAttempt()
+        throw error
+      } finally {
+        activeImportEntryUrl = null
+      }
       if (!this.current(pluginId, token, target)) return
       const module = requireDesktopPluginModule(imported)
       activation = (await module.activate(host)) ?? {}
@@ -249,6 +273,21 @@ export class DesktopPluginRuntime {
       && this.tokens.get(pluginId) === token
       && sameTarget(this.desired.get(pluginId), target ?? undefined)
   }
+}
+
+function withPluginModuleAttempt(entryUrl: string, attempt: number): string {
+  if (attempt <= 0) return entryUrl
+  if (entryUrl.startsWith('dotcraft-plugin://')) {
+    const parsed = new URL(entryUrl)
+    const segments = parsed.pathname.split('/').filter(Boolean)
+    const revisionIndex = segments[0] === 'source' ? 2 : 0
+    if (segments.length > revisionIndex + 1 && /^[0-9a-f]{64}$/.test(segments[revisionIndex])) {
+      segments.splice(revisionIndex, 0, 'attempt', String(attempt))
+      parsed.pathname = `/${segments.join('/')}`
+      return parsed.toString()
+    }
+  }
+  return `${entryUrl}${entryUrl.includes('?') ? '&' : '?'}attempt=${attempt}`
 }
 
 function sameTarget(
