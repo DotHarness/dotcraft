@@ -18,6 +18,10 @@ public sealed class CompactionConfig
     [ConfigField(Hint = "Enable automatic context compaction when estimated tokens cross the threshold.")]
     public bool AutoCompactEnabled { get; set; } = true;
 
+    [ConfigField(Hint = "Prepare automatic compaction in the background. Unused preparations also count toward model usage.",
+        Reload = ReloadBehavior.Hot, HasReload = true)]
+    public bool PrecomputeCompactionEnabled { get; set; } = true;
+
     /// <summary>
     /// Enables reactive compaction: on prompt_too_long-style errors mid-turn,
     /// attempt to compact and retry the turn once before failing.
@@ -152,6 +156,7 @@ public sealed class CompactionConfig
     public CompactionConfig Clone() => new()
     {
         AutoCompactEnabled = AutoCompactEnabled,
+        PrecomputeCompactionEnabled = PrecomputeCompactionEnabled,
         ReactiveCompactEnabled = ReactiveCompactEnabled,
         ContextWindow = ContextWindow,
         ProviderBudget = ProviderBudget,

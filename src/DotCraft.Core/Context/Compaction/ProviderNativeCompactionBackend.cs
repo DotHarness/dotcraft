@@ -31,10 +31,9 @@ internal sealed class ProviderNativeCompactionBackend(
                 request.Options,
                 cancellationToken)
             .ConfigureAwait(false);
-        var evaluate = request.ThresholdEvaluator ?? evaluateThreshold;
-        var before = evaluate(request.InputTokenHint);
         if (input.Items.Count == 0)
         {
+            var before = (request.ThresholdEvaluator ?? evaluateThreshold)(request.InputTokenHint);
             var skipped = new CompactionStatus(
                 request.Trigger == CompactionTrigger.Auto && before.AboveBlocking
                     ? CompactionOutcome.Failed
@@ -47,6 +46,33 @@ internal sealed class ProviderNativeCompactionBackend(
             return new CompactionExecutionResult(skipped, Id, Replacement: null);
         }
 
+        var replacement = await RunAsync(request, input, cancellationToken).ConfigureAwait(false);
+        return Result(request, replacement);
+    }
+
+    internal async Task<PreparedCompaction?> PrepareAsync(
+        CompactionExecutionRequest request, ProviderNativeCompactionInput input, CancellationToken cancellationToken)
+    {
+        var replacement = await RunAsync(request, input, cancellationToken).ConfigureAwait(false);
+        return new PreparedCompaction(NativeBoundary: input.PrecomputeBoundary, Native: ToNative(replacement),
+            MessageCount: request.NeutralHistory.Count);
+    }
+
+    internal async Task<CompactionExecutionResult?> TryRestoreAsync(
+        CompactionExecutionRequest request, string boundary, CompactionReplacement.ProviderNative compact,
+        CancellationToken cancellationToken)
+    {
+        if (request.ProviderBridge is not IProviderPrecomputeBridge bridge)
+            return null;
+        var replacement = await bridge.TryMergePrecomputedAsync(
+            boundary, compact.ToProviderReplacement(), ToProviderPhase(request.Phase),
+            request.NeutralHistory, request.Options, cancellationToken).ConfigureAwait(false);
+        return replacement is null ? null : Result(request, replacement);
+    }
+
+    private async Task<ProviderNativeCompactionReplacement> RunAsync(
+        CompactionExecutionRequest request, ProviderNativeCompactionInput input, CancellationToken cancellationToken)
+    {
         var sink = events?.EnabledSink;
         var call = sink is not null || ModelCallTelemetry.Enabled
             ? new ModelCallTelemetry(runtime, request.Options, ProviderRequestKind.Compaction,
@@ -77,6 +103,14 @@ internal sealed class ProviderNativeCompactionBackend(
         {
             call?.Stop(config);
         }
+        return replacement;
+    }
+
+    private CompactionExecutionResult Result(
+        CompactionExecutionRequest request, ProviderNativeCompactionReplacement replacement)
+    {
+        var evaluate = request.ThresholdEvaluator ?? evaluateThreshold;
+        var before = evaluate(request.InputTokenHint);
         var after = evaluate(replacement.EstimatedTokensAfter);
         var status = new CompactionStatus(
             CompactionOutcome.Partial,
@@ -84,16 +118,15 @@ internal sealed class ProviderNativeCompactionBackend(
             ToInt(replacement.EstimatedTokensAfter),
             before,
             after);
-        return new CompactionExecutionResult(
-            status,
-            Id,
-            new CompactionReplacement.ProviderNative(
-                replacement.Protocol,
-                replacement.Items.Select(static item => item.Payload).ToArray(),
-                replacement.CoveredMessageCount,
-                replacement.CoveredThroughTurnId,
-                replacement.EstimatedTokensAfter));
+        return new CompactionExecutionResult(status, Id, ToNative(replacement));
     }
+
+    private static CompactionReplacement.ProviderNative ToNative(ProviderNativeCompactionReplacement replacement) =>
+        new(replacement.Protocol,
+            replacement.Items.Select(static item => item.Payload).ToArray(),
+            replacement.CoveredMessageCount,
+            replacement.CoveredThroughTurnId,
+            replacement.EstimatedTokensAfter);
 
     private static ProviderCompactionPhase ToProviderPhase(CompactionPhase phase) => phase switch
     {

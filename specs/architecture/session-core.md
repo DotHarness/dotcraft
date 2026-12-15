@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.18.3 |
+| **Version** | 0.19.0 |
 | **Status** | Living |
-| **Date** | 2026-12-11 |
+| **Date** | 2026-12-15 |
 
 Purpose: Define the **server-managed** session model (Thread / Turn / Item), including lifecycle, persistence, event semantics, approval semantics, and adapter boundaries.
 
@@ -639,9 +639,9 @@ Rename (explicit, provisional, or generated title) and permanent deletion are no
 
 Emission rules:
 
-- Every compaction attempt emits `compacting` followed by exactly one terminal event. Threshold advisories and successful `compacted` events carry `contextUsage` when available; clients prefer it over `tokenCount`/`percentLeft` and never update context UI from a `compacting` event.
+- Compaction emits one terminal event. Immediate reuse of a prepared result skips `compacting`; waiting or starting foreground work emits it once. Threshold advisories and successful `compacted` events carry `contextUsage` when available; clients prefer it over `tokenCount`/`percentLeft` and never update context UI from a `compacting` event.
 - Turn-scoped system events arrive before the Turn's terminal event. Thread-scoped maintenance events (manual compaction) may arrive later.
-- Reactive compaction after a context-overflow rejection still fails the Turn, but its `compacting` and terminal events are emitted first.
+- Reactive compaction after a context-overflow rejection still fails the Turn, but its terminal event is emitted first.
 - Manual compaction is thread maintenance (`maintenanceKind = "compacting"`): allowed only for Active server-managed threads with history and no active Turn or maintenance, it blocks new Turns until its terminal event and on success appends a `compacted` notice with `trigger = "manual"` to the latest completed Turn. Interrupting thread maintenance is a Session API operation.
 - `streamError` is transient and never creates a `SystemNotice`. The first attempt of a retry sequence is not surfaced. Retry does not depend on whether the attempt delivered output: a stream that broke after delivering updates is committed to model history as a response that ended early, its tool calls are settled, and the next attempt continues from the grown history. Delivered Items and deltas are never withdrawn. A failure before any update reaches the runtime is retried by the transport layer, which suppresses usage, provider error frames, and echoed input from the discarded attempt. Idle-timeout detection surfaces the retry or failure promptly; cleanup of the failed stream never delays it.
 - System events carry `messageKey`, optional `params`, and English `fallbackText`; localizing clients translate the key. User text, model output, and tool output are never translated.

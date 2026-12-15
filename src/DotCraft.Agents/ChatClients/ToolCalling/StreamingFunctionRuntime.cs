@@ -11,6 +11,8 @@ public sealed record StreamingSamplingPreparation(
     /// <summary>The installed neutral replacement before request-local sanitization, when present.</summary>
     public IReadOnlyList<ChatMessage>? NeutralHistoryReplacement { get; init; }
 
+    public Action<ChatResponse>? SamplingSucceeded { get; init; }
+
     public Func<IReadOnlyList<ChatMessage>, CancellationToken, Task>? CaptureRequestAsync { get; init; }
 }
 

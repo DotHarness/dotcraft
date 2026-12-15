@@ -29,6 +29,7 @@
 | 配置项 | 说明 | 默认值 |
 |--------|------|--------|
 | `Compaction.AutoCompactEnabled` | 启用基于阈值的自动压缩 | `true` |
+| `Compaction.PrecomputeCompactionEnabled` | 在后台提前准备压缩结果。仅在 `Compaction.AutoCompactEnabled` 为 `true` 时生效 | `true` |
 | `Compaction.ReactiveCompactEnabled` | 启用对 `prompt_too_long` 错误的反应式压缩 | `true` |
 | `Compaction.MaxContextWindow` | 客户端上下文预算（token）。`-1` 使用模型目录窗口，正数限制使用窗口 | `-1` |
 | `Compaction.AutoCompactWindow` | 默认的自动压缩大小（token），至少 `100000`，只会调低模型窗口。不设置即为自动 | 不设置 |
@@ -70,3 +71,13 @@
 窗口大于目录记录的值。切换这个对话的模型后会回到**自动**。
 
 模型的上下文窗口来自[模型能力目录](./models#模型能力目录)。
+
+### 在后台准备压缩结果
+
+上下文用量达到有效窗口的 85% 时，DotCraft 可以在后台准备压缩结果，减少压缩时的等待。
+如果已经达到自动压缩阈值，DotCraft 会跳过后台准备。修改 `Compaction.WarningBufferTokens` 不会改变后台准备的启动时机。
+这项功能仅适用于由服务端管理历史记录的交互式主对话。通过 ChatGPT OAuth 使用 OpenAI Responses 时，
+DotCraft 采用原生压缩。其他符合条件的对话使用内置摘要功能。
+
+即使最终没用到压缩结果，后台请求也会计入模型用量。要保留自动压缩但不发起这类后台请求，
+请在全局或工作区的 `config.json` 中将 `Compaction.PrecomputeCompactionEnabled` 设为 `false`。

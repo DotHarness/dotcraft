@@ -120,6 +120,12 @@ internal static class WorkspaceStateSchema
                     FOREIGN KEY(thread_id) REFERENCES threads(thread_id) ON DELETE CASCADE
                 );
 
+                CREATE TABLE IF NOT EXISTS thread_precomputed_compactions (
+                    thread_id TEXT PRIMARY KEY,
+                    payload TEXT NOT NULL,
+                    FOREIGN KEY(thread_id) REFERENCES threads(thread_id) ON DELETE CASCADE
+                );
+
                 CREATE TABLE IF NOT EXISTS thread_goals (
                     thread_id TEXT PRIMARY KEY,
                     goal_id TEXT NOT NULL,

@@ -72,7 +72,7 @@ public sealed record CompactionThreshold(
 /// evaluation. Emits <see cref="CompactionStatus"/> values that
 /// <see cref="Protocol.SessionService"/> translates into lifecycle events.
 /// </summary>
-public sealed class CompactionPipeline
+public sealed partial class CompactionPipeline
 {
     private readonly CompactionConfig _config;
     private readonly IProviderHistoryRewritePolicy? _historyRewritePolicy;

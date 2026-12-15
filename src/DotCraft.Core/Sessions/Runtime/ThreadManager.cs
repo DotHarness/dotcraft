@@ -186,6 +186,8 @@ internal sealed class ThreadRuntime(SessionThread thread, ThreadEventBroker brok
 
     public SemaphoreSlim AgentLock { get; set; } = new(1, 1);
 
+    public CompactionPrecomputer? Precomputer { get; set; }
+
     public ChatClientAgent? Agent { get; set; }
 
     public (bool Lite, bool FreeformTools)? AgentResponsesDialect { get; set; }
@@ -371,6 +373,7 @@ internal sealed class ThreadRuntime(SessionThread thread, ThreadEventBroker brok
             AgentLock.Release();
         }
         await Task.WhenAll(turns.Select(static turn => turn.ExecutionTask)).ConfigureAwait(false);
+        Precomputer?.Dispose();
         Broker.ReleaseCurrentState(Generation, closeSubscribers);
         QueueLock.Dispose();
         AgentLock.Dispose();

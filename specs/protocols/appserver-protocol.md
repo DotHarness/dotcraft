@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.20.0 |
+| **Version** | 0.21.0 |
 | **Status** | Living |
-| **Date** | 2026-12-14 |
+| **Date** | 2026-12-15 |
 | **Parent Spec** | [Session Core](../architecture/session-core.md) (Section 20) |
 | **Related Specs** | [Plugin Architecture](../architecture/plugin-architecture.md), [.NET Extension Runtime](../architecture/dotnet-extensions.md), [Context Compaction](../architecture/context-compaction.md), [Tool Architecture](../architecture/tools-architecture.md) |
 
@@ -1006,8 +1006,8 @@ Maintenance and stream events that affect session state but are not conversation
 
 Rules:
 
-- Turn-scoped compaction events are emitted during post-processing, before `turn/completed`. Auto-compaction is a synchronous pair: `compacting` then one of `compacted`, `compactSkipped`, `compactFailed`.
-- Reactive compaction runs on the error path when the provider rejects a request as context overflow. The Turn still fails, but `compacting` and its terminal event come first so clients know history was repaired before retry.
+- Turn-scoped compaction emits one terminal event (`compacted`, `compactSkipped`, or `compactFailed`) before `turn/completed`. Clients must accept it without a preceding `compacting` when auto or reactive compaction immediately reuses a prepared result. Waiting or starting foreground work emits `compacting` once.
+- Reactive compaction runs on the error path when the provider rejects a request as context overflow. The Turn still fails, but the terminal compaction event comes first so clients know whether history was repaired before retry.
 - `streamError` is transient and not persisted. Only attempts that have produced no visible output (assistant text, reasoning, tool call, or argument delta) are retried; after visible output a stream failure is a normal failed Turn with partial state preserved. Retry or failure must surface promptly.
 - A successful `compacted` also persists a `SystemNotice` item (`kind = "compacted"`) in the current or latest completed turn with the normal `item/started`/`item/completed` pair, giving a timeline marker that survives reload. Cold-cache tool-result clearing (`micro`) is transient and adds no notice. Fork creation places a `SystemNotice` with `kind = "forked"`. See [Session Core](../architecture/session-core.md#systemnotice).
 

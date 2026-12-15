@@ -80,7 +80,7 @@ internal static class ResponsesCompactionHistory
         item.TryGetProperty("type", out var type) && type.GetString() == "message"
         && item.TryGetProperty("role", out var itemRole) && itemRole.GetString() == role;
 
-    private static bool IsRetainedMessage(JsonElement item) =>
+    internal static bool IsRetainedMessage(JsonElement item) =>
         item.ValueKind == JsonValueKind.Object
         && item.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String
         && type.GetString() == "message"

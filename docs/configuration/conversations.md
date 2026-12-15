@@ -29,6 +29,7 @@ This setting can be changed in **Settings → Personalization**. A prompt sugges
 | Field | Description | Default |
 |-------|-------------|---------|
 | `Compaction.AutoCompactEnabled` | Enables threshold-based auto compaction | `true` |
+| `Compaction.PrecomputeCompactionEnabled` | Prepares a compaction result in the background. Requires `Compaction.AutoCompactEnabled` to be `true` | `true` |
 | `Compaction.ReactiveCompactEnabled` | Enables reactive compaction for `prompt_too_long` errors | `true` |
 | `Compaction.MaxContextWindow` | Client context budget in tokens. `-1` uses the model catalog window; a positive value caps it | `-1` |
 | `Compaction.AutoCompactWindow` | Default auto-compact size in tokens, at least `100000`. It only lowers a model's window. Omit for Auto | not set |
@@ -73,3 +74,15 @@ chat and may be larger, for example when a gateway serves a model with a bigger 
 catalog lists. Switching the chat's model returns it to **Auto**.
 
 A model's context window comes from the [model capability catalog](./models#model-capability-catalog).
+
+### Background preparation
+
+At 85% of the effective context window, DotCraft can prepare a result in the background to reduce
+the wait for compaction. If automatic compaction is already due, DotCraft skips preparation.
+Changing `Compaction.WarningBufferTokens` does not change when preparation starts.
+This applies only to interactive main chats with server-managed history. DotCraft uses native compaction
+for OpenAI Responses with ChatGPT OAuth and its built-in summarizer for other eligible chats.
+
+The background request counts toward model usage even if DotCraft never uses the result.
+To keep automatic compaction without these background requests, set `Compaction.PrecomputeCompactionEnabled`
+to `false` in your global or workspace `config.json`.

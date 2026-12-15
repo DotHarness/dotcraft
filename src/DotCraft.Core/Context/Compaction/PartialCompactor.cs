@@ -30,7 +30,7 @@ public sealed record PartialCompactAttempt(PartialCompactResult? Result, string?
 /// Summarizes the older portion of a conversation while preserving a tail of
 /// recent API-round groups for continuation.
 /// </summary>
-public sealed class PartialCompactor
+public sealed partial class PartialCompactor
 {
     private const int MaxPromptTooLongRetries = 3;
     private readonly IChatClient _chatClient;
@@ -355,19 +355,12 @@ public sealed class PartialCompactor
         int maxOutputTokens)
     {
         var prompt = CompactionPrompts.GetPartialCompactPrompt(maxOutputTokens);
-        var firstTail = tail.FirstOrDefault();
-        var tailHint = firstTail is null
-            ? "No recent tail messages are preserved."
-            : $"The preserved recent tail starts at message index {splitIndex} with role '{firstTail.Role}'. Do not summarize the preserved tail as completed work; it will remain verbatim after the summary.";
-
         return $"""
 {prompt}
 
 Compaction boundary:
-- Summarize the conversation before message index {splitIndex}.
-- {tailHint}
-- Workspace instruction messages are supplied separately; do not copy them into the summary.
-- Return only the requested handoff summary.
+- Summarize only messages before index {splitIndex}. The {tail[0].Role} message at that index is the first preserved message.
+- Workspace instructions are supplied separately. Leave them out of the summary.
 """;
     }
 }

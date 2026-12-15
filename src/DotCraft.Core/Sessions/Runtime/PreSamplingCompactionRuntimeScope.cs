@@ -32,6 +32,8 @@ internal sealed class PreSamplingCompactionRuntimeContext
 
     public ProviderMessageOrigin? TargetOrigin { get; init; }
 
+    public Action<ChatResponse>? SamplingSucceeded { get; init; }
+
     public Func<PromptRequestSnapshot, CancellationToken, Task>? CaptureSnapshotAsync { get; init; }
 }
 
@@ -80,6 +82,7 @@ internal static class PreSamplingCompactionRuntimeScope
             HistoryWasReplaced: execution?.Replacement != null)
         {
             NeutralHistoryReplacement = neutralReplacement?.Messages,
+            SamplingSucceeded = compaction.SamplingSucceeded,
             CaptureRequestAsync = compaction.CaptureSnapshotAsync is { } capture
                 ? (requestMessages, captureCt) => capture(
                     PromptRequestSnapshot.Capture(

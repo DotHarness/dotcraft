@@ -27,11 +27,11 @@ public sealed partial class SessionService
             ThreadWorkingSet.Trim(thread);
         }
 
-        if (!thread.Turns.Any(turn => turn.Status is TurnStatus.Running or TurnStatus.WaitingApproval or TurnStatus.WaitingInput)
-            && _runtimeRegistry.TryGetRuntime(thread.Id, out var runtime)
-            && runtime.ModeManager is { } modeManager)
+        if (_runtimeRegistry.TryGetRuntime(thread.Id, out var runtime))
         {
-            modeManager.SwitchMode(mode == "plan" ? AgentMode.Plan : AgentMode.Agent);
+            GetPrecomputer(runtime).Invalidate("mode_changed");
+            if (!thread.Turns.Any(turn => turn.Status is TurnStatus.Running or TurnStatus.WaitingApproval or TurnStatus.WaitingInput))
+                runtime.ModeManager?.SwitchMode(mode == "plan" ? AgentMode.Plan : AgentMode.Agent);
         }
         ThreadUpdatedForBroadcast?.Invoke(thread);
     }

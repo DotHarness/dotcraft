@@ -33,6 +33,8 @@ public sealed partial class SessionPersistenceService(
     UsageStatisticsStore? tokenUsageStore = null,
     WorkspaceStateDatabase? stateRuntime = null)
 {
+    internal PrecomputedCompactionStore PrecomputedCompactions { get; } = new(threadStore.StateDatabase);
+
     private readonly TraceStore _traceStore = traceStore ?? new TraceStore();
     private readonly UsageStatisticsStore? _tokenUsageStore = tokenUsageStore;
     private readonly WorkspaceStateDatabase _stateRuntime = stateRuntime ?? threadStore.StateDatabase;

@@ -15,7 +15,8 @@ namespace DotCraft.Agents;
 
 internal sealed partial class OpenAIResponsesProviderHistoryContext :
     IProviderConversationHistory,
-    IProviderCompactionBridge
+    IProviderCompactionBridge,
+    IProviderPrecomputeBridge
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ProviderConversationIdentity _identity;

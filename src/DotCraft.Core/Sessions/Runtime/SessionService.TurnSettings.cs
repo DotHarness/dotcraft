@@ -109,6 +109,7 @@ public sealed partial class SessionService
         }
         if (prepared.ResourcesChanged)
         {
+            GetPrecomputer(runtime).Invalidate("settings_changed");
             runtime.Agent = null;
             runtime.MarkToolSnapshotDirty();
         }
