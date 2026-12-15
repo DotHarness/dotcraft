@@ -178,7 +178,8 @@ internal static class GoogleInteractionsSseReader
                 {
                     if (ReadNonEmptyString(root, "status") is { } statusUpdate)
                         state.HopState.TerminalStatus = statusUpdate;
-                    if (ReadNonEmptyString(root, "continuation_token") is { } checkpoint)
+                    if (ReadNonEmptyString(root, "continuation_token") is { } checkpoint
+                        && !string.Equals(checkpoint, state.HopState.ContinuationToken, StringComparison.Ordinal))
                     {
                         state.HopState.ContinuationToken = checkpoint;
                         state.HopState.ContentSinceCheckpoint = false;
@@ -380,7 +381,12 @@ internal static class GoogleInteractionsSseReader
                 };
                 var finalUsage = MergeUsage(state.AccumulatedUsage, parsedUsage);
                 if (finalUsage is not null)
-                    update.Contents.Add(new UsageContent(finalUsage));
+                {
+                    var usageContent = new UsageContent(finalUsage);
+                    if (state.AccumulatedUsage is not null)
+                        ProviderContextUsage.Attach(usageContent, null);
+                    update.Contents.Add(usageContent);
+                }
 
                 yield return update;
                 yield break;

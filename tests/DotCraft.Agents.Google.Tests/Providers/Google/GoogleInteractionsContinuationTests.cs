@@ -57,7 +57,9 @@ public sealed class GoogleInteractionsContinuationTests
                 updates.Add(update);
 
             Assert.Single(updates, u => u.FinishReason.HasValue);
-            Assert.Single(updates.SelectMany(u => u.Contents).OfType<UsageContent>());
+            var usageContent = Assert.Single(updates.SelectMany(u => u.Contents).OfType<UsageContent>());
+            Assert.True(ProviderContextUsage.IsAttached(usageContent));
+            Assert.Null(ProviderContextUsage.TryGet(usageContent));
 
             var response = updates.ToAgentResponse();
             Assert.Equal("hop2", response.ResponseId);
@@ -185,6 +187,7 @@ public sealed class GoogleInteractionsContinuationTests
             """data: {"event_type":"interaction.status_update","interaction_id":"h1","status":"in_progress","continuation_token":"ckpt_2"}""",
             """data: {"event_type":"step.start","index":0,"step":{"type":"model_output"}}""",
             """data: {"event_type":"step.delta","index":0,"delta":{"type":"text","text":"Partial"}}""",
+            """data: {"event_type":"interaction.status_update","interaction_id":"h1","status":"in_progress","continuation_token":"ckpt_2"}""",
             "");
 
         var secondCalls = 0;
@@ -206,6 +209,38 @@ public sealed class GoogleInteractionsContinuationTests
         Assert.Equal(1, secondCalls);
     }
 
+    [Fact]
+    public async Task Unary_RejectsTerminalFailureStatusAndRecordsProviderError()
+    {
+        var failureBody = """{"id":"i_budget","model":"models/gemini-4-neon","status":"budget_exceeded"}""";
+        using var client = CreateClient((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(failureBody, Encoding.UTF8, "application/json")
+        }));
+
+        var diagnostics = new RecordingDiagnostics();
+        var identity = new ProviderConversationIdentity(
+            CurrentThreadId: "thread_1",
+            RootThreadId: "thread_1",
+            ParentThreadId: null,
+            ForkedFromThreadId: null,
+            TurnId: "turn_1",
+            ContextWindowId: "ctx_1",
+            RequestKind: ProviderRequestKind.Turn,
+            TurnStartedAtUnixMs: 0,
+            ThreadSource: "user",
+            SubagentKind: null);
+        using var _ = ProviderRequestContextScope.Push(new ProviderRequestContext(identity, Diagnostics: diagnostics));
+
+        var ex = await Assert.ThrowsAsync<GoogleInteractionsApiException>(() =>
+            client.GetResponseAsync([new ChatMessage(ChatRole.User, "Run")]));
+
+        Assert.Equal("budget_exceeded", ex.ProviderErrorCode);
+        var error = Assert.Single(diagnostics.Items, d => d.Name == "provider.error");
+        Assert.Equal("budget_exceeded", error.Properties["errorCode"]);
+        Assert.Equal("InteractionTerminalStatus", error.Properties["contentType"]);
+    }
+
     private static IChatClient CreateClient(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler)
     {
         var provider = new GoogleClientProvider(new StubHttpTransport(handler));
@@ -220,6 +255,12 @@ public sealed class GoogleInteractionsContinuationTests
             MaxOutputTokens: null,
             Capabilities: ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.GoogleInteractions));
         return provider.CreateChatClient(runtime);
+    }
+
+    private sealed class RecordingDiagnostics : IModelRuntimeDiagnostics
+    {
+        public List<ModelRuntimeDiagnostic> Items { get; } = [];
+        public void Record(ModelRuntimeDiagnostic diagnostic) => Items.Add(diagnostic);
     }
 
     private sealed class StubHttpTransport(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler)

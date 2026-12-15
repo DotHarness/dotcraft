@@ -96,6 +96,21 @@ internal sealed class GoogleInteractionsChatClient : IChatClient
                 continue;
             }
 
+            if (diagnostic.Status is not ("completed" or "requires_action" or "incomplete"))
+            {
+                var errorMessage = $"Google Interaction ended with terminal status '{diagnostic.Status}'.";
+                RecordProviderError(new GoogleInteractionErrorDiagnostic(
+                    ErrorCode: diagnostic.Status,
+                    Message: errorMessage,
+                    ContentType: "InteractionTerminalStatus",
+                    ResponseId: diagnostic.ResponseId,
+                    ModelId: diagnostic.ModelId));
+                throw new GoogleInteractionsApiException(
+                    errorMessage,
+                    providerErrorCode: diagnostic.Status,
+                    responseBody: document.RootElement.GetRawText());
+            }
+
             return new ChatResponse(new ChatMessage(ChatRole.Assistant, accumulatedContents))
             {
                 ResponseId = hopResult.ResponseId,

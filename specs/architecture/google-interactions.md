@@ -77,7 +77,8 @@ Every request runs statelessly so DotCraft's rollout remains the single history 
   non-empty `continuation_token`, the client automatically sends the next hop using the original
   stateless request body plus `continuation_token`, chains streamed deltas without emitting an
   intermediate finish reason, keeps reasoning group keys and tool-call indices distinct across hops,
-  and sums token usage across all hops into the final response. Returning a missing or unchanged
+  and sums token usage across all hops into the final response (marking multi-hop context occupancy
+  unknown so aggregate billing does not inflate context-window tracking). Returning a missing or unchanged
   `continuation_token` fails instead of looping.
 - If a streaming hop disconnects on a transport error after receiving a checkpoint
   `continuation_token` (from `interaction.status_update` or a prior hop) and no step content has
