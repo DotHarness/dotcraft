@@ -110,9 +110,9 @@ internal sealed class SdkChatGptResponsesCompactTransport(ResponsesClient respon
         Stream stream, CancellationToken cancellationToken)
     {
         var output = new List<JsonElement>();
-        try
+        await foreach (var (data, atEof) in ResponsesSseReader.ReadDataAsync(stream, cancellationToken).ConfigureAwait(false))
         {
-            await foreach (var data in ResponsesSseReader.ReadDataAsync(stream, cancellationToken).ConfigureAwait(false))
+            try
             {
                 if (data == "[DONE]")
                     throw Invalid("Stream ended before response.completed.");
@@ -157,10 +157,14 @@ internal sealed class SdkChatGptResponsesCompactTransport(ResponsesClient respon
                         throw Invalid("Stream event type is required.");
                 }
             }
-        }
-        catch (JsonException ex)
-        {
-            throw new InvalidDataException("provider_compaction_invalid_response: Malformed Responses SSE event.", ex);
+            catch (JsonException ex) when (atEof)
+            {
+                throw new EndOfStreamException("Stream ended during a Responses SSE event.", ex);
+            }
+            catch (JsonException ex)
+            {
+                throw new InvalidDataException("provider_compaction_invalid_response: Malformed Responses SSE event.", ex);
+            }
         }
         throw new EndOfStreamException("Stream ended before response.completed.");
     }

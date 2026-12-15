@@ -173,7 +173,7 @@ internal sealed class OpenAIResponsesLiteTransport(ResponsesClient responsesClie
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        await foreach (var data in ResponsesSseReader.ReadDataAsync(stream, cancellationToken).ConfigureAwait(false))
+        await foreach (var (data, _) in ResponsesSseReader.ReadDataAsync(stream, cancellationToken).ConfigureAwait(false))
         {
             if (TryDeserialize(data, out var update))
                 yield return update;

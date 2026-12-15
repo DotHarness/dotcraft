@@ -5,7 +5,7 @@ namespace DotCraft.Agents;
 
 internal static class ResponsesSseReader
 {
-    internal static async IAsyncEnumerable<string> ReadDataAsync(
+    internal static async IAsyncEnumerable<(string Data, bool AtEof)> ReadDataAsync(
         Stream stream,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -16,7 +16,7 @@ internal static class ResponsesSseReader
             if (line.Length == 0)
             {
                 if (data.Length > 0)
-                    yield return data.ToString();
+                    yield return (data.ToString(), false);
                 data.Clear();
             }
             else if (line.StartsWith("data:", StringComparison.Ordinal))
@@ -30,6 +30,6 @@ internal static class ResponsesSseReader
             }
         }
         if (data.Length > 0)
-            yield return data.ToString();
+            yield return (data.ToString(), true);
     }
 }

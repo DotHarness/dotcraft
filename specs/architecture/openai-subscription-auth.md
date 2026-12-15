@@ -272,9 +272,10 @@ and `response.completed` are required. The retained-message window followed by t
 the next canonical generation after the rollout commit.
 
 Native compaction retries the same request after a premature stream close, a `server_error`
-event, or a retryable transport failure. Input refits share the same `StreamMaxRetries` budget.
-Post-turn compaction allows at most two retries. Retry waits honor server deadlines and
-cancellation. Failed attempts discard all output.
+event, or a retryable transport failure. If the stream ends mid-JSON, the attempt can retry.
+Malformed JSON in an event terminated by a blank line is a terminal error.
+Input refits share the same `StreamMaxRetries` budget. Post-turn compaction allows at most two
+retries. Retry waits honor server deadlines and cancellation. Failed attempts discard all output.
 
 ## Responses WebSocket transport
 

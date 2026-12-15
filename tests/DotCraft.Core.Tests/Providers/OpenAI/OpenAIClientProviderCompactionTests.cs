@@ -169,6 +169,14 @@ public sealed partial class OpenAIClientProviderTests
     }
 
     [Fact]
+    public async Task CompactTransportTreatsMidEventEofAsDisconnect()
+    {
+        using var body = new MemoryStream("data: {\"type\":\"response.output_item.done\",\"item\":"u8.ToArray());
+        await Assert.ThrowsAsync<EndOfStreamException>(() =>
+            SdkChatGptResponsesCompactTransport.ReadResponseAsync(body, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task CompactTransportIgnoresExtraOutputItems()
     {
         var extra = "data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"function_call\",\"name\":\"unexpected_tool\"}}\n\n";
