@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import { Detail, FaceplateLayer, FaceplateSurface, Glow, Silhouette as S } from '../DecorationShapes.js'
+import { BODY_PATH } from '../rigGeometry.js'
 import type { BackId, FaceId, HandId, HeadId, SkinId } from '../items.js'
 import type { BodyPaint } from '../MascotRig.js'
 import { paintMaterials } from '../paintMaterials.js'
@@ -146,7 +147,7 @@ const wardstaff = <>
 </>
 
 const veilRing = <>
-  <rect className="dca-fx dca-ar-veil-haze" x="243" y="408" width="538" height="426" rx="113" fill="#dfe9ff" fillOpacity=".12" stroke="#c9d8ff" strokeWidth="14" />
+  <path className="dca-fx dca-ar-veil-haze" d={BODY_PATH} fill="#dfe9ff" fillOpacity=".12" stroke="#c9d8ff" strokeWidth="14" />
   <g transform="translate(233 640)">
     <g transform="translate(0 -24) scale(1.25) translate(0 24)"><g className="dca-ar-ring-float">
       <Glow blur={18} className="dca-fx-pulse"><circle cx="0" cy="-196" r="46" fill="#bcd6ff" /></Glow>

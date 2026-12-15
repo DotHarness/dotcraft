@@ -12,6 +12,7 @@ import { HandDecoration } from './HandDecorations.js'
 import { BackDecoration, BackFrontDecoration } from './BackDecorations.js'
 import { SkinOverlay, SkinPaintSurface, skinPaint } from './SkinDecorations.js'
 import { useAvatarCatalog, type AvatarCatalog, type AvatarSkinOverlayComponentItem, type AvatarSkinPaintComponentItem } from './pack.js'
+import { BODY_PATH, VISOR_PATH } from './rigGeometry.js'
 
 export function HeadDecoration({ id }: { id: HeadId }) {
   return <g data-decoration={id}><HatDecoration id={id} /><ObjectDecoration id={id} /><CostumeHeadDecoration id={id} /><CyberpunkHeadDecoration id={id} /><ArcaneHeadDecoration id={id} /><SteampunkHeadDecoration id={id} /></g>
@@ -29,9 +30,9 @@ function SkinSpecimen({ id, custom }: { id: string; custom?: AvatarSkinOverlayCo
   return <g data-skin={id}>
     <defs>
       {paint?.render(paintId)}
-      <clipPath id={clipId}><rect x="243" y="408" width="538" height="426" rx="113" /></clipPath>
+      <clipPath id={clipId}><path d={BODY_PATH} /></clipPath>
     </defs>
-    <rect x="243" y="408" width="538" height="426" rx="113" fill={paint ? `url(#${paintId})` : '#4f7cf6'} stroke="#fff" strokeWidth="18" paintOrder="stroke fill" />
+    <path d={BODY_PATH} fill={paint ? `url(#${paintId})` : '#4f7cf6'} stroke="#fff" strokeWidth="18" paintOrder="stroke fill" />
     <g clipPath={`url(#${clipId})`}>
       {custom
         ? custom.renderSurface?.()
@@ -47,7 +48,7 @@ export function SlotDecoration({ id, catalog }: { id: AnyItemId; catalog?: Avata
     switch (custom.slot) {
       case 'head': return <g data-decoration={id}>{custom.renderBack?.()}{custom.render()}</g>
       case 'face': return custom.kind === 'faceplate'
-        ? <g data-accessory={id}><rect x="295" y="464" width="434" height="315" rx="78" fill="#fff" />{custom.renderPlate()}{custom.renderEyes()}</g>
+        ? <g data-accessory={id}><path d={VISOR_PATH} fill="#fff" />{custom.renderPlate()}{custom.renderEyes()}</g>
         : <g data-accessory={id}>{custom.render()}</g>
       case 'hand': return <g data-accessory={id}><g data-held-decoration={id}>{custom.render()}</g></g>
       case 'back': return <g data-back={id}>{custom.renderBack()}{custom.renderFront?.()}</g>
@@ -60,7 +61,7 @@ export function SlotDecoration({ id, catalog }: { id: AnyItemId; catalog?: Avata
   switch (item.slot) {
     case 'head': return <><CostumeHeadBackDecoration id={id as HeadId} /><HeadDecoration id={id as HeadId} /></>
     case 'face': return isFaceplate(id as never)
-      ? <g data-accessory={id}><rect x="295" y="464" width="434" height="315" rx="78" fill="#fff" /><FaceplatePlate id={id as never} /><FaceplateEyes id={id as never} /></g>
+      ? <g data-accessory={id}><path d={VISOR_PATH} fill="#fff" /><FaceplatePlate id={id as never} /><FaceplateEyes id={id as never} /></g>
       : <g data-accessory={id}><FaceDecoration id={id as never} /></g>
     case 'hand': return <g data-accessory={id}><HandDecoration id={id as never} /></g>
     case 'back': return <g data-back={id}><BackDecoration id={id as never} /><BackFrontDecoration id={id as never} /></g>

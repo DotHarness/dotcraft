@@ -2,6 +2,7 @@ import { useId, type CSSProperties, type JSX, type ReactNode } from 'react'
 import { Faces } from './Faces.js'
 import { mascotPaletteOf, type PaletteLookup } from './palette.js'
 import { RigMaterial, RigMaterialClip } from './RigMaterial.js'
+import { antennaNeckPath, BODY_SHELL_PATH, VISOR_PATH } from './rigGeometry.js'
 
 export type MascotExpression = 'neutral' | 'happy' | 'operator' | 'sleep'
 
@@ -123,19 +124,18 @@ export function MascotRig({
         {back}
         {headBack}
         <g filter={`url(#${softShadow})`}>
-          <rect x="201" y="365" width="622" height="513" rx="151" fill="#fff" />
-          {/* Centered on the blue band (233 / 791), not offset toward the body as the
-              brand asset draws it, so the outline survives the raised-arm rotation. */}
-          <rect className="dca-part-arm-l-w" x="165" y="472" width="136" height="256" rx="58" fill="#fff" />
-          <rect className="dca-part-arm-r-w" x="723" y="472" width="136" height="256" rx="58" fill="#fff" />
-          {!top && <rect x="438" y="270" width="148" height="182" rx="2" fill="#fff" />}
+          <path d={BODY_SHELL_PATH} fill="#fff" />
+          {/* Centered on the blue band (233 / 791) with uniform capsule halo so the outline survives raised-arm rotations. */}
+          <rect className="dca-part-arm-l-w" x="151" y="476" width="164" height="247" rx="82" fill="#fff" />
+          <rect className="dca-part-arm-r-w" x="709" y="476" width="164" height="247" rx="82" fill="#fff" />
+          {!top && <path d={antennaNeckPath(star ? 359 : 337)} fill="#fff" stroke="#fff" strokeWidth="84" strokeLinejoin="round" strokeLinecap="round" />}
           {!top && (star
             ? <path className="dca-part-antenna-w" d={STAR_ANTENNA} fill="#fff" stroke="#fff" strokeWidth="86" strokeLinejoin="round" />
             : <circle className="dca-part-antenna-w" cx="512" cy="229" r="116" fill="#fff" />)}
         </g>
 
         <RigMaterial clipId={materialClip} paintId={blue} shadowId={innerLift} surface={surface} antenna={top ? undefined : star ? 359 : 337} />
-        <rect x="295" y="464" width="434" height="315" rx="78" fill="#fff" />
+        <path d={VISOR_PATH} fill="#fff" />
         {!top && (star
           ? <path className="dca-part-glow" d={STAR_ANTENNA} fill={glowFill} stroke={glowFill} strokeWidth="30" strokeLinejoin="round" />
           : <circle className="dca-part-glow" cx="512" cy="229" r="96" fill={glowFill} />)}

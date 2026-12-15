@@ -3,6 +3,7 @@ import type { FaceId, Zone } from './items.js'
 import { itemOf } from './items.js'
 import type { Faceplate } from './MascotRig.js'
 import { Detail, FaceplateLayer, FaceplateSurface, Glow, Silhouette as S, useClipId } from './DecorationShapes.js'
+import { FACEPLATE_PATH } from './rigGeometry.js'
 import { CostumeFaceDecoration, StarryVisorEyes, StarryVisorPlate } from './CostumeDecorations.js'
 import { CyberpunkFaceDecoration, CyberpunkFaceplateEyes, CyberpunkFaceplatePlate } from './series/CyberpunkDecorations.js'
 import { ArcaneFaceDecoration, ArcaneFaceplateEyes, ArcaneFaceplatePlate } from './series/ArcaneDecorations.js'
@@ -278,8 +279,8 @@ function PortholeGlass() {
 function Plate({ fill, children }: { fill: string; children?: ReactNode }) {
   const clip = useClipId()
   return <>
-    <defs><clipPath id={clip}><rect x="307" y="476" width="410" height="291" rx="68" /></clipPath></defs>
-    <rect x="307" y="476" width="410" height="291" rx="68" fill={fill} />
+    <defs><clipPath id={clip}><path d={FACEPLATE_PATH} /></clipPath></defs>
+    <path d={FACEPLATE_PATH} fill={fill} />
     {children && <g clipPath={`url(#${clip})`}>{children}</g>}
   </>
 }

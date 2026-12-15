@@ -46,10 +46,10 @@ const LAUNCH_MARK_PAINT = {
 const LAUNCH_ENERGY = ['dark', 'mid', 'light'] as const
 const LAUNCH_BODY_MASK =
   '<g fill="#fff" stroke="#fff" stroke-width="32" stroke-linejoin="round">' +
-  '<rect x="243" y="408" width="538" height="426" rx="113"/>' +
-  '<rect x="188" y="514" width="90" height="171" rx="19"/>' +
-  '<rect x="746" y="514" width="90" height="171" rx="19"/>' +
-  '<rect x="479" y="337" width="66" height="119" rx="6"/>' +
+  '<path d="M 387.8 408 L 636.2 408 C 736.4 408 781 452.6 781 552.8 L 781 689.2 C 781 789.4 736.4 834 636.2 834 L 387.8 834 C 287.6 834 243 789.4 243 689.2 L 243 552.8 C 243 452.6 287.6 408 387.8 408 Z"/>' +
+  '<rect x="188" y="514" width="90" height="171" rx="45"/>' +
+  '<rect x="746" y="514" width="90" height="171" rx="45"/>' +
+  '<path d="M 456 434 Q 474 434 477 416 L 486 357 C 486 337 501.6 337 512 337 C 522.4 337 538 337 538 357 L 547 416 Q 550 434 568 434 Z"/>' +
   '</g>'
 
 function scopedLaunchMark(prefix: string): string {

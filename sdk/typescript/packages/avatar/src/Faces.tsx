@@ -2,7 +2,7 @@ import type { JSX } from 'react'
 
 function ProfileFace({ kind, mark, accent }: { kind: number; mark: string; accent: string }) {
   return <g className={kind === 0 ? undefined : 'dca-part-eyes'} data-profile-face={kind} strokeLinecap="round" strokeLinejoin="round">
-    {kind === 0 && <><g className="dca-part-eyes"><path d="M384 562 478 626 384 690" stroke={mark} strokeWidth="44" /></g><path className="dca-part-caret" d="M524 688h120" stroke={accent} strokeWidth="34" /></>}
+    {kind === 0 && <><g className="dca-part-eyes"><path d="M384 560 478 624 384 688" stroke={mark} strokeWidth="44" /></g><path className="dca-part-caret" d="M524 691h120" stroke={accent} strokeWidth="38" /></>}
     {kind === 1 && <><path d="M376 576 452 618 376 660M648 576 572 618 648 660" stroke={mark} strokeWidth="38" /><path d="M474 696q38 26 76 0" stroke={mark} strokeWidth="28" /></>}
     {kind === 2 && <><path d="M389 612h58M577 612h58" stroke={mark} strokeWidth="30" /><path d="M493 700h42" stroke={mark} strokeWidth="20" /></>}
     {kind === 3 && <><rect x="381" y="581" width="45" height="87" rx="16" fill={mark} /><rect x="598" y="581" width="45" height="87" rx="16" fill={mark} /><path d="M487 700h50" stroke={mark} strokeWidth="22" /></>}

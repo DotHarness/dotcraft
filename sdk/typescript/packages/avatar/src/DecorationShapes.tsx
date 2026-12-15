@@ -1,10 +1,11 @@
 import { useId, type ReactNode } from 'react'
 import type { MascotExpression } from './MascotRig.js'
+import { FACEPLATE_PATH } from './rigGeometry.js'
 
 export const AVATAR_RIG_GEOMETRY = {
   viewBoxSize: 1024,
-  body: { x: 243, y: 408, width: 538, height: 426, rx: 113, centerX: 512, centerY: 621 },
-  screen: { x: 307, y: 476, width: 410, height: 291, rx: 68 },
+  body: { x: 243, y: 408, width: 538, height: 426, rx: 124, centerX: 512, centerY: 621 },
+  screen: { x: 307, y: 476, width: 410, height: 291, rx: 65 },
   topContactY: 400,
   browY: 436,
   chinY: 824,
@@ -34,8 +35,8 @@ export function useClipId() { return `dca-clip-${useId().replace(/:/g, '')}` }
 export function FaceplateSurface({ id, fill, children }: { id?: string; fill: string; children?: ReactNode }) {
   const clip = useClipId()
   return <g data-faceplate={id}>
-    <defs><clipPath id={clip}><rect x="307" y="476" width="410" height="291" rx="68" /></clipPath></defs>
-    <rect x="307" y="476" width="410" height="291" rx="68" fill={fill} />
+    <defs><clipPath id={clip}><path d={FACEPLATE_PATH} /></clipPath></defs>
+    <path d={FACEPLATE_PATH} fill={fill} />
     {children && <g clipPath={`url(#${clip})`}>{children}</g>}
   </g>
 }
