@@ -1,5 +1,5 @@
-import { equip, isItemId, itemOf, items, originalAppearance, rarities, rarityWeights, slots, type Appearance, type ItemId, type ItemOf, type Rarity, type Slot } from '@dotcraft/avatar'
-import type { PetDropProgress, PetOutfit, PetSettings } from '../../shared/pet'
+import { equip, isItemId, itemOf, items, originalAppearance, rarities, slots, type Appearance, type ItemId, type ItemOf, type Rarity, type Slot } from '@dotcraft/avatar'
+import { DUPLICATE_LIMIT, FEATURED_FIND_COUNT, FEATURED_SERIES, type PetDropProgress, type PetOutfit, type PetSettings } from '../../shared/pet'
 
 export const FIND_RUNTIME_MS = 30 * 60_000
 export const FIND_TOKEN_GOAL = 1_000_000
@@ -45,9 +45,15 @@ function ownedOnly(outfit: PetOutfit, bag: PetSettings['bag']): PetOutfit {
 
 export function sanitizePetSettings(settings: PetSettings): PetSettings {
   const bag: PetSettings['bag'] = {}
-  for (const [id, count] of Object.entries(settings.bag)) if (knownItem(id)) bag[id] = count
+  const collected = new Set(settings.drops.collected.filter(knownItem))
+  for (const [id, count] of Object.entries(settings.bag)) {
+    if (!knownItem(id)) continue
+    bag[id] = count
+    collected.add(id)
+  }
   const last = knownItem(settings.drops.last) ? settings.drops.last : null
-  return { ...settings, bag, outfit: ownedOnly(sanitizeOutfit(settings.outfit), bag), drops: { ...settings.drops, last } }
+  if (last) collected.add(last)
+  return { ...settings, bag, outfit: ownedOnly(sanitizeOutfit(settings.outfit), bag), drops: { ...settings.drops, last, collected: [...collected] } }
 }
 
 export function safeAppearance(appearance: Appearance): Appearance {
@@ -59,22 +65,35 @@ export function appearanceOf(settings: PetSettings): Appearance {
   return { ...originalAppearance, palette: settings.palette, ...(settings.outfit as Worn) }
 }
 
-export function findReady(drops: PetDropProgress): boolean {
+export function findReady(drops: Pick<PetDropProgress, 'runtimeMs' | 'tokens'>): boolean {
   return drops.runtimeMs >= FIND_RUNTIME_MS && drops.tokens >= FIND_TOKEN_GOAL
 }
 
+const findWeights: Record<Rarity, number> = { common: 45, uncommon: 28, rare: 16, epic: 8, legendary: 3 }
+
 function rollRarity(random: Random): Rarity {
-  let roll = random() * rarities.reduce((sum, tier) => sum + rarityWeights[tier], 0)
-  for (const tier of rarities) { roll -= rarityWeights[tier]; if (roll < 0) return tier }
+  let roll = random() * 100
+  for (const tier of rarities) {
+    roll -= findWeights[tier]
+    if (roll < 0) return tier
+  }
   return rarities[rarities.length - 1]
 }
-function pickItem(rarity: Rarity, random: Random): ItemId {
+
+export function rollFind(drops: PetDropProgress, random: Random): ItemId {
+  const rarity = rollRarity(random)
+  const collected = new Set(drops.collected)
   const pool = items.filter(item => item.rarity === rarity)
-  return pool[Math.floor(random() * pool.length)].id
+  const missing = pool.filter(item => !collected.has(item.id))
+  const protectedPick = drops.duplicates >= DUPLICATE_LIMIT && missing.length > 0
+  const candidates = protectedPick ? missing : pool
+  const bonus = drops.featuredFinds < FEATURED_FIND_COUNT ? missing.filter(item => FEATURED_SERIES.includes(item.series)) : []
+  const tickets = candidates.concat(bonus)
+  const pick = () => tickets[Math.floor(random() * tickets.length)].id
+  const first = pick()
+  return collected.has(first) && missing.length > 0 ? pick() : first
 }
-export function rollFind(random: Random): ItemId {
-  return pickItem(rollRarity(random), random)
-}
+
 export function exchangeTarget(rarity: Rarity): Rarity {
   return rarities[Math.min(rarities.indexOf(rarity) + 1, rarities.length - 1)]
 }
@@ -159,9 +178,22 @@ export function clearSlot(settings: PetSettings, slot: Slot): PetSettings {
   return { ...settings, outfit: { ...settings.outfit, [slot]: 'none' } }
 }
 export function recordFind(settings: PetSettings, id: ItemId): PetSettings {
-  return { ...settings, bag: bagAdd(settings.bag, id), drops: { runtimeMs: 0, tokens: 0, found: settings.drops.found + 1, last: id } }
+  const { drops } = settings
+  const duplicate = drops.collected.includes(id)
+  return {
+    ...settings,
+    bag: bagAdd(settings.bag, id),
+    drops: {
+      ...drops, runtimeMs: 0, tokens: 0, found: drops.found + 1, last: id,
+      collected: duplicate ? drops.collected : [...drops.collected, id],
+      duplicates: duplicate ? Math.min(drops.duplicates + 1, DUPLICATE_LIMIT) : 0,
+      featuredFinds: Math.min(drops.featuredFinds + 1, FEATURED_FIND_COUNT)
+    }
+  }
 }
 export function exchangeItems(settings: PetSettings, tray: readonly ItemId[], id: ItemId): PetSettings {
   const bag = bagAdd(tray.reduce((left, spent) => bagRemove(left, spent), settings.bag), id)
-  return { ...settings, bag, outfit: ownedOnly(settings.outfit, bag) }
+  const { drops } = settings
+  const collected = drops.collected.includes(id) ? drops.collected : [...drops.collected, id]
+  return { ...settings, bag, outfit: ownedOnly(settings.outfit, bag), drops: { ...drops, collected } }
 }

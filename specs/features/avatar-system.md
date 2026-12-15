@@ -4,7 +4,7 @@
 |-------|-------|
 | **Version** | 0.19.4 |
 | **Status** | Draft |
-| **Date** | 2026-12-15 |
+| **Date** | 2026-12-16 |
 | **Related Specs** | [Agent Profiles](agent-profiles.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
 Purpose: define the shared `@dotcraft/avatar` system: the equipment slots an avatar exposes, the item
@@ -449,6 +449,10 @@ interface PetSettings {
     tokens: number                // tokens agents used since the last find
     found: number                 // finds so far
     last: ItemId | null
+    collected: ItemId[]
+    duplicates: number
+    featuredSeries: string
+    featuredFinds: number
   }
 }
 ```
@@ -479,8 +483,24 @@ wake it.
 
 ### 11.3 Finds
 
-A find is one item from the whole registry, drawn by rarity with the weights in section 7 and then
-uniformly within the rarity. Two gates must both pass before the next find:
+Each find independently rolls one rarity from the built-in collection: common 45%, uncommon 28%,
+rare 16%, epic 8%, legendary 3%. Only the item within that tier can change during selection.
+Neither protection nor a series boost changes rarity odds or the name weights in section 7.
+
+- Collection history includes the bag, the last find and every recorded find and exchange result.
+  Spending the last copy does not erase discovery.
+- For the first 20 finds per featured group (cyberpunk, arcane and steampunk together), each
+  undiscovered item in those series has weight 2 instead of 1. The boost ends for an item on
+  acquisition. Only a different featured group restarts the window, not elapsed time or an app
+  restart.
+- If the first pick is already collected and the tier is incomplete, draw once more with the
+  same weights and keep the second pick even if it repeats. Duplicates remain useful for exchanges.
+- After three consecutive duplicate finds, draw only from undiscovered items in the rolled tier
+  with the same weights. A complete tier gives a duplicate and keeps protection active.
+  Only the final find counts towards the streak. A first discovery by a find clears it.
+- Exchanges update history without advancing the window, changing the streak or using find weights.
+
+Two gates must both pass before the next find:
 
 | Gate | Value | Counting |
 |------|-------|----------|

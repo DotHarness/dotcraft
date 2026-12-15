@@ -65,7 +65,7 @@ export const usePetStore = create<PetState>((set, get) => {
         else set({ settings: next })
         return null
       }
-      const id = rollFind(random)
+      const id = rollFind(drops, random)
       commit(recordFind({ ...settings, drops }, id))
       return id
     }

@@ -22,8 +22,19 @@ describe('resolvePetSettings', () => {
     expect(settings.palette).toBe(11)
     expect(settings.outfit).toEqual({ head: 'beret', face: 'none', hand: 'none', back: 'none', skin: 'none' })
     expect(settings.bag).toEqual({ beret: 2, cape: 9999, ufo: 1 })
-    expect(settings.drops).toEqual({ runtimeMs: 0, tokens: 1234, found: 0, last: 'beret' })
+    expect(settings.drops).toEqual({ ...DEFAULT_PET_SETTINGS.drops, tokens: 1234, last: 'beret' })
     expect(resolvePetSettings({ palette: -7 }).palette).toBe(-1)
+  })
+
+  it('keeps protection across restarts and renews only the boost for a different group', () => {
+    const drops = {
+      ...DEFAULT_PET_SETTINGS.drops, collected: ['beret', 'beret', 'bad id', 42], duplicates: 20, featuredFinds: 45
+    }
+    const saved = normalizePetSetting({ drops })!
+    expect(saved.drops).toMatchObject({ collected: ['beret'], duplicates: 3, featuredFinds: 20 })
+    expect(resolvePetSettings(saved)).toEqual(saved)
+    expect(resolvePetSettings({ drops: { ...drops, featuredSeries: 'other' } }).drops)
+      .toEqual({ ...saved.drops, featuredFinds: 0 })
   })
 
   it('persists nothing while the record equals the defaults', () => {

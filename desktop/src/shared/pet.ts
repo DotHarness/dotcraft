@@ -1,4 +1,4 @@
-import type { ItemId, Slot } from '@dotcraft/avatar'
+import type { ItemId, Series, Slot } from '@dotcraft/avatar'
 
 export type PetOutfit = Record<Slot, ItemId | 'none'>
 
@@ -7,6 +7,10 @@ export interface PetDropProgress {
   tokens: number
   found: number
   last: ItemId | null
+  collected: ItemId[]
+  duplicates: number
+  featuredSeries: string
+  featuredFinds: number
 }
 
 export interface PetSettings {
@@ -22,6 +26,10 @@ export interface PetSettings {
 }
 
 export const PET_SLOTS: readonly Slot[] = ['head', 'face', 'hand', 'back', 'skin']
+export const FEATURED_SERIES: readonly Series[] = ['cyberpunk', 'arcane', 'steampunk']
+export const FEATURED_FIND_COUNT = 20
+export const DUPLICATE_LIMIT = 3
+const FEATURED_GROUP = [...FEATURED_SERIES].sort().join(',')
 const PET_PALETTE_MIN = -1
 const PET_PALETTE_MAX = 11
 const BAG_MAX_ENTRIES = 500
@@ -37,7 +45,10 @@ export const DEFAULT_PET_SETTINGS: PetSettings = {
   palette: PET_PALETTE_MIN,
   outfit: EMPTY_PET_OUTFIT,
   bag: {},
-  drops: { runtimeMs: 0, tokens: 0, found: 0, last: null }
+  drops: {
+    runtimeMs: 0, tokens: 0, found: 0, last: null,
+    collected: [], duplicates: 0, featuredSeries: FEATURED_GROUP, featuredFinds: 0
+  }
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -87,11 +98,23 @@ function normalizePetBag(raw: unknown): PetSettings['bag'] {
 function normalizePetDrops(raw: unknown): PetDropProgress {
   const source = record(raw)
   if (!source) return { ...DEFAULT_PET_SETTINGS.drops }
+  const collected = new Set<ItemId>()
+  if (Array.isArray(source.collected)) {
+    for (const value of source.collected) {
+      const id = itemId(value)
+      if (id) collected.add(id)
+      if (collected.size >= BAG_MAX_ENTRIES) break
+    }
+  }
   return {
     runtimeMs: wholeNumber(source.runtimeMs),
     tokens: wholeNumber(source.tokens),
     found: wholeNumber(source.found),
-    last: itemId(source.last)
+    last: itemId(source.last),
+    collected: [...collected],
+    duplicates: wholeNumber(source.duplicates, DUPLICATE_LIMIT),
+    featuredSeries: FEATURED_GROUP,
+    featuredFinds: source.featuredSeries === FEATURED_GROUP ? wholeNumber(source.featuredFinds, FEATURED_FIND_COUNT) : 0
   }
 }
 
