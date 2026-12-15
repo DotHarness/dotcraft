@@ -145,6 +145,8 @@ supported on `SessionEnd` (skipped with a warning), and `SessionEnd` hooks
 always run synchronously. Within a single event dispatch, identical
 `(server, tool, input)` `mcp_tool` hooks are deduplicated. A required check uses the
 shared result even if an earlier matching hook started the call asynchronously.
+The required check applies its own timeout while waiting. A timeout blocks the
+tool call and leaves the shared invocation running.
 A dormant skip does not satisfy a required check that needs to start the server.
 
 Handler types `prompt`, `agent`, and `http` are reserved: they are listed with
@@ -256,8 +258,9 @@ For an enabled, trusted synchronous `PreToolUse` hook, `onFailure: "block"` prev
 the tool call if the command cannot start, exits unsuccessfully, times out, or the
 MCP check fails. Report the failure category without forwarding raw diagnostics.
 Explicit denials keep their reason. Skipped checks do not block. Caller cancellation
-propagates. Discovery skips invalid policies and unsupported blocking configurations
-with a warning. Other events continue on execution failure.
+propagates. An invalid `onFailure` value (including a non-string) or an unsupported
+blocking configuration skips only that handler with a warning. Other events continue
+on execution failure.
 
 An explicit PowerShell `exit` sets the hook exit code directly. Otherwise,
 a successful final command exits with `0`. A failed final command exits with

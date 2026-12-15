@@ -207,7 +207,16 @@ public sealed partial class HookRunner
                     {
                         if (!required)
                             continue;
-                        var priorResult = await previous.WaitAsync(ct).ConfigureAwait(false);
+                        var timeoutSeconds = Math.Max(1, hookEntry.Timeout);
+                        HookResult priorResult;
+                        try
+                        {
+                            priorResult = await previous.WaitAsync(TimeSpan.FromSeconds(timeoutSeconds), ct).ConfigureAwait(false);
+                        }
+                        catch (TimeoutException)
+                        {
+                            return Block(McpTimeoutReason(timeoutSeconds));
+                        }
                         if (priorResult.FailureReason is { } reason)
                             return Block(reason);
                         if (!priorResult.Skipped || hookEntry.SkipIfDormant)

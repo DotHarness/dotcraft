@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
@@ -44,6 +45,7 @@ public sealed class HookEntry
     /// </summary>
     public int Timeout { get; set; } = 30;
 
+    [JsonConverter(typeof(HookFailurePolicyConverter))]
     public string OnFailure { get; set; } = "continue";
 
     /// <summary>
@@ -106,6 +108,21 @@ public sealed class HookEntry
     public string? PluginId { get; set; }
 
     internal string? PluginRoot { get; set; }
+}
+
+internal sealed class HookFailurePolicyConverter : JsonConverter<string>
+{
+    public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String)
+            return reader.GetString()!;
+
+        reader.Skip();
+        return string.Empty;
+    }
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value);
 }
 
 /// <summary>

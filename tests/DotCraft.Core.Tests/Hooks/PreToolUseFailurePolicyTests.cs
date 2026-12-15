@@ -20,7 +20,8 @@ public sealed class PreToolUseFailurePolicyTests : IDisposable
         File.WriteAllText(loader.WorkspaceHooksPath, """
             { "hooks": {
               "PreToolUse": [{ "hooks": [
-                { "command": "echo optional" },
+                { "command": "exit 1", "onFailure": "block" },
+                { "command": "echo check", "onFailure": true },
                 { "command": "echo check", "onFailure": "block", "async": true },
                 { "command": "echo check", "onFailure": "block", "asyncRewake": true },
                 { "command": "echo check", "onFailure": "invalid" }
@@ -29,9 +30,13 @@ public sealed class PreToolUseFailurePolicyTests : IDisposable
             } }
             """);
 
-        var discovery = loader.Discover(new AppConfig(), _workspace.FullName);
-        Assert.Equal("echo optional", Assert.Single(discovery.Hooks).Command);
-        Assert.Equal(4, discovery.Warnings.Count);
+        var config = new AppConfig();
+        var check = Assert.Single(loader.Discover(config, _workspace.FullName).Hooks);
+        config.Hooks.State[check.Key] = new HookStateConfig { TrustedHash = check.CurrentHash };
+        var discovery = loader.Discover(config, _workspace.FullName);
+        var group = Assert.Single(discovery.RuntimeConfig.Hooks[nameof(HookEvent.PreToolUse)]);
+        Assert.Equal("exit 1", Assert.Single(group.Hooks).Command);
+        Assert.Equal(5, discovery.Warnings.Count);
     }
 
     [Fact]

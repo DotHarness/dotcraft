@@ -213,6 +213,8 @@ public sealed partial class HookRunner
         }
     }
 
+    private static string McpTimeoutReason(int seconds) => $"MCP hook timed out after {seconds}s.";
+
     private async Task<HookResult> ExecuteMcpHookAsync(
         HookEvent evt,
         HookEntry hookEntry,
@@ -272,7 +274,7 @@ public sealed partial class HookRunner
             status = "timed_out";
             result.ExitCode = 1;
             result.StdErr = $"MCP hook '{server}.{tool}' timed out after {timeoutSeconds} seconds";
-            result.FailureReason = $"MCP hook timed out after {timeoutSeconds} seconds.";
+            result.FailureReason = McpTimeoutReason(timeoutSeconds);
             WriteDebug($"[Hooks] Warning: {result.StdErr}");
         }
         catch (OperationCanceledException)

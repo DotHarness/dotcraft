@@ -155,6 +155,39 @@ public sealed class McpToolHookTests : IDisposable
     }
 
     [Fact]
+    public async Task RequiredCheckTimesOutWithoutCancellingSharedMcpCall()
+    {
+        var first = new HookEntry { Type = "mcp_tool", Server = "checks", Tool = "validate", Async = true };
+        var check = new HookEntry { Type = "mcp_tool", Server = "checks", Tool = "validate", OnFailure = "block", Timeout = 1 };
+        var pending = new TaskCompletionSource<HookMcpExecutionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runner = new HookRunner(new HooksFileConfig
+        {
+            Hooks = { [nameof(HookEvent.PreToolUse)] = [new HookMatcherGroup { Hooks = [first, check] }] }
+        }, _tempDir)
+        {
+            McpExecutor = new DelegateMcpExecutor((_, token) =>
+            {
+                started.SetResult(token);
+                return pending.Task;
+            })
+        };
+
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            var result = await runner.RunAsync(HookEvent.PreToolUse, new HookInput(), deadline.Token);
+            Assert.True(result.Blocked);
+            Assert.Contains("timed out", result.BlockReason);
+            Assert.False((await started.Task.WaitAsync(deadline.Token)).IsCancellationRequested);
+        }
+        finally
+        {
+            pending.SetResult(new HookMcpExecutionResult(Succeeded: true));
+        }
+    }
+
+    [Fact]
     public async Task HookRunner_DeduplicatesIdenticalMcpToolHooksWithoutFoldingArgumentCase()
     {
         var config = new HooksFileConfig
