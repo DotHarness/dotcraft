@@ -1,6 +1,6 @@
 <div align="center">
 
-<img alt="DotCraft: an agent runtime you embed and extend. Open-source agent desktop app, and the runtime behind it. The desktop app on the orbit project, where two subagents have finished and the agent is running the contrast audit." src="https://github.com/DotHarness/resources/raw/master/dotcraft/readme/hero.webp" width="830">
+<img alt="DotCraft: the open-source agent built on .NET. The desktop app, and the runtime behind it. The desktop app on the orbit project, where two subagents have finished and the agent is running the contrast audit." src="https://github.com/DotHarness/resources/raw/master/dotcraft/readme/hero.webp" width="830">
 
 [![Release](https://img.shields.io/github/v/release/DotHarness/dotcraft)](https://github.com/DotHarness/dotcraft/releases)
 [![NuGet](https://img.shields.io/nuget/v/DotCraft.Harness?logo=nuget&label=NuGet)](https://www.nuget.org/profiles/DotHarness)
@@ -12,12 +12,12 @@
 
 </div>
 
-DotCraft is an open-source agent runtime that runs on your own machine. Use the desktop app to code and get work done, keep up with it from your phone, or build the same agent into your own apps and extend it with plugins.
+DotCraft is the open-source agent built on .NET. Use the desktop app to code and get work done, keep up with it from your phone, or build the same agent into your own apps and extend it with plugins.
 
 ## Why DotCraft
 
+- **Built the .NET way.** Embed the runtime behind DotCraft Desktop in your .NET app, or connect an existing product through the SDKs and MCP. .NET extensions add tools and lifecycle logic, and the agent can write one and swap it in while the host keeps running. React plugins reshape Desktop's interface.
 - **One agent, many doors.** Desktop, the CLI, your IDE, your phone and chat bots share one workspace, so a task started in one can be picked up in another. Connect Desktop to DotCraft on a server over SSH, or let the agent work on another computer through Satellite.
-- **Yours to build on.** Embed the runtime behind DotCraft Desktop in your .NET app, or connect an existing product through the SDKs and MCP. .NET extensions add tools and lifecycle logic, and the agent can write one and swap it in while the host keeps running. React plugins reshape Desktop's interface.
 - **Your deployment, your costs.** Run it on your machine or your own server, with any compatible model provider or your ChatGPT subscription. Byte-stable prompt prefixes let providers reuse their cache.
 - **One set of keys for the team.** One machine holds the API keys and sign-ins; DotCraft on everyone else's machine calls models through it, without storing keys or reaching providers directly.
 
@@ -57,7 +57,7 @@ A workbench where the agent plans in your project, hands parts to subagents, and
 - **Computer Use** lets the agent operate the Windows apps you allow.
 - **Agent Builder** turns a description into a reusable agent.
 - **Automations**, **Goals**, **Dreams** and **Dynamic Workflows** keep work moving when you are away.
-- **Your pet** lives on the composer and finds things to wear while agents work.
+- **Your pet** lives on the composer and finds things to wear while agents work. Put it on your desktop to see which chats are thinking, waiting for your approval, or ready.
 
 [Desktop guide](https://www.dotcraft.net/start/desktop) · [Subagents](https://www.dotcraft.net/guide/subagents) · [Agent profiles](https://www.dotcraft.net/guide/agent-profiles) · [Automations](https://www.dotcraft.net/guide/automations)
 

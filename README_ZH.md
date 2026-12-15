@@ -1,6 +1,6 @@
 <div align="center">
 
-<img alt="DotCraft：可嵌入、可扩展的 Agent Runtime，开源的 Agent 桌面应用及其背后的运行时。桌面应用打开 orbit 项目，两个子智能体已完成，Agent 正在运行对比度检查。" src="https://github.com/DotHarness/resources/raw/master/dotcraft/readme/hero.webp" width="830">
+<img alt="DotCraft：基于 .NET 的开源 Agent，桌面应用及其背后的运行时。桌面应用打开 orbit 项目，两个 subagent 已完成，Agent 正在运行对比度检查。" src="https://github.com/DotHarness/resources/raw/master/dotcraft/readme/hero.webp" width="830">
 
 [![Release](https://img.shields.io/github/v/release/DotHarness/dotcraft)](https://github.com/DotHarness/dotcraft/releases)
 [![NuGet](https://img.shields.io/nuget/v/DotCraft.Harness?logo=nuget&label=NuGet)](https://www.nuget.org/profiles/DotHarness)
@@ -12,12 +12,12 @@
 
 </div>
 
-DotCraft 是一个开源的 Agent Runtime，运行在你自己的机器上。用桌面应用写代码、处理日常工作，在手机上随时跟进；也可以把同一个 Agent 装进你自己的应用，再用插件扩展它。
+DotCraft 是基于 .NET 的开源 Agent。用桌面应用写代码、处理日常工作，在手机上随时跟进，也可以把同一个 Agent 装进你自己的应用，再用插件扩展它。
 
-## 为什么选择 DotCraft？
+## 为什么选择 DotCraft
 
+- **.NET 原生：** 把 DotCraft Desktop 背后的运行时嵌入你的 .NET 应用，或通过 SDK 和 MCP 接入现有产品。.NET 扩展可以添加工具和生命周期逻辑，Agent 能自己编写插件，并在宿主运行时直接替换。React 插件可以改造 Desktop 的界面。
 - **一个 Agent，多个入口：** Desktop、CLI、IDE、手机和聊天机器人共用同一个工作区，在一处开始的任务可以在另一处接着做。你还可以通过 SSH 连接服务器上的 DotCraft，或借助卫星让 Agent 在另一台电脑上工作。
-- **可以在它之上构建：** 把 DotCraft Desktop 背后的运行时嵌入你的 .NET 应用，或通过 SDK 和 MCP 接入现有产品。.NET 扩展可以添加工具和生命周期逻辑，Agent 能自己编写插件，并在宿主运行时直接替换。React 插件可以改造 Desktop 的界面。
 - **部署和成本由你掌控：** 在本地或自己的服务器上运行，选用兼容的模型提供商或 ChatGPT 订阅。提示词前缀保持逐字节稳定，提高缓存复用率。
 - **团队共享模型：** 在一台机器上集中保存 API key 和登录，团队其他机器上的 DotCraft 都通过它调用模型，无需各自保存密钥或直连模型提供商。
 
@@ -45,21 +45,21 @@ irm https://www.dotcraft.net/install.ps1 | iex
 
 ## Desktop
 
-<p align="center"><a href="https://www.dotcraft.net/zh/start/desktop"><img src="https://github.com/DotHarness/resources/raw/master/dotcraft/readme/desktop.webp" width="830" alt="DotCraft Desktop 上的「Plan: ship dark mode」：Theme toggle 和 Snapshot key screens 两个子智能体已完成，Agent 正在运行 npm run test:contrast，跑完才算完成。"></a></p>
+<p align="center"><a href="https://www.dotcraft.net/zh/start/desktop"><img src="https://github.com/DotHarness/resources/raw/master/dotcraft/readme/desktop.webp" width="830" alt="DotCraft Desktop 上的「Plan: ship dark mode」：Theme toggle 和 Snapshot key screens 两个 subagent 已完成，Agent 正在运行 npm run test:contrast，跑完才算完成。"></a></p>
 
-一个工作台：Agent 在你的项目里做计划，把任务拆给子智能体，确认结果没问题后才告诉你完成了。
+一个工作台：Agent 在你的项目里做计划，把任务拆给 subagent，确认结果没问题后才告诉你完成了。
 
 **开箱即用**
 
 - **Plan** 先列出步骤，等你确认再动手。
-- **子智能体** 把任务拆开，并行处理各个部分。
+- **Subagents** 把任务拆开，并行处理各个部分。
 - **应用内浏览器** 打开你的应用，让 Agent 自己检查改动；你也可以直接指着页面上的任何地方提修改。
 - **电脑操控** 让 Agent 操作你允许的 Windows 应用。
 - **Agent Builder** 把一段描述变成可复用的 Agent。
 - **Automations**、**Goals**、**Dreams** 和 **Dynamic Workflows** 在你离开时也让工作继续推进。
-- **你的宠物** 待在输入框上，在 Agent 工作时找到可以穿戴的道具。
+- **你的桌宠** 待在输入框上，在 Agent 工作时找到可以穿戴的道具。放到桌面后，还能看到每个对话是在思考、等你批准，还是已经就绪。
 
-[Desktop 指南](https://www.dotcraft.net/zh/start/desktop) · [子智能体](https://www.dotcraft.net/zh/guide/subagents) · [Agent Profiles](https://www.dotcraft.net/zh/guide/agent-profiles) · [Automations](https://www.dotcraft.net/zh/guide/automations)
+[Desktop 指南](https://www.dotcraft.net/zh/start/desktop) · [Subagents](https://www.dotcraft.net/zh/guide/subagents) · [Agent Profiles](https://www.dotcraft.net/zh/guide/agent-profiles) · [Automations](https://www.dotcraft.net/zh/guide/automations)
 
 ## 手机 App
 

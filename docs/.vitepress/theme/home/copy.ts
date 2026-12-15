@@ -56,8 +56,8 @@ function products(rows: [ProductId, string, string, string][]): Product[] {
 export const homeCopy = {
   en: {
     hero: {
-      eyebrow: 'Open source, built on .NET 10',
-      lines: ['An agent runtime you', 'embed and extend'],
+      eyebrow: 'Windows · macOS · Linux · Android',
+      lines: ['The open-source agent', 'built on .NET'],
       stop: '.'
     },
     start: 'Get started',
@@ -111,8 +111,8 @@ export const homeCopy = {
   },
   zh: {
     hero: {
-      eyebrow: '开源，基于 .NET 10 构建',
-      lines: ['可嵌入、可扩展的', 'Agent Runtime'],
+      eyebrow: 'Windows · macOS · Linux · Android',
+      lines: ['基于 .NET 的', '开源 Agent'],
       stop: '。'
     },
     start: '开始使用',
