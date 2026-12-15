@@ -484,7 +484,7 @@ public sealed partial class SessionServiceNativeCompactionTests : IDisposable
             if (Failure is not null)
                 throw Failure;
             if (string.Equals(request.Model, FailCompactionForModel, StringComparison.Ordinal))
-                throw new IOException("previous model unavailable");
+                throw new ChatGptResponsesCompactProviderException("model_not_found", "previous model unavailable");
             return new ChatGptResponsesCompactResponse
             {
                 Output = [JsonSerializer.SerializeToElement(new { type = "compaction", encrypted_content = "encrypted-test" })]

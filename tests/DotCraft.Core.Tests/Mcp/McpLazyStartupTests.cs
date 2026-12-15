@@ -1,5 +1,6 @@
 using DotCraft.Configuration;
 using DotCraft.Mcp;
+using DotCraft.Tests.Providers;
 using DotCraft.Tools;
 using Microsoft.Extensions.AI;
 using Xunit;
@@ -113,6 +114,54 @@ public sealed class McpLazyStartupTests
         await manager.ConnectAsync([_server]);
         await manager.WaitForStartupCompletionAsync();
         Assert.Equal(expected, Assert.Single(await manager.ListStatusesAsync()).StartupState);
+    }
+
+    [Fact]
+    public async Task HttpStartup_RetriesOncePerTurnWithBackoffAfterRepeatedFailure()
+    {
+        var clock = new RetryTestClock();
+        var attempts = 0;
+        _server.Transport = "streamableHttp";
+        _server.Url = "https://example.invalid/mcp";
+        await using var manager = new McpClientManager((_, _) =>
+        {
+            if (++attempts <= 3)
+                throw new HttpRequestException("Busy", null, System.Net.HttpStatusCode.TooManyRequests);
+            return Task.FromResult(Result());
+        }) { StartupClock = clock };
+        await manager.ConnectAsync([_server]);
+        await manager.EnsureServerReadyAsync(_server.Name);
+        await manager.WaitForOptionalCatalogAsync(CancellationToken.None);
+        Assert.Equal(2, attempts);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await manager.WaitForOptionalCatalogAsync(CancellationToken.None);
+        Assert.Equal(3, attempts);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await manager.WaitForOptionalCatalogAsync(CancellationToken.None);
+        Assert.Equal(3, attempts);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await manager.WaitForOptionalCatalogAsync(CancellationToken.None);
+        Assert.NotEmpty(manager.Tools);
+    }
+
+    [Theory]
+    [InlineData("streamableHttp", 401)]
+    [InlineData("streamableHttp", 404)]
+    [InlineData("stdio", 503)]
+    public async Task TurnPreparation_LeavesOtherStartupFailuresAlone(string transport, int status)
+    {
+        var attempts = 0;
+        _server.Transport = transport;
+        _server.Url = "https://example.invalid/mcp";
+        await using var manager = new McpClientManager((_, _) =>
+        {
+            attempts++;
+            throw new HttpRequestException("Failed", null, (System.Net.HttpStatusCode)status);
+        });
+        await manager.ConnectAsync([_server]);
+        await manager.EnsureServerReadyAsync(_server.Name);
+        await manager.WaitForOptionalCatalogAsync(CancellationToken.None);
+        Assert.Equal(1, attempts);
     }
 
     private async Task WarmAsync()

@@ -410,6 +410,48 @@ public sealed class ChatGptResponsesCompactBackendTests
         Assert.Equal(1, transport.CallCount);
     }
 
+    [Theory]
+    [InlineData(ProviderCompactionPhase.PreTurn, 0, 1)]
+    [InlineData(ProviderCompactionPhase.PostTurn, 5, 3)]
+    public async Task Compactor_StopsAtStreamRetryLimit(ProviderCompactionPhase phase, int limit, int expectedCalls)
+    {
+        var transport = new FakeTransport(CompactionResponseJson);
+        for (var i = 0; i < expectedCalls; i++)
+            transport.Rejections.Enqueue(new IOException("Connection reset"));
+        var compactor = new OpenAIResponsesCompactor("gpt-test", false, transport, streamMaxRetries: limit);
+        var input = OverflowingInput() with { Phase = phase };
+
+        await Assert.ThrowsAsync<IOException>(() => compactor.CompactAsync(input, [], null, CancellationToken.None));
+        Assert.Equal(expectedCalls, transport.CallCount);
+    }
+
+    [Fact]
+    public async Task Compactor_CancelsDuringProviderRetryWait()
+    {
+        var transport = new FakeTransport(CompactionResponseJson);
+        var failure = new ProviderFailure(ProviderFailureKind.InternalServerError, ServerRetryAfter: TimeSpan.FromMinutes(1));
+        transport.Rejections.Enqueue(new ProviderFailureException(failure, new IOException()));
+        using var cancellation = new CancellationTokenSource();
+        var compactor = new OpenAIResponsesCompactor("gpt-test", false, transport);
+        var pending = compactor.CompactAsync(OverflowingInput(), [], null, cancellation.Token);
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(1, transport.CallCount);
+    }
+
+    [Fact]
+    public async Task Compactor_InputRefitDoesNotResetStreamRetryBudget()
+    {
+        var transport = new FakeTransport(CompactionResponseJson);
+        transport.Rejections.Enqueue(new IOException("First disconnect"));
+        transport.Rejections.Enqueue(new InvalidOperationException("context_length_exceeded"));
+        transport.Rejections.Enqueue(new IOException("Second disconnect"));
+        var compactor = new OpenAIResponsesCompactor("gpt-test", false, transport, streamMaxRetries: 1);
+
+        await Assert.ThrowsAsync<IOException>(() => compactor.CompactAsync(OverflowingInput(), [], null, CancellationToken.None));
+        Assert.Equal([4, 4, 2], transport.Requests.Select(request => request.Input.Count));
+    }
+
     [Fact]
     public async Task Compactor_DoesNotRetryOtherProviderErrors()
     {

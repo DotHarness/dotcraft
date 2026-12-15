@@ -121,7 +121,10 @@ public sealed record ProviderNativeCompactionInput(
     IReadOnlyList<ProviderHistoryItem> Items,
     int CoveredMessageCount,
     string? CoveredThroughTurnId,
-    int? RequestTokenLimit = null);
+    int? RequestTokenLimit = null)
+{
+    public ProviderCompactionPhase Phase { get; init; }
+}
 
 /// <summary>Opaque provider-native history produced by a compaction backend.</summary>
 public sealed record ProviderNativeCompactionReplacement(

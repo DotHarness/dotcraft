@@ -59,6 +59,8 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
         public IAsyncDisposable? Client { get; set; }
         public McpClient? ProtocolClient { get; set; }
         public bool RetryOnNextPreparation { get; set; }
+        public int HttpStartupRetries { get; set; }
+        public long? HttpStartupFailedAt { get; set; }
         public bool HasSessionId { get; set; }
         public McpServerStatusSnapshot Status { get; set; } = new();
         public List<AIFunction> CachedTools { get; set; } = [];
@@ -797,7 +799,7 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
         long generation,
         McpServerStatusSnapshot status,
         McpConnectionResult? result,
-        bool retryOnNextPreparation,
+        Exception? startupFailure,
         CancellationToken cancellationToken)
     {
         IAsyncDisposable? previousClient = null;
@@ -810,7 +812,9 @@ public sealed partial class McpClientManager : IMcpToolInvocationCoordinator, IA
             if (!_disposed && _servers.TryGetValue(config.Name, out var state) && state.Generation == generation)
             {
                 previousClient = state.Client;
-                state.RetryOnNextPreparation = retryOnNextPreparation;
+                state.RetryOnNextPreparation = startupFailure is McpSharedDiscoveryDisconnectedException;
+                if (config.NormalizedTransport == "streamableHttp" && IsTransientHttpStartupFailure(startupFailure))
+                    state.HttpStartupFailedAt = StartupClock.GetTimestamp();
                 state.Status = status;
                 state.Status.Origin = state.Config.Origin.Clone();
                 ApplyDiscoveryUnsafe(state, result);

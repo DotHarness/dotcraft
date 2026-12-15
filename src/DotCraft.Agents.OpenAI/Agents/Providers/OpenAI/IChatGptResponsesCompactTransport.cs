@@ -49,8 +49,9 @@ internal sealed class SdkChatGptResponsesCompactTransport(ResponsesClient respon
             }).ConfigureAwait(false);
             using var response = result.GetRawResponse();
             statusCode = response.Status;
-            if (response.ContentStream == null)
-                throw Invalid("Responses SSE response did not contain a content stream.");
+            response.Headers.TryGetValue("Content-Type", out var contentType);
+            if (response.ContentStream == null || contentType?.StartsWith("text/event-stream", StringComparison.OrdinalIgnoreCase) == false)
+                throw Invalid("Expected a Responses event stream.");
             completed = await ReadResponseAsync(response.ContentStream, cancellationToken).ConfigureAwait(false);
             status = "completed";
             failureReason = null;
@@ -109,12 +110,12 @@ internal sealed class SdkChatGptResponsesCompactTransport(ResponsesClient respon
         Stream stream, CancellationToken cancellationToken)
     {
         var output = new List<JsonElement>();
-        try
+        await foreach (var (data, atEof) in ResponsesSseReader.ReadDataAsync(stream, cancellationToken).ConfigureAwait(false))
         {
-            await foreach (var data in ResponsesSseReader.ReadDataAsync(stream, cancellationToken).ConfigureAwait(false))
+            try
             {
                 if (data == "[DONE]")
-                    break;
+                    throw Invalid("Stream ended before response.completed.");
                 var update = JsonSerializer.Deserialize<CompactStreamEvent>(data, ChatGptResponsesCompactJson.Options)
                     ?? throw Invalid("Empty stream event.");
                 switch (update.Type)
@@ -156,12 +157,16 @@ internal sealed class SdkChatGptResponsesCompactTransport(ResponsesClient respon
                         throw Invalid("Stream event type is required.");
                 }
             }
+            catch (JsonException ex) when (atEof)
+            {
+                throw new EndOfStreamException("Stream ended during a Responses SSE event.", ex);
+            }
+            catch (JsonException ex)
+            {
+                throw new InvalidDataException("provider_compaction_invalid_response: Malformed Responses SSE event.", ex);
+            }
         }
-        catch (JsonException ex)
-        {
-            throw new InvalidDataException("provider_compaction_invalid_response: Malformed Responses SSE event.", ex);
-        }
-        throw Invalid("Stream ended before response.completed.");
+        throw new EndOfStreamException("Stream ended before response.completed.");
     }
 
     private static InvalidDataException Invalid(string message) =>

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.19.0 |
+| Version | 0.20.0 |
 | Status | Living |
-| Date | 2026-12-14 |
+| Date | 2026-12-15 |
 | Scope | Agent tools, authority binding, execution, session projection, and interactive presentation |
 
 ## 1. Purpose
@@ -438,6 +438,8 @@ Workspace startup and configuration changes resolve server declarations without 
 Each thread that uses MCP owns its tool catalog, call authority, and connection leases. Child threads and forks inherit configuration and acquire their own leases. Leases span Turns and agent rebuilds as described in [Session Core §12.4](session-core.md#124-mcp-lifecycle). Profile-only tasks do not start servers they cannot use.
 
 Threads in the same workspace host share a local stdio process when the server negotiates MCP `2026-07-28`, connection identity and effective launch inputs match, and startup does not require thread-specific input. Servers using `initialize` keep independent processes. A shared connection does not isolate server application state stored in the process. Request continuations and cancellation belong to the issuing thread. Concurrent acquisitions can share a startup without letting one thread's cancellation interrupt other owners. An independent launch after sharing is declined gets its own startup timeout and remains subject to the acquiring thread's cancellation. The host stops the process when its last lease is released. Preparation replaces a terminated connection without replaying its tool calls. If a shared connection terminates during tool discovery, the joining thread reports the failure for that attempt and acquires a connection on its next preparation.
+
+At Turn admission, each server whose Streamable HTTP startup or tool discovery returned 408, 429, 500, 502, 503, or 504 can retry once within the usual discovery window. The first retry is eligible immediately. Subsequent retries back off from one second, doubling to a maximum of 30 seconds. Recovery keeps the resulting catalog local to the thread and never replays tool calls.
 
 After a successful plugin contribution change, AppServer marks loaded active threads' MCP runtimes for background refresh and continues plugin finalization. Each thread coalesces refresh requests and reconciles its MCP connections independently of model Agent construction. MCP use waits for configuration reconciliation, not for all new servers to finish discovery. Subsequent Agent construction publishes the updated tool snapshot. Refresh startup does not occupy the thread command dispatcher, and thread release cancels and awaits its refresh work.
 

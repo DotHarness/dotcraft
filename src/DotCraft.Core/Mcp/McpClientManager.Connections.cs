@@ -254,7 +254,7 @@ public sealed partial class McpClientManager
         {
             await UpdateStatusAsync(config.Name, generation, CreateStatus(config, "starting"), lifetimeToken);
             McpServerStatusSnapshot status;
-            var retryOnNextPreparation = false;
+            Exception? startupFailure = null;
             var startup = new Stopwatch();
             try
             {
@@ -293,20 +293,21 @@ public sealed partial class McpClientManager
             {
                 status = CreateStatus(config, "error");
                 status.LastError = ex.Message;
-                retryOnNextPreparation = ex is McpSharedDiscoveryDisconnectedException;
                 if (FindAuthenticationRequired(ex) is { } authenticationRequired)
                 {
                     status.AuthStatus = McpAuthenticationStatuses.NotLoggedIn;
                     status.FailureReason = authenticationRequired.ReauthenticationRequired
                         ? "reauthenticationRequired" : null;
                 }
+                else
+                    startupFailure = ex;
                 _logger?.LogError(ex, "MCP connection to {ServerName} failed", config.Name);
             }
 
             if (startup.IsRunning)
                 status.StartupDurationMs = startup.ElapsedMilliseconds;
             var accepted = await ApplyConnectResultAsync(config, generation, status,
-                status.StartupState == "ready" ? result : null, retryOnNextPreparation, lifetimeToken);
+                status.StartupState == "ready" ? result : null, startupFailure, lifetimeToken);
             if (accepted)
                 result = null;
         }
