@@ -1678,6 +1678,8 @@ export const MESSAGES_JA = {
   'settings.autoCompactWindow.description': '自動のチャットはこのサイズで圧縮され、モデルのウィンドウを超えません。',
   'settings.autoCompactWindow.auto': '自動',
   'settings.autoCompactWindow.saveFailed': '自動圧縮のサイズを保存できませんでした: {{error}}',
+  'settings.backgroundCompaction.label': 'バックグラウンドで自動圧縮',
+  'settings.backgroundCompaction.description': 'あらかじめ要約を作成し、圧縮時の待ち時間を短くします。',
   'settings.idleCompaction.label': 'チャットを使っていない間に圧縮',
   'settings.idleCompaction.description': '長いチャットを要約して、再開時の使用量を抑えます。',
   'settings.saveThemeFailed': 'テーマの保存に失敗しました: {{error}}',

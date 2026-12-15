@@ -87,4 +87,6 @@ DotCraft 采用原生压缩。其他符合条件的对话使用内置摘要功�
 如需仅关闭空闲压缩，请将 `Compaction.IdleCompactionEnabled` 设为 `false`。
 
 即使最终没用到压缩结果，两类后台请求也都计入模型用量。要保留自动压缩但不发起这类后台请求，
-请在全局或工作区的 `config.json` 中将 `Compaction.PrecomputeCompactionEnabled` 设为 `false`。
+可以在桌面端的**设置 › 常规 › 智能体**中关闭**后台自动压缩**，也可以在全局或工作区的
+`config.json` 中将 `Compaction.PrecomputeCompactionEnabled` 设为 `false`。
+重新开启后，**空闲时压缩对话**会恢复到之前的设置。

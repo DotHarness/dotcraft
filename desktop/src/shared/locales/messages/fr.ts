@@ -1678,6 +1678,8 @@ export const MESSAGES_FR = {
   'settings.autoCompactWindow.description': 'Les discussions en Auto sont compactées à cette taille, sans dépasser la fenêtre du modèle.',
   'settings.autoCompactWindow.auto': 'Auto',
   'settings.autoCompactWindow.saveFailed': 'Impossible d’enregistrer la taille de compactage : {{error}}',
+  'settings.backgroundCompaction.label': 'Compactage automatique en arrière-plan',
+  'settings.backgroundCompaction.description': 'Préparer un résumé à l’avance pour réduire l’attente lors du compactage.',
   'settings.idleCompaction.label': 'Compacter les discussions inactives',
   'settings.idleCompaction.description': 'Résumer les longues discussions pour réduire la consommation à la reprise.',
   'settings.saveThemeFailed': 'Échec de l\'enregistrement du thème : {{error}}',

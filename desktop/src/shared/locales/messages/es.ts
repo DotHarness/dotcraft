@@ -1678,6 +1678,8 @@ export const MESSAGES_ES = {
   'settings.autoCompactWindow.description': 'Los chats en Automático se compactan en este tamaño, sin superar la ventana del modelo.',
   'settings.autoCompactWindow.auto': 'Automático',
   'settings.autoCompactWindow.saveFailed': 'No se pudo guardar el tamaño de compactación: {{error}}',
+  'settings.backgroundCompaction.label': 'Compactación automática en segundo plano',
+  'settings.backgroundCompaction.description': 'Prepara un resumen con antelación para reducir la espera al compactar.',
   'settings.idleCompaction.label': 'Compactar chats inactivos',
   'settings.idleCompaction.description': 'Resume los chats largos para reducir el consumo al retomarlos.',
   'settings.saveThemeFailed': 'No se pudo guardar el tema: {{error}}',

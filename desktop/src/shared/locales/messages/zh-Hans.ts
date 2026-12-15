@@ -1627,6 +1627,8 @@ export const MESSAGES_ZH_HANS = {
   'settings.autoCompactWindow.description': '设为自动的对话按此大小压缩，不超过模型窗口。',
   'settings.autoCompactWindow.auto': '自动',
   'settings.autoCompactWindow.saveFailed': '无法保存自动压缩大小：{{error}}',
+  'settings.backgroundCompaction.label': '后台自动压缩',
+  'settings.backgroundCompaction.description': '提前准备摘要，减少压缩时的等待。',
   'settings.idleCompaction.label': '空闲时压缩对话',
   'settings.idleCompaction.description': '提前总结长对话，减少继续聊天时的用量。',
   'settings.theme.dark': '深色',

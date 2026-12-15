@@ -91,5 +91,6 @@ available or in progress. Once DotCraft estimates that the cache has expired, it
 summary at the start of the next turn. To disable only idle compaction, set `Compaction.IdleCompactionEnabled` to `false`.
 
 Both kinds of background requests count toward model usage even if DotCraft never uses the result.
-To keep automatic compaction without these background requests, set `Compaction.PrecomputeCompactionEnabled`
-to `false` in your global or workspace `config.json`.
+To keep automatic compaction without these background requests, turn off **Background auto-compaction**
+under **Settings › General › Agent** in Desktop, or set `Compaction.PrecomputeCompactionEnabled`
+to `false` in your global or workspace `config.json`. Turning it back on restores your **Compact idle chats** preference.

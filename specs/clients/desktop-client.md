@@ -1062,7 +1062,8 @@ Every result opens by automation id and run id. Follow-ups locate the exact turn
 **Auto-compact**
 
 - Settings › General › Agent holds **Auto-compact at**: Auto, 1M, 500K, 400K, 300K, and a hand-set value when one is stored. It writes `Compaction.AutoCompactWindow` in the user layer, and Auto removes it. A size means what it means in a chat, and it applies to chats set to Auto only where it is below the model's Auto window, so it never raises a window ([Model Options §5](../features/model-options.md#5-context-window)). A chat's own size in Summary replaces it. Changes apply from the next request.
-- **Compact idle chats** follows the size setting. It controls `Compaction.IdleCompactionEnabled` in the user layer, on by default. Describe the benefit in one short sentence. Disable the control while saving or when automatic compaction or background preparation is disabled. Changing it does not change the size setting or ordinary background preparation.
+- **Background auto-compaction** and **Compact idle chats** follow the size setting. They control `Compaction.PrecomputeCompactionEnabled` and `Compaction.IdleCompactionEnabled` respectively in the user layer. Both default to on. Describe each benefit in one short sentence.
+- Disable both switches when automatic compaction is off or the background setting is saving. Disable the idle switch when background preparation is off or the idle setting is saving. Show unavailable features as off without overwriting the saved preferences. Changing either switch leaves the size setting alone.
 
 **New tasks**
 

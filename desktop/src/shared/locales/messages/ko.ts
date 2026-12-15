@@ -1680,6 +1680,8 @@ export const MESSAGES_KO = {
   'settings.autoCompactWindow.description': '자동으로 설정된 채팅은 이 크기에서 압축되며 모델 창을 넘지 않습니다.',
   'settings.autoCompactWindow.auto': '자동',
   'settings.autoCompactWindow.saveFailed': '자동 압축 크기를 저장하지 못했습니다: {{error}}',
+  'settings.backgroundCompaction.label': '백그라운드 자동 압축',
+  'settings.backgroundCompaction.description': '미리 요약을 준비해 압축할 때 기다리는 시간을 줄입니다.',
   'settings.idleCompaction.label': '사용하지 않는 채팅 압축',
   'settings.idleCompaction.description': '긴 대화를 요약해 다시 시작할 때 사용량을 줄입니다.',
   'settings.saveThemeFailed': '테마를 저장하지 못했습니다: {{error}}',

@@ -1678,6 +1678,8 @@ export const MESSAGES_DE = {
   'settings.autoCompactWindow.description': 'Chats auf Automatisch werden bei dieser Größe verdichtet, höchstens bis zum Modellfenster.',
   'settings.autoCompactWindow.auto': 'Automatisch',
   'settings.autoCompactWindow.saveFailed': 'Die Verdichtungsgröße konnte nicht gespeichert werden: {{error}}',
+  'settings.backgroundCompaction.label': 'Automatische Komprimierung im Hintergrund',
+  'settings.backgroundCompaction.description': 'Eine Zusammenfassung vorbereiten, um die Wartezeit beim Komprimieren zu verkürzen.',
   'settings.idleCompaction.label': 'Inaktive Chats verdichten',
   'settings.idleCompaction.description': 'Lange Chats zusammenfassen, um beim Fortsetzen weniger zu verbrauchen.',
   'settings.saveThemeFailed': 'Thema konnte nicht gespeichert werden: {{error}}',

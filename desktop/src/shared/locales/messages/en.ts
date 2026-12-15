@@ -1479,6 +1479,8 @@ export const MESSAGES_EN = {
   'settings.autoCompactWindow.description': 'Chats on Auto compact at this size, never above the model window.',
   'settings.autoCompactWindow.auto': 'Auto',
   'settings.autoCompactWindow.saveFailed': "Couldn't save the auto-compact size: {{error}}",
+  'settings.backgroundCompaction.label': 'Background auto-compaction',
+  'settings.backgroundCompaction.description': 'Prepare a summary in advance so you spend less time waiting for compaction.',
   'settings.idleCompaction.label': 'Compact idle chats',
   'settings.idleCompaction.description': 'Summarize long chats to reduce usage when you return.',
   'settings.theme.dark': 'Dark',
