@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.14.0 |
+| Version | 0.15.0 |
 | Status | Living |
-| Date | 2026-11-23 |
+| Date | 2026-12-15 |
 
 DotCraft can authenticate outgoing model requests against a user's ChatGPT subscription (Plus,
 Pro, Team, Business, Enterprise, Edu) as an alternative to a pay-as-you-go OpenAI API key. This
@@ -271,6 +271,11 @@ executing tools or appending intermediate output to live history. Exactly one ra
 and `response.completed` are required. The retained-message window followed by that item becomes
 the next canonical generation after the rollout commit.
 
+Native compaction retries the same request after a premature stream close, a `server_error`
+event, or a retryable transport failure. Input refits share the same `StreamMaxRetries` budget.
+Post-turn compaction allows at most two retries. Retry waits honor server deadlines and
+cancellation. Failed attempts discard all output.
+
 ## Responses WebSocket transport
 
 ChatGPT OAuth streaming `POST /responses` requests (sampling and compaction) prefer the Responses
@@ -349,7 +354,7 @@ otherwise it is closed.
 | 429 | Returned as that HTTP response; rate limits are retried by the turn layer |
 | Other handshake status | Returned as that HTTP response (401 enters OAuth recovery) |
 
-A request outside a stream retry scope, such as native compaction, has no retry: a transport error
+For requests outside the sampling retry scope, including native compaction, a transport error
 or 408 or 5xx status switches the session at once, and the request is resent over HTTP once any
 `retry-after` deadline has passed. Fallback state is keyed by `session-id`; an HTTP resend reuses
 the original encoded body. A cooldown never shortens an active fallback.

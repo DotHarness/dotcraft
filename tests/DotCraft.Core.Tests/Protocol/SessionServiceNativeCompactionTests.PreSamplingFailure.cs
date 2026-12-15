@@ -10,6 +10,29 @@ namespace DotCraft.Tests.Sessions.Protocol;
 public sealed partial class SessionServiceNativeCompactionTests
 {
     [Fact]
+    public async Task PreTurnCompaction_DisconnectThenSuccess_ContinuesTurnWithOneReplacement()
+    {
+        await using var factory = CreateFactory(configure: config => config.Compaction.ContextWindow = 200_000);
+        var service = CreateService(factory);
+        var thread = await service.CreateThreadAsync(new SessionIdentity
+        {
+            WorkspacePath = _workspace, ChannelName = "test", UserId = "user"
+        });
+        _provider.ReportHighUsageNextResponse = true;
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("before-disconnect")]));
+        _provider.BeforeNextCompact = _ => throw new IOException("transient disconnect");
+
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("continue-after-retry")]));
+
+        Assert.Equal(TurnStatus.Completed, (await service.GetThreadAsync(thread.Id)).Turns[^1].Status);
+        Assert.Equal(2, _provider.Compactions.Count);
+        Assert.Equal(2, _provider.Requests.Count);
+        AssertContainsOnce(_provider.Requests[^1], "continue-after-retry");
+        AssertContainsOnce(_provider.Requests[^1], "encrypted-test");
+        Assert.Single(await ReadRecordsAsync(thread.Id), record => record.ProviderHistoryReplaced?.Reason == "remote_compaction");
+    }
+
+    [Fact]
     public async Task PreSamplingCompactionFailure_ManualCompactBypassesTrippedBreakerAndPreservesNativeHistory()
     {
         await using var factory = CreateFactory(configure: config =>
@@ -185,7 +208,7 @@ public sealed partial class SessionServiceNativeCompactionTests
 
         _provider.BeforeNextCompact = _ =>
         {
-            _provider.BeforeNextCompact = _ => throw new IOException("second compaction unavailable");
+            _provider.BeforeNextCompact = _ => throw new InvalidDataException("invalid second compaction response");
             return Task.CompletedTask;
         };
         var oversizedInput = "oversized-turn-two " + string.Concat(Enumerable.Repeat("word ", 135_000));

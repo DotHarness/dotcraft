@@ -173,7 +173,8 @@ public sealed partial class OpenAIClientProvider :
             GetChatGptResponsesCompactTransport(runtime),
             rawRepresentationClient,
             runtime.UseResponsesLite ? ResolveInstallationId() : null,
-            runtime.SupportsFreeformTools);
+            runtime.SupportsFreeformTools,
+            runtime.StreamMaxRetries);
 
     IProviderConversationHistory IProviderHistorySessionFactory.CreateSession(
         EffectiveModelRuntime runtime,

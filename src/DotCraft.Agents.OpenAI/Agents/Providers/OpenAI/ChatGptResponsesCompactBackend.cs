@@ -74,9 +74,12 @@ internal sealed class OpenAIResponsesCompactor(
     IChatGptResponsesCompactTransport transport,
     IChatClient? rawRepresentationClient = null,
     string? installationId = null,
-    bool supportsFreeformTools = true) : IProviderNativeCompactor
+    bool supportsFreeformTools = true,
+    int streamMaxRetries = ModelProviderDefaults.DefaultStreamMaxRetries) : IProviderNativeCompactor
 {
     private const int MaxOverflowRetries = 3;
+    private const int MaxPostTurnRetries = 2;
+    private static readonly OpenAIProviderFailureClassifier FailureClassifier = new(isSubscriptionBackend: true);
 
     public async Task<ProviderNativeCompactionReplacement> CompactAsync(
         ProviderNativeCompactionInput input,
@@ -92,8 +95,8 @@ internal sealed class OpenAIResponsesCompactor(
         var payloads = input.Items.Select(static item => item.Payload).ToArray();
         var limit = input.RequestTokenLimit;
         var requestItems = ResponsesCompactRequestFitter.Fit(payloads, options, limit);
-        ChatGptResponsesCompactResponse response;
-        for (var attempt = 0; ; attempt++)
+
+        ChatGptResponsesCompactRequest BuildRequest()
         {
             var requestInput = ReferenceEquals(requestItems, payloads)
                 ? input
@@ -101,7 +104,7 @@ internal sealed class OpenAIResponsesCompactor(
                 {
                     Items = requestItems.Select(static (item, index) => new ProviderHistoryItem($"compact-input:{index}", item)).ToArray()
                 };
-            var body = ChatGptResponsesCompactRequestBuilder.Build(
+            return ChatGptResponsesCompactRequestBuilder.Build(
                 model,
                 requestInput,
                 neutralHistory,
@@ -110,19 +113,41 @@ internal sealed class OpenAIResponsesCompactor(
                 rawRepresentationClient,
                 installationId,
                 supportsFreeformTools);
+        }
+
+        var retryLimit = input.Phase == ProviderCompactionPhase.PostTurn
+            ? Math.Min(streamMaxRetries, MaxPostTurnRetries)
+            : streamMaxRetries;
+        var streamRetries = 0;
+        var overflowRetries = 0;
+        var body = BuildRequest();
+        ChatGptResponsesCompactResponse response;
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             using var serviceTierScope = ProviderRequestServiceTierScope.Push(body.ServiceTier);
             try
             {
                 response = await transport.CompactAsync(body, cancellationToken).ConfigureAwait(false);
                 break;
             }
-            catch (Exception ex) when (attempt < MaxOverflowRetries && CompactionErrors.IsPromptTooLong(ex))
+            catch (Exception ex) when (overflowRetries < MaxOverflowRetries && CompactionErrors.IsPromptTooLong(ex))
             {
                 limit = ResponsesCompactRequestFitter.NextLimitAfterOverflow(requestItems, options, limit, ex);
                 var refitted = ResponsesCompactRequestFitter.Fit(payloads, options, limit);
                 if (SameItems(requestItems, refitted))
                     throw;
                 requestItems = refitted;
+                overflowRetries++;
+                body = BuildRequest();
+            }
+            catch (Exception ex) when (streamRetries < retryLimit && !cancellationToken.IsCancellationRequested)
+            {
+                var failure = FailureClassifier.ClassifyCaptured(ex);
+                if (!failure.AllowsTransportReplay)
+                    throw;
+                streamRetries++;
+                await ProviderFailureCapture.WaitForRetryAsync(failure, streamRetries, cancellationToken).ConfigureAwait(false);
             }
         }
 

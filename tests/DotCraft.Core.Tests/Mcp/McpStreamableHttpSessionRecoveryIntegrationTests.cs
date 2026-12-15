@@ -11,6 +11,37 @@ namespace DotCraft.Tests.Mcp;
 
 public sealed partial class McpStreamableHttpSessionRecoveryIntegrationTests
 {
+    [Theory]
+    [InlineData("initialize")]
+    [InlineData("tools/list")]
+    public async Task TurnPreparation_ReconnectsOnlyServerWhoseStartupReturned503(string failedMethod)
+    {
+        await using var recovering = MockStreamableHttpMcpServer.Start(new() { ToolName = "recovering" });
+        await using var healthy = MockStreamableHttpMcpServer.Start(new() { ToolName = "healthy" });
+        recovering.UnavailableMethod = failedMethod;
+        await using var manager = new McpClientManager { CatalogCache = new McpToolCatalogCache() };
+        var other = CreateServerConfig(healthy);
+        other.Name = "healthy";
+        var servers = new[] { CreateServerConfig(recovering), other };
+        await manager.ConnectAsync(servers);
+        await manager.WaitForStartupCompletionAsync();
+        Assert.Single(manager.Tools);
+
+        recovering.UnavailableMethod = null;
+        await manager.WaitForOptionalCatalogAsync(CancellationToken.None);
+        await manager.EnsureServerReadyAsync(servers[0].Name);
+        Assert.Equal(2, manager.Tools.Count);
+        Assert.Single(healthy.InitializeRequests);
+        Assert.Empty(recovering.ToolCallRequests);
+
+        await using var child = new McpClientManager { CatalogCache = manager.CatalogCache, DeferCachedHttp = true };
+        await child.ConnectAsync(servers);
+        await child.WaitForStartupCompletionAsync();
+        var statuses = await child.ListStatusesAsync();
+        Assert.Contains(statuses, s => s.Name == servers[0].Name && s.StartupState == "ready");
+        Assert.Contains(statuses, s => s.Name == other.Name && s.StartupState == "idle");
+    }
+
     [Fact]
     public async Task ModernServer_UsesSdkDiscoveryWithoutSession()
     {
@@ -158,6 +189,7 @@ public sealed partial class McpStreamableHttpSessionRecoveryIntegrationTests
 
         public string Endpoint { get; }
 
+        public volatile string? UnavailableMethod;
         public int InitializeCount { get; private set; }
         public int ToolsListCount { get; private set; }
         public int ToolsCallCount { get; private set; }
@@ -244,6 +276,9 @@ public sealed partial class McpStreamableHttpSessionRecoveryIntegrationTests
             var method = root.TryGetProperty("method", out var methodElement)
                 ? methodElement.GetString()
                 : null;
+
+            if (method != null && method == UnavailableMethod)
+                return Empty(HttpStatusCode.ServiceUnavailable);
 
             return method switch
             {

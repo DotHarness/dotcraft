@@ -146,7 +146,7 @@ internal sealed partial class OpenAIResponsesProviderHistoryContext :
             return new ProviderNativeCompactionInput(
                 ProjectInputItems(input),
                 coveredMessageCount,
-                coveredThroughTurnId);
+                coveredThroughTurnId) { Phase = phase };
         }
         finally
         {

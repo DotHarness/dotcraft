@@ -13,6 +13,9 @@ internal sealed class OpenAIProviderFailureClassifier(bool isSubscriptionBackend
         if (exception is ProviderFailureException carried)
             return carried.Failure;
 
+        if (exception is ChatGptResponsesCompactProviderException { Code: "server_error" })
+            return new ProviderFailure(ProviderFailureKind.InternalServerError);
+
         var fallback = DefaultProviderFailureClassifier.Instance.Classify(exception);
         var result = FindClientResultException(exception);
         if (result is null)

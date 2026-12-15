@@ -16,6 +16,37 @@ namespace DotCraft.Tests.Agents;
 public sealed partial class OpenAIClientProviderTests
 {
     [Fact]
+    public async Task Compactor_ReplaysTransientFailuresAndReturnsOnlyTheCompletedSummary()
+    {
+        const string truncated = "data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"compaction\",\"encrypted_content\":\"failed\"}}\n\n";
+        const string failed = "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"server_error\"}}}\n\n";
+        await using var server = RecordingHttpServer.Start(
+            new RecordingHttpServer.ResponseSpec(HttpStatusCode.OK, "text/event-stream", truncated,
+                new Dictionary<string, string> { [OpenAIAuthConstants.TurnStateHeader] = "retry-state" }),
+            JsonResponse("{}", HttpStatusCode.InternalServerError),
+            new RecordingHttpServer.ResponseSpec(HttpStatusCode.OK, "text/event-stream", failed),
+            CompactSseResponse());
+        var provider = CreateOAuthProvider(Guid.NewGuid().ToString(), "account-test");
+        var runtime = OAuthRuntime(server.Endpoint) with { StreamMaxRetries = 3 };
+        using var scope = new AuxiliaryProviderRequestScope(new ProviderConversationIdentity(
+            "thread", "thread", null, null, "turn", "window", ProviderRequestKind.Compaction, 0, "user", null));
+        var input = new ProviderNativeCompactionInput(
+            [new ProviderHistoryItem("user", ReadObject("""{"type":"message","role":"user","content":[]}"""))],
+            1, "turn");
+        var replacement = await ((IProviderNativeCompactorFactory)provider).CreateCompactor(runtime)
+            .CompactAsync(input, [], null, CancellationToken.None);
+
+        Assert.Equal(4, server.Requests.Count);
+        Assert.All(server.Requests.Skip(1), request =>
+        {
+            Assert.Equal(server.Requests[0].Body, request.Body);
+            Assert.Equal("retry-state", request.Headers[OpenAIAuthConstants.TurnStateHeader]);
+        });
+        var summary = Assert.Single(replacement.Items, item => item.Payload.GetProperty("type").GetString() == "compaction");
+        Assert.Equal("YWJj", summary.Payload.GetProperty("encrypted_content").GetString());
+    }
+
+    [Fact]
     public async Task AuxiliaryRequestDoesNotReplayOrCaptureLegacyParentTurnState()
     {
         using var parentAttemptScope = ModelStreamAttemptRuntimeScope.Begin(7);
@@ -115,7 +146,6 @@ public sealed partial class OpenAIClientProviderTests
     [InlineData("data: {\"type\":\"response.failed\"}\n\n")]
     [InlineData("data: [DONE]\n\n")]
     [InlineData("data: {\"type\":\"response.completed\",\"response\":{\"id\":\"x\"}}\n\n")]
-    [InlineData("data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"compaction\"}}\n\n")]
     [InlineData("data: {invalid}\n\n")]
     [InlineData("data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"compaction\"}}\n\n" + CompactSseBody)]
     public async Task CompactTransportRejectsUnsuccessfulStreams(string stream)
