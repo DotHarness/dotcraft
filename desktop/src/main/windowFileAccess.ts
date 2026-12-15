@@ -106,6 +106,10 @@ export function windowFileAccessForSession(targetSession: Electron.Session): Win
   return binding.context ?? getWindowFileAccess(binding.registration.ownerId)
 }
 
+export function windowFileAccessRegistration(ownerId: number): object | undefined {
+  return windows.get(ownerId)
+}
+
 export function requireWindowFileAccess(ownerId: number): WindowFileAccess {
   const context = getWindowFileAccess(ownerId)
   if (!context) throw new Error('Window file access is unavailable.')

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DesktopPluginSource } from '../../shared/desktopPluginSource'
 import { DesktopPluginRuntime } from '../plugins/desktopPluginLifecycle'
 import { clearDesktopPluginRegistry, useDesktopPluginRegistry } from '../plugins/desktopPluginRegistry'
-import { observeDesktopPluginSource, prepareDesktopPluginWorkspaceChange, useDesktopPluginSource } from '../plugins/desktopPluginSource'
+import { clearDesktopPluginError, observeDesktopPluginSource, prepareDesktopPluginWorkspaceChange, reportDesktopPluginError, retryDesktopPlugins, useDesktopPluginSource } from '../plugins/desktopPluginSource'
 import { useConnectionStore } from '../stores/connectionStore'
 import { usePluginStore, type PluginEntry } from '../stores/pluginStore'
 import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
@@ -133,5 +133,134 @@ describe('plugin workspace lifecycle', () => {
     expect(useDesktopPluginRegistry.getState().generations.size).toBe(0)
     final.resolve(activation())
     await waitFor(() => expect(useDesktopPluginRegistry.getState().generations.size).toBe(1))
+  })
+
+  it('uses a fresh attempt URL namespace when a workspace switch interrupts an in-flight import', async () => {
+    const baseUrl = `dotcraft-plugin://${plugin.id}/source/${localSourceKey}/${revision}/index.mjs`
+    let rejectFirstImport!: (reason: unknown) => void
+    const firstImport = new Promise<unknown>((_resolve, reject) => { rejectFirstImport = reject })
+    const importedUrls: string[] = []
+    const importModule = vi.fn((url: string) => {
+      importedUrls.push(url)
+      if (importedUrls.length === 1) return firstImport
+      return Promise.resolve({ activate: (host: DesktopPluginHost) => activate(host) })
+    })
+    runtime = new DesktopPluginRuntime({
+      registerModule: async () => ({ entryUrl: baseUrl, styleUrls: [] }),
+      removeModule,
+      onError: reportDesktopPluginError,
+      onActivated: clearDesktopPluginError,
+      importModule
+    })
+
+    stop = observeDesktopPluginSource(runtime)
+    await waitFor(() => expect(importModule).toHaveBeenCalledTimes(1))
+    expect(importedUrls[0]).toBe(baseUrl)
+
+    prepareDesktopPluginWorkspaceChange(true)
+    usePluginStore.getState().resetForWorkspaceChange()
+    promote('b')
+    await usePluginStore.getState().fetchPlugins()
+
+    await waitFor(() => expect(useDesktopPluginRegistry.getState().generations.size).toBe(1))
+    expect(importedUrls).toEqual([
+      baseUrl,
+      `dotcraft-plugin://${plugin.id}/source/${localSourceKey}/attempt/1/${revision}/index.mjs`
+    ])
+
+    rejectFirstImport(new TypeError(`Failed to fetch dynamically imported module: ${baseUrl}`))
+    await Promise.resolve()
+    expect(useDesktopPluginSource.getState().errors).toEqual({})
+  })
+
+  it('advances the retry URL namespace after an import failure so retry recovers cleanly', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const baseUrl = `dotcraft-plugin://${plugin.id}/source/${localSourceKey}/${revision}/index.mjs`
+    const importedUrls: string[] = []
+    const importModule = vi.fn(async (url: string) => {
+      importedUrls.push(url)
+      if (importedUrls.length === 1) {
+        throw new TypeError(`Failed to fetch dynamically imported module: ${url}`)
+      }
+      return { activate: (host: DesktopPluginHost) => activate(host) }
+    })
+    runtime = new DesktopPluginRuntime({
+      registerModule: async () => ({ entryUrl: baseUrl, styleUrls: [] }),
+      removeModule,
+      onError: reportDesktopPluginError,
+      onActivated: clearDesktopPluginError,
+      importModule
+    })
+
+    try {
+      stop = observeDesktopPluginSource(runtime)
+      await waitFor(() => expect(useDesktopPluginSource.getState().errors[plugin.id]).toContain('Failed to fetch'))
+      expect(useDesktopPluginRegistry.getState().generations.size).toBe(0)
+
+      retryDesktopPlugins()
+      await waitFor(() => expect(useDesktopPluginRegistry.getState().generations.size).toBe(1))
+      expect(importedUrls).toEqual([
+        baseUrl,
+        `dotcraft-plugin://${plugin.id}/source/${localSourceKey}/attempt/1/${revision}/index.mjs`
+      ])
+      expect(useDesktopPluginSource.getState().errors).toEqual({})
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
+
+  it('advances the retry URL namespace when asynchronous activation fails or is interrupted by a workspace switch', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const baseUrl = `dotcraft-plugin://${plugin.id}/source/${localSourceKey}/${revision}/index.mjs`
+    const importedUrls: string[] = []
+    let rejectInterruptedActivation!: (reason: unknown) => void
+    const interruptedActivation = new Promise<DesktopPluginActivation>((_resolve, reject) => {
+      rejectInterruptedActivation = reject
+    })
+    const importModule = vi.fn(async (url: string) => {
+      importedUrls.push(url)
+      const call = importedUrls.length
+      return {
+        activate: async (host: DesktopPluginHost) => {
+          if (call === 1) throw new TypeError(`Failed to fetch dynamically imported module: ${new URL('./feature.mjs', url).toString()}`)
+          if (call === 2) return interruptedActivation
+          return activate(host)
+        }
+      }
+    })
+    runtime = new DesktopPluginRuntime({
+      registerModule: async () => ({ entryUrl: baseUrl, styleUrls: [] }),
+      removeModule,
+      onError: reportDesktopPluginError,
+      onActivated: clearDesktopPluginError,
+      importModule
+    })
+
+    try {
+      stop = observeDesktopPluginSource(runtime)
+      await waitFor(() => expect(useDesktopPluginSource.getState().errors[plugin.id]).toContain('Failed to fetch'))
+      expect(useDesktopPluginRegistry.getState().generations.size).toBe(0)
+
+      retryDesktopPlugins()
+      await waitFor(() => expect(importModule).toHaveBeenCalledTimes(2))
+
+      prepareDesktopPluginWorkspaceChange(true)
+      usePluginStore.getState().resetForWorkspaceChange()
+      promote('b')
+      await usePluginStore.getState().fetchPlugins()
+
+      await waitFor(() => expect(useDesktopPluginRegistry.getState().generations.size).toBe(1))
+      expect(importedUrls).toEqual([
+        baseUrl,
+        `dotcraft-plugin://${plugin.id}/source/${localSourceKey}/attempt/1/${revision}/index.mjs`,
+        `dotcraft-plugin://${plugin.id}/source/${localSourceKey}/attempt/2/${revision}/index.mjs`
+      ])
+
+      rejectInterruptedActivation(new TypeError('Failed to fetch dynamically imported module'))
+      await Promise.resolve()
+      expect(useDesktopPluginSource.getState().errors).toEqual({})
+    } finally {
+      errorSpy.mockRestore()
+    }
   })
 })

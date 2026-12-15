@@ -5,7 +5,7 @@ import { tmpdir } from 'os'
 import * as path from 'path'
 import { pathToFileURL } from 'url'
 import {
-  bindWindowFileSession, getWindowFileAccess, requireWindowFileAccess, windowFileAccessForSession
+  bindWindowFileSession, windowFileAccessForSession, windowFileAccessRegistration
 } from './windowFileAccess'
 
 export const PLUGIN_FILE_SCHEME = 'dotcraft-plugin'
@@ -90,7 +90,8 @@ export async function registerDesktopPluginModuleRoute(
   request: DesktopPluginModuleRequest,
   options: DesktopPluginModuleRouteOptions
 ): Promise<DesktopPluginModuleRoute> {
-  const context = requireWindowFileAccess(options.ownerId)
+  const registration = windowFileAccessRegistration(options.ownerId)
+  if (!registration) throw new Error('Window file access is unavailable.')
   const pluginId = normalizePluginId(request.pluginId)
   if (!pluginId) throw new Error('Desktop extension id is invalid.')
   if (!request.version) throw new Error('Desktop extension version is required.')
@@ -114,7 +115,7 @@ export async function registerDesktopPluginModuleRoute(
       ...(snapshotRoot ? { snapshotRoot } : {}),
       owners: new Set()
     }
-    if (getWindowFileAccess(options.ownerId) !== context) {
+    if (windowFileAccessRegistration(options.ownerId) !== registration) {
       disposeModuleRoute(route)
       throw new Error('Desktop extension window closed.')
     }
@@ -122,7 +123,7 @@ export async function registerDesktopPluginModuleRoute(
     if (existing) disposeModuleRoute(route)
     else moduleRoutes.set(key, route)
   }
-  if (getWindowFileAccess(options.ownerId) !== context) throw new Error('Desktop extension window closed.')
+  if (windowFileAccessRegistration(options.ownerId) !== registration) throw new Error('Desktop extension window closed.')
   moduleRoutes.get(key)!.owners.add(options.ownerId)
   return {
     entryUrl: buildPluginFileUrl(pluginId, request.revision, distRelativePath(bundle.desktop.entry), request.sourceKey),
@@ -161,19 +162,20 @@ export function buildPluginFileUrl(pluginId: string, revision: string, relativeP
 
 export async function handlePluginFileRequest(request: Request, ownerId?: number): Promise<Response> {
   try {
-    const context = getWindowFileAccess(ownerId)
-    if (!context) return new Response(null, { status: 403 })
+    if (ownerId === undefined) return new Response(null, { status: 403 })
+    const registration = windowFileAccessRegistration(ownerId)
+    if (!registration) return new Response(null, { status: 403 })
     const corsOrigin = resolveCorsOrigin(request)
     if (!corsOrigin) return new Response(null, { status: 403 })
 
     const target = pluginUrlToRoute(request.url)
     const route = moduleRoutes.get(routeKey(target.pluginId, target.revision, target.sourceKey))
-    if (!route?.owners.has(context.ownerId)) return new Response(null, { status: 403 })
+    if (!route?.owners.has(ownerId)) return new Response(null, { status: 403 })
 
     const resolvedPath = await fs.realpath(path.join(route.distRoot, ...target.relativePath.split('/')))
     if (!isPathWithin(resolvedPath, route.distRoot)) return new Response(null, { status: 403 })
-    if (!(await fs.stat(resolvedPath)).isFile() || getWindowFileAccess(context.ownerId) !== context
-      || !route.owners.has(context.ownerId)) return new Response(null, { status: 403 })
+    if (!(await fs.stat(resolvedPath)).isFile() || windowFileAccessRegistration(ownerId) !== registration
+      || !route.owners.has(ownerId)) return new Response(null, { status: 403 })
 
     const response = await net.fetch(pathToFileURL(resolvedPath).toString())
     const headers = new Headers(response.headers)
@@ -207,6 +209,11 @@ export function pluginUrlToRoute(url: string): {
     sourceKey = segments.shift()
   }
   if (sourceKey !== undefined && !/^[0-9a-f]{64}$/.test(sourceKey)) throw new Error('Invalid plugin source.')
+  if (segments[0] === 'attempt') {
+    segments.shift()
+    const attempt = segments.shift()
+    if (!attempt || !/^[1-9][0-9]*$/.test(attempt)) throw new Error('Invalid Desktop extension attempt.')
+  }
   const revision = segments.shift() ?? ''
   if (!/^[0-9a-f]{64}$/.test(revision)) throw new Error('Invalid Desktop extension URL revision.')
   return {
