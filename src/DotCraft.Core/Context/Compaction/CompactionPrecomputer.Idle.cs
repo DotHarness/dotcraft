@@ -70,7 +70,7 @@ internal sealed partial class CompactionPrecomputer
                 _task.Result is { Summary: { } summary } ready)
             {
                 var lastActivity = request.SentAt;
-                if (!_idleOnly && _started > lastActivity && summary.CachedInputTokens >= request.InputTokens)
+                if (_started > lastActivity && summary.CachedInputTokens >= request.InputTokens)
                     lastActivity = _started;
                 if (Clock.GetUtcNow() >= lastActivity + Lifetime && CompactionPrompts.IsStructuredSummary(summary.FormattedSummary))
                     expired = new(request.Key, ready, _idleOnly ? "idle" : "cacheExpired");

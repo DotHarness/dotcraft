@@ -19,11 +19,12 @@ public sealed class SessionServiceIdleCompactionTests : SessionServiceRuntimeSig
     ];
 
     [Theory]
-    [InlineData(200_000, 190_000, 0, 200_000, "idle")]
-    [InlineData(200_000, 0, 190_000, 0, "idle")]
-    [InlineData(OrdinaryThreshold, 330_000, 0, 0, "cacheExpired")]
+    [InlineData(200_000, 190_000, 0, 200_000, 114, "idle")]
+    [InlineData(200_000, 190_000, 0, 199_999, 60, "idle")]
+    [InlineData(200_000, 0, 190_000, 0, 60, "idle")]
+    [InlineData(OrdinaryThreshold, 330_000, 0, 0, 60, "cacheExpired")]
     public async Task FirstPreTurnAtExpiryReusesOnePreparedSummaryAndPreservesTheTail(
-        int input, int cacheRead, int cacheWrite, int forkRead, string expectedReason)
+        int input, int cacheRead, int cacheWrite, int forkRead, int expiryMinutes, string expectedReason)
     {
         _summary.Usage = new UsageDetails { InputTokenCount = input + 10, CachedInputTokenCount = forkRead };
         var main = new RecordingSampler(_updates);
@@ -48,7 +49,7 @@ public sealed class SessionServiceIdleCompactionTests : SessionServiceRuntimeSig
 
         Assert.Equal(1, _summary.Calls);
         Assert.Empty(await store.LoadCompactionCheckpointsAsync(thread.Id));
-        _clock.Advance(TimeSpan.FromMinutes(6));
+        _clock.Advance(TimeSpan.FromMinutes(expiryMinutes - 54));
         var events = await CollectAsync(service.SubmitInputAsync(thread.Id, [new TextContent("new request")]));
 
         Assert.Single(events, e => IsSystemEvent(e, "compacted"));
@@ -95,10 +96,13 @@ public sealed class SessionServiceIdleCompactionTests : SessionServiceRuntimeSig
     }
 
     [Theory]
-    [InlineData(3599, false)]
-    [InlineData(3600, true)]
-    public async Task WarmCacheOrNonSummaryKeepsOriginalHistory(int seconds, bool nonSummary)
+    [InlineData(60 * 60 - 1, 0, false)]
+    [InlineData(65 * 60, 200_000, false)]
+    [InlineData(114 * 60 - 1, 200_000, false)]
+    [InlineData(60 * 60, 0, true)]
+    public async Task WarmCacheOrNonSummaryKeepsOriginalHistory(int seconds, int forkRead, bool nonSummary)
     {
+        _summary.Usage = new UsageDetails { InputTokenCount = 200_010, CachedInputTokenCount = forkRead };
         _summary.NonSummary = nonSummary;
         var main = new RecordingSampler(_updates);
         await using var factory = CreateAgentFactory(main, configureConfig: Configure, compactionChatClient: _summary);

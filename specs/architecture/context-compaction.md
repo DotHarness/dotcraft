@@ -179,9 +179,9 @@ expiry.
 
 After a completed Turn, an idle Thread may prepare a local summary at 90% of the cache lifetime,
 even below the ordinary preparation threshold. Count from the sampling request, not UI activity.
-An idle summary does not renew the main request's lifetime. Ordinary background preparation
-can extend it only when the cache read covers the measured main input. A system-only hit or
-cache write alone does not qualify. Before sending, skip if the live provider, model or
+For both idle and ordinary background preparation, restart the one-hour lifetime at the
+summary request's start only if its cache read covers the entire measured main input.
+Partial reads and cache writes alone do not extend it. Before sending, skip if the live provider, model or
 effective compaction window has changed. Also skip if more than one minute late,
 busy, queued, or already preparing or holding a candidate. A new Turn, maintenance or unloading
 cancels pending scheduling. Preparation never keeps a Thread resident.
