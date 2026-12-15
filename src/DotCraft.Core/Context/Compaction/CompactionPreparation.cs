@@ -69,7 +69,7 @@ internal sealed class CompactionPreparation(
                 (usage.CachedInputTokens > 0 || usage.CacheWriteInputTokens > 0))
             {
                 var identity = context.CurrentIdentity;
-                _idle = new(_sentAt, Key(identity, snapshot.RequestFingerprint, CompactionBackendIds.LocalSummary),
+                _idle = new(_sentAt, measured.Value, Key(identity, snapshot.RequestFingerprint, CompactionBackendIds.LocalSummary),
                     snapshot, identity, context.Diagnostics);
             }
 

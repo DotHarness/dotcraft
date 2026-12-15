@@ -4,6 +4,7 @@ namespace DotCraft.Context.Compaction;
 
 internal sealed record IdleCompactionRequest(
     DateTimeOffset SentAt,
+    long InputTokens,
     string Key,
     PromptRequestSnapshot Snapshot,
     ProviderConversationIdentity Identity,
@@ -68,7 +69,9 @@ internal sealed partial class CompactionPrecomputer
             if (_key == request.Key && _task is { IsCompletedSuccessfully: true } &&
                 _task.Result is { Summary: { } summary } ready)
             {
-                var lastActivity = summary.RefreshedCache && _started > request.SentAt ? _started : request.SentAt;
+                var lastActivity = request.SentAt;
+                if (!_idleOnly && _started > lastActivity && summary.CachedInputTokens >= request.InputTokens)
+                    lastActivity = _started;
                 if (Clock.GetUtcNow() >= lastActivity + Lifetime && CompactionPrompts.IsStructuredSummary(summary.FormattedSummary))
                     expired = new(request.Key, ready, _idleOnly ? "idle" : "cacheExpired");
             }

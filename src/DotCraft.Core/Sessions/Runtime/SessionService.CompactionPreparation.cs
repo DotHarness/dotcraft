@@ -39,7 +39,10 @@ public sealed partial class SessionService
             configuration.ProviderId, configuration.Mode ?? "agent", IdleEnabled,
             snapshot => ReferenceEquals(runtime.LastPromptRequest, snapshot) && runtime.Maintenance is null &&
                 runtime.Turns.IsEmpty && !runtime.GoalContinuationStarting && !HasPendingQueuedInput(thread) &&
-                thread.Status != ThreadStatus.Archived && !HasBackgroundWork(thread.Id));
+                thread.Status != ThreadStatus.Archived && !HasBackgroundWork(thread.Id) &&
+                thread.Configuration is { } current && SameTurnModelSettings(configuration, current) &&
+                configuration.Mode == current.Mode &&
+                GetCompactionPipelineForThread(thread.Id, thread).PrecomputeSettings == pipeline.PrecomputeSettings);
     }
 
     private CompactionPrecomputer GetPrecomputer(ThreadRuntime runtime) =>

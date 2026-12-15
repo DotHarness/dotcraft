@@ -2,9 +2,10 @@ using System.Security.Cryptography;
 using System.Text;
 using DotCraft.Agents;
 using DotCraft.Configuration;
-using DotCraft.Sessions;
-using DotCraft.Tracing;
 using DotCraft.Context.Compaction;
+using DotCraft.Sessions;
+using DotCraft.Tools;
+using DotCraft.Tracing;
 using Microsoft.Extensions.AI;
 
 namespace DotCraft.Context;
@@ -143,7 +144,7 @@ public sealed class MaintenanceForkRunner(
             TurnId = snapshot.TurnId ?? identity.TurnId
         }, parentContext?.Diagnostics ?? traceCollector);
         using var retryScope = ModelStreamRetryRuntimeScope.Suppress();
-        var messages = BuildMessages(snapshot, task, messagesBeforeTask).ToList();
+        var (messages, prefixCount) = BuildMessages(snapshot, task, messagesBeforeTask);
         var options = BuildOptions(snapshot, task);
         var sessionKey = ResolveTraceSessionKey(snapshot);
         var maintenancePathKey = BuildMaintenancePathKey(snapshot, task, sessionKey);
@@ -164,7 +165,7 @@ public sealed class MaintenanceForkRunner(
             snapshot.Mode,
             snapshot.ModelId,
             snapshot.ProviderId,
-            snapshot.Messages.Count,
+            prefixCount,
             messagesBeforeTask?.Count ?? 0,
             snapshot.Tools,
             snapshot.BaseInstructionsFingerprint,
@@ -203,7 +204,7 @@ public sealed class MaintenanceForkRunner(
 
         try
         {
-            using var runtimeScope = BeginMaintenanceRuntimeScope(snapshot, sessionKey, promptCacheState);
+            using var runtimeScope = BeginMaintenanceRuntimeScope(prefixCount, sessionKey, promptCacheState);
             var response = await chatClient.GetResponseAsync(messages, options, cancellationToken);
             TokenUsageSnapshot? usage = response.Usage is null
                 ? null
@@ -251,7 +252,7 @@ public sealed class MaintenanceForkRunner(
     }
 
     private static IDisposable BeginMaintenanceRuntimeScope(
-        PromptRequestSnapshot snapshot,
+        int prefixCount,
         string sessionKey,
         MaintenanceForkPromptCacheState? promptCacheState)
     {
@@ -262,7 +263,7 @@ public sealed class MaintenanceForkRunner(
             : PromptCacheStateScope.Use(
                 promptCacheState.StateKey,
                 sessionKey,
-                new PromptCacheMaintenanceScope(snapshot.Messages.Count));
+                new PromptCacheMaintenanceScope(prefixCount));
         return new MaintenanceRuntimeScope(previousSessionKey, promptCacheScope);
     }
 
@@ -288,15 +289,18 @@ public sealed class MaintenanceForkRunner(
         }
     }
 
-    internal static IReadOnlyList<ChatMessage> BuildMessages(
+    private (List<ChatMessage> Messages, int PrefixCount) BuildMessages(
         PromptRequestSnapshot snapshot,
         MaintenanceForkTask task,
-        IReadOnlyList<ChatMessage>? messagesBeforeTask = null)
+        IReadOnlyList<ChatMessage>? messagesBeforeTask)
     {
-        var messages = MessageGrouper
-            .NormalizeFunctionCallArguments(snapshot.Messages)
-            .Select(message => message.Clone())
-            .ToList();
+        var messages = new List<ChatMessage>(snapshot.Messages.Count + (messagesBeforeTask?.Count ?? 0) + 2);
+        if (cacheOptions?.ProviderProtocol == ModelProviderProtocols.AnthropicMessages &&
+            snapshot.Tools.OfType<IDeferredToolSearchMarker>().FirstOrDefault()?.Registry is DeferredToolActivationIndex registry)
+            messages.Add(AnthropicDeferredToolCatalogChatClient.CreateCatalogMessage(registry));
+        messages.AddRange(MessageGrouper.NormalizeFunctionCallArguments(snapshot.Messages)
+            .Select(message => message.Clone()));
+        var prefixCount = messages.Count;
         if (messagesBeforeTask is { Count: > 0 })
         {
             messages.AddRange(MessageGrouper
@@ -304,7 +308,7 @@ public sealed class MaintenanceForkRunner(
                 .Select(message => message.Clone()));
         }
         messages.Add(BuildTaskMessage(task));
-        return messages;
+        return (messages, prefixCount);
     }
 
     internal static ChatMessage BuildTaskMessage(MaintenanceForkTask task) =>

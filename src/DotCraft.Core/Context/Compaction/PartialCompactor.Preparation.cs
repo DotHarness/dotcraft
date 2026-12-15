@@ -5,7 +5,7 @@ namespace DotCraft.Context.Compaction;
 
 internal sealed record PreparedLocalSummary(int PrefixCount, string PrefixFingerprint, string FormattedSummary)
 {
-    internal bool RefreshedCache { get; init; }
+    internal long CachedInputTokens { get; init; }
 }
 
 public sealed partial class PartialCompactor
@@ -35,7 +35,7 @@ public sealed partial class PartialCompactor
         return CompactionPrompts.HasSummaryContent(formatted)
             ? new PreparedLocalSummary(split, fingerprint, formatted)
             {
-                RefreshedCache = fork.TokenUsage is { CachedInputTokens: > 0 } or { CacheWriteInputTokens: > 0 }
+                CachedInputTokens = fork.TokenUsage?.CachedInputTokens ?? 0
             }
             : null;
     }

@@ -45,13 +45,13 @@ internal sealed class AnthropicDeferredToolCatalogChatClient(
 
         var prepared = new List<ChatMessage>
         {
-            new(ChatRole.User, BuildCatalog())
+            CreateCatalogMessage(registry)
         };
         prepared.AddRange(history);
         return prepared;
     }
 
-    private string BuildCatalog()
+    internal static ChatMessage CreateCatalogMessage(DeferredToolActivationIndex registry)
     {
         var builder = new StringBuilder("<available-deferred-tools>\n");
         foreach (var identity in registry.Entries.Keys.Order(StringComparer.Ordinal))
@@ -60,6 +60,6 @@ internal sealed class AnthropicDeferredToolCatalogChatClient(
             builder.Append('\n');
         }
         builder.Append("</available-deferred-tools>");
-        return builder.ToString();
+        return new ChatMessage(ChatRole.User, builder.ToString());
     }
 }

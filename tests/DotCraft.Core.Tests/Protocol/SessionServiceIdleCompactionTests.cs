@@ -19,14 +19,13 @@ public sealed class SessionServiceIdleCompactionTests : SessionServiceRuntimeSig
     ];
 
     [Theory]
-    [InlineData(200_000, 190_000, 0, false, "idle")]
-    [InlineData(200_000, 0, 190_000, false, "idle")]
-    [InlineData(200_000, 190_000, 0, true, "idle")]
-    [InlineData(OrdinaryThreshold, 330_000, 0, false, "cacheExpired")]
+    [InlineData(200_000, 190_000, 0, 200_000, "idle")]
+    [InlineData(200_000, 0, 190_000, 0, "idle")]
+    [InlineData(OrdinaryThreshold, 330_000, 0, 0, "cacheExpired")]
     public async Task FirstPreTurnAtExpiryReusesOnePreparedSummaryAndPreservesTheTail(
-        int input, int cacheRead, int cacheWrite, bool refresh, string expectedReason)
+        int input, int cacheRead, int cacheWrite, int forkRead, string expectedReason)
     {
-        _summary.Refresh = refresh;
+        _summary.Usage = new UsageDetails { InputTokenCount = input + 10, CachedInputTokenCount = forkRead };
         var main = new RecordingSampler(_updates);
         await using var factory = CreateAgentFactory(main, configureConfig: Configure, compactionChatClient: _summary);
         await using var service = CreateService(factory, main, useStreamingFunctionInvoker: true);
@@ -49,7 +48,7 @@ public sealed class SessionServiceIdleCompactionTests : SessionServiceRuntimeSig
 
         Assert.Equal(1, _summary.Calls);
         Assert.Empty(await store.LoadCompactionCheckpointsAsync(thread.Id));
-        _clock.Advance(TimeSpan.FromMinutes(refresh ? 60 : 6));
+        _clock.Advance(TimeSpan.FromMinutes(6));
         var events = await CollectAsync(service.SubmitInputAsync(thread.Id, [new TextContent("new request")]));
 
         Assert.Single(events, e => IsSystemEvent(e, "compacted"));
@@ -72,12 +71,34 @@ public sealed class SessionServiceIdleCompactionTests : SessionServiceRuntimeSig
     }
 
     [Theory]
-    [InlineData(3599, false, false)]
-    [InlineData(3600, true, false)]
-    [InlineData(3600, false, true)]
-    public async Task WarmCacheOrNonSummaryKeepsOriginalHistory(int seconds, bool refresh, bool nonSummary)
+    [InlineData(2_000, true)]
+    [InlineData(OrdinaryThreshold, false)]
+    public async Task OnlyAFullPrefixReadByOrdinaryPreparationExtendsExpiry(int forkRead, bool compactAtOneHour)
     {
-        _summary.Refresh = refresh;
+        var main = new RecordingSampler(_updates, _clock);
+        _summary.Usage = new UsageDetails
+        {
+            InputTokenCount = OrdinaryThreshold + 10,
+            CachedInputTokenCount = forkRead,
+            AdditionalCounts = new() { ["CacheWriteInputTokenCount"] = OrdinaryThreshold - forkRead }
+        };
+        await using var factory = CreateAgentFactory(main, configureConfig: Configure, compactionChatClient: _summary);
+        await using var service = CreateService(factory, main, useStreamingFunctionInvoker: true);
+        var thread = await SampleAsync(service, OrdinaryThreshold, 330_000);
+        await WaitForPreparationAsync(service, thread.Id);
+
+        _clock.Advance(TimeSpan.FromMinutes(59));
+        var events = await CollectAsync(service.SubmitInputAsync(thread.Id, [new TextContent("resume")]));
+
+        Assert.Equal(compactAtOneHour, events.Any(e => IsSystemEvent(e, "compacted")));
+        Assert.Equal(1, _summary.Calls);
+    }
+
+    [Theory]
+    [InlineData(3599, false)]
+    [InlineData(3600, true)]
+    public async Task WarmCacheOrNonSummaryKeepsOriginalHistory(int seconds, bool nonSummary)
+    {
         _summary.NonSummary = nonSummary;
         var main = new RecordingSampler(_updates);
         await using var factory = CreateAgentFactory(main, configureConfig: Configure, compactionChatClient: _summary);
@@ -115,6 +136,27 @@ public sealed class SessionServiceIdleCompactionTests : SessionServiceRuntimeSig
         Assert.DoesNotContain(events, e => IsSystemEvent(e, "compacted") || IsSystemEvent(e, "compacting"));
         Assert.Contains(main.LastMessages, m => m.Text.Contains("resume", StringComparison.Ordinal));
         Assert.Equal(1, _summary.Calls);
+    }
+
+    [Theory]
+    [InlineData("another-model", null)]
+    [InlineData(null, 300_000)]
+    public async Task ChangingModelOrWindowBeforeIdleDeadlineSkipsTheRequest(string? model, int? window)
+    {
+        var main = new RecordingSampler(_updates);
+        await using var factory = CreateAgentFactory(main, configureConfig: Configure, compactionChatClient: _summary);
+        await using var service = CreateService(factory, main, useStreamingFunctionInvoker: true);
+        var thread = await SampleAsync(service, 200_000, 190_000);
+        Assert.Equal(1, _clock.PendingTimers);
+
+        var config = ThreadConfigurationCloner.Clone(thread.Configuration!);
+        config.Model = model ?? config.Model;
+        config.AutoCompactWindow = window;
+        await service.UpdateThreadConfigurationAsync(thread.Id, config);
+        _clock.Advance(TimeSpan.FromMinutes(54));
+
+        Assert.Null(service.DebugGetRuntime(thread.Id)!.Precomputer!.Pending);
+        Assert.Equal(0, _summary.Calls);
     }
 
     [Theory]
@@ -214,13 +256,15 @@ public sealed class SessionServiceIdleCompactionTests : SessionServiceRuntimeSig
         Assert.Single(history, m => m.Text.Contains("new request", StringComparison.Ordinal));
     }
 
-    private sealed class RecordingSampler(ChatResponseUpdate[] updates) : DelegatingChatClient(new FakeChatClient(updates))
+    private sealed class RecordingSampler(ChatResponseUpdate[] updates, PromptCacheTestClock? clock = null)
+        : DelegatingChatClient(new FakeChatClient(updates))
     {
         public IReadOnlyList<ChatMessage> LastMessages { get; private set; } = [];
 
         public override IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
             IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
+            clock?.Advance(TimeSpan.FromMinutes(1));
             LastMessages = messages.ToArray();
             return base.GetStreamingResponseAsync(LastMessages, options, cancellationToken);
         }
@@ -229,7 +273,7 @@ public sealed class SessionServiceIdleCompactionTests : SessionServiceRuntimeSig
     private sealed class CountingSummary() : DelegatingChatClient(new SummaryChatClient("<summary>prepared prefix</summary>"))
     {
         public int Calls;
-        public bool Refresh;
+        public UsageDetails? Usage;
         public bool NonSummary;
         public TaskCompletionSource? Started;
 
@@ -245,8 +289,7 @@ public sealed class SessionServiceIdleCompactionTests : SessionServiceRuntimeSig
             if (NonSummary)
                 return new ChatResponse(new ChatMessage(ChatRole.Assistant, "I can help with that."));
             var response = await base.GetResponseAsync(messages, options, cancellationToken);
-            if (Refresh)
-                response.Usage = new UsageDetails { InputTokenCount = 200_010, CachedInputTokenCount = 200_000 };
+            response.Usage = Usage;
             return response;
         }
     }

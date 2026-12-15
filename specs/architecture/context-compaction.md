@@ -179,8 +179,10 @@ expiry.
 
 After a completed Turn, an idle Thread may prepare a local summary at 90% of the cache lifetime,
 even below the ordinary preparation threshold. Count from the sampling request, not UI activity.
-A successful summary request reporting reuse of that prefix extends the estimated lifetime.
-Recheck the window, settings and idle state before sending. Skip if more than one minute late,
+An idle summary does not renew the main request's lifetime. Ordinary background preparation
+can extend it only when the cache read covers the measured main input. A system-only hit or
+cache write alone does not qualify. Before sending, skip if the live provider, model or
+effective compaction window has changed. Also skip if more than one minute late,
 busy, queued, or already preparing or holding a candidate. A new Turn, maintenance or unloading
 cancels pending scheduling. Preparation never keeps a Thread resident.
 
@@ -208,8 +210,10 @@ the active Responses provider-history generation.
 ### Local summary contract
 
 Snapshot validation and replay use the unmodified provider-visible history, including images and
-instruction messages. A valid snapshot keeps its system, tools and message prefix; only the
-maintenance task is appended. Rebuilt world-state and SubAgent instruction items are excluded from
+instruction messages. A valid snapshot keeps its system, tools and message prefix. For native
+Anthropic tool search, replay the captured tool inventory before the history and include it
+in the cache boundary, not in conversation history or summary coverage. Only the maintenance
+task is appended. Rebuilt world-state and SubAgent instruction items are excluded from
 the summary's coverage and retained replacement tail, not removed from the replayed prefix. Image
 descriptions, binary omission and input trimming apply only when constructing a non-cache summary
 request or a successful replacement.
