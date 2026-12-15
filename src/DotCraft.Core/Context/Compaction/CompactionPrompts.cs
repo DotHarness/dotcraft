@@ -11,8 +11,6 @@ public static class CompactionPrompts
 
     private static readonly string BaseCompactPromptEn = EmbeddedPrompt.Read("compaction-full");
 
-    // "up_to" variant: model sees only the summarized prefix; newer messages
-    // follow after the summary in the next turn.
     private static readonly string PartialCompactUpToEn = EmbeddedPrompt.Read("compaction-partial-up-to");
 
     private const string ContinuationPrefaceEn =
@@ -24,6 +22,15 @@ public static class CompactionPrompts
         + "read the full transcript at: {0}";
 
     private const string RecentPreservedEn = "\n\nRecent messages are preserved verbatim.";
+
+    private const string SummaryHeading = "Summary:";
+
+    internal static bool HasSummaryContent(string formattedSummary) =>
+        !string.IsNullOrWhiteSpace(formattedSummary) && formattedSummary != SummaryHeading;
+
+    internal static string GetPreparedSummaryMessage(string formattedSummary) =>
+        ContinuationPrefaceEn + formattedSummary + RecentPreservedEn
+        + " The following messages may show that pending steps are already complete. Continue from there without duplicating work.";
 
     /// <summary>
     /// Returns the system-prompt text for a full-history compaction.
@@ -64,7 +71,7 @@ public static class CompactionPrompts
         if (match.Success)
         {
             var content = match.Groups[1].Value.Trim();
-            formatted = SummaryBlockRegex.Replace(formatted, $"Summary:\n{content}", 1);
+            formatted = SummaryBlockRegex.Replace(formatted, $"{SummaryHeading}\n{content}", 1);
         }
 
         formatted = MultipleBlankLinesRegex.Replace(formatted, "\n\n");

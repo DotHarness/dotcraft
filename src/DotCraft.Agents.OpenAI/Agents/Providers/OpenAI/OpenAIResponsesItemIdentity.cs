@@ -102,7 +102,8 @@ internal static class OpenAIResponsesItemIdentity
         int itemOrdinal,
         int messageItemOrdinal,
         OpenAIResponsesItemIdentityDiagnostics diagnostics,
-        bool useUuidV7 = false)
+        bool useUuidV7 = false,
+        bool persist = true)
     {
         ArgumentNullException.ThrowIfNull(message);
         var metadataKey = messageItemOrdinal == 0
@@ -110,7 +111,7 @@ internal static class OpenAIResponsesItemIdentity
             : $"{MetadataKey}.{messageItemOrdinal}";
         return Assign(
             message.AdditionalProperties,
-            properties => message.AdditionalProperties = properties,
+            persist ? properties => message.AdditionalProperties = properties : null,
             metadataKey,
             messageItemOrdinal == 0 ? message.MessageId : null,
             item,
@@ -126,12 +127,13 @@ internal static class OpenAIResponsesItemIdentity
         string prefix,
         int itemOrdinal,
         OpenAIResponsesItemIdentityDiagnostics diagnostics,
-        string? providerItemId = null)
+        string? providerItemId = null,
+        bool persist = true)
     {
         ArgumentNullException.ThrowIfNull(content);
         return Assign(
             content.AdditionalProperties,
-            properties => content.AdditionalProperties = properties,
+            persist ? properties => content.AdditionalProperties = properties : null,
             MetadataKey,
             providerItemId,
             item,
@@ -151,7 +153,7 @@ internal static class OpenAIResponsesItemIdentity
 
     private static string Assign(
         AdditionalPropertiesDictionary? properties,
-        Action<AdditionalPropertiesDictionary> setProperties,
+        Action<AdditionalPropertiesDictionary>? setProperties,
         string metadataKey,
         string? preferredItemId,
         JsonObject item,
@@ -172,11 +174,14 @@ internal static class OpenAIResponsesItemIdentity
         var generated = candidate == null;
         candidate ??= useUuidV7 ? $"{prefix}_{Guid.CreateVersion7()}" : Generate(prefix, itemOrdinal, item);
 
-        var updatedProperties = properties == null
-            ? new AdditionalPropertiesDictionary()
-            : new AdditionalPropertiesDictionary(properties);
-        updatedProperties[metadataKey] = candidate;
-        setProperties(updatedProperties);
+        if (setProperties != null)
+        {
+            var updatedProperties = properties == null
+                ? new AdditionalPropertiesDictionary()
+                : new AdditionalPropertiesDictionary(properties);
+            updatedProperties[metadataKey] = candidate;
+            setProperties(updatedProperties);
+        }
         item["id"] = candidate;
         diagnostics.Record(generated, invalidSource);
         return candidate;

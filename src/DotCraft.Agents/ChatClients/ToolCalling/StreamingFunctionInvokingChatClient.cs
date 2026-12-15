@@ -489,6 +489,8 @@ public sealed partial class StreamingFunctionInvokingChatClient(IChatClient inne
             awaitingPostToolContinuation = false;
 
             var response = updates.ToAgentResponse();
+            if (hasEffectiveProviderOutput && !hasProviderError)
+                preparation.SamplingSucceeded?.Invoke(response, SelectContextUsage(updates));
             await AgentHistoryRuntimeScope.AppendAsync(response.Messages, cancellationToken);
             (responseMessages ??= []).AddRange(response.Messages);
 

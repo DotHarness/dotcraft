@@ -38,7 +38,8 @@ internal sealed record CompactionExecutionRequest(
     bool CarryRequestOverhead = true,
     ChatOptions? Options = null,
     IProviderCompactionBridge? ProviderBridge = null,
-    Func<long, CompactionThreshold>? ThresholdEvaluator = null);
+    Func<long, CompactionThreshold>? ThresholdEvaluator = null,
+    CompactionPreparation? Preparation = null);
 
 internal sealed record CompactionExecutionResult(
     CompactionStatus Status,
@@ -56,7 +57,12 @@ internal abstract record CompactionReplacement
         IReadOnlyList<JsonElement> Items,
         int CoveredMessageCount,
         string? CoveredThroughTurnId,
-        long EstimatedTokensAfter) : CompactionReplacement;
+        long EstimatedTokensAfter) : CompactionReplacement
+    {
+        internal ProviderNativeCompactionReplacement ToProviderReplacement() =>
+            new(Protocol, Items.Select((item, index) => new ProviderHistoryItem($"compact-output:{index}", item)).ToArray(),
+                CoveredMessageCount, CoveredThroughTurnId, EstimatedTokensAfter);
+    }
 }
 
 internal interface ICompactionBackend
@@ -85,24 +91,43 @@ internal sealed class CompactionCoordinator
         _resolveFailureTracker = resolveFailureTracker ?? (_ => null);
     }
 
+    internal ICompactionBackend ResolveBackend(CompactionExecutionRequest request) =>
+        _resolveBackend(request) ?? throw new InvalidOperationException("The compaction backend resolver returned no backend.");
+
     public CompactionThreshold EvaluateThreshold(long tokens) =>
         _thresholdPipeline.EvaluateThreshold(tokens);
 
     public async Task<CompactionExecutionResult> ExecuteAsync(
         CompactionExecutionRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action? onCompacting = null)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var backend = _resolveBackend(request)
-            ?? throw new InvalidOperationException("The compaction backend resolver returned no backend.");
+        var backend = ResolveBackend(request);
         var failureTracker = _resolveFailureTracker(backend.Id);
         if (request.Trigger == CompactionTrigger.Manual)
             failureTracker?.Forget(request.ThreadId);
         else if (failureTracker?.IsTripped(request.ThreadId) == true)
+        {
+            onCompacting?.Invoke();
             return CreateCircuitBreakerResult(request, backend.Id);
+        }
 
         try
         {
+            if (request.Preparation is { } preparation)
+            {
+                var reuse = preparation.TryConsumeAsync(request, backend, cancellationToken);
+                if (!reuse.IsCompleted)
+                {
+                    onCompacting?.Invoke();
+                    onCompacting = null;
+                }
+                if (await reuse.ConfigureAwait(false) is { } prepared)
+                    return prepared;
+            }
+
+            onCompacting?.Invoke();
             var result = await backend.ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
             if (result.Status.Outcome == CompactionOutcome.Failed
                 && !string.Equals(
@@ -142,17 +167,10 @@ internal sealed class CompactionCoordinator
         var failureTracker = _resolveFailureTracker(backendId);
         try
         {
-            var items = replacement.Items
-                .Select((item, index) => new ProviderHistoryItem($"compact-output:{index}", item))
-                .ToArray();
             await bridge.ReplaceAsync(
-                    new ProviderNativeCompactionReplacement(
-                        replacement.Protocol,
-                        items,
-                        replacement.CoveredMessageCount + initialContext.Count,
-                        replacement.CoveredThroughTurnId,
-                        replacement.EstimatedTokensAfter)
+                    replacement.ToProviderReplacement() with
                     {
+                        CoveredMessageCount = replacement.CoveredMessageCount + initialContext.Count,
                         InitialContext = initialContext,
                         PreviousContext = previousContext
                     },

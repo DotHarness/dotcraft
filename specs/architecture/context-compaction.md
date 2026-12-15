@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| **Version** | 0.10.0 |
+| **Version** | 0.11.0 |
 | **Status** | Draft |
-| **Date** | 2026-12-07 |
+| **Date** | 2026-12-15 |
 | **Parent Specs** | [Session Core](session-core.md), [Model Runtime](model-runtime.md), [Canonical OpenAI Responses Provider History](responses-provider-history.md), [OpenAI Subscription Auth](openai-subscription-auth.md) |
 
 Purpose: Define the backend-neutral context compaction pipeline. This spec owns backend selection,
@@ -104,8 +104,8 @@ Each attempt follows this order:
 2. Evaluate the active context using a valid provider anchor or the selected backend's estimator.
 3. Run `PreCompact`. A blocked hook skips or fails the attempt.
 4. Capture an immutable input from the selected backend.
-5. Execute the backend once. Backend-internal bounded authentication recovery is not another
-   compaction attempt.
+5. Consume a valid prepared result or execute the backend once. Bounded authentication recovery
+   within a backend is not another compaction attempt.
 6. Validate the result without mutating live history.
 7. Persist one replacement domain, then install it from the committed recovery record.
 8. Invalidate pre-replacement token anchors and request snapshots for the replaced domain.
@@ -131,6 +131,42 @@ After a PreTurn replacement, the Turn's context items and user input are persist
 Turn's model-history batch behind the checkpoint, so a later rollback of that Turn removes only the
 batch. A PostTurn replacement is committed together with the Turn's terminal state. A PostTurn
 failure emits `compactFailed`, keeps the completed Turn, and never fails it.
+
+## Background preparation
+
+`Compaction.PrecomputeCompactionEnabled` defaults to true and requires automatic compaction.
+An interactive main Thread with server history may prepare one result per window when a successful
+sampling request uses at least 85% of the effective context window (rounded down to whole tokens)
+but remains below the automatic compaction threshold. Use the latest context measurement for
+that request. A later billing-only update does not replace it. If the request's input count is
+unknown, use the request estimate instead of cumulative billing.
+The warning buffer does not affect preparation. If automatic compaction is due at or before 85%,
+skip preparation.
+
+Preparation uses the built-in local summary or the selected native backend. It skips model handoffs, custom
+summarizers, tripped circuits and Threads with applicable PreCompact hooks. A local preparation
+requires a usable cache-sharing snapshot, skips known cold caches and never retries without cache.
+
+Preparation counts as model usage but does not change history, run hooks, emit compaction events,
+block sampling, or count failures toward the circuit breaker. It may outlive the Turn. Auto and
+reactive attempts can wait cancellably for the same request after normal admission, including any
+applicable microcompaction. Interrupting the wait leaves the shared preparation running.
+Manual attempts never use a prepared result. If the result is unavailable, stale or oversized,
+the ordinary backend handles compaction. Installation and failure semantics are the same as
+for synchronous compaction.
+
+Only a completed candidate may survive restart, as private per-Thread state outside history,
+forks, exports and search. Validate the window, effective runtime, request shape and covered prefix
+against current input before reuse. A local summary replaces only the prefix it covers. Preserve
+the current suffix exactly once and tell the model that later work can supersede the summary.
+The [Responses adapter](responses-provider-history.md) owns native suffix validation.
+Re-estimate the combined request before accepting it. A rollback, deletion, replacement, mode change
+(including at Turn admission), incompatible configuration change or disabling preparation invalidates
+obsolete work, including late results.
+A missing or unreadable candidate does not prevent recovery of the Thread.
+
+Diagnostics distinguish preparation time, lead time, foreground wait, reuse, recovery and discard
+reason without exposing candidate contents.
 
 ## Local summary backend
 
@@ -182,6 +218,8 @@ Context compaction is a short-term context-window optimization, not long-term me
   key decisions, important files read or changed, critical errors and fixes, constraints, the
   unfinished steps of the task list, and concrete next steps. A Turn that is still working through
   its task list also restores the list itself ([Session Core §12.3.2](session-core.md#1232-task-list-reminders)).
+- Preserve the user's safety constraints and authorization limits verbatim. A one-time approval
+  applies only to the action it covered.
 - The summary keeps what other chats sent apart from the user's own words. It names the chat a
   message or report came from, keeps its conditions and doubts, and never records it as something
   the user said or approved.
@@ -530,11 +568,11 @@ recovery and transport retries do not emit additional hook or Session Core lifec
 
 ## Public behavior
 
-- `Compaction.PostTurnCompactThresholdPercent` (0–100; `0` disables turn-end compaction) is the
-  pipeline's configuration field.
+- `Compaction.PostTurnCompactThresholdPercent` (0–100; `0` disables turn-end compaction) controls turn-end compaction.
 - `thread/compact/start` starts manual compaction.
 - `outcome = "partial"` reports a successful summary-producing or provider-native replacement.
-- `compacting` is followed by one terminal compaction event.
+- Auto and reactive attempts that immediately reuse a prepared result emit only the terminal event.
+  Waiting for preparation or falling back to foreground work emits `compacting` once, even if both occur.
 - Successful partial or provider-native replacement adds a persistent `SystemNotice`.
 - `contextUsage.source` is an extensible diagnostic string.
 

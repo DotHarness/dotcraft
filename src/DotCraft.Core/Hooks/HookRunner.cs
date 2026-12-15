@@ -145,6 +145,10 @@ public sealed partial class HookRunner
         }
     }
 
+    internal bool HasPreCompactHooks => Volatile.Read(ref _snapshot).RuntimeConfig.Hooks
+        .TryGetValue(nameof(HookEvent.PreCompact), out var groups) &&
+        groups.Any(group => HookToolAdapter.MatchesMatcher(group.Matcher, HookToolAdapter.Build(nameof(HookEvent.PreCompact), null)));
+
     public bool HasAnyHooks => Volatile.Read(ref _snapshot).RuntimeConfig.Hooks.Count > 0;
 
     public async Task<HookResult> RunAsync(HookEvent evt, HookInput input, CancellationToken ct)

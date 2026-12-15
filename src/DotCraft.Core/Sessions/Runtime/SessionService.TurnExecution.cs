@@ -204,6 +204,7 @@ public sealed partial class SessionService
             var turnCommitter = new TurnCommitter(this, thread, turn);
             TurnModelHistory? turnModelHistory = null;
             var reactiveCompaction = new ReactiveCompactionState();
+            CompactionPreparation? preparation = null;
             EffectiveModelRuntime? modelRuntime = null;
             ProviderMessageOrigin? admittedMessageOrigin = null;
             CompactionPipeline? admittedCompactionPipeline = null;
@@ -560,10 +561,13 @@ public sealed partial class SessionService
                     return null;
                 }
 
-                eventChannel.EmitSystemEvent(
+                void EmitCompacting() => eventChannel.EmitSystemEvent(
                     "compacting",
                     percentLeft: threshold.PercentLeft,
                     tokenCount: threshold.Tokens);
+
+                if (handoffWindow is not null || previousModelCoordinator is not null)
+                    EmitCompacting();
 
                 CompactionExecutionResult result;
                 var compactionConversationState = ProviderRequestContextScope.Current?.ConversationState;
@@ -580,12 +584,14 @@ public sealed partial class SessionService
                         lastActivityBeforeTurn,
                         compactSnapshot,
                         Options: requestOptions,
-                        ProviderBridge: ProviderRequestContextScope.Current?.Compaction);
+                        ProviderBridge: ProviderRequestContextScope.Current?.Compaction,
+                        Preparation: previousModelCoordinator is null ? preparation : null);
                     result = handoffWindow is not null
                         ? await RunContextHandoffAsync(
                             thread, turn, handoffWindow, requestOptions?.Tools?.ToList(), threshold, compactionCt)
                         : await TryCompactWithPreviousModelAsync(previousModelCoordinator, coordinator, compactionRequest, compactionCt)
-                          ?? await coordinator.ExecuteAsync(compactionRequest, compactionCt);
+                          ?? await coordinator.ExecuteAsync(compactionRequest, compactionCt,
+                              previousModelCoordinator is null ? EmitCompacting : null);
                 }
                 catch (OperationCanceledException)
                 {
@@ -1254,6 +1260,8 @@ public sealed partial class SessionService
                             ? "subagent_role_instructions_changed"
                             : null,
                         modelRuntime: modelRuntime);
+                preparation = CreateCompactionPreparation(admittedRuntime, admittedCompactionPipeline, modelRuntime,
+                    turnContext.Configuration, triggerInfo?.Kind);
                 PromptRequestSnapshot? pendingPromptRequest = null;
                 reactiveCompaction.ProviderContext = new ProviderRequestContext(
                     providerIdentity,
@@ -1262,7 +1270,11 @@ public sealed partial class SessionService
                     traceCollector,
                     providerConversationState)
                 {
-                    OnSamplingHistoryPrepared = history => PublishSampledPrompt(threadId, pendingPromptRequest, history)
+                    OnSamplingHistoryPrepared = history =>
+                    {
+                        PublishSampledPrompt(threadId, pendingPromptRequest, history);
+                        preparation?.CaptureNative();
+                    }
                 };
                 using var responsesProviderHistoryScope = responsesProviderHistoryContext == null
                     ? null
@@ -1350,6 +1362,7 @@ public sealed partial class SessionService
                                 ? (int)Math.Min(int.MaxValue, tokenTracker.LastInputTokens)
                                 : null,
                             TargetOrigin = admittedMessageOrigin,
+                            SamplingSucceeded = preparation is null ? null : preparation.SamplingSucceeded,
                             CaptureSnapshotAsync = async (snapshot, _) =>
                             {
                                 reactiveCompaction.Snapshot = snapshot;
@@ -1368,6 +1381,7 @@ public sealed partial class SessionService
                                             .Select(static item => item.Id).ToHashSet(StringComparer.Ordinal)
                                     };
                                     pendingPromptRequest = request;
+                                    preparation?.Observe(request, preparedEstimate.Estimate.Tokens, reactiveCompaction.Options);
                                     if (responsesProviderHistoryContext is null)
                                         runtime.LastPromptRequest = request;
                                     runtime.ContextComposition = ContextUsageComposition.Capture(
@@ -1777,7 +1791,6 @@ public sealed partial class SessionService
                         }
                         else
                         {
-                            eventChannel.EmitSystemEvent("compacting");
                             using var reactiveRequestKindScope = ProviderRequestContextScope.Current?
                                 .ConversationState?
                                 .OverrideRequestKind(ProviderRequestKind.Compaction);
@@ -1791,8 +1804,10 @@ public sealed partial class SessionService
                                     thread.LastActiveAt,
                                     PromptSnapshot: reactiveCompaction.Snapshot,
                                     Options: reactiveCompaction.Options,
-                                    ProviderBridge: ProviderRequestContextScope.Current?.Compaction),
-                                CancellationToken.None);
+                                    ProviderBridge: ProviderRequestContextScope.Current?.Compaction,
+                                    Preparation: preparation),
+                                executionCt,
+                                () => eventChannel.EmitSystemEvent("compacting"));
                             var status = compactExecution.Status;
                             if (status.Success)
                             {
@@ -1907,6 +1922,10 @@ public sealed partial class SessionService
                                     tokenCount: status.ThresholdAfter.Tokens);
                             }
                         }
+                    }
+                    catch (OperationCanceledException) when (executionCt.IsCancellationRequested)
+                    {
+                        eventChannel.EmitSystemEvent("compactCancelled");
                     }
                     catch (Exception compactEx)
                     {

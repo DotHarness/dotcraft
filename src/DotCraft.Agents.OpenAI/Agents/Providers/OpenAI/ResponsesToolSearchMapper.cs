@@ -453,7 +453,8 @@ internal static partial class ResponsesToolSearchMapper
         ChatOptions? options,
         IReadOnlyDictionary<string, ResponsesCallReference>? callNames = null,
         int itemOrdinalOffset = 0,
-        bool useUniqueUserItemIds = false)
+        bool useUniqueUserItemIds = false,
+        bool persistItemIds = true)
     {
         var mutableCallNames = callNames == null
             ? new Dictionary<string, ResponsesCallReference>(StringComparer.Ordinal)
@@ -464,7 +465,8 @@ internal static partial class ResponsesToolSearchMapper
             options,
             addContinuationWhenEmpty: false,
             itemOrdinalOffset,
-            useUniqueUserItemIds: useUniqueUserItemIds);
+            useUniqueUserItemIds: useUniqueUserItemIds,
+            persistItemIds: persistItemIds);
     }
 
     private static BuildInputResult BuildInput(
@@ -474,7 +476,8 @@ internal static partial class ResponsesToolSearchMapper
         bool addContinuationWhenEmpty,
         int itemOrdinalOffset = 0,
         bool supportsFreeformTools = true,
-        bool useUniqueUserItemIds = false)
+        bool useUniqueUserItemIds = false,
+        bool persistItemIds = true)
     {
         var input = new JsonArray();
         var identity = new OpenAIResponsesItemIdentityDiagnostics();
@@ -509,7 +512,8 @@ internal static partial class ResponsesToolSearchMapper
                     itemOrdinalOffset + input.Count,
                     messageItemOrdinal++,
                     identity,
-                    useUuidV7: useUniqueUserItemIds && message.Role == ChatRole.User);
+                    useUuidV7: useUniqueUserItemIds && message.Role == ChatRole.User,
+                    persist: persistItemIds);
                 input.Add(item);
                 contentParts = [];
             }
@@ -532,7 +536,8 @@ internal static partial class ResponsesToolSearchMapper
                                 "rs",
                                 itemOrdinalOffset + input.Count,
                                 identity,
-                                ReadJsonString(reasoningItem, "id"));
+                                ReadJsonString(reasoningItem, "id"),
+                                persist: persistItemIds);
                             input.Add(reasoningItem);
                         }
                         break;
@@ -562,7 +567,8 @@ internal static partial class ResponsesToolSearchMapper
                                     : "fc",
                             itemOrdinalOffset + input.Count,
                             identity,
-                            ReadJsonString(callItem, "id"));
+                            ReadJsonString(callItem, "id"),
+                            persist: persistItemIds);
                         input.Add(callItem);
                         break;
 
@@ -587,7 +593,8 @@ internal static partial class ResponsesToolSearchMapper
                             isToolSearchOutput ? "tso" : "fco",
                             itemOrdinalOffset + input.Count,
                             identity,
-                            ReadJsonString(resultItem, "id"));
+                            ReadJsonString(resultItem, "id"),
+                            persist: persistItemIds);
                         input.Add(resultItem);
                         break;
 

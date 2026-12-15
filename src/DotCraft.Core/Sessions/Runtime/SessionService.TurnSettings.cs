@@ -5,7 +5,7 @@ namespace DotCraft.Sessions;
 
 public sealed partial class SessionService
 {
-    private sealed record PreparedTurnSettings(ThreadConfiguration Configuration, bool ResourcesChanged);
+    private sealed record PreparedTurnSettings(ThreadConfiguration Configuration, bool ResourcesChanged, bool ModeChanged);
 
     private PreparedTurnSettings? PrepareTurnSettings(
         SessionThread thread, TurnSettingsOverrides? settings, string? inputMode)
@@ -35,9 +35,9 @@ public sealed partial class SessionService
         var resourcesChanged = !SameTurnModelSettings(current, candidate)
             || !string.Equals(current.Cwd, candidate.Cwd, PathComparison)
             || !RootsEqual(current.RuntimeWorkspaceRoots, candidate.RuntimeWorkspaceRoots);
-        return resourcesChanged || !string.Equals(current.Mode, candidate.Mode, StringComparison.Ordinal)
-            || current.ApprovalPolicy != candidate.ApprovalPolicy
-            ? new(candidate, resourcesChanged)
+        var modeChanged = current.Mode != candidate.Mode;
+        return resourcesChanged || modeChanged || current.ApprovalPolicy != candidate.ApprovalPolicy
+            ? new(candidate, resourcesChanged, modeChanged)
             : null;
     }
 
@@ -107,6 +107,8 @@ public sealed partial class SessionService
             MarkTurnItemsPersisted(captured);
             ThreadWorkingSet.Trim(thread);
         }
+        if (prepared.ResourcesChanged || prepared.ModeChanged)
+            GetPrecomputer(runtime).Invalidate("settings_changed");
         if (prepared.ResourcesChanged)
         {
             runtime.Agent = null;

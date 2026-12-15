@@ -1,5 +1,4 @@
-Create a concise handoff summary for the older portion of this conversation.
-This summary will precede newer messages preserved verbatim after compaction. Those newer messages are not included here.
+Summarize only the earlier part of this conversation. Recent messages will follow the summary verbatim.
 Stay below {0} tokens, and use only the length the remaining work needs.
 
 Write these sections in order, as compact bullets covering what the preserved recent messages need:

@@ -124,6 +124,21 @@ public sealed record ProviderNativeCompactionInput(
     int? RequestTokenLimit = null)
 {
     public ProviderCompactionPhase Phase { get; init; }
+    public string? PrecomputeBoundary { get; init; }
+}
+
+public interface IProviderPrecomputeBridge
+{
+    /// <summary>Freeze the input before appending the response, but materialize it only if usage warrants preparation.</summary>
+    Lazy<ProviderNativeCompactionInput?>? CapturePrecomputeInput();
+
+    ValueTask<ProviderNativeCompactionReplacement?> TryMergePrecomputedAsync(
+        string boundary,
+        ProviderNativeCompactionReplacement prepared,
+        ProviderCompactionPhase phase,
+        IReadOnlyList<ChatMessage> messages,
+        ChatOptions? options,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>Opaque provider-native history produced by a compaction backend.</summary>

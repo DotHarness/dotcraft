@@ -173,8 +173,11 @@ public sealed partial class SessionService
 
     private void InvalidatePromptRequestSnapshot(string threadId, string reason)
     {
-        if (_runtimeRegistry.TryGetRuntime(threadId, out var runtime)
-            && runtime.LastPromptRequest != null)
+        if (!_runtimeRegistry.TryGetRuntime(threadId, out var runtime))
+            return;
+        if (reason is "manual_compaction" or "auto_compaction" or "reactive_compaction" or "rollback")
+            GetPrecomputer(runtime).Invalidate(reason);
+        if (runtime.LastPromptRequest != null)
         {
             runtime.LastPromptRequest = null;
             logger?.LogDebug("Invalidated prompt request snapshot for thread {ThreadId}: {Reason}", threadId, reason);

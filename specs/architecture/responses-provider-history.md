@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| **Version** | 0.10.0 |
+| **Version** | 0.11.0 |
 | **Status** | Living |
-| **Date** | 2026-12-07 |
+| **Date** | 2026-12-15 |
 | **Parent Specs** | [Session Core](session-core.md), [Model Runtime](model-runtime.md) |
 
 Microsoft.Extensions.AI (MEAI) `ChatMessage` history is DotCraft's provider-neutral agent
@@ -76,6 +76,16 @@ Auxiliary compaction requests use the messages supplied by their caller. They re
 metadata, but they do not consume, append, abort, or otherwise mutate the active canonical
 provider-history generation. A provider-native compact backend captures its input through the
 provider compaction bridge instead of the ordinary Responses sampling adapter.
+
+A [precomputed compact](context-compaction.md) uses a frozen, committed sampling input before
+the responding items arrive. Only a complete call group can end that prefix. Consumption requires
+the same generation, window, ledger boundary and ordered prefix content. The adapter appends the
+surviving native suffix to the prepared compact window without reconstructing it from MEAI,
+including reasoning, provider item identities, unknown fields and call correlations. It maps only
+the still-uncovered local tail appropriate to the consuming phase. A changed prefix, a call crossing
+the cut, or a suffix that would require repairing or duplicating records disqualifies reuse.
+Coverage, restored context and token accounting apply to the combined window at consumption.
+Only its installation advances the generation.
 
 The turn runtime captures the MEAI baseline before the current user input enters the agent.
 Coverage includes persisted AGENTS.md messages. Native compaction and ordinary sampling use the same

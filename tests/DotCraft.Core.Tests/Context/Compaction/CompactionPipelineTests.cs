@@ -21,6 +21,25 @@ public sealed partial class CompactionPipelineTests
     };
 
     [Fact]
+    public void PrecomputeUsesEffectiveWindowIndependentlyOfWarningAndStopsAtAutoLimit()
+    {
+        var config = DefaultConfig();
+        var pipeline = new CompactionPipeline(config, new DummyChatClient());
+        Assert.True(pipeline.EvaluateThreshold(152_999).AboveWarning);
+        Assert.False(pipeline.ShouldPrecompute(152_999));
+        Assert.True(pipeline.ShouldPrecompute(153_000));
+        Assert.False(pipeline.ShouldPrecompute(167_000));
+
+        config.WarningBufferTokens = 0;
+        Assert.False(pipeline.EvaluateThreshold(153_000).AboveWarning);
+        Assert.True(pipeline.ShouldPrecompute(153_000));
+
+        config.AutoCompactTriggerCeiling = 150_000;
+        Assert.False(pipeline.ShouldPrecompute(149_999));
+        Assert.False(pipeline.ShouldPrecompute(153_000));
+    }
+
+    [Fact]
     public void EvaluateThreshold_PostTurnFollowsPercentAndAutoLimit()
     {
         var cfg = DefaultConfig();
