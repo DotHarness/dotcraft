@@ -286,7 +286,7 @@ public sealed partial class ChatGptResponsesWebSocketHandlerTests : IAsyncLifeti
         using (var response = await _client.SendAsync(CreateRequest(Body(UserItem("one"))), HttpCompletionOption.ResponseHeadersRead))
         {
             var stream = await response.Content.ReadAsStreamAsync();
-            await stream.ReadAsync(new byte[16]);
+            await stream.ReadExactlyAsync(new byte[1]);
         }
 
         var interrupt = await interrupted.Task.WaitAsync(TimeSpan.FromSeconds(5));

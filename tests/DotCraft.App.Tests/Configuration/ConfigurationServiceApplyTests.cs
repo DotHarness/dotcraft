@@ -136,6 +136,8 @@ public sealed class ConfigurationServiceApplyTests
         string[] useTimeFields =
         [
             "Compaction.AutoCompactWindow",
+            "Compaction.IdleCompactionEnabled",
+            "Compaction.PrecomputeCompactionEnabled",
             "Desktop.CustomFileHandlers",
             "InstantInterruptEnabled",
             "Memory.ConsolidationGuidance",
