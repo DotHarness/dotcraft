@@ -53,9 +53,10 @@ export function SystemNoticeBlock({ item }: SystemNoticeBlockProps): JSX.Element
 
   if (notice.kind !== 'compacted' || notice.mode === 'micro') return null
 
+  const autoTitle = notice.reason === 'idle' ? 'systemNotice.compacted.idle' : 'systemNotice.compacted.auto'
   const titleKey =
     notice.trigger === 'auto'
-      ? 'systemNotice.compacted.auto'
+      ? autoTitle
       : notice.trigger === 'manual'
         ? 'systemNotice.compacted.manual'
         : 'systemNotice.compacted.reactive'

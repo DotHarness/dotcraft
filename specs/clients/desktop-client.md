@@ -4,7 +4,7 @@
 |-------|-------|
 | **Version** | 0.22.0 |
 | **Status** | Living |
-| **Date** | 2026-12-14 |
+| **Date** | 2026-12-15 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
 | **Related Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Plugin Architecture](../architecture/plugin-architecture.md), [Hub Architecture](../architecture/hub-architecture.md), [Device Gateway](../protocols/device-gateway.md), [Remote Tool Host](../architecture/remote-tool-host.md), [Goal Design](../features/goal.md), [Session Import](../features/session-import.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
@@ -734,6 +734,7 @@ Creator mode points a thread at extending DotCraft itself: building or changing 
 
 **Compaction status and context usage**
 
+- When automatic compaction uses a prepared summary after cache expiry, keep the divider visible outside collapsed work. With reason `idle`, label the result as context compacted while idle. With `cacheExpired`, keep the usual automatic compaction label. Use only the persisted reason.
 - Manual compaction uses the conversation's compact status and context usage surfaces, without start, success, skipped, or still-running toasts. Request failures still show an error toast.
 - The live compacting divider renders in the latest visible turn's response content flow, before its bottom working/task line. It uses the same spacing as the completed compaction notice, so the working line's retained space does not separate the live divider from the response. With no visible turn, it renders once at the end of the conversation.
 - If manual compaction times out while maintenance still reports compacting, Desktop keeps the busy state and stop control and waits for the terminal `system/event`. Skipped or failed outcomes, and terminal `compactFailed`/`compactCancelled` events, show their message in the compact status surface.
@@ -1061,6 +1062,7 @@ Every result opens by automation id and run id. Follow-ups locate the exact turn
 **Auto-compact**
 
 - Settings › General › Agent holds **Auto-compact at**: Auto, 1M, 500K, 400K, 300K, and a hand-set value when one is stored. It writes `Compaction.AutoCompactWindow` in the user layer, and Auto removes it. A size means what it means in a chat, and it applies to chats set to Auto only where it is below the model's Auto window, so it never raises a window ([Model Options §5](../features/model-options.md#5-context-window)). A chat's own size in Summary replaces it. Changes apply from the next request.
+- **Compact idle chats** follows the size setting. It controls `Compaction.IdleCompactionEnabled` in the user layer, on by default. Describe the benefit in one short sentence. Disable the control while saving or when automatic compaction or background preparation is disabled. Changing it does not change the size setting or ordinary background preparation.
 
 **New tasks**
 

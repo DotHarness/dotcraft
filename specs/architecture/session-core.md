@@ -408,6 +408,7 @@ An optional `callId` identifies the actual tool invocation that requested approv
 
 - `contextHandoff`: `from` and `to`, each with `providerId` and `model`, and English `fallbackText`.
 - `compacted`: `trigger` (`auto`, `reactive`, `manual`), `mode`, `tokensBefore`, `tokensAfter`, `percentLeftAfter` (fraction of the effective context window, 0.0–1.0), `clearedToolResults`.
+  For `auto` at cache expiry, `reason` is `idle` when the summary was prepared during idle time or `cacheExpired` when ordinary background preparation supplied it. Other compactions omit `reason`. Preparation alone produces no notice.
 - `forked`: `sourceThreadId`.
 - `remoteRoute`: `reason` (`connected`, `disconnected`, `leaseLost`), `initiator` (`client`, `agent`, or `system` only with `leaseLost`), `hostId`, `hostName`, `workspaceId`, `workspaceName`.
 

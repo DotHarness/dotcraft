@@ -39,6 +39,7 @@ public sealed partial class SessionService
                 ? McpAppTransientContexts?.TakeForQueuedInput(queuedInputId) ?? []
                 : McpAppTransientContexts?.TakeForThread(threadId) ?? [];
         var lastActivityBeforeTurn = thread.LastActiveAt;
+        var expiredSummary = admittedRuntime.Precomputer?.EndIdle();
 
         var turnSeq = SessionIdGenerator.ReserveNextTurnSequence(thread);
         var turn = new SessionTurn
@@ -521,14 +522,27 @@ public sealed partial class SessionService
                 var tokenHint = usageEstimate.Tokens;
                 var coordinator = GetCompactionCoordinatorForThread(thread, modelRuntime, admittedCompactionPipeline);
                 var threshold = coordinator.EvaluateThreshold(tokenHint);
-                if (handoffWindow is null
-                    && (phase == CompactionPhase.PostTurn ? !threshold.AbovePostTurn : !threshold.AboveAuto))
+                var due = phase == CompactionPhase.PostTurn ? threshold.AbovePostTurn : threshold.AboveAuto;
+                var checkExpiry = handoffWindow is null && phase == CompactionPhase.PreTurn &&
+                    expiredSummary is not null && preparation is not null;
+                if (handoffWindow is null && !due && !checkExpiry)
                     return null;
 
                 var previousModelCoordinator = handoffWindow is null && phase == CompactionPhase.PreTurn
                     ? await ResolvePreviousModelCompactionCoordinatorAsync(
                         thread, turn, modelRuntime ?? ResolveForkModel(thread), admittedCompactionPipeline, compactionCt)
                     : null;
+
+                var compactionRequest = new CompactionExecutionRequest(
+                    CompactionTrigger.Auto, phase, compactHistory, threadId, tokenHint, lastActivityBeforeTurn,
+                    compactSnapshot, Options: requestOptions, ProviderBridge: ProviderRequestContextScope.Current?.Compaction,
+                    Preparation: previousModelCoordinator is null ? preparation : null);
+                var onExpiry = checkExpiry && previousModelCoordinator is null
+                    ? await preparation!.TryConsumeAsync(compactionRequest, coordinator.ResolveBackend(compactionRequest),
+                        compactionCt, expiredSummary)
+                    : null;
+                if (handoffWindow is null && !due && onExpiry is null)
+                    return null;
 
                 var preCompactUsage = CreateContextUsageSnapshot(
                     threadId,
@@ -575,21 +589,10 @@ public sealed partial class SessionService
                 {
                     using var requestKindScope = compactionConversationState?.OverrideRequestKind(
                         ProviderRequestKind.Compaction);
-                    var compactionRequest = new CompactionExecutionRequest(
-                        CompactionTrigger.Auto,
-                        phase,
-                        compactHistory,
-                        threadId,
-                        tokenHint,
-                        lastActivityBeforeTurn,
-                        compactSnapshot,
-                        Options: requestOptions,
-                        ProviderBridge: ProviderRequestContextScope.Current?.Compaction,
-                        Preparation: previousModelCoordinator is null ? preparation : null);
                     result = handoffWindow is not null
                         ? await RunContextHandoffAsync(
                             thread, turn, handoffWindow, requestOptions?.Tools?.ToList(), threshold, compactionCt)
-                        : await TryCompactWithPreviousModelAsync(previousModelCoordinator, coordinator, compactionRequest, compactionCt)
+                        : onExpiry ?? await TryCompactWithPreviousModelAsync(previousModelCoordinator, coordinator, compactionRequest, compactionCt)
                           ?? await coordinator.ExecuteAsync(compactionRequest, compactionCt,
                               previousModelCoordinator is null ? EmitCompacting : null);
                 }
@@ -762,7 +765,8 @@ public sealed partial class SessionService
                                 turn,
                                 NextItemSeq(),
                                 trigger: "auto",
-                                status);
+                                status,
+                                onExpiry is null ? null : expiredSummary?.Reason);
                             turn.Items.Add(noticeItem);
                             eventChannel.EmitItemStarted(noticeItem);
                             eventChannel.EmitItemCompleted(noticeItem);
@@ -1650,6 +1654,7 @@ public sealed partial class SessionService
                 FlushTurnDiff(turnRuntime, eventChannel);
                 await RecordTurnResultReadStateAsync(thread, turn);
                 admittedRuntime.ClearActiveCompactionPipeline(turn.Id);
+                preparation?.TurnCompleted(admittedRuntime.LastPromptRequest);
                 eventChannel.EmitTurnCompleted(turn);
 
                 retiredResourcesReleased = await RunCompletedTurnFollowupAsync(thread, turn).ConfigureAwait(false);

@@ -10,6 +10,7 @@ import { SettingsSelect } from '../../ui/SettingsSelect'
 import { CodeModeSettingsRow } from '../codeMode/CodeModeSettingsRow'
 import { MessageBoardSettingsRow } from '../messageBoard/MessageBoardSettingsRow'
 import { AutoCompactWindowSettingsRow } from './AutoCompactWindowSettingsRow'
+import { IdleCompactionSettingsRow } from './IdleCompactionSettingsRow'
 
 type VisibleApprovalPolicy = 'default' | 'autoApprove'
 
@@ -92,6 +93,7 @@ export function AgentSettingsGroup({
       />
       {configManagementEnabled && <CodeModeSettingsRow />}
       {configManagementEnabled && <AutoCompactWindowSettingsRow />}
+      {configManagementEnabled && <IdleCompactionSettingsRow />}
       {configManagementEnabled && <MessageBoardSettingsRow />}
       {configManagementEnabled && (
         <SettingsRow

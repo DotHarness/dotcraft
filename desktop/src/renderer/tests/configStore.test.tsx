@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LocaleProvider } from '../contexts/LocaleContext'
+import { IdleCompactionSettingsRow } from '../components/settings/panels/agent/IdleCompactionSettingsRow'
 import { InstantInterruptRow } from '../components/settings/panels/instantInterrupt/InstantInterruptRow'
 import { useComposerPreferencesStore } from '../stores/composerPreferencesStore'
 import { configKeyPath, readConfigValue, useConfigStore } from '../stores/configStore'
@@ -54,6 +55,27 @@ beforeEach(() => {
 })
 
 describe('configuration client', () => {
+  it('defaults idle compaction on and writes only the idle setting when disabled', async () => {
+    render(<LocaleProvider><IdleCompactionSettingsRow /></LocaleProvider>)
+    const control = screen.getByRole('switch')
+    await waitFor(() => expect(control).toBeEnabled())
+    expect(control).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(control)
+    await waitFor(() => expect(sendRequest).toHaveBeenCalledWith(
+      'config/value/write',
+      { keyPath: 'Compaction.IdleCompactionEnabled', value: false, mergeStrategy: 'replace' },
+      expect.any(Number)
+    ))
+  })
+
+  it.each(['AutoCompactEnabled', 'PrecomputeCompactionEnabled'])('disables idle compaction when %s is off', async key => {
+    serverConfig = { Compaction: { [key]: false, IdleCompactionEnabled: true } }
+    render(<LocaleProvider><IdleCompactionSettingsRow /></LocaleProvider>)
+    const control = screen.getByRole('switch')
+    await waitFor(() => expect(control).toHaveAttribute('aria-checked', 'false'))
+    expect(control).toBeDisabled()
+  })
+
   it('shows the connected server value without reading local files', async () => {
     renderRow()
 

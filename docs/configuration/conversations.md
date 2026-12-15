@@ -30,6 +30,7 @@ This setting can be changed in **Settings → Personalization**. A prompt sugges
 |-------|-------------|---------|
 | `Compaction.AutoCompactEnabled` | Enables threshold-based auto compaction | `true` |
 | `Compaction.PrecomputeCompactionEnabled` | Prepares a compaction result in the background. Requires `Compaction.AutoCompactEnabled` to be `true` | `true` |
+| `Compaction.IdleCompactionEnabled` | Prepares a summary for idle chats using Anthropic Messages with `1h` prompt caching. Requires both automatic compaction and background preparation | `true` |
 | `Compaction.ReactiveCompactEnabled` | Enables reactive compaction for `prompt_too_long` errors | `true` |
 | `Compaction.MaxContextWindow` | Client context budget in tokens. `-1` uses the model catalog window; a positive value caps it | `-1` |
 | `Compaction.AutoCompactWindow` | Default auto-compact size in tokens, at least `100000`. It only lowers a model's window. Omit for Auto | not set |
@@ -83,6 +84,12 @@ Changing `Compaction.WarningBufferTokens` does not change when preparation start
 This applies only to interactive main chats with server-managed history. DotCraft uses native compaction
 for OpenAI Responses with ChatGPT OAuth and its built-in summarizer for other eligible chats.
 
-The background request counts toward model usage even if DotCraft never uses the result.
+Idle compaction is on by default for Anthropic Messages with a one-hour prompt cache. The last successful
+model request must report a cache read or write and at least 200K input tokens. If the chat remains idle, DotCraft can generate a summary
+about 54 minutes after that request, even below 85%. It skips this step if a summary is already
+available or in progress. Once DotCraft estimates that the cache has expired, it can use the
+summary at the start of the next turn. To disable only idle compaction, set `Compaction.IdleCompactionEnabled` to `false`.
+
+Both kinds of background requests count toward model usage even if DotCraft never uses the result.
 To keep automatic compaction without these background requests, set `Compaction.PrecomputeCompactionEnabled`
 to `false` in your global or workspace `config.json`.

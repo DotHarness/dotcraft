@@ -22,6 +22,10 @@ public sealed class CompactionConfig
         Reload = ReloadBehavior.Hot, HasReload = true)]
     public bool PrecomputeCompactionEnabled { get; set; } = true;
 
+    [ConfigField(Hint = "Summarize long chats while idle to reduce usage when you return.",
+        Reload = ReloadBehavior.Hot, HasReload = true)]
+    public bool IdleCompactionEnabled { get; set; } = true;
+
     /// <summary>
     /// Enables reactive compaction: on prompt_too_long-style errors mid-turn,
     /// attempt to compact and retry the turn once before failing.
@@ -157,6 +161,7 @@ public sealed class CompactionConfig
     {
         AutoCompactEnabled = AutoCompactEnabled,
         PrecomputeCompactionEnabled = PrecomputeCompactionEnabled,
+        IdleCompactionEnabled = IdleCompactionEnabled,
         ReactiveCompactEnabled = ReactiveCompactEnabled,
         ContextWindow = ContextWindow,
         ProviderBudget = ProviderBudget,

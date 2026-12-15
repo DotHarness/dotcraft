@@ -30,9 +30,9 @@ public sealed partial class CompactionPipeline
               _micro.Run(request.NeutralHistory, request.LastAssistantTimestampUtc).Trigger == MicroCompactTrigger.None);
 
     internal CompactionExecutionResult? RestoreLocal(
-        CompactionExecutionRequest request, PreparedLocalSummary summary)
+        CompactionExecutionRequest request, PreparedLocalSummary summary, bool afterExpiry)
     {
-        var partial = _summarizers.Partial.TryRestore(summary, request.NeutralHistory);
+        var partial = _summarizers.Partial.TryRestore(summary, request.NeutralHistory, afterExpiry);
         if (partial is null)
             return null;
 

@@ -1526,6 +1526,10 @@ and state already say.
 
 ## Conversation
 
+An applied background summary uses the existing compaction divider with its icon and one short
+label. It has no secondary text, metrics, hover content or disclosure. Preparing a summary
+has no visible state in the transcript.
+
 The transcript uses the Conversation type scale. Icon actions on its rows take the
 transcript row footprint, and framed actions on its cards use `outlineGhost` (see
 Buttons). The inline to-do card keeps a thin neutral outline and no fill, so it

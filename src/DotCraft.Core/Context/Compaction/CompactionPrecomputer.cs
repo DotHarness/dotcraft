@@ -14,11 +14,12 @@ internal sealed record PreparedCompaction(
     CompactionReplacement.ProviderNative? Native = null,
     int MessageCount = 0);
 
-internal sealed class CompactionPrecomputer(
+internal sealed partial class CompactionPrecomputer(
     string threadId,
     PrecomputedCompactionStore? store,
     ILogger? logger,
-    IAppConfigMonitor? config = null) : IDisposable
+    IAppConfigMonitor? config = null,
+    TimeProvider? clock = null) : IDisposable
 {
     private sealed record Saved(string Key, DateTimeOffset Started, PreparedCompaction Result);
 
@@ -36,7 +37,8 @@ internal sealed class CompactionPrecomputer(
         string key,
         ProviderConversationIdentity identity,
         IModelRuntimeDiagnostics? diagnostics,
-        Func<CancellationToken, Task<PreparedCompaction?>> prepare)
+        Func<CancellationToken, Task<PreparedCompaction?>> prepare,
+        bool idleOnly = false)
     {
         lock (_gate)
         {
@@ -47,10 +49,10 @@ internal sealed class CompactionPrecomputer(
                 return;
 
             _key = key;
-            _started = DateTimeOffset.UtcNow;
+            _started = Clock.GetUtcNow();
+            _idleOnly = idleOnly;
             var source = _cancellation = new CancellationTokenSource();
-            if (config is not null)
-                config.Changed += OnConfigChanged;
+            WatchConfig();
             var parent = ModelCallTelemetry.TurnParent;
             using (ExecutionContext.SuppressFlow())
                 _task = Task.Run(async () =>
@@ -72,7 +74,7 @@ internal sealed class CompactionPrecomputer(
                         {
                             if (source != _cancellation)
                                 return null;
-                            if (store is not null)
+                            if (!idleOnly && store is not null)
                             {
                                 try { store.Save(threadId, JsonSerializer.Serialize(new Saved(key, _started, result))); }
                                 catch (Exception) { Log("save_failed"); }
@@ -115,7 +117,7 @@ internal sealed class CompactionPrecomputer(
             if (task != _task || result is null)
                 return null;
             logger?.LogDebug("Compaction candidate for {ThreadId}: lead {LeadMs} ms, waited {WaitMs} ms",
-                threadId, (DateTimeOffset.UtcNow - _started).TotalMilliseconds - wait.ElapsedMilliseconds, wait.ElapsedMilliseconds);
+                threadId, (Clock.GetUtcNow() - _started).TotalMilliseconds - wait.ElapsedMilliseconds, wait.ElapsedMilliseconds);
             return result;
         }
     }
@@ -158,7 +160,7 @@ internal sealed class CompactionPrecomputer(
     {
         lock (_gate)
         {
-            if (_disposed || _loaded && _task is null)
+            if (_disposed || _loaded && _task is null && _idle is null)
                 return;
             Cancel();
             _loaded = true;
@@ -168,15 +170,28 @@ internal sealed class CompactionPrecomputer(
         }
     }
 
+    private void WatchConfig()
+    {
+        if (config is null)
+            return;
+        config.Changed -= OnConfigChanged;
+        config.Changed += OnConfigChanged;
+    }
+
     private void OnConfigChanged(object? sender, AppConfigChangedEventArgs args)
     {
         if (config!.Current.Compaction is not { AutoCompactEnabled: true, PrecomputeCompactionEnabled: true } ||
             args.Regions.Contains(ConfigChangeRegions.ProviderRegistry))
             Invalidate("configuration_changed");
+        else if (!config.Current.Compaction.IdleCompactionEnabled || config.Current.PromptCaching.Ttl?.Trim() != "1h"
+                 || !config.Current.PromptCaching.Enabled)
+            EndIdle();
     }
 
     private void Cancel()
     {
+        ClearIdle();
+        _idleOnly = false;
         if (config is not null)
             config.Changed -= OnConfigChanged;
         var source = _cancellation;
