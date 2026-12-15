@@ -43,9 +43,10 @@ Hook handler 字段：
 
 | 字段 | 说明 |
 |---|---|
-| `type` | 支持 `"command"` |
+| `type` | `"command"` 或 `"mcp_tool"` |
 | `command` | 要运行的 Shell 命令 |
 | `timeout` | Hook 超时时间（秒） |
+| `onFailure` | 默认为 `"continue"`，同步 `PreToolUse` 检查可设为 `"block"` |
 | `if` | 可选条件，例如 `Bash(git commit:*)` |
 | `shell` | 可选 Shell 覆盖 |
 | `statusMessage` | 可选 UI 状态文案 |
@@ -117,7 +118,10 @@ hook 入队后续反馈。完整工程协议位于 `specs/features/lifecycle-hoo
 |---|---|
 | `0` | 成功，继续执行 |
 | `2` | 阻塞支持阻塞的事件，或为 rewake hooks 请求后续反馈 |
-| 其他非零 | Hook 失败。DotCraft 记录失败并按该事件的运行时策略继续 |
+| 其他非零 | 按 Hook 的 `onFailure` 策略处理 |
+
+设置 `"onFailure": "block"` 后，检查无法启动、超时或执行失败都会阻止工具调用。
+修改后请重新信任该 Hook。未受信任或已禁用的 Hook 会被跳过。
 
 Matcher 示例：
 

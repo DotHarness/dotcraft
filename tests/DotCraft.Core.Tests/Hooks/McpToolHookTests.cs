@@ -102,6 +102,91 @@ public sealed class McpToolHookTests : IDisposable
         Assert.Equal("node_repl", runnable![0].Hooks[0].Server);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RequiredMcpCheckDistinguishesDormantSkipFromFailure(bool skipIfDormant)
+    {
+        var optional = new HookEntry { Type = "mcp_tool", Server = "checks", Tool = "validate", SkipIfDormant = true };
+        var check = new HookEntry
+        {
+            Type = "mcp_tool", Server = "checks", Tool = "validate",
+            OnFailure = "block", SkipIfDormant = skipIfDormant
+        };
+        var runner = new HookRunner(new HooksFileConfig
+        {
+            Hooks = { [nameof(HookEvent.PreToolUse)] = [new HookMatcherGroup { Hooks = [optional, check] }] }
+        }, _tempDir) { McpExecutor = new SessionHookMcpExecutor(_ => null) };
+
+        var result = await runner.RunAsync(HookEvent.PreToolUse, new HookInput(), CancellationToken.None);
+        Assert.Equal(!skipIfDormant, result.Blocked);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task RequiredPreToolCheckSharesTheMcpOutcome(bool asyncFirst, bool failed)
+    {
+        var group = new HookMatcherGroup
+        {
+            Hooks =
+            [
+                new HookEntry { Type = "mcp_tool", Server = "checks", Tool = "validate", Async = asyncFirst },
+                new HookEntry { Type = "mcp_tool", Server = "checks", Tool = "validate", OnFailure = "block" }
+            ]
+        };
+        var calls = 0;
+        var runner = new HookRunner(new HooksFileConfig
+        {
+            Hooks = { [nameof(HookEvent.PreToolUse)] = [group] }
+        }, _tempDir)
+        {
+            McpExecutor = new DelegateMcpExecutor((_, _) =>
+            {
+                calls++;
+                return Task.FromResult(new HookMcpExecutionResult(Succeeded: !failed));
+            })
+        };
+
+        var result = await runner.RunAsync(HookEvent.PreToolUse, new HookInput(), CancellationToken.None);
+        Assert.Equal(failed, result.Blocked);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task RequiredCheckTimesOutWithoutCancellingSharedMcpCall()
+    {
+        var first = new HookEntry { Type = "mcp_tool", Server = "checks", Tool = "validate", Async = true };
+        var check = new HookEntry { Type = "mcp_tool", Server = "checks", Tool = "validate", OnFailure = "block", Timeout = 1 };
+        var pending = new TaskCompletionSource<HookMcpExecutionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runner = new HookRunner(new HooksFileConfig
+        {
+            Hooks = { [nameof(HookEvent.PreToolUse)] = [new HookMatcherGroup { Hooks = [first, check] }] }
+        }, _tempDir)
+        {
+            McpExecutor = new DelegateMcpExecutor((_, token) =>
+            {
+                started.SetResult(token);
+                return pending.Task;
+            })
+        };
+
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            var result = await runner.RunAsync(HookEvent.PreToolUse, new HookInput(), deadline.Token);
+            Assert.True(result.Blocked);
+            Assert.Contains("timed out", result.BlockReason);
+            Assert.False((await started.Task.WaitAsync(deadline.Token)).IsCancellationRequested);
+        }
+        finally
+        {
+            pending.SetResult(new HookMcpExecutionResult(Succeeded: true));
+        }
+    }
+
     [Fact]
     public async Task HookRunner_DeduplicatesIdenticalMcpToolHooksWithoutFoldingArgumentCase()
     {

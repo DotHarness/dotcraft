@@ -43,9 +43,10 @@ Hook handler fields:
 
 | Field | Description |
 |---|---|
-| `type` | Supports `"command"` |
+| `type` | `"command"` or `"mcp_tool"` |
 | `command` | Shell command to run |
 | `timeout` | Hook timeout in seconds |
+| `onFailure` | `"continue"` (default) or `"block"` for synchronous `PreToolUse` checks |
 | `if` | Optional condition such as `Bash(git commit:*)` |
 | `shell` | Optional shell override |
 | `statusMessage` | Optional UI status label |
@@ -118,7 +119,10 @@ Exit code semantics:
 |---|---|
 | `0` | Success, continue |
 | `2` | Block supported events, or request follow-up feedback for rewake hooks |
-| Other non-zero | Hook failed; DotCraft records the failure and continues according to the event's runtime policy |
+| Other non-zero | Apply the hook's `onFailure` policy |
+
+Set `"onFailure": "block"` to prevent a tool call if a required check fails to start,
+times out, or reports a failure. Trust the updated hook again. Disabled and untrusted hooks are skipped.
 
 Matcher examples:
 

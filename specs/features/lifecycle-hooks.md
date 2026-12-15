@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.15.2 |
+| **Version** | 0.16.0 |
 | **Status** | Living |
-| **Date** | 2026-12-08 |
+| **Date** | 2026-12-15 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md), [Plugin Architecture](../architecture/plugin-architecture.md) |
 
 Purpose: define DotCraft lifecycle hooks as a durable runtime contract. Hooks let
@@ -126,6 +126,7 @@ Supported handler fields:
 | `input` | object | Optional static JSON object arguments passed to the MCP tool (`mcp_tool` only). |
 | `skipIfDormant` | boolean | When `true` (`mcp_tool` only), skip execution if the target MCP server is not ready or has not been invoked in the thread/runtime. |
 | `timeout` | integer | Timeout in seconds. Defaults to 30 and is clamped to at least 1. |
+| `onFailure` | string | `continue` (default) or `block` for a synchronous `PreToolUse` check. Changing the policy changes the trust hash. |
 | `matcher` | string | Group-level tool/event matcher. Empty or `*` matches all. |
 | `if` | string | Optional command condition such as `Bash(git commit:*)`. |
 | `shell` | string | Optional shell override (`command` only). |
@@ -142,8 +143,11 @@ app-only / model-hidden tools on enabled, ready MCP servers, while strictly
 respecting server enablement and plugin gating. `mcp_tool` handlers are not
 supported on `SessionEnd` (skipped with a warning), and `SessionEnd` hooks
 always run synchronously. Within a single event dispatch, identical
-`(server, tool, input)` `mcp_tool` hooks are deduplicated. Failures and timeouts
-are logged and fail open without blocking turn or session teardown.
+`(server, tool, input)` `mcp_tool` hooks are deduplicated. A required check uses the
+shared result even if an earlier matching hook started the call asynchronously.
+The required check applies its own timeout while waiting. A timeout blocks the
+tool call and leaves the shared invocation running.
+A dormant skip does not satisfy a required check that needs to start the server.
 
 Handler types `prompt`, `agent`, and `http` are reserved: they are listed with
 diagnostics and not executed.
@@ -248,7 +252,15 @@ Exit code semantics:
 |-----------|---------|
 | `0` | Continue. Parse stdout for optional context or continuation. |
 | `2` | Block a blocking event, or request continuation for rewake-capable Stop/PostToolUse hooks. |
-| Other | Fail open; record warning/diagnostics. |
+| Other | Record the failure and apply `onFailure`. |
+
+For an enabled, trusted synchronous `PreToolUse` hook, `onFailure: "block"` prevents
+the tool call if the command cannot start, exits unsuccessfully, times out, or the
+MCP check fails. Report the failure category without forwarding raw diagnostics.
+Explicit denials keep their reason. Skipped checks do not block. Caller cancellation
+propagates. An invalid `onFailure` value (including a non-string) or an unsupported
+blocking configuration skips only that handler with a warning. Other events continue
+on execution failure.
 
 An explicit PowerShell `exit` sets the hook exit code directly. Otherwise,
 a successful final command exits with `0`. A failed final command exits with
