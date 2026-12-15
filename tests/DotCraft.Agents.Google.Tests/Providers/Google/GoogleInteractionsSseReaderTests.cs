@@ -101,4 +101,30 @@ public sealed class GoogleInteractionsSseReaderTests
         Assert.Equal(ProviderFailureKind.UsageLimitExceeded, classified.Kind);
         Assert.True(classified.IsTerminal);
     }
+
+    [Fact]
+    public async Task ReadStreamingAsync_NormalizesBlankResponseIdAndAdoptsStatusUpdateFields()
+    {
+        var sse = string.Join("\n\n",
+            """data: {"event_type":"interaction.created","interaction":{"id":"","status":"in_progress"}}""",
+            """data: {"event_type":"interaction.status_update","interaction_id":"v1_from_status","status":"in_progress","usage":{"total_input_tokens":50,"total_cached_tokens":20,"total_output_tokens":10,"total_thought_tokens":5}}""",
+            """data: {"event_type":"step.start","index":0,"step":{"type":"model_output"}}""",
+            """data: {"event_type":"step.delta","index":0,"delta":{"type":"text","text":"Done"}}""",
+            """data: {"event_type":"step.stop","index":0}""",
+            """data: {"event_type":"interaction.completed","interaction":{"id":"","status":"completed"}}""",
+            "");
+
+        await using var stream = new MemoryStream(Encoding.UTF8.GetBytes(sse));
+        var updates = new List<ChatResponseUpdate>();
+        await foreach (var update in GoogleInteractionsSseReader.ReadStreamingAsync(stream, "gemini-4-hydrogen", CancellationToken.None))
+            updates.Add(update);
+
+        var aggregated = updates.ToAgentResponse();
+        Assert.Equal("v1_from_status", aggregated.ResponseId);
+        Assert.NotNull(aggregated.Usage);
+        Assert.Equal(50, aggregated.Usage!.InputTokenCount);
+        Assert.Equal(20, aggregated.Usage.CachedInputTokenCount);
+        Assert.Equal(15, aggregated.Usage.OutputTokenCount);
+        Assert.Equal(5, aggregated.Usage.ReasoningTokenCount);
+    }
 }

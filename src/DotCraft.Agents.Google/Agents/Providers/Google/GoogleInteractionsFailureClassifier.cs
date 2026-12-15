@@ -22,7 +22,7 @@ internal sealed partial class GoogleInteractionsFailureClassifier : IProviderFai
         var parsed = ParseErrorBody(apiException.ResponseBody, apiException.Message);
         var status = apiException.StatusCode is { } code ? (int)code : fallback.HttpStatus;
         var errorCode = parsed.Reason ?? parsed.Status ?? apiException.ProviderErrorCode;
-        var kind = ResolveKind(status, parsed);
+        var kind = ResolveKind(status, parsed, errorCode);
         var retryAfter = kind == ProviderFailureKind.RateLimitExceeded
             ? apiException.RetryAfter ?? ProviderFailureParsing.ParseRetryAfterFromMessage(parsed.Message)
             : null;
@@ -128,9 +128,17 @@ internal sealed partial class GoogleInteractionsFailureClassifier : IProviderFai
         }
     }
 
-    private static ProviderFailureKind ResolveKind(int? status, ParsedGoogleError error)
+    private static ProviderFailureKind ResolveKind(int? status, ParsedGoogleError error, string? errorCode)
     {
-        if (status == 429 || string.Equals(error.Status, "RESOURCE_EXHAUSTED", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(errorCode, "budget_exceeded", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(error.Status, "budget_exceeded", StringComparison.OrdinalIgnoreCase))
+        {
+            return ProviderFailureKind.UsageLimitExceeded;
+        }
+
+        if (status == 429
+            || string.Equals(error.Status, "RESOURCE_EXHAUSTED", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(errorCode, "RESOURCE_EXHAUSTED", StringComparison.OrdinalIgnoreCase))
         {
             var perDayMatch = PerDayLimitRegex().Match(error.Message);
             var isDailyMessage = DailyLimitRegex().IsMatch(error.Message);

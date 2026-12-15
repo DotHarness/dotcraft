@@ -60,4 +60,18 @@ public sealed class GoogleInteractionsFailureClassifierTests
         Assert.Equal(ProviderFailureKind.UsageLimitExceeded, prepayFailure.Kind);
         Assert.True(prepayFailure.IsTerminal);
     }
+
+    [Fact]
+    public void Classify_TreatsBudgetExceededTerminalStatusAsUsageLimitExceeded()
+    {
+        var ex = new GoogleInteractionsApiException(
+            "Google Interaction ended with terminal status 'budget_exceeded'.",
+            providerErrorCode: "budget_exceeded",
+            responseBody: """{"event_type":"interaction.completed","interaction":{"id":"","status":"budget_exceeded"}}""");
+
+        var failure = GoogleInteractionsFailureClassifier.Instance.Classify(ex);
+        Assert.Equal(ProviderFailureKind.UsageLimitExceeded, failure.Kind);
+        Assert.Equal("budget_exceeded", failure.ProviderErrorCode);
+        Assert.True(failure.IsTerminal);
+    }
 }

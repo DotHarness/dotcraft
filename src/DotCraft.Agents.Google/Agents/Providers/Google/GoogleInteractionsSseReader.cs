@@ -5,15 +5,53 @@ using Microsoft.Extensions.AI;
 
 namespace DotCraft.Agents;
 
+internal sealed record GoogleInteractionResponseDiagnostic(
+    string EventType,
+    string? ResponseId,
+    string? ModelId,
+    string? Status,
+    string? IncompleteReason,
+    bool UsagePresent,
+    string[] OutputTypes,
+    int OutputTextLength,
+    string? ContinuationToken = null);
+
+internal sealed record GoogleInteractionErrorDiagnostic(
+    string? ErrorCode,
+    string Message,
+    string ContentType,
+    string? ResponseId,
+    string? ModelId);
+
+internal sealed class GoogleInteractionStreamHopState(int hopIndex, int initialToolCallIndex, string? startToken)
+{
+    public int HopIndex { get; } = hopIndex;
+    public int NextToolCallIndex { get; set; } = initialToolCallIndex;
+    public string? StartToken { get; } = startToken;
+    public string? ContinuationToken { get; set; } = startToken;
+    public string? TerminalStatus { get; set; }
+    public bool ContentSinceCheckpoint { get; set; }
+    public UsageDetails? HopUsage { get; set; }
+
+    public bool RequiresContinuation =>
+        string.Equals(TerminalStatus, "requires_continuation", StringComparison.Ordinal)
+        && !string.IsNullOrEmpty(ContinuationToken)
+        && !string.Equals(ContinuationToken, StartToken, StringComparison.Ordinal);
+}
+
 internal static class GoogleInteractionsSseReader
 {
     public static async IAsyncEnumerable<ChatResponseUpdate> ReadStreamingAsync(
         Stream stream,
         string modelId,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
+        [EnumeratorCancellation] CancellationToken cancellationToken,
+        Action<GoogleInteractionResponseDiagnostic>? onResponseDiagnostic = null,
+        Action<GoogleInteractionErrorDiagnostic>? onErrorDiagnostic = null,
+        UsageDetails? accumulatedUsage = null,
+        GoogleInteractionStreamHopState? hopState = null)
     {
         using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
-        var state = new StreamState(modelId);
+        var state = new StreamState(modelId, onResponseDiagnostic, onErrorDiagnostic, accumulatedUsage, hopState);
         var dataLines = new List<string>();
 
         while (true)
@@ -56,18 +94,30 @@ internal static class GoogleInteractionsSseReader
             throw new IOException("Google Interactions stream ended before interaction.completed.");
     }
 
-    public static ChatResponse ParseInteractionResponse(JsonElement root, string modelId)
+    public static ChatResponse ParseInteractionResponse(
+        JsonElement root,
+        string modelId,
+        int hopIndex,
+        out GoogleInteractionResponseDiagnostic diagnostic)
     {
-        var responseId = ReadString(root, "id");
-        var status = ReadString(root, "status") ?? "completed";
+        var responseId = ReadNonEmptyString(root, "id");
+        var status = ReadNonEmptyString(root, "status") ?? "completed";
+        var continuationToken = ReadNonEmptyString(root, "continuation_token");
+        var resolvedModelId = ReadNonEmptyString(root, "model") is { } rawModel
+            ? GoogleInteractionsEndpoint.NormalizeModelId(rawModel)
+            : modelId;
         var contents = new List<AIContent>();
+        var outputTypes = new HashSet<string>(StringComparer.Ordinal);
+        var outputTextLength = 0;
 
         if (root.TryGetProperty("steps", out var steps) && steps.ValueKind == JsonValueKind.Array)
         {
             var stepIndex = 0;
             foreach (var step in steps.EnumerateArray())
             {
-                AppendCompletedStep(contents, step, stepIndex++);
+                if (ReadNonEmptyString(step, "type") is { } stepType)
+                    outputTypes.Add(stepType);
+                AppendCompletedStep(contents, step, hopIndex, stepIndex++, ref outputTextLength);
             }
         }
 
@@ -75,12 +125,24 @@ internal static class GoogleInteractionsSseReader
         var response = new ChatResponse(message)
         {
             ResponseId = responseId,
-            ModelId = ReadString(root, "model") ?? modelId,
+            ModelId = resolvedModelId,
             FinishReason = MapFinishReason(status)
         };
 
-        if (root.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
+        var usagePresent = root.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object;
+        if (usagePresent)
             response.Usage = ParseUsage(usage);
+
+        diagnostic = new GoogleInteractionResponseDiagnostic(
+            EventType: "interaction.response",
+            ResponseId: responseId,
+            ModelId: resolvedModelId,
+            Status: status,
+            IncompleteReason: ResolveIncompleteReason(status),
+            UsagePresent: usagePresent,
+            OutputTypes: outputTypes.OrderBy(static t => t, StringComparer.Ordinal).ToArray(),
+            OutputTextLength: outputTextLength,
+            ContinuationToken: continuationToken);
 
         return response;
     }
@@ -101,7 +163,29 @@ internal static class GoogleInteractionsSseReader
             case "interaction.created":
             {
                 if (root.TryGetProperty("interaction", out var interaction) && interaction.ValueKind == JsonValueKind.Object)
-                    state.ResponseId ??= ReadString(interaction, "id");
+                {
+                    state.ResponseId ??= ReadNonEmptyString(interaction, "id");
+                    if (ReadNonEmptyString(interaction, "model") is { } createdModel)
+                        state.ModelId = GoogleInteractionsEndpoint.NormalizeModelId(createdModel);
+                }
+                yield break;
+            }
+
+            case "interaction.status_update":
+            {
+                state.ResponseId ??= ReadNonEmptyString(root, "interaction_id");
+                if (state.HopState is not null)
+                {
+                    if (ReadNonEmptyString(root, "status") is { } statusUpdate)
+                        state.HopState.TerminalStatus = statusUpdate;
+                    if (ReadNonEmptyString(root, "continuation_token") is { } checkpoint)
+                    {
+                        state.HopState.ContinuationToken = checkpoint;
+                        state.HopState.ContentSinceCheckpoint = false;
+                    }
+                }
+                if (root.TryGetProperty("usage", out var statusUsage) && statusUsage.ValueKind == JsonValueKind.Object)
+                    state.FallbackUsage = ParseUsage(statusUsage);
                 yield break;
             }
 
@@ -113,6 +197,8 @@ internal static class GoogleInteractionsSseReader
                     yield break;
 
                 var stepType = ReadString(step, "type");
+                if (!string.IsNullOrWhiteSpace(stepType))
+                    state.OutputTypes.Add(stepType);
                 if (stepType == "thought")
                 {
                     var initialSignature = ReadString(step, "signature");
@@ -130,6 +216,8 @@ internal static class GoogleInteractionsSseReader
                     var callId = ReadString(step, "id") ?? $"call_{index}";
                     var name = ReadString(step, "name") ?? string.Empty;
                     var toolIndex = state.NextToolCallIndex++;
+                    if (state.HopState is not null)
+                        state.HopState.NextToolCallIndex = state.NextToolCallIndex;
                     var active = new ActiveStep(StepKind.FunctionCall, index)
                     {
                         CallId = callId,
@@ -141,7 +229,7 @@ internal static class GoogleInteractionsSseReader
                         active.InlineArguments = inlineArgs.Clone();
                     state.ActiveSteps[index] = active;
 
-                    yield return CreateUpdate(state, new ToolCallArgumentsDeltaContent
+                    yield return CreateContentUpdate(state, new ToolCallArgumentsDeltaContent
                     {
                         ToolCallIndex = toolIndex,
                         ToolName = name,
@@ -166,7 +254,10 @@ internal static class GoogleInteractionsSseReader
                 {
                     var text = ReadString(delta, "text");
                     if (!string.IsNullOrEmpty(text))
-                        yield return CreateUpdate(state, new TextContent(text));
+                    {
+                        state.OutputTextLength += text.Length;
+                        yield return CreateContentUpdate(state, new TextContent(text));
+                    }
                 }
                 else if (deltaType == "thought_summary" && active.Kind == StepKind.Thought)
                 {
@@ -177,7 +268,7 @@ internal static class GoogleInteractionsSseReader
                         var text = ReadString(content, "text");
                         if (!string.IsNullOrEmpty(text))
                         {
-                            yield return CreateUpdate(state, CreateGroupedReasoning(text, protectedData: null, active.Index));
+                            yield return CreateContentUpdate(state, CreateGroupedReasoning(text, protectedData: null, state.HopIndex, active.Index));
                         }
                     }
                 }
@@ -193,7 +284,7 @@ internal static class GoogleInteractionsSseReader
                     if (!string.IsNullOrEmpty(argsChunk))
                     {
                         active.Arguments?.Append(argsChunk);
-                        yield return CreateUpdate(state, new ToolCallArgumentsDeltaContent
+                        yield return CreateContentUpdate(state, new ToolCallArgumentsDeltaContent
                         {
                             ToolCallIndex = active.ToolCallIndex,
                             ToolName = null,
@@ -216,12 +307,12 @@ internal static class GoogleInteractionsSseReader
                 {
                     var signature = active.Signature?.ToString();
                     if (!string.IsNullOrEmpty(signature))
-                        yield return CreateUpdate(state, CreateGroupedReasoning(string.Empty, signature, active.Index));
+                        yield return CreateContentUpdate(state, CreateGroupedReasoning(string.Empty, signature, state.HopIndex, active.Index));
                 }
                 else if (active.Kind == StepKind.FunctionCall)
                 {
                     var arguments = ParseFunctionArguments(active.Arguments?.ToString(), active.InlineArguments);
-                    yield return CreateUpdate(state, new FunctionCallContent(
+                    yield return CreateContentUpdate(state, new FunctionCallContent(
                         active.CallId ?? $"call_{index}",
                         active.ToolName ?? string.Empty,
                         arguments));
@@ -235,12 +326,48 @@ internal static class GoogleInteractionsSseReader
                 if (!root.TryGetProperty("interaction", out var interaction) || interaction.ValueKind != JsonValueKind.Object)
                     yield break;
 
-                state.ResponseId ??= ReadString(interaction, "id");
-                var status = ReadString(interaction, "status") ?? "completed";
+                state.ResponseId ??= ReadNonEmptyString(interaction, "id");
+                if (ReadNonEmptyString(interaction, "model") is { } completedModel)
+                    state.ModelId = GoogleInteractionsEndpoint.NormalizeModelId(completedModel);
+                var status = ReadNonEmptyString(interaction, "status") ?? "completed";
+                var continuationToken = ReadNonEmptyString(interaction, "continuation_token");
+                var parsedUsage = interaction.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object
+                    ? ParseUsage(usage)
+                    : state.FallbackUsage;
+
+                if (state.HopState is not null)
+                {
+                    state.HopState.TerminalStatus = status;
+                    state.HopState.ContinuationToken = continuationToken;
+                    state.HopState.ContentSinceCheckpoint = false;
+                    state.HopState.HopUsage = parsedUsage;
+                }
+
+                state.OnResponseDiagnostic?.Invoke(new GoogleInteractionResponseDiagnostic(
+                    EventType: "interaction.completed",
+                    ResponseId: state.ResponseId,
+                    ModelId: state.ModelId,
+                    Status: status,
+                    IncompleteReason: ResolveIncompleteReason(status),
+                    UsagePresent: parsedUsage is not null,
+                    OutputTypes: state.OutputTypes.OrderBy(static t => t, StringComparer.Ordinal).ToArray(),
+                    OutputTextLength: state.OutputTextLength,
+                    ContinuationToken: continuationToken));
+
+                if (state.HopState?.RequiresContinuation == true)
+                    yield break;
+
                 if (status is not ("completed" or "requires_action" or "incomplete"))
                 {
+                    var errorMessage = $"Google Interaction ended with terminal status '{status}'.";
+                    state.OnErrorDiagnostic?.Invoke(new GoogleInteractionErrorDiagnostic(
+                        ErrorCode: status,
+                        Message: errorMessage,
+                        ContentType: "InteractionTerminalStatus",
+                        ResponseId: state.ResponseId,
+                        ModelId: state.ModelId));
                     throw new GoogleInteractionsApiException(
-                        $"Google Interaction ended with terminal status '{status}'.",
+                        errorMessage,
                         providerErrorCode: status,
                         responseBody: payload);
                 }
@@ -251,8 +378,9 @@ internal static class GoogleInteractionsSseReader
                     ModelId = state.ModelId,
                     FinishReason = MapFinishReason(status)
                 };
-                if (interaction.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
-                    update.Contents.Add(new UsageContent(ParseUsage(usage)));
+                var finalUsage = MergeUsage(state.AccumulatedUsage, parsedUsage);
+                if (finalUsage is not null)
+                    update.Contents.Add(new UsageContent(finalUsage));
 
                 yield return update;
                 yield break;
@@ -260,14 +388,25 @@ internal static class GoogleInteractionsSseReader
 
             case "error":
             {
+                if (state.HopState is not null)
+                {
+                    state.HopState.TerminalStatus = "error";
+                    state.HopState.ContinuationToken = null;
+                }
                 var errorMessage = root.TryGetProperty("error", out var errObj)
                     && errObj.ValueKind == JsonValueKind.Object
-                    && ReadString(errObj, "message") is { } msg
+                    && ReadNonEmptyString(errObj, "message") is { } msg
                     ? msg
                     : "Google Interactions stream returned an error event.";
                 var errorCode = root.TryGetProperty("error", out var codeObj) && codeObj.ValueKind == JsonValueKind.Object
-                    ? ReadString(codeObj, "code") ?? ReadString(codeObj, "status")
+                    ? ReadNonEmptyString(codeObj, "code") ?? ReadNonEmptyString(codeObj, "status")
                     : null;
+                state.OnErrorDiagnostic?.Invoke(new GoogleInteractionErrorDiagnostic(
+                    ErrorCode: errorCode,
+                    Message: errorMessage,
+                    ContentType: "SseErrorEvent",
+                    ResponseId: state.ResponseId,
+                    ModelId: state.ModelId));
                 throw new GoogleInteractionsApiException(
                     errorMessage,
                     providerErrorCode: errorCode,
@@ -276,7 +415,7 @@ internal static class GoogleInteractionsSseReader
         }
     }
 
-    private static void AppendCompletedStep(List<AIContent> contents, JsonElement step, int stepIndex)
+    private static void AppendCompletedStep(List<AIContent> contents, JsonElement step, int hopIndex, int stepIndex, ref int outputTextLength)
     {
         var type = ReadString(step, "type");
         switch (type)
@@ -294,7 +433,7 @@ internal static class GoogleInteractionsSseReader
                     }
                 }
                 if (sb.Length > 0 || !string.IsNullOrEmpty(signature))
-                    contents.Add(CreateGroupedReasoning(sb.ToString(), signature, stepIndex));
+                    contents.Add(CreateGroupedReasoning(sb.ToString(), signature, hopIndex, stepIndex));
                 break;
             }
             case "model_output":
@@ -304,7 +443,10 @@ internal static class GoogleInteractionsSseReader
                     foreach (var part in parts.EnumerateArray())
                     {
                         if (ReadString(part, "type") == "text" && ReadString(part, "text") is { } text)
+                        {
+                            outputTextLength += text.Length;
                             contents.Add(new TextContent(text));
+                        }
                     }
                 }
                 break;
@@ -322,22 +464,26 @@ internal static class GoogleInteractionsSseReader
         }
     }
 
-    private static TextReasoningContent CreateGroupedReasoning(string text, string? protectedData, int stepIndex) =>
+    private static TextReasoningContent CreateGroupedReasoning(string text, string? protectedData, int hopIndex, int stepIndex) =>
         new(text)
         {
             ProtectedData = protectedData,
             AdditionalProperties = new AdditionalPropertiesDictionary
             {
-                [AgentResponseAggregation.ReasoningGroupKey] = $"thought-{stepIndex}"
+                [AgentResponseAggregation.ReasoningGroupKey] = hopIndex == 0 ? $"thought-{stepIndex}" : $"thought-h{hopIndex}-{stepIndex}"
             }
         };
 
-    private static ChatResponseUpdate CreateUpdate(StreamState state, AIContent content) =>
-        new(ChatRole.Assistant, [content])
+    private static ChatResponseUpdate CreateContentUpdate(StreamState state, AIContent content)
+    {
+        if (state.HopState is not null)
+            state.HopState.ContentSinceCheckpoint = true;
+        return new ChatResponseUpdate(ChatRole.Assistant, [content])
         {
             ResponseId = state.ResponseId,
             ModelId = state.ModelId
         };
+    }
 
     private static IDictionary<string, object?> ParseFunctionArguments(string? rawJson, JsonElement? inlineObject)
     {
@@ -368,6 +514,26 @@ internal static class GoogleInteractionsSseReader
         return dict;
     }
 
+    internal static UsageDetails? MergeUsage(UsageDetails? accumulated, UsageDetails? next)
+    {
+        if (accumulated is null)
+            return next;
+        if (next is null)
+            return accumulated;
+
+        return new UsageDetails
+        {
+            InputTokenCount = SumNullable(accumulated.InputTokenCount, next.InputTokenCount),
+            CachedInputTokenCount = SumNullable(accumulated.CachedInputTokenCount, next.CachedInputTokenCount),
+            OutputTokenCount = SumNullable(accumulated.OutputTokenCount, next.OutputTokenCount),
+            ReasoningTokenCount = SumNullable(accumulated.ReasoningTokenCount, next.ReasoningTokenCount),
+            TotalTokenCount = SumNullable(accumulated.TotalTokenCount, next.TotalTokenCount)
+        };
+    }
+
+    private static long? SumNullable(long? left, long? right) =>
+        left.HasValue || right.HasValue ? (left ?? 0) + (right ?? 0) : null;
+
     private static UsageDetails ParseUsage(JsonElement usage)
     {
         var input = ReadInt64(usage, "total_input_tokens");
@@ -394,10 +560,19 @@ internal static class GoogleInteractionsSseReader
         _ => ChatFinishReason.Stop
     };
 
+    private static string? ResolveIncompleteReason(string status) =>
+        status is "completed" or "requires_action" ? null : status;
+
     private static string? ReadString(JsonElement element, string name) =>
         element.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.String
             ? prop.GetString()
             : null;
+
+    private static string? ReadNonEmptyString(JsonElement element, string name)
+    {
+        var value = ReadString(element, name);
+        return string.IsNullOrWhiteSpace(value) ? null : value;
+    }
 
     private static long? ReadInt64(JsonElement element, string name) =>
         element.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.Number && prop.TryGetInt64(out var value)
@@ -423,12 +598,25 @@ internal static class GoogleInteractionsSseReader
         public JsonElement? InlineArguments { get; set; }
     }
 
-    private sealed class StreamState(string modelId)
+    private sealed class StreamState(
+        string modelId,
+        Action<GoogleInteractionResponseDiagnostic>? onResponseDiagnostic,
+        Action<GoogleInteractionErrorDiagnostic>? onErrorDiagnostic,
+        UsageDetails? accumulatedUsage,
+        GoogleInteractionStreamHopState? hopState)
     {
-        public string ModelId { get; } = modelId;
+        public string ModelId { get; set; } = modelId;
         public string? ResponseId { get; set; }
         public bool Completed { get; set; }
-        public int NextToolCallIndex { get; set; }
+        public int HopIndex { get; } = hopState?.HopIndex ?? 0;
+        public int NextToolCallIndex { get; set; } = hopState?.NextToolCallIndex ?? 0;
+        public UsageDetails? AccumulatedUsage { get; } = accumulatedUsage;
+        public GoogleInteractionStreamHopState? HopState { get; } = hopState;
+        public UsageDetails? FallbackUsage { get; set; }
+        public HashSet<string> OutputTypes { get; } = new(StringComparer.Ordinal);
+        public int OutputTextLength { get; set; }
         public Dictionary<int, ActiveStep> ActiveSteps { get; } = [];
+        public Action<GoogleInteractionResponseDiagnostic>? OnResponseDiagnostic { get; } = onResponseDiagnostic;
+        public Action<GoogleInteractionErrorDiagnostic>? OnErrorDiagnostic { get; } = onErrorDiagnostic;
     }
 }
