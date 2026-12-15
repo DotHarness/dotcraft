@@ -65,6 +65,26 @@ public sealed class SessionServiceProviderContextUsageTests : SessionServiceRunt
     }
 
     [Fact]
+    public async Task PreparationKeepsLatestMeasuredInputWhenBillingArrivesSeparately()
+    {
+        var thread = await SeedCompactableThreadAsync(forceHighEstimate: false);
+        var model = new FakeChatClient([
+            new(ChatRole.Assistant, "done"),
+            Usage(new UsageDetails(), new(4_110, 4_100)),
+            Usage(new UsageDetails(), new(8_110, 8_100)),
+            Billing(16_100, 10, 3_000)
+        ]);
+        await using var factory = CreateAgentFactory(model, configureConfig: ConfigureSmallCompaction);
+        await using var service = CreateService(factory, model, useStreamingFunctionInvoker: true);
+        await service.ResumeThreadAsync(thread.Id);
+
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("question")]));
+
+        Assert.NotNull(service.DebugGetRuntime(thread.Id)!.Precomputer?.Pending);
+        Assert.Equal(16_100, (await service.GetThreadAsync(thread.Id)).Turns[^1].TokenUsage!.InputTokens);
+    }
+
+    [Fact]
     public async Task OccupancyWithoutInputTokensDoesNotCountTheResponseTwice()
     {
         const long occupiedTokens = 8_400;

@@ -23,6 +23,18 @@ public sealed partial class StreamingFunctionInvokingChatClient
         }
     }
 
+    private static UsageContent? SelectContextUsage(IEnumerable<ChatResponseUpdate> updates)
+    {
+        UsageContent? selected = null;
+        foreach (var usage in updates.SelectMany(static update => update.Contents).OfType<UsageContent>())
+        {
+            if (ProviderContextUsage.IsAttached(usage)
+                && (selected is null || ProviderContextUsage.TryGet(usage) is not null))
+                selected = usage;
+        }
+        return selected;
+    }
+
     private static bool HasDeliberateProviderStop(IEnumerable<ChatResponseUpdate> updates)
     {
         var finishReason = updates.LastOrDefault(update => update.FinishReason.HasValue)?.FinishReason;

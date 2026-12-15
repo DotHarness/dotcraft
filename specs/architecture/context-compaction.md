@@ -137,10 +137,11 @@ failure emits `compactFailed`, keeps the completed Turn, and never fails it.
 `Compaction.PrecomputeCompactionEnabled` defaults to true and requires automatic compaction.
 An interactive main Thread with server history may prepare one result per window when a successful
 sampling request uses at least 85% of the effective context window (rounded down to whole tokens)
-but remains below the automatic compaction threshold. Use the measured input for that request,
-not cumulative billing across requests. When the provider reports only aggregate usage or no input
-measurement, use the request estimate. The warning buffer does not affect preparation. If automatic
-compaction is due at or before 85%, skip preparation.
+but remains below the automatic compaction threshold. Use the latest context measurement for
+that request. A later billing-only update does not replace it. If the request's input count is
+unknown, use the request estimate instead of cumulative billing.
+The warning buffer does not affect preparation. If automatic compaction is due at or before 85%,
+skip preparation.
 
 Preparation uses the built-in local summary or the selected native backend. It skips model handoffs, custom
 summarizers, tripped circuits and Threads with applicable PreCompact hooks. A local preparation
