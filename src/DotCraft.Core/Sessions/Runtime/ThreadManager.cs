@@ -282,8 +282,13 @@ internal sealed class ThreadRuntime(SessionThread thread, ThreadEventBroker brok
 
     public ThreadMaintenanceState? Maintenance => Volatile.Read(ref _maintenance);
 
-    public bool TrySetMaintenance(ThreadMaintenanceState state) =>
-        Interlocked.CompareExchange(ref _maintenance, state, null) == null;
+    public bool TrySetMaintenance(ThreadMaintenanceState state)
+    {
+        if (Interlocked.CompareExchange(ref _maintenance, state, null) != null)
+            return false;
+        Precomputer?.EndIdle();
+        return true;
+    }
 
     public bool TryClearMaintenance(ThreadMaintenanceState state) =>
         Interlocked.CompareExchange(ref _maintenance, null, state) == state;

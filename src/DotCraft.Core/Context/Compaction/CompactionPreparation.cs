@@ -13,8 +13,12 @@ internal sealed class CompactionPreparation(
     Func<CompactionCoordinator> coordinator,
     Func<bool> eligible,
     string? providerId,
-    string? mode)
+    string? mode,
+    Func<bool> idleEnabled,
+    Func<PromptRequestSnapshot, bool> stillIdle)
 {
+    private IdleCompactionRequest? _idle;
+    private DateTimeOffset _sentAt;
     private PromptRequestSnapshot? _snapshot;
     private Lazy<ProviderNativeCompactionInput?>? _native;
     private ChatOptions? _options;
@@ -22,6 +26,8 @@ internal sealed class CompactionPreparation(
 
     internal void Observe(PromptRequestSnapshot snapshot, long tokens, ChatOptions? options)
     {
+        _idle = null;
+        _sentAt = owner.Clock.GetUtcNow();
         _snapshot = snapshot;
         _native = null;
         _estimate = tokens;
@@ -45,16 +51,29 @@ internal sealed class CompactionPreparation(
     {
         try
         {
-            if (owner.Pending is not null || _snapshot is not { ThreadId: { } threadId } snapshot ||
+            if (_snapshot is not { ThreadId: { } threadId } snapshot ||
                 ProviderRequestContextScope.Current is not { } context ||
                 !eligible())
                 return;
 
+            var observeIdle = idleEnabled();
+            if (owner.Pending is not null && !observeIdle)
+                return;
+
             var usage = TokenUsageExtractor.FromResponse(response);
-            var tokens = contextUsage is not null
-                ? ProviderContextUsage.TryGet(contextUsage)?.InputTokens ?? _estimate
-                : usage.InputTokens > 0 ? usage.InputTokens : _estimate;
-            if (!pipeline.ShouldPrecompute(tokens))
+            var measured = contextUsage is not null
+                ? ProviderContextUsage.TryGet(contextUsage)?.InputTokens
+                : usage.InputTokens > 0 ? usage.InputTokens : (long?)null;
+            var tokens = measured ?? _estimate;
+            if (observeIdle && measured >= 200_000 && snapshot.SnapshotInvalidReason is null &&
+                (usage.CachedInputTokens > 0 || usage.CacheWriteInputTokens > 0))
+            {
+                var identity = context.CurrentIdentity;
+                _idle = new(_sentAt, measured.Value, Key(identity, snapshot.RequestFingerprint, CompactionBackendIds.LocalSummary),
+                    snapshot, identity, context.Diagnostics);
+            }
+
+            if (owner.Pending is not null || !pipeline.ShouldPrecompute(tokens))
                 return;
 
             var request = new CompactionExecutionRequest(CompactionTrigger.Auto, CompactionPhase.MidTurn,
@@ -85,19 +104,41 @@ internal sealed class CompactionPreparation(
         }
     }
 
+    internal void TurnCompleted(PromptRequestSnapshot? latest)
+    {
+        if (_idle is not { } idle || !ReferenceEquals(idle.Snapshot, latest))
+            return;
+        try
+        {
+            if (eligible() && idleEnabled())
+                owner.ArmIdle(idle, pipeline, () => eligible() && idleEnabled() && stillIdle(idle.Snapshot));
+        }
+        catch (Exception) { owner.Log("idle_arm_failed"); }
+    }
+
     internal async Task<CompactionExecutionResult?> TryConsumeAsync(
-        CompactionExecutionRequest request, ICompactionBackend backend, CancellationToken cancellationToken)
+        CompactionExecutionRequest request, ICompactionBackend backend, CancellationToken cancellationToken,
+        ExpiredCacheSummary? expired = null)
     {
         try
         {
-            if (ProviderRequestContextScope.Current is not { } context || !eligible() ||
-                backend is LocalSummaryCompactionBackend && !pipeline.CanReuseLocal(request))
+            if (ProviderRequestContextScope.Current is not { } context || !eligible())
+                return null;
+            if (expired is not null)
+            {
+                if (backend is not LocalSummaryCompactionBackend ||
+                    request.PromptSnapshot is not { SnapshotInvalidReason: null } || !idleEnabled())
+                    return null;
+            }
+            else if (backend is LocalSummaryCompactionBackend && !pipeline.CanReuseLocal(request))
                 return null;
 
             var fingerprint = request.PromptSnapshot?.RequestFingerprint ??
                 PromptRequestSnapshot.Capture([], request.Options, providerId, mode).RequestFingerprint;
             var key = Key(context.CurrentIdentity, fingerprint, backend.Id);
-            var prepared = await owner.GetAsync(key, cancellationToken).ConfigureAwait(false);
+            var prepared = expired is null
+                ? await owner.GetAsync(key, cancellationToken).ConfigureAwait(false)
+                : expired.Key == key ? expired.Candidate : null;
             if (prepared is null || !eligible())
                 return null;
             cancellationToken.ThrowIfCancellationRequested();
@@ -105,7 +146,7 @@ internal sealed class CompactionPreparation(
             var result = backend switch
             {
                 LocalSummaryCompactionBackend when prepared.Summary is { } summary =>
-                    pipeline.RestoreLocal(request, summary),
+                    pipeline.RestoreLocal(request, summary, afterExpiry: expired is not null),
                 ProviderNativeCompactionBackend native when prepared.Native is { } compact &&
                     prepared.NativeBoundary is { } boundary =>
                     await native.TryRestoreAsync(request, boundary, compact, cancellationToken).ConfigureAwait(false),

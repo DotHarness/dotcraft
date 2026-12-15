@@ -52,6 +52,23 @@ beforeEach(() => {
 })
 
 describe('AgentResponseBlock responses spanning turns', () => {
+  it.each(['idle', 'cacheExpired'])('keeps the %s summary accessible outside collapsed work', reason => {
+    const turn: ConversationTurn = {
+      ...asked,
+      items: [
+        asked.items[0],
+        { id: 'notice', type: 'systemNotice', status: 'completed', systemNotice: {
+          kind: 'compacted', mode: 'partial', trigger: 'auto', reason
+        } },
+        asked.items[1],
+        woken.items[1]
+      ]
+    }
+    render(<LocaleProvider><AgentResponseBlock turn={turn} /></LocaleProvider>)
+    expect(screen.getByRole('separator', { name: /.+/ }).closest('[inert]')).toBeNull()
+    expect(screen.queryByText(asked.items[1].text!)).not.toBeInTheDocument()
+  })
+
   it('folds the earlier turns of a response into the one process of its last turn', () => {
     const { container } = render(
       <LocaleProvider>

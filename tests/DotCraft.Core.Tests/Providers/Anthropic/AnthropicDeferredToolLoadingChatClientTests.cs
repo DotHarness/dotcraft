@@ -5,6 +5,7 @@ using System.Text.Json;
 using Anthropic;
 using DotCraft.Agents;
 using DotCraft.Configuration;
+using DotCraft.Context;
 using DotCraft.Tools;
 using DotCraft.Tracing;
 using Microsoft.Extensions.AI;
@@ -228,6 +229,42 @@ public sealed class AnthropicDeferredToolLoadingChatClientTests : IDisposable
             typeof(DeferredToolReferenceContent).FullName!,
             handler.LastRequestJson!,
             StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CompactionForkReplaysNativeInventoryAndMarksTheSameConversationPrefix()
+    {
+        const string model = "sample-model";
+        var config = new AppConfig();
+        config.PromptCaching.ModelPatterns = [model];
+        var handler = new CaptureHandler();
+        var registry = new DeferredToolRegistry(
+            [new DeferredToolEntry(CreateTicketLookupTool(), "fixture")], DeferredToolLoadingMode.Native);
+        var options = new ChatOptions
+        {
+            Tools = [ToolSchemaSanitizer.SanitizeTool(new AnthropicToolSearchTool(registry))]
+        };
+        ChatMessage[] history = [new(ChatRole.User, "Find a ticket.")];
+        var snapshot = PromptRequestSnapshot.Capture(history, options);
+        using var main = new AnthropicDeferredToolCatalogChatClient(CreateAdaptedClient(handler, config, model), registry);
+        await main.GetResponseAsync(history, options);
+        using var original = JsonDocument.Parse(handler.LastRequestJson!);
+
+        using var client = CreateAdaptedClient(handler, config, model);
+        var fork = new MaintenanceForkRunner(client, cacheOptions: new MaintenanceForkCacheOptions(
+            ModelProviderProtocols.AnthropicMessages, config.PromptCaching, model));
+        await fork.RunAsync(snapshot, new MaintenanceForkTask(MaintenanceForkTaskKind.ContextCompaction, "Summarize."));
+        using var replay = JsonDocument.Parse(handler.LastRequestJson!);
+
+        Assert.True(JsonElement.DeepEquals(original.RootElement.GetProperty("tools"), replay.RootElement.GetProperty("tools")));
+        var prefix = original.RootElement.GetProperty("messages");
+        var messages = replay.RootElement.GetProperty("messages");
+        Assert.Equal(2, prefix.GetArrayLength());
+        Assert.Equal(3, messages.GetArrayLength());
+        Assert.True(JsonElement.DeepEquals(prefix[0], messages[0]));
+        Assert.True(JsonElement.DeepEquals(prefix[1], messages[1]));
+        Assert.False(messages[2].GetProperty("content")[0].TryGetProperty("cache_control", out _));
+        Assert.Single(snapshot.Messages);
     }
 
     [Fact]

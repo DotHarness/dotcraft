@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| **Version** | 0.11.0 |
+| **Version** | 0.19.3 |
 | **Status** | Draft |
 | **Date** | 2026-12-15 |
 | **Parent Specs** | [Session Core](session-core.md), [Model Runtime](model-runtime.md), [Canonical OpenAI Responses Provider History](responses-provider-history.md), [OpenAI Subscription Auth](openai-subscription-auth.md) |
@@ -168,6 +168,31 @@ A missing or unreadable candidate does not prevent recovery of the Thread.
 Diagnostics distinguish preparation time, lead time, foreground wait, reuse, recovery and discard
 reason without exposing candidate contents.
 
+### Idle preparation and reuse
+
+`Compaction.IdleCompactionEnabled` defaults to true and requires automatic compaction and
+background preparation. It applies only to resident interactive main Threads with server history
+and [Anthropic Messages](prompt-cache.md#24-anthropic-messages) one-hour cache markers.
+The last successful sampling request must report a cache read or write and at least 200,000 input
+tokens. A missing cache measurement, a five-minute policy or a different protocol never implies
+expiry.
+
+After a completed Turn, an idle Thread may prepare a local summary at 90% of the cache lifetime,
+even below the ordinary preparation threshold. Count from the sampling request, not UI activity.
+For both idle and ordinary background preparation, restart the one-hour lifetime at the
+summary request's start only if its cache read covers the entire measured main input.
+Partial reads and cache writes alone do not extend it. Before sending, skip if the live provider, model or
+effective compaction window has changed. Also skip if more than one minute late,
+busy, queued, or already preparing or holding a candidate. A new Turn, maintenance or unloading
+cancels pending scheduling. Preparation never keeps a Thread resident.
+
+At PreTurn, before adding new input, an expired cache allows a ready local candidate from either
+trigger to replace its covered prefix even below the automatic threshold. Require the same
+validation and installation as ordinary preparation and a structured summary. Never wait for
+idle work or request a fresh summary solely because of expiry. An early return drops idle-only
+work, not ordinary preparation. Normal threshold and overflow handling remain independent.
+Without a live cache observation, recovery can use ordinary preparation only at its usual triggers.
+
 ## Local summary backend
 
 The local backend:
@@ -185,8 +210,10 @@ the active Responses provider-history generation.
 ### Local summary contract
 
 Snapshot validation and replay use the unmodified provider-visible history, including images and
-instruction messages. A valid snapshot keeps its system, tools and message prefix; only the
-maintenance task is appended. Rebuilt world-state and SubAgent instruction items are excluded from
+instruction messages. A valid snapshot keeps its system, tools and message prefix. For native
+Anthropic tool search, replay the captured tool inventory before the history and include it
+in the cache boundary, not in conversation history or summary coverage. Only the maintenance
+task is appended. Rebuilt world-state and SubAgent instruction items are excluded from
 the summary's coverage and retained replacement tail, not removed from the replayed prefix. Image
 descriptions, binary omission and input trimming apply only when constructing a non-cache summary
 request or a successful replacement.

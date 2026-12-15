@@ -30,6 +30,7 @@
 |--------|------|--------|
 | `Compaction.AutoCompactEnabled` | 启用基于阈值的自动压缩 | `true` |
 | `Compaction.PrecomputeCompactionEnabled` | 在后台提前准备压缩结果。仅在 `Compaction.AutoCompactEnabled` 为 `true` 时生效 | `true` |
+| `Compaction.IdleCompactionEnabled` | 使用 Anthropic Messages 的 `1h` 提示词缓存时，在对话空闲期间准备摘要。需同时开启自动压缩和后台准备 | `true` |
 | `Compaction.ReactiveCompactEnabled` | 启用对 `prompt_too_long` 错误的反应式压缩 | `true` |
 | `Compaction.MaxContextWindow` | 客户端上下文预算（token）。`-1` 使用模型目录窗口，正数限制使用窗口 | `-1` |
 | `Compaction.AutoCompactWindow` | 默认的自动压缩大小（token），至少 `100000`，只会调低模型窗口。不设置即为自动 | 不设置 |
@@ -79,5 +80,11 @@
 这项功能仅适用于由服务端管理历史记录的交互式主对话。通过 ChatGPT OAuth 使用 OpenAI Responses 时，
 DotCraft 采用原生压缩。其他符合条件的对话使用内置摘要功能。
 
-即使最终没用到压缩结果，后台请求也会计入模型用量。要保留自动压缩但不发起这类后台请求，
+使用 Anthropic Messages 的一小时提示词缓存时，空闲压缩默认开启。
+最近一次成功的模型请求须报告缓存读取或写入，且输入至少为 200K token。
+如果对话保持空闲，即使上下文用量未达到 85%，DotCraft 也可以在该请求发出约 54 分钟后生成摘要。
+已有可用摘要或正在生成摘要时，不会重复生成。如果 DotCraft 预计缓存已过期，就可以在下一轮开始时使用摘要。
+如需仅关闭空闲压缩，请将 `Compaction.IdleCompactionEnabled` 设为 `false`。
+
+即使最终没用到压缩结果，两类后台请求也都计入模型用量。要保留自动压缩但不发起这类后台请求，
 请在全局或工作区的 `config.json` 中将 `Compaction.PrecomputeCompactionEnabled` 设为 `false`。

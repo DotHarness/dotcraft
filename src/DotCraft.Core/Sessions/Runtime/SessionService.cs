@@ -1447,8 +1447,9 @@ public sealed partial class SessionService(
         SessionTurn turn,
         int seq,
         string trigger,
-        CompactionStatus status) =>
-        MaintenanceCoordinator.CreateCompactionNoticeItem(turn, seq, trigger, status);
+        CompactionStatus status,
+        string? reason = null) =>
+        MaintenanceCoordinator.CreateCompactionNoticeItem(turn, seq, trigger, status, reason);
 
     private static string CompactionOutcomeToWire(CompactionOutcome outcome) =>
         MaintenanceCoordinator.CompactionOutcomeToWire(outcome);

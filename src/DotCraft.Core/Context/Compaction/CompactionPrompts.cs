@@ -28,8 +28,12 @@ public static class CompactionPrompts
     internal static bool HasSummaryContent(string formattedSummary) =>
         !string.IsNullOrWhiteSpace(formattedSummary) && formattedSummary != SummaryHeading;
 
-    internal static string GetPreparedSummaryMessage(string formattedSummary) =>
-        ContinuationPrefaceEn + formattedSummary + RecentPreservedEn
+    internal static bool IsStructuredSummary(string formattedSummary) =>
+        HasSummaryContent(formattedSummary) && formattedSummary.StartsWith(SummaryHeading + "\n", StringComparison.Ordinal);
+
+    internal static string GetPreparedSummaryMessage(string formattedSummary, bool afterExpiry) =>
+        (afterExpiry ? "The summary below covers the earlier portion of this conversation.\n\n" : ContinuationPrefaceEn)
+        + formattedSummary + RecentPreservedEn
         + " The following messages may show that pending steps are already complete. Continue from there without duplicating work.";
 
     /// <summary>

@@ -524,7 +524,8 @@ public sealed partial class SessionService
             SessionTurn turn,
             int seq,
             string trigger,
-            CompactionStatus status)
+            CompactionStatus status,
+            string? reason = null)
         {
             var mode = status.Outcome == CompactionOutcome.Micro ? "micro" : "partial";
             return new SessionItem
@@ -539,6 +540,7 @@ public sealed partial class SessionService
                 {
                     Kind = "compacted",
                     Trigger = trigger,
+                    Reason = reason,
                     Mode = mode,
                     TokensBefore = status.ThresholdBefore.Tokens,
                     TokensAfter = status.ThresholdAfter.Tokens,

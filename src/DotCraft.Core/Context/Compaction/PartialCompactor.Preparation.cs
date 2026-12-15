@@ -3,7 +3,10 @@ using Microsoft.Extensions.AI;
 
 namespace DotCraft.Context.Compaction;
 
-internal sealed record PreparedLocalSummary(int PrefixCount, string PrefixFingerprint, string FormattedSummary);
+internal sealed record PreparedLocalSummary(int PrefixCount, string PrefixFingerprint, string FormattedSummary)
+{
+    internal long CachedInputTokens { get; init; }
+}
 
 public sealed partial class PartialCompactor
 {
@@ -31,10 +34,14 @@ public sealed partial class PartialCompactor
         var formatted = CompactionPrompts.FormatCompactSummary(fork.Text);
         return CompactionPrompts.HasSummaryContent(formatted)
             ? new PreparedLocalSummary(split, fingerprint, formatted)
+            {
+                CachedInputTokens = fork.TokenUsage?.CachedInputTokens ?? 0
+            }
             : null;
     }
 
-    internal CompactionSummary? TryRestore(PreparedLocalSummary prepared, IReadOnlyList<ChatMessage> history)
+    internal CompactionSummary? TryRestore(
+        PreparedLocalSummary prepared, IReadOnlyList<ChatMessage> history, bool afterExpiry = false)
     {
         var conversation = CompactionHistoryPreparation.Conversation(history);
         var split = prepared.PrefixCount;
@@ -49,7 +56,7 @@ public sealed partial class PartialCompactor
 
         var tail = conversation.Skip(split).ToArray();
         return new CompactionSummary(
-            CompactionPrompts.GetPreparedSummaryMessage(prepared.FormattedSummary),
+            CompactionPrompts.GetPreparedSummaryMessage(prepared.FormattedSummary, afterExpiry),
             CompactionHistoryPreparation.Replacement(tail, _chatClient.GetService<IProviderHistoryRewritePolicy>()));
     }
 

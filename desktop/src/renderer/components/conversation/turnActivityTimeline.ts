@@ -32,6 +32,11 @@ export function collectGuidanceUserIndices(items: ConversationItem[]): number[] 
 
 export function collectPinnedIntermediateIndices(items: ConversationItem[], beforeIndex: number): number[] {
   const indices = new Set(collectGuidanceUserIndices(items.slice(0, beforeIndex)))
+  for (let i = 0; i < beforeIndex; i++) {
+    const notice = items[i].systemNotice
+    if (notice?.kind !== 'compacted' || notice.trigger !== 'auto') continue
+    if (notice.reason === 'idle' || notice.reason === 'cacheExpired') indices.add(i)
+  }
   const planIndex = findLastPinnedCoreRendererIndexBefore(items, beforeIndex)
   if (planIndex >= 0) indices.add(planIndex)
   const cardIndex = findLastInteractiveCardIndexBefore(items, beforeIndex)
