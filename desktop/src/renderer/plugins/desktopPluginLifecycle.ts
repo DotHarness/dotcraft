@@ -193,15 +193,7 @@ export class DesktopPluginRuntime {
       const attempt = this.importAttempts.get(route.entryUrl) ?? 0
       activeImportEntryUrl = route.entryUrl
       activeImportAttempt = attempt
-      let imported: unknown
-      try {
-        imported = await this.dependencies.importModule(withPluginModuleAttempt(route.entryUrl, attempt))
-      } catch (error) {
-        bumpImportAttempt()
-        throw error
-      } finally {
-        activeImportEntryUrl = null
-      }
+      const imported = await this.dependencies.importModule(withPluginModuleAttempt(route.entryUrl, attempt))
       if (!this.current(pluginId, token, target)) return
       const module = requireDesktopPluginModule(imported)
       activation = (await module.activate(host)) ?? {}
@@ -213,6 +205,7 @@ export class DesktopPluginRuntime {
       if (this.pending.get(pluginId) === pending) this.pending.delete(pluginId)
       this.active.set(pluginId, { generation, activation, styles, scope, target })
       published = true
+      activeImportEntryUrl = null
       activation = null
       styles = []
       routeRegistered = false
