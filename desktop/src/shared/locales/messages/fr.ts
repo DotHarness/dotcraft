@@ -844,6 +844,8 @@ export const MESSAGES_FR = {
   'settings.pet.show.description': "Gardez votre compagnon sur le compositeur, prêt à être glissé sur le bureau.",
   'settings.pet.customization.label': "Personnalisation du compagnon",
   'settings.pet.customization.description': "Couleur, tenue et les trouvailles qui arrivent pendant que les agents travaillent.",
+  'settings.pet.autoCollect.label': "Ramassage automatique",
+  'settings.pet.autoCollect.description': "Les trouvailles vont d’elles-mêmes dans le sac, sans cadeau à ouvrir.",
   'settings.pet.look.title': "Votre compagnon",
   'settings.pet.look.description': "Survolez pour essayer, sélectionnez pour garder, sélectionnez votre compagnon pour le voir bouger.",
   'settings.pet.look.figure': "Votre compagnon. Sélectionnez-le pour une nouvelle pose.",

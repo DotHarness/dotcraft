@@ -828,6 +828,8 @@ export const MESSAGES_EN = {
   'settings.pet.show.description': "Keep your companion on the composer, ready to drag onto the desktop.",
   'settings.pet.customization.label': "Pet customization",
   'settings.pet.customization.description': "Colour, outfit, and the finds that arrive while agents work.",
+  'settings.pet.autoCollect.label': "Automatic pickup",
+  'settings.pet.autoCollect.description': "Finds go into the bag on their own, with no gift to open.",
   'settings.pet.look.title': "Your pet",
   'settings.pet.look.description': "Hover to try, select to keep, select your pet to see it move.",
   'settings.pet.look.figure': "Your pet. Select for a new pose.",

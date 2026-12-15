@@ -976,6 +976,8 @@ export const MESSAGES_ZH_HANS = {
   'settings.pet.show.description': "让伙伴待在输入框上，随时可以拖到桌面。",
   'settings.pet.customization.label': "桌宠自定义",
   'settings.pet.customization.description': "颜色、装扮，以及智能体工作时送来的掉落。",
+  'settings.pet.autoCollect.label': "自动拾取",
+  'settings.pet.autoCollect.description': "掉落的物品自动收进背包，不用逐个打开礼物。",
   'settings.pet.look.title': "你的桌宠",
   'settings.pet.look.description': "悬停试一试，点选保留，点桌宠看它动。",
   'settings.pet.look.figure': "你的桌宠。点选换一个姿态。",

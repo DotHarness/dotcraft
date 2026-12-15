@@ -29,6 +29,7 @@ describe('resolvePetSettings', () => {
   it('persists nothing while the record equals the defaults', () => {
     expect(normalizePetSetting(undefined)).toBeUndefined()
     expect(normalizePetSetting({ customization: true, bag: {} })).toBeUndefined()
+    expect(normalizePetSetting({ autoCollect: true })).toMatchObject({ autoCollect: true })
     expect(normalizePetSetting({ palette: 3 })).toMatchObject({ palette: 3 })
     expect(normalizePetSetting({ drops: { tokens: 50 } })?.drops.tokens).toBe(50)
   })

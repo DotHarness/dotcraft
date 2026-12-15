@@ -171,6 +171,7 @@ export function ComposerGiftStack() {
             className={styles.gift}
             data-rarity={rarity}
             data-arriving={arriving ? 'true' : undefined}
+            data-collecting={gift.collecting ? 'true' : undefined}
             style={rarityStyle(gift.id)}
             aria-label={t('pet.gift.open')}
             onClick={() => open(gift.key)}

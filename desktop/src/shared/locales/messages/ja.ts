@@ -844,6 +844,8 @@ export const MESSAGES_JA = {
   'settings.pet.show.description': "相棒をコンポーザーに置いて、いつでもデスクトップへドラッグできます。",
   'settings.pet.customization.label': "ペットのカスタマイズ",
   'settings.pet.customization.description': "色、衣装、そしてエージェントの作業中に届くアイテム。",
+  'settings.pet.autoCollect.label': "自動で受け取る",
+  'settings.pet.autoCollect.description': "見つけたアイテムは、プレゼントを開けなくても自動でバッグに入ります。",
   'settings.pet.look.title': "あなたのペット",
   'settings.pet.look.description': "ホバーで試着、選択で決定、ペットを選択すると動きます。",
   'settings.pet.look.figure': "あなたのペット。選択すると別のポーズをとります。",

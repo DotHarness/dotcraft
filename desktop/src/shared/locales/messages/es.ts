@@ -844,6 +844,8 @@ export const MESSAGES_ES = {
   'settings.pet.show.description': "Mantén a tu compañero en el editor, listo para arrastrarlo al escritorio.",
   'settings.pet.customization.label': "Personalización de la mascota",
   'settings.pet.customization.description': "Color, atuendo y los hallazgos que llegan mientras los agentes trabajan.",
+  'settings.pet.autoCollect.label': "Recogida automática",
+  'settings.pet.autoCollect.description': "Los hallazgos van solos a la bolsa, sin abrir ningún regalo.",
   'settings.pet.look.title': "Tu mascota",
   'settings.pet.look.description': "Pasa el cursor para probar, selecciona para conservar y selecciona a tu mascota para verla moverse.",
   'settings.pet.look.figure': "Tu mascota. Selecciónala para una nueva pose.",

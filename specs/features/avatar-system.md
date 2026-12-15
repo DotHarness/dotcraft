@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.15.1 |
+| **Version** | 0.19.4 |
 | **Status** | Draft |
-| **Date** | 2026-11-29 |
+| **Date** | 2026-12-15 |
 | **Related Specs** | [Agent Profiles](agent-profiles.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
 Purpose: define the shared `@dotcraft/avatar` system: the equipment slots an avatar exposes, the item
@@ -440,6 +440,7 @@ marks from the companion's palette on both surfaces.
 interface PetSettings {
   visible: boolean                // default true
   customization: boolean          // default true
+  autoCollect: boolean            // default false
   palette: number                 // -1 original brand paint, 0–11 role palettes; default -1
   outfit: Record<Slot, ItemId | 'none'>
   bag: Record<ItemId, number>     // copies owned, including the worn one
@@ -500,6 +501,10 @@ glow and wiggle now and then.
 - The item is already in the bag when the gift appears. Unopened gifts live only in the running
   window, so restarting the app drops them without losing anything.
 - When no composer mascot is mounted, the find is announced with the replaceable toast instead.
+- With `autoCollect` on, a gift needs no opening: it drops as usual, rests briefly, then hops into the
+  mascot, and the same toast announces the item. Collecting never wears the item. A gift opened
+  first, or still waiting when the setting is turned off, stays with the person. Turning the setting
+  on clears the gifts already waiting without announcing them.
 
 ### 11.4 Bag and Exchange
 

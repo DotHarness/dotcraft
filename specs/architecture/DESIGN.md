@@ -2530,8 +2530,9 @@ same card.
 The Pet settings tab dresses the default companion, keeping the neutral posture
 while letting the collection's own colour show.
 
-- Show pet is the first row and Pet customization sits beneath it. With the pet
-  hidden, Show pet is the only row on the page.
+- Show pet is the first row, Pet customization sits beneath it, and Automatic
+  pickup comes last. With the pet hidden, Show pet is the only row on the page.
+  With customization off, Automatic pickup is hidden too.
 
 - The dial is a 232px open ring around the 120px companion: thirteen colour
   segments over 300° with the gap at the bottom, Original first at the lower left

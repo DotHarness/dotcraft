@@ -16,6 +16,7 @@ interface PetState {
   hydrate(raw: { pet?: PetSettings }): void
   setVisible(on: boolean): void
   setCustomization(on: boolean): void
+  setAutoCollect(on: boolean): void
   setPalette(palette: number): void
   wear(id: ItemId): void
   takeOff(slot: Slot): void
@@ -38,6 +39,7 @@ export const usePetStore = create<PetState>((set, get) => {
     },
     setVisible(on) { commit({ ...get().settings, visible: on }) },
     setCustomization(on) { commit({ ...get().settings, customization: on }) },
+    setAutoCollect(on) { commit({ ...get().settings, autoCollect: on }) },
     setPalette(palette) { commit({ ...get().settings, palette }) },
     wear(id) { commit(wearItem(get().settings, id)) },
     takeOff(slot) { commit(clearSlot(get().settings, slot)) },

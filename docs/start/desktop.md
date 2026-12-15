@@ -132,7 +132,7 @@ Archiving or deleting a chat keeps its recorded usage and Profile activity. Dele
 
 ## Meet your pet
 
-The companion in the composer is your pet. It finds things to wear while you work: every so often, after enough agent activity, a new item lands in its bag and a notification shows what arrived. Select **Wear it** on the notification, or open **Settings → Pet** to change its colour, dress it from the bag, and trade ten items of one rarity for one of the next. Turning pet customization off there brings back the classic blue companion and pauses finds; the bag keeps everything for later.
+The companion in the composer is your pet. It finds things to wear while you work: every so often, after enough agent activity, a new item lands in its bag and a gift box drops beside it. Select the box to see what arrived, then **Wear it** or **Keep** it. If you would rather not open gifts, turn on **Automatic pickup** in **Settings → Pet**: the pet picks up each box itself and a notification shows the item. Open **Settings → Pet** to change its colour, dress it from the bag, and trade ten items of one rarity for one of the next. Turning pet customization off there brings back the classic blue companion and pauses finds; the bag keeps everything for later.
 
 ## Run locally or connect to a server
 

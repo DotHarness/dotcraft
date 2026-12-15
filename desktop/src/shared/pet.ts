@@ -12,6 +12,7 @@ export interface PetDropProgress {
 export interface PetSettings {
   visible: boolean
   customization: boolean
+  autoCollect: boolean
   /** -1 keeps the original brand paint, 0–11 pick a role palette. */
   palette: number
   outfit: PetOutfit
@@ -32,6 +33,7 @@ const EMPTY_PET_OUTFIT: PetOutfit = { head: 'none', face: 'none', hand: 'none', 
 export const DEFAULT_PET_SETTINGS: PetSettings = {
   visible: true,
   customization: true,
+  autoCollect: false,
   palette: PET_PALETTE_MIN,
   outfit: EMPTY_PET_OUTFIT,
   bag: {},
@@ -98,6 +100,7 @@ export function resolvePetSettings(raw: unknown): PetSettings {
   return {
     visible: source.visible !== false,
     customization: source.customization !== false,
+    autoCollect: source.autoCollect === true,
     palette: normalizePetPalette(source.palette),
     outfit: normalizePetOutfit(source.outfit),
     bag: normalizePetBag(source.bag),

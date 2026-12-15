@@ -844,6 +844,8 @@ export const MESSAGES_DE = {
   'settings.pet.show.description': "Behalte deinen Begleiter im Composer, bereit zum Ziehen auf den Desktop.",
   'settings.pet.customization.label': "Haustier-Anpassung",
   'settings.pet.customization.description': "Farbe, Outfit und die Funde, die eintreffen, während Agenten arbeiten.",
+  'settings.pet.autoCollect.label': "Automatisch einsammeln",
+  'settings.pet.autoCollect.description': "Funde wandern von selbst in die Tasche, ohne dass du ein Geschenk öffnen musst.",
   'settings.pet.look.title': "Dein Haustier",
   'settings.pet.look.description': "Zum Anprobieren darüberfahren, zum Behalten auswählen, das Haustier auswählen, damit es sich bewegt.",
   'settings.pet.look.figure': "Dein Haustier. Auswählen für eine neue Pose.",

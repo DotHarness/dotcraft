@@ -844,6 +844,8 @@ export const MESSAGES_KO = {
   'settings.pet.show.description': "동반자를 작성기 위에 두고 언제든 데스크톱으로 끌어낼 수 있습니다.",
   'settings.pet.customization.label': "펫 사용자 지정",
   'settings.pet.customization.description': "색상, 의상, 그리고 에이전트가 작업하는 동안 도착하는 아이템.",
+  'settings.pet.autoCollect.label': "자동 줍기",
+  'settings.pet.autoCollect.description': "찾은 아이템이 선물을 열지 않아도 자동으로 가방에 들어갑니다.",
   'settings.pet.look.title': "내 펫",
   'settings.pet.look.description': "마우스를 올려 미리 보고, 선택해 확정하고, 펫을 선택하면 움직입니다.",
   'settings.pet.look.figure': "내 펫. 선택하면 새 포즈를 취합니다.",
