@@ -68,6 +68,67 @@ public sealed partial class SessionServiceNativeCompactionTests
         await service.DisposeAsync();
     }
 
+    [Fact]
+    public async Task InterruptingOverflowRecoveryStopsWaitingButLeavesPreparationRunning()
+    {
+        _provider.AdvertisedContextBudget = new ProviderContextBudget(160_000);
+        _provider.InputTokensNextResponse = 119_000;
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _provider.BeforeNextCompact = ct => release.Task.WaitAsync(ct);
+        await using var factory = CreateFactory();
+        await using var service = CreateService(factory);
+        var thread = await service.CreateThreadAsync(new SessionIdentity
+        {
+            WorkspacePath = _workspace, ChannelName = "test", UserId = "user"
+        });
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("first")]));
+        var pending = service.DebugGetRuntime(thread.Id)!.Precomputer!.Pending;
+        Assert.NotNull(pending);
+
+        _provider.OverflowNextRequest = true;
+        var turn = await service.StartOrSteerTurnAsync(thread.Id, [new TextContent("overflow")]);
+        var events = new List<string>();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await foreach (var evt in turn.Events!.WithCancellation(timeout.Token))
+        {
+            if (evt.SystemEventPayload?.Kind is not { } kind)
+                continue;
+            events.Add(kind);
+            if (kind == "compacting")
+                await service.CancelTurnAsync(thread.Id, turn.Turn.Id);
+        }
+
+        Assert.Equal(["compacting", "compactCancelled"], events);
+        Assert.Equal(TurnStatus.Failed, (await service.GetThreadAsync(thread.Id)).Turns[^1].Status);
+        Assert.DoesNotContain(await ReadRecordsAsync(thread.Id), record => record.ProviderHistoryReplaced != null);
+        release.SetResult();
+        Assert.NotNull(await pending.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Single(_provider.Compactions);
+    }
+
+    [Fact]
+    public async Task ModeOnlyTurnStartDiscardsThePreviousPreparationBeforeCompaction()
+    {
+        _provider.AdvertisedContextBudget = new ProviderContextBudget(160_000);
+        _provider.InputTokensNextResponse = 126_999;
+        await using var factory = CreateFactory();
+        await using var service = CreateService(factory);
+        var thread = await service.CreateThreadAsync(new SessionIdentity
+        {
+            WorkspacePath = _workspace, ChannelName = "test", UserId = "user"
+        });
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("agent request")]));
+        var pending = service.DebugGetRuntime(thread.Id)!.Precomputer!.Pending;
+        Assert.NotNull(pending);
+        Assert.NotNull(await pending.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        var turn = await service.StartOrSteerTurnAsync(thread.Id, [new TextContent("plan request")],
+            settings: new() { Mode = "plan" });
+        await DrainAsync(turn.Events!);
+        Assert.Equal(2, _provider.Compactions.Count);
+        Assert.Single(await ReadRecordsAsync(thread.Id), record => record.ProviderHistoryReplaced != null);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

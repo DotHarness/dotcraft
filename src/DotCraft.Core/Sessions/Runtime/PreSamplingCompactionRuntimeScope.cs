@@ -32,7 +32,7 @@ internal sealed class PreSamplingCompactionRuntimeContext
 
     public ProviderMessageOrigin? TargetOrigin { get; init; }
 
-    public Action<ChatResponse>? SamplingSucceeded { get; init; }
+    public Action<ChatResponse, UsageContent?>? SamplingSucceeded { get; init; }
 
     public Func<PromptRequestSnapshot, CancellationToken, Task>? CaptureSnapshotAsync { get; init; }
 }

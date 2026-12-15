@@ -41,7 +41,7 @@ internal sealed class CompactionPreparation(
         catch (Exception) { owner.Log("capture_failed"); }
     }
 
-    internal void SamplingSucceeded(ChatResponse response)
+    internal void SamplingSucceeded(ChatResponse response, UsageContent? contextUsage)
     {
         try
         {
@@ -51,7 +51,9 @@ internal sealed class CompactionPreparation(
                 return;
 
             var usage = TokenUsageExtractor.FromResponse(response);
-            var tokens = usage.InputTokens > 0 ? usage.InputTokens : _estimate;
+            var tokens = contextUsage is not null
+                ? ProviderContextUsage.TryGet(contextUsage)?.InputTokens ?? _estimate
+                : usage.InputTokens > 0 ? usage.InputTokens : _estimate;
             if (!pipeline.ShouldPrecompute(tokens))
                 return;
 
@@ -134,7 +136,7 @@ internal sealed class CompactionPreparation(
     private string Key(ProviderConversationIdentity identity, string? shape, string backend) =>
         PromptRequestFingerprints.ComputeTextFingerprint(JsonSerializer.Serialize(new
         {
-            Version = 1, identity.CurrentThreadId, identity.ContextWindowId, backend, shape,
+            Version = 1, identity.CurrentThreadId, identity.ContextWindowId, backend, shape, mode,
             model.ProviderId, model.Model, model.Protocol, model.EndPoint, model.AuthMethod,
             model.AccountId, model.UseResponsesLite, model.SupportsFreeformTools, model.BackendGeneration,
             pipeline.PrecomputeSettings

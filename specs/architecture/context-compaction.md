@@ -137,8 +137,9 @@ failure emits `compactFailed`, keeps the completed Turn, and never fails it.
 `Compaction.PrecomputeCompactionEnabled` defaults to true and requires automatic compaction.
 An interactive main Thread with server history may prepare one result per window when a successful
 sampling request uses at least 85% of the effective context window (rounded down to whole tokens)
-but remains below the automatic compaction threshold. Use reported input tokens when available,
-otherwise the request estimate. The warning buffer does not affect preparation. If automatic
+but remains below the automatic compaction threshold. Use the measured input for that request,
+not cumulative billing across requests. When the provider reports only aggregate usage or no input
+measurement, use the request estimate. The warning buffer does not affect preparation. If automatic
 compaction is due at or before 85%, skip preparation.
 
 Preparation uses the built-in local summary or the selected native backend. It skips model handoffs, custom
@@ -148,17 +149,19 @@ requires a usable cache-sharing snapshot, skips known cold caches and never retr
 Preparation counts as model usage but does not change history, run hooks, emit compaction events,
 block sampling, or count failures toward the circuit breaker. It may outlive the Turn. Auto and
 reactive attempts can wait cancellably for the same request after normal admission, including any
-applicable microcompaction. Manual attempts never use a prepared result. An unavailable, stale or
-oversized result leaves the ordinary backend path intact. Installation and its failure semantics
-are identical to synchronous compaction.
+applicable microcompaction. Interrupting the wait leaves the shared preparation running.
+Manual attempts never use a prepared result. If the result is unavailable, stale or oversized,
+the ordinary backend handles compaction. Installation and failure semantics are the same as
+for synchronous compaction.
 
 Only a completed candidate may survive restart, as private per-Thread state outside history,
 forks, exports and search. Validate the window, effective runtime, request shape and covered prefix
 against current input before reuse. A local summary replaces only the prefix it covers. Preserve
 the current suffix exactly once and tell the model that later work can supersede the summary.
 The [Responses adapter](responses-provider-history.md) owns native suffix validation.
-Re-estimate the combined request before accepting it. A rollback, deletion, replacement, incompatible
-configuration change or disabling preparation invalidates obsolete work, including late results.
+Re-estimate the combined request before accepting it. A rollback, deletion, replacement, mode change
+(including at Turn admission), incompatible configuration change or disabling preparation invalidates
+obsolete work, including late results.
 A missing or unreadable candidate does not prevent recovery of the Thread.
 
 Diagnostics distinguish preparation time, lead time, foreground wait, reuse, recovery and discard

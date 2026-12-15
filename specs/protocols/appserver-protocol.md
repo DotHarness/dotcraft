@@ -1000,13 +1000,13 @@ Maintenance and stream events that affect session state but are not conversation
 | `compacted` | Compaction succeeded. |
 | `compactSkipped` | Evaluated but not executed (below threshold, nothing new, or circuit breaker open). |
 | `compactFailed` | Attempted and failed; repeated failures trip the backend's circuit breaker. |
-| `compactCancelled` | Manual compaction interrupted by the user. |
+| `compactCancelled` | Manual or reactive compaction interrupted by the user. |
 | `streamError` | A provider stream disconnected or idled out before the request completed and the server is retrying. `params` carry one-based `attempt`, `max`, classified `providerError`, and `httpStatus` when known. |
 | `guidanceBlocked` | A `UserPromptSubmit` hook blocked steering input before admission; the input was removed without a `userMessage`. `messageKey = system.guidanceBlocked`, `params.reason` carries the hook reason. |
 
 Rules:
 
-- Turn-scoped compaction emits one terminal event (`compacted`, `compactSkipped`, or `compactFailed`) before `turn/completed`. Clients must accept it without a preceding `compacting` when auto or reactive compaction immediately reuses a prepared result. Waiting or starting foreground work emits `compacting` once.
+- Turn-scoped compaction emits one terminal event (`compacted`, `compactSkipped`, `compactFailed`, or `compactCancelled` for interrupted reactive compaction) before `turn/completed`. Clients must accept it without a preceding `compacting` when auto or reactive compaction immediately reuses a prepared result. Waiting or starting foreground work emits `compacting` once.
 - Reactive compaction runs on the error path when the provider rejects a request as context overflow. The Turn still fails, but the terminal compaction event comes first so clients know whether history was repaired before retry.
 - `streamError` is transient and not persisted. Only attempts that have produced no visible output (assistant text, reasoning, tool call, or argument delta) are retried; after visible output a stream failure is a normal failed Turn with partial state preserved. Retry or failure must surface promptly.
 - A successful `compacted` also persists a `SystemNotice` item (`kind = "compacted"`) in the current or latest completed turn with the normal `item/started`/`item/completed` pair, giving a timeline marker that survives reload. Cold-cache tool-result clearing (`micro`) is transient and adds no notice. Fork creation places a `SystemNotice` with `kind = "forked"`. See [Session Core](../architecture/session-core.md#systemnotice).

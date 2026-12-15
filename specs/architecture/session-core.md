@@ -633,7 +633,7 @@ Rename (explicit, provisional, or generated title) and permanent deletion are no
 | `compacted` | Compaction succeeded (`micro` or `partial`). Values reflect the post-compaction model-visible state. Only `partial` creates a persisted notice. |
 | `compactSkipped` | Compaction evaluated but not executed. |
 | `compactFailed` | Compaction attempted and failed. |
-| `compactCancelled` | Manual compaction was interrupted; nothing is installed. |
+| `compactCancelled` | Manual or reactive compaction was interrupted before installation. |
 | `guidanceBlocked` | A `UserPromptSubmit` hook blocked pending guidance (Section 6.5). |
 | `streamError` | A provider stream broke before the sampling request completed and Session Core is retrying. `params` carry one-based `attempt`, `max`, classified `providerError`, and `httpStatus` when known; `fallbackText` is `Reconnecting... x/y`. |
 

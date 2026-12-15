@@ -95,6 +95,24 @@ public sealed class SessionServicePrecomputeTests : SessionServiceRuntimeSignalT
         await service.DisposeAsync();
     }
 
+    [Theory]
+    [InlineData(8_100, null, false)]
+    [InlineData(8_100, 4_100, false)]
+    [InlineData(16_100, 8_100, true)]
+    public async Task PreparationUsesRequestInputInsteadOfAggregateBilling(int billed, int? input, bool expected)
+    {
+        var thread = await SeedCompactableThreadAsync(forceHighEstimate: false);
+        var usage = UsageUpdate(1, billed, 10, 3_000);
+        ProviderContextUsage.Attach(usage.Contents.OfType<UsageContent>().Single(),
+            input is { } tokens ? new ProviderContextUsage(tokens + 10, tokens) : null);
+        var main = new FakeChatClient([new ChatResponseUpdate(ChatRole.Assistant, "ok"), usage]);
+        await using var factory = CreateAgentFactory(main, configureConfig: Configure);
+        await using var service = CreateService(factory, main, useStreamingFunctionInvoker: true);
+        await service.ResumeThreadAsync(thread.Id);
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("question")]));
+        Assert.Equal(expected, service.DebugGetRuntime(thread.Id)!.Precomputer?.Pending is not null);
+    }
+
     [Fact]
     public async Task ApplicablePreCompactHookCannotBeBypassedByPreparation()
     {

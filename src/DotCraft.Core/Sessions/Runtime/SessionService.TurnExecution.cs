@@ -1806,7 +1806,7 @@ public sealed partial class SessionService
                                     Options: reactiveCompaction.Options,
                                     ProviderBridge: ProviderRequestContextScope.Current?.Compaction,
                                     Preparation: preparation),
-                                CancellationToken.None,
+                                executionCt,
                                 () => eventChannel.EmitSystemEvent("compacting"));
                             var status = compactExecution.Status;
                             if (status.Success)
@@ -1922,6 +1922,10 @@ public sealed partial class SessionService
                                     tokenCount: status.ThresholdAfter.Tokens);
                             }
                         }
+                    }
+                    catch (OperationCanceledException) when (executionCt.IsCancellationRequested)
+                    {
+                        eventChannel.EmitSystemEvent("compactCancelled");
                     }
                     catch (Exception compactEx)
                     {

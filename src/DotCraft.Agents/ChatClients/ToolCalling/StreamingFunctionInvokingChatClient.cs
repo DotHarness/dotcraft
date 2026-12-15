@@ -490,7 +490,10 @@ public sealed partial class StreamingFunctionInvokingChatClient(IChatClient inne
 
             var response = updates.ToAgentResponse();
             if (hasEffectiveProviderOutput && !hasProviderError)
-                preparation.SamplingSucceeded?.Invoke(response);
+                preparation.SamplingSucceeded?.Invoke(response, updates
+                    .SelectMany(static update => update.Contents)
+                    .OfType<UsageContent>()
+                    .LastOrDefault(ProviderContextUsage.IsAttached));
             await AgentHistoryRuntimeScope.AppendAsync(response.Messages, cancellationToken);
             (responseMessages ??= []).AddRange(response.Messages);
 
