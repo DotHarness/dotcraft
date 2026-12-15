@@ -1,14 +1,20 @@
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 using DotCraft.Configuration;
+using DotCraft.Tracing;
 using Microsoft.Extensions.AI;
 
 namespace DotCraft.Agents;
 
 internal sealed class GoogleInteractionsChatClient : IChatClient
 {
+    internal const int MaxContinuationHops = 32;
+    internal const int MaxStreamReconnectsWithoutProgress = 3;
+
     private readonly HttpClient _httpClient;
     private readonly Uri _endpointBase;
     private readonly EffectiveModelRuntime _runtime;
@@ -42,10 +48,77 @@ internal sealed class GoogleInteractionsChatClient : IChatClient
         var modelId = ResolveModelId(options);
         var payload = GoogleInteractionsRequestMapper.BuildRequest(
             modelId, messages, options, _runtime, _authStrategy, stream: false);
-        using var response = await SendRequestAsync(payload, acceptEventStream: false, cancellationToken).ConfigureAwait(false);
-        await using var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var document = await JsonDocument.ParseAsync(contentStream, cancellationToken: cancellationToken).ConfigureAwait(false);
-        return GoogleInteractionsSseReader.ParseInteractionResponse(document.RootElement, modelId);
+        var accumulatedContents = new List<AIContent>();
+        UsageDetails? accumulatedUsage = null;
+        string? sentToken = null;
+        var hopIndex = 0;
+
+        while (true)
+        {
+            if (sentToken is not null)
+                payload["continuation_token"] = sentToken;
+
+            using var response = await SendRequestAsync(payload, modelId, acceptEventStream: false, cancellationToken).ConfigureAwait(false);
+            await using var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var document = await JsonDocument.ParseAsync(contentStream, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var hopResult = GoogleInteractionsSseReader.ParseInteractionResponse(
+                document.RootElement, modelId, hopIndex, out var diagnostic);
+            RecordProviderResponse(diagnostic);
+
+            foreach (var message in hopResult.Messages)
+                accumulatedContents.AddRange(message.Contents);
+            accumulatedUsage = GoogleInteractionsSseReader.MergeUsage(accumulatedUsage, hopResult.Usage);
+
+            if (string.Equals(diagnostic.Status, "requires_continuation", StringComparison.Ordinal))
+            {
+                var nextToken = diagnostic.ContinuationToken;
+                if (string.IsNullOrEmpty(nextToken)
+                    || string.Equals(nextToken, sentToken, StringComparison.Ordinal)
+                    || hopIndex + 1 >= MaxContinuationHops)
+                {
+                    var errorMessage = hopIndex + 1 >= MaxContinuationHops
+                        ? "Google Interaction exceeded maximum automatic continuation hops."
+                        : "Google Interaction ended with terminal status 'requires_continuation'.";
+                    RecordProviderError(new GoogleInteractionErrorDiagnostic(
+                        ErrorCode: "requires_continuation",
+                        Message: errorMessage,
+                        ContentType: "InteractionTerminalStatus",
+                        ResponseId: diagnostic.ResponseId,
+                        ModelId: diagnostic.ModelId));
+                    throw new GoogleInteractionsApiException(
+                        errorMessage,
+                        providerErrorCode: "requires_continuation",
+                        responseBody: document.RootElement.GetRawText());
+                }
+
+                sentToken = nextToken;
+                hopIndex++;
+                continue;
+            }
+
+            if (diagnostic.Status is not ("completed" or "requires_action" or "incomplete"))
+            {
+                var errorMessage = $"Google Interaction ended with terminal status '{diagnostic.Status}'.";
+                RecordProviderError(new GoogleInteractionErrorDiagnostic(
+                    ErrorCode: diagnostic.Status,
+                    Message: errorMessage,
+                    ContentType: "InteractionTerminalStatus",
+                    ResponseId: diagnostic.ResponseId,
+                    ModelId: diagnostic.ModelId));
+                throw new GoogleInteractionsApiException(
+                    errorMessage,
+                    providerErrorCode: diagnostic.Status,
+                    responseBody: document.RootElement.GetRawText());
+            }
+
+            return new ChatResponse(new ChatMessage(ChatRole.Assistant, accumulatedContents))
+            {
+                ResponseId = hopResult.ResponseId,
+                ModelId = hopResult.ModelId,
+                FinishReason = hopResult.FinishReason,
+                Usage = accumulatedUsage
+            };
+        }
     }
 
     public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
@@ -56,13 +129,140 @@ internal sealed class GoogleInteractionsChatClient : IChatClient
         var modelId = ResolveModelId(options);
         var payload = GoogleInteractionsRequestMapper.BuildRequest(
             modelId, messages, options, _runtime, _authStrategy, stream: true);
-        using var response = await SendRequestAsync(payload, acceptEventStream: true, cancellationToken).ConfigureAwait(false);
-        await using var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        await foreach (var update in GoogleInteractionsSseReader.ReadStreamingAsync(contentStream, modelId, cancellationToken)
-                           .ConfigureAwait(false))
+        UsageDetails? accumulatedUsage = null;
+        string? nextToken = null;
+        var hopIndex = 0;
+        var nextToolCallIndex = 0;
+        var noProgressReconnects = 0;
+
+        while (true)
         {
-            yield return update;
+            if (nextToken is not null)
+                payload["continuation_token"] = nextToken;
+
+            var hopState = new GoogleInteractionStreamHopState(hopIndex, nextToolCallIndex, nextToken);
+            Exception? hopError = null;
+            HttpResponseMessage? response = null;
+            Stream? contentStream = null;
+            IAsyncEnumerator<ChatResponseUpdate>? enumerator = null;
+
+            try
+            {
+                try
+                {
+                    response = await SendRequestAsync(payload, modelId, acceptEventStream: true, cancellationToken).ConfigureAwait(false);
+                    contentStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                    enumerator = GoogleInteractionsSseReader.ReadStreamingAsync(
+                            contentStream,
+                            modelId,
+                            cancellationToken,
+                            RecordProviderResponse,
+                            RecordProviderError,
+                            accumulatedUsage,
+                            hopState)
+                        .GetAsyncEnumerator(cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    hopError = ex;
+                }
+
+                if (hopError is null && enumerator is not null)
+                {
+                    while (true)
+                    {
+                        ChatResponseUpdate? current = null;
+                        bool moved;
+                        try
+                        {
+                            moved = await enumerator.MoveNextAsync().ConfigureAwait(false);
+                            if (moved)
+                                current = enumerator.Current;
+                        }
+                        catch (Exception ex)
+                        {
+                            hopError = ex;
+                            break;
+                        }
+
+                        if (!moved)
+                            break;
+
+                        yield return current!;
+                    }
+                }
+            }
+            finally
+            {
+                if (enumerator is not null)
+                    await enumerator.DisposeAsync().ConfigureAwait(false);
+                if (contentStream is not null)
+                    await contentStream.DisposeAsync().ConfigureAwait(false);
+                response?.Dispose();
+            }
+
+            nextToolCallIndex = hopState.NextToolCallIndex;
+
+            if (hopError is null)
+            {
+                if (!hopState.RequiresContinuation)
+                    yield break;
+
+                if (hopIndex + 1 >= MaxContinuationHops)
+                {
+                    const string errorMessage = "Google Interaction exceeded maximum automatic continuation hops.";
+                    RecordProviderError(new GoogleInteractionErrorDiagnostic(
+                        ErrorCode: "requires_continuation",
+                        Message: errorMessage,
+                        ContentType: "InteractionTerminalStatus",
+                        ResponseId: null,
+                        ModelId: modelId));
+                    throw new GoogleInteractionsApiException(errorMessage, providerErrorCode: "requires_continuation");
+                }
+
+                accumulatedUsage = GoogleInteractionsSseReader.MergeUsage(accumulatedUsage, hopState.HopUsage);
+                nextToken = hopState.ContinuationToken;
+                noProgressReconnects = 0;
+                hopIndex++;
+                continue;
+            }
+
+            if (CanResumeAfterTransportError(hopError, hopState, cancellationToken))
+            {
+                if (string.Equals(hopState.ContinuationToken, hopState.StartToken, StringComparison.Ordinal))
+                {
+                    noProgressReconnects++;
+                    if (noProgressReconnects > MaxStreamReconnectsWithoutProgress)
+                        ExceptionDispatchInfo.Capture(hopError).Throw();
+                }
+                else
+                {
+                    noProgressReconnects = 0;
+                }
+
+                nextToken = hopState.ContinuationToken;
+                hopIndex++;
+                continue;
+            }
+
+            ExceptionDispatchInfo.Capture(hopError).Throw();
         }
+    }
+
+    private static bool CanResumeAfterTransportError(
+        Exception error,
+        GoogleInteractionStreamHopState hopState,
+        CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested
+            || hopState.ContentSinceCheckpoint
+            || string.IsNullOrEmpty(hopState.ContinuationToken)
+            || hopState.TerminalStatus is not (null or "in_progress" or "requires_continuation"))
+        {
+            return false;
+        }
+
+        return error is IOException or HttpRequestException or SocketException;
     }
 
     public object? GetService(Type serviceType, object? serviceKey = null)
@@ -94,6 +294,7 @@ internal sealed class GoogleInteractionsChatClient : IChatClient
 
     private async Task<HttpResponseMessage> SendRequestAsync(
         System.Text.Json.Nodes.JsonObject payload,
+        string modelId,
         bool acceptEventStream,
         CancellationToken cancellationToken)
     {
@@ -108,6 +309,13 @@ internal sealed class GoogleInteractionsChatClient : IChatClient
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
         await _authStrategy.ApplyAsync(request, cancellationToken).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(_authStrategy.ApiRevision)
+            && !request.Headers.Contains(IGoogleInteractionsAuthStrategy.ApiRevisionHeader))
+        {
+            request.Headers.TryAddWithoutValidation(
+                IGoogleInteractionsAuthStrategy.ApiRevisionHeader,
+                _authStrategy.ApiRevision);
+        }
 
         using var headerCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         if (_runtime.NetworkTimeoutSeconds > 0)
@@ -124,12 +332,69 @@ internal sealed class GoogleInteractionsChatClient : IChatClient
         response.Dispose();
 
         var parsed = GoogleInteractionsFailureClassifier.ParseErrorBody(body, $"HTTP {(int)statusCode}");
+        var errorCode = parsed.Reason ?? parsed.Status ?? $"HTTP {(int)statusCode}";
+        RecordProviderError(new GoogleInteractionErrorDiagnostic(
+            ErrorCode: errorCode,
+            Message: parsed.Message,
+            ContentType: "HttpErrorResponse",
+            ResponseId: null,
+            ModelId: modelId));
         throw new GoogleInteractionsApiException(
             parsed.Message,
             statusCode: statusCode,
             providerErrorCode: parsed.Reason ?? parsed.Status,
             responseBody: body,
             retryAfter: retryAfter);
+    }
+
+    private static void RecordProviderResponse(GoogleInteractionResponseDiagnostic diagnostic)
+    {
+        var context = ProviderRequestContextScope.Current;
+        var diagnostics = context?.Diagnostics;
+        var sessionKey = context?.CurrentIdentity.CurrentThreadId;
+        if (diagnostics is null || string.IsNullOrWhiteSpace(sessionKey))
+            return;
+
+        diagnostics.Record(new ModelRuntimeDiagnostic(
+            "provider.response",
+            new Dictionary<string, object?>
+            {
+                ["sessionKey"] = sessionKey,
+                ["providerProtocol"] = ModelProviderProtocols.GoogleInteractions,
+                ["eventType"] = diagnostic.EventType,
+                ["responseId"] = diagnostic.ResponseId,
+                ["modelId"] = diagnostic.ModelId,
+                ["status"] = diagnostic.Status,
+                ["incompleteReason"] = diagnostic.IncompleteReason,
+                ["rawFinishReason"] = diagnostic.Status,
+                ["usagePresent"] = diagnostic.UsagePresent,
+                ["requestIndex"] = PromptCacheRequestShapeTraceScope.RequestIndex,
+                ["outputTypes"] = diagnostic.OutputTypes,
+                ["outputTextLength"] = diagnostic.OutputTextLength,
+                ["metadataExtractionFailed"] = false
+            }));
+    }
+
+    private static void RecordProviderError(GoogleInteractionErrorDiagnostic diagnostic)
+    {
+        var context = ProviderRequestContextScope.Current;
+        var diagnostics = context?.Diagnostics;
+        var sessionKey = context?.CurrentIdentity.CurrentThreadId;
+        if (diagnostics is null || string.IsNullOrWhiteSpace(sessionKey))
+            return;
+
+        diagnostics.Record(new ModelRuntimeDiagnostic(
+            "provider.error",
+            new Dictionary<string, object?>
+            {
+                ["sessionKey"] = sessionKey,
+                ["errorCode"] = diagnostic.ErrorCode,
+                ["message"] = diagnostic.Message,
+                ["contentType"] = diagnostic.ContentType,
+                ["requestIndex"] = PromptCacheRequestShapeTraceScope.RequestIndex,
+                ["responseId"] = diagnostic.ResponseId,
+                ["modelId"] = diagnostic.ModelId
+            }));
     }
 
     private static TimeSpan? ParseRetryAfterHeader(HttpResponseHeaders headers)

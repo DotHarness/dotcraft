@@ -6,7 +6,11 @@ namespace DotCraft.Agents;
 
 internal interface IGoogleInteractionsAuthStrategy
 {
+    internal const string ApiRevisionHeader = "Api-Revision";
+    internal const string DefaultApiRevision = "2026-05-20";
+
     string InteractionsOperation { get; }
+    string? ApiRevision { get; }
     bool StripSamplingParameters { get; }
     ValueTask ApplyAsync(HttpRequestMessage request, CancellationToken cancellationToken);
 }
@@ -17,6 +21,8 @@ internal sealed class ApiKeyGoogleInteractionsAuthStrategy(string apiKey, bool i
     private static readonly string UserAgentValue = BuildUserAgent();
 
     public string InteractionsOperation => "interactions";
+
+    public string? ApiRevision => IGoogleInteractionsAuthStrategy.DefaultApiRevision;
 
     public bool StripSamplingParameters => false;
 

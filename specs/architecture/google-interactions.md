@@ -24,6 +24,8 @@ through `Microsoft.Extensions.AI` (`IChatClient`).
 - Interaction requests target `<endpoint>/interactions` (or `<endpoint>/v1/interactions` when a bare
   Google host is supplied with no version segment). Model catalog requests target
   `<endpoint>/models`.
+- Interaction requests send `Api-Revision: 2026-05-20` unless a caller or proxy already sets
+  `Api-Revision`.
 - API key authentication sends `x-goog-api-key: <apiKey>` and must not send `Authorization` when
   using API key mode.
 
@@ -54,8 +56,11 @@ Every request runs statelessly so DotCraft's rollout remains the single history 
 
 ## 4. Streaming, Thought Replay, and Usage
 
-- The SSE stream decodes `interaction.created`, `step.start`, `step.delta`, `step.stop`,
-  `interaction.completed`, and `error` events.
+- The SSE stream decodes `interaction.created`, `interaction.status_update`, `step.start`,
+  `step.delta`, `step.stop`, `interaction.completed`, and `error` events.
+- Blank or whitespace-only `id` / `interaction_id` fields are treated as absent (`null`), and
+  `ResponseId` adopts the first non-empty identifier observed across `interaction.created`,
+  `interaction.status_update`, and `interaction.completed`.
 - `step.delta` projects `text` to `TextContent`, `thought_summary` to `TextReasoningContent`,
   `thought_signature` onto the active thought step's `ProtectedData`, and `arguments_delta` to
   `ToolCallArgumentsDeltaContent` while accumulating arguments for the completed
@@ -65,11 +70,27 @@ Every request runs statelessly so DotCraft's rollout remains the single history 
 - A stream that closes before `interaction.completed` must fail with a disconnected-stream error
   rather than returning a truncated turn as complete.
 - `interaction.completed` maps `status`: `completed` to `ChatFinishReason.Stop`,
-  `requires_action` to `ChatFinishReason.ToolCalls`, `incomplete` to `ChatFinishReason.Length`, and
-  any other terminal status to an error.
+  `requires_action` to `ChatFinishReason.ToolCalls`, `incomplete` to `ChatFinishReason.Length`,
+  `requires_continuation` to stateless automatic continuation, and any other terminal status to an
+  error.
+- When a streaming or non-streaming response ends with `status: "requires_continuation"` and a new
+  non-empty `continuation_token`, the client automatically sends the next hop using the original
+  stateless request body plus `continuation_token`, chains streamed deltas without emitting an
+  intermediate finish reason, keeps reasoning group keys and tool-call indices distinct across hops,
+  and sums token usage across all hops into the final response (marking multi-hop context occupancy
+  unknown so aggregate billing does not inflate context-window tracking). Returning a missing or unchanged
+  `continuation_token` fails instead of looping.
+- If a streaming hop disconnects on a transport error after receiving a checkpoint
+  `continuation_token` (from `interaction.status_update` or a prior hop) and no step content has
+  been yielded since that checkpoint, the client may resume from that checkpoint up to 3 consecutive
+  no-progress reconnects. Otherwise, the error propagates without duplicating streamed output.
 - Usage reports `InputTokenCount = total_input_tokens`, `CachedInputTokenCount = total_cached_tokens`,
   and `OutputTokenCount = total_output_tokens + total_thought_tokens`, with `total_thought_tokens`
-  also recorded as reasoning token usage.
+  also recorded as reasoning token usage (falling back to the latest `interaction.status_update`
+  usage if `interaction.completed` omits `usage`).
+- Runtime diagnostics record `provider.response` (with `providerProtocol: "google-interactions"`)
+  on terminal responses and `provider.error` on HTTP errors, SSE `error` events, and terminal
+  failure statuses.
 
 ## 5. Failure Classification
 
@@ -79,7 +100,8 @@ Error parsing handles JSON error objects, `google.rpc.Status` JSON arrays, SSE `
 - HTTP `429` distinguishes per-minute rate limits (`RateLimitExceeded`, retryable) from daily quota
   exhaustion or models unavailable on the account plan (`UsageLimitExceeded` or `BadRequest`,
   terminal).
-- HTTP `402` (such as depleted Prepay balance) classifies as `UsageLimitExceeded`.
+- HTTP `402` (such as depleted Prepay balance) and terminal status `budget_exceeded` classify
+  as `UsageLimitExceeded`.
 - HTTP `401` and `403` classify as `Unauthorized`.
 - Context-length errors classify as `ContextWindowExceeded`.
 - HTTP `503` and `529` classify as `ServerOverloaded`.
@@ -90,8 +112,8 @@ Error parsing handles JSON error objects, `google.rpc.Status` JSON arrays, SSE `
   model identifiers, and merges pricing, context windows, and reasoning defaults with
   `BuiltInModelCatalog`.
 - `DotCraft.ModelService` allows `GET models` and `POST interactions` for `google-interactions`,
-  forwards `x-goog-api-key` for API-key providers, and observes SSE/JSON token usage via
-  `GoogleHttpUsageObserver`.
+  forwards `Api-Revision` and `x-goog-api-key` for API-key providers, and observes SSE/JSON token
+  usage via `GoogleHttpUsageObserver`.
 
 ## 7. Extensibility for Per-User Quota OAuth
 

@@ -51,6 +51,7 @@ public static class ModelServiceProtocol
         || name.Equals("x-openai-internal-codex-responses-lite", StringComparison.OrdinalIgnoreCase)
         || name.Equals("anthropic-version", StringComparison.OrdinalIgnoreCase)
         || name.Equals("anthropic-beta", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("Api-Revision", StringComparison.OrdinalIgnoreCase)
         || name.Equals("originator", StringComparison.OrdinalIgnoreCase)
         || name.Equals("session-id", StringComparison.OrdinalIgnoreCase)
         || name.Equals("thread-id", StringComparison.OrdinalIgnoreCase)
