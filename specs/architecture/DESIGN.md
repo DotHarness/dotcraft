@@ -45,6 +45,7 @@ colors:
   background-activity-dock-background: "var(--background-activity-dock-background)"
   composer-top-accessory-separator: "var(--composer-top-accessory-separator)"
   composer-input-rest-border: "var(--composer-input-rest-border)"
+  main-surface-border: "var(--main-surface-border)"
   main-surface-edge-glow: "var(--main-surface-edge-glow)"
   scrollbar-thumb: "var(--scrollbar-thumb)"
   scrollbar-thumb-hover: "var(--scrollbar-thumb-hover)"
@@ -510,10 +511,14 @@ Use depth instead of color variety.
   border on a zero-height (or zero-width) element, never a filled `1px` box. A
   border width snaps to whole device pixels, while a filled box at fractional
   display scaling can land between pixels and render two pixels thick.
-- Workspace resize dividers rest as a `1px` hairline and answer hover and drag
-  with one shared `1.5px` neutral vertical gradient (`--main-surface-edge-glow`),
-  brightest at centre. It is a functional affordance, so the rule below does not
-  reach it.
+- The main surface beside the docked sidebar has no drop shadow. It is ringed by
+  one half-pixel `--main-surface-border` line (8% ink) that follows its rounded
+  start corner. The ring's start edge is the rest state of the sidebar resize
+  divider.
+- Other workspace resize dividers rest as a `1px` hairline. All of them answer
+  hover and drag with one shared `1.5px` neutral vertical gradient
+  (`--main-surface-edge-glow`), brightest at centre. It is a functional
+  affordance, so the rule below does not reach it.
 
 Do not use glow rings, highlighted borders, accent borders, or decorative
 gradients to make ordinary controls "stand out." Use placement, hierarchy,

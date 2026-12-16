@@ -111,18 +111,12 @@ html[data-theme="light"] {
   --glass-surface-soft: color-mix(in srgb, var(--text-primary) 5%, transparent);
   --glass-border: var(--border-default);
   --glass-border-strong: color-mix(in srgb, var(--text-primary) 12%, transparent);
-  --main-surface-left-border: var(--glass-border-strong);
-  --main-surface-top-border: color-mix(in srgb, var(--text-primary) 10%, transparent);
   --glass-shadow-soft:
     0 8px 16px -4px rgba(0, 0, 0, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.7);
   --background-activity-dock-shadow:
     0 1px 2px rgba(0, 0, 0, 0.04),
     inset 0 1px 0 rgba(255, 255, 255, 0.72);
-  --main-surface-frame-shadow:
-    inset 1px 0 0 0 var(--main-surface-left-border),
-    inset 0 1px 0 0 var(--main-surface-top-border),
-    0 2px 4px -1px rgba(0, 0, 0, 0.08);
   /* Light theme keeps a slightly softer peak so the dark-ink gradient reads as a
      quiet divider highlight on the white card rather than a hard streak. Width is
      inherited from :root (--main-surface-edge-glow-width). */
