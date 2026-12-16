@@ -1106,6 +1106,8 @@ palettes share one overlay language:
   last sits on top, and only tooltips (`--z-tooltip`) rise above it;
 - a popover anchored near a panel edge opens toward the panel's interior so it is
   never clipped;
+- a context menu opens below the pointer and, when its measured height does not
+  fit there, above it, so it never runs past the window edge;
 - frames are borderless and separated by shadow; a submenu, flyout, or stacked
   overlay carries one hairline on the overlapping edge only;
 - a submenu opens beside its row on whichever side fits, stays inside the window,

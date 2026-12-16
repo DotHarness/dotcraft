@@ -2,6 +2,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -393,7 +394,7 @@ function ContextMenuPanel({
           )
 
           return item.title ? (
-            <ActionTooltip key={i} label={item.title} placement="right" wrapperStyle={{ width: '100%' }}>
+            <ActionTooltip key={i} label={item.title} placement="right" multiline wrapperStyle={{ display: 'flex', width: '100%' }}>
               {button}
             </ActionTooltip>
           ) : (
@@ -437,9 +438,14 @@ export function ContextMenu({
   const layerDepth = useContext(LayerContext)
   const menuZIndex = zIndex ?? (layerDepth > 0 ? 10100 : 9999)
 
-  const estimatedHeight = estimateMenuHeight(items, MENU_ITEM_HEIGHT, MENU_PADDING)
+  const [measuredHeight, setMeasuredHeight] = useState<number | null>(null)
+  const menuHeight = measuredHeight ?? estimateMenuHeight(items, MENU_ITEM_HEIGHT, MENU_PADDING)
   const left = clampMenuLeft(position.x, width)
-  const top = clampMenuTop(position.y, estimatedHeight)
+  const top = placeMenuTop(position.y, menuHeight)
+
+  useLayoutEffect(() => {
+    setMeasuredHeight(rootMenuRef.current?.offsetHeight ?? null)
+  }, [items])
 
   useEffect(() => {
     function handleMouseDown(e: MouseEvent): void {
@@ -596,6 +602,12 @@ function estimateMenuHeight(
   menuPadding: number
 ): number {
   return items.reduce((acc, item) => acc + entryHeight(item, menuItemHeight), 0) + menuPadding * 2
+}
+
+function placeMenuTop(top: number, height: number): number {
+  if (top + height <= window.innerHeight - 8) return top
+  if (top - height >= 8) return top - height
+  return clampMenuTop(top, height)
 }
 
 function clampMenuTop(top: number, estimatedHeight: number): number {
