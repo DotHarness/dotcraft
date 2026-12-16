@@ -204,6 +204,8 @@
         "filter": [
           "dotcraft",
           "dotcraft.exe",
+          "e_sqlite3.dll",
+          "libe_sqlite3.dylib",
           "cua-driver/**/*"
         ]
       },

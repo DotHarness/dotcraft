@@ -16,7 +16,7 @@ echo =====================================
 echo.
 
 cd src/DotCraft.App
-call dotnet publish /p:PublishProfile=ReleaseProfile
+call dotnet publish -c Release -r win-x64 -p:PublishProfile=ReleaseProfile
 if %ERRORLEVEL% neq 0 (
     echo Build DotCraft failed with exit code %ERRORLEVEL%.
     cd ../..
@@ -61,10 +61,9 @@ cd desktop
 if exist resources\bin (
     rmdir /s /q resources\bin
 )
-mkdir resources\bin
-copy /Y "..\build\dotcraft\dotcraft.exe" "resources\bin\dotcraft.exe"
+call dotnet publish "..\src\DotCraft.App\DotCraft.App.csproj" -c Release -r win-x64 --no-build -p:PublishProfile=ReleaseProfile -p:IncludeNativeLibrariesForSelfExtract=false -o resources\bin
 if %ERRORLEVEL% neq 0 (
-    echo Failed to stage embedded dotcraft.exe for Desktop build.
+    echo Failed to publish the embedded DotCraft host for Desktop.
     cd ..
     goto :failure
 )
