@@ -85,11 +85,14 @@ public static class InitHelper
         }
     }
 
-    private static void WriteWorkspaceTemplates(
+    internal static void EnsureGitignore(
         string craftPath,
         List<(string Status, string Path)>? createdItems = null)
     {
         var gitignorePath = Path.Combine(craftPath, ".gitignore");
+        if (File.Exists(gitignorePath))
+            return;
+
         File.WriteAllText(gitignorePath, GetTemplateContent("gitignore"), Encoding.UTF8);
         createdItems?.Add(("[green]✓[/]", ".gitignore"));
     }
@@ -264,7 +267,7 @@ public static class InitHelper
         {
             RemoveProviderAwareWorkspaceFields(workspaceNode);
             SaveJsonObject(workspaceConfigPath, workspaceNode);
-            WriteWorkspaceTemplates(craftPath);
+            EnsureGitignore(craftPath);
             return 0;
         }
 
@@ -309,7 +312,7 @@ public static class InitHelper
             preference,
             inheritPersonalDefault: setAsUserDefault);
         SaveJsonObject(workspaceConfigPath, workspaceNode);
-        WriteWorkspaceTemplates(craftPath);
+        EnsureGitignore(craftPath);
         return 0;
     }
 
@@ -359,7 +362,7 @@ public static class InitHelper
             SaveJsonObject(configPath, workspaceNode);
             createdItems.Add(("[green]✓[/]", configPath.EscapeMarkup()));
 
-            WriteWorkspaceTemplates(craftPath, createdItems);
+            EnsureGitignore(craftPath, createdItems);
 
             var table = new Table()
                 .Border(TableBorder.Rounded)

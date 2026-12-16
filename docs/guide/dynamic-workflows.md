@@ -21,7 +21,13 @@ DotCraft writes the orchestration script, asks for approval when the current per
 
 ## Save a reusable workflow
 
-Store a script as a `.js` file under `.craft/workflows/` and it travels with the repository, available to everyone on the team. Store it under `~/.craft/workflows/` to keep it to yourself on this machine.
+Store a script as a `.js` file under `.craft/workflows/` to use it in this project, or under `~/.craft/workflows/` to use it in every project on this machine.
+
+Git ignores `.craft/` by default. To share a project workflow with your team, add it with `-f` and commit it:
+
+```bash
+git add -f .craft/workflows/review-change.js
+```
 
 Every script is a block of metadata followed by a JavaScript body:
 

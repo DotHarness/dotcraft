@@ -20,7 +20,13 @@ DotCraft 会写好编排脚本，按当前权限策略请求审批，然后在�
 
 ## 保存成可复用的工作流
 
-把脚本存成 `.craft/workflows/` 下的 `.js` 文件，它就跟着仓库走，团队里每个人都能用。只想自己在本机用，就存到 `~/.craft/workflows/`。
+把脚本存成 `.craft/workflows/` 下的 `.js` 文件，就能在这个项目里使用。想在本机所有项目里使用，就存到 `~/.craft/workflows/`。
+
+Git 默认忽略 `.craft/`。要和团队共享项目里的工作流，用 `-f` 添加后提交：
+
+```bash
+git add -f .craft/workflows/review-change.js
+```
 
 每个脚本由一段 metadata 和一段 JavaScript 正文组成：
 

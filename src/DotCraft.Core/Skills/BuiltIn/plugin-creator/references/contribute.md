@@ -4,7 +4,7 @@ Sharing starts when the user asks for it. Establish the audience first:
 
 | Audience | Route |
 |---|---|
-| People working in this repository | Commit `.craft/plugins/<id>` with the workspace |
+| People working in this repository | Commit `.craft/plugins/<id>` with `git add -f`, because `.craft/` is ignored by default |
 | A team, an organization, or a public audience outside official review | A marketplace repository the author controls. See `https://www.dotcraft.net/extend/plugin-market` |
 | Every DotCraft user | A contribution to `DotHarness/dotcraft-plugins`, below |
 

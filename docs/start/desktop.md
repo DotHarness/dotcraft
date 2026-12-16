@@ -99,7 +99,7 @@ To add the first action, choose **Actions → Set up local environment**, enter 
 
 ### Edit actions in the file
 
-Each JSON file in `.craft/environments/` is one environment, a named set of actions. Desktop also reads the `.craft/environments/` folders of parent folders up to the repository root, so the projects in a monorepo can share actions. Edits to the files show up without a restart.
+Each JSON file in `.craft/environments/` is one environment, a named set of actions. Desktop also reads the `.craft/environments/` folders of parent folders up to the repository root, so the projects in a monorepo can share actions. Edits to the files show up without a restart. Git ignores `.craft/` by default, so to share an environment with your team, add its file with `git add -f` and commit it.
 
 ```json
 {

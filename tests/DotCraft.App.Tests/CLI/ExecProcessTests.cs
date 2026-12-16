@@ -297,4 +297,15 @@ public sealed class ExecProcessTests : ExecProcessTestBase
             update["config"]));
         Assert.Equal("new-model", Assert.Single(server.ParamsOf("turn/start"))["model"]!.GetValue<string>());
     }
+
+    [Fact]
+    public async Task Exec_AddsMissingGitignore()
+    {
+        await using var server = await ExecFakeAppServer.StartAsync();
+
+        var result = await RunExecAsync(server, ["hello"]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("*", File.ReadAllLines(Path.Combine(Workspace, ".craft", ".gitignore")));
+    }
 }

@@ -45,7 +45,7 @@ Completed and lost terminal metadata and logs survive the archive operation but 
 
 ## Back up and restore a workspace
 
-A Git clone includes only tracked files. The generated `.craft/.gitignore` excludes local databases and several artifact directories, so Git alone is not a complete session backup.
+A Git clone includes only tracked files. The generated `.craft/.gitignore` ignores the whole `.craft/` directory, so Git does not back up sessions.
 
 To preserve the complete local state, stop the workspace's AppServer so rollout writers and workspace state are flushed, then copy the entire project folder, including hidden and ignored files under `.craft/`. Thread records retain the workspace's absolute path, so supported session restore requires the same absolute path. Opening a copy at a different path is not a supported migration workflow. Global provider credentials are stored separately and may need to be configured again. See [Getting started](../../start/) for the user workflow.
 
