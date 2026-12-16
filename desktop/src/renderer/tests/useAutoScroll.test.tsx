@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { useAutoScroll } from '../hooks/useAutoScroll'
+import { holdFollowBottom, useAutoScroll } from '../hooks/useAutoScroll'
 
 let resizeObserverCallback: ResizeObserverCallback | null = null
 
@@ -96,6 +96,27 @@ describe('useAutoScroll', () => {
 
     // That stale echo must NOT disable auto-scroll.
     expect(screen.queryByRole('button', { name: 'Scroll to bottom' })).toBeNull()
+  })
+
+  it('does not follow the bottom while held, and stops following once content grew below', () => {
+    render(<AutoScrollHarness contentLength={1} />)
+
+    const container = screen.getByTestId('scroll-container')
+    setScrollMetrics(container, 100, 200)
+    container.scrollTop = 100
+    act(() => {
+      fireEvent.scroll(container)
+    })
+
+    const release = holdFollowBottom(container)
+    setScrollMetrics(container, 100, 320)
+    act(() => {
+      resizeObserverCallback?.([], {} as ResizeObserver)
+    })
+    expect(container.scrollTop).toBe(100)
+
+    act(() => release())
+    expect(screen.getByRole('button', { name: 'Scroll to bottom' })).not.toBeNull()
   })
 
   it('disables auto-scroll when the user genuinely scrolls up', () => {

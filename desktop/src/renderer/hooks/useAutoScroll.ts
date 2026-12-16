@@ -1,6 +1,21 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 const AT_BOTTOM_THRESHOLD = 20
+const holds = new WeakMap<HTMLElement, number>()
+const remeasures = new WeakMap<HTMLElement, () => void>()
+
+export function holdFollowBottom(element: HTMLElement): () => void {
+  holds.set(element, (holds.get(element) ?? 0) + 1)
+  return () => {
+    const count = (holds.get(element) ?? 1) - 1
+    if (count > 0) {
+      holds.set(element, count)
+      return
+    }
+    holds.delete(element)
+    remeasures.get(element)?.()
+  }
+}
 
 export interface TranscriptScrollPosition {
   scrollTop: number
@@ -68,11 +83,16 @@ export function useAutoScroll(contentLength: number, contentReady = true): UseAu
     }
 
     el.addEventListener('scroll', handleScroll, { passive: true })
-    return () => el.removeEventListener('scroll', handleScroll)
+    remeasures.set(el, () => updateAtBottom(readTranscriptScrollPosition(el).followBottom))
+    return () => {
+      el.removeEventListener('scroll', handleScroll)
+      remeasures.delete(el)
+    }
   }, [updateAtBottom])
 
   useLayoutEffect(() => {
-    if (contentReady && isAtBottomRef.current) {
+    const el = scrollRef.current
+    if (contentReady && isAtBottomRef.current && !(el && holds.has(el))) {
       scrollToBottom()
     }
   }, [contentLength, contentReady, scrollToBottom])
@@ -85,7 +105,7 @@ export function useAutoScroll(contentLength: number, contentReady = true): UseAu
 
     const target = el.firstElementChild ?? el
     const observer = new ResizeObserver(() => {
-      if (isAtBottomRef.current) {
+      if (isAtBottomRef.current && !holds.has(el)) {
         scrollToBottom()
       }
     })

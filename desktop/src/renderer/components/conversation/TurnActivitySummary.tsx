@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { holdFollowBottom } from '../../hooks/useAutoScroll'
 import { getActivityElapsedMs, type TaskWake, type TurnActivityStatus } from './turnActivityModel'
 import { useLocale } from '../../contexts/LocaleContext'
 import { translate } from '../../../shared/locales'
@@ -168,9 +169,11 @@ function anchorScroll(element: HTMLElement): void {
   const top = element.getBoundingClientRect().top
   const end = performance.now() + SCROLL_ANCHOR_MS
   let frame = 0
+  const release = holdFollowBottom(container)
   const stop = (): void => {
     cancelAnimationFrame(frame)
     for (const type of ['wheel', 'touchstart', 'keydown']) container.removeEventListener(type, stop)
+    release()
   }
   const step = (): void => {
     // A detached header measures at 0 and would drag the transcript to its start.
