@@ -298,19 +298,14 @@ public sealed class ExecProcessTests : ExecProcessTestBase
         Assert.Equal("new-model", Assert.Single(server.ParamsOf("turn/start"))["model"]!.GetValue<string>());
     }
 
-    [Theory]
-    [InlineData(null, "*")]
-    [InlineData("/custom/", "/custom/")]
-    public async Task Exec_AddsGitignoreOnlyWhenTheWorkspaceHasNone(string? existing, string expectedRule)
+    [Fact]
+    public async Task Exec_AddsMissingGitignore()
     {
-        var gitignore = Path.Combine(Workspace, ".craft", ".gitignore");
-        if (existing != null)
-            File.WriteAllText(gitignore, existing);
         await using var server = await ExecFakeAppServer.StartAsync();
 
         var result = await RunExecAsync(server, ["hello"]);
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal(expectedRule, File.ReadAllLines(gitignore)[^1]);
+        Assert.Contains("*", File.ReadAllLines(Path.Combine(Workspace, ".craft", ".gitignore")));
     }
 }

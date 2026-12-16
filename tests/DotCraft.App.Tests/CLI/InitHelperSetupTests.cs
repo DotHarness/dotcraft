@@ -75,6 +75,26 @@ public sealed class InitHelperSetupTests : IDisposable
     }
 
     [Fact]
+    public void RunSetup_SkipProvider_KeepsExistingGitignore()
+    {
+        var craftPath = Path.Combine(tempRoot, ".craft");
+        var gitignorePath = Path.Combine(craftPath, ".gitignore");
+        Directory.CreateDirectory(craftPath);
+        File.WriteAllText(gitignorePath, "/custom/");
+
+        var result = InitHelper.RunSetup(craftPath, new WorkspaceSetupRequest
+        {
+            ApiKey = string.Empty,
+            EndPoint = string.Empty,
+            Model = string.Empty,
+            ProviderMode = WorkspaceSetupProviderMode.Skip
+        }, Path.Combine(tempRoot, "user", ".craft", "config.json"));
+
+        Assert.Equal(0, result);
+        Assert.Equal("/custom/", File.ReadAllText(gitignorePath));
+    }
+
+    [Fact]
     public void RunSetup_WorkspaceOnly_WritesWorkspaceConfigAndDoesNotCreateGlobalConfig()
     {
         var craftPath = Path.Combine(tempRoot, ".craft");
