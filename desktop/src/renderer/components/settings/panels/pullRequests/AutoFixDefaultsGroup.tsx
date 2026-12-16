@@ -13,7 +13,7 @@ export function AutoFixDefaultsGroup({ newPullRequests, reach, onNewPullRequests
 }): JSX.Element {
   const t = useT()
   return (
-    <SettingsGroup title={t('autoFix.label')} description={t('settings.autoFix.description')} flush>
+    <SettingsGroup title={t('autoFix.label')} description={t('settings.autoFix.description')}>
       <SettingsRow
         label={t('settings.autoFix.newPullRequests')}
         description={t('settings.autoFix.newPullRequests.description')}

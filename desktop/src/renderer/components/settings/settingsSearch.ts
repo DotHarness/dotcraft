@@ -90,12 +90,30 @@ export function filterSettingsSearchEntries<T extends { label: string; keywords:
 }
 
 const REVEAL_ATTEMPTS = 60
+const LANDED_MS = 2050
+
+let clearLanded: (() => void) | null = null
+
+function markLanded(label: HTMLElement): void {
+  clearLanded?.()
+  const row = label.closest<HTMLElement>('.dc-settings-row')
+  label.classList.add('dc-settings-landed-label')
+  row?.classList.add('dc-settings-landed-row')
+  const timer = window.setTimeout(() => clearLanded?.(), LANDED_MS)
+  clearLanded = () => {
+    window.clearTimeout(timer)
+    label.classList.remove('dc-settings-landed-label')
+    row?.classList.remove('dc-settings-landed-row')
+    clearLanded = null
+  }
+}
 
 export function revealSettingsLabel(label: string, attempt = 0): void {
   const target = [...document.querySelectorAll<HTMLElement>('[data-settings-label]')]
     .find((element) => element.textContent === label)
   if (target) {
     target.scrollIntoView({ block: 'center' })
+    window.requestAnimationFrame(() => markLanded(target))
     return
   }
   if (attempt < REVEAL_ATTEMPTS) {

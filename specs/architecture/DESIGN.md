@@ -2223,7 +2223,11 @@ the user, Memory; the page is hidden when Memory is unavailable.
 Search sits directly below the title. It is the composed search control without a
 frame: `36px` tall, pill radius, and a `--bg-hover` fill. The field does not take
 focus when Settings opens, and Ctrl/Cmd+F focuses it. Results replace the navigation
-until the query is cleared; each result names its page.
+until the query is cleared; each result names its page. Choosing a result that names
+a setting opens its page, scrolls the setting to the middle, and marks it once: a
+wavy `--warning` underline draws under its label, left to right, while its row takes
+a soft `--warning` wash. Both hold briefly and fade within two seconds. With reduced
+motion the mark appears without movement for the same time.
 
 A page's title and description describe the whole page, so switching a segmented
 control inside it changes neither. Text about one segment belongs to a group in that
