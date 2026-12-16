@@ -315,6 +315,17 @@ describe('PlanApprovalComposer', () => {
     expect(useUIStore.getState().planApprovalDismissed['turn-1']).not.toBe(true)
   })
 
+  it('leaves Enter on the dismiss button to the button instead of approving the plan', () => {
+    renderWithLocale(
+      <PlanApprovalComposer threadId="thread-1" workspacePath="X:\\fixtures\\workspace" turnId="turn-1" />
+    )
+
+    const notPrevented = fireEvent.keyDown(screen.getByRole('button', { name: 'Dismiss' }), { key: 'Enter' })
+
+    expect(notPrevented).toBe(true)
+    expect(appServerSendRequest).not.toHaveBeenCalledWith('turn/start', expect.anything())
+  })
+
   it('does not approve the plan when pressing Enter on the microphone button', () => {
     renderWithLocale(
       <PlanApprovalComposer threadId="thread-1" workspacePath="/fixture" turnId="turn-2" />

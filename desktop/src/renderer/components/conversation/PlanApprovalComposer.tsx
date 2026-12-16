@@ -33,7 +33,8 @@ import {
   decisionComposerBodyStyle,
   decisionComposerChoiceListStyle,
   decisionComposerFooterActionsStyle,
-  decisionComposerTitleStyle
+  decisionComposerTitleStyle,
+  isActivatableTarget
 } from './DecisionComposerChrome'
 import type { RichInputAreaHandle } from './RichInputArea'
 import { ACTION_SHORTCUTS } from '../ui/shortcutKeys'
@@ -193,7 +194,7 @@ export function PlanApprovalComposer({
       } else if (event.key === '2') {
         event.preventDefault()
         selectAdjustmentRow()
-      } else if (event.key === 'Enter') {
+      } else if (event.key === 'Enter' && !isActivatableTarget(event.target)) {
         event.preventDefault()
         if (finishAnswerDictation(voiceScope)) return
         if (selectedIndex === 0) {

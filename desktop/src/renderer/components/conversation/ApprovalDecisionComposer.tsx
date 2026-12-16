@@ -18,7 +18,7 @@ import {
 import { DesktopPluginSurface } from '../desktopPlugins/DesktopPluginSurface'
 import { SplitButton, type SplitButtonItem } from '../ui/SplitButton'
 import { inSameSideChat } from '../sideChat/sideChatScope'
-import { DecisionDismissButton, DecisionSubmitButton } from './DecisionComposerChrome'
+import { DecisionDismissButton, DecisionSubmitButton, isActivatableTarget } from './DecisionComposerChrome'
 import {
   DEFAULT_COMPOSER_MASCOT_EFFECT_STATE,
   type ComposerMascotEffectState
@@ -292,10 +292,6 @@ function isEditableTarget(target: EventTarget | null): boolean {
   if (element.closest('[contenteditable="true"]')) return true
   const tag = element.tagName.toLowerCase()
   return tag === 'input' || tag === 'textarea' || tag === 'select'
-}
-
-function isActivatableTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest('button, a[href]') != null
 }
 
 const composerDockStyle: CSSProperties = {

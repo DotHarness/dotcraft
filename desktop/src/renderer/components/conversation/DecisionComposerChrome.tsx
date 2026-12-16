@@ -4,6 +4,10 @@ import { ActionTooltip } from '../ui/ActionTooltip'
 import { Button } from '../ui/Button'
 import type { ShortcutSpec } from '../ui/shortcutKeys'
 
+export function isActivatableTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('button, a[href]') != null
+}
+
 interface DecisionDismissButtonProps {
   label: string
   onClick: () => void

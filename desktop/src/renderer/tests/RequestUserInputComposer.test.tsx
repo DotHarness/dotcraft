@@ -356,6 +356,15 @@ describe('RequestUserInputComposer', () => {
     })
   })
 
+  it('leaves Enter on the dismiss button to the button instead of submitting', () => {
+    renderWithLocale(<RequestUserInputComposer request={request()} />)
+
+    const notPrevented = fireEvent.keyDown(screen.getByRole('button', { name: 'Dismiss' }), { key: 'Enter' })
+
+    expect(notPrevented).toBe(true)
+    expect(sendServerResponse).not.toHaveBeenCalled()
+  })
+
   it('lets Enter on the microphone button stay on the button without submitting', () => {
     renderWithLocale(<RequestUserInputComposer request={request()} />)
 

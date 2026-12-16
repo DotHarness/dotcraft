@@ -36,7 +36,8 @@ import {
   decisionComposerChoiceListStyle,
   decisionComposerFooterActionsStyle,
   decisionComposerTitleRowStyle,
-  decisionComposerTitleStyle
+  decisionComposerTitleStyle,
+  isActivatableTarget
 } from './DecisionComposerChrome'
 import {
   ComposerChoiceArrowHints,
@@ -295,7 +296,7 @@ export function RequestUserInputComposer({
           event.preventDefault()
           goNextQuestion()
         }
-      } else if (event.key === 'Enter' && !event.defaultPrevented) {
+      } else if (event.key === 'Enter' && !event.defaultPrevented && !isActivatableTarget(event.target)) {
         event.preventDefault()
         if (!choiceConfirmation.isPending() && !finishAnswerDictation(voiceScope)) submit()
       }
