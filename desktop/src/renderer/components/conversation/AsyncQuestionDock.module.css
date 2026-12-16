@@ -8,6 +8,7 @@
   border-radius: 20px;
   background: var(--composer-input-background);
   box-shadow: var(--composer-input-shadow);
+  outline: none;
 }
 
 .header {

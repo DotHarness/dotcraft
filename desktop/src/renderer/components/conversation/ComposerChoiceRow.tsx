@@ -13,7 +13,7 @@ interface ComposerChoiceRowProps {
   selected: boolean
   canMoveUp: boolean
   canMoveDown: boolean
-  onSelect: () => void
+  onSelect: (clickCount: number) => void
   descriptionAriaLabel?: string
   disabled?: boolean
   density?: ComposerChoiceDensity
@@ -52,14 +52,14 @@ export function ComposerChoiceRow({
           setFocused(false)
         }
       }}
-      onClick={() => {
-        if (!disabled) onSelect()
+      onClick={(event) => {
+        if (!disabled) onSelect(event.detail)
       }}
       onKeyDown={(event: ReactKeyboardEvent<HTMLDivElement>) => {
         if (disabled) return
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
-          onSelect()
+          onSelect(0)
         }
       }}
       style={composerChoiceRowStyle(selected, disabled, highlighted, density)}

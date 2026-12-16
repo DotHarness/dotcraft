@@ -26,6 +26,7 @@ import {
 import type { RichInputAreaHandle } from './RichInputArea'
 
 const EMPTY_DRAFT: AsyncQuestionDraft = { selectedOption: null, text: '' }
+const CHOICE_CONFIRM_MS = 180
 
 export interface AsyncQuestionDockProps {
   questions: AsyncQuestion[]
@@ -46,7 +47,11 @@ export function AsyncQuestionDock({
 }: AsyncQuestionDockProps): JSX.Element | null {
   const t = useT()
   const [currentKey, setCurrentKey] = useState<string | null>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
+  const choicesRef = useRef<HTMLDivElement>(null)
   const otherInputRef = useRef<RichInputAreaHandle | null>(null)
+  const choiceTimerRef = useRef<number | null>(null)
+  const confirmChoiceRef = useRef<(questionKey: string) => void>(() => {})
   const voiceScope = useAnswerVoiceScope()
   const dictating = useAnswerDictating(voiceScope)
   const processingDictation = useAnswerDictationProcessing(voiceScope)
@@ -56,6 +61,14 @@ export function AsyncQuestionDock({
   useEffect(() => {
     if (question && question.key !== currentKey) setCurrentKey(question.key)
   }, [currentKey, question])
+
+  const cancelChoice = (): void => {
+    if (choiceTimerRef.current === null) return
+    window.clearTimeout(choiceTimerRef.current)
+    choiceTimerRef.current = null
+  }
+
+  useEffect(() => cancelChoice, [])
 
   if (!question) return null
 
@@ -71,8 +84,10 @@ export function AsyncQuestionDock({
   const selectedIndex = optionIndex >= 0 ? optionIndex : draft.text.length > 0 ? otherIndex : -1
   const isLast = index + 1 >= questions.length
   const canSend = !submitting && answerOf(question).length > 0
+  const optionsDisabled = submitting || dictating || processingDictation
 
   const select = (next: number): void => {
+    cancelChoice()
     const clamped = Math.min(Math.max(next, 0), otherIndex)
     if (clamped < otherIndex) {
       onDraftChange(question.key, { selectedOption: question.options[clamped] ?? null, text: '' })
@@ -82,12 +97,23 @@ export function AsyncQuestionDock({
     window.setTimeout(() => otherInputRef.current?.focus(), 0)
   }
 
+  const choose = (option: number): void => {
+    if (choiceTimerRef.current !== null) return
+    select(option)
+    choiceTimerRef.current = window.setTimeout(() => {
+      choiceTimerRef.current = null
+      confirmChoiceRef.current(question.key)
+    }, CHOICE_CONFIRM_MS)
+  }
+
   const goTo = (next: number): void => {
+    cancelChoice()
     const target = questions[next]
     if (target) setCurrentKey(target.key)
   }
 
   const send = (): void => {
+    cancelChoice()
     if (!canSend) return
     if (!isLast) {
       goTo(index + 1)
@@ -99,8 +125,15 @@ export function AsyncQuestionDock({
     onSubmit(answered.map((entry) => entry.reply), answered.map((entry) => entry.key))
   }
 
+  confirmChoiceRef.current = (questionKey) => {
+    if (questionKey !== question.key) return
+    if (!isLast && cardRef.current?.contains(document.activeElement)) cardRef.current.focus()
+    send()
+  }
+
   const skip = (): void => {
     if (submitting) return
+    cancelChoice()
     const next = questions[index + 1] ?? questions[index - 1]
     setCurrentKey(next?.key ?? null)
     onSkip(question.key)
@@ -109,28 +142,34 @@ export function AsyncQuestionDock({
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (event.key === 'Enter') {
       event.stopPropagation()
+      if (event.target === event.currentTarget && !optionsDisabled) {
+        event.preventDefault()
+        send()
+      }
       return
     }
-    if (isEditableTarget(event.target)) return
-    if (event.key === 'ArrowUp' && hasOptions) {
-      event.preventDefault()
-      event.stopPropagation()
-      select(selectedIndex < 0 ? 0 : selectedIndex - 1)
-    } else if (event.key === 'ArrowDown' && hasOptions) {
-      event.preventDefault()
-      event.stopPropagation()
-      select(selectedIndex + 1)
-    } else if (hasOptions && /^[1-9]$/.test(event.key) && Number(event.key) <= otherIndex + 1) {
-      event.preventDefault()
-      event.stopPropagation()
-      select(Number(event.key) - 1)
+    if (isEditableTarget(event.target) || !hasOptions) return
+    const arrow = event.key === 'ArrowUp' || event.key === 'ArrowDown'
+    const number = /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : -1
+    if (!arrow && (number < 0 || number > otherIndex)) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (optionsDisabled || choiceTimerRef.current !== null) return
+    if (!arrow) {
+      if (number < otherIndex) choose(number)
+      else select(otherIndex)
+      return
     }
+    const next = event.key === 'ArrowDown' ? selectedIndex + 1 : Math.max(selectedIndex - 1, 0)
+    select(next)
+    const row = next < otherIndex ? choicesRef.current?.children[next] : null
+    if (row instanceof HTMLElement) row.focus()
   }
 
   const progress = t('userInput.progress', { current: String(index + 1), total: String(questions.length) })
 
   return (
-    <div className={css.card} data-async-question={question.id} onKeyDown={onKeyDown}>
+    <div ref={cardRef} tabIndex={-1} className={css.card} data-async-question={question.id} onKeyDown={onKeyDown}>
       <div className={css.header}>
         <span className={css.headerTitle}>
           <MessageCircleQuestion size={13} aria-hidden="true" className={css.headerIcon} />
@@ -163,7 +202,7 @@ export function AsyncQuestionDock({
       <div className={css.body}>
         <div style={decisionComposerTitleStyle}>{question.title}</div>
         {hasOptions ? (
-          <div style={decisionComposerChoiceListStyle}>
+          <div ref={choicesRef} style={decisionComposerChoiceListStyle}>
             {question.options.map((option, optionAt) => (
               <ComposerChoiceRow
                 key={`${question.key}:${optionAt}`}
@@ -173,8 +212,11 @@ export function AsyncQuestionDock({
                 canMoveUp={selectedIndex > 0}
                 canMoveDown={selectedIndex < otherIndex}
                 density="decision"
-                disabled={submitting}
-                onSelect={() => select(optionAt)}
+                disabled={optionsDisabled}
+                onSelect={(clickCount) => {
+                  // The tail of a double-click must not answer the question that just appeared.
+                  if (clickCount <= 1) choose(optionAt)
+                }}
               />
             ))}
             <ComposerChoiceInputRow

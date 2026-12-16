@@ -1,7 +1,7 @@
 import './setupPluginRuntime'
 import { useState, type ReactNode } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { installDesktopApiMock } from './desktopApiMock'
 import { AsyncQuestionDock } from '../components/conversation/AsyncQuestionDock'
@@ -111,6 +111,91 @@ describe('AsyncQuestionDock', () => {
       [{ questionItemId: q.id, question: 'Stop Play Mode?', answer: 'Yes, after outline' }],
       [q.key]
     )
+  })
+
+  describe('answering with an option', () => {
+    const q1 = makeQuestion(0, 'First question?', ['A', 'B'])
+    const q2 = makeQuestion(1, 'Second question?', ['C', 'D'])
+    const option = (name: string) => screen.getByRole('button', { name })
+    const settle = () => act(() => { vi.advanceTimersByTime(1_000) })
+
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { vi.useRealTimers() })
+
+    it('sends once from a single click, ignoring repeats', () => {
+      const onSubmit = vi.fn()
+      renderWithLocale(<ControlledDock questions={[q1]} onSubmit={onSubmit} />)
+
+      fireEvent.click(option('1. A'), { detail: 1 })
+      expect(option('1. A')).toHaveAttribute('aria-pressed', 'true')
+      expect(onSubmit).not.toHaveBeenCalled()
+      fireEvent.click(option('2. B'), { detail: 1 })
+      settle()
+
+      expect(onSubmit).toHaveBeenCalledTimes(1)
+      expect(onSubmit).toHaveBeenCalledWith(
+        [{ questionItemId: q1.id, question: 'First question?', answer: 'A' }],
+        [q1.key]
+      )
+    })
+
+    it('advances by click and number key, then sends every answer together', () => {
+      const onSubmit = vi.fn()
+      renderWithLocale(<ControlledDock questions={[q1, q2]} onSubmit={onSubmit} />)
+
+      option('1. A').focus()
+      fireEvent.click(option('1. A'), { detail: 1 })
+      settle()
+      expect(onSubmit).not.toHaveBeenCalled()
+
+      fireEvent.click(option('1. C'), { detail: 2 })
+      settle()
+      expect(onSubmit).not.toHaveBeenCalled()
+
+      fireEvent.keyDown(document.activeElement!, { key: '2' })
+      settle()
+      expect(onSubmit).toHaveBeenCalledTimes(1)
+      expect(onSubmit.mock.calls[0]?.[0]).toEqual([
+        { questionItemId: q1.id, question: 'First question?', answer: 'A' },
+        { questionItemId: q2.id, question: 'Second question?', answer: 'D' }
+      ])
+    })
+
+    it('only moves the selection with arrow keys and sends it with Enter', () => {
+      const onSubmit = vi.fn()
+      renderWithLocale(<ControlledDock questions={[q1]} onSubmit={onSubmit} />)
+
+      option('1. A').focus()
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+      settle()
+      expect(option('2. B')).toHaveAttribute('aria-pressed', 'true')
+      expect(onSubmit).not.toHaveBeenCalled()
+
+      fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
+      settle()
+      expect(onSubmit.mock.calls[0]?.[0]).toEqual([
+        { questionItemId: q1.id, question: 'First question?', answer: 'B' }
+      ])
+    })
+
+    it.each([
+      ['paging', () => fireEvent.click(screen.getByRole('button', { name: 'Previous question' }))],
+      ['skipping', () => fireEvent.click(screen.getByRole('button', { name: 'Skip' }))],
+      ['moving to the free-form answer', () => fireEvent.focus(screen.getByRole('textbox'))],
+      ['unmounting', null]
+    ])('cancels a pending choice when %s', (_name, interrupt) => {
+      const onSubmit = vi.fn()
+      const view = renderWithLocale(<ControlledDock questions={[q1, q2]} onSubmit={onSubmit} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Next question' }))
+
+      fireEvent.click(option('1. C'), { detail: 1 })
+      if (interrupt) interrupt()
+      else view.unmount()
+      settle()
+
+      expect(onSubmit).not.toHaveBeenCalled()
+    })
   })
 
   it('discards Q1 dictation when paging to Q2 so a late transcript never lands in Q2', async () => {

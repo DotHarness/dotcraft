@@ -4,7 +4,7 @@
 |-------|-------|
 | **Version** | 0.22.0 |
 | **Status** | Living |
-| **Date** | 2026-12-15 |
+| **Date** | 2026-12-16 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
 | **Related Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Plugin Architecture](../architecture/plugin-architecture.md), [Hub Architecture](../architecture/hub-architecture.md), [Device Gateway](../protocols/device-gateway.md), [Remote Tool Host](../architecture/remote-tool-host.md), [Goal Design](../features/goal.md), [Session Import](../features/session-import.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
@@ -440,7 +440,8 @@ When a native product surface opens a Thread, it supplies the Thread id and cano
 **Asynchronous questions**
 
 - An async message with `questions` in the running turn ([Session Core §10.4](../architecture/session-core.md#104-asynchronous-user-coordination)) shows a question card above the composer. The composer stays usable, the turn keeps its running state, and no waiting-input indicator appears.
-- The card shows one question at a time and pages between several. No option is chosen until the user picks one, and a free-form answer is always available. With several questions the primary action advances, and on the last one sends every answered question together.
+- The card shows one question at a time and pages between several. No option is chosen until the user picks one, and a free-form answer is always available. With several questions, answering one advances to the next, and answering the last sends every answered question together.
+- Clicking an option or pressing its number answers with it after a brief highlight. Until then, paging, skipping, or moving to the free-form answer cancels it, and repeated clicks are ignored. Arrow keys only move the selection, and Enter answers with it. A free-form answer is submitted with Enter or the primary action. Options are unavailable while the card is dictating.
 - Answers are steered into the running turn at once, whatever the follow-up queue setting, in the Session Core reply format. Skip hides a question on this device only, and its message then offers **Answer question** while the turn runs.
 - A question leaves the card when a reply in its turn answers it, or when the turn ends. In the transcript a reply shows each question above its answer, and a pending reply in the queue shows its answers.
 
