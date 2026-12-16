@@ -1,4 +1,4 @@
-import { useEffect, useState, type JSX } from 'react'
+import { useEffect, type JSX } from 'react'
 import { Check } from 'lucide-react'
 import {
   DEFAULT_VISIBLE_REASONING_EFFORTS,
@@ -17,6 +17,7 @@ import { addToast } from '../../../stores/toastStore'
 import { PillDropdown } from '../../ui/PillDropdown'
 import { PillSwitch } from '../../ui/PillSwitch'
 import { SettingsRow } from '../SettingsGroup'
+import css from './ReasoningLevelsRows.module.css'
 
 const levelLabelKeys: Record<(typeof SELECTABLE_REASONING_LEVELS)[number], MessageKey> = {
   low: 'composer.reasoning.low',
@@ -34,63 +35,29 @@ function ReasoningMenuItem({
   role,
   checked,
   disabled = false,
-  muted = false,
   onSelect
 }: {
   label: string
   role: 'menuitem' | 'menuitemcheckbox'
   checked?: boolean
   disabled?: boolean
-  muted?: boolean
   onSelect: () => void
 }): JSX.Element {
-  const [hover, setHover] = useState(false)
   return (
     <button
       type="button"
       role={role}
-      aria-checked={role === 'menuitemcheckbox' ? checked : undefined}
+      aria-checked={checked}
       disabled={disabled}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
       onClick={onSelect}
-      style={{
-        width: '100%',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: '12px',
-        border: 'none',
-        borderRadius: '8px',
-        padding: '7px 9px',
-        background: hover && !disabled ? 'var(--sidebar-control-hover)' : 'transparent',
-        color: muted ? 'var(--text-secondary)' : checked ? 'var(--text-primary)' : 'var(--text-secondary)',
-        fontSize: '12.5px',
-        fontWeight: checked ? 500 : 400,
-        lineHeight: 1.35,
-        textAlign: 'left',
-        cursor: disabled ? 'not-allowed' : 'var(--cursor-interaction)',
-        opacity: disabled ? 0.45 : 1,
-        transition: 'background-color 80ms ease'
-      }}
+      className={`dc-settings-select-option ${css.item}`}
     >
-      <span>{label}</span>
-      {role === 'menuitemcheckbox' && (
-        <span
-          aria-hidden
-          style={{
-            width: '14px',
-            height: '14px',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-            color: 'var(--text-primary)'
-          }}
-        >
-          {checked && <Check size={14} strokeWidth={2.2} />}
-        </span>
-      )}
+      <span className="dc-settings-select-option__copy">
+        <span className="dc-settings-select-option__label">{label}</span>
+      </span>
+      <span className="dc-settings-select-option__check" aria-hidden="true">
+        {checked && <Check size={15} strokeWidth={1.8} />}
+      </span>
     </button>
   )
 }
@@ -176,17 +143,16 @@ export function ReasoningLevelsRows(): JSX.Element {
           <PillDropdown
             label={triggerLabel}
             ariaLabel={t('settings.general.reasoningLevels')}
+            align="end"
             panelMinWidth={210}
           >
             {(close) => (
-              <div role="group" aria-label={t('settings.general.reasoningLevels')} style={{ display: 'grid', gap: '2px' }}>
+              <div role="group" aria-label={t('settings.general.reasoningLevels')}>
                 <ReasoningMenuItem
                   role="menuitem"
                   label={t('settings.general.reasoningLevelsDefault')}
-                  muted={!usingDefaults}
                   onSelect={() => resetToDefault(close)}
                 />
-                <div role="separator" style={{ height: '1px', background: 'var(--border-subtle)', margin: '4px 6px' }} />
                 {SELECTABLE_REASONING_LEVELS.map((effort) => {
                   const checked = visible.includes(effort)
                   // Keep one level so the picker always has a scale.

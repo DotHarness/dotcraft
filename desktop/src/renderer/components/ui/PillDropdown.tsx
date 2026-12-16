@@ -17,6 +17,7 @@ interface PillDropdownProps {
   disabled?: boolean
   /** Subtle accent emphasis on the trigger (e.g. a non-default / bound selection). */
   accent?: boolean
+  align?: 'start' | 'end'
   panelMinWidth?: number
   panelMaxHeight?: number
 }
@@ -34,6 +35,7 @@ export function PillDropdown({
   icon,
   disabled = false,
   accent = false,
+  align = 'start',
   panelMinWidth = 200,
   panelMaxHeight = 360
 }: PillDropdownProps): JSX.Element {
@@ -58,10 +60,10 @@ export function PillDropdown({
     const openUp = panelH > 0 && spaceBelow < panelH + gap + margin && r.top > spaceBelow
     let top = openUp ? r.top - panelH - gap : r.bottom + gap
     top = Math.max(margin, Math.min(top, window.innerHeight - panelH - margin))
-    let left = r.left
+    let left = align === 'end' ? r.right - panelW : r.left
     left = Math.max(margin, Math.min(left, window.innerWidth - panelW - margin))
     setPos({ left, top })
-  }, [panelMinWidth])
+  }, [align, panelMinWidth])
 
   useLayoutEffect(() => {
     if (!open) {

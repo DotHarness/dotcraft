@@ -1,0 +1,21 @@
+.item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+}
+
+.item:hover:not(:disabled),
+.item:focus-visible {
+  background: var(--bg-hover);
+}
+
+.item:disabled {
+  color: var(--text-disabled);
+  cursor: default;
+}
+
+.item:disabled > :last-child {
+  color: inherit;
+}
