@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   buildStreamingPlanDraft,
   selectStreamingPlanDraft,
+  selectTurnTodoDraft,
   useConversationStore
 } from '../stores/conversationStore'
 import { coreToolFields, streamingToolCallStarted } from './testToolPresentation'
@@ -127,5 +128,72 @@ describe('selectStreamingPlanDraft', () => {
     expect(draft.overview).toBe('Legacy overview')
     expect(draft.plan).toBeNull()
     expect(draft.content).toBeNull()
+  })
+})
+
+describe('selectTurnTodoDraft', () => {
+  beforeEach(() => {
+    useConversationStore.getState().reset()
+  })
+
+  const store = () => useConversationStore.getState()
+  const draft = () => selectTurnTodoDraft(store().turns[0])
+
+  function streamTodoWrite(...deltas: string[]) {
+    store().setTurns([{ id: 'turn-1', threadId: 'thread-1', status: 'running', items: [], startedAt: new Date().toISOString() }])
+    store().onItemStarted(streamingToolCallStarted('turn-1', 'item-todo', 'TodoWrite', 'call-todo'))
+    for (const delta of deltas) {
+      store().onToolCallArgumentsDelta({ turnId: 'turn-1', itemId: 'item-todo', delta, toolName: 'TodoWrite', callId: 'call-todo' })
+    }
+  }
+
+  it('adds each step once its object closes', () => {
+    streamTodoWrite('{"intro":"Fix the menu.","todos":[{"content":"Read the menu","status":"in_progress"},{"content":"Chan')
+    expect(draft()).toEqual({
+      saved: false,
+      intro: 'Fix the menu.',
+      todos: [{ id: 'todo-1', content: 'Read the menu', status: 'in_progress' }]
+    })
+
+    store().onToolCallArgumentsDelta({ turnId: 'turn-1', itemId: 'item-todo', delta: 'ge it","status":"pending"}', toolName: 'TodoWrite', callId: 'call-todo' })
+    expect(draft()?.todos.map((todo) => [todo.content, todo.status])).toEqual([
+      ['Read the menu', 'in_progress'],
+      ['Change it', 'pending']
+    ])
+  })
+
+  it('has nothing to show before the first step closes or for a progress update', () => {
+    streamTodoWrite('{"intro":"Fix the menu.","todos":[{"content":"Read')
+    expect(draft()).toBeNull()
+
+    streamTodoWrite('{"advance":true}')
+    expect(draft()).toBeNull()
+  })
+
+  function completeTodoWrite(success: boolean) {
+    store().onItemCompleted({
+      turnId: 'turn-1',
+      item: {
+        id: 'item-todo',
+        type: 'toolCall',
+        status: 'completed',
+        toolCallId: 'call-todo',
+        turnId: 'turn-1',
+        payload: {
+          toolName: 'TodoWrite', ...coreToolFields('TodoWrite'), success,
+          arguments: { intro: 'Fix the menu.', todos: [{ content: 'Read the menu', status: 'in_progress' }] }
+        }
+      }
+    })
+  }
+
+  it('keeps the list of a successful call and drops a rejected one', () => {
+    streamTodoWrite('{"intro":"Fix the menu.","todos":[{"content":"Read the menu","status":"in_progress"}]}')
+    completeTodoWrite(true)
+    expect(draft()).toMatchObject({ saved: true, todos: [{ content: 'Read the menu', status: 'in_progress' }] })
+
+    streamTodoWrite('{"intro":"Fix the menu.","todos":[{"content":"Read the menu","status":"in_progress"}]}')
+    completeTodoWrite(false)
+    expect(draft()).toBeNull()
   })
 })

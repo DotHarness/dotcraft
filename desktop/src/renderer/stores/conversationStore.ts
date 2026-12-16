@@ -2900,6 +2900,34 @@ export function extractPartialTodos(rawArgs: string): StreamingPlanDraft['todos'
   return entries
 }
 
+export interface TurnTodoDraft extends Pick<AgentPlan, 'intro' | 'todos'> {
+  saved: boolean
+}
+
+export function selectTurnTodoDraft(turn: ConversationTurn): TurnTodoDraft | null {
+  for (let index = turn.items.length - 1; index >= 0; index -= 1) {
+    const item = turn.items[index]
+    if (item.type !== 'toolCall' || resolveToolKind(item) !== 'todoWrite') continue
+    const saved = item.status === 'completed'
+    if (saved && item.success !== true) return null
+    const rawArgs = item.argumentsPreview ?? (item.arguments ? JSON.stringify(item.arguments) : '')
+    const todos = extractPartialTodos(rawArgs).flatMap((todo) => todo.content?.trim()
+      ? [{ content: todo.content.trim(), status: todo.status }]
+      : [])
+    if (todos.length === 0) return null
+    return {
+      saved,
+      intro: extractPartialJsonStringValue(rawArgs, 'intro')?.trim() ?? '',
+      todos: todos.map((todo, position) => ({
+        id: `todo-${position + 1}`,
+        content: todo.content,
+        status: todo.status === 'in_progress' || todo.status === 'completed' ? todo.status : 'pending'
+      }))
+    }
+  }
+  return null
+}
+
 function findStreamingCreatePlanCall(state: ConversationState): StreamingCreatePlanMatch | null {
   // Prefer the active turn; fall back to scanning the most recent non-completed call.
   const activeTurnId = state.activeTurnId

@@ -3,8 +3,10 @@ using System.Text.Json.Nodes;
 using DotCraft.Agents;
 using DotCraft.Configuration;
 using DotCraft.GeneratedTools.Core;
+using DotCraft.Memory;
 using DotCraft.Modules;
 using DotCraft.Tools;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -168,6 +170,28 @@ public sealed class AIFunctionToolSourceTests
                 planning);
             Assert.DoesNotContain(snapshot.ProviderFlatNameIndex.Keys, name =>
                 name is "send_user_message_async" or "current_time");
+        }
+    }
+
+    [Fact]
+    public async Task ModeSupplementalSource_KeepsTodoWriteOffTheNestedSurface()
+    {
+        var botPath = Path.Combine(Path.GetTempPath(), "dotcraft-todo-exposure-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var registrations = await new ModeSupplementalToolSource(new PlanStore(botPath))
+                .GetRegistrationsAsync(CreatePlanningContext());
+
+            Assert.Equal(ToolExposure.DirectModelOnly, registrations.Single(registration =>
+                registration.Definition.Name.Name == nameof(PlanTools.TodoWrite)).Exposure);
+            Assert.Equal(ToolExposure.Direct, registrations.Single(registration =>
+                registration.Definition.Name.Name == nameof(PlanTools.CreatePlan)).Exposure);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(botPath))
+                Directory.Delete(botPath, recursive: true);
         }
     }
 
