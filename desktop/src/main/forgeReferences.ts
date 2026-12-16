@@ -143,7 +143,11 @@ export function createForgeReferenceService(deps: ForgeReferenceDeps = {}) {
     return gitlab.readAvatar(host, url)
   }
 
-  return { getReferenceSummary, getBranchPullRequest, getOriginBranchPullRequest, getWorkspaceRepo, getAuthorAvatar }
+  function readPullSnapshot(target: ForgeRefTarget) {
+    return readers[target.provider].readPullSnapshot(target)
+  }
+
+  return { getReferenceSummary, getBranchPullRequest, getOriginBranchPullRequest, getWorkspaceRepo, getAuthorAvatar, readPullSnapshot }
 }
 
 export const forgeReferences = createForgeReferenceService()

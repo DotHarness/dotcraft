@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ConversationItem, ConversationTurn } from '../types/conversation'
 import { placeResponses, responseStartedAt } from '../components/conversation/responseRuns'
+import { formatPullRequestEvent } from '../../shared/pullRequestEvent'
 import { getTaskWake } from '../components/conversation/turnActivityModel'
 
 const at = (seconds: number): string => new Date(Date.UTC(2026, 0, 1, 12, 0, seconds)).toISOString()
@@ -12,6 +13,7 @@ const commandEnded: ConversationItem = { id: 'ended', type: 'userMessage', statu
 const subagentEnded: ConversationItem = { id: 'subagent-ended', type: 'userMessage', status: 'completed', deliveryMode: 'queued', triggerKind: 'subagent', triggerLabel: 'reviewer', triggerStatus: 'completed', triggerRefId: '/root/reviewer' }
 const workflowEnded: ConversationItem = { id: 'workflow-ended', type: 'userMessage', status: 'completed', deliveryMode: 'queued', triggerKind: 'workflow', triggerLabel: 'release-check', triggerStatus: 'succeeded', triggerRefId: 'run-1' }
 const threadReported: ConversationItem = { id: 'thread-reported', type: 'userMessage', status: 'completed', deliveryMode: 'queued', triggerKind: 'thread', triggerLabel: 'Fix login', triggerStatus: 'completed', triggerRefId: 'thread-child' }
+const pullRequestEvent: ConversationItem = { id: 'pull-request', type: 'userMessage', status: 'completed', triggerKind: 'kickoff', text: formatPullRequestEvent({ id: 'evt-1', label: '#12', url: 'https://github.com/owner/repo/pull/12', summary: '1 failed check', instructions: 'Fix and push.', findings: 'test failed' }) }
 
 function turn(id: string, items: ConversationItem[], startSeconds: number, seconds: number, status: ConversationTurn['status'] = 'completed'): ConversationTurn {
   return { id, threadId: 'thread', status, startedAt: at(startSeconds), completedAt: at(startSeconds + seconds), items }
@@ -48,7 +50,8 @@ describe('response placement', () => {
 
   it.each([
     ['background command', commandEnded],
-    ['linked-chat report', threadReported]
+    ['linked-chat report', threadReported],
+    ['pull request event', pullRequestEvent]
   ])('starts a peer response instead of reopening a replied turn when woken by %s', (_label, wake) => {
     const asked = turn('asked', [prompt, tool, reply], 0, 10)
     const later = turn('later', [wake, tool], 60, 4)

@@ -7,6 +7,7 @@ import {
   Download,
   FolderGit2,
   GitBranch,
+  GitPullRequest,
   Globe2,
   Monitor,
   Mic,
@@ -81,7 +82,10 @@ export function buildSettingsTabs(t: Translate, options: SettingsTabOptions): Se
   if (options.sourceControlEnabled) {
     tabs.push({ id: 'sourceControl', label: t('settings.tab.sourceControl'), icon: GitBranch, group: 'coding' })
   }
-  tabs.push({ id: 'worktrees', label: t('settings.tab.worktrees'), icon: FolderGit2, group: 'coding' })
+  tabs.push(
+    { id: 'worktrees', label: t('settings.tab.worktrees'), icon: FolderGit2, group: 'coding' },
+    { id: 'pullRequests', label: t('settings.tab.pullRequests'), icon: GitPullRequest, group: 'coding' }
+  )
 
   return tabs
 }

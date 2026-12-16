@@ -1,4 +1,4 @@
-import { Bot, Cog, MessageSquareText, Workflow } from 'lucide-react'
+import { Bot, Cog, GitPullRequest, MessageSquareText, Workflow } from 'lucide-react'
 import type { DesktopPluginBackgroundTaskPresenter, DesktopPluginIconComponent } from '@dotcraft/plugin'
 import { TerminalGlyph } from '../ui/TerminalGlyph'
 import { translate } from '../../../shared/locales'
@@ -7,13 +7,14 @@ import { subAgentEndingOutcome } from '../../utils/subAgentEndingDisplay'
 import { customBackgroundTaskKind } from '../../utils/visibleUserMessage'
 import type { TaskWake, TaskWakeKind } from './turnActivityModel'
 
-type BuiltInTaskWakeKind = 'terminal' | 'subagent' | 'workflow' | 'thread'
+type BuiltInTaskWakeKind = 'terminal' | 'subagent' | 'workflow' | 'thread' | 'pullRequest'
 
 export const TASK_WAKE_ICONS: Record<BuiltInTaskWakeKind, DesktopPluginIconComponent> = {
   terminal: TerminalGlyph,
   subagent: Bot,
   workflow: Workflow,
-  thread: MessageSquareText
+  thread: MessageSquareText,
+  pullRequest: GitPullRequest
 }
 
 export const TASK_WAKE_COPY: Record<BuiltInTaskWakeKind, { param: string; show: string; started: string; generic: string; statuses: Record<string, string> }> = {
@@ -64,6 +65,13 @@ export const TASK_WAKE_COPY: Record<BuiltInTaskWakeKind, { param: string; show: 
       stopped: 'conversation.chatStopped',
       waitingForInput: 'conversation.chatWaitingForInput'
     }
+  },
+  pullRequest: {
+    param: 'name',
+    show: 'conversation.showPullRequest',
+    started: 'conversation.startedByPullRequest',
+    generic: 'conversation.startedByPullRequestGeneric',
+    statuses: {}
   }
 }
 

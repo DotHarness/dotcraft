@@ -4,7 +4,7 @@
 |-------|-------|
 | **Version** | 0.20.1 |
 | **Status** | Draft |
-| **Date** | 2026-12-14 |
+| **Date** | 2026-12-16 |
 | **Parent Specs** | [Desktop Client](../clients/desktop-client.md) |
 
 The conductor is one Desktop conversation from which the person hands out and follows work across all of their projects. It hands each piece of work to an ordinary chat in the project that owns it, follows that work, and reports back, so the person talks to one place instead of switching between project chats. The conductor is a role, not a persona: it has no name of its own to set and no appearance of its own to customize. The thread tools it uses to start, follow, and stop chats belong to [Desktop Runtime Thread Tools](../clients/desktop-client.md#514-desktop-runtime-thread-tools) and are available to every Desktop chat.
@@ -55,7 +55,7 @@ The conductor is one Desktop conversation from which the person hands out and fo
 ## 5. Scope
 
 - The conductor starts chats in local projects, including projects whose AppServer is not running, in the default Chat workspace, and in projects on SSH machines and paired computers that Desktop is connected to. When work belongs in a remote project that is not connected, it asks the person to connect it instead of starting the work somewhere else.
-- The conductor does not run an unbounded global polling loop, but may create on-demand thread-scoped Automations targeting its own thread (`executionMode = "thread"`, `notificationPolicy = "important"`) when ongoing external progress (such as CI runs, PR checks, or long-running jobs) warrants periodic follow-up. Each run reports silently (`important = false`) when nothing changed, and the conductor pauses the automation once the tracked goal is complete.
+- The conductor does not run an unbounded global polling loop, but may create on-demand thread-scoped Automations targeting its own thread (`executionMode = "thread"`, `notificationPolicy = "important"`) when ongoing external progress (such as CI runs, PR checks, or long-running jobs) warrants periodic follow-up. Each run reports silently (`important = false`) when nothing changed, and the conductor pauses the automation once the tracked goal is complete. To keep the pull request of a chat healthy, it has that chat turn on [Auto-fix](pull-request-auto-fix.md) when the person asks for it, instead of checking on a schedule.
 
 ## 6. Desktop Surfaces
 

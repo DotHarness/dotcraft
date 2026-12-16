@@ -6,6 +6,7 @@ import {
 import type { ConversationItem, ConversationTurn } from '../types/conversation'
 import { isThreadActionToolItem, parseThreadToolAction, turnNextStep } from './threadToolDisplay'
 import { extractPartialJsonStringValue } from './toolCallDisplay'
+import { parsePullRequestEvent } from '../../shared/pullRequestEvent'
 import { isVisibleUserMessage } from './visibleUserMessage'
 
 export interface ChatReplyMessage {
@@ -58,7 +59,7 @@ function turnOrigin(turn: ConversationTurn, opensThread: boolean): ChatOrigin | 
     if (item.triggerKind === 'thread' && item.triggerStatus && item.triggerRefId) {
       return { kind: 'chat', threadId: item.triggerRefId, label: item.triggerLabel, ...(item.triggerStatus === 'waitingForInput' && { waiting: true as const }) }
     }
-    if (item.triggerKind === 'kickoff') return opensThread ? undefined : { kind: 'checkIn' }
+    if (item.triggerKind === 'kickoff') return opensThread || parsePullRequestEvent(item.text) ? undefined : { kind: 'checkIn' }
     if (item.triggerKind === 'automation') return { kind: 'automation', automationId: item.triggerRefId, label: item.triggerLabel }
     return undefined
   }

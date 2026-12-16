@@ -16,6 +16,7 @@ import {
   type ForgeRepo
 } from '../shared/forgeReferences'
 import type { ForgeReader } from './forgeReader'
+import { readGithubPullSnapshot, type GraphqlOutcome } from './githubPullSnapshot'
 
 type FetchImpl = (url: string, init?: RequestInit) => Promise<Response>
 
@@ -89,8 +90,6 @@ interface PullNode {
     } | null>
   }
 }
-
-type GraphqlOutcome<T> = { ok: true; data: T } | { ok: false; failure: ForgeRefFailure }
 
 class GhTokenError extends Error {
   constructor(readonly reason: 'notInstalled' | 'auth') {
@@ -295,5 +294,5 @@ export function createGithubForge(deps: GithubForgeDeps = {}): ForgeReader {
     return ref ? { status: 'ready', ref } : { status: 'none' }
   }
 
-  return { readRef, readBranchPull }
+  return { readRef, readBranchPull, readPullSnapshot: (target) => readGithubPullSnapshot(graphql, target) }
 }

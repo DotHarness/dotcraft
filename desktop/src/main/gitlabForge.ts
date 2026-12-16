@@ -15,6 +15,8 @@ import {
 } from '../shared/forgeReferences'
 import { downloadAvatar, toDataUrl } from './githubProfile'
 import type { ForgeReader } from './forgeReader'
+import { readGitlabPullSnapshot } from './gitlabPullSnapshot'
+import type { PullSnapshotResult } from './pullSnapshot'
 
 export interface GlabRun {
   code: number
@@ -338,6 +340,12 @@ export function createGitlabForge(deps: GitlabForgeDeps = {}): GitlabForge {
     return outcome.ok ? { status: 'ready', ref: outcome.body } : outcome.failure
   }
 
+  async function readPullSnapshot(target: ForgeRefTarget): Promise<PullSnapshotResult> {
+    const status = await hostStatus(target.host)
+    if (status !== 'known') return failure(status === 'notInstalled' ? 'notInstalled' : 'auth')
+    return readGitlabPullSnapshot((endpoint) => api(target.host, endpoint), target)
+  }
+
   async function readAvatar(host: string, url: string): Promise<string | null> {
     const safe = gitlabAvatarUrl(url, host)
     if (!safe || (await hostStatus(host)) !== 'known') return null
@@ -350,5 +358,5 @@ export function createGitlabForge(deps: GitlabForgeDeps = {}): GitlabForge {
     return request
   }
 
-  return { readRef, readBranchPull, readAvatar }
+  return { readRef, readBranchPull, readPullSnapshot, readAvatar }
 }

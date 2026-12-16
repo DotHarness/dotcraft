@@ -50,6 +50,7 @@ export const enSections: DocSection[] = [
           { text: withIcon('monitor', 'Themes'), link: '/guide/themes' },
           { text: withIcon('users', 'Subagents'), link: '/guide/subagents' },
           { text: withIcon('branch', 'Worktrees'), link: '/guide/worktrees' },
+          { text: withIcon('pullRequest', 'Pull Request Auto-fix'), link: '/guide/pull-request-auto-fix' },
           { text: withIcon('share', 'Workspace Handoff'), link: '/guide/workspace-handoff' },
           { text: withIcon('download', 'Import From Agents'), link: '/guide/session-import' }
         ]
@@ -305,6 +306,7 @@ export const zhSections: DocSection[] = [
           { text: withIcon('monitor', '主题'), link: '/zh/guide/themes' },
           { text: withIcon('users', 'Subagents'), link: '/zh/guide/subagents' },
           { text: withIcon('branch', '工作树'), link: '/zh/guide/worktrees' },
+          { text: withIcon('pullRequest', '拉取请求自动修复'), link: '/zh/guide/pull-request-auto-fix' },
           { text: withIcon('share', '外部 Agent 协作'), link: '/zh/guide/workspace-handoff' },
           { text: withIcon('download', '从其他 Agent 导入'), link: '/zh/guide/session-import' }
         ]

@@ -4,6 +4,7 @@ import { isRemoteProjectKey } from '../../shared/workspaceProjectKey'
 import { isDefaultChatWorkspace, resolveDefaultChatWorkspacePath } from '../defaultChatWorkspace'
 import { sendDesktopAppServerRequest } from '../desktopRuntimeThreadTools'
 import { getLocalProjectDetails } from '../settings'
+import type { PullWatchConnection } from '../pullWatch/pullWatchChat'
 import type { LinkedChatConnection } from '../threadTasks/linkedChats'
 import { emitProjectConnected } from '../threadTasks/ownedThreadCheckIn'
 import { notConnectedMessage, ThreadProjectError, type ThreadProject, type ThreadProjectLocation } from '../threadTasks/threadProjects'
@@ -14,6 +15,7 @@ const READY_TIMEOUT_MS = 25_000
 const openings = new WeakMap<DesktopWindowRuntime, Map<string, Promise<WorkspaceConnectionEntry>>>()
 const requests = new WeakMap<WorkspaceConnectionEntry, number>()
 const observed = new WeakMap<WorkspaceConnectionEntry, LinkedChatConnection>()
+const observedPullWatches = new WeakMap<WorkspaceConnectionEntry, PullWatchConnection>()
 
 export function threadProjectForEntry(ctx: DesktopWindowRuntime, entry: WorkspaceConnectionEntry): ThreadProject {
   const path = entry.workspacePath
@@ -149,39 +151,62 @@ export async function holdThreadProjectRequest<T>(entry: WorkspaceConnectionEntr
 
 export function threadToolsHoldConnection(ctx: DesktopWindowRuntime, entry: WorkspaceConnectionEntry): boolean {
   const connection = observed.get(entry)
+  const pullWatchConnection = observedPullWatches.get(entry)
   return requests.has(entry) || openings.get(ctx)?.has(entry.projectId) === true ||
-    (connection !== undefined && ctx.app?.tasks?.linkedChats?.holdsConnection(connection) === true)
+    (connection !== undefined && ctx.app?.tasks?.linkedChats?.holdsConnection(connection) === true) ||
+    (pullWatchConnection !== undefined && ctx.app?.pullWatches?.holdsConnection(pullWatchConnection) === true)
 }
 
 export function linkedChatsNeedProject(ctx: DesktopWindowRuntime, projectId: string): boolean {
-  return ctx.app?.tasks?.linkedChats?.needsProjectConnection(projectId) === true
+  return ctx.app?.tasks?.linkedChats?.needsProjectConnection(projectId) === true ||
+    ctx.app?.pullWatches?.needsProjectConnection(projectId) === true
 }
 
 export function connectLinkedChats(ctx: DesktopWindowRuntime, entry: WorkspaceConnectionEntry): void {
   const linkedChats = ctx.app?.tasks?.linkedChats
-  if (!linkedChats) return
-  let connection = observed.get(entry)
-  if (!connection) {
-    connection = {
-      projectId: entry.projectId,
-      workspacePath: entry.workspacePath,
-      request: (method, params) => method === 'turn/notify'
-        ? sendDesktopAppServerRequest(entry.client, method, params, undefined, {
-            supportsDynamicToolRebind: entry.initializeResult?.capabilities?.dynamicToolRebind === true,
-            remote: entry.kind === 'remote'
-          })
-        : entry.client.sendRequest(method, params)
+  if (linkedChats) {
+    let connection = observed.get(entry)
+    if (!connection) {
+      connection = {
+        projectId: entry.projectId,
+        workspacePath: entry.workspacePath,
+        request: (method, params) => method === 'turn/notify'
+          ? sendDesktopAppServerRequest(entry.client, method, params, undefined, {
+              supportsDynamicToolRebind: entry.initializeResult?.capabilities?.dynamicToolRebind === true,
+              remote: entry.kind === 'remote'
+            })
+          : entry.client.sendRequest(method, params)
+      }
+      observed.set(entry, connection)
+      const wrapper = connection
+      const disconnect = (): void => linkedChats.disconnected(wrapper)
+      entry.client.on('close', disconnect).once('disposed', disconnect)
     }
-    observed.set(entry, connection)
-    const wrapper = connection
-    const disconnect = (): void => linkedChats.disconnected(wrapper)
-    entry.client.on('close', disconnect).once('disposed', disconnect)
+    linkedChats.connected(connection)
   }
-  linkedChats.connected(connection)
+  const pullWatches = ctx.app?.pullWatches
+  if (pullWatches) {
+    let pullConnection = observedPullWatches.get(entry)
+    if (!pullConnection) {
+      pullConnection = {
+        projectId: entry.projectId,
+        request: (method, params) => method === 'turn/startOrEnqueue'
+          ? sendDesktopAppServerRequest(entry.client, method, params, undefined, ctx.desktopThreadToolOptions(entry))
+          : entry.client.sendRequest(method, params)
+      }
+      observedPullWatches.set(entry, pullConnection)
+      const wrapper = pullConnection
+      const disconnect = (): void => pullWatches.disconnected(wrapper)
+      entry.client.on('close', disconnect).once('disposed', disconnect)
+    }
+    pullWatches.connected(pullConnection)
+  }
   emitProjectConnected(ctx, entry)
 }
 
 export function observeLinkedChatNotification(ctx: DesktopWindowRuntime, entry: WorkspaceConnectionEntry, method: string, params: unknown): void {
   const connection = observed.get(entry)
   if (connection) ctx.app.tasks.linkedChats?.handleNotification(connection, method, params)
+  const pullConnection = observedPullWatches.get(entry)
+  if (pullConnection) ctx.app.pullWatches?.handleNotification(pullConnection, method, params)
 }

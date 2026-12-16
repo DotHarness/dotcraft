@@ -15,6 +15,14 @@ import devServerGuidance from './prompts/devServers.md?raw'
 import cdpDebuggingGuidance from './prompts/cdpDebugging.md?raw'
 import { creatorAdditionalContext, creatorContextRevision } from './creatorMode'
 import { linkedChatsAdditionalContext, linkedChatsContextFingerprint } from './threadTasks/linkedChatsContext'
+import { pullRequestAutoFixAdditionalContext, pullRequestAutoFixContextFingerprint } from './pullWatch/pullWatchContext'
+import {
+  SET_PULL_REQUEST_AUTO_FIX_DESCRIPTION,
+  SET_PULL_REQUEST_AUTO_FIX_PROPERTIES,
+  SET_PULL_REQUEST_AUTO_FIX_TOOL,
+  setPullRequestAutoFixTool,
+  type PullWatchToolHost
+} from './pullWatch/pullWatchTool'
 import { handleThreadManagementTool, MAX_LIST_THREADS_LIMIT, requestClient, resolveTargetThread } from './threadTasks/threadManagementTools'
 import { PROJECT_PROPERTY, ThreadProjectError, type ThreadProject, type ThreadProjectHost } from './threadTasks/threadProjects'
 import { themeToolDefinition, themeTool, type DesktopThemeHost } from './themes/themeTools'
@@ -125,6 +133,7 @@ export interface DesktopAppServerRequestOptions {
   worktreeEnvironmentPathFor?: (folder: string) => Promise<string | undefined>
   projectWorkspaceFor?: (client: AppServerRequestClient, workspacePath: string) => ThreadTaskWorkspace | undefined
   tasks?: DesktopThreadTasks
+  pullWatchHost?: PullWatchToolHost
   confirmTool?: (details: DesktopToolConfirmDetails, threadId: string, turnId: string | undefined) => Promise<DesktopToolConfirmOutcome>
   terminals?: DesktopTerminalHost
   themes?: DesktopThemeHost
@@ -178,11 +187,12 @@ const TOOL_NAMES = new Set([
   'ReadTerminal',
   'ListTerminalTabs',
   'Theme',
+  SET_PULL_REQUEST_AUTO_FIX_TOOL,
   ...devServerToolNames
 ])
 
 function desktopThreadContextRevision(threadId: string, client: DesktopBindingClient): string {
-  return `${isOwnedThreadId(threadId)}\0${isOwnedChannelThreadId(threadId)}\0${creatorContextRevision(threadId)}\0${linkedChatsContextFingerprint(threadId)}\0${getClientAdditionalMcpRevision(client)}\0${getOwnedChannelMcpRevision(threadId)}`
+  return `${isOwnedThreadId(threadId)}\0${isOwnedChannelThreadId(threadId)}\0${creatorContextRevision(threadId)}\0${linkedChatsContextFingerprint(threadId)}\0${pullRequestAutoFixContextFingerprint(threadId)}\0${getClientAdditionalMcpRevision(client)}\0${getOwnedChannelMcpRevision(threadId)}`
 }
 
 const bindings = new DesktopThreadBindings({
@@ -469,6 +479,18 @@ export function buildDesktopThreadDynamicTools(local = true): DynamicToolSpec[] 
     readTerminalToolDefinition,
     listTerminalTabsToolDefinition,
     { ...themeToolDefinition, namespace: DESKTOP_THREAD_TOOL_NAMESPACE },
+    {
+      namespace: DESKTOP_THREAD_TOOL_NAMESPACE,
+      name: SET_PULL_REQUEST_AUTO_FIX_TOOL,
+      description: SET_PULL_REQUEST_AUTO_FIX_DESCRIPTION,
+      inputSchema: {
+        type: 'object',
+        properties: SET_PULL_REQUEST_AUTO_FIX_PROPERTIES,
+        required: ['enabled'],
+        additionalProperties: false
+      },
+      display: { title: 'Pull request Auto-fix', subtitle: 'Desktop' }
+    },
     ...(local ? devServerToolDefinitions.map(tool => ({ ...tool, namespace: DESKTOP_THREAD_TOOL_NAMESPACE })) : [])
   ]
 
@@ -575,6 +597,8 @@ export async function handleDesktopRuntimeThreadToolCall(
         return listTerminalTabsTool(options.terminals, p.threadId)
       case 'Theme':
         return await themeTool(options.themes, args, p.threadId)
+      case SET_PULL_REQUEST_AUTO_FIX_TOOL:
+        return await setPullRequestAutoFixTool(connection, options.pullWatchHost, args, p)
       default:
         return fail('UnsupportedTool', `Desktop tool '${p.tool}' is not supported.`)
     }
@@ -669,7 +693,8 @@ function withDesktopThreadDynamicTools(params: unknown, local: boolean, client: 
       ...existingAdditionalContext,
       ...buildDesktopThreadAdditionalContext(local, threadId),
       ...creatorAdditionalContext(threadId),
-      ...linkedChatsAdditionalContext(threadId)
+      ...linkedChatsAdditionalContext(threadId),
+      ...(local && !isOwnedThreadId(threadId) ? pullRequestAutoFixAdditionalContext(threadId) : {})
     },
     ...(mergedAdditionalMcpServers !== undefined ? { additionalMcpServers: mergedAdditionalMcpServers } : {}),
     dynamicTools: [

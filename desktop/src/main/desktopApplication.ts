@@ -41,6 +41,16 @@ import type { DesktopWindowRuntime } from './windows/windowRuntime'
 import { applyNativeChromeTheme, resolveInitialTheme, resolveThemeSurface } from './windowTheme'
 import { DesktopLinkedChats } from './threadTasks/linkedChats'
 import { setDesktopLinkedChatsSource } from './threadTasks/linkedChatsContext'
+import { createDesktopNotification } from './desktopNotification'
+import { forgeReferences } from './forgeReferences'
+import { sendDesktopAppServerRequest } from './desktopRuntimeThreadTools'
+import { setDesktopPullWatchesSource } from './pullWatch/pullWatchContext'
+import { registerPullWatchIpc } from './pullWatch/pullWatchIpc'
+import { DesktopPullWatches, type PullWatchAttention } from './pullWatch/pullWatchService'
+import { openThreadProject } from './windows/windowThreadProjects'
+import { forgeRefNumberLabel } from '../shared/forgeReferences'
+import { DEFAULT_LOCALE, normalizeLocale, translate } from '../shared/locales'
+import { normalizePullRequestAutoFixSettings, PULL_WATCHES_CHANGED_CHANNEL } from '../shared/pullRequestAutoFix'
 import { DesktopOwnedThreads } from './threadTasks/ownedThreads'
 import { DesktopOwnedChannelStore } from './threadTasks/ownedChannelStore'
 import { OwnedChannelMcpServer, type OwnedChannelReplyInvocation, type OwnedChannelReplyOutcome } from './threadTasks/ownedChannelMcpServer'
@@ -117,6 +127,16 @@ export class DesktopApplication implements DesktopApplicationServices {
       if (ownerId !== undefined) this.windows.get(ownerId)?.notifyWrapUpQuestion(threadId, turnId, callId)
     }
   })
+  readonly pullWatches: DesktopPullWatches = new DesktopPullWatches({
+    filePath: join(app.getPath('userData'), 'pull-watches.json'),
+    readSnapshot: (target) => forgeReferences.readPullSnapshot(target),
+    onChanged: () => this.broadcast(PULL_WATCHES_CHANGED_CHANNEL, this.pullWatches.getViews()),
+    onAttention: (attention) => this.notifyPullWatchAttention(attention),
+    openLocalProject: (workspacePath) => this.openLocalProjectForPullWatch(workspacePath),
+    isFocused: () => [...this.windows.values()].some(
+      (window) => window.mainWindow && !window.mainWindow.isDestroyed() && window.mainWindow.isFocused()
+    )
+  })
   private readonly hubs = new Map<string, DesktopHubClient>()
   private updater: AppUpdateService | null = null
   private tray: DesktopTray | null = null
@@ -131,6 +151,10 @@ export class DesktopApplication implements DesktopApplicationServices {
     })
     setComputerUseRuntimeHost({ getSettings: () => this.settings, updateSettings: this.updateSharedSettings })
     setDesktopLinkedChatsSource(this.tasks.linkedChats ?? null)
+    setDesktopPullWatchesSource({
+      watchForThread: (threadId) => this.pullWatches.watchForThread(threadId),
+      getPreferences: () => normalizePullRequestAutoFixSettings(this.settings.pullRequestAutoFix)
+    })
     const initialOwned = this.ownedThreads.list()
     setOwnedThreadIds(initialOwned.map((record) => record.threadId))
     setOwnedChannelThreadIds(initialOwned.filter((record) => record.presentation === 'chat').map((record) => record.threadId))
@@ -194,6 +218,7 @@ export class DesktopApplication implements DesktopApplicationServices {
   async start(argv: string[]): Promise<void> {
     registerDesktopApplicationIpc(this)
     registerCreatorModeIpc(this)
+    registerPullWatchIpc(this)
     applyNativeThemeSource(nativeTheme, this.settings)
     this.refreshAppMenu()
     this.tray = createDesktopTray({
@@ -213,6 +238,7 @@ export class DesktopApplication implements DesktopApplicationServices {
     })
     await this.manager.routeLaunch(argv, true)
     if (!hasRemoteEndpointArg(argv)) this.localProjects.start()
+    this.pullWatches.start()
     void this.tray.refresh()
     this.updateTimer = setTimeout(() => this.getAppUpdateService().start(), 1_200)
     this.updateTimer.unref()
@@ -402,9 +428,45 @@ export class DesktopApplication implements DesktopApplicationServices {
         window.mainWindow.webContents.send(channel, payload)
   }
 
+  private notifyPullWatchAttention({ watch, progress }: PullWatchAttention): void {
+    if (this.settings.notifications?.questions === false) return
+    const focusedViewing = [...this.windows.values()].some((runtime) =>
+      runtime.mainWindow && !runtime.mainWindow.isDestroyed() && runtime.mainWindow.isFocused()
+      && runtime.userInputAutoResolution.isViewing(watch.chat.threadId)
+    )
+    if (focusedViewing) return
+    const locale = normalizeLocale(this.settings.locale ?? DEFAULT_LOCALE)
+    const cli = watch.pull.provider === 'gitlab' ? 'GitLab CLI' : 'GitHub CLI'
+    const body = translate(locale, `autoFix.reason.${progress.reason}`, { cli })
+    const notification = createDesktopNotification(
+      { title: watch.chat.title || forgeRefNumberLabel(watch.pull), body },
+      { open: () => { void this.openDesktopWindow(watch.chat.workspacePath, watch.chat.threadId) } }
+    )
+    notification?.show()
+  }
+
+  private async openLocalProjectForPullWatch(workspacePath: string) {
+    const runtime = this.focusedWindow() ?? [...this.windows.values()].find((w) => !w.runtimeIsStopping())
+    if (!runtime) return null
+    try {
+      const id = runtime.localProjectId(workspacePath)
+      const entry = await openThreadProject(runtime, { id, name: workspacePath, path: workspacePath })
+      return {
+        projectId: entry.projectId,
+        request: <T = unknown>(method: string, params?: unknown) => method === 'turn/startOrEnqueue'
+          ? sendDesktopAppServerRequest<T>(entry.client, method, params, undefined, runtime.desktopThreadToolOptions(entry))
+          : entry.client.sendRequest<T>(method, params)
+      }
+    } catch (error) {
+      console.warn('[pullWatches] failed to open local project', workspacePath, error)
+      return null
+    }
+  }
+
   private stopBackgroundWork = (): void => {
     if (this.updateTimer) clearTimeout(this.updateTimer)
     this.updateTimer = null
+    this.pullWatches.dispose()
     this.tray?.dispose()
     this.localProjects.stop()
     this.toolConfirm.abandonAll()

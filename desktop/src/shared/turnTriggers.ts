@@ -3,7 +3,8 @@ export const DESKTOP_TURN_TRIGGERS = {
   agentCreateThread: 'agentCreateThread',
   agentSendMessage: 'agentSendMessage',
   conductorCheckIn: 'conductorCheckIn',
-  nextStep: 'nextStep'
+  nextStep: 'nextStep',
+  pullRequestAutoFix: 'pullRequestAutoFix'
 } as const
 
 export type DesktopTurnTrigger = typeof DESKTOP_TURN_TRIGGERS[keyof typeof DESKTOP_TURN_TRIGGERS]

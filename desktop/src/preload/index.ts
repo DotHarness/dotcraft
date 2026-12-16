@@ -18,6 +18,7 @@ import { viewerPanelState } from './viewerPanelState'
 import { serverRequestEvents } from './serverRequestEvents'
 import { viewerBrowserLifecycle } from './viewerBrowserLifecycle'
 import type { ForgeBranchPullResult, ForgeRefResult, ForgeRefTarget, ForgeRepo } from '../shared/forgeReferences'
+import { PULL_WATCHES_CHANGED_CHANNEL, type AutoFixView, type PullRequestAutoFixSettings } from '../shared/pullRequestAutoFix'
 import type { LinkPreviewResult } from '../shared/linkPreviews'
 import type { BrowserHostApi, BrowserHostEvent } from '../shared/viewer/browserHost'
 import type { ReadSpreadsheetParams, ReadSpreadsheetResult } from '../shared/viewer/spreadsheet'
@@ -1489,6 +1490,23 @@ const api = {
     }
   },
 
+  pullWatches: {
+    getViews(): Promise<Record<string, AutoFixView>> {
+      return ipcRenderer.invoke('pullWatches:views')
+    },
+    inspect(params: { threadId: string; pull: ForgeRefTarget }): Promise<AutoFixView | null> {
+      return ipcRenderer.invoke('pullWatches:inspect', params)
+    },
+    setEnabled(params: { threadId: string; enabled: boolean; pull?: ForgeRefTarget; workspacePath?: string }): Promise<void> {
+      return ipcRenderer.invoke('pullWatches:set-enabled', params)
+    },
+    onChanged(listener: (views: Record<string, AutoFixView>) => void): UnsubscribeFn {
+      const wrapped = (_event: Electron.IpcRendererEvent, views: Record<string, AutoFixView>): void => listener(views)
+      ipcRenderer.on(PULL_WATCHES_CHANGED_CHANNEL, wrapped)
+      return () => ipcRenderer.removeListener(PULL_WATCHES_CHANGED_CHANNEL, wrapped)
+    }
+  },
+
   devServers: {
     list(scope: DevServerScope): Promise<DevServerList> {
       return ipcRenderer.invoke('dev-servers:list', scope)
@@ -1648,6 +1666,7 @@ const api = {
         approvalRequests?: boolean
         questions?: boolean
       }
+      pullRequestAutoFix?: Partial<PullRequestAutoFixSettings>
       profile?: {
         githubUsername?: string
       }
@@ -1753,6 +1772,7 @@ const api = {
         approvalRequests?: boolean
         questions?: boolean
       }
+      pullRequestAutoFix?: Partial<PullRequestAutoFixSettings>
       profile?: {
         githubUsername?: string
       }

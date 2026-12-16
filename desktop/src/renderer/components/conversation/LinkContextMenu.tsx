@@ -13,10 +13,11 @@ export interface LinkMenuOptions {
   url: string
   threadId: string | null
   reference?: string
+  extraItems?: ContextMenuEntry[]
 }
 
 export function linkMenuItems(options: LinkMenuOptions & { selectionText: string; t: Translator }): ContextMenuEntry[] {
-  const { url, threadId, reference, selectionText, t } = options
+  const { url, threadId, reference, extraItems = [], selectionText, t } = options
   const copySelection: ContextMenuEntry[] = selectionText
     ? [{ label: t('conversation.selection.copy'), icon: <Copy size={ICON_SIZE} />, onClick: () => { void copyLinkText(selectionText, t) } }]
     : []
@@ -51,7 +52,8 @@ export function linkMenuItems(options: LinkMenuOptions & { selectionText: string
     { label: t('conversation.link.copyLink'), icon: <Link2 size={ICON_SIZE} />, onClick: () => { void copyLinkText(url, t) } },
     ...(reference
       ? [{ label: t('conversation.link.copyReference'), icon: <Hash size={ICON_SIZE} />, onClick: () => { void copyLinkText(reference, t) } }]
-      : [])
+      : []),
+    ...extraItems
   ]
 }
 

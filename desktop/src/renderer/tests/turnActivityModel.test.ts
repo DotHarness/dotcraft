@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { formatPullRequestEvent } from '../../shared/pullRequestEvent'
 import type { ConversationItem, ConversationTurn } from '../types/conversation'
 import { getActivityElapsedMs, getTaskWake, getTurnActivityState } from '../components/conversation/turnActivityModel'
 
@@ -83,5 +84,20 @@ describe('turn activity lifecycle', () => {
       displayText: 'Build job finished'
     })
     expect(getTaskWake({ ...turn, items: [{ ...notice, triggerStatus: undefined }] })).toBeNull()
+  })
+
+  it('reads a pull request Auto-fix kickoff envelope without treating plain kickoffs or user messages as wakes', () => {
+    const text = formatPullRequestEvent({
+      id: 'evt-1',
+      label: '#12',
+      url: 'https://github.com/owner/repo/pull/12',
+      summary: '1 failed check at commit 3f9a1c2',
+      instructions: 'Fix and push.',
+      findings: 'Commit: 3f9a1c2'
+    })
+    const wake: ConversationItem = { id: 'pr', type: 'userMessage', status: 'completed', triggerKind: 'kickoff', text, createdAt: start }
+    expect(getTaskWake({ ...turn, items: [wake] })).toEqual({ kind: 'pullRequest', label: '#12', taskId: 'https://github.com/owner/repo/pull/12' })
+    expect(getTaskWake({ ...turn, items: [{ ...wake, text: 'Check in' }] })).toBeNull()
+    expect(getTaskWake({ ...turn, items: [{ ...wake, triggerKind: undefined }] })).toBeNull()
   })
 })

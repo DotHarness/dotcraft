@@ -172,7 +172,10 @@ export function startDesktopWindow(
     !hasRemoteEndpointArg(argv)
   )
     ctx.prewarmLocalAppServer(workspace)
-  win.on('focus', application.refreshAppMenu)
+  win.on('focus', () => {
+    application.refreshAppMenu()
+    application.pullWatches.handleWindowFocused()
+  })
   ctx.disposers.push(attachOwnedThreadNotificationCleanup(ctx))
   win.webContents.once('did-finish-load', () => {
     ctx.emitWorkspaceStatus(win, status)

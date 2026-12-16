@@ -4,6 +4,7 @@ import { mergeOpenTargetPreferences } from '../shared/openTargets'
 import { normalizeComposerTextDrafts } from '../shared/composerTextDrafts'
 import { normalizeProjectAppearances } from '../shared/projectAppearance'
 import { normalizeLastSessionTarget, normalizeStartScreenMode } from '../shared/startupSessionRestore'
+import { normalizePullRequestAutoFixSettings } from '../shared/pullRequestAutoFix'
 
 export function mergeUpdatedSettings(current: AppSettings, partial: Partial<AppSettings>): Partial<AppSettings> {
   const next: Partial<AppSettings> = { ...partial }
@@ -49,6 +50,13 @@ export function mergeUpdatedSettings(current: AppSettings, partial: Partial<AppS
       ...(current.notifications ?? {}),
       ...partial.notifications
     }
+  }
+
+  if (partial.pullRequestAutoFix !== undefined) {
+    next.pullRequestAutoFix = normalizePullRequestAutoFixSettings({
+      ...(current.pullRequestAutoFix ?? {}),
+      ...partial.pullRequestAutoFix
+    })
   }
 
   if (partial.profile !== undefined) {

@@ -5,6 +5,8 @@ import { useConversationStore } from '../../../stores/conversationStore'
 import { useThreadStore } from '../../../stores/threadStore'
 import { forgeRefNumberLabel, forgeRefShortLabel, forgeRefUrl } from '../../../../shared/forgeReferences'
 import { useLinkContextMenu } from '../LinkContextMenu'
+import { inspectThreadPullAutoFix } from '../../../stores/pullRequestAutoFixStore'
+import { autoFixMenuItems } from './autoFixMenu'
 import { ForgeRefGlyph, pullRequestLabel } from './forgeRefState'
 import { openForgeLink } from './openForgeLink'
 import { useForgeRefHoverCard } from './useForgeRefHoverCard'
@@ -54,6 +56,17 @@ export function BranchPullRequestPill({ gitPath, branch }: { gitPath: string; br
     return () => window.clearInterval(timer)
   }, [branch, enabled, gitPath, pullOpen])
 
+  useEffect(() => {
+    if (!activeThreadId || !pull || !pullOpen) return
+    inspectThreadPullAutoFix(activeThreadId, {
+      provider: pull.provider,
+      host: pull.host,
+      path: pull.path,
+      kind: 'pull',
+      number: pull.number
+    }, workspacePath ?? undefined)
+  }, [activeThreadId, pull, pullOpen, workspacePath])
+
   if (!pull) return null
 
   return (
@@ -72,7 +85,8 @@ export function BranchPullRequestPill({ gitPath, branch }: { gitPath: string; br
         onContextMenu={(event) => linkMenu.openFromEvent(event, {
           url: forgeRefUrl(pull),
           threadId: workspacePath ? activeThreadId : null,
-          reference: forgeRefShortLabel(pull, null)
+          reference: forgeRefShortLabel(pull, null),
+          extraItems: pullOpen ? autoFixMenuItems(activeThreadId, pull.provider, t) : []
         })}
       >
         <ForgeRefGlyph refData={pull} size={17} />

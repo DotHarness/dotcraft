@@ -6,7 +6,7 @@ DotCraft 的核心是一个随项目持续演进的 Agent。这一组页面介�
 
 ## 让对话做更多事
 
-在 Desktop 中，回复里可以直接放上计算器、方案对比或小测验这样的[交互式回答](./interactive-answers)，或者图表、模拟演示、设计稿这样的[交互式可视化](./visualizations)。[Subagents](./subagents)在独立上下文中执行范围明确的任务，保持主对话简洁。需要交给 DotCraft 之外的 coding agent 接手时，[外部 Agent 协作](./workspace-handoff)可以把对话导出为一份交接文档。反过来，[从其他 Agent 导入](./session-import)能把 Claude Code、ChatGPT 和 Cursor 在同一项目里的对话带进 DotCraft。
+在 Desktop 中，回复里可以直接放上计算器、方案对比或小测验这样的[交互式回答](./interactive-answers)，或者图表、模拟演示、设计稿这样的[交互式可视化](./visualizations)。[Subagents](./subagents)在独立上下文中执行范围明确的任务，保持主对话简洁。[拉取请求自动修复](./pull-request-auto-fix)会监测你打开的 GitHub 拉取请求和 GitLab 合并请求，在检查失败、出现冲突或收到评审意见时自动唤醒对应对话。需要交给 DotCraft 之外的 coding agent 接手时，[外部 Agent 协作](./workspace-handoff)可以把对话导出为一份交接文档。反过来，[从其他 Agent 导入](./session-import)能把 Claude Code、ChatGPT 和 Cursor 在同一项目里的对话带进 DotCraft。
 
 ## 塑造你的 Agent
 

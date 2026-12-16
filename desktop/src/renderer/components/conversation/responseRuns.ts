@@ -10,11 +10,14 @@ export interface ResponsePlacement {
 
 const SINGLE: ResponsePlacement = { leading: [], absorbed: false }
 
+/** Wakes from outside the response's own work open a response of their own once the last one has replied. */
+const PEER_WAKES: ReadonlySet<string> = new Set(['terminal', 'thread', 'pullRequest'])
+
 function continuesResponse(previous: ConversationTurn, turn: ConversationTurn): boolean {
   if (previous.status !== 'completed') return false
   const wake = getTaskWake(turn)
   if (wake == null || turn.items.some(isVisibleUserMessage) || getTurnContextHandoff(turn) != null) return false
-  return (wake.kind !== 'terminal' && wake.kind !== 'thread')
+  return !PEER_WAKES.has(wake.kind)
     || getTurnActivityState(previous, previous.items, false).finalIndex < 0
 }
 

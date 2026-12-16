@@ -8,6 +8,7 @@ import type { DesktopLifecycleController } from './desktopLifecycle'
 import type { LocalProjectList } from './localProjects'
 import type { DesktopToolConfirmManager } from './desktopToolConfirm'
 import type { DesktopHubClient } from './desktopHub'
+import type { DesktopPullWatches } from './pullWatch/pullWatchService'
 import type { DesktopThreadTasks } from './threadTasks/threadTaskService'
 import type { WindowAttentionNotifier } from './windowAttentionNotifier'
 import type { AppUpdateService } from './appUpdate'
@@ -20,6 +21,7 @@ export interface DesktopApplicationServices {
   localProjects: LocalProjectList
   toolConfirm: DesktopToolConfirmManager
   tasks: DesktopThreadTasks
+  pullWatches: DesktopPullWatches
   ownedThreads: DesktopOwnedThreads
   ownedChannels: DesktopOwnedChannelStore
   ownedChannelMcp: OwnedChannelMcpServer

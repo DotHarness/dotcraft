@@ -75,6 +75,7 @@ function setup(options: {
   const gitlab: GitlabForge = {
     readRef: vi.fn(async () => ({ status: 'error' as const, error: 'unavailable' as const })),
     readBranchPull: vi.fn(async () => ({ status: 'none' as const })),
+    readPullSnapshot: vi.fn(async () => ({ status: 'ended' as const })),
     readAvatar: vi.fn(async () => null)
   }
   const now = (): number => clock

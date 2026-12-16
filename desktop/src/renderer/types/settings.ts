@@ -16,6 +16,7 @@ export type SettingsTab =
   | 'archivedThreads'
   | 'sourceControl'
   | 'worktrees'
+  | 'pullRequests'
   | 'hooks'
   | 'mcp'
   | DesktopPluginSettingsTab

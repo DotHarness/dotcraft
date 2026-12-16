@@ -1,3 +1,4 @@
+import { parsePullRequestEvent } from '../../../shared/pullRequestEvent'
 import type { ConversationItem, ConversationTurn } from '../../types/conversation'
 import { isBackgroundTaskNotice, isCustomBackgroundTaskTriggerKind, isSubAgentMailbox } from '../../utils/visibleUserMessage'
 
@@ -29,7 +30,7 @@ export function getTurnActivityState(turn: ConversationTurn, items: Conversation
   }
 }
 
-export type TaskWakeKind = 'terminal' | 'subagent' | 'workflow' | 'thread' | `task:${string}`
+export type TaskWakeKind = 'terminal' | 'subagent' | 'workflow' | 'thread' | 'pullRequest' | `task:${string}`
 
 export interface TaskWake {
   kind: TaskWakeKind
@@ -46,6 +47,11 @@ export function getTaskWake(turn: ConversationTurn): TaskWake | null {
   if (!input || input.deliveryMode === 'guidance') return null
   if (isSubAgentMailbox(input)) {
     return { kind: 'subagent', label: input.triggerLabel?.trim() ?? '', taskId: input.triggerRefId, message: true }
+  }
+  if (input.triggerKind === 'kickoff') {
+    const event = parsePullRequestEvent(input.text)
+    if (event) return { kind: 'pullRequest', label: event.label, taskId: event.url }
+    return null
   }
   if (!isBackgroundTaskNotice(input)) return null
   const wake: TaskWake = {

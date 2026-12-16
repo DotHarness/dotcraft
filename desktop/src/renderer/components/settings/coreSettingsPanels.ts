@@ -16,6 +16,8 @@ export const coreSettingsPanels = {
     .then((module) => module.SourceControlPanel)),
   worktrees: lazyWithPrefetch(() => import('./panels/worktrees/WorktreesPanel')
     .then((module) => module.WorktreesPanel)),
+  pullRequests: lazyWithPrefetch(() => import('./panels/pullRequests/PullRequestsPanel')
+    .then((module) => module.PullRequestsPanel)),
   hooks: lazyWithPrefetch(() => import('./panels/HooksPanel')
     .then((module) => module.HooksPanel)),
   import: lazyWithPrefetch(() => import('./panels/ImportPanel')
@@ -32,6 +34,7 @@ const panelByTab: Partial<Record<SettingsTab, { prefetch: () => Promise<void> }>
   connections: coreSettingsPanels.connections,
   sourceControl: coreSettingsPanels.sourceControl,
   worktrees: coreSettingsPanels.worktrees,
+  pullRequests: coreSettingsPanels.pullRequests,
   hooks: coreSettingsPanels.hooks,
   import: coreSettingsPanels.import,
   archivedThreads: coreSettingsPanels.archivedThreads

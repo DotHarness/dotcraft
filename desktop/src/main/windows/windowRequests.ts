@@ -5,6 +5,7 @@ import {
   type DesktopToolConfirmDetails,
   type DesktopToolConfirmOutcome
 } from '../../shared/desktopToolConfirm'
+import { normalizePullRequestAutoFixSettings } from '../../shared/pullRequestAutoFix'
 import { type ThreadTask } from '../../shared/threadTasks'
 import { createChatFolderFromSettings } from '../chatFoldersIpc'
 import { isDefaultChatWorkspace } from '../defaultChatWorkspace'
@@ -90,6 +91,10 @@ export function desktopThreadToolOptions(ctx: DesktopWindowRuntime, source?: Wor
       }
     },
     tasks: ctx.getThreadTasks(),
+    pullWatchHost: {
+      pullWatches: ctx.app.pullWatches,
+      getPreferences: () => normalizePullRequestAutoFixSettings(ctx.app.settings.pullRequestAutoFix)
+    },
     confirmTool: (details, threadId, turnId) => confirmDesktopTool(ctx, details, threadId, turnId),
     ownerId: ctx.mainWindow?.webContents.id,
     themes: ctx.mainWindow ? themeHostFor(ctx.mainWindow) : undefined,

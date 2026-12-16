@@ -95,6 +95,7 @@ const SOURCES = {
   activity: { type: 'lucide', name: 'activity' },
   shield: { type: 'lucide', name: 'shield' },
   branch: { type: 'lucide', name: 'git-branch' },
+  pullRequest: { type: 'lucide', name: 'git-pull-request' },
   cog: { type: 'lucide', name: 'settings' },
   server: { type: 'lucide', name: 'server' },
   network: { type: 'lucide', name: 'network' },

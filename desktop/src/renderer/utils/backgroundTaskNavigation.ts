@@ -3,10 +3,12 @@ import { requestToolCallReveal } from '../stores/toolCallRevealStore'
 import { useDetailPanelStore } from '../stores/detailPanelStore'
 import { getDesktopPluginBackgroundTaskPresenter } from '../plugins/desktopPluginBackgroundTasks'
 import { customBackgroundTaskKind } from './visibleUserMessage'
+import { normalizeLocale, translate } from '../../shared/locales'
+import { openWebLink } from './webLinks'
 import { openSubAgent } from './subAgentNavigation'
 import { openThread } from '../components/sidebar/projectConnectionActions'
 
-export type BackgroundTaskKind = 'terminal' | 'subagent' | 'workflow' | 'thread' | `task:${string}`
+export type BackgroundTaskKind = 'terminal' | 'subagent' | 'workflow' | 'thread' | 'pullRequest' | `task:${string}`
 
 export function canOpenBackgroundTask(
   kind: BackgroundTaskKind,
@@ -56,6 +58,10 @@ export function openBackgroundTask(
   }
   if (kind === 'thread') {
     void openThread(taskId)
+    return
+  }
+  if (kind === 'pullRequest') {
+    void openWebLink({ url: taskId, destination: 'systemBrowser', threadId, t: (key) => translate(normalizeLocale(document.documentElement.lang), key) })
     return
   }
   if (kind === 'subagent') {

@@ -48,6 +48,7 @@ const TRIGGER_KEYS: Record<string, MessageKey> = {
   subagent: 'settings.usage.trigger.subagent',
   workflow: 'settings.usage.trigger.workflow',
   thread: 'settings.usage.trigger.thread',
+  pullRequestAutoFix: 'autoFix.label',
   promptSuggestion: 'settings.usage.feature.promptSuggestion',
   dreams: 'settings.usage.feature.dreams',
   commitMessage: 'settings.usage.feature.commitMessage'

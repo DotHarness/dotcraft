@@ -1,3 +1,4 @@
+import { useAutoFixWaiting } from '../../stores/pullRequestAutoFixStore'
 import { useThreadAwaitsAnswer } from '../../stores/threadTasksStore'
 import type { ThreadRuntimeSnapshot } from '../../types/thread'
 
@@ -16,5 +17,6 @@ export function useThreadWaitingStatus(
   runtime: Partial<WaitingRuntime> | undefined
 ): ThreadWaitingStatus {
   const awaitsAnswer = useThreadAwaitsAnswer(threadId)
-  return threadWaitingStatus(awaitsAnswer ? { ...runtime, waitingOnInput: true } : runtime)
+  const autoFixWaiting = useAutoFixWaiting(threadId)
+  return threadWaitingStatus(awaitsAnswer || autoFixWaiting ? { ...runtime, waitingOnInput: true } : runtime)
 }

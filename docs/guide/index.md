@@ -6,7 +6,7 @@ At the center of DotCraft is one agent that keeps growing with your project. The
 
 ## Get more from a chat
 
-In Desktop, a reply can carry a calculator, comparison, or quiz as an [interactive answer](./interactive-answers), or a chart, simulation, or set of design mockups as a [visualization](./visualizations). [Subagents](./subagents) run focused assignments in their own context, keeping the main chat clean. When a coding agent outside DotCraft should take over, [Workspace Handoff](./workspace-handoff) exports the chat as a handoff document. In the other direction, [Import From Other Agents](./session-import) brings the chats Claude Code, ChatGPT, and Cursor recorded for the same project into DotCraft.
+In Desktop, a reply can carry a calculator, comparison, or quiz as an [interactive answer](./interactive-answers), or a chart, simulation, or set of design mockups as a [visualization](./visualizations). [Subagents](./subagents) run focused assignments in their own context, keeping the main chat clean. [Pull Request Auto-fix](./pull-request-auto-fix) watches your open GitHub pull requests and GitLab merge requests and wakes the owning chat when checks fail, conflicts appear, or reviewers comment. When a coding agent outside DotCraft should take over, [Workspace Handoff](./workspace-handoff) exports the chat as a handoff document. In the other direction, [Import From Other Agents](./session-import) brings the chats Claude Code, ChatGPT, and Cursor recorded for the same project into DotCraft.
 
 ## Shape your agents
 

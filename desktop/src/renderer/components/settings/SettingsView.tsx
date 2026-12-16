@@ -159,6 +159,7 @@ const ComputerUsePanel = coreSettingsPanels.computerUse
 const ConnectionsPanel = coreSettingsPanels.connections
 const SourceControlPanel = coreSettingsPanels.sourceControl
 const WorktreesPanel = coreSettingsPanels.worktrees
+const PullRequestsPanel = coreSettingsPanels.pullRequests
 const HooksPanel = coreSettingsPanels.hooks
 const ImportPanel = coreSettingsPanels.import
 const ArchivedThreadsSettingsView = coreSettingsPanels.archivedThreads
@@ -1898,6 +1899,8 @@ export function SettingsView({
             )}
 
             {activeSettingsTab === 'worktrees' && <WorktreesPanel workspacePath={workspacePath} />}
+
+            {activeSettingsTab === 'pullRequests' && <PullRequestsPanel />}
 
             {activeSettingsTab === 'hooks' && <HooksPanel />}
 

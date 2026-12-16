@@ -119,6 +119,13 @@ export function installDesktopApiMock(overrides: ApiOverrides<Api>): Api {
       onOwnedChannelChanged: () => () => undefined,
       ...overrides.threadTasks
     },
+    pullWatches: {
+      getViews: async () => ({}),
+      inspect: async () => null,
+      setEnabled: async () => undefined,
+      onChanged: () => () => undefined,
+      ...overrides.pullWatches
+    },
     window: {
       onOpenThread: () => () => undefined,
       onOpenNewChat: () => () => undefined,

@@ -51,6 +51,7 @@ import type {
   TaskCompletionNotificationMode
 } from '../shared/desktopSettings'
 import { normalizeLinkPreferences } from '../shared/desktopSettings'
+import { normalizePullRequestAutoFixSettings, type PullRequestAutoFixSettings } from '../shared/pullRequestAutoFix'
 import { normalizeComposerTextDrafts } from '../shared/composerTextDrafts'
 import { normalizeFeatureGuides, type FeatureGuidesSettings } from '../shared/featureGuides'
 import { readModelSelection, type ModelSelection } from '../shared/modelPreference'
@@ -190,6 +191,7 @@ export interface AppSettings extends SidebarThreadOrderSettings {
   computerUse?: ComputerUseSettings
   browserMentions?: BrowserMentionSettings
   notifications?: NotificationSettings
+  pullRequestAutoFix?: PullRequestAutoFixSettings
   profile?: ProfileSettings
   voice?: VoiceSettings
   /** Desktop-local pinned thread ids, keyed by normalized workspace path. */
@@ -658,6 +660,7 @@ export function loadSettings(): AppSettings {
       raw.computerUse = normalizeComputerUseSettings(raw)
       raw.browserMentions = normalizeBrowserMentions(raw.browserMentions)
       raw.notifications = normalizeNotificationSettings(raw)
+      raw.pullRequestAutoFix = normalizePullRequestAutoFixSettings(raw.pullRequestAutoFix)
       raw.showThinkingContent = normalizeShowThinkingContent(raw)
       raw.newTaskPrompt = normalizeNewTaskPromptSetting(raw)
       raw.newChatApprovalPolicy = normalizeNewChatApprovalPolicy(raw)
@@ -736,6 +739,7 @@ export function saveSettings(settings: AppSettings): void {
     settings.computerUse = normalizeComputerUseSettings(settings)
     settings.browserMentions = normalizeBrowserMentions(settings.browserMentions)
     settings.notifications = normalizeNotificationSettings(settings)
+    settings.pullRequestAutoFix = normalizePullRequestAutoFixSettings(settings.pullRequestAutoFix)
     settings.showThinkingContent = normalizeShowThinkingContent(settings)
     settings.newTaskPrompt = normalizeNewTaskPromptSetting(settings)
     settings.newChatApprovalPolicy = normalizeNewChatApprovalPolicy(settings)
