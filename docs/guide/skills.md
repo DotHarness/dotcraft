@@ -10,7 +10,7 @@ A skill teaches the agent how to do something once, so the next time a similar j
 |---|---|
 | **System** | Built-in skills that ship with DotCraft and are shared by every workspace |
 | **Personal** | General-purpose skills you write once and reuse across workspaces |
-| **Workspace** | Skills that belong to the current project and travel with the repository |
+| **Workspace** | Skills that belong to the current project |
 | **Plugin-bundled** | Skills distributed by a plugin, installed and removed with it |
 | **Market-installed** | Third-party skills pulled in from SkillHub or ClawHub |
 
@@ -19,6 +19,14 @@ When you write a skill yourself, `~/.craft/skills/` makes it personal and the wo
 ### Let DotCraft explain and configure itself
 
 No need to read the docs or hand-edit config files. Ask in the chat: "what can you do", "switch to Claude", "which MCP servers do you have". DotCraft answers, and when a setting has to change it makes the change for you and tells you when it takes effect. To integrate DotCraft into your own application, ask it to walk you through that too; it writes code against the SDK version you actually have installed.
+
+### Share a project skill with your team
+
+Git ignores `.craft/` by default. To commit a skill from `.craft/skills/`, add its folder with `-f`:
+
+```bash
+git add -f .craft/skills/deploy
+```
 
 ## Ask the agent to write a skill
 

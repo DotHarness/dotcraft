@@ -149,7 +149,7 @@ Delete asks for confirmation, closes the machine's forwards and connections, and
 
 - "Add remote project" chooses a connected machine and browses its folders from the remote home directory, with a breadcrumb back to home. Listings contain non-hidden directories only.
 - "Use this folder" adds the folder as a remote project. A folder already saved for that machine cannot be added again.
-- When the folder has no `.craft/` directory, Desktop creates it over SSH so the Hub accepts it as a workspace. Model selection then comes from the machine's personal configuration (§7).
+- When the folder has no `.craft/` directory, Desktop creates it over SSH so the Hub accepts it as a workspace. The AppServer adds its `.gitignore` when the project opens ([Session Core §9.1](../architecture/session-core.md#91-storage-layout)). Model selection then comes from the machine's personal configuration (§7).
 - Browsing and folder creation are fixed operations on a validated absolute path; `~` is resolved on the machine before a path is stored.
 
 ### 6.2 Open

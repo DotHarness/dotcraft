@@ -218,6 +218,8 @@ internal static class DotCraftApplication
             return 1;
         }
 
+        InitHelper.EnsureGitignore(botPath);
+
         var configPath = Path.Combine(botPath, "config.json");
         var configDescriptors = ConfigSchemaRegistrations.CreateDescriptorRegistry();
         AppConfig config;

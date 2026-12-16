@@ -85,6 +85,12 @@ public static class InitHelper
         }
     }
 
+    internal static void EnsureGitignore(string craftPath)
+    {
+        if (!File.Exists(Path.Combine(craftPath, ".gitignore")))
+            WriteWorkspaceTemplates(craftPath);
+    }
+
     private static void WriteWorkspaceTemplates(
         string craftPath,
         List<(string Status, string Path)>? createdItems = null)

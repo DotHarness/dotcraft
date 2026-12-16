@@ -743,6 +743,8 @@ For each submitted Turn, Session Core validates thread state and mutual exclusio
 
 `{threadDir}` uses the same rule as rollout names: a safe Thread id stays readable, otherwise `thread-{sha256(threadId)}`. Paths always resolve under the corresponding `.craft` root; no other directory shape is part of the contract.
 
+Workspace setup writes a `.craft/.gitignore`, and opening a workspace restores a missing one, for example after a clone or when the folder was created over SSH. An existing file is left alone when a workspace opens. The generated file ignores the whole directory, including itself, so workspace state never reaches a repository unless the user adds it. Files meant to be shared, such as workflow definitions, Skills, plugins, and local environments, are committed with `git add -f`.
+
 User-level usage statistics live at `<UserDataPath>/usage.db`, independently of rollout and trace retention. Completed-Turn usage and the necessary activity fields are recorded there while workspace tracing is enabled. A persistent main conversation enters the lifetime count once when created or used during collection. Metadata updates maintain its live statistics index for ranking and navigation. Disabling collection, deleting conversations, and clearing traces leave recorded statistics intact. The [usage protocol](../protocols/appserver-protocol.md#27a-usage-telemetry-methods) owns aggregate and Profile semantics.
 
 ### 9.1.1 Workspace Data Upgrades

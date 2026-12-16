@@ -240,7 +240,7 @@ Sharing starts when the user asks for it. The Agent first establishes the audien
 
 | Audience | Route |
 |---|---|
-| People working in this workspace's repository | Commit `.craft/plugins/<id>` with the workspace |
+| People working in this workspace's repository | Commit `.craft/plugins/<id>` with `git add -f`, because `.craft/` is ignored by default |
 | A team, an organization, or a public audience outside official review | A marketplace repository the author controls ([Plugin Registry](../architecture/plugin-registry.md) §4 and §5) |
 | Every DotCraft user | A contribution to the official registry, under [Plugin Registry](../architecture/plugin-registry.md) §11 |
 

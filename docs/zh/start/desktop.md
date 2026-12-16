@@ -99,7 +99,7 @@ Agent 能读取当前对话终端标签页里的内容。操作运行失败，�
 
 ### 在文件中编辑操作
 
-`.craft/environments/` 中的每个 JSON 文件是一个环境，也就是一组有名字的操作。Desktop 还会读取各级上层文件夹直到仓库根目录的 `.craft/environments/`，monorepo 里的项目因此可以共用操作。修改文件后无需重启就能看到。
+`.craft/environments/` 中的每个 JSON 文件是一个环境，也就是一组有名字的操作。Desktop 还会读取各级上层文件夹直到仓库根目录的 `.craft/environments/`，monorepo 里的项目因此可以共用操作。修改文件后无需重启就能看到。Git 默认忽略 `.craft/`，要和团队共享环境，用 `git add -f` 添加对应文件后提交。
 
 ```json
 {

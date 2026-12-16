@@ -332,8 +332,9 @@ unentered phases remain pending.
 reads and startup reconciliation. `journal.jsonl` is append-only and records operations, replay data,
 child references, usage, progress, and the terminal event.
 
-`.craft/workflows/runs/` belongs in `.craft/.gitignore`; saved definitions do not. Archiving the parent
-thread retains runs; deleting it cancels active work and removes its run directories.
+Sharing a saved definition through a repository follows [Session Core §9.1](../architecture/session-core.md#91-storage-layout).
+Never share `.craft/workflows/runs/`. Archiving the parent thread retains runs.
+Deleting it cancels active work and removes its run directories.
 
 ### 8.5 Client Invalidation
 
