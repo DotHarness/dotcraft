@@ -18,7 +18,7 @@ export function StreamRetryNotice({ status }: { status: StreamRetryStatus }): JS
     <NoticeDivider
       ariaLabel={label}
       title={label}
-      icon={<RefreshCw size={14} aria-hidden />}
+      icon={<RefreshCw size={16} strokeWidth={1.6} aria-hidden />}
       active
     />
   )

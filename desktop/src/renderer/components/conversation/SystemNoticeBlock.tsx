@@ -25,10 +25,7 @@ function remoteRouteDivider(
   return null
 }
 
-/**
- * Inline divider for persisted maintenance events. Unknown notice kinds render
- * nothing, since the wire protocol reserves `kind` as an open string.
- */
+/** Unknown notice kinds render nothing because the wire protocol reserves `kind` as an open string. */
 export function SystemNoticeBlock({ item }: SystemNoticeBlockProps): JSX.Element | null {
   const t = useT()
   const notice = item.systemNotice
@@ -38,7 +35,7 @@ export function SystemNoticeBlock({ item }: SystemNoticeBlockProps): JSX.Element
     return (
       <NoticeDivider
         ariaLabel={t('systemNotice.forked.title')}
-        icon={<GitFork size={14} aria-hidden />}
+        icon={<GitFork size={16} strokeWidth={1.6} aria-hidden />}
         title={t('systemNotice.forked.title')}
       />
     )
@@ -48,7 +45,7 @@ export function SystemNoticeBlock({ item }: SystemNoticeBlockProps): JSX.Element
     const route = remoteRouteDivider(notice.reason, notice.initiator)
     if (!route) return null
     const title = t(route.key, { host: notice.hostName ?? notice.hostId ?? '' })
-    return <NoticeDivider ariaLabel={title} icon={<route.icon size={14} aria-hidden />} title={title} />
+    return <NoticeDivider ariaLabel={title} icon={<route.icon size={16} strokeWidth={1.6} aria-hidden />} title={title} />
   }
 
   if (notice.kind !== 'compacted' || notice.mode === 'micro') return null
@@ -64,7 +61,7 @@ export function SystemNoticeBlock({ item }: SystemNoticeBlockProps): JSX.Element
   return (
     <NoticeDivider
       ariaLabel={t(titleKey)}
-      icon={<ChevronsDown size={14} aria-hidden />}
+      icon={<ChevronsDown size={16} strokeWidth={1.6} aria-hidden />}
       title={t(titleKey)}
     />
   )

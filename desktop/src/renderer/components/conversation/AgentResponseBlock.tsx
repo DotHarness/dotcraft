@@ -420,40 +420,47 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
     const leadingHasPinnedGuidance = collapsesIntermediate
       && leadingTurns.some((leadingTurn) => leadingTurn.items.some(isGuidanceUserMessage))
     const hasFoldableWork = timeline.some((entry) => entry.kind === 'fold') || leadingTurns.length > 0 || omitsWork
-    const summaryCollapsible = collapsesIntermediate && hasFoldableWork
-    const hasSummaryBody = hasFoldableWork || timeline.length > 0
-    const lastTimelineEntry = timeline.at(-1)
-    const lastTimelineKind = lastTimelineEntry?.kind === 'pinned'
-      ? lastTimelineEntry.node.kind
-      : lastTimelineEntry?.nodes.at(-1)?.kind
+    const taskWake = getTaskWake(leadingTurns[0] ?? turn)
+    const showActivitySummary = hasFoldableWork || taskWake != null || activity.status === 'stopped'
 
-    renderNodes.push({
-      key: `turn-activity-${turn.id}`,
-      kind: 'other',
-      lastKind: lastTimelineKind,
-      node: (
-        <TurnActivitySummary
-          status={activity.status}
-          collapsible={summaryCollapsible}
-          threadId={turn.threadId} turnId={turn.id}
-          startedAt={responseStartedAt(leadingTurns, turn.startedAt)} completedAt={activity.completedAt}
-          taskWake={getTaskWake(leadingTurns[0] ?? turn)}
-          responseTurnIds={leadingTurns.length > 0 ? responseTurnIds : undefined}
-          renderBody={hasSummaryBody ? (state) => renderFoldableTimeline({
-            state,
-            timeline,
-            unfoldedLeading: leadingHasPinnedGuidance ? leadingWork(state, summaryCollapsible) : null,
-            leading: leadingTurns.length > 0
-              ? leadingHasPinnedGuidance
-                ? wakeLine
-                : <>{leadingWork(state, false)}{wakeLine}</>
-              : null,
-            loader: renderWorkLoader(state)
-          }) : undefined}
-        />
-      )
-    })
-    renderNodes.push(...renderItemSequence(renderableItems.slice(splitIndex)))
+    if (showActivitySummary) {
+      const summaryCollapsible = collapsesIntermediate && hasFoldableWork
+      const hasSummaryBody = hasFoldableWork || timeline.length > 0
+      const lastTimelineEntry = timeline.at(-1)
+      const lastTimelineKind = lastTimelineEntry?.kind === 'pinned'
+        ? lastTimelineEntry.node.kind
+        : lastTimelineEntry?.nodes.at(-1)?.kind
+
+      renderNodes.push({
+        key: `turn-activity-${turn.id}`,
+        kind: 'other',
+        lastKind: lastTimelineKind,
+        node: (
+          <TurnActivitySummary
+            status={activity.status}
+            collapsible={summaryCollapsible}
+            threadId={turn.threadId} turnId={turn.id}
+            startedAt={responseStartedAt(leadingTurns, turn.startedAt)} completedAt={activity.completedAt}
+            taskWake={taskWake}
+            responseTurnIds={leadingTurns.length > 0 ? responseTurnIds : undefined}
+            renderBody={hasSummaryBody ? (state) => renderFoldableTimeline({
+              state,
+              timeline,
+              unfoldedLeading: leadingHasPinnedGuidance ? leadingWork(state, summaryCollapsible) : null,
+              leading: leadingTurns.length > 0
+                ? leadingHasPinnedGuidance
+                  ? wakeLine
+                  : <>{leadingWork(state, false)}{wakeLine}</>
+                : null,
+              loader: renderWorkLoader(state)
+            }) : undefined}
+          />
+        )
+      })
+      renderNodes.push(...renderItemSequence(renderableItems.slice(splitIndex)))
+    } else {
+      renderNodes.push(...renderItemSequence(renderableItems))
+    }
   } else {
     if (leadingTurns.length > 0) {
       renderNodes.push({

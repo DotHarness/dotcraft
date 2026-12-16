@@ -1,5 +1,29 @@
-.divider { display: flex; align-items: center; gap: 8px; padding: 14px 4px; color: var(--text-secondary); font-size: var(--conversation-font-size); line-height: var(--conversation-line-height); user-select: none; }
-.line { flex: 1; min-width: 8px; height: 0; border-top: 1px solid var(--border-default); }
-.label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 0 8px; overflow-wrap: anywhere; }
-.icon { display: inline-flex; flex-shrink: 0; }
-.detail { color: var(--text-dimmed); }
+.notice {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  align-items: flex-start;
+  align-self: flex-start;
+  gap: 6px;
+  padding: 3px 0;
+  color: var(--text-dimmed);
+  font-size: var(--conversation-font-size);
+  line-height: var(--conversation-line-height);
+  user-select: none;
+}
+
+.icon {
+  display: inline-flex;
+  width: 16px;
+  height: 1lh;
+  min-height: 16px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

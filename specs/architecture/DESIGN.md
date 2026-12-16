@@ -102,12 +102,12 @@ rounded:
   full: "999px"
 components:
   turn-activity-status:
-    color: "{colors.text-secondary}"
-    typography: "conversation body; regular; tabular numerals"
-    padding: "no vertical padding; label flush with tool-row and reply text"
-    divider: "full-width 1px border-default, 4px below the label whether working, worked, or stopped"
-    spacing: "16px from the boundary to activity or final response content"
-    behavior: "Working/worked/stopped share one top boundary before activity; final answer enables collapse; cancellation keeps output expanded"
+    color: "{colors.text-dimmed}"
+    typography: "conversation body, regular, tabular numerals"
+    padding: "3px 0, content-width inline label flush with tool-row and reply text"
+    divider: "none, left-aligned inline status/disclosure row without horizontal hairlines"
+    spacing: "16px from the header to expanded activity or final response content"
+    behavior: "Shown once work items appear, or when stopped or woken by a background task. Omitted while waiting for the first work item and on direct replies without process items. Final answer enables collapse, and cancellation keeps output expanded."
   primary-action:
     background: "{colors.text-primary}"
     color: "{colors.bg-primary}"
@@ -1526,9 +1526,12 @@ and state already say.
 
 ## Conversation
 
-An applied background summary uses the existing compaction divider with its icon and one short
-label. It has no secondary text, metrics, hover content or disclosure. Preparing a summary
-has no visible state in the transcript.
+System notices (context compaction, forked threads, remote route changes, stream retries, and
+usage limits) sit as quiet left-aligned process rows matching tool rows: a 16px icon at 1.6
+stroke weight, 6px before the label, in `--text-dimmed`, with no horizontal hairlines, and a
+shimmer on the label while active. An applied background summary uses that same compaction row
+with one short label and no secondary text, metrics, hover content, or disclosure. Preparing a
+summary has no visible state in the transcript.
 
 The transcript uses the Conversation type scale. Icon actions on its rows take the
 transcript row footprint, and framed actions on its cards use `outlineGhost` (see
@@ -1970,8 +1973,8 @@ A turn error is one quiet notice, not a red card: `--bg-secondary`, 8px radius, 
 selectable text. Its top trailing edge holds one action: a secondary Retry whose
 countdown fills the button when the turn can be retried in place, otherwise the
 frameless copy button. A capacity or throttling failure shows a short localized
-sentence instead of the raw message. Reaching a usage limit is a neutral timeline
-divider instead.
+sentence instead of the raw message. Reaching a usage limit is a neutral system notice
+row instead.
 
 ### Run outcomes
 
