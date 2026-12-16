@@ -677,7 +677,6 @@ export const MESSAGES_FR = {
   'settings.tab.archivedThreads': 'Discussions archivées',
   'settings.tab.sourceControl': "Gestion de code",
   'settings.tab.worktrees': 'Worktrees',
-  'settings.tab.pullRequests': 'Pull requests',
   'settings.tab.hooks': 'Hooks',
   'settings.sidebar.group.personal': 'Personnel',
   'settings.sidebar.group.integrations': 'Intégrations',

@@ -1055,7 +1055,7 @@ Every result opens by automation id and run id. Follow-ups locate the exact turn
 
 **Pull requests**
 
-- Settings › Pull requests holds the [Auto-fix](../features/pull-request-auto-fix.md) choices for new pull requests. They are Desktop-local preferences.
+- Settings › General › Auto-fix holds the [Auto-fix](../features/pull-request-auto-fix.md) choices for new pull requests. They are Desktop-local preferences.
 
 **Notifications**
 

@@ -639,7 +639,6 @@ export const MESSAGES_EN = {
   'settings.tab.archivedThreads': 'Archived chats',
   'settings.tab.sourceControl': 'Source control',
   'settings.tab.worktrees': 'Worktrees',
-  'settings.tab.pullRequests': 'Pull requests',
   'settings.tab.hooks': 'Hooks',
   'settings.sidebar.group.personal': 'Personal',
   'settings.sidebar.group.integrations': 'Integrations',

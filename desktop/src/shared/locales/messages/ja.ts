@@ -677,7 +677,6 @@ export const MESSAGES_JA = {
   'settings.tab.archivedThreads': 'アーカイブ済みチャット',
   'settings.tab.sourceControl': 'ソース管理',
   'settings.tab.worktrees': 'Worktree',
-  'settings.tab.pullRequests': 'プルリクエスト',
   'settings.tab.hooks': 'Hooks',
   'settings.sidebar.group.personal': '個人',
   'settings.sidebar.group.integrations': '連携',

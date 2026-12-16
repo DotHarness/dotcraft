@@ -101,6 +101,7 @@ import { FeatureTipsRow } from './panels/FeatureTipsRow'
 import { ReasoningLevelsRows } from './panels/ReasoningLevelsRows'
 import { AutoInstallUpdatesRow } from './panels/AutoInstallUpdatesRow'
 import { StartScreenRow } from './panels/StartScreenRow'
+import { AutoFixSettingsGroup } from './panels/pullRequests/AutoFixSettingsGroup'
 import { NotificationsSettingsGroup } from './panels/NotificationsSettingsGroup'
 import { useComposerPreferencesStore } from '../../stores/composerPreferencesStore'
 import { UsagePanel } from './panels/UsagePanel'
@@ -159,7 +160,6 @@ const ComputerUsePanel = coreSettingsPanels.computerUse
 const ConnectionsPanel = coreSettingsPanels.connections
 const SourceControlPanel = coreSettingsPanels.sourceControl
 const WorktreesPanel = coreSettingsPanels.worktrees
-const PullRequestsPanel = coreSettingsPanels.pullRequests
 const HooksPanel = coreSettingsPanels.hooks
 const ImportPanel = coreSettingsPanels.import
 const ArchivedThreadsSettingsView = coreSettingsPanels.archivedThreads
@@ -1505,6 +1505,8 @@ export function SettingsView({
                   onSharedSkillsChanged={() => setSkillsRestartPending(true)}
                 />
 
+                <AutoFixSettingsGroup />
+
                 <SettingsGroup title={t('settings.group.developer')}>
                   <CdpDebuggingRow />
                 </SettingsGroup>
@@ -1899,8 +1901,6 @@ export function SettingsView({
             )}
 
             {activeSettingsTab === 'worktrees' && <WorktreesPanel workspacePath={workspacePath} />}
-
-            {activeSettingsTab === 'pullRequests' && <PullRequestsPanel />}
 
             {activeSettingsTab === 'hooks' && <HooksPanel />}
 

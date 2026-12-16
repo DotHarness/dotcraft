@@ -677,7 +677,6 @@ export const MESSAGES_KO = {
   'settings.tab.archivedThreads': '보관된 채팅',
   'settings.tab.sourceControl': '소스 제어',
   'settings.tab.worktrees': '작업 트리',
-  'settings.tab.pullRequests': '풀 리퀘스트',
   'settings.tab.hooks': 'Hooks',
   'settings.sidebar.group.personal': '개인',
   'settings.sidebar.group.integrations': '연동',

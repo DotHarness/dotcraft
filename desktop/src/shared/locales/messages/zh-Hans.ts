@@ -787,7 +787,6 @@ export const MESSAGES_ZH_HANS = {
   'settings.tab.archivedThreads': '归档对话',
   'settings.tab.sourceControl': '源代码控制',
   'settings.tab.worktrees': '工作树',
-  'settings.tab.pullRequests': '拉取请求',
   'settings.tab.hooks': '钩子',
   'settings.sidebar.group.personal': '个人',
   'settings.sidebar.group.integrations': '集成',

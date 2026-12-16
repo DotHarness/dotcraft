@@ -6,10 +6,9 @@ import {
 } from '../../../../../shared/pullRequestAutoFix'
 import { useT } from '../../../../contexts/LocaleContext'
 import { addToast } from '../../../../stores/toastStore'
-import { SettingsPageHeader } from '../../SettingsPageHeader'
 import { AutoFixDefaultsGroup } from './AutoFixDefaultsGroup'
 
-export function PullRequestsPanel(): JSX.Element {
+export function AutoFixSettingsGroup(): JSX.Element {
   const t = useT()
   const [settings, setSettings] = useState<PullRequestAutoFixSettings>(DEFAULT_PULL_REQUEST_AUTO_FIX_SETTINGS)
 
@@ -44,14 +43,11 @@ export function PullRequestsPanel(): JSX.Element {
   }
 
   return (
-    <div className="dc-settings-section">
-      <SettingsPageHeader title={t('settings.tab.pullRequests')} description={t('settings.autoFix.description')} />
-      <AutoFixDefaultsGroup
-        newPullRequests={settings.newPullRequests}
-        reach={settings.reach}
-        onNewPullRequestsChange={(newPullRequests) => { void save({ newPullRequests }) }}
-        onReachChange={(reach) => { void save({ reach }) }}
-      />
-    </div>
+    <AutoFixDefaultsGroup
+      newPullRequests={settings.newPullRequests}
+      reach={settings.reach}
+      onNewPullRequestsChange={(newPullRequests) => { void save({ newPullRequests }) }}
+      onReachChange={(reach) => { void save({ reach }) }}
+    />
   )
 }
