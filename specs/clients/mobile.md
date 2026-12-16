@@ -234,6 +234,9 @@ resting frame while focused or typing, and the caret is the focus cue. No field 
   width may grow when the leading digit count or displayed units change; no fixed large time slot
   is reserved. In-progress text (running tools, streaming reasoning, generating images) uses
   Desktop's shimmer treatment, still under reduced motion.
+- A tool search and a `SetPullRequestAutoFix` call read as on Desktop: `Loaded tools` with the
+  loaded tools' names in dimmed code style, or `Found no tools`, and a pull request row that does
+  not expand. Tapping a tool search lists only the names.
 - After a question is submitted, its decision card closes and a collapsed question tool row shows
   the question count. Desktop and Mobile use the same speech-bubble question-mark icon. The row
   opens to each original question paired with its answer, in request order, without truncating the

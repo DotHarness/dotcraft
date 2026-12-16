@@ -1,12 +1,12 @@
 import { DESKTOP_TOOL_VERBS, type DesktopToolVerb, type ToolEntry, type ToolVerb, type TranscriptEntry } from './transcriptTypes'
 
-export type ToolGroupPart = 'calledTool' | 'created' | 'edited' | 'explored' | 'ran' | 'searchedWeb' | 'fetched' | 'sentMessage' | DesktopToolVerb
+export type ToolGroupPart = 'loadedTools' | 'calledTool' | 'created' | 'edited' | 'explored' | 'ran' | 'searchedWeb' | 'fetched' | 'sentMessage' | DesktopToolVerb
 
 export type ToolGroupLabel = { part: ToolGroupPart; many: boolean; failed?: boolean }[]
 
-type GroupKind = 'tool' | DesktopToolVerb | 'write' | 'explore' | 'shell' | 'search' | 'fetch' | 'message'
+type GroupKind = 'toolSearch' | 'tool' | DesktopToolVerb | 'write' | 'explore' | 'shell' | 'search' | 'fetch' | 'message'
 
-const GROUP_ORDER: readonly GroupKind[] = ['tool', ...DESKTOP_TOOL_VERBS, 'write', 'explore', 'shell', 'search', 'fetch', 'message']
+const GROUP_ORDER: readonly GroupKind[] = ['toolSearch', 'tool', ...DESKTOP_TOOL_VERBS, 'write', 'explore', 'shell', 'search', 'fetch', 'message']
 
 const OWN_ROW_VERBS = new Set<ToolVerb>([
   'spawned',
@@ -36,6 +36,7 @@ function isDesktopToolVerb(verb: ToolVerb): verb is DesktopToolVerb {
 function groupKind(item: ToolEntry): GroupKind {
   if (isDesktopToolVerb(item.verb)) return item.verb
   if (item.verb === 'messaged') return 'message'
+  if (item.verb === 'loadedTools' || item.verb === 'foundNoTools') return 'toolSearch'
   if (item.category === 'web') return item.web === 'fetch' ? 'fetch' : 'search'
   return item.category ?? 'tool'
 }
@@ -62,6 +63,8 @@ function groupLabel(kinds: Map<GroupKind, ToolEntry[]>): ToolGroupLabel {
   return [...kinds].map(([kind, entries]) => {
     const many = entries.length > 1
     switch (kind) {
+      case 'toolSearch':
+        return { part: 'loadedTools', many: false }
       case 'tool':
         return { part: 'calledTool', many }
       case 'write':

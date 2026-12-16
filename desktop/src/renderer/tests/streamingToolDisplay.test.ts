@@ -34,7 +34,6 @@ describe('getStreamingToolDisplay', () => {
 
     expect(getStreamingToolDisplay(tool('Exec'), `{"command":"${command}`, 'en').label).toContain(command)
     expect(getStreamingToolDisplay(tool('GrepFiles'), `{"pattern":"${pattern}`, 'en').label).toContain(pattern)
-    expect(getStreamingToolDisplay(tool('SearchTools'), `{"query":"${pattern}`, 'en').label).toContain(pattern)
     expect(getStreamingToolDisplay(tool('SpawnAgent'), `{"agentPrompt":"${task}`, 'en').label).toContain(task)
   })
 

@@ -1640,6 +1640,12 @@ in `--warning`. A failed call's row stays neutral; the failure reads in the
 expanded output. Rows that already lead with an identity mark (subagents) and
 cards with their own surface take none. The summary stays one line and ellipsizes.
 
+A tool search reads as loading tools, not searching: `Loading tools` while it runs,
+then `Loaded tools` followed by the loaded tools' names in dimmed monospace, or
+`Found no tools`. A group row counts it as `Loaded tools`. Expanding it lists only
+those names, never their descriptions, and a search that named its tools and loaded
+every one of them does not expand.
+
 A Thought row takes the same slot with a line icon at the tool icons' stroke
 weight: three drops on an orbit around the core. It stays static while the
 reasoning streams, because the turn's working line already shows that the turn is

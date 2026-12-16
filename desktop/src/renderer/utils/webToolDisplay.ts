@@ -20,10 +20,6 @@ function getJsonStringField(args: Record<string, unknown> | undefined, key: stri
   return typeof v === 'string' ? v : undefined
 }
 
-function getToolSearchQuery(args: Record<string, unknown> | undefined): string | undefined {
-  return getJsonStringField(args, 'query') ?? getJsonStringField(args, 'q')
-}
-
 /**
  * Returns null when required string fields are missing or not JSON strings so
  * the caller can use the generic "Called …" label.
@@ -43,9 +39,7 @@ export function formatInvocationDisplay(
     if (url === undefined) return null
     return translate(locale, 'toolCall.webFetch.invocation', { url })
   }
-  const query = getToolSearchQuery(args)
-  if (query === undefined) return null
-  return translate(locale, 'toolCall.searchTools.invocation', { query })
+  return translate(locale, 'toolCall.searchTools.loading')
 }
 
 /** When true, ToolCallCard uses "Calling …" + toolName; otherwise it shows the standalone sentence. */
@@ -82,15 +76,8 @@ function hostFromUrl(url: string): string {
   }
 }
 
-export function formatToolSearchCompletedLabel(
-  result: string | undefined,
-  locale: AppLocale
-): string | null {
-  const count = extractToolSearchResultCount(result)
-  if (count === null) return null
-  return count === 1
-    ? translate(locale, 'toolCall.searchTools.completed.single')
-    : translate(locale, 'toolCall.searchTools.completed.multiple', { count })
+export function formatToolSearchCompletedLabel(names: readonly string[] | null, locale: AppLocale): string {
+  return translate(locale, names?.length === 0 ? 'toolCall.searchTools.none' : 'toolCall.searchTools.loaded')
 }
 
 export function toWebSearchResultRows(entries: readonly unknown[]): WebSearchResultRow[] {
@@ -110,64 +97,42 @@ export function toWebSearchResultRows(entries: readonly unknown[]): WebSearchRes
   return rows
 }
 
-interface ToolSearchDisplayTool {
-  name: string
-  description?: string
-}
-
-function collectToolSearchTools(
-  value: unknown[],
-  namespaceName?: string
-): ToolSearchDisplayTool[] {
-  const tools: ToolSearchDisplayTool[] = []
+function collectToolSearchNames(value: unknown[]): string[] {
+  const names: string[] = []
   for (const item of value) {
     if (item === null || typeof item !== 'object' || Array.isArray(item)) continue
     const obj = item as Record<string, unknown>
     const type = typeof obj.type === 'string' ? obj.type.trim().toLowerCase() : ''
-    const name = typeof obj.name === 'string' ? obj.name.trim() : ''
-    const childTools = Array.isArray(obj.tools) ? obj.tools : null
-
-    if (type === 'namespace' && childTools) {
-      const childNamespace = name || namespaceName
-      tools.push(...collectToolSearchTools(childTools, childNamespace))
+    if (type === 'namespace' && Array.isArray(obj.tools)) {
+      names.push(...collectToolSearchNames(obj.tools))
       continue
     }
-
-    if (!name) continue
-    const displayName = namespaceName ? `${namespaceName}.${name}` : name
-    const description = typeof obj.description === 'string' ? obj.description.trim() : ''
-    tools.push(description ? { name: displayName, description } : { name: displayName })
+    const name = typeof obj.name === 'string' ? obj.name.trim() : ''
+    if (name) names.push(name)
   }
-  return tools
+  return names
 }
 
-function extractToolSearchResultCount(result: string | undefined): number | null {
+export function extractToolSearchNames(result: string | undefined): string[] | null {
   const trimmed = result?.trim() ?? ''
   if (!trimmed) return null
 
-  let root: unknown
   try {
-    root = JSON.parse(trimmed) as unknown
-    root = peelJsonStringWrapper(root)
+    const root = peelJsonStringWrapper(JSON.parse(trimmed) as unknown)
     if (root && typeof root === 'object' && !Array.isArray(root)) {
       const toolsValue = (root as Record<string, unknown>).tools
-      if (Array.isArray(toolsValue)) {
-        return collectToolSearchTools(toolsValue).length
-      }
+      if (Array.isArray(toolsValue)) return [...new Set(collectToolSearchNames(toolsValue))]
     }
   } catch {
     // Fall back to text parsing below.
   }
 
-  const lines = trimmed
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
-  const first = lines[0] ?? ''
-  if (/^No matching tools found\.?$/i.test(first)) return 0
-  const found = /^Found\s+(\d+)\s+matching tool/i.exec(first)
-  if (found) return Number.parseInt(found[1]!, 10)
-
-  const bulletCount = lines.filter((line) => line.startsWith('- ')).length
-  return bulletCount > 0 ? bulletCount : null
+  const lines = trimmed.split('\n').map((line) => line.trim()).filter((line) => line.length > 0)
+  if (/^No matching tools found\.?$/i.test(lines[0] ?? '')) return []
+  const names = lines
+    .filter((line) => line.startsWith('- '))
+    .map((line) => /^- ([^\s:]+)/.exec(line)?.[1] ?? '')
+    .map((name) => name.slice(name.lastIndexOf('.') + 1))
+    .filter((name) => name.length > 0)
+  return names.length > 0 ? [...new Set(names)] : null
 }

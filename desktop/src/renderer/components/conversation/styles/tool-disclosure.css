@@ -451,3 +451,19 @@
 @keyframes dc-tool-handoff-out {
   to { opacity: 0; }
 }
+
+.dc-tool-row-meta {
+  margin-left: 6px;
+  color: var(--text-dimmed);
+  font-family: var(--font-mono);
+  font-size: var(--text-code-size);
+}
+
+.dc-tool-search-names {
+  display: grid;
+  gap: 2px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--conversation-secondary-size);
+  line-height: var(--conversation-line-height);
+}

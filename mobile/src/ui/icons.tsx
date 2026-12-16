@@ -240,6 +240,12 @@ const ICONS = {
     ['path', { d: 'M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9' }],
     ['path', { d: 'M12 12v3' }],
   ],
+  gitPullRequest: [
+    ['circle', { cx: 18, cy: 18, r: 3 }],
+    ['circle', { cx: 6, cy: 6, r: 3 }],
+    ['path', { d: 'M13 6h3a2 2 0 0 1 2 2v7' }],
+    ['path', { d: 'M6 9v12' }],
+  ],
   split: [
     ['path', { d: 'M16 3h5v5' }],
     ['path', { d: 'M8 3H3v5' }],

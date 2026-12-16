@@ -15,7 +15,7 @@ type ToolKind =
   | 'read' | 'grep' | 'find' | 'explore' | 'edit' | 'shell' | 'writeStdin'
   | 'webSearch' | 'webFetch' | 'skillView' | 'requestUserInput' | 'createPlan'
   | 'subagentSpawn' | 'subagentMessage' | 'subagentList' | 'taskStop' | 'todo'
-  | 'worktreeEnter' | 'worktreeExit'
+  | 'worktreeEnter' | 'worktreeExit' | 'toolSearch'
 
 type TaskKind = 'shell' | 'agent' | 'workflow'
 
@@ -169,9 +169,48 @@ function toolShape(kind: ToolKind | null, toolName: string, input: Record<string
       return { verb: 'searched', target: str(input.query) }
     case 'webFetch':
       return { verb: 'read', target: str(input.url) }
+    case 'toolSearch':
+      return toolSearchShape(input, result)
     default:
       return { verb: 'used', target: toolName }
   }
+}
+
+function toolSearchNamesIn(value: unknown[]): string[] {
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return []
+    const tool = entry as Record<string, unknown>
+    if (str(tool.type).toLowerCase() === 'namespace' && Array.isArray(tool.tools)) return toolSearchNamesIn(tool.tools)
+    return str(tool.name).trim() ? [str(tool.name).trim()] : []
+  })
+}
+
+function toolSearchNames(output: string | null): string[] | null {
+  const text = output?.trim() ?? ''
+  if (!text) return null
+  try {
+    const root = JSON.parse(text) as { tools?: unknown }
+    if (Array.isArray(root?.tools)) return [...new Set(toolSearchNamesIn(root.tools))]
+  } catch {
+    // Text results are read below.
+  }
+  const lines = text.split('\n').map((line) => line.trim()).filter(Boolean)
+  if (/^No matching tools found\.?$/i.test(lines[0] ?? '')) return []
+  const names = lines
+    .filter((line) => line.startsWith('- '))
+    .map((line) => /^- ([^\s:]+)/.exec(line)?.[1] ?? '')
+    .map((name) => name.slice(name.lastIndexOf('.') + 1))
+    .filter(Boolean)
+  return names.length > 0 ? [...new Set(names)] : null
+}
+
+function toolSearchShape(input: Record<string, unknown>, result: HistoryItem | undefined): ToolShape {
+  const names = result && result.payload.success !== false ? toolSearchNames(outputOf(result)) : null
+  if (names?.length === 0) return { verb: 'foundNoTools', target: '', details: [] }
+  if (!names) return { verb: 'loadedTools', target: '', details: [] }
+  const selected = /^select:(.+)$/.exec(str(input.query))?.[1]?.split(',').map((name) => name.trim().split('.').pop() ?? '')
+  const listsMore = !selected || !selected.every((name) => names.includes(name))
+  return { verb: 'loadedTools', target: names.join(', '), details: listsMore ? [{ target: names.join('\n'), output: null }] : [] }
 }
 
 function toolIcon(kind: ToolKind | null, result: HistoryItem | undefined): ToolIcon {
@@ -203,6 +242,8 @@ function toolIcon(kind: ToolKind | null, result: HistoryItem | undefined): ToolI
     case 'worktreeEnter':
     case 'worktreeExit':
       return 'worktree'
+    case 'toolSearch':
+      return 'search'
     default:
       return 'other'
   }
@@ -222,6 +263,7 @@ const DESKTOP_TOOLS: Record<string, { verb: DesktopToolVerb; icon: ToolIcon; ope
   ReadTerminal: { verb: 'terminalRead', icon: 'terminal' },
   ListTerminalTabs: { verb: 'terminalsListed', icon: 'terminal' },
   DismissProposal: { verb: 'suggestionDismissed', icon: 'dismiss' },
+  SetPullRequestAutoFix: { verb: 'pullRequestUpdated', icon: 'pullRequest' },
 }
 
 function desktopToolOf(item: HistoryItem, input: Record<string, unknown>) {
@@ -349,6 +391,8 @@ function toolKind(item: HistoryItem, result: HistoryItem | undefined): ToolKind 
       return operation === 'stop' ? 'taskStop' : null
     case 'core.worktree':
       return operation === 'exit' ? 'worktreeExit' : 'worktreeEnter'
+    case 'core.deferred-search':
+      return 'toolSearch'
     default:
       return null
   }
@@ -364,6 +408,8 @@ function createsFile(result: HistoryItem | undefined): boolean {
 }
 
 const OPTIONAL_SUBJECT = new Set<ToolVerb>([
+  'loadedTools',
+  'foundNoTools',
   'backgroundStarted',
   'backgroundStopped',
   'stoppedShell',

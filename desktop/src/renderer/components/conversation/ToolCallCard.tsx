@@ -6,6 +6,7 @@ import { useConversationStore } from '../../stores/conversationStore'
 
 import {
   formatInvocationDisplay,
+  extractToolSearchNames,
   formatToolSearchCompletedLabel,
   invocationNeedsCallingPrefix,
   isWebToolKind
@@ -290,11 +291,16 @@ export const ToolCallCard = memo(function ToolCallCard({
     : isStreamingFileTool
       ? !!renderableStreamingFileDiff
       : false
+  const toolSearchNames = success && rendererFamily === 'deferredSearch'
+    ? extractToolSearchNames(item.result)
+    : null
   const hasCompletedExpandableContent = isShellTool
     ? hasVisibleText(shellOutput)
     : isStreamingFileTool
       ? !!renderableFileDiff || hasVisibleText(toolResult)
-      : hasVisibleText(toolResult)
+      : rendererFamily === 'deferredSearch'
+        ? toolSearchListsMore(args, toolSearchNames)
+        : hasVisibleText(toolResult)
   const canExpandWhileRunning =
     !isWebFetchTool
     && !isSkillViewTool
@@ -508,7 +514,7 @@ export const ToolCallCard = memo(function ToolCallCard({
   }
 
   const completedToolSearchLabel = success && rendererFamily === 'deferredSearch'
-    ? formatToolSearchCompletedLabel(item.result, locale)
+    ? formatToolSearchCompletedLabel(toolSearchNames, locale)
     : null
   const unconfirmedShellLabel = isShellExecutionUnconfirmed(item)
     ? formatShellCommandSummary(shellCommand) || translate(locale, 'toolCall.called', { toolName })
@@ -577,6 +583,9 @@ export const ToolCallCard = memo(function ToolCallCard({
             : isWorkflowTool
               ? formatWorkflowFailureLabel(args, locale)
               : translate(locale, 'toolCall.failed', { label })}
+          {toolSearchNames && toolSearchNames.length > 0 && (
+            <span className="dc-tool-row-meta">{toolSearchNames.join(', ')}</span>
+          )}
           {!success && hasFailurePreview && failedPreview && (
             <span style={{ marginLeft: '6px' }}>
               - {failedPreview.slice(0, 80)}{failedPreview.length > 80 ? '…' : ''}
@@ -713,6 +722,14 @@ function ExpandedContent({
     )
   }
 
+  if (rendererFamily === 'deferredSearch') {
+    return (
+      <div className="selectable dc-tool-search-names">
+        {(extractToolSearchNames(result) ?? []).map((name) => <div key={name}>{name}</div>)}
+      </div>
+    )
+  }
+
   if (rendererFamily === 'requestUserInput') {
     const lines = formatRequestUserInputResultLines(args, result, locale)
     if (lines && lines.length > 0) {
@@ -780,6 +797,13 @@ function ExpandedContent({
       )}
     </div>
   )
+}
+
+function toolSearchListsMore(args: Record<string, unknown> | undefined, names: readonly string[] | null): boolean {
+  if (!names || names.length === 0) return false
+  const selected = typeof args?.query === 'string' ? /^select:(.+)$/.exec(args.query)?.[1] : undefined
+  if (!selected) return true
+  return !selected.split(',').every((name) => names.includes(name.trim().split('.').pop() ?? ''))
 }
 
 function RequestUserInputResultList({ lines }: { lines: RequestUserInputResultLine[] }): JSX.Element {

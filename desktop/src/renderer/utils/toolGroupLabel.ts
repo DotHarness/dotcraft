@@ -74,9 +74,9 @@ function getWriteCounts(items: ConversationItem[], itemDiffs: ReadonlyMap<string
   return { createdCount: createdPaths.size, modifiedCount: modifiedPaths.size }
 }
 
-type ActivityPart = 'browser' | 'computer' | 'skill' | 'tool' | DesktopToolOperation | 'write' | 'memory' | 'recall' | 'explore' | 'board' | 'boardUpdate' | 'shell' | 'search' | 'fetch' | 'message'
+type ActivityPart = 'browser' | 'computer' | 'skill' | 'toolSearch' | 'tool' | DesktopToolOperation | 'write' | 'memory' | 'recall' | 'explore' | 'board' | 'boardUpdate' | 'shell' | 'search' | 'fetch' | 'message'
 
-const PART_ORDER: readonly ActivityPart[] = ['browser', 'computer', 'skill', 'tool', ...DESKTOP_TOOL_OPERATIONS, 'write', 'memory', 'recall', 'explore', 'board', 'boardUpdate', 'shell', 'search', 'fetch', 'message']
+const PART_ORDER: readonly ActivityPart[] = ['browser', 'computer', 'skill', 'toolSearch', 'tool', ...DESKTOP_TOOL_OPERATIONS, 'write', 'memory', 'recall', 'explore', 'board', 'boardUpdate', 'shell', 'search', 'fetch', 'message']
 
 function getActivityPart(item: ConversationItem): ActivityPart | null {
   if (item.type === 'reasoningContent') return null
@@ -89,6 +89,7 @@ function getActivityPart(item: ConversationItem): ActivityPart | null {
   if (resolveSkillOperation(item)) return 'skill'
   const plan = resolveCoreToolRenderPlan(item)
   if (plan?.family === 'skillView') return 'skill'
+  if (plan?.family === 'deferredSearch') return 'toolSearch'
   if (isNodeReplToolCall(item)) return getNodeReplSurface(item) ?? 'shell'
   if (plan?.family === 'subagent' && plan.options.operation === 'sendMessage') return 'message'
   switch (plan?.groupCategory) {
@@ -127,6 +128,7 @@ function formatActivityPart(
     case 'browser':
     case 'computer': return formatNodeReplSurfaceLabel(part, locale)
     case 'skill': return formatSkillActivity(items, locale)
+    case 'toolSearch': return translate(locale, 'toolCall.searchTools.loaded')
     case 'tool': return translate(locale, plural(count, 'toolCall.activity.calledTool.one', 'toolCall.activity.calledTool.other'))
     case 'memory': return formatMemoryUpdatedLabel(collectMemoryFileNames(items).length, locale)
     case 'write': {

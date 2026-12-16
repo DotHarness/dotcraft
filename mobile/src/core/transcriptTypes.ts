@@ -17,6 +17,7 @@ export const DESKTOP_TOOL_VERBS = [
   'terminalRead',
   'terminalsListed',
   'suggestionDismissed',
+  'pullRequestUpdated',
 ] as const
 
 export type DesktopToolVerb = (typeof DESKTOP_TOOL_VERBS)[number]
@@ -31,6 +32,8 @@ export type ToolVerb =
   | 'createdSkill'
   | 'updatedSkill'
   | 'used'
+  | 'loadedTools'
+  | 'foundNoTools'
   | 'backgroundStarted'
   | 'backgroundStopped'
   | 'spawned'
@@ -48,7 +51,7 @@ export type ToolVerb =
   | 'worktreeExited'
   | 'worktreeRemoved'
 
-export type ToolIcon = 'terminal' | 'declined' | 'stopped' | 'read' | 'search' | 'folder' | 'edit' | 'web' | 'agent' | 'chat' | 'newChat' | 'archive' | 'dismiss' | 'worktree' | 'other'
+export type ToolIcon = 'terminal' | 'declined' | 'stopped' | 'read' | 'search' | 'folder' | 'edit' | 'web' | 'agent' | 'chat' | 'newChat' | 'archive' | 'dismiss' | 'pullRequest' | 'worktree' | 'other'
 
 export type TaskWakeKind = 'terminal' | 'subagent' | 'workflow' | 'thread' | 'task'
 

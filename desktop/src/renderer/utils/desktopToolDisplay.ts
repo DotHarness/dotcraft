@@ -6,6 +6,7 @@ import {
   CircleStop,
   FolderOpen,
   FolderPlus,
+  GitPullRequest,
   MessageSquarePlus,
   MessageSquareText,
   Pencil,
@@ -42,7 +43,8 @@ export const DESKTOP_TOOL_OPERATIONS = [
   'unpinChat',
   'readTerminal',
   'listTerminals',
-  'dismissSuggestion'
+  'dismissSuggestion',
+  'updatePullRequest'
 ] as const
 
 export type DesktopToolOperation = (typeof DESKTOP_TOOL_OPERATIONS)[number]
@@ -71,7 +73,8 @@ const OPERATIONS_BY_TOOL: Readonly<Record<string, DesktopToolOperation>> = {
   SetThreadPinned: 'pinChat',
   ReadTerminal: 'readTerminal',
   ListTerminalTabs: 'listTerminals',
-  DismissProposal: 'dismissSuggestion'
+  DismissProposal: 'dismissSuggestion',
+  SetPullRequestAutoFix: 'updatePullRequest'
 }
 
 const OPERATIONS_OPENING_CHAT: ReadonlySet<DesktopToolOperation> = new Set([
@@ -98,7 +101,8 @@ const ICONS: Readonly<Record<DesktopToolOperation, LucideIcon>> = {
   unpinChat: PinOff,
   readTerminal: TerminalGlyph,
   listTerminals: TerminalGlyph,
-  dismissSuggestion: X
+  dismissSuggestion: X,
+  updatePullRequest: GitPullRequest
 }
 
 /** A call still streaming its arguments has no namespace yet, so an absent one counts as Desktop's. */

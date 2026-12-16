@@ -239,15 +239,8 @@ function getTrustedStreamingToolDisplay(
       if (op) return { label: translate(locale, 'toolCall.streaming.lspOp', { op }) }
       return { label: translate(locale, 'toolCall.streaming.lspGeneric') }
     }
-    case 'toolSearch': {
-      const query = extractPartialJsonStringValue(rawArgs, 'query')
-        ?? extractPartialJsonStringValue(rawArgs, 'q')
-      return {
-        label: query
-          ? translate(locale, 'toolCall.streaming.searchTools', { query })
-          : translate(locale, 'toolCall.streaming.searchToolsGeneric')
-      }
-    }
+    case 'toolSearch':
+      return { label: translate(locale, 'toolCall.searchTools.loading') }
     case 'requestUserInput':
       return { label: formatRequestUserInputStreamingLabel(rawArgs, locale) }
     case 'commitSuggest':

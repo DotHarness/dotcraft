@@ -51,6 +51,7 @@ const TOOL_ICON: Record<ToolIcon, IconName> = {
   newChat: 'messageSquarePlus',
   archive: 'archive',
   dismiss: 'x',
+  pullRequest: 'gitPullRequest',
   worktree: 'split',
   other: 'wrench',
 }
@@ -71,6 +72,8 @@ const TOOL_TEXT: Record<ToolVerb, MessageId> = {
   createdSkill: 'tool.createdSkill',
   updatedSkill: 'tool.updatedSkill',
   used: 'tool.used',
+  loadedTools: 'tool.loadedTools',
+  foundNoTools: 'tool.foundNoTools',
   backgroundStarted: 'tool.backgroundStarted',
   backgroundStopped: 'tool.backgroundStopped',
   spawned: 'tool.spawned',
@@ -97,6 +100,7 @@ const TOOL_TEXT: Record<ToolVerb, MessageId> = {
   terminalRead: 'tool.terminalRead',
   terminalsListed: 'tool.terminalsListed',
   suggestionDismissed: 'tool.suggestionDismissed',
+  pullRequestUpdated: 'tool.pullRequestUpdated',
   worktreeEntered: 'tool.worktreeEntered',
   worktreeExited: 'tool.worktreeExited',
   worktreeRemoved: 'tool.worktreeRemoved',
@@ -112,6 +116,7 @@ const TOOL_LIVE_TEXT: Record<ToolVerb, MessageId> = {
   createdSkill: 'tool.live.createdSkill',
   updatedSkill: 'tool.live.updatedSkill',
   used: 'tool.live.used',
+  loadedTools: 'tool.live.loadedTools',
   spawned: 'tool.live.spawned',
   messaged: 'tool.live.messaged',
   listedAgents: 'tool.live.listedAgents',
@@ -128,6 +133,7 @@ const TOOL_LIVE_TEXT: Record<ToolVerb, MessageId> = {
   terminalRead: 'tool.live.terminalRead',
   terminalsListed: 'tool.live.terminalsListed',
   suggestionDismissed: 'tool.live.suggestionDismissed',
+  pullRequestUpdated: 'tool.live.pullRequestUpdated',
   worktreeEntered: 'tool.live.worktreeEntered',
   worktreeExited: 'tool.live.worktreeExited',
   worktreeRemoved: 'tool.live.worktreeRemoved',
@@ -147,12 +153,14 @@ const TOOL_FAILED_TEXT: Record<DesktopToolVerb | 'worktreeEntered' | 'worktreeEx
   terminalRead: 'tool.failed.terminalRead',
   terminalsListed: 'tool.failed.terminalsListed',
   suggestionDismissed: 'tool.failed.suggestionDismissed',
+  pullRequestUpdated: 'tool.failed.pullRequestUpdated',
   worktreeEntered: 'tool.failed.worktreeEntered',
   worktreeExited: 'tool.failed.worktreeExited',
   worktreeRemoved: 'tool.failed.worktreeRemoved',
 }
 
 const TOOL_PENDING_TEXT: Partial<Record<ToolVerb, MessageId>> = {
+  loadedTools: 'tool.loadedTools.generic',
   ran: 'tool.running',
   edited: 'tool.editing',
   read: 'tool.reading',
@@ -172,6 +180,7 @@ const TOOL_PENDING_TEXT: Partial<Record<ToolVerb, MessageId>> = {
 }
 
 const TOOL_LIVE_PENDING_TEXT: Partial<Record<ToolVerb, MessageId>> = {
+  loadedTools: 'tool.live.loadedTools',
   worktreeEntered: 'tool.live.worktreeEntered.generic',
   worktreeExited: 'tool.live.worktreeExited.generic',
   worktreeRemoved: 'tool.live.worktreeRemoved.generic',
@@ -184,6 +193,7 @@ export function toolText(verb: ToolVerb, subject: string | null, t: I18n['t']): 
 }
 
 const PART_TEXT: Record<ToolGroupPart, readonly [MessageId, MessageId]> = {
+  loadedTools: ['tool.loadedTools.generic', 'tool.loadedTools.generic'],
   calledTool: ['toolGroup.calledTool.one', 'toolGroup.calledTool.other'],
   created: ['toolGroup.created.one', 'toolGroup.created.other'],
   edited: ['toolGroup.edited.one', 'toolGroup.edited.other'],
@@ -205,6 +215,7 @@ const PART_TEXT: Record<ToolGroupPart, readonly [MessageId, MessageId]> = {
   terminalRead: ['tool.terminalRead', 'tool.terminalRead'],
   terminalsListed: ['tool.terminalsListed', 'tool.terminalsListed'],
   suggestionDismissed: ['tool.suggestionDismissed', 'tool.suggestionDismissed'],
+  pullRequestUpdated: ['tool.pullRequestUpdated', 'tool.pullRequestUpdated'],
 }
 
 function groupText(label: ToolGroupLabel, i18n: I18n): string {
@@ -508,6 +519,8 @@ function ToolLine({ entry }: { entry: ToolEntry }) {
   const threadId = links ? entry.threadId : undefined
   const subject = entry.skill ? (
     <SkillChip name={entry.skill.name} path={entry.skill.file ?? undefined} />
+  ) : entry.verb === 'loadedTools' ? (
+    <Text style={[type.code, { color: colors.textDimmed }]}>{entry.subject}</Text>
   ) : (
     entry.subject
   )
