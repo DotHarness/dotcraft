@@ -38,6 +38,12 @@ Use `npm run dev:debug` only when attaching Playwright to Desktop through CDP.
 | `npm run pack` | Create an unpacked application |
 | `npm run dist` | Create platform installers |
 
+On Windows and macOS, run this command from `desktop/` before `npm run pack` or `npm run dist` to ship SQLite alongside the host. The Windows `build.bat` script and release CI do this automatically.
+
+```bash
+dotnet publish ../src/DotCraft.App/DotCraft.App.csproj -c Release -p:PublishProfile=ReleaseProfile -p:IncludeNativeLibrariesForSelfExtract=false -o resources/bin
+```
+
 Installer artifacts are written to `desktop/dist/`.
 
 Windows x64 development and packaging build the native add-ons automatically. Their bindings target the pinned Electron version. An Electron upgrade requires updating the bindings and rerunning native verification.

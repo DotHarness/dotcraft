@@ -68,6 +68,7 @@ Desktop is a host adapter over the TypeScript SDK. Its AppServer and Hub transpo
 ### 3.1.1 Local and Remote AppServer Ownership
 
 - In Local mode, Desktop connects through a Hub-managed local AppServer. Desktop may start, stop, and restart that process; connection-level changes may use an Apply & Restart action.
+- Windows and macOS installers ship the native SQLite library beside the bundled DotCraft executable. Starting the bundled host must not require extracting native libraries to a user-writable directory.
 - In Remote mode, the AppServer lifecycle belongs to the user or remote environment. Desktop never restarts a remote AppServer and never routes remote connection changes through local Hub restart semantics.
 - Remote connection changes use test-and-connect: Desktop validates the draft `ws://`/`wss://` URL and token, completes an `initialize` probe against the draft endpoint, and persists the settings and switches only after the probe succeeds. A failed probe leaves persisted settings unchanged.
 - When Desktop is launched with a transient `--remote` endpoint, persistent connection-mode switching is unavailable for that session, and Settings explains why.

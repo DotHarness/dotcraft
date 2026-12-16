@@ -207,15 +207,13 @@ jobs:
         path: cache/downloads
         key: cua-driver-archive-v1-${{ matrix.runtime_id }}-${{ hashFiles('desktop/src/main/computerUse/cua-driver.lock.json') }}
 
-    - name: Stage embedded binary for desktop - Windows
-      if: runner.os == 'Windows'
-      shell: pwsh
+    - name: Publish embedded host for Desktop
+      if: runner.os != 'Linux'
+      shell: bash
       run: |
-        if (Test-Path desktop/resources/bin) {
-          Remove-Item -Path desktop/resources/bin -Recurse -Force
-        }
-        New-Item -ItemType Directory -Path desktop/resources/bin | Out-Null
-        Copy-Item -Path publish/${{ matrix.output_name }}/dotcraft.exe -Destination desktop/resources/bin/dotcraft.exe
+        rm -rf desktop/resources/bin
+        dotnet publish src/DotCraft.App/DotCraft.App.csproj -c Release -r ${{ matrix.runtime_id }} --no-build \
+          -p:PublishProfile=ReleaseProfile -p:IncludeNativeLibrariesForSelfExtract=false -o desktop/resources/bin
 
     - name: Stage computer use driver for desktop - Windows
       if: runner.os == 'Windows'
@@ -227,14 +225,6 @@ jobs:
       with:
         path: cache/downloads
         key: ${{ steps.companion-cache.outputs.cache-primary-key }}
-
-    - name: Stage embedded binary for desktop - macOS
-      if: runner.os == 'macOS'
-      shell: bash
-      run: |
-        rm -rf desktop/resources/bin
-        mkdir -p desktop/resources/bin
-        cp publish/${{ matrix.output_name }}/dotcraft desktop/resources/bin/dotcraft
 
     # Match build.bat: avoid stale dist confusing electron-builder; safe on fresh checkouts too.
     - name: Clean desktop dist
@@ -254,6 +244,27 @@ jobs:
       env:
         # No code signing cert in CI; skip discovery so macOS/Windows builds do not fail.
         CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+    - name: Verify packaged Desktop host
+      if: runner.os != 'Linux'
+      shell: bash
+      run: |
+        if [[ "$RUNNER_OS" == "Windows" ]]; then
+          cd desktop/dist/win*-unpacked/resources/bin
+          test -s e_sqlite3.dll
+          host=./dotcraft.exe
+        else
+          cd desktop/dist/mac*/*.app/Contents/Resources/bin
+          lipo libe_sqlite3.dylib -verify_arch ${{ matrix.file_arch }}
+          host=./dotcraft
+        fi
+        if [[ "${{ matrix.runtime_id }}" == "win-arm64" ]]; then
+          test -s "$host"
+        else
+          export DOTNET_BUNDLE_EXTRACT_BASE_DIR="$RUNNER_TEMP/desktop-bundle-extract"
+          "$host" --version
+          test ! -e "$DOTNET_BUNDLE_EXTRACT_BASE_DIR"
+        fi
 
     - name: Prepare Windows artifacts
       if: runner.os == 'Windows'
