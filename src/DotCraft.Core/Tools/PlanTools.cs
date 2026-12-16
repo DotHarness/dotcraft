@@ -80,10 +80,10 @@ public sealed class PlanTools(
     [Tool]
     [ToolPresentation("core.todo", Operation = "todoWrite")]
     public async Task<ToolExecutionResult> TodoWrite(
-        [Description("The whole task list in order.")]
-        List<TodoWriteInput>? todos = null,
         [Description("Required with todos: one short sentence telling the user what you are about to do. Shown above the list.")]
         string? intro = null,
+        [Description("The whole task list in order.")]
+        List<TodoWriteInput>? todos = null,
         [Description("Required with todos (see tool description). Omit on advance, done, or start updates.")]
         TodoWriteScope? scope = null,
         [Description("Complete the in-progress step and start the next pending one.")]

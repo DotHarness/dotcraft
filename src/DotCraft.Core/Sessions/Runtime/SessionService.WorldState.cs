@@ -102,7 +102,7 @@ public sealed partial class SessionService
                 PersistentTurnClock.CurrentTimeReminderKind,
                 PersistentTurnClock.FormatCurrentTimeReminder(now)));
         }
-        if (!forceFull && await BuildStaleTaskListReminderAsync(thread, history, carrier, ct).ConfigureAwait(false) is { } staleList)
+        if (!forceFull && BuildStaleTaskListReminder(thread, history, carrier) is { } staleList)
             items.Add(staleList);
 
         return new WorldStateTurnUpdate(items, render, full);
@@ -176,61 +176,17 @@ public sealed partial class SessionService
                 name,
                 StringComparison.OrdinalIgnoreCase));
 
-    private async Task<ChatMessage?> BuildStaleTaskListReminderAsync(
+    private ChatMessage? BuildStaleTaskListReminder(
         SessionThread thread,
         IReadOnlyList<ChatMessage> history,
-        ThreadContextCarrier carrier,
-        CancellationToken ct)
+        ThreadContextCarrier carrier)
     {
         if (!TaskListReminders.IsStale(history)
             || agentFactory.PlanStore?.LoadStructuredPlan(thread.Id) is not { } plan
             || !TaskListReminders.IsOpen(plan))
             return null;
 
-        var todoWriteCallIds = CollectCodeModeTodoWriteCallIds(thread.Turns);
-        if (!TaskListReminders.IsStale(history, todoWriteCallIds))
-            return null;
-
-        if (thread.OmittedTurnCount > 0)
-        {
-            var residentIds = thread.Turns.Select(static turn => turn.Id).ToHashSet(StringComparer.Ordinal);
-            var scannedOmitted = 0;
-            await foreach (var persistedTurn in ReadThreadTurnsAsync(thread.Id, ThreadHistorySortDirection.Descending, ct: ct).ConfigureAwait(false))
-            {
-                if (residentIds.Contains(persistedTurn.Id))
-                    continue;
-                CollectCodeModeTodoWriteCallIds(persistedTurn, ref todoWriteCallIds);
-                if (!TaskListReminders.IsStale(history, todoWriteCallIds))
-                    return null;
-                if (++scannedOmitted >= TaskListReminders.AssistantMessagesBeforeReminder)
-                    break;
-            }
-        }
-
         return ThreadContextItems.Create(carrier, TaskListReminders.StaleKind, TaskListReminders.Stale(plan));
-    }
-
-    private static HashSet<string>? CollectCodeModeTodoWriteCallIds(IEnumerable<SessionTurn> turns)
-    {
-        HashSet<string>? ids = null;
-        foreach (var turn in turns)
-            CollectCodeModeTodoWriteCallIds(turn, ref ids);
-        return ids;
-    }
-
-    private static void CollectCodeModeTodoWriteCallIds(SessionTurn turn, ref HashSet<string>? ids)
-    {
-        foreach (var item in turn.Items)
-        {
-            if (string.IsNullOrEmpty(item.InvocationSourceId))
-                continue;
-            if (item.Payload is ToolCallPayload { Namespace: null, ToolName: "TodoWrite" }
-                or ToolResultPayload { Namespace: null, ToolName: "TodoWrite" })
-            {
-                ids ??= new HashSet<string>(StringComparer.Ordinal);
-                ids.Add(item.InvocationSourceId);
-            }
-        }
     }
 
     private void CommitWorldStateUpdate(

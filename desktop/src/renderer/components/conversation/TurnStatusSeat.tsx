@@ -2,7 +2,7 @@ import type { DesktopPluginTurnStatusContext } from '@dotcraft/plugin'
 import { useMemo, type JSX } from 'react'
 import { DesktopPluginSurface } from '../desktopPlugins/DesktopPluginSurface'
 import { useConversationThread } from './conversationAside/ConversationAside'
-import { useConversationStore } from '../../stores/conversationStore'
+import { selectTurnTodoDraft, useConversationStore } from '../../stores/conversationStore'
 import { useThreadStore } from '../../stores/threadStore'
 import type { ConversationTurn } from '../../types/conversation'
 import { resolveToolKind } from '../../utils/toolKind'
@@ -43,13 +43,19 @@ export function TurnStatusSeat({ turn, leadingTurns, running, inReply = false }:
     }),
     [workspacePath, threadId, turnId, status, settled, snapshot, implementsPlan, updatedTodos, work]
   )
-  const checklist = snapshot && {
-    title: snapshot.title,
-    intro: snapshot.intro,
-    todos: snapshot.todos,
-    implementsPlan: implementsPlan || leadingTurns.some((member) => executesPlan(member, approvalInput)),
-    updatedTodos: updatedTodos || leadingTurns.some(wroteTodos)
-  }
+  const responseImplementsPlan = implementsPlan || leadingTurns.some((member) => executesPlan(member, approvalInput))
+  const responseUpdatedTodos = updatedTodos || leadingTurns.some(wroteTodos)
+  const candidate = status === 'running' && !responseImplementsPlan ? selectTurnTodoDraft(turn, snapshot) : null
+  const draft = candidate && (candidate.saved || !responseUpdatedTodos) ? candidate : null
+  const checklist = draft
+    ? { title: '', intro: draft.intro, todos: draft.todos, implementsPlan: false, updatedTodos: true }
+    : snapshot && {
+      title: snapshot.title,
+      intro: snapshot.intro,
+      todos: snapshot.todos,
+      implementsPlan: responseImplementsPlan,
+      updatedTodos: responseUpdatedTodos
+    }
   const content = <>
     <TurnTodoCard threadId={threadId} turnId={turnId} status={status}
       waitingOnTasks={status === 'completed' && backgroundWork} plan={checklist} />

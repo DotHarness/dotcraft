@@ -35,7 +35,7 @@ public sealed class ModeSupplementalToolSource(
 
     /// <inheritdoc />
     protected override ToolExposure GetExposure(AIFunction function, ToolPlanningContext context) =>
-        function.Name == nameof(RequestUserInputTools.RequestUserInput)
+        function.Name is nameof(RequestUserInputTools.RequestUserInput) or nameof(PlanTools.TodoWrite)
             ? ToolExposure.DirectModelOnly
             : ToolExposure.Direct;
 }

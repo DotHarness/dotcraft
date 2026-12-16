@@ -180,57 +180,6 @@ public sealed class SessionServiceLongHistoryTests : IDisposable
         Assert.Equal("openai", forked.Configuration?.ProviderId);
     }
 
-    [Fact]
-    public async Task StaleTaskListReminder_RecognizesTrimmedTurnCodeModeTodoWriteAcrossThreeTurns()
-    {
-        var chatClient = new RecordingChatClient();
-        await using var agentFactory = CreateAgentFactory(chatClient, new PlanStore(CraftPath));
-        var store = new ThreadStore(CraftPath);
-        var service = CreateService(agentFactory, chatClient, store);
-        var thread = await service.CreateThreadAsync(new SessionIdentity
-        {
-            ChannelName = "test",
-            UserId = "u",
-            WorkspacePath = _tempDir
-        });
-
-        await agentFactory.PlanStore!.SaveStructuredPlanAsync(thread.Id, new StructuredPlan
-        {
-            Title = "Test Plan",
-            Todos = [new PlanTodo { Id = "1", Content = "Finish work", Status = PlanTodoStatus.InProgress }]
-        });
-
-        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("turn 1")]));
-        var turn1 = thread.Turns[^1];
-        turn1.Items.Add(new SessionItem
-        {
-            Id = "item_cm_todo",
-            TurnId = turn1.Id,
-            Type = ItemType.ToolCall,
-            Status = ItemStatus.Completed,
-            InvocationSourceId = "cm-todo-1",
-            Payload = new ToolCallPayload { ToolName = "TodoWrite", CallId = "todo-1" }
-        });
-        await store.SaveTurnAsync(thread, turn1);
-
-        var assistantPadding = Enumerable.Range(0, 8).Select(static i => new ChatMessage(ChatRole.Assistant, $"step {i}")).ToArray();
-        await store.AppendModelHistoryAsync(
-            thread.Id,
-            [
-                new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("cm-todo-1", "CodeMode")]),
-                .. assistantPadding
-            ],
-            turn1.Id);
-
-        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("turn 2")]));
-        Assert.True(thread.OmittedTurnCount > 0);
-        Assert.DoesNotContain(thread.Turns, t => t.Id == turn1.Id);
-
-        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("turn 3")]));
-
-        Assert.DoesNotContain("TodoWrite tool hasn't been used recently", chatClient.Requests[^1], StringComparison.Ordinal);
-    }
-
     private async Task<string> SeedThreadAsync()
     {
         var chatClient = new RecordingChatClient();
@@ -305,7 +254,7 @@ public sealed class SessionServiceLongHistoryTests : IDisposable
         new SessionPersistenceService(store),
         new SessionGate());
 
-    private AgentFactory CreateAgentFactory(IChatClient chatClient, PlanStore? planStore = null) => new(
+    private AgentFactory CreateAgentFactory(IChatClient chatClient) => new(
         dotcraftPath: CraftPath,
         workspacePath: _tempDir,
         config: AppConfigTestFactory.CreateOpenAI(),
@@ -315,7 +264,6 @@ public sealed class SessionServiceLongHistoryTests : IDisposable
         blacklist: null,
         chatClientRegistry: TestModelProviderRegistry.Create(),
         chatClient: chatClient,
-        planStore: planStore,
         toolSources: Array.Empty<IToolSource>());
 
     private static async Task DrainAsync(IAsyncEnumerable<SessionEvent> events)
