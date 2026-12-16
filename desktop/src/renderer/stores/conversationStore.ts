@@ -2904,19 +2904,21 @@ export interface TurnTodoDraft extends Pick<AgentPlan, 'intro' | 'todos'> {
   saved: boolean
 }
 
-export function selectTurnTodoDraft(turn: ConversationTurn): TurnTodoDraft | null {
+export function selectTurnTodoDraft(
+  turn: ConversationTurn,
+  snapshot: { intro: string; todos: readonly PlanTodoItem[] } | null
+): TurnTodoDraft | null {
   for (let index = turn.items.length - 1; index >= 0; index -= 1) {
     const item = turn.items[index]
     if (item.type !== 'toolCall' || resolveToolKind(item) !== 'todoWrite') continue
-    const saved = item.status === 'completed'
-    if (saved && item.success !== true) return null
+    if (item.success === false) return null
     const rawArgs = item.argumentsPreview ?? (item.arguments ? JSON.stringify(item.arguments) : '')
     const todos = extractPartialTodos(rawArgs).flatMap((todo) => todo.content?.trim()
       ? [{ content: todo.content.trim(), status: todo.status }]
       : [])
     if (todos.length === 0) return null
-    return {
-      saved,
+    const draft: TurnTodoDraft = {
+      saved: item.status === 'completed',
       intro: extractPartialJsonStringValue(rawArgs, 'intro')?.trim() ?? '',
       todos: todos.map((todo, position) => ({
         id: `todo-${position + 1}`,
@@ -2924,8 +2926,17 @@ export function selectTurnTodoDraft(turn: ConversationTurn): TurnTodoDraft | nul
         status: todo.status === 'in_progress' || todo.status === 'completed' ? todo.status : 'pending'
       }))
     }
+    return draft.saved && sameTodoList(draft, snapshot) ? null : draft
   }
   return null
+}
+
+function sameTodoList(draft: TurnTodoDraft, snapshot: { intro: string; todos: readonly PlanTodoItem[] } | null): boolean {
+  return snapshot != null
+    && snapshot.intro.trim() === draft.intro
+    && snapshot.todos.length === draft.todos.length
+    && snapshot.todos.every((todo, index) =>
+      todo.content.trim() === draft.todos[index].content && todo.status === draft.todos[index].status)
 }
 
 function findStreamingCreatePlanCall(state: ConversationState): StreamingCreatePlanMatch | null {

@@ -137,7 +137,7 @@ describe('selectTurnTodoDraft', () => {
   })
 
   const store = () => useConversationStore.getState()
-  const draft = () => selectTurnTodoDraft(store().turns[0])
+  const draft = (snapshot: Parameters<typeof selectTurnTodoDraft>[1] = null) => selectTurnTodoDraft(store().turns[0], snapshot)
 
   function streamTodoWrite(...deltas: string[]) {
     store().setTurns([{ id: 'turn-1', threadId: 'thread-1', status: 'running', items: [], startedAt: new Date().toISOString() }])
@@ -170,7 +170,10 @@ describe('selectTurnTodoDraft', () => {
     expect(draft()).toBeNull()
   })
 
-  function completeTodoWrite(success: boolean) {
+  const list = '{"intro":"Fix the menu.","todos":[{"content":"Read the menu","status":"in_progress"}]}'
+  const savedList = { intro: 'Fix the menu.', todos: [{ id: 'todo-1', content: 'Read the menu', status: 'in_progress' as const }] }
+
+  function completeTodoWrite() {
     store().onItemCompleted({
       turnId: 'turn-1',
       item: {
@@ -179,21 +182,41 @@ describe('selectTurnTodoDraft', () => {
         status: 'completed',
         toolCallId: 'call-todo',
         turnId: 'turn-1',
-        payload: {
-          toolName: 'TodoWrite', ...coreToolFields('TodoWrite'), success,
-          arguments: { intro: 'Fix the menu.', todos: [{ content: 'Read the menu', status: 'in_progress' }] }
-        }
+        payload: { toolName: 'TodoWrite', ...coreToolFields('TodoWrite'), arguments: JSON.parse(list) }
       }
     })
   }
 
-  it('keeps the list of a successful call and drops a rejected one', () => {
-    streamTodoWrite('{"intro":"Fix the menu.","todos":[{"content":"Read the menu","status":"in_progress"}]}')
-    completeTodoWrite(true)
+  function finishTodoWrite(success: boolean) {
+    store().onItemCompleted({
+      turnId: 'turn-1',
+      item: { id: 'item-todo-result', type: 'toolResult', payload: { callId: 'call-todo', success, result: 'Task list replaced.' } }
+    })
+  }
+
+  it('keeps a completed call\'s list until its result and snapshot arrive', () => {
+    streamTodoWrite(list)
+    completeTodoWrite()
     expect(draft()).toMatchObject({ saved: true, todos: [{ content: 'Read the menu', status: 'in_progress' }] })
 
-    streamTodoWrite('{"intro":"Fix the menu.","todos":[{"content":"Read the menu","status":"in_progress"}]}')
-    completeTodoWrite(false)
+    finishTodoWrite(true)
+    expect(draft()).toMatchObject({ saved: true })
+    expect(draft(savedList)).toBeNull()
+  })
+
+  it('does not hand off to an earlier list with the same steps', () => {
+    streamTodoWrite(list)
+    completeTodoWrite()
+    finishTodoWrite(true)
+
+    expect(draft({ ...savedList, todos: [{ ...savedList.todos[0], status: 'completed' }] })).toMatchObject({ saved: true })
+    expect(draft({ ...savedList, intro: 'Earlier work.' })).toMatchObject({ saved: true })
+  })
+
+  it('drops the list of a rejected call', () => {
+    streamTodoWrite(list)
+    completeTodoWrite()
+    finishTodoWrite(false)
     expect(draft()).toBeNull()
   })
 })

@@ -45,10 +45,8 @@ export function TurnStatusSeat({ turn, leadingTurns, running, inReply = false }:
   )
   const responseImplementsPlan = implementsPlan || leadingTurns.some((member) => executesPlan(member, approvalInput))
   const responseUpdatedTodos = updatedTodos || leadingTurns.some(wroteTodos)
-  const candidate = status === 'running' && !responseImplementsPlan ? selectTurnTodoDraft(turn) : null
-  const draft = candidate && (candidate.saved ? !sameSteps(candidate.todos, snapshot?.todos) : !responseUpdatedTodos)
-    ? candidate
-    : null
+  const candidate = status === 'running' && !responseImplementsPlan ? selectTurnTodoDraft(turn, snapshot) : null
+  const draft = candidate && (candidate.saved || !responseUpdatedTodos) ? candidate : null
   const checklist = draft
     ? { title: '', intro: draft.intro, todos: draft.todos, implementsPlan: false, updatedTodos: true }
     : snapshot && {
@@ -74,11 +72,6 @@ function executesPlan(turn: ConversationTurn, approvalInput: string | null): boo
 function wroteTodos(turn: ConversationTurn): boolean {
   return turn.items.some((item) =>
     item.type === 'toolCall' && item.success === true && resolveToolKind(item) === 'todoWrite')
-}
-
-function sameSteps(draft: readonly { content: string }[], saved: readonly { content: string }[] | undefined): boolean {
-  return saved != null && saved.length === draft.length
-    && saved.every((todo, index) => todo.content.trim() === draft[index].content)
 }
 
 function turnEndStatus(running: boolean, status: string): TurnEndStatus {
