@@ -19,8 +19,9 @@ import { interruptTurn } from '../../utils/interruptTurn'
 import { ComposerShell, DECISION_MASCOT } from './ComposerShell'
 import { ConversationColumn } from './ConversationColumn'
 import { useComposerProvider } from './useComposerProvider'
-import { ComposerChoiceInputRow, finishAnswerDictation, useAnswerDictationProcessing, useAnswerVoiceScope } from './ComposerChoiceInputRow'
+import { ComposerChoiceInputRow, finishAnswerDictation, useAnswerDictating, useAnswerDictationProcessing, useAnswerVoiceScope } from './ComposerChoiceInputRow'
 import type { RichInputAreaHandle } from './RichInputArea'
+import { useChoiceConfirmation } from './useChoiceConfirmation'
 import { DesktopPluginSurface } from '../desktopPlugins/DesktopPluginSurface'
 import { inSameSideChat } from '../sideChat/sideChatScope'
 import {
@@ -71,6 +72,7 @@ export function RequestUserInputComposer({
 }: RequestUserInputComposerProps): JSX.Element | null {
   const t = useT()
   const rootRef = useRef<HTMLDivElement>(null)
+  const choicesRef = useRef<HTMLDivElement>(null)
   const [currentQuestion, setCurrentQuestion] = useState(0)
   const [editingOther, setEditingOther] = useState(false)
   const [selected, setSelected] = useState<number[]>([])
@@ -113,7 +115,9 @@ export function RequestUserInputComposer({
       })
   }, [onResolved, onResponseAccepted, request.bridgeId, t])
 
+  const dictating = useAnswerDictating(voiceScope)
   const processingDictation = useAnswerDictationProcessing(voiceScope)
+  const optionsDisabled = dictating || processingDictation
   const questionCount = request.questions.length
 
   const safeQuestionIndex = Math.max(0, Math.min(currentQuestion, questionCount - 1))
@@ -134,13 +138,36 @@ export function RequestUserInputComposer({
   const canGoPreviousQuestion = safeQuestionIndex > 0
   const canGoNextQuestion = safeQuestionIndex + 1 < questionCount
 
+  const questionKey = `${request.requestId}:${safeQuestionIndex}`
+
+  const choiceConfirmation = useChoiceConfirmation((key) => {
+    if (key !== questionKey) return
+    if (canGoNextQuestion && rootRef.current?.contains(document.activeElement)) rootRef.current.focus()
+    submit()
+  })
+
   const updateSelected = (index: number): void => {
+    choiceConfirmation.cancel()
     const clamped = Math.min(Math.max(index, 0), Math.max(optionCount - 1, 0))
     setSelected((prev) => {
       const next = [...prev]
       next[safeQuestionIndex] = clamped
       return next
     })
+  }
+
+  const choose = (option: number): void => {
+    if (choiceConfirmation.isPending()) return
+    updateSelected(option)
+    choiceConfirmation.start(questionKey)
+  }
+
+  const moveSelection = (next: number): void => {
+    if (optionsDisabled || choiceConfirmation.isPending()) return
+    updateSelected(next)
+    const choices = choicesRef.current
+    const row = next < otherIndex ? choices?.children[next] : null
+    if (row instanceof HTMLElement && choices?.contains(document.activeElement)) row.focus()
   }
 
   const updateOther = (value: string): void => {
@@ -166,14 +193,16 @@ export function RequestUserInputComposer({
   }
 
   const submit = useCallback((): void => {
+    choiceConfirmation.cancel()
     if (safeQuestionIndex + 1 < questionCount) {
       setCurrentQuestion((index) => index + 1)
       return
     }
     respond(buildResponse())
-  }, [buildResponse, questionCount, respond, safeQuestionIndex])
+  }, [buildResponse, choiceConfirmation, questionCount, respond, safeQuestionIndex])
 
   const dismiss = useCallback((): void => {
+    choiceConfirmation.cancel()
     if (!request.isBlocking) {
       respond({ answers: {} })
       return
@@ -189,7 +218,7 @@ export function RequestUserInputComposer({
     }).then((interrupted) => {
       if (interrupted) void window.api.appServer.cancelServerRequest(request.bridgeId)
     })
-  }, [request.bridgeId, request.isBlocking, request.threadId, request.turnId, respond, t])
+  }, [choiceConfirmation, request.bridgeId, request.isBlocking, request.threadId, request.turnId, respond, t])
 
   useEffect(() => {
     if (request.questions.length === 0 && !sentEmptyRef.current) {
@@ -211,12 +240,14 @@ export function RequestUserInputComposer({
   }, [request.isBlocking, request.requestId, request.threadId])
 
   const goPreviousQuestion = useCallback((): void => {
+    choiceConfirmation.cancel()
     setCurrentQuestion((index) => Math.max(index - 1, 0))
-  }, [])
+  }, [choiceConfirmation])
 
   const goNextQuestion = useCallback((): void => {
+    choiceConfirmation.cancel()
     setCurrentQuestion((index) => Math.min(index + 1, questionCount - 1))
-  }, [questionCount])
+  }, [choiceConfirmation, questionCount])
 
   useEffect(() => {
     if (!isOtherSelected) return
@@ -242,15 +273,17 @@ export function RequestUserInputComposer({
 
       if (event.key === 'ArrowUp' || event.key === 'k') {
         event.preventDefault()
-        updateSelected(selectedIndex - 1)
+        moveSelection(selectedIndex - 1)
       } else if (event.key === 'ArrowDown' || event.key === 'j') {
         event.preventDefault()
-        updateSelected(selectedIndex + 1)
+        moveSelection(selectedIndex + 1)
       } else if (/^[1-9]$/.test(event.key)) {
         const index = Number(event.key) - 1
         if (index < optionCount) {
           event.preventDefault()
-          updateSelected(index)
+          if (optionsDisabled) return
+          if (index < otherIndex) choose(index)
+          else moveSelection(index)
         }
       } else if (event.key === 'ArrowLeft') {
         if (questionCount > 1) {
@@ -262,15 +295,15 @@ export function RequestUserInputComposer({
           event.preventDefault()
           goNextQuestion()
         }
-      } else if (event.key === 'Enter') {
+      } else if (event.key === 'Enter' && !event.defaultPrevented) {
         event.preventDefault()
-        if (!finishAnswerDictation(voiceScope)) submit()
+        if (!choiceConfirmation.isPending() && !finishAnswerDictation(voiceScope)) submit()
       }
     }
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [dismiss, goNextQuestion, goPreviousQuestion, optionCount, questionCount, selectedIndex, submit, voiceScope])
+  }, [choiceConfirmation, dismiss, goNextQuestion, goPreviousQuestion, optionCount, optionsDisabled, questionCount, selectedIndex, submit, voiceScope])
 
   if (questionCount === 0) return null
 
@@ -304,6 +337,7 @@ export function RequestUserInputComposer({
   return (
     <div
       ref={rootRef}
+      tabIndex={-1}
       style={composerDockStyle}
       data-user-input-request="true"
       onPointerDownCapture={snoozeAutoResolution}
@@ -353,7 +387,7 @@ export function RequestUserInputComposer({
                   </div>
                 )}
               </div>
-              <div style={decisionComposerChoiceListStyle}>
+              <div ref={choicesRef} style={decisionComposerChoiceListStyle}>
                 {question.options.map((option, index) => (
                   <ComposerChoiceRow
                     key={`${question.id}:${option.label}:${index}`}
@@ -365,12 +399,10 @@ export function RequestUserInputComposer({
                     canMoveDown={canMoveDown}
                     density="decision"
                     descriptionAriaLabel={t('userInput.optionDescriptionAria', { option: option.label || question.header })}
-                    onSelect={() => {
-                      if (selectedIndex === index) {
-                        submit()
-                      } else {
-                        updateSelected(index)
-                      }
+                    disabled={optionsDisabled}
+                    onSelect={(clickCount) => {
+                      // The tail of a double-click must not answer the question that just appeared.
+                      if (clickCount <= 1) choose(index)
                     }}
                   />
                 ))}
@@ -446,6 +478,7 @@ export function RequestUserInputComposer({
 
 const composerDockStyle: CSSProperties = {
   flexShrink: 0,
+  outline: 'none',
   padding: '0 var(--dc-conversation-gutter, clamp(20px, 4vw, 40px))'
 }
 

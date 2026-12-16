@@ -24,9 +24,9 @@ import {
   useAnswerVoiceScope
 } from './ComposerChoiceInputRow'
 import type { RichInputAreaHandle } from './RichInputArea'
+import { useChoiceConfirmation } from './useChoiceConfirmation'
 
 const EMPTY_DRAFT: AsyncQuestionDraft = { selectedOption: null, text: '' }
-const CHOICE_CONFIRM_MS = 180
 
 export interface AsyncQuestionDockProps {
   questions: AsyncQuestion[]
@@ -50,8 +50,6 @@ export function AsyncQuestionDock({
   const cardRef = useRef<HTMLDivElement>(null)
   const choicesRef = useRef<HTMLDivElement>(null)
   const otherInputRef = useRef<RichInputAreaHandle | null>(null)
-  const choiceTimerRef = useRef<number | null>(null)
-  const confirmChoiceRef = useRef<(questionKey: string) => void>(() => {})
   const voiceScope = useAnswerVoiceScope()
   const dictating = useAnswerDictating(voiceScope)
   const processingDictation = useAnswerDictationProcessing(voiceScope)
@@ -62,13 +60,11 @@ export function AsyncQuestionDock({
     if (question && question.key !== currentKey) setCurrentKey(question.key)
   }, [currentKey, question])
 
-  const cancelChoice = (): void => {
-    if (choiceTimerRef.current === null) return
-    window.clearTimeout(choiceTimerRef.current)
-    choiceTimerRef.current = null
-  }
-
-  useEffect(() => cancelChoice, [])
+  const choiceConfirmation = useChoiceConfirmation((questionKey) => {
+    if (questionKey !== question?.key) return
+    if (!isLast && cardRef.current?.contains(document.activeElement)) cardRef.current.focus()
+    send()
+  })
 
   if (!question) return null
 
@@ -87,7 +83,7 @@ export function AsyncQuestionDock({
   const optionsDisabled = submitting || dictating || processingDictation
 
   const select = (next: number): void => {
-    cancelChoice()
+    choiceConfirmation.cancel()
     const clamped = Math.min(Math.max(next, 0), otherIndex)
     if (clamped < otherIndex) {
       onDraftChange(question.key, { selectedOption: question.options[clamped] ?? null, text: '' })
@@ -98,22 +94,19 @@ export function AsyncQuestionDock({
   }
 
   const choose = (option: number): void => {
-    if (choiceTimerRef.current !== null) return
+    if (choiceConfirmation.isPending()) return
     select(option)
-    choiceTimerRef.current = window.setTimeout(() => {
-      choiceTimerRef.current = null
-      confirmChoiceRef.current(question.key)
-    }, CHOICE_CONFIRM_MS)
+    choiceConfirmation.start(question.key)
   }
 
   const goTo = (next: number): void => {
-    cancelChoice()
+    choiceConfirmation.cancel()
     const target = questions[next]
     if (target) setCurrentKey(target.key)
   }
 
   const send = (): void => {
-    cancelChoice()
+    choiceConfirmation.cancel()
     if (!canSend) return
     if (!isLast) {
       goTo(index + 1)
@@ -125,15 +118,9 @@ export function AsyncQuestionDock({
     onSubmit(answered.map((entry) => entry.reply), answered.map((entry) => entry.key))
   }
 
-  confirmChoiceRef.current = (questionKey) => {
-    if (questionKey !== question.key) return
-    if (!isLast && cardRef.current?.contains(document.activeElement)) cardRef.current.focus()
-    send()
-  }
-
   const skip = (): void => {
     if (submitting) return
-    cancelChoice()
+    choiceConfirmation.cancel()
     const next = questions[index + 1] ?? questions[index - 1]
     setCurrentKey(next?.key ?? null)
     onSkip(question.key)
@@ -154,7 +141,7 @@ export function AsyncQuestionDock({
     if (!arrow && (number < 0 || number > otherIndex)) return
     event.preventDefault()
     event.stopPropagation()
-    if (optionsDisabled || choiceTimerRef.current !== null) return
+    if (optionsDisabled || choiceConfirmation.isPending()) return
     if (!arrow) {
       if (number < otherIndex) choose(number)
       else select(otherIndex)

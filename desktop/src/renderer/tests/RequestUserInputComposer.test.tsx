@@ -2,7 +2,7 @@ import './setupPluginRuntime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DesktopPluginHost } from '@dotcraft/plugin'
 import { installDesktopApiMock } from './desktopApiMock'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { ConversationPanel } from '../components/layout/ConversationPanel'
 import { RequestUserInputComposer } from '../components/conversation/RequestUserInputComposer'
@@ -296,6 +296,63 @@ describe('RequestUserInputComposer', () => {
           third: { answers: ['A3 (Recommended)'] }
         }
       })
+    })
+  })
+
+  describe('answering with an option', () => {
+    const option = (name: string) => screen.getByRole('button', { name })
+    const settle = () => act(() => { vi.advanceTimersByTime(1_000) })
+
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { vi.useRealTimers() })
+
+    it('submits a non-default option from a single click', () => {
+      renderWithLocale(<RequestUserInputComposer request={request()} />)
+
+      fireEvent.click(option('2. Required'), { detail: 1 })
+      expect(sendServerResponse).not.toHaveBeenCalled()
+      settle()
+
+      expect(sendServerResponse).toHaveBeenCalledTimes(1)
+      expect(sendServerResponse).toHaveBeenCalledWith('bridge-input', {
+        answers: { provider_id_handling: { answers: ['Required'] } }
+      })
+    })
+
+    it('advances one question per click, Enter, or number key', () => {
+      renderWithLocale(<RequestUserInputComposer request={multiQuestionRequest()} />)
+
+      option('2. B1').focus()
+      fireEvent.click(option('2. B1'), { detail: 1 })
+      fireEvent.keyDown(option('2. B1'), { key: 'Enter' })
+      settle()
+
+      option('1. A2 (Recommended)').focus()
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+      fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
+      settle()
+      expect(sendServerResponse).not.toHaveBeenCalled()
+
+      fireEvent.keyDown(document.activeElement!, { key: '2' })
+      settle()
+      expect(sendServerResponse).toHaveBeenCalledTimes(1)
+      expect(sendServerResponse).toHaveBeenCalledWith('bridge-input', {
+        answers: {
+          first: { answers: ['B1'] },
+          second: { answers: ['B2'] },
+          third: { answers: ['B3'] }
+        }
+      })
+    })
+
+    it('does not answer a blocking request that is dismissed during the highlight', () => {
+      renderWithLocale(<RequestUserInputComposer request={request({ isBlocking: true })} />)
+
+      fireEvent.click(option('2. Required'), { detail: 1 })
+      fireEvent.keyDown(window, { key: 'Escape' })
+      settle()
+
+      expect(sendServerResponse).not.toHaveBeenCalled()
     })
   })
 
