@@ -26,12 +26,12 @@ function ToggleTranscript({ visible, scroll }: { visible: boolean; scroll: () =>
 
 function FollowingTranscript({ contentLength = 1 }: { contentLength?: number }): JSX.Element {
   const { scrollRequest, onOptimisticEcho } = useComposerSendScroll('project-a', 'thread-a', true)
-  const { scrollRef, showScrollButton, scrollToBottom } = useAutoScroll(contentLength)
+  const { scrollRef, showScrollButton, scrollToBottom, jumpToBottom } = useAutoScroll(contentLength)
   useScrollToLatestOnSend(scrollRequest, scrollToBottom)
   return <>
     <div ref={scrollRef} data-testid="transcript"><div>Messages</div></div>
     <button onClick={onOptimisticEcho}>Send</button>
-    {showScrollButton && <button onClick={scrollToBottom}>Latest</button>}
+    {showScrollButton && <button onClick={jumpToBottom}>Latest</button>}
   </>
 }
 
@@ -92,6 +92,7 @@ describe('composer send positioning', () => {
     const transcript = screen.getByTestId('transcript')
     Object.defineProperty(transcript, 'clientHeight', { configurable: true, value: 100 })
     Object.defineProperty(transcript, 'scrollHeight', { configurable: true, value: 500 })
+    fireEvent.wheel(transcript, { deltaY: -300 })
     transcript.scrollTop = 100
     fireEvent.scroll(transcript)
     expect(screen.getByRole('button', { name: 'Latest' })).toBeInTheDocument()
@@ -99,13 +100,18 @@ describe('composer send positioning', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
     expect(screen.queryByRole('button', { name: 'Latest' })).toBeNull()
 
-    transcript.scrollTop = 200
+    expect(transcript.scrollTop).toBe(400)
+    fireEvent.wheel(transcript, { deltaY: -1 })
+    transcript.scrollTop = 399
     fireEvent.scroll(transcript)
-    expect(screen.getByRole('button', { name: 'Latest' })).toBeInTheDocument()
-
-    rerender(<FollowingTranscript contentLength={2} />)
-    expect(screen.getByRole('button', { name: 'Latest' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Latest' }))
     expect(screen.queryByRole('button', { name: 'Latest' })).toBeNull()
+
+    Object.defineProperty(transcript, 'scrollHeight', { configurable: true, value: 700 })
+    rerender(<FollowingTranscript contentLength={2} />)
+    expect(transcript.scrollTop).toBe(399)
+    fireEvent.click(screen.getByRole('button', { name: 'Latest' }))
+    expect(transcript.scrollTop).toBe(399)
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(transcript.scrollTop).toBe(600)
   })
 })

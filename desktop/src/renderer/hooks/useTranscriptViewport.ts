@@ -1,11 +1,13 @@
 import { useLayoutEffect } from 'react'
-import { readTranscriptScrollPosition, useAutoScroll, type TranscriptScrollPosition } from './useAutoScroll'
+import { useAutoScroll, type TranscriptScrollPosition } from './useAutoScroll'
+import { clearTurnWindows, readAnchor, restoreAnchorTop, type ReadingAnchor } from '../components/conversation/virtualization/turnViewport'
 
-const positions = new Map<string, TranscriptScrollPosition>()
+const positions = new Map<string, TranscriptScrollPosition & { anchor?: ReadingAnchor }>()
 const LATEST: TranscriptScrollPosition = { scrollTop: 0, followBottom: true }
 
 export function clearTranscriptViewportPositions(): void {
   positions.clear()
+  clearTurnWindows()
 }
 
 export function useTranscriptViewport(
@@ -17,9 +19,19 @@ export function useTranscriptViewport(
   useLayoutEffect(() => {
     const element = scrollRef.current
     if (!ready || !element) return
-    restorePosition(positions.get(identity) ?? LATEST)
-    return () => { positions.set(identity, readTranscriptScrollPosition(element)) }
-  }, [identity, ready, restorePosition, scrollRef])
+    const saved = positions.get(identity)
+    restorePosition(saved?.anchor
+      ? { scrollTop: restoreAnchorTop(element, saved.anchor), followBottom: false }
+      : saved ?? LATEST)
+    return () => {
+      const followBottom = viewport.scrollController.isFollowingBottom()
+      positions.set(identity, {
+        scrollTop: element.scrollTop,
+        followBottom,
+        anchor: followBottom ? undefined : readAnchor(element)
+      })
+    }
+  }, [identity, ready, restorePosition, scrollRef, viewport.scrollController])
 
   return viewport
 }

@@ -1,27 +1,44 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { prefersReducedMotion } from '../utils/appearance'
+import { trackTranscriptScrollInput } from './transcriptScrollInput'
 
-const AT_BOTTOM_THRESHOLD = 20
+const RESUME_DISTANCE = 24
+const BUTTON_DISTANCE = 112
+const JUMP_DURATION_MS = 260
 const SETTLE_FRAME_COUNT = 3
-const holds = new WeakMap<HTMLElement, number>()
-const remeasures = new WeakMap<HTMLElement, () => void>()
+const holds = new WeakMap<HTMLElement, Set<() => void>>()
+const viewports = new WeakMap<HTMLElement, {
+  suspend: () => void
+  release: () => void
+}>()
 const programmaticWrites = new WeakMap<HTMLElement, number>()
 
 export function isProgrammaticScrollPosition(element: HTMLElement): boolean {
-  const written = programmaticWrites.get(element)
-  return written !== undefined && Math.abs(element.scrollTop - written) <= 1
+  return programmaticWrites.get(element) === element.scrollTop
 }
 
-export function holdFollowBottom(element: HTMLElement): () => void {
-  holds.set(element, (holds.get(element) ?? 0) + 1)
-  return () => {
-    const count = (holds.get(element) ?? 1) - 1
-    if (count > 0) {
-      holds.set(element, count)
-      return
-    }
+export function writeTranscriptScrollTop(element: HTMLElement, top: number): void {
+  const target = Math.max(0, Math.min(element.scrollHeight - element.clientHeight, top))
+  if (Math.abs(element.scrollTop - target) <= 0.5) return
+  element.scrollTop = target
+  programmaticWrites.set(element, element.scrollTop)
+}
+
+export function holdFollowBottom(element: HTMLElement, interrupt?: () => void): () => void {
+  const active = holds.get(element) ?? new Set<() => void>()
+  const release = (): void => {
+    if (!active.delete(stop) || active.size) return
     holds.delete(element)
-    remeasures.get(element)?.()
+    viewports.get(element)?.release()
   }
+  const stop = (): void => {
+    interrupt?.()
+    release()
+  }
+  active.add(stop)
+  holds.set(element, active)
+  viewports.get(element)?.suspend()
+  return release
 }
 
 export function distanceFromBottomPx(element: HTMLElement): number {
@@ -31,16 +48,6 @@ export function distanceFromBottomPx(element: HTMLElement): number {
 export interface TranscriptScrollPosition {
   scrollTop: number
   followBottom: boolean
-  distanceFromBottom?: number
-}
-
-export function readTranscriptScrollPosition(element: HTMLElement): TranscriptScrollPosition {
-  const distanceFromBottom = distanceFromBottomPx(element)
-  return {
-    scrollTop: element.scrollTop,
-    followBottom: distanceFromBottom <= AT_BOTTOM_THRESHOLD,
-    distanceFromBottom
-  }
 }
 
 export type ScrollMetricsListener = (distanceFromBottomPx: number, viewportHeightPx: number) => void
@@ -54,245 +61,235 @@ export interface TranscriptScrollController {
   adjustScrollTop: (deltaPx: number) => void
   holdViewport: () => void
   subscribeScroll: (listener: ScrollMetricsListener) => () => void
+  subscribeUserScroll: (listener: () => void) => () => void
 }
 
 interface UseAutoScrollResult {
-  scrollRef: React.RefObject<HTMLDivElement | null>
+  scrollRef: RefObject<HTMLDivElement | null>
   showScrollButton: boolean
   scrollToBottom: () => void
+  jumpToBottom: () => void
   restorePosition: (position: TranscriptScrollPosition) => void
   scrollController: TranscriptScrollController
 }
 
-export function useAutoScroll(contentLength: number, contentReady = true): UseAutoScrollResult {
-  const scrollRef = useRef<HTMLDivElement | null>(null)
-  const isAtBottomRef = useRef(true)
-  const programmaticScrollTopRef = useRef<number | null>(null)
-  const lastScrollTopRef = useRef(0)
-  const settleFrameRef = useRef<number | null>(null)
-  const scrollListenersRef = useRef(new Set<ScrollMetricsListener>())
-  const [isAtBottom, setIsAtBottom] = useState(true)
+function createAutoScroll(scrollRef: RefObject<HTMLDivElement | null>, showButton: (show: boolean) => void) {
+  const listeners = new Set<ScrollMetricsListener>()
+  const userListeners = new Set<() => void>()
+  let input: ReturnType<typeof trackTranscriptScrollInput> | undefined
+  let following = true
+  let jumping = false
+  let frame: number | null = null
+  let lastTop = 0
+  let lastMax = 0
 
-  const cancelSettle = useCallback(() => {
-    if (settleFrameRef.current !== null) {
-      cancelAnimationFrame(settleFrameRef.current)
-      settleFrameRef.current = null
-    }
-  }, [])
+  function measure(el: HTMLElement): number {
+    lastTop = el.scrollTop
+    lastMax = el.scrollHeight - el.clientHeight
+    const distance = Math.max(0, lastMax - lastTop)
+    showButton(distance > BUTTON_DISTANCE)
+    return distance
+  }
 
-  const notifyScrollListeners = useCallback((distance: number, viewportHeight: number) => {
-    for (const listener of scrollListenersRef.current) {
-      listener(distance, viewportHeight)
-    }
-  }, [])
+  function publish(el: HTMLElement): void {
+    const distance = measure(el)
+    for (const listener of listeners) listener(distance, el.clientHeight)
+  }
 
-  const updateAtBottom = useCallback((next: boolean) => {
-    isAtBottomRef.current = next
-    setIsAtBottom(next)
-  }, [])
+  function cancelMotion(): void {
+    if (frame !== null) cancelAnimationFrame(frame)
+    frame = null
+    jumping = false
+  }
 
-  const writeScrollTop = useCallback((el: HTMLElement, targetTop: number): boolean => {
-    const clamped = Math.max(0, targetTop)
-    if (Math.abs(el.scrollTop - clamped) <= 0.5) {
-      lastScrollTopRef.current = el.scrollTop
-      return false
-    }
-    el.scrollTop = clamped
-    programmaticScrollTopRef.current = el.scrollTop
-    programmaticWrites.set(el, el.scrollTop)
-    lastScrollTopRef.current = el.scrollTop
-    return true
-  }, [])
+  function holdViewport(): void {
+    cancelMotion()
+    input?.reset()
+    const el = scrollRef.current
+    if (el) holds.get(el)?.forEach(stop => stop())
+    following = false
+  }
 
-  const pinToBottomNow = useCallback((el: HTMLElement): void => {
-    const nextScrollTop = Math.max(0, el.scrollHeight - el.clientHeight)
-    writeScrollTop(el, nextScrollTop)
-    notifyScrollListeners(distanceFromBottomPx(el), el.clientHeight)
-  }, [notifyScrollListeners, writeScrollTop])
+  function pin(el: HTMLElement): void {
+    writeTranscriptScrollTop(el, el.scrollHeight - el.clientHeight)
+    publish(el)
+  }
 
-  const scrollToBottom = useCallback(() => {
+  function scrollToBottom(): void {
     const el = scrollRef.current
     if (!el) return
-    cancelSettle()
-    updateAtBottom(true)
-    pinToBottomNow(el)
-
+    holdViewport()
+    following = true
+    pin(el)
     let remaining = SETTLE_FRAME_COUNT
     const settle = (): void => {
-      settleFrameRef.current = null
-      const current = scrollRef.current
-      if (!current || !isAtBottomRef.current || holds.has(current)) return
-      if (distanceFromBottomPx(current) > 1) pinToBottomNow(current)
-      remaining -= 1
-      if (remaining > 0) settleFrameRef.current = requestAnimationFrame(settle)
+      frame = null
+      if (scrollRef.current !== el || !following || holds.has(el)) return
+      if (distanceFromBottomPx(el) > 1) pin(el)
+      if (--remaining > 0) frame = requestAnimationFrame(settle)
     }
-    settleFrameRef.current = requestAnimationFrame(settle)
-  }, [cancelSettle, pinToBottomNow, updateAtBottom])
+    frame = requestAnimationFrame(settle)
+  }
 
-  const compensateDistanceFromBottom = useCallback((nextDistanceFromBottomPx: number) => {
+  function jumpToBottom(): void {
     const el = scrollRef.current
     if (!el) return
-    const targetTop = Math.max(0, el.scrollHeight - el.clientHeight - Math.max(0, nextDistanceFromBottomPx))
-    writeScrollTop(el, targetTop)
-    if (distanceFromBottomPx(el) <= AT_BOTTOM_THRESHOLD && !isAtBottomRef.current) {
-      updateAtBottom(true)
-    }
-  }, [updateAtBottom, writeScrollTop])
-
-  const adjustScrollTop = useCallback((deltaPx: number) => {
-    const el = scrollRef.current
-    if (!el || Math.abs(deltaPx) <= 0.5) return
-    const maxTop = Math.max(0, el.scrollHeight - el.clientHeight)
-    writeScrollTop(el, Math.min(maxTop, Math.max(0, el.scrollTop + deltaPx)))
-    if (distanceFromBottomPx(el) <= AT_BOTTOM_THRESHOLD && !isAtBottomRef.current) {
-      updateAtBottom(true)
-    }
-  }, [updateAtBottom, writeScrollTop])
-
-  const holdViewport = useCallback(() => {
-    cancelSettle()
-    updateAtBottom(false)
-  }, [cancelSettle, updateAtBottom])
-
-  const restorePosition = useCallback((position: TranscriptScrollPosition) => {
-    if (position.followBottom) {
+    const distance = distanceFromBottomPx(el)
+    const farJump = distance > 2 * el.clientHeight && el.querySelector('.dc-virtualized-turns-spacer:last-child')
+    if (prefersReducedMotion() || distance <= RESUME_DISTANCE || farJump) {
       scrollToBottom()
       return
     }
-    const el = scrollRef.current
-    if (!el) return
-    cancelSettle()
-    const targetTop = position.distanceFromBottom !== undefined
-      ? Math.max(0, el.scrollHeight - el.clientHeight - position.distanceFromBottom)
-      : position.scrollTop
-    writeScrollTop(el, targetTop)
-    updateAtBottom(false)
-    notifyScrollListeners(distanceFromBottomPx(el), el.clientHeight)
-  }, [cancelSettle, notifyScrollListeners, scrollToBottom, updateAtBottom, writeScrollTop])
 
-  useEffect(() => () => cancelSettle(), [cancelSettle])
-
-  useEffect(() => {
-    const el = scrollRef.current
-    if (!el) return
-
-    lastScrollTopRef.current = el.scrollTop
-
-    const handleWheel = (event: WheelEvent): void => {
-      if (!event.defaultPrevented && !event.ctrlKey && event.deltaY < 0) {
-        cancelSettle()
-      }
-    }
-
-    const handlePointerDown = (event: PointerEvent): void => {
-      if (event.target === el) {
-        programmaticScrollTopRef.current = null
-        cancelSettle()
-      }
-    }
-
-    const handleScroll = (): void => {
-      const currentTop = el.scrollTop
-      const prevTop = lastScrollTopRef.current
-      lastScrollTopRef.current = currentTop
-      const dist = distanceFromBottomPx(el)
-      const programmaticTop = programmaticScrollTopRef.current
-      programmaticScrollTopRef.current = null
-      const lastWritten = programmaticWrites.get(el)
-      if (lastWritten !== undefined && Math.abs(currentTop - lastWritten) > 1) {
-        programmaticWrites.delete(el)
-      }
-
-      notifyScrollListeners(dist, el.clientHeight)
-
-      // Ignore delayed echoes from our own programmatic scroll writes even if content grew meanwhile.
-      if (programmaticTop !== null && Math.abs(currentTop - programmaticTop) <= 1) return
-      if (holds.has(el)) return
-
-      if (dist <= AT_BOTTOM_THRESHOLD) {
-        updateAtBottom(true)
+    holdViewport()
+    jumping = true
+    const start = performance.now()
+    const step = (now: number): void => {
+      if (!jumping || scrollRef.current !== el) return
+      const progress = Math.min(1, Math.max(0, now - start) / JUMP_DURATION_MS)
+      const remaining = distance * (1 - progress) ** 3
+      writeTranscriptScrollTop(el, el.scrollHeight - el.clientHeight - remaining)
+      if (distanceFromBottomPx(el) <= RESUME_DISTANCE) {
+        scrollToBottom()
         return
       }
-
-      if (isAtBottomRef.current) {
-        if (Math.abs(currentTop - prevTop) > 1) {
-          cancelSettle()
-          updateAtBottom(false)
-        } else {
-          pinToBottomNow(el)
-        }
-        return
-      }
-
-      updateAtBottom(false)
+      publish(el)
+      frame = requestAnimationFrame(step)
     }
+    frame = requestAnimationFrame(step)
+  }
 
-    el.addEventListener('wheel', handleWheel, { passive: true })
-    el.addEventListener('pointerdown', handlePointerDown, { passive: true })
-    el.addEventListener('scroll', handleScroll, { passive: true })
-    remeasures.set(el, () => {
-      const next = readTranscriptScrollPosition(el)
-      updateAtBottom(next.followBottom)
-      notifyScrollListeners(next.distanceFromBottom ?? 0, el.clientHeight)
+  function restorePosition(position: TranscriptScrollPosition): void {
+    if (position.followBottom) return scrollToBottom()
+    const el = scrollRef.current
+    if (!el) return
+    holdViewport()
+    writeTranscriptScrollTop(el, position.scrollTop)
+    publish(el)
+  }
+
+  function attach(el: HTMLElement) {
+    measure(el)
+    viewports.set(el, {
+      suspend: cancelMotion,
+      release: () => {
+        following = following && distanceFromBottomPx(el) < 3
+        publish(el)
+      }
     })
 
-    return () => {
-      el.removeEventListener('wheel', handleWheel)
-      el.removeEventListener('pointerdown', handlePointerDown)
-      el.removeEventListener('scroll', handleScroll)
-      remeasures.delete(el)
+    input = trackTranscriptScrollInput(el, {
+      onDragStart() {
+        cancelMotion()
+        measure(el)
+      },
+      jumpToBottom,
+      onIntent(direction) {
+        cancelMotion()
+        if (direction === 'up') {
+          if (el.scrollHeight > el.clientHeight) following = false
+        } else if (distanceFromBottomPx(el) <= RESUME_DISTANCE) {
+          following = true
+        }
+        for (const listener of userListeners) listener()
+      }
+    })
+
+    function onScroll(): void {
+      const delta = el.scrollTop - lastTop
+      const sameRange = lastMax === el.scrollHeight - el.clientHeight
+      if (!isProgrammaticScrollPosition(el)) {
+        programmaticWrites.delete(el)
+        if (sameRange && !holds.has(el)) {
+          const direction = input?.movement(delta)
+          if (direction === 'down' && distanceFromBottomPx(el) <= RESUME_DISTANCE) following = true
+          if (!direction && delta < 0) following = false
+        }
+      }
+      if (following && !holds.has(el) && delta === 0 && !sameRange) pin(el)
+      else publish(el)
     }
-  }, [cancelSettle, notifyScrollListeners, pinToBottomNow, updateAtBottom])
+
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      cancelMotion()
+      input?.dispose()
+      el.removeEventListener('scroll', onScroll)
+      viewports.delete(el)
+      holds.get(el)?.forEach(stop => stop())
+      programmaticWrites.delete(el)
+    }
+  }
+
+  const scrollController: TranscriptScrollController = {
+    getScrollElement: () => scrollRef.current,
+    getDistanceFromBottom: () => scrollRef.current ? distanceFromBottomPx(scrollRef.current) : 0,
+    isFollowingBottom: () => following || jumping,
+    isHeld: () => jumping || (scrollRef.current !== null && holds.has(scrollRef.current)),
+    compensateDistanceFromBottom(distance) {
+      const el = scrollRef.current
+      if (!el) return
+      writeTranscriptScrollTop(el, el.scrollHeight - el.clientHeight - Math.max(0, distance))
+      measure(el)
+    },
+    adjustScrollTop(delta) {
+      const el = scrollRef.current
+      if (!el) return
+      writeTranscriptScrollTop(el, el.scrollTop + delta)
+      measure(el)
+    },
+    holdViewport,
+    subscribeScroll(listener) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    subscribeUserScroll(listener) {
+      userListeners.add(listener)
+      return () => { userListeners.delete(listener) }
+    }
+  }
+
+  return {
+    attach, scrollController, scrollToBottom, jumpToBottom, restorePosition,
+    follow() {
+      if (following && !scrollController.isHeld()) scrollToBottom()
+      else if (scrollRef.current) measure(scrollRef.current)
+    },
+    resize(el: HTMLElement) {
+      if (following && !holds.has(el)) pin(el)
+      else publish(el)
+    }
+  }
+}
+
+export function useAutoScroll(contentLength: number, contentReady = true): UseAutoScrollResult {
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const [showScrollButton, setShowScrollButton] = useState(false)
+  const auto = useMemo(() => createAutoScroll(scrollRef, setShowScrollButton), [])
 
   useLayoutEffect(() => {
     const el = scrollRef.current
-    if (contentReady && isAtBottomRef.current && !(el && holds.has(el))) {
-      scrollToBottom()
-    }
-  }, [contentLength, contentReady, scrollToBottom])
+    if (el) return auto.attach(el)
+  }, [auto, contentReady])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (contentReady) auto.follow()
+  }, [auto, contentLength, contentReady])
+
+  useLayoutEffect(() => {
     const el = scrollRef.current
-    if (!contentReady || !el || typeof ResizeObserver === 'undefined') return
-
-    const contentTarget = el.firstElementChild
-    const observer = new ResizeObserver(() => {
-      const dist = distanceFromBottomPx(el)
-      notifyScrollListeners(dist, el.clientHeight)
-      if (holds.has(el)) return
-      if (isAtBottomRef.current) {
-        pinToBottomNow(el)
-      } else if (dist <= AT_BOTTOM_THRESHOLD) {
-        updateAtBottom(true)
-      }
-    })
+    if (!contentReady || !el) return
+    const observer = new ResizeObserver(() => auto.resize(el))
     observer.observe(el)
-    if (contentTarget && contentTarget !== el) observer.observe(contentTarget)
+    if (el.firstElementChild) observer.observe(el.firstElementChild)
     return () => observer.disconnect()
-  }, [contentReady, notifyScrollListeners, pinToBottomNow, updateAtBottom])
-
-  const scrollController = useMemo<TranscriptScrollController>(() => ({
-    getScrollElement: () => scrollRef.current,
-    getDistanceFromBottom: () => {
-      const el = scrollRef.current
-      return el ? distanceFromBottomPx(el) : 0
-    },
-    isFollowingBottom: () => isAtBottomRef.current,
-    isHeld: () => scrollRef.current !== null && holds.has(scrollRef.current),
-    compensateDistanceFromBottom,
-    adjustScrollTop,
-    holdViewport,
-    subscribeScroll: (listener: ScrollMetricsListener) => {
-      scrollListenersRef.current.add(listener)
-      return () => { scrollListenersRef.current.delete(listener) }
-    }
-  }), [adjustScrollTop, compensateDistanceFromBottom, holdViewport])
+  }, [auto, contentReady])
 
   return {
-    scrollRef,
-    showScrollButton: !isAtBottom,
-    scrollToBottom,
-    restorePosition,
-    scrollController
+    scrollRef, showScrollButton,
+    scrollToBottom: auto.scrollToBottom,
+    jumpToBottom: auto.jumpToBottom,
+    restorePosition: auto.restorePosition,
+    scrollController: auto.scrollController
   }
 }

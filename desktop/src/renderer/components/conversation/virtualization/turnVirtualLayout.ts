@@ -4,14 +4,16 @@ export interface TurnVirtualEntry {
   readonly key: string
   readonly turnId: string
   readonly estimatedHeightPx?: number
+  readonly gapBeforePx?: number
+  readonly gapId?: number
 }
 
 export interface TurnVirtualLayout {
   readonly turnKeys: readonly string[]
   readonly turnIndexByKey: ReadonlyMap<string, number>
   readonly topOffsetsPx: readonly number[]
-  readonly heightsPx: readonly number[]
-  readonly totalHeightPx: number
+  readonly heightsPx: number[]
+  totalHeightPx: number
 }
 
 export interface TurnVirtualRange {
@@ -47,7 +49,7 @@ export function computeTurnVirtualLayout({
       ? measuredHeightsByKey[entry.key]
       : undefined
     const height = Math.max(0, measured ?? entry.estimatedHeightPx ?? DEFAULT_ESTIMATED_TURN_HEIGHT_PX)
-    if (i > 0) cursor += gapPx
+    if (i > 0) cursor += entry.gapBeforePx ?? gapPx
     turnIndexByKey.set(entry.key, i)
     turnKeys.push(entry.key)
     topOffsetsPx.push(cursor)
@@ -132,58 +134,52 @@ export function computeRenderedRangeWithHysteresis({
 }): TurnVirtualRange {
   const count = layout.turnKeys.length
   if (count === 0) return { startIndex: 0, endIndex: 0 }
-  if (viewportHeightPx <= 0) return { startIndex: 0, endIndex: count }
 
   const clampedDist = Math.min(Math.max(0, distanceFromBottomPx), layout.totalHeightPx)
   const prevRange = previous && sameTurnKeys(previous.turnKeys, layout.turnKeys)
     ? previous.renderedRange
     : null
-  const jumpingToBottom = clampedDist === 0 &&
-    previous !== null &&
-    previous.distanceFromBottomPx > 2 * viewportHeightPx &&
-    previous.renderedRange.endIndex < count
-
-  // Keep overscan wider than GAP_PREFETCH_DISTANCE_PX (800px) so history gaps mount before prefetch distance.
-  const baseOverscanPx = Math.max(viewportHeightPx, 960)
-  const outer = computeVisibleRange({
-    layout,
-    distanceFromBottomPx: clampedDist,
-    viewportHeightPx,
-    overscanCount: 1,
-    overscanPx: jumpingToBottom ? Math.max(2 * viewportHeightPx, baseOverscanPx) : baseOverscanPx
+  const jump = clampedDist === 0 && previous !== null &&
+    previous.distanceFromBottomPx > 2 * viewportHeightPx && previous.renderedRange.endIndex < count
+  const viewport = { layout, distanceFromBottomPx: clampedDist, viewportHeightPx }
+  const buffer = computeVisibleRange({
+    ...viewport, overscanCount: 0, overscanPx: viewportHeightPx * (jump ? 2 : 1)
   })
-  const inner = computeVisibleRange({
-    layout,
-    distanceFromBottomPx: clampedDist,
-    viewportHeightPx,
-    overscanCount: 1,
-    overscanPx: Math.round(viewportHeightPx * 0.5)
-  })
-
-  if (
-    prevRange !== null &&
-    prevRange.startIndex <= inner.startIndex &&
-    prevRange.endIndex >= inner.endIndex
-  ) {
-    return {
-      startIndex: Math.max(prevRange.startIndex, outer.startIndex),
-      endIndex: Math.min(prevRange.endIndex, outer.endIndex)
-    }
+  const adjacent = computeVisibleRange({ ...viewport, overscanCount: 1, overscanPx: 0 })
+  const visible = {
+    startIndex: Math.max(buffer.startIndex, adjacent.startIndex),
+    endIndex: Math.min(buffer.endIndex, adjacent.endIndex)
   }
 
-  return outer
+  if (prevRange && visible.endIndex === count && prevRange.endIndex === count &&
+    visible.startIndex > prevRange.startIndex) {
+    const aboveLatest = computeVisibleRange({
+      ...viewport, distanceFromBottomPx: layout.heightsPx[count - 1], overscanCount: 1, overscanPx: 0
+    })
+    return {
+      startIndex: Math.max(prevRange.startIndex, Math.min(visible.startIndex, aboveLatest.startIndex)),
+      endIndex: count
+    }
+  }
+  if (prevRange && prevRange.startIndex <= visible.startIndex && prevRange.endIndex >= visible.endIndex) {
+    return {
+      startIndex: Math.max(prevRange.startIndex, buffer.startIndex),
+      endIndex: Math.min(prevRange.endIndex, buffer.endIndex)
+    }
+  }
+  return visible
 }
 
 export function distanceForTurnAlignment({
   layout,
   turnKey,
   viewportHeightPx,
-  align = 'start'
+  align
 }: {
   layout: TurnVirtualLayout
   turnKey: string
   viewportHeightPx: number
-  align?: 'start' | 'center'
+  align: 'start' | 'center'
 }): number | null {
   const index = layout.turnIndexByKey.get(turnKey)
   if (index === undefined) return null

@@ -1,9 +1,11 @@
 import { openThreadHistoryAround } from '../../../stores/threadHistoryStore'
+import { prefersReducedMotion } from '../../../utils/appearance'
 import type { TurnNavigationEntry } from './navigationIndex'
+import { zoomOf } from '../virtualization/turnViewport'
+import { beginTurnReveal, waitForRevealTarget, type ScrollToLoadedTurn } from './turnReveal'
 
 const POSITION_TOLERANCE_PX = 24
 const DRIFT_RECHECK_MS = 350
-const REVEAL_RENDER_TIMEOUT_MS = 1500
 const FLASH_FILL = 'color-mix(in srgb, var(--text-primary) 14%, var(--user-message-bg))'
 const FLASH_KEYFRAMES: Keyframe[] = [
   { backgroundColor: FLASH_FILL },
@@ -15,20 +17,10 @@ const FLASH_TIMING: KeyframeAnimationOptions = { duration: 1400, easing: 'cubic-
 export type JumpMode = 'jump' | 'scrub'
 type AdjacentDirection = 'previous' | 'next'
 
-interface EntryTarget {
-  scrollElement: HTMLElement
-  bubble: HTMLElement | null
-}
-
-function prefersReducedMotion(): boolean {
-  const setting = document.documentElement.dataset.reduceMotion
-  if (setting === 'on') return true
-  if (setting === 'off') return false
-  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
-
-function turnShell(scrollEl: HTMLElement, turnId: string): HTMLElement | undefined {
-  return [...scrollEl.querySelectorAll<HTMLElement>('[data-turn-id]')].find((node) => node.dataset.turnId === turnId)
+export function viewportStart(scrollEl: HTMLElement): { top: number; zoom: number } {
+  const zoom = zoomOf(scrollEl)
+  const padding = Number.parseFloat(getComputedStyle(scrollEl).scrollPaddingTop) || 0
+  return { top: scrollEl.getBoundingClientRect().top + padding * zoom, zoom }
 }
 
 export function userMessageElements(scrollEl: HTMLElement): Map<string, HTMLElement> {
@@ -40,63 +32,36 @@ export function userMessageElements(scrollEl: HTMLElement): Map<string, HTMLElem
   return elements
 }
 
-export function bubbleOf(message: HTMLElement): HTMLElement {
-  return message.querySelector<HTMLElement>('[data-user-message-bubble]') ?? message
+function findEntryTarget(scrollEl: HTMLElement, entry: TurnNavigationEntry): HTMLElement | undefined {
+  for (const node of scrollEl.querySelectorAll<HTMLElement>('[data-user-message-id]')) {
+    if (entry.content && node.dataset.userMessageId !== entry.content.userItemId) continue
+    if (node.closest<HTMLElement>('[data-turn-id]')?.dataset.turnId === entry.turnId) return node
+  }
 }
 
-function findEntryTarget(scrollEl: HTMLElement, entry: TurnNavigationEntry): EntryTarget | null {
-  const shell = turnShell(scrollEl, entry.turnId)
-  if (!shell) return null
-  const messages = [...shell.querySelectorAll<HTMLElement>('[data-user-message-id]')]
-  const message = messages.find((node) => node.dataset.userMessageId === entry.content?.userItemId) ?? messages[0]
-  if (!message) return { scrollElement: shell, bubble: null }
-  return { scrollElement: message, bubble: message.querySelector<HTMLElement>('[data-user-message-bubble]') }
-}
-
-function waitForEntryTarget(scrollEl: HTMLElement, entry: TurnNavigationEntry): Promise<EntryTarget | null> {
-  const startedAt = performance.now()
-  return new Promise((resolve) => {
-    const check = (): void => {
-      const target = scrollEl.isConnected ? findEntryTarget(scrollEl, entry) : null
-      if (target || !scrollEl.isConnected || performance.now() - startedAt > REVEAL_RENDER_TIMEOUT_MS) {
-        resolve(target)
-        return
-      }
-      requestAnimationFrame(check)
-    }
-    check()
-  })
-}
-
-function scrollToTarget(scrollEl: HTMLElement, target: EntryTarget, smooth: boolean): void {
+function scrollToTarget(scrollEl: HTMLElement, message: HTMLElement, smooth: boolean, signal: AbortSignal): void {
   const reduced = prefersReducedMotion()
-  const animate = smooth && !reduced
-  target.scrollElement.scrollIntoView({ behavior: animate ? 'smooth' : 'instant', block: 'start' })
-  if (!reduced) target.bubble?.animate?.(FLASH_KEYFRAMES, FLASH_TIMING)
-  if (!animate) return
-  const measured = target.bubble ?? target.scrollElement
+  const align = (): void => {
+    const viewport = scrollEl.getBoundingClientRect()
+    const distant = viewport.height > 0 && Math.abs(message.getBoundingClientRect().top - viewport.top) > viewport.height
+    message.scrollIntoView({ behavior: smooth && !reduced && !distant ? 'smooth' : 'instant', block: 'start' })
+  }
+  align()
+  if (!reduced) message.querySelector<HTMLElement>('[data-user-message-bubble]')?.animate?.(FLASH_KEYFRAMES, FLASH_TIMING)
+  if (!smooth) return
   window.setTimeout(() => {
-    if (!scrollEl.isConnected || !measured.isConnected) return
-    const drift = measured.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top
-    if (Math.abs(drift) > POSITION_TOLERANCE_PX) {
-      target.scrollElement.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }
+    if (signal.aborted || !scrollEl.isConnected || !scrollEl.contains(message)) return
+    const { top, zoom } = viewportStart(scrollEl)
+    if (Math.abs(message.getBoundingClientRect().top - top) > POSITION_TOLERANCE_PX * zoom) align()
   }, DRIFT_RECHECK_MS)
 }
-
-export type ScrollToLoadedTurn = (
-  turnId: string,
-  options?: { align?: 'start' | 'center'; behavior?: ScrollBehavior }
-) => Promise<HTMLElement | null>
 
 export function isReachable(
   scrollEl: HTMLElement,
   entry: TurnNavigationEntry,
   hasLoadedTurn?: (turnId: string) => boolean
 ): boolean {
-  return entry.position !== null ||
-    (hasLoadedTurn?.(entry.turnId) ?? false) ||
-    findEntryTarget(scrollEl, entry) !== null
+  return entry.position !== null || hasLoadedTurn?.(entry.turnId) || !!findEntryTarget(scrollEl, entry)
 }
 
 export async function jumpToEntry(
@@ -104,57 +69,50 @@ export async function jumpToEntry(
   threadId: string,
   entry: TurnNavigationEntry,
   mode: JumpMode,
-  scrollToTurn?: ScrollToLoadedTurn
+  scrollToTurn?: ScrollToLoadedTurn,
+  hasLoadedTurn?: (turnId: string) => boolean
 ): Promise<void> {
-  const target = findEntryTarget(scrollEl, entry)
+  const { signal } = beginTurnReveal(scrollEl)
+  const find = () => findEntryTarget(scrollEl, entry)
+  const target = find()
   if (target) {
-    scrollToTarget(scrollEl, target, mode === 'jump')
+    scrollToTarget(scrollEl, target, mode === 'jump', signal)
     return
   }
-  if (scrollToTurn) {
-    const mounted = await scrollToTurn(entry.turnId, { align: 'start', behavior: 'instant' })
-    if (mounted) {
-      const revealed = findEntryTarget(scrollEl, entry)
-      if (revealed) {
-        scrollToTarget(scrollEl, revealed, false)
-        return
-      }
-    }
-  }
-  if (mode === 'scrub' || !entry.position) return
   try {
-    await openThreadHistoryAround(threadId, entry.position)
+    if (entry.position && !hasLoadedTurn?.(entry.turnId)) {
+      if (mode === 'scrub') return
+      const loaded = await openThreadHistoryAround(threadId, entry.position, signal)
+      if (signal.aborted || loaded !== entry.turnId) return
+      // Allow the history commit to reach the virtual list before requesting its row.
+      await new Promise<number>(requestAnimationFrame)
+    }
+    if (signal.aborted || !scrollEl.isConnected) return
+    if (!find() && scrollToTurn) {
+      const row = await scrollToTurn(entry.turnId, { signal })
+      if (signal.aborted || !row) return
+    }
+    const revealed = await waitForRevealTarget(scrollEl, signal, find)
+    if (revealed && !signal.aborted) scrollToTarget(scrollEl, revealed, false, signal)
   } catch (error) {
-    console.error('turn navigation reveal failed:', error)
-    return
+    if (!signal.aborted) console.error('turn navigation reveal failed:', error)
   }
-  if (scrollToTurn) {
-    await scrollToTurn(entry.turnId, { align: 'start', behavior: 'instant' })
-  }
-  const revealed = await waitForEntryTarget(scrollEl, entry)
-  if (revealed) scrollToTarget(scrollEl, revealed, false)
 }
 
-/**
- * Picks the entry `Alt+ArrowUp` / `Alt+ArrowDown` jumps to. `rendered` holds the bubble top
- * of each entry the transcript renders, in entry order.
- */
 export function pickAdjacentEntry(
   entries: readonly TurnNavigationEntry[],
   rendered: ReadonlyArray<{ index: number; top: number }>,
   viewportTop: number,
-  direction: AdjacentDirection
+  direction: AdjacentDirection,
+  zoom = 1
 ): TurnNavigationEntry | null {
   if (rendered.length === 0) return (direction === 'next' ? entries[0] : entries[entries.length - 1]) ?? null
-  if (direction === 'next') {
-    const below = rendered.findIndex(({ top }) => top > viewportTop + POSITION_TOLERANCE_PX)
-    const after = below === -1 ? rendered[rendered.length - 1].index : (rendered[below - 1]?.index ?? -1)
-    return entries[after + 1] ?? null
-  }
+  const tolerance = POSITION_TOLERANCE_PX * zoom
   for (let position = rendered.length - 1; position >= 0; position--) {
     const { index, top } = rendered[position]
-    if (Math.abs(top - viewportTop) <= POSITION_TOLERANCE_PX) return entries[index - 1] ?? null
-    if (top < viewportTop) return entries[index]
+    if (top > viewportTop + tolerance) continue
+    if (direction === 'next') return entries[index + 1] ?? null
+    return top < viewportTop - tolerance ? entries[index] : entries[index - 1] ?? null
   }
   return entries[rendered[0].index] ?? null
 }

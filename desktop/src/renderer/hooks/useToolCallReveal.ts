@@ -1,5 +1,7 @@
 import { useEffect, type RefObject } from 'react'
 import { useConversationStore } from '../stores/conversationStore'
+import { waitForRevealTarget, type ScrollToLoadedTurn } from '../components/conversation/turnNavigation/turnReveal'
+import { runHistoryReveal } from './historyReveal'
 import { loadThreadHistoryGap, useThreadHistoryStore } from '../stores/threadHistoryStore'
 import { loadTurnItems, useTurnItemsLoadStore } from '../stores/turnItemsLoadStore'
 import { useThreadStore } from '../stores/threadStore'
@@ -8,7 +10,6 @@ import { findToolCallRevealTarget, finishToolCallReveal, useToolCallRevealStore,
 import { useT } from '../contexts/LocaleContext'
 import { prefersReducedMotion } from '../utils/appearance'
 
-const RENDER_TIMEOUT_MS = 1500
 const EXPAND_SETTLE_MS = 260
 const FLASH_KEYFRAMES: Keyframe[] = [
   { backgroundColor: 'color-mix(in srgb, var(--text-primary) 10%, transparent)' },
@@ -16,11 +17,6 @@ const FLASH_KEYFRAMES: Keyframe[] = [
   { backgroundColor: 'transparent' }
 ]
 const FLASH_TIMING: KeyframeAnimationOptions = { duration: 1400, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
-
-function findRendered(container: HTMLElement | null, attribute: 'callId' | 'turnId', value: string): HTMLElement | undefined {
-  const selector = attribute === 'callId' ? '[data-call-id]' : '[data-turn-id]'
-  return [...(container?.querySelectorAll<HTMLElement>(selector) ?? [])].find((node) => node.dataset[attribute] === value)
-}
 
 function unavailableMessageKey(match: ToolCallRevealMatch): string {
   if ('agentPath' in match) return 'conversation.revealSubagentUnavailable'
@@ -30,83 +26,59 @@ function unavailableMessageKey(match: ToolCallRevealMatch): string {
 
 export function useToolCallReveal(
   container: RefObject<HTMLDivElement | null>,
-  scrollToTurn?: (turnId: string, options?: { align?: 'start' | 'center'; behavior?: ScrollBehavior }) => Promise<HTMLElement | null>
+  scrollToTurn?: ScrollToLoadedTurn
 ): void {
   const request = useToolCallRevealStore((s) => s.request)
-  const target = useToolCallRevealStore((s) => s.target)
   const active = useThreadStore((s) => s.activeThreadId)
   const historyReady = useThreadHistoryStore((s) => s.threadId === active && s.headLoaded)
-  const gaps = useThreadHistoryStore((s) => s.gaps)
-  const turns = useConversationStore((s) => s.turns)
   const t = useT()
 
   useEffect(() => {
-    if (!request || target || active !== request.threadId || !historyReady) return
-    const found = findToolCallRevealTarget(turns, request)
-    if (found) {
-      useToolCallRevealStore.setState({ target: found })
-      return
-    }
-    const summarized = turns.findLast((turn) => turn.summary)
-    if (summarized) {
-      let cancelled = false
-      void loadTurnItems(request.threadId, summarized.id).then(() => {
-        if (cancelled || useTurnItemsLoadStore.getState().statuses[summarized.id] !== 'failed') return
-        addToast(t(unavailableMessageKey(request.match)), 'error')
-        finishToolCallReveal(request.nonce)
-      })
-      return () => { cancelled = true }
-    }
-    const newestGap = gaps[gaps.length - 1]
-    if (!newestGap) {
-      addToast(t(unavailableMessageKey(request.match)), 'error')
-      finishToolCallReveal(request.nonce)
-      return
-    }
-    let cancelled = false
-    void loadThreadHistoryGap(newestGap.id, 'older').catch((error) => {
-      if (cancelled) return
-      addToast(String(error), 'error')
-      finishToolCallReveal(request.nonce)
-    })
-    return () => { cancelled = true }
-  }, [request, target, active, historyReady, gaps, turns, t])
+    const scrollEl = container.current
+    if (!request || !scrollEl || active !== request.threadId || !historyReady) return
+    const finish = () => finishToolCallReveal(request.nonce)
+    const unavailable = (): void => { addToast(t(unavailableMessageKey(request.match)), 'error') }
 
-  useEffect(() => {
-    if (!target) return
-    let cancelled = false
-    let frame = 0
-    let timer = 0
-    const startedAt = performance.now()
-    const show = (node: HTMLElement, flash: boolean): void => {
-      timer = window.setTimeout(() => {
-        if (cancelled) return
-        const reduced = prefersReducedMotion()
-        node.scrollIntoView({ block: 'center', behavior: reduced ? 'instant' : 'smooth' })
-        if (flash && !reduced) node.animate?.(FLASH_KEYFRAMES, FLASH_TIMING)
-        finishToolCallReveal(target.nonce)
-      }, EXPAND_SETTLE_MS)
-    }
-    if (scrollToTurn && !findRendered(container.current, 'turnId', target.turnId)) {
-      void scrollToTurn(target.turnId, { align: 'center', behavior: 'instant' })
-    }
-    const check = (): void => {
-      if (cancelled) return
-      const item = findRendered(container.current, 'callId', target.callId)
-      if (item) return show(item, true)
-      if (performance.now() - startedAt < RENDER_TIMEOUT_MS) {
-        frame = requestAnimationFrame(check)
-        return
+    return runHistoryReveal(scrollEl, active, finish, async (signal) => {
+      const current = () => !signal.aborted && scrollEl.isConnected &&
+        useThreadStore.getState().activeThreadId === active && useToolCallRevealStore.getState().request === request
+      const findTarget = () => findToolCallRevealTarget(useConversationStore.getState().turns, request)
+      let target = findTarget()
+      while (current() && !target) {
+        const summarized = useConversationStore.getState().turns.findLast((turn) => turn.summary)
+        if (summarized) {
+          await loadTurnItems(active, summarized.id, current)
+          if (current() && useTurnItemsLoadStore.getState().statuses[summarized.id] === 'failed') return unavailable()
+        } else {
+          const gap = useThreadHistoryStore.getState().gaps.at(-1)
+          if (!gap) return unavailable()
+          await loadThreadHistoryGap(gap.id, 'older')
+        }
+        if (!current()) return
+        target = findTarget()
       }
-      const turn = findRendered(container.current, 'turnId', target.turnId)
-      if (turn) show(turn, false)
-      else finishToolCallReveal(target.nonce)
-    }
-    check()
-    return () => {
-      cancelled = true
-      cancelAnimationFrame(frame)
-      window.clearTimeout(timer)
-    }
-  }, [target, container, scrollToTurn])
+      if (!current() || !target) return
+      useToolCallRevealStore.setState({ target })
+      const { callId, turnId } = target
+      const find = () => [...scrollEl.querySelectorAll<HTMLElement>('[data-call-id]')]
+        .find((node) => node.dataset.callId === callId && !node.closest('[inert]'))
+      await new Promise<number>(requestAnimationFrame)
+      if (!current()) return
+      if (!find() && scrollToTurn) {
+        const row = await scrollToTurn(turnId, { align: 'center', signal, response: true })
+        if (!current()) return
+        if (!row) return unavailable()
+      }
+      const item = await waitForRevealTarget(scrollEl, signal, find)
+      if (!current()) return
+      if (!item) return unavailable()
+      await new Promise((resolve) => window.setTimeout(resolve, EXPAND_SETTLE_MS))
+      if (!current()) return
+      const node = find()
+      if (!node) return unavailable()
+      const reduced = prefersReducedMotion()
+      node.scrollIntoView({ block: 'center', behavior: reduced ? 'instant' : 'smooth' })
+      if (!reduced) node.animate?.(FLASH_KEYFRAMES, FLASH_TIMING)
+    })
+  }, [request, active, historyReady, container, scrollToTurn, t])
 }

@@ -19,7 +19,12 @@
   gap: var(--conversation-block-gap);
 }
 
+.dc-conversation-column-stack:has(> .dc-virtualized-turns) {
+  overflow-anchor: none;
+}
+
 .dc-virtualized-turns {
+  position: relative;
   display: flex;
   flex: none;
   flex-direction: column;
@@ -35,6 +40,11 @@
 .dc-virtualized-turn {
   flex: none;
   content-visibility: visible;
+}
+
+.dc-virtualized-turn[data-retained] {
+  position: absolute;
+  inset-inline: 0;
 }
 
 .dc-conversation-bottom-clearance {

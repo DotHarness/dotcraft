@@ -20,6 +20,7 @@ import { findTrailingOpenFenceLine, repairStreamingMarkdown } from './streamingM
 
 interface MarkdownRendererProps {
   content: string
+  findMessageId?: string
   linkMode?: 'conversation' | 'external'
   containOverflow?: boolean
   enableMermaid?: boolean
@@ -27,9 +28,9 @@ interface MarkdownRendererProps {
   workspaceImages?: boolean
 }
 
-/** Memoized to avoid re-rendering finalized messages in the turn history. Spec §10.3.3. */
 export const MarkdownRenderer = memo(function MarkdownRenderer({
   content,
+  findMessageId,
   linkMode = 'conversation',
   containOverflow = false,
   enableMermaid = true,
@@ -72,8 +73,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
   return (
     <div
       className={containOverflow ? 'markdown-body markdown-body--contained' : 'markdown-body'}
-      // Marks this block as one searchable unit for the window-wide find.
-      data-find-segment=""
+      data-find-segment={findMessageId}
       style={containOverflow ? containedMarkdownContainerStyle : markdownContainerStyle}
       onCopy={copySelectionWithMathSource}
     >

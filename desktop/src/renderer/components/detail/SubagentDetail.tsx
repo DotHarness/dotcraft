@@ -101,7 +101,7 @@ function SubagentTranscript({
     + (lastTurn?.items.length ?? 0)
     + (lastTurn?.items.reduce((total, item) => total + (item.text?.length ?? 0), 0) ?? 0)
     + (live?.text.length ?? 0)
-  const { scrollRef, showScrollButton, scrollToBottom } = useTranscriptViewport(contentLength, viewportKey, turns.length > 0)
+  const { scrollRef, showScrollButton, jumpToBottom } = useTranscriptViewport(contentLength, viewportKey, turns.length > 0)
   const loadEarlier = useSubAgentTranscriptStore((s) => s.loadEarlier)
   const onScroll = useCallback(() => {
     const viewport = scrollRef.current
@@ -164,7 +164,7 @@ function SubagentTranscript({
         )}
         <SubagentRunningTasks threadId={childThreadId} />
       </div>
-      {showScrollButton && <ScrollToBottomButton onClick={scrollToBottom} working={working} />}
+      {showScrollButton && <ScrollToBottomButton onClick={jumpToBottom} working={working} />}
     </div>
   )
 }

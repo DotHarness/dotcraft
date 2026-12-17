@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
-import { useAutoScroll } from '../hooks/useAutoScroll'
+import { clearTranscriptViewportPositions, useTranscriptViewport } from '../hooks/useTranscriptViewport'
 import {
   VirtualizedTurnList,
   type VirtualizedTurnListHandle
@@ -17,12 +17,16 @@ function makeEntries(count: number): TurnVirtualEntry[] {
 
 function VirtualListHarness({
   entries,
-  onHandle
+  onHandle,
+  onRender,
+  responseHosts
 }: {
   entries: readonly TurnVirtualEntry[]
+  onRender?: (id: string) => void
+  responseHosts?: ReadonlyMap<string, string>
   onHandle?: (handle: VirtualizedTurnListHandle | null) => void
 }): JSX.Element {
-  const { scrollRef, scrollController } = useAutoScroll(entries.length)
+  const { scrollRef, scrollController } = useTranscriptViewport(entries.length, 'virtual-list-test')
   return (
     <div ref={scrollRef} data-testid="scroller" style={{ height: 600, overflowY: 'auto' }}>
       <VirtualizedTurnList
@@ -30,70 +34,94 @@ function VirtualListHarness({
         entries={entries}
         scrollController={scrollController}
         handleRef={onHandle}
-        renderEntry={(entry) => (
-          <div data-turn-id={entry.turnId} style={{ height: 200 }}>
-            Turn {entry.turnId}
-          </div>
-        )}
+        responseHosts={responseHosts}
+        renderEntry={(entry) => {
+          onRender?.(entry.turnId)
+          return <button>Turn {entry.turnId}</button>
+        }}
       />
     </div>
   )
 }
 
 describe('VirtualizedTurnList', () => {
+  let count: number
+  beforeEach(() => {
+    count = 60
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600)
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(() => count * 200)
+  })
+
+  function scrollUp(top: number): void {
+    const scroller = screen.getByTestId('scroller')
+    act(() => {
+      scroller.dispatchEvent(new WheelEvent('wheel', { deltaY: top - scroller.scrollTop }))
+      scroller.scrollTop = top
+      scroller.dispatchEvent(new Event('scroll'))
+    })
+  }
+
   afterEach(() => {
+    clearTranscriptViewportPositions()
     vi.restoreAllMocks()
   })
 
-  it('mounts only a bounded window of turns near the viewport', () => {
-    const entries = makeEntries(60)
-    const { container } = render(<VirtualListHarness entries={entries} />)
-    const scroller = screen.getByTestId('scroller')
-    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 600 })
-    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 12000 })
-    scroller.scrollTop = 11400
-    act(() => {
-      scroller.dispatchEvent(new Event('scroll'))
-    })
-
-    const renderedTurns = container.querySelectorAll('[data-turn-id]')
-    expect(renderedTurns.length).toBeGreaterThan(0)
-    expect(renderedTurns.length).toBeLessThan(25)
-    expect(screen.queryByText('Turn t-0')).toBeNull()
-    expect(screen.getByText('Turn t-59')).toBeInTheDocument()
+  it('mounts a bounded window from the first render', () => {
+    const rendered = new Set<string>()
+    render(<VirtualListHarness entries={makeEntries(count)} onRender={id => rendered.add(id)} />)
+    expect(rendered.size).toBeLessThan(10)
+    expect(rendered.has('t-59')).toBe(true)
   })
 
-  it('mounts and scrolls to an off-screen turn via scrollToTurn', async () => {
-    const entries = makeEntries(60)
+  it('keeps the selected text and keyboard focus when scrolling out of the window', () => {
+    render(<VirtualListHarness entries={makeEntries(count)} />)
+    const focused = screen.getByText('Turn t-58')
+    const selected = screen.getByText('Turn t-59')
+    const selection = document.getSelection()!
+    act(() => {
+      focused.focus()
+      selection.selectAllChildren(selected)
+      document.dispatchEvent(new Event('selectionchange'))
+    })
+    scrollUp(200)
+    expect(screen.getByText('Turn t-1')).toBeInTheDocument()
+    expect(focused).toHaveFocus()
+    expect(selection.toString()).toBe('Turn t-59')
+    act(() => {
+      focused.blur()
+      selection.removeAllRanges()
+      document.dispatchEvent(new Event('selectionchange'))
+    })
+    expect(selected).not.toBeInTheDocument()
+  })
+
+  it('restores the reading window when the thread grew while hidden', () => {
+    const first = render(<VirtualListHarness entries={makeEntries(count)} />)
+    scrollUp(3000)
+    expect(screen.getByText('Turn t-15')).toBeInTheDocument()
+    first.unmount()
+    count += 10
+    const rendered = new Set<string>()
+    render(<VirtualListHarness entries={makeEntries(count)} onRender={id => rendered.add(id)} />)
+    expect(screen.getByText('Turn t-15')).toBeInTheDocument()
+    expect(rendered.has('t-69')).toBe(false)
+  })
+
+  it('reveals the host of a merged reply instead of the original prompt', async () => {
     let handle: VirtualizedTurnListHandle | null = null
-    render(<VirtualListHarness entries={entries} onHandle={(next) => { handle = next }} />)
-    const scroller = screen.getByTestId('scroller')
-    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 600 })
-    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 12000 })
-    scroller.scrollTop = 11400
-    act(() => {
-      scroller.dispatchEvent(new Event('scroll'))
-    })
-
-    expect(screen.queryByText('Turn t-2')).toBeNull()
-
-    const scrollIntoView = vi.fn()
-    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
-      configurable: true,
-      value: scrollIntoView
-    })
-
-    let pending: Promise<HTMLElement | null> | null = null
-    act(() => {
-      pending = handle!.scrollToTurn('t-2', { align: 'start', behavior: 'instant' })
-    })
-    let target: HTMLElement | null = null
-    await act(async () => {
-      target = await pending
-    })
-
-    expect(target).not.toBeNull()
-    expect(screen.getByText('Turn t-2')).toBeInTheDocument()
-    expect(scrollIntoView).toHaveBeenCalled()
+    const scroll = vi.fn()
+    const original = HTMLElement.prototype.scrollIntoView
+    HTMLElement.prototype.scrollIntoView = scroll
+    try {
+      render(<VirtualListHarness entries={makeEntries(count)} onHandle={next => { handle = next }}
+        responseHosts={new Map([['t-1', 't-2']])} />)
+      let pending: Promise<HTMLElement | null>
+      act(() => { pending = handle!.scrollToTurn('t-1', { response: true }) })
+      const target = await pending!
+      expect(target).toContainElement(screen.getByText('Turn t-2'))
+      expect(scroll.mock.contexts[0]).toBe(target)
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original
+    }
   })
 })

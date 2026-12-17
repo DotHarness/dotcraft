@@ -3,7 +3,15 @@
 
 export type FindDomain = 'file' | 'diff' | 'conversation'
 
+export interface FindMessage {
+  turnId: string
+  itemId: string
+  turnCursor?: string
+}
+
 export interface FindSegment {
+  message?: FindMessage
+  matchRange?: { start: number; end: number }
   key: string
   rowIndex?: number
   /** Matched as `[data-line="<value>"]` on the rendered row. */
@@ -23,6 +31,7 @@ export interface FindMatch {
   surfaceId: string
   domain: FindDomain
   segmentKey: string
+  message?: FindMessage
   rowIndex: number | undefined
   lineId: string | undefined
   scopeSelector: string | undefined
@@ -39,11 +48,9 @@ export interface FindSurface {
   domain: FindDomain
   /** Higher is searched first. */
   priority: number
-  getSegments: () => FindSegment[]
+  getSegments: (query: string) => FindSegment[] | { segments: FindSegment[]; isCapped: boolean }
   getContainer: () => HTMLElement | null
-  reveal?: (match: FindMatch) => void
-  /** For surfaces whose blocks carry no `data-line`; falls back to a `data-line` lookup. */
-  resolveElement?: (match: FindMatch) => HTMLElement | null
+  reveal?: (match: FindMatch) => void | (() => void)
 }
 
 /** A query like "e" must not build a million objects. */

@@ -4,7 +4,7 @@
 |-------|-------|
 | **Version** | 0.22.0 |
 | **Status** | Living |
-| **Date** | 2026-12-16 |
+| **Date** | 2026-12-18 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
 | **Related Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Plugin Architecture](../architecture/plugin-architecture.md), [Hub Architecture](../architecture/hub-architecture.md), [Device Gateway](../protocols/device-gateway.md), [Remote Tool Host](../architecture/remote-tool-host.md), [Goal Design](../features/goal.md), [Session Import](../features/session-import.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
@@ -350,7 +350,13 @@ Leaving a thread keeps it **warm**: its observation stays attached and its conve
 
 Activating a new conversation, a cached thread, or the new-chat surface synchronizes its workspace path and local/remote status with the current window context. Inherited or cached conversation state does not override that context. Attachment images are read through their owning connection. A remote host path is never interpreted as a client-local path, and switching workspaces does not change the owner of an in-flight read.
 
-Header, transcript, runtime and interaction composer use the selected thread identity. Main and child transcripts restore their workspace/thread-scoped reading position before display, or follow the latest content when left at the bottom. Main conversation transcripts virtualize loaded turns from measured turn heights rather than CSS `content-visibility: auto`: mounted turns lay out at full height, off-screen turns reserve their measured or estimated height, and height or viewport changes keep bottom-following, scroll anchoring, and the scroll-to-bottom button synchronized so only genuine user scroll-away disarms bottom-following. In-conversation find, turn navigation, tool-call reveal, automation-run reveal, and history-gap loading target virtualized turns directly and mount them before aligning or highlighting. Opening or closing a turn's activity keeps its header where it is and does not count as new content: a transcript at the bottom stays put while the fold opens, and then follows the bottom again only if it is still there.
+Header, transcript, runtime and interaction composer use the selected thread identity. Main and child transcripts restore their workspace/thread-scoped reading position before display, or follow the latest content when left at the bottom.
+
+- The main conversation mounts a bounded window from the first render. Off-screen turns reserve measured or estimated space. Scrolling keeps active selection, focus, editing and playing media intact, and short reversals reuse recent rows. Changes to message height, available width, history or viewport preserve the visible message and its offset, including when a thread grows while hidden. A missing anchor falls back to the saved scroll position.
+- Following the latest content is distinct from showing the jump-to-latest button. Scrolling up deliberately stops following even near the end. Scrolling back down near the end, sending or explicitly jumping to the latest content resumes it. Layout changes and nested scrolling do not count as reading gestures. The button appears only a meaningful distance above the end. Jumping respects reduced motion and yields to user input.
+- Opening or closing a turn's activity keeps its header in place without treating the fold as new output. User input interrupts the adjustment. A transcript at the bottom stays put while the fold opens and resumes following only if still there.
+- History gaps load from their position relative to the viewport even before mounting. Find, navigation, tool and automation reveals mount the actual display row, including merged replies, before aligning or highlighting the target. A newer navigation supersedes a pending jump.
+- Conversation find identifies visible user and assistant occurrences by message, independently of the mounted window. For incomplete history it uses [thread context retrieval](../features/thread-context-retrieval.md) to include persisted occurrences and loads the selected result on demand. Local messages remain searchable if retrieval fails.
 
 ### 5.3.1 Desktop Thread Restore Pipeline
 

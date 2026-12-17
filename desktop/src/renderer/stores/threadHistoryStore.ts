@@ -193,10 +193,12 @@ async function readGapEdge(
 
 export async function openThreadHistoryAround(
   threadId: string,
-  position: ListedTurnPosition
+  position: ListedTurnPosition,
+  signal?: AbortSignal
 ): Promise<string> {
   const opened = histories.get(threadId)?.getState()
   const assertCurrent = (): void => {
+    signal?.throwIfAborted()
     if (
       !opened?.headLoaded ||
       !isCurrent(threadId, opened.generation) ||
@@ -215,6 +217,7 @@ export async function openThreadHistoryAround(
         'descending',
         position.offset
       )).nextCursor
+  assertCurrent()
   const older = targetCursor
     ? await listThreadTurns(requestAppServer, threadId, targetCursor, 'descending', undefined, 'summary')
     : null

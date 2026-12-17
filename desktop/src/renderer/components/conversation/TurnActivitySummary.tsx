@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { holdFollowBottom } from '../../hooks/useAutoScroll'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { anchorTurnActivity } from './turnActivityAnchor'
 import { getActivityElapsedMs, type TaskWake, type TurnActivityStatus } from './turnActivityModel'
 import { useLocale } from '../../contexts/LocaleContext'
 import { translate } from '../../../shared/locales'
@@ -20,8 +20,6 @@ import { settledSubAgentWake, taskWakeLabel, taskWakeShowLabel } from './taskWak
 import { TaskWakeIcon } from './TaskWakeIcon'
 import styles from './TurnActivitySummary.module.css'
 
-const SCROLL_ANCHOR_MS = 350
-
 export interface TurnActivityDisclosureState {
   open: boolean
   expanded: boolean
@@ -37,8 +35,17 @@ export function TurnActivityFold({
   mounted: boolean
   children: ReactNode
 }): JSX.Element {
+  const body = useRef<HTMLDivElement>(null)
+  const wasOpen = useRef(open)
+  useLayoutEffect(() => {
+    if (wasOpen.current && !open) {
+      body.current?.dispatchEvent(new Event('dc-turn-collapse', { bubbles: true }))
+    }
+    wasOpen.current = open
+  }, [open])
+
   return (
-    <div className={styles.body} data-open={open ? 'true' : undefined} inert={!open}>
+    <div ref={body} className={styles.body} data-open={open ? 'true' : undefined} inert={!open}>
       <div className={styles.bodyContent}>{mounted ? children : null}</div>
     </div>
   )
@@ -80,7 +87,8 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
   const expanded = useTurnActivityDisclosureStore((state) => state.expanded.get(identity) ?? false)
   const setExpanded = (value: boolean): void => useTurnActivityDisclosureStore.getState().setExpanded(identity, value)
   const [now, setNow] = useState(() => Date.now())
-  const headerRef = useRef<HTMLButtonElement>(null)
+  const stopAnchor = useRef<(() => void) | undefined>(undefined)
+  useLayoutEffect(() => () => stopAnchor.current?.(), [identity])
   const open = !collapsible || expanded
   const revealNonce = useToolCallRevealTarget((target) =>
     target.threadId === threadId && (target.turnId === turnId || responseTurnIds?.includes(target.turnId)) ? target.nonce : null)
@@ -134,13 +142,12 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
       <div className={styles.header}>
         {originButton}
         <button
-          ref={headerRef}
           type="button"
           className={styles.toggle}
           aria-expanded={expanded}
           aria-label={accessibleName}
-          onClick={() => {
-            if (headerRef.current) anchorScroll(headerRef.current)
+          onClick={(event) => {
+            stopAnchor.current = anchorTurnActivity(event.currentTarget)
             setExpanded(!expanded)
           }}
         >
@@ -159,31 +166,6 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
       </TurnActivityFold>
     ) : null}
   </div>
-}
-
-function anchorScroll(element: HTMLElement): void {
-  let scroller = element.parentElement
-  while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement
-  if (!scroller) return
-  const container = scroller
-  const top = element.getBoundingClientRect().top
-  const end = performance.now() + SCROLL_ANCHOR_MS
-  let frame = 0
-  const release = holdFollowBottom(container)
-  const stop = (): void => {
-    cancelAnimationFrame(frame)
-    for (const type of ['wheel', 'touchstart', 'keydown']) container.removeEventListener(type, stop)
-    release()
-  }
-  const step = (): void => {
-    // A detached header measures at 0 and would drag the transcript to its start.
-    if (!element.isConnected) return stop()
-    container.scrollTop += element.getBoundingClientRect().top - top
-    if (performance.now() < end) frame = requestAnimationFrame(step)
-    else stop()
-  }
-  for (const type of ['wheel', 'touchstart', 'keydown']) container.addEventListener(type, stop, { passive: true })
-  frame = requestAnimationFrame(step)
 }
 
 function formatActivityDuration(elapsed: number, locale: string, live: boolean): string {

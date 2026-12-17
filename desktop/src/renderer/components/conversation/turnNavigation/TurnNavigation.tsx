@@ -3,7 +3,8 @@ import { useThreadStore } from '../../../stores/threadStore'
 import { turnBookmarkKey, useTurnBookmarkStore } from '../../../stores/turnBookmarkStore'
 import { useConversationAsideControl, useConversationColumnShift } from '../conversationAside/ConversationAside'
 import type { TurnNavigationEntry } from './navigationIndex'
-import { jumpToEntry, type JumpMode, type ScrollToLoadedTurn } from './turnJump'
+import { jumpToEntry, type JumpMode } from './turnJump'
+import type { ScrollToLoadedTurn } from './turnReveal'
 import { TurnNavigationRail } from './TurnNavigationRail'
 import { useRailGutter } from './useRailGutter'
 import { useTurnNavigationIndex } from './useTurnNavigationIndex'
@@ -48,8 +49,8 @@ export const TurnNavigation = memo(function TurnNavigation({
 
   const jump = useCallback((entry: TurnNavigationEntry, mode: JumpMode): void => {
     const scrollEl = scrollRef.current
-    if (scrollEl && threadId) void jumpToEntry(scrollEl, threadId, entry, mode, scrollToTurn)
-  }, [scrollRef, scrollToTurn, threadId])
+    if (scrollEl && threadId) void jumpToEntry(scrollEl, threadId, entry, mode, scrollToTurn, hasLoadedTurn)
+  }, [scrollRef, scrollToTurn, hasLoadedTurn, threadId])
   const jumpFromKeyboard = useCallback((entry: TurnNavigationEntry) => jump(entry, 'jump'), [jump])
   useTurnNavigationKeyboard(scrollRef, entriesRef, jumpFromKeyboard, hasLoadedTurn)
 

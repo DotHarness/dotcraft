@@ -66,15 +66,22 @@ export function findInSegments(
   let totalMatches = 0
   let isCapped = false
 
+  const occurrences = new Map<string, number>()
   for (const segment of segments) {
     const remaining = Math.max(0, limit - matches.length)
-    const found = findOffsets(segment.text, query, remaining)
+    const found = segment.matchRange
+      ? { offsets: remaining ? [segment.matchRange] : [], totalMatches: 1, isCapped: !remaining }
+      : findOffsets(segment.text, query, remaining)
     totalMatches += found.totalMatches
     if (found.isCapped) isCapped = true
 
-    found.offsets.forEach((offset, occurrence) => {
+    const base = occurrences.get(segment.key) ?? 0
+    if (domain === 'conversation') occurrences.set(segment.key, base + found.totalMatches)
+    found.offsets.forEach((offset, index) => {
+      const occurrence = base + index
       matches.push({
-        id: `${surfaceId}:${segment.key}:${offset.start}`,
+        id: `${surfaceId}:${segment.key}:${domain === 'conversation' ? occurrence : offset.start}`,
+        message: segment.message,
         surfaceId,
         domain,
         segmentKey: segment.key,

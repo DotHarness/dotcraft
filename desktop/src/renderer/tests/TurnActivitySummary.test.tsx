@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAutoScroll } from '../hooks/useAutoScroll'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { TurnActivitySummary } from '../components/conversation/TurnActivitySummary'
 import { TaskWakeLine } from '../components/conversation/ResponseLeadingTurn'
@@ -20,6 +21,101 @@ beforeEach(() => {
   useTurnActivityDisclosureStore.setState({ expanded: new Map() })
   useWorkspaceProjectsStore.setState({ foregroundProjectId: 'workspace-a' })
   useToolCallRevealStore.setState({ request: null, target: null })
+})
+
+describe('turn activity scroll anchor', () => {
+  const observers = new Map<Element, () => void>()
+  let viewport: ReturnType<typeof useAutoScroll>
+
+  function Transcript(): JSX.Element {
+    viewport = useAutoScroll(2)
+    return <div ref={viewport.scrollRef} style={{ overflowY: 'auto' }}>
+      <div>
+        <div data-turn-id="one">{summary('thread', 'one')}</div>
+        <div data-turn-id="two">{summary('thread', 'two')}</div>
+      </div>
+    </div>
+  }
+
+  function setup() {
+    vi.useFakeTimers()
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(readonly notify: () => void) {}
+      observe(target: Element): void { observers.set(target, this.notify) }
+      disconnect(): void {
+        for (const [target, notify] of observers) if (notify === this.notify) observers.delete(target)
+      }
+    })
+    render(<Transcript />)
+    const el = viewport.scrollRef.current!
+    Object.defineProperty(el, 'clientHeight', { value: 100 })
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 500 })
+    act(viewport.scrollToBottom)
+    const [first, second] = screen.getAllByRole('button', { expanded: false })
+    const resize = (header: HTMLElement): void => {
+      act(() => { observers.get(header.closest('[data-turn-id]')!)?.() })
+    }
+    return { el, first, second, resize, controller: viewport.scrollController }
+  }
+
+  afterEach(() => {
+    observers.clear()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  it('keeps the original header anchored on repeated activation, then yields to a different header and pointer', () => {
+    const { el, first, second, resize, controller } = setup()
+    const user = vi.fn()
+    controller.subscribeUserScroll(user)
+    let top = 80
+    vi.spyOn(first, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, top, 50, 20))
+    fireEvent.click(first)
+    top = 40
+    fireEvent.keyDown(first, { key: 'Enter' })
+    fireEvent.click(first)
+    resize(first)
+    expect(el.scrollTop).toBe(360)
+    fireEvent.scroll(el)
+    expect(user).not.toHaveBeenCalled()
+    fireEvent.click(second)
+    resize(first)
+    expect(el.scrollTop).toBe(360)
+    expect(controller.isHeld()).toBe(true)
+    fireEvent.pointerDown(el, { pointerType: 'mouse', button: 0 })
+    expect(controller.isHeld()).toBe(false)
+    expect(controller.isFollowingBottom()).toBe(false)
+  })
+
+  it('waits at least 350ms and until the turn settles, without following the expanded body', () => {
+    const { el, first, resize, controller } = setup()
+    fireEvent.click(first)
+    Object.defineProperty(el, 'scrollHeight', { value: 700 })
+    act(() => { observers.get(el)?.() })
+    expect(el.scrollTop).toBe(400)
+    act(() => { vi.advanceTimersByTime(330) })
+    resize(first)
+    act(() => { vi.advanceTimersByTime(30) })
+    expect(controller.isHeld()).toBe(true)
+    act(() => { vi.advanceTimersByTime(20) })
+    expect(controller.isHeld()).toBe(false)
+    expect(controller.isFollowingBottom()).toBe(false)
+  })
+
+  it('releases continuous measurement at 700ms and keeps following if still at the end', () => {
+    const { first, resize, controller } = setup()
+    fireEvent.click(first)
+    act(() => { vi.advanceTimersByTime(330) })
+    for (let i = 0; i < 9; i++) {
+      resize(first)
+      act(() => { vi.advanceTimersByTime(40) })
+    }
+    expect(controller.isHeld()).toBe(true)
+    act(() => { vi.advanceTimersByTime(10) })
+    expect(controller.isHeld()).toBe(false)
+    expect(controller.isFollowingBottom()).toBe(true)
+  })
 })
 
 describe('turn activity disclosure', () => {

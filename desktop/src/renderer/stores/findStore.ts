@@ -6,6 +6,7 @@ import { MAX_FIND_MATCHES, type FindMatch } from '../find/types'
 interface FindState {
   open: boolean
   query: string
+  searchedQuery: string
   matches: FindMatch[]
   /** Every occurrence, including any past {@link MAX_FIND_MATCHES}. */
   totalMatches: number
@@ -14,6 +15,7 @@ interface FindState {
   activeIndex: number
   /** Bumped whenever matches were recomputed, to drive the decoration pass. */
   revision: number
+  navigation: number
 }
 
 interface FindActions {
@@ -47,10 +49,12 @@ function search(query: string, previousActiveId: string | undefined): Pick<
   let isCapped = false
 
   for (const surface of listFindSurfaces()) {
+    const source = surface.getSegments(trimmed)
+    if (!Array.isArray(source) && source.isCapped) isCapped = true
     const result = findInSegments(
       surface.id,
       surface.domain,
-      surface.getSegments(),
+      Array.isArray(source) ? source : source.segments,
       trimmed,
       Math.max(0, MAX_FIND_MATCHES - matches.length)
     )
@@ -88,7 +92,7 @@ export const useFindStore = create<FindStore>((set, get) => {
     const state = get()
     if (!state.open) return
     const activeId = state.matches[state.activeIndex]?.id
-    set({ ...search(state.query, activeId), revision: state.revision + 1 })
+    set({ ...search(state.query, activeId), searchedQuery: state.query.trim(), revision: state.revision + 1 })
   }
 
   function scheduleSearch(): void {
@@ -99,28 +103,31 @@ export const useFindStore = create<FindStore>((set, get) => {
   return {
     open: false,
     query: '',
+    searchedQuery: '',
     ...EMPTY,
     revision: 0,
+    navigation: 0,
 
     openFind: () => {
       const state = get()
       // Not debounced: the overlay is appearing and has nothing to show yet.
       cancelScheduledSearch()
-      set({ open: true, ...search(state.query, undefined), revision: state.revision + 1 })
+      set({ open: true, searchedQuery: state.query.trim(), ...search(state.query, undefined), revision: state.revision + 1 })
     },
 
     closeFind: () => {
       cancelScheduledSearch()
-      set((state) => ({ open: false, ...EMPTY, revision: state.revision + 1 }))
+      set((state) => ({ open: false, searchedQuery: '', ...EMPTY, revision: state.revision + 1 }))
     },
 
     setQuery: (query) => {
-      set({ query })
+      if (query.trim() !== get().searchedQuery) set({ query, searchedQuery: '', ...EMPTY })
+      else set({ query })
       scheduleSearch()
     },
 
     refresh: () => {
-      if (!get().open) return
+      if (!get().open || searchTimer !== undefined) return
       scheduleSearch()
     },
 
@@ -129,6 +136,7 @@ export const useFindStore = create<FindStore>((set, get) => {
         ? state
         : {
             activeIndex: (state.activeIndex + 1) % state.matches.length,
+            navigation: state.navigation + 1,
             revision: state.revision + 1
           })
     },
@@ -138,6 +146,7 @@ export const useFindStore = create<FindStore>((set, get) => {
         ? state
         : {
             activeIndex: (state.activeIndex - 1 + state.matches.length) % state.matches.length,
+            navigation: state.navigation + 1,
             revision: state.revision + 1
           })
     },

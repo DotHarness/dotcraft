@@ -202,7 +202,7 @@ function SideChatTranscript({ chat, running }: { chat: SideChat; running: boolea
     + (lastTurn?.items.length ?? 0)
     + (lastTurn?.items.reduce((total, item) => total + (item.text?.length ?? 0), 0) ?? 0)
     + (live?.text.length ?? 0)
-  const { scrollRef, showScrollButton, scrollToBottom } = useAutoScroll(contentLength)
+  const { scrollRef, showScrollButton, jumpToBottom } = useAutoScroll(contentLength)
   const showsArtifacts = chat.followed != null
   const renderTurnCompletion = useCallback(
     (turnIds: readonly string[]) => <FollowedTurnArtifacts chatKey={chat.key} turnIds={turnIds} />,
@@ -255,7 +255,7 @@ function SideChatTranscript({ chat, running }: { chat: SideChat; running: boolea
           </ImageReadScopeContext.Provider>
         )}
       </div>
-      {showScrollButton && <ScrollToBottomButton onClick={scrollToBottom} working={running} />}
+      {showScrollButton && <ScrollToBottomButton onClick={jumpToBottom} working={running} />}
     </div>
   )
 }

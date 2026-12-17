@@ -3,18 +3,10 @@ import { activeFindMatch, useFindStore } from '../stores/findStore'
 import { applyHighlights, canDecorate, clearHighlights, rangesIn, revealRange } from './decorate'
 import { getFindSurface, listFindSurfaces } from './registry'
 import type { FindMatch } from './types'
-
-function revealVirtualizedMatch(match: FindMatch): boolean {
-  const surface = getFindSurface(match.surfaceId)
-  if (surface?.reveal === undefined) return false
-  surface.reveal(match)
-  return true
-}
+import { conversationBlocks, messageRanges } from './conversationBlocks'
 
 function rowElement(match: FindMatch): HTMLElement | null {
   const surface = getFindSurface(match.surfaceId)
-  const resolved = surface?.resolveElement?.(match)
-  if (resolved != null) return resolved
   const container = surface?.getContainer() ?? null
   if (container === null || match.lineId === undefined) return null
   const line = `[data-line="${CSS.escape(match.lineId)}"]`
@@ -35,6 +27,14 @@ function repaint(query: string, active: FindMatch | undefined): Range | undefine
   for (const surface of listFindSurfaces()) {
     const container = surface.getContainer()
     if (container === null) continue
+    if (surface.domain === 'conversation') {
+      for (const [key, parts] of conversationBlocks(container)) {
+        const ranges = messageRanges(parts, trimmed)
+        if (active?.surfaceId === surface.id && active.segmentKey === key) activeRange = ranges[active.occurrence]
+        all.push(...ranges)
+      }
+      continue
+    }
     const ranges = rangesIn(container, trimmed)
     if (active !== undefined && active.surfaceId === surface.id && activeRange === undefined) {
       const row = rowElement(active)
@@ -54,16 +54,23 @@ function repaint(query: string, active: FindMatch | undefined): Range | undefine
 
 export function useFindDecoration(): void {
   const open = useFindStore((state) => state.open)
-  const query = useFindStore((state) => state.query)
+  const query = useFindStore((state) => state.searchedQuery)
   const revision = useFindStore((state) => state.revision)
   const active = useFindStore(activeFindMatch)
+  const activeId = active?.id
+  const navigation = useFindStore(state => state.navigation)
+
+  useEffect(() => {
+    const match = activeFindMatch(useFindStore.getState())
+    if (open && match && match.id === activeId) return getFindSurface(match.surfaceId)?.reveal?.(match)
+  }, [open, query, activeId, navigation])
 
   useEffect(() => {
     if (!open || !canDecorate()) {
       clearHighlights()
       return
     }
-    const revealedBySurface = active !== undefined && revealVirtualizedMatch(active)
+    const revealedBySurface = active && getFindSurface(active.surfaceId)?.reveal
 
     let frame = 0
     const schedule = (): void => {
@@ -83,7 +90,10 @@ export function useFindDecoration(): void {
         const container = surface.getContainer()
         if (container === null) return undefined
         const observer = new MutationObserver(schedule)
-        observer.observe(container, { childList: true, subtree: true, characterData: true })
+        observer.observe(container, {
+          childList: true, subtree: true, characterData: true,
+          ...(surface.domain === 'conversation' ? { attributeFilter: ['inert', 'hidden', 'aria-hidden', 'data-find-segment'] } : {})
+        })
         return observer
       })
       .filter((observer): observer is MutationObserver => observer !== undefined)

@@ -12,6 +12,9 @@ const SKIP_SELECTOR = [
   'textarea',
   '[contenteditable="true"]',
   '[data-find-skip]',
+  '[hidden]',
+  '[inert]',
+  '[aria-hidden="true"]',
   '[data-line-num]',
   '[data-column-number]',
   '.katex-mathml'

@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from 'react'
 import type { TurnNavigationEntry } from './navigationIndex'
-import { bubbleOf, isReachable, pickAdjacentEntry, userMessageElements } from './turnJump'
+import { isReachable, pickAdjacentEntry, userMessageElements, viewportStart } from './turnJump'
 
 const TEXT_ENTRY_SELECTOR = [
   'input',
@@ -20,7 +20,7 @@ function renderedTops(scrollEl: HTMLElement, entries: readonly TurnNavigationEnt
   const messages = userMessageElements(scrollEl)
   return entries.flatMap((entry, index) => {
     const message = messages.get(entry.id)
-    return message ? [{ index, top: bubbleOf(message).getBoundingClientRect().top }] : []
+    return message ? [{ index, top: message.getBoundingClientRect().top }] : []
   })
 }
 
@@ -37,11 +37,15 @@ export function useTurnNavigationKeyboard(
       const scrollEl = scrollRef.current
       const entries = entriesRef.current
       if (!scrollEl || !entries || suppressesShortcut(event.target)) return
+      const origin = event.target instanceof Element ? event.target.closest('[role="log"]') : null
+      if (origin && origin !== scrollEl) return
+      const { top, zoom } = viewportStart(scrollEl)
       const target = pickAdjacentEntry(
         entries,
         renderedTops(scrollEl, entries),
-        scrollEl.getBoundingClientRect().top,
-        event.key === 'ArrowUp' ? 'previous' : 'next'
+        top,
+        event.key === 'ArrowUp' ? 'previous' : 'next',
+        zoom
       )
       if (!target || !isReachable(scrollEl, target, hasLoadedTurn)) return
       event.preventDefault()

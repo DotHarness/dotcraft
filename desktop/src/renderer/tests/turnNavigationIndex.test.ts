@@ -202,6 +202,11 @@ describe('adjacent entry for Alt+Arrow navigation', () => {
     expect(pickAdjacentEntry(entries, rendered([-400, 30, 400]), 0, 'next')?.id).toBe('t3:t3-u')
   })
 
+  it('uses the first mounted entry below the viewport and scales the threshold with zoom', () => {
+    expect(pickAdjacentEntry(entries, rendered([80, 400, 800]), 0, 'next')?.id).toBe('t2:t2-u')
+    expect(pickAdjacentEntry(entries, rendered([40, 400, 800]), 0, 'next', 2)?.id).toBe('t3:t3-u')
+  })
+
   it('reaches unloaded entries beyond the rendered ones and falls back to the ends when nothing is rendered', () => {
     expect(pickAdjacentEntry(entries, rendered([0, 400, 800]), 0, 'previous')?.id).toBe('t1')
     expect(pickAdjacentEntry(entries, rendered([-800, -400, 0]), 0, 'next')?.id).toBe('t5')

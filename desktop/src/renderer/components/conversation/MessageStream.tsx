@@ -3,7 +3,8 @@ import { useToolCallReveal } from '../../hooks/useToolCallReveal'
 import { attachmentImageScope, collectConversationImages, ConversationImagesContext, ImageReadScopeContext, type GalleryImage } from './imagePreview/galleryImages'
 import { collectConversationVisualizations, ConversationVisualizationsContext, type VisualizationEntry } from './visualizationGallery'
 import { useHistoryGapLoading } from '../../hooks/useHistoryGapLoading'
-import { memo, useCallback, useMemo, useRef } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { cancelTurnReveal } from './turnNavigation/turnReveal'
 import { useConversationStore } from '../../stores/conversationStore'
 import { useConnectionStore } from '../../stores/connectionStore'
 import { runningTurnFiles } from '../../stores/turnDiffs'
@@ -35,7 +36,7 @@ import {
   type ScrollToTurnOptions,
   type VirtualizedTurnListHandle
 } from './virtualization/VirtualizedTurnList'
-import type { TurnVirtualEntry } from './virtualization/turnVirtualLayout'
+import { buildTurnEntries, type RenderedTurnEntry } from './virtualization/turnEntries'
 import type { ConversationItem, ConversationTurn } from '../../types/conversation'
 import { getTurnContextHandoff } from '../../types/contextHandoff'
 import { getSpawnedFromThreadId } from '../../utils/subAgentThreads'
@@ -139,8 +140,6 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
   const { editing, startEdit, changeDraft, cancelEdit, submitEdit } = useInlineMessageEdit(captureTurnSettings)
   const columnRef = useRef<HTMLDivElement | null>(null)
 
-  // Only the latest Turn changes during normal streaming, and ResizeObserver already
-  // handles height-only changes, so do not walk the full history on every text delta.
   const latestTurn = turns[turns.length - 1]
   const latestTurnItemCount = latestTurn?.items.length ?? 0
   const latestChannelStreamingLength = chat && latestTurn
@@ -155,10 +154,17 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
     (systemLabel?.length ?? 0)
 
   const resolvedViewportKey = viewportKey ?? JSON.stringify([workspacePath, activeThreadId])
-  const { scrollRef, showScrollButton, scrollToBottom, scrollController } = useTranscriptViewport(
+  const { scrollRef, showScrollButton, scrollToBottom, jumpToBottom, scrollController } = useTranscriptViewport(
     contentLength, resolvedViewportKey, turns.length > 0
   )
   const virtualListRef = useRef<VirtualizedTurnListHandle | null>(null)
+  const responseHosts = useMemo(() => {
+    const hosts = new Map<string, string>()
+    for (const [host, placement] of responses) {
+      for (const turn of placement.leading) hosts.set(turn.id, host)
+    }
+    return hosts
+  }, [responses])
   const scrollToTurn = useCallback(
     (turnId: string, options?: ScrollToTurnOptions) =>
       virtualListRef.current?.scrollToTurn(turnId, options) ?? Promise.resolve(null),
@@ -169,13 +175,31 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
     [visibleTurnIds]
   )
   const revealFindTurn = useCallback(
-    (turnId: string) => scrollToTurn(turnId, { align: 'center', behavior: 'instant' }),
+    (turnId: string, signal?: AbortSignal, response?: boolean) =>
+      scrollToTurn(turnId, { align: 'center', signal, response }),
     [scrollToTurn]
   )
-  useAutomationRunReveal(scrollRef, scrollToTurn)
-  useToolCallReveal(scrollRef, scrollToTurn)
-  useHistoryGapLoading(scrollRef, historyGaps, turns.length)
-  useScrollToLatestOnSend(sendScrollRequest, scrollToBottom)
+  const cancelReveal = useCallback(() => {
+    if (scrollRef.current) cancelTurnReveal(scrollRef.current)
+  }, [scrollRef])
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current!
+    scroll.addEventListener('dc-turn-reveal', scrollController.holdViewport)
+    const unsubscribe = scrollController.subscribeUserScroll(cancelReveal)
+    return () => {
+      unsubscribe()
+      scroll.removeEventListener('dc-turn-reveal', scrollController.holdViewport)
+      cancelTurnReveal(scroll)
+    }
+  }, [scrollController, scrollRef, cancelReveal, resolvedViewportKey])
+  useAutomationRunReveal(scrollRef, chat ? undefined : scrollToTurn)
+  useToolCallReveal(scrollRef, chat ? undefined : scrollToTurn)
+  useHistoryGapLoading(scrollRef, historyGaps, turns.length, chat ? undefined : virtualListRef)
+  const followSend = useCallback(() => {
+    cancelReveal()
+    scrollToBottom()
+  }, [cancelReveal, scrollToBottom])
+  useScrollToLatestOnSend(sendScrollRequest, followSend)
   const persistentWorkingStartedAt = useMemo(() => {
     if (chat || !persistentWorking || turnStatus !== 'running') return null
     const active = activeTurnId ? turns.find((turn) => turn.id === activeTurnId) : undefined
@@ -185,8 +209,6 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
     }
     return turns[turns.length - 1]?.startedAt ?? null
   }, [activeTurnId, chat, persistentWorking, turnStatus, turns])
-  // The dock floats over the bottom of the scroll region, so its height is reserved
-  // below the last message and the scroll-to-bottom button is lifted by the same amount.
   const dockHeightPx = estimateQueuedInputDockHeightPx(queuedInputCount)
   const floatingPillVisible = changesPillVisible || persistentWorkingStartedAt !== null
   const floatingPillBottomPx = dockHeightPx + (dockHeightPx > 0 ? SCROLL_BUTTON_DOCK_GAP_PX : CHANGES_PILL_BOTTOM_GAP_PX)
@@ -196,96 +218,57 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
     + (floatingPillVisible ? CHANGES_PILL_CELL_PX : 0)
   const bottomClearancePx = MESSAGE_STREAM_BOTTOM_BASE_PX + dockHeightPx
 
-  interface RenderedTurnEntry extends TurnVirtualEntry {
-    readonly turn: ConversationTurn
-    readonly idx: number
-    readonly isActiveTurn: boolean
-    readonly gapId: number | undefined
-    readonly leadingTurns: readonly ConversationTurn[]
-    readonly absorbed: boolean
-    readonly showTurn: boolean
-  }
-
-  const turnEntries = useMemo<RenderedTurnEntry[]>(() => {
-    if (chat) return []
-    const items: RenderedTurnEntry[] = []
-    for (let idx = 0; idx < turns.length; idx++) {
-      const turn = turns[idx]
-      const isActiveTurn = turn.id === activeTurnId
-      const gapId = gapIdBeforeTurn.get(turn.id)
-      const response = responses.get(turn.id)
-      const absorbed = response?.absorbed === true
-      const openingMessage = turn.items.find(isVisibleUserMessage)
-      const showTurn = visibleTurnIds.has(turn.id) &&
-        (!absorbed || openingMessage != null || getTurnContextHandoff(turn) != null)
-      if (!showTurn && gapId === undefined) continue
-      const submissionId = openingMessage?.clientUserMessageId
-      items.push({
-        key: submissionId ? `submission-${submissionId}` : turn.id,
-        turnId: turn.id,
-        turn,
-        idx,
-        isActiveTurn,
-        gapId,
-        leadingTurns: response?.leading ?? NO_LEADING_TURNS,
-        absorbed,
-        showTurn,
-        estimatedHeightPx: !showTurn ? 144 : (gapId !== undefined ? 424 : undefined)
-      })
-    }
-    return items
-  }, [activeTurnId, chat, gapIdBeforeTurn, responses, turns, visibleTurnIds])
+  const turnEntries = useMemo(() => chat ? [] : buildTurnEntries(turns, visibleTurnIds, responses, gapIdBeforeTurn),
+    [chat, gapIdBeforeTurn, responses, turns, visibleTurnIds])
 
   const lastVisibleTurn = visibleTurns.at(-1)
   const firstVisibleTurn = visibleTurns[0]
 
   const renderTurnEntry = useCallback((entry: RenderedTurnEntry) => {
-    const { turn, idx, isActiveTurn, gapId, leadingTurns, absorbed, showTurn } = entry
+    if (entry.gapId !== undefined) {
+      return <div className="dc-conversation-history-gap" data-history-gap={entry.gapId} aria-hidden="true" />
+    }
+    const { turn, idx, leadingTurns, absorbed } = entry
+    const isActiveTurn = turn.id === activeTurnId
     return (
-      <>
-        {gapId !== undefined && (
-          <div className="dc-conversation-history-gap" data-history-gap={gapId} aria-hidden="true" />
-        )}
-        {showTurn && (
-          <div
-            data-turn-id={turn.id}
-            className="dc-conversation-turn-shell"
-            data-active={isActiveTurn ? 'true' : undefined}
-          >
-            <TurnBlock
-              turn={turn}
-              leadingTurns={leadingTurns}
-              absorbed={absorbed}
-              streamingMessage={isActiveTurn ? streamingMessage : ''}
-              streamingReasoning={isActiveTurn ? streamingReasoning : ''}
-              isRunning={
-                (turnStatus === 'running' || turnStatus === 'waitingInput' || turnStatus === 'waitingApproval') &&
-                isActiveTurn
-              }
-              showWorkingLine={
-                turnStatus === 'running' &&
-                isActiveTurn &&
-                !systemLabel &&
-                !waitingOnThreadOffer
-              }
-              isActiveTurn={isActiveTurn}
-              isLastTurn={idx === turns.length - 1}
-              isLastVisibleTurn={turn === lastVisibleTurn}
-              systemLabel={turn === lastVisibleTurn ? systemLabel : null}
-              isFirstTurn={turn === firstVisibleTurn && threadStartLoaded}
-              threadOrigin={threadOrigin}
-              isIdle={turnStatus === 'idle'}
-              editing={editing}
-              onStartEdit={(item) => startEdit(turn, item)}
-              onDraftChange={changeDraft}
-              onCancelEdit={cancelEdit}
-              onSubmitEdit={() => { void submitEdit() }}
-            />
-          </div>
-        )}
-      </>
+      <div
+        data-turn-id={turn.id}
+        className="dc-conversation-turn-shell"
+        data-active={isActiveTurn ? 'true' : undefined}
+      >
+        <TurnBlock
+          turn={turn}
+          leadingTurns={leadingTurns}
+          absorbed={absorbed}
+          streamingMessage={isActiveTurn ? streamingMessage : ''}
+          streamingReasoning={isActiveTurn ? streamingReasoning : ''}
+          isRunning={
+            (turnStatus === 'running' || turnStatus === 'waitingInput' || turnStatus === 'waitingApproval') &&
+            isActiveTurn
+          }
+          showWorkingLine={
+            turnStatus === 'running' &&
+            isActiveTurn &&
+            !systemLabel &&
+            !waitingOnThreadOffer
+          }
+          isActiveTurn={isActiveTurn}
+          isLastTurn={idx === turns.length - 1}
+          isLastVisibleTurn={turn === lastVisibleTurn}
+          systemLabel={turn === lastVisibleTurn ? systemLabel : null}
+          isFirstTurn={turn === firstVisibleTurn && threadStartLoaded}
+          threadOrigin={threadOrigin}
+          isIdle={turnStatus === 'idle'}
+          editing={editing}
+          onStartEdit={(item) => startEdit(turn, item)}
+          onDraftChange={changeDraft}
+          onCancelEdit={cancelEdit}
+          onSubmitEdit={() => { void submitEdit() }}
+        />
+      </div>
     )
   }, [
+    activeTurnId,
     cancelEdit,
     changeDraft,
     editing,
@@ -320,6 +303,7 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
           getContainer={() => scrollRef.current}
           contentKey={contentLength}
           turns={chat ? undefined : turns}
+          visibleTurns={visibleTurns}
           activeTurnId={activeTurnId}
           streamingMessage={streamingMessage}
           revealTurn={chat ? undefined : revealFindTurn}
@@ -344,6 +328,8 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
               scrollController={scrollController}
               renderEntry={renderTurnEntry}
               handleRef={virtualListRef}
+              responseHosts={responseHosts}
+              editingKey={editing ? turnEntries.find(entry => entry.gapId === undefined && entry.turnId === editing.turnId)?.key : undefined}
             />
           )}
 
@@ -398,7 +384,7 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
 
         {showScrollButton && (
           <ScrollToBottomButton
-            onClick={scrollToBottom}
+            onClick={() => { cancelReveal(); jumpToBottom() }}
             bottomOffsetPx={scrollButtonBottomOffsetPx}
             working={turnStatus === 'running' && !waitingOnThreadOffer}
           />
@@ -407,8 +393,6 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
     </div>
   )
 }
-
-const NO_LEADING_TURNS: readonly ConversationTurn[] = []
 
 interface TurnBlockProps {
   turn: ConversationTurn

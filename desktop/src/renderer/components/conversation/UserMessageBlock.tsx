@@ -323,7 +323,7 @@ export function UserMessageBlock({
           </div>
         )}
         {questionReplies && (
-          <div className={css.questionReplies}>
+          <div className={css.questionReplies} data-find-segment={messageId}>
             {questionReplies.map((reply, index) => (
               <div key={index} className={css.questionReply}>
                 <span className={css.questionReplyQuestion}>{reply.question}</span>
@@ -333,7 +333,7 @@ export function UserMessageBlock({
           </div>
         )}
         {!questionReplies && textSegments.length > 0 && (
-          <span>
+          <span data-find-segment={editing ? undefined : messageId}>
             {textSegments.map((seg, idx) =>
               seg.type === 'text' ? (
                 <span key={`t-${idx}`}>{seg.value}</span>

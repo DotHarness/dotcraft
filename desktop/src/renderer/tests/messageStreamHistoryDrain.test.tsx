@@ -127,6 +127,13 @@ describe('MessageStream history', () => {
     expect(server.turnsListCalls()).toHaveLength(headReads + 1)
   })
 
+  it('loads an unmounted gap after one jump without waiting for another scroll', async () => {
+    const stream = await renderOpenedThread(server, 1200)
+    expect(stream.querySelector('[data-history-gap]')).toBeNull()
+    await act(async () => { stream.scrollTop = 300 })
+    await waitFor(() => expect(loadedTurnIds()).toEqual(turnRange(3, 12)))
+  })
+
   it('keeps the visible turn in place when a page lands above it', async () => {
     const stream = await renderOpenedThread(server, 300)
     const release = server.holdNextTurnsList()
