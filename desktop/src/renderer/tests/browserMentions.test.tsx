@@ -27,9 +27,9 @@ describe('browser mentions', () => {
     expect(segmentsFromNativeInputParts(inputParts)[0]).toEqual({ type: 'browserRef', family: 'edge' })
   })
 
-  it('shows a mention of another plugin by its name', () => {
+  it('restores a mention of another plugin as a pluginRef chip', () => {
     expect(segmentsFromNativeInputParts([{ type: 'mentionRef', name: 'Demo', path: 'plugin://demo@market' }]))
-      .toEqual([{ type: 'text', value: '@Demo' }])
+      .toEqual([{ type: 'pluginRef', pluginKey: 'demo@market', name: 'Demo' }])
   })
 
   it('restores the chip from history and from its serialized link', () => {

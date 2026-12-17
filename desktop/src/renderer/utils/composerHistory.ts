@@ -7,6 +7,7 @@ import { projectInputParts } from './inputPresentation'
 import { splitProjectMentions } from './projectReferences'
 import { splitThreadMentions } from './threadReferences'
 import { browserFamilyFromMentionPath } from './browserMentions'
+import { pluginKeyFromMentionPath } from './pluginMentions'
 import { loadLocalImageDataUrl } from '../components/conversation/imagePreview/galleryImages'
 import { isVisibleUserMessage } from './visibleUserMessage'
 import { parseAsyncQuestionReply } from './asyncQuestions'
@@ -82,7 +83,12 @@ function inputPartsToComposerSegments(parts: InputPart[]): ComposerDraftSegment[
         break
       case 'mentionRef': {
         const family = browserFamilyFromMentionPath(part.path)
-        if (family) segments.push({ type: 'browser', family })
+        if (family) {
+          segments.push({ type: 'browser', family })
+        } else {
+          const pluginKey = pluginKeyFromMentionPath(part.path)
+          if (pluginKey) segments.push({ type: 'plugin', pluginKey, name: part.name })
+        }
         break
       }
       default:

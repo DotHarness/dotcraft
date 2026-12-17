@@ -7,3 +7,4 @@ export type ComposerDraftSegment =
   | { type: 'thread'; threadId: string; title: string; projectId?: string }
   | { type: 'project'; projectId: string; name: string }
   | { type: 'browser'; family: BrowserFamily }
+  | { type: 'plugin'; pluginKey: string; name: string }

@@ -44,7 +44,8 @@ export function PluginManageSurface({
   onOpenPlugin,
   onInstallPlugin,
   onTogglePlugin,
-  onToggleSkill
+  onToggleSkill,
+  scrollContainerRef
 }: {
   surface: Surface
   pluginManagement: boolean
@@ -68,6 +69,7 @@ export function PluginManageSurface({
   onInstallPlugin: (plugin: PluginEntry) => void
   onTogglePlugin: (plugin: PluginEntry, enabled: boolean) => void
   onToggleSkill: (skill: SkillEntry, enabled: boolean) => void
+  scrollContainerRef?: (element: HTMLElement | null) => void
 }): JSX.Element {
   const t = useT()
   return (
@@ -104,6 +106,7 @@ export function PluginManageSurface({
           onOpen={onOpenPlugin}
           onInstall={onInstallPlugin}
           onToggle={onTogglePlugin}
+          scrollContainerRef={scrollContainerRef}
         />
       ) : (
         <SkillsManageList
@@ -215,7 +218,8 @@ function PluginsManageList({
   pendingPluginIds,
   onOpen,
   onInstall,
-  onToggle
+  onToggle,
+  scrollContainerRef
 }: {
   pluginManagement: boolean
   loading: boolean
@@ -226,11 +230,12 @@ function PluginsManageList({
   onOpen: (plugin: PluginEntry) => void
   onInstall: (plugin: PluginEntry) => void
   onToggle: (plugin: PluginEntry, enabled: boolean) => void
+  scrollContainerRef?: (element: HTMLElement | null) => void
 }): JSX.Element {
   const t = useT()
 
   return (
-    <CatalogScrollArea variant="manage">
+    <CatalogScrollArea ref={scrollContainerRef} variant="manage">
       {!pluginManagement && <p style={emptyText}>{t('plugins.unavailable')}</p>}
       {loading && (
         <SkeletonList

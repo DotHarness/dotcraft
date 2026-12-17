@@ -87,7 +87,8 @@ export function PluginBrowseSurface({
   onRefreshMarketplace,
   onRemoveMarketplace,
   onCloseAddMarketplace,
-  onMarketplaceAdded
+  onMarketplaceAdded,
+  scrollContainerRef
 }: {
   surface: Surface
   pluginManagement: boolean
@@ -120,6 +121,7 @@ export function PluginBrowseSurface({
   onRemoveMarketplace: (marketplace: MarketplaceEntry) => void
   onCloseAddMarketplace: () => void
   onMarketplaceAdded: (marketplace: MarketplaceEntry, alreadyAdded: boolean) => void
+  scrollContainerRef?: (element: HTMLElement | null) => void
 }): JSX.Element {
   const t = useT()
   return (
@@ -186,7 +188,7 @@ export function PluginBrowseSurface({
           />
         </div>
       </header>
-      <CatalogScrollArea>
+      <CatalogScrollArea ref={scrollContainerRef}>
         {!pluginManagement && <p style={emptyText}>{t('plugins.unavailable')}</p>}
         {loading && <SkeletonCatalogGrid ariaLabel={t('plugins.loading')} />}
         {error && <p style={{ ...emptyText, color: 'var(--error)' }} role="alert">{error}</p>}

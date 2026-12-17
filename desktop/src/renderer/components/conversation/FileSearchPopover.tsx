@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Folder, Globe, MessageSquare, MessagesSquare } from 'lucide-react'
+import { Folder, Globe, MessageSquare, MessagesSquare, Plug } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import { useLinkedChats } from '../../stores/linkedChatsStore'
 import { useThreadStore } from '../../stores/threadStore'
@@ -21,7 +21,11 @@ import { FileTypeIcon } from '../ui/FileTypeIcon'
 import type { ThreadMentionSource } from './useComposerThreadReferences'
 import type { ProjectMentionSource } from './useComposerProjectMentions'
 import type { BrowserMentionSource } from './useComposerBrowserMentions'
+import type { PluginMentionSource } from './useComposerPluginMentions'
 import { BROWSER_MENTION_NAMES } from '../../utils/browserMentions'
+import { searchPluginMentions } from '../../utils/pluginMentions'
+import { pluginIconUrl, pluginSourceLabel, pluginSubtitle, pluginTitle } from '../plugins/PluginCatalogItem'
+import type { PluginEntry } from '../../stores/pluginStore'
 import { BROWSER_LOGO_URLS } from '../ui/browserLogos'
 import type { BrowserFamily } from '../../../shared/chromeSetup'
 import { useThreadContentSearch } from './useThreadContentSearch'
@@ -56,6 +60,7 @@ type MentionEntry =
   | { kind: 'file'; file: FileMatch }
   | { kind: 'thread'; thread: ThreadSummary; projectId?: string; projectName?: string; status?: 'running' | 'waiting' }
   | { kind: 'browser'; family: BrowserFamily }
+  | { kind: 'plugin'; plugin: PluginEntry }
 
 interface FileSearchPopoverProps {
   query: string
@@ -68,6 +73,7 @@ interface FileSearchPopoverProps {
   projectMentions?: ProjectMentionSource
   threadMentions?: ThreadMentionSource
   browserMentions?: BrowserMentionSource
+  pluginMentions?: PluginMentionSource
 }
 
 export function FileSearchPopover({
@@ -80,7 +86,8 @@ export function FileSearchPopover({
   disableFileMentions = false,
   projectMentions,
   threadMentions,
-  browserMentions
+  browserMentions,
+  pluginMentions
 }: FileSearchPopoverProps): JSX.Element | null {
   const t = useT()
   const crossProject = threadMentions?.crossProject === true
@@ -161,20 +168,35 @@ export function FileSearchPopover({
       .map((family) => ({ kind: 'browser', family }))
   }, [browserMentions?.browsers, query])
 
+  const pluginEntries = useMemo<MentionEntry[]>(
+    () => searchPluginMentions(pluginMentions?.plugins ?? [], query).map((plugin): MentionEntry => ({ kind: 'plugin', plugin })),
+    [pluginMentions?.plugins, query]
+  )
+
+  const showSections = grouped || pluginEntries.length > 0 || browserEntries.length > 0
+
   const entries = useMemo<MentionEntry[]>(() => {
     if (grouped) {
       const chatEntries = crossProject
         ? crossProjectThreadEntries
         : localThreads.map((thread): MentionEntry => ({ kind: 'thread', thread }))
-      return [...projectEntries, ...chatEntries, ...browserEntries]
+      return [...projectEntries, ...chatEntries, ...pluginEntries, ...browserEntries]
     }
-    return [...browserEntries, ...mergeMentionEntries(files, localThreads, query)]
-  }, [browserEntries, crossProject, crossProjectThreadEntries, files, grouped, localThreads, projectEntries, query])
+    if (showSections) {
+      const chatEntries = localThreads.map((thread): MentionEntry => ({ kind: 'thread', thread }))
+      const fileEntries = files.map((file): MentionEntry => ({ kind: 'file', file }))
+      return [...pluginEntries, ...browserEntries, ...chatEntries, ...fileEntries]
+    }
+    return mergeMentionEntries(files, localThreads, query)
+  }, [browserEntries, crossProject, crossProjectThreadEntries, files, grouped, localThreads, pluginEntries, projectEntries, query, showSections])
 
   const loadBrowsers = browserMentions?.load
+  const loadPlugins = pluginMentions?.load
   useEffect(() => {
-    if (visible) loadBrowsers?.()
-  }, [loadBrowsers, visible])
+    if (!visible) return
+    loadBrowsers?.()
+    loadPlugins?.()
+  }, [loadBrowsers, loadPlugins, visible])
   const entryCount = entries.length
 
   const clearPoll = useCallback((): void => {
@@ -277,6 +299,7 @@ export function FileSearchPopover({
         e.stopPropagation()
         const entry = entries[highlight]
         if (entry?.kind === 'project') projectMentions?.onSelect(entry.project)
+        else if (entry?.kind === 'plugin') pluginMentions?.onSelect(entry.plugin)
         else if (entry?.kind === 'browser') browserMentions?.onSelect(entry.family)
         else if (entry?.kind === 'thread') threadMentions?.onSelect(entry.thread, entry.projectId)
         else if (entry && e.key === 'Tab' && entry.file.kind === 'dir') onComplete(fileReferencePath(entry.file))
@@ -285,15 +308,17 @@ export function FileSearchPopover({
     }
     window.addEventListener('keydown', onKey, true)
     return () => { window.removeEventListener('keydown', onKey, true) }
-  }, [visible, entryCount, entries, highlight, onSelect, onComplete, onDismiss, projectMentions, threadMentions, browserMentions])
+  }, [visible, entryCount, entries, highlight, onSelect, onComplete, onDismiss, projectMentions, threadMentions, browserMentions, pluginMentions])
 
   if (!visible) return null
 
   const sectionLabelFor = (kind: MentionEntry['kind']): string | null => {
-    if (!grouped) return null
+    if (!showSections) return null
     if (kind === 'project') return t('fileSearch.sectionProjects')
-    if (kind === 'thread') return t('fileSearch.sectionChats')
+    if (kind === 'plugin') return t('fileSearch.sectionPlugins')
     if (kind === 'browser') return t('fileSearch.sectionBrowsers')
+    if (kind === 'thread') return t('fileSearch.sectionChats')
+    if (kind === 'file') return t('fileSearch.sectionFiles')
     return null
   }
 
@@ -327,7 +352,7 @@ export function FileSearchPopover({
         </div>
       )}
       {entries.map((entry, i) => {
-        const showSection = grouped && (i === 0 || entries[i - 1]?.kind !== entry.kind)
+        const showSection = showSections && (i === 0 || entries[i - 1]?.kind !== entry.kind)
         const sectionLabel = showSection ? sectionLabelFor(entry.kind) : null
         const row = entry.kind === 'project' ? (
           <ActionTooltip label={entry.project.detail || entry.project.name} wrapperStyle={{ display: 'block', width: '100%' }}>
@@ -358,7 +383,37 @@ export function FileSearchPopover({
               )}
             </button>
           </ActionTooltip>
-        ) : entry.kind === 'browser' ? (
+        ) : entry.kind === 'plugin' ? (() => {
+          const iconUrl = pluginIconUrl(entry.plugin)
+          const title = pluginTitle(entry.plugin)
+          const detail = pluginSubtitle(entry.plugin) || pluginSourceLabel(entry.plugin)
+          return (
+            <button
+              type="button"
+              role="option"
+              data-entry-index={i}
+              aria-selected={i === highlight}
+              onMouseEnter={() => { setHighlight(i) }}
+              onClick={() => { pluginMentions?.onSelect(entry.plugin) }}
+              className="dotcraft-sidebar-row-radius"
+              style={mentionRowStyle(i === highlight)}
+            >
+              <MentionRowIcon tint={iconUrl ? undefined : 'var(--ref-base)'}>
+                {iconUrl
+                  ? <img src={iconUrl} alt="" width={16} height={16} style={{ borderRadius: 4, objectFit: 'contain' }} />
+                  : <Plug size={15} strokeWidth={2} aria-hidden />}
+              </MentionRowIcon>
+              <span style={detail ? mentionRowNameStyle : { ...mentionRowNameStyle, maxWidth: '100%', flexShrink: 1 }}>
+                {highlightMatch(title, query)}
+              </span>
+              {detail && (
+                <span style={mentionRowDescStyle}>
+                  {highlightMatch(detail, query)}
+                </span>
+              )}
+            </button>
+          )
+        })() : entry.kind === 'browser' ? (
           <button
             type="button"
             role="option"
@@ -372,7 +427,7 @@ export function FileSearchPopover({
             <MentionRowIcon>
               <img src={BROWSER_LOGO_URLS[entry.family]} alt="" width={16} height={16} />
             </MentionRowIcon>
-            <span style={mentionRowNameStyle}>{BROWSER_MENTION_NAMES[entry.family]}</span>
+            <span style={mentionRowNameStyle}>{highlightMatch(BROWSER_MENTION_NAMES[entry.family], query)}</span>
             <span style={mentionRowDescStyle}>{t('settings.tab.computerControl')}</span>
           </button>
         ) : entry.kind === 'thread' ? (
@@ -430,9 +485,11 @@ export function FileSearchPopover({
 
         const key = entry.kind === 'project'
           ? `project:${entry.project.projectId}`
-          : entry.kind === 'browser'
-            ? `browser:${entry.family}`
-            : entry.kind === 'thread'
+          : entry.kind === 'plugin'
+            ? `plugin:${entry.plugin.key}`
+            : entry.kind === 'browser'
+              ? `browser:${entry.family}`
+              : entry.kind === 'thread'
               ? `thread:${entry.projectId ?? ''}:${entry.thread.id}`
               : `${entry.file.kind ?? 'file'}:${entry.file.relativePath}`
 

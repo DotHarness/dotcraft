@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, ComponentPropsWithoutRef, CSSProperties, MouseEvent, ReactNode } from 'react'
 import { Check, ChevronDown, ChevronRight, ListFilter, Search } from 'lucide-react'
-import { Fragment, useState } from 'react'
+import { forwardRef, Fragment, useState } from 'react'
 import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
@@ -401,20 +401,21 @@ interface CatalogScrollAreaProps extends ComponentPropsWithoutRef<'main'> {
 }
 
 /** Persistent catalog body with stable space for a classic vertical scrollbar. */
-export function CatalogScrollArea({
+export const CatalogScrollArea = forwardRef<HTMLElement, CatalogScrollAreaProps>(function CatalogScrollArea({
   variant = 'browse',
   className,
   style,
   ...props
-}: CatalogScrollAreaProps): JSX.Element {
+}, ref): JSX.Element {
   return (
     <main
+      ref={ref}
       {...props}
       className={className ? `dc-scrollbar-stable ${className}` : 'dc-scrollbar-stable'}
       style={{ ...styles[variant === 'browse' ? 'browseMain' : 'manageMain'], ...style }}
     />
   )
-}
+})
 
 // Every element on a catalog surface reads its column from here, so a new one
 // cannot land at the width of its scroll container by leaving the width out.

@@ -9,6 +9,7 @@ import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
 import { buildThreadReferencesContext, formatThreadMention, mentionedThreads } from './threadReferences'
 import { buildProjectReferencesContext, formatProjectMention, mentionedProjects, type ProjectReferenceContextItem } from './projectReferences'
 import { BROWSER_MENTION_NAMES, browserMentionPath } from './browserMentions'
+import { pluginMentionPath } from './pluginMentions'
 
 interface BuildComposerInputPartsArgs {
   text: string
@@ -48,6 +49,8 @@ function segmentsToInputParts(segments: ComposerDraftSegment[]): InputPart[] {
         return [{ type: 'text', text: formatProjectMention(segment.projectId, segment.name) } satisfies InputPart]
       case 'browser':
         return [{ type: 'mentionRef', name: BROWSER_MENTION_NAMES[segment.family], path: browserMentionPath(segment.family) } satisfies InputPart]
+      case 'plugin':
+        return [{ type: 'mentionRef', name: segment.name, path: pluginMentionPath(segment.pluginKey) } satisfies InputPart]
       default:
         return []
     }

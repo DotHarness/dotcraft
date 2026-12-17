@@ -32,7 +32,7 @@ const MAX_TEXT_LEN = 100_000
 const PLACEHOLDER = 'Ask DotCraft anything…'
 const EMPTY_REF_CATALOG: ComposerRefCatalog = {}
 
-type RefType = 'file' | 'skill' | 'thread' | 'project' | 'browser'
+type RefType = 'file' | 'skill' | 'thread' | 'project' | 'browser' | 'plugin'
 type RichInputContent = string | { text?: string; segments?: ComposerDraftSegment[] }
 type SelectionRange = { start: number; end: number }
 
@@ -54,6 +54,7 @@ export interface RichInputAreaHandle extends RichInputDictationHandle {
   insertThreadTagAtSelection: (threadId: string, title: string, projectId?: string) => void
   insertProjectTag: (projectId: string, name: string) => void
   insertBrowserTag: (family: BrowserFamily) => void
+  insertPluginTag: (pluginKey: string, name: string) => void
   /** Replace editor content from stored draft data. */
   setContent: (content: RichInputContent) => void
   /** Replace editor content with plain text (used for composer prefill). */
@@ -718,6 +719,17 @@ export const RichInputArea = forwardRef(function RichInputArea(
       [replaceQueryRangeWithRef]
     )
 
+    const insertPluginTag = useCallback(
+      (pluginKey: string, name: string): void => {
+        const el = editorRef.current
+        if (!el) return
+        const parsed = parseAtQuery(textBeforeCaretForTriggers(el))
+        if (!parsed) return
+        replaceQueryRangeWithRef('plugin', pluginKey, parsed, '@', name)
+      },
+      [replaceQueryRangeWithRef]
+    )
+
     const { insertFileTagAtSelection, insertThreadTagAtSelection } = useRichInputSelectionReferences({
       editorRef,
       disabled,
@@ -841,6 +853,7 @@ export const RichInputArea = forwardRef(function RichInputArea(
         insertThreadTagAtSelection,
         insertProjectTag,
         insertBrowserTag,
+        insertPluginTag,
         setContent,
         setPlainText,
         beginDictation: (start) => dictation.beginDictation(start),
@@ -870,6 +883,7 @@ export const RichInputArea = forwardRef(function RichInputArea(
         insertThreadTagAtSelection,
         insertProjectTag,
         insertBrowserTag,
+        insertPluginTag,
         setContent,
         setPlainText
       ]

@@ -72,6 +72,7 @@ import { GoalComposePill } from './GoalComposePill'
 import { FileSearchPopover } from './FileSearchPopover'
 import { useComposerThreadReferences } from './useComposerThreadReferences'
 import { useComposerBrowserMentions } from './useComposerBrowserMentions'
+import { useComposerPluginMentions } from './useComposerPluginMentions'
 import { AttachmentStrip } from './AttachmentStrip'
 import { ComposerContextAttachments } from './ComposerContextAttachments'
 import { ComposerCommandTrigger } from './ComposerCommandTrigger'
@@ -231,6 +232,7 @@ function ConversationWelcomeCore({
   const voiceLive = useMemo(() => richInputVoiceLive(richRef), [])
   const threadReferences = useComposerThreadReferences(null, richRef)
   const browserMentions = useComposerBrowserMentions(richRef)
+  const pluginMentions = useComposerPluginMentions(richRef)
   const voiceRecording = useVoiceStore((state) => state.recording?.threadId === voiceThreadId)
   const voiceIntent = useVoiceStore((state) => voiceProcessingIntent(state.snapshot, state.finalizing, voiceThreadId))
   const voiceProcessing = voiceIntent != null
@@ -1175,6 +1177,7 @@ function ConversationWelcomeCore({
                       }}
                       threadMentions={threadReferences.mentions}
                       browserMentions={browserMentions}
+                      pluginMentions={pluginMentions}
                     />
                     <LiveTranscriptEditorFrame threadId={voiceThreadId}>
                       <RichInputArea

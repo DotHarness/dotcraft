@@ -3,6 +3,7 @@ import type { InputPart } from '../../types/conversation'
 import { splitProjectMentions } from '../../utils/projectReferences'
 import { splitThreadMentions } from '../../utils/threadReferences'
 import { browserFamilyFromMentionPath, splitBrowserMentions } from '../../utils/browserMentions'
+import { pluginKeyFromMentionPath, splitPluginMentions } from '../../utils/pluginMentions'
 import type { BrowserFamily } from '../../../shared/chromeSetup'
 import { serializeSkillMarker } from './richInputSerialization'
 
@@ -14,6 +15,7 @@ export type UserMessageSegment =
   | { type: 'threadRef'; threadId: string; title: string; projectId?: string }
   | { type: 'projectRef'; projectId: string; name: string }
   | { type: 'browserRef'; family: BrowserFamily }
+  | { type: 'pluginRef'; pluginKey: string; name: string }
 
 interface Match {
   type: 'file' | 'url' | 'skill'
@@ -146,7 +148,9 @@ export function parseUserMessageSegments(text: string): UserMessageSegment[] {
       ? [{ type: 'projectRef', projectId: projPiece.projectId, name: projPiece.name }]
       : splitBrowserMentions(projPiece.value).flatMap((part): UserMessageSegment[] => part.type === 'browser'
         ? [{ type: 'browserRef', family: part.family }]
-        : parseMarkerSegments(part.value))))
+        : splitPluginMentions(part.value).flatMap((pluginPart): UserMessageSegment[] => pluginPart.type === 'plugin'
+          ? [{ type: 'pluginRef', pluginKey: pluginPart.pluginKey, name: pluginPart.name }]
+          : parseMarkerSegments(pluginPart.value)))))
 }
 
 function parseMarkerSegments(text: string): UserMessageSegment[] {
@@ -207,7 +211,12 @@ export function segmentsFromNativeInputParts(parts: InputPart[]): UserMessageSeg
         break
       case 'mentionRef': {
         const family = browserFamilyFromMentionPath(part.path)
-        out.push(family ? { type: 'browserRef', family } : { type: 'text', value: `@${part.name}` })
+        if (family) {
+          out.push({ type: 'browserRef', family })
+        } else {
+          const pluginKey = pluginKeyFromMentionPath(part.path)
+          out.push(pluginKey ? { type: 'pluginRef', pluginKey, name: part.name } : { type: 'text', value: `@${part.name}` })
+        }
         break
       }
       default:

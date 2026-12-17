@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AtSign, FolderInput, Store } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
 import {
@@ -18,6 +18,7 @@ import { useUIStore } from '../../stores/uiStore'
 import { ChannelsView } from '../channels/ChannelsView'
 import { isChannelOnlyPlugin } from '../channels/channelPluginModel'
 import { addToast } from '../../stores/toastStore'
+import { useSavedScrollRestoration } from '../../utils/scrollRestoration'
 import { stripYamlFrontmatter } from '../../utils/skillMarkdown'
 import { useConfirmDialog } from '../ui/ConfirmDialog'
 import { projectLabel, useWorkspaceProjectChoices, workspaceSlug } from '../conversation/workspaceProjectMenu'
@@ -129,6 +130,16 @@ export function PluginsView(): JSX.Element {
   const [addMarketplaceOpen, setAddMarketplaceOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [pluginSkillPreview, setPluginSkillPreview] = useState<PluginSkillPreview | null>(null)
+  const { scrollRef: browseScrollRef, resetScroll: resetBrowseScroll } = useSavedScrollRestoration('plugins:browse')
+  const { scrollRef: manageScrollRef, resetScroll: resetManageScroll } = useSavedScrollRestoration('plugins:manage')
+  const prevConnectionEpochRef = useRef(connectionEpoch)
+
+  useEffect(() => {
+    if (prevConnectionEpochRef.current === connectionEpoch) return
+    prevConnectionEpochRef.current = connectionEpoch
+    resetBrowseScroll()
+    resetManageScroll()
+  }, [connectionEpoch, resetBrowseScroll, resetManageScroll])
 
   useEffect(() => {
     if (pluginManagementCapability) void fetchPlugins()
@@ -609,8 +620,12 @@ export function PluginsView(): JSX.Element {
           skillQuery={skillManageQuery}
           onBack={() => setMode('browse')}
           onSurfaceChange={setSurface}
-          onPluginQueryChange={setManagePluginQuery}
+          onPluginQueryChange={(next) => {
+            setManagePluginQuery(next)
+            resetManageScroll()
+          }}
           onSkillQueryChange={setSkillManageQuery}
+          scrollContainerRef={manageScrollRef}
           onOpenPlugin={(plugin) => void selectPlugin(plugin.key)}
           onInstallPlugin={setInstallTarget}
           onTogglePlugin={(plugin, enabled) => void handleToggleEnabled(plugin, enabled)}
@@ -649,10 +664,20 @@ export function PluginsView(): JSX.Element {
       installDialog={installDialog}
       onSurfaceChange={setSurface}
       onRefresh={() => void handleRefreshMarketplace()}
-      onManage={() => { setManagePluginQuery(''); setMode('manage') }}
-      onQueryChange={setBrowseQuery}
-      onPublisherFilterChange={setPublisherFilter}
-      onCategoryFilterChange={setCategoryFilter}
+      onManage={() => { setManagePluginQuery(''); resetManageScroll(); setMode('manage') }}
+      onQueryChange={(next) => {
+        setBrowseQuery(next)
+        resetBrowseScroll()
+      }}
+      onPublisherFilterChange={(next) => {
+        setPublisherFilter(next)
+        resetBrowseScroll()
+      }}
+      onCategoryFilterChange={(next) => {
+        setCategoryFilter(next)
+        resetBrowseScroll()
+      }}
+      scrollContainerRef={browseScrollRef}
       onOpenPlugin={(plugin) => void selectPlugin(plugin.key)}
       onTryPlugin={stagePluginTryInChat}
       onInstallPlugin={setInstallTarget}

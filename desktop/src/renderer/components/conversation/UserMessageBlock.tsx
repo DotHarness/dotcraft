@@ -3,7 +3,7 @@ import { SentContextAttachments } from './SentContextAttachments'
 import css from './UserMessageBlock.module.css'
 import { displayAsyncQuestionReply, parseAsyncQuestionReply } from '../../utils/asyncQuestions'
 import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
-import { Copy, Image as ImageIcon, Pencil } from 'lucide-react'
+import { Copy, Image as ImageIcon, Pencil, Plug } from 'lucide-react'
 import { Textarea } from '../ui/Input'
 import { useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
@@ -30,6 +30,8 @@ import { ReferencePathContextMenu } from './ReferencePathContextMenu'
 import { FileRefChip } from './FileRefChip'
 import { BROWSER_LOGO_URLS } from '../ui/browserLogos'
 import { BROWSER_MENTION_NAMES } from '../../utils/browserMentions'
+import { usePluginStore } from '../../stores/pluginStore'
+import { pluginIconUrl } from '../plugins/PluginCatalogItem'
 import { SkillRefIcon } from './SkillRefIcon'
 import { InlineReferenceLink } from './InlineReferenceLink'
 import { openThread } from '../sidebar/projectConnectionActions'
@@ -370,6 +372,8 @@ export function UserMessageBlock({
                   <img className="dc-ref-skill-image" src={BROWSER_LOGO_URLS[seg.family]} alt="" />
                   {BROWSER_MENTION_NAMES[seg.family]}
                 </span>
+              ) : seg.type === 'pluginRef' ? (
+                <PluginRefChip key={`pl-${idx}-${seg.pluginKey}`} pluginKey={seg.pluginKey} name={seg.name} />
               ) : (
                 <SkillRefChip key={`s-${idx}-${seg.skillName}`} skillName={seg.skillName} />
               )
@@ -519,6 +523,21 @@ export function UserMessageBlock({
       )}
       {imagePreview.overlay}
     </>
+  )
+}
+
+function PluginRefChip({ pluginKey, name }: { pluginKey: string; name: string }): JSX.Element {
+  const iconUrl = usePluginStore((s) => {
+    const plugin = s.plugins.find((entry) => entry.key === pluginKey)
+    return plugin ? pluginIconUrl(plugin) : null
+  })
+  return (
+    <span className="dc-ref dc-ref-plugin dc-message-ref" title={`@${name}`}>
+      {iconUrl
+        ? <img className="dc-ref-skill-image" src={iconUrl} alt="" />
+        : <Plug size={12} strokeWidth={2.25} aria-hidden />}
+      {name}
+    </span>
   )
 }
 

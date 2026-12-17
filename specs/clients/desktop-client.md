@@ -905,14 +905,15 @@ A user can point the model at earlier chats of the current workspace from the we
 - Submission adds one `threadReferences` context ahead of the prompt, listing each mentioned thread once (excluding the target thread) under a header telling the model to call `ReadThread` first. Rendering and history restoration ignore that context; inline links restore the chips.
 - If the draft mentions a thread while the tools are unavailable, submission is refused and the draft kept.
 
-### 5.15.1 Browser Mentions
+### 5.15.1 Plugin and Browser Mentions
 
-A user can name the browser the agent should use by mentioning it in a local workspace composer.
+A user can point the agent at an installed, enabled plugin—or a specific browser—by mentioning it with `@` in a workspace composer.
 
-- The `@` menu lists Chrome and Edge above chats and files when the bundled Browser plugin is installed and enabled, the browser is installed, and its mention is turned on in Settings › Computer use. Mentions are on by default. Remote workspace composers offer no browsers.
-- A query filters browsers by their short name. Each browser row shows its short name followed by "Computer use".
+- The `@` menu lists installed, enabled catalog plugins (excluding channel-only plugins and the bundled Browser plugin) under **Plugins**, followed by Chrome and Edge under **Browsers** when the bundled Browser plugin is installed and enabled, the browser is installed, and its mention is turned on in Settings › Computer use. Mentions are on by default. Remote workspace composers offer no browsers.
+- When plugin or browser mentions are present, the `@` menu groups entries under section headers (**Plugins**, **Browsers**, **Chats**, **Files**). A query fuzzy-matches plugins by display name, id, description, or source, and filters browsers by their short name.
+- Choosing a plugin inserts a chip with the plugin's icon that serializes to `[@GitHub](plugin://github@dotcraft-official)` and submits as a `mentionRef` input part with the plugin's display name and `plugin://<key>` path.
 - Choosing a browser inserts a chip with the browser's logo that serializes to `[@Edge](plugin://browser@dotcraft-bundled?browserFamily=edge)`. Submission sends it as a `mentionRef` input part with the browser's short name and that path.
-- Sent messages, queued messages, and drafts restore the chip from the `mentionRef` part or the serialized link.
+- Sent messages, queued messages, and drafts restore both plugin and browser chips from the `mentionRef` part or the serialized link.
 
 ### 5.16 Turn Navigation
 

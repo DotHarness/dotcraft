@@ -67,6 +67,7 @@ import { FileSearchPopover } from './FileSearchPopover'
 import { useComposerThreadReferences } from './useComposerThreadReferences'
 import { useComposerProjectMentions } from './useComposerProjectMentions'
 import { useComposerBrowserMentions } from './useComposerBrowserMentions'
+import { useComposerPluginMentions } from './useComposerPluginMentions'
 import { mentionedProjectIds } from '../../utils/projectReferences'
 import { mentionedThreadIds } from '../../utils/threadReferences'
 import { CommandSearchPopover, type SlashSystemActionInfo } from './CommandSearchPopover'
@@ -299,6 +300,7 @@ function InputComposerCore({
   const threadReferences = useComposerThreadReferences(threadId, richRef, { crossProject: conductor })
   const projectMentions = useComposerProjectMentions(conductor && Boolean(threadReferences.mentions), richRef)
   const browserMentions = useComposerBrowserMentions(richRef)
+  const pluginMentions = useComposerPluginMentions(richRef)
   const sendInFlightRef = useRef(false)
   const pendingModeChangeRef = useRef<Promise<unknown> | null>(null)
   const applyingHistoryRef = useRef(false)
@@ -1813,6 +1815,7 @@ function InputComposerCore({
                 projectMentions={projectMentions}
                 threadMentions={threadReferences.mentions}
                 browserMentions={browserMentions}
+                pluginMentions={pluginMentions}
               />
               <div className={floatingInline ? 'dc-floating-chat-inline-row' : undefined}>
                 {floatingInline && (
