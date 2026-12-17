@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { isProgrammaticScrollPosition } from './useAutoScroll'
 import {
   loadThreadHistoryGap,
   subscribeHistoryLayoutChange,
@@ -82,6 +83,10 @@ export function useHistoryGapLoading(
     if (!container) return
     let lastScrollTop = container.scrollTop
     const onScroll = (): void => {
+      if (isProgrammaticScrollPosition(container)) {
+        lastScrollTop = container.scrollTop
+        return
+      }
       const direction = Math.sign(container.scrollTop - lastScrollTop)
       lastScrollTop = container.scrollTop
       requestNearbyGaps(container, direction)

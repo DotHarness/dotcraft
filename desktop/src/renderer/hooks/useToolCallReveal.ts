@@ -28,7 +28,10 @@ function unavailableMessageKey(match: ToolCallRevealMatch): string {
   return 'conversation.revealCommandUnavailable'
 }
 
-export function useToolCallReveal(container: RefObject<HTMLDivElement | null>): void {
+export function useToolCallReveal(
+  container: RefObject<HTMLDivElement | null>,
+  scrollToTurn?: (turnId: string, options?: { align?: 'start' | 'center'; behavior?: ScrollBehavior }) => Promise<HTMLElement | null>
+): void {
   const request = useToolCallRevealStore((s) => s.request)
   const target = useToolCallRevealStore((s) => s.target)
   const active = useThreadStore((s) => s.activeThreadId)
@@ -84,6 +87,9 @@ export function useToolCallReveal(container: RefObject<HTMLDivElement | null>): 
         finishToolCallReveal(target.nonce)
       }, EXPAND_SETTLE_MS)
     }
+    if (scrollToTurn && !findRendered(container.current, 'turnId', target.turnId)) {
+      void scrollToTurn(target.turnId, { align: 'center', behavior: 'instant' })
+    }
     const check = (): void => {
       if (cancelled) return
       const item = findRendered(container.current, 'callId', target.callId)
@@ -102,5 +108,5 @@ export function useToolCallReveal(container: RefObject<HTMLDivElement | null>): 
       cancelAnimationFrame(frame)
       window.clearTimeout(timer)
     }
-  }, [target, container])
+  }, [target, container, scrollToTurn])
 }

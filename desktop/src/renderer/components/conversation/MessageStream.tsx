@@ -3,7 +3,7 @@ import { useToolCallReveal } from '../../hooks/useToolCallReveal'
 import { attachmentImageScope, collectConversationImages, ConversationImagesContext, ImageReadScopeContext, type GalleryImage } from './imagePreview/galleryImages'
 import { collectConversationVisualizations, ConversationVisualizationsContext, type VisualizationEntry } from './visualizationGallery'
 import { useHistoryGapLoading } from '../../hooks/useHistoryGapLoading'
-import { Fragment, memo, useMemo, useRef } from 'react'
+import { memo, useCallback, useMemo, useRef } from 'react'
 import { useConversationStore } from '../../stores/conversationStore'
 import { useConnectionStore } from '../../stores/connectionStore'
 import { runningTurnFiles } from '../../stores/turnDiffs'
@@ -30,6 +30,12 @@ import { StreamRetryNotice } from './StreamRetryNotice'
 import { FeedbackSurvey } from './FeedbackSurvey'
 import { SystemStatusDivider } from './SystemStatusDivider'
 import { ConversationColumn } from './ConversationColumn'
+import {
+  VirtualizedTurnList,
+  type ScrollToTurnOptions,
+  type VirtualizedTurnListHandle
+} from './virtualization/VirtualizedTurnList'
+import type { TurnVirtualEntry } from './virtualization/turnVirtualLayout'
 import type { ConversationItem, ConversationTurn } from '../../types/conversation'
 import { getTurnContextHandoff } from '../../types/contextHandoff'
 import { getSpawnedFromThreadId } from '../../utils/subAgentThreads'
@@ -148,11 +154,26 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
     (turnStatus === 'running' && !chat ? (streamingMessageLastDeltaAt ?? 0) : 0) +
     (systemLabel?.length ?? 0)
 
-  const { scrollRef, showScrollButton, scrollToBottom } = useTranscriptViewport(
-    contentLength, viewportKey ?? JSON.stringify([workspacePath, activeThreadId]), turns.length > 0
+  const resolvedViewportKey = viewportKey ?? JSON.stringify([workspacePath, activeThreadId])
+  const { scrollRef, showScrollButton, scrollToBottom, scrollController } = useTranscriptViewport(
+    contentLength, resolvedViewportKey, turns.length > 0
   )
-  useAutomationRunReveal(scrollRef)
-  useToolCallReveal(scrollRef)
+  const virtualListRef = useRef<VirtualizedTurnListHandle | null>(null)
+  const scrollToTurn = useCallback(
+    (turnId: string, options?: ScrollToTurnOptions) =>
+      virtualListRef.current?.scrollToTurn(turnId, options) ?? Promise.resolve(null),
+    []
+  )
+  const hasLoadedTurn = useCallback(
+    (turnId: string) => visibleTurnIds.has(turnId),
+    [visibleTurnIds]
+  )
+  const revealFindTurn = useCallback(
+    (turnId: string) => scrollToTurn(turnId, { align: 'center', behavior: 'instant' }),
+    [scrollToTurn]
+  )
+  useAutomationRunReveal(scrollRef, scrollToTurn)
+  useToolCallReveal(scrollRef, scrollToTurn)
   useHistoryGapLoading(scrollRef, historyGaps, turns.length)
   useScrollToLatestOnSend(sendScrollRequest, scrollToBottom)
   const persistentWorkingStartedAt = useMemo(() => {
@@ -175,6 +196,113 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
     + (floatingPillVisible ? CHANGES_PILL_CELL_PX : 0)
   const bottomClearancePx = MESSAGE_STREAM_BOTTOM_BASE_PX + dockHeightPx
 
+  interface RenderedTurnEntry extends TurnVirtualEntry {
+    readonly turn: ConversationTurn
+    readonly idx: number
+    readonly isActiveTurn: boolean
+    readonly gapId: number | undefined
+    readonly leadingTurns: readonly ConversationTurn[]
+    readonly absorbed: boolean
+    readonly showTurn: boolean
+  }
+
+  const turnEntries = useMemo<RenderedTurnEntry[]>(() => {
+    if (chat) return []
+    const items: RenderedTurnEntry[] = []
+    for (let idx = 0; idx < turns.length; idx++) {
+      const turn = turns[idx]
+      const isActiveTurn = turn.id === activeTurnId
+      const gapId = gapIdBeforeTurn.get(turn.id)
+      const response = responses.get(turn.id)
+      const absorbed = response?.absorbed === true
+      const openingMessage = turn.items.find(isVisibleUserMessage)
+      const showTurn = visibleTurnIds.has(turn.id) &&
+        (!absorbed || openingMessage != null || getTurnContextHandoff(turn) != null)
+      if (!showTurn && gapId === undefined) continue
+      const submissionId = openingMessage?.clientUserMessageId
+      items.push({
+        key: submissionId ? `submission-${submissionId}` : turn.id,
+        turnId: turn.id,
+        turn,
+        idx,
+        isActiveTurn,
+        gapId,
+        leadingTurns: response?.leading ?? NO_LEADING_TURNS,
+        absorbed,
+        showTurn,
+        estimatedHeightPx: !showTurn ? 144 : (gapId !== undefined ? 424 : undefined)
+      })
+    }
+    return items
+  }, [activeTurnId, chat, gapIdBeforeTurn, responses, turns, visibleTurnIds])
+
+  const lastVisibleTurn = visibleTurns.at(-1)
+  const firstVisibleTurn = visibleTurns[0]
+
+  const renderTurnEntry = useCallback((entry: RenderedTurnEntry) => {
+    const { turn, idx, isActiveTurn, gapId, leadingTurns, absorbed, showTurn } = entry
+    return (
+      <>
+        {gapId !== undefined && (
+          <div className="dc-conversation-history-gap" data-history-gap={gapId} aria-hidden="true" />
+        )}
+        {showTurn && (
+          <div
+            data-turn-id={turn.id}
+            className="dc-conversation-turn-shell"
+            data-active={isActiveTurn ? 'true' : undefined}
+          >
+            <TurnBlock
+              turn={turn}
+              leadingTurns={leadingTurns}
+              absorbed={absorbed}
+              streamingMessage={isActiveTurn ? streamingMessage : ''}
+              streamingReasoning={isActiveTurn ? streamingReasoning : ''}
+              isRunning={
+                (turnStatus === 'running' || turnStatus === 'waitingInput' || turnStatus === 'waitingApproval') &&
+                isActiveTurn
+              }
+              showWorkingLine={
+                turnStatus === 'running' &&
+                isActiveTurn &&
+                !systemLabel &&
+                !waitingOnThreadOffer
+              }
+              isActiveTurn={isActiveTurn}
+              isLastTurn={idx === turns.length - 1}
+              isLastVisibleTurn={turn === lastVisibleTurn}
+              systemLabel={turn === lastVisibleTurn ? systemLabel : null}
+              isFirstTurn={turn === firstVisibleTurn && threadStartLoaded}
+              threadOrigin={threadOrigin}
+              isIdle={turnStatus === 'idle'}
+              editing={editing}
+              onStartEdit={(item) => startEdit(turn, item)}
+              onDraftChange={changeDraft}
+              onCancelEdit={cancelEdit}
+              onSubmitEdit={() => { void submitEdit() }}
+            />
+          </div>
+        )}
+      </>
+    )
+  }, [
+    cancelEdit,
+    changeDraft,
+    editing,
+    firstVisibleTurn,
+    lastVisibleTurn,
+    startEdit,
+    streamingMessage,
+    streamingReasoning,
+    submitEdit,
+    systemLabel,
+    threadOrigin,
+    threadStartLoaded,
+    turnStatus,
+    turns.length,
+    waitingOnThreadOffer
+  ])
+
   return (
     <div style={{ position: 'relative', flex: 1, overflow: 'hidden' }}>
       <div
@@ -185,12 +313,16 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
         aria-atomic="false"
         aria-label="Conversation messages"
         role="log"
-        style={{ paddingBottom: bottomClearancePx }}
+        style={{ paddingBottom: 0 }}
       >
         <ConversationFindSurface
           threadId={activeThreadId}
           getContainer={() => scrollRef.current}
           contentKey={contentLength}
+          turns={chat ? undefined : turns}
+          activeTurnId={activeTurnId}
+          streamingMessage={streamingMessage}
+          revealTurn={chat ? undefined : revealFindTurn}
         />
         <ConversationColumn ref={columnRef} className="dc-conversation-column-stack">
           {chat ? (
@@ -205,58 +337,15 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
               waitingForAnswer={turnStatus === 'waitingInput' || turnStatus === 'waitingApproval'}
               streamingReasoning={streamingReasoning}
             />
-          ) : turns.map((turn, idx) => {
-            const isActiveTurn = turn.id === activeTurnId
-            const gapId = gapIdBeforeTurn.get(turn.id)
-            const response = responses.get(turn.id)
-            const absorbed = response?.absorbed === true
-            const openingMessage = turn.items.find(isVisibleUserMessage)
-            const showTurn = visibleTurnIds.has(turn.id) &&
-              (!absorbed || openingMessage != null || getTurnContextHandoff(turn) != null)
-            const submissionId = openingMessage?.clientUserMessageId
-            return (
-              <Fragment key={submissionId ? `submission-${submissionId}` : turn.id}>
-                {gapId !== undefined && (
-                  <div className="dc-conversation-history-gap" data-history-gap={gapId} aria-hidden="true" />
-                )}
-                {showTurn && <div
-                  data-turn-id={turn.id}
-                  className="dc-conversation-turn-shell"
-                  data-active={isActiveTurn ? 'true' : undefined}
-                >
-                  <TurnBlock
-                    turn={turn}
-                    leadingTurns={response?.leading ?? NO_LEADING_TURNS}
-                    absorbed={absorbed}
-                    streamingMessage={isActiveTurn ? streamingMessage : ''}
-                    streamingReasoning={isActiveTurn ? streamingReasoning : ''}
-                    isRunning={
-                      (turnStatus === 'running' || turnStatus === 'waitingInput' || turnStatus === 'waitingApproval') &&
-                      isActiveTurn
-                    }
-                    showWorkingLine={
-                      turnStatus === 'running' &&
-                      isActiveTurn &&
-                      !systemLabel &&
-                      !waitingOnThreadOffer
-                    }
-                    isActiveTurn={isActiveTurn}
-                    isLastTurn={idx === turns.length - 1}
-                    isLastVisibleTurn={turn === visibleTurns.at(-1)}
-                    systemLabel={turn === visibleTurns.at(-1) ? systemLabel : null}
-                    isFirstTurn={turn === visibleTurns[0] && threadStartLoaded}
-                    threadOrigin={threadOrigin}
-                    isIdle={turnStatus === 'idle'}
-                    editing={editing}
-                    onStartEdit={(item) => startEdit(turn, item)}
-                    onDraftChange={changeDraft}
-                    onCancelEdit={cancelEdit}
-                    onSubmitEdit={() => { void submitEdit() }}
-                  />
-                </div>}
-              </Fragment>
-            )
-          })}
+          ) : (
+            <VirtualizedTurnList
+              cacheKey={resolvedViewportKey}
+              entries={turnEntries}
+              scrollController={scrollController}
+              renderEntry={renderTurnEntry}
+              handleRef={virtualListRef}
+            />
+          )}
 
           {!chat && editing && !turns.some((turn) =>
             turn.id === editing.turnId && turn.items.some((item) => item.id === editing.itemId)
@@ -282,12 +371,22 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
 
           {activeThreadId && <FeedbackSurvey key={activeThreadId} threadId={activeThreadId} />}
 
-          {/* Retains the stack's trailing gap above the bottom clearance. */}
-          <div />
+          <div
+            className="dc-conversation-bottom-clearance"
+            style={{ height: bottomClearancePx }}
+            aria-hidden="true"
+          />
         </ConversationColumn>
       </div>
 
-      {!chat && <TurnNavigation scrollRef={scrollRef} columnRef={columnRef} />}
+      {!chat && (
+        <TurnNavigation
+          scrollRef={scrollRef}
+          columnRef={columnRef}
+          scrollToTurn={scrollToTurn}
+          hasLoadedTurn={hasLoadedTurn}
+        />
+      )}
 
       <ConversationAsides scrollRef={scrollRef} />
 

@@ -84,20 +84,42 @@ function scrollToTarget(scrollEl: HTMLElement, target: EntryTarget, smooth: bool
   }, DRIFT_RECHECK_MS)
 }
 
-export function isReachable(scrollEl: HTMLElement, entry: TurnNavigationEntry): boolean {
-  return entry.position !== null || findEntryTarget(scrollEl, entry) !== null
+export type ScrollToLoadedTurn = (
+  turnId: string,
+  options?: { align?: 'start' | 'center'; behavior?: ScrollBehavior }
+) => Promise<HTMLElement | null>
+
+export function isReachable(
+  scrollEl: HTMLElement,
+  entry: TurnNavigationEntry,
+  hasLoadedTurn?: (turnId: string) => boolean
+): boolean {
+  return entry.position !== null ||
+    (hasLoadedTurn?.(entry.turnId) ?? false) ||
+    findEntryTarget(scrollEl, entry) !== null
 }
 
 export async function jumpToEntry(
   scrollEl: HTMLElement,
   threadId: string,
   entry: TurnNavigationEntry,
-  mode: JumpMode
+  mode: JumpMode,
+  scrollToTurn?: ScrollToLoadedTurn
 ): Promise<void> {
   const target = findEntryTarget(scrollEl, entry)
   if (target) {
     scrollToTarget(scrollEl, target, mode === 'jump')
     return
+  }
+  if (scrollToTurn) {
+    const mounted = await scrollToTurn(entry.turnId, { align: 'start', behavior: 'instant' })
+    if (mounted) {
+      const revealed = findEntryTarget(scrollEl, entry)
+      if (revealed) {
+        scrollToTarget(scrollEl, revealed, false)
+        return
+      }
+    }
   }
   if (mode === 'scrub' || !entry.position) return
   try {
@@ -105,6 +127,9 @@ export async function jumpToEntry(
   } catch (error) {
     console.error('turn navigation reveal failed:', error)
     return
+  }
+  if (scrollToTurn) {
+    await scrollToTurn(entry.turnId, { align: 'start', behavior: 'instant' })
   }
   const revealed = await waitForEntryTarget(scrollEl, entry)
   if (revealed) scrollToTarget(scrollEl, revealed, false)

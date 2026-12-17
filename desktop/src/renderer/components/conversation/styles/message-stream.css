@@ -14,13 +14,33 @@
 
 .dc-conversation-column-stack {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: var(--conversation-block-gap);
 }
 
-.dc-conversation-turn-shell:not([data-active="true"], :has(.visualization-wide)) {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 280px;
+.dc-virtualized-turns {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  overflow-anchor: none;
+}
+
+.dc-virtualized-turns-spacer {
+  flex: none;
+  overflow-anchor: none;
+  pointer-events: none;
+}
+
+.dc-virtualized-turn {
+  flex: none;
+  content-visibility: visible;
+}
+
+.dc-conversation-bottom-clearance {
+  flex: none;
+  overflow-anchor: none;
+  pointer-events: none;
 }
 
 .dc-conversation-history-gap {

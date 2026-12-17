@@ -27,7 +27,8 @@ function renderedTops(scrollEl: HTMLElement, entries: readonly TurnNavigationEnt
 export function useTurnNavigationKeyboard(
   scrollRef: RefObject<HTMLDivElement | null>,
   entriesRef: RefObject<TurnNavigationEntry[]>,
-  onJump: (entry: TurnNavigationEntry) => void
+  onJump: (entry: TurnNavigationEntry) => void,
+  hasLoadedTurn?: (turnId: string) => boolean
 ): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -42,11 +43,11 @@ export function useTurnNavigationKeyboard(
         scrollEl.getBoundingClientRect().top,
         event.key === 'ArrowUp' ? 'previous' : 'next'
       )
-      if (!target || !isReachable(scrollEl, target)) return
+      if (!target || !isReachable(scrollEl, target, hasLoadedTurn)) return
       event.preventDefault()
       onJump(target)
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [entriesRef, onJump, scrollRef])
+  }, [entriesRef, hasLoadedTurn, onJump, scrollRef])
 }

@@ -19,11 +19,11 @@ function setScrollMetrics(el: HTMLElement, clientHeight: number, scrollHeight: n
 }
 
 function AutoScrollHarness({ contentLength }: { contentLength: number }): JSX.Element {
-  const { scrollRef, showScrollButton } = useAutoScroll(contentLength)
+  const { scrollRef, showScrollButton, scrollToBottom } = useAutoScroll(contentLength)
   return (
     <div ref={scrollRef} data-testid="scroll-container">
       <div data-testid="scroll-content">content</div>
-      {showScrollButton && <button type="button">Scroll to bottom</button>}
+      {showScrollButton && <button type="button" onClick={scrollToBottom}>Scroll to bottom</button>}
     </div>
   )
 }
@@ -137,5 +137,70 @@ describe('useAutoScroll', () => {
       fireEvent.scroll(container)
     })
     expect(screen.getByRole('button', { name: 'Scroll to bottom' })).not.toBeNull()
+  })
+
+  it('hides the scroll-to-bottom button when content shrinks or viewport grows to reach the bottom', () => {
+    render(<AutoScrollHarness contentLength={1} />)
+
+    const container = screen.getByTestId('scroll-container')
+    setScrollMetrics(container, 100, 500)
+    container.scrollTop = 400
+    act(() => { fireEvent.scroll(container) })
+
+    container.scrollTop = 200
+    act(() => { fireEvent.scroll(container) })
+    expect(screen.getByRole('button', { name: 'Scroll to bottom' })).not.toBeNull()
+
+    setScrollMetrics(container, 100, 300)
+    act(() => {
+      resizeObserverCallback?.([], {} as ResizeObserver)
+    })
+
+    expect(screen.queryByRole('button', { name: 'Scroll to bottom' })).toBeNull()
+  })
+
+  it('continues settling to the true bottom across animation frames after scrollToBottom', () => {
+    const queuedFrames: FrameRequestCallback[] = []
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      queuedFrames.push(cb)
+      return queuedFrames.length
+    })
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined)
+
+    render(<AutoScrollHarness contentLength={1} />)
+
+    const container = screen.getByTestId('scroll-container')
+    setScrollMetrics(container, 100, 500)
+    container.scrollTop = 100
+    act(() => { fireEvent.scroll(container) })
+
+    const button = screen.getByRole('button', { name: 'Scroll to bottom' })
+    act(() => { fireEvent.click(button) })
+    expect(container.scrollTop).toBe(400)
+
+    setScrollMetrics(container, 100, 740)
+    act(() => {
+      const cb = queuedFrames.shift()
+      cb?.(16)
+    })
+
+    expect(container.scrollTop).toBe(640)
+    expect(screen.queryByRole('button', { name: 'Scroll to bottom' })).toBeNull()
+  })
+
+  it('keeps following when layout growth triggers a scroll event without scrollTop changing', () => {
+    render(<AutoScrollHarness contentLength={1} />)
+
+    const container = screen.getByTestId('scroll-container')
+    setScrollMetrics(container, 100, 300)
+    container.scrollTop = 200
+    act(() => { fireEvent.scroll(container) })
+    expect(screen.queryByRole('button', { name: 'Scroll to bottom' })).toBeNull()
+
+    setScrollMetrics(container, 100, 600)
+    act(() => { fireEvent.scroll(container) })
+
+    expect(container.scrollTop).toBe(500)
+    expect(screen.queryByRole('button', { name: 'Scroll to bottom' })).toBeNull()
   })
 })

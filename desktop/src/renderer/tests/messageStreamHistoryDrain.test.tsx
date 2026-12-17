@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { MessageStream } from '../components/conversation/MessageStream'
+import { clearTranscriptViewportPositions } from '../hooks/useTranscriptViewport'
 import { useConversationStore } from '../stores/conversationStore'
 import { useThreadStore } from '../stores/threadStore'
 import {
@@ -30,10 +31,15 @@ function rect(top: number, height: number): DOMRect {
   return { top, bottom: top + height, height, left: 0, right: 800, width: 800, x: 0, y: top, toJSON: () => ({}) }
 }
 
-/** Lays turns and gaps out as a plain vertical stack so scroll geometry behaves like a browser. */
+/** Lays turns, gaps, and virtualized spacers out as a vertical stack so scroll geometry behaves like a browser. */
 function installStackLayout(stream: HTMLElement, turnHeight: number): void {
-  const blocks = (): HTMLElement[] => [...stream.querySelectorAll<HTMLElement>('[data-turn-id], [data-history-gap]')]
-  const heightOf = (node: HTMLElement): number => node.hasAttribute('data-history-gap') ? GAP_HEIGHT : turnHeight
+  const blocks = (): HTMLElement[] => [
+    ...stream.querySelectorAll<HTMLElement>('.dc-virtualized-turns-spacer, [data-turn-id], [data-history-gap]')
+  ]
+  const heightOf = (node: HTMLElement): number => {
+    if (node.classList.contains('dc-virtualized-turns-spacer')) return Number.parseFloat(node.style.height) || 0
+    return node.hasAttribute('data-history-gap') ? GAP_HEIGHT : turnHeight
+  }
   const scrollHeight = (): number => Math.max(VIEWPORT_HEIGHT, blocks().reduce((sum, node) => sum + heightOf(node), 0))
   let scrollTop = 0
   Object.defineProperty(stream, 'clientHeight', { configurable: true, get: () => VIEWPORT_HEIGHT })
@@ -96,6 +102,7 @@ describe('MessageStream history', () => {
   let server: FakeHistoryServer
 
   beforeEach(() => {
+    clearTranscriptViewportPositions()
     useConversationStore.getState().reset()
     useThreadStore.getState().reset()
     beginThreadHistory(null)

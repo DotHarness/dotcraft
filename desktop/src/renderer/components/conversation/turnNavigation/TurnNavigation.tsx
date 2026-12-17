@@ -3,7 +3,7 @@ import { useThreadStore } from '../../../stores/threadStore'
 import { turnBookmarkKey, useTurnBookmarkStore } from '../../../stores/turnBookmarkStore'
 import { useConversationAsideControl, useConversationColumnShift } from '../conversationAside/ConversationAside'
 import type { TurnNavigationEntry } from './navigationIndex'
-import { jumpToEntry, type JumpMode } from './turnJump'
+import { jumpToEntry, type JumpMode, type ScrollToLoadedTurn } from './turnJump'
 import { TurnNavigationRail } from './TurnNavigationRail'
 import { useRailGutter } from './useRailGutter'
 import { useTurnNavigationIndex } from './useTurnNavigationIndex'
@@ -15,11 +15,15 @@ const NO_BOOKMARKS: string[] = []
 interface TurnNavigationProps {
   scrollRef: RefObject<HTMLDivElement | null>
   columnRef: RefObject<HTMLDivElement | null>
+  scrollToTurn?: ScrollToLoadedTurn
+  hasLoadedTurn?: (turnId: string) => boolean
 }
 
 export const TurnNavigation = memo(function TurnNavigation({
   scrollRef,
-  columnRef
+  columnRef,
+  scrollToTurn,
+  hasLoadedTurn
 }: TurnNavigationProps): JSX.Element | null {
   const { threadId, entries, railAllowed, requestPreview } = useTurnNavigationIndex()
   const roomy = useRailGutter(scrollRef, columnRef, useConversationColumnShift())
@@ -44,10 +48,10 @@ export const TurnNavigation = memo(function TurnNavigation({
 
   const jump = useCallback((entry: TurnNavigationEntry, mode: JumpMode): void => {
     const scrollEl = scrollRef.current
-    if (scrollEl && threadId) void jumpToEntry(scrollEl, threadId, entry, mode)
-  }, [scrollRef, threadId])
+    if (scrollEl && threadId) void jumpToEntry(scrollEl, threadId, entry, mode, scrollToTurn)
+  }, [scrollRef, scrollToTurn, threadId])
   const jumpFromKeyboard = useCallback((entry: TurnNavigationEntry) => jump(entry, 'jump'), [jump])
-  useTurnNavigationKeyboard(scrollRef, entriesRef, jumpFromKeyboard)
+  useTurnNavigationKeyboard(scrollRef, entriesRef, jumpFromKeyboard, hasLoadedTurn)
 
   const shown = Boolean(threadId) && railAllowed && entries.length >= MIN_RAIL_ENTRIES && roomy
   useEffect(() => {

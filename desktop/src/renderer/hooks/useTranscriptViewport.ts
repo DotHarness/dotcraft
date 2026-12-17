@@ -4,6 +4,10 @@ import { readTranscriptScrollPosition, useAutoScroll, type TranscriptScrollPosit
 const positions = new Map<string, TranscriptScrollPosition>()
 const LATEST: TranscriptScrollPosition = { scrollTop: 0, followBottom: true }
 
+export function clearTranscriptViewportPositions(): void {
+  positions.clear()
+}
+
 export function useTranscriptViewport(
   contentLength: number, identity: string, ready = true
 ): ReturnType<typeof useAutoScroll> {
