@@ -61,17 +61,14 @@ export class DesktopPluginRuntime {
   private readonly tokens = new Map<string, number>()
   private readonly pending = new Map<string, PendingGeneration>()
   private readonly importAttempts = new Map<string, number>()
+  private authoritativeSourceKey: string | undefined
   private stopped = false
 
   constructor(private readonly dependencies: DesktopPluginRuntimeDependencies) { }
 
-  reconcile(
-    plugins: readonly PluginEntry[],
-    sourceKey?: string,
-    options?: { preserveExternalProjects?: boolean }
-  ): void {
+  reconcile(plugins: readonly PluginEntry[], sourceKey?: string): void {
     if (this.stopped) return
-    const preserveExternalProjects = options?.preserveExternalProjects === true
+    this.authoritativeSourceKey = sourceKey
     const next = new Map<string, DesktopPluginTarget>()
     for (const plugin of plugins) {
       if (
@@ -96,6 +93,7 @@ export class DesktopPluginRuntime {
       const previous = this.desired.get(pluginId)
       const target = next.get(pluginId)
       if (sameTarget(previous, target)) continue
+      const preserveExternalProjects = sourceKey === undefined || previous?.sourceKey !== sourceKey
       if (target) this.desired.set(pluginId, target)
       else this.desired.delete(pluginId)
       const token = (this.tokens.get(pluginId) ?? 0) + 1
@@ -103,10 +101,10 @@ export class DesktopPluginRuntime {
       const pendingTeardown = this.invalidatePending(pluginId, preserveExternalProjects)
       this.scheduleReplace(pluginId, target ?? null, token, pendingTeardown, preserveExternalProjects)
     }
-    if (!preserveExternalProjects) {
-      for (const pluginId of listPreservedExternalProjectPlugins()) {
-        if (!next.has(pluginId)) {
-          releasePreservedExternalProjects(pluginId)
+    if (sourceKey !== undefined) {
+      for (const entry of listPreservedExternalProjectPlugins()) {
+        if (entry.sourceKey === sourceKey && !next.has(entry.pluginKey)) {
+          releasePreservedExternalProjects(entry.pluginId, entry.sourceKey)
         }
       }
     }
@@ -164,7 +162,7 @@ export class DesktopPluginRuntime {
     let styles: HTMLLinkElement[] = []
     let activation: DesktopPluginActivation | null = null
     let published = false
-    const scope: DesktopPluginCleanupScope = { active: true, cleanups: new Set() }
+    const scope: DesktopPluginCleanupScope = { active: true, cleanups: new Set(), sourceKey: target.sourceKey }
     let pending: PendingGeneration | null = null
     let activeImportEntryUrl: string | null = null
     let activeImportAttempt = 0
@@ -242,7 +240,7 @@ export class DesktopPluginRuntime {
       if (!published) {
         if (activation?.dispose) void callCleanup(activation.dispose)
         disposeDesktopPluginCleanupScope(scope)
-        if (!scope.preserveExternalProjects) releasePreservedExternalProjects(pluginId)
+        if (!scope.preserveExternalProjects) releasePreservedExternalProjects(pluginId, target.sourceKey)
         removeStyles(styles)
         if (pending) await pending.invalidate()
         else if (routeRegistered) {
@@ -259,12 +257,14 @@ export class DesktopPluginRuntime {
     if (!active) return
     this.active.delete(pluginId)
     withdrawDesktopPluginGeneration(pluginId)
-    if (preserveExternalProjects) {
+    const shouldPreserve = preserveExternalProjects
+      && (active.target.sourceKey === undefined || this.authoritativeSourceKey !== active.target.sourceKey)
+    if (shouldPreserve) {
       active.scope.preserveExternalProjects = true
     }
     if (active.activation.dispose) void callCleanup(active.activation.dispose)
     disposeDesktopPluginCleanupScope(active.scope)
-    if (!preserveExternalProjects) releasePreservedExternalProjects(pluginId)
+    if (!shouldPreserve) releasePreservedExternalProjects(pluginId, active.target.sourceKey)
     removeStyles(active.styles)
     await this.removeModule(pluginId, active.generation.revision, active.target.sourceKey)
   }

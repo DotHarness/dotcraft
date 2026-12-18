@@ -173,13 +173,15 @@ describe('windowExternalProjects', () => {
     const restartAppServer = vi.fn()
     const connectToAppServer = vi.fn(async () => {})
     const restartManaged = vi.fn(async () => {})
+    const retryOpenExternal = vi.fn(async () => {})
     const ctx = createMockRuntime({
       currentWorkspacePath: '/local/anchor',
       settings: { connectionMode: 'local' } as DesktopWindowRuntime['settings'],
       resolveConnectionMode: () => 'local',
       app: { createHubClient: () => ({ restartAppServer }) } as unknown as DesktopWindowRuntime['app'],
       connectToAppServer,
-      restartCurrentManagedAppServer: restartManaged
+      restartCurrentManagedAppServer: restartManaged,
+      openExternalProject: retryOpenExternal
     })
 
     const { projectId } = await registerExternalProject(ctx, {
@@ -195,6 +197,7 @@ describe('windowExternalProjects', () => {
 
     await retryCurrentAppServerConnection(ctx, { restartManaged: true })
     expect(restartManaged).not.toHaveBeenCalled()
-    expect(connectToAppServer).toHaveBeenCalledWith('/local/anchor')
+    expect(connectToAppServer).not.toHaveBeenCalled()
+    expect(retryOpenExternal).toHaveBeenCalledWith(projectId)
   })
 })

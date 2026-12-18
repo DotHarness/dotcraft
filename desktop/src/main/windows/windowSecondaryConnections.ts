@@ -76,6 +76,10 @@ export async function retryCurrentAppServerConnection(
     launchedWithRemote: ctx.argv.includes('--remote'),
     connectionMode: ctx.activeRemoteProject || ctx.activeRemoteWorkspace ? 'remote' : ctx.resolveConnectionMode(ctx.settings),
     reconnect: async () => {
+      if (ctx.activeRemoteProject?.source === 'plugin') {
+        await ctx.openExternalProject(ctx.activeRemoteProject.projectId)
+        return
+      }
       await ctx.connectToAppServer(ctx.currentWorkspacePath)
     },
     restartManaged: ctx.restartCurrentManagedAppServer

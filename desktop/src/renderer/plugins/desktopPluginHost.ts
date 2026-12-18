@@ -82,34 +82,47 @@ export interface DesktopPluginCleanupScope {
   active: boolean
   cleanups: Set<() => void>
   preserveExternalProjects?: boolean
+  sourceKey?: string
 }
 
-const preservedExternalProjects = new Map<string, { pluginId: string; ids: Set<string> }>()
+interface PreservedExternalProjectEntry {
+  pluginId: string
+  pluginKey: string
+  sourceKey?: string
+  ids: Set<string>
+}
 
-function stashPreservedExternalProject(pluginId: string, id: string): void {
-  const key = pluginId.toLowerCase()
+const preservedExternalProjects = new Map<string, PreservedExternalProjectEntry>()
+
+function preservedExternalProjectKey(pluginId: string, sourceKey?: string): string {
+  return `${sourceKey ?? ''}\0${pluginId.toLowerCase()}`
+}
+
+function stashPreservedExternalProject(pluginId: string, id: string, sourceKey?: string): void {
+  const pluginKey = pluginId.toLowerCase()
+  const key = preservedExternalProjectKey(pluginId, sourceKey)
   let entry = preservedExternalProjects.get(key)
   if (!entry) {
-    entry = { pluginId, ids: new Set() }
+    entry = { pluginId, pluginKey, sourceKey, ids: new Set() }
     preservedExternalProjects.set(key, entry)
   }
   entry.ids.add(id)
 }
 
-function claimPreservedExternalProject(pluginId: string, id: string): void {
-  const key = pluginId.toLowerCase()
+function claimPreservedExternalProject(pluginId: string, id: string, sourceKey?: string): void {
+  const key = preservedExternalProjectKey(pluginId, sourceKey)
   const entry = preservedExternalProjects.get(key)
   if (!entry) return
   entry.ids.delete(id)
   if (entry.ids.size === 0) preservedExternalProjects.delete(key)
 }
 
-export function listPreservedExternalProjectPlugins(): string[] {
-  return [...preservedExternalProjects.keys()]
+export function listPreservedExternalProjectPlugins(): ReadonlyArray<Pick<PreservedExternalProjectEntry, 'pluginId' | 'pluginKey' | 'sourceKey'>> {
+  return [...preservedExternalProjects.values()]
 }
 
-export function releasePreservedExternalProjects(pluginId: string): void {
-  const key = pluginId.toLowerCase()
+export function releasePreservedExternalProjects(pluginId: string, sourceKey?: string): void {
+  const key = preservedExternalProjectKey(pluginId, sourceKey)
   const entry = preservedExternalProjects.get(key)
   if (!entry) return
   preservedExternalProjects.delete(key)
@@ -118,9 +131,17 @@ export function releasePreservedExternalProjects(pluginId: string): void {
   }
 }
 
+export function releasePreservedExternalProjectsForSource(sourceKey: string): void {
+  for (const entry of [...preservedExternalProjects.values()]) {
+    if (entry.sourceKey === sourceKey) {
+      releasePreservedExternalProjects(entry.pluginId, entry.sourceKey)
+    }
+  }
+}
+
 export function releaseAllPreservedExternalProjects(): void {
-  for (const key of [...preservedExternalProjects.keys()]) {
-    releasePreservedExternalProjects(key)
+  for (const entry of [...preservedExternalProjects.values()]) {
+    releasePreservedExternalProjects(entry.pluginId, entry.sourceKey)
   }
 }
 
@@ -525,7 +546,7 @@ export function createDesktopPluginHost(
         if (previous) {
           cleanups.delete(previous.cleanup)
         }
-        claimPreservedExternalProject(pluginId, id)
+        claimPreservedExternalProject(pluginId, id, scope.sourceKey)
         const token = Symbol(id)
         void window.api.workspace.registerExternalProject({
           pluginId,
@@ -542,7 +563,7 @@ export function createDesktopPluginHost(
           if (externalProjects.get(id)?.token !== token) return
           externalProjects.delete(id)
           if (scope.preserveExternalProjects) {
-            stashPreservedExternalProject(pluginId, id)
+            stashPreservedExternalProject(pluginId, id, scope.sourceKey)
             return
           }
           void window.api.workspace.unregisterExternalProject(pluginId, id).catch(() => {})

@@ -4,6 +4,7 @@ import type { DesktopPluginSource } from '../../shared/desktopPluginSource'
 import { requestConfirmDialog, type ConfirmDialogRequest } from '../components/ui/ConfirmDialog'
 import { useConnectionStore } from '../stores/connectionStore'
 import { usePluginStore } from '../stores/pluginStore'
+import { releasePreservedExternalProjectsForSource } from './desktopPluginHost'
 import type { DesktopPluginRuntime } from './desktopPluginLifecycle'
 
 export const useDesktopPluginSource = create<{
@@ -48,7 +49,7 @@ export function observeDesktopPluginSource(runtime: DesktopPluginRuntime): () =>
   prepareWorkspaceChange = (localTarget) => {
     retainingLocal = localTarget && (useDesktopPluginSource.getState().source?.remote === false || retainingLocal)
     if (retainingLocal) runtime.prepareForWorkspaceChange()
-    else runtime.reconcile([], undefined, { preserveExternalProjects: true })
+    else runtime.reconcile([])
   }
 
   const sync = async (forcePrompt = false): Promise<void> => {
@@ -60,24 +61,20 @@ export function observeDesktopPluginSource(runtime: DesktopPluginRuntime): () =>
     try {
       const source = await window.api.desktopPlugins.context()
       if (!current()) return
-      const previousSource = useDesktopPluginSource.getState().source
-      const sourceChanged = previousSource?.sourceKey !== source.sourceKey
-      if (sourceChanged) {
-        if (!retainingLocal || source.remote) {
-          runtime.reconcile([], undefined, { preserveExternalProjects: true })
-        }
+      if (useDesktopPluginSource.getState().source?.sourceKey !== source.sourceKey) {
+        if (!retainingLocal || source.remote) runtime.reconcile([])
         useDesktopPluginSource.setState({ errors: {} })
       }
       useDesktopPluginSource.setState({ source })
       clearDesktopPluginError('source')
       if (source.remote || !source.trusted) retainingLocal = false
       if (source.remote && !source.supported) {
-        runtime.reconcile([], undefined, { preserveExternalProjects: true })
+        runtime.reconcile([])
         return
       }
       const plugins = usePluginStore.getState().plugins
       if (!source.trusted) {
-        runtime.reconcile([], undefined, { preserveExternalProjects: source.remote })
+        runtime.reconcile([])
         const hasDesktop = plugins.some(plugin => plugin.installed && plugin.enabled && plugin.desktop)
         if (!forcePrompt && (!hasDesktop || asked.has(source.sourceKey))) return
         asked.add(source.sourceKey)
@@ -98,9 +95,7 @@ export function observeDesktopPluginSource(runtime: DesktopPluginRuntime): () =>
       if (current()) {
         const catalog = usePluginStore.getState()
         if (!catalog.hasCompleteCatalog) return
-        runtime.reconcile(catalog.plugins, source.sourceKey, {
-          preserveExternalProjects: sourceChanged && source.remote
-        })
+        runtime.reconcile(catalog.plugins, source.sourceKey)
         retainingLocal = false
       }
     } catch (error) {
@@ -139,18 +134,17 @@ export function observeDesktopPluginSource(runtime: DesktopPluginRuntime): () =>
     } catch (error) {
       if (!stopped && token === issued) reportDesktopPluginError('source', error)
     } finally {
+      releasePreservedExternalProjectsForSource(source.sourceKey)
       if (!stopped && token === issued) useDesktopPluginSource.setState({ busy: false })
     }
   }
   const stopPlugins = usePluginStore.subscribe((next, previous) => {
     if (next.catalogStatus === 'error' && !next.hasCompleteCatalog) {
       retainingLocal = false
-      runtime.reconcile([], undefined, { preserveExternalProjects: true })
+      runtime.reconcile([])
     }
     if (next.plugins !== previous.plugins) {
-      if (!next.plugins.length && (!retainingLocal || next.hasCompleteCatalog)) {
-        runtime.reconcile([], undefined, { preserveExternalProjects: !next.hasCompleteCatalog })
-      }
+      if (!next.plugins.length && (!retainingLocal || next.hasCompleteCatalog)) runtime.reconcile([])
       void sync()
     }
   })

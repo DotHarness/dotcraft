@@ -294,8 +294,7 @@ describe('DesktopPluginHost external projects', () => {
       await waitFor(() => expect(useDesktopPluginRegistry.getState().generations.size).toBe(1))
 
       usePluginStore.setState({ plugins: [], catalogStatus: 'ready', hasCompleteCatalog: true })
-      await waitFor(() => expect(useDesktopPluginRegistry.getState().generations.size).toBe(0))
-      expect(unregisterExternalProject).toHaveBeenCalledWith('acme.collab', 'core')
+      await waitFor(() => expect(unregisterExternalProject).toHaveBeenCalledWith('acme.collab', 'core'))
     } finally {
       stop()
       await runtime.stop()
@@ -363,6 +362,9 @@ describe('DesktopPluginHost external projects', () => {
       }
       useConnectionStore.getState().setStatus({ status: 'connected' })
       await waitFor(() => expect(useDesktopPluginRegistry.getState().generations.size).toBe(0))
+      await waitFor(() => expect(useDesktopPluginSource.getState().source?.sourceKey).toBe('remote-source'))
+      usePluginStore.setState({ plugins: [], catalogStatus: 'ready', hasCompleteCatalog: true })
+      await waitFor(() => expect(useDesktopPluginSource.getState().busy).toBe(false))
       expect(unregisterExternalProject).not.toHaveBeenCalled()
 
       currentSource = {
@@ -378,9 +380,10 @@ describe('DesktopPluginHost external projects', () => {
       expect(unregisterExternalProject).not.toHaveBeenCalled()
 
       usePluginStore.setState({ plugins: [], catalogStatus: 'ready', hasCompleteCatalog: true })
-      await waitFor(() => expect(useDesktopPluginRegistry.getState().generations.size).toBe(0))
-      expect(unregisterExternalProject).toHaveBeenCalledWith('acme.collab', 'proj-a')
-      expect(unregisterExternalProject).toHaveBeenCalledWith('acme.collab', 'proj-b')
+      await waitFor(() => {
+        expect(unregisterExternalProject).toHaveBeenCalledWith('acme.collab', 'proj-a')
+        expect(unregisterExternalProject).toHaveBeenCalledWith('acme.collab', 'proj-b')
+      })
 
       unregisterExternalProject.mockClear()
       usePluginStore.setState({ plugins: [plugin], catalogStatus: 'ready', hasCompleteCatalog: true })
@@ -400,7 +403,7 @@ describe('DesktopPluginHost external projects', () => {
       expect(unregisterExternalProject).not.toHaveBeenCalled()
 
       currentSource = {
-        sourceKey: 'local-source-2',
+        sourceKey: 'local-source',
         workspacePath: 'X:\\local-2',
         remote: false,
         trusted: true,
