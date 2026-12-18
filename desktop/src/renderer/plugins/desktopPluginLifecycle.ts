@@ -35,7 +35,7 @@ interface ActiveGeneration {
 }
 
 interface PendingGeneration {
-  invalidate(): Promise<void>
+  invalidate(preserveExternalProjects?: boolean): Promise<void>
 }
 
 export interface DesktopPluginRuntimeDependencies {
@@ -62,8 +62,13 @@ export class DesktopPluginRuntime {
 
   constructor(private readonly dependencies: DesktopPluginRuntimeDependencies) { }
 
-  reconcile(plugins: readonly PluginEntry[], sourceKey?: string): void {
+  reconcile(
+    plugins: readonly PluginEntry[],
+    sourceKey?: string,
+    options?: { preserveExternalProjects?: boolean }
+  ): void {
     if (this.stopped) return
+    const preserveExternalProjects = options?.preserveExternalProjects === true
     const next = new Map<string, DesktopPluginTarget>()
     for (const plugin of plugins) {
       if (
@@ -92,8 +97,8 @@ export class DesktopPluginRuntime {
       else this.desired.delete(pluginId)
       const token = (this.tokens.get(pluginId) ?? 0) + 1
       this.tokens.set(pluginId, token)
-      const pendingTeardown = this.invalidatePending(pluginId)
-      this.scheduleReplace(pluginId, target ?? null, token, pendingTeardown)
+      const pendingTeardown = this.invalidatePending(pluginId, preserveExternalProjects)
+      this.scheduleReplace(pluginId, target ?? null, token, pendingTeardown, preserveExternalProjects)
     }
   }
 
@@ -125,20 +130,22 @@ export class DesktopPluginRuntime {
     pluginId: string,
     target: DesktopPluginTarget | null,
     token: number,
-    pendingTeardown: Promise<void>
+    pendingTeardown: Promise<void>,
+    preserveExternalProjects: boolean
   ): void {
-    void this.replace(pluginId, target, token, pendingTeardown)
+    void this.replace(pluginId, target, token, pendingTeardown, preserveExternalProjects)
   }
 
   private async replace(
     pluginId: string,
     target: DesktopPluginTarget | null,
     token: number,
-    pendingTeardown: Promise<void>
+    pendingTeardown: Promise<void>,
+    preserveExternalProjects: boolean
   ): Promise<void> {
     await pendingTeardown
     if (!this.current(pluginId, token, target)) return
-    await this.deactivate(pluginId)
+    await this.deactivate(pluginId, preserveExternalProjects)
     if (!this.current(pluginId, token, target) || !target) return
 
     const plugin = target.plugin
@@ -173,8 +180,9 @@ export class DesktopPluginRuntime {
 
       let invalidation: Promise<void> | null = null
       pending = {
-        invalidate: () => {
+        invalidate: (preserve = false) => {
           bumpImportAttempt()
+          if (preserve) scope.preserveExternalProjects = true
           disposeDesktopPluginCleanupScope(scope)
           invalidation ??= routePromise.then(async () => {
             if (!routeRegistered) return
@@ -234,21 +242,24 @@ export class DesktopPluginRuntime {
     }
   }
 
-  private async deactivate(pluginId: string): Promise<void> {
+  private async deactivate(pluginId: string, preserveExternalProjects = false): Promise<void> {
     const active = this.active.get(pluginId)
     if (!active) return
     this.active.delete(pluginId)
     withdrawDesktopPluginGeneration(pluginId)
+    if (preserveExternalProjects) {
+      active.scope.preserveExternalProjects = true
+    }
     if (active.activation.dispose) void callCleanup(active.activation.dispose)
     disposeDesktopPluginCleanupScope(active.scope)
     removeStyles(active.styles)
     await this.removeModule(pluginId, active.generation.revision, active.target.sourceKey)
   }
 
-  private invalidatePending(pluginId: string): Promise<void> {
+  private invalidatePending(pluginId: string, preserveExternalProjects = false): Promise<void> {
     const pending = this.pending.get(pluginId)
     if (!pending) return Promise.resolve()
-    const teardown = pending.invalidate()
+    const teardown = pending.invalidate(preserveExternalProjects)
     void teardown.then(() => {
       if (this.pending.get(pluginId) === pending) this.pending.delete(pluginId)
     })

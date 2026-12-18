@@ -1,4 +1,7 @@
+using DotCraft.Context;
+using DotCraft.GenerativeUi;
 using DotCraft.Sessions;
+using DotCraft.Visualizations;
 using Microsoft.Extensions.Logging;
 using Methods = DotCraft.Protocol.AppServer.AppServerMethodNames;
 
@@ -129,6 +132,85 @@ public static class AppServerConnectionRunner
             AppServerRequestContext.CurrentConnection = previousConnection;
             AppServerRequestContext.CurrentMethod = previousMethod;
             SessionClientCapabilitiesScope.Current = previousCapabilities;
+        }
+    }
+
+    public static Task ReleaseConnectionCapabilitiesAsync(
+        IAppServerTransport transport,
+        AppServerConnection connection,
+        AppServerConnectionServices? services,
+        IThreadAgentRefreshService? threadAgentRefreshService,
+        ILogger logger) =>
+        ReleaseConnectionCapabilitiesAsync(
+            transport,
+            connection,
+            services?.WireAcpExtensionProxy,
+            services?.WireDynamicToolProxy,
+            services?.WireRuntimeAdditionalContextProvider,
+            services?.VisualizationRuntimeRegistry,
+            services?.GenerativeUiRuntimeRegistry,
+            services?.ContextPageManager,
+            threadAgentRefreshService,
+            logger);
+
+    public static async Task ReleaseConnectionCapabilitiesAsync(
+        IAppServerTransport transport,
+        AppServerConnection connection,
+        WireAcpExtensionProxy? wireAcpProxy,
+        WireDynamicToolProxy? wireDynamicToolProxy,
+        WireRuntimeAdditionalContextProvider? wireRuntimeAdditionalContextProvider,
+        VisualizationRuntimeRegistry? visualizationRuntimeRegistry,
+        GenerativeUiRuntimeRegistry? generativeUiRuntimeRegistry,
+        IContextPageManager? contextPageManager,
+        IThreadAgentRefreshService? threadAgentRefreshService,
+        ILogger logger)
+    {
+        connection.CancelAllSubscriptions();
+        wireAcpProxy?.UnbindTransport(transport);
+        wireDynamicToolProxy?.UnbindTransport(transport);
+        if (visualizationRuntimeRegistry != null)
+        {
+            foreach (var threadId in visualizationRuntimeRegistry.UnbindTransport(transport))
+            {
+                contextPageManager?.ReleaseStablePage(threadId, ContextPageKeys.Visualization());
+                if (threadAgentRefreshService != null)
+                    await RefreshThreadAgentAfterCapabilityCleanupAsync(threadAgentRefreshService, threadId, logger);
+            }
+        }
+        if (generativeUiRuntimeRegistry != null)
+        {
+            foreach (var threadId in generativeUiRuntimeRegistry.UnbindConnection(connection))
+            {
+                contextPageManager?.ReleaseStablePage(threadId, ContextPageKeys.GenerativeUi());
+                if (threadAgentRefreshService != null)
+                    await RefreshThreadAgentAfterCapabilityCleanupAsync(threadAgentRefreshService, threadId, logger);
+            }
+        }
+        if (wireRuntimeAdditionalContextProvider != null)
+        {
+            foreach (var threadId in wireRuntimeAdditionalContextProvider.UnbindTransport(transport))
+                contextPageManager?.ReleaseStablePage(threadId, ContextPageKeys.RuntimeAdditionalContext());
+        }
+    }
+
+    internal static async Task RefreshThreadAgentAfterCapabilityCleanupAsync(
+        IThreadAgentRefreshService refreshService,
+        string threadId,
+        ILogger logger)
+    {
+        try
+        {
+            await refreshService.RefreshThreadAgentAsync(threadId, CancellationToken.None);
+        }
+        catch (KeyNotFoundException ex) when (
+            ex.Message.Contains($"Thread '{threadId}' not found", StringComparison.Ordinal))
+        {
+            logger.LogDebug(ex, "Skipped capability cleanup refresh for deleted thread {ThreadId}.", threadId);
+        }
+        catch (InvalidOperationException ex) when (
+            ex.Message.Contains("permanently deleted", StringComparison.OrdinalIgnoreCase))
+        {
+            logger.LogDebug(ex, "Skipped capability cleanup refresh while thread {ThreadId} is being deleted.", threadId);
         }
     }
 }

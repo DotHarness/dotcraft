@@ -121,6 +121,84 @@ public sealed class AppServerWebSocketEndpointTests : IAsyncDisposable
         await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
+    [Fact]
+    public async Task HandleAsync_RegistersThreadSubscribersAndUnbindsCapabilitiesOnDisconnect()
+    {
+        var subscribers = new AppServerThreadSubscribers();
+        var acpProxy = new WireAcpExtensionProxy();
+        var disconnectedCount = 0;
+        var allDisconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var host = await StartTestServerAsync(
+            AnonymousAppServerConnectionAuthenticator.Instance,
+            (_, _, _) => ValueTask.FromResult<AppServerWebSocketSessionContext?>(
+                new AppServerWebSocketSessionContext
+                {
+                    SessionService = _sessionService,
+                    Services = new AppServerConnectionServices
+                    {
+                        ThreadSubscribers = subscribers,
+                        WireAcpExtensionProxy = acpProxy
+                    },
+                    OnDisconnected = (_, _) =>
+                    {
+                        if (Interlocked.Increment(ref disconnectedCount) == 2)
+                            allDisconnected.TrySetResult();
+                    }
+                }));
+
+        string threadId;
+        await using (var clientA = await WebSocketClientConnection.ConnectAsync(host.WsUri, token: null, CancellationToken.None))
+        await using (var clientB = await WebSocketClientConnection.ConnectAsync(host.WsUri, token: null, CancellationToken.None))
+        {
+            await clientA.Wire.InitializeAsync(
+                "client-a",
+                "0.1.0",
+                acpExtensions: new DotCraft.Protocol.AppServer.AcpExtensionCapability { FsReadTextFile = true });
+            await clientB.Wire.InitializeAsync("client-b", "0.1.0");
+
+            using var startResp = await clientA.Wire.SendRequestAsync("thread/start", new
+            {
+                identity = new { channelName = "appserver", userId = "test", workspacePath = _tempDir }
+            });
+            threadId = startResp.RootElement.GetProperty("result").GetProperty("thread").GetProperty("id").GetString()!;
+            await clientB.Wire.SendRequestAsync("thread/resume", new { threadId });
+
+            var prevBefore = DotCraft.Tracing.TracingChatClient.CurrentSessionKey;
+            try
+            {
+                DotCraft.Tracing.TracingChatClient.CurrentSessionKey = threadId;
+                Assert.True(acpProxy.SupportsFileRead);
+            }
+            finally
+            {
+                DotCraft.Tracing.TracingChatClient.CurrentSessionKey = prevBefore;
+            }
+
+            var thread = await _sessionService.GetThreadAsync(threadId);
+            Assert.NotNull(thread);
+            thread!.Turns.Add(new SessionTurn { Id = "turn_1", Status = TurnStatus.Completed });
+
+            using var rollbackResp = await clientA.Wire.SendRequestAsync("thread/rollback", new { threadId, numTurns = 1 });
+            Assert.False(rollbackResp.RootElement.TryGetProperty("error", out _));
+            using var rolledBack = await clientB.Wire.WaitForNotificationAsync("thread/rolledBack", TimeSpan.FromSeconds(5));
+            Assert.NotNull(rolledBack);
+            Assert.Equal(threadId, rolledBack!.RootElement.GetProperty("params").GetProperty("threadId").GetString());
+        }
+
+        await allDisconnected.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var prevAfter = DotCraft.Tracing.TracingChatClient.CurrentSessionKey;
+        try
+        {
+            DotCraft.Tracing.TracingChatClient.CurrentSessionKey = threadId;
+            Assert.False(acpProxy.SupportsFileRead);
+        }
+        finally
+        {
+            DotCraft.Tracing.TracingChatClient.CurrentSessionKey = prevAfter;
+        }
+    }
+
     private static async Task<RunningWsHost> StartTestServerAsync(
         IAppServerConnectionAuthenticator authenticator,
         Func<AppServerConnectionPrincipal, HttpContext, CancellationToken, ValueTask<AppServerWebSocketSessionContext?>> sessionFactory)

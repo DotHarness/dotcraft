@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { Transport } from '@dotcraft/sdk'
+import { DesktopAppServerClient } from '../DesktopAppServerClient'
 import type { DesktopWindowRuntime } from '../windows/windowRuntime'
 import type { WorkspaceConnectionEntry } from '../windows/windowTypes'
 import {
@@ -62,17 +64,18 @@ describe('windowExternalProjects', () => {
       })
     )
     expect(JSON.stringify(ctx.activeRemoteProject)).not.toContain('tok-v1')
+    expect(ctx.activeRemoteProject?.status.appServerWorkspacePath).toBe(projectId)
 
     ctx.workspaceConnections.set(projectId, {
       key: projectId,
       projectId,
       kind: 'remote',
-      workspacePath: '/local/anchor',
+      workspacePath: projectId,
       localWorkspacePath: '/local/anchor',
       wsUrl: 'wss://collab.example.com/ws/payments?token=tok-v1',
-      client: {} as never,
+      client: { isDisposed: false } as never,
       role: 'foreground',
-      connected: true,
+      connected: false,
       connecting: false,
       lastUsedAt: Date.now(),
       threads: []
@@ -106,5 +109,59 @@ describe('windowExternalProjects', () => {
     })
 
     await expect(openExternalProject(ctx, projectId)).rejects.toThrow(/--remote/)
+  })
+
+  it('rejects incompatible protocolVersion for remote hosts while allowing omitted or v1 with arbitrary serverInfo', async () => {
+    function createInitTransport(serverInfo: Record<string, unknown>): Transport {
+      const queue: Record<string, unknown>[] = []
+      let wake: (() => void) | null = null
+      let closed = false
+      return {
+        async writeMessage(msg) {
+          if (msg.method === 'initialize' && msg.id != null) {
+            queue.push({ jsonrpc: '2.0', id: msg.id, result: { serverInfo, capabilities: {} } })
+            wake?.()
+            wake = null
+          }
+        },
+        async readMessage() {
+          while (!queue.length && !closed) {
+            await new Promise<void>((resolve) => { wake = resolve })
+          }
+          return queue.shift() ?? null
+        },
+        async close() {
+          closed = true
+          wake?.()
+          wake = null
+        }
+      }
+    }
+
+    const incompatible = new DesktopAppServerClient(
+      createInitTransport({ name: 'third-party', version: '9.0.0', protocolVersion: '2' }),
+      undefined,
+      { remoteHost: true }
+    )
+    await expect(incompatible.initialize()).rejects.toThrow(/protocol version '2'/i)
+    incompatible.dispose()
+
+    const compatible = new DesktopAppServerClient(
+      createInitTransport({ name: 'third-party', version: '9.0.0', protocolVersion: '1' }),
+      undefined,
+      { remoteHost: true }
+    )
+    const initV1 = await compatible.initialize()
+    expect(initV1.serverInfo.name).toBe('third-party')
+    compatible.dispose()
+
+    const omitted = new DesktopAppServerClient(
+      createInitTransport({ name: 'minimal-host', version: '0.1.0' }),
+      undefined,
+      { remoteHost: true }
+    )
+    const initOmitted = await omitted.initialize()
+    expect(initOmitted.serverInfo.name).toBe('minimal-host')
+    omitted.dispose()
   })
 })

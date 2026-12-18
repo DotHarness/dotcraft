@@ -12,7 +12,7 @@ function fixture() {
   }))
   const connections = new Map<string, WorkspaceConnectionEntry>()
   const ctx = {
-    settings: {}, currentWorkspacePath: '/local', workspaceConnections: connections,
+    settings: {}, currentWorkspacePath: '/local', externalProjects: new Map(), workspaceConnections: connections,
     app: { localProjects: { list: () => [] }, pairedComputers: { savedProjects: () => saved } },
     buildDeviceRemoteProject: (computer: { computerId: string }, project: { path: string; displayName: string }) => ({
       projectId: `remote:device:${computer.computerId}:project`, displayPath: project.path,

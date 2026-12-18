@@ -48,14 +48,17 @@ export function validateExternalAppServerEndpoint(
     throw new Error('Non-loopback external AppServer endpoints must use wss://.')
   }
 
-  const embeddedToken = parsed.searchParams.get('token')?.trim() || undefined
+  const tokenKeys = [...parsed.searchParams.keys()].filter((key) => key.toLowerCase() === 'token')
+  const embeddedToken = tokenKeys.length > 0 ? parsed.searchParams.get(tokenKeys[0])?.trim() || undefined : undefined
   const explicitToken = tokenRaw?.trim() || undefined
   const effectiveToken = explicitToken ?? embeddedToken
 
   const safeUrl = new URL(parsed.toString())
-  safeUrl.searchParams.delete('token')
+  for (const key of tokenKeys) safeUrl.searchParams.delete(key)
 
   const connectUrl = new URL(safeUrl.toString())
+  safeUrl.username = ''
+  safeUrl.password = ''
   if (effectiveToken) {
     connectUrl.searchParams.set('token', effectiveToken)
   }

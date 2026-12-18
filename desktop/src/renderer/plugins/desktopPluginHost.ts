@@ -81,6 +81,7 @@ import {
 export interface DesktopPluginCleanupScope {
   active: boolean
   cleanups: Set<() => void>
+  preserveExternalProjects?: boolean
 }
 
 function foregroundWorkspaceKey(): string {
@@ -167,6 +168,7 @@ export function createDesktopPluginHost(
   }
   const appearance = registerDesktopPluginAppearanceSlot(`${pluginId}:${revision}`)
   own(cleanups, appearance.dispose)
+  const externalProjects = new Map<string, { token: symbol; cleanup: () => void }>()
   const host: DesktopPluginHost = {
     plugin: {
       id: plugin.id,
@@ -476,7 +478,14 @@ export function createDesktopPluginHost(
         if (!id) throw new Error('External project id is required.')
         if (!name) throw new Error('External project name is required.')
         validateExternalAppServerEndpoint(project.endpoint, project.token)
-        let disposed = false
+        if (!scope.active) {
+          return () => {}
+        }
+        const previous = externalProjects.get(id)
+        if (previous) {
+          cleanups.delete(previous.cleanup)
+        }
+        const token = Symbol(id)
         void window.api.workspace.registerExternalProject({
           pluginId,
           id,
@@ -488,11 +497,14 @@ export function createDesktopPluginHost(
         }).catch((error) => {
           console.error(`[desktop-plugin] failed to register external project '${id}' for '${pluginId}':`, error)
         })
-        return own(cleanups, () => {
-          if (disposed) return
-          disposed = true
+        const cleanup = own(cleanups, () => {
+          if (externalProjects.get(id)?.token !== token) return
+          externalProjects.delete(id)
+          if (scope.preserveExternalProjects) return
           void window.api.workspace.unregisterExternalProject(pluginId, id).catch(() => {})
         })
+        externalProjects.set(id, { token, cleanup })
+        return cleanup
       },
       async openExternalProject(id) {
         const trimmed = id?.trim() ?? ''

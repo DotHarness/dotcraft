@@ -77,6 +77,7 @@ public static class AppServerWebSocketEndpoint
         sessionContext.OnConnected?.Invoke(transport, connection);
 
         var services = EnsureCommandRegistry(sessionContext.Services);
+        services.ThreadSubscribers?.Register(transport, connection);
         var handler = new AppServerRequestHandler(
             sessionContext.SessionService,
             connection,
@@ -90,7 +91,12 @@ public static class AppServerWebSocketEndpoint
         }
         finally
         {
-            connection.CancelAllSubscriptions();
+            await AppServerConnectionRunner.ReleaseConnectionCapabilitiesAsync(
+                transport,
+                connection,
+                services,
+                sessionContext.SessionService as IThreadAgentRefreshService,
+                logger);
             sessionContext.OnDisconnected?.Invoke(transport, connection);
         }
     }

@@ -46,6 +46,7 @@ export function buildExternalRemoteProject(
       source: 'plugin',
       projectId: registered.projectId,
       displayName: registered.name,
+      appServerWorkspacePath: registered.identityWorkspacePath,
       endpoint: registered.safeEndpoint,
       projectName: registered.name,
       remoteProjectId: registered.id
@@ -96,7 +97,7 @@ export async function registerExternalProject(
     existing.displayPath = nextRemoteProject.displayPath
     existing.remote = nextRemoteProject.remote
     existing.remoteProject = nextRemoteProject
-    if (previous && previous.connectUrl !== next.connectUrl && (existing.connected || existing.connecting)) {
+    if (previous && existing.wsUrl !== next.connectUrl && !existing.client.isDisposed) {
       await ctx.connectViaWebSocket(anchorPath, next.connectUrl, {
         autoReconnect: true,
         initializeTimeoutMs: REMOTE_INITIALIZE_TIMEOUT_MS,

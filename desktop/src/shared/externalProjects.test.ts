@@ -12,6 +12,14 @@ describe('externalProjects', () => {
     expect(withEmbedded.safeEndpoint).toBe('wss://team.example.com/ws?foo=1')
     expect(withEmbedded.connectUrl).toBe('wss://team.example.com/ws?foo=1&token=abc')
     expect(withEmbedded.tokenPresent).toBe(true)
+
+    const withMixedCaseAndCreds = validateExternalAppServerEndpoint(
+      'wss://alice:pass123@team.example.com/ws?foo=1&Token=old-tok&TOKEN=dup',
+      'new-tok'
+    )
+    expect(withMixedCaseAndCreds.safeEndpoint).toBe('wss://team.example.com/ws?foo=1')
+    expect(withMixedCaseAndCreds.connectUrl).toBe('wss://alice:pass123@team.example.com/ws?foo=1&token=new-tok')
+    expect(withMixedCaseAndCreds.tokenPresent).toBe(true)
   })
 
   it('permits ws:// only for loopback hosts and rejects non-loopback ws://', () => {

@@ -1,5 +1,7 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type { DesktopPluginHost } from '@dotcraft/plugin'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { DesktopPluginSource } from '../../shared/desktopPluginSource'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { ProjectHeader } from '../components/sidebar/ProjectHeader'
 import {
@@ -7,8 +9,16 @@ import {
   disposeDesktopPluginCleanupScope,
   type DesktopPluginCleanupScope
 } from '../plugins/desktopPluginHost'
+import { DesktopPluginRuntime } from '../plugins/desktopPluginLifecycle'
+import { clearDesktopPluginRegistry, useDesktopPluginRegistry } from '../plugins/desktopPluginRegistry'
+import {
+  observeDesktopPluginSource,
+  prepareDesktopPluginWorkspaceChange,
+  useDesktopPluginSource
+} from '../plugins/desktopPluginSource'
+import { useConnectionStore } from '../stores/connectionStore'
+import { usePluginStore, type PluginEntry } from '../stores/pluginStore'
 import { openProjectConnection } from '../components/sidebar/projectConnectionActions'
-import type { PluginEntry } from '../stores/pluginStore'
 import { installDesktopApiMock } from './desktopApiMock'
 
 const scopes: DesktopPluginCleanupScope[] = []
@@ -27,7 +37,7 @@ function testPlugin(id: string): PluginEntry {
     functions: [],
     skills: [],
     apps: [],
-    desktop: { entry: 'dist/index.js', css: [], surfaces: [] }
+    desktop: { revision: 'a'.repeat(64), entry: 'dist/index.js', css: [], surfaces: [] }
   } as unknown as PluginEntry
 }
 
@@ -180,5 +190,116 @@ describe('DesktopPluginHost external projects', () => {
     expect(screen.queryByRole('menuitem', { name: /open project/i })).toBeNull()
     fireEvent.click(screen.getByRole('menuitem', { name: /disconnect/i }))
     expect(disconnectRemote).toHaveBeenCalledWith('remote:plugin:acme.collab:ops')
+  })
+
+  it('keeps superseded dispose callbacks inert and avoids leaking cleanups on repeated updates', () => {
+    const registerExternalProject = vi.fn(async () => ({ projectId: 'remote:plugin:acme.collab:core' }))
+    const unregisterExternalProject = vi.fn(async () => {})
+    installDesktopApiMock({
+      workspace: { registerExternalProject, unregisterExternalProject }
+    })
+
+    const plugin = testPlugin('acme.collab')
+    const scope: DesktopPluginCleanupScope = { active: true, cleanups: new Set() }
+    scopes.push(scope)
+    const host = createDesktopPluginHost(plugin, plugin.id, plugin.desktop!.revision, scope)
+    const baselineCleanups = scope.cleanups.size
+
+    const disposeV1 = host.workspaces.registerExternalProject({
+      id: 'core',
+      name: 'Core Team',
+      endpoint: 'wss://collab.example.com/ws/core',
+      token: 'v1'
+    })
+    const disposeV2 = host.workspaces.registerExternalProject({
+      id: 'core',
+      name: 'Core Team',
+      endpoint: 'wss://collab.example.com/ws/core',
+      token: 'v2'
+    })
+
+    expect(scope.cleanups.size).toBe(baselineCleanups + 1)
+    disposeV1()
+    expect(unregisterExternalProject).not.toHaveBeenCalled()
+
+    disposeV2()
+    expect(unregisterExternalProject).toHaveBeenCalledTimes(1)
+    expect(unregisterExternalProject).toHaveBeenCalledWith('acme.collab', 'core')
+  })
+
+  it('preserves external project registrations across remote foreground transition but unregisters on plugin disable', async () => {
+    clearDesktopPluginRegistry()
+    const registerExternalProject = vi.fn(async () => ({ projectId: 'remote:plugin:acme.collab:core' }))
+    const unregisterExternalProject = vi.fn(async () => {})
+    let currentSource: DesktopPluginSource = {
+      sourceKey: 'local-source',
+      workspacePath: 'X:\\local',
+      remote: false,
+      trusted: true,
+      supported: true
+    }
+    installDesktopApiMock({
+      workspace: { registerExternalProject, unregisterExternalProject },
+      desktopPlugins: { context: async () => currentSource }
+    })
+
+    const plugin = testPlugin('acme.collab')
+    usePluginStore.getState().resetForWorkspaceChange()
+    usePluginStore.setState({ plugins: [plugin], catalogStatus: 'ready', hasCompleteCatalog: true })
+    useConnectionStore.setState({ status: 'connected', connectionEpoch: 1 })
+    useDesktopPluginSource.setState({ source: null, busy: false, errors: {} })
+
+    const runtime = new DesktopPluginRuntime({
+      registerModule: async () => ({ entryUrl: 'acme.mjs', styleUrls: [] }),
+      removeModule: async () => ({ ok: true }),
+      importModule: async () => ({
+        activate(host: DesktopPluginHost) {
+          const disposeProject = host.workspaces.registerExternalProject({
+            id: 'core',
+            name: 'Core Team',
+            endpoint: 'wss://collab.example.com/ws/core'
+          })
+          return { dispose: () => disposeProject() }
+        }
+      })
+    })
+    const stop = observeDesktopPluginSource(runtime)
+    try {
+      await waitFor(() => expect(useDesktopPluginRegistry.getState().generations.size).toBe(1))
+      expect(registerExternalProject).toHaveBeenCalledTimes(1)
+
+      prepareDesktopPluginWorkspaceChange(false)
+      usePluginStore.getState().resetForWorkspaceChange()
+      currentSource = {
+        sourceKey: 'remote-source',
+        workspacePath: 'remote:plugin:acme.collab:core',
+        remote: true,
+        trusted: false,
+        supported: false
+      }
+      useConnectionStore.getState().setStatus({ status: 'connected' })
+
+      await waitFor(() => expect(useDesktopPluginRegistry.getState().generations.size).toBe(0))
+      expect(unregisterExternalProject).not.toHaveBeenCalled()
+
+      currentSource = {
+        sourceKey: 'local-source',
+        workspacePath: 'X:\\local',
+        remote: false,
+        trusted: true,
+        supported: true
+      }
+      useConnectionStore.getState().setStatus({ status: 'connected' })
+      usePluginStore.setState({ plugins: [plugin], catalogStatus: 'ready', hasCompleteCatalog: true })
+      await waitFor(() => expect(useDesktopPluginRegistry.getState().generations.size).toBe(1))
+
+      usePluginStore.setState({ plugins: [], catalogStatus: 'ready', hasCompleteCatalog: true })
+      await waitFor(() => expect(useDesktopPluginRegistry.getState().generations.size).toBe(0))
+      expect(unregisterExternalProject).toHaveBeenCalledWith('acme.collab', 'core')
+    } finally {
+      stop()
+      await runtime.stop()
+      clearDesktopPluginRegistry()
+    }
   })
 })
