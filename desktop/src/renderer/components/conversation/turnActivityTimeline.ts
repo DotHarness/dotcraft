@@ -50,10 +50,10 @@ export function collectPinnedIntermediateIndices(items: ConversationItem[], befo
   return Array.from(indices).sort((a, b) => a - b)
 }
 
-export function buildActivityTimeline<T extends { key: string }>(
-  items: ConversationItem[],
+export function buildActivityTimeline<TItem, T extends { key: string }>(
+  items: readonly TItem[],
   pinnedIndices: number[],
-  renderSequence: (items: ConversationItem[]) => T[]
+  renderSequence: (items: TItem[]) => T[]
 ): ActivityTimelineEntry<T>[] {
   const entries: ActivityTimelineEntry<T>[] = []
   let segmentStart = 0

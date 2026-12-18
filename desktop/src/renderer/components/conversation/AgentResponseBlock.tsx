@@ -12,12 +12,17 @@ import { TurnActivityFold, TurnActivitySummary, type TurnActivityDisclosureState
 import { getTaskWake, getTurnActivityState } from './turnActivityModel'
 import {
   buildActivityTimeline,
-  collectGuidanceUserIndices,
-  collectPinnedIntermediateIndices,
-  isGuidanceUserMessage,
   resolveCoreFallbackPlan,
   type ActivityTimelineEntry
 } from './turnActivityTimeline'
+import {
+  buildResponseWorkEntries,
+  collectPinnedIntermediateEntryIndices,
+  isStreamToolRunItem,
+  turnOmitsWork,
+  type ResponseStreamEntry,
+  type TurnStreamSlice
+} from './responseWorkStream'
 import { ResponseCompletionContent } from './ResponseCompletionContent'
 import { TurnNextStep } from './TurnNextStep'
 import { isThreadActionToolItem, isWrapUpItem, parseThreadToolAction, threadTaskCardKind } from '../../utils/threadToolDisplay'
@@ -54,7 +59,7 @@ import { useTranscriptItemDiffs, useTranscriptTurnHasFileChanges } from './trans
 import { isMidTurnTaskNotice } from '../../utils/visibleUserMessage'
 import { isEmptyCompletedTurn } from '../../utils/turnPresentation'
 import { getSubAgentChipDisplay, SubAgentEndingChips } from './SubAgentChips'
-import { isMidTurnSubAgentEnding, subAgentEndingInterrupted } from '../../utils/subAgentEndings'
+import { isMidTurnSubAgentEnding } from '../../utils/subAgentEndings'
 import { SubAgentGroupChips } from './SubAgentGroupChips'
 import { useLocale } from '../../contexts/LocaleContext'
 import { formatActiveToolLabel, formatToolGroupLabel, getToolGroupIconItem } from '../../utils/toolGroupLabel'
@@ -64,7 +69,7 @@ import { resolveToolKind } from '../../utils/toolKind'
 import { CapacityRetryRow } from './CapacityRetryRow'
 import { TurnFailureNotice } from './TurnFailureNotice'
 import { TurnWorkLoader, type TurnItemsExpansionLoader } from './TurnWorkLoader'
-import { ResponseLeadingTurn, ResponseLeadingTurns, TaskWakeLine } from './ResponseLeadingTurn'
+import { TaskWakeLine } from './ResponseLeadingTurn'
 import { responseStartedAt } from './responseRuns'
 
 interface AgentResponseBlockProps {
@@ -83,10 +88,10 @@ interface AgentResponseBlockProps {
   renderTurnCompletion?: (turnIds: readonly string[]) => ReactNode
   loadTurnItems?: TurnItemsExpansionLoader
   leadingTurns?: readonly ConversationTurn[]
-  embedded?: { open: boolean; expanded: boolean; mounted: boolean; collapsible: boolean; wakeLine: boolean }
 }
 
 const NO_TURNS: readonly ConversationTurn[] = []
+const OPEN_DISCLOSURE_STATE: TurnActivityDisclosureState = { open: true, expanded: true, mounted: true }
 
 type ConversationNodeKind = 'assistant' | 'tool' | 'user' | 'other'
 
@@ -98,6 +103,7 @@ interface ConversationRenderNode {
   key: string
   kind: ConversationNodeKind
   lastKind?: ConversationNodeKind
+  turnId?: string
   node: ReactNode
 }
 
@@ -132,8 +138,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
   showsTurnStatus = !readOnly,
   renderTurnCompletion,
   loadTurnItems,
-  leadingTurns = NO_TURNS,
-  embedded
+  leadingTurns = NO_TURNS
 }: AgentResponseBlockProps): JSX.Element | null {
   useDesktopPluginRegistry((state) => state.toolRenderers)
   const pendingUserInput = useConversationStore((s) => s.pendingUserInput)
@@ -149,194 +154,45 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
     : null
   const activeItemId =
     activeItemIdOverride !== undefined ? activeItemIdOverride : activeItemIdFromStore
-  const citationSources = useWebCitationSources(turn, streamingMessage)
+  const citationSources = useWebCitationSources(turn, streamingMessage, leadingTurns)
 
   const inSideChat = useSideChatStore((state) => findSideChat(state.chats, turn.threadId) != null)
   const waitingOnThreadOffer = useHasPendingThreadOffer(readOnly || !isRunning ? '' : turn.threadId, turn.id)
-  const renderableItems = hydrateToolCallItems(turn.items)
-    .filter((item) => item.systemNotice?.kind !== 'contextHandoff' && !shouldHideCoordinationTool(item, isRunning))
-    .filter((item) => isDefaultRenderableItem(item) || (inSideChat && isSideChatMainMessageItem(item)))
+  const getTurnRenderableItems = (member: ConversationTurn, memberRunning: boolean): ConversationItem[] =>
+    hydrateToolCallItems(member.items)
+      .filter((item) => item.systemNotice?.kind !== 'contextHandoff' && !shouldHideCoordinationTool(item, memberRunning))
+      .filter((item) => isDefaultRenderableItem(item) || (inSideChat && isSideChatMainMessageItem(item)))
+
+  const leadingRenderable = leadingTurns.map((member) => ({
+    turn: member,
+    items: getTurnRenderableItems(member, false)
+  }))
+  const renderableItems = getTurnRenderableItems(turn, isRunning)
+  const allTaskItems = [
+    ...leadingRenderable.flatMap((entry) => entry.items),
+    ...renderableItems
+  ].filter((candidate) => threadTaskCardKind(candidate))
+  const turnById = new Map<string, ConversationTurn>([
+    ...leadingTurns.map((member) => [member.id, member] as const),
+    [turn.id, turn]
+  ])
 
   const offersCapacityRetry = !readOnly && isLastTurn && turn.status === 'failed'
     && turn.providerError === 'serverOverloaded'
   const lastErrorItemId = turn.items.findLast((item) => item.type === 'error')?.id
 
-  const reasoningText = (item: ConversationItem): string =>
-    isRunning && item.status === 'streaming' && item.id === activeItemId ? streamingReasoning : (item.reasoning ?? '')
+  const reasoningText = (item: ConversationItem, itemRunning: boolean): string =>
+    itemRunning && item.status === 'streaming' && item.id === activeItemId ? streamingReasoning : (item.reasoning ?? '')
 
-  const renderReasoning = (item: ConversationItem): ReactNode => {
+  const renderReasoning = (item: ConversationItem, itemRunning: boolean): ReactNode => {
     if (!showThinkingContent) return null
-    return <ThinkingIndicator key={item.id} reasoning={reasoningText(item)} />
+    return <ThinkingIndicator key={item.id} reasoning={reasoningText(item, itemRunning)} />
   }
 
-  const isBlankMessage = (item: ConversationItem): boolean => {
-    if (item.type !== 'agentMessage') return false
-    const live = isRunning && item.status === 'streaming' && item.id === activeItemId
-    return (live ? streamingMessage : (item.text ?? '')).trim().length === 0
-  }
-
-  const renderToolRunEntry = (entry: AggregatedToolCall): ReactNode => {
-    if (entry.kind === 'reasoning') return renderReasoning(entry.item)
-    if (entry.kind !== 'group' && entry.kind !== 'active') {
-      return renderAggregatedEntry(entry, turn.threadId, turn.id, isRunning, shellRuntimeScope)
-    }
-    return (
-      <ToolActivityRow
-        key={`tools-${entry.items[0].id}`}
-        items={entry.items}
-        active={entry.kind === 'active'}
-        threadId={turn.threadId}
-        turnId={turn.id}
-        turnRunning={isRunning}
-        shellRuntimeScope={shellRuntimeScope}
-        renderReasoning={renderReasoning}
-      />
-    )
-  }
-
-  const renderItemSequence = (
-    itemsToRender: ConversationItem[]
-  ): ConversationRenderNode[] => {
-    const nodes: ConversationRenderNode[] = []
-    let i = 0
-
-    while (i < itemsToRender.length) {
-      const item = itemsToRender[i]
-
-      if (threadTaskCardKind(item)) {
-        const taskItems = renderableItems.filter((candidate) => threadTaskCardKind(candidate))
-        if (taskItems[0] === item && !readOnly) {
-          nodes.push({ key: `thread-tasks-${item.id}`, kind: 'tool', node: <TurnThreadTaskCards threadId={turn.threadId} items={taskItems} /> })
-        }
-      } else if (isToolRunItem(item)) {
-        const toolRun: ConversationItem[] = [item]
-        while (i + 1 < itemsToRender.length && (isToolRunItem(itemsToRender[i + 1]) || isBlankMessage(itemsToRender[i + 1]))) {
-          i++
-          if (!isBlankMessage(itemsToRender[i])) toolRun.push(itemsToRender[i])
-        }
-        const isTrailingRun = itemsToRender[i] === renderableItems[renderableItems.length - 1]
-        const entries = planToolRunRender(toolRun, { isRunning, isTrailingRun })
-        const runNodes = entries.map(renderToolRunEntry)
-        const images = toolRun.flatMap(toolOutputImages)
-
-        if (entries.every((entry) => entry.kind === 'reasoning')) {
-          entries.forEach((entry, index) => {
-            if (runNodes[index] && entry.kind === 'reasoning') {
-              nodes.push({ key: entry.item.id, kind: 'assistant', node: runNodes[index] })
-            }
-          })
-        } else {
-          nodes.push({
-            key: `tool-run-${item.id}`,
-            kind: 'tool',
-            node: <ToolRunStack>{runNodes}</ToolRunStack>
-          })
-          if (images.length > 0) {
-            nodes.push({
-              key: `tool-images-${item.id}`,
-              kind: 'tool',
-              node: <ViewedImagesRow images={images} live={isRunning} />
-            })
-          }
-        }
-      } else if (item.type === 'imageGeneration') {
-        nodes.push({
-          key: item.id,
-          kind: 'tool',
-          node: <ImageGenerationEntry item={item} />
-        })
-      } else if (isMidTurnSubAgentEnding(item)) {
-        const endings = [item]
-        while (
-          i + 1 < itemsToRender.length
-          && isMidTurnSubAgentEnding(itemsToRender[i + 1])
-          && subAgentEndingInterrupted(itemsToRender[i + 1]) === subAgentEndingInterrupted(item)
-        ) {
-          endings.push(itemsToRender[++i])
-        }
-        nodes.push({
-          key: `subagent-endings-${item.id}`,
-          kind: 'tool',
-          node: <SubAgentEndingChips items={endings} parentThreadId={turn.threadId} />
-        })
-      } else if (item.type === 'userMessage' && item.deliveryMode === 'guidance') {
-        nodes.push({
-          key: item.id,
-          kind: 'user',
-          node: (
-            <UserMessageBlock
-              messageId={item.id}
-              entranceId={item.clientUserMessageId ?? item.id}
-              entranceMode="fade"
-              text={item.text ?? ''}
-              nativeInputParts={item.nativeInputParts}
-              imageDataUrls={item.imageDataUrls}
-              images={item.images}
-              createdAt={item.createdAt}
-              triggerKind={item.triggerKind}
-              triggerLabel={item.triggerLabel}
-              triggerRefId={item.triggerRefId}
-            />
-          )
-        })
-      } else if (item.type === 'agentMessage') {
-        const isLiveStreaming =
-          isRunning && item.status === 'streaming' && item.id === activeItemId
-        const displayText = isLiveStreaming ? streamingMessage : (item.text ?? '')
-        if (displayText.trim().length === 0) {
-          i++
-          continue
-        }
-        const isFooterMessage = item.id === footerAgentMessageId
-        nodes.push({
-          key: item.id,
-          kind: 'assistant',
-          node: (
-            <AgentMessage
-              text={displayText}
-              threadId={turn.threadId}
-              turnId={turn.id}
-              itemId={item.id}
-              citations={citationSources}
-              streaming={isLiveStreaming}
-              turnRunning={isRunning}
-              createdAt={item.createdAt}
-              isLastTurn={isLastTurn}
-              readOnly={readOnly}
-              showFooter={isFooterMessage && !awaitingTasks}
-              completedGoal={isFooterMessage ? completedGoalForTurn : null}
-              afterContent={isFooterMessage
-                ? <>{item.questions && <AsyncQuestionAnswerButton item={item} turn={turn} />}{turnCompletionContent}{replyStatusSeat}</>
-                : item.questions ? <AsyncQuestionAnswerButton item={item} turn={turn} /> : undefined}
-            />
-          )
-        })
-      } else if (item.type === 'error') {
-        nodes.push({
-          key: item.id,
-          kind: 'other',
-          node: (
-            <TurnFailureNotice
-              message={item.text ?? 'Unknown error'}
-              providerError={turn.providerError}
-              retry={offersCapacityRetry && item.id === lastErrorItemId ? <CapacityRetryRow /> : undefined}
-            />
-          )
-        })
-      } else if (item.type === 'approvalCard' && (item.approvalState ?? 'pending') === 'pending') {
-        nodes.push({ key: item.id, kind: 'other', node: <ApprovalCard item={item} /> })
-      } else if (item.type === 'systemNotice') {
-        nodes.push({
-          key: item.id,
-          kind: 'other',
-          node: <SystemNoticeBlock item={item} />
-        })
-      }
-
-      i++
-    }
-
-    return nodes
+  const isBlankMessage = (entry: ResponseStreamEntry): boolean => {
+    if (entry.kind !== 'item' || entry.item.type !== 'agentMessage') return false
+    const live = entry.turnRunning && entry.item.status === 'streaming' && entry.item.id === activeItemId
+    return (live ? streamingMessage : (entry.item.text ?? '')).trim().length === 0
   }
 
   const activity = getTurnActivityState(turn, renderableItems, isRunning)
@@ -348,85 +204,297 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
     streamingReasoning,
     waitingForAnswer: pendingUserInput != null
   })
+
   const lastFinalAgentMessageIndex = activity.finalIndex
   const turnCompleted = !isRunning && turn.status === 'completed'
   const completesResponse = turnCompleted && lastFinalAgentMessageIndex >= 0
   const footerAgentMessageId =
-    completesResponse && !embedded ? renderableItems[lastFinalAgentMessageIndex]?.id : null
+    completesResponse ? renderableItems[lastFinalAgentMessageIndex]?.id : null
   const responseTurnIds = [...leadingTurns.map((member) => member.id), turn.id]
-  const turnCompletionContent = !completesResponse || embedded ? null
+  const turnCompletionContent = !completesResponse ? null
     : awaitingTasks ? <TurnNextStep turnId={turn.id} />
     : renderTurnCompletion ? renderTurnCompletion(responseTurnIds)
     : <ResponseCompletionContent threadId={turn.threadId} turnIds={responseTurnIds} lastTurnId={turn.id} />
-  const showsStatusSeat = isLastVisibleTurn && showsTurnStatus && !embedded
+  const showsStatusSeat = isLastVisibleTurn && showsTurnStatus
   const replyStatusSeat = showsStatusSeat && footerAgentMessageId ? <TurnStatusSeat turn={turn} leadingTurns={leadingTurns} running={isRunning} inReply /> : null
-  const omitsWork = turn.summary != null && turn.summary.itemCount > turn.items.length
+  const anyOmitsWork = leadingTurns.some(turnOmitsWork) || turnOmitsWork(turn)
   const collapsesIntermediate = !awaitingTasks
     && activity.status === 'worked'
-    && (lastFinalAgentMessageIndex > 0 || omitsWork || (leadingTurns.length > 0 && lastFinalAgentMessageIndex === 0))
-  const taskWake = leadingTurns.length > 0 || embedded?.wakeLine ? getTaskWake(turn) : null
-  const continuationWake = taskWake?.message ? null : taskWake
-  const wakeNotice = continuationWake && turn.items.find((item) => item.type === 'userMessage')
-  const wakeLine = continuationWake && wakeNotice
-    ? <TaskWakeLine threadId={turn.threadId} wake={continuationWake} notice={wakeNotice} />
-    : null
-  const leadingWork = (state: TurnActivityDisclosureState, collapsible: boolean): ReactNode => leadingTurns.map((leadingTurn, index) => (
-    <ResponseLeadingTurn key={leadingTurn.id} turnId={leadingTurn.id}>
-      <AgentResponseBlock
-        turn={leadingTurn}
-        embedded={{ ...state, collapsible, wakeLine: index > 0 }}
-        shellRuntimeScope={shellRuntimeScope}
-        readOnly={readOnly}
-        renderTurnCompletion={renderTurnCompletion}
-        loadTurnItems={loadTurnItems}
-      />
-    </ResponseLeadingTurn>
-  ))
-  const renderWorkLoader = (state: { open: boolean; expanded: boolean }): ReactNode => (
-    omitsWork ? (
-      <TurnWorkLoader
-        threadId={turn.threadId}
-        turnId={turn.id}
-        enabled={state.open}
-        complete={state.expanded}
-        cursor={turn.summary?.nextCursor}
-        loadItems={loadTurnItems}
-      />
-    ) : null
-  )
+    && (lastFinalAgentMessageIndex > 0 || anyOmitsWork || (leadingTurns.length > 0 && lastFinalAgentMessageIndex === 0))
 
-  if (embedded?.collapsible) {
-    const pinnedGuidanceIndices = collectGuidanceUserIndices(renderableItems)
-    const timeline = buildActivityTimeline(renderableItems, pinnedGuidanceIndices, renderItemSequence)
-    return (
-      <div style={conversationFlowStyle}>
-        {renderFoldableTimeline({
-          state: embedded,
-          timeline,
-          leading: wakeLine,
-          loader: renderWorkLoader(embedded)
-        })}
-      </div>
-    )
+  const buildSlices = (finalStart: number, finalEnd: number, includeLeading: boolean): TurnStreamSlice[] => {
+    const slices: TurnStreamSlice[] = []
+    if (includeLeading) {
+      leadingRenderable.forEach((member, index) => {
+        slices.push({
+          turn: member.turn,
+          items: member.items,
+          turnRunning: false,
+          includeContinuationWake: index > 0,
+          includeWorkLoader: true
+        })
+      })
+    }
+    slices.push({
+      turn,
+      items: renderableItems.slice(finalStart, finalEnd),
+      turnRunning: isRunning,
+      includeContinuationWake: includeLeading && leadingTurns.length > 0,
+      includeWorkLoader: includeLeading
+    })
+    return slices
+  }
+
+  const hasUncollapsedSplit = !collapsesIntermediate && activity.status === 'worked' && !awaitingTasks && leadingTurns.length === 0 && !anyOmitsWork
+  const splitIndex = collapsesIntermediate
+    ? Math.max(lastFinalAgentMessageIndex, 0)
+    : hasUncollapsedSplit
+      ? 0
+      : renderableItems.length
+  const intermediateEntries = activity.status && !hasUncollapsedSplit
+    ? buildResponseWorkEntries(buildSlices(0, splitIndex, true))
+    : []
+  const trailingEntries = activity.status
+    ? hasUncollapsedSplit
+      ? buildResponseWorkEntries(buildSlices(0, renderableItems.length, false))
+      : splitIndex < renderableItems.length
+        ? buildResponseWorkEntries(buildSlices(splitIndex, renderableItems.length, false))
+        : []
+    : buildResponseWorkEntries(buildSlices(0, renderableItems.length, true))
+  const lastResponseEntry = trailingEntries.at(-1) ?? intermediateEntries.at(-1)
+
+  const renderEntrySequence = (
+    entriesToRender: ResponseStreamEntry[],
+    foldState: TurnActivityDisclosureState = OPEN_DISCLOSURE_STATE
+  ): ConversationRenderNode[] => {
+    const nodes: ConversationRenderNode[] = []
+    let i = 0
+
+    while (i < entriesToRender.length) {
+      const entry = entriesToRender[i]
+
+      if (entry.kind === 'taskWake') {
+        nodes.push({
+          key: `task-wake-${entry.turnId}-${entry.notice.id}`,
+          kind: 'tool',
+          turnId: entry.turnId !== turn.id ? entry.turnId : undefined,
+          node: <TaskWakeLine threadId={turn.threadId} wake={entry.wake} notice={entry.notice} />
+        })
+      } else if (entry.kind === 'workLoader') {
+        nodes.push({
+          key: `turn-work-${entry.turnId}`,
+          kind: 'other',
+          turnId: entry.turnId !== turn.id ? entry.turnId : undefined,
+          node: (
+            <TurnWorkLoader
+              threadId={entry.turn.threadId}
+              turnId={entry.turnId}
+              enabled={foldState.open}
+              complete={foldState.expanded}
+              cursor={entry.turn.summary?.nextCursor}
+              loadItems={loadTurnItems}
+            />
+          )
+        })
+      } else {
+        const { item, turnId: entryTurnId, turnRunning: entryRunning } = entry
+        const nodeTurnId = entryTurnId !== turn.id ? entryTurnId : undefined
+
+        if (threadTaskCardKind(item)) {
+          if (allTaskItems[0] === item && !readOnly) {
+            nodes.push({
+              key: `thread-tasks-${item.id}`,
+              kind: 'tool',
+              turnId: nodeTurnId,
+              node: <TurnThreadTaskCards threadId={turn.threadId} items={allTaskItems} />
+            })
+          }
+        } else if (isStreamToolRunItem(item)) {
+          const runEntries: Array<Extract<ResponseStreamEntry, { kind: 'item' }>> = [entry]
+          while (i + 1 < entriesToRender.length) {
+            const candidate = entriesToRender[i + 1]
+            if (!(candidate.kind === 'item' && isStreamToolRunItem(candidate.item)) && !isBlankMessage(candidate)) {
+              break
+            }
+            i++
+            const next = entriesToRender[i]
+            if (next.kind === 'item' && !isBlankMessage(next)) runEntries.push(next)
+          }
+          const isTrailingRun = entriesToRender[i] === lastResponseEntry
+          const toolRun = runEntries.map((member) => member.item)
+          const entryByItem = new Map(runEntries.map((member) => [member.item, member]))
+          const getItemTurnId = (candidate: ConversationItem): string => entryByItem.get(candidate)?.turnId ?? turn.id
+          const isItemTurnRunning = (candidate: ConversationItem): boolean => entryByItem.get(candidate)?.turnRunning ?? false
+          const aggregated = planToolRunRender(toolRun, { isRunning, isTrailingRun, isItemTurnRunning })
+          const runNodes = aggregated.map((aggEntry) => {
+            if (aggEntry.kind === 'reasoning') {
+              return renderReasoning(aggEntry.item, isItemTurnRunning(aggEntry.item))
+            }
+            if (aggEntry.kind === 'subagentEndings') {
+              return (
+                <SubAgentEndingChips
+                  key={`subagent-endings-${aggEntry.items[0].id}`}
+                  items={aggEntry.items}
+                  parentThreadId={turn.threadId}
+                />
+              )
+            }
+            if (aggEntry.kind !== 'group' && aggEntry.kind !== 'active') {
+              return renderAggregatedEntry(aggEntry, turn.threadId, getItemTurnId, isItemTurnRunning, shellRuntimeScope)
+            }
+            return (
+              <ToolActivityRow
+                key={`tools-${aggEntry.items[0].id}`}
+                items={aggEntry.items}
+                active={aggEntry.kind === 'active'}
+                threadId={turn.threadId}
+                getItemTurnId={getItemTurnId}
+                isItemTurnRunning={isItemTurnRunning}
+                shellRuntimeScope={shellRuntimeScope}
+                renderReasoning={renderReasoning}
+              />
+            )
+          })
+          const images = toolRun.flatMap(toolOutputImages)
+          const singleLeadingTurnId = runEntries.every((member) => member.turnId === entryTurnId) ? nodeTurnId : undefined
+
+          if (aggregated.every((aggEntry) => aggEntry.kind === 'reasoning')) {
+            aggregated.forEach((aggEntry, index) => {
+              if (runNodes[index] && aggEntry.kind === 'reasoning') {
+                const reasoningTurnId = getItemTurnId(aggEntry.item)
+                nodes.push({
+                  key: aggEntry.item.id,
+                  kind: 'assistant',
+                  turnId: reasoningTurnId !== turn.id ? reasoningTurnId : undefined,
+                  node: runNodes[index]
+                })
+              }
+            })
+          } else {
+            nodes.push({
+              key: `tool-run-${item.id}`,
+              kind: 'tool',
+              turnId: singleLeadingTurnId,
+              node: <ToolRunStack>{runNodes}</ToolRunStack>
+            })
+            if (images.length > 0) {
+              nodes.push({
+                key: `tool-images-${item.id}`,
+                kind: 'tool',
+                turnId: singleLeadingTurnId,
+                node: <ViewedImagesRow images={images} live={isRunning} />
+              })
+            }
+          }
+        } else if (item.type === 'imageGeneration') {
+          nodes.push({
+            key: item.id,
+            kind: 'tool',
+            turnId: nodeTurnId,
+            node: <ImageGenerationEntry item={item} />
+          })
+        } else if (item.type === 'userMessage' && item.deliveryMode === 'guidance') {
+          nodes.push({
+            key: item.id,
+            kind: 'user',
+            turnId: nodeTurnId,
+            node: (
+              <UserMessageBlock
+                messageId={item.id}
+                entranceId={item.clientUserMessageId ?? item.id}
+                entranceMode="fade"
+                text={item.text ?? ''}
+                nativeInputParts={item.nativeInputParts}
+                imageDataUrls={item.imageDataUrls}
+                images={item.images}
+                createdAt={item.createdAt}
+                triggerKind={item.triggerKind}
+                triggerLabel={item.triggerLabel}
+                triggerRefId={item.triggerRefId}
+              />
+            )
+          })
+        } else if (item.type === 'agentMessage') {
+          const isLiveStreaming =
+            entryRunning && item.status === 'streaming' && item.id === activeItemId
+          const displayText = isLiveStreaming ? streamingMessage : (item.text ?? '')
+          if (displayText.trim().length === 0) {
+            i++
+            continue
+          }
+          const isFooterMessage = entryTurnId === turn.id && item.id === footerAgentMessageId
+          const owningTurn = turnById.get(entryTurnId) ?? turn
+          nodes.push({
+            key: item.id,
+            kind: 'assistant',
+            turnId: nodeTurnId,
+            node: (
+              <AgentMessage
+                text={displayText}
+                threadId={turn.threadId}
+                turnId={entryTurnId}
+                itemId={item.id}
+                citations={citationSources}
+                streaming={isLiveStreaming}
+                turnRunning={entryRunning}
+                createdAt={item.createdAt}
+                isLastTurn={isLastTurn && entryTurnId === turn.id}
+                readOnly={readOnly}
+                showFooter={isFooterMessage && !awaitingTasks}
+                completedGoal={isFooterMessage ? completedGoalForTurn : null}
+                afterContent={isFooterMessage
+                  ? <>{item.questions && <AsyncQuestionAnswerButton item={item} turn={owningTurn} />}{turnCompletionContent}{replyStatusSeat}</>
+                  : item.questions ? <AsyncQuestionAnswerButton item={item} turn={owningTurn} /> : undefined}
+              />
+            )
+          })
+        } else if (item.type === 'error') {
+          const owningTurn = turnById.get(entryTurnId) ?? turn
+          nodes.push({
+            key: item.id,
+            kind: 'other',
+            turnId: nodeTurnId,
+            node: (
+              <TurnFailureNotice
+                message={item.text ?? 'Unknown error'}
+                providerError={owningTurn.providerError}
+                retry={entryTurnId === turn.id && offersCapacityRetry && item.id === lastErrorItemId ? <CapacityRetryRow /> : undefined}
+              />
+            )
+          })
+        } else if (item.type === 'approvalCard' && (item.approvalState ?? 'pending') === 'pending') {
+          nodes.push({ key: item.id, kind: 'other', turnId: nodeTurnId, node: <ApprovalCard item={item} /> })
+        } else if (item.type === 'systemNotice') {
+          nodes.push({
+            key: item.id,
+            kind: 'other',
+            turnId: nodeTurnId,
+            node: <SystemNoticeBlock item={item} />
+          })
+        }
+      }
+
+      i++
+    }
+
+    return nodes
   }
 
   const renderNodes: ConversationRenderNode[] = []
 
-  if (activity.status && !embedded) {
-    const splitIndex = collapsesIntermediate ? Math.max(lastFinalAgentMessageIndex, 0)
-      : activity.status === 'worked' && !awaitingTasks ? 0 : renderableItems.length
-    const pinnedIndices = collapsesIntermediate ? collectPinnedIntermediateIndices(renderableItems, splitIndex) : []
-    const timeline = buildActivityTimeline(renderableItems.slice(0, splitIndex), pinnedIndices, renderItemSequence)
-    const leadingHasPinnedGuidance = collapsesIntermediate
-      && leadingTurns.some((leadingTurn) => leadingTurn.items.some(isGuidanceUserMessage))
-    const hasFoldableWork = timeline.some((entry) => entry.kind === 'fold') || leadingTurns.length > 0 || omitsWork
+  if (activity.status) {
+    const pinnedIndices = collapsesIntermediate ? collectPinnedIntermediateEntryIndices(intermediateEntries) : []
+    const buildTimeline = (state: TurnActivityDisclosureState) =>
+      buildActivityTimeline(intermediateEntries, pinnedIndices, (slice) => renderEntrySequence(slice, state))
+    const previewTimeline = buildTimeline(OPEN_DISCLOSURE_STATE)
+    const hasFoldableWork = previewTimeline.some((entry) => entry.kind === 'fold') || anyOmitsWork
     const taskWake = getTaskWake(leadingTurns[0] ?? turn)
     const showActivitySummary = hasFoldableWork || taskWake != null || activity.status === 'stopped'
 
     if (showActivitySummary) {
       const summaryCollapsible = collapsesIntermediate && hasFoldableWork
-      const hasSummaryBody = hasFoldableWork || timeline.length > 0
-      const lastTimelineEntry = timeline.at(-1)
+      const hasSummaryBody = hasFoldableWork || previewTimeline.length > 0
+      const lastTimelineEntry = previewTimeline.at(-1)
       const lastTimelineKind = lastTimelineEntry?.kind === 'pinned'
         ? lastTimelineEntry.node.kind
         : lastTimelineEntry?.nodes.at(-1)?.kind
@@ -445,40 +513,17 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
             responseTurnIds={leadingTurns.length > 0 ? responseTurnIds : undefined}
             renderBody={hasSummaryBody ? (state) => renderFoldableTimeline({
               state,
-              timeline,
-              unfoldedLeading: leadingHasPinnedGuidance ? leadingWork(state, summaryCollapsible) : null,
-              leading: leadingTurns.length > 0
-                ? leadingHasPinnedGuidance
-                  ? wakeLine
-                  : <>{leadingWork(state, false)}{wakeLine}</>
-                : null,
-              loader: renderWorkLoader(state)
+              timeline: buildTimeline(state)
             }) : undefined}
           />
         )
       })
-      renderNodes.push(...renderItemSequence(renderableItems.slice(splitIndex)))
+      renderNodes.push(...renderEntrySequence(trailingEntries))
     } else {
-      renderNodes.push(...renderItemSequence(renderableItems))
+      renderNodes.push(...renderEntrySequence([...intermediateEntries, ...trailingEntries]))
     }
   } else {
-    if (leadingTurns.length > 0) {
-      renderNodes.push({
-        key: `response-leading-${turn.id}`,
-        kind: 'other',
-        node: <ResponseLeadingTurns>{leadingWork({ open: true, expanded: true, mounted: true }, false)}{wakeLine}</ResponseLeadingTurns>
-      })
-    } else if (wakeLine) {
-      renderNodes.push({ key: `task-wake-${turn.id}`, kind: 'tool', node: wakeLine })
-    }
-    renderNodes.push(...renderItemSequence(renderableItems))
-    if (embedded && omitsWork) {
-      renderNodes.push({
-        key: `turn-work-${turn.id}`,
-        kind: 'other',
-        node: renderWorkLoader(embedded)
-      })
-    }
+    renderNodes.push(...renderEntrySequence(trailingEntries))
   }
 
   if (systemLabel) {
@@ -497,7 +542,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
       normalizedErrorMessage(item.text) === normalizedErrorMessage(turn.error)
   )
 
-  if (!systemLabel && isEmptyCompletedTurn(turn, hasFileChanges)) return null
+  if (!systemLabel && leadingTurns.length === 0 && isEmptyCompletedTurn(turn, hasFileChanges)) return null
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--conversation-tool-assistant-gap)' }}>
@@ -512,7 +557,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
       )}
 
       {turnCompletionContent && !footerAgentMessageId && turnCompletionContent}
-      {turnCompleted && !completesResponse && !readOnly && !embedded && <TurnNextStep turnId={turn.id} />}
+      {turnCompleted && !completesResponse && !readOnly && <TurnNextStep turnId={turn.id} />}
 
       {showsStatusSeat && !footerAgentMessageId && <TurnStatusSeat turn={turn} leadingTurns={leadingTurns} running={isRunning} />}
 
@@ -562,6 +607,7 @@ function ConversationNodeFlow({
             key={entry.key}
             data-testid="conversation-flow-item"
             data-kind={entry.kind}
+            data-turn-id={entry.turnId}
             style={{
               ...(entry.kind === 'user' ? userFlowItemStyle : {}),
               ...(marginTop ? { marginTop } : {})
@@ -600,18 +646,20 @@ const userFlowItemStyle: CSSProperties = {
 function renderAggregatedEntry(
   entry: Extract<AggregatedToolCall, { kind: 'single' | 'subagents' }>,
   threadId: string,
-  turnId: string,
-  turnRunning: boolean,
+  getItemTurnId: (item: ConversationItem) => string,
+  isItemTurnRunning: (item: ConversationItem) => boolean,
   shellRuntimeScope: ShellRuntimeScope
 ): ReactNode {
   if (entry.kind === 'single') {
+    const itemTurnId = getItemTurnId(entry.item)
+    const itemRunning = isItemTurnRunning(entry.item)
     return getSubAgentChipDisplay(entry.item) != null ? (
       <SubAgentGroupChips
         key={entry.item.id}
         items={[entry.item]}
         threadId={threadId}
-        turnId={turnId}
-        turnRunning={turnRunning}
+        turnId={itemTurnId}
+        turnRunning={itemRunning}
         shellRuntimeScope={shellRuntimeScope}
       />
     ) : (
@@ -619,8 +667,8 @@ function renderAggregatedEntry(
         key={entry.item.id}
         item={entry.item}
         threadId={threadId}
-        turnId={turnId}
-        turnRunning={turnRunning}
+        turnId={itemTurnId}
+        turnRunning={itemRunning}
         shellRuntimeScope={shellRuntimeScope}
       />
     )
@@ -630,8 +678,8 @@ function renderAggregatedEntry(
       key={`tools-${entry.items[0].id}`}
       items={entry.items}
       threadId={threadId}
-      turnId={turnId}
-      turnRunning={turnRunning}
+      turnId={getItemTurnId(entry.items[0])}
+      turnRunning={entry.items.some(isItemTurnRunning)}
       shellRuntimeScope={shellRuntimeScope}
     />
   )
@@ -651,18 +699,18 @@ interface ToolActivityRowProps {
   items: ConversationItem[]
   active: boolean
   threadId: string
-  turnId: string
-  turnRunning: boolean
+  getItemTurnId: (item: ConversationItem) => string
+  isItemTurnRunning: (item: ConversationItem) => boolean
   shellRuntimeScope: ShellRuntimeScope
-  renderReasoning: (item: ConversationItem) => ReactNode
+  renderReasoning: (item: ConversationItem, itemRunning: boolean) => ReactNode
 }
 
 function ToolActivityRow({
   items,
   active,
   threadId,
-  turnId,
-  turnRunning,
+  getItemTurnId,
+  isItemTurnRunning,
   shellRuntimeScope,
   renderReasoning
 }: ToolActivityRowProps): JSX.Element {
@@ -675,7 +723,7 @@ function ToolActivityRow({
     if (revealNonce != null) setExpanded(true)
   }, [revealNonce])
   const tools = items.filter((item) => item.type !== 'reasoningContent')
-  const liveTool = active ? tools.findLast((item) => isToolItemLive(item, { turnRunning })) : undefined
+  const liveTool = active ? tools.findLast((item) => isToolItemLive(item, { turnRunning: isItemTurnRunning(item) })) : undefined
   const working = liveTool != null
   const iconItem = liveTool ?? getToolGroupIconItem(tools)
   const rowIcon = iconItem ? getToolRowIcon(iconItem) : undefined
@@ -715,9 +763,18 @@ function ToolActivityRow({
       )}
     >
       <div className="dc-tool-children">
-        {items.map((item) => item.type === 'reasoningContent' ? renderReasoning(item) : (
-          <ToolItemRow key={item.id} item={item} threadId={threadId} turnId={turnId} turnRunning={turnRunning} shellRuntimeScope={shellRuntimeScope} />
-        ))}
+        {items.map((item) => item.type === 'reasoningContent'
+          ? renderReasoning(item, isItemTurnRunning(item))
+          : (
+            <ToolItemRow
+              key={item.id}
+              item={item}
+              threadId={threadId}
+              turnId={getItemTurnId(item)}
+              turnRunning={isItemTurnRunning(item)}
+              shellRuntimeScope={shellRuntimeScope}
+            />
+          ))}
       </div>
     </ToolDisclosure>
   )
@@ -765,19 +822,12 @@ function useHeldRowHeader(header: RowHeader, hold: boolean): RowHeader {
   return hold ? held : header
 }
 
-function isToolRowItem(item: ConversationItem): boolean {
-  return isToolLikeItemType(item.type) || item.type === 'webSearch'
-}
-
-function isToolRunItem(item: ConversationItem): boolean {
-  return (isToolRowItem(item) || item.type === 'reasoningContent') && threadTaskCardKind(item) == null
-}
-
 function PinnedFlowItem({ node }: { node: ConversationRenderNode }): JSX.Element {
   return (
     <div
       data-testid="conversation-flow-item"
       data-kind={node.kind}
+      data-turn-id={node.turnId}
       style={{
         ...(node.kind === 'user' ? userFlowItemStyle : {}),
         marginTop: node.kind === 'tool'
@@ -792,76 +842,18 @@ function PinnedFlowItem({ node }: { node: ConversationRenderNode }): JSX.Element
 
 function renderFoldableTimeline({
   state,
-  timeline,
-  unfoldedLeading = null,
-  leading = null,
-  loader = null
+  timeline
 }: {
   state: TurnActivityDisclosureState
   timeline: ActivityTimelineEntry<ConversationRenderNode>[]
-  unfoldedLeading?: ReactNode
-  leading?: ReactNode
-  loader?: ReactNode
 }): ReactNode {
-  const parts: ReactNode[] = []
-
-  let startIndex = 0
-  let loaderPlaced = false
-
-  if (leading) {
-    if (timeline[0]?.kind === 'fold') {
-      const firstFold = timeline[0]
-      const attachLoader = timeline.length === 1 && loader != null
-      parts.push(
-        <TurnActivityFold key={firstFold.key} open={state.open} mounted={state.mounted}>
-          <ResponseLeadingTurns>
-            {leading}
-            <ConversationNodeFlow nodes={firstFold.nodes} defaultGap="var(--conversation-tool-assistant-gap)" />
-            {attachLoader ? loader : null}
-          </ResponseLeadingTurns>
-        </TurnActivityFold>
-      )
-      startIndex = 1
-      loaderPlaced = attachLoader
-    } else {
-      const attachLoader = timeline.length === 0 && loader != null
-      parts.push(
-        <TurnActivityFold key="fold-leading" open={state.open} mounted={state.mounted}>
-          <ResponseLeadingTurns>
-            {leading}
-            {attachLoader ? loader : null}
-          </ResponseLeadingTurns>
-        </TurnActivityFold>
-      )
-      loaderPlaced = attachLoader
-    }
-  }
-
-  for (let index = startIndex; index < timeline.length; index++) {
-    const entry = timeline[index]
-    if (entry.kind === 'pinned') {
-      parts.push(<PinnedFlowItem key={entry.node.key} node={entry.node} />)
-    } else {
-      const attachLoader = index === timeline.length - 1 && loader != null && !loaderPlaced
-      parts.push(
-        <TurnActivityFold key={entry.key} open={state.open} mounted={state.mounted}>
-          <ConversationNodeFlow nodes={entry.nodes} defaultGap="var(--conversation-tool-assistant-gap)" />
-          {attachLoader ? loader : null}
-        </TurnActivityFold>
-      )
-      if (attachLoader) loaderPlaced = true
-    }
-  }
-
-  if (loader && !loaderPlaced) {
-    parts.push(
-      <TurnActivityFold key="fold-loader" open={state.open} mounted={state.mounted}>
-        {loader}
-      </TurnActivityFold>
-    )
-  }
-
-  return unfoldedLeading ? <>{unfoldedLeading}{parts}</> : parts
+  return timeline.map((entry) => entry.kind === 'pinned' ? (
+    <PinnedFlowItem key={entry.node.key} node={entry.node} />
+  ) : (
+    <TurnActivityFold key={entry.key} open={state.open} mounted={state.mounted}>
+      <ConversationNodeFlow nodes={entry.nodes} defaultGap="var(--conversation-tool-assistant-gap)" />
+    </TurnActivityFold>
+  ))
 }
 
 /** A side chat shows its message to the main thread, which other threads hide like any successful SendMessage. */

@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { useLocale } from '../../contexts/LocaleContext'
 import { translate } from '../../../shared/locales'
 import { useSubAgentLookup } from '../../hooks/useSubAgentLookup'
@@ -13,14 +12,6 @@ import type { TaskWake } from './turnActivityModel'
 import { SubAgentEndingChips } from './SubAgentChips'
 import type { ConversationItem } from '../../types/conversation'
 import styles from './ResponseLeadingTurn.module.css'
-
-export function ResponseLeadingTurn({ turnId, children }: { turnId: string; children: ReactNode }): JSX.Element {
-  return <div className={styles.turn} data-turn-id={turnId}>{children}</div>
-}
-
-export function ResponseLeadingTurns({ children }: { children: ReactNode }): JSX.Element {
-  return <div className={styles.turns}>{children}</div>
-}
 
 interface TaskWakeLineProps {
   threadId: string

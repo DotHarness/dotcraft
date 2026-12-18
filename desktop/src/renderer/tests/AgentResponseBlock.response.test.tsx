@@ -294,4 +294,71 @@ describe('AgentResponseBlock responses spanning turns', () => {
       expect(Boolean(ordered[i].compareDocumentPosition(ordered[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
     }
   })
+
+  it('merges tool runs across SendMessage mailbox continuations and subagent endings without splitting groups', () => {
+    const makeTool = (id: string, toolName: 'EditFile' | 'Exec' | 'SendMessage', extra: Record<string, unknown> = {}) => ({
+      id,
+      type: 'toolCall' as const,
+      status: 'completed' as const,
+      toolCallId: `call-${id}`,
+      toolName,
+      success: true,
+      result: 'ok',
+      ...coreToolFields(toolName),
+      ...extra
+    })
+
+    const t1: ConversationTurn = {
+      id: 'turn-1',
+      threadId: 'thread-1',
+      status: 'completed',
+      startedAt: '2026-06-10T11:00:00.000Z',
+      completedAt: '2026-06-10T11:00:10.000Z',
+      items: [
+        asked.items[0],
+        makeTool('edit-1', 'EditFile', { arguments: { path: 'src/a.ts' } }),
+        makeTool('send-1', 'SendMessage', { arguments: { target: '/root/alpha', message: 'check' } })
+      ]
+    }
+    const t2: ConversationTurn = {
+      id: 'turn-2',
+      threadId: 'thread-1',
+      status: 'completed',
+      startedAt: '2026-06-10T11:00:12.000Z',
+      completedAt: '2026-06-10T11:00:20.000Z',
+      items: [
+        { id: 'mail-1', type: 'userMessage', status: 'completed', deliveryMode: 'queued', triggerKind: 'subagentMailbox', triggerLabel: 'alpha', triggerRefId: '/root/alpha' },
+        makeTool('exec-1', 'Exec', { arguments: { command: 'npm test' } })
+      ]
+    }
+    const t3: ConversationTurn = {
+      id: 'turn-3',
+      threadId: 'thread-1',
+      status: 'completed',
+      startedAt: '2026-06-10T11:00:22.000Z',
+      completedAt: '2026-06-10T11:00:35.000Z',
+      items: [
+        { id: 'end-1', type: 'userMessage', status: 'completed', deliveryMode: 'queued', triggerKind: 'subagent', triggerLabel: 'alpha', triggerStatus: 'completed', triggerRefId: '/root/alpha' },
+        makeTool('exec-2', 'Exec', { arguments: { command: 'npm run lint' } }),
+        { id: 'end-2', type: 'userMessage', status: 'completed', deliveryMode: 'guidance', triggerKind: 'subagent', triggerLabel: 'beta', triggerStatus: 'completed', triggerRefId: '/root/beta' },
+        { id: 'end-3', type: 'userMessage', status: 'completed', deliveryMode: 'guidance', triggerKind: 'subagent', triggerLabel: 'alpha', triggerStatus: 'completed', triggerRefId: '/root/alpha' },
+        makeTool('edit-2', 'EditFile', { arguments: { path: 'src/b.ts' } }),
+        woken.items[1]
+      ]
+    }
+
+    const { container } = render(
+      <LocaleProvider>
+        <AgentResponseBlock turn={t3} leadingTurns={[t1, t2]} />
+      </LocaleProvider>
+    )
+
+    fireEvent.click(container.querySelector('button[aria-expanded]')!)
+
+    expect(screen.getAllByTestId('tool-run-stack')).toHaveLength(1)
+    expect(screen.getByText('Edited files, ran commands, sent a message')).toBeInTheDocument()
+    const endingRows = screen.getAllByTestId('subagent-ending-chips')
+    expect(endingRows).toHaveLength(1)
+    expect(endingRows[0]).toHaveTextContent('alpha and beta finished')
+  })
 })

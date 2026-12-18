@@ -2,7 +2,7 @@ import type { ConversationItem, ConversationTurn } from '../types/conversation'
 
 export type SubAgentEndings = ReadonlyMap<string, readonly number[]>
 
-function isSubAgentEndingNotice(item: ConversationItem): boolean {
+export function isSubAgentEndingNotice(item: ConversationItem): boolean {
   return item.type === 'userMessage' && item.triggerKind === 'subagent' && !!item.triggerRefId
 }
 

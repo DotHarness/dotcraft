@@ -10,9 +10,14 @@ import {
 
 export const TranscriptTurnsContext = createContext<readonly ConversationTurn[] | null>(null)
 
-export function useWebCitationSources(turn: ConversationTurn, streamingMessage: string): WebCitationSources {
+export function useWebCitationSources(
+  turn: ConversationTurn,
+  streamingMessage: string,
+  leadingTurns: readonly ConversationTurn[] = []
+): WebCitationSources {
   const cites = hasWebCitationMarkers(streamingMessage)
     || turn.items.some((item) => item.type === 'agentMessage' && hasWebCitationMarkers(item.text))
+    || leadingTurns.some((member) => member.items.some((item) => item.type === 'agentMessage' && hasWebCitationMarkers(item.text)))
   const transcriptTurns = useContext(TranscriptTurnsContext)
   const conversationTurns = useConversationStore((s) => cites && transcriptTurns == null ? s.turns : null)
   const turns = transcriptTurns ?? conversationTurns

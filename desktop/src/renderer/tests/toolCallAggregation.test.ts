@@ -223,6 +223,80 @@ describe('planToolRunRender', () => {
       ['group', ['1', '2', '3', '4', '5', '6']]
     ])
   })
+
+  it('keeps consecutive tool calls in one group across subagent endings and deduplicates repeated agent endings', () => {
+    const ending = (id: string, agent: string, status: 'completed' | 'failed' = 'completed'): ConversationItem => ({
+      id,
+      type: 'userMessage',
+      status: 'completed',
+      deliveryMode: 'guidance',
+      triggerKind: 'subagent',
+      triggerLabel: agent,
+      triggerRefId: `/root/${agent}`,
+      triggerStatus: status,
+      createdAt: new Date().toISOString()
+    })
+
+    expect(shape([
+      makeItem(EDIT, 'EditFile', '1'),
+      makeItem(SHELL, 'Exec', '2'),
+      ending('end-a1', 'alpha'),
+      makeItem(SUBAGENT_MESSAGE, 'SendMessage', '3', { success: true, arguments: { target: '/root/alpha', message: 'recheck' } }),
+      ending('end-b', 'beta'),
+      makeItem(SHELL, 'Exec', '4'),
+      ending('end-a2', 'alpha'),
+      ending('end-c', 'gamma', 'failed'),
+      makeItem(EDIT, 'EditFile', '5')
+    ])).toEqual([
+      ['group', ['1', '2', '3', '4', '5']],
+      ['subagentEndings', ['end-a2', 'end-b']],
+      ['subagentEndings', ['end-c']]
+    ])
+
+    expect(shape([
+      ending('end-lead', 'reviewer'),
+      makeItem(EXPLORE, 'ReadFile', '1'),
+      makeItem(SHELL, 'Exec', '2')
+    ])).toEqual([
+      ['subagentEndings', ['end-lead']],
+      ['group', ['1', '2']]
+    ])
+  })
+
+  it('coalesces spawns without splitting surrounding grouped tool calls', () => {
+    expect(shape([
+      makeItem(EXPLORE, 'ReadFile', '1'),
+      makeItem(SUBAGENT_SPAWN, 'SpawnAgent', 's1'),
+      makeItem(SHELL, 'Exec', '2'),
+      makeItem(SUBAGENT_SPAWN, 'SpawnAgent', 's2'),
+      makeItem(EDIT, 'EditFile', '3')
+    ])).toEqual([
+      ['group', ['1', '2', '3']],
+      ['subagents', ['s1', 's2']]
+    ])
+
+    expect(shape([
+      makeItem(SUBAGENT_SPAWN, 'SpawnAgent', 's1'),
+      makeItem(EXPLORE, 'ReadFile', '1'),
+      makeItem(SUBAGENT_SPAWN, 'SpawnAgent', 's2'),
+      makeItem(SHELL, 'Exec', '2')
+    ])).toEqual([
+      ['subagents', ['s1', 's2']],
+      ['group', ['1', '2']]
+    ])
+  })
+
+  it('respects per-item turnRunning when merging settled leading turns with an active turn', () => {
+    const leadingItem = makeItem(EXPLORE, 'ReadFile', 'lead-1')
+    const currentItem = makeItem(SHELL, 'Exec', 'cur-1', { result: 'ok', success: true })
+    expect(planToolRunRender([leadingItem, currentItem], {
+      isRunning: true,
+      isTrailingRun: false,
+      isItemTurnRunning: (item) => item.id === 'cur-1'
+    }).map((entry) => 'items' in entry ? [entry.kind, entry.items.map((item) => item.id)] : [entry.kind, entry.item.id])).toEqual([
+      ['group', ['lead-1', 'cur-1']]
+    ])
+  })
 })
 
 describe('resolveShellBackgroundState', () => {
