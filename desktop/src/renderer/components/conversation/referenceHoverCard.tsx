@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode, type ReactPortal } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type ReactPortal } from 'react'
 import { createPortal } from 'react-dom'
 import { useTransientOverlay } from '../../hooks/useTransientOverlay'
 import { DETAILS_CARD_CLOSE_DELAY_MS, DETAILS_CARD_OPEN_DELAY_MS } from '../sidebar/SidebarEntryDetailsCard'
@@ -10,6 +10,19 @@ const CARD_WIDTH = 360
 const VIEWPORT_PADDING = 8
 
 export type ReferenceCardSide = 'below' | 'above'
+
+export function pickReferenceAnchorRect(
+  bounding: { left: number; top: number; bottom: number },
+  rects: readonly { left: number; right: number; top: number; bottom: number }[],
+  pointer: { x: number; y: number } | null
+): { left: number; top: number; bottom: number } {
+  if (rects.length <= 1) return bounding
+  const hit = pointer
+    ? rects.find((r) => pointer.x >= r.left && pointer.x <= r.right && pointer.y >= r.top && pointer.y <= r.bottom)
+      ?? rects.find((r) => pointer.y >= r.top && pointer.y <= r.bottom)
+    : rects[0]
+  return { left: hit ? hit.left : bounding.left, top: bounding.top, bottom: bounding.bottom }
+}
 
 export function placeReferenceCard(
   anchor: { left: number; top: number; bottom: number },
@@ -60,7 +73,8 @@ export interface ReferenceHoverCardOptions {
 export interface ReferenceHoverCardAnchorProps<A extends HTMLElement> {
   ref: React.RefObject<A | null>
   'aria-describedby': string | undefined
-  onMouseEnter: () => void
+  onMouseEnter: (event: MouseEvent<A>) => void
+  onMouseMove: (event: MouseEvent<A>) => void
   onMouseLeave: () => void
   onFocus: (event: FocusEvent<A>) => void
   onBlur: (event: FocusEvent<A>) => void
@@ -93,6 +107,7 @@ export function useReferenceHoverCard<A extends HTMLElement>({
   })
   const [placed, setPlaced] = useState(false)
   const returningFocus = useRef(false)
+  const pointerRef = useRef<{ x: number; y: number } | null>(null)
 
   useLayoutEffect(() => {
     if (!visible) {
@@ -102,8 +117,13 @@ export function useReferenceHoverCard<A extends HTMLElement>({
     const anchor = anchorRef.current
     const card = overlayRef.current
     if (!anchor || !card) return
-    const next = placeReferenceCard(
+    const rect = pickReferenceAnchorRect(
       anchor.getBoundingClientRect(),
+      Array.from(anchor.getClientRects()),
+      pointerRef.current
+    )
+    const next = placeReferenceCard(
+      rect,
       card.offsetHeight,
       { width: window.innerWidth, height: window.innerHeight },
       preferredSide
@@ -148,13 +168,20 @@ export function useReferenceHoverCard<A extends HTMLElement>({
   const anchorProps: ReferenceHoverCardAnchorProps<A> = {
     ref: anchorRef,
     'aria-describedby': visible ? cardId : undefined,
-    onMouseEnter: scheduleOpen,
+    onMouseEnter: (event) => {
+      pointerRef.current = { x: event.clientX, y: event.clientY }
+      scheduleOpen()
+    },
+    onMouseMove: (event) => {
+      if (!visible) pointerRef.current = { x: event.clientX, y: event.clientY }
+    },
     onMouseLeave: scheduleClose,
     onFocus: (event) => {
       if (returningFocus.current) {
         returningFocus.current = false
         return
       }
+      pointerRef.current = null
       if (isKeyboardFocus(event.currentTarget)) open()
     },
     onBlur: (event) => {

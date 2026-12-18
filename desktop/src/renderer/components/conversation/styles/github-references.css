@@ -11,8 +11,6 @@
 :is(.dc-gh-ref, .dc-gh-glyph, .dc-gh-card__state)[data-tone='merged'] { --gh-tone: var(--git-merged); }
 
 .dc-gh-ref {
-  margin: 0 4px;
-  max-width: min(100%, var(--inline-reference-max-width));
   cursor: var(--cursor-interaction);
 }
 

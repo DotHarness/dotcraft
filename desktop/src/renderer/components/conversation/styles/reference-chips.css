@@ -18,7 +18,18 @@
 
 /* Flex items are blockified and add line breaks to Chromium's copied text. */
 .markdown-body .dc-conversation-reference-tooltip {
-  display: inline-block;
+  display: inline;
+}
+
+a.dc-ref {
+  display: inline;
+  line-height: inherit;
+  white-space: nowrap;
+}
+
+a.dc-ref > .dc-ref-label {
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .markdown-body a.dc-ref[data-conversation-reference] {
@@ -129,15 +140,16 @@ button.dc-ref[disabled] {
 }
 
 .dc-ref-message {
-  max-width: 100%;
+  padding: 0;
   font-size: inherit;
   line-height: inherit;
-  white-space: normal;
-  overflow-wrap: anywhere;
   user-select: text;
 }
 
+.dc-ref-message > .dc-ref-label {
+  overflow-wrap: anywhere;
+}
+
 .dc-action-tooltip-anchor.dc-message-link-tooltip {
-  display: inline-block;
-  max-width: 100%;
+  display: inline;
 }

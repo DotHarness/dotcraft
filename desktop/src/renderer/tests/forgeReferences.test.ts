@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { forgeChangesUrl, forgeRefShortLabel, forgeRefUrl, parseForgeRefUrl, usesForgeRefLabel } from '../../shared/forgeReferences'
-import { placeReferenceCard } from '../components/conversation/referenceHoverCard'
+import { pickReferenceAnchorRect, placeReferenceCard } from '../components/conversation/referenceHoverCard'
 
 describe('parseForgeRefUrl', () => {
   it('accepts exact GitHub pull request and issue links', () => {
@@ -107,5 +107,23 @@ describe('placeReferenceCard', () => {
       .toEqual({ left: 100, top: 74, side: 'below' })
     expect(placeReferenceCard({ left: 1000, top: 200, bottom: 220 }, 160, viewport, 'below').left).toBe(832)
     expect(placeReferenceCard({ left: -20, top: 200, bottom: 220 }, 160, viewport, 'below').left).toBe(8)
+  })
+})
+
+describe('pickReferenceAnchorRect', () => {
+  const bounding = { left: 40, top: 100, bottom: 142 }
+  const rects = [
+    { left: 420, right: 700, top: 100, bottom: 118 },
+    { left: 40, right: 260, top: 124, bottom: 142 }
+  ]
+
+  it('uses the hovered fragment left edge while keeping the full vertical bounds', () => {
+    expect(pickReferenceAnchorRect(bounding, rects, { x: 520, y: 110 })).toEqual({ left: 420, top: 100, bottom: 142 })
+    expect(pickReferenceAnchorRect(bounding, rects, { x: 120, y: 132 })).toEqual({ left: 40, top: 100, bottom: 142 })
+  })
+
+  it('falls back to the first fragment on keyboard focus and returns bounding for single-line links', () => {
+    expect(pickReferenceAnchorRect(bounding, rects, null)).toEqual({ left: 420, top: 100, bottom: 142 })
+    expect(pickReferenceAnchorRect(bounding, [rects[0]], { x: 520, y: 110 })).toEqual(bounding)
   })
 })

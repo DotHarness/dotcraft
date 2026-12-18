@@ -1755,8 +1755,10 @@ reference colour (`--ref-base`) and lets the icon name the type; skills, a
 capability rather than a destination, take `--ref-skill`; an inert value carries
 no tint. Both sit near the text lightness and clear 4.5:1 on their surface.
 
-A click leaves nothing behind. Keyboard focus is the only state that draws a ring,
-through the shared focus-visible outline; a mouse click never paints one.
+Prose links flow inline across lines with their surrounding sentence, keeping the leading
+icon bound to the first word rather than clamping the chip to a fixed-width box. A click
+leaves nothing behind. Keyboard focus is the only state that draws a ring, through the
+shared focus-visible outline; a mouse click never paints one.
 
 ### Forge references
 

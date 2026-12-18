@@ -57,7 +57,7 @@ export function ForgeReferenceChip({
         {...anchorProps}
       >
         <Icon size={12} strokeWidth={2.1} aria-hidden className="dc-gh-ref__icon" />
-        <span>
+        <span className="dc-ref-label">
           {labelled ? shortLabel : text}
           {labelled && known?.title ? <span className="dc-gh-ref__title"> · {truncateForgeRefTitle(known.title)}</span> : null}
         </span>

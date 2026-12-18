@@ -132,8 +132,6 @@ export function InlineReferenceLink({
   const ExternalIcon = menuUrl?.startsWith('mailto:') ? Mail : Link2
   const anchorClassName = `dc-ref ${presentation.kind === 'file' ? 'dc-ref-file' : 'dc-ref-link'}${variant === 'message' ? ' dc-ref-message' : ''}`
   const anchorStyle = {
-    ...(variant === 'message' ? {} : { margin: '0 4px' }),
-    maxWidth: variant === 'message' ? '100%' : 'min(100%, var(--inline-reference-max-width))',
     cursor: href ? 'var(--cursor-interaction)' : 'default'
   }
   const anchorContent = (
@@ -143,7 +141,7 @@ export function InlineReferenceLink({
         : presentation.kind === 'browser' && menuUrl
           ? <LinkFavicon url={menuUrl} />
           : <ExternalIcon size={12} strokeWidth={2.1} aria-hidden />}
-      <span>{presentation.label}</span>
+      <span className="dc-ref-label">{presentation.label}</span>
     </>
   )
 
