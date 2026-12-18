@@ -70,6 +70,23 @@ export function stopSummaryCustomTask(services: SummaryServices, threadId: strin
   return entryFor(services, threadId).feed!.stopCustomTask(taskId)
 }
 
+export function runSummaryAutomation(services: SummaryServices, threadId: string, automationId: string): Promise<void> {
+  return entryFor(services, threadId).feed!.runAutomation(automationId)
+}
+
+export function setSummaryAutomationPaused(
+  services: SummaryServices,
+  threadId: string,
+  automationId: string,
+  paused: boolean
+): Promise<void> {
+  return entryFor(services, threadId).feed!.setAutomationPaused(automationId, paused)
+}
+
+export function deleteSummaryAutomation(services: SummaryServices, threadId: string, automationId: string): Promise<void> {
+  return entryFor(services, threadId).feed!.deleteAutomation(automationId)
+}
+
 function useSummaryScope(services: SummaryServices, threadId: string | null): string {
   const subscribe = useCallback((changed: () => void) => services.appServer.onConnectionChange(changed), [services])
   const snapshot = useCallback(

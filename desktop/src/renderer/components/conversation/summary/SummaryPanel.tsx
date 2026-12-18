@@ -1,18 +1,19 @@
 import type { DesktopPluginThreadSurfaceContext } from '@dotcraft/plugin'
-import { Clock, Lightbulb } from 'lucide-react'
+import { Lightbulb } from 'lucide-react'
 import { useEffect, useMemo, useState, type JSX } from 'react'
-import { useLocale, useT } from '../../../contexts/LocaleContext'
+import { useT } from '../../../contexts/LocaleContext'
 import { RobotAvatar } from '../../agents/RobotAvatar'
 import { DesktopPluginSurface } from '../../desktopPlugins/DesktopPluginSurface'
 import { useDesktopPluginRegistry } from '../../../plugins/desktopPluginRegistry'
 import { BackgroundTasksSection } from './BackgroundTasksSection'
 import { LinkedChatsSection } from './LinkedChatsSection'
 import { useOwnedThread } from '../../../stores/ownedThreadsStore'
+import { ScheduledSection } from './ScheduledSection'
 import { ServersSection } from './ServersSection'
 import { SideChatsSection } from './SideChatsSection'
 import { ContextSection } from './ContextSection'
 import { EnvironmentSection } from './EnvironmentSection'
-import type { SummaryAutomation, SummaryState } from './feed'
+import type { SummaryState } from './feed'
 import type { ChangesEntry } from '../../../stores/changesReview'
 import { extractSources, webSearchActivity, workflowCallIds } from './sources'
 import { useSummaryState } from './store'
@@ -57,29 +58,6 @@ function SubagentsRow({ services, state }: {
       </button>
     </li>
   )
-}
-
-export function formatNextRun(nextRunAt: string, locale: string, now: Date = new Date()): string | null {
-  const at = new Date(nextRunAt)
-  if (Number.isNaN(at.getTime())) return null
-  const time: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }
-  const sameDay = at.toDateString() === now.toDateString()
-  const withinWeek = at.getTime() - now.getTime() < 6 * 24 * 60 * 60 * 1000
-  const options: Intl.DateTimeFormatOptions = sameDay
-    ? time
-    : withinWeek
-      ? { weekday: 'short', ...time }
-      : { month: 'short', day: 'numeric', ...time }
-  try {
-    return new Intl.DateTimeFormat(locale, options).format(at)
-  } catch {
-    return at.toLocaleString()
-  }
-}
-
-function automationNote(automation: SummaryAutomation, locale: string, paused: string): string | undefined {
-  if (automation.paused) return paused
-  return automation.nextRunAt ? formatNextRun(automation.nextRunAt, locale) ?? undefined : undefined
 }
 
 function useChangesEntry(services: SummaryServices, threadId: string, roots: readonly string[]): ChangesEntry | null {
@@ -134,7 +112,7 @@ export function SummaryPanel({
     return (
       <div className="conversation-summary" data-variant={variant}>
         {header}
-        {state?.ready ? <ScheduledSection services={services} automations={state.automations} /> : null}
+        {state?.ready ? <ScheduledSection services={services} threadId={threadId} automations={state.automations} /> : null}
         {state?.ready ? (
           <BackgroundTasksSection
             services={services}
@@ -196,7 +174,7 @@ export function SummaryPanel({
         workflowCalls={workflowCalls}
       />
 
-      <ScheduledSection services={services} automations={state.automations} />
+      <ScheduledSection services={services} threadId={threadId} automations={state.automations} />
 
       {sources.length > 0 || webSearch || pluginSources ? (
         <SummarySources
@@ -226,25 +204,4 @@ export function SummaryPanel({
   )
 }
 
-function ScheduledSection({ services, automations }: {
-  services: SummaryServices
-  automations: readonly SummaryAutomation[]
-}): JSX.Element | null {
-  const t = useT()
-  const locale = useLocale()
-  if (automations.length === 0) return null
-  return (
-    <Section sectionKey="scheduled" title={t('summary.scheduled')} count={automations.length}>
-      {automations.map((automation) => (
-        <Row
-          key={automation.id}
-          leading={<Clock {...GLYPH} />}
-          label={automation.name}
-          meta={automationNote(automation, locale, t('summary.paused'))}
-          title={automation.name}
-          onClick={() => services.navigation.openAutomation(automation.id, automation.name)}
-        />
-      ))}
-    </Section>
-  )
-}
+

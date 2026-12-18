@@ -1,4 +1,5 @@
 import type { DesktopPluginSubAgent } from '@dotcraft/plugin'
+import type { AutomationDefinition, AutomationSchedule } from '@dotcraft/sdk/contracts'
 import { readHistoryPreview, THREAD_OPENING_PAGE } from '../../../utils/threadHistory'
 import { rolledBackTurns, toSummaryItem, type SummaryItem } from './sources'
 import type { SummaryServices } from './summaryServices'
@@ -16,13 +17,19 @@ export interface SummaryFeed {
   stopWorkflow(runId: string): Promise<void>
   stopTerminal(sessionId: string): Promise<void>
   stopCustomTask(taskId: string): Promise<void>
+  runAutomation(automationId: string): Promise<void>
+  setAutomationPaused(automationId: string, paused: boolean): Promise<void>
+  deleteAutomation(automationId: string): Promise<void>
 }
 
 export interface SummaryAutomation {
   readonly id: string
   readonly name: string
   readonly nextRunAt: string | null
+  readonly status: string
   readonly paused: boolean
+  readonly schedule: AutomationSchedule | null
+  readonly definition: AutomationDefinition | null
 }
 
 export interface SummaryPlan {
@@ -249,11 +256,53 @@ export function startSummaryFeed(
   onChange(state)
   for (const load of [loadHistory, loadAutomations, loadThread, tasks.ensure]) void load().finally(settleLoad)
 
+  const upsertAutomation = (automation: AutomationDefinition): void => {
+    const others = state.automations.filter((entry) => entry.id !== automation.id)
+    if (automation.targetThreadId !== threadId) {
+      if (others.length !== state.automations.length) publish({ automations: others })
+      return
+    }
+    const index = state.automations.findIndex((entry) => entry.id === automation.id)
+    const next = [...others]
+    next.splice(index < 0 ? next.length : index, 0, toAutomation(automation))
+    publish({ automations: next })
+  }
+
   return {
     refreshTerminals: async () => { await tasks.refresh() },
     stopWorkflow: tasks.stopWorkflow,
     stopTerminal: tasks.stopTerminal,
     stopCustomTask: tasks.stopCustomTask,
+    async runAutomation(automationId: string) {
+      await client.request('automation/run', { automationId })
+    },
+    async setAutomationPaused(automationId: string, paused: boolean) {
+      const cached = state.automations.find((entry) => entry.id === automationId)?.definition ?? null
+      const definition = cached ?? (await client.request('automation/read', { automationId })).automation
+      const result = await client.request('automation/update', {
+        automationId: definition.id,
+        expectedVersion: definition.version,
+        automation: {
+          name: definition.name,
+          prompt: definition.prompt,
+          status: paused ? 'paused' : 'active',
+          executionMode: definition.executionMode,
+          targetThreadId: definition.executionMode === 'thread' ? definition.targetThreadId : null,
+          workspaceMode: definition.workspaceMode,
+          agentProfileId: definition.executionMode === 'independent' ? definition.agentProfileId : null,
+          approvalPolicy: definition.approvalPolicy,
+          schedule: definition.schedule,
+          notificationPolicy: definition.notificationPolicy
+        }
+      })
+      if (!disposed && result.automation) upsertAutomation(result.automation)
+    },
+    async deleteAutomation(automationId: string) {
+      await client.request('automation/delete', { automationId })
+      if (!disposed) {
+        publish({ automations: state.automations.filter((entry) => entry.id !== automationId) })
+      }
+    },
     stop() {
       disposed = true
       stopSubAgents()
@@ -269,17 +318,15 @@ export function startSummaryFeed(
   }
 }
 
-function toAutomation(value: {
-  id: string
-  name: string
-  nextRunAt?: string | null
-  status: string
-}): SummaryAutomation {
+function toAutomation(value: AutomationDefinition): SummaryAutomation {
   return {
     id: value.id,
     name: value.name,
     nextRunAt: value.nextRunAt ?? null,
-    paused: value.status === 'paused'
+    status: value.status,
+    paused: value.status === 'paused',
+    schedule: value.schedule ?? null,
+    definition: value
   }
 }
 

@@ -353,6 +353,22 @@
   margin-left: 0;
 }
 
+.conversation-summary-row__tooltip-anchor {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+
+.conversation-summary-row__meta--truncate {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 48%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .conversation-summary-row__added {
   color: var(--success);
 }
