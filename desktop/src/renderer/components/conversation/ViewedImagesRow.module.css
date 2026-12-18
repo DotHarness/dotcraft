@@ -62,7 +62,7 @@
   outline: 1px solid var(--border-default);
   outline-offset: -1px;
   background: var(--bg-secondary);
-  cursor: zoom-in;
+  cursor: var(--cursor-interaction);
   scroll-margin-inline: 16px;
 }
 

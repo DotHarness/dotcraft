@@ -171,7 +171,7 @@
   background: var(--bg-surface);
   padding: 0;
   overflow: hidden;
-  cursor: zoom-in;
+  cursor: var(--cursor-interaction);
 }
 
 .thumb:focus-visible {

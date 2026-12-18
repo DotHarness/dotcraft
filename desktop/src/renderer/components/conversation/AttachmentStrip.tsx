@@ -44,7 +44,7 @@ const imageThumbnailButtonStyle = {
   border: 'none',
   background: 'transparent',
   lineHeight: 0,
-  cursor: 'zoom-in'
+  cursor: 'var(--cursor-interaction)'
 } as const
 
 const imageThumbnailButtonWrapperStyle = {

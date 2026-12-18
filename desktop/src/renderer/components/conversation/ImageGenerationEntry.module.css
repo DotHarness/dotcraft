@@ -15,7 +15,7 @@
   border-radius: 4px;
   background: transparent;
   line-height: 0;
-  cursor: zoom-in;
+  cursor: var(--cursor-interaction);
 }
 
 .preview img {
