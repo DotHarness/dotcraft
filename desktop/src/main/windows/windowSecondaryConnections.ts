@@ -58,7 +58,7 @@ export async function restartCurrentManagedAppServer(ctx: DesktopWindowRuntime):
   if (ctx.argv.includes('--remote')) {
     throw new Error('Cannot restart AppServer while using a remote WebSocket connection.')
   }
-  if (ctx.resolveConnectionMode(ctx.settings) === 'remote') {
+  if (ctx.activeRemoteProject || ctx.activeRemoteWorkspace || ctx.resolveConnectionMode(ctx.settings) === 'remote') {
     throw new Error('Restart is only available for Hub-managed local AppServers.')
   }
   const hubClient = ctx.app.createHubClient(ctx.settings)
@@ -74,7 +74,7 @@ export async function retryCurrentAppServerConnection(
   await retryAppServerConnection(request, {
     currentWorkspacePath: ctx.currentWorkspacePath,
     launchedWithRemote: ctx.argv.includes('--remote'),
-    connectionMode: ctx.resolveConnectionMode(ctx.settings),
+    connectionMode: ctx.activeRemoteProject || ctx.activeRemoteWorkspace ? 'remote' : ctx.resolveConnectionMode(ctx.settings),
     reconnect: async () => {
       await ctx.connectToAppServer(ctx.currentWorkspacePath)
     },

@@ -36,7 +36,9 @@ import {
   type RemoteConnectionValidationCode
 } from '../../../shared/remoteConnection'
 import { setSettingsCloseGuard, useUIStore } from '../../stores/uiStore'
+import { isRemoteProjectKey } from '../../../shared/workspaceProjectKey'
 import { useConnectionStore } from '../../stores/connectionStore'
+import { useWorkspaceProjectsStore } from '../../stores/workspaceProjectsStore'
 import {
   readConfigValue,
   useConfig,
@@ -269,7 +271,10 @@ export function SettingsView({
   const showThinkingContent = useUIStore((s) => s.showThinkingContent)
   const setShowThinkingContent = useUIStore((s) => s.setShowThinkingContent)
   const capabilities = useConnectionStore((s) => s.capabilities)
+  const connectionKey = useConnectionStore((s) => s.connectionKey)
   const setExpectedRestart = useConnectionStore((s) => s.setExpectedRestart)
+  const foregroundProjectId = useWorkspaceProjectsStore((s) => s.foregroundProjectId)
+  const liveRemoteSession = isRemoteProjectKey(foregroundProjectId) || isRemoteProjectKey(connectionKey ?? '')
   const plugins = usePluginStore((s) => s.plugins)
   const activeDesktopPluginSettingsPage = useDesktopPluginRegistry((state) =>
     state.settingsPages.find((entry) => entry.settingsKey === activeSettingsTab) ?? null)
@@ -1255,7 +1260,9 @@ export function SettingsView({
   }
 
   async function handleApplyAndRestartAll(): Promise<void> {
-    const targetIsRemote = connectionMode === 'remote'
+    const targetIsRemote = connectionDirty
+      ? connectionMode === 'remote'
+      : connectionMode === 'remote' || liveRemoteSession
     let needsAppServerRestart = skillsRestartPending && !targetIsRemote
     let appServerRestartAttempted = false
     let connectionApplied = false

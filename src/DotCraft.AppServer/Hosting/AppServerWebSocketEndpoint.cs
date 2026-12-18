@@ -73,11 +73,7 @@ public static class AppServerWebSocketEndpoint
         };
 
         await using var transport = new WebSocketTransport(socket, logger, connection.ConnectionId);
-        transport.Start();
-        sessionContext.OnConnected?.Invoke(transport, connection);
-
         var services = EnsureCommandRegistry(sessionContext.Services);
-        services.ThreadSubscribers?.Register(transport, connection);
         var handler = new AppServerRequestHandler(
             sessionContext.SessionService,
             connection,
@@ -85,19 +81,33 @@ public static class AppServerWebSocketEndpoint
             sessionContext.ChannelListContributor ?? EmptyChannelListContributor,
             services);
 
+        transport.Start();
+        var connected = false;
         try
         {
+            sessionContext.OnConnected?.Invoke(transport, connection);
+            connected = true;
+            services.ThreadSubscribers?.Register(transport, connection);
             await AppServerConnectionRunner.RunAsync(transport, connection, handler, logger, ct);
         }
         finally
         {
-            await AppServerConnectionRunner.ReleaseConnectionCapabilitiesAsync(
-                transport,
-                connection,
-                services,
-                sessionContext.SessionService as IThreadAgentRefreshService,
-                logger);
-            sessionContext.OnDisconnected?.Invoke(transport, connection);
+            if (!connection.IsClosed)
+                connection.MarkClosed();
+            try
+            {
+                await AppServerConnectionRunner.ReleaseConnectionCapabilitiesAsync(
+                    transport,
+                    connection,
+                    services,
+                    sessionContext.SessionService as IThreadAgentRefreshService,
+                    logger);
+            }
+            finally
+            {
+                if (connected)
+                    sessionContext.OnDisconnected?.Invoke(transport, connection);
+            }
         }
     }
 

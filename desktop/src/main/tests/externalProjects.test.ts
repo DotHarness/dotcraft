@@ -10,6 +10,10 @@ import {
   unregisterExternalProject,
   type RegisteredExternalProject
 } from '../windows/windowExternalProjects'
+import {
+  restartCurrentManagedAppServer,
+  retryCurrentAppServerConnection
+} from '../windows/windowSecondaryConnections'
 
 function createMockRuntime(overrides: Partial<DesktopWindowRuntime> = {}): DesktopWindowRuntime {
   const ctx = {
@@ -163,5 +167,34 @@ describe('windowExternalProjects', () => {
     const initOmitted = await omitted.initialize()
     expect(initOmitted.serverInfo.name).toBe('minimal-host')
     omitted.dispose()
+  })
+
+  it('refuses managed local AppServer restart while an external plugin project is active even when saved mode is local', async () => {
+    const restartAppServer = vi.fn()
+    const connectToAppServer = vi.fn(async () => {})
+    const restartManaged = vi.fn(async () => {})
+    const ctx = createMockRuntime({
+      currentWorkspacePath: '/local/anchor',
+      settings: { connectionMode: 'local' } as DesktopWindowRuntime['settings'],
+      resolveConnectionMode: () => 'local',
+      app: { createHubClient: () => ({ restartAppServer }) } as unknown as DesktopWindowRuntime['app'],
+      connectToAppServer,
+      restartCurrentManagedAppServer: restartManaged
+    })
+
+    const { projectId } = await registerExternalProject(ctx, {
+      pluginId: 'acme.team',
+      id: 'payments',
+      name: 'Payments',
+      endpoint: 'wss://collab.example.com/ws/payments'
+    })
+    await openExternalProject(ctx, projectId)
+
+    await expect(restartCurrentManagedAppServer(ctx)).rejects.toThrow(/Hub-managed local AppServers/i)
+    expect(restartAppServer).not.toHaveBeenCalled()
+
+    await retryCurrentAppServerConnection(ctx, { restartManaged: true })
+    expect(restartManaged).not.toHaveBeenCalled()
+    expect(connectToAppServer).toHaveBeenCalledWith('/local/anchor')
   })
 })

@@ -16,6 +16,7 @@ import { chooseValueIn } from './selectHarness'
 import { usePendingRestartStore } from '../stores/pendingRestartStore'
 import { useToastStore } from '../stores/toastStore'
 import { useUIStore } from '../stores/uiStore'
+import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
 import type { ModelPreference } from '../../shared/modelPreference'
 
 vi.mock('../components/conversation/AnimatedEffortLabel', () => ({
@@ -353,6 +354,32 @@ describe('SettingsView', () => {
     await waitFor(() => {
       expect(appServerRestartManaged).toHaveBeenCalledOnce()
     })
+  })
+
+  it('does not restart the local managed AppServer from shared skills while an external plugin project is foreground', async () => {
+    useWorkspaceProjectsStore.setState({ foregroundProjectId: 'remote:plugin:acme.team:payments' })
+    try {
+      renderView()
+
+      fireEvent.click(await screen.findByRole('button', { name: 'General' }))
+      const toggle = await screen.findByRole('switch', { name: 'Use shared skills' })
+      await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'))
+
+      fireEvent.click(toggle)
+
+      await waitFor(() => {
+        expectWrite('Skills.IncludeSharedSkills', false)
+      })
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Apply & Restart' }))
+
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: 'Apply & Restart' })).toBeNull()
+      })
+      expect(appServerRestartManaged).not.toHaveBeenCalled()
+    } finally {
+      useWorkspaceProjectsStore.getState().reset()
+    }
   })
 
   it('changes only the conductor when choosing another provider in model settings', async () => {

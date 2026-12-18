@@ -5,6 +5,7 @@ using System.Net.WebSockets;
 using System.Text.Json;
 using DotCraft.AppServer;
 using DotCraft.Sessions;
+using DotCraft.GenerativeUi;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -197,6 +198,87 @@ public sealed class AppServerWebSocketEndpointTests : IAsyncDisposable
         {
             DotCraft.Tracing.TracingChatClient.CurrentSessionKey = prevAfter;
         }
+    }
+
+    [Fact]
+    public async Task HandleAsync_DoesNotPublishConnectionWhenHandlerConstructionFails()
+    {
+        var subscribers = new AppServerThreadSubscribers();
+        var connectedCount = 0;
+        var disconnectedCount = 0;
+
+        await using var host = await StartTestServerAsync(
+            AnonymousAppServerConnectionAuthenticator.Instance,
+            (_, _, _) => ValueTask.FromResult<AppServerWebSocketSessionContext?>(
+                new AppServerWebSocketSessionContext
+                {
+                    SessionService = _sessionService,
+                    Services = new AppServerConnectionServices
+                    {
+                        ThreadSubscribers = subscribers,
+                        ProtocolExtensions = [new PrincipalEchoExtension(), new PrincipalEchoExtension()]
+                    },
+                    OnConnected = (_, _) => Interlocked.Increment(ref connectedCount),
+                    OnDisconnected = (_, _) => Interlocked.Increment(ref disconnectedCount)
+                }));
+
+        using var ws = new ClientWebSocket();
+        await ws.ConnectAsync(host.WsUri, CancellationToken.None);
+        var buf = new byte[64];
+        try
+        {
+            await ws.ReceiveAsync(buf, CancellationToken.None);
+        }
+        catch (WebSocketException)
+        {
+        }
+
+        Assert.Equal(0, connectedCount);
+        Assert.Equal(0, disconnectedCount);
+    }
+
+    [Fact]
+    public async Task HandleAsync_InvokesOnDisconnectedWhenCapabilityRefreshThrows()
+    {
+        var failingSessions = new FailingRefreshSessionService(new ThreadStore(_tempDir));
+        var generativeUi = new GenerativeUiRuntimeRegistry();
+        var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var host = await StartTestServerAsync(
+            AnonymousAppServerConnectionAuthenticator.Instance,
+            (_, _, _) => ValueTask.FromResult<AppServerWebSocketSessionContext?>(
+                new AppServerWebSocketSessionContext
+                {
+                    SessionService = failingSessions,
+                    Services = new AppServerConnectionServices
+                    {
+                        GenerativeUiRuntimeRegistry = generativeUi
+                    },
+                    OnDisconnected = (_, _) => disconnected.TrySetResult()
+                }));
+
+        await using (var client = await WebSocketClientConnection.ConnectAsync(host.WsUri, token: null, CancellationToken.None))
+        {
+            await client.Wire.SendRequestAsync("initialize", new
+            {
+                clientInfo = new { name = "client-fail", version = "0.1.0" },
+                capabilities = new { generativeUi = true }
+            });
+            await client.Wire.SendNotificationAsync("initialized");
+            using var started = await client.Wire.SendRequestAsync("thread/start", new
+            {
+                identity = new { channelName = "appserver", userId = "test", workspacePath = _tempDir }
+            });
+            Assert.False(started.RootElement.TryGetProperty("error", out _));
+        }
+
+        await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    private sealed class FailingRefreshSessionService(ThreadStore store) : TestableSessionService(store), IThreadAgentRefreshService
+    {
+        Task IThreadAgentRefreshService.RefreshThreadAgentAsync(string threadId, CancellationToken ct) =>
+            throw new InvalidOperationException("Simulated provider failure");
     }
 
     private static async Task<RunningWsHost> StartTestServerAsync(

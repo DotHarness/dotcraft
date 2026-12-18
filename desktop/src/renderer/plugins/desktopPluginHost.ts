@@ -84,6 +84,46 @@ export interface DesktopPluginCleanupScope {
   preserveExternalProjects?: boolean
 }
 
+const preservedExternalProjects = new Map<string, { pluginId: string; ids: Set<string> }>()
+
+function stashPreservedExternalProject(pluginId: string, id: string): void {
+  const key = pluginId.toLowerCase()
+  let entry = preservedExternalProjects.get(key)
+  if (!entry) {
+    entry = { pluginId, ids: new Set() }
+    preservedExternalProjects.set(key, entry)
+  }
+  entry.ids.add(id)
+}
+
+function claimPreservedExternalProject(pluginId: string, id: string): void {
+  const key = pluginId.toLowerCase()
+  const entry = preservedExternalProjects.get(key)
+  if (!entry) return
+  entry.ids.delete(id)
+  if (entry.ids.size === 0) preservedExternalProjects.delete(key)
+}
+
+export function listPreservedExternalProjectPlugins(): string[] {
+  return [...preservedExternalProjects.keys()]
+}
+
+export function releasePreservedExternalProjects(pluginId: string): void {
+  const key = pluginId.toLowerCase()
+  const entry = preservedExternalProjects.get(key)
+  if (!entry) return
+  preservedExternalProjects.delete(key)
+  for (const id of entry.ids) {
+    void window.api.workspace.unregisterExternalProject(entry.pluginId, id).catch(() => {})
+  }
+}
+
+export function releaseAllPreservedExternalProjects(): void {
+  for (const key of [...preservedExternalProjects.keys()]) {
+    releasePreservedExternalProjects(key)
+  }
+}
+
 function foregroundWorkspaceKey(): string {
   const { foregroundProjectId, foregroundWorkspacePath } = useWorkspaceProjectsStore.getState()
   return normalizeWorkspaceProjectKey(foregroundProjectId || foregroundWorkspacePath)
@@ -485,6 +525,7 @@ export function createDesktopPluginHost(
         if (previous) {
           cleanups.delete(previous.cleanup)
         }
+        claimPreservedExternalProject(pluginId, id)
         const token = Symbol(id)
         void window.api.workspace.registerExternalProject({
           pluginId,
@@ -500,7 +541,10 @@ export function createDesktopPluginHost(
         const cleanup = own(cleanups, () => {
           if (externalProjects.get(id)?.token !== token) return
           externalProjects.delete(id)
-          if (scope.preserveExternalProjects) return
+          if (scope.preserveExternalProjects) {
+            stashPreservedExternalProject(pluginId, id)
+            return
+          }
           void window.api.workspace.unregisterExternalProject(pluginId, id).catch(() => {})
         })
         externalProjects.set(id, { token, cleanup })

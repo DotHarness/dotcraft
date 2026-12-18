@@ -48,7 +48,7 @@ export function observeDesktopPluginSource(runtime: DesktopPluginRuntime): () =>
   prepareWorkspaceChange = (localTarget) => {
     retainingLocal = localTarget && (useDesktopPluginSource.getState().source?.remote === false || retainingLocal)
     if (retainingLocal) runtime.prepareForWorkspaceChange()
-    else runtime.reconcile([], undefined, { preserveExternalProjects: !localTarget })
+    else runtime.reconcile([], undefined, { preserveExternalProjects: true })
   }
 
   const sync = async (forcePrompt = false): Promise<void> => {
@@ -64,7 +64,7 @@ export function observeDesktopPluginSource(runtime: DesktopPluginRuntime): () =>
       const sourceChanged = previousSource?.sourceKey !== source.sourceKey
       if (sourceChanged) {
         if (!retainingLocal || source.remote) {
-          runtime.reconcile([], undefined, { preserveExternalProjects: source.remote })
+          runtime.reconcile([], undefined, { preserveExternalProjects: true })
         }
         useDesktopPluginSource.setState({ errors: {} })
       }

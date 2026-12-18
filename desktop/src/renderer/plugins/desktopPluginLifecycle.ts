@@ -13,6 +13,9 @@ import {
   createDesktopPluginHost,
   disposeDesktopPluginCleanupScope,
   installStyles,
+  listPreservedExternalProjectPlugins,
+  releaseAllPreservedExternalProjects,
+  releasePreservedExternalProjects,
   removeStyles,
   type DesktopPluginCleanupScope
 } from './desktopPluginHost'
@@ -100,6 +103,13 @@ export class DesktopPluginRuntime {
       const pendingTeardown = this.invalidatePending(pluginId, preserveExternalProjects)
       this.scheduleReplace(pluginId, target ?? null, token, pendingTeardown, preserveExternalProjects)
     }
+    if (!preserveExternalProjects) {
+      for (const pluginId of listPreservedExternalProjectPlugins()) {
+        if (!next.has(pluginId)) {
+          releasePreservedExternalProjects(pluginId)
+        }
+      }
+    }
   }
 
   prepareForWorkspaceChange(): void {
@@ -124,6 +134,7 @@ export class DesktopPluginRuntime {
       ...[...this.pending.keys()].map((pluginId) => this.invalidatePending(pluginId)),
       ...[...this.active.keys()].map((pluginId) => this.deactivate(pluginId))
     ])
+    releaseAllPreservedExternalProjects()
   }
 
   private scheduleReplace(
@@ -231,6 +242,7 @@ export class DesktopPluginRuntime {
       if (!published) {
         if (activation?.dispose) void callCleanup(activation.dispose)
         disposeDesktopPluginCleanupScope(scope)
+        if (!scope.preserveExternalProjects) releasePreservedExternalProjects(pluginId)
         removeStyles(styles)
         if (pending) await pending.invalidate()
         else if (routeRegistered) {
@@ -252,6 +264,7 @@ export class DesktopPluginRuntime {
     }
     if (active.activation.dispose) void callCleanup(active.activation.dispose)
     disposeDesktopPluginCleanupScope(active.scope)
+    if (!preserveExternalProjects) releasePreservedExternalProjects(pluginId)
     removeStyles(active.styles)
     await this.removeModule(pluginId, active.generation.revision, active.target.sourceKey)
   }
