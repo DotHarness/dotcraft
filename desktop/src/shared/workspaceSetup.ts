@@ -27,7 +27,7 @@ export interface WorkspaceUserConfigDefaults {
 }
 
 export interface RemoteWorkspaceStatusPayload {
-  source?: 'servers' | 'ssh' | 'device' | 'manual' | 'cli'
+  source?: 'servers' | 'ssh' | 'device' | 'manual' | 'cli' | 'plugin'
   projectId?: string
   displayName?: string
   endpoint?: string

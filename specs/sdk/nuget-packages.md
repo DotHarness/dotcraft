@@ -44,6 +44,7 @@ their owning package through ordinary NuGet runtime asset selection.
 | `DotCraft.SessionImport` | Import of external agent sessions | Tomlyn |
 | `DotCraft.Telemetry` | OpenTelemetry export of runtime telemetry | OpenTelemetry SDK and OTLP exporter |
 | `DotCraft.Protocol` | AppServer wire contracts | None |
+| `DotCraft.AppServer` | Reusable AppServer protocol projection and WebSocket host | ASP.NET Core shared framework |
 | `DotCraft.RemoteTools` | Remote Tool Host feature | Through `DotCraft.Protocol` |
 | `DotCraft.Harness` | Aggregate in-process host facade | Through its dependencies |
 | `DotCraft.ModelService` | Embeddable model HTTP service | ASP.NET Core shared framework |

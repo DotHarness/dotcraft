@@ -10,6 +10,7 @@
     @{ Id = 'DotCraft.Agents.Remote'; Project = 'src/DotCraft.Agents.Remote/DotCraft.Agents.Remote.csproj' }
     @{ Id = 'DotCraft.Protocol'; Project = 'src/DotCraft.Protocol/DotCraft.Protocol.csproj' }
     @{ Id = 'DotCraft.Core'; Project = 'src/DotCraft.Core/DotCraft.Core.csproj' }
+    @{ Id = 'DotCraft.AppServer'; Project = 'src/DotCraft.AppServer/DotCraft.AppServer.csproj' }
     @{ Id = 'DotCraft.Runtime'; Project = 'src/DotCraft.Runtime/DotCraft.Runtime.csproj' }
     @{ Id = 'DotCraft.CSharp'; Project = 'src/DotCraft.CSharp/DotCraft.CSharp.csproj' }
     @{ Id = 'DotCraft.Scripting'; Project = 'src/DotCraft.Scripting/DotCraft.Scripting.csproj' }

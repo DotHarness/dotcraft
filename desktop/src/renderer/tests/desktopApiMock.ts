@@ -58,6 +58,9 @@ const DEV_SERVERS_DEFAULT: ApiOverrides<Api>['devServers'] = {
 
 const WORKSPACE_DEFAULT: ApiOverrides<Api>['workspace'] = {
   getChatsFolder: () => Promise.resolve({ path: '/workspace/chats', customized: false }),
+  registerExternalProject: () => Promise.resolve({ projectId: 'remote:plugin:mock:mock' }),
+  unregisterExternalProject: () => Promise.resolve(),
+  openExternalProject: () => Promise.resolve(),
   onDesktopToolConfirmRequest: () => () => undefined,
   onDesktopToolConfirmDismissed: () => () => undefined,
   respondDesktopToolConfirm: () => Promise.resolve(true),

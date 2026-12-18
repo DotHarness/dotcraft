@@ -1,3 +1,4 @@
+import { externalProjectId, validateExternalAppServerEndpoint } from '../../shared/externalProjects'
 import { useDetailPanelStore } from '../stores/detailPanelStore'
 import { settingsTabForSection } from '../components/settings/coreSettingsSections'
 import { createDesktopPluginSatellites, createDesktopPluginRemoteToolHost } from './desktopPluginSatellites'
@@ -80,6 +81,69 @@ import {
 export interface DesktopPluginCleanupScope {
   active: boolean
   cleanups: Set<() => void>
+  preserveExternalProjects?: boolean
+  sourceKey?: string
+}
+
+interface PreservedExternalProjectEntry {
+  pluginId: string
+  pluginKey: string
+  sourceKey?: string
+  ids: Set<string>
+}
+
+const preservedExternalProjects = new Map<string, PreservedExternalProjectEntry>()
+
+function preservedExternalProjectKey(pluginId: string, sourceKey?: string): string {
+  return `${sourceKey ?? ''}\0${pluginId.toLowerCase()}`
+}
+
+function stashPreservedExternalProject(pluginId: string, id: string, sourceKey?: string): void {
+  const pluginKey = pluginId.toLowerCase()
+  const key = preservedExternalProjectKey(pluginId, sourceKey)
+  let entry = preservedExternalProjects.get(key)
+  if (!entry) {
+    entry = { pluginId, pluginKey, sourceKey, ids: new Set() }
+    preservedExternalProjects.set(key, entry)
+  }
+  entry.ids.add(id)
+}
+
+function claimPreservedExternalProject(pluginId: string, id: string): void {
+  const pluginKey = pluginId.toLowerCase()
+  for (const [key, entry] of [...preservedExternalProjects.entries()]) {
+    if (entry.pluginKey !== pluginKey) continue
+    entry.ids.delete(id)
+    if (entry.ids.size === 0) preservedExternalProjects.delete(key)
+  }
+}
+
+export function listPreservedExternalProjectPlugins(): ReadonlyArray<Pick<PreservedExternalProjectEntry, 'pluginId' | 'pluginKey' | 'sourceKey'>> {
+  return [...preservedExternalProjects.values()]
+}
+
+export function releasePreservedExternalProjects(pluginId: string, sourceKey?: string): void {
+  const key = preservedExternalProjectKey(pluginId, sourceKey)
+  const entry = preservedExternalProjects.get(key)
+  if (!entry) return
+  preservedExternalProjects.delete(key)
+  for (const id of entry.ids) {
+    void window.api.workspace.unregisterExternalProject(entry.pluginId, id).catch(() => {})
+  }
+}
+
+export function releasePreservedExternalProjectsForSource(sourceKey: string): void {
+  for (const entry of [...preservedExternalProjects.values()]) {
+    if (entry.sourceKey === sourceKey) {
+      releasePreservedExternalProjects(entry.pluginId, entry.sourceKey)
+    }
+  }
+}
+
+export function releaseAllPreservedExternalProjects(): void {
+  for (const entry of [...preservedExternalProjects.values()]) {
+    releasePreservedExternalProjects(entry.pluginId, entry.sourceKey)
+  }
 }
 
 function foregroundWorkspaceKey(): string {
@@ -166,6 +230,7 @@ export function createDesktopPluginHost(
   }
   const appearance = registerDesktopPluginAppearanceSlot(`${pluginId}:${revision}`)
   own(cleanups, appearance.dispose)
+  const externalProjects = new Map<string, { token: symbol; cleanup: () => void }>()
   const host: DesktopPluginHost = {
     plugin: {
       id: plugin.id,
@@ -468,6 +533,49 @@ export function createDesktopPluginHost(
       },
       onProjectConnected(listener) {
         return own(cleanups, window.api.threadTasks.onProjectConnected(listener))
+      },
+      registerExternalProject(project) {
+        const id = project.id?.trim() ?? ''
+        const name = project.name?.trim() ?? ''
+        if (!id) throw new Error('External project id is required.')
+        if (!name) throw new Error('External project name is required.')
+        validateExternalAppServerEndpoint(project.endpoint, project.token)
+        if (!scope.active) {
+          return () => {}
+        }
+        const previous = externalProjects.get(id)
+        if (previous) {
+          cleanups.delete(previous.cleanup)
+        }
+        claimPreservedExternalProject(pluginId, id)
+        const token = Symbol(id)
+        void window.api.workspace.registerExternalProject({
+          pluginId,
+          id,
+          name,
+          endpoint: project.endpoint,
+          token: project.token,
+          displayPath: project.displayPath,
+          identityWorkspacePath: project.identityWorkspacePath
+        }).catch((error) => {
+          console.error(`[desktop-plugin] failed to register external project '${id}' for '${pluginId}':`, error)
+        })
+        const cleanup = own(cleanups, () => {
+          if (externalProjects.get(id)?.token !== token) return
+          externalProjects.delete(id)
+          if (scope.preserveExternalProjects) {
+            stashPreservedExternalProject(pluginId, id, scope.sourceKey)
+            return
+          }
+          void window.api.workspace.unregisterExternalProject(pluginId, id).catch(() => {})
+        })
+        externalProjects.set(id, { token, cleanup })
+        return cleanup
+      },
+      async openExternalProject(id) {
+        const trimmed = id?.trim() ?? ''
+        if (!trimmed) throw new Error('External project id is required.')
+        await window.api.workspace.openExternalProject(externalProjectId(pluginId, trimmed))
       }
     },
     satellites: createDesktopPluginSatellites(scope),

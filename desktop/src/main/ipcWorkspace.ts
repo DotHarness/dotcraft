@@ -1,6 +1,7 @@
 import { dialog } from 'electron'
 import { promises as fs } from 'fs'
 import { DESKTOP_TOOL_CONFIRM_RESPOND_CHANNEL } from '../shared/desktopToolConfirm'
+import type { ExternalProjectRegistration } from '../shared/externalProjects'
 import type { OpenNewWindowOptions, WorkspaceSwitchOptions } from '../shared/workspaceProjects'
 import type {
   WorkspaceSetupModelListRequest,
@@ -119,6 +120,20 @@ export function registerWorkspaceHandlers(context: WindowIpcContext): void {
 
   handleSafe('workspace:disconnect-remote', async (_event, projectId?: string) => {
     await callbacks.onDisconnectRemoteProject?.(projectId)
+  })
+
+  handleSafe('workspace:register-external-project', async (_event, registration: ExternalProjectRegistration) => {
+    if (!callbacks.registerExternalProject) throw new Error('External project registration is unavailable.')
+    return callbacks.registerExternalProject(registration)
+  })
+
+  handleSafe('workspace:unregister-external-project', async (_event, params: { pluginId: string; id: string }) => {
+    await callbacks.unregisterExternalProject?.(params.pluginId, params.id)
+  })
+
+  handleSafe('workspace:open-external-project', async (_event, projectId: string) => {
+    if (!callbacks.openExternalProject) throw new Error('External project connection is unavailable.')
+    await callbacks.openExternalProject(projectId)
   })
 
   handleSafe('workspace:get-status', () => {

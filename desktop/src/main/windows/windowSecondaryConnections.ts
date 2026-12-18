@@ -58,7 +58,7 @@ export async function restartCurrentManagedAppServer(ctx: DesktopWindowRuntime):
   if (ctx.argv.includes('--remote')) {
     throw new Error('Cannot restart AppServer while using a remote WebSocket connection.')
   }
-  if (ctx.resolveConnectionMode(ctx.settings) === 'remote') {
+  if (ctx.activeRemoteProject || ctx.activeRemoteWorkspace || ctx.resolveConnectionMode(ctx.settings) === 'remote') {
     throw new Error('Restart is only available for Hub-managed local AppServers.')
   }
   const hubClient = ctx.app.createHubClient(ctx.settings)
@@ -74,8 +74,12 @@ export async function retryCurrentAppServerConnection(
   await retryAppServerConnection(request, {
     currentWorkspacePath: ctx.currentWorkspacePath,
     launchedWithRemote: ctx.argv.includes('--remote'),
-    connectionMode: ctx.resolveConnectionMode(ctx.settings),
+    connectionMode: ctx.activeRemoteProject || ctx.activeRemoteWorkspace ? 'remote' : ctx.resolveConnectionMode(ctx.settings),
     reconnect: async () => {
+      if (ctx.activeRemoteProject?.source === 'plugin') {
+        await ctx.openExternalProject(ctx.activeRemoteProject.projectId)
+        return
+      }
       await ctx.connectToAppServer(ctx.currentWorkspacePath)
     },
     restartManaged: ctx.restartCurrentManagedAppServer
@@ -172,7 +176,7 @@ export function startHubEventSubscription(
 export async function promoteWorkspaceConnection(ctx: DesktopWindowRuntime, entry: WorkspaceConnectionEntry): Promise<boolean> {
   const generation = ++ctx.deviceOpenGeneration
   const project = entry.remoteProject ?? entry.device?.project
-  if (project) {
+  if (project && project.source !== 'plugin') {
     await ctx.updateSettings({
       connectionMode: 'remote',
       activeRemoteStack: project.source === 'servers' ? { hostId: project.remote.hostId!, stackId: project.remote.stackId! } : undefined,
@@ -180,7 +184,7 @@ export async function promoteWorkspaceConnection(ctx: DesktopWindowRuntime, entr
       activeRemoteDevice: project.source === 'device' ? { computerId: project.remote.hostId!, projectId: project.remote.remoteProjectId! } : undefined,
       remote: project.source === 'manual' ? { url: entry.wsUrl } : undefined
     })
-  } else {
+  } else if (!project) {
     await ctx.updateSettings({ connectionMode: 'local', activeRemoteStack: undefined, activeRemoteProject: undefined, activeRemoteDevice: undefined })
   }
   if (ctx.deviceOpenGeneration !== generation || ctx.workspaceConnections.get(entry.key) !== entry) return false

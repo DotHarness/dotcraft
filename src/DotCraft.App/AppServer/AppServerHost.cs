@@ -316,54 +316,24 @@ public sealed partial class AppServerHost(
         await AppServerRequestDispatcher.RunAsync(transport, connection, handler, logger, ct);
 
         // Active persisted turns are drained independently by the request handler.
-        connection.CancelAllSubscriptions();
-        wireAcpProxy?.UnbindTransport(transport);
-        wireDynamicToolProxy?.UnbindTransport(transport);
-        if (visualizationRuntimeRegistry != null)
-        {
-            foreach (var threadId in visualizationRuntimeRegistry.UnbindTransport(transport))
-            {
-                contextPageManager?.ReleaseStablePage(threadId, ContextPageKeys.Visualization());
-                if (threadAgentRefreshService != null)
-                    await RefreshThreadAgentAfterCapabilityCleanupAsync(threadAgentRefreshService, threadId, logger);
-            }
-        }
-        if (generativeUiRuntimeRegistry != null)
-        {
-            foreach (var threadId in generativeUiRuntimeRegistry.UnbindConnection(connection))
-            {
-                contextPageManager?.ReleaseStablePage(threadId, ContextPageKeys.GenerativeUi());
-                if (threadAgentRefreshService != null)
-                    await RefreshThreadAgentAfterCapabilityCleanupAsync(threadAgentRefreshService, threadId, logger);
-            }
-        }
-        if (wireRuntimeAdditionalContextProvider != null)
-        {
-            foreach (var threadId in wireRuntimeAdditionalContextProvider.UnbindTransport(transport))
-                contextPageManager?.ReleaseStablePage(threadId, ContextPageKeys.RuntimeAdditionalContext());
-        }
+        await AppServerConnectionRunner.ReleaseConnectionCapabilitiesAsync(
+            transport,
+            connection,
+            wireAcpProxy,
+            wireDynamicToolProxy,
+            wireRuntimeAdditionalContextProvider,
+            visualizationRuntimeRegistry,
+            generativeUiRuntimeRegistry,
+            contextPageManager,
+            threadAgentRefreshService,
+            logger);
     }
 
-    internal static async Task RefreshThreadAgentAfterCapabilityCleanupAsync(
+    internal static Task RefreshThreadAgentAfterCapabilityCleanupAsync(
         IThreadAgentRefreshService refreshService,
         string threadId,
-        ILogger logger)
-    {
-        try
-        {
-            await refreshService.RefreshThreadAgentAsync(threadId, CancellationToken.None);
-        }
-        catch (KeyNotFoundException ex) when (
-            ex.Message.Contains($"Thread '{threadId}' not found", StringComparison.Ordinal))
-        {
-            logger.LogDebug(ex, "Skipped capability cleanup refresh for deleted thread {ThreadId}.", threadId);
-        }
-        catch (InvalidOperationException ex) when (
-            ex.Message.Contains("permanently deleted", StringComparison.OrdinalIgnoreCase))
-        {
-            logger.LogDebug(ex, "Skipped capability cleanup refresh while thread {ThreadId} is being deleted.", threadId);
-        }
-    }
+        ILogger logger) =>
+        AppServerConnectionRunner.RefreshThreadAgentAfterCapabilityCleanupAsync(refreshService, threadId, logger);
 
     public async ValueTask DisposeAsync()
     {

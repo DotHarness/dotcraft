@@ -15,6 +15,8 @@ public sealed partial class AppServerConnection
 
     public bool AllowThreadComposition { get; init; }
 
+    public AppServerConnectionPrincipal Principal { get; init; } = AppServerConnectionPrincipal.Anonymous;
+
     internal bool CanSetThreadComposition => AllowThreadComposition && !IsChannelAdapter;
 
     private volatile bool _isInitialized;

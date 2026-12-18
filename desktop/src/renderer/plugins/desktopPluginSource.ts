@@ -4,6 +4,7 @@ import type { DesktopPluginSource } from '../../shared/desktopPluginSource'
 import { requestConfirmDialog, type ConfirmDialogRequest } from '../components/ui/ConfirmDialog'
 import { useConnectionStore } from '../stores/connectionStore'
 import { usePluginStore } from '../stores/pluginStore'
+import { releasePreservedExternalProjectsForSource } from './desktopPluginHost'
 import type { DesktopPluginRuntime } from './desktopPluginLifecycle'
 
 export const useDesktopPluginSource = create<{
@@ -133,6 +134,7 @@ export function observeDesktopPluginSource(runtime: DesktopPluginRuntime): () =>
     } catch (error) {
       if (!stopped && token === issued) reportDesktopPluginError('source', error)
     } finally {
+      releasePreservedExternalProjectsForSource(source.sourceKey)
       if (!stopped && token === issued) useDesktopPluginSource.setState({ busy: false })
     }
   }

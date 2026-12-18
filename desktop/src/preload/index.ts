@@ -1025,6 +1025,26 @@ const api = {
       return ipcRenderer.invoke('workspace:disconnect-remote', projectId)
     },
 
+    registerExternalProject(registration: {
+      pluginId: string
+      id: string
+      name: string
+      endpoint: string
+      token?: string
+      displayPath?: string
+      identityWorkspacePath?: string
+    }): Promise<{ projectId: string }> {
+      return ipcRenderer.invoke('workspace:register-external-project', registration)
+    },
+
+    unregisterExternalProject(pluginId: string, id: string): Promise<void> {
+      return ipcRenderer.invoke('workspace:unregister-external-project', { pluginId, id })
+    },
+
+    openExternalProject(projectId: string): Promise<void> {
+      return ipcRenderer.invoke('workspace:open-external-project', projectId)
+    },
+
     restart(path: string): Promise<void> {
       return ipcRenderer.invoke('workspace:restart', path)
     },

@@ -117,6 +117,9 @@ export function buildCallbacks(ctx: DesktopWindowRuntime): IpcHandlerCallbacks {
     onOpenPairedComputerProject: ctx.openPairedComputerProject,
     onLeavePairedComputerProject: ctx.leavePairedComputerProject,
     onDisconnectRemoteProject: (projectId) => ctx.disconnectRemoteProject(projectId),
+    registerExternalProject: (registration) => ctx.registerExternalProject(registration),
+    unregisterExternalProject: (pluginId, id) => ctx.unregisterExternalProject(pluginId, id),
+    openExternalProject: (projectId) => ctx.openExternalProject(projectId),
     getSettings: () => ctx.settings,
     updateSettings: async (partial) => {
       if ('conductorModel' in partial) {

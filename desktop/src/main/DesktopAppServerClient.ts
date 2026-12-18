@@ -153,11 +153,22 @@ export class DesktopAppServerClient extends EventEmitter {
       } else if (state === 'reconnectError') {
         this.emit('reconnect-error', error)
       } else if (state === 'ready' && this.initializedOnce) {
-        this.connectionLifetimeId ??= randomUUID()
         if (this.reconnectObserved) {
           this.reconnectObserved = false
           const result = this.currentInitializeResult()
-          if (result) this.emit('reconnected', result)
+          if (result) {
+            try {
+              this.assertCompatibleProtocolVersion(result)
+            } catch (error) {
+              this.emit('reconnect-error', error)
+              this.dispose()
+              return
+            }
+            this.connectionLifetimeId ??= randomUUID()
+            this.emit('reconnected', result)
+          }
+        } else {
+          this.connectionLifetimeId ??= randomUUID()
         }
       }
     })
@@ -244,9 +255,19 @@ export class DesktopAppServerClient extends EventEmitter {
         ...(this.remoteHost ? { remoteHost: true } : {})
       }
     })
+    const result = this.currentInitializeResult()!
+    this.assertCompatibleProtocolVersion(result)
     this.connectionLifetimeId ??= randomUUID()
     this.initializedOnce = true
-    return this.currentInitializeResult()!
+    return result
+  }
+
+  private assertCompatibleProtocolVersion(result: InitializeResult): void {
+    if (!this.remoteHost) return
+    const protocolVersion = result.serverInfo.protocolVersion?.trim()
+    if (protocolVersion && protocolVersion !== '1') {
+      throw new Error(`Unsupported AppServer protocol version '${protocolVersion}'. Expected '1'.`)
+    }
   }
 
   dispose(): void {

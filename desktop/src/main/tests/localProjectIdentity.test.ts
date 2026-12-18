@@ -43,6 +43,7 @@ describe('local Project identity', () => {
     const context = {
       settings: reloaded,
       startupProjectStates: new Map(),
+      externalProjects: new Map(),
       workspaceConnections: new Map(),
       normalizeWorkspaceConnectionKey: normalizeWorkspaceProjectKey,
       currentWorkspacePath: anchor,

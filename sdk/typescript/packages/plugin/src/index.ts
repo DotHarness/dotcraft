@@ -23,6 +23,7 @@ export type {
   DesktopPluginDispose,
   DesktopPluginEnvironment,
   DesktopPluginEnvironmentSnapshot,
+  DesktopPluginExternalProjectRegistration,
   DesktopPluginFolderPickerOptions,
   DesktopPluginThemeSeed,
   DesktopPluginThemeSeedOverrides,
