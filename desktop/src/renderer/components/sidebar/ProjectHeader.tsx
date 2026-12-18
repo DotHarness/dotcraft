@@ -85,6 +85,7 @@ export function ProjectHeader({
   const sshRef = sshProjectRef(project)
   const deviceRef = deviceProjectRef(project)
   const savedRemote = sshRef != null || deviceRef != null
+  const pluginRemote = project.remote?.source === 'plugin'
   const sshMachine = useSshProjectMachine(sshRef)
   const sshUnreachable = cold && sshMachine?.status.kind === 'failed'
   const errorLabel = (sshUnreachable ? sshMachine?.status.message : project.errorMessage) || t('projectsRail.error')
@@ -223,8 +224,10 @@ export function ProjectHeader({
   const beforeSectionMove = project.pinned ? toggleProjectPinned : undefined
   const moveToSection = useMoveToSectionMenuEntry(sectionItem, beforeSectionMove)
   const sectionDrag = useSidebarSectionDrag(sectionItem, beforeSectionMove)
+  const showPluginDisconnect = pluginRemote && !cold && project.state !== 'error'
+  const showBottomAction = !pluginRemote || showPluginDisconnect
   const menuItems: ContextMenuEntry[] = [
-    ...(!active && (!remote || savedRemote)
+    ...(!active && (!remote || savedRemote || pluginRemote)
       ? [{
           label: t('projectsRail.openProject'),
           icon: <ExternalLink size={14} aria-hidden />,
@@ -265,20 +268,24 @@ export function ProjectHeader({
         })
       }
     },
-    { type: 'separator' },
-    remote && !(savedRemote && cold)
-      ? {
-          label: t('projectsRail.disconnectRemote'),
-          icon: <LogOut size={14} aria-hidden />,
-          danger: true,
-          onClick: () => { void window.api.workspace.disconnectRemote(projectIdentity(project)) }
-        }
-      : {
-          label: t('projectsRail.removeProject'),
-          icon: <Trash2 size={14} aria-hidden />,
-          disabled: active,
-          onClick: () => { void removeProject() }
-        }
+    ...(showBottomAction
+      ? [
+          { type: 'separator' as const },
+          remote && !(savedRemote && cold)
+            ? {
+                label: t('projectsRail.disconnectRemote'),
+                icon: <LogOut size={14} aria-hidden />,
+                danger: true,
+                onClick: () => { void window.api.workspace.disconnectRemote(projectIdentity(project)) }
+              }
+            : {
+                label: t('projectsRail.removeProject'),
+                icon: <Trash2 size={14} aria-hidden />,
+                disabled: active,
+                onClick: () => { void removeProject() }
+              }
+        ]
+      : [])
   ]
 
   function handlePrimaryAction(): void {

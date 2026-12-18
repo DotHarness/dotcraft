@@ -172,7 +172,7 @@ export function startHubEventSubscription(
 export async function promoteWorkspaceConnection(ctx: DesktopWindowRuntime, entry: WorkspaceConnectionEntry): Promise<boolean> {
   const generation = ++ctx.deviceOpenGeneration
   const project = entry.remoteProject ?? entry.device?.project
-  if (project) {
+  if (project && project.source !== 'plugin') {
     await ctx.updateSettings({
       connectionMode: 'remote',
       activeRemoteStack: project.source === 'servers' ? { hostId: project.remote.hostId!, stackId: project.remote.stackId! } : undefined,
@@ -180,7 +180,7 @@ export async function promoteWorkspaceConnection(ctx: DesktopWindowRuntime, entr
       activeRemoteDevice: project.source === 'device' ? { computerId: project.remote.hostId!, projectId: project.remote.remoteProjectId! } : undefined,
       remote: project.source === 'manual' ? { url: entry.wsUrl } : undefined
     })
-  } else {
+  } else if (!project) {
     await ctx.updateSettings({ connectionMode: 'local', activeRemoteStack: undefined, activeRemoteProject: undefined, activeRemoteDevice: undefined })
   }
   if (ctx.deviceOpenGeneration !== generation || ctx.workspaceConnections.get(entry.key) !== entry) return false

@@ -5,6 +5,7 @@ import { normalizeLocale, type AppLocale } from '../shared/locales'
 import { type ConnectionSettingsDraft } from '../shared/remoteConnection'
 import type { SshMachine } from '../shared/sshMachines'
 import type { UserInputAutoResolutionState } from '../shared/userInputAutoResolution'
+import type { ExternalProjectRegistration } from '../shared/externalProjects'
 import type { OpenNewWindowOptions, WorkspaceProjectsPayload, WorkspaceSwitchOptions } from '../shared/workspaceProjects'
 import type { UsageStatisticsConnection } from '../shared/usageStatistics'
 import type {
@@ -45,6 +46,9 @@ export interface IpcHandlerCallbacks {
   onOpenPairedComputerProject?: (computerId: string, projectId: string) => Promise<void>
   onLeavePairedComputerProject?: (computerId: string, projectId?: string) => Promise<void>
   onDisconnectRemoteProject?: (projectId?: string) => Promise<void>
+  registerExternalProject?: (registration: ExternalProjectRegistration) => Promise<{ projectId: string }>
+  unregisterExternalProject?: (pluginId: string, id: string) => Promise<void>
+  openExternalProject?: (projectId: string) => Promise<void>
   getSettings: () => AppSettings
   /** Absent leaves the satellite channels unregistered. */
   getHubClient?: () => DesktopHubClient

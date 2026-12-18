@@ -18,6 +18,8 @@ import * as windowLifecycle from './windowLifecycle'
 import * as windowLinks from './windowLinks'
 import * as windowProjects from './windowProjects'
 import * as windowDeviceConnections from './windowDeviceConnections'
+import * as windowExternalProjects from './windowExternalProjects'
+import type { RegisteredExternalProject } from './windowExternalProjects'
 import * as windowRemoteActions from './windowRemoteActions'
 import * as windowRemoteConnections from './windowRemoteConnections'
 import * as windowRemoteProjects from './windowRemoteProjects'
@@ -47,6 +49,7 @@ export interface DesktopWindowState {
   deviceOpenGeneration: number
   sshMachinesManager: SshMachinesManager | null
   workspaceConnections: Map<string, WorkspaceConnectionEntry>
+  externalProjects: Map<string, RegisteredExternalProject>
   pendingDeviceOpenTimer: ReturnType<typeof setTimeout> | null
   pendingDeviceOpenAttempt: number
   hubEventAbortController: AbortController | null
@@ -81,6 +84,7 @@ export type DesktopWindowRuntime = DesktopWindowState &
   BoundActions<typeof windowRemoteActions> &
   BoundActions<typeof windowConnections> &
   BoundActions<typeof windowDeviceConnections> &
+  BoundActions<typeof windowExternalProjects> &
   BoundActions<typeof windowSecondaryConnections> &
   BoundActions<typeof windowWorkspaceActions> &
   BoundActions<typeof windowForegroundConnection> &
@@ -138,6 +142,7 @@ export function createWindowRuntime(app: DesktopApplicationServices, argv: strin
     deviceOpenGeneration: 0,
     sshMachinesManager: null,
     workspaceConnections: new Map<string, WorkspaceConnectionEntry>(),
+    externalProjects: new Map<string, RegisteredExternalProject>(),
     pendingDeviceOpenTimer: null,
     pendingDeviceOpenAttempt: 0,
     hubEventAbortController: null,
@@ -163,6 +168,7 @@ export function createWindowRuntime(app: DesktopApplicationServices, argv: strin
     ...bindActions(() => ctx, windowRemoteActions),
     ...bindActions(() => ctx, windowConnections),
     ...bindActions(() => ctx, windowDeviceConnections),
+    ...bindActions(() => ctx, windowExternalProjects),
     ...bindActions(() => ctx, windowSecondaryConnections),
     ...bindActions(() => ctx, windowWorkspaceActions),
     ...bindActions(() => ctx, windowForegroundConnection),

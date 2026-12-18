@@ -608,6 +608,15 @@ export interface DesktopPluginConnectedProject {
   readonly workspacePath: string;
 }
 
+export interface DesktopPluginExternalProjectRegistration {
+  readonly id: string;
+  readonly name: string;
+  readonly endpoint: string;
+  readonly token?: string;
+  readonly displayPath?: string;
+  readonly identityWorkspacePath?: string;
+}
+
 export interface DesktopPluginWorkspaceReader {
   listLocalProjects(): Promise<readonly DesktopPluginLocalProject[]>;
   /** Reads an image attachment from its owning local or remote workspace as a data URL. Other paths are rejected. */
@@ -615,6 +624,12 @@ export interface DesktopPluginWorkspaceReader {
   onProjectConnected(
     listener: (project: DesktopPluginConnectedProject) => void,
   ): DesktopPluginDispose;
+  /** Registers or updates an external WebSocket AppServer project shown in Desktop's native project list. */
+  registerExternalProject(
+    project: DesktopPluginExternalProjectRegistration,
+  ): DesktopPluginDispose;
+  /** Connects and activates a previously registered external project by its plugin-local id. */
+  openExternalProject(id: string): Promise<void>;
 }
 
 export interface DesktopPluginOratorioContext {

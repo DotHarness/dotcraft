@@ -1,3 +1,4 @@
+import { externalProjectId, validateExternalAppServerEndpoint } from '../../shared/externalProjects'
 import { useDetailPanelStore } from '../stores/detailPanelStore'
 import { settingsTabForSection } from '../components/settings/coreSettingsSections'
 import { createDesktopPluginSatellites, createDesktopPluginRemoteToolHost } from './desktopPluginSatellites'
@@ -468,6 +469,35 @@ export function createDesktopPluginHost(
       },
       onProjectConnected(listener) {
         return own(cleanups, window.api.threadTasks.onProjectConnected(listener))
+      },
+      registerExternalProject(project) {
+        const id = project.id?.trim() ?? ''
+        const name = project.name?.trim() ?? ''
+        if (!id) throw new Error('External project id is required.')
+        if (!name) throw new Error('External project name is required.')
+        validateExternalAppServerEndpoint(project.endpoint, project.token)
+        let disposed = false
+        void window.api.workspace.registerExternalProject({
+          pluginId,
+          id,
+          name,
+          endpoint: project.endpoint,
+          token: project.token,
+          displayPath: project.displayPath,
+          identityWorkspacePath: project.identityWorkspacePath
+        }).catch((error) => {
+          console.error(`[desktop-plugin] failed to register external project '${id}' for '${pluginId}':`, error)
+        })
+        return own(cleanups, () => {
+          if (disposed) return
+          disposed = true
+          void window.api.workspace.unregisterExternalProject(pluginId, id).catch(() => {})
+        })
+      },
+      async openExternalProject(id) {
+        const trimmed = id?.trim() ?? ''
+        if (!trimmed) throw new Error('External project id is required.')
+        await window.api.workspace.openExternalProject(externalProjectId(pluginId, trimmed))
       }
     },
     satellites: createDesktopPluginSatellites(scope),

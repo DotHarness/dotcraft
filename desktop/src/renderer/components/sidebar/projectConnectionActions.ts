@@ -25,6 +25,8 @@ export async function openProjectConnection(
       await machines.openProject(ssh.machineId, ssh.projectId)
     } else if (!isRemoteProject(project)) {
       await window.api.workspace.switch(project.path)
+    } else if (project.kind === 'remote' && project.remote?.source === 'plugin' && project.projectId) {
+      await window.api.workspace.openExternalProject(project.projectId)
     } else if (project.connectionKey && project.loaded) {
       await window.api.workspace.switch(project.path, project.connectionKey)
     } else {

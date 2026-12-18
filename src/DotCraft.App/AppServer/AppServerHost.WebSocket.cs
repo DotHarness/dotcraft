@@ -119,6 +119,10 @@ public sealed partial class AppServerHost
             KeepAliveInterval = TimeSpan.FromSeconds(30)
         });
 
+        IAppServerConnectionAuthenticator wsAuthenticator = authenticated
+            ? new BearerTokenAppServerConnectionAuthenticator(token!)
+            : AnonymousAppServerConnectionAuthenticator.Instance;
+
         var managed = ManagedAppServerEnvironment.IsManaged;
         var allowSelfHostedComposition = !managed && authenticated && wsConfig.AllowThreadComposition;
         app.Map("/ws", (HttpContext context) => HandleWebSocketAsync(context, allowSelfHostedComposition));
@@ -139,15 +143,13 @@ public sealed partial class AppServerHost
 
         async Task HandleWebSocketAsync(HttpContext context, bool allowThreadComposition)
         {
-            if (authenticated)
+            var auth = await wsAuthenticator.AuthenticateAsync(context, hostCt);
+            if (!auth.Succeeded)
             {
-                var supplied = context.Request.Query["token"].FirstOrDefault();
-                if (!string.Equals(supplied, token, StringComparison.Ordinal))
-                {
-                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                    await context.Response.WriteAsync("Unauthorized");
-                    return;
-                }
+                context.Response.StatusCode = auth.FailureStatusCode;
+                if (!string.IsNullOrEmpty(auth.FailureMessage))
+                    await context.Response.WriteAsync(auth.FailureMessage);
+                return;
             }
 
             if (!context.WebSockets.IsWebSocketRequest)
@@ -158,7 +160,7 @@ public sealed partial class AppServerHost
             }
 
             using WebSocket ws = await context.WebSockets.AcceptWebSocketAsync();
-            var wsConnection = new AppServerConnection { AllowThreadComposition = allowThreadComposition };
+            var wsConnection = new AppServerConnection { AllowThreadComposition = allowThreadComposition, Principal = auth.Principal };
             await using var wsTransport = new WebSocketTransport(ws, _logger, wsConnection.ConnectionId);
             wsTransport.Start();
             _activeTransports.TryAdd(wsTransport, wsConnection);

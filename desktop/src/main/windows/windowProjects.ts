@@ -313,6 +313,36 @@ export function getWorkspaceProjectsPayload(ctx: DesktopWindowRuntime): Workspac
       ...(entry?.errorMessage ? { errorMessage: entry.errorMessage } : {})
     })
   }
+  for (const registered of ctx.externalProjects.values()) {
+    if (registered.projectId === ctx.activeRemoteProject?.projectId) continue
+    const entry = ctx.workspaceConnections.get(registered.projectId)
+    const remoteProject = ctx.buildExternalRemoteProject(registered, entry?.localWorkspacePath ?? '')
+    const state: WorkspaceProjectState = entry?.errorMessage
+      ? 'error'
+      : entry?.connecting
+        ? 'connecting'
+        : entry?.connected
+          ? 'secondary'
+          : 'cold'
+    projects.push({
+      projectId: remoteProject.projectId,
+      kind: 'remote',
+      path: remoteProject.displayPath,
+      identityWorkspacePath: remoteProject.identityWorkspacePath,
+      name: remoteProject.name,
+      state,
+      running: Boolean(entry?.connected || entry?.connecting),
+      loaded: Boolean(entry?.connected || entry?.initializeResult),
+      threadListLoaded: entry?.threadListLoaded === true,
+      threadCount: entry?.threads.length ?? 0,
+      threads: entry?.threads ?? [],
+      ...connectionSummary(entry),
+      pinnedThreadIds: ctx.getPinnedThreadIdsForProject(remoteProject.projectId),
+      pinned: ctx.isProjectPinned(remoteProject.projectId),
+      remote: remoteProject.remote,
+      ...(entry?.errorMessage ? { errorMessage: entry.errorMessage } : {})
+    })
+  }
   for (const entry of ctx.workspaceConnections.values()) {
     const project = entry.remoteProject
     if (!project || project.projectId === ctx.activeRemoteProject?.projectId || projects.some(row => row.projectId === project.projectId)) continue

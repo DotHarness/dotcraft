@@ -18,6 +18,8 @@ public sealed class AppServerExtensionContext(
 {
     public AppServerConnection Connection { get; } = connection;
 
+    public AppServerConnectionPrincipal Principal => Connection.Principal;
+
     public IAppServerTransport Transport { get; } = transport;
 
     public ISessionService SessionService { get; } = sessionService;

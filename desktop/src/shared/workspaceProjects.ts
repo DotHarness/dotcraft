@@ -1,6 +1,6 @@
 export type WorkspaceProjectState = 'foreground' | 'secondary' | 'cold' | 'connecting' | 'error'
 export type WorkspaceProjectKind = 'local' | 'remote' | 'chat'
-export type WorkspaceRemoteProjectSource = 'servers' | 'ssh' | 'device' | 'manual' | 'cli'
+export type WorkspaceRemoteProjectSource = 'servers' | 'ssh' | 'device' | 'manual' | 'cli' | 'plugin'
 
 export interface WorkspaceSwitchOptions {
   existingProjectOnly?: boolean
@@ -24,6 +24,7 @@ export interface WorkspaceRemoteProjectMetadata {
   composeDir?: string
   projectName?: string
   remoteProjectId?: string
+  pluginId?: string
 }
 
 export interface WorkspaceProjectSummary {

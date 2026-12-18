@@ -68,7 +68,8 @@ export async function listThreadProjects(ctx: DesktopWindowRuntime): Promise<Thr
 }
 
 function isReachableRemote(entry: WorkspaceConnectionEntry): boolean {
-  return entry.kind === 'remote' && (entry.remote?.source === 'ssh' || entry.remote?.source === 'device') &&
+  return entry.kind === 'remote' &&
+    (entry.remote?.source === 'ssh' || entry.remote?.source === 'device' || entry.remote?.source === 'plugin') &&
     (entry.connected || entry.connecting)
 }
 
@@ -81,6 +82,7 @@ export function disconnectedThreadProjectName(ctx: DesktopWindowRuntime, id: str
   for (const { computer, project } of ctx.app.pairedComputers.savedProjects()) {
     if (ctx.deviceRemoteProjectId(computer.computerId, project.projectId) === id) return project.displayName
   }
+  return ctx.externalProjects.get(id)?.name
 }
 
 export function openThreadProject(ctx: DesktopWindowRuntime, project: ThreadProjectLocation): Promise<WorkspaceConnectionEntry> {
