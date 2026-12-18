@@ -95,4 +95,36 @@ describe('OtherDevicesSegment pairing links', () => {
     expect(usePairedComputersStore.getState().flow).toEqual({ step: 'connecting', name: 'New' })
     expect(usePairedComputersStore.getState().computers).toEqual([])
   })
+
+  it('omits the last-connected subtitle in the offline computer detail header', async () => {
+    const offlineComputer = {
+      computerId: 'laptop-1',
+      name: 'Work Laptop',
+      status: 'offline' as const,
+      version: '0.20.0',
+      requiredVersion: null,
+      lastConnectedAt: '2026-11-08T08:00:00Z',
+      projects: []
+    }
+    window.api.pairedComputers.list = async () => [offlineComputer]
+    usePairedComputersStore.setState({
+      loaded: true,
+      error: null,
+      pendingLink: null,
+      computers: [offlineComputer]
+    })
+    await act(async () => {
+      render(
+        <LocaleProvider loadSettings={false}>
+          <OtherDevicesSegment onSubPageChange={() => {}} />
+        </LocaleProvider>
+      )
+    })
+
+    expect(screen.getByText(/Last connected/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Work Laptop/ }))
+
+    expect(screen.queryByText(/Last connected/i)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Offline/ })).toBeInTheDocument()
+  })
 })

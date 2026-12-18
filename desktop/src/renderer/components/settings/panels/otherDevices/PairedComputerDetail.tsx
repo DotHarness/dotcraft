@@ -94,7 +94,7 @@ export function PairedComputerDetail({
   const blockedReason = projectsBlockedReason(t, computer)
   const identityChanged = computer.status === 'identityChanged'
   const tone = STATUS_TONE[computer.status]
-  const showsDescription = !identityChanged && computer.status !== 'connected' && computer.status !== 'connecting'
+  const showsDescription = computer.status === 'accessOff' || computer.status === 'updateRequired'
   const description = showsDescription ? statusMessage(t, computer) ?? undefined : undefined
 
   async function remove(): Promise<void> {
