@@ -418,4 +418,86 @@ describe('DesktopPluginHost external projects', () => {
       clearDesktopPluginRegistry()
     }
   })
+
+  it('transfers preserved project cleanup ownership when another source replaces the same id', async () => {
+    clearDesktopPluginRegistry()
+    const registerExternalProject = vi.fn(async () => ({ projectId: 'remote:plugin:acme.collab:a' }))
+    const unregisterExternalProject = vi.fn(async () => {})
+    let currentSource: DesktopPluginSource = {
+      sourceKey: 'local-source',
+      workspacePath: 'X:\\local',
+      remote: false,
+      trusted: true,
+      supported: true
+    }
+    installDesktopApiMock({
+      workspace: { registerExternalProject, unregisterExternalProject },
+      desktopPlugins: { context: async () => currentSource }
+    })
+
+    const plugin = testPlugin('acme.collab')
+    usePluginStore.getState().resetForWorkspaceChange()
+    usePluginStore.setState({ plugins: [plugin], catalogStatus: 'ready', hasCompleteCatalog: true })
+    useConnectionStore.setState({ status: 'connected', connectionEpoch: 1 })
+    useDesktopPluginSource.setState({ source: null, busy: false, errors: {} })
+
+    const runtime = new DesktopPluginRuntime({
+      registerModule: async () => ({ entryUrl: 'acme.mjs', styleUrls: [] }),
+      removeModule: async () => ({ ok: true }),
+      importModule: async () => ({
+        activate(host: DesktopPluginHost) {
+          host.workspaces.registerExternalProject({
+            id: 'proj-a',
+            name: 'Project A',
+            endpoint: 'wss://collab.example.com/ws/a'
+          })
+          if (!currentSource.remote) {
+            host.workspaces.registerExternalProject({
+              id: 'proj-b',
+              name: 'Project B',
+              endpoint: 'wss://collab.example.com/ws/b'
+            })
+          }
+          return {}
+        }
+      })
+    })
+    const stop = observeDesktopPluginSource(runtime)
+    try {
+      await waitFor(() => expect(useDesktopPluginRegistry.getState().generations.size).toBe(1))
+
+      prepareDesktopPluginWorkspaceChange(false)
+      usePluginStore.getState().resetForWorkspaceChange()
+      currentSource = {
+        sourceKey: 'remote-trusted',
+        workspacePath: '/remote/work',
+        remote: true,
+        trusted: true,
+        supported: true
+      }
+      useConnectionStore.getState().setStatus({ status: 'connected' })
+      usePluginStore.setState({ plugins: [plugin], catalogStatus: 'ready', hasCompleteCatalog: true })
+      await waitFor(() => {
+        expect(useDesktopPluginSource.getState().source?.sourceKey).toBe('remote-trusted')
+        expect(useDesktopPluginRegistry.getState().generations.size).toBe(1)
+      })
+      expect(unregisterExternalProject).not.toHaveBeenCalled()
+
+      currentSource = {
+        sourceKey: 'local-source',
+        workspacePath: 'X:\\local',
+        remote: false,
+        trusted: true,
+        supported: true
+      }
+      useConnectionStore.getState().setStatus({ status: 'connected' })
+      usePluginStore.setState({ plugins: [], catalogStatus: 'ready', hasCompleteCatalog: true })
+      await waitFor(() => expect(unregisterExternalProject).toHaveBeenCalledWith('acme.collab', 'proj-b'))
+      expect(unregisterExternalProject).not.toHaveBeenCalledWith('acme.collab', 'proj-a')
+    } finally {
+      stop()
+      await runtime.stop()
+      clearDesktopPluginRegistry()
+    }
+  })
 })

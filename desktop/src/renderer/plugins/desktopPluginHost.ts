@@ -109,12 +109,13 @@ function stashPreservedExternalProject(pluginId: string, id: string, sourceKey?:
   entry.ids.add(id)
 }
 
-function claimPreservedExternalProject(pluginId: string, id: string, sourceKey?: string): void {
-  const key = preservedExternalProjectKey(pluginId, sourceKey)
-  const entry = preservedExternalProjects.get(key)
-  if (!entry) return
-  entry.ids.delete(id)
-  if (entry.ids.size === 0) preservedExternalProjects.delete(key)
+function claimPreservedExternalProject(pluginId: string, id: string): void {
+  const pluginKey = pluginId.toLowerCase()
+  for (const [key, entry] of [...preservedExternalProjects.entries()]) {
+    if (entry.pluginKey !== pluginKey) continue
+    entry.ids.delete(id)
+    if (entry.ids.size === 0) preservedExternalProjects.delete(key)
+  }
 }
 
 export function listPreservedExternalProjectPlugins(): ReadonlyArray<Pick<PreservedExternalProjectEntry, 'pluginId' | 'pluginKey' | 'sourceKey'>> {
@@ -546,7 +547,7 @@ export function createDesktopPluginHost(
         if (previous) {
           cleanups.delete(previous.cleanup)
         }
-        claimPreservedExternalProject(pluginId, id, scope.sourceKey)
+        claimPreservedExternalProject(pluginId, id)
         const token = Symbol(id)
         void window.api.workspace.registerExternalProject({
           pluginId,
