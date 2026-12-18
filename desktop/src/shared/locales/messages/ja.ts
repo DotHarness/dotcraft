@@ -211,7 +211,6 @@ export const MESSAGES_JA = {
   "automation.yours": "スケジュール済みタスク",
   "automation.currentChat": "現在のチャット",
   "automation.newChat": "新しいチャット",
-  "automation.new": "新規",
   "automation.actions": "自動化の操作",
   "automation.timeSection": "時刻",
   "automation.on": "曜日",

@@ -211,7 +211,6 @@ export const MESSAGES_KO = {
   "automation.yours": "예약된 작업",
   "automation.currentChat": "현재 채팅",
   "automation.newChat": "새 채팅",
-  "automation.new": "새로 만들기",
   "automation.actions": "자동화 작업",
   "automation.timeSection": "시간",
   "automation.on": "요일",

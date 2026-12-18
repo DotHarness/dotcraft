@@ -209,7 +209,6 @@ export const MESSAGES_EN = {
   "automation.yours": "Scheduled tasks",
   "automation.currentChat": "Current chat",
   "automation.newChat": "New chat",
-  "automation.new": "New",
   "automation.actions": "Automation actions",
   "automation.timeSection": "Time",
   "automation.on": "On",

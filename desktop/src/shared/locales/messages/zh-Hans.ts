@@ -211,7 +211,6 @@ export const MESSAGES_ZH_HANS = {
   "automation.yours": "定时任务",
   "automation.currentChat": "当前对话",
   "automation.newChat": "新对话",
-  "automation.new": "新建",
   "automation.actions": "自动化操作",
   "automation.timeSection": "时间",
   "automation.on": "日期",

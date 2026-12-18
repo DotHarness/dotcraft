@@ -211,7 +211,6 @@ export const MESSAGES_FR = {
   "automation.yours": "Tâches planifiées",
   "automation.currentChat": "Discussion actuelle",
   "automation.newChat": "Nouvelle discussion",
-  "automation.new": "Nouvelle",
   "automation.actions": "Actions de l’automatisation",
   "automation.timeSection": "Horaire",
   "automation.on": "Jour",

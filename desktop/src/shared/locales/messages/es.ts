@@ -211,7 +211,6 @@ export const MESSAGES_ES = {
   "automation.yours": "Tareas programadas",
   "automation.currentChat": "Chat actual",
   "automation.newChat": "Chat nuevo",
-  "automation.new": "Nueva",
   "automation.actions": "Acciones de automatización",
   "automation.timeSection": "Hora",
   "automation.on": "Día",

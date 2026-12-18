@@ -117,7 +117,6 @@ export function AutomationEditor({ automation, initial, chats = false, onClose, 
   return (
     <aside className="dc-automation-editor" aria-label={t('automation.details')}>
       <header className="dc-automation-editor-toolbar">
-        <span data-status={automation ? draft.status : 'new'}>{automation ? t(`automation.status.${draft.status}`) : t('automation.new')}</span>
         {automation && onAction ? (
           <MoreActionsButton size={28} disabled={dirty || saving} label={t('automation.actions')} open={menu != null} onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); setMenu({ x: rect.right - 180, y: rect.bottom }) }} />
         ) : null}

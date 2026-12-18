@@ -209,7 +209,7 @@
   height: 8px;
   margin-right: 10px;
   border-radius: 50%;
-  background: var(--info);
+  background: var(--accent);
   transition: opacity 120ms ease;
 }
 .dc-automation-task-menu {
@@ -288,17 +288,10 @@
   min-height: 48px;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px;
   padding: 0 12px 0 20px;
-  color: var(--text-secondary);
-  font-size: 13px;
 }
-
-.dc-automation-editor-toolbar > span[data-status] { flex: 1; }
-.dc-automation-editor-toolbar > span[data-status="active"] { color: var(--accent); }
-.dc-automation-editor-toolbar > span[data-status="paused"],
-.dc-automation-editor-toolbar > span[data-status="completed"],
-.dc-automation-editor-toolbar > span[data-status="new"] { color: var(--text-secondary); }
 
 .dc-automation-editor-body {
   min-width: 0;
@@ -458,7 +451,7 @@
   background: currentColor;
   content: '';
 }
-.dc-automation-run[data-unread="true"] .dc-automation-run-status { color: var(--info); }
+.dc-automation-run[data-unread="true"] .dc-automation-run-status { color: var(--accent); }
 .dc-automation-run[data-archived="true"][data-unread="true"] .dc-automation-run-status { color: var(--error); }
 .dc-automation-run[data-running="true"] .dc-automation-run-status { color: var(--text-dimmed); }
 .dc-automation-run-identity {
