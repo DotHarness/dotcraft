@@ -107,6 +107,10 @@ test('every built-in item renders geometry in both swatch and avatar', () => {
   for (const item of items) {
     const swatch = renderToStaticMarkup(createElement(DecorationSwatch, { id: item.id, size: 64 }))
     assert.ok(/<(path|rect|circle|ellipse|polygon|line|g)/.test(swatch), `empty swatch for ${item.id}`)
+    const vbMatch = swatch.match(/viewBox="([^"]+)"/)
+    assert.ok(vbMatch, `missing viewBox for ${item.id}`)
+    const [, , width, height] = vbMatch[1].split(' ').map(Number)
+    assert.ok(width > 0 && width === height, `expected square viewBox for ${item.id}, got ${vbMatch[1]}`)
     const avatar = renderToStaticMarkup(createElement(AppearanceAvatar, { appearance: { ...originalAppearance, [item.slot]: item.id }, size: 64 }))
     assert.ok(avatar.includes(`data-${item.slot}="${item.id}"`), `missing slot attr for ${item.id}`)
   }

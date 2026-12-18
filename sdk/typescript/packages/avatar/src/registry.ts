@@ -1,5 +1,6 @@
 import { items, seriesIds, slots, type AnyItemId, type AnySeries, type ExternalItemId, type ItemId, type ItemSpec, type Rarity, type Series, type Slot, type SlotItemId, type Zone } from './items.js'
 import { coreDecorationCopy, seriesLabels, type DecorationCopy } from './decorationCatalog.js'
+import { coreSwatchViewBoxes } from './swatchViewBoxes.js'
 import { paintMaterialOf, type PaintMaterial } from './paintMaterials.js'
 import type { PaletteEntry } from './palette.js'
 
@@ -51,12 +52,6 @@ export interface AvatarRegistry {
   paintMaterialOf(skin: string): PaintMaterial | undefined
   seriesLabelOf(series: string): string
   decorationOf(id: string): (AvatarItemSpec & DecorationCopy) | undefined
-}
-
-const coreSwatchViewBoxes: Partial<Record<ItemId, string>> = {
-  'vocal-twintails': '26 140 972 780',
-  'twin-tails': '150 135 724 680',
-  'sheriff-star': '396 720 232 232',
 }
 
 const KEBAB_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
