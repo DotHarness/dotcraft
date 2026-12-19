@@ -161,9 +161,9 @@ public sealed partial class StreamingFunctionInvokingChatClient(IChatClient inne
         var streamFailureClassifier =
             GetService(typeof(IProviderFailureClassifier)) as IProviderFailureClassifier
             ?? DefaultProviderFailureClassifier.Instance;
-        var turnRetryBudget =
+        var retryLimit =
             (GetService(typeof(IStreamRetryBudget)) as IStreamRetryBudget)?.MaxStreamRetries ?? 0;
-        var turnRetryCount = 0;
+        var retries = new ModelStreamRetryState();
         var providerManagedContinuationLimit = providerManagedContinuationPolicy?.MaximumContinuations ?? 0;
         if (providerManagedContinuationLimit < 0)
         {
@@ -253,6 +253,7 @@ public sealed partial class StreamingFunctionInvokingChatClient(IChatClient inne
                 .GetAsyncEnumerator(requestCancellation.Token);
             try
             {
+                using var retryScope = ModelStreamAttemptRuntimeScope.UseSamplingRequest(retries);
                 using var promptCacheRequestIndexScope = PromptCacheRequestShapeTraceScope.UseRequestIndex(iteration + 1);
                 while (true)
                 {
@@ -315,8 +316,8 @@ public sealed partial class StreamingFunctionInvokingChatClient(IChatClient inne
                 {
                     classifiedStreamFailure = streamFailureClassifier.ClassifyCaptured(streamFailure);
                     reissueAfterStreamFailure = !cancellationToken.IsCancellationRequested
-                        && turnRetryCount < turnRetryBudget
-                        && classifiedStreamFailure.GetRetryDelay(turnRetryCount + 1) is not null;
+                        && !classifiedStreamFailure.IsTerminal
+                        && retries.CanRetry(retryLimit);
                 }
 
                 if (streamFailure is null || reissueAfterStreamFailure || interrupted)
@@ -354,13 +355,11 @@ public sealed partial class StreamingFunctionInvokingChatClient(IChatClient inne
                         await invocationHistory.AppendAsync(updates.ToAgentResponse().Messages, CancellationToken.None);
                     ModelStreamRetryRuntimeScope.Current?.NotifyFailureClassified?.Invoke(
                         classifiedStreamFailure!);
-                    if (turnRetryCount > 0)
+                    if (retries.HasRetried)
                         ModelStreamRetryRuntimeScope.Current?.NotifyFinalFailure?.Invoke(streamFailure!);
                     ExceptionDispatchInfo.Capture(streamFailure!).Throw();
                 }
 
-                if (!interrupted)
-                    turnRetryCount++;
                 var truncated = updates.ToAgentResponse();
                 if (truncated.Messages.Count > 0)
                 {
@@ -433,11 +432,7 @@ public sealed partial class StreamingFunctionInvokingChatClient(IChatClient inne
                 currentMessages = reissueHistory;
                 UpdateOptionsForNextIteration(ref options, options?.ConversationId);
                 if (interrupted || await NotifyAndWaitForStreamRetryAsync(
-                        classifiedStreamFailure!,
-                        streamFailure!,
-                        turnRetryCount,
-                        turnRetryBudget,
-                        cancellationToken))
+                        retries, classifiedStreamFailure!, streamFailure!, retryLimit, cancellationToken))
                 {
                     pendingDrain = StreamingGuidanceBoundary.AfterTools;
                 }
@@ -462,17 +457,12 @@ public sealed partial class StreamingFunctionInvokingChatClient(IChatClient inne
                 var classifiedEmptyResponse = streamFailureClassifier.ClassifyCaptured(emptyResponseFailure);
                 if (providerErrorText is not null
                     && !cancellationToken.IsCancellationRequested
-                    && turnRetryCount < turnRetryBudget
-                    && classifiedEmptyResponse.GetRetryDelay(turnRetryCount + 1) is not null)
+                    && !classifiedEmptyResponse.IsTerminal
+                    && retries.CanRetry(retryLimit))
                 {
-                    turnRetryCount++;
                     currentMessages = augmentedHistory ??= originalMessages.ToList();
                     if (await NotifyAndWaitForStreamRetryAsync(
-                            classifiedEmptyResponse,
-                            emptyResponseFailure,
-                            turnRetryCount,
-                            turnRetryBudget,
-                            cancellationToken))
+                            retries, classifiedEmptyResponse, emptyResponseFailure, retryLimit, cancellationToken))
                     {
                         pendingDrain = StreamingGuidanceBoundary.AfterTools;
                     }
@@ -480,11 +470,13 @@ public sealed partial class StreamingFunctionInvokingChatClient(IChatClient inne
                 }
 
                 ModelStreamRetryRuntimeScope.Current?.NotifyFailureClassified?.Invoke(classifiedEmptyResponse);
-                if (turnRetryCount > 0)
+                if (retries.HasRetried)
                     ModelStreamRetryRuntimeScope.Current?.NotifyFinalFailure?.Invoke(emptyResponseFailure);
                 throw emptyResponseFailure;
             }
 
+            if (!hasProviderError)
+                retries = new ModelStreamRetryState();
             hasAnyEffectiveProviderOutput |= hasEffectiveProviderOutput;
             awaitingPostToolContinuation = false;
 

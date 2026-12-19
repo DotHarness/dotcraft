@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.19.0 |
+| **Version** | 0.20.0 |
 | **Status** | Living |
-| **Date** | 2026-12-15 |
+| **Date** | 2026-12-19 |
 
 Purpose: Define the **server-managed** session model (Thread / Turn / Item), including lifecycle, persistence, event semantics, approval semantics, and adapter boundaries.
 
@@ -636,7 +636,7 @@ Rename (explicit, provisional, or generated title) and permanent deletion are no
 | `compactFailed` | Compaction attempted and failed. |
 | `compactCancelled` | Manual or reactive compaction was interrupted before installation. |
 | `guidanceBlocked` | A `UserPromptSubmit` hook blocked pending guidance (Section 6.5). |
-| `streamError` | A provider stream broke before the sampling request completed and Session Core is retrying. `params` carry one-based `attempt`, `max`, classified `providerError`, and `httpStatus` when known; `fallbackText` is `Reconnecting... x/y`. |
+| `streamError` | A sampling request is retrying. `params` carry `attempt`, `max`, the failure reason in `detail`, and `providerError` and `httpStatus` when known. The fallback text distinguishes reconnection from a busy provider. |
 
 Emission rules:
 
@@ -644,7 +644,7 @@ Emission rules:
 - Turn-scoped system events arrive before the Turn's terminal event. Thread-scoped maintenance events (manual compaction) may arrive later.
 - Reactive compaction after a context-overflow rejection still fails the Turn, but its terminal event is emitted first.
 - Manual compaction is thread maintenance (`maintenanceKind = "compacting"`): allowed only for Active server-managed threads with history and no active Turn or maintenance, it blocks new Turns until its terminal event and on success appends a `compacted` notice with `trigger = "manual"` to the latest completed Turn. Interrupting thread maintenance is a Session API operation.
-- `streamError` is transient and never creates a `SystemNotice`. The first attempt of a retry sequence is not surfaced. Retry does not depend on whether the attempt delivered output: a stream that broke after delivering updates is committed to model history as a response that ended early, its tool calls are settled, and the next attempt continues from the grown history. Delivered Items and deltas are never withdrawn. A failure before any update reaches the runtime is retried by the transport layer, which suppresses usage, provider error frames, and echoed input from the discarded attempt. Idle-timeout detection surfaces the retry or failure promptly; cleanup of the failed stream never delays it.
+- `streamError` is transient and never creates a `SystemNotice`. The first attempt of a retry sequence is not surfaced. Switching transport is diagnostic only and does not emit a retry notice. Retry does not depend on whether the attempt delivered output: a stream that broke after delivering updates is committed to model history as a response that ended early, its tool calls are settled, and the next attempt continues from the grown history. Delivered Items and deltas are never withdrawn. A failure before any update reaches the runtime is retried by the transport layer, which suppresses usage, provider error frames, and echoed input from the discarded attempt. Idle-timeout detection surfaces the retry or failure promptly; cleanup of the failed stream never delays it.
 - System events carry `messageKey`, optional `params`, and English `fallbackText`; localizing clients translate the key. User text, model output, and tool output are never translated.
 
 Context usage accounting:
@@ -1056,7 +1056,7 @@ When these tools are available, prompt composition describes the choice: `Reques
 |---------|---------|----------|
 | **Agent Exception** | Agent execution throws | Error Item; Turn `Failed`; `turn/failed`; partial state saved. |
 | **Recoverable Stream Disconnect** | Provider stream disconnects, idles past its timeout, or ends before the request completes | `streamError` event and re-issue up to the provider retry limit (Section 6.3). Exhaustion becomes Agent Exception. |
-| **Rate Limit, Quota, or Overload** | Provider reports throttling, exhausted plan or balance, or model capacity | Classified distinctly whether reported as HTTP status or in-stream error frame. Throttling is retryable and honors a server-advised delay; quota and capacity rejection are terminal. The failed Turn carries `providerError` and `httpStatus` when known. |
+| **Rate Limit, Quota, or Overload** | Provider reports throttling, exhausted plan or balance, or model capacity | Classified distinctly whether reported as HTTP status or in-stream error frame. Throttling honors server retry advice. Quota exhaustion is terminal. A capacity rejection is terminal unless the provider supplies a retry deadline. The failed Turn carries `providerError` and `httpStatus` when known. |
 | **Tool Execution Error** | Dispatch returns or classifies a tool failure | The tool's result Item completes with stable failure fields; the failure text is returned to the model, which decides how to proceed. |
 | **Incomplete Historical Tool Pair** | History has a tool call without an immediately following result | Request-local repair or filtering before provider submission (Section 5.3). |
 | **Turn Timeout** | Turn exceeds its configured limit | Execution cancelled; Error Item; Turn `Failed`. |

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.16.0 |
+| Version | 0.20.0 |
 | Status | Living |
-| Date | 2026-12-07 |
+| Date | 2026-12-19 |
 | Parent Spec | [Session Core](session-core.md) |
 
 ## 1. Overview
@@ -364,6 +364,14 @@ history, tool schema, retry timing, or wire request.
   valid header, including a zero delay. Later handling consumes the same deadline rather than
   restarting it, and both transport replay and tool-loop reissue wait only for the remaining
   duration. Zero or past-date advice means no wait; missing or malformed advice uses local backoff.
+- Each sampling request has its own stream retry budget. Reissuing an interrupted response from
+  updated history spends that request's budget. After a successful response, the next request
+  starts with a fresh budget even within the same Turn.
+- Responses streams classify provider errors from top-level fields, nested `error` objects and
+  `response.failed` events before transport classification. An unrecognized statusless nested
+  notification does not terminate the stream. A failed response without a usable explanation
+  reports the failure event instead of an empty message. Diagnostics and retry notices use the
+  same provider reason as the final failure.
 - When the stream retry budget is spent on a transport-replayable failure and the provider offers
   a fallback transport for that attempt, the retry layer switches to it, waits for any remaining
   server-advised deadline, and retries with a fresh budget and restarted backoff. A request switches

@@ -1702,7 +1702,7 @@ public sealed partial class SessionService
             catch (OperationCanceledException ex) when (IsConfiguredNetworkTimeoutCancellation(ex))
             {
                 logger?.LogError(ex, "Turn execution failed due to network timeout for thread {ThreadId}", threadId);
-                await FailAndPersistTurnAsync(ex.Message, "agent_error");
+                await FailAndPersistTurnAsync(classifiedProviderFailure?.Message ?? ex.Message, "agent_error");
             }
             catch (OperationCanceledException)
             {
@@ -1731,7 +1731,7 @@ public sealed partial class SessionService
             {
                 logger?.LogError(ex, "Turn execution failed because the provider returned an empty stream for thread {ThreadId}", threadId);
                 await FailAndPersistTurnAsync(
-                    BuildEmptyProviderResponseMessage(threadId, session, tokenTracker, ex.Message),
+                    classifiedProviderFailure?.Message ?? BuildEmptyProviderResponseMessage(threadId, session, tokenTracker, ex.Message),
                     "agent_empty_response");
             }
             catch (RolloutPersistenceException ex)
@@ -1915,8 +1915,8 @@ public sealed partial class SessionService
                                     CompactionOutcomeToWire(status.Outcome),
                                     CancellationToken.None);
                                 reactiveMessage =
-                                    "The request exceeded the model's context window. "
-                                    + "History has been compacted; please re-send the message.";
+                                    (classifiedProviderFailure?.Message ?? "The request exceeded the model's context window.")
+                                    + " History has been compacted; please re-send the message.";
                             }
                             else
                             {

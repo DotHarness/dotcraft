@@ -1,3 +1,4 @@
+using DotCraft.Sessions;
 using DotCraft.Tracing;
 
 namespace DotCraft.Agents;
@@ -72,29 +73,79 @@ public sealed class ModelStreamAttemptRuntimeContext(int attemptNumber)
     }
 }
 
-/// <summary>The retry attempt a request belongs to; a provider records its transport result on it.</summary>
+public sealed class ModelStreamRetryState
+{
+    private int _attemptNumber;
+    private int? _firstFallbackAttempt;
+    private int _retries;
+
+    public bool HasRetried => _retries > 0 || _firstFallbackAttempt.HasValue;
+    private bool FallbackPending => _firstFallbackAttempt == _attemptNumber + 1;
+
+    public bool CanRetry(int limit) => FallbackPending || _retries < limit;
+
+    public async Task NotifyAndWaitAsync(ProviderFailure failure, Exception exception, int limit, CancellationToken ct)
+    {
+        if (FallbackPending)
+        {
+            if (failure.RetryDeadline is not null)
+                await ProviderFailureCapture.WaitForRetryAsync(failure, 1, ct).ConfigureAwait(false);
+            return;
+        }
+
+        var retry = ++_retries;
+        ModelStreamRetryRuntimeScope.Current?.NotifyRetry(new ModelStreamRetryNotification(retry, limit, exception, failure));
+        await ProviderFailureCapture.WaitForRetryAsync(failure, retry, ct).ConfigureAwait(false);
+    }
+
+    public IDisposable BeginAttempt()
+    {
+        var scope = ModelStreamAttemptRuntimeScope.Begin(++_attemptNumber);
+        var attempt = ModelStreamAttemptRuntimeScope.Current!;
+        attempt.UsesFallbackTransport = _firstFallbackAttempt.HasValue;
+        attempt.IsFirstFallbackAttempt = _firstFallbackAttempt == _attemptNumber;
+        return scope;
+    }
+
+    public bool TrySwitchTransport(ModelStreamAttemptRuntimeContext attempt)
+    {
+        if (_firstFallbackAttempt.HasValue || attempt.SwitchToFallbackTransport?.Invoke() != true)
+            return false;
+
+        _firstFallbackAttempt = _attemptNumber + 1;
+        _retries = 0;
+        return true;
+    }
+}
+
 public static class ModelStreamAttemptRuntimeScope
 {
-    private static readonly AsyncLocal<ModelStreamAttemptRuntimeContext?> CurrentContext = new();
+    private static readonly AsyncLocal<Scope?> CurrentScope = new();
 
-    public static ModelStreamAttemptRuntimeContext? Current => CurrentContext.Value;
+    public static ModelStreamAttemptRuntimeContext? Current => CurrentScope.Value?.Attempt;
 
-    internal static IDisposable Suppress()
+    public static ModelStreamRetryState? SamplingRequest => CurrentScope.Value?.Request;
+
+    internal static IDisposable Suppress() => new Scope();
+
+    internal static IDisposable UseSamplingRequest(ModelStreamRetryState request) => new Scope(Current, request);
+
+    public static IDisposable Begin(int attemptNumber) => new Scope(new ModelStreamAttemptRuntimeContext(attemptNumber));
+
+    private sealed class Scope : IDisposable
     {
-        var previous = CurrentContext.Value;
-        CurrentContext.Value = null;
-        return new Scope(previous);
-    }
+        private readonly Scope? _previous = CurrentScope.Value;
 
-    public static IDisposable Begin(int attemptNumber)
-    {
-        var previous = CurrentContext.Value;
-        CurrentContext.Value = new ModelStreamAttemptRuntimeContext(attemptNumber);
-        return new Scope(previous);
-    }
+        public Scope(ModelStreamAttemptRuntimeContext? attempt = null, ModelStreamRetryState? request = null)
+        {
+            Attempt = attempt;
+            Request = request;
+            CurrentScope.Value = this;
+        }
 
-    private sealed class Scope(ModelStreamAttemptRuntimeContext? previous) : IDisposable
-    {
-        public void Dispose() => CurrentContext.Value = previous;
+        public ModelStreamAttemptRuntimeContext? Attempt { get; }
+        public ModelStreamRetryState? Request { get; }
+
+        public void Dispose() => CurrentScope.Value = _previous;
     }
 }

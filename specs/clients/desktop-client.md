@@ -4,7 +4,7 @@
 |-------|-------|
 | **Version** | 0.22.0 |
 | **Status** | Living |
-| **Date** | 2026-12-18 |
+| **Date** | 2026-12-19 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
 | **Related Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Plugin Architecture](../architecture/plugin-architecture.md), [Hub Architecture](../architecture/hub-architecture.md), [Device Gateway](../protocols/device-gateway.md), [Remote Tool Host](../architecture/remote-tool-host.md), [Goal Design](../features/goal.md), [Session Import](../features/session-import.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
@@ -282,7 +282,7 @@ If the user switches away while a request is pending, Desktop parks it on that t
 |---------------|-------------|
 | `subagent/progress` | Background worker progress may be surfaced but never blocks the main conversation. |
 | `plan/updated` | Structured task progress becomes available in the conversation context. |
-| `system/event` | Maintenance steps may be surfaced but never overshadow turn output. Provider stream retries (`kind = "streamError"`) occupy one transient status slot, replaced by each later retry and cleared when the turn ends or the thread reloads; they leave no transcript entry, the first attempt is not surfaced, and the provider failure text stays behind a collapsed disclosure. |
+| `system/event` | Maintenance steps may be surfaced but never overshadow turn output. Provider stream retries (`kind = "streamError"`) occupy one transient status slot, replaced by each later retry and cleared when the turn ends or the thread reloads; they leave no transcript entry. Desktop hides the first retry and shows the retry count on later attempts. It does not display a separate transport switch notice. |
 | `system/jobResult` | Automation output becomes visible as an out-of-band result tied to its source run. |
 | `automation/updated`, `automation/run/updated` | Definition and run views refresh independently. |
 | `thread/goal/updated`, `thread/goal/cleared` | Goal surfaces for the affected thread update or clear from the server snapshot without forcing navigation. |

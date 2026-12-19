@@ -77,10 +77,10 @@ public sealed record ProviderFailure(
     /// </summary>
     public bool IsTerminal => Kind is ProviderFailureKind.ContextWindowExceeded
         or ProviderFailureKind.UsageLimitExceeded
-        or ProviderFailureKind.ServerOverloaded
         or ProviderFailureKind.Unauthorized
         or ProviderFailureKind.BadRequest
         or ProviderFailureKind.ResponseTooManyFailedAttempts
+        || (Kind is ProviderFailureKind.ServerOverloaded && RetryDeadline is null)
         || (Kind is ProviderFailureKind.Other && HttpStatus is null);
 
     public TimeSpan? GetRetryDelay(int attemptNumber) =>

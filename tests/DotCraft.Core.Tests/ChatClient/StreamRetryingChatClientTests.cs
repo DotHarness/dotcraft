@@ -147,55 +147,106 @@ public sealed partial class StreamRetryingChatClientTests
     }
 
     [Fact]
-    public async Task GetStreamingResponseAsync_DelegatesRetryAfterUsageOnlyUpdate()
+    public async Task GetStreamingResponseAsync_RetriesAfterUsageOnlyUpdateWithoutLeakingUsage()
     {
         var failedUsage = new UsageContent(new UsageDetails { InputTokenCount = 10, OutputTokenCount = 1 });
         var inner = new SequenceChatClient(
             _ => StreamThenThrow(
                 [new ChatResponseUpdate(ChatRole.Assistant, [failedUsage])],
-                new IOException("connection reset")),
+                new ProviderFailureException(
+                    new ProviderFailure(ProviderFailureKind.ServerOverloaded, ServerRetryAfter: TimeSpan.Zero),
+                    new IOException("overloaded"))),
             _ => Stream([new ChatResponseUpdate(ChatRole.Assistant, "ok")]));
         var client = new StreamRetryingChatClient(inner, Options(maxRetries: 1));
-        var seen = new List<ChatResponseUpdate>();
 
-        await Assert.ThrowsAsync<IOException>(async () =>
-        {
-            await foreach (var update in client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "hi")]))
-                seen.Add(update);
-        });
+        var seen = await CollectAsync(client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "hi")]));
 
-        Assert.Equal(1, inner.Calls);
-        Assert.DoesNotContain(seen.SelectMany(update => update.Contents), content => content is UsageContent);
+        Assert.Equal(2, inner.Calls);
+        Assert.Equal("ok", Assert.Single(seen).Text);
     }
 
     [Fact]
-    public async Task GetStreamingResponseAsync_DelegatesRetryAfterToolResultAndProviderErrorContent()
+    public async Task GetStreamingResponseAsync_FallsBackAfterBufferedErrorAndEchoWithoutPublishingEither()
     {
-        var failedUpdates = new ChatResponseUpdate(ChatRole.Tool, [
-            new FunctionResultContent("call-1", "tool result"),
-            new ErrorContent("server_error") { ErrorCode = "server_error" }
-        ]);
-        var inner = new SequenceChatClient(
-            _ => StreamThenThrow(
-                [failedUpdates],
-                new HttpRequestException("server error", null, HttpStatusCode.InternalServerError)),
-            _ => Stream([new ChatResponseUpdate(ChatRole.Assistant, "ok")]));
-        var client = new StreamRetryingChatClient(inner, Options(maxRetries: 1));
-        var seen = new List<ChatResponseUpdate>();
-
-        await Assert.ThrowsAsync<HttpRequestException>(async () =>
+        var failure = new ProviderFailure(ProviderFailureKind.ServerOverloaded, 503, ServerRetryAfter: TimeSpan.Zero)
         {
-            await foreach (var update in client.GetStreamingResponseAsync([
-                new ChatMessage(ChatRole.Tool, [new FunctionResultContent("call-1", "tool result")])
-            ]))
+            Message = "temporarily overloaded"
+        };
+        var exception = new ProviderFailureException(failure, new IOException("wire"));
+        var inner = new SequenceChatClient(
+            _ =>
             {
-                seen.Add(update);
-            }
+                ModelStreamAttemptRuntimeScope.Current!.SwitchToFallbackTransport = () => true;
+                return StreamThenThrow([new ChatResponseUpdate(ChatRole.Tool, [
+                    new FunctionResultContent("call-1", "tool result"),
+                    new ErrorContent("server_error") { ErrorCode = "server_error" }
+                ])], exception);
+            },
+            _ => Stream([new ChatResponseUpdate(ChatRole.Assistant, "ok")]));
+        var client = new StreamRetryingChatClient(inner, Options(maxRetries: 0));
+        var history = new AttemptRecorder();
+        var identity = new ProviderConversationIdentity(
+            "thread", "thread", null, null, "turn", "window", ProviderRequestKind.Turn, 0, "user", null);
+        using var request = ProviderRequestContextScope.Push(new ProviderRequestContext(identity, History: history));
+        var notifications = new List<ModelStreamRetryNotification>();
+        var attempts = new List<ModelStreamAttemptDiagnostic>();
+        using var scope = ModelStreamRetryRuntimeScope.Set(new()
+        {
+            NotifyRetry = notifications.Add,
+            NotifyAttemptCompleted = attempts.Add
         });
 
+        var seen = await CollectAsync(client.GetStreamingResponseAsync([
+            new ChatMessage(ChatRole.Tool, [new FunctionResultContent("call-1", "tool result")])
+        ]));
+
+        Assert.Equal(2, inner.Calls);
+        Assert.Equal("ok", Assert.Single(seen).Text);
+        Assert.Equal(["abort:attempt-1", "end:attempt-1"], history.Events);
+        Assert.Empty(notifications);
+        Assert.Equal("transport_fallback", attempts[0].RetryDecision);
+        Assert.Equal("serverOverloaded", attempts[0].FailureKind);
+        Assert.Equal(503, attempts[0].StatusCode);
+    }
+
+    [Fact]
+    public async Task GetStreamingResponseAsync_OfferedFallbackHandlesRetryableHttpThrottle()
+    {
+        var inner = new SequenceChatClient(
+            _ =>
+            {
+                ModelStreamAttemptRuntimeScope.Current!.SwitchToFallbackTransport = () => true;
+                return ThrowStream(new HttpRequestException("throttled", null, HttpStatusCode.TooManyRequests));
+            },
+            _ => Stream([new ChatResponseUpdate(ChatRole.Assistant, "ok")]));
+        var client = new StreamRetryingChatClient(inner, Options(maxRetries: 0));
+        var notifications = new List<ModelStreamRetryNotification>();
+        using var scope = ModelStreamRetryRuntimeScope.Set(new() { NotifyRetry = notifications.Add });
+
+        var seen = await CollectAsync(client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "hi")]));
+
+        Assert.Equal("ok", Assert.Single(seen).Text);
+        Assert.Empty(notifications);
+    }
+
+    [Fact]
+    public async Task GetStreamingResponseAsync_RejectsTerminalFailureEvenWhenFallbackIsOffered()
+    {
+        var failure = new ProviderFailureException(
+            new ProviderFailure(ProviderFailureKind.ServerOverloaded, 503),
+            new IOException("overloaded"));
+        var inner = new SequenceChatClient(_ =>
+        {
+            ModelStreamAttemptRuntimeScope.Current!.SwitchToFallbackTransport = () => true;
+            return ThrowStream(failure);
+        });
+        var client = new StreamRetryingChatClient(inner, Options(maxRetries: 0));
+
+        var thrown = await Assert.ThrowsAsync<ProviderFailureException>(() =>
+            CollectAsync(client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "hi")])));
+
+        Assert.Same(failure, thrown);
         Assert.Equal(1, inner.Calls);
-        Assert.DoesNotContain(seen.SelectMany(update => update.Contents),
-            content => content is FunctionResultContent or ErrorContent);
     }
 
     [Theory]

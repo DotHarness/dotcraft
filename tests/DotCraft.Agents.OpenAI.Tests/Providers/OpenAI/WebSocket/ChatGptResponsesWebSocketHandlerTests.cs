@@ -157,7 +157,7 @@ public sealed partial class ChatGptResponsesWebSocketHandlerTests : IAsyncLifeti
     }
 
     [Fact]
-    public async Task RepeatedBreaksAfterOutput_FallBackToHttpOnceRetriesAreSpent()
+    public async Task BreakAfterOutput_LeavesFallbackToTheSamplingRequest()
     {
         _server.Respond = async (connection, _) =>
         {
@@ -165,14 +165,12 @@ public sealed partial class ChatGptResponsesWebSocketHandlerTests : IAsyncLifeti
             await connection.SendAsync(FakeResponsesWebSocketServer.Delta("partial"));
             await connection.CloseAsync(WebSocketCloseStatus.InternalServerError);
         };
-        using var pipeline = ProviderPipelineOptionsScope.Push(new ProviderPipelineOptions(
-            Runtime(streamMaxRetries: 1), null, null, false, "standard", false, null));
         using var attempt = ModelStreamAttemptRuntimeScope.Begin(1);
 
-        await Assert.ThrowsAnyAsync<Exception>(() => SendAndReadAsync(CreateRequest(Body(UserItem("one")))));
-        Assert.Null(_pool.ActiveFallbackReason("root-1"));
+        await Assert.ThrowsAnyAsync<IOException>(() => SendAndReadAsync(CreateRequest(Body(UserItem("one")))));
 
-        await Assert.ThrowsAnyAsync<Exception>(() => SendAndReadAsync(CreateRequest(Body(UserItem("one")))));
+        Assert.Null(_pool.ActiveFallbackReason("root-1"));
+        Assert.True(ModelStreamAttemptRuntimeScope.Current!.SwitchToFallbackTransport!());
         Assert.Equal("cooldown", _pool.ActiveFallbackReason("root-1"));
     }
 
