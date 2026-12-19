@@ -5,6 +5,8 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using DotCraft.Agents;
+using DotCraft.Configuration;
+using Microsoft.Extensions.AI;
 using OpenAI;
 using OpenAI.Responses;
 using Xunit;
@@ -77,14 +79,48 @@ public sealed class SdkResponsesToolSearchTransportTests
         Assert.False(stream.CanRead);
     }
 
-    private static SdkResponsesToolSearchTransport CreateTransport(HttpClient http)
+    [Theory]
+    [InlineData(false, "Throttled.", null, ProviderFailureKind.RateLimitExceeded, null)]
+    [InlineData(true, "Throttled.", null, ProviderFailureKind.ResponseTooManyFailedAttempts, null)]
+    [InlineData(false, "Try again in 2s.", null, ProviderFailureKind.RateLimitExceeded, 2)]
+    [InlineData(true, "Try again in 2s.", null, ProviderFailureKind.RateLimitExceeded, 2)]
+    [InlineData(true, "Try again in 2s.", "0", ProviderFailureKind.RateLimitExceeded, 0)]
+    public async Task Streamed429_ResolvesAdviceBeforeApplyingSubscriptionLimits(
+        bool subscription, string message, string? retryAfter, ProviderFailureKind expected, int? seconds)
+    {
+        var runtime = new EffectiveModelRuntime(
+            "test", "gpt-test", ModelProviderProtocols.OpenAIResponses, "test", "test-key",
+            subscription ? ModelProviderDefaults.ChatGptBackendEndpoint : ModelProviderDefaults.DefaultOpenAIEndpoint,
+            30, null, ModelProviderCapabilities.ForProtocol(ModelProviderProtocols.OpenAIResponses),
+            AuthMethod: subscription ? ModelProviderAuthMethods.ChatGptOAuth : ModelProviderAuthMethods.ApiKey);
+        using var scope = ProviderPipelineOptionsScope.Push(
+            new ProviderPipelineOptions(runtime, null, null, false, "standard", false, null));
+        var frame = JsonSerializer.Serialize(new
+        {
+            type = "error", status = 429, error = new { code = "rate_limit_exceeded", message },
+            headers = new Dictionary<string, string?> { ["retry-after"] = retryAfter }
+        });
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes($"data: {frame}\n\n"));
+        using var http = new HttpClient(new SseHandler(stream));
+        using var client = new OpenAIResponsesToolSearchChatClient(CreateClient(http), "gpt-test", false);
+
+        var exception = await Assert.ThrowsAsync<ProviderFailureException>(() =>
+            client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")]));
+
+        Assert.Equal(expected, exception.Failure.Kind);
+        Assert.Equal(seconds, exception.Failure.ServerRetryAfter?.TotalSeconds);
+    }
+
+    private static SdkResponsesToolSearchTransport CreateTransport(HttpClient http) => new(CreateClient(http));
+
+    private static ResponsesClient CreateClient(HttpClient http)
     {
         var sdk = new OpenAIClient(new ApiKeyCredential("test-key"), new OpenAIClientOptions
         {
             Endpoint = new Uri("https://provider.invalid/v1"),
             Transport = new HttpClientPipelineTransport(http)
         });
-        return new SdkResponsesToolSearchTransport(sdk.GetResponsesClient());
+        return sdk.GetResponsesClient();
     }
 
     private static CreateResponseOptions Options() => new() { Model = "gpt-test", StreamingEnabled = true };

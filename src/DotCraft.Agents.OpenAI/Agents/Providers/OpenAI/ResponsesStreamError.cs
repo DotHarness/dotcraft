@@ -9,7 +9,7 @@ namespace DotCraft.Agents;
 
 internal static class ResponsesStreamError
 {
-    public static ProviderFailure? Read(StreamingResponseUpdate update)
+    public static ProviderFailure? Read(StreamingResponseUpdate update, bool isSubscriptionBackend)
     {
         // JSON persistence retains nested errors and headers that the SDK's typed fields omit.
         var data = ModelReaderWriter.Write(update, ModelReaderWriterOptions.Json);
@@ -24,20 +24,19 @@ internal static class ResponsesStreamError
         var status = frame.HttpStatus;
         var headers = ResponsesErrorEvent.ReadHeaders(error?.Headers, frame.Headers);
         var delay = ProviderFailureParsing.ParseRetryAfter(headers.GetValueOrDefault("retry-after"), DateTimeOffset.UtcNow);
-        var kind = code?.RejectionKind ?? status switch
+        var kind = error?.RejectionKind(status) ?? status switch
         {
-            429 when delay is null => ProviderFailureKind.ResponseTooManyFailedAttempts,
             { } value => DefaultProviderFailureClassifier.FromStatusCode((HttpStatusCode)value),
             _ when code == OpenAIErrorCode.RateLimitExceeded || code == OpenAIErrorCode.SlowDown => ProviderFailureKind.RateLimitExceeded,
             _ when code == OpenAIErrorCode.ServerError => ProviderFailureKind.InternalServerError,
             _ => ProviderFailureKind.ResponseStreamDisconnected
         };
-        if (kind == ProviderFailureKind.RateLimitExceeded)
-            delay ??= ProviderFailureParsing.ParseRetryAfterFromMessage(message);
         var eventType = failed ? "response.failed" : "error";
-        return new ProviderFailure(kind, status, code?.Value, headers.GetValueOrDefault("x-request-id"), delay)
+        var failure = new ProviderFailure(kind, status, code?.Value, headers.GetValueOrDefault("x-request-id"))
         {
             Message = message ?? (code is null ? $"Responses {eventType} event received." : $"Responses {eventType}: {code}.")
         };
+        return OpenAIProviderFailureClassifier.ApplyRetryAdvice(
+            failure, message, delay is { } wait ? ProviderRetryDeadline.FromDelay(wait) : null, isSubscriptionBackend);
     }
 }

@@ -47,6 +47,15 @@ public sealed class ProviderFailureClassifierTests
     }
 
     [Fact]
+    public void OpenAI_SubscriptionThrottleUsesTextAdviceWithoutAHeader()
+    {
+        var failure = Classify(true, 429, """{"error":{"message":"Please try again in 2s."}}""");
+
+        Assert.Equal(ProviderFailureKind.RateLimitExceeded, failure.Kind);
+        Assert.Equal(TimeSpan.FromSeconds(2), failure.ServerRetryAfter);
+    }
+
+    [Fact]
     public void OpenAI_CapacityRejectionHonorsRetryAfter()
     {
         var failure = Classify(true, 503, """{"error":{"code":"server_is_overloaded"}}""", retryAfter: "12");

@@ -249,6 +249,22 @@ public sealed partial class OpenAIResponsesLiteChatClientTests
         Assert.Contains("future.Code", exception.Failure.Message);
     }
 
+    [Theory]
+    [InlineData("""{"type":"usage_limit_reached"}""")]
+    [InlineData("""{"code":"organization_usage_limit_exceeded"}""")]
+    public async Task Streamed429_QuotaExhaustionOverridesRetryAdvice(string error)
+    {
+        var frame = $$$"""{"type":"error","status_code":429,"error":{{{error}}},"headers":{"retry-after":"5"}}""";
+        using var client = new OpenAIResponsesLiteChatClient(
+            new ResponsesClient("test"), "gpt-test", new TestChatClient(), new TestTransport($"data: {frame}\n\n"), "install-1");
+
+        var exception = await Assert.ThrowsAsync<ProviderFailureException>(() =>
+            client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")]));
+
+        Assert.Equal(ProviderFailureKind.UsageLimitExceeded, exception.Failure.Kind);
+        Assert.Null(exception.Failure.GetRetryDelay(1));
+    }
+
     [Fact]
     public async Task StreamingResponse_RejectsEofBeforeTerminalEvent()
     {

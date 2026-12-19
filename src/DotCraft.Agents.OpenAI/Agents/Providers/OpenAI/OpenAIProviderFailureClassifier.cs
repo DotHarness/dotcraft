@@ -40,27 +40,37 @@ internal sealed class OpenAIProviderFailureClassifier(bool isSubscriptionBackend
             Message = string.IsNullOrEmpty(message) ? $"Provider request failed with HTTP {status}." : message
         };
 
-        return Refine(baseline, detail, retryDeadline, code);
+        return Refine(baseline, detail, retryDeadline, error);
     }
 
     private ProviderFailure Refine(
         ProviderFailure failure,
         string detail,
         ProviderRetryDeadline? retryDeadline,
-        OpenAIErrorCode? code = null)
+        OpenAIError? error = null)
     {
-        var refined = failure with { Kind = code?.RejectionKind ?? ResolveKind(failure, detail, retryDeadline) };
-        if (refined.IsTerminal && refined.Kind != ProviderFailureKind.ServerOverloaded) return refined;
-        if (retryDeadline is null && refined.Kind is ProviderFailureKind.RateLimitExceeded)
-            retryDeadline = ProviderFailureParsing.ParseRetryAfterFromMessage(detail) is { } delay
-                ? ProviderRetryDeadline.FromDelay(delay) : null;
-        return refined with { ServerRetryAfter = retryDeadline?.Delay, RetryDeadline = retryDeadline };
+        var kind = error?.RejectionKind(failure.HttpStatus) ?? ResolveKind(failure, detail);
+        return ApplyRetryAdvice(failure with { Kind = kind }, detail, retryDeadline, isSubscriptionBackend);
     }
 
-    private ProviderFailureKind ResolveKind(
-        ProviderFailure failure,
-        string detail,
-        ProviderRetryDeadline? retryDeadline)
+    internal static ProviderFailure ApplyRetryAdvice(
+        ProviderFailure failure, string? detail, ProviderRetryDeadline? retryDeadline, bool isSubscriptionBackend)
+    {
+        if (failure.IsTerminal && failure.Kind != ProviderFailureKind.ServerOverloaded)
+            return failure;
+
+        if (failure.Kind == ProviderFailureKind.RateLimitExceeded && retryDeadline is null)
+        {
+            if (ProviderFailureParsing.ParseRetryAfterFromMessage(detail) is { } delay)
+                retryDeadline = ProviderRetryDeadline.FromDelay(delay);
+            else if (isSubscriptionBackend && failure.HttpStatus == 429)
+                return failure with { Kind = ProviderFailureKind.ResponseTooManyFailedAttempts };
+        }
+
+        return failure with { ServerRetryAfter = retryDeadline?.Delay, RetryDeadline = retryDeadline };
+    }
+
+    private static ProviderFailureKind ResolveKind(ProviderFailure failure, string detail)
     {
         if (failure.Kind == ProviderFailureKind.ContextWindowExceeded)
             return failure.Kind;
@@ -79,17 +89,9 @@ internal sealed class OpenAIProviderFailureClassifier(bool isSubscriptionBackend
         if (OpenAIErrorCode.SlowDown.MentionedIn(detail))
             return ProviderFailureKind.RateLimitExceeded;
 
-        if (failure.Kind is not ProviderFailureKind.RateLimitExceeded)
-            return failure.Kind;
-
-        if (ProviderFailureParsing.LooksLikeQuotaExhausted(detail))
-            return ProviderFailureKind.UsageLimitExceeded;
-
-        // Without server retry advice, ordinary subscription plan throttling does not clear
-        // within one turn, so it is surfaced rather than retried.
-        return isSubscriptionBackend && retryDeadline is null
-            ? ProviderFailureKind.ResponseTooManyFailedAttempts
-            : ProviderFailureKind.RateLimitExceeded;
+        return failure.Kind == ProviderFailureKind.RateLimitExceeded && ProviderFailureParsing.LooksLikeQuotaExhausted(detail)
+            ? ProviderFailureKind.UsageLimitExceeded
+            : failure.Kind;
     }
 
     private static ClientResultException? FindClientResultException(Exception exception)

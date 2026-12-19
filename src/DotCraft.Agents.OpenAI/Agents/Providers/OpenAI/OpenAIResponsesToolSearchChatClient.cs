@@ -128,7 +128,7 @@ internal sealed class OpenAIResponsesToolSearchChatClient : IChatClient
             ?? requestContext?.Diagnostics
             ?? CurrentDiagnosticsLocal.Value;
         RecordPromptCacheRequestShape(traceCollector, preparedResponse.RequestShape);
-        var sdkUpdates = ObserveResponsesAsync(preparedResponse.Updates, traceCollector, cancellationToken);
+        var sdkUpdates = ObserveResponsesAsync(preparedResponse.Updates, traceCollector, isCodex, cancellationToken);
         var latestDeadline = ResponsesToolSearchMapper.TryReadLatestReasoningDeadline(canonicalInput?.Input);
         var reasoning = new ResponsesReasoningStream();
         sdkUpdates = reasoning.TrackAsync(sdkUpdates, cancellationToken);
@@ -328,6 +328,7 @@ internal sealed class OpenAIResponsesToolSearchChatClient : IChatClient
     private static async IAsyncEnumerable<StreamingResponseUpdate> ObserveResponsesAsync(
         IAsyncEnumerable<StreamingResponseUpdate> updates,
         IModelRuntimeDiagnostics? traceCollector,
+        bool isSubscriptionBackend,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var output = traceCollector is null ? null : new ResponsesOutputDiagnostics();
@@ -340,7 +341,7 @@ internal sealed class OpenAIResponsesToolSearchChatClient : IChatClient
             }
             if (update is StreamingResponseErrorUpdate or StreamingResponseFailedUpdate)
             {
-                if (ResponsesStreamError.Read(update) is not { } failure)
+                if (ResponsesStreamError.Read(update, isSubscriptionBackend) is not { } failure)
                     continue;
                 var sessionKey = ProviderRequestContextScope.Current?.ConversationIdentity.CurrentThreadId;
                 if (traceCollector != null && !string.IsNullOrWhiteSpace(sessionKey))

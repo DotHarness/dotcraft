@@ -5,6 +5,7 @@ internal readonly record struct OpenAIErrorCode(string Value)
     public static readonly OpenAIErrorCode ServerError = new("server_error");
     public static readonly OpenAIErrorCode RateLimitExceeded = new("rate_limit_exceeded");
     public static readonly OpenAIErrorCode SlowDown = new("slow_down");
+    public static readonly OpenAIErrorCode OrganizationUsageLimitExceeded = new("organization_usage_limit_exceeded");
     public static readonly OpenAIErrorCode ServerIsOverloaded = new("server_is_overloaded");
     public static readonly OpenAIErrorCode InsufficientSystemResource = new("insufficient_system_resource");
     public static readonly OpenAIErrorCode TurnRateLimitExceeded = new("turn_rate_limit_exceeded");

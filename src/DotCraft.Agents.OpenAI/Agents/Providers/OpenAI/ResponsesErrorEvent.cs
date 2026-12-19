@@ -24,6 +24,12 @@ internal class OpenAIError
     [JsonInclude, JsonPropertyName("type")]
     private JsonElement WireType { init => Type = AsString(value); }
 
+    public ProviderFailureKind? RejectionKind(int? status) =>
+        status == 429 && (Type is "usage_limit_reached" or "usage_not_included" or "insufficient_quota"
+            || Code == OpenAIErrorCode.OrganizationUsageLimitExceeded)
+            ? ProviderFailureKind.UsageLimitExceeded
+            : Code?.RejectionKind;
+
     private static string? AsString(JsonElement value) =>
         value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 }
@@ -65,7 +71,7 @@ internal sealed class ResponsesErrorEvent : OpenAIError
         HttpStatus is null && Error is not null && !RequiresReconnect && Error.Code?.RejectionKind is null;
 
     public byte[] ToHttpErrorBody() => Error is null
-        ? "{\"error\":{}}"u8.ToArray()
+        ? JsonSerializer.SerializeToUtf8Bytes(new { error = new { code = Code?.Value, message = Message } })
         : JsonSerializer.SerializeToUtf8Bytes(new { error = WrappedError });
 
     public static IReadOnlyDictionary<string, string> ReadHeaders(params ReadOnlySpan<JsonElement?> sources)

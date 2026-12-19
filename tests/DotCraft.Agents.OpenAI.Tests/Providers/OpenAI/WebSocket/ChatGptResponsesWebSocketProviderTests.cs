@@ -121,6 +121,36 @@ public sealed class ChatGptResponsesWebSocketProviderTests : IAsyncLifetime
         Assert.True(ModelStreamAttemptRuntimeScope.Current!.SwitchToFallbackTransport!());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FlatRejection_HasTheSameReasonBeforeAndAfterOutput(bool afterOutput)
+    {
+        _server.Respond = async (connection, _) =>
+        {
+            if (afterOutput)
+            {
+                await connection.SendAsync(FakeResponsesWebSocketServer.Created("resp_test"));
+                await connection.SendAsync(FakeResponsesWebSocketServer.Delta("partial"));
+            }
+            await connection.SendAsync(new JsonObject
+            {
+                ["type"] = "error", ["status"] = 503, ["code"] = "model_not_found", ["message"] = "Unknown model"
+            });
+        };
+        using var attempt = ModelStreamAttemptRuntimeScope.Begin(1);
+        using var client = _provider.CreateChatClient(Runtime(useResponsesLite: true));
+
+        var exception = await Assert.ThrowsAnyAsync<Exception>(() =>
+            client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")]));
+        var failure = client.GetService<IProviderFailureClassifier>()!.ClassifyCaptured(exception);
+
+        Assert.Equal(ProviderFailureKind.BadRequest, failure.Kind);
+        Assert.Equal("model_not_found", failure.ProviderErrorCode);
+        Assert.Equal("Unknown model", failure.Message);
+        Assert.Equal(503, failure.HttpStatus);
+    }
+
     [Fact]
     public async Task UnknownNotification_DoesNotEndTheStream()
     {
