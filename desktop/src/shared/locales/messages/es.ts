@@ -4115,6 +4115,7 @@ export const MESSAGES_ES = {
   'fileSearch.chatStatusWaiting': 'Te necesita',
   'fileSearch.projectChatWorkspace': 'Chats',
   'slashSearch.loading': 'Cargando referencias de barra diagonal...',
+  'slashSearch.skillsLoadFailed': 'No se pudieron cargar las habilidades',
   'slashSearch.noMatch': 'No hay referencias de barra diagonal coincidentes',
   'slashSearch.hint': 'Escribe para filtrar comandos o habilidades',
   'slashSearch.noDescription': 'Sin descripción',

@@ -3315,6 +3315,7 @@ export const MESSAGES_ZH_HANS = {
   'fileSearch.chatStatusWaiting': '待处理',
   'fileSearch.projectChatWorkspace': '对话',
   'slashSearch.loading': '正在加载斜杠引用…',
+  'slashSearch.skillsLoadFailed': '无法加载技能',
   'slashSearch.noMatch': '没有匹配的斜杠引用',
   'slashSearch.hint': '输入以筛选命令或技能',
   'slashSearch.noDescription': '无描述',

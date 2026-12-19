@@ -4115,6 +4115,7 @@ export const MESSAGES_FR = {
   'fileSearch.chatStatusWaiting': 'En attente',
   'fileSearch.projectChatWorkspace': 'Discussions',
   'slashSearch.loading': 'Chargement des références de barre oblique…',
+  'slashSearch.skillsLoadFailed': 'Impossible de charger les compétences',
   'slashSearch.noMatch': 'Aucune référence de barre oblique correspondante',
   'slashSearch.hint': 'Tapez pour filtrer les commandes ou les compétences',
   'slashSearch.noDescription': 'Pas de description',

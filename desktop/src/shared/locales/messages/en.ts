@@ -3367,6 +3367,7 @@ export const MESSAGES_EN = {
   'fileSearch.chatStatusWaiting': 'Needs you',
   'fileSearch.projectChatWorkspace': 'Chats',
   'slashSearch.loading': 'Loading slash references…',
+  'slashSearch.skillsLoadFailed': 'Couldn’t load skills',
   'slashSearch.noMatch': 'No matching slash references',
   'slashSearch.hint': 'Type to filter commands or skills',
   'slashSearch.noDescription': 'No description',

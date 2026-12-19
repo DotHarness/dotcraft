@@ -4115,6 +4115,7 @@ export const MESSAGES_KO = {
   'fileSearch.chatStatusWaiting': '확인 필요',
   'fileSearch.projectChatWorkspace': '채팅',
   'slashSearch.loading': '슬래시 참조 로드 중…',
+  'slashSearch.skillsLoadFailed': '스킬을 불러올 수 없습니다.',
   'slashSearch.noMatch': '일치하는 슬래시 참조가 없습니다.',
   'slashSearch.hint': '명령이나 기술을 필터링하려면 입력하세요.',
   'slashSearch.noDescription': '설명 없음',

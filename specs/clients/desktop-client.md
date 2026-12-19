@@ -701,7 +701,13 @@ Revealing a tool call finds its item by call id; for a task-started turn it find
 
 ### 5.13 Composer System Actions
 
-The slash surface lists Desktop-owned system actions, extension actions, and Skills. Selecting one clears the slash query. Each group matches its labels, ids, and aliases (not descriptions): query characters match in order, each skip lands on a word start, and a mid-word start needs three characters. Within a group, prefixes rank above word starts above mid-word matches, then shorter names first.
+The slash surface lists Desktop-owned system actions, extension actions, and Skills. A dollar sign searches Skills alone. Both follow the focused caret, including when it returns to a query without editing. Moving outside a query, selecting text, or losing focus closes the menu. Escape dismisses the current match without deleting text. Editing the query or returning after leaving it can reopen it.
+
+A query runs from the current trigger to the caret, even within a word. It starts at a line or whitespace boundary outside Markdown code. Skill references can also follow an opening bracket and exclude numeric amounts. Queries support Unicode names, paths and multiple words on one line. A miss shows an empty state, but an unmatched query containing whitespace closes once loading finishes so the user can continue writing. Selecting a result replaces only the trigger through the caret. Space does not confirm a result.
+
+Commands match labels, ids and aliases, not descriptions. Within a group, prefixes rank above word starts above mid-word matches, then shorter names first. Skills match names, display names and paths, favoring name prefixes. The picker excludes disabled Skills, identifies their source and offers a retry on load failure. Actions that replace the draft, including Init, are unavailable when content remains outside the query.
+
+Up and Down cycle through selectable results. Enter and Tab accept the highlighted result. Input method confirmation and modified shortcuts take precedence. Status rows cannot be selected. Results refreshing for the same query retain the highlighted item when available. Pointer movement changes the highlight and clicking a result keeps the editor focused.
 
 - **Init** appears only when command management is available and the workspace `command/list` result contains `/init` (AppServer omits it when root `AGENTS.md` or `AGENTS.override.md` exists; Desktop never inspects these files). Selecting it, or submitting `/init`, calls `command/execute` and starts a normal turn with the returned `expandedPrompt`. Command availability reloads after each turn ends.
 - **Reload skills** appears only when command management is available, the composer has a thread, and the workspace `command/list` result contains `/reload-skills`. Selecting it, or submitting `/reload-skills`, calls `command/execute` with that command, reports the result, and refreshes the skills list; it never starts an agent turn.

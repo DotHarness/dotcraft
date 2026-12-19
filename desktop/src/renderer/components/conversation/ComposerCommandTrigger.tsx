@@ -30,6 +30,7 @@ export function ComposerCommandTrigger({
           aria-expanded={expanded}
           data-active={active}
           disabled={disabled}
+          onMouseDown={(event) => event.preventDefault()}
           onClick={onClick}
           style={{ width: COMPOSER_FOOTER_CONTROL_HEIGHT, height: COMPOSER_FOOTER_CONTROL_HEIGHT }}
         >

@@ -8,6 +8,8 @@ import {
   type ForwardedRef,
   type KeyboardEvent as ReactKeyboardEvent
 } from 'react'
+import { parseAtQuery, parseComposerTrigger } from './richInputQueries'
+import { useRichInputTriggers } from './useRichInputTriggers'
 import { REF_SELECTOR, RICH_REFS_CLIPBOARD_MIME, isRefElement } from './richInputConstants'
 import {
   buildEditorFragmentFromSegments,
@@ -98,7 +100,7 @@ interface RichInputAreaProps {
 }
 
 /** Same linearization as textBeforeCaretForTriggers (tags = one boundary char). */
-function linearizeForTriggers(root: HTMLElement): string {
+function linearizeForTriggers(root: HTMLElement, refBoundary = ' '): string {
   let out = ''
   const walk = (node: Node): void => {
     if (node.nodeType === Node.TEXT_NODE) {
@@ -111,7 +113,7 @@ function linearizeForTriggers(root: HTMLElement): string {
       return
     }
     if (isRefElement(el)) {
-      out += ' '
+      out += refBoundary
       return
     }
     if (el.tagName === 'BR') {
@@ -139,7 +141,7 @@ function textBeforeCaretForTriggers(root: HTMLElement): string {
   const frag = endRange.cloneContents()
   const div = document.createElement('div')
   div.appendChild(frag)
-  return linearizeForTriggers(div)
+  return linearizeForTriggers(div, '\uFFFC')
 }
 
 function linearLengthOfNode(node: Node): number {
@@ -266,24 +268,6 @@ function walkToLinearOffset(
     return null
   }
   return walk(root)
-}
-
-function parseAtQuery(beforeCaret: string): { fullMatch: string; query: string } | null {
-  const m = /(?:^|[\s\n])@([^\s@]*)$/.exec(beforeCaret)
-  if (!m) return null
-  return { fullMatch: m[0], query: m[1] }
-}
-
-function parseSlashQuery(beforeCaret: string): { fullMatch: string; query: string } | null {
-  const m = /(?:^|[\s\n])\/([^\s/]*)$/.exec(beforeCaret)
-  if (!m) return null
-  return { fullMatch: m[0], query: m[1] }
-}
-
-function parseSkillQuery(beforeCaret: string): { fullMatch: string; query: string } | null {
-  const m = /(?:^|[\s\n])\$([^\s$]*)$/.exec(beforeCaret)
-  if (!m) return null
-  return { fullMatch: m[0], query: m[1] }
 }
 
 function isImeConfirmKey(
@@ -555,19 +539,6 @@ export const RichInputArea = forwardRef(function RichInputArea(
       onCommandQuery?.(query)
     }, [endCommandQuery, onCommandQuery, readSelectionRange])
 
-    const queryRange = useCallback(
-      (parsed: { fullMatch: string; query: string }, trigger: '@' | '/' | '$'): SelectionRange | null => {
-        const el = editorRef.current
-        if (!el) return null
-        const before = textBeforeCaretForTriggers(el)
-        const endLinear = before.length
-        const leadingWs = parsed.fullMatch.length > 0 && parsed.fullMatch[0] !== trigger ? 1 : 0
-        const startLinear = endLinear - parsed.fullMatch.length + leadingWs
-        return { start: startLinear, end: endLinear }
-      },
-      []
-    )
-
     const replaceLinearRangeWithRef = useCallback(
       (kind: RefType, value: string, targetRange: SelectionRange, title?: string, leadingSpace = false, projectId?: string): void => {
         const el = editorRef.current
@@ -597,15 +568,6 @@ export const RichInputArea = forwardRef(function RichInputArea(
         onContentChange?.()
       },
       [adjustHeight, captureSelectionRange, onAtQuery, onCommandQuery, onContentChange, onSkillQuery, onSlashQuery, syncEmpty]
-    )
-
-    const replaceQueryRangeWithRef = useCallback(
-      (kind: RefType, value: string, parsed: { fullMatch: string; query: string }, trigger: '@' | '/' | '$', title?: string, projectId?: string): void => {
-        const targetRange = queryRange(parsed, trigger)
-        if (!targetRange) return
-        replaceLinearRangeWithRef(kind, value, targetRange, title, false, projectId)
-      },
-      [queryRange, replaceLinearRangeWithRef]
     )
 
     const removeLinearRange = useCallback(
@@ -644,30 +606,25 @@ export const RichInputArea = forwardRef(function RichInputArea(
       }
       const el = editorRef.current
       if (!el) return
-      const parsed = parseSlashQuery(textBeforeCaretForTriggers(el))
-      if (!parsed) return
-      const targetRange = queryRange(parsed, '/')
-      if (targetRange) removeLinearRange(targetRange)
-    }, [queryRange, removeLinearRange])
+      const parsed = parseComposerTrigger(textBeforeCaretForTriggers(el))
+      if (parsed?.trigger === '/') removeLinearRange(parsed)
+    }, [removeLinearRange])
 
-    const insertFileTag = useCallback(
-      (relativePath: string): void => {
+    const insertAtRef = useCallback(
+      (kind: RefType, value: string, title?: string, projectId?: string): void => {
         const el = editorRef.current
         if (!el) return
-        const before = textBeforeCaretForTriggers(el)
-        const parsed = parseAtQuery(before)
-        if (!parsed) return
-        replaceQueryRangeWithRef('file', relativePath, parsed, '@')
+        const range = parseAtQuery(textBeforeCaretForTriggers(el))
+        if (range) replaceLinearRangeWithRef(kind, value, range, title, false, projectId)
       },
-      [replaceQueryRangeWithRef]
+      [replaceLinearRangeWithRef]
     )
 
     const completeAtQuery = useCallback(
       (query: string): void => {
         const el = editorRef.current
         if (!el) return
-        const parsed = parseAtQuery(textBeforeCaretForTriggers(el))
-        const targetRange = parsed ? queryRange(parsed, '@') : null
+        const targetRange = parseAtQuery(textBeforeCaretForTriggers(el))
         if (!targetRange) return
         const startLoc = locateLinearBoundary(el, targetRange.start)
         const endLoc = locateLinearBoundary(el, targetRange.end)
@@ -683,51 +640,7 @@ export const RichInputArea = forwardRef(function RichInputArea(
         adjustHeight()
         onContentChange?.()
       },
-      [adjustHeight, captureSelectionRange, onAtQuery, onContentChange, queryRange, syncEmpty]
-    )
-
-    const insertThreadTag = useCallback(
-      (threadId: string, title: string, projectId?: string): void => {
-        const el = editorRef.current
-        if (!el) return
-        const parsed = parseAtQuery(textBeforeCaretForTriggers(el))
-        if (!parsed) return
-        replaceQueryRangeWithRef('thread', threadId, parsed, '@', title, projectId)
-      },
-      [replaceQueryRangeWithRef]
-    )
-
-    const insertProjectTag = useCallback(
-      (projectId: string, name: string): void => {
-        const el = editorRef.current
-        if (!el) return
-        const parsed = parseAtQuery(textBeforeCaretForTriggers(el))
-        if (!parsed) return
-        replaceQueryRangeWithRef('project', projectId, parsed, '@', name)
-      },
-      [replaceQueryRangeWithRef]
-    )
-
-    const insertBrowserTag = useCallback(
-      (family: BrowserFamily): void => {
-        const el = editorRef.current
-        if (!el) return
-        const parsed = parseAtQuery(textBeforeCaretForTriggers(el))
-        if (!parsed) return
-        replaceQueryRangeWithRef('browser', family, parsed, '@')
-      },
-      [replaceQueryRangeWithRef]
-    )
-
-    const insertPluginTag = useCallback(
-      (pluginKey: string, name: string): void => {
-        const el = editorRef.current
-        if (!el) return
-        const parsed = parseAtQuery(textBeforeCaretForTriggers(el))
-        if (!parsed) return
-        replaceQueryRangeWithRef('plugin', pluginKey, parsed, '@', name)
-      },
-      [replaceQueryRangeWithRef]
+      [adjustHeight, captureSelectionRange, onAtQuery, onContentChange, syncEmpty]
     )
 
     const { insertFileTagAtSelection, insertThreadTagAtSelection } = useRichInputSelectionReferences({
@@ -749,12 +662,11 @@ export const RichInputArea = forwardRef(function RichInputArea(
           replaceLinearRangeWithRef('skill', name, activeRange)
           return
         }
-        const before = textBeforeCaretForTriggers(el)
-        const parsed = parseSkillQuery(before) ?? parseSlashQuery(before)
-        if (!parsed) return
-        replaceQueryRangeWithRef('skill', name, parsed, before.endsWith(`$${parsed.query}`) ? '$' : '/')
+        const parsed = parseComposerTrigger(textBeforeCaretForTriggers(el))
+        if (!parsed || parsed.trigger === '@') return
+        replaceLinearRangeWithRef('skill', name, parsed)
       },
-      [replaceLinearRangeWithRef, replaceQueryRangeWithRef]
+      [replaceLinearRangeWithRef]
     )
 
     const setPlainText = useCallback(
@@ -845,15 +757,15 @@ export const RichInputArea = forwardRef(function RichInputArea(
         beginCommandQuery,
         endCommandQuery,
         removeCommandQuery,
-        insertFileTag,
+        insertFileTag: (path) => insertAtRef('file', path),
         insertFileTagAtSelection,
         completeAtQuery,
         insertSkillTag,
-        insertThreadTag,
+        insertThreadTag: (id, title, projectId) => insertAtRef('thread', id, title, projectId),
         insertThreadTagAtSelection,
-        insertProjectTag,
-        insertBrowserTag,
-        insertPluginTag,
+        insertProjectTag: (id, name) => insertAtRef('project', id, name),
+        insertBrowserTag: (family) => insertAtRef('browser', family),
+        insertPluginTag: (key, name) => insertAtRef('plugin', key, name),
         setContent,
         setPlainText,
         beginDictation: (start) => dictation.beginDictation(start),
@@ -875,15 +787,11 @@ export const RichInputArea = forwardRef(function RichInputArea(
         beginCommandQuery,
         endCommandQuery,
         removeCommandQuery,
-        insertFileTag,
+        insertAtRef,
         insertFileTagAtSelection,
         completeAtQuery,
         insertSkillTag,
-        insertThreadTag,
         insertThreadTagAtSelection,
-        insertProjectTag,
-        insertBrowserTag,
-        insertPluginTag,
         setContent,
         setPlainText
       ]
@@ -893,77 +801,9 @@ export const RichInputArea = forwardRef(function RichInputArea(
       syncEmpty()
     }, [syncEmpty])
 
-    const emitTriggerQueries = useCallback((): void => {
-      const el = editorRef.current
-      if (!el) return
-      const before = textBeforeCaretForTriggers(el)
-      const atParsed = parseAtQuery(before)
-      const slashParsed = parseSlashQuery(before)
-      const skillParsed = parseSkillQuery(before)
-      if (atParsed && slashParsed) {
-        const atStart = before.length - atParsed.fullMatch.length
-        const slashStart = before.length - slashParsed.fullMatch.length
-        if (atStart > slashStart) {
-          onAtQuery?.(atParsed.query)
-          onSlashQuery?.(null)
-          onSkillQuery?.(null)
-        } else {
-          onAtQuery?.(null)
-          onSlashQuery?.(slashParsed.query)
-          onSkillQuery?.(null)
-        }
-        return
-      }
-      if (skillParsed && slashParsed) {
-        const skillStart = before.length - skillParsed.fullMatch.length
-        const slashStart = before.length - slashParsed.fullMatch.length
-        if (skillStart > slashStart) {
-          onAtQuery?.(null)
-          onSlashQuery?.(null)
-          onSkillQuery?.(skillParsed.query)
-        } else {
-          onAtQuery?.(null)
-          onSlashQuery?.(slashParsed.query)
-          onSkillQuery?.(null)
-        }
-        return
-      }
-      if (atParsed && skillParsed) {
-        const atStart = before.length - atParsed.fullMatch.length
-        const skillStart = before.length - skillParsed.fullMatch.length
-        if (atStart > skillStart) {
-          onAtQuery?.(atParsed.query)
-          onSlashQuery?.(null)
-          onSkillQuery?.(null)
-        } else {
-          onAtQuery?.(null)
-          onSlashQuery?.(null)
-          onSkillQuery?.(skillParsed.query)
-        }
-        return
-      }
-      if (atParsed) {
-        onAtQuery?.(atParsed.query)
-        onSlashQuery?.(null)
-        onSkillQuery?.(null)
-        return
-      }
-      if (slashParsed) {
-        onAtQuery?.(null)
-        onSlashQuery?.(slashParsed.query)
-        onSkillQuery?.(null)
-        return
-      }
-      if (skillParsed) {
-        onAtQuery?.(null)
-        onSlashQuery?.(null)
-        onSkillQuery?.(skillParsed.query)
-        return
-      }
-      onAtQuery?.(null)
-      onSlashQuery?.(null)
-      onSkillQuery?.(null)
-    }, [onAtQuery, onSkillQuery, onSlashQuery])
+    const { syncInput: emitTriggerQueries, syncSelection, clear: clearTriggers } = useRichInputTriggers(
+      editorRef, commandQueryRangeRef, textBeforeCaretForTriggers, onAtQuery, onSlashQuery, onSkillQuery
+    )
 
     const onInput = useCallback((): void => {
       dictation.freeze()
@@ -995,7 +835,8 @@ export const RichInputArea = forwardRef(function RichInputArea(
     const captureSelectionAndSyncCommandQuery = useCallback((): void => {
       captureSelectionRange()
       syncCommandQuery()
-    }, [captureSelectionRange, syncCommandQuery])
+      syncSelection()
+    }, [captureSelectionRange, syncCommandQuery, syncSelection])
 
     const onKeyDown = useCallback(
       (e: ReactKeyboardEvent<HTMLDivElement>): void => {
@@ -1302,10 +1143,13 @@ export const RichInputArea = forwardRef(function RichInputArea(
           onPaste={onPaste}
           onFocus={() => {
             captureSelectionRange()
+            syncSelection()
             onFocusChange?.(true)
           }}
           onBlur={() => {
             captureSelectionRange()
+            clearTriggers()
+            if (commandQueryRangeRef.current) endCommandQuery()
             onFocusChange?.(false)
           }}
           className="rich-input-area"

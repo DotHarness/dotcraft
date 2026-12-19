@@ -4115,6 +4115,7 @@ export const MESSAGES_JA = {
   'fileSearch.chatStatusWaiting': '対応待ち',
   'fileSearch.projectChatWorkspace': 'チャット',
   'slashSearch.loading': 'スラッシュ参照を読み込み中…',
+  'slashSearch.skillsLoadFailed': 'スキルを読み込めませんでした',
   'slashSearch.noMatch': '一致するスラッシュ参照がありません',
   'slashSearch.hint': '入力してコマンドまたはスキルをフィルタリングします',
   'slashSearch.noDescription': '説明なし',

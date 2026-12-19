@@ -65,6 +65,7 @@ import {
   isPersistentSlashCommand,
   modelSupportsPersistent
 } from './persistentSlashCommand'
+import { useComposerCommandPicker } from './useComposerCommandPicker'
 import { useSlashSkills } from './useSlashSkills'
 import { CREATOR_SYSTEM_ACTION_ID, isCreatorSlashCommand, useComposerCreatorControls } from './useComposerCreator'
 import { setThreadCreator } from '../../stores/creatorModeStore'
@@ -195,11 +196,6 @@ function ConversationWelcomeCore({
   const [mascotBounce, setMascotBounce] = useState(0)
   const [atQuery, setAtQuery] = useState<string | null>(null)
   const [mentionDismissed, setMentionDismissed] = useState(false)
-  const [slashQuery, setSlashQuery] = useState<string | null>(null)
-  const [slashDismissed, setSlashDismissed] = useState(false)
-  const [commandQuery, setCommandQuery] = useState<string | null>(null)
-  const [skillQuery, setSkillQuery] = useState<string | null>(null)
-  const [skillDismissed, setSkillDismissed] = useState(false)
   const [goalComposeMode, setGoalComposeMode] = useState(false)
   const {
     sourceWorkspacePath,
@@ -274,14 +270,18 @@ function ConversationWelcomeCore({
   const resolvedProfileName = useResolvedProfileName(selectedProfileId ?? undefined, workspacePath)
   const canUseSystemActions = true
   const canUseSlashPicker = canUseCommandPicker || canUseSkillPicker || canUseThreadGoals || canUseSystemActions
+  const {
+    slashQuery, commandQuery, skillQuery, hasOtherText,
+    handleSlashQuery, handleCommandQuery, handleSkillQuery, dismissCommand, toggleCommands
+  } = useComposerCommandPicker(richRef)
   const normalizedSlashQuery = slashQuery?.toLowerCase() ?? null
   const isExactSystemSlashQuery = normalizedSlashQuery === 'plan' || normalizedSlashQuery === 'agent' || normalizedSlashQuery === 'init'
-  const showSlashPopover = slashQuery !== null && !slashDismissed && canUseSlashPicker && !isExactSystemSlashQuery
+  const showSlashPopover = slashQuery !== null && canUseSlashPicker && !isExactSystemSlashQuery
   const showCommandQueryPopover = commandQuery !== null && canUseSlashPicker
   const showCommandPopover = showSlashPopover || showCommandQueryPopover
   const commandPopoverQuery = commandQuery ?? slashQuery ?? ''
-  const showSkillPopover = skillQuery !== null && !skillDismissed && canUseSkillPicker
-  const { initAvailable, status: builtinCommandStatus } = useBuiltinCommandAvailability({
+  const showSkillPopover = skillQuery !== null && canUseSkillPicker
+  const { initAvailable: initSupported, status: builtinCommandStatus } = useBuiltinCommandAvailability({
     enabled: canUseCommandPicker
   })
   const skillsLoading = useSkillsStore((s) => s.loading)
@@ -297,6 +297,10 @@ function ConversationWelcomeCore({
     }),
     [availableSkills]
   )
+  const contextKey = welcomeScopeKey(draftProjectKey)
+  const contexts = useComposerContextStore((state) => state.getContexts(contextKey))
+  const pastedText = usePastedText(contextKey, workspacePath, remoteWorkspace)
+  const initAvailable = initSupported && !hasOtherText && !images.length && !files.length && !contexts.length && !pastedText.pending
   const systemActions = useMemo(
     () => {
       const actions = []
@@ -361,20 +365,6 @@ function ConversationWelcomeCore({
     setAtQuery(q)
     if (q !== null) setMentionDismissed(false)
   }, [remoteWorkspace])
-
-  const handleSlashQuery = useCallback((q: string | null): void => {
-    setSlashQuery(q)
-    if (q !== null) setSlashDismissed(false)
-  }, [])
-
-  const handleCommandQuery = useCallback((q: string | null): void => {
-    setCommandQuery(q)
-  }, [])
-
-  const handleSkillQuery = useCallback((q: string | null): void => {
-    setSkillQuery(q)
-    if (q !== null) setSkillDismissed(false)
-  }, [])
 
   const onSelectFile = useCallback((relativePath: string): void => {
     richRef.current?.insertFileTag(relativePath)
@@ -467,9 +457,6 @@ function ConversationWelcomeCore({
     setDraftHydrated(true)
   }, [canUseCommandPicker, builtinCommandStatus, skillCatalogReady, welcomeDraftStageSeq])
 
-  const contextKey = welcomeScopeKey(draftProjectKey)
-  const contexts = useComposerContextStore((state) => state.getContexts(contextKey))
-  const pastedText = usePastedText(contextKey, workspacePath, remoteWorkspace)
 
   const buildWelcomeDraftSnapshot = useCallback((): Omit<WelcomeDraft, 'updatedAt'> | null => {
     const text = richRef.current?.getText() ?? latestDraftTextRef.current
@@ -952,7 +939,6 @@ function ConversationWelcomeCore({
   useEffect(() => () => releaseComposerVoiceSubmittersForOrigin(voiceThreadId), [voiceThreadId])
 
   const onSelectSystemAction = useCallback((actionId: string): void => {
-    setSlashDismissed(true)
     richRef.current?.removeCommandQuery()
     if (actionId === 'init') {
       richRef.current?.setContent({ text: '/init', segments: [] })
@@ -1148,23 +1134,18 @@ function ConversationWelcomeCore({
                       visible={showCommandPopover}
                       loading={builtinCommandStatus === 'loading' || skillsLoading}
                       systemActions={systemActions}
-                      skills={availableSkills}
+                      skills={canUseSkillPicker ? availableSkills : undefined}
                       onSelectSystemAction={onSelectSystemAction}
                       onSelectSkill={onSelectSkill}
-                      onDismiss={() => {
-                        if (commandQuery !== null) richRef.current?.endCommandQuery()
-                        else setSlashDismissed(true)
-                      }}
+                      onDismiss={dismissCommand}
                     />
                     <CommandSearchPopover
                       query={skillQuery ?? ''}
                       visible={showSkillPopover}
                       loading={skillsLoading}
-                      skills={availableSkills}
+                      skills={canUseSkillPicker ? availableSkills : undefined}
                       onSelectSkill={onSelectSkill}
-                      onDismiss={() => {
-                        setSkillDismissed(true)
-                      }}
+                      onDismiss={() => handleSkillQuery(null)}
                     />
                     <FileSearchPopover
                       query={atQuery ?? ''}
@@ -1242,15 +1223,7 @@ function ConversationWelcomeCore({
                       expanded={showCommandPopover}
                       active={showCommandQueryPopover}
                       disabled={!canUseSlashPicker || busy}
-                      onClick={() => {
-                        if (showCommandPopover) {
-                          if (commandQuery !== null) richRef.current?.endCommandQuery()
-                          else setSlashDismissed(true)
-                          return
-                        }
-                        setSlashDismissed(false)
-                        richRef.current?.beginCommandQuery()
-                      }}
+                      onClick={() => toggleCommands(showCommandPopover)}
                     />
                   )}
                   voiceStatus={<ComposerVoiceInputStatus threadId={voiceThreadId} />}

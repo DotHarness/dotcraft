@@ -218,6 +218,41 @@ describe('InputComposer commands and references', () => {
     })
   })
 
+  it('restores the query under the caret and replaces only that reference with Tab', async () => {
+    renderWithLocale(<InputComposer threadId="thread-1" workspacePath="fixtures" />)
+    const box = screen.getByRole('textbox')
+    box.focus()
+    box.textContent = 'a /mem b $missing'
+    setCaretToEnd(box)
+    fireEvent.input(box)
+    expect(await screen.findByRole('listbox')).toBeInTheDocument()
+    expect(screen.queryByRole('option')).toBeNull()
+
+    window.getSelection()!.collapse(box.firstChild, 6)
+    fireEvent.mouseUp(box)
+    expect(await screen.findByRole('option')).toBeInTheDocument()
+    fireEvent.keyDown(box, { key: 'Escape' })
+    fireEvent.keyUp(box, { key: 'Escape' })
+    fireEvent(document, new Event('selectionchange'))
+    expect(screen.queryByRole('listbox')).toBeNull()
+
+    window.getSelection()!.collapse(box.firstChild, 1)
+    fireEvent.keyUp(box, { key: 'Home' })
+    window.getSelection()!.collapse(box.firstChild, 6)
+    fireEvent.keyUp(box, { key: 'End' })
+    expect(screen.getByRole('option')).toBeInTheDocument()
+    fireEvent.keyDown(box, { key: 'Tab' })
+    expect(screen.queryByRole('listbox')).toBeNull()
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(appServerSendRequest).toHaveBeenCalledWith('turn/start', expect.objectContaining({
+      input: [
+        { type: 'text', text: 'a ' },
+        { type: 'skillRef', name: 'memory' },
+        { type: 'text', text: '\u00a0 b $missing' }
+      ]
+    })))
+  })
+
   it('inserts skill via slash and serializes skillRef input', async () => {
     renderWithLocale(<InputComposer threadId="thread-1" workspacePath="X:\\fixtures\\workspace" />)
 

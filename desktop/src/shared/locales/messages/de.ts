@@ -4115,6 +4115,7 @@ export const MESSAGES_DE = {
   'fileSearch.chatStatusWaiting': 'Wartet auf dich',
   'fileSearch.projectChatWorkspace': 'Chats',
   'slashSearch.loading': 'Slash-Referenzen werden geladen…',
+  'slashSearch.skillsLoadFailed': 'Fähigkeiten konnten nicht geladen werden',
   'slashSearch.noMatch': 'Keine passenden Slash-Referenzen',
   'slashSearch.hint': 'Geben Sie ein, um Befehle oder Fertigkeiten zu filtern',
   'slashSearch.noDescription': 'Keine Beschreibung',
