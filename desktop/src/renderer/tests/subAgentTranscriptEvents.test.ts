@@ -44,6 +44,24 @@ describe('subagent transcript events', () => {
     expect(appendLiveText(restored, 'message', ' suffix').live?.text).toBe('snapshot base suffix')
   })
 
+  it('keeps the sending chat on a live follow-up even when completion omits the origin', () => {
+    const turn = { id: 'turn-2', threadId: THREAD }
+    const origin = { turnTrigger: 'agentSendMessage', parentThreadId: 'conductor' }
+    const running = apply(empty, 'turn/started', { turn: { ...turn, ...origin, status: 'running' } })
+    expect(running.turns[0]).toMatchObject(origin)
+
+    const completed = apply(running, 'turn/completed', { turn: { ...turn, status: 'completed' } })
+    expect(completed.turns[0]).toMatchObject(origin)
+  })
+
+  it('picks up the sending chat from completion when the start was missed', () => {
+    const origin = { turnTrigger: 'agentCreateThread', parentThreadId: 'conductor' }
+    const completed = apply(startedMessage(empty), 'turn/completed', {
+      turn: { id: 'turn-1', threadId: THREAD, status: 'completed', ...origin }
+    })
+    expect(completed.turns[0]).toMatchObject({ ...origin, items: [{ id: 'msg-1' }] })
+  })
+
   it('streams an agent message from its start through deltas to completion', () => {
     let timeline = apply(empty, 'turn/started', { turn: { id: 'turn-1', threadId: THREAD, status: 'running' } })
     timeline = startedMessage(timeline)

@@ -110,6 +110,8 @@ export function applyTranscriptEvent(
       ...timeline,
       turns: withTurn(timeline.turns, turn.id, threadId, (existing) => ({
         ...existing,
+        turnTrigger: turn.turnTrigger ?? existing.turnTrigger,
+        parentThreadId: turn.parentThreadId ?? existing.parentThreadId,
         status: 'running',
         startedAt: turn.startedAt
       }))
@@ -122,6 +124,8 @@ export function applyTranscriptEvent(
     return {
       turns: withTurn(timeline.turns, turn.id, threadId, (existing) => ({
         ...existing,
+        turnTrigger: turn.turnTrigger ?? existing.turnTrigger,
+        parentThreadId: turn.parentThreadId ?? existing.parentThreadId,
         status: terminalStatus,
         completedAt: turn.completedAt ?? existing.completedAt,
         error: turn.error ?? existing.error,

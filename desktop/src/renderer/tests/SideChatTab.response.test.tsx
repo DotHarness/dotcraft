@@ -7,6 +7,7 @@ import { useConnectionStore } from '../stores/connectionStore'
 import { useDetailPanelStore } from '../stores/detailPanelStore'
 import { useSideChatStore, type SideChat } from '../stores/sideChatStore'
 import { registerThreadConnection, releaseThreadConnection } from '../stores/threadConnectionStore'
+import { applyTranscriptEvent } from '../stores/subAgentTranscriptEvents'
 import { useThreadStore } from '../stores/threadStore'
 import { useTurnActivityDisclosureStore } from '../stores/turnActivityDisclosureStore'
 import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
@@ -57,18 +58,46 @@ async function renderFollowedChat(triggerKind: 'task:check' | 'terminal'): Promi
       { id: 'final-reply', type: 'agentMessage', status: 'completed', phase: 'final', text: 'The import passed.' }
     ]
   }
+  await renderTurns([first, wake])
+}
+
+async function renderTurns(turns: ConversationTurn[]): Promise<void> {
   const panel = useDetailPanelStore.getState()
   panel.onThreadSwitched(chat.parentThreadId)
   const tabId = panel.openSideChat({ threadId: chat.parentThreadId, sideChatKey: chat.key, label: chat.label })
-  useSideChatStore.setState({ chats: new Map([[chat.key, { ...chat, tabId, turns: [first, wake] }]]) })
+  useSideChatStore.setState({ chats: new Map([[chat.key, { ...chat, tabId, turns }]]) })
   await act(async () => { render(<LocaleProvider><SideChatTab tabId={tabId} /></LocaleProvider>) })
 }
 
 beforeEach(() => {
-  installDesktopApiMock({ settings: { get: async () => ({ locale: 'en' }) } })
+  installDesktopApiMock({
+    settings: { get: async () => ({ locale: 'en' }) },
+    appServer: {
+      sendRequestRaw: async (method) => method === 'automation/list' ? { automations: [] } : {},
+      sendConnectionRequest: async (_key, method) => (method === 'automation/list' ? { automations: [] } : {}) as never
+    }
+  })
   useDetailPanelStore.setState({ byThread: new Map(), currentThreadId: null })
   useThreadStore.setState({ activeThreadId: chat.parentThreadId })
   useTurnActivityDisclosureStore.setState({ expanded: new Map() })
+})
+
+it('identifies the sender of a live follow-up in the open tab', async () => {
+  await renderTurns([first])
+  const turn = {
+    id: 'follow-up', threadId: chat.threadId, status: 'running', startedAt: completedAt,
+    turnTrigger: 'agentSendMessage', parentThreadId: chat.parentThreadId
+  }
+  const running = applyTranscriptEvent({ turns: [first], live: null }, 'turn/started', { turn })!
+  const next = applyTranscriptEvent(running, 'item/completed', {
+    threadId: turn.threadId, turnId: turn.id,
+    item: { id: 'follow-up-prompt', type: 'userMessage', status: 'completed', text: 'Run the check.', createdAt: completedAt }
+  })!
+  act(() => {
+    const current = useSideChatStore.getState().chats.get(chat.key)!
+    useSideChatStore.setState({ chats: new Map([[chat.key, { ...current, ...next }]]) })
+  })
+  expect(screen.getByRole('button', { name: /Sent by DotCraft from another chat/ })).toBeVisible()
 })
 
 it('opens the preview dialog on a file the followed chat created in its worktree and on one its reply links', async () => {
