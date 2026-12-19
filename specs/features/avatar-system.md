@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.19.4 |
+| **Version** | 0.22.0 |
 | **Status** | Draft |
-| **Date** | 2026-12-16 |
+| **Date** | 2026-12-19 |
 | **Related Specs** | [Agent Profiles](agent-profiles.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
 Purpose: define the shared `@dotcraft/avatar` system: the equipment slots an avatar exposes, the item
@@ -355,6 +355,12 @@ idle fidget, and a higher layer takes over at once.
   `celebrate` in place of the success cheer, and a turn the person stops plays `shrug`.
 - Idle fidgets share the active-idle round: each round plays one trip away or one of `look-around`,
   `step`, and `sway` in place, never the same motion twice in a row.
+- Moving the pointer over the composer or interacting elsewhere in the window does not interrupt
+  a hop, rocket flight, or hover trip. When the editor gains focus, the mascot finishes the
+  outbound leg and returns at its usual pace without pausing. Typing never restarts the return.
+- Sending a message brings the mascot back promptly from its current position. If already on
+  the way home, it speeds up instead of taking off again. The mascot waits until landing to
+  start its working pose, without delaying the message. Reduced motion skips the trip.
 - After 90 s of ambient idle the mascot plays `stretch` and `doze`, then sleeps. Only hovering or
   clicking the mascot wakes it, with `wake`. Anything that ends ambient idle, such as focusing the
   composer, wakes it quietly. Pointer movement and keys elsewhere in the window never wake it,

@@ -22,6 +22,7 @@ export interface ComposerMascotProps {
   theme?: 'light' | 'dark'
   focused?: boolean
   dragOver?: boolean
+  sendSignal?: number
   bounceSignal?: number
   /** `reaction` plays once each time its key changes: a long finish celebrates, a stopped turn shrugs. */
   interaction?: { expression?: MascotExpression; light?: MascotLight; hold?: 'sign'; bubble?: ReactNode; reaction?: { clip: 'celebrate' | 'shrug'; key: string } }

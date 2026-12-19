@@ -1094,7 +1094,7 @@ function ConversationWelcomeCore({
               onDrop={onDrop}
               focused={editorFocused}
               showMascot
-              mascotBounceSignal={mascotBounce}
+              mascotSendSignal={mascotBounce}
               mascotReasoningEffort={toComposerMascotReasoningEffort(
                 reasoningConfig.enabled ? reasoningConfig.effort : 'off'
               )}

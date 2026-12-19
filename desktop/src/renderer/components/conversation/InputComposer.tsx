@@ -1076,6 +1076,7 @@ function InputComposerCore({
         const prepared = await prepareComposerAttachments({ threadId, workspacePath, files: inputFiles, images: inputImages, contexts: inputContexts, target })
         const modelSettings = await captureTurnSettings?.()
         const expandedPrompt = await expandInitCommand(threadId, target.request)
+        setMascotBounce((n) => n + 1)
         await startTurnWithOptimisticUI({
           threadId,
           workspacePath: effectiveFileWorkspacePath,
@@ -1703,7 +1704,8 @@ function InputComposerCore({
         onDrop={onDrop}
         focused={editorFocused}
         showMascot={!isSideChat}
-        mascotBounceSignal={mascotBounce + linkedMascot.bounce}
+        mascotSendSignal={mascotBounce}
+        mascotBounceSignal={linkedMascot.bounce}
         mascotInteraction={mascotInteraction}
         mascotReasoningEffort={mascotEffectState.reasoningEffort}
         mascotSpeed={mascotEffectState.speed}

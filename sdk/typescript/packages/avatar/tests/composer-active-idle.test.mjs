@@ -91,6 +91,31 @@ test('activity cancels a trip and defers the next; pointer moves can be non-inte
   }
 })
 
+test('composer focus finishes the outbound leg, skips the stop and preserves the return through typing', async t => {
+  const h = harness(t)
+  const composer = { focused: false, sendSignal: 0, rootRef: { current: null } }
+  try {
+    await h.render({ composer })
+    await h.advance(35_000)
+    for (const event of ['pointermove', 'wheel', 'pointerdown', 'focusin']) await h.fire(event)
+    assert.equal(h.state.idle.activeIdle.phase, 'outbound')
+    await h.render({ enabled: false, composer: { ...composer, focused: true } })
+    await h.fire('keydown')
+    assert.equal(h.state.idle.activeIdle.phase, 'outbound')
+    await h.finish('composer-mascot-idle-hop-travel')
+    assert.equal(h.state.idle.activeIdle.phase, 'inbound')
+    await h.advance(1_000)
+    await h.fire('keydown')
+    await h.advance(1_000)
+    assert.equal(h.state.idle.activeIdle.phase, 'inbound')
+    await h.finish('composer-mascot-idle-hop-travel')
+    await h.advance(90_000)
+    assert.equal(h.state.idle.activeIdle, null)
+  } finally {
+    await h.restore()
+  }
+})
+
 test('the launch plan picks direction and motion pool, and a null plan skips the round', async t => {
   const h = harness(t, 0.5)
   try {

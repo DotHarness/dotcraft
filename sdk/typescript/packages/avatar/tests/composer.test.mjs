@@ -51,7 +51,7 @@ test('Composer swaps only at the midpoint, cancels superseded names and disposes
   }
 })
 
-test('Composer listening suppresses active idle and sleep, and only the mascot itself wakes it', async t => {
+function idleComposer(t) {
   const dom = new JSDOM('<div id="root"></div>', { pretendToBeVisual: true })
   const keys = ['window', 'document', 'MutationObserver', 'requestAnimationFrame', 'cancelAnimationFrame', 'IS_REACT_ACT_ENVIRONMENT']
   const previous = Object.fromEntries(keys.map(key => [key, globalThis[key]]))
@@ -65,49 +65,74 @@ test('Composer listening suppresses active idle and sleep, and only the mascot i
   const render = props => act(async () => root.render(createElement(ComposerMascot, { motion: 'on', ...props })))
   const advance = duration => act(async () => t.mock.timers.tick(duration))
   const mascot = () => document.querySelector('[data-composer-avatar-pose]')
-  try {
-    await render({ listening: true })
-    await advance(120_000)
-    assert.equal(mascot().dataset.mascotActiveIdle, undefined)
-    assert.equal(mascot().dataset.composerAvatarPose, 'idle')
-
-    await render({ listening: false })
-    await advance(34_999)
-    assert.equal(mascot().dataset.mascotActiveIdle, undefined)
-    await advance(1)
-    assert.equal(mascot().dataset.mascotActiveIdle, 'hop')
-
-    await render({ listening: true })
-    assert.equal(mascot().dataset.mascotActiveIdle, undefined)
-
-    await render({ listening: false })
-    await advance(35_000)
-    assert.equal(mascot().dataset.mascotActiveIdle, 'rocket')
-    await advance(1_960)
-    await advance(1_400)
-    await advance(1_960)
-    assert.equal(mascot().dataset.mascotActiveIdle, undefined)
-    await advance(90_000)
-    assert.equal(mascot().dataset.composerAvatarPose, 'sleep')
-
-    await act(async () => {
-      window.dispatchEvent(new window.Event('pointermove'))
-      window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'a' }))
-    })
-    await advance(1_000)
-    assert.equal(mascot().dataset.composerAvatarPose, 'sleep')
-    await act(async () => document.querySelector('.composer-mascot-jelly').dispatchEvent(new window.MouseEvent('mouseover', { bubbles: true })))
-    assert.equal(mascot().dataset.composerAvatarPose, 'idle')
-    await advance(90_000)
-    assert.equal(mascot().dataset.composerAvatarPose, 'sleep')
-
-    await render({ listening: true })
-    assert.equal(mascot().dataset.composerAvatarPose, 'idle')
-  } finally {
+  t.after(async () => {
     await act(async () => root.unmount())
     t.mock.restoreAll()
     t.mock.timers.reset()
     dom.window.close()
     for (const key of keys) if (previous[key] === undefined) delete globalThis[key]; else globalThis[key] = previous[key]
-  }
+  })
+  return { render, advance, mascot }
+}
+
+test('Composer skips the stop on focus and waits for the accelerated return before working', async t => {
+  const { render, advance, mascot } = idleComposer(t)
+  await render({ sendSignal: 5 })
+  await advance(35_000)
+  await advance(2_560)
+  await act(async () => window.dispatchEvent(new window.Event('pointermove')))
+  assert.equal(mascot().dataset.mascotIdlePhase, 'away')
+  await render({ focused: true, sendSignal: 5 })
+  await advance(900)
+  assert.equal(mascot().dataset.mascotIdlePhase, 'inbound')
+  mascot().getAnimations = () => []
+  const working = { focused: true, interaction: { expression: 'operator' } }
+  await render({ ...working, sendSignal: 6, bounceSignal: 6 })
+  await advance(450)
+  assert.equal(mascot().dataset.composerAvatarPose, 'idle')
+  await render({ ...working, sendSignal: 7, bounceSignal: 7 })
+  await advance(350)
+  assert.equal(mascot().dataset.mascotActiveIdle, undefined)
+  assert.equal(mascot().dataset.composerAvatarPose, 'working')
+})
+
+test('Composer listening suppresses active idle and sleep, and only the mascot itself wakes it', async t => {
+  const { render, advance, mascot } = idleComposer(t)
+  await render({ listening: true })
+  await advance(120_000)
+  assert.equal(mascot().dataset.mascotActiveIdle, undefined)
+  assert.equal(mascot().dataset.composerAvatarPose, 'idle')
+
+  await render({ listening: false })
+  await advance(34_999)
+  assert.equal(mascot().dataset.mascotActiveIdle, undefined)
+  await advance(1)
+  assert.equal(mascot().dataset.mascotActiveIdle, 'hop')
+
+  await render({ listening: true })
+  assert.equal(mascot().dataset.mascotActiveIdle, undefined)
+
+  await render({ listening: false })
+  await advance(35_000)
+  assert.equal(mascot().dataset.mascotActiveIdle, 'rocket')
+  await advance(1_960)
+  await advance(1_400)
+  await advance(1_960)
+  assert.equal(mascot().dataset.mascotActiveIdle, undefined)
+  await advance(90_000)
+  assert.equal(mascot().dataset.composerAvatarPose, 'sleep')
+
+  await act(async () => {
+    window.dispatchEvent(new window.Event('pointermove'))
+    window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'a' }))
+  })
+  await advance(1_000)
+  assert.equal(mascot().dataset.composerAvatarPose, 'sleep')
+  await act(async () => document.querySelector('.composer-mascot-jelly').dispatchEvent(new window.MouseEvent('mouseover', { bubbles: true })))
+  assert.equal(mascot().dataset.composerAvatarPose, 'idle')
+  await advance(90_000)
+  assert.equal(mascot().dataset.composerAvatarPose, 'sleep')
+
+  await render({ listening: true })
+  assert.equal(mascot().dataset.composerAvatarPose, 'idle')
 })

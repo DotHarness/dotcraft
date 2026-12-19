@@ -17,7 +17,7 @@ const CLICK_REACTIONS: readonly ClickReaction[] = ['wave', 'hop-wave', 'nod', 'b
 const IDLE_PLAN = { motions: [...MASCOT_ACTIVE_IDLE_MOTIONS, ...MASCOT_IDLE_FIDGETS] }
 
 interface PlayingClip { id: AvatarClip; sequence: number; layer: 'reaction' | 'idle'; after?: () => void }
-export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion = 'system', theme = 'dark', focused = false, dragOver = false, bounceSignal = 0, interaction, reasoningEffort = 'off', speed = 'standard', anchorOffset = 0, anchorPushSignal = 0, handoff = false, beside, listening = false, catchSignal = 0, celebrateSignal = 0, outfitSignal = 0, renderCharacter, renderMenu, onNameRendered }: ComposerMascotProps) {
+export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion = 'system', theme = 'dark', focused = false, dragOver = false, bounceSignal = 0, sendSignal = 0, interaction, reasoningEffort = 'off', speed = 'standard', anchorOffset = 0, anchorPushSignal = 0, handoff = false, beside, listening = false, catchSignal = 0, celebrateSignal = 0, outfitSignal = 0, renderCharacter, renderMenu, onNameRendered }: ComposerMascotProps) {
   const activeCatalog = useAvatarCatalog(catalog)
   const resolveAppearance = useCallback((target: string) => (appearanceOf ? appearanceOf(target) : deriveAppearance(target, activeCatalog.registry)), [appearanceOf, activeCatalog.registry])
   const reduced = !useComposerMotion(motion)
@@ -57,7 +57,17 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
   const reaction = interaction?.reaction
   const longFinish = reaction?.clip === 'celebrate'
 
+  const canTravel = !dragOver && !listening && !bubble && !holdSign && menuPos == null
+  const ambient = canTravel && !focused && baseExpression === 'neutral' && light === 'default'
+  const idle = useMascotActiveIdle({
+    enabled: ambient && !sleeping && !reduced,
+    composer: canTravel && !sleeping && !reduced ? { focused, sendSignal, rootRef } : undefined,
+    onStart: () => clearGestureRef.current(),
+    plan: () => IDLE_PLAN
+  })
+  const traveling = idle.activeIdle != null && !isMascotIdleFidget(idle.activeIdle.motion)
   const laptopActive =
+    !traveling &&
     !sleeping &&
     !dragOver &&
     !holdSign &&
@@ -78,20 +88,6 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
             : laptopActive
               ? 'working'
               : 'idle'
-  const ambient =
-    !focused &&
-    !dragOver &&
-    !listening &&
-    !bubble &&
-    !holdSign &&
-    menuPos == null &&
-    baseExpression === 'neutral' &&
-    light === 'default'
-  const idle = useMascotActiveIdle({
-    enabled: ambient && !sleeping && !reduced,
-    onStart: () => clearGestureRef.current(),
-    plan: () => IDLE_PLAN
-  })
   const fidget = idle.activeIdle && isMascotIdleFidget(idle.activeIdle.motion) ? idle.activeIdle.motion : undefined
   const play = useCallback((id: AvatarClip, layer: PlayingClip['layer'], after?: () => void) => {
     clearGestureRef.current()
@@ -227,8 +223,8 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
   useEffect(() => {
     if (bounceSignal === prevBounceRef.current) return
     prevBounceRef.current = bounceSignal
-    if (!reduced) setLaunching(true)
-  }, [bounceSignal])
+    if (!reduced && !traveling) setLaunching(true)
+  }, [bounceSignal, reduced, traveling])
 
   const prevCatchRef = useRef(catchSignal)
   useEffect(() => {
@@ -321,14 +317,14 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
   }, [waving])
 
   useEffect(() => {
-    if (!focused || reduced) return
+    if (!focused || reduced || traveling) return
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.ctrlKey || event.metaKey || event.altKey) return
       setNodding(true)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [focused, reduced])
+  }, [focused, reduced, traveling])
 
   const onAnimationEnd = (event: AnimationEvent<HTMLDivElement>): void => {
     idle.onAnimationEnd(event)
@@ -477,7 +473,7 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
           className="composer-mascot-travel"
           style={{
             transformOrigin: 'bottom center',
-            transition: 'transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1)',
+            transition: traveling ? 'none' : 'transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1)',
             transform: poseTransform
           }}
         >

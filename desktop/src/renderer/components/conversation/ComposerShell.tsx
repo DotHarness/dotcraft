@@ -93,6 +93,7 @@ interface ComposerShellProps {
   focused?: boolean
   showMascot?: boolean
   desktopPluginSurfaceContext: DesktopPluginComposerSurfaceContext
+  mascotSendSignal?: number
   mascotBounceSignal?: number
   mascotInteraction?: ComposerMascotInteraction
   mascotReasoningEffort?: ComposerMascotReasoningEffort
@@ -138,6 +139,7 @@ export function ComposerShell({
   focused = false,
   showMascot: mascotRequested = false,
   desktopPluginSurfaceContext,
+  mascotSendSignal = 0,
   mascotBounceSignal = 0,
   mascotInteraction,
   mascotReasoningEffort = 'off',
@@ -262,7 +264,8 @@ export function ComposerShell({
           theme={mascotTheme}
           focused={focused}
           dragOver={dragOver}
-          bounceSignal={mascotBounceSignal}
+          sendSignal={mascotSendSignal}
+          bounceSignal={mascotSendSignal + mascotBounceSignal}
           interaction={mascotInteraction ? { ...mascotInteraction, bubble: mascotInteraction.guide ?? (mascotInteraction.bubble ? <MascotBubble {...mascotInteraction.bubble} /> : undefined) } : undefined}
           renderMenu={(position, close) => (
             <ContextMenu
