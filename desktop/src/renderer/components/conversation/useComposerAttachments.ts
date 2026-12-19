@@ -1,23 +1,26 @@
-import { useCallback, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useContext, type Dispatch, type SetStateAction } from 'react'
 import type { ComposerFileAttachment, ImageAttachment } from '../../types/conversation'
 import { addToast } from '../../stores/toastStore'
 import { classifyDroppedComposerFiles, extForFile, isImageFile, mergeComposerFileAttachments } from '../../utils/composerAttachments'
 import { MAX_ATTACHMENT_BYTES } from '../../../shared/attachments'
-import { captureComposerAttachmentTarget } from '../../utils/prepareComposerAttachments'
+import { captureThreadConnection } from '../../stores/threadConnectionStore'
+import { ImageReadScopeContext } from './imagePreview/galleryImages'
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string
 
 export function useComposerAttachments({
-  remoteWorkspace, images, setImages, setFiles, t
+  threadId, remoteWorkspace, images, setImages, setFiles, t
 }: {
+  threadId?: string
   remoteWorkspace: boolean
   images: ImageAttachment[]
   setImages: Dispatch<SetStateAction<ImageAttachment[]>>
   setFiles: Dispatch<SetStateAction<ComposerFileAttachment[]>>
   t: Translate
 }) {
+  const imageScope = useContext(ImageReadScopeContext)
   const saveDataUrlAsTemp = useCallback(async (dataUrl: string, fileName: string, mimeType: string): Promise<void> => {
-    const target = captureComposerAttachmentTarget()
+    const source = imageScope?.source ?? captureThreadConnection(threadId).source
     try {
       const base64 = dataUrl.split(',')[1] ?? ''
       const size = Math.floor(base64.length * 3 / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0)
@@ -29,12 +32,12 @@ export function useComposerAttachments({
         addToast(t('input.maxImages', { max: 5 }), 'warning')
         return
       }
-      const { path } = await window.api.workspace.saveImageToTemp({ dataUrl, fileName, ...(target.source ? { source: target.source } : {}) })
+      const { path } = await window.api.workspace.saveImageToTemp({ dataUrl, fileName, ...(source ? { source } : {}) })
       setImages((previous) => [...previous, { tempPath: path, dataUrl, fileName, mimeType, source: remoteWorkspace ? 'client' : 'host' }])
     } catch (error) {
       addToast(t('input.saveImageFailed', { error: error instanceof Error ? error.message : String(error) }), 'error')
     }
-  }, [images.length, remoteWorkspace, setImages, t])
+  }, [imageScope, threadId, images.length, remoteWorkspace, setImages, t])
 
   const onPasteImage = useCallback((file: File): void => {
     if (!isImageFile(file)) {

@@ -1,11 +1,13 @@
 import { normalizeWorkspaceProjectKey } from '../shared/workspaceProjectKey'
 import type { RemoteViewerFiles } from './remoteViewerFiles'
+import type { WorkspaceConnectionEntry } from './windows/windowTypes'
 
 export interface WindowFileAccessOptions {
   getWorkspaceRoot(): string
   getWorkspaceRoots?(workspaceIdentity: string): readonly string[]
   getChatFolderRoots?(workspaceRoot?: string): readonly string[]
   getRemoteFiles?(): RemoteViewerFiles | null
+  getReplyImageConnection?(key: string): WorkspaceConnectionEntry | undefined
 }
 
 export interface WindowFileAccess extends WindowFileAccessOptions {
@@ -58,6 +60,7 @@ function createContext(registration: WindowRegistration, root: string, scoped: b
     getWorkspaceRoots: () => registration.options.getWorkspaceRoots?.(root) ?? [root],
     getChatFolderRoots: scoped ? () => chatRoots : () => registration.options.getChatFolderRoots?.(root) ?? [],
     getRemoteFiles: scoped ? () => null : () => registration.options.getRemoteFiles?.() ?? null,
+    getReplyImageConnection: scoped ? undefined : registration.options.getReplyImageConnection,
     authorizedExternalFiles: grants,
     authorizationEpoch: 0
   }

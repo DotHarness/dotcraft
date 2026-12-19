@@ -1,7 +1,7 @@
 import { savePlainComposerDraft } from '../../utils/plainComposerDraft'
 import type { ComposerWindow } from './composerFocus'
 import { hasPendingPastedText, usePastedText } from './usePastedText'
-import { buildComposerHistory, queuedInputToComposerDraft, linearLengthOfComposerEntry, type ComposerHistoryEntry, type ComposerDraftSnapshot } from '../../utils/composerHistory'
+import { buildComposerHistory, linearLengthOfComposerEntry, type ComposerHistoryEntry, type ComposerDraftSnapshot } from '../../utils/composerHistory'
 import { useComposerContextStore } from '../../stores/composerContextStore'
 import { useRef, useState, useCallback, useEffect, useLayoutEffect, useMemo, type CSSProperties } from 'react'
 import type { DesktopPluginComposerSurfaceContext } from '@dotcraft/plugin'
@@ -9,10 +9,7 @@ import { Bot, ChevronsDown, FileText, Infinity as InfinityIcon, ListChecks, Mess
 import { useLocale, useT } from '../../contexts/LocaleContext'
 import { useFloatingChatContext } from '../../contexts/FloatingChatContext'
 import { useConversationStore } from '../../stores/conversationStore'
-import { sendComposerFollowUp } from '../../utils/composerFollowUp'
 import { ComposerAsyncQuestionDock, useComposerAsyncQuestions } from './AsyncQuestionDock'
-import { useAsyncQuestionStore } from '../../stores/asyncQuestionStore'
-import { asyncQuestionStoreKey, parseAsyncQuestionReply } from '../../utils/asyncQuestions'
 import { enqueueTurn } from '../../utils/enqueueTurn'
 import { addToast } from '../../stores/toastStore'
 import { useUIStore } from '../../stores/uiStore'
@@ -32,13 +29,10 @@ import type { ComposerDraftSegment } from '../../types/composerDraft'
 import type {
   ComposerFileAttachment,
   ImageAttachment,
-  InputPart,
-  QueuedTurnInput
+  InputPart
 } from '../../types/conversation'
 import { startTurnWithOptimisticUI } from '../../utils/startTurn'
-import { markUserMessageSent } from '../../utils/userMessageEntrance'
 import type { TurnModelSettings } from '../../utils/turnModelSettings'
-import { mergeVisibleQueueOrder } from '../../utils/visibleUserMessage'
 import { useIsConductorThread } from '../conductor/conductorThread'
 import { canOpenSideChat as canOpenSideChatNow, openSideChat, parseSideSlashCommand, useCanOpenSideChat, withoutSideCommand } from '../../utils/sideChat'
 import { useFailedTurnResume } from './useFailedTurnResume'
@@ -97,8 +91,7 @@ import { ApprovalPolicyPicker } from './ApprovalPolicyPicker'
 import { QueuedInputDock } from './QueuedInputDock'
 import { SideChatFeatureGuide } from '../featureGuides/SideChatFeatureGuide'
 import { AutoCompactFeatureGuide } from '../featureGuides/AutoCompactFeatureGuide'
-import { useQueuedInputEditing } from './useQueuedInputEditing'
-import { usePausedQueueActions } from './usePausedQueueActions'
+import { useComposerQueue } from './useComposerQueue'
 import {
   ComposerCustomProfileLabel,
   ComposerPlanModeLabel,
@@ -112,7 +105,6 @@ import { useWorktreeRecovery } from './useWorktreeRecovery'
 import { WorktreeRecoveryRail } from './WorktreeRecoveryRail'
 import { useResolvedProfileName } from '../../stores/agentProfileNameStore'
 import { ACTION_SHORTCUTS } from '../ui/shortcutKeys'
-import { useChoiceDialog } from '../ui/ConfirmDialog'
 import { ConversationColumn } from './ConversationColumn'
 import { resolveComposerMascotEffectState } from './composerMascotEffectState'
 import { ComposerVoiceInputStatus, LiveTranscriptEditorFrame, VoiceInputControl } from './VoiceInputControl'
@@ -179,9 +171,7 @@ interface InputComposerProps {
   onBeforeSend?: () => Promise<void> | void
   captureTurnSettings?: () => Promise<TurnModelSettings>
   onOptimisticEcho?: () => void
-  /** The caller owns submission; the composer still serializes input and restores failed drafts. */
   submitOverride?: (payload: InputComposerSubmitPayload) => Promise<void> | void
-  /** The Session thread behind a Composer whose caller owns submission. */
   sessionThreadId?: string | null
   runtime?: ComposerRuntime
   focusRequest?: number
@@ -202,7 +192,7 @@ export function InputComposer(props: InputComposerProps): JSX.Element {
     threadId: hasSubmitOverride ? props.sessionThreadId ?? null : props.threadId,
     mode: hasSubmitOverride ? 'agent' : threadMode,
     busy: hasSubmitOverride
-      ? props.runtime?.running === true
+      ? props.runtime?.running === true || props.runtime?.queue?.compacting === true
       : turnStatus === 'running' || waitingForInput || maintenanceKind === 'compacting',
     awaitingApproval: !hasSubmitOverride && turnStatus === 'waitingApproval',
     variant: props.variant === 'agentBuilder' ? 'agentBuilder' : 'default',
@@ -253,6 +243,7 @@ function InputComposerCore({
   captureTurnSettings,
   onOptimisticEcho,
   submitOverride,
+  sessionThreadId,
   runtime,
   focusRequest,
   transientVoiceOrigin = false,
@@ -267,6 +258,7 @@ function InputComposerCore({
   const conductor = useIsConductorThread(threadId)
   const ownsModeControls = ownsThreadControls && !conductor
   const hasSubmitOverride = submitOverride !== undefined
+  const targetThreadId = sessionThreadId ?? threadId
   const [initialDraft] = useState<ThreadComposerDraft | null>(() => {
     if (!isSideChat && useUIStore.getState().composerPrefill) return null
     const draft = useComposerDraftStore.getState().getDraft(threadId)
@@ -333,7 +325,6 @@ function InputComposerCore({
 
   const {
     turns,
-    historyTurns,
     turnStatus,
     activeTurnId,
     visiblePendingMessage,
@@ -344,9 +335,10 @@ function InputComposerCore({
     isWaitingInput,
     isMaintenanceActive,
     isBusyForInput,
+    queue,
     queuePaused,
-    followUpMode
-  } = useComposerRunState(hasSubmitOverride, runtime)
+    followUpPreference
+  } = useComposerRunState(threadId, hasSubmitOverride, runtime)
   const rawMascotInteraction = useComposerMascot({ threadId, workspacePath })
   useSubagentChatSignal(threadId)
   const linkedMascot = useLinkedChatMascot(threadId ?? null)
@@ -362,13 +354,10 @@ function InputComposerCore({
   const goalControls = useThreadGoalControls({ threadId, canUseThreadGoals })
   const currentGoal = goalControls.currentGoal
   const showGoalRail = canUseThreadGoals && !isAgentBuilder && currentGoal != null && currentGoal.status !== 'complete'
-  const activeTurn = hasSubmitOverride
-    ? runtime?.turns[runtime.turns.length - 1]
-    : turns.find((turn) => turn.id === activeTurnId) ?? turns[turns.length - 1]
+  const activeTurn = turns.find((turn) => turn.id === activeTurnId) ?? turns.at(-1)
   const asyncQuestions = useComposerAsyncQuestions(activeTurn)
   const hasBackgroundActivityDock = visibleQueuedInputs.length > 0 || showGoalRail
   const locale = useLocale()
-  const choose = useChoiceDialog()
   const activeMainView = useUIStore((s) => s.activeMainView)
   const desktopCommandContributions = useDesktopPluginRegistry((s) => s.commands)
   const canUseManualCompaction = ownsThreadControls && capabilities?.manualCompaction === true
@@ -428,8 +417,8 @@ function InputComposerCore({
     [availableSkills]
   )
   const composerHistory = useMemo(
-    () => buildComposerHistory(historyTurns, threadId),
-    [historyTurns, threadId]
+    () => buildComposerHistory(turns, targetThreadId),
+    [turns, targetThreadId]
   )
   const pastedText = usePastedText(threadId, effectiveFileWorkspacePath, remoteWorkspace)
   const contexts = useComposerContextStore((state) => state.getContexts(threadId))
@@ -602,12 +591,6 @@ function InputComposerCore({
     historyDraftRef.current = null
     window.setTimeout(() => richRef.current?.focus(), 0)
   }, [applyComposerSnapshot, threadId])
-  const reportQueueEditError = useCallback((err: unknown): void => {
-    addToast(t('composer.queueEditFailed', { error: err instanceof Error ? err.message : String(err) }), 'error')
-  }, [t])
-  const queuedEditing = useQueuedInputEditing({ threadId, applyDraft: applyQueuedDraft, onError: reportQueueEditError })
-  const { placeEditedSubmission, hasEditPosition, clearEditPosition } = queuedEditing
-  const { resumeQueue, sendQueuedNow, clearPausedQueue } = usePausedQueueActions(threadId, t)
 
   const handleComposerContentChange = useCallback((): void => {
     latestDraftRef.current = {
@@ -668,6 +651,18 @@ function InputComposerCore({
     useComposerDraftStore.getState().saveDraft(threadId, latestDraftRef.current)
     savePlainComposerDraft(threadId, restored.text)
   }, [applyComposerSnapshot, threadId])
+
+  const { dock, followUpMode, submitFollowUp, confirmPausedSubmission, clearEditPosition, submitAnswer } = useComposerQueue({
+    queue,
+    paused: queuePaused,
+    running: isRunning,
+    preference: followUpPreference,
+    identityWorkspacePath: hasSubmitOverride ? undefined : workspacePath,
+    canOpenSideChat,
+    applyDraft: applyQueuedDraft,
+    restoreDraft: restoreComposerSubmission,
+    onOptimisticEcho
+  })
 
   useLayoutEffect(() => {
     const id = threadId
@@ -939,7 +934,9 @@ function InputComposerCore({
     }
   }, [canUseThreadGoals, captureComposerDraft, captureTurnSettings, clearComposerForSubmission, effectiveFileWorkspacePath, files, goalControls, images, isBusyForInput, locale, onOptimisticEcho, restoreComposerSubmission, showGoalUnavailable, t, threadId, workspacePath])
 
-  const { saveDataUrlAsTemp, onPasteImage, attachDroppedFiles } = useComposerAttachments({ remoteWorkspace, images, setImages, setFiles, t })
+  const { saveDataUrlAsTemp, onPasteImage, attachDroppedFiles } = useComposerAttachments({
+    threadId: targetThreadId, remoteWorkspace, images, setImages, setFiles, t
+  })
 
   useComposerImageAttachmentRequest((image) => {
     void saveDataUrlAsTemp(image.dataUrl, image.fileName, image.mimeType)
@@ -988,10 +985,10 @@ function InputComposerCore({
     }
     const text = draftOverride?.text ?? richRef.current?.getText() ?? ''
     const segments = draftOverride?.segments ?? richRef.current?.getSegments() ?? []
-    let inputImages = draftOverride?.images ?? images
-    let inputFiles = draftOverride?.files ?? files
-    let inputContexts = draftOverride?.contexts ?? useComposerContextStore.getState().getContexts(threadId)
-    const target = captureComposerAttachmentTarget(threadId)
+    const inputImages = draftOverride?.images ?? images
+    const inputFiles = draftOverride?.files ?? files
+    const inputContexts = draftOverride?.contexts ?? useComposerContextStore.getState().getContexts(threadId)
+    const target = captureComposerAttachmentTarget(targetThreadId)
     const trimmed = text.trim()
     if (!trimmed && inputImages.length === 0 && inputFiles.length === 0 && inputContexts.length === 0) return
     if (isWaitingApproval || isWaitingInput) return
@@ -1021,38 +1018,6 @@ function InputComposerCore({
       files: [...inputFiles],
       images: [...inputImages]
     })
-
-    const sendFollowUpWithEcho = async (
-      messageId: string,
-      parts: InputPart[],
-      displayText: string,
-      mode: 'queue' | 'steer',
-      placeEdited = false
-    ): Promise<void> => {
-      const echo: QueuedTurnInput = {
-        id: `local-${messageId}`,
-        clientUserMessageId: messageId,
-        threadId,
-        nativeInputParts: parts,
-        displayText,
-        status: mode === 'steer' ? 'guidancePending' : 'queued',
-        createdAt: new Date().toISOString()
-      }
-      const conversation = useConversationStore.getState()
-      conversation.setQueuedInputs([...conversation.queuedInputs, echo])
-      if (mode === 'steer') {
-        markUserMessageSent(messageId)
-        onOptimisticEcho?.()
-      }
-      try {
-        const result = await sendComposerFollowUp({ clientUserMessageId: messageId, mode, threadId, identityWorkspacePath: workspacePath, activeTurnId, input: parts, request: target.request })
-        if (placeEdited) await placeEditedSubmission(result)
-      } catch (err) {
-        const latest = useConversationStore.getState()
-        latest.setQueuedInputs(latest.queuedInputs.filter((item) => item.id !== echo.id))
-        throw err
-      }
-    }
 
     if (ownsModeControls && trimmed.toLowerCase() === '/init') {
       if (sendInFlightRef.current) return
@@ -1153,139 +1118,65 @@ function InputComposerCore({
 
     if (sendInFlightRef.current) return
     sendInFlightRef.current = true
-    const pendingSubmission = submissionSnapshot()
-    let modelSettings: TurnModelSettings | undefined
+    let submission: ComposerDraftSnapshot | undefined
     try {
-      if (!submitOverride && !isBusyForInput && queuePaused) {
-        const pausedCount = useConversationStore.getState().queuedInputs.filter((item) => !item.triggerKind).length
-        const choice = await choose({
-          title: t('composer.pausedQueueSubmit.title'),
-          message: t('composer.pausedQueueSubmit.description', { count: pausedCount }),
-          confirmLabel: t('composer.pausedQueueSubmit.send'),
-          alternateLabel: t('composer.pausedQueueSubmit.clear'),
-          cancelLabel: t('common.cancel')
-        })
-        if (choice === 'cancel') return
-        if (choice === 'alternate') await clearPausedQueue()
-      }
+      if (confirmPausedSubmission && !(await confirmPausedSubmission())) return
+      submission = submissionSnapshot()
       clearComposerForSubmission()
-      if (!isSideChat && target.remote) {
-        const prepared = await prepareComposerAttachments({ threadId, workspacePath, images: inputImages, files: inputFiles, contexts: inputContexts, target })
-        inputImages = prepared.images
-        inputFiles = prepared.files
-        inputContexts = prepared.contexts
+      if ((!isSideChat || submitFollowUp) && target.remote) {
+        const prepared = await prepareComposerAttachments({
+          ...submission, threadId: targetThreadId, workspacePath,
+          target: runtime?.queue ? { ...target, request: runtime.queue.request } : target
+        })
+        submission = { ...submission, ...prepared }
       }
-      modelSettings = submitOverride ? undefined : await captureTurnSettings?.()
+      const modelSettings = submitOverride ? undefined : await captureTurnSettings?.()
       await onBeforeSend?.()
       if (pendingModeChangeRef.current) await pendingModeChangeRef.current
-    } catch (err) {
-      restoreComposerSubmission(pendingSubmission)
-      if (!(err instanceof DOMException && err.name === 'AbortError')) addToast(describeComposerAttachmentError(locale, err), 'error')
-      return
-    } finally {
-      sendInFlightRef.current = false
-    }
+      setMascotBounce((n) => n + 1)
 
-    setMascotBounce((n) => n + 1)
-
-    if (submitOverride) {
-      if (sendInFlightRef.current) return
-      sendInFlightRef.current = true
-      const capturedImages = [...inputImages]
-      const capturedFiles = [...inputFiles]
-      const capturedSegments = [...segments]
-      const { inputParts, visibleText, bodyText } = buildComposerInputParts({
-        text: trimmed,
-        threadId,
-        segments: capturedSegments,
-        contexts: inputContexts,
-        files: capturedFiles,
-        images: capturedImages
-      })
-      const submission = submissionSnapshot()
-      try {
+      if (submitFollowUp) {
+        await submitFollowUp(submission, options?.invertFollowUp)
+        return
+      }
+      if (submitOverride) {
+        const draft = {
+          text: trimmed, segments: submission.segments, contexts: submission.contexts ?? [],
+          files: submission.files, images: submission.images
+        }
         await submitOverride({
-          text: trimmed,
-          segments: capturedSegments,
-          files: capturedFiles,
-          images: capturedImages,
-          contexts: inputContexts,
-          inputParts,
-          visibleText,
-          bodyText
+          ...draft,
+          ...buildComposerInputParts({ ...draft, threadId: targetThreadId })
         })
-      } catch (err) {
-        console.error('composer submit override failed:', err)
-        restoreComposerSubmission(submission)
-        addToast(describeComposerAttachmentError(locale, err), 'error')
-      } finally {
-        sendInFlightRef.current = false
+      } else {
+        await startTurnWithOptimisticUI({
+          clientUserMessageId: submission.clientUserMessageId,
+          threadId,
+          modelSettings,
+          request: target.request,
+          attachmentTarget: target,
+          workspacePath: effectiveFileWorkspacePath,
+          identityWorkspacePath: workspacePath,
+          text: trimmed,
+          segments: submission.segments,
+          contexts: submission.contexts,
+          images: submission.images,
+          files: submission.files,
+          fallbackThreadName: t('toast.imageMessage'),
+          fileFallbackThreadName: t('toast.fileReferenceMessage'),
+          attachmentFallbackThreadName: t('toast.attachmentMessage'),
+          throwOnStartError: true,
+          onOptimisticEcho
+        })
       }
-      return
-    }
-
-    if (isBusyForInput) {
-      if (sendInFlightRef.current) return
-      sendInFlightRef.current = true
-      const editingQueued = hasEditPosition()
-      const mode = editingQueued ? 'queue' : options?.invertFollowUp && isRunning ? (followUpMode === 'steer' ? 'queue' : 'steer') : followUpMode
-      const submission = submissionSnapshot()
-      const clientUserMessageId = submission.clientUserMessageId ?? crypto.randomUUID()
-      const { inputParts, visibleText } = buildComposerInputParts({
-        text: trimmed,
-        threadId,
-        segments,
-        contexts: inputContexts,
-        files: inputFiles,
-        images: inputImages
-      })
-      try {
-        await sendFollowUpWithEcho(clientUserMessageId, inputParts, visibleText, mode, editingQueued)
-      } catch (err) {
-        console.error(`turn/${mode === 'steer' ? 'steer' : 'enqueue'} failed:`, err)
-        restoreComposerSubmission(submission)
-        addToast(describeComposerAttachmentError(locale, err), 'error')
-      } finally {
-        sendInFlightRef.current = false
-      }
-      return
-    }
-
-    if (sendInFlightRef.current) return
-    sendInFlightRef.current = true
-    const capturedImages = [...inputImages]
-    const capturedFiles = [...inputFiles]
-    const capturedSegments = [...segments]
-    const submission = submissionSnapshot()
-    try {
-      await startTurnWithOptimisticUI({
-        clientUserMessageId: submission.clientUserMessageId,
-        threadId,
-        modelSettings,
-        request: target.request,
-        attachmentTarget: target,
-        workspacePath: effectiveFileWorkspacePath,
-        identityWorkspacePath: workspacePath,
-        text: trimmed,
-        segments: capturedSegments,
-        contexts: inputContexts,
-        images: capturedImages,
-        files: capturedFiles,
-        fallbackThreadName: t('toast.imageMessage'),
-        fileFallbackThreadName: t('toast.fileReferenceMessage'),
-        attachmentFallbackThreadName: t('toast.attachmentMessage'),
-        throwOnStartError: true,
-        onOptimisticEcho
-      })
       clearEditPosition()
     } catch (err) {
-      console.error('turn/start failed:', err)
-      restoreComposerSubmission(submission)
-      addToast(describeComposerAttachmentError(locale, err), 'error')
+      if (submission) restoreComposerSubmission(submission)
+      if (!(err instanceof DOMException && err.name === 'AbortError')) addToast(describeComposerAttachmentError(locale, err), 'error')
     } finally {
       sendInFlightRef.current = false
     }
-  }, [activeTurnId, clearComposerForSubmission, compactCurrentThread, conductor, creatorControls, reloadSkills, effectiveFileWorkspacePath, executeGoalCommand, files, followUpMode, placeEditedSubmission, hasEditPosition, clearEditPosition, queuePaused, choose, clearPausedQueue, images, isAgentBuilder, isBusyForInput, isRunning, isSideChat, isWaitingApproval, isWaitingInput, locale, modelLoading, onBeforeSend, captureTurnSettings, onOptimisticEcho, ownsModeControls, ownsThreadControls, remoteWorkspace, restoreComposerSubmission, setComposerMode, submitOverride, threadId, workspacePath, t, goalComposeMode, canUseThreadGoals, sendGoalFromComposer, threadReferences, worktreeRecovery.blocked, worktreeRecovery.kind])
+  }, [clearComposerForSubmission, compactCurrentThread, conductor, creatorControls, reloadSkills, effectiveFileWorkspacePath, executeGoalCommand, files, submitFollowUp, clearEditPosition, confirmPausedSubmission, images, isAgentBuilder, isSideChat, isWaitingApproval, isWaitingInput, locale, modelLoading, onBeforeSend, captureTurnSettings, onOptimisticEcho, ownsModeControls, ownsThreadControls, restoreComposerSubmission, runtime?.queue, targetThreadId, setComposerMode, submitOverride, threadId, workspacePath, t, goalComposeMode, canUseThreadGoals, sendGoalFromComposer, threadReferences, worktreeRecovery.blocked, worktreeRecovery.kind])
 
   useEffect(() => registerComposerVoiceTarget(threadId, {
     capture: captureComposerDraft,
@@ -1307,89 +1198,6 @@ function InputComposerCore({
   useEffect(() => () => {
     if (transientVoiceOrigin) void useVoiceStore.getState().discardOrigin(threadId)
   }, [threadId, transientVoiceOrigin])
-
-  const removeQueuedInput = useCallback(async (queuedInputId: string): Promise<void> => {
-    const removed = useConversationStore.getState().queuedInputs.find((item) => item.id === queuedInputId)
-    try {
-      const res = await window.api.appServer.sendRequest('turn/queue/remove', { threadId, queuedInputId }) as {
-        queuedInputs?: unknown[]
-      }
-      useConversationStore.getState().setQueuedInputs((res.queuedInputs ?? []) as QueuedTurnInput[])
-      const replies = parseAsyncQuestionReply(removed?.displayText)
-      if (replies) {
-        useAsyncQuestionStore.getState().unmarkSubmitted(
-          replies.map((reply) => asyncQuestionStoreKey(threadId, reply.questionItemId))
-        )
-      }
-    } catch (err) {
-      addToast(err instanceof Error ? err.message : String(err), 'error')
-    }
-  }, [threadId])
-
-  const sendQueuedInputInSideChat = useCallback(async (queuedInputId: string): Promise<void> => {
-    const queued = useConversationStore.getState().queuedInputs.find((item) => item.id === queuedInputId)
-    if (!queued || queued.status !== 'queued') return
-    try {
-      const draft = await queuedInputToComposerDraft(queued)
-      const res = await window.api.appServer.sendRequest('turn/queue/remove', { threadId, queuedInputId }) as {
-        queuedInputs?: unknown[]
-      }
-      useConversationStore.getState().setQueuedInputs((res.queuedInputs ?? []) as QueuedTurnInput[])
-      const key = await openSideChat(threadId, t, { prompt: draft })
-      if (!key) restoreComposerSubmission(draft)
-    } catch (err) {
-      addToast(err instanceof Error ? err.message : String(err), 'error')
-    }
-  }, [restoreComposerSubmission, threadId, t])
-
-  const steerQueuedInput = useCallback(async (queuedInputId: string): Promise<void> => {
-    const state = useConversationStore.getState()
-    const queued = state.queuedInputs.find((item) => item.id === queuedInputId)
-    if (!queued) return
-    try {
-      const status = queued.status === 'guidancePending' ? 'queued' : 'guidancePending'
-      const expectedTurnId = status === 'queued'
-        ? (queued.readyAfterTurnId ?? state.activeTurnId)
-        : state.activeTurnId
-      if (!expectedTurnId) return
-      const res = await window.api.appServer.sendRequest('turn/queue/update', {
-        threadId,
-        expectedTurnId,
-        queuedInputId,
-        status
-      }) as { queuedInputs?: unknown[] }
-      useConversationStore.getState().setQueuedInputs((res.queuedInputs ?? []) as QueuedTurnInput[])
-    } catch (err) {
-      addToast(err instanceof Error ? err.message : String(err), 'error')
-    }
-  }, [threadId])
-
-  const reorderQueuedInputs = useCallback(async (visibleOrder: string[]): Promise<void> => {
-    const previousQueue = useConversationStore.getState().queuedInputs
-    const previousById = new Map(previousQueue.map((item) => [item.id, item]))
-    const orderedQueuedInputIds = mergeVisibleQueueOrder(previousQueue, visibleOrder)
-    const optimisticQueue = orderedQueuedInputIds
-      .map((id) => previousById.get(id))
-      .filter((item): item is QueuedTurnInput => item !== undefined)
-    if (optimisticQueue.length !== previousQueue.length) return
-
-    useConversationStore.getState().setQueuedInputs(optimisticQueue)
-    try {
-      const res = await window.api.appServer.sendRequest('turn/queue/reorder', {
-        threadId,
-        orderedQueuedInputIds
-      }) as { queuedInputs?: unknown[] }
-      useConversationStore.getState().setQueuedInputs((res.queuedInputs ?? []) as QueuedTurnInput[])
-    } catch (err) {
-      useConversationStore.getState().setQueuedInputs(previousQueue)
-      addToast(
-        t('composer.queueReorderFailed', {
-          error: err instanceof Error ? err.message : String(err)
-        }),
-        'error'
-      )
-    }
-  }, [threadId, t])
 
   const stopTurn = useCallback(async () => {
     if (runtime) {
@@ -1629,10 +1437,10 @@ function InputComposerCore({
         stacked={asyncQuestions.length > 0 ? (
           <ComposerAsyncQuestionDock
             questions={asyncQuestions}
-            threadId={threadId}
+            threadId={queue?.threadId ?? threadId}
             workspacePath={workspacePath}
             activeTurnId={activeTurnId}
-            onSubmitText={submitOverride
+            onSubmitText={submitAnswer ?? (submitOverride
               ? (text) => Promise.resolve(submitOverride({
                   text,
                   segments: [{ type: 'text', value: text }],
@@ -1643,7 +1451,7 @@ function InputComposerCore({
                   visibleText: text,
                   bodyText: text
                 }))
-              : undefined}
+              : undefined)}
           />
         ) : undefined}
         adaptiveToolbar
@@ -1655,15 +1463,7 @@ function InputComposerCore({
           <div style={queuedDockAnchorStyle}>
           <QueuedInputDock
             queuedInputs={visibleQueuedInputs}
-            onQueueSteer={(id: string) => { void steerQueuedInput(id) }}
-            onQueueRemove={(id: string) => { void removeQueuedInput(id) }}
-            onQueueEdit={(id: string) => { void queuedEditing.editQueuedInput(id) }}
-            onQueueReorder={(orderedIds: string[]) => { void reorderQueuedInputs(orderedIds) }}
-            onQueueSideChat={canOpenSideChat ? (id: string) => { void sendQueuedInputInSideChat(id) } : undefined}
-            onQueueSendNow={queuePaused ? (id: string) => { void sendQueuedNow(id) } : undefined}
-            onQueueResume={queuePaused ? () => { void resumeQueue() } : undefined}
-            paused={queuePaused}
-            editingQueuedInputId={queuedEditing.editingQueuedInputId}
+            {...dock}
             attachedAbove={showGoalRail}
           />
           {showGoalRail && currentGoal && (
@@ -1677,10 +1477,12 @@ function InputComposerCore({
               onClear={() => { void goalControls.clearGoal() }}
             />
           )}
-          <SideChatFeatureGuide
-            queuedInputs={visibleQueuedInputs}
-            onSendInSideChat={canOpenSideChat && !queuePaused ? (id: string) => { void sendQueuedInputInSideChat(id) } : undefined}
-          />
+          {!isSideChat && (
+            <SideChatFeatureGuide
+              queuedInputs={visibleQueuedInputs}
+              onSendInSideChat={queuePaused ? undefined : dock.onQueueSideChat}
+            />
+          )}
           </div>
         )}
         topAccessoryVisible={hasBackgroundActivityDock}
@@ -1874,7 +1676,7 @@ function InputComposerCore({
                     {!isWaitingApproval && !isWaitingInput && (
                       isBusyForInput ? (
                         canSend ? (
-                          <ComposerSubmitButton mode={queuedEditing.isEditingQueuedInput ? 'queue' : followUpMode} onClick={submitOrStopVoice} />
+                          <ComposerSubmitButton mode={followUpMode} onClick={submitOrStopVoice} />
                         ) : (
                           <ComposerSubmitButton
                             mode={stopping ? 'stopping' : 'stop'}
@@ -1996,7 +1798,7 @@ function InputComposerCore({
             submit={!isWaitingApproval && !isWaitingInput ? (
               isBusyForInput ? (
                 canSend ? (
-                  <ComposerSubmitButton mode={queuedEditing.isEditingQueuedInput ? 'queue' : followUpMode} onClick={submitOrStopVoice} />
+                  <ComposerSubmitButton mode={followUpMode} onClick={submitOrStopVoice} />
                 ) : (
                   <ComposerSubmitButton
                     mode={stopping ? 'stopping' : 'stop'}

@@ -25,11 +25,21 @@ export function resolveReplyImage(
   if (WEB_IMAGE.test(src)) {
     return { key: replyImageKey(src), src, title, address: src }
   }
-  const local = !remoteWorkspace && !isRemoteProjectKey(scope?.source?.connectionKey)
-  const workspacePath = scope?.workspacePath
-  if (!local || !workspacePath) return null
-  const path = workspaceImagePath(src, workspacePath)
-  if (!path) return null
+  if (!scope?.workspacePath || (scope.remoteWorkspace ?? remoteWorkspace) ||
+    isRemoteProjectKey(scope.source?.connectionKey) || isRemoteProjectKey(scope.projectId)) return null
+
+  const { workspacePath, effectiveWorkspacePath, source, threadId, projectId } = scope
+  const resolved = resolveConversationLink({ target: src, workspacePath: effectiveWorkspacePath || workspacePath })
+  if (resolved.kind !== 'file') return null
+  const path = resolved.absolutePath
+  if (threadId) {
+    if (!source) return null
+    const query = new URLSearchParams({ workspaceImage: workspacePath, ...source, threadId })
+    if (projectId) query.set('projectId', projectId)
+    const url = `${buildViewerUrlRenderer(path)}?${query}`
+    return { key: replyImageKey(url), src: url, revealPath: path, title }
+  }
+  if (!isWorkspaceImagePath(path, workspacePath)) return null
   return {
     key: replyImageKey(path),
     src: `${buildViewerUrlRenderer(path)}?workspaceImage=${encodeURIComponent(workspacePath)}`,
@@ -59,15 +69,10 @@ function replyImageKey(target: string): string {
   return `reply-image:${target}`
 }
 
-function workspaceImagePath(target: string, workspacePath: string): string | null {
-  const normalized = workspacePath.replace(/\\/g, '/')
-  const root = normalized.replace(/\/+$/, '')
-  const windowsPath = /^(?:[a-z]:\/|\/\/)/i.test(normalized)
-  const resolved = resolveConversationLink({ target, workspacePath })
-  if (resolved.kind !== 'file') return null
-  const path = resolved.absolutePath
-  const inside = windowsPath
-    ? path.toLowerCase().startsWith(root.toLowerCase() + '/')
-    : path.startsWith(root + '/')
-  return inside ? path : null
+export function isWorkspaceImagePath(path: string, workspacePath: string): boolean {
+  const file = path.replace(/\\/g, '/')
+  const root = workspacePath.replace(/\\/g, '/').replace(/\/+$/, '') + '/'
+  return /^(?:[a-z]:\/|\/\/)/i.test(root)
+    ? file.toLowerCase().startsWith(root.toLowerCase())
+    : file.startsWith(root)
 }

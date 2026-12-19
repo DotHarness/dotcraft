@@ -75,6 +75,7 @@ export function startDesktopWindow(
   ctx.disposers.push(
     bindViewerWindow(win, {
       getWorkspaceRoot: () => ctx.currentWorkspacePath,
+      getReplyImageConnection: key => ctx.workspaceConnections.get(key),
       getWorkspaceRoots: (root) => {
         if (!application.localProjects.has(root)) return [root]
         const details = getLocalProjectDetails(ctx.settings, root)

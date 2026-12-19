@@ -1,11 +1,25 @@
 import { useMemo } from 'react'
 import { useComposerPreferencesStore } from '../../stores/composerPreferencesStore'
 import type { ContextUsage } from '../../stores/contextUsage'
-import { useConversationStore } from '../../stores/conversationStore'
+import { getThreadConversation, useConversationStore } from '../../stores/conversationStore'
+import { captureThreadConnection } from '../../stores/threadConnectionStore'
+import type { TypedAppServerRequestApi } from '../../../shared/appServerBoundary'
 import type { ConversationTurn, QueuedTurnInput } from '../../types/conversation'
 import { isVisibleQueuedInput } from '../../utils/visibleUserMessage'
 
+export interface ComposerQueue {
+  threadId: string
+  activeTurnId: string | null
+  compacting: boolean
+  paused?: boolean
+  queuedInputs: QueuedTurnInput[]
+  getQueuedInputs: () => QueuedTurnInput[]
+  setQueuedInputs: (items: QueuedTurnInput[]) => void
+  request: TypedAppServerRequestApi['sendRequest']
+}
+
 export interface ComposerRuntime {
+  queue?: ComposerQueue
   turns: ConversationTurn[]
   running: boolean
   interrupting: boolean
@@ -15,38 +29,45 @@ export interface ComposerRuntime {
 }
 
 const NO_QUEUED_INPUTS: QueuedTurnInput[] = []
+const NO_TURNS: ConversationTurn[] = []
 
-export function useComposerRunState(external: boolean, runtime: ComposerRuntime | undefined) {
-  const turns = useConversationStore((s) => s.turns)
-  const turnStatus = useConversationStore((s) => s.turnStatus)
-  const activeTurnId = useConversationStore((s) => s.activeTurnId)
-  const pendingMessage = useConversationStore((s) => s.pendingMessage)
-  const allQueuedInputs = useConversationStore((s) => s.queuedInputs)
-  const queuedInputs = useMemo(() => allQueuedInputs.filter(isVisibleQueuedInput), [allQueuedInputs])
-  const interruptingTurnId = useConversationStore((s) => s.interruptingTurnId)
-  const maintenanceKind = useConversationStore((s) => s.maintenanceKind)
+export function useComposerRunState(threadId: string, external: boolean, runtime: ComposerRuntime | undefined) {
+  const turns = useConversationStore((s) => external ? runtime?.turns ?? NO_TURNS : s.turns)
+  const turnStatus = useConversationStore((s) => external ? (runtime?.running ? 'running' : 'idle') : s.turnStatus)
+  const activeTurnId = useConversationStore((s) => external ? runtime?.queue?.activeTurnId ?? null : s.activeTurnId)
+  const pendingMessage = useConversationStore((s) => external ? null : s.pendingMessage)
+  const queuedInputs = useConversationStore((s) => external ? runtime?.queue?.queuedInputs ?? NO_QUEUED_INPUTS : s.queuedInputs)
+  const stopping = useConversationStore((s) => external ? runtime?.interrupting === true : s.interruptingTurnId != null)
+  const compacting = useConversationStore((s) => external ? runtime?.queue?.compacting === true : s.maintenanceKind === 'compacting')
   const followUpPreference = useComposerPreferencesStore((state) => state.followUpQueueMode)
 
-  const isRunning = external ? runtime?.running === true : turnStatus === 'running'
-  const isWaitingApproval = !external && turnStatus === 'waitingApproval'
-  const isWaitingInput = !external && turnStatus === 'waitingInput'
-  const isMaintenanceActive = !external && maintenanceKind === 'compacting'
-  const lastTurnStatus = turns[turns.length - 1]?.status
-  const queuePaused = !external && turnStatus === 'idle' && lastTurnStatus === 'cancelled' && queuedInputs.length > 0
+  const conversation = external ? undefined : getThreadConversation(threadId) ?? useConversationStore
+  const queue: ComposerQueue | undefined = conversation ? {
+    threadId,
+    activeTurnId,
+    compacting,
+    queuedInputs,
+    getQueuedInputs: () => conversation.getState().queuedInputs,
+    setQueuedInputs: conversation.getState().setQueuedInputs,
+    request: captureThreadConnection(threadId).request
+  } : runtime?.queue
+  const visibleQueuedInputs = useMemo(() => queuedInputs.filter(isVisibleQueuedInput), [queuedInputs])
+  const isRunning = turnStatus === 'running' && !compacting
   return {
     turns,
-    historyTurns: runtime?.turns ?? turns,
     turnStatus,
     activeTurnId,
-    visiblePendingMessage: external ? null : pendingMessage,
-    visibleQueuedInputs: external ? NO_QUEUED_INPUTS : queuedInputs,
-    stopping: external ? runtime?.interrupting === true : interruptingTurnId != null,
+    visiblePendingMessage: pendingMessage,
+    visibleQueuedInputs,
+    stopping,
     isRunning,
-    isWaitingApproval,
-    isWaitingInput,
-    isMaintenanceActive,
-    isBusyForInput: isRunning || isMaintenanceActive,
-    queuePaused,
-    followUpMode: isRunning ? (runtime ? 'steer' as const : followUpPreference) : 'queue' as const
+    isWaitingApproval: turnStatus === 'waitingApproval',
+    isWaitingInput: turnStatus === 'waitingInput',
+    isMaintenanceActive: compacting,
+    isBusyForInput: isRunning || compacting,
+    queue,
+    queuePaused: turnStatus === 'idle' && !compacting && visibleQueuedInputs.length > 0
+      && (queue?.paused ?? turns.at(-1)?.status === 'cancelled'),
+    followUpPreference
   }
 }

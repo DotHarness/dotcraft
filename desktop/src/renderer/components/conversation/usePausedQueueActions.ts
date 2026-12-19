@@ -1,31 +1,40 @@
-import { useCallback } from 'react'
-import { useConversationStore } from '../../stores/conversationStore'
+import { useT } from '../../contexts/LocaleContext'
 import { addToast } from '../../stores/toastStore'
-import type { QueuedTurnInput } from '../../types/conversation'
+import { useChoiceDialog } from '../ui/ConfirmDialog'
+import type { ComposerQueue } from './useComposerRunState'
 
-/** Actions for a queue paused by an interrupted Turn: resume it, start one entry now, or clear it. */
-export function usePausedQueueActions(threadId: string, t: (key: string, vars?: Record<string, string | number>) => string) {
-  const startQueued = useCallback(async (queuedInputId?: string): Promise<void> => {
+export function usePausedQueueActions(queue: ComposerQueue | undefined, remove: (id: string) => Promise<void>) {
+  const choose = useChoiceDialog()
+  const t = useT()
+
+  async function startQueued(queuedInputId?: string): Promise<void> {
+    if (!queue) return
     try {
-      await window.api.appServer.sendRequest('turn/queue/start', { threadId, queuedInputId })
+      await queue.request('turn/queue/start', { threadId: queue.threadId, queuedInputId })
     } catch (err) {
       addToast(t('composer.queueStartFailed', { error: err instanceof Error ? err.message : String(err) }), 'error')
     }
-  }, [threadId, t])
+  }
 
-  const clearPausedQueue = useCallback(async (): Promise<void> => {
-    const userEntries = useConversationStore.getState().queuedInputs.filter((item) => !item.triggerKind)
-    for (const item of userEntries) {
-      const res = await window.api.appServer.sendRequest('turn/queue/remove', { threadId, queuedInputId: item.id }) as {
-        queuedInputs?: unknown[]
-      }
-      useConversationStore.getState().setQueuedInputs((res.queuedInputs ?? []) as QueuedTurnInput[])
+  async function confirmPausedSubmission(): Promise<boolean> {
+    if (!queue) return true
+    const userEntries = queue.getQueuedInputs().filter((item) => !item.triggerKind)
+    const choice = await choose({
+      title: t('composer.pausedQueueSubmit.title'),
+      message: t('composer.pausedQueueSubmit.description', { count: userEntries.length }),
+      confirmLabel: t('composer.pausedQueueSubmit.send'),
+      alternateLabel: t('composer.pausedQueueSubmit.clear'),
+      cancelLabel: t('common.cancel')
+    })
+    if (choice === 'alternate') {
+      for (const item of userEntries) await remove(item.id)
     }
-  }, [threadId])
+    return choice !== 'cancel'
+  }
 
   return {
-    resumeQueue: useCallback(() => startQueued(), [startQueued]),
-    sendQueuedNow: useCallback((queuedInputId: string) => startQueued(queuedInputId), [startQueued]),
-    clearPausedQueue
+    resumeQueue: () => startQueued(),
+    sendQueuedNow: (id: string) => startQueued(id),
+    confirmPausedSubmission
   }
 }

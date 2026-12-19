@@ -6,11 +6,15 @@ import { getThreadConnection } from '../../../stores/threadConnectionStore'
 import type { ConversationItem, ConversationTurn } from '../../../types/conversation'
 import { projectInputParts } from '../../../utils/inputPresentation'
 import { isVisibleUserMessage } from '../../../utils/visibleUserMessage'
-import { replyMessageImages } from './replyImages'
+import { isWorkspaceImagePath, replyMessageImages } from './replyImages'
 
 export interface ImageReadScope {
   source?: AppServerConnectionSource
   workspacePath?: string
+  effectiveWorkspacePath?: string
+  projectId?: string
+  threadId?: string
+  remoteWorkspace?: boolean
 }
 
 export const ImageReadScopeContext = createContext<ImageReadScope | null>(null)
@@ -48,18 +52,13 @@ function cachedLocalImageDataUrl(path: string, scope: ImageReadScope): string | 
 }
 
 export async function loadScopedImageDataUrl(path: string, scope: ImageReadScope): Promise<string> {
-  if (scope.workspacePath) {
-    const windows = /^[A-Za-z]:[\\/]|^\\\\/.test(scope.workspacePath)
-    const normalize = (value: string) => {
-      const normalized = value.replace(/\\/g, '/').replace(/\/+$/, '')
-      return windows ? normalized.toLowerCase() : normalized
-    }
-    if (!normalize(path).startsWith(normalize(scope.workspacePath) + '/')) throw new Error('Image belongs to a different workspace.')
+  if (!scope.source && scope.workspacePath && !isWorkspaceImagePath(path, scope.workspacePath)) {
+    throw new Error('Image belongs to a different workspace.')
   }
   const key = imageCacheKey(path, scope)
   const cached = localImageDataUrls.get(key)
   if (cached) return cached
-  const { dataUrl } = await window.api.workspace.readImageAsDataUrl({ path, ...scope })
+  const { dataUrl } = await window.api.workspace.readImageAsDataUrl({ path, source: scope.source, workspacePath: scope.workspacePath })
   if (!dataUrl) throw new Error('Image is unavailable.')
   localImageDataUrls.set(key, dataUrl)
   return dataUrl

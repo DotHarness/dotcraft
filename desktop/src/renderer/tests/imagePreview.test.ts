@@ -100,7 +100,9 @@ describe('conversation image gallery', () => {
       expect(gallery).toHaveLength(1)
       expect(gallery[0].revealPath).toBeUndefined()
       expect(await resolveGalleryImageSrc(gallery[0])).toBe('data:image/png;base64,QQ==')
-      expect(await loadScopedImageDataUrl(path, second)).toBe('data:image/png;base64,Qg==')
+      expect(await loadScopedImageDataUrl(path, {
+        ...second, threadId: 'worker', projectId: 'project', effectiveWorkspacePath: '/checkout', remoteWorkspace: true
+      })).toBe('data:image/png;base64,Qg==')
       expect(await loadScopedImageDataUrl(path, first)).toBe('data:image/png;base64,QQ==')
       expect(readImageAsDataUrl.mock.calls).toEqual([[{ path, ...first }], [{ path, ...second }]])
     } finally { vi.unstubAllGlobals() }

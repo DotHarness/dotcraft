@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useConversationStore } from '../../stores/conversationStore'
-import type { QueuedTurnInput } from '../../types/conversation'
+import { useRef, useState } from 'react'
+import type { ComposerQueue } from './useComposerRunState'
 import { queuedInputToComposerDraft, type ComposerDraftSnapshot } from '../../utils/composerHistory'
 import type { ComposerFollowUpResult } from '../../utils/composerFollowUp'
 
@@ -21,26 +20,20 @@ export function placeAtQueuedEditPosition(ids: readonly string[], id: string, po
   return [...rest.slice(0, index), id, ...rest.slice(index)]
 }
 
-export function useQueuedInputEditing({ threadId, applyDraft, onError }: {
-  threadId: string
+export function useQueuedInputEditing({ target, remove, reorder, applyDraft, onError }: {
+  target?: ComposerQueue
+  remove: (id: string) => Promise<void>
+  reorder: (ids: string[]) => Promise<void>
   applyDraft: (draft: ComposerDraftSnapshot) => void
   onError: (error: unknown) => void
 }) {
   const [editingQueuedInputId, setEditingQueuedInputId] = useState<string | null>(null)
-  const [isEditingQueuedInput, setIsEditingQueuedInput] = useState(false)
+  const [position, setPosition] = useState<QueuedEditPosition | null>(null)
   const editingRef = useRef<string | null>(null)
-  const positionRef = useRef<QueuedEditPosition | null>(null)
 
-  const clearEditPosition = useCallback((): void => {
-    positionRef.current = null
-    setIsEditingQueuedInput(false)
-  }, [])
-
-  useEffect(() => clearEditPosition, [threadId, clearEditPosition])
-
-  const editQueuedInput = useCallback(async (queuedInputId: string): Promise<void> => {
-    if (editingRef.current) return
-    const queue = useConversationStore.getState().queuedInputs
+  async function editQueuedInput(queuedInputId: string): Promise<void> {
+    if (!target || editingRef.current) return
+    const queue = target.getQueuedInputs()
     const index = queue.findIndex((item) => item.id === queuedInputId)
     const queued = queue[index]
     if (!queued || (queued.status !== 'queued' && queued.status !== 'guidancePending') || queued.triggerKind || queued.sentAsGoal === true) return
@@ -49,12 +42,8 @@ export function useQueuedInputEditing({ threadId, applyDraft, onError }: {
     setEditingQueuedInputId(queuedInputId)
     try {
       const draft = await queuedInputToComposerDraft(queued)
-      const res = await window.api.appServer.sendRequest('turn/queue/remove', { threadId, queuedInputId }) as {
-        queuedInputs?: unknown[]
-      }
-      useConversationStore.getState().setQueuedInputs((res.queuedInputs ?? []) as QueuedTurnInput[])
-      positionRef.current = { previousId: queue[index - 1]?.id ?? null, nextId: queue[index + 1]?.id ?? null }
-      setIsEditingQueuedInput(true)
+      await remove(queuedInputId)
+      setPosition({ previousId: queue[index - 1]?.id ?? null, nextId: queue[index + 1]?.id ?? null })
       applyDraft(draft)
     } catch (err) {
       onError(err)
@@ -62,25 +51,24 @@ export function useQueuedInputEditing({ threadId, applyDraft, onError }: {
       editingRef.current = null
       setEditingQueuedInputId(null)
     }
-  }, [applyDraft, onError, threadId])
+  }
 
-  /** Returns the edited submission to its original place in the queue. */
-  const placeEditedSubmission = useCallback(async (result: ComposerFollowUpResult): Promise<void> => {
-    const position = positionRef.current
-    clearEditPosition()
+  async function placeEditedSubmission(result: ComposerFollowUpResult): Promise<void> {
+    setPosition(null)
     const id = result?.queuedInput?.id
     const queuedInputs = result?.queuedInputs
     if (!position || !id || !queuedInputs) return
     const ids = queuedInputs.map((item) => item.id)
     const ordered = placeAtQueuedEditPosition(ids, id, position)
     if (ordered.every((value, index) => value === ids[index])) return
-    const res = await window.api.appServer.sendRequest('turn/queue/reorder', { threadId, orderedQueuedInputIds: ordered }) as {
-      queuedInputs?: unknown[]
-    }
-    useConversationStore.getState().setQueuedInputs((res.queuedInputs ?? []) as QueuedTurnInput[])
-  }, [clearEditPosition, threadId])
+    await reorder(ordered)
+  }
 
-  const hasEditPosition = useCallback((): boolean => positionRef.current !== null, [])
-
-  return { editingQueuedInputId, isEditingQueuedInput, editQueuedInput, placeEditedSubmission, hasEditPosition, clearEditPosition }
+  return {
+    editingQueuedInputId,
+    isEditingQueuedInput: position !== null,
+    editQueuedInput,
+    placeEditedSubmission,
+    clearEditPosition: () => setPosition(null)
+  }
 }

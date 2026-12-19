@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { AssistantMessageContent } from '../components/conversation/AssistantMessageContent'
-import { ImageReadScopeContext, type ImageReadScope } from '../components/conversation/imagePreview/galleryImages'
+import { collectConversationImages, ImageReadScopeContext, type ImageReadScope } from '../components/conversation/imagePreview/galleryImages'
 import { LocaleProvider } from '../contexts/LocaleContext'
 
 const workspacePath = '/workspace/project'
@@ -38,6 +38,37 @@ describe('local images in assistant replies', () => {
     fireEvent.click(inline)
     const preview = await screen.findByRole('dialog')
     expect(await within(preview).findByRole('img')).toHaveAttribute('src', inline.getAttribute('src'))
+  })
+
+  it.each([
+    { threadId: 'fork', projectId: undefined },
+    { threadId: 'worker', projectId: 'worker-project' }
+  ])('uses the $threadId working folder and owner for both inline and gallery images', ({ threadId, projectId }) => {
+    const scope = {
+      workspacePath, effectiveWorkspacePath: '/other/checkout', threadId, projectId,
+      source: { connectionKey: 'project-key', connectionId: 'current' }
+    }
+    const text = '![Diagram](figures/chart%201.png)\n\n![Source](/workspace/project/docs/output.jpg)'
+    renderReply(text, scope)
+    const image = screen.getByRole('img', { name: 'Diagram' })
+    const url = new URL(image.getAttribute('src')!)
+    expect(url.pathname).toBe('/other/checkout/figures/chart%201.png')
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      workspaceImage: workspacePath, ...scope.source, threadId, ...(projectId ? { projectId } : {})
+    })
+    const createdAt = '2026-10-01T00:00:00.000Z'
+    const gallery = collectConversationImages([{
+      threadId, id: 'turn', status: 'completed', startedAt: createdAt,
+      items: [{ id: 'message', type: 'agentMessage', text, createdAt }]
+    }], { scope, localFiles: true })
+    expect(gallery.map(item => item.src)).toEqual([
+      image.getAttribute('src'), screen.getByRole('img', { name: 'Source' }).getAttribute('src')
+    ])
+  })
+
+  it('does not fall back to the foreground when a side chat has no local connection', () => {
+    renderReply('![Worker](shot.png)', { workspacePath, threadId: 'worker', projectId: 'other' })
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
   })
 
   it('does not interpret a remote reply path as a local workspace file', () => {

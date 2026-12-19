@@ -18,7 +18,7 @@ export async function sendComposerFollowUp({
   clientUserMessageId?: string
   mode: FollowUpQueueMode
   threadId: string
-  identityWorkspacePath: string
+  identityWorkspacePath?: string
   activeTurnId: string | null
   input: InputPart[]
   request?: TypedAppServerRequestApi['sendRequest']

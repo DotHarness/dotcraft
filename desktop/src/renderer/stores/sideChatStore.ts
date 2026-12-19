@@ -1,11 +1,11 @@
 import { readAppServerErrorFields } from '../../shared/appServerError'
-import type { ClientRequestMethods, ThreadSummary } from '@dotcraft/sdk/contracts'
+import type { ClientRequestMethods, SessionThread, ThreadSummary } from '@dotcraft/sdk/contracts'
 import type { AppServerConnectionSource, AppServerResponseOptions } from '../../shared/appServerBoundary'
 import { create } from 'zustand'
 import type { DesktopTurnTrigger } from '../../shared/turnTriggers'
 import type { ComposerContextRecord } from '../../shared/composerContext'
 import type { ComposerDraftSegment } from '../types/composerDraft'
-import type { ComposerFileAttachment, ConversationTurn, ImageAttachment } from '../types/conversation'
+import type { ComposerFileAttachment, ConversationTurn, ImageAttachment, QueuedTurnInput } from '../types/conversation'
 import { buildComposerInputParts } from '../utils/composeInputParts'
 import { createOptimisticUserMessage } from '../utils/inputPresentation'
 import { markUserMessageSent } from '../utils/userMessageEntrance'
@@ -24,13 +24,12 @@ import { useThreadStore } from './threadStore'
 import { useComposerContextStore } from './composerContextStore'
 import { useComposerDraftStore } from './composerDraftStore'
 import { useConnectionStore } from './connectionStore'
-import { contextUsageAfterEvent, toContextUsage, type ContextUsage, type ContextUsageSnapshotInput } from './contextUsage'
+import { applySideChatEvent, restoredSideChatQueue } from './sideChatEvents'
+import { toContextUsage, type ContextUsage, type ContextUsageSnapshotInput } from './contextUsage'
 import type { PendingApproval, PendingUserInputRequest } from './conversationStore'
-import { isOptimisticTurn, removeRepresentedOptimisticTurns } from './optimisticMessages'
+import { isOptimisticTurn } from './optimisticMessages'
 import {
   appendLiveText,
-  applyTranscriptEvent,
-  isTerminalTurnEvent,
   restoreTranscript,
   transcriptEventThreadId,
   type TranscriptLiveText
@@ -56,6 +55,9 @@ export interface SideChat {
   createdAt: string
   status: SideChatStatus
   turns: ConversationTurn[]
+  queuedInputs?: QueuedTurnInput[]
+  queuePaused?: boolean
+  compacting?: boolean
   live: TranscriptLiveText | null
   contextUsage: ContextUsage | null
   providerId?: string
@@ -114,6 +116,7 @@ interface SideChatStore {
   archive(parentThreadId: string, threadId: string): Promise<void>
   /** Starts a turn, or guides the running one. */
   send(key: string, input: SideChatPrompt): Promise<void>
+  setQueuedInputs(key: string, inputs: QueuedTurnInput[]): void
   interrupt(key: string): Promise<void>
   /** Forgets a side chat locally and closes its tab, keeping the saved thread. */
   release(key: string): void
@@ -224,14 +227,20 @@ function queueDelta(key: string, itemId: unknown, delta: unknown): void {
 function onNotification(payload: RawNotificationPayload): void {
   const { method } = payload
   const params = (payload.params ?? {}) as Record<string, unknown>
-  const threadId = transcriptEventThreadId(params)
+  const updatedThread = method === 'thread/updated' ? params.thread as SessionThread : undefined
+  const threadId = updatedThread?.id ?? transcriptEventThreadId(params)
   const chat = threadId ? chatByThread(threadId) : undefined
   if (!chat) return
   if (chat.followed
     ? payload.connectionKey != null && payload.connectionKey !== chat.source?.connectionKey
     : payload.foreground === false) return
+  if (chat.source && payload.connectionId && payload.connectionId !== chat.source.connectionId) return
   const key = chat.key
 
+  if (updatedThread) {
+    update(key, (current) => ({ ...current, effectiveWorkspacePath: updatedThread.effectiveWorkspacePath }))
+    return
+  }
   if (method === 'thread/deleted') {
     useSideChatStore.getState().release(key)
     forgetAttached(chat.parentThreadId, threadId!)
@@ -242,43 +251,11 @@ function onNotification(payload: RawNotificationPayload): void {
     return
   }
   flushDeltas(key)
-  if (method === 'item/approval/resolved') {
-    const requestId = typeof params.requestId === 'string' ? params.requestId : null
-    update(key, (current) => ({
-      ...current,
-      pendingApprovals: current.pendingApprovals.filter((approval) => requestId != null && approval.requestId !== requestId)
-    }))
-    return
-  }
-  if (method === 'item/tool/requestUserInput/resolved') {
-    update(key, (current) => ({ ...current, pendingUserInput: null }))
-    return
-  }
   if (method === 'thread/readState/changed') {
     if (chat.followed) setFollowedReadState(key, params.readState)
     return
   }
-
-  update(key, (current) => {
-    const contextUsage = contextUsageAfterEvent(current.contextUsage, method, params)
-    return contextUsage === current.contextUsage ? current : { ...current, contextUsage }
-  })
-  const next = applyTranscriptEvent({ turns: chat.turns, live: chat.live }, method, params)
-  if (!next) return
-  const terminal = isTerminalTurnEvent(method)
-  update(key, (current) => ({
-    ...current,
-    turns: removeRepresentedOptimisticTurns(next.turns),
-    live: next.live,
-    ...(terminal
-      ? {
-          interruptingTurnId: null,
-          pendingApprovals: [],
-          pendingUserInput: null,
-          unread: current.unread || !isTabVisible(current)
-        }
-      : {})
-  }))
+  update(key, (current) => applySideChatEvent(current, method, params, isTabVisible))
 }
 
 function closeTab(chat: SideChat): void {
@@ -417,6 +394,7 @@ async function forkSideChat(
         ...current,
         threadId,
         identityWorkspacePath: result.thread?.workspacePath ?? current.identityWorkspacePath,
+        effectiveWorkspacePath: result.thread?.effectiveWorkspacePath,
         cwd: workspaceUpdate.cwd ?? cwd,
         ...reportedUsage(result.thread),
         status: current.status === 'starting' ? 'ready' : current.status,
@@ -537,6 +515,8 @@ async function resumeSideChat(key: string, threadId: string): Promise<string> {
   update(key, (current) => ({
     ...current,
     ...reportedUsage(result.thread),
+    ...restoredSideChatQueue(result.thread),
+    identityWorkspacePath: result.thread.workspacePath ?? current.identityWorkspacePath,
     status: 'ready',
     effectiveWorkspacePath: result.thread?.effectiveWorkspacePath,
     turns: timeline.turns,
@@ -701,8 +681,16 @@ export const useSideChatStore = create<SideChatStore>((set, get) => ({
     }
   },
 
+  setQueuedInputs(key, queuedInputs) {
+    update(key, (chat) => ({ ...chat, queuedInputs }))
+  },
+
   async interrupt(key) {
     const chat = get().chats.get(key)
+    if (chat?.compacting && chat.threadId) {
+      await request(key, 'thread/maintenance/interrupt', { threadId: chat.threadId })
+      return
+    }
     const turn = chat?.turns.at(-1)
     if (!chat?.threadId || !turn || isOptimisticTurn(turn) || !isSideChatRunning(chat)) return
     if (chat.interruptingTurnId === turn.id) return

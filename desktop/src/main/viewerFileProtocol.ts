@@ -1,8 +1,10 @@
+import type { ThreadReadResult } from '@dotcraft/sdk/contracts'
 import { protocol, net } from 'electron'
 import { createReadStream, promises as fs } from 'fs'
 import * as path from 'path'
 import { Readable } from 'stream'
 import { pathToFileURL } from 'url'
+import { sameFilePath } from '../shared/workspaceProjectKey'
 import { chatFolderContaining } from './chatFolders'
 import { isDefaultChatWorkspace } from './defaultChatWorkspace'
 import { mimeForExtension } from './viewerMime'
@@ -78,11 +80,18 @@ export function handleViewerFileRequest(request: Request, ownerId?: number): Pro
 async function handleViewerFileRequestWithContext(request: Request, context?: WindowFileAccess): Promise<Response> {
   try {
     const absPath = viewerUrlToPath(request.url)
-    const imageRoot = new URL(request.url).searchParams.get('workspaceImage')
+    const query = new URL(request.url).searchParams
+    const imageRoot = query.get('workspaceImage')
 
     if (!absPath) {
       return new Response(null, { status: 400 })
     }
+
+    const scopedImage = imageRoot !== null && query.has('threadId')
+      ? replyImageAccess(context, imageRoot, query)
+      : undefined
+    if (scopedImage === null) return new Response(null, { status: 403 })
+    if (scopedImage) context = scopedImage.context
 
     const remote = context?.getRemoteFiles?.()
     if (remote) {
@@ -96,20 +105,24 @@ async function handleViewerFileRequestWithContext(request: Request, context?: Wi
     }
 
     const epoch = context.authorizationEpoch
-    const insideWorkspace = await isPathInsideContextRoots(absPath, context)
     let filePath: string
     if (imageRoot !== null) {
-      if (!insideWorkspace || !path.isAbsolute(imageRoot)) return new Response(null, { status: 403 })
-      filePath = await fs.realpath(absPath)
-      if (!mimeForExtension(path.extname(filePath)).startsWith('image/') ||
-        !await isPathInsideWorkspace(filePath, imageRoot)) return new Response(null, { status: 403 })
+      if (!path.isAbsolute(imageRoot)) return new Response(null, { status: 403 })
+      filePath = await fs.realpath(absPath).catch(() => '')
+      if (!mimeForExtension(path.extname(filePath)).startsWith('image/')) return new Response(null, { status: 403 })
+      const insideWorkspace = await isPathInsideContextRoots(filePath, context)
+      const allowed = scopedImage
+        ? await scopedImage.allows(filePath, insideWorkspace)
+        : insideWorkspace && await isPathInsideWorkspace(filePath, imageRoot)
+      if (!allowed) return new Response(null, { status: 403 })
     } else {
+      const insideWorkspace = await isPathInsideContextRoots(absPath, context)
       const resolved = insideWorkspace ? absPath : await resolveAuthorizedExternalFile(absPath, context)
       if (!resolved) return new Response(null, { status: 403 })
       filePath = resolved
     }
     const stat = await fs.stat(filePath)
-    if (!stat.isFile() || !isWindowFileAccessValid(context, root, epoch)) {
+    if (!stat.isFile() || !isWindowFileAccessValid(context, root, epoch) || (scopedImage && !scopedImage.current())) {
       return new Response(null, { status: 403 })
     }
 
@@ -132,6 +145,35 @@ async function handleViewerFileRequestWithContext(request: Request, context?: Wi
     return net.fetch(pathToFileURL(filePath).toString())
   } catch {
     return new Response(null, { status: 500 })
+  }
+}
+
+function replyImageAccess(window: WindowFileAccess | undefined, workspace: string, query: URLSearchParams) {
+  const key = query.get('connectionKey')
+  const connectionId = query.get('connectionId')
+  const projectId = query.get('projectId')
+  const threadId = query.get('threadId')
+  if (!window || !key || !connectionId || !threadId) return null
+  const entry = window.getReplyImageConnection?.(key)
+  if (!entry || !entry.connected || entry.kind === 'remote' || entry.client.isRemoteHost ||
+    entry.client.connectionId !== connectionId || !sameFilePath(workspace, entry.workspacePath) ||
+    (projectId !== null && projectId !== entry.projectId)) return null
+
+  const context = scopedWindowFileAccess(window.ownerId, entry.workspacePath)
+  const current = () => window.getReplyImageConnection?.(key) === entry && entry.connected && entry.client.connectionId === connectionId
+  return {
+    context,
+    current,
+    async allows(file: string, insideProject: boolean) {
+      if (insideProject && entry.client.hasWarmThread(threadId)) return true
+      const result = await entry.client.sendRequest<ThreadReadResult>('thread/read', { threadId }).catch(() => null)
+      const thread = result?.thread
+      if (!thread || thread.id !== threadId || !sameFilePath(thread.workspacePath, entry.workspacePath)) return false
+      if (insideProject) return true
+      const inheritedCheckout = thread.attachedToThreadId && thread.configuration?.executionWorkspaceOverride
+      const checkout = thread.worktree?.path ?? inheritedCheckout
+      return !!checkout && sameFilePath(checkout, thread.effectiveWorkspacePath) && isPathInsideWorkspace(file, checkout)
+    }
   }
 }
 

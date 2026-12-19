@@ -73,7 +73,7 @@ export function reconcileQueuedSubmissions(state: State, queuedInputs: QueuedTur
   return { turns, queuedInputs, activeTurnId }
 }
 
-export function reconcileCanonicalSubmissions(turns: ConversationTurn[], queuedInputs: QueuedTurnInput[]): Update {
+export function reconcileCanonicalSubmissions(turns: ConversationTurn[], queuedInputs: QueuedTurnInput[]) {
   const ids = new Set(turns.flatMap(turn => turn.items.filter(item => item.type === 'userMessage' && !isOptimisticUserMessage(item))
     .map(item => item.clientUserMessageId).filter(Boolean)))
   return {

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { pathToFileURL } from 'url'
@@ -36,6 +36,7 @@ import {
   viewerRootsFor,
   viewerUrlToPath
 } from '../viewerFileProtocol'
+import type { WorkspaceConnectionEntry } from '../windows/windowTypes'
 import { registerWindowFileAccess, revokeWindowFileAccess } from '../windowFileAccess'
 import { resolveDefaultChatWorkspacePath } from '../defaultChatWorkspace'
 
@@ -158,6 +159,93 @@ describe('inline workspace images', () => {
     expect(await status(siblingImage)).toBe(403)
     expect(await status(externalImage)).toBe(403)
     expect(netFetchMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('side chat reply images', () => {
+  function fixture() {
+    const space = createTempDir()
+    const project = createTempDir()
+    const attached = createTempDir()
+    const worktree = createTempDir()
+    const source = { connectionKey: 'worker', connectionId: 'current' }
+    const client = {
+      connectionId: source.connectionId,
+      isRemoteHost: false,
+      hasWarmThread: (id: string) => id === 'worker-thread',
+      sendRequest: vi.fn(async (_method: string, { threadId }: { threadId: string }) => {
+        const header = { id: threadId, workspacePath: project, effectiveWorkspacePath: worktree }
+        if (threadId === 'worker-thread') return { thread: { ...header, worktree: { path: worktree } } }
+        if (threadId === 'fork') return { thread: {
+          ...header, attachedToThreadId: 'parent', configuration: { executionWorkspaceOverride: worktree }
+        } }
+        throw new Error('Unknown thread')
+      })
+    }
+    const entry = { projectId: 'worker-project', kind: 'local', workspacePath: project, connected: true, client }
+    release()
+    release = registerWindowFileAccess(OWNER, {
+      getWorkspaceRoot: () => space,
+      getWorkspaceRoots: root => root === project ? [project, attached] : [root],
+      getReplyImageConnection: key => key === source.connectionKey ? entry as unknown as WorkspaceConnectionEntry : undefined
+    })
+    for (const root of [space, project, attached, worktree]) writeFileSync(join(root, 'shot.png'), 'image')
+    const request = (file: string, overrides: Record<string, string> = {}) => {
+      const params = new URLSearchParams({ workspaceImage: project, ...source, threadId: 'worker-thread', projectId: entry.projectId, ...overrides })
+      if (overrides.threadId === 'fork') params.delete('projectId')
+      return new Request(`${buildViewerUrl(file)}?${params}`)
+    }
+    const status = async (file: string, overrides?: Record<string, string>) => (await handleViewerFileRequest(request(file, overrides))).status
+    return { space, project, attached, worktree, client, request, status }
+  }
+
+  it('serves the worker project, attached folder and actual checkout without granting general viewer access', async () => {
+    const { space, project, attached, worktree, status } = fixture()
+    for (const root of [project, attached, worktree]) {
+      const image = join(root, 'shot.png')
+      expect(await status(image)).toBe(200)
+      expect((await handleViewerFileRequest(new Request(buildViewerUrl(image)))).status).toBe(403)
+    }
+    expect(await status(join(worktree, 'shot.png'), { threadId: 'fork' })).toBe(200)
+    expect(await status(join(space, 'shot.png'))).toBe(403)
+  })
+
+  it('does not trust a claimed project or checkout, external grants, links, or a remote or stale connection', async () => {
+    const { project, worktree, client, status } = fixture()
+    const outside = createTempDir()
+    const other = join(outside, 'other.png')
+    writeFileSync(other, 'bytes')
+    await authorizeViewerFile(other, OWNER)
+    symlinkSync(outside, join(worktree, 'escape'), process.platform === 'win32' ? 'junction' : 'dir')
+    const text = join(project, 'not-an-image.txt')
+    writeFileSync(text, 'text')
+    expect(await status(other, { workspaceImage: outside })).toBe(403)
+    expect(await status(other)).toBe(403)
+    expect(await status(join(worktree, 'escape', 'other.png'))).toBe(403)
+    expect(await status(text)).toBe(403)
+    const image = join(project, 'shot.png')
+    expect(await status(image, { projectId: 'another' })).toBe(403)
+    expect(await status(image, { connectionId: 'stale' })).toBe(403)
+    expect(await status(image, { threadId: 'unknown' })).toBe(403)
+    client.isRemoteHost = true
+    expect(await status(image)).toBe(403)
+    expect(netFetchMock).not.toHaveBeenCalled()
+  })
+
+  it('does not share a worker image with a browser preview or a replaced connection', async () => {
+    const { space, worktree, request, client, status } = fixture()
+    const handle = vi.fn()
+    installViewerProtocolHandlerForSession({ protocol: { handle } } as unknown as Electron.Session, OWNER, space)
+    const image = join(worktree, 'shot.png')
+    expect((await handle.mock.calls[0][1](request(image))).status).toBe(403)
+    const read = client.sendRequest.getMockImplementation()!
+    client.sendRequest.mockImplementationOnce(async (...args) => {
+      const result = await read(...args)
+      client.connectionId = 'reconnected'
+      return result
+    })
+    expect(await status(image)).toBe(403)
+    expect(netFetchMock).not.toHaveBeenCalled()
   })
 })
 

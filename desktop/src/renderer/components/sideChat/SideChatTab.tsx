@@ -5,7 +5,7 @@ import { useT } from '../../contexts/LocaleContext'
 import { useAutoScroll } from '../../hooks/useAutoScroll'
 import { useShallow } from 'zustand/react/shallow'
 import { useConversationStore, type PendingApproval } from '../../stores/conversationStore'
-import { useThreadStore } from '../../stores/threadStore'
+import { captureThreadConnection } from '../../stores/threadConnectionStore'
 import { useConductorPreviewStore } from '../../stores/conductorPreviewStore'
 import { isSideChatRunning, useSideChatStore, type SideChat } from '../../stores/sideChatStore'
 import { addToast } from '../../stores/toastStore'
@@ -68,9 +68,14 @@ export function SideChatView({ chat, readOnly = false }: { chat: SideChat; readO
   const foregroundWorkspacePath = useConversationStore((state) => state.workspacePath)
   const workspacePath = chat.identityWorkspacePath ?? foregroundWorkspacePath
   const remoteWorkspace = chat.remoteWorkspace === true
-  const fileWorkspacePath = useThreadStore((state) => state.activeThread?.id === chat.parentThreadId
-    ? state.activeThread.effectiveWorkspacePath?.trim() || undefined
-    : undefined)
+  const imageScope = useMemo(() => ({
+    source: chat.source,
+    threadId: chat.threadId ?? undefined,
+    workspacePath: chat.identityWorkspacePath,
+    effectiveWorkspacePath: chat.effectiveWorkspacePath,
+    projectId: chat.followed?.projectId,
+    remoteWorkspace
+  }), [chat.source, chat.threadId, chat.identityWorkspacePath, chat.effectiveWorkspacePath, chat.followed?.projectId, remoteWorkspace])
   const focusRequest = useSideChatStore((state) => state.focusRequest?.key === chat.key ? state.focusRequest.nonce : undefined)
   const running = isSideChatRunning(chat)
   const expired = chat.status === 'expired'
@@ -100,18 +105,33 @@ export function SideChatView({ chat, readOnly = false }: { chat: SideChat; readO
     })
   }, [chat.key, t])
 
+  const queue = useMemo<ComposerRuntime['queue']>(() => {
+    if (chat.status !== 'ready' || !chat.threadId) return undefined
+    return {
+      threadId: chat.threadId,
+      activeTurnId: running ? chat.turns.at(-1)?.id ?? null : null,
+      compacting: chat.compacting === true,
+      paused: chat.queuePaused,
+      queuedInputs: chat.queuedInputs ?? [],
+      getQueuedInputs: () => useSideChatStore.getState().chats.get(chat.key)?.queuedInputs ?? [],
+      setQueuedInputs: (inputs) => useSideChatStore.getState().setQueuedInputs(chat.key, inputs),
+      request: captureThreadConnection(chat.threadId).request
+    }
+  }, [chat.status, chat.threadId, chat.key, chat.turns, chat.queuedInputs, chat.compacting, chat.queuePaused, running])
+
   const runtime = useMemo<ComposerRuntime>(() => ({
     turns: chat.turns,
+    queue,
     running,
     interrupting: chat.interruptingTurnId != null,
     onStop: stop,
     contextUsage: chat.contextUsage,
     // A remote project's providers are read only while that project is in the foreground.
     showsProviderUsage: !chat.followed || !remoteWorkspace
-  }), [chat.contextUsage, chat.followed, chat.interruptingTurnId, chat.turns, remoteWorkspace, running, stop])
+  }), [chat.contextUsage, chat.followed, chat.interruptingTurnId, chat.turns, queue, remoteWorkspace, running, stop])
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.key !== 'Escape' || !running || approvalRequest || chat.pendingUserInput) return
+    if (event.key !== 'Escape' || (!running && !chat.compacting) || approvalRequest || chat.pendingUserInput) return
     event.preventDefault()
     event.stopPropagation()
     stop()
@@ -119,70 +139,72 @@ export function SideChatView({ chat, readOnly = false }: { chat: SideChat; readO
 
   return (
     <ConversationFilesContext.Provider value={files}>
-      <div className={styles.root} data-conversation-surface="" data-side-chat={chat.key} onKeyDown={onKeyDown}>
-        <SideChatTranscript chat={chat} running={running} readOnly={readOnly} focusRequest={focusRequest} />
-        {chat.followed && chat.threadId && !readOnly && !expired && (
-          <ThreadPullRequests
-            threadId={chat.threadId}
-            workspacePath={chat.identityWorkspacePath ?? undefined}
-            followedProjectId={chat.followed.projectId}
-          />
-        )}
-        {readOnly ? null : expired ? (
-          <div className={styles.expired} role="status">
-            <span>{t('sideChat.expired')}</span>
-            <Button size="sm" variant="secondary" onClick={() => {
-              void useSideChatStore.getState().reconnect(chat.key).catch((error: unknown) => {
-                addToast(t('sideChat.openFailed', { error: error instanceof Error ? error.message : String(error) }), 'error')
-              })
-            }}>
-              {t('sideChat.reconnect')}
-            </Button>
-          </div>
-        ) : approvalRequest ? (
-          <ApprovalDecisionComposer key={approvalRequest.bridgeId} request={approvalRequest} showMascot={false} />
-        ) : chat.pendingUserInput ? (
-          <RequestUserInputComposer
-            request={chat.pendingUserInput}
-            onResolved={() => useSideChatStore.getState().resolveUserInput(chat.key)}
-            showMascot={false}
-          />
-        ) : (
-          <InputComposer
-            threadId={chat.key}
-            sessionThreadId={chat.threadId}
-            workspacePath={workspacePath}
-            fileWorkspacePath={fileWorkspacePath}
-            remoteWorkspace={remoteWorkspace}
-            minimalChrome
-            variant="sideChat"
-            placeholder={chat.followed ? undefined : t('sideChat.placeholder')}
-            submitOverride={submit}
-            runtime={runtime}
-            focusRequest={focusRequest}
-            dockPadding="0 12px"
-            {...(chat.followed ? {
-              modelName: modelControls.modelName,
-              providerId: modelControls.providerId,
-              providerOptions: modelControls.providerOptions,
-              modelOptions: modelControls.modelOptions,
-              modelCatalog: modelControls.modelCatalog,
-              reasoningValue: modelControls.reasoningValue,
-              speedValue: modelControls.speedValue,
-              modelLoading: modelControls.modelLoading,
-              modelDisabled: modelControls.modelDisabled,
-              modelListUnsupportedEndpoint: modelControls.modelListUnsupportedEndpoint,
-              modelCatalogError: modelControls.modelCatalogError,
-              modelCatalogErrorMessage: modelControls.modelCatalogErrorMessage,
-              onModelChange: modelControls.onModelChange,
-              onProviderChange: modelControls.onProviderChange,
-              onReasoningChange: modelControls.onReasoningChange,
-              onSpeedChange: modelControls.onSpeedChange,
-              onModelCatalogRetry: modelControls.onModelCatalogRetry
-            } : { providerId: chat.providerId })}
-          />
-        )}
-      </div>
+      <ImageReadScopeContext.Provider value={imageScope}>
+        <div className={styles.root} data-conversation-surface="" data-side-chat={chat.key} onKeyDown={onKeyDown}>
+          <SideChatTranscript chat={chat} running={running} readOnly={readOnly} focusRequest={focusRequest} />
+          {chat.followed && chat.threadId && !readOnly && !expired && (
+            <ThreadPullRequests
+              threadId={chat.threadId}
+              workspacePath={chat.identityWorkspacePath ?? undefined}
+              followedProjectId={chat.followed.projectId}
+            />
+          )}
+          {readOnly ? null : expired ? (
+            <div className={styles.expired} role="status">
+              <span>{t('sideChat.expired')}</span>
+              <Button size="sm" variant="secondary" onClick={() => {
+                void useSideChatStore.getState().reconnect(chat.key).catch((error: unknown) => {
+                  addToast(t('sideChat.openFailed', { error: error instanceof Error ? error.message : String(error) }), 'error')
+                })
+              }}>
+                {t('sideChat.reconnect')}
+              </Button>
+            </div>
+          ) : approvalRequest ? (
+            <ApprovalDecisionComposer key={approvalRequest.bridgeId} request={approvalRequest} showMascot={false} />
+          ) : chat.pendingUserInput ? (
+            <RequestUserInputComposer
+              request={chat.pendingUserInput}
+              onResolved={() => useSideChatStore.getState().resolveUserInput(chat.key)}
+              showMascot={false}
+            />
+          ) : (
+            <InputComposer
+              threadId={chat.key}
+              sessionThreadId={chat.threadId}
+              workspacePath={workspacePath}
+              fileWorkspacePath={chat.effectiveWorkspacePath}
+              remoteWorkspace={remoteWorkspace}
+              minimalChrome
+              variant="sideChat"
+              placeholder={chat.followed ? undefined : t('sideChat.placeholder')}
+              submitOverride={submit}
+              runtime={runtime}
+              focusRequest={focusRequest}
+              dockPadding="0 12px"
+              {...(chat.followed ? {
+                modelName: modelControls.modelName,
+                providerId: modelControls.providerId,
+                providerOptions: modelControls.providerOptions,
+                modelOptions: modelControls.modelOptions,
+                modelCatalog: modelControls.modelCatalog,
+                reasoningValue: modelControls.reasoningValue,
+                speedValue: modelControls.speedValue,
+                modelLoading: modelControls.modelLoading,
+                modelDisabled: modelControls.modelDisabled,
+                modelListUnsupportedEndpoint: modelControls.modelListUnsupportedEndpoint,
+                modelCatalogError: modelControls.modelCatalogError,
+                modelCatalogErrorMessage: modelControls.modelCatalogErrorMessage,
+                onModelChange: modelControls.onModelChange,
+                onProviderChange: modelControls.onProviderChange,
+                onReasoningChange: modelControls.onReasoningChange,
+                onSpeedChange: modelControls.onSpeedChange,
+                onModelCatalogRetry: modelControls.onModelCatalogRetry
+              } : { providerId: chat.providerId })}
+            />
+          )}
+        </div>
+      </ImageReadScopeContext.Provider>
     </ConversationFilesContext.Provider>
   )
 }
@@ -232,12 +254,9 @@ function SideChatTranscript({ chat, running, readOnly, focusRequest }: {
     (turnIds: readonly string[]) => <FollowedTurnArtifacts chatKey={chat.key} turnIds={turnIds} />,
     [chat.key]
   )
-  const imageScope = useMemo(() => ({
-    source: chat.source,
-    workspacePath: chat.identityWorkspacePath
-  }), [chat.source, chat.identityWorkspacePath])
+  const imageScope = useContext(ImageReadScopeContext)
   const getConversationImages = useCallback(
-    () => collectConversationImages(turns, { localFiles: !chat.remoteWorkspace, scope: imageScope }),
+    () => collectConversationImages(turns, { localFiles: !chat.remoteWorkspace, scope: imageScope ?? undefined }),
     [chat.remoteWorkspace, imageScope, turns]
   )
 
@@ -278,13 +297,11 @@ function SideChatTranscript({ chat, running, readOnly, focusRequest }: {
             <p className={styles.emptyBody}>{t('sideChat.emptyBody')}</p>
           </div>
         ) : (
-          <ImageReadScopeContext.Provider value={imageScope}>
-            <ConversationImagesContext.Provider value={getConversationImages}>
-              <TranscriptTurnsContext.Provider value={turns}>
-                <ConversationColumn className="dc-conversation-column-stack">{turnNodes}</ConversationColumn>
-              </TranscriptTurnsContext.Provider>
-            </ConversationImagesContext.Provider>
-          </ImageReadScopeContext.Provider>
+          <ConversationImagesContext.Provider value={getConversationImages}>
+            <TranscriptTurnsContext.Provider value={turns}>
+              <ConversationColumn className="dc-conversation-column-stack">{turnNodes}</ConversationColumn>
+            </TranscriptTurnsContext.Provider>
+          </ConversationImagesContext.Provider>
         )}
       </div>
       {showScrollButton && <ScrollToBottomButton onClick={jumpToBottom} working={running} />}

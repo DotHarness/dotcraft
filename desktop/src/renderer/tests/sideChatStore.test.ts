@@ -41,6 +41,7 @@ function chat(key: string) {
 beforeEach(() => {
   sendRequest = vi.fn(async (method: string) => {
     if (method === 'thread/fork') return { thread: { id: 'side-1' } }
+    if (method === 'thread/resume') return { thread: { id: 'side-1', queuedInputs: [] }, currentState: {} }
     if (method === 'turn/start') return { turn: { id: 'turn-1' } }
     return {}
   })
@@ -269,7 +270,7 @@ describe('side chats', () => {
     const turn = (id: string, items: unknown[] = []) => ({ id, threadId: 'side-1', status: 'completed', items })
     sendRequest.mockImplementation(async (method: string) => {
       if (method === 'thread/resume') return {
-        thread: { id: 'side-1' },
+        thread: { id: 'side-1', queuedInputs: [{ id: 'waiting', threadId: 'side-1', status: 'queued' }], runtime: { queuePaused: true } },
         currentState: {},
         initialTurnsPage: {
           data: [
@@ -287,6 +288,10 @@ describe('side chats', () => {
 
     const [opened] = useSideChatStore.getState().chats.values()
     expect(opened.turns.map((entry) => entry.id)).toEqual(['own-1', 'own-2'])
+    expect(opened.queuePaused).toBe(true)
+    expect(opened.queuedInputs?.map((item) => item.id)).toEqual(['waiting'])
+    emit('thread/queue/updated', { threadId: 'side-1', queuedInputs: [] })
+    expect(chat(opened.key).queuedInputs).toEqual([])
     expect(useDetailPanelStore.getState().getThreadState('parent').tabs.map((tab) => tab.id)).toContain(opened.tabId)
   })
 
@@ -387,6 +392,17 @@ describe('side chats', () => {
     expect(chat(key).contextUsage?.tokens).toBe(40_000)
     const report = (method: string, params: Record<string, unknown>): void =>
       notify?.({ method, params: { threadId: 'chat-b', ...params }, foreground: false, connectionKey: 'workspace-b' } as never)
+    const queued = { id: 'worker-queue', threadId: 'chat-b', status: 'queued', displayText: 'Verify the build' }
+    report('thread/queue/updated', { queuedInputs: [queued] })
+    notify?.({ method: 'thread/queue/updated', params: { threadId: 'chat-b', queuedInputs: [] }, foreground: false, connectionKey: 'workspace-x' } as never)
+    expect(chat(key).queuedInputs).toEqual([queued])
+    report('thread/status/changed', { runtime: { maintenanceKind: 'compacting' } })
+    expect(chat(key).compacting).toBe(true)
+    await useSideChatStore.getState().interrupt(key)
+    expect(sendConnectionRequest).toHaveBeenCalledWith('workspace-b', 'thread/maintenance/interrupt', { threadId: 'chat-b' },
+      undefined, expect.objectContaining({ connectionId: 'connection-b' }))
+    report('thread/status/changed', { runtime: {} })
+    expect(chat(key).compacting).toBe(false)
     report('item/usage/delta', { contextUsage: { ...USAGE, tokens: 90_000 } })
     expect(chat(key).contextUsage?.tokens).toBe(90_000)
     report('system/event', { kind: 'compacting', tokenCount: 95_000 })
