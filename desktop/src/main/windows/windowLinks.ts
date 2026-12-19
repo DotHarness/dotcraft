@@ -3,6 +3,7 @@ import { PAIRED_COMPUTERS_EVENT_CHANNEL } from '../pairedComputers/pairedCompute
 import { BrowserWindow } from 'electron'
 import {
   parseNewThreadDeepLink,
+  parsePluginDeepLink,
   parseSatelliteJoinDeepLink,
   parseWorkspaceOpenDeepLink,
   type NewThreadDeepLink
@@ -147,6 +148,17 @@ export function openPairingDeepLink(ctx: DesktopWindowRuntime, link: string): vo
   win.webContents.send(PAIRED_COMPUTERS_EVENT_CHANNEL, { kind: 'pairingLink', link })
 }
 
+export function openPluginDeepLink(ctx: DesktopWindowRuntime, url: string): void {
+  const win = ctx.mainWindow
+  if (!win || win.isDestroyed() || win.webContents.isLoading()) {
+    ctx.pendingPluginDeepLink = url
+    return
+  }
+  ctx.pendingPluginDeepLink = null
+  ctx.showWindowSafely(win)
+  win.webContents.send('app:open-plugin-url', url)
+}
+
 export function handleDesktopDeepLink(ctx: DesktopWindowRuntime, url: string): Promise<void> | null {
   const workspaceOpen = parseWorkspaceOpenDeepLink(url)
   if (workspaceOpen) return ctx.app.openDesktopWindow(workspaceOpen.workspacePath, workspaceOpen.threadId)
@@ -162,6 +174,12 @@ export function handleDesktopDeepLink(ctx: DesktopWindowRuntime, url: string): P
   const satelliteJoin = parseSatelliteJoinDeepLink(url)
   if (satelliteJoin) {
     return forwardSatelliteJoinDeepLink(satelliteJoin, ctx.satelliteJoinLinkWindow).then(() => undefined)
+  }
+
+  const pluginLink = parsePluginDeepLink(url)
+  if (pluginLink) {
+    ctx.openPluginDeepLink(pluginLink.url)
+    return Promise.resolve()
   }
 
   if (!ctx.isChromeSettingsDeepLink(url)) return null

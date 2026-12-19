@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   buildWorkspaceOpenDeepLink,
   findNewThreadDeepLink,
+  findPluginDeepLink,
   findSatelliteJoinDeepLink,
   findWorkspaceOpenDeepLink,
   parseNewThreadDeepLink,
+  parsePluginDeepLink,
   parseSatelliteJoinDeepLink,
   parseWorkspaceOpenDeepLink
 } from '../desktopDeepLink'
@@ -107,5 +109,16 @@ describe('new thread deep links', () => {
     ]) {
       expect(parseNewThreadDeepLink(value), value).toBeNull()
     }
+  })
+})
+
+describe('plugin deep links', () => {
+  it('parses plugin links and finds them in argv', () => {
+    const link = 'dotcraft://plugin/sample-plugin/oauth-callback?code=abc&state=xyz'
+    expect(parsePluginDeepLink(link)).toEqual({ pluginId: 'sample-plugin', url: link })
+    expect(findPluginDeepLink(['electron', '--flag', link])).toEqual({ pluginId: 'sample-plugin', url: link })
+    expect(parsePluginDeepLink('dotcraft://plugin/')).toBeNull()
+    expect(parsePluginDeepLink('dotcraft://plugin')).toBeNull()
+    expect(parsePluginDeepLink('https://plugin/sample-plugin/callback')).toBeNull()
   })
 })

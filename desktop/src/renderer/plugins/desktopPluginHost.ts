@@ -578,6 +578,9 @@ export function createDesktopPluginHost(
         await window.api.workspace.openExternalProject(externalProjectId(pluginId, trimmed))
       }
     },
+    network: {
+      fetch: (request) => window.api.desktopPlugins.fetch(request)
+    },
     satellites: createDesktopPluginSatellites(scope),
     remoteToolHost: createDesktopPluginRemoteToolHost(scope),
     screenView: createDesktopPluginScreenView(scope),

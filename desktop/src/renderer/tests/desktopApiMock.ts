@@ -132,6 +132,7 @@ export function installDesktopApiMock(overrides: ApiOverrides<Api>): Api {
     window: {
       onOpenThread: () => () => undefined,
       onOpenNewChat: () => () => undefined,
+      onOpenPluginUrl: () => () => undefined,
       onOpenWhatsNew: () => () => undefined,
       onVisibilityChanged: () => () => undefined,
       getVisibilityState: () => Promise.resolve({ minimized: false, visible: true, focused: true }),

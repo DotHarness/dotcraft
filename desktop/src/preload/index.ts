@@ -440,6 +440,14 @@ ipcRenderer.on('app:open-new-chat', (_event: Electron.IpcRendererEvent, payload:
   else pendingOpenNewChat = payload
 })
 
+let openPluginUrlToken = 0
+let activeOpenPluginUrlCallback: ((url: string) => void) | null = null
+let pendingOpenPluginUrl: string | null = null
+ipcRenderer.on('app:open-plugin-url', (_event: Electron.IpcRendererEvent, url: string) => {
+  if (activeOpenPluginUrlCallback) activeOpenPluginUrlCallback(url)
+  else pendingOpenPluginUrl = url
+})
+
 let pinnedThreadIdsChangedToken = 0
 let activePinnedThreadIdsChangedCallback: ((payload: PinnedThreadIdsChangedPayload) => void) | null = null
 ipcRenderer.on(
@@ -799,6 +807,19 @@ const api = {
       }
     },
 
+    onOpenPluginUrl(callback: (url: string) => void): () => void {
+      const token = ++openPluginUrlToken
+      activeOpenPluginUrlCallback = callback
+      const pending = pendingOpenPluginUrl
+      pendingOpenPluginUrl = null
+      if (pending) callback(pending)
+      return () => {
+        if (openPluginUrlToken === token) {
+          activeOpenPluginUrlCallback = null
+        }
+      }
+    },
+
     onOpenWhatsNew(callback: () => void): () => void {
       const token = ++openWhatsNewToken
       activeOpenWhatsNewCallback = callback
@@ -967,6 +988,9 @@ const api = {
     },
     removeModule(params: { pluginId: string; revision: string; sourceKey?: string }): Promise<{ ok: boolean }> {
       return ipcRenderer.invoke('desktop-plugin:remove-module', params)
+    },
+    fetch(request: import('@dotcraft/plugin').DesktopPluginHttpRequest): Promise<import('@dotcraft/plugin').DesktopPluginHttpResponse> {
+      return ipcRenderer.invoke('desktop-plugin:fetch', request)
     }
   },
 

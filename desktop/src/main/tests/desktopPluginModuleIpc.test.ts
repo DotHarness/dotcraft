@@ -33,7 +33,7 @@ vi.mock('../desktopPluginArtifactCache', async () => {
   }
 })
 import { desktopPluginSourceKey } from '../desktopPluginArtifactCache'
-import { registerDesktopPluginModuleIpc, unregisterDesktopPluginModuleIpc } from '../desktopPluginModuleIpc'
+import { registerDesktopPluginModuleIpc, unregisterDesktopPluginModuleIpc, validatePluginHttpUrl } from '../desktopPluginModuleIpc'
 import { createWindowIpcMain, type WindowIpcMain } from '../windowIpc'
 
 const scopes: { owner: BrowserWindow; ipc: WindowIpcMain }[] = []
@@ -122,5 +122,14 @@ describe('Desktop extension IPC window ownership', () => {
     release('/downloaded/artifact')
     await expect(request).rejects.toThrow('source changed')
     expect(mocks.registerRoute).not.toHaveBeenCalled()
+  })
+
+  it('validates plugin HTTP URLs to allow https and loopback http only', () => {
+    expect(validatePluginHttpUrl('https://service.example.com/api').toString()).toBe('https://service.example.com/api')
+    expect(validatePluginHttpUrl('http://127.0.0.1:5080/health').toString()).toBe('http://127.0.0.1:5080/health')
+    expect(validatePluginHttpUrl('http://localhost:5080').toString()).toBe('http://localhost:5080/')
+    expect(() => validatePluginHttpUrl('http://service.example.com/api')).toThrow('https://')
+    expect(() => validatePluginHttpUrl('file:///etc/passwd')).toThrow('https://')
+    expect(() => validatePluginHttpUrl('')).toThrow('required')
   })
 })

@@ -38,12 +38,14 @@ import { Slider } from '../components/ui/Slider'
 import { Spinner } from '../components/ui/Spinner'
 
 import { DesktopPluginRuntime } from './desktopPluginLifecycle'
+import { clearPendingDesktopPluginUrls, dispatchDesktopPluginDeepLink, flushPendingDesktopPluginUrls } from './desktopPluginOpenUrl'
 import { clearDesktopPluginError, observeDesktopPluginSource, reportDesktopPluginError } from './desktopPluginSource'
 export { DesktopPluginRuntime } from './desktopPluginLifecycle'
 export type { DesktopPluginRuntimeDependencies } from './desktopPluginLifecycle'
 
 let runtime: DesktopPluginRuntime | null = null
 let unsubscribeStore: (() => void) | null = null
+let unsubscribePluginUrl: (() => void) | null = null
 
 export function startDesktopPluginRuntime(): () => void {
   if (runtime) return stopDesktopPluginRuntime
@@ -96,16 +98,23 @@ export function startDesktopPluginRuntime(): () => void {
     registerModule: (params) => window.api.desktopPlugins.registerModule(params),
     removeModule: (params) => window.api.desktopPlugins.removeModule(params),
     onError: (pluginId, error) => reportDesktopPluginError(pluginId, error),
-    onActivated: clearDesktopPluginError,
+    onActivated: (pluginId) => {
+      clearDesktopPluginError(pluginId)
+      flushPendingDesktopPluginUrls()
+    },
     importModule: (url) => import(/* @vite-ignore */ url)
   })
   unsubscribeStore = observeDesktopPluginSource(runtime)
+  unsubscribePluginUrl = window.api.window.onOpenPluginUrl((url) => dispatchDesktopPluginDeepLink(url))
   return stopDesktopPluginRuntime
 }
 
 export function stopDesktopPluginRuntime(): void {
   unsubscribeStore?.()
   unsubscribeStore = null
+  unsubscribePluginUrl?.()
+  unsubscribePluginUrl = null
+  clearPendingDesktopPluginUrls()
   const activeRuntime = runtime
   runtime = null
   if (activeRuntime) void activeRuntime.stop()

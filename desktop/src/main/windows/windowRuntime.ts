@@ -1,6 +1,6 @@
 import { BrowserWindow } from 'electron'
 import type { ConnectionStatusPayload } from '../../shared/connectionStatus'
-import { findNewThreadDeepLink, findWorkspaceOpenDeepLink } from '../../shared/desktopDeepLink'
+import { findNewThreadDeepLink, findPluginDeepLink, findWorkspaceOpenDeepLink } from '../../shared/desktopDeepLink'
 import { normalizeWorkspaceProjectKey } from '../../shared/workspaceProjectKey'
 import type { WorkspaceStatusPayload } from '../../shared/workspaceSetup'
 import type { DesktopApplicationServices } from '../desktopApplicationServices'
@@ -59,6 +59,7 @@ export interface DesktopWindowState {
   restoreLastSession: boolean
   pendingChromeSettingsDeepLink: boolean
   pendingPairingLink: string | null
+  pendingPluginDeepLink: string | null
   pendingWorkspaceOpenThread: { projectKey: string; threadId: string } | null
   pendingNewThreadLink: ReturnType<typeof findNewThreadDeepLink>
   prewarmedAppServer: {
@@ -151,6 +152,7 @@ export function createWindowRuntime(app: DesktopApplicationServices, argv: strin
     restoreLastSession: false,
     pendingChromeSettingsDeepLink: false,
     pendingPairingLink: null,
+    pendingPluginDeepLink: findPluginDeepLink(argv)?.url ?? null,
     pendingWorkspaceOpenThread: workspaceLink?.threadId
       ? { projectKey: normalizeWorkspaceProjectKey(workspaceLink.workspacePath), threadId: workspaceLink.threadId }
       : null,

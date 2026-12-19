@@ -617,6 +617,26 @@ export interface DesktopPluginExternalProjectRegistration {
   readonly identityWorkspacePath?: string;
 }
 
+export interface DesktopPluginHttpRequest {
+  readonly url: string;
+  readonly method?: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly body?: string;
+  readonly timeoutMs?: number;
+}
+
+export interface DesktopPluginHttpResponse {
+  readonly ok: boolean;
+  readonly status: number;
+  readonly statusText: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: string;
+}
+
+export interface DesktopPluginNetwork {
+  fetch(request: DesktopPluginHttpRequest): Promise<DesktopPluginHttpResponse>;
+}
+
 export interface DesktopPluginWorkspaceReader {
   listLocalProjects(): Promise<readonly DesktopPluginLocalProject[]>;
   /** Reads an image attachment from its owning local or remote workspace as a data URL. Other paths are rejected. */
@@ -735,6 +755,7 @@ export interface DesktopPluginHost {
   readonly mcp: DesktopPluginMcp;
   readonly settings: DesktopPluginSettings;
   readonly workspaces: DesktopPluginWorkspaceReader;
+  readonly network: DesktopPluginNetwork;
   readonly oratorio: DesktopPluginOratorio;
   readonly satellites: DesktopPluginSatellites;
   readonly remoteToolHost: DesktopPluginRemoteToolHost;

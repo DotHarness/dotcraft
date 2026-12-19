@@ -115,3 +115,30 @@ export function findSatelliteJoinDeepLink(argv: readonly string[]): SatelliteJoi
   }
   return null
 }
+
+export interface PluginDeepLink {
+  pluginId: string
+  url: string
+}
+
+export function parsePluginDeepLink(value: string): PluginDeepLink | null {
+  try {
+    const parsed = new URL(value)
+    if (parsed.protocol !== 'dotcraft:' || parsed.hostname !== 'plugin') return null
+    const segments = parsed.pathname.split('/').filter(Boolean)
+    if (segments.length === 0) return null
+    const pluginId = decodeURIComponent(segments[0]).trim()
+    if (!pluginId) return null
+    return { pluginId, url: value }
+  } catch {
+    return null
+  }
+}
+
+export function findPluginDeepLink(argv: readonly string[]): PluginDeepLink | null {
+  for (const value of argv) {
+    const parsed = parsePluginDeepLink(value)
+    if (parsed) return parsed
+  }
+  return null
+}

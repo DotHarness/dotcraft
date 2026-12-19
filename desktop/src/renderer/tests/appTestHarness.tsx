@@ -300,7 +300,8 @@ function installApi(
         onVisibilityChanged: onWindowVisibilityChanged,
         onOpenChromeSettings: vi.fn(() => vi.fn()),
         onOpenThread: vi.fn(() => vi.fn()),
-        onOpenNewChat: vi.fn(() => vi.fn())
+        onOpenNewChat: vi.fn(() => vi.fn()),
+        onOpenPluginUrl: vi.fn(() => vi.fn())
       },
       appServer: {
         sendRequest: appServerSendRequest,

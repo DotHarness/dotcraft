@@ -54,7 +54,8 @@ export function startDesktopWindow(
       ctx.pendingWorkspaceOpenThread ||
       ctx.pendingNewThreadLink ||
       ctx.pendingChromeSettingsDeepLink ||
-      ctx.pendingPairingLink
+      ctx.pendingPairingLink ||
+      ctx.pendingPluginDeepLink
     )
   })
   const status = ctx.getWorkspaceStatusForRenderer(workspace)
@@ -188,6 +189,7 @@ export function startDesktopWindow(
     }
     if (ctx.pendingChromeSettingsDeepLink) ctx.openChromeSettingsFromDeepLink()
     if (ctx.pendingPairingLink) ctx.openPairingDeepLink(ctx.pendingPairingLink)
+    if (ctx.pendingPluginDeepLink) ctx.openPluginDeepLink(ctx.pendingPluginDeepLink)
   })
   if (import.meta.env.DEV) {
     void win.loadURL('http://localhost:5173')
