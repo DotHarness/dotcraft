@@ -128,9 +128,7 @@ internal sealed class OpenAIResponsesToolSearchChatClient : IChatClient
             ?? requestContext?.Diagnostics
             ?? CurrentDiagnosticsLocal.Value;
         RecordPromptCacheRequestShape(traceCollector, preparedResponse.RequestShape);
-        var sdkUpdates = preparedResponse.Updates;
-        if (traceCollector != null)
-            sdkUpdates = RecordProviderResponseDiagnostics(sdkUpdates, traceCollector, cancellationToken);
+        var sdkUpdates = ObserveResponsesAsync(preparedResponse.Updates, traceCollector, isCodex, cancellationToken);
         var latestDeadline = ResponsesToolSearchMapper.TryReadLatestReasoningDeadline(canonicalInput?.Input);
         var reasoning = new ResponsesReasoningStream();
         sdkUpdates = reasoning.TrackAsync(sdkUpdates, cancellationToken);
@@ -327,16 +325,33 @@ internal sealed class OpenAIResponsesToolSearchChatClient : IChatClient
         }
     }
 
-    private static async IAsyncEnumerable<StreamingResponseUpdate> RecordProviderResponseDiagnostics(
+    private static async IAsyncEnumerable<StreamingResponseUpdate> ObserveResponsesAsync(
         IAsyncEnumerable<StreamingResponseUpdate> updates,
-        IModelRuntimeDiagnostics traceCollector,
+        IModelRuntimeDiagnostics? traceCollector,
+        bool isSubscriptionBackend,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var output = new ResponsesOutputDiagnostics();
+        var output = traceCollector is null ? null : new ResponsesOutputDiagnostics();
         await foreach (var update in updates.WithCancellation(cancellationToken).ConfigureAwait(false))
         {
-            output.Observe(update);
-            RecordProviderResponseDiagnostic(update, traceCollector, output);
+            if (traceCollector != null)
+            {
+                output!.Observe(update);
+                RecordProviderResponseDiagnostic(update, traceCollector, output);
+            }
+            if (update is StreamingResponseErrorUpdate or StreamingResponseFailedUpdate)
+            {
+                if (ResponsesStreamError.Read(update, isSubscriptionBackend) is not { } failure)
+                    continue;
+                var sessionKey = ProviderRequestContextScope.Current?.ConversationIdentity.CurrentThreadId;
+                if (traceCollector != null && !string.IsNullOrWhiteSpace(sessionKey))
+                {
+                    var response = (update as StreamingResponseFailedUpdate)?.Response;
+                    RecordProviderError(traceCollector, sessionKey, failure.ProviderErrorCode, failure.Message,
+                        update.GetType().Name, response?.Id, response?.Model);
+                }
+                throw new ProviderFailureException(failure, new InvalidOperationException(failure.Message));
+            }
             yield return update;
         }
     }
@@ -378,25 +393,6 @@ internal sealed class OpenAIResponsesToolSearchChatClient : IChatClient
                     failed.Response,
                     metadataExtractionFailed: failed.Response == null,
                     output: output.Summarize(failed.Response));
-                if (failed.Response?.Error != null)
-                {
-                    RecordProviderError(
-                        traceCollector,
-                        sessionKey,
-                        failed.Response.Error.Code.ToString(),
-                        failed.Response.Error.Message,
-                        "StreamingResponseFailedUpdate",
-                        failed.Response.Id,
-                        failed.Response.Model);
-                }
-                break;
-            case StreamingResponseErrorUpdate error:
-                RecordProviderError(
-                    traceCollector,
-                    sessionKey,
-                    error.Code,
-                    error.Message,
-                    "StreamingResponseErrorUpdate");
                 break;
         }
     }

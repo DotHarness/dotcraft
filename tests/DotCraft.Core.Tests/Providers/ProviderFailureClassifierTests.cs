@@ -47,6 +47,25 @@ public sealed class ProviderFailureClassifierTests
     }
 
     [Fact]
+    public void OpenAI_SubscriptionThrottleUsesTextAdviceWithoutAHeader()
+    {
+        var failure = Classify(true, 429, """{"error":{"message":"Please try again in 2s."}}""");
+
+        Assert.Equal(ProviderFailureKind.RateLimitExceeded, failure.Kind);
+        Assert.Equal(TimeSpan.FromSeconds(2), failure.ServerRetryAfter);
+    }
+
+    [Fact]
+    public void OpenAI_CapacityRejectionHonorsRetryAfter()
+    {
+        var failure = Classify(true, 503, """{"error":{"code":"server_is_overloaded"}}""", retryAfter: "12");
+
+        Assert.Equal(ProviderFailureKind.ServerOverloaded, failure.Kind);
+        Assert.Equal(TimeSpan.FromSeconds(12), failure.ServerRetryAfter);
+        Assert.False(failure.IsTerminal);
+    }
+
+    [Fact]
     public void OpenAI_PreservesContextClassificationFromExceptionMessage()
     {
         var response = new FakePipelineResponse(400, "{}", new Dictionary<string, string>());
@@ -58,10 +77,21 @@ public sealed class ProviderFailureClassifierTests
         Assert.Equal(400, failure.HttpStatus);
     }
 
+    [Fact]
+    public void OpenAI_PreservesUnknownCodeAndReasonWithMalformedType()
+    {
+        var failure = Classify(false, 400, """{"error":{"code":"future.Code","type":{},"message":"  Invalid input.  "}}""");
+
+        Assert.Equal(ProviderFailureKind.BadRequest, failure.Kind);
+        Assert.Equal("future.Code", failure.ProviderErrorCode);
+        Assert.Equal("Invalid input.", failure.Message);
+    }
+
     [Theory]
     [InlineData("", false)]
     [InlineData("{\"error\":{\"message\":\" \\n\\t \"}}", false)]
     [InlineData("<html>private upstream response</html>", false)]
+    [InlineData("""{"error":{"message":"\ud800"}}""", false)]
     [InlineData("{\"error\":{\"code\":{},\"message\":{\"private\":\"upstream response\"}}}", false)]
     [InlineData("", true)]
     public void OpenAI_UsesStatusFallbackForUnavailableStructuredReason(string body, bool unreadable)

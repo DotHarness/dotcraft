@@ -1,17 +1,15 @@
 using Microsoft.Extensions.AI;
-using DotCraft.Sessions;
 
 namespace DotCraft.Agents;
 
 public sealed partial class StreamingFunctionInvokingChatClient
 {
     private static async Task<bool> NotifyAndWaitForStreamRetryAsync(
-        ProviderFailure failure, Exception exception, int attempt, int budget, CancellationToken ct)
+        ModelStreamRetryState retries, ProviderFailure failure, Exception exception, int limit, CancellationToken ct)
     {
-        ModelStreamRetryRuntimeScope.Current?.NotifyRetry(new ModelStreamRetryNotification(attempt, budget, exception, failure));
         using var interruptWindow = InstantInterruptWindow.TryOpen(ct);
         using var waitCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var wait = ProviderFailureCapture.WaitForRetryAsync(failure, attempt, waitCancellation.Token);
+        var wait = retries.NotifyAndWaitAsync(failure, exception, limit, waitCancellation.Token);
         if (interruptWindow is null || !await interruptWindow.InterruptsAsync(wait).ConfigureAwait(false))
         {
             await wait.ConfigureAwait(false);

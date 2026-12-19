@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using DotCraft.Agents;
 using DotCraft.Auth.OpenAI;
 using DotCraft.Configuration;
+using DotCraft.Tracing;
 using Microsoft.Extensions.AI;
 using Xunit;
 
@@ -66,6 +67,113 @@ public sealed class ChatGptResponsesWebSocketProviderTests : IAsyncLifetime
         Assert.Equal(
             useResponsesLite,
             metadata.ContainsKey("ws_request_header_x_openai_internal_codex_responses_lite"));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task StreamRejection_PreservesProviderReasonAndRetryAdvice(bool lite, bool afterOutput)
+    {
+        _server.Respond = async (connection, _) =>
+        {
+            if (afterOutput)
+            {
+                await connection.SendAsync(FakeResponsesWebSocketServer.Created("resp_busy"));
+                await connection.SendAsync(FakeResponsesWebSocketServer.Delta("partial"));
+            }
+            var rejection = new JsonObject
+            {
+                ["type"] = "error",
+                ["error"] = new JsonObject
+                {
+                    ["code"] = "server_is_overloaded",
+                    ["message"] = "The server is busy.",
+                    ["headers"] = new JsonObject { ["retry-after"] = "2", ["x-request-id"] = "req_busy" }
+                },
+                ["headers"] = new JsonObject { ["retry-after"] = "12" }
+            };
+            if (afterOutput)
+                rejection["status_code"] = 503;
+            await connection.SendAsync(rejection);
+        };
+        var identity = new ProviderConversationIdentity(
+            "thread-ws", "thread-ws", null, null, "turn-1", "window-1", ProviderRequestKind.Turn, 1, "appserver", null);
+        var diagnostics = new RecordingDiagnostics();
+        using var scope = ProviderRequestContextScope.Push(new ProviderRequestContext(identity, Diagnostics: diagnostics));
+        using var attempt = ModelStreamAttemptRuntimeScope.Begin(1);
+        using var client = _provider.GetOpenAIResponsesChatClient(Runtime(lite));
+
+        var exception = await Assert.ThrowsAsync<ProviderFailureException>(() =>
+            client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")]));
+
+        var failure = exception.Failure;
+        Assert.Equal(ProviderFailureKind.ServerOverloaded, failure.Kind);
+        Assert.Equal(afterOutput ? 503 : (int?)null, failure.HttpStatus);
+        Assert.False(failure.IsTerminal);
+        Assert.Equal(TimeSpan.FromSeconds(2), failure.ServerRetryAfter);
+        Assert.Equal("req_busy", failure.RequestId);
+        Assert.Equal("The server is busy.", failure.Message);
+        var error = Assert.Single(diagnostics.Events, e => e.Name == "provider.error").Properties;
+        Assert.Equal("server_is_overloaded", error["errorCode"]);
+        Assert.Equal(failure.Message, error["message"]);
+        Assert.True(ModelStreamAttemptRuntimeScope.Current!.SwitchToFallbackTransport!());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FlatRejection_HasTheSameReasonBeforeAndAfterOutput(bool afterOutput)
+    {
+        _server.Respond = async (connection, _) =>
+        {
+            if (afterOutput)
+            {
+                await connection.SendAsync(FakeResponsesWebSocketServer.Created("resp_test"));
+                await connection.SendAsync(FakeResponsesWebSocketServer.Delta("partial"));
+            }
+            await connection.SendAsync(new JsonObject
+            {
+                ["type"] = "error", ["status"] = 503, ["code"] = "model_not_found", ["message"] = "Unknown model"
+            });
+        };
+        using var attempt = ModelStreamAttemptRuntimeScope.Begin(1);
+        using var client = _provider.CreateChatClient(Runtime(useResponsesLite: true));
+
+        var exception = await Assert.ThrowsAnyAsync<Exception>(() =>
+            client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")]));
+        var failure = client.GetService<IProviderFailureClassifier>()!.ClassifyCaptured(exception);
+
+        Assert.Equal(ProviderFailureKind.BadRequest, failure.Kind);
+        Assert.Equal("model_not_found", failure.ProviderErrorCode);
+        Assert.Equal("Unknown model", failure.Message);
+        Assert.Equal(503, failure.HttpStatus);
+    }
+
+    [Fact]
+    public async Task UnknownNotification_DoesNotEndTheStream()
+    {
+        _server.Respond = async (connection, frame) =>
+        {
+            await connection.SendAsync(new JsonObject
+            {
+                ["type"] = "error",
+                ["error"] = new JsonObject { ["code"] = "unrecognized_notification" }
+            });
+            await FakeResponsesWebSocketServer.RespondWithMessageAsync(connection, frame);
+        };
+        using var client = _provider.GetOpenAIResponsesChatClient(Runtime(useResponsesLite: true));
+
+        var result = await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")]);
+
+        Assert.Equal("ok", result.Text);
+    }
+
+    private sealed class RecordingDiagnostics : IModelRuntimeDiagnostics
+    {
+        public List<ModelRuntimeDiagnostic> Events { get; } = [];
+        public void Record(ModelRuntimeDiagnostic diagnostic) => Events.Add(diagnostic);
     }
 
     [Fact]

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.15.0 |
+| Version | 0.20.0 |
 | Status | Living |
-| Date | 2026-12-15 |
+| Date | 2026-12-19 |
 
 DotCraft can authenticate outgoing model requests against a user's ChatGPT subscription (Plus,
 Pro, Team, Business, Enterprise, Edu) as an alternative to a pay-as-you-go OpenAI API key. This
@@ -333,8 +333,10 @@ A wrapped `error` event before output is mapped to an HTTP error response with i
 and `{"error": ...}` body, so 401 recovery and retry classification behave as on HTTP. Error codes
 `websocket_connection_limit_reached` and `previous_response_not_found` discard the connection and
 retry once on a new connection without consuming a stream attempt. A reused connection that fails
-before any server message is retried once the same way. After output has started, an error, close,
-or binary message is a stream transport failure.
+before any server message is retried once the same way. After output starts, provider errors
+retain their classification and retry advice. A close or binary message is a transport failure.
+A statusless nested error with a recognized rejection or capacity code has the same meaning
+as in the HTTP stream. Other statusless nested notifications allow the response to continue.
 
 ### Cancellation
 
@@ -350,9 +352,9 @@ otherwise it is closed.
 |---|---|
 | Handshake 426, or any non-101 status below 400 | HTTP for that `session-id` until the provider is disposed |
 | Frame over the max-message size, or close 1009 before any server message | HTTP for 5 minutes, then WebSocket again |
-| Stream retries are spent on a transport error or a 408 or 5xx status | The retry layer switches the session to HTTP for 5 minutes (or until `retry-after` if later) and retries over HTTP with a fresh retry budget |
-| Streams break after output more times in a row than the stream retry limit | HTTP for 5 minutes |
-| 429 | Returned as that HTTP response; rate limits are retried by the turn layer |
+| Stream retries are spent on a retryable stream failure, transport error or retryable HTTP status | The retry layer switches the session to HTTP for 5 minutes (or until `retry-after` if later) and retries over HTTP with a fresh retry budget |
+| A retryable stream fails after partial output | The same request budget applies, and any HTTPS continuation uses the updated history |
+| 429 | Subscription throttling without retry advice is terminal. With advice, the request waits before retrying |
 | Other handshake status | Returned as that HTTP response (401 enters OAuth recovery) |
 
 For requests outside the sampling retry scope, including native compaction, a transport error

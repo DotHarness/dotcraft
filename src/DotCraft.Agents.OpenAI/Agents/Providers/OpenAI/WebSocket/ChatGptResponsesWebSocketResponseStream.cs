@@ -70,6 +70,7 @@ internal sealed class ChatGptResponsesWebSocketResponseStream(
         switch (@event.Kind)
         {
             case ChatGptResponsesWebSocketEventKind.Forward:
+            case ChatGptResponsesWebSocketEventKind.WrappedError:
                 _pending = ChatGptResponsesWebSocketEvents.ToSse(@event);
                 _offset = 0;
                 if (@event.IsTerminal)
@@ -79,8 +80,6 @@ internal sealed class ChatGptResponsesWebSocketResponseStream(
                 }
 
                 return;
-            case ChatGptResponsesWebSocketEventKind.WrappedError:
-                throw Fail($"Responses WebSocket error{FormatStatus(@event.Status)}: {@event.ErrorCode ?? "unknown"}.");
             case ChatGptResponsesWebSocketEventKind.Closed:
                 throw Fail(@event.CloseStatus == WebSocketCloseStatus.MessageTooBig
                     ? "Responses WebSocket closed: message too large."
@@ -96,8 +95,6 @@ internal sealed class ChatGptResponsesWebSocketResponseStream(
         exchange.Abort();
         return new IOException(message);
     }
-
-    private static string FormatStatus(int? status) => status is { } value ? $" {value}" : string.Empty;
 
     protected override void Dispose(bool disposing)
     {

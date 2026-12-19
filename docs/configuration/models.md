@@ -80,7 +80,7 @@ Provider object fields:
 | `EndPoint` | Provider base URL | OpenAI: `https://api.openai.com/v1`, Anthropic: `https://api.anthropic.com`, Google: `https://generativelanguage.googleapis.com/v1`, OpenRouter: `https://openrouter.ai/api/v1` |
 | `NetworkTimeoutSeconds` | Per-provider request timeout, overriding the global `NetworkTimeoutSeconds` | Empty |
 | `MaxOutputTokens` | Per-provider default maximum output tokens, applied when a request does not set its own | Empty |
-| `StreamMaxRetries` | Per-provider streaming reconnection attempts for dropped or idle provider streams; `0` disables stream retry | `5` |
+| `StreamMaxRetries` | Maximum retries per streaming request. Each new model request in the same turn gets its own limit. Set to `0` to disable retries. | `5` |
 | `StreamIdleTimeoutMs` | Per-provider idle timeout for streaming responses, in milliseconds | `300000` |
 | `SupportsImageGeneration` | Whether this provider serves the OpenAI Images API. When omitted, ChatGPT OAuth and API-key providers on the official OpenAI endpoint default to `true`; other endpoints default to `false`. Model backend plugins declare this themselves and ignore the setting. | Provider default |
 | `SupportsFreeformTools` | Whether this provider accepts grammar-constrained (`custom`) tools on the Responses protocol. When `false`, tools such as code mode's `CodeMode` are sent as ordinary function tools. When omitted, `chatgptOAuth` providers and API-key providers on the official OpenAI endpoint default to `true`; other endpoints default to `false`. | Provider default |

@@ -29,7 +29,7 @@ internal static class StreamRetryPresentation
                 parameters["httpStatus"] = status;
         }
 
-        var detail = notification.Failure.Message;
+        var detail = classification?.Message ?? notification.Failure.Message;
         if (!string.IsNullOrWhiteSpace(detail))
             parameters["detail"] = detail;
 

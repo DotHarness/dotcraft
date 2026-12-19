@@ -18,9 +18,9 @@ export function NoticeDivider({ ariaLabel, icon, title, active = false }: Notice
       aria-label={ariaLabel}
     >
       <span className={styles.icon} aria-hidden>{icon}</span>
-      <span className={styles.label}>
-        <RunningShimmer active={active}>{title}</RunningShimmer>
-      </span>
+      <RunningShimmer as="div" className={styles.label} active={active}>
+        {title}
+      </RunningShimmer>
     </div>
   )
 }

@@ -37,6 +37,18 @@ public sealed class StreamRetryPresentationTests
         Assert.Equal("stream closed", presentation.Params["detail"]);
     }
 
+    [Fact]
+    public void RetryDetailsPreferTheProviderReasonOverTheTransportException()
+    {
+        var classification = new ProviderFailure(ProviderFailureKind.ServerOverloaded, HttpStatus: 503)
+        {
+            Message = "Model at capacity."
+        };
+        var presentation = StreamRetryPresentation.For(Notification(classification));
+
+        Assert.Equal(classification.Message, presentation.Params["detail"]);
+    }
+
     private static ModelStreamRetryNotification Notification(ProviderFailure? classification) =>
         new(2, 5, new IOException("stream closed"), classification);
 }

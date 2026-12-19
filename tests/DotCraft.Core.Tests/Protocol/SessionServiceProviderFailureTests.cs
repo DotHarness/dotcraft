@@ -99,6 +99,23 @@ public sealed class SessionServiceProviderFailureTests : SessionServiceRuntimeSi
         await AssertFailureSurvivesReloadAsync(thread.Id, events, turn.Error!);
     }
 
+    [Fact]
+    public async Task ErrorOnlyStreamPreservesClassifiedReasonInFailedTurnAndErrorItem()
+    {
+        var inner = new FakeChatClient([new ChatResponseUpdate(ChatRole.Assistant, [new ErrorContent("server_error")])]);
+        using var client = new ProviderServiceChatClient(inner, new Dictionary<Type, object>
+        {
+            [typeof(IProviderFailureClassifier)] = new CapacityFailureClassifier()
+        });
+        await using var factory = CreateAgentFactory(client);
+        var service = CreateService(factory, client, useStreamingFunctionInvoker: true);
+        var thread = await service.CreateThreadAsync(MakeIdentity());
+
+        var events = await CollectAsync(service.SubmitInputAsync(thread.Id, [new TextContent("hello")]));
+
+        await AssertFailureSurvivesReloadAsync(thread.Id, events, "Model at capacity.");
+    }
+
     private async Task AssertFailureSurvivesReloadAsync(string threadId, List<SessionEvent> events, string message)
     {
         var failed = Assert.Single(events, evt => evt.EventType == SessionEventType.TurnFailed).TurnFailedPayload!;
@@ -115,6 +132,12 @@ public sealed class SessionServiceProviderFailureTests : SessionServiceRuntimeSi
         Assert.Equal(failed.Turn.HttpStatus, persisted.HttpStatus);
         var error = Assert.Single(persisted.Items, candidate => candidate.Type == ItemType.Error);
         Assert.Equal(message, Assert.IsType<ErrorPayload>(error.Payload).Message);
+    }
+
+    private sealed class CapacityFailureClassifier : IProviderFailureClassifier
+    {
+        public ProviderFailure Classify(Exception exception) =>
+            new(ProviderFailureKind.ServerOverloaded) { Message = "Model at capacity." };
     }
 
     private static IChatClient WithProviderFailures(IChatClient inner, int maxRetries = 2) => new StreamRetryingChatClient(

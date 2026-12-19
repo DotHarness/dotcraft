@@ -190,36 +190,6 @@ public sealed partial class OpenAIResponsesLiteChatClientTests
         Assert.Equal("boom", error.Message);
     }
 
-    [Fact]
-    public async Task StreamingResponse_TreatsProviderErrorAsRetryableStreamFailure()
-    {
-        var payload = """
-            data: {"type":"error","sequence_number":1,"code":"server_error","message":"boom","param":null}
-
-            """;
-        await using var stream = new MemoryStream(Encoding.UTF8.GetBytes(payload));
-
-        var exception = await Assert.ThrowsAsync<IOException>(async () =>
-            await CollectAsync(OpenAIResponsesLiteTransport.ReadStreamingResponseAsync(stream)));
-
-        Assert.Contains("server_error", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task StreamingResponse_FailedResponseKeepsTheProviderErrorCode()
-    {
-        var payload = """
-            data: {"type":"response.failed","sequence_number":1,"response":{"id":"resp-failed","object":"response","created_at":0,"model":"gpt-test","status":"failed","error":{"code":"server_is_overloaded","message":"Our servers are currently overloaded."}}}
-
-            """;
-        await using var stream = new MemoryStream(Encoding.UTF8.GetBytes(payload));
-
-        var exception = await Assert.ThrowsAsync<IOException>(async () =>
-            await CollectAsync(OpenAIResponsesLiteTransport.ReadStreamingResponseAsync(stream)));
-
-        Assert.Contains("server_is_overloaded", exception.Message, StringComparison.Ordinal);
-    }
-
     [Theory]
     [InlineData("max_output_tokens", "length")]
     [InlineData("content_filter", "content_filter")]
@@ -237,6 +207,62 @@ public sealed partial class OpenAIResponsesLiteChatClientTests
         Assert.Equal(finishReason, response.FinishReason?.Value);
         Assert.Equal(10, response.Usage?.InputTokenCount);
         Assert.Equal(4, response.Usage?.OutputTokenCount);
+    }
+
+    [Theory]
+    [InlineData("""{"type":"error","code":"server_error","message":"busy"}""", ProviderFailureKind.InternalServerError)]
+    [InlineData("""{"type":"response.failed","response":{"error":{"code":"server_is_overloaded"}}}""", ProviderFailureKind.ServerOverloaded)]
+    [InlineData("""{"type":"error","error":{"code":"invalid_prompt","message":"invalid input"}}""", ProviderFailureKind.BadRequest)]
+    [InlineData("""{"type":"error","error":{"code":"insufficient_quota"}}""", ProviderFailureKind.UsageLimitExceeded)]
+    [InlineData("""{"type":"response.failed","response":{"error":{"code":"rate_limit_exceeded","message":"try again in 2s"}}}""", ProviderFailureKind.RateLimitExceeded, 2)]
+    [InlineData("""{"type":"response.failed"}""", ProviderFailureKind.ResponseStreamDisconnected)]
+    public async Task StreamFailures_AreClassifiedWithoutAnHttpStatus(
+        string frame, ProviderFailureKind kind, int? retrySeconds = null)
+    {
+        using var client = new OpenAIResponsesLiteChatClient(
+            new ResponsesClient("test"), "gpt-test", new TestChatClient(), new TestTransport($"data: {frame}\n\n"), "install-1");
+
+        var exception = await Assert.ThrowsAsync<ProviderFailureException>(() =>
+            client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")]));
+
+        var failure = exception.Failure;
+        Assert.Equal(kind, failure.Kind);
+        Assert.Null(failure.HttpStatus);
+        Assert.False(string.IsNullOrWhiteSpace(failure.Message));
+        Assert.Equal(retrySeconds, failure.ServerRetryAfter?.TotalSeconds);
+    }
+
+    [Theory]
+    [InlineData("""{"type":"error","code":"future.Code"}""", ProviderFailureKind.ResponseStreamDisconnected)]
+    [InlineData("""{"type":"response.failed","response":{"error":{"code":"future.Code"}}}""", ProviderFailureKind.ResponseStreamDisconnected)]
+    [InlineData("""{"type":"error","status_code":503,"error":{"code":"future.Code"}}""", ProviderFailureKind.InternalServerError)]
+    public async Task StreamFailures_PreserveUnknownCodesOutsideNotifications(string frame, ProviderFailureKind kind)
+    {
+        using var client = new OpenAIResponsesLiteChatClient(
+            new ResponsesClient("test"), "gpt-test", new TestChatClient(), new TestTransport($"data: {frame}\n\n"), "install-1");
+
+        var exception = await Assert.ThrowsAsync<ProviderFailureException>(() =>
+            client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")]));
+
+        Assert.Equal(kind, exception.Failure.Kind);
+        Assert.Equal("future.Code", exception.Failure.ProviderErrorCode);
+        Assert.Contains("future.Code", exception.Failure.Message);
+    }
+
+    [Theory]
+    [InlineData("""{"type":"usage_limit_reached"}""")]
+    [InlineData("""{"code":"organization_usage_limit_exceeded"}""")]
+    public async Task Streamed429_QuotaExhaustionOverridesRetryAdvice(string error)
+    {
+        var frame = $$$"""{"type":"error","status_code":429,"error":{{{error}}},"headers":{"retry-after":"5"}}""";
+        using var client = new OpenAIResponsesLiteChatClient(
+            new ResponsesClient("test"), "gpt-test", new TestChatClient(), new TestTransport($"data: {frame}\n\n"), "install-1");
+
+        var exception = await Assert.ThrowsAsync<ProviderFailureException>(() =>
+            client.GetResponseAsync([new ChatMessage(ChatRole.User, "hello")]));
+
+        Assert.Equal(ProviderFailureKind.UsageLimitExceeded, exception.Failure.Kind);
+        Assert.Null(exception.Failure.GetRetryDelay(1));
     }
 
     [Fact]

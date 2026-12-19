@@ -153,16 +153,8 @@ internal sealed class OpenAIResponsesLiteTransport(ResponsesClient responsesClie
         await foreach (var update in ParseSseUpdatesAsync(stream, cancellationToken).ConfigureAwait(false))
         {
             yield return update;
-            if (update is StreamingResponseCompletedUpdate or StreamingResponseIncompleteUpdate)
+            if (update is StreamingResponseCompletedUpdate or StreamingResponseIncompleteUpdate or StreamingResponseFailedUpdate)
                 yield break;
-            if (update is StreamingResponseFailedUpdate failed)
-            {
-                throw new IOException(failed.Response?.Error is { } failure
-                    ? $"Responses stream ended with response.failed: {failure.Code}: {failure.Message}"
-                    : "Responses stream ended with response.failed.");
-            }
-            if (update is StreamingResponseErrorUpdate error)
-                throw new IOException($"Responses stream ended with {error.Code}: {error.Message}");
         }
 
         throw new IOException("Responses SSE stream ended before a terminal event.");

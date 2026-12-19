@@ -59,6 +59,115 @@ public sealed partial class StreamingFunctionInvokingChatClientTests
     }
 
     [Fact]
+    public async Task Reissue_SuccessfulToolResponseStartsTheNextSamplingBudget()
+    {
+        var inner = new ScriptedStreamChatClient(
+            ([Text("starting")], StreamFailure()),
+            ([ToolCall("call-1", "GetStatus")], null),
+            ([Text("checking")], StreamFailure()),
+            ([Text("done")], null));
+        var client = new StreamingFunctionInvokingChatClient(new StreamRetryingChatClient(
+            inner, new StreamRetryOptions(1, TimeSpan.FromSeconds(10))))
+        {
+            AdditionalTools = [AIFunctionFactory.Create(() => "ok", name: "GetStatus")]
+        };
+        var notifications = new List<ModelStreamRetryNotification>();
+        using var scope = ModelStreamRetryRuntimeScope.Set(new() { NotifyRetry = notifications.Add });
+
+        var updates = await CollectAsync(client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "status")]));
+
+        Assert.Equal(4, inner.Requests.Count);
+        Assert.Equal([1, 1], notifications.Select(n => n.Attempt));
+        Assert.Single(updates.SelectMany(update => update.Contents).OfType<FunctionResultContent>());
+        Assert.Equal("startingcheckingdone", Text(updates));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Reissue_PartialToolResponseAndPreOutputReplaySpendTheSameBudget(bool toolFirst)
+    {
+        var tool = ToolCall("call-1", "GetStatus");
+        var inner = new ScriptedStreamChatClient(
+            (toolFirst ? [tool] : [], StreamFailure()),
+            (toolFirst ? [] : [tool], StreamFailure()),
+            ([Text("unexpected")], null));
+        var invocations = 0;
+        var client = new StreamingFunctionInvokingChatClient(new StreamRetryingChatClient(
+            inner, new StreamRetryOptions(1, TimeSpan.FromSeconds(10))))
+        {
+            AdditionalTools = [AIFunctionFactory.Create(() => ++invocations, name: "GetStatus")]
+        };
+        var notifications = new List<ModelStreamRetryNotification>();
+        var failures = new List<Exception>();
+        using var scope = ModelStreamRetryRuntimeScope.Set(new()
+        {
+            NotifyRetry = notifications.Add,
+            NotifyFinalFailure = failures.Add
+        });
+
+        var error = await Assert.ThrowsAsync<ProviderFailureException>(() =>
+            CollectAsync(client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "status")])));
+
+        Assert.Equal(2, inner.Requests.Count);
+        Assert.Equal(toolFirst ? 1 : 0, invocations);
+        Assert.Single(notifications);
+        Assert.Same(error, Assert.Single(failures));
+    }
+
+    [Fact]
+    public async Task Reissue_PartialFallbackKeepsToolsSettledAndCanSwitchOnlyOnce()
+    {
+        var switches = 0;
+        var transports = new List<(bool Fallback, bool First)>();
+        var inner = new ScriptedStreamChatClient(
+            ([Text("starting")], StreamFailure()),
+            ([ToolCall("call-1", "GetStatus")], StreamFailure()),
+            ([Text("checking")], StreamFailure()),
+            ([Text("final")], StreamFailure()),
+            ([Text("unexpected")], null))
+        {
+            OnAttempt = attempt =>
+            {
+                transports.Add((attempt.UsesFallbackTransport, attempt.IsFirstFallbackAttempt));
+                attempt.SwitchToFallbackTransport = () => { switches++; return true; };
+            }
+        };
+        var invocations = 0;
+        var client = new StreamingFunctionInvokingChatClient(new StreamRetryingChatClient(
+            inner, new StreamRetryOptions(1, TimeSpan.FromSeconds(10))))
+        {
+            AdditionalTools = [AIFunctionFactory.Create(() => ++invocations, name: "GetStatus")]
+        };
+        var notifications = new List<ModelStreamRetryNotification>();
+        var attempts = new List<ModelStreamAttemptDiagnostic>();
+        using var scope = ModelStreamRetryRuntimeScope.Set(new()
+        {
+            NotifyRetry = notifications.Add,
+            NotifyAttemptCompleted = attempts.Add
+        });
+
+        await Assert.ThrowsAsync<ProviderFailureException>(() =>
+            CollectAsync(client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "status")])));
+
+        Assert.Equal(1, switches);
+        Assert.Equal([(false, false), (false, false), (true, true), (true, false)], transports);
+        Assert.Equal(["delegated", "transport_fallback", "delegated", "exhausted"], attempts.Select(a => a.RetryDecision));
+        Assert.Equal([1, 1], notifications.Select(n => n.Attempt));
+        Assert.Equal(1, invocations);
+        var history = inner.Requests[3].SelectMany(message => message.Contents).ToList();
+        Assert.Single(history.OfType<FunctionCallContent>());
+        Assert.Single(history.OfType<FunctionResultContent>());
+    }
+
+    private static ProviderFailureException StreamFailure() => new(
+        new ProviderFailure(ProviderFailureKind.ResponseStreamDisconnected, ServerRetryAfter: TimeSpan.Zero)
+        {
+            Message = "connection reset"
+        },
+        new IOException("wire"));
+
+    [Fact]
     public async Task GetStreamingResponseAsync_WhenToolCallCannotBeDispatched_ClosesThePairItself()
     {
         var inner = new ScriptedStreamChatClient(
@@ -252,6 +361,7 @@ public sealed partial class StreamingFunctionInvokingChatClientTests
         params (ChatResponseUpdate[] Updates, Exception? Failure)[] script) : IChatClient
     {
         public List<List<ChatMessage>> Requests { get; } = [];
+        public Action<ModelStreamAttemptRuntimeContext>? OnAttempt { get; init; }
 
         public Task<ChatResponse> GetResponseAsync(
             IEnumerable<ChatMessage> chatMessages,
@@ -264,6 +374,7 @@ public sealed partial class StreamingFunctionInvokingChatClientTests
             ChatOptions? options = null,
             CancellationToken cancellationToken = default)
         {
+            OnAttempt?.Invoke(ModelStreamAttemptRuntimeScope.Current!);
             var index = Requests.Count;
             Requests.Add([.. chatMessages]);
             var step = index < script.Length ? script[index] : script[^1];
