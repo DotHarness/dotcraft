@@ -9,6 +9,7 @@ import { buildChatEntries, onlyStartedChatTurn, type ChatGroupPart } from '../..
 import { useConductorRelayStore } from '../conductor/relayRequests'
 import { SpaceChangeNotice } from '../conductor/SpaceChangeNotice'
 import { RelayCards, RelayReceiptCard, useRelayChats } from '../conductor/RelayCards'
+import { SuggestedChatsCard } from '../conductor/SuggestedChatsCard'
 import { DesktopPluginMessageActions } from '../desktopPlugins/DesktopPluginActions'
 import { ContextMenu, type ContextMenuEntry, type ContextMenuPosition } from '../ui/ContextMenu'
 import { IconButton } from '../ui/IconButton'
@@ -123,6 +124,8 @@ export function ChatTranscript({
                 <ChatHandoffLines turnId={part.turnId} parentThreadId={threadId} />
                 {part.turnId === firstChatTipTurnId ? <p className={styles.tip}>{t('conductor.firstChatTip')}</p> : null}
               </div>
+            ) : part.kind === 'suggestions' ? (
+              threadId ? <SuggestedChatsCard key={part.key} threadId={threadId} callIds={part.callIds} /> : null
             ) : part.kind === 'nextStep' ? (
               <TurnNextStep key={part.key} turnId={part.turnId} />
             ) : (

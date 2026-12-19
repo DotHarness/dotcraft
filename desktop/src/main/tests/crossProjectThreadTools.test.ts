@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   DESKTOP_CONVERSATION_TOOL_NAMESPACE,
   DESKTOP_THREAD_TOOL_NAMESPACE,
@@ -7,10 +7,12 @@ import {
   type AppServerRequestClient,
   type DesktopAppServerRequestOptions
 } from '../desktopRuntimeThreadTools'
+import { setConductorSpaceSource } from '../threadTasks/conductorSpaces'
 import { DesktopLinkedChats } from '../threadTasks/linkedChats'
 import { DesktopThreadTasks } from '../threadTasks/threadTaskService'
 import { ThreadTaskStore } from '../threadTasks/threadTaskStore'
 import type { ThreadProjectLocation } from '../threadTasks/threadProjects'
+import { setOwnedThreadIds } from '../../shared/ownedThreads'
 
 const chats = { id: 'chats', name: 'Chats', path: '/workspace/chats', running: true }
 const library = { id: 'library', name: 'Library', path: '/projects/library', running: false }
@@ -356,5 +358,41 @@ describe('cross-project Desktop thread tools', () => {
         reasoning: { enabled: true, effort: 'high' }
       }]
     ])
+  })
+})
+
+describe('chats shared between conductors', () => {
+  const launch = { threadId: 'launch', projectId: chats.id, workspacePath: chats.path }
+
+  afterEach(() => {
+    setConductorSpaceSource(null)
+    setOwnedThreadIds([])
+  })
+
+  it('lets only one conductor follow a chat and says which one does', async () => {
+    const conductors = new Map([[parent.threadId, 'Conductor'], [launch.threadId, 'Launch']])
+    setConductorSpaceSource({
+      findByThreadId: (threadId) => conductors.has(threadId) ? {
+        pluginId: 'conductor', key: threadId, space: 'conductor', title: conductors.get(threadId)!, threadId, workspacePath: chats.path, fingerprint: ''
+      } : undefined,
+      updateScope: () => null
+    })
+    setOwnedThreadIds(conductors.keys())
+    const { call, links, list, target } = fixture()
+    list.mockResolvedValue([{ ...chats, running: false }, { ...library, running: true }])
+    target.mockImplementation(async (method: string) => method === 'thread/list'
+      ? { data: [child.threadId, launch.threadId].map((id) => ({ id, runtime: { running: true } })) }
+      : { thread: { id: child.threadId, status: 'active', runtime: { activeTurnId: 'turn-1' } } })
+    const follow = { threadId: child.threadId, project: library.id }
+
+    links.follow({ ...parent, threadId: 'ordinary' }, child)
+    links.follow(launch, child)
+    expect(await call('ListThreads', { activeOnly: true })).toMatchObject({
+      structuredContent: { count: 1, threads: [{ id: child.threadId, linked: false, followedBy: 'Launch' }] }
+    })
+    expect(await call('FollowThread', follow)).toMatchObject({ success: false, errorMessage: expect.stringContaining('"Launch"') })
+
+    links.unlink(links.find(launch, child.threadId)!)
+    expect(await call('FollowThread', follow)).toMatchObject({ success: true })
   })
 })

@@ -16,6 +16,7 @@ import {
   type ProjectMentionItem
 } from '../../utils/conductorMentions'
 import { searchThreadMentions, threadMentionTitle } from '../../utils/threadReferences'
+import { useConductorByThread } from '../conductor/conductorThread'
 import { ActionTooltip } from '../ui/ActionTooltip'
 import { FileTypeIcon } from '../ui/FileTypeIcon'
 import type { ThreadMentionSource } from './useComposerThreadReferences'
@@ -100,6 +101,7 @@ export function FileSearchPopover({
   const workspaceProjects = useWorkspaceProjectsStore((s) => s.projects)
   const workspaceChat = useWorkspaceProjectsStore((s) => s.chat)
   const linkedChats = useLinkedChats(visible && crossProject ? threadMentions?.parentThreadId : null)
+  const spaceProjectIds = useConductorByThread(crossProject ? threadMentions?.parentThreadId : null)?.scope?.projectIds
   const excludedThreadKey = visible ? threadMentions?.excludedThreadIds().join('\0') : undefined
   const excludedProjectKey = visible ? projectMentions?.excludedProjectIds().join('\0') : undefined
   const [loading, setLoading] = useState(false)
@@ -128,9 +130,9 @@ export function FileSearchPopover({
     if (!projectMentions || excludedProjectKey === undefined) return []
     const reachable = collectReachableProjects(workspaceProjects, workspaceChat, chatWorkspaceLabel)
     const excluded = excludedProjectKey ? excludedProjectKey.split('\0') : []
-    return searchProjectMentions(reachable, query, excluded)
+    return searchProjectMentions(reachable, query, excluded, spaceProjectIds)
       .map((project): MentionEntry => ({ kind: 'project', project }))
-  }, [chatWorkspaceLabel, excludedProjectKey, projectMentions, query, workspaceChat, workspaceProjects])
+  }, [chatWorkspaceLabel, excludedProjectKey, projectMentions, query, spaceProjectIds, workspaceChat, workspaceProjects])
 
   const crossProjectThreadEntries = useMemo<MentionEntry[]>(() => {
     if (!crossProject || excludedThreadKey === undefined) return []
@@ -143,7 +145,7 @@ export function FileSearchPopover({
       waitingThreadIds
     })
     const excluded = excludedThreadKey ? excludedThreadKey.split('\0') : []
-    return searchCrossProjectThreads(all, query, excluded).map(
+    return searchCrossProjectThreads(all, query, excluded, spaceProjectIds).map(
       (item: CrossProjectThreadMentionItem): MentionEntry => ({
         kind: 'thread',
         thread: item.thread,
@@ -152,7 +154,7 @@ export function FileSearchPopover({
         status: item.status
       })
     )
-  }, [chatWorkspaceLabel, crossProject, excludedThreadKey, linkedChats, query, runningTurnThreadIds, waitingThreadIds, workspaceChat, workspaceProjects])
+  }, [chatWorkspaceLabel, crossProject, excludedThreadKey, linkedChats, query, runningTurnThreadIds, spaceProjectIds, waitingThreadIds, workspaceChat, workspaceProjects])
 
   const localThreads = useMemo(
     () => crossProject || excludedThreadKey === undefined

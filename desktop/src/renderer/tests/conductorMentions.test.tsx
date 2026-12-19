@@ -135,6 +135,19 @@ describe('conductorMentions helpers', () => {
     expect(searchCrossProjectThreads(items, 'beta', []).map((item) => item.thread.id)).toEqual(['t_waiting'])
     expect(searchCrossProjectThreads(items, 'parser', []).map((item) => item.thread.id)).toEqual(['t_idle'])
   })
+
+  it('puts the projects and chats of a space first, before and after typing', () => {
+    const projects = Array.from({ length: 10 }, (_, index) => makeProject({
+      projectId: `proj:${index}`, path: `/repos/app-${index}`, name: `App ${index}`, pinned: index < 9,
+      threads: [makeThread(`t_${index}`, `Task ${index}`, { lastActiveAt: `2026-12-10T0${9 - index}:00:00Z` })]
+    }))
+    const reachable = collectReachableProjects(projects, null, 'Chats')
+    const threads = collectCrossProjectThreads({ projects, chat: null, chatLabel: 'Chats' })
+    for (const query of ['', 'app']) {
+      expect(searchProjectMentions(reachable, query, [], ['proj:9']).map((item) => item.projectId).slice(0, 2)).toEqual(['proj:9', 'proj:0'])
+      expect(searchCrossProjectThreads(threads, query, [], ['proj:9'])[0]?.thread.id).toBe('t_9')
+    }
+  })
 })
 
 describe('FileSearchPopover in Conductor mode', () => {

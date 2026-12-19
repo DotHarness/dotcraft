@@ -1,5 +1,7 @@
+import { isOwnedThreadId } from '../../shared/ownedThreads'
 import type { ThreadTaskConnection } from './childThreads'
 import { desktopIdentity } from './childThreads'
+import { otherConductorFollowing } from './conductorSpaces'
 import type { DesktopLinkedChats, LinkedChatRef } from './linkedChats'
 import type { LinkedChatWait } from './linkedChatStore'
 import { connectThreadProject, currentThreadProject, type ThreadProject } from './threadProjects'
@@ -104,12 +106,15 @@ async function listProjectActiveThreads(
   const items: JsonObject[] = []
   for (const thread of response.data ?? []) {
     const id = typeof thread.id === 'string' ? thread.id : ''
-    if (!id) continue
+    if (!id || isOwnedThreadId(id)) continue
     if (options.parent && project.id === options.parent.projectId && id === options.parent.threadId) continue
     const active = classifyActiveThread(thread)
     if (!active) continue
     const link = options.parent && options.linkedChats
       ? options.linkedChats.find(options.parent, id, project.id)
+      : undefined
+    const followedBy = !link && options.parent && options.linkedChats
+      ? otherConductorFollowing(options.linkedChats, options.parent.threadId, { threadId: id, projectId: project.id })
       : undefined
     items.push({
       ...options.summarize(thread),
@@ -122,7 +127,8 @@ async function listProjectActiveThreads(
       ...(link ? { startedHere: !link.followed } : {}),
       ...(!link && options.parent && options.linkedChats?.wasStopped(options.parent, { threadId: id, projectId: project.id })
         ? { stoppedFollowing: true }
-        : {})
+        : {}),
+      ...(followedBy ? { followedBy: followedBy.title } : {})
     })
   }
   return items

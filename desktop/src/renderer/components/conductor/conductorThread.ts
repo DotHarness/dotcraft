@@ -206,10 +206,8 @@ export async function updateConductorSpace(record: OwnedThreadRecord, scope: Con
   }
 }
 
-export async function recordConductorCheckIn(fingerprint: string): Promise<void> {
-  const record = findConductor()
-  if (!record) return
-  const updated = await window.api.threadTasks.recordOwnedCheckIn(record.threadId, fingerprint)
+export async function recordConductorCheckIn(threadId: string, fingerprint: string): Promise<void> {
+  const updated = await window.api.threadTasks.recordOwnedCheckIn(threadId, fingerprint)
   if (updated) replaceRecord(updated)
 }
 

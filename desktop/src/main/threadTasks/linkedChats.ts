@@ -169,6 +169,12 @@ export class DesktopLinkedChats {
     return this.store.wasStopped(parent, child)
   }
 
+  parentThreadIds(child: Pick<LinkedChatRef, 'threadId' | 'projectId'>): string[] {
+    return this.store.all()
+      .filter((link) => link.child.threadId === child.threadId && link.child.projectId === child.projectId)
+      .map((link) => link.parent.threadId)
+  }
+
   stoppedChildren(parentThreadId: string): Array<Pick<LinkedChatRef, 'threadId' | 'projectId'>> {
     return this.store.stoppedChildren(parentThreadId)
   }

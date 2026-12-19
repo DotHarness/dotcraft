@@ -55,6 +55,19 @@ const addProject: ConversationItem = {
 } as ConversationItem
 
 describe('buildChatEntries', () => {
+  it('collects the chats a Turn proposed into one card under its reply', () => {
+    const proposal = (id: string, structuredResult: unknown) => ({
+      ...startChat, id, toolCallId: id, arguments: { initiation: 'ownInitiative', title: id }, structuredResult
+    } as ConversationItem)
+    const turns = [turn('opening', 0, [
+      proposal('one', { task: { id: 'task_1' } }), proposal('refused', undefined), proposal('two', { task: { id: 'task_2' } }),
+      replyToolCall('hello', 0, { status: 'completed', arguments: { text: 'hello' } })
+    ])]
+    const entries = buildChatEntries(turns, new Set(), new Map(), NOW)
+    expect(shape(entries)).toEqual([['hello', 'suggestions']])
+    expect(entries[0]).toMatchObject({ parts: [{}, { callIds: ['one', 'two'] }] })
+  })
+
   it('places a space change where it happened and keeps chat cards under the reply before it', () => {
     const turns = [
       turn('request', 0, [ask('ask', 0), replyToolCall('first', 0, { status: 'completed' }), startChat, addProject, replyToolCall('second', 1, { status: 'completed' })]),

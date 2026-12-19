@@ -20,6 +20,7 @@ import {
 import type { AddedThreadTask, NewThreadTask, ThreadTaskStore } from './threadTaskStore'
 import { TurnAudienceTracker } from './turnAudience'
 import type { DesktopLinkedChats } from './linkedChats'
+import { addProjectToSpace, isConductorThread } from './conductorSpaces'
 import { agentTurnOrigin } from './turnOrigins'
 import { DESKTOP_TURN_TRIGGERS } from '../../shared/turnTriggers'
 import { callingThread, connectThreadProject, currentThreadProject, resolveThreadProject, ThreadProjectError } from './threadProjects'
@@ -172,6 +173,12 @@ export class DesktopThreadTasks {
     return this.audience.fromComposer(connection, threadId, turnId)
   }
 
+  async canSeeProposal(connection: ThreadTaskConnection, threadId: string, turnId: string | undefined): Promise<boolean> {
+    return isConductorThread(threadId)
+      ? !(await this.fromPhone(connection, threadId, turnId))
+      : this.canSeeCard(connection, threadId, turnId)
+  }
+
   fromPhone(connection: ThreadTaskConnection, threadId: string, turnId: string | undefined): Promise<boolean> {
     return this.audience.fromPhone(connection, threadId, turnId)
   }
@@ -252,15 +259,21 @@ export class DesktopThreadTasks {
     if (!task || !sameFilePath(task.workspacePath, connection.workspacePath)) return { kind: 'refused', reason: 'notFound' }
     if (task.state === 'starting') return { kind: 'refused', reason: 'starting' }
     if (task.kind === 'offer' && task.state === 'accepted' && task.childThreadId) {
-      return brief.prompt ? this.sendAcceptedBrief(connection, task, brief) : { kind: 'refused', reason: 'briefRequired' }
+      return brief.prompt ? this.sendBrief(connection, task, brief) : { kind: 'refused', reason: 'briefRequired' }
     }
-    if (task.kind !== 'proposal' || task.state !== 'pending') {
+    let outcome: ProposalStartOutcome
+    if (task.kind === 'proposal' && task.state === 'failed' && task.childThreadId) {
+      outcome = await this.sendBrief(connection, task, { prompt: brief.prompt ?? task.prompt, background: brief.prompt ? brief.background : task.background })
+    } else if (task.kind === 'proposal' && task.state === 'pending') {
+      outcome = await this.startPendingProposal(connection, task, brief, options)
+    } else {
       return {
         kind: 'refused',
         reason: task.state === 'dismissed' ? 'dismissed' : task.state === 'expired' ? 'expired' : 'notPending'
       }
     }
-    return this.startPendingProposal(connection, task, brief, options)
+    if (outcome.kind === 'started' && task.targetProjectId) addProjectToSpace(threadId, task.targetProjectId)
+    return outcome
   }
 
   async startProposals(
@@ -350,7 +363,7 @@ export class DesktopThreadTasks {
     return { ok: true }
   }
 
-  private async sendAcceptedBrief(
+  private async sendBrief(
     connection: ThreadTaskConnection,
     task: ThreadTask,
     brief: ProposalBrief

@@ -11,6 +11,7 @@ import {
   updateSpaceTool
 } from '../threadTasks/conductorSpaces'
 import type { ThreadProjectHost } from '../threadTasks/threadProjects'
+import { createHarness, PARENT, structured, WORKSPACE } from './threadTaskTestHelpers'
 
 function record(threadId: string, key: string, scope?: ConductorScope): OwnedThreadRecord {
   return { pluginId: 'conductor', key, space: 'conductor', title: scope?.name ?? 'Conductor', threadId, workspacePath: '/chats', fingerprint: '', ...(scope ? { scope } : {}) }
@@ -40,6 +41,51 @@ const projects: ThreadProjectHost = {
 }
 
 afterEach(() => setConductorSpaceSource(null))
+
+describe('suggested chats of a conductor', () => {
+  it('can be proposed in its opening Turn but not in one from the phone', async () => {
+    install([record(PARENT, 'space:a', { name: 'Launch', projectIds: [] })])
+    const harness = createHarness()
+    const proposal = { initiation: 'ownInitiative', title: 'Finish checks', description: 'They never ran.', prompt: 'Run the checks' }
+
+    harness.composerTurn('phone', { originChannel: 'dotcraft-mobile' })
+    expect(structured(await harness.call(proposal, 'phone')).task).toBeUndefined()
+
+    harness.composerTurn('opening', { triggerKind: 'kickoff' })
+    expect(structured(await harness.call(proposal, 'opening')).task).toMatchObject({ description: 'They never ran.', state: 'pending' })
+
+    install([])
+    expect(structured(await harness.call(proposal, 'opening')).task).toBeUndefined()
+  })
+
+  it('add their project to the space once started, and can be started again after a failed first Turn', async () => {
+    const records = install([record(PARENT, 'space:a', { name: 'Launch', projectIds: ['p-api'] })])
+    let fail = true
+    const harness = createHarness({
+      handler: (method) => {
+        if (method === 'turn/start' && fail) throw new Error('offline')
+        return undefined
+      }
+    })
+    const request = harness.client.sendRequest
+    const connection = {
+      workspacePath: WORKSPACE,
+      request,
+      projects: { ...projects, connect: async (project: { id: string; name: string; path: string }) => ({ workspacePath: project.path, request, project: { ...project, running: true } }) }
+    }
+    const { task } = harness.tasks.propose({
+      threadId: PARENT, workspacePath: WORKSPACE, targetProjectId: 'p-web', targetWorkspacePath: '/web', title: 'Finish checks', prompt: 'Run the checks', defaults: {}
+    })
+
+    expect(await harness.tasks.startProposals(connection, PARENT, [task.id])).toMatchObject([{ ok: false }])
+    expect(records.get(PARENT)?.scope?.projectIds).toEqual(['p-api'])
+
+    fail = false
+    expect(await harness.tasks.startProposals(connection, PARENT, [task.id])).toMatchObject([{ ok: true, childThreadId: 'thread-child-1' }])
+    expect(harness.calls().filter(([method]) => method === 'thread/start')).toHaveLength(1)
+    expect(records.get(PARENT)?.scope?.projectIds).toEqual(['p-api', 'p-web'])
+  })
+})
 
 describe('UpdateSpace', () => {
   it('works only in a space conductor', async () => {

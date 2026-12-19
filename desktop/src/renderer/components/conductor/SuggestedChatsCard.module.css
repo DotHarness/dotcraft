@@ -1,0 +1,134 @@
+.card {
+  box-sizing: border-box;
+  align-self: stretch;
+  margin: 4px 0;
+  padding: 12px 8px 8px;
+  border: 1px solid var(--composer-input-rest-border);
+  border-radius: 16px;
+  background: var(--composer-input-background);
+  box-shadow: var(--composer-input-shadow);
+}
+
+.label {
+  margin: 0 8px 4px;
+  color: var(--text-secondary);
+  font-size: var(--conversation-secondary-size);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: var(--cursor-interaction);
+  font: inherit;
+  text-align: start;
+  transition: background-color 120ms ease;
+}
+
+.row:hover,
+.row:focus-visible {
+  background: var(--bg-hover);
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--border-active);
+  outline-offset: -2px;
+}
+
+.row[aria-busy] {
+  background: transparent;
+  cursor: default;
+}
+
+.text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.heading {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.title {
+  min-width: 0;
+  font-size: var(--conversation-font-size);
+  line-height: var(--conversation-line-height);
+  overflow-wrap: anywhere;
+}
+
+.project {
+  max-width: 40%;
+  flex-shrink: 0;
+  overflow: hidden;
+  color: var(--text-dimmed);
+  font-size: var(--conversation-meta-size);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.description {
+  color: var(--text-secondary);
+  font-size: var(--conversation-secondary-size);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.row[data-state='started'] .title {
+  color: var(--text-secondary);
+}
+
+.mark {
+  display: inline-flex;
+  width: 20px;
+  flex-shrink: 0;
+  justify-content: center;
+  color: var(--text-dimmed);
+}
+
+.row:hover .mark,
+.row:focus-visible .mark {
+  color: var(--text-primary);
+}
+
+.hover,
+.row:hover .rest,
+.row:focus-visible .rest {
+  display: none;
+}
+
+.row:hover .hover,
+.row:focus-visible .hover {
+  display: block;
+}
+
+.footer {
+  padding: 8px 8px 4px;
+}
+
+.srOnly {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

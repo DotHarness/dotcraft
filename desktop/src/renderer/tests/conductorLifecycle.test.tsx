@@ -54,7 +54,7 @@ describe('Conductor lifecycle', () => {
 
     fireEvent.click(screen.getByTestId('conductor-paused-bar-resume'))
     expect(setOwnedPaused).toHaveBeenCalledWith(CONDUCTOR_RECORD.threadId, false)
-    await vi.waitFor(() => expect(runConductorCheckIn).toHaveBeenCalledWith('resume'))
+    await vi.waitFor(() => expect(runConductorCheckIn).toHaveBeenCalledWith('resume', CONDUCTOR_RECORD.threadId))
     expect(screen.queryByTestId('conductor-paused-bar')).toBeNull()
 
     const deletePromise = confirmAndDeleteConductor(CONDUCTOR_RECORD)

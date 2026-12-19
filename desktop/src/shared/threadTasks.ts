@@ -27,6 +27,7 @@ export interface ThreadTask {
   kind: ThreadTaskKind
   state: ThreadTaskState
   title: string
+  description?: string
   prompt?: string
   background?: string
   defaults: ThreadTaskDefaults
@@ -35,6 +36,7 @@ export interface ThreadTask {
   createdAt: string
   childThreadId?: string
   targetProjectId?: string
+  targetProjectName?: string
   targetWorkspacePath?: string
   error?: string
 }

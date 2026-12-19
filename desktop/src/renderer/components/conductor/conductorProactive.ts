@@ -1,8 +1,9 @@
 import type { LinkedChatSummary } from '../../../shared/linkedChats'
 import { normalizeLocale } from '../../../shared/locales'
-import type { RecentFinishedThreadDigest, RunningThreadDigest } from '../../../shared/ownedThreads'
+import { isConductorRecord, type OwnedThreadRecord, type RecentFinishedThreadDigest, type RunningThreadDigest } from '../../../shared/ownedThreads'
 import { loadLinkedChats } from '../../stores/linkedChatsStore'
-import { findConductor, recordConductorCheckIn } from './conductorThread'
+import { useOwnedThreadsStore } from '../../stores/ownedThreadsStore'
+import { findConductorByThread, recordConductorCheckIn } from './conductorThread'
 
 export const AWAY_THRESHOLD_MS = 3 * 60 * 1000
 export const CHECKIN_COOLDOWN_MS = 45 * 1000
@@ -21,16 +22,15 @@ export interface ConductorProactiveSignal {
 export function buildConductorProactiveSignal(
   activeThreads: readonly RunningThreadDigest[],
   linkedChats: readonly Pick<LinkedChatSummary, 'threadId'>[],
-  conductorThreadId: string,
   recentFinished: readonly RecentFinishedThreadDigest[] = []
 ): ConductorProactiveSignal {
   const linkedIds = new Set(linkedChats.map((chat) => chat.threadId))
   const activeIds = new Set(activeThreads.map((thread) => thread.id))
   const unfollowedActive = activeThreads
-    .filter((thread) => thread.id !== conductorThreadId && !linkedIds.has(thread.id))
+    .filter((thread) => !linkedIds.has(thread.id))
     .sort((a, b) => `${a.projectId}:${a.id}`.localeCompare(`${b.projectId}:${b.id}`))
   const unfollowedFinished = recentFinished
-    .filter((thread) => thread.id !== conductorThreadId && !activeIds.has(thread.id) && !linkedIds.has(thread.id))
+    .filter((thread) => !activeIds.has(thread.id) && !linkedIds.has(thread.id))
     .sort((a, b) => `${a.projectId}:${a.id}`.localeCompare(`${b.projectId}:${b.id}`))
 
   return {
@@ -42,7 +42,19 @@ export function buildConductorProactiveSignal(
   }
 }
 
-export function buildConductorCheckInPrompt(locale: string, reason: ConductorCheckInReason): string {
+function listConductors(): OwnedThreadRecord[] {
+  return useOwnedThreadsStore.getState().records.filter(isConductorRecord)
+}
+
+function projectsCoveredBySpaces(conductors: readonly OwnedThreadRecord[]): string[] {
+  return [...new Set(conductors.flatMap((record) => record.paused ? [] : record.scope?.projectIds ?? []))]
+}
+
+export function buildConductorCheckInPrompt(
+  locale: string,
+  reason: ConductorCheckInReason,
+  coveredProjectIds: readonly string[] = []
+): string {
   const arrival = reason === 'startup'
     ? 'The person opened DotCraft'
     : reason === 'resume'
@@ -50,17 +62,17 @@ export function buildConductorCheckInPrompt(locale: string, reason: ConductorChe
       : 'The person returned to DotCraft after being away'
   return [
     `${arrival} (interface locale: ${locale}).`,
-    'Check active chats across running projects with ListThreads (activeOnly: true) and follow the ones you do not follow yet with FollowThread, except chats marked stoppedFollowing.',
-    'Also check recent unread completed chats in running projects with ListThreads and ReadThread as needed so newly finished work is not missed.',
-    'Chats you already follow report on their own, so do not repeat what you have already told the person.',
-    `If there is something new worth telling the person, send a concise briefing in ${locale} in 1-3 lines via reply, listing chats waiting on the person first and summarizing completed, failed, or running updates.`,
-    'If nothing new requires the person’s attention or warrants interrupting them, call no_reply_needed.'
+    'Check active chats, and recently completed unread ones, for news you have not told the person yet.',
+    ...(coveredProjectIds.length > 0
+      ? [`Leave out these projects, which their spaces check: ${coveredProjectIds.join(', ')}.`]
+      : []),
+    `If there is news, brief them in ${locale} in 1-3 lines, chats waiting on them first.`
   ].join(' ')
 }
 
 export interface ConductorProactiveController {
   start(): () => void
-  runCheckIn(reason: ConductorCheckInReason): Promise<boolean>
+  runCheckIn(reason: ConductorCheckInReason, threadId: string): Promise<boolean>
 }
 
 export interface ConductorProactiveOptions {
@@ -73,13 +85,13 @@ export function createConductorProactiveController(
 ): ConductorProactiveController {
   const launchedAtMs = options.launchedAtMs ?? performance.timeOrigin
   let blurredAtMs: number | null = null
-  let checkingIn = false
+  const checkingIn = new Set<string>()
   let startupTimer: ReturnType<typeof setTimeout> | null = null
   let startupDone = false
   let stopped = false
 
-  const lastCheckedAtMs = (): number => {
-    const checkedAt = findConductor()?.lastCheckIn?.checkedAt
+  const lastCheckedAtMs = (conductor: OwnedThreadRecord): number => {
+    const checkedAt = conductor.lastCheckIn?.checkedAt
     const parsed = checkedAt ? Date.parse(checkedAt) : Number.NaN
     return Number.isFinite(parsed) ? parsed : 0
   }
@@ -91,56 +103,62 @@ export function createConductorProactiveController(
     }
   }
 
-  const runCheckIn = async (reason: ConductorCheckInReason): Promise<boolean> => {
-    if (stopped || checkingIn) return false
-    const conductor = findConductor()
+  const runCheckIn = async (reason: ConductorCheckInReason, threadId: string): Promise<boolean> => {
+    if (stopped || checkingIn.has(threadId)) return false
+    const conductor = findConductorByThread(threadId)
     if (!conductor || conductor.paused) return false
     const now = Date.now()
-    const checkedAtMs = lastCheckedAtMs()
+    const checkedAtMs = lastCheckedAtMs(conductor)
     if (reason === 'return' && checkedAtMs > 0 && now - checkedAtMs < CHECKIN_COOLDOWN_MS) return false
 
-    checkingIn = true
+    checkingIn.add(threadId)
     try {
       const sinceMs = checkedAtMs > 0 ? checkedAtMs : now - RECENT_FINISHED_LOOKBACK_MS
+      const conductors = listConductors()
+      const coveredProjectIds = conductor.scope ? [] : projectsCoveredBySpaces(conductors)
+      const isOwnProject = ({ projectId }: { projectId: string }): boolean =>
+        conductor.scope ? conductor.scope.projectIds.includes(projectId) : !coveredProjectIds.includes(projectId)
       const [linkedChats, running] = await Promise.all([
-        loadLinkedChats(conductor.threadId),
-        window.api.threadTasks.listRunningThreads({ excludeThreadId: conductor.threadId, finishedSinceMs: sinceMs })
+        Promise.all(conductors.map((record) => loadLinkedChats(record.threadId))),
+        window.api.threadTasks.listRunningThreads({ conductorThreadId: conductor.threadId, finishedSinceMs: sinceMs })
       ])
       const signal = buildConductorProactiveSignal(
-        running.activeThreads,
-        linkedChats,
-        conductor.threadId,
-        running.recentFinished
+        running.activeThreads.filter(isOwnProject),
+        linkedChats.flat(),
+        running.recentFinished.filter(isOwnProject)
       )
       if (!signal.noteworthy || signal.fingerprint === conductor.lastCheckIn?.fingerprint) {
-        await recordConductorCheckIn(signal.fingerprint)
+        await recordConductorCheckIn(threadId, signal.fingerprint)
         return false
       }
 
       const result = await window.api.threadTasks.startOwnedCheckIn({
         threadId: conductor.threadId,
-        prompt: buildConductorCheckInPrompt(normalizeLocale(document.documentElement.lang), reason),
+        prompt: buildConductorCheckInPrompt(normalizeLocale(document.documentElement.lang), reason, coveredProjectIds),
         requireExistingTurns: true,
-        notificationTitle: 'Conductor'
+        notificationTitle: conductor.title
       })
       if (!result.started) return false
-      await recordConductorCheckIn(signal.fingerprint)
+      await recordConductorCheckIn(threadId, signal.fingerprint)
       return true
     } catch {
       return false
     } finally {
-      checkingIn = false
+      checkingIn.delete(threadId)
     }
   }
 
+  const conductorsToStart = (): OwnedThreadRecord[] =>
+    listConductors().filter((record) => lastCheckedAtMs(record) < launchedAtMs)
+
   const scheduleStartupCheckIn = (): void => {
     if (stopped || startupDone || Date.now() > launchedAtMs + STARTUP_WINDOW_MS) return
-    if (!findConductor() || lastCheckedAtMs() >= launchedAtMs) return
+    if (conductorsToStart().length === 0) return
     clearStartupTimer()
     startupTimer = setTimeout(() => {
       startupTimer = null
       startupDone = true
-      void runCheckIn('startup')
+      for (const { threadId } of conductorsToStart()) void runCheckIn('startup', threadId)
     }, STARTUP_SETTLE_MS)
   }
 
@@ -159,7 +177,7 @@ export function createConductorProactiveController(
       const awayMs = blurredAtMs == null ? 0 : Date.now() - blurredAtMs
       blurredAtMs = null
       if (awayMs >= AWAY_THRESHOLD_MS) {
-        void runCheckIn('return')
+        for (const { threadId } of listConductors()) void runCheckIn('return', threadId)
       }
     }
     window.addEventListener('blur', onBlur)
@@ -189,6 +207,6 @@ export function startConductorProactive(): () => void {
   }
 }
 
-export function runConductorCheckIn(reason: ConductorCheckInReason): void {
-  void active?.runCheckIn(reason)
+export function runConductorCheckIn(reason: ConductorCheckInReason, threadId: string): void {
+  void active?.runCheckIn(reason, threadId)
 }

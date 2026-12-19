@@ -1,27 +1,29 @@
 import {
   CONDUCTOR_SPACE_INSTRUCTIONS_LIMIT,
   CONDUCTOR_SPACE_NAME_LIMIT,
+  isConductorRecord,
   UPDATE_SPACE_TOOL_NAME,
   type ConductorScope,
   type ConductorSpaceChanges,
   type OwnedThreadRecord
 } from '../../shared/ownedThreads'
 import type { DynamicToolCallResult } from '../desktopRuntimeThreadTools'
+import type { DesktopLinkedChats, LinkedChatRef } from './linkedChats'
 import type { ThreadProjectHost } from './threadProjects'
 
 export const DESKTOP_CONDUCTOR_SPACE_CONTEXT_KEY = 'desktop.conductorSpace'
 
 export const UPDATE_SPACE_DESCRIPTION =
-  'Change the space this chat conducts: rename it, replace its instructions, or add and remove projects by the ids ListProjects returns. Changes apply at once, and the conversation shows the person a notice of each one, so do not list them again in your reply.'
+  'Change the space this chat conducts. The conversation shows the person each change, so do not repeat it in your reply.'
 
 export const UPDATE_SPACE_PROPERTIES = {
-  name: { type: 'string', description: 'New name for the space.' },
+  name: { type: 'string', description: `New name, up to ${CONDUCTOR_SPACE_NAME_LIMIT} characters.` },
   instructions: {
     type: 'string',
-    description: `Replaces the space's instructions, which every chat the space starts follows. Pass an empty string to clear them. At most ${CONDUCTOR_SPACE_INSTRUCTIONS_LIMIT} characters.`
+    description: `New instructions, replacing the current ones, up to ${CONDUCTOR_SPACE_INSTRUCTIONS_LIMIT} characters. An empty string clears them.`
   },
-  addProjects: { type: 'array', items: { type: 'string' }, description: 'Project ids to add.' },
-  removeProjects: { type: 'array', items: { type: 'string' }, description: 'Project ids to remove.' }
+  addProjects: { type: 'array', items: { type: 'string' }, description: 'Project ids from ListProjects.' },
+  removeProjects: { type: 'array', items: { type: 'string' } }
 }
 
 export interface ConductorSpaceSource {
@@ -41,6 +43,27 @@ function findSpace(threadId: string | null | undefined): (OwnedThreadRecord & { 
   return record?.scope ? { ...record, scope: record.scope } : null
 }
 
+function findConductor(threadId: string | null | undefined): OwnedThreadRecord | undefined {
+  const record = threadId ? source?.findByThreadId(threadId) : undefined
+  return record && isConductorRecord(record) ? record : undefined
+}
+
+export function otherConductorFollowing(
+  linkedChats: DesktopLinkedChats,
+  callerId: string,
+  chat: Pick<LinkedChatRef, 'threadId' | 'projectId'>
+): OwnedThreadRecord | undefined {
+  if (!findConductor(callerId)) return undefined
+  return linkedChats.parentThreadIds(chat)
+    .filter((threadId) => threadId !== callerId)
+    .map(findConductor)
+    .find((record) => record !== undefined)
+}
+
+export function isConductorThread(threadId: string | null | undefined): boolean {
+  return findConductor(threadId) !== undefined
+}
+
 export function isConductorSpaceThread(threadId: string | null | undefined): boolean {
   return findSpace(threadId) !== null
 }
@@ -58,15 +81,21 @@ export function conductorSpaceAdditionalContext(threadId: string | null): Record
 function formatSpace(scope: ConductorScope): string {
   const lines = [
     '# Space',
-    `This chat conducts the space "${scope.name}", one piece of the person's work.`,
+    `This chat conducts the space "${scope.name}".`,
     scope.projectIds.length > 0
-      ? `Its projects, by ListProjects id: ${scope.projectIds.join(', ')}.`
+      ? `Its projects, by ListProjects id: ${scope.projectIds.join(', ')}. Start, follow, and check chats there.`
       : 'It has no projects yet.',
-    `Start chats only in its projects. When the work belongs in another project, add it with ${UPDATE_SPACE_TOOL_NAME} first.`
+    `When the work needs another project, add it with ${UPDATE_SPACE_TOOL_NAME}.`
   ]
   const instructions = scope.instructions?.trim()
   if (instructions) lines.push('', '## Instructions for this space', instructions)
   return lines.join('\n')
+}
+
+export function addProjectToSpace(threadId: string, projectId: string): void {
+  const space = findSpace(threadId)
+  if (!space || space.scope.projectIds.includes(projectId)) return
+  source?.updateScope(threadId, { ...space.scope, projectIds: [...space.scope.projectIds, projectId] })
 }
 
 export async function updateSpaceTool(

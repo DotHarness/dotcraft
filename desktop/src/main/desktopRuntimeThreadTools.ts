@@ -47,6 +47,7 @@ import type { ThreadTaskConnection, ThreadTaskWorkspace } from './threadTasks/ch
 import { readAppServerErrorFields } from '../shared/appServerError'
 import { isOwnedChannelThreadId, isOwnedThreadId, OWNED_CHANNEL_MCP_SERVER, UPDATE_SPACE_TOOL_NAME } from '../shared/ownedThreads'
 import {
+  CONDUCTOR_CREATE_THREAD_PROPERTIES,
   CREATE_THREAD_DESCRIPTION,
   CREATE_THREAD_PROPERTIES,
   DISMISS_PROPOSAL_DESCRIPTION,
@@ -65,6 +66,7 @@ import {
   conductorSpaceAdditionalContext,
   conductorSpaceContextFingerprint,
   isConductorSpaceThread,
+  isConductorThread,
   UPDATE_SPACE_DESCRIPTION,
   UPDATE_SPACE_PROPERTIES,
   updateSpaceTool
@@ -227,7 +229,7 @@ export function observeDesktopThreadToolNotification(client: AppServerRequestCli
   bindings.observeNotification(client, method, params)
 }
 
-export function buildDesktopThreadDynamicTools(local = true, space = false): DynamicToolSpec[] {
+export function buildDesktopThreadDynamicTools(local = true, conductor = false, space = false): DynamicToolSpec[] {
   const functions: DesktopThreadFunctionAuthoring[] = [
     {
       namespace: DESKTOP_CONVERSATION_TOOL_NAMESPACE,
@@ -235,7 +237,7 @@ export function buildDesktopThreadDynamicTools(local = true, space = false): Dyn
       description: CREATE_THREAD_DESCRIPTION,
       inputSchema: {
         type: 'object',
-        properties: CREATE_THREAD_PROPERTIES,
+        properties: conductor ? CONDUCTOR_CREATE_THREAD_PROPERTIES : CREATE_THREAD_PROPERTIES,
         required: [],
         additionalProperties: false
       },
@@ -722,7 +724,7 @@ function withDesktopThreadDynamicTools(params: unknown, local: boolean, client: 
     ...(mergedAdditionalMcpServers !== undefined ? { additionalMcpServers: mergedAdditionalMcpServers } : {}),
     dynamicTools: [
       ...existing,
-      ...buildDesktopThreadDynamicTools(local, isConductorSpaceThread(threadId))
+      ...buildDesktopThreadDynamicTools(local, isConductorThread(threadId), isConductorSpaceThread(threadId))
     ]
   }
 }

@@ -1499,7 +1499,7 @@ const api = {
     deleteOwned(threadId: string): Promise<boolean> {
       return ipcRenderer.invoke('threadTasks:owned-delete', threadId)
     },
-    listRunningThreads(options?: { excludeThreadId?: string; finishedSinceMs?: number }): Promise<RunningThreadsSnapshot> {
+    listRunningThreads(options?: { conductorThreadId?: string; finishedSinceMs?: number }): Promise<RunningThreadsSnapshot> {
       return ipcRenderer.invoke('threadTasks:running-threads', options ?? {})
     },
     startOwnedCheckIn(request: BackgroundCheckInRequest): Promise<BackgroundCheckInResult> {

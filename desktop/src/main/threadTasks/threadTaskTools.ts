@@ -80,7 +80,7 @@ export async function createThreadTool(
   const base = {
     threadId,
     workspacePath: connection.workspacePath,
-    ...(project.id === currentThreadProject(connection).id ? {} : { targetProjectId: project.id, targetWorkspacePath: project.path }),
+    ...(project.id === currentThreadProject(connection).id ? {} : { targetProjectId: project.id, targetProjectName: project.name, targetWorkspacePath: project.path }),
     title,
     defaults,
     ...(call.callId ? { toolCallId: call.callId } : {}),
@@ -88,8 +88,8 @@ export async function createThreadTool(
   }
 
   if (initiation === 'ownInitiative') {
-    if (!(await tasks.canSeeCard(connection, threadId, call.turnId))) return ok(threadTaskText.nothingProposed)
-    const added = tasks.propose({ ...base, prompt, background })
+    if (!(await tasks.canSeeProposal(connection, threadId, call.turnId))) return ok(threadTaskText.nothingProposed)
+    const added = tasks.propose({ ...base, description: trimmed(args.description), prompt, background })
     return ok(threadTaskText.proposed(added.task, added.evicted, added.others), { task: added.task })
   }
 

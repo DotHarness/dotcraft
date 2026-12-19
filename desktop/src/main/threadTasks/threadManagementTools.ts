@@ -4,6 +4,7 @@ import { normalizeWorkspaceProjectKey } from '../../shared/workspaceProjectKey'
 import { desktopIdentity, type ThreadTaskConnection } from './childThreads'
 import type { DesktopLinkedChats, LinkedChatChild, LinkedChatRef, LinkedTurn, ThreadHeaderResult } from './linkedChats'
 import { listActiveThreadsAcrossProjects } from './activeThreads'
+import { otherConductorFollowing } from './conductorSpaces'
 import { agentTurnOrigin } from './turnOrigins'
 import { DESKTOP_TURN_TRIGGERS, type TurnOriginParams } from '../../shared/turnTriggers'
 import { callingThread, connectThreadProject, currentThreadProject, readProjectArgument, resolveThreadProject } from './threadProjects'
@@ -151,6 +152,10 @@ async function changeThreadFollow(
   if (existing) return followResult(existing.child, 'Already following', true, false)
   const project = await resolveThreadProject(source, projectId)
   if (parent.projectId === project.id && parent.threadId === threadId) return fail('TargetUnsupported', 'A chat cannot follow itself.')
+  const followedBy = otherConductorFollowing(linkedChats, parent.threadId, { threadId, projectId: project.id })
+  if (followedBy) {
+    return fail('TargetUnsupported', `The conductor "${followedBy.title}" already follows this chat, and a chat reports to only one conductor.`)
+  }
   const target = await connectThreadProject(source, project)
   const client = requestClient(target)
   const { thread } = await client.sendRequest<ThreadHeaderResult>('thread/read', { threadId })
@@ -517,7 +522,8 @@ function formatThreadSummaryLine(thread: JsonObject): string {
   const state = formatThreadSummaryState(thread)
   const linkLabel = thread.linked === true
     ? (thread.startedHere === true ? ' (started here)' : ' (followed)')
-    : thread.stoppedFollowing === true ? ' (stopped following)' : ''
+    : thread.stoppedFollowing === true ? ' (stopped following)'
+      : thread.followedBy ? ` (followed by ${thread.followedBy})` : ''
   return `- ${thread.id}: ${title} [${state}]${thread.projectName ? ` · ${thread.projectName}` : ''}${linkLabel}`
 }
 

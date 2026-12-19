@@ -94,35 +94,29 @@ describe('conductor proactive check-in', () => {
   })
 
   it('flags only unfollowed active chats and newly finished unfollowed chats', () => {
-    expect(buildConductorProactiveSignal([], [], 'conductor-1').noteworthy).toBe(false)
+    expect(buildConductorProactiveSignal([], []).noteworthy).toBe(false)
 
     expect(buildConductorProactiveSignal(
-      [{ id: 't-1', projectId: 'p-1', activeState: 'working' }], [], 'conductor-1'
+      [{ id: 't-1', projectId: 'p-1', activeState: 'working' }], []
     ).noteworthy).toBe(true)
 
     expect(buildConductorProactiveSignal(
       [{ id: 't-1', projectId: 'p-1', activeState: 'needsUser' }],
-      [linkedChat({ status: 'waitingForInput' })],
-      'conductor-1'
+      [linkedChat({ status: 'waitingForInput' })]
     ).noteworthy).toBe(false)
 
     expect(buildConductorProactiveSignal(
       [],
-      [linkedChat({ status: 'completed', unread: true }), linkedChat({ threadId: 't-2', status: 'failed', unread: true })],
-      'conductor-1'
+      [linkedChat({ status: 'completed', unread: true }), linkedChat({ threadId: 't-2', status: 'failed', unread: true })]
     ).noteworthy).toBe(false)
 
     const finished = buildConductorProactiveSignal(
-      [], [], 'conductor-1', [{ id: 't-done', projectId: 'repo', lastActiveAt: '2026-11-28T13:00:00Z' }]
+      [], [], [{ id: 't-done', projectId: 'repo', lastActiveAt: '2026-11-28T13:00:00Z' }]
     )
     expect(finished.noteworthy).toBe(true)
     expect(buildConductorProactiveSignal(
-      [], [], 'conductor-1', [{ id: 't-done', projectId: 'repo', lastActiveAt: '2026-11-28T13:00:00Z' }]
+      [], [], [{ id: 't-done', projectId: 'repo', lastActiveAt: '2026-11-28T13:00:00Z' }]
     ).fingerprint).toBe(finished.fingerprint)
-
-    expect(buildConductorProactiveSignal(
-      [], [], 'conductor-1', [{ id: 'conductor-1', projectId: 'chats', lastActiveAt: '2026-11-28T13:00:00Z' }]
-    ).noteworthy).toBe(false)
   })
 
   it('runs the startup check once per launch even when the renderer starts it again', async () => {
@@ -151,19 +145,19 @@ describe('conductor proactive check-in', () => {
     const controller = createConductorProactiveController({ launchedAtMs: NOW - STARTUP_WINDOW_MS * 2 })
     const stop = controller.start()
 
-    expect(await controller.runCheckIn('resume')).toBe(true)
-    expect(await controller.runCheckIn('resume')).toBe(false)
+    expect(await controller.runCheckIn('resume', 'conductor-1')).toBe(true)
+    expect(await controller.runCheckIn('resume', 'conductor-1')).toBe(false)
 
     fixture.linked.mockResolvedValue([linkedChat({ threadId: 't-active', projectId: 'repo', status: 'completed', unread: true })])
     fixture.listRunningThreads.mockResolvedValue({ activeThreads: [], recentFinished: [] })
-    expect(await controller.runCheckIn('resume')).toBe(false)
+    expect(await controller.runCheckIn('resume', 'conductor-1')).toBe(false)
     expect(fixture.startOwnedCheckIn).toHaveBeenCalledTimes(1)
 
     fixture.listRunningThreads.mockResolvedValue({
       activeThreads: [],
       recentFinished: [{ id: 't-new', projectId: 'repo', lastActiveAt: '2026-12-01T09:00:00Z' }]
     })
-    expect(await controller.runCheckIn('resume')).toBe(true)
+    expect(await controller.runCheckIn('resume', 'conductor-1')).toBe(true)
     expect(fixture.startOwnedCheckIn).toHaveBeenCalledTimes(2)
     stop()
   })
@@ -182,5 +176,44 @@ describe('conductor proactive check-in', () => {
     await awayAndBack()
     expect(fixture.startOwnedCheckIn).toHaveBeenCalledTimes(1)
     stop()
+  })
+
+  it('checks each space in its own projects and leaves those projects out for the conductor of all projects', async () => {
+    vi.useFakeTimers({ now: NOW })
+    const fixture = installFixture()
+    const space = (projectIds: string[], paused?: boolean) => conductorRecord({
+      key: 'space:a', title: 'Launch', threadId: 'space-1', scope: { name: 'Launch', projectIds }, ...(paused ? { paused } : {})
+    })
+    const started = () => fixture.startOwnedCheckIn.mock.calls.splice(0).map(([request]) => (request as { threadId: string }).threadId)
+    const controller = createConductorProactiveController({ launchedAtMs: NOW - STARTUP_WINDOW_MS * 2 })
+    const stop = controller.start()
+
+    useOwnedThreadsStore.getState().setRecords([conductorRecord(), space(['repo'])])
+    await awayAndBack()
+    expect(started()).toEqual(['space-1'])
+
+    useOwnedThreadsStore.getState().setRecords([conductorRecord(), space(['other'])])
+    await awayAndBack()
+    expect(started()).toEqual(['conductor-1'])
+
+    useOwnedThreadsStore.getState().setRecords([conductorRecord(), space(['repo'], true)])
+    await awayAndBack()
+    expect(started()).toEqual(['conductor-1'])
+    stop()
+  })
+
+  it('treats a chat another conductor follows as no news', async () => {
+    vi.useFakeTimers({ now: NOW })
+    const fixture = installFixture()
+    useOwnedThreadsStore.getState().setRecords([
+      conductorRecord(),
+      conductorRecord({ key: 'space:a', title: 'Launch', threadId: 'space-1', scope: { name: 'Launch', projectIds: ['repo'] } })
+    ])
+    fixture.linked.mockImplementation(async (threadId) =>
+      threadId === 'conductor-1' ? [linkedChat({ threadId: 't-active', projectId: 'repo' })] : [])
+    const controller = createConductorProactiveController({ launchedAtMs: NOW - STARTUP_WINDOW_MS * 2 })
+
+    expect(await controller.runCheckIn('resume', 'space-1')).toBe(false)
+    expect(fixture.startOwnedCheckIn).not.toHaveBeenCalled()
   })
 })

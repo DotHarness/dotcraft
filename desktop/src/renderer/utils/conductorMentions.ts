@@ -89,17 +89,24 @@ export function collectReachableProjects(
   })
 }
 
+function spaceFirst<T extends { projectId: string }>(items: readonly T[], spaceProjectIds: readonly string[]): T[] {
+  const inSpace = new Set(spaceProjectIds.map(normalizeWorkspaceProjectKey))
+  const belongs = (item: T): boolean => inSpace.has(normalizeWorkspaceProjectKey(item.projectId))
+  return [...items.filter(belongs), ...items.filter((item) => !belongs(item))]
+}
+
 export function searchProjectMentions(
   items: readonly ProjectMentionItem[],
   query: string,
-  excludedProjectIds: readonly string[]
+  excludedProjectIds: readonly string[],
+  spaceProjectIds: readonly string[] = []
 ): ProjectMentionItem[] {
   const skipped = new Set(excludedProjectIds.map(normalizeWorkspaceProjectKey))
   const available = items.filter((item) => !skipped.has(normalizeWorkspaceProjectKey(item.projectId)))
   const trimmed = query.trim()
-  if (!trimmed) return available.slice(0, EMPTY_QUERY_PROJECT_LIMIT)
+  if (!trimmed) return spaceFirst(available, spaceProjectIds).slice(0, EMPTY_QUERY_PROJECT_LIMIT)
 
-  return available
+  const matches = available
     .map((item) => ({
       item,
       score: Math.max(fuzzyScore(item.name, trimmed) * 2, fuzzyScore(item.detail, trimmed))
@@ -110,8 +117,8 @@ export function searchProjectMentions(
       if (left.item.running !== right.item.running) return left.item.running ? -1 : 1
       return right.item.lastOpenedMs - left.item.lastOpenedMs
     })
-    .slice(0, QUERY_PROJECT_LIMIT)
     .map((entry) => entry.item)
+  return spaceFirst(matches, spaceProjectIds).slice(0, QUERY_PROJECT_LIMIT)
 }
 
 function isThreadSummaryLike(value: unknown): value is ThreadSummary {
@@ -227,14 +234,15 @@ export function collectCrossProjectThreads({
 export function searchCrossProjectThreads(
   items: readonly CrossProjectThreadMentionItem[],
   query: string,
-  excludedThreadIds: readonly string[]
+  excludedThreadIds: readonly string[],
+  spaceProjectIds: readonly string[] = []
 ): CrossProjectThreadMentionItem[] {
   const skipped = new Set(excludedThreadIds)
   const available = items.filter((item) => !skipped.has(item.thread.id))
   const trimmed = query.trim()
-  if (!trimmed) return available.slice(0, EMPTY_QUERY_CHAT_LIMIT)
+  if (!trimmed) return spaceFirst(available, spaceProjectIds).slice(0, EMPTY_QUERY_CHAT_LIMIT)
 
-  return available
+  const matches = available
     .map((item) => {
       const title = threadMentionTitle(item.thread)
       const score = Math.max(
@@ -251,6 +259,6 @@ export function searchCrossProjectThreads(
       if (priorityDiff !== 0) return priorityDiff
       return right.item.lastActiveMs - left.item.lastActiveMs
     })
-    .slice(0, QUERY_CHAT_LIMIT)
     .map((entry) => entry.item)
+  return spaceFirst(matches, spaceProjectIds).slice(0, QUERY_CHAT_LIMIT)
 }

@@ -49,6 +49,14 @@ export const CREATE_THREAD_PROPERTIES = {
   }
 }
 
+export const CONDUCTOR_CREATE_THREAD_PROPERTIES = {
+  ...CREATE_THREAD_PROPERTIES,
+  description: {
+    type: 'string',
+    description: 'With "ownInitiative": one sentence on why the work is worth doing now, shown on the card.'
+  }
+}
+
 export const DISMISS_PROPOSAL_DESCRIPTION = `Withdraw a proposal you made with CreateThread (initiation "ownInitiative" or "offer") that the user has not started.
 
 Call this when it went stale: the work was done here after all (by you or the user), it turned out unnecessary, or you proposed a better-scoped replacement (propose the new one first, then dismiss the old taskId). A card the user answered has already left, "Do it here" included, so it needs no call.`

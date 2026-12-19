@@ -15,9 +15,11 @@ export interface NewThreadTask {
   threadId: string
   workspacePath: string
   targetProjectId?: string
+  targetProjectName?: string
   targetWorkspacePath?: string
   kind: ThreadTaskKind
   title: string
+  description?: string
   prompt?: string
   background?: string
   defaults: ThreadTaskDefaults
@@ -106,10 +108,11 @@ export class ThreadTaskStore {
       id: `task_${randomBytes(4).toString('hex')}`,
       threadId: input.threadId,
       workspacePath: input.workspacePath,
-      ...(input.targetProjectId ? { targetProjectId: input.targetProjectId, targetWorkspacePath: input.targetWorkspacePath } : {}),
+      ...(input.targetProjectId ? { targetProjectId: input.targetProjectId, targetProjectName: input.targetProjectName, targetWorkspacePath: input.targetWorkspacePath } : {}),
       kind: input.kind,
       state: 'pending',
       title: input.title,
+      ...(input.description ? { description: input.description } : {}),
       ...(input.prompt ? { prompt: input.prompt } : {}),
       ...(input.background ? { background: input.background } : {}),
       defaults: { ...input.defaults },

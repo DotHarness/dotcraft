@@ -6,7 +6,7 @@ import {
 } from '../../shared/ownedThreads'
 import type { ConversationItem, ConversationTurn } from '../types/conversation'
 import { parseSpaceChange } from './spaceChange'
-import { isThreadActionToolItem, parseThreadToolAction, turnNextStep } from './threadToolDisplay'
+import { isThreadActionToolItem, parseThreadToolAction, threadTaskCardKind, turnNextStep } from './threadToolDisplay'
 import { extractPartialJsonStringValue } from './toolCallDisplay'
 import { parsePullRequestEvent } from '../../shared/pullRequestEvent'
 import { isVisibleUserMessage } from './visibleUserMessage'
@@ -21,6 +21,7 @@ export interface ChatReplyMessage {
 export type ChatGroupPart =
   | { kind: 'message'; key: string; message: ChatReplyMessage; turnId: string }
   | { kind: 'cards'; key: string; turnId: string }
+  | { kind: 'suggestions'; key: string; callIds: string[] }
   | { kind: 'nextStep'; key: string; turnId: string }
 
 export type ChatOrigin =
@@ -50,6 +51,10 @@ export function extractChannelReplyText(item: ConversationItem): string {
   if (typeof item.arguments?.text === 'string') return item.arguments.text
   if (item.argumentsPreview) return extractPartialJsonStringValue(item.argumentsPreview, 'text') ?? ''
   return ''
+}
+
+function proposedTask(item: ConversationItem): boolean {
+  return threadTaskCardKind(item) === 'proposal' && (item.structuredResult as { task?: unknown } | undefined)?.task !== undefined
 }
 
 function isFailedToolCall(item: ConversationItem): boolean {
@@ -205,9 +210,16 @@ export function buildChatEntries(
 
     const settled = turn.status === 'completed' || turn.status === 'failed' || turn.status === 'cancelled'
     const handoffReady = settled || delivered
+    const addCards = (part: ChatGroupPart): void => {
+      const target = replyBeforeNotice ?? groupFor(part.key, Date.parse(turn.completedAt ?? turn.startedAt))
+      target.parts.push(part)
+    }
     if (handoffReady && turn.items.some((item) => isThreadActionToolItem(item) && parseThreadToolAction(item))) {
-      const target = replyBeforeNotice ?? groupFor(`cards-${turn.id}`, Date.parse(turn.completedAt ?? turn.startedAt))
-      target.parts.push({ kind: 'cards', key: `cards-${turn.id}`, turnId: turn.id })
+      addCards({ kind: 'cards', key: `cards-${turn.id}`, turnId: turn.id })
+    }
+    const proposalCallIds = handoffReady ? turn.items.flatMap((item) => proposedTask(item) && item.toolCallId ? [item.toolCallId] : []) : []
+    if (proposalCallIds.length > 0) {
+      addCards({ kind: 'suggestions', key: `suggestions-${turn.id}`, callIds: proposalCallIds })
     }
     if (index === turns.length - 1 && turn.status === 'completed' && turnNextStep(turn.items)) {
       groupFor(`next-step-${turn.id}`, Date.parse(turn.completedAt ?? turn.startedAt))

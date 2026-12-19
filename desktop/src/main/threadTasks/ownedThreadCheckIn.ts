@@ -1,5 +1,6 @@
 import type { Notification } from 'electron'
 import {
+  isOwnedThreadId,
   PROJECT_CONNECTED_CHANNEL,
   type BackgroundCheckInRequest,
   type BackgroundCheckInResult,
@@ -79,14 +80,14 @@ export function clearOwnedThreadCheckInState(ctx: DesktopWindowRuntime, threadId
 
 export async function collectRunningThreadsSnapshot(
   ctx: DesktopWindowRuntime,
-  options?: { excludeThreadId?: string; finishedSinceMs?: number }
+  options?: { conductorThreadId?: string; finishedSinceMs?: number }
 ): Promise<RunningThreadsSnapshot> {
   const projects = (await listThreadProjects(ctx)).filter((project) => project.running)
   const activeThreads: RunningThreadDigest[] = []
   const recentFinished: RecentFinishedThreadDigest[] = []
-  const excludeThreadId = options?.excludeThreadId
+  const conductorThreadId = options?.conductorThreadId
   const finishedSinceMs = options?.finishedSinceMs
-  const stopped = new Set((excludeThreadId ? ctx.app?.tasks?.linkedChats?.stoppedChildren(excludeThreadId) ?? [] : [])
+  const stopped = new Set((conductorThreadId ? ctx.app?.tasks?.linkedChats?.stoppedChildren(conductorThreadId) ?? [] : [])
     .map(({ threadId, projectId }) => JSON.stringify([projectId, threadId])))
 
   await Promise.allSettled(
@@ -99,7 +100,7 @@ export async function collectRunningThreadsSnapshot(
         limit: 50
       })
       for (const thread of result.data ?? []) {
-        if (!thread.id || (excludeThreadId && thread.id === excludeThreadId)) continue
+        if (!thread.id || isOwnedThreadId(thread.id)) continue
         if (stopped.has(JSON.stringify([project.id, thread.id]))) continue
         const classified = classifyActiveThread(thread)
         if (classified) {

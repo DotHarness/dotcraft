@@ -64,7 +64,7 @@ export interface ThreadTasksIpcHost {
   ensureOwnedThread(request: OwnedThreadRequest): Promise<OwnedThreadRecord>
   setOwnedThreadPaused?(threadId: string, paused: boolean): OwnedThreadRecord | null
   deleteOwnedThread?(threadId: string): Promise<boolean>
-  listRunningThreads?(options?: { excludeThreadId?: string; finishedSinceMs?: number }): Promise<RunningThreadsSnapshot>
+  listRunningThreads?(options?: { conductorThreadId?: string; finishedSinceMs?: number }): Promise<RunningThreadsSnapshot>
   startOwnedCheckIn?(request: BackgroundCheckInRequest): Promise<BackgroundCheckInResult>
   sendOwnedMessage(message: OwnedThreadMessage): Promise<void>
 }
@@ -165,11 +165,11 @@ export function registerThreadTasksIpc(host: ThreadTasksIpcHost, ipc: WindowIpcM
 
   ipc.handle('threadTasks:running-threads', async (_event, params: unknown): Promise<RunningThreadsSnapshot> => {
     const record = isRecord(params) ? params : {}
-    const excludeThreadId = typeof record.excludeThreadId === 'string' ? record.excludeThreadId : undefined
+    const conductorThreadId = typeof record.conductorThreadId === 'string' ? record.conductorThreadId : undefined
     const finishedSinceMs = typeof record.finishedSinceMs === 'number' && Number.isFinite(record.finishedSinceMs)
       ? record.finishedSinceMs
       : undefined
-    return (await host.listRunningThreads?.({ excludeThreadId, finishedSinceMs })) ?? { activeThreads: [], recentFinished: [] }
+    return (await host.listRunningThreads?.({ conductorThreadId, finishedSinceMs })) ?? { activeThreads: [], recentFinished: [] }
   })
 
   ipc.handle('threadTasks:owned-check-in', async (_event, params: unknown): Promise<BackgroundCheckInResult> => {

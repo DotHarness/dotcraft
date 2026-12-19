@@ -13,9 +13,7 @@ import styles from './ConductorControls.module.css'
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string
 
 export function toggleConductor(record: OwnedThreadRecord): void {
-  void toggleConductorPaused(record, () => {
-    if (isAllProjectsConductor(record)) runConductorCheckIn('resume')
-  })
+  void toggleConductorPaused(record, () => runConductorCheckIn('resume', record.threadId))
 }
 
 export function conductorMenuEntries(
