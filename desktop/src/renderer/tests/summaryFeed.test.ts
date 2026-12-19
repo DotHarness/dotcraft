@@ -1,9 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { disposeAutomationsCache } from '../components/conversation/summary/automationsCache'
+import { createThreadConversation, releaseThreadConversation } from '../stores/conversationStore'
+import { applyThreadHistoryHead, prepareThreadHistory, releaseThreadHistory } from '../stores/threadHistoryStore'
 import { resetThreadTaskFeeds } from '../stores/threadTaskFeed'
-
-afterEach(resetThreadTaskFeeds)
 import { startSummaryFeed, type SummaryState } from '../components/conversation/summary/feed'
 import type { SummaryServices } from '../components/conversation/summary/summaryServices'
+
+afterEach(() => {
+  resetThreadTaskFeeds()
+  disposeAutomationsCache()
+  releaseThreadConversation('thread-local')
+  releaseThreadHistory('thread-local')
+})
 
 function wireItem(id: string, turnId: string, createdAt: string) {
   return { id, turnId, type: 'toolCall', status: 'completed', createdAt, payload: { callId: id, toolName: 'ReadFile' } }
@@ -330,6 +338,85 @@ describe('Summary feed', () => {
     await settle()
     expect(state!.terminals).toEqual([])
     expect(vi.mocked(services.appServer.request).mock.calls.filter(([method]) => method === 'terminal/list')).toHaveLength(2)
+    stop()
+  })
+
+  it('shares a workspace automations cache across threads and applies incremental updates', async () => {
+    const autoA = {
+      id: 'auto-a', name: 'Nightly check', prompt: 'Check', status: 'active',
+      executionMode: 'thread', targetThreadId: 'thread-1', workspaceMode: 'project',
+      agentProfileId: null, approvalPolicy: 'workspaceScope', notificationPolicy: 'important',
+      schedule: { kind: 'every', everyMs: 60_000 }, createdAt: '2026-12-18T00:00:00Z',
+      updatedAt: '2026-12-18T00:00:00Z', nextRunAt: null, version: 1
+    }
+    const autoB = { ...autoA, id: 'auto-b', name: 'Weekly check', targetThreadId: 'thread-2' }
+    const { services, notify } = createHost({
+      'automation/list': () => ({ automations: [autoA, autoB] })
+    })
+    let state1: SummaryState | null = null
+    let state2: SummaryState | null = null
+    const feed1 = startSummaryFeed(services, 'thread-1', (next) => { state1 = next })
+    await settle()
+    const feed2 = startSummaryFeed(services, 'thread-2', (next) => { state2 = next })
+    expect(state2!.automations.map((entry) => entry.id)).toEqual(['auto-b'])
+    await settle()
+
+    expect(state1!.automations.map((entry) => entry.id)).toEqual(['auto-a'])
+    expect(vi.mocked(services.appServer.request).mock.calls.filter(([method]) => method === 'automation/list')).toHaveLength(1)
+
+    notify('automation/updated', { automationId: 'auto-b', automation: { ...autoB, status: 'paused', version: 2 } })
+    expect(state2!.automations[0].paused).toBe(true)
+    expect(state1!.automations[0].paused).toBe(false)
+    feed1.stop()
+    feed2.stop()
+  })
+
+  it('seeds plan and items from loaded conversation state and only backfills truncated turns', async () => {
+    const conversation = createThreadConversation('thread-local')
+    prepareThreadHistory('thread-local')
+    conversation.setState({
+      plan: {
+        title: 'Local plan',
+        overview: '',
+        content: '',
+        intro: '',
+        todos: [{ id: 't1', content: 'Step 1', status: 'completed' }]
+      },
+      turns: [{
+        id: 'turn-1',
+        threadId: 'thread-local',
+        status: 'completed',
+        startedAt: '2026-12-18T00:00:00Z',
+        summary: { itemCount: 2 },
+        items: [{
+          id: 'item-1',
+          type: 'userMessage',
+          status: 'completed',
+          createdAt: '2026-12-18T00:00:00Z',
+          nativeInputParts: [{ type: 'fileRef', path: '/workspace/spec.md' }]
+        }]
+      }]
+    })
+    applyThreadHistoryHead('thread-local', [{ id: 'turn-1' }], null)
+
+    const { services } = createHost({
+      'thread/items/list': () => ({
+        data: [{ turnId: 'turn-1', item: wireItem('item-2', 'turn-1', '2026-12-18T00:01:00Z') }],
+        nextCursor: null
+      })
+    })
+    let state: SummaryState | null = null
+    const { stop } = startSummaryFeed(services, 'thread-local', (next) => { state = next })
+
+    expect(state!.plan).toMatchObject({ title: 'Local plan', done: 1, total: 1 })
+    expect(state!.items.map((item) => item.id)).toEqual(['item-1'])
+
+    await settle()
+    expect(state!.items.map((item) => item.id)).toEqual(['item-1', 'item-2'])
+    const methods = vi.mocked(services.appServer.request).mock.calls.map(([method]) => method)
+    expect(methods).not.toContain('thread/turns/list')
+    expect(methods).not.toContain('thread/read')
+    expect(methods).toContain('thread/items/list')
     stop()
   })
 })

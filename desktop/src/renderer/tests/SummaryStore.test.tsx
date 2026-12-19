@@ -1,8 +1,12 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, cleanup, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { disposeSummaryFeeds, useRunningWork, useSummaryState } from '../components/conversation/summary/store'
+import { SummaryAside } from '../components/conversation/summary/SummaryAside'
+import { disposeSummaryFeeds, SUMMARY_IDLE_FEED_LIMIT, useRunningWork, useSummaryState } from '../components/conversation/summary/store'
 import { desktopSummaryServices, type SummaryServices } from '../components/conversation/summary/summaryServices'
-import { useConversationStore } from '../stores/conversationStore'
+import { resetView } from '../components/conversation/summary/view'
+import { LocaleProvider } from '../contexts/LocaleContext'
+import { createThreadConversation, releaseThreadConversation, useConversationStore } from '../stores/conversationStore'
+import { applyThreadHistoryHead, prepareThreadHistory, releaseThreadHistory } from '../stores/threadHistoryStore'
 import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
 
 function createHost() {
@@ -31,7 +35,11 @@ async function settle(): Promise<void> {
 }
 
 afterEach(() => {
+  cleanup()
   disposeSummaryFeeds()
+  resetView()
+  releaseThreadConversation('thread-seeded')
+  releaseThreadHistory('thread-seeded')
   useConversationStore.getState().setWorkspacePath('')
   useWorkspaceProjectsStore.getState().reset()
 })
@@ -54,17 +62,20 @@ describe('Summary feed cache', () => {
 
   it('stops the least recently used hidden feeds beyond the limit', async () => {
     const { services, request } = createHost()
-    for (const threadId of ['a', 'b', 'c', 'd', 'e']) renderHook(() => useSummaryState(services, threadId)).unmount()
+    const threadIds = Array.from({ length: SUMMARY_IDLE_FEED_LIMIT + 1 }, (_, index) => `thread-${index}`)
+    for (const threadId of threadIds) renderHook(() => useSummaryState(services, threadId)).unmount()
     await settle()
     const reads = request.mock.calls.length
 
-    renderHook(() => useSummaryState(services, 'a')).unmount()
-    renderHook(() => useSummaryState(services, 'e')).unmount()
+    const oldest = threadIds[0]
+    const newest = threadIds[threadIds.length - 1]
+    renderHook(() => useSummaryState(services, oldest)).unmount()
+    renderHook(() => useSummaryState(services, newest)).unmount()
     await settle()
     const reread = request.mock.calls.slice(reads)
       .filter(([method]) => method === 'thread/read')
       .map(([, params]) => (params as { threadId?: string }).threadId)
-    expect(new Set(reread)).toEqual(new Set(['a']))
+    expect(new Set(reread)).toEqual(new Set([oldest]))
   })
 
   it('reconciles cached terminals on reopen even while a badge keeps the feed subscribed', async () => {
@@ -155,5 +166,235 @@ describe('Summary feed cache', () => {
     expect(cached.result.current.state!.workflows.map((entry) => entry.name)).toEqual(['project-b'])
     expect(cached.result.current.count).toBe(2)
     cached.unmount()
+  })
+
+  it('keeps cached feeds across workspace switches and reads them synchronously on return', async () => {
+    const { services, request } = createHost()
+    useWorkspaceProjectsStore.setState({ foregroundProjectId: 'project-a' })
+    services.appServer.connectionKey = desktopSummaryServices.appServer.connectionKey
+    services.appServer.onConnectionChange = desktopSummaryServices.appServer.onConnectionChange
+
+    const view = renderHook(
+      ({ threadId }) => useSummaryState(services, threadId),
+      { initialProps: { threadId: 'thread-a' } }
+    )
+    await settle()
+    expect(view.result.current?.ready).toBe(true)
+
+    await act(async () => {
+      useWorkspaceProjectsStore.setState({ foregroundProjectId: 'project-b' })
+      view.rerender({ threadId: 'thread-b' })
+    })
+    await settle()
+    expect(view.result.current?.ready).toBe(true)
+
+    const readsBeforeReturn = request.mock.calls.length
+    act(() => {
+      useWorkspaceProjectsStore.setState({ foregroundProjectId: 'project-a' })
+      view.rerender({ threadId: 'thread-a' })
+    })
+    expect(view.result.current?.ready).toBe(true)
+    await settle()
+
+    const methodsAfterReturn = request.mock.calls.slice(readsBeforeReturn).map(([method]) => method)
+    expect(methodsAfterReturn).not.toContain('thread/turns/list')
+    expect(methodsAfterReturn).not.toContain('thread/read')
+    expect(methodsAfterReturn).not.toContain('automation/list')
+    view.unmount()
+  })
+
+  it('evicts only the disconnected workspace feed when a scoped connection drops', async () => {
+    const scopeListeners = new Map<string, Set<(connected: boolean) => void>>()
+    const connectedByScope = new Map<string, boolean>([['conn-a', true], ['conn-b', true]])
+    const scopeOfThread = new Map<string, string>([['thread-a', 'conn-a'], ['thread-b', 'conn-b']])
+    const request = vi.fn(async (method: string) => {
+      if (method === 'thread/turns/list') return { data: [], nextCursor: null }
+      return {}
+    })
+
+    const createScoped = (scope: string) => ({
+      connectionKey: () => (connectedByScope.get(scope) ? scope : ''),
+      onConnectionChange(listener: (connected: boolean) => void) {
+        const set = scopeListeners.get(scope) ?? new Set()
+        set.add(listener)
+        scopeListeners.set(scope, set)
+        return () => { set.delete(listener) }
+      },
+      request,
+      onNotification: () => () => undefined,
+      dispose: () => undefined
+    })
+
+    const services = {
+      subagents: { list: () => [], onChange: () => () => undefined },
+      appServer: {
+        connectionKey: (threadId?: string) => (threadId ? scopeOfThread.get(threadId) ?? 'conn-a' : 'conn-a'),
+        forThread: (threadId: string) => createScoped(scopeOfThread.get(threadId) ?? 'conn-a'),
+        onConnectionChange: () => () => undefined,
+        request,
+        onNotification: () => () => undefined
+      }
+    } as unknown as SummaryServices
+
+    const firstA = renderHook(() => useSummaryState(services, 'thread-a'))
+    const firstB = renderHook(() => useSummaryState(services, 'thread-b'))
+    await settle()
+    firstA.unmount()
+    firstB.unmount()
+
+    const readsBeforeDisconnect = request.mock.calls.length
+    connectedByScope.set('conn-a', false)
+    for (const listener of scopeListeners.get('conn-a') ?? []) listener(false)
+    connectedByScope.set('conn-a', true)
+
+    const secondB = renderHook(() => useSummaryState(services, 'thread-b'))
+    expect(secondB.result.current?.ready).toBe(true)
+    const secondA = renderHook(() => useSummaryState(services, 'thread-a'))
+    expect(secondA.result.current?.ready).toBe(false)
+    await settle()
+
+    const rereadThreads = request.mock.calls.slice(readsBeforeDisconnect)
+      .filter(([method]) => method === 'thread/read')
+      .map(([, params]) => (params as { threadId?: string }).threadId)
+    expect(rereadThreads).toEqual(['thread-a'])
+    secondA.unmount()
+    secondB.unmount()
+  })
+
+  it('renders locally seeded Plan and Sources immediately before RPCs resolve and keeps Environment actions cached across workspace switches', async () => {
+    const conversation = createThreadConversation('thread-seeded')
+    prepareThreadHistory('thread-seeded')
+    conversation.setState({
+      plan: {
+        title: 'Ship summary cache',
+        overview: '',
+        content: '',
+        intro: '',
+        todos: [{ id: '1', content: 'Cache feeds', status: 'completed' }, { id: '2', content: 'Verify', status: 'in_progress' }]
+      },
+      turns: [{
+        id: 'turn-1',
+        threadId: 'thread-seeded',
+        status: 'completed',
+        startedAt: '2026-12-18T00:00:00Z',
+        items: [{
+          id: 'u1',
+          type: 'userMessage',
+          status: 'completed',
+          createdAt: '2026-12-18T00:00:00Z',
+          nativeInputParts: [{ type: 'fileRef', path: '/repo-a/README.md' }]
+        }]
+      }]
+    })
+    applyThreadHistoryHead('thread-seeded', [{ id: 'turn-1' }], null)
+
+    const pendingRpc = new Promise<Record<string, unknown>>(() => undefined)
+    let holdRepoAList = false
+    const listProjectActions = vi.fn((workspacePath: string) => {
+      if (workspacePath === '/repo-a' && holdRepoAList) {
+        return new Promise<never>(() => undefined)
+      }
+      return Promise.resolve({
+        selectedEnvironmentId: `env-${workspacePath}`,
+        environments: [{
+          id: `env-${workspacePath}`,
+          name: workspacePath === '/repo-a' ? 'Alpha' : 'Beta',
+          path: workspacePath,
+          actions: [{
+            id: 'run',
+            name: workspacePath === '/repo-a' ? 'Start Alpha' : 'Start Beta',
+            icon: 'run' as const
+          }]
+        }]
+      })
+    })
+
+    const services = {
+      ...desktopSummaryServices,
+      appServer: {
+        connectionKey: () => 'conn-local',
+        onConnectionChange: () => () => undefined,
+        request: vi.fn((method: string) => {
+          if (method === 'terminal/list' || method === 'workflow/run/list' || method === 'backgroundTask/list') {
+            return pendingRpc
+          }
+          return Promise.resolve({})
+        }),
+        onNotification: () => () => undefined
+      },
+      subagents: { list: () => [], onChange: () => () => undefined },
+      projectActions: {
+        list: listProjectActions,
+        onChange: () => () => undefined,
+        select: vi.fn(async () => undefined),
+        run: vi.fn(async () => undefined),
+        openTerminal: vi.fn(async () => undefined),
+        promptAddAction: vi.fn(async () => null),
+        openSettings: vi.fn(async () => undefined)
+      },
+      environmentSetup: {
+        agentAvailable: () => false,
+        onAgentAvailableChange: () => () => undefined,
+        setUpWithAgent: vi.fn(async () => undefined),
+        setUpManually: vi.fn(async () => undefined),
+        tipDismissed: () => true,
+        onTipDismissedChange: () => () => undefined,
+        dismissTip: vi.fn()
+      },
+      worktrees: {
+        environment: () => null,
+        onEnvironmentChange: () => () => undefined,
+        setEnvironment: vi.fn(async () => undefined)
+      },
+      context: {
+        state: () => ({ usage: null, running: false, canCompact: false, window: null }),
+        onChange: () => () => undefined,
+        compact: vi.fn(async () => undefined),
+        setWindow: vi.fn(async () => undefined)
+      },
+      changesReview: {
+        watch: () => () => undefined
+      },
+      workspaces: {
+        readImageAttachment: vi.fn(async () => ''),
+        roots: (workspacePath: string) => [workspacePath]
+      }
+    } as unknown as SummaryServices
+
+    const aside = (threadId: string, workspacePath: string) => (
+      <LocaleProvider loadSettings={false}>
+        <SummaryAside
+          services={services}
+          context={{
+            threadId,
+            workspacePath,
+            busy: false,
+            layout: 'gutter',
+            pin: () => () => undefined
+          }}
+        />
+      </LocaleProvider>
+    )
+
+    const { container, rerender } = render(aside('thread-seeded', '/repo-a'))
+    const panelNode = container.querySelector('.conversation-summary')
+    expect(panelNode).toBeTruthy()
+    expect(screen.getByText('Ship summary cache')).toBeTruthy()
+    expect(screen.getByText('README.md')).toBeTruthy()
+
+    await settle()
+    expect(screen.getByRole('button', { name: 'Run: Start Alpha' })).toBeTruthy()
+
+    rerender(aside('thread-other', '/repo-b'))
+    expect(container.querySelector('.conversation-summary')).toBe(panelNode)
+    await settle()
+    expect(screen.getByRole('button', { name: 'Run: Start Beta' })).toBeTruthy()
+
+    holdRepoAList = true
+    rerender(aside('thread-seeded', '/repo-a'))
+    expect(container.querySelector('.conversation-summary')).toBe(panelNode)
+    expect(screen.getByRole('button', { name: 'Run: Start Alpha' })).toBeTruthy()
+    expect(screen.getByText('Ship summary cache')).toBeTruthy()
+    await settle()
   })
 })

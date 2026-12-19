@@ -1,13 +1,16 @@
 import type { DesktopPluginSubAgent } from '@dotcraft/plugin'
-import type { AutomationDefinition, AutomationSchedule } from '@dotcraft/sdk/contracts'
 import { readHistoryPreview, THREAD_OPENING_PAGE } from '../../../utils/threadHistory'
+import { retainWorkspaceAutomations, type SummaryAutomation } from './automationsCache'
+import { readLocalConversationSeed } from './conversationSeed'
 import { rolledBackTurns, toSummaryItem, type SummaryItem } from './sources'
 import type { SummaryServices } from './summaryServices'
 import type { SummaryCustomTask } from './customTaskFeed'
 import type { SummaryTerminal } from './terminalFeed'
+import { acquireThreadClient } from './threadClient'
 import { retainThreadTaskFeed } from '../../../stores/threadTaskFeed'
 import type { PlanTodoItem } from '../../../stores/conversationStore'
 
+export type { SummaryAutomation } from './automationsCache'
 export type { SummaryCustomTask } from './customTaskFeed'
 export type { SummaryTerminal } from './terminalFeed'
 
@@ -20,16 +23,6 @@ export interface SummaryFeed {
   runAutomation(automationId: string): Promise<void>
   setAutomationPaused(automationId: string, paused: boolean): Promise<void>
   deleteAutomation(automationId: string): Promise<void>
-}
-
-export interface SummaryAutomation {
-  readonly id: string
-  readonly name: string
-  readonly nextRunAt: string | null
-  readonly status: string
-  readonly paused: boolean
-  readonly schedule: AutomationSchedule | null
-  readonly definition: AutomationDefinition | null
 }
 
 export interface SummaryPlan {
@@ -63,12 +56,15 @@ const TURN_PAGE_LIMIT = 100
 export function startSummaryFeed(
   services: SummaryServices,
   threadId: string,
-  onChange: (state: SummaryState) => void
+  onChange: (state: SummaryState) => void,
+  onInvalidate?: () => void
 ): SummaryFeed {
   const { appServer } = services
-  const ownConnection = appServer.connectionKey(threadId) !== appServer.connectionKey()
-  const ownedClient = ownConnection ? appServer.forThread?.(threadId) : undefined
-  const client = ownedClient ?? appServer
+  const acquired = acquireThreadClient(appServer, threadId)
+  const { client, owned } = acquired
+  const seed = readLocalConversationSeed(threadId)
+  const automationsCache = retainWorkspaceAutomations(appServer, threadId)
+
   let disposed = false
   let historyLoaded = false
   const pendingItems: SummaryItem[] = []
@@ -79,9 +75,9 @@ export function startSummaryFeed(
     ready: false,
     workflows: [],
     subagents: services.subagents.list(threadId),
-    automations: [],
-    plan: null,
-    items: [],
+    automations: automationsCache.list(threadId),
+    plan: toPlan(seed.plan),
+    items: seed.items,
     terminals: [],
     customTasks: []
   }
@@ -93,6 +89,8 @@ export function startSummaryFeed(
   }
 
   const tasks = retainThreadTaskFeed(services.appServer, threadId)
+  for (const entry of seed.commandExecutions) tasks.observeCommandExecution(entry.item, entry.turnId)
+  if (seed.items.length > 0) tasks.addItems(seed.items)
   const stopTasks = tasks.subscribe(values => publish(values))
 
   const addItems = (incoming: readonly SummaryItem[]): void => {
@@ -119,6 +117,38 @@ export function startSummaryFeed(
   }
 
   const loadHistory = async (): Promise<void> => {
+    if (seed.historyHeadLoaded) {
+      const loaded: SummaryItem[] = []
+      try {
+        if (seed.truncatedTurns.length > 0) {
+          const hydratedByTurn = await Promise.all(seed.truncatedTurns.map(async (turn) => {
+            try {
+              const recent = await readHistoryPreview(() => client.request('thread/items/list', {
+                threadId, turnId: turn.id, sortDirection: 'descending', limit: 100
+              }), () => !disposed)
+              return [...(recent.data ?? [])].reverse().map((entry) => entry.item)
+            } catch {
+              return []
+            }
+          }))
+          if (disposed) return
+          for (const [index, turn] of seed.truncatedTurns.entries()) {
+            for (const raw of hydratedByTurn[index]) {
+              tasks.observeCommandExecution(raw, turn.id)
+              const item = toSummaryItem(raw, turn.id)
+              if (item) loaded.push(item)
+            }
+          }
+        }
+      } finally {
+        if (!disposed) {
+          historyLoaded = true
+          addItems([...loaded, ...pendingItems.splice(0)])
+        }
+      }
+      return
+    }
+
     const loaded: SummaryItem[] = []
     try {
       const page = await client.request('thread/turns/list', {
@@ -158,21 +188,18 @@ export function startSummaryFeed(
     }
   }
 
+  const syncAutomations = (): void => {
+    const next = automationsCache.list(threadId)
+    if (!sameAutomations(state.automations, next)) publish({ automations: next })
+  }
+
   const loadAutomations = async (): Promise<void> => {
-    try {
-      const result = await client.request('automation/list', {})
-      if (disposed) return
-      publish({
-        automations: (result.automations ?? [])
-          .filter((automation) => automation.targetThreadId === threadId)
-          .map(toAutomation)
-      })
-    } catch {
-      return
-    }
+    await automationsCache.ensure()
+    if (!disposed) syncAutomations()
   }
 
   const loadThread = async (): Promise<void> => {
+    if (seed.historyHeadLoaded) return
     try {
       const result = await client.request('thread/read', { threadId })
       if (disposed) return
@@ -230,18 +257,7 @@ export function startSummaryFeed(
     publish({ plan: toPlan(params) })
   })
 
-  const stopAutomations = client.onNotification('automation/updated', (params) => {
-    const others = state.automations.filter((automation) => automation.id !== params.automationId)
-    const automation = params.automation
-    if (params.removed || !automation || automation.targetThreadId !== threadId) {
-      if (others.length !== state.automations.length) publish({ automations: others })
-      return
-    }
-    const index = state.automations.findIndex((entry) => entry.id === params.automationId)
-    const next = [...others]
-    next.splice(index < 0 ? next.length : index, 0, toAutomation(automation))
-    publish({ automations: next })
-  })
+  const stopAutomations = automationsCache.subscribe(syncAutomations)
 
   const stopTurnStarted = client.onNotification('turn/started', (params) => {
     if (params.turn.threadId === threadId) void reconcileRollback()
@@ -253,20 +269,14 @@ export function startSummaryFeed(
     void reconcileRollback()
   })
 
+  const stopConnection = owned
+    ? client.onConnectionChange((connected) => {
+      if (!connected) onInvalidate?.()
+    })
+    : () => undefined
+
   onChange(state)
   for (const load of [loadHistory, loadAutomations, loadThread, tasks.ensure]) void load().finally(settleLoad)
-
-  const upsertAutomation = (automation: AutomationDefinition): void => {
-    const others = state.automations.filter((entry) => entry.id !== automation.id)
-    if (automation.targetThreadId !== threadId) {
-      if (others.length !== state.automations.length) publish({ automations: others })
-      return
-    }
-    const index = state.automations.findIndex((entry) => entry.id === automation.id)
-    const next = [...others]
-    next.splice(index < 0 ? next.length : index, 0, toAutomation(automation))
-    publish({ automations: next })
-  }
 
   return {
     refreshTerminals: async () => { await tasks.refresh() },
@@ -295,13 +305,11 @@ export function startSummaryFeed(
           notificationPolicy: definition.notificationPolicy
         }
       })
-      if (!disposed && result.automation) upsertAutomation(result.automation)
+      if (!disposed && result.automation) automationsCache.upsert(result.automation)
     },
     async deleteAutomation(automationId: string) {
       await client.request('automation/delete', { automationId })
-      if (!disposed) {
-        publish({ automations: state.automations.filter((entry) => entry.id !== automationId) })
-      }
+      if (!disposed) automationsCache.remove(automationId)
     },
     stop() {
       disposed = true
@@ -312,22 +320,28 @@ export function startSummaryFeed(
       stopTasks()
       stopTurnStarted()
       stopRuntime()
+      stopConnection()
+      automationsCache.release()
       tasks.release()
-      ownedClient?.dispose()
+      acquired.dispose()
     }
   }
 }
 
-function toAutomation(value: AutomationDefinition): SummaryAutomation {
-  return {
-    id: value.id,
-    name: value.name,
-    nextRunAt: value.nextRunAt ?? null,
-    status: value.status,
-    paused: value.status === 'paused',
-    schedule: value.schedule ?? null,
-    definition: value
+function sameAutomations(a: readonly SummaryAutomation[], b: readonly SummaryAutomation[]): boolean {
+  if (a.length !== b.length) return false
+  for (let index = 0; index < a.length; index += 1) {
+    const left = a[index]
+    const right = b[index]
+    if (
+      left.id !== right.id
+      || left.name !== right.name
+      || left.status !== right.status
+      || left.nextRunAt !== right.nextRunAt
+      || left.definition?.version !== right.definition?.version
+    ) return false
   }
+  return true
 }
 
 function toPlan(value: { title?: unknown; intro?: unknown; todos?: unknown } | null | undefined): SummaryPlan | null {

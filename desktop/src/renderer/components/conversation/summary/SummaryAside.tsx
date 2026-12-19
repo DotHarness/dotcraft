@@ -51,7 +51,7 @@ export function SummaryAside({
         }
       }}
     >
-      <SummaryPanel key={context.threadId} services={services} threadId={context.threadId} workspacePath={context.workspacePath} busy={context.busy} variant="pinned" />
+      <SummaryPanel services={services} threadId={context.threadId} workspacePath={context.workspacePath} busy={context.busy} variant="pinned" />
     </aside>
   )
 }

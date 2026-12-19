@@ -39,7 +39,7 @@ export function SourcesTab({ threadId, workspacePath }: { threadId: string; work
       threadId={threadId}
       sources={sources}
       webSearch={webSearch}
-      ready={state?.ready === true}
+      ready={state?.ready === true || sources.length > 0 || webSearch != null}
       contributed={<DesktopPluginSurface name="summary.sources" context={context} />}
     />
   )

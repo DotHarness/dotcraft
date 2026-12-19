@@ -38,14 +38,59 @@ const ACTION_GLYPHS: Record<DesktopPluginProjectActionIcon, typeof Play> = {
 
 const HEADER_GLYPH = { size: 14, strokeWidth: 1.75 } as const
 
+const projectActionsCache = new WeakMap<SummaryServices['projectActions'], Map<string, DesktopPluginProjectActionsSnapshot>>()
+const cachedProjectActionMaps = new Set<Map<string, DesktopPluginProjectActionsSnapshot>>()
+
+function cachedProjectActions(
+  projectActions: SummaryServices['projectActions'],
+  workspacePath: string | null
+): DesktopPluginProjectActionsSnapshot | null {
+  if (!workspacePath) return null
+  return projectActionsCache.get(projectActions)?.get(workspacePath) ?? null
+}
+
+function storeProjectActions(
+  projectActions: SummaryServices['projectActions'],
+  workspacePath: string,
+  snapshot: DesktopPluginProjectActionsSnapshot
+): void {
+  let map = projectActionsCache.get(projectActions)
+  if (!map) {
+    map = new Map()
+    projectActionsCache.set(projectActions, map)
+    cachedProjectActionMaps.add(map)
+  }
+  map.set(workspacePath, snapshot)
+}
+
+export function clearProjectActionsCache(): void {
+  for (const map of cachedProjectActionMaps) map.clear()
+  cachedProjectActionMaps.clear()
+}
+
 function useProjectActions(services: SummaryServices, workspacePath: string | null): DesktopPluginProjectActionsSnapshot | null {
-  const [snapshot, setSnapshot] = useState<DesktopPluginProjectActionsSnapshot | null>(null)
+  const [entry, setEntry] = useState<{
+    projectActions: SummaryServices['projectActions']
+    workspacePath: string | null
+    snapshot: DesktopPluginProjectActionsSnapshot | null
+  }>(() => ({
+    projectActions: services.projectActions,
+    workspacePath,
+    snapshot: cachedProjectActions(services.projectActions, workspacePath)
+  }))
+
+  const snapshot = entry.projectActions === services.projectActions && entry.workspacePath === workspacePath
+    ? entry.snapshot
+    : cachedProjectActions(services.projectActions, workspacePath)
+
   useEffect(() => {
-    setSnapshot(null)
+    const cached = cachedProjectActions(services.projectActions, workspacePath)
+    setEntry({ projectActions: services.projectActions, workspacePath, snapshot: cached })
     if (!workspacePath) return
     let active = true
     const apply = (next: DesktopPluginProjectActionsSnapshot): void => {
-      if (active) setSnapshot(next)
+      storeProjectActions(services.projectActions, workspacePath, next)
+      if (active) setEntry({ projectActions: services.projectActions, workspacePath, snapshot: next })
     }
     services.projectActions.list(workspacePath).then(apply, () => {})
     const dispose = services.projectActions.onChange(workspacePath, apply)
@@ -54,23 +99,38 @@ function useProjectActions(services: SummaryServices, workspacePath: string | nu
       dispose()
     }
   }, [services, workspacePath])
+
   return snapshot
 }
 
 function useThreadWorktreeEnvironment(services: SummaryServices, threadId: string): ThreadWorktreeEnvironment | null {
-  const [environment, setEnvironment] = useState(() => services.worktrees.environment(threadId))
+  const [entry, setEntry] = useState<{
+    services: SummaryServices
+    threadId: string
+    environment: ThreadWorktreeEnvironment | null
+  }>(() => ({ services, threadId, environment: services.worktrees.environment(threadId) }))
+  const environment = entry.services === services && entry.threadId === threadId
+    ? entry.environment
+    : services.worktrees.environment(threadId)
   useEffect(() => {
-    setEnvironment(services.worktrees.environment(threadId))
-    return services.worktrees.onEnvironmentChange(threadId, setEnvironment)
+    setEntry({ services, threadId, environment: services.worktrees.environment(threadId) })
+    return services.worktrees.onEnvironmentChange(threadId, (next) => setEntry({ services, threadId, environment: next }))
   }, [services, threadId])
   return environment
 }
 
 function useAgentSetupAvailable(services: SummaryServices, threadId: string): boolean {
-  const [available, setAvailable] = useState(() => services.environmentSetup.agentAvailable(threadId))
+  const [entry, setEntry] = useState<{
+    services: SummaryServices
+    threadId: string
+    available: boolean
+  }>(() => ({ services, threadId, available: services.environmentSetup.agentAvailable(threadId) }))
+  const available = entry.services === services && entry.threadId === threadId
+    ? entry.available
+    : services.environmentSetup.agentAvailable(threadId)
   useEffect(() => {
-    setAvailable(services.environmentSetup.agentAvailable(threadId))
-    return services.environmentSetup.onAgentAvailableChange(threadId, setAvailable)
+    setEntry({ services, threadId, available: services.environmentSetup.agentAvailable(threadId) })
+    return services.environmentSetup.onAgentAvailableChange(threadId, (next) => setEntry({ services, threadId, available: next }))
   }, [services, threadId])
   return available
 }

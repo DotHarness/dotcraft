@@ -1,53 +1,71 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { disposeAutomationsCache } from './automationsCache'
+import { clearProjectActionsCache } from './EnvironmentSection'
 import { startSummaryFeed, type SummaryFeed, type SummaryState } from './feed'
 import type { SummaryServices } from './summaryServices'
+import { resolveThreadScope } from './threadClient'
 import { useSubAgentTaskTree } from '../../../hooks/useSubAgentTaskTree'
 import { retainThreadTaskFeed } from '../../../stores/threadTaskFeed'
 
-const IDLE_FEED_LIMIT = 4
+export const SUMMARY_IDLE_FEED_LIMIT = 12
 
 interface FeedEntry {
+  readonly key: string
   readonly scope: string
   state: SummaryState | null
-  readonly listeners: Set<(state: SummaryState) => void>
+  readonly listeners: Set<() => void>
   feed: SummaryFeed | null
 }
 
 const feeds = new Map<string, FeedEntry>()
 let feedServices: SummaryServices | null = null
-let feedScope: string | null = null
 
-function entryFor(services: SummaryServices, threadId: string): FeedEntry {
-  const scope = services.appServer.connectionKey()
-  if (feedServices !== services || feedScope !== scope) disposeSummaryFeeds()
+function cacheKeyFor(scope: string, threadId: string): string {
+  return `${scope}\u0000${threadId}`
+}
+
+function touchEntry(entry: FeedEntry): void {
+  if (feeds.get(entry.key) !== entry) return
+  feeds.delete(entry.key)
+  feeds.set(entry.key, entry)
+}
+
+function entryFor(
+  services: SummaryServices,
+  threadId: string,
+  scope = resolveThreadScope(services.appServer, threadId)
+): FeedEntry {
+  if (feedServices !== services) disposeSummaryFeeds()
   feedServices = services
-  feedScope = scope
-  const threadScope = services.appServer.connectionKey(threadId)
-  const existing = feeds.get(threadId)
-  if (existing) {
-    feeds.delete(threadId)
-    if (existing.scope === threadScope) {
-      feeds.set(threadId, existing)
-      return existing
+  const key = cacheKeyFor(scope, threadId)
+  const existing = feeds.get(key)
+  if (existing) return existing
+
+  const entry: FeedEntry = { key, scope, state: null, listeners: new Set(), feed: null }
+  feeds.set(key, entry)
+  entry.feed = startSummaryFeed(
+    services,
+    threadId,
+    (state) => {
+      entry.state = state
+      for (const listener of entry.listeners) listener()
+    },
+    () => {
+      if (feeds.get(key) !== entry) return
+      feeds.delete(key)
+      entry.feed?.stop()
+      entry.feed = null
+      for (const listener of entry.listeners) listener()
     }
-    existing.feed?.stop()
-  }
-  const entry: FeedEntry = { scope: threadScope, state: null, listeners: new Set(), feed: null }
-  feeds.set(threadId, entry)
-  entry.feed = startSummaryFeed(services, threadId, (state) => {
-    entry.state = state
-    for (const listener of entry.listeners) listener(state)
-  })
+  )
   return entry
 }
 
 function evictIdleFeeds(): void {
-  const idle = [...feeds].filter(([, entry]) => entry.listeners.size === 0)
-  const left = idle.filter(([threadId, entry]) => feedServices?.appServer.connectionKey(threadId) !== entry.scope)
-  const kept = idle.filter((candidate) => !left.includes(candidate))
-  for (const [threadId, entry] of [...left, ...kept.slice(0, Math.max(0, kept.length - IDLE_FEED_LIMIT))]) {
+  const idle = [...feeds.values()].filter((entry) => entry.listeners.size === 0)
+  for (const entry of idle.slice(0, Math.max(0, idle.length - SUMMARY_IDLE_FEED_LIMIT))) {
     entry.feed?.stop()
-    feeds.delete(threadId)
+    feeds.delete(entry.key)
   }
 }
 
@@ -55,7 +73,8 @@ export function disposeSummaryFeeds(): void {
   for (const entry of feeds.values()) entry.feed?.stop()
   feeds.clear()
   feedServices = null
-  feedScope = null
+  disposeAutomationsCache()
+  clearProjectActionsCache()
 }
 
 export function stopSummaryTerminal(services: SummaryServices, threadId: string, sessionId: string): Promise<void> {
@@ -90,7 +109,7 @@ export function deleteSummaryAutomation(services: SummaryServices, threadId: str
 function useSummaryScope(services: SummaryServices, threadId: string | null): string {
   const subscribe = useCallback((changed: () => void) => services.appServer.onConnectionChange(changed), [services])
   const snapshot = useCallback(
-    () => `${services.appServer.connectionKey()}\u0000${threadId ? services.appServer.connectionKey(threadId) : ''}`,
+    () => (threadId ? resolveThreadScope(services.appServer, threadId) : ''),
     [services, threadId]
   )
   return useSyncExternalStore(subscribe, snapshot)
@@ -98,24 +117,26 @@ function useSummaryScope(services: SummaryServices, threadId: string | null): st
 
 export function useSummaryState(services: SummaryServices, threadId: string | null): SummaryState | null {
   const scope = useSummaryScope(services, threadId)
-  const [state, setState] = useState<SummaryState | null>(() => threadId ? entryFor(services, threadId).state : null)
-  useEffect(() => {
-    if (!threadId) {
-      setState(null)
-      return
-    }
-    const entry = entryFor(services, threadId)
-    setState(entry.state)
-    entry.listeners.add(setState)
+  const subscribe = useCallback((onStoreChange: () => void) => {
+    if (!threadId) return () => undefined
+    const entry = entryFor(services, threadId, scope)
+    touchEntry(entry)
+    entry.listeners.add(onStoreChange)
     if (entry.state?.ready) {
       void entry.feed?.refreshTerminals()
     }
     return () => {
-      entry.listeners.delete(setState)
+      entry.listeners.delete(onStoreChange)
       evictIdleFeeds()
     }
   }, [services, threadId, scope])
-  return state
+
+  const getSnapshot = useCallback(
+    () => (threadId ? entryFor(services, threadId, scope).state : null),
+    [services, threadId, scope]
+  )
+
+  return useSyncExternalStore(subscribe, getSnapshot)
 }
 
 export type RunningOtherKind = 'shell' | 'workflow' | 'task'

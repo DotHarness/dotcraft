@@ -40,6 +40,7 @@ const histories = createThreadScopedStores<ThreadHistoryState>((threadId) => cre
 })))
 
 export const useThreadHistoryStore = histories.useActive
+export const getThreadHistory = histories.get
 export const activateThreadHistory = histories.activate
 export const releaseThreadHistory = histories.release
 

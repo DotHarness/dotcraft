@@ -26,10 +26,17 @@ type BreakdownResult =
   | { status: 'failed' }
 
 function useContextState(services: SummaryServices, threadId: string): SummaryContextState {
-  const [state, setState] = useState(() => services.context.state(threadId))
+  const [entry, setEntry] = useState<{
+    services: SummaryServices
+    threadId: string
+    state: SummaryContextState
+  }>(() => ({ services, threadId, state: services.context.state(threadId) }))
+  const state = entry.services === services && entry.threadId === threadId
+    ? entry.state
+    : services.context.state(threadId)
   useEffect(() => {
-    setState(services.context.state(threadId))
-    return services.context.onChange(threadId, setState)
+    setEntry({ services, threadId, state: services.context.state(threadId) })
+    return services.context.onChange(threadId, (next) => setEntry({ services, threadId, state: next }))
   }, [services, threadId])
   return state
 }
@@ -48,25 +55,36 @@ function toCategory(category: WireCategory): ContextBreakdownCategory {
 }
 
 function useBreakdown(services: SummaryServices, threadId: string, enabled: boolean, refreshKey: string): BreakdownResult {
-  const [result, setResult] = useState<BreakdownResult>({ status: 'loading' })
+  const [entry, setEntry] = useState<{ threadId: string; result: BreakdownResult }>({
+    threadId,
+    result: { status: 'loading' }
+  })
   useEffect(() => {
     if (!enabled) return
     let cancelled = false
+    setEntry((previous) => (previous.threadId === threadId ? previous : { threadId, result: { status: 'loading' } }))
     services.appServer.request('thread/contextUsage/read', { threadId }).then(
       (response) => {
         if (cancelled) return
         const categories = response.breakdown?.categories
-        setResult(categories ? { status: 'ready', categories: categories.map(toCategory) } : { status: 'empty' })
+        setEntry({
+          threadId,
+          result: categories ? { status: 'ready', categories: categories.map(toCategory) } : { status: 'empty' }
+        })
       },
       () => {
-        if (!cancelled) setResult((previous) => (previous.status === 'ready' ? previous : { status: 'failed' }))
+        if (!cancelled) {
+          setEntry((previous) => (previous.threadId === threadId && previous.result.status === 'ready'
+            ? previous
+            : { threadId, result: { status: 'failed' } }))
+        }
       }
     )
     return () => {
       cancelled = true
     }
   }, [services, threadId, enabled, refreshKey])
-  return result
+  return entry.threadId === threadId ? entry.result : { status: 'loading' }
 }
 
 export function ContextSection({ services, threadId }: { services: SummaryServices; threadId: string }): JSX.Element | null {

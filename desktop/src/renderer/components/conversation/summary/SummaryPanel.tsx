@@ -61,11 +61,14 @@ function SubagentsRow({ services, state }: {
 }
 
 function useChangesEntry(services: SummaryServices, threadId: string, roots: readonly string[]): ChangesEntry | null {
-  const [entry, setEntry] = useState<ChangesEntry | null>(null)
   const rootsKey = roots.join('\u0000')
+  const watchKey = `${threadId}\u0000${rootsKey}`
+  const [entryState, setEntryState] = useState<{ key: string; entry: ChangesEntry | null }>({ key: watchKey, entry: null })
   const stableRoots = useMemo(() => roots, [rootsKey])
-  useEffect(() => services.changesReview.watch(threadId, stableRoots, setEntry), [services, threadId, stableRoots])
-  return entry
+  useEffect(() => services.changesReview.watch(threadId, stableRoots, (entry) => {
+    setEntryState({ key: watchKey, entry })
+  }), [services, threadId, stableRoots, watchKey])
+  return entryState.key === watchKey ? entryState.entry : null
 }
 
 function workspaceName(workspacePath: string | null): string | null {
@@ -108,30 +111,31 @@ export function SummaryPanel({
     </header>
   )
 
+  const automations = state?.automations ?? []
+  const terminals = state?.terminals ?? []
+  const workflows = state?.workflows ?? []
+  const customTasks = state?.customTasks ?? []
+
   if (owned) {
     return (
       <div className="conversation-summary" data-variant={variant}>
         {header}
-        {state?.ready ? <ScheduledSection services={services} threadId={threadId} automations={state.automations} /> : null}
-        {state?.ready ? (
-          <BackgroundTasksSection
-            services={services}
-            threadId={threadId}
-            terminals={state.terminals}
-            workflows={state.workflows}
-            customTasks={state.customTasks}
-            workflowCalls={workflowCalls}
-          />
-        ) : null}
+        <ScheduledSection services={services} threadId={threadId} automations={automations} />
+        <BackgroundTasksSection
+          services={services}
+          threadId={threadId}
+          terminals={terminals}
+          workflows={workflows}
+          customTasks={customTasks}
+          workflowCalls={workflowCalls}
+        />
         <DesktopPluginSurface name="summary.sections" context={pluginContext} />
         <ContextSection services={services} threadId={threadId} />
       </div>
     )
   }
 
-  if (!state?.ready) return <div className="conversation-summary" data-variant={variant}>{header}</div>
-
-  const plan = state.plan
+  const plan = state?.plan ?? null
   const planLabel = plan ? plan.title || t('summary.progressCount', { done: plan.done, total: plan.total }) : ''
 
   return (
@@ -155,7 +159,7 @@ export function SummaryPanel({
 
       <SideChatsSection threadId={threadId} />
 
-      {state.subagents.length > 0 ? (
+      {state && state.subagents.length > 0 ? (
         <Section sectionKey="subagents" title={t('summary.subagents')} count={state.subagents.length}>
           <SubagentsRow services={services} state={state} />
         </Section>
@@ -168,13 +172,13 @@ export function SummaryPanel({
       <BackgroundTasksSection
         services={services}
         threadId={threadId}
-        terminals={state.terminals}
-        workflows={state.workflows}
-        customTasks={state.customTasks}
+        terminals={terminals}
+        workflows={workflows}
+        customTasks={customTasks}
         workflowCalls={workflowCalls}
       />
 
-      <ScheduledSection services={services} threadId={threadId} automations={state.automations} />
+      <ScheduledSection services={services} threadId={threadId} automations={automations} />
 
       {sources.length > 0 || webSearch || pluginSources ? (
         <SummarySources

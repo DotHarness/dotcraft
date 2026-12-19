@@ -192,6 +192,7 @@ export interface ConversationItem {
   functionName?: string
   contentItems?: PluginFunctionContentItem[]
   structuredResult?: unknown
+  mcpServer?: string
   /** True only on the connection that received this terminal MCP item live. */
   mcpAppResourceUri?: string
   /** Read-only App Binding host metadata; never interpreted as MCP Apps authority. */
@@ -711,6 +712,9 @@ export function wireItemToConversationItem(raw: Record<string, unknown>): Conver
       ?? (payload.functionName as string | undefined),
     contentItems: invocationContentItems ?? toolResultContentItems,
     structuredResult: invocationStructuredResult,
+    mcpServer: type === 'mcpToolCall'
+      ? ((raw.server as string | undefined) ?? (payload.server as string | undefined))
+      : undefined,
     mcpAppResourceUri: type === 'mcpToolCall'
       ? (payload.mcpAppResourceUri as string | undefined)
       : undefined,
