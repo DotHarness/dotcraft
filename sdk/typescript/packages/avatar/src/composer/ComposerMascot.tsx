@@ -16,7 +16,7 @@ type ClickReaction = 'wave' | 'hop-wave' | 'nod' | 'bow'
 const CLICK_REACTIONS: readonly ClickReaction[] = ['wave', 'hop-wave', 'nod', 'bow']
 const IDLE_PLAN = { motions: [...MASCOT_ACTIVE_IDLE_MOTIONS, ...MASCOT_IDLE_FIDGETS] }
 
-interface PlayingClip { id: AvatarClip; sequence: number; layer: 'reaction' | 'idle'; after?: () => void }
+interface PlayingClip { id: AvatarClip; sequence: number; layer: 'reaction' | 'sleep'; after?: () => void }
 export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion = 'system', theme = 'dark', focused = false, dragOver = false, bounceSignal = 0, sendSignal = 0, interaction, reasoningEffort = 'off', speed = 'standard', anchorOffset = 0, anchorPushSignal = 0, handoff = false, beside, listening = false, catchSignal = 0, celebrateSignal = 0, outfitSignal = 0, renderCharacter, renderMenu, onNameRendered }: ComposerMascotProps) {
   const activeCatalog = useAvatarCatalog(catalog)
   const resolveAppearance = useCallback((target: string) => (appearanceOf ? appearanceOf(target) : deriveAppearance(target, activeCatalog.registry)), [appearanceOf, activeCatalog.registry])
@@ -57,11 +57,12 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
   const reaction = interaction?.reaction
   const longFinish = reaction?.clip === 'celebrate'
 
-  const canTravel = !dragOver && !listening && !bubble && !holdSign && menuPos == null
+  const canTravel = !reduced && !dragOver && !listening && !bubble && !holdSign && menuPos == null
   const ambient = canTravel && !focused && baseExpression === 'neutral' && light === 'default'
+  const resting = sleeping || playing?.layer === 'sleep'
   const idle = useMascotActiveIdle({
-    enabled: ambient && !sleeping && !reduced,
-    composer: canTravel && !sleeping && !reduced ? { focused, sendSignal, rootRef } : undefined,
+    enabled: ambient && !resting,
+    composer: canTravel && !resting ? { focused, sendSignal, rootRef } : undefined,
     onStart: () => clearGestureRef.current(),
     plan: () => IDLE_PLAN
   })
@@ -263,15 +264,17 @@ export function ComposerMascot({ name, catalog, appearance, appearanceOf, motion
   }, [light])
 
   useEffect(() => {
-    if (!ambient || reduced) {
+    if (!ambient) {
       setSleeping(false)
-      setPlaying((current) => (current?.layer === 'idle' ? null : current))
+      setPlaying((current) => (current?.layer === 'sleep' ? null : current))
       return
     }
-    if (sleeping || idle.activeIdle) return
-    const timer = window.setTimeout(() => play('stretch', 'idle', () => play('doze', 'idle', () => setSleeping(true))), MASCOT_SLEEP_AFTER_MS)
+    if (resting || idle.activeIdle) return
+    const timer = window.setTimeout(() => {
+      play('stretch', 'sleep', () => play('doze', 'sleep', () => setSleeping(true)))
+    }, MASCOT_SLEEP_AFTER_MS)
     return () => window.clearTimeout(timer)
-  }, [ambient, idle.activityRevision, sleeping, idle.activeIdle, reduced, play])
+  }, [ambient, idle.activityRevision, resting, idle.activeIdle, play])
 
   const wake = useCallback(() => {
     setSleeping(false)

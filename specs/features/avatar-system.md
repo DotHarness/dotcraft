@@ -361,10 +361,12 @@ idle fidget, and a higher layer takes over at once.
 - Sending a message brings the mascot back promptly from its current position. If already on
   the way home, it speeds up instead of taking off again. The mascot waits until landing to
   start its working pose, without delaying the message. Reduced motion skips the trip.
-- After 90 s of ambient idle the mascot plays `stretch` and `doze`, then sleeps. Only hovering or
-  clicking the mascot wakes it, with `wake`. Anything that ends ambient idle, such as focusing the
-  composer, wakes it quietly. Pointer movement and keys elsewhere in the window never wake it,
-  because a mascot that wakes at every move never looks asleep.
+- After 90 s of ambient idle at home, the mascot plays `stretch` and `doze`, then sleeps.
+  No idle trip or fidget can start during this sequence or sleep, even when the window
+  becomes visible again.
+- Only hovering or clicking the mascot wakes it with `wake`. Anything that ends ambient idle,
+  such as focusing the composer, wakes it quietly. Pointer movement and keys elsewhere in
+  the window never wake it, because a mascot that wakes at every move never looks asleep.
 
 ## 9. Effects
 

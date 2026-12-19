@@ -4,6 +4,7 @@ import { JSDOM } from 'jsdom'
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ComposerMascot } from '../dist/react.js'
+import { clipDuration } from '../dist/motionClips.js'
 
 test('Composer swaps only at the midpoint, cancels superseded names and disposes timers', async () => {
   const dom = new JSDOM('<div id="root"></div>', { pretendToBeVisual: true })
@@ -94,6 +95,30 @@ test('Composer skips the stop on focus and waits for the accelerated return befo
   await advance(350)
   assert.equal(mascot().dataset.mascotActiveIdle, undefined)
   assert.equal(mascot().dataset.composerAvatarPose, 'working')
+})
+
+test('a trip deferred by a hidden window cannot start while the composer mascot dozes off', async t => {
+  const { render, advance, mascot } = idleComposer(t)
+  let hidden = true
+  t.mock.getter(document, 'hidden', () => hidden)
+  let character
+  await render({
+    renderCharacter(avatar) {
+      character = avatar.props
+      return null
+    }
+  })
+  await advance(90_000)
+  assert.equal(character.clip, 'stretch')
+
+  hidden = false
+  await advance(clipDuration('stretch'))
+  await act(async () => character.onClipComplete(character.clipSequence))
+  assert.equal(character.clip, 'doze')
+  await advance(clipDuration('doze'))
+  assert.equal(mascot().dataset.mascotActiveIdle, undefined)
+  await act(async () => character.onClipComplete(character.clipSequence))
+  assert.equal(mascot().dataset.composerAvatarPose, 'sleep')
 })
 
 test('Composer listening suppresses active idle and sleep, and only the mascot itself wakes it', async t => {
