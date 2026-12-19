@@ -13,15 +13,19 @@ import {
 import type { ThreadTaskConnection } from './childThreads'
 import { callingThread } from './threadProjects'
 import type { LinkedChatStart, LinkedChatSummary } from '../../shared/linkedChats'
-import type {
-  BackgroundCheckInRequest,
-  BackgroundCheckInResult,
-  OwnedChannelSnapshot,
-  OwnedThreadMessage,
-  OwnedThreadRecord,
-  OwnedThreadRequest,
-  RunningThreadsSnapshot
+import {
+  CONDUCTOR_SPACE_INSTRUCTIONS_LIMIT,
+  CONDUCTOR_SPACE_NAME_LIMIT,
+  type BackgroundCheckInRequest,
+  type BackgroundCheckInResult,
+  type ConductorScope,
+  type OwnedChannelSnapshot,
+  type OwnedThreadMessage,
+  type OwnedThreadRecord,
+  type OwnedThreadRequest,
+  type RunningThreadsSnapshot
 } from '../../shared/ownedThreads'
+import { normalizeProjectAppearance } from '../../shared/projectAppearance'
 import type { DesktopLinkedChats } from './linkedChats'
 import type { DesktopOwnedChannelStore } from './ownedChannelStore'
 import type { DesktopOwnedThreads } from './ownedThreads'
@@ -254,6 +258,33 @@ export function registerThreadTasksIpc(host: ThreadTasksIpcHost, ipc: WindowIpcM
   })
 }
 
+function readConductorScope(value: unknown): ConductorScope | undefined {
+  if (value == null) return undefined
+  if (!isRecord(value)) throw new Error('scope must be an object.')
+  const name = requireString(value.name, 'scope.name')
+  if (name.length > CONDUCTOR_SPACE_NAME_LIMIT) {
+    throw new Error(`scope.name must be at most ${CONDUCTOR_SPACE_NAME_LIMIT} characters.`)
+  }
+  if (!Array.isArray(value.projectIds)) throw new Error('scope.projectIds must be an array.')
+  const projectIds = [...new Set(value.projectIds.map((id) => requireString(id, 'scope.projectIds')))]
+  let instructions: string | undefined
+  if (value.instructions != null) {
+    if (typeof value.instructions !== 'string') throw new Error('scope.instructions must be a string.')
+    const trimmed = value.instructions.trim()
+    if (trimmed.length > CONDUCTOR_SPACE_INSTRUCTIONS_LIMIT) {
+      throw new Error(`scope.instructions must be at most ${CONDUCTOR_SPACE_INSTRUCTIONS_LIMIT} characters.`)
+    }
+    if (trimmed) instructions = trimmed
+  }
+  const appearance = value.appearance == null ? undefined : normalizeProjectAppearance(value.appearance, { keepDefault: true })
+  return {
+    name,
+    projectIds,
+    ...(instructions ? { instructions } : {}),
+    ...(appearance ? { appearance } : {})
+  }
+}
+
 function readOwnedThreadRequest(value: unknown): OwnedThreadRequest {
   const record = isRecord(value) ? value : {}
   const config = isRecord(record.config) ? record.config : {}
@@ -261,12 +292,14 @@ function readOwnedThreadRequest(value: unknown): OwnedThreadRequest {
   const excluded = Array.isArray(config.codeModeExcludedNamespaces)
     ? config.codeModeExcludedNamespaces.filter((ns): ns is string => typeof ns === 'string' && ns.trim().length > 0)
     : undefined
+  const scope = readConductorScope(record.scope)
   return {
     pluginId: requireString(record.pluginId, 'pluginId'),
     key: requireString(record.key, 'key'),
     ...(typeof record.space === 'string' && record.space.trim() ? { space: record.space.trim() } : {}),
     title: requireString(record.title, 'title'),
     ...(record.presentation === 'chat' ? { presentation: 'chat' as const } : {}),
+    ...(scope ? { scope } : {}),
     config: {
       developerInstructions: typeof config.developerInstructions === 'string' ? config.developerInstructions : '',
       ...(approvalPolicy ? { approvalPolicy } : {}),

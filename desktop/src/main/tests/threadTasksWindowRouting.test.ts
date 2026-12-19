@@ -20,7 +20,7 @@ import type { ThreadTaskConnection } from '../threadTasks/childThreads'
 const releases: Array<() => void> = []
 afterEach(() => releases.splice(0).forEach((release) => release()))
 
-function owner(id: number, workspacePath: string, tasks: DesktopThreadTasks) {
+function owner(id: number, workspacePath: string, tasks: DesktopThreadTasks, ensureOwnedThread = vi.fn()) {
   const sender = Object.assign(new EventEmitter(), { id, isDestroyed: () => false })
   const window = Object.assign(new EventEmitter(), { isDestroyed: () => false, webContents: sender })
   const scope = createWindowIpcMain(window as never)
@@ -28,8 +28,8 @@ function owner(id: number, workspacePath: string, tasks: DesktopThreadTasks) {
   const request = vi.fn(async (method: string) => method === 'thread/start'
     ? { thread: { id: `child-${id}` } } : { turn: { id: `turn-${id}` } })
   const connection = { ownerId: id, workspacePath, request } as ThreadTaskConnection
-  registerThreadTasksIpc({ tasks, getConnection: () => connection }, scope)
-  return { scope, connection, request, invoke: (channel: string, params: unknown) => handlers.get(channel)?.({ sender }, params) }
+  registerThreadTasksIpc({ tasks, ownedThreads: {} as never, getConnection: () => connection, ensureOwnedThread, sendOwnedMessage: vi.fn() }, scope)
+  return { scope, connection, request, ensureOwnedThread, invoke: (channel: string, params: unknown) => handlers.get(channel)?.({ sender }, params) }
 }
 
 function sharedTasks() {
@@ -84,5 +84,27 @@ describe('window-owned thread task requests', () => {
     expect(tasks.snapshot('thread-b').tasks[0].state).toBe('pending')
     await expect(b.invoke('threadTasks:answer-offer', { threadId: 'thread-b', taskId: secondTask.id, answer: { choice: 'here' } })).resolves.toEqual({ ok: true })
     await expect(second).resolves.toMatchObject({ kind: 'kept' })
+  })
+
+  it('forwards conductor space scope through threadTasks:owned-ensure', async () => {
+    const tasks = sharedTasks()
+    const ensureOwnedThread = vi.fn(async (request) => ({ ...request, space: request.space ?? null, threadId: 'space-1', workspacePath: '/chats', fingerprint: '' }))
+    const win = owner(6, '/workspace', tasks, ensureOwnedThread)
+    const appearance = { color: 'default', marker: { kind: 'icon', icon: 'folder' } } as const
+
+    await win.invoke('threadTasks:owned-ensure', {
+      pluginId: 'conductor',
+      key: 'space:abc',
+      space: 'conductor',
+      title: 'Release 2.4',
+      presentation: 'chat',
+      scope: { name: ' Release 2.4 ', projectIds: ['p-web', 'p-web'], instructions: ' Ship Friday. ', appearance },
+      config: { developerInstructions: 'Coordinate.', approvalPolicy: 'autoApprove' }
+    })
+
+    expect(ensureOwnedThread).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Release 2.4',
+      scope: { name: 'Release 2.4', projectIds: ['p-web'], instructions: 'Ship Friday.', appearance }
+    }))
   })
 })

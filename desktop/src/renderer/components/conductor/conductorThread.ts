@@ -111,7 +111,12 @@ function buildConductorRequest(key: string, scope?: ConductorScope) {
 
 type EnsureOwnedFn = typeof window.api.threadTasks.ensureOwned
 
-const inFlightEnsure = new WeakMap<EnsureOwnedFn, Map<string, Promise<OwnedThreadRecord>>>()
+interface InFlightEnsure {
+  signature: string
+  promise: Promise<OwnedThreadRecord>
+}
+
+const inFlightEnsure = new WeakMap<EnsureOwnedFn, Map<string, InFlightEnsure>>()
 const verifiedEnsure = new WeakMap<EnsureOwnedFn, Map<string, string>>()
 
 function perFn<T>(map: WeakMap<EnsureOwnedFn, Map<string, T>>, fn: EnsureOwnedFn): Map<string, T> {
@@ -123,36 +128,44 @@ function perFn<T>(map: WeakMap<EnsureOwnedFn, Map<string, T>>, fn: EnsureOwnedFn
   return entries
 }
 
-function verificationSignature(record: OwnedThreadRecord, title: string, configFingerprint: string): string {
-  return JSON.stringify([record.threadId, record.workspacePath, title, configFingerprint])
+function requestSignature(title: string, configFingerprint: string, scope: ConductorScope | undefined): string {
+  return JSON.stringify([title, configFingerprint, scope ?? null])
+}
+
+function verificationSignature(record: OwnedThreadRecord, signature: string): string {
+  return JSON.stringify([record.threadId, record.workspacePath, signature])
 }
 
 function ensureRecord(key: string, scope?: ConductorScope): Promise<OwnedThreadRecord> {
   const ensureFn = window.api.threadTasks.ensureOwned
   const request = buildConductorRequest(key, scope)
   const configFingerprint = JSON.stringify(request.config)
+  const signature = requestSignature(request.title, configFingerprint, request.scope)
   const existing = useOwnedThreadsStore.getState().records.find((record) => isConductorRecord(record) && record.key === key)
   const verified = perFn(verifiedEnsure, ensureFn)
   if (
     existing
     && existing.fingerprint === configFingerprint
-    && verified.get(key) === verificationSignature(existing, request.title, configFingerprint)
+    && existing.title === request.title
+    && JSON.stringify(existing.scope ?? null) === JSON.stringify(request.scope ?? null)
+    && verified.get(key) === verificationSignature(existing, signature)
   ) {
     return Promise.resolve(existing)
   }
 
   const inFlight = perFn(inFlightEnsure, ensureFn)
   const pending = inFlight.get(key)
-  if (pending) return pending
+  if (pending && pending.signature === signature) return pending.promise
 
-  const work = ensureFn(request).then((record) => {
+  const run = (): Promise<OwnedThreadRecord> => ensureFn(request).then((record) => {
     replaceRecord(record)
-    verified.set(key, verificationSignature(record, request.title, configFingerprint))
+    verified.set(key, verificationSignature(record, signature))
     return record
-  }).finally(() => {
-    if (inFlight.get(key) === work) inFlight.delete(key)
   })
-  inFlight.set(key, work)
+  const work = (pending ? pending.promise.catch(() => undefined).then(run) : run()).finally(() => {
+    if (inFlight.get(key)?.promise === work) inFlight.delete(key)
+  })
+  inFlight.set(key, { signature, promise: work })
   return work
 }
 

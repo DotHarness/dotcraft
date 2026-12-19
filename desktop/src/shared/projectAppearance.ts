@@ -45,13 +45,13 @@ function normalizeMarker(value: unknown): ProjectMarker | undefined {
   return undefined
 }
 
-function normalizeProjectAppearance(value: unknown): ProjectAppearance | undefined {
+export function normalizeProjectAppearance(value: unknown, options?: { keepDefault?: boolean }): ProjectAppearance | undefined {
   if (!value || typeof value !== 'object') return undefined
   const { color, marker } = value as Record<string, unknown>
   const normalizedMarker = normalizeMarker(marker)
   if (!normalizedMarker || !PROJECT_COLORS.includes(color as ProjectColor)) return undefined
   const appearance: ProjectAppearance = { color: color as ProjectColor, marker: normalizedMarker }
-  return isDefaultProjectAppearance(appearance) ? undefined : appearance
+  return !options?.keepDefault && isDefaultProjectAppearance(appearance) ? undefined : appearance
 }
 
 export function normalizeProjectAppearances(value: unknown): Record<string, ProjectAppearance> | undefined {

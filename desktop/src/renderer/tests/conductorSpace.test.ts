@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
-import { afterEach, describe, expect, it, onTestFinished } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { LinkedChatSummary } from '../../shared/linkedChats'
-import type { OwnedThreadRecord } from '../../shared/ownedThreads'
+import type { OwnedThreadRecord, OwnedThreadRequest } from '../../shared/ownedThreads'
 import type { WorkspaceProjectSummary } from '../../shared/workspaceProjects'
 import { ConductorTab } from '../components/conductor/ConductorTab'
+import { createConductorSpace, updateConductorSpace } from '../components/conductor/conductorThread'
+import { openSpaceSettings, SpaceDialogHost } from '../components/conductor/spaceDialogs'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { useLinkedChatsStore } from '../stores/linkedChatsStore'
 import { useOwnedThreadsStore } from '../stores/ownedThreadsStore'
@@ -180,5 +182,56 @@ describe('Conductor space', () => {
     endPendingThreadArchive(projectKey ?? '', RECORD.threadId)
 
     expect(useUIStore.getState().activeMainView).toBe('agents')
+  })
+
+  it('keeps the space name on creation and persists subsequent space settings updates', async () => {
+    const records = new Map<string, OwnedThreadRecord>()
+    const ensureOwned = vi.fn(async (request: OwnedThreadRequest): Promise<OwnedThreadRecord> => {
+      const existing = records.get(request.key)
+      const next: OwnedThreadRecord = {
+        pluginId: request.pluginId,
+        key: request.key,
+        space: request.space ?? null,
+        title: request.title,
+        threadId: existing?.threadId ?? 'space-thread-1',
+        workspacePath: RECORD.workspacePath,
+        fingerprint: JSON.stringify(request.config),
+        ...(request.presentation ? { presentation: request.presentation } : {}),
+        ...(request.scope ? { scope: request.scope } : {})
+      }
+      records.set(request.key, next)
+      return next
+    })
+    installDesktopApiMock({
+      initialLocale: 'en',
+      workspace: { switch: async () => {} },
+      threadTasks: { ensureOwned, linkedChats: async () => [] },
+      appServer: { sendRequest: vi.fn(async () => ({})) }
+    })
+    switchForeground(RECORD.workspacePath)
+
+    const appearance = { color: 'blue', marker: { kind: 'icon', icon: 'book' } } as const
+    const created = await createConductorSpace('Release 2.4', appearance)
+    expect(created).toMatchObject({ title: 'Release 2.4', scope: { name: 'Release 2.4', projectIds: [], appearance } })
+    expect(useOwnedThreadsStore.getState().records).toEqual([
+      expect.objectContaining({ threadId: 'space-thread-1', title: 'Release 2.4', scope: { name: 'Release 2.4', projectIds: [], appearance } })
+    ])
+    expect(ensureOwned).toHaveBeenCalledTimes(1)
+
+    render(createElement(LocaleProvider, { loadSettings: false, children: createElement(SpaceDialogHost) }))
+    act(() => { openSpaceSettings(created!) })
+    expect(screen.getByRole('dialog', { name: 'Space settings' })).toBeTruthy()
+
+    await expect(updateConductorSpace(created!, { ...created!.scope!, instructions: 'Ship by Friday.' })).resolves.toBe(true)
+    expect(ensureOwned).toHaveBeenCalledTimes(2)
+    expect(useOwnedThreadsStore.getState().records[0].scope?.instructions).toBe('Ship by Friday.')
+
+    const reverted = { name: 'Release 2.4', projectIds: [], appearance }
+    useOwnedThreadsStore.getState().setRecords([
+      { ...useOwnedThreadsStore.getState().records[0], title: 'Renamed externally', scope: { ...reverted, name: 'Renamed externally' } }
+    ])
+    await expect(updateConductorSpace(useOwnedThreadsStore.getState().records[0], reverted)).resolves.toBe(true)
+    expect(ensureOwned).toHaveBeenCalledTimes(3)
+    expect(useOwnedThreadsStore.getState().records[0].title).toBe('Release 2.4')
   })
 })

@@ -47,7 +47,7 @@ export function SpaceSettingsDialog({ record: initial, section: initialSection =
   const record = useOwnedThreadsStore((state) => state.records.find((candidate) => candidate.threadId === initial.threadId))
   const [section, setSection] = useState<SpaceSettingsSection>(initialSection)
   const [headerSlot, setHeaderSlotRef] = useState<HTMLDivElement | null>(null)
-  useEffect(() => { if (!record) onClose() }, [record, onClose])
+  useEffect(() => { if (!record?.scope) onClose() }, [record, onClose])
   if (!record?.scope) return null
   const scope = record.scope
   const save = (patch: Partial<ConductorScope>): void => { void updateConductorSpace(record, { ...scope, ...patch }) }
