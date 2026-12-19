@@ -255,6 +255,14 @@ function SideChatTranscript({ chat, running, readOnly, focusRequest }: {
         running={running && isLastTurn}
         live={isLastTurn ? live : null}
         showsTurnStatus
+        nextStep={isLastTurn && step && chat.threadId && (
+          <NextStepBox
+            key={step.callId}
+            threadId={chat.threadId}
+            step={step}
+            onReply={(text) => useSideChatStore.getState().send(chat.key, { text, turnTrigger: DESKTOP_TURN_TRIGGERS.nextStep })}
+          />
+        )}
         renderTurnCompletion={chat.followed ? renderTurnCompletion : NO_TURN_COMPLETION}
       />
     )
@@ -273,17 +281,7 @@ function SideChatTranscript({ chat, running, readOnly, focusRequest }: {
           <ImageReadScopeContext.Provider value={imageScope}>
             <ConversationImagesContext.Provider value={getConversationImages}>
               <TranscriptTurnsContext.Provider value={turns}>
-                <ConversationColumn className={chat.followed ? undefined : 'dc-conversation-column-stack'}>
-                  {chat.followed ? <div className="dc-conversation-column-stack">{turnNodes}</div> : turnNodes}
-                  {step && chat.threadId && (
-                    <NextStepBox
-                      key={step.callId}
-                      threadId={chat.threadId}
-                      step={step}
-                      onReply={(text) => useSideChatStore.getState().send(chat.key, { text, turnTrigger: DESKTOP_TURN_TRIGGERS.nextStep })}
-                    />
-                  )}
-                </ConversationColumn>
+                <ConversationColumn className="dc-conversation-column-stack">{turnNodes}</ConversationColumn>
               </TranscriptTurnsContext.Provider>
             </ConversationImagesContext.Provider>
           </ImageReadScopeContext.Provider>

@@ -21,6 +21,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   running,
   live,
   showsTurnStatus = false,
+  nextStep,
   renderTurnCompletion
 }: {
   threadId: string
@@ -31,6 +32,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   running: boolean
   live: TranscriptLiveText | null
   showsTurnStatus?: boolean
+  nextStep?: ReactNode
   renderTurnCompletion?: (turnIds: readonly string[]) => ReactNode
 }): JSX.Element | null {
   const loadTurnItems = useSubAgentTranscriptStore((s) => s.loadTurnItems)
@@ -76,6 +78,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
           shellRuntimeScope="none"
           readOnly
           showsTurnStatus={showsTurnStatus}
+          transcriptNextStep={nextStep}
           renderTurnCompletion={renderTurnCompletion}
           loadTurnItems={loadTurnItems}
         />

@@ -197,6 +197,23 @@ it('does not borrow a matching conductor turn’s question while the followed ch
   expect(screen.queryByRole('group', { name: 'Publish?' })).toBeNull()
 })
 
+it.each([false, true])('offers only the latest followed reply’s question with background work: %s', async (hasBackgroundWork) => {
+  const previous = { ...first, items: [...first.items, wireItemToConversationItem(wrapUp('previous'))] }
+  const latest: ConversationTurn = {
+    ...first, id: 'latest', items: [
+      { ...first.items[0]!, id: 'next-prompt', text: 'Did the check finish?' },
+      wireItemToConversationItem(wrapUp('latest')),
+      { ...first.items[1]!, id: 'next-reply', text: 'The check passed.' }
+    ]
+  }
+  useThreadStore.getState().applyRuntimeSnapshot(first.threadId, { hasBackgroundWork }, { isDesktopOrigin: false })
+  await renderTurns([previous, latest])
+  expect(screen.getByRole('group', { name: 'Publish?' })).toBeVisible()
+
+  act(() => useThreadTasksStore.getState().apply({ threadId: first.threadId, tasks: [], dismissedQuestionCallIds: ['latest'] }))
+  expect(screen.queryByRole('group', { name: 'Publish?' })).toBeNull()
+})
+
 it('does not offer WrapUp in an ordinary side chat', async () => {
   await renderTurns([{ ...first, items: [...first.items, wireItemToConversationItem(wrapUp('regular'))] }], { ...chat, followed: undefined })
   expect(screen.queryByRole('group', { name: 'Publish?' })).toBeNull()
