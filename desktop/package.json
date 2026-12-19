@@ -187,6 +187,10 @@
         "to": "icon.png"
       },
       {
+        "from": "resources/icon-notification.png",
+        "to": "icon-notification.png"
+      },
+      {
         "from": "resources/icon.ico",
         "to": "icon.ico"
       },

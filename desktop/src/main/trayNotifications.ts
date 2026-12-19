@@ -46,7 +46,7 @@ function text(
 export function resolveNotificationIconPath(platform: NodeJS.Platform = process.platform): string | null {
   const root = app.isPackaged ? process.resourcesPath : join(__dirname, '../../resources')
   return (
-    (platform === 'win32' ? ['icon.png', 'icon.ico'] : ['icon.png'])
+    (platform === 'win32' ? ['icon-notification.png', 'icon.png', 'icon.ico'] : ['icon.png'])
       .map((name) => join(root, name))
       .find(existsSync) ?? null
   )

@@ -4,7 +4,7 @@ import { JSDOM } from 'jsdom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildWorkspaceOpenDeepLink, parseWorkspaceOpenDeepLink } from '../../shared/desktopDeepLink'
 import { createDesktopTray, shouldShowDesktopTray } from '../trayManager'
-import { showHubNotification } from '../trayNotifications'
+import { resolveNotificationIconPath, showHubNotification } from '../trayNotifications'
 import type { DesktopHubClient, HubEvent } from '../desktopHub'
 import { resolveDefaultChatWorkspacePath } from '../defaultChatWorkspace'
 import type { TrayRecentThread } from '../trayRecentThreads'
@@ -293,5 +293,10 @@ describe('application-owned tray', () => {
     }
     expect(openExternal).toHaveBeenCalledExactlyOnceWith(external)
     expect(openWorkspace).not.toHaveBeenCalled()
+  })
+
+  it('prefers the pre-scaled notification icon on Windows', () => {
+    expect(resolveNotificationIconPath('win32')).toMatch(/icon-notification\.png$/)
+    expect(resolveNotificationIconPath('darwin')).toMatch(/icon\.png$/)
   })
 })
