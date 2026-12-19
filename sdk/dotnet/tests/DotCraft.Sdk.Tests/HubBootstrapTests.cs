@@ -212,8 +212,10 @@ public sealed class HubBootstrapTests
         await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(3));
     }
 
-    [Fact]
-    public async Task StartupDiagnosticsRedactThePublishedTokenWithoutAFieldPrefix()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(100)]
+    public async Task StartupDiagnosticsRedactThePublishedTokenWithoutAFieldPrefix(int startupTimeoutMs)
     {
         using var temp = new TemporaryDirectory();
         using var http = new HttpClient(new AsyncHandler((_, _) =>
@@ -221,7 +223,7 @@ public sealed class HubBootstrapTests
         var client = new HubClient(new DotCraftHubClientOptions
         {
             HubLockPath = temp.LockPath,
-            StartupTimeout = TimeSpan.FromMilliseconds(100),
+            StartupTimeout = TimeSpan.FromMilliseconds(startupTimeoutMs),
             HttpClientFactory = () => http,
             StartHubProcess = _ =>
             {

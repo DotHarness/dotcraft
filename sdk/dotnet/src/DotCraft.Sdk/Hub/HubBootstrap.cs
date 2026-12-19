@@ -115,8 +115,15 @@ internal static class HubBootstrap
         {
             var elapsed = DateTimeOffset.UtcNow - (startupStartedAt ?? startedAt);
             var recentStderr = child?.RecentStderr;
-            if (lastOwner?.Token is { Length: > 0 } token)
-                recentStderr = recentStderr?.Replace(token, "[redacted]", StringComparison.Ordinal);
+            if (recentStderr is { Length: > 0 })
+            {
+                // The launcher can publish a token and time out before the next ownership probe.
+                var publishedToken = HubClient.ReadHubLock(lockPath)?.Token;
+                if (!string.IsNullOrEmpty(publishedToken))
+                    recentStderr = recentStderr.Replace(publishedToken, "[redacted]", StringComparison.Ordinal);
+                if (lastOwner?.Token is { Length: > 0 } lastToken && lastToken != publishedToken)
+                    recentStderr = recentStderr.Replace(lastToken, "[redacted]", StringComparison.Ordinal);
+            }
             var details = JsonSerializer.SerializeToElement(new
             {
                 stage,
