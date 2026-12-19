@@ -95,6 +95,29 @@ describe('VirtualizedTurnList', () => {
     expect(selected).not.toBeInTheDocument()
   })
 
+  it('preserves focus while a streaming reply grows across the overscan edge before measurement', () => {
+    const entries = [
+      { key: 'first', turnId: 'first', estimatedHeightPx: 2800 },
+      { key: 'reply', turnId: 'reply', estimatedHeightPx: 100 }
+    ]
+    const view = render(<VirtualListHarness entries={entries} />)
+    const scroller = screen.getByTestId('scroller')
+    const list = scroller.firstElementChild!
+    const first = screen.getByRole('button', { name: 'Turn first' })
+    let growth = 0
+    // The in-flow reply grows immediately, but its spacer still reserves the last measured height.
+    vi.spyOn(list, 'getBoundingClientRect').mockImplementation(() => {
+      const inFlow = list.querySelector('[data-row-key="reply"]:not([data-retained])')
+      return new DOMRect(0, -scroller.scrollTop, 800, 2900 + (inFlow ? growth : 0))
+    })
+    vi.spyOn(scroller, 'scrollHeight', 'get').mockImplementation(() => 2940 + growth)
+    scrollUp(1800)
+    act(() => first.focus())
+    growth = 200
+    view.rerender(<VirtualListHarness entries={[...entries]} />)
+    expect(first).toHaveFocus()
+  })
+
   it('restores the reading window when the thread grew while hidden', () => {
     const first = render(<VirtualListHarness entries={makeEntries(count)} />)
     scrollUp(3000)

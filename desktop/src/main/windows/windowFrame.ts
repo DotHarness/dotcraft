@@ -13,6 +13,7 @@ import type { WorkspaceStatusPayload } from '../../shared/workspaceSetup'
 import { attachDesktopPet } from '../desktopPet'
 import { configureDesktopSession } from '../desktopSession'
 import { guardMainWindowNavigation } from '../mainWindowNavigation'
+import { attachRendererDiagnostics } from '../rendererDiagnostics'
 import { viewerBrowserManager } from '../viewerBrowser'
 import {
   applyWindowBackdropTheme,
@@ -95,6 +96,7 @@ export function createWindow(
   configureDesktopSession(win.webContents.session)
   const workspaceName = ctx.workspaceTitleName(workspacePath, initialLocale)
   guardMainWindowNavigation(win.webContents)
+  attachRendererDiagnostics(win)
   viewerBrowserManager.hosts.attachWindow(win)
   attachDesktopPet(win)
   win.setTitle(translate(initialLocale, 'app.titleWithWorkspace', { name: workspaceName }))

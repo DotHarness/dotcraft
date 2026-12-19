@@ -6,6 +6,7 @@ import { LocaleProvider } from './contexts/LocaleContext'
 import { applyTheme, resolveTheme } from './utils/theme'
 import { applyAppearanceDom, applyThemeSeeds } from './utils/appearance'
 import { resolveAppearanceSettings } from '../shared/appearance'
+import { describeRenderFailure } from '../shared/renderFailure'
 import { useUIStore } from './stores/uiStore'
 import { startDesktopPluginRuntime } from './plugins/desktopPluginRuntime'
 import { DesktopPluginSurface } from './components/desktopPlugins/DesktopPluginSurface'
@@ -53,7 +54,12 @@ if (!rootElement) {
 
 const appSurfaceContext = { rootElement }
 
-void settingsReady.then(() => createRoot(rootElement).render(
+void settingsReady.then(() => createRoot(rootElement, isPetWindow ? undefined : {
+  onUncaughtError(error) {
+    window.reportError(error)
+    window.api.window.reportRenderFailure(describeRenderFailure(error))
+  }
+}).render(
   <StrictMode>
     <LocaleProvider loadSettings={!isPetWindow}>
       <HighlightProvider>

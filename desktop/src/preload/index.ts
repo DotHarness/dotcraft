@@ -36,6 +36,7 @@ import { resolveThemeMode, type ThemeMode } from '../shared/theme'
 import type { ComposerEffectsMode, ComposerTypingEffect } from '../shared/appearance'
 import { readInitialWorkspaceStatusFromArgv } from '../shared/initialWorkspaceStatus'
 import { INITIAL_CDP_DEBUGGING_ARG } from '../shared/initialCdpDebugging'
+import { RENDER_FAILURE_CHANNEL, type RenderFailure } from '../shared/renderFailure'
 import {
   RESTORE_LAST_SESSION_ARG,
   type LastSessionTarget,
@@ -743,6 +744,10 @@ const api = {
 
     getVisibilityState(): Promise<WindowVisibilityState> {
       return ipcRenderer.invoke('window:get-visibility-state')
+    },
+
+    reportRenderFailure(failure: RenderFailure): void {
+      ipcRenderer.send(RENDER_FAILURE_CHANNEL, failure)
     },
 
     rendererReadyForShow(): void {

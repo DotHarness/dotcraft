@@ -21,6 +21,7 @@ vi.mock('electron', async () => {
       id = mocks.windows.length + 1
       webContents = Object.assign(new EventEmitter(), {
         id: this.id,
+        ipc: new EventEmitter(),
         session: {},
         send: vi.fn(),
         isDestroyed: () => false,

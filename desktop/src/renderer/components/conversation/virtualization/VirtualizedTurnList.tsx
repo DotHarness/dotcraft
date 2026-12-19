@@ -115,11 +115,17 @@ export function VirtualizedTurnList<TEntry extends TurnVirtualEntry>({
     const scroll = scrollController.getScrollElement()
     const list = root.current
     if (!scroll || !list) return
-    const rect = list.getBoundingClientRect()
-    const below = rect.height > 0
-      ? scroll.scrollHeight - scroll.scrollTop - (rect.bottom - scroll.getBoundingClientRect().top) / zoomOf(scroll)
-      : 0
-    const distanceFromBottomPx = Math.max(0, distance - Math.max(0, below))
+    let distanceFromBottomPx = distance
+    if (scrollController.isFollowingBottom() && !scrollController.isHeld()) {
+      distanceFromBottomPx = 0
+    } else {
+      const rect = list.getBoundingClientRect()
+      if (rect.height > 0) {
+        // Until the next measurement a streaming row and its spacer can have different heights.
+        const listTop = (rect.top - scroll.getBoundingClientRect().top) / zoomOf(scroll)
+        distanceFromBottomPx = Math.max(0, listTop + next.totalHeightPx - height)
+      }
+    }
     const previous = current.current
     const nextRange = rangeAt(next, distanceFromBottomPx, height, previous)
     current.current = { turnKeys: next.turnKeys, renderedRange: nextRange, distanceFromBottomPx, viewportHeightPx: height }
