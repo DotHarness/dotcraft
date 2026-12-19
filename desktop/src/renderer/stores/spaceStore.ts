@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { isConductorRecord, type OwnedThreadRecord } from '../../shared/ownedThreads'
+import { isAllProjectsConductor, isConductorRecord, type OwnedThreadRecord } from '../../shared/ownedThreads'
 import { openConductor } from '../components/conductor/conductorThread'
 import { openProjectConnection, openProjectThread } from '../components/sidebar/projectConnectionActions'
 import { projectIdentity } from '../components/sidebar/projectThreads'
@@ -25,12 +25,14 @@ interface SpaceState {
   returnTo: ReturnTarget | null
   outside: ReturnTarget | null
   entering: boolean
+  target: string | null
 }
 
 export const useSpaceStore = create<SpaceState>(() => ({
   returnTo: null,
   outside: null,
-  entering: false
+  entering: false,
+  target: null
 }))
 
 function resolveActiveSpace(
@@ -39,8 +41,7 @@ function resolveActiveSpace(
   records: readonly OwnedThreadRecord[]
 ): string | null {
   if (activeMainView !== 'conversation' || !threadId) return null
-  const conductor = records.find(isConductorRecord)
-  return conductor?.threadId === threadId ? threadId : null
+  return records.some((record) => isConductorRecord(record) && record.threadId === threadId) ? threadId : null
 }
 
 function currentActiveSpace(): string | null {
@@ -72,18 +73,19 @@ function captureOutside(): ReturnTarget {
 
 let enterAttempt = 0
 
-export function enterSpace(): void {
+export function enterSpace(target?: OwnedThreadRecord): void {
   if (currentActiveSpace()) return
   const attempt = ++enterAttempt
   if (!useSpaceStore.getState().entering) {
     useSpaceStore.setState({ returnTo: captureOutside(), entering: true })
   }
+  useSpaceStore.setState({ target: target?.threadId ?? null })
   useUIStore.getState().setActiveMainView('conversation')
   const isStillCurrent = (): boolean => (
     enterAttempt === attempt
     && (useSpaceStore.getState().entering || currentActiveSpace() !== null)
   )
-  openConductor(isStillCurrent).catch((error: unknown) => {
+  openConductor(isStillCurrent, target).catch((error: unknown) => {
     if (enterAttempt !== attempt) return
     if (currentActiveSpace()) useSpaceStore.setState({ entering: false })
     else useSpaceStore.setState({ returnTo: null, entering: false })
@@ -91,9 +93,29 @@ export function enterSpace(): void {
   })
 }
 
+function activeConductor(): OwnedThreadRecord | null {
+  const threadId = currentActiveSpace()
+  return threadId ? useOwnedThreadsStore.getState().records.find((record) => record.threadId === threadId) ?? null : null
+}
+
+function switchInPlace(target?: OwnedThreadRecord): void {
+  openConductor(undefined, target).catch((error: unknown) => {
+    addToast(error instanceof Error ? error.message : String(error), 'error')
+  })
+}
+
 export function selectSpace(): void {
-  if (currentActiveSpace() || useSpaceStore.getState().entering) void leaveSpace()
+  const active = activeConductor()
+  if (active && !isAllProjectsConductor(active)) switchInPlace()
+  else if (active || useSpaceStore.getState().entering) void leaveSpace()
   else enterSpace()
+}
+
+export function openSpace(record: OwnedThreadRecord): void {
+  const active = activeConductor()
+  if (active?.threadId === record.threadId) void leaveSpace()
+  else if (active) switchInPlace(record)
+  else enterSpace(record)
 }
 
 function openNewChat(): void {

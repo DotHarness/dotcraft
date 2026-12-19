@@ -157,10 +157,11 @@ export class DesktopOwnedThreads {
 }
 
 function withRequestOptions(record: OwnedThreadRecord, request: OwnedThreadRequest): OwnedThreadRecord {
-  const { presentation: _presentation, ...rest } = record
+  const { presentation: _presentation, scope: _scope, ...rest } = record
   return {
     ...rest,
-    ...(request.presentation ? { presentation: request.presentation } : {})
+    ...(request.presentation ? { presentation: request.presentation } : {}),
+    ...(request.scope ? { scope: request.scope } : {})
   }
 }
 

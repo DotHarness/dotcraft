@@ -9,7 +9,7 @@ import type { LinkedChatSummary } from '../../../shared/linkedChats'
 import { groupLinkedChats } from '../conversation/summary/linkedChatGroups'
 import { PanelEmpty } from '../detail/PanelEmpty'
 import { ConductorIcon } from './ConductorIcon'
-import { useConductor } from './conductorThread'
+import { useConductorByThread } from './conductorThread'
 import { ConductorPullsSection } from './ConductorPullsSection'
 import { ConductorPreviewsSection } from './ConductorPreviewsSection'
 import { GLYPH, Section } from '../conversation/summary/SummaryRows'
@@ -42,7 +42,7 @@ export function ConductorTab({ parentThreadId }: { parentThreadId: string }): JS
   const chats = useLinkedChats(parentThreadId)
   const shownThreadId = useShownFollowedThreadId(parentThreadId)
   const [doneExpanded, setDoneExpanded] = useState(false)
-  const paused = useConductor()?.paused === true
+  const paused = useConductorByThread(parentThreadId)?.paused === true
   const groups = groupLinkedChats(chats)
 
   if (groups.length === 0) {

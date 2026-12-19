@@ -1,4 +1,5 @@
 import { useId, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react'
+import { SpaceDialogHost } from '../conductor/spaceDialogs'
 import { ConductorFeatureGuide } from '../featureGuides/ConductorFeatureGuide'
 import { NewThreadButton } from '../sidebar/NewThreadButton'
 import { SidebarHeader } from '../sidebar/SidebarHeader'
@@ -70,6 +71,7 @@ export function Sidebar({
       />
 
       <SidebarFooter />
+      <SpaceDialogHost />
     </div>
   )
 }

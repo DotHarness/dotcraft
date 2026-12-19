@@ -22,6 +22,7 @@ import { useSyncSecondaryProjectAutomations } from './ThreadScheduledTask'
 import { workspacePathName } from './ThreadEntryDetails'
 import { deviceProjectRef } from './sshRemoteProject'
 import { ProjectsSectionHeader } from './ProjectsSectionHeader'
+import { SpacesSection } from './SpacesSection'
 import { getProjectActivity, ProjectHeader } from './ProjectHeader'
 import { useSidebarSectionsStore } from '../../stores/sidebarSectionsStore'
 import { buildSectionPlacement } from './sections/sectionPlacement'
@@ -562,6 +563,7 @@ export function ThreadList({
       >
         <SectionDialogHost />
         {dragHintTitle !== null && <DragHint title={dragHintTitle} />}
+        {!searching && <SpacesSection />}
         {(pinnedThreadRows.length > 0 || pinnedProjects.length > 0) && (
           <PinnedProjectSection
             rows={pinnedThreadRows}

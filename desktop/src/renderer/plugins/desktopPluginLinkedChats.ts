@@ -1,7 +1,7 @@
 import type { DesktopPluginLinkedChat } from '@dotcraft/plugin'
 import { normalizeLocale, translate } from '../../shared/locales'
 import type { LinkedChatSummary } from '../../shared/linkedChats'
-import { findConductor } from '../components/conductor/conductorThread'
+import { isConductorThread } from '../components/conductor/conductorThread'
 import { openFollowedChat } from '../components/conductor/followedChats'
 import { openThread } from '../components/sidebar/projectConnectionActions'
 import { trackLinkedChats, useLinkedChatsStore } from '../stores/linkedChatsStore'
@@ -66,7 +66,7 @@ export function onDesktopPluginLinkedChatsChange(
 export function openDesktopPluginLinkedChat(parentThreadId: string, chatThreadId: string): void {
   const chat = useLinkedChatsStore.getState().byParent[parentThreadId]?.find((entry) => entry.threadId === chatThreadId)
   if (!chat) return
-  if (findConductor()?.threadId === parentThreadId) {
+  if (isConductorThread(parentThreadId)) {
     const locale = normalizeLocale(document.documentElement.lang)
     openFollowedChat(parentThreadId, chat, (key, vars) => translate(locale, key as never, vars))
     return

@@ -12,23 +12,28 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 interface SettingsDialogProps {
   navigation: ReactNode
   children: ReactNode
+  label?: string
+  onClose?: () => void
 }
 
-export function SettingsDialog({ navigation, children }: SettingsDialogProps): JSX.Element {
+export function SettingsDialog(props: SettingsDialogProps): JSX.Element {
   return createPortal(
     <LayerBoundary blocksNativeViews>
-      <SettingsDialogLayer navigation={navigation}>{children}</SettingsDialogLayer>
+      <SettingsDialogLayer {...props} />
     </LayerBoundary>,
     document.body
   ) as JSX.Element
 }
 
 /** The scrim and frame without the portal; render it inside a `LayerBoundary`. */
-export function SettingsDialogLayer({ navigation, children }: SettingsDialogProps): JSX.Element {
+export function SettingsDialogLayer({ navigation, children, label, onClose }: SettingsDialogProps): JSX.Element {
   const t = useT()
   const depth = useContext(LayerContext)
   const frameRef = useRef<HTMLDivElement>(null)
-  const requestClose = useUIStore((state) => state.requestCloseSettings)
+  const requestCloseSettings = useUIStore((state) => state.requestCloseSettings)
+  const requestClose = onClose ?? requestCloseSettings
+  const closeRef = useRef(requestClose)
+  closeRef.current = requestClose
 
   useEffect(() => {
     const opener = document.activeElement
@@ -44,7 +49,7 @@ export function SettingsDialogLayer({ navigation, children }: SettingsDialogProp
       if (event.defaultPrevented || event.isComposing || useTransientOverlayStore.getState().topDepth > depth) return
       if (event.key === 'Escape') {
         event.preventDefault()
-        useUIStore.getState().requestCloseSettings()
+        closeRef.current()
       } else if (event.key === 'Tab' && frameRef.current) {
         wrapFocus(event, frameRef.current)
       }
@@ -65,7 +70,7 @@ export function SettingsDialogLayer({ navigation, children }: SettingsDialogProp
         className="dotcraft-settings-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label={t('settings.title')}
+        aria-label={label ?? t('settings.title')}
         tabIndex={-1}
       >
         <div className="dotcraft-settings-dialog__navigation">{navigation}</div>

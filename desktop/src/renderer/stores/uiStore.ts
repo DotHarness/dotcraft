@@ -44,7 +44,7 @@ export interface ResponseChangesScope {
   turnIds: readonly string[]
 }
 
-export type BuiltInMainView = 'conversation' | 'agents' | 'skills' | 'automations'
+export type BuiltInMainView = 'conversation' | 'agents' | 'skills' | 'automations' | 'spaces'
 export type DesktopPluginMainView = `desktop-plugin:${string}:${string}`
 export type ActiveMainView = BuiltInMainView | DesktopPluginMainView
 export type SelectedChannelKey = `channel:${string}` | `external:${string}` | null

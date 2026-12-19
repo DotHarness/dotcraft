@@ -74,7 +74,7 @@ export function TopThreadsTable({ state, range, onRangeChange, formatDateTime, o
               <tr key={`${normalizeWorkspaceProjectKey(thread.workspacePath)}:${thread.threadId}`}>
                 <td className={styles.threadCell}>
                   {thread.threadId === conductorThreadId ? (
-                    <button type="button" className={`${styles.threadButton} ${styles.conductorButton}`} onClick={enterSpace}>
+                    <button type="button" className={`${styles.threadButton} ${styles.conductorButton}`} onClick={() => enterSpace()}>
                       <ConductorIcon size={14} aria-hidden />
                       {t('conductor.name')}
                     </button>

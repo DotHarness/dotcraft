@@ -42,6 +42,10 @@ interface AgentsNavigationLocation {
   kind: 'agents'
 }
 
+interface SpacesNavigationLocation {
+  kind: 'spaces'
+}
+
 interface DesktopPluginNavigationLocation {
   kind: 'desktopPlugin'
   view: DesktopPluginMainView
@@ -52,6 +56,7 @@ export type AppNavigationLocation =
   | CatalogNavigationLocation
   | AutomationsNavigationLocation
   | AgentsNavigationLocation
+  | SpacesNavigationLocation
   | DesktopPluginNavigationLocation
 
 export interface NavigationHistoryState {
@@ -160,6 +165,10 @@ export function captureAppNavigationLocation(): AppNavigationLocation {
 
   if (ui.activeMainView === 'agents') {
     return { kind: 'agents' }
+  }
+
+  if (ui.activeMainView === 'spaces') {
+    return { kind: 'spaces' }
   }
 
   return { kind: 'desktopPlugin', view: ui.activeMainView }
@@ -333,8 +342,8 @@ function restoreLocation(location: AppNavigationLocation): void {
     return
   }
 
-  if (location.kind === 'agents') {
-    ui.setActiveMainView('agents')
+  if (location.kind === 'agents' || location.kind === 'spaces') {
+    ui.setActiveMainView(location.kind)
     return
   }
 

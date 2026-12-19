@@ -1,5 +1,6 @@
+import { useEffect } from 'react'
 import { useT } from '../../contexts/LocaleContext'
-import { useIsLinkedChat } from '../../stores/linkedChatsStore'
+import { trackLinkedChats, useLinkedChatsStore } from '../../stores/linkedChatsStore'
 import { useThreadStore } from '../../stores/threadStore'
 import { addToast } from '../../stores/toastStore'
 import type { ThreadSummary } from '../../types/thread'
@@ -8,16 +9,26 @@ import { isSubAgentThread } from '../../utils/subAgentThreads'
 import { formatThreadMention, splitThreadMentions, threadMentionTitle } from '../../utils/threadReferences'
 import type { ContextMenuItem } from '../ui/ContextMenu'
 import { ConductorIcon } from './ConductorIcon'
-import { useConductor } from './conductorThread'
+import type { OwnedThreadRecord } from '../../../shared/ownedThreads'
+import { conductorLabel } from './ConductorControls'
+import { useConductors } from './conductorThread'
 
 export function useConductorFollowItem(thread: ThreadSummary, projectId: string): ContextMenuItem | null {
   const t = useT()
-  const conductor = useConductor()
-  const followed = useIsLinkedChat(conductor?.threadId, thread.id)
-  if (!conductor || conductor.paused || followed || isSubAgentThread(thread)) return null
+  const conductors = useConductors()
+  const conductorIds = conductors.map((record) => record.threadId).join('\n')
+  useEffect(() => {
+    const stops = conductorIds.split('\n').filter(Boolean).map(trackLinkedChats)
+    return () => stops.forEach((stop) => stop())
+  }, [conductorIds])
+  const followed = useLinkedChatsStore((state) => conductors
+    .some((record) => state.byParent[record.threadId]?.some((chat) => chat.threadId === thread.id)))
+  if (followed || isSubAgentThread(thread)) return null
+  const targets = conductors.filter((record) => !record.paused && (!record.scope || record.scope.projectIds.includes(projectId)))
+  if (targets.length === 0) return null
 
-  const { threadId } = conductor
-  async function requestFollow(): Promise<void> {
+  async function requestFollow(target: OwnedThreadRecord): Promise<void> {
+    const { threadId } = target
     const text = t('conductor.followRequest', { chat: formatThreadMention(thread.id, threadMentionTitle(thread), projectId) })
     const { inputParts } = buildComposerInputParts({ text, threadId, segments: splitThreadMentions(text) })
     try {
@@ -28,9 +39,14 @@ export function useConductorFollowItem(thread: ThreadSummary, projectId: string)
     }
   }
 
+  const icon = <ConductorIcon size={14} aria-hidden />
+  if (targets.length === 1) {
+    return { label: t('conductor.follow'), icon, onClick: () => void requestFollow(targets[0]!) }
+  }
   return {
     label: t('conductor.follow'),
-    icon: <ConductorIcon size={14} aria-hidden />,
-    onClick: () => void requestFollow()
+    icon,
+    onClick: () => {},
+    submenu: targets.map((target) => ({ label: conductorLabel(target, t), onClick: () => void requestFollow(target) }))
   }
 }

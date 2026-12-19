@@ -12,12 +12,14 @@ export function ProjectAppearanceButton({
   projectName,
   disabled = false,
   inline = false,
+  fallback,
   onChange
 }: {
   appearance: ProjectAppearance | null
   projectName: string
   disabled?: boolean
   inline?: boolean
+  fallback?: JSX.Element
   onChange(appearance: ProjectAppearance | null): void
 }): JSX.Element {
   const t = useT()
@@ -49,7 +51,7 @@ export function ProjectAppearanceButton({
       >
         {appearance
           ? <ProjectMarkerIcon appearance={appearance} size={16} strokeWidth={1.8} />
-          : <Folder size={16} strokeWidth={1.8} aria-hidden />}
+          : fallback ?? <Folder size={16} strokeWidth={1.8} aria-hidden />}
       </button>
       {anchor && (
         <ProjectAppearancePicker

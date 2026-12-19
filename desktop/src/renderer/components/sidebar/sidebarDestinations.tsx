@@ -40,9 +40,9 @@ export function useSidebarDestinations(): { pinned: SidebarDestination[]; more: 
   const automationsAvailable = useConnectionStore((s) => s.capabilities?.automations === true)
   const desktopMainViews = useDesktopPluginRegistry((s) => s.mainViews)
   const activeSpace = useActiveSpace()
-  const enteringSpace = useSpaceStore((s) => s.entering)
-  const conductorActive = activeSpace !== null || enteringSpace
+  const enteringAllProjects = useSpaceStore((s) => s.entering && s.target === null)
   const conductor = useConductor()
+  const conductorActive = (activeSpace !== null && activeSpace === conductor?.threadId) || enteringAllProjects
   const pins = useSidebarDestinationsStore((s) => s.pins)
 
   const core = (view: 'agents' | 'automations' | 'skills', label: string): SidebarDestination => ({

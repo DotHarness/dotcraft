@@ -1,10 +1,27 @@
 import type { InputPart } from '@dotcraft/sdk/contracts'
 import type { ModelSelection } from './modelPreference'
+import type { ProjectAppearance } from './projectAppearance'
 
 export const CONDUCTOR_KEY = 'conductor'
+const CONDUCTOR_SPACE_PREFIX = 'space:'
 
-export function isConductorRecord(record: Pick<OwnedThreadRecord, 'pluginId' | 'key'>): boolean {
+export interface ConductorScope {
+  name: string
+  projectIds: string[]
+  instructions?: string
+  appearance?: ProjectAppearance
+}
+
+export function isConductorRecord(record: Pick<OwnedThreadRecord, 'pluginId'>): boolean {
+  return record.pluginId === CONDUCTOR_KEY
+}
+
+export function isAllProjectsConductor(record: Pick<OwnedThreadRecord, 'pluginId' | 'key'>): boolean {
   return record.pluginId === CONDUCTOR_KEY && record.key === CONDUCTOR_KEY
+}
+
+export function conductorSpaceKey(id: string): string {
+  return `${CONDUCTOR_SPACE_PREFIX}${id}`
 }
 
 export function withConductorModel(config: OwnedThreadConfig | Record<string, unknown>, selection: ModelSelection | null): Record<string, unknown> {
@@ -53,6 +70,7 @@ export interface OwnedThreadRequest {
   title: string
   config: OwnedThreadConfig
   presentation?: OwnedThreadPresentation
+  scope?: ConductorScope
 }
 
 export interface OwnedThreadRecord {
@@ -64,6 +82,7 @@ export interface OwnedThreadRecord {
   workspacePath: string
   fingerprint: string
   presentation?: OwnedThreadPresentation
+  scope?: ConductorScope
   paused?: boolean
   lastCheckIn?: OwnedThreadCheckIn
 }

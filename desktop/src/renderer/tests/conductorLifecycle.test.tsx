@@ -57,7 +57,7 @@ describe('Conductor lifecycle', () => {
     await vi.waitFor(() => expect(runConductorCheckIn).toHaveBeenCalledWith('resume'))
     expect(screen.queryByTestId('conductor-paused-bar')).toBeNull()
 
-    const deletePromise = confirmAndDeleteConductor()
+    const deletePromise = confirmAndDeleteConductor(CONDUCTOR_RECORD)
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }))
     await expect(deletePromise).resolves.toBe(true)
     expect(deleteOwned).toHaveBeenCalledWith(CONDUCTOR_RECORD.threadId)

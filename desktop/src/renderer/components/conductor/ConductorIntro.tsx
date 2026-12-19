@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AvatarOutfitProvider } from '@dotcraft/avatar/react'
+import { FolderPlus, Layers } from 'lucide-react'
 import type { MessageKey } from '../../../shared/locales'
 import { useLocale, useT } from '../../contexts/LocaleContext'
 import { addToast } from '../../stores/toastStore'
 import { DesktopPluginPersonalMascot } from '../desktopPlugins/DesktopPluginPersonalMascot'
 import { CLEF } from './clef'
-import { useIsConductorThread } from './conductorThread'
+import { useIsAllProjectsConductorThread } from './conductorThread'
 import { CONDUCTOR_OUTFIT } from './conductorOutfit'
+import { openNewSpace } from './spaceDialogs'
 import kickoffPrompt from './prompts/kickoff.md?raw'
 import styles from './ConductorIntro.module.css'
 
@@ -61,7 +63,7 @@ export function ConductorIntro({ threadId, cover }: { threadId: string; cover: (
   const [starting, setStarting] = useState(false)
   const [dismissed, setDismissed] = useState(false)
   const locale = useLocale()
-  const conductor = useIsConductorThread(threadId)
+  const conductor = useIsAllProjectsConductorThread(threadId)
   const open = !dismissed && conductor
   const rootRef = useRef<HTMLDivElement>(null)
   const mascotRef = useRef<HTMLSpanElement>(null)
@@ -102,22 +104,31 @@ export function ConductorIntro({ threadId, cover }: { threadId: string; cover: (
         </div>
         <h2 className={styles.title}>{t('conductor.introTitle')}</h2>
         <p className={styles.description}>{t('conductor.introDescription')}</p>
-        <button type="button" className={styles.continue} disabled={starting} onClick={() => {
-          setStarting(true)
-          const text = KICKOFF_PROMPT.replaceAll('{locale}', locale)
-          window.api.appServer.sendRequest('turn/startOrEnqueue', {
-            threadId,
-            kickoff: true,
-            input: [{ type: 'text', text }]
-          }).then((result) => {
-            if (!result.turn) setDismissed(true)
-          }, (error: unknown) => {
-            setDismissed(true)
-            addToast(error instanceof Error ? error.message : String(error), 'error')
-          })
-        }}>
-          {t('conductor.introContinue')}
-        </button>
+        <div className={styles.choices}>
+          <button type="button" className={styles.choice} disabled={starting} data-testid="conductor-intro-all" onClick={() => {
+            setStarting(true)
+            const text = KICKOFF_PROMPT.replaceAll('{locale}', locale)
+            window.api.appServer.sendRequest('turn/startOrEnqueue', {
+              threadId,
+              kickoff: true,
+              input: [{ type: 'text', text }]
+            }).then((result) => {
+              if (!result.turn) setDismissed(true)
+            }, (error: unknown) => {
+              setDismissed(true)
+              addToast(error instanceof Error ? error.message : String(error), 'error')
+            })
+          }}>
+            <Layers size={18} strokeWidth={1.8} aria-hidden />
+            <span className={styles.choiceTitle}>{t('conductor.space.allProjects')}</span>
+            <span className={styles.choiceDetail}>{t('conductor.introAllDetail')}</span>
+          </button>
+          <button type="button" className={styles.choice} disabled={starting} data-testid="conductor-intro-space" onClick={openNewSpace}>
+            <FolderPlus size={18} strokeWidth={1.8} aria-hidden />
+            <span className={styles.choiceTitle}>{t('conductor.introSpace')}</span>
+            <span className={styles.choiceDetail}>{t('conductor.introSpaceDetail')}</span>
+          </button>
+        </div>
       </div>
     </div>
   )

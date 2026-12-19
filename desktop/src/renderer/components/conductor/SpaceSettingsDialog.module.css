@@ -1,0 +1,60 @@
+.navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  padding: 4px 0 10px;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.navLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.nameField {
+  width: 260px;
+}
+
+.nameField > button {
+  border-right: 1px solid var(--border-subtle);
+}
+
+.instructions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.count {
+  align-self: flex-end;
+  color: var(--text-tertiary);
+  font-size: var(--type-hint-size);
+  line-height: var(--type-hint-line-height);
+  font-variant-numeric: tabular-nums;
+}
+
+.projectLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.projectGlyph {
+  display: inline-flex;
+  color: var(--text-secondary);
+}

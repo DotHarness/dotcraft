@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect, useLayoutEffect } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect, useId } from 'react'
+import { SpacesFeatureGuide } from '../featureGuides/SpacesFeatureGuide'
 import type { DesktopPluginThreadSurfaceContext } from '@dotcraft/plugin'
 import { Archive, ArrowRightLeft, ChevronDown, GitFork, Laptop, MessagesSquare, Pencil, Pin } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
@@ -8,7 +9,7 @@ import { useConnectionStore } from '../../stores/connectionStore'
 import { useSourceControlStore } from '../../stores/sourceControlStore'
 import { useOwnedThread } from '../../stores/ownedThreadsStore'
 import { conductorMenuEntries } from '../conductor/ConductorControls'
-import { isConductorRecord } from '../../../shared/ownedThreads'
+import { isAllProjectsConductor, isConductorRecord } from '../../../shared/ownedThreads'
 import { useThreadStore } from '../../stores/threadStore'
 import { useWorkspaceProjectsStore } from '../../stores/workspaceProjectsStore'
 import { addToast, useToastStore } from '../../stores/toastStore'
@@ -380,7 +381,11 @@ export function ThreadHeader({
   }
   const pluginMenuItems: ContextMenuEntry[] = resolveDesktopPluginThreadMenuItems(threadMenuResolvers, threadMenuContext)
     .map((entry) => toContextMenuEntry(entry, closeMenu))
-  const ownedMenuItems = ownedThread ? conductorMenuEntries(isConductorRecord(ownedThread) ? ownedThread : null, t, closeMenu) : []
+  const conductorRecord = ownedThread && isConductorRecord(ownedThread) ? ownedThread : null
+  const ownedMenuItems = ownedThread ? conductorMenuEntries(conductorRecord, t, closeMenu) : []
+  const titleName = conductorRecord && !isAllProjectsConductor(conductorRecord) ? conductorRecord.title : threadName
+  const titleAnchor = `--dc-thread-title-${useId().replace(/:/g, '')}`
+  const spacesGuide = conductorRecord !== null && isAllProjectsConductor(conductorRecord)
   const menuItems: ContextMenuEntry[] = ownedThread
     ? [...ownedMenuItems, ...pluginMenuItems]
     : [
@@ -491,12 +496,14 @@ export function ThreadHeader({
           <div className={styles.titleCluster}>
             <h1 className={menuItems.length > 0 ? `${styles.heading} ${styles.headingWithTrigger}` : styles.heading}>
               {menuItems.length > 0 ? (
+                <>
                 <button
                   ref={titleButtonRef}
                   type="button"
                   className={styles.titleTrigger}
-                  title={titleOverflowing ? threadName : undefined}
-                  aria-label={t('threadHeader.titleMenuAria', { title: threadName })}
+                  style={spacesGuide ? { anchorName: titleAnchor } : undefined}
+                  title={titleOverflowing ? titleName : undefined}
+                  aria-label={t('threadHeader.titleMenuAria', { title: titleName })}
                   aria-haspopup="menu"
                   aria-expanded={menuState != null}
                   onClick={(event) => {
@@ -513,14 +520,16 @@ export function ThreadHeader({
                   }
                   onContextMenu={handleTitleContextMenu}
                 >
-                  <span ref={titleTextRef} className={styles.titleText}>{threadName}</span>
+                  <span ref={titleTextRef} className={styles.titleText}>{titleName}</span>
                   <ChevronDown size={14} className={styles.chevron} aria-hidden="true" />
                 </button>
+                {spacesGuide && <SpacesFeatureGuide threadId={threadId} anchorName={titleAnchor} />}
+                </>
               ) : (
                 <span
                   ref={titleTextRef}
                   className={styles.staticTitle}
-                  title={titleOverflowing ? threadName : undefined}
+                  title={titleOverflowing ? titleName : undefined}
                   onDoubleClick={canRename ? startRename : undefined}
                 >
                   {threadName}

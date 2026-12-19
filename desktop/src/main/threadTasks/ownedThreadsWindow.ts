@@ -37,16 +37,15 @@ export async function ensureOwnedThread(
 export async function applyConductorModel(ctx: DesktopWindowRuntime, value: unknown): Promise<ModelSelection | null> {
   const selection = readModelSelection(value)
   if (value != null && !selection) throw new Error('Invalid conductor model.')
-  const record = ctx.app.ownedThreads.list().find(isConductorRecord)
-  if (!record) return selection
-  const { workspacePath, threadId } = record
-  const { client } = await openThreadProject(ctx, { id: ctx.localProjectId(workspacePath), name: 'Chats', path: workspacePath })
-  const thread = await readOwnedThread({ request: (method, params) => client.sendRequest(method, params) }, threadId)
-  if (thread && thread.status !== 'archived') {
-    await client.sendRequest('thread/config/update', {
-      threadId,
-      config: withConductorModel(thread.configuration ?? {}, selection)
-    })
+  for (const { workspacePath, threadId } of ctx.app.ownedThreads.list().filter(isConductorRecord)) {
+    const { client } = await openThreadProject(ctx, { id: ctx.localProjectId(workspacePath), name: 'Chats', path: workspacePath })
+    const thread = await readOwnedThread({ request: (method, params) => client.sendRequest(method, params) }, threadId)
+    if (thread && thread.status !== 'archived') {
+      await client.sendRequest('thread/config/update', {
+        threadId,
+        config: withConductorModel(thread.configuration ?? {}, selection)
+      })
+    }
   }
   return selection
 }
