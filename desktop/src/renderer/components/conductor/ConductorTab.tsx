@@ -1,9 +1,7 @@
 import { useState, type JSX, type MouseEvent as ReactMouseEvent } from 'react'
 import { FolderOpen, MessageSquare, MoreHorizontal, Unlink } from 'lucide-react'
 import { useT } from '../../contexts/LocaleContext'
-import { useDetailPanelStore } from '../../stores/detailPanelStore'
 import { unfollowLinkedChat, useLinkedChats } from '../../stores/linkedChatsStore'
-import { useSideChatStore } from '../../stores/sideChatStore'
 import { addToast } from '../../stores/toastStore'
 import type { LinkedChatSummary } from '../../../shared/linkedChats'
 import { groupLinkedChats } from '../conversation/summary/linkedChatGroups'
@@ -18,24 +16,10 @@ import { ThreadPullRequestGlyph } from '../sidebar/ThreadPullRequest'
 import { ThreadRowTitle } from '../sidebar/ThreadRowTitle'
 import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
 import { IconButton } from '../ui/IconButton'
-import { FollowedChatMark, openFollowedChat, openFollowedChatInProject, useFollowedChatDetails } from './followedChats'
+import { FollowedChatMark, openFollowedChat, openFollowedChatInProject, useFollowedChatDetails, useShownFollowedThreadId } from './followedChats'
 import styles from './ConductorTab.module.css'
 
 const DONE_VISIBLE = 5
-
-function useShownFollowedThreadId(parentThreadId: string): string | null {
-  const tabId = useDetailPanelStore((state) => {
-    const panel = state.getPanel(parentThreadId)
-    return panel.detailPanelPreferredVisible && panel.activeDetailTab.kind === 'viewer' ? panel.activeDetailTab.id : null
-  })
-  return useSideChatStore((state) => {
-    if (!tabId) return null
-    for (const chat of state.chats.values()) {
-      if (chat.followed && chat.tabId === tabId) return chat.threadId
-    }
-    return null
-  })
-}
 
 export function ConductorTab({ parentThreadId }: { parentThreadId: string }): JSX.Element {
   const t = useT()

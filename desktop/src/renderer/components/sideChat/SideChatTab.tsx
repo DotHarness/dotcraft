@@ -1,5 +1,6 @@
-import { useCallback, useContext, useEffect, useMemo, type KeyboardEvent } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, type KeyboardEvent } from 'react'
 import { MessagesSquare } from 'lucide-react'
+import { DESKTOP_TURN_TRIGGERS } from '../../../shared/turnTriggers'
 import { useT } from '../../contexts/LocaleContext'
 import { useAutoScroll } from '../../hooks/useAutoScroll'
 import { useShallow } from 'zustand/react/shallow'
@@ -11,6 +12,7 @@ import { addToast } from '../../stores/toastStore'
 import { useDetailPanelStore } from '../../stores/detailPanelStore'
 import { deriveItemDiffs, filesForTurns, foldHistoryTurnDiffs } from '../../stores/turnDiffs'
 import type { ConversationTurn } from '../../types/conversation'
+import { turnNextStep } from '../../utils/threadToolDisplay'
 import { isEmptyCompletedTurn } from '../../utils/turnPresentation'
 import { isVisibleUserMessage } from '../../utils/visibleUserMessage'
 import { ApprovalDecisionComposer } from '../conversation/ApprovalDecisionComposer'
@@ -23,6 +25,7 @@ import { ScrollToBottomButton } from '../conversation/ScrollToBottomButton'
 import { ConversationColumn } from '../conversation/ConversationColumn'
 import { placeResponses } from '../conversation/responseRuns'
 import { TranscriptTurn } from '../conversation/TranscriptTurn'
+import { NextStepBox } from '../conversation/TurnNextStep'
 import { TurnArtifactCards } from '../conversation/TurnArtifacts'
 import { TranscriptTurnsContext } from '../conversation/useWebCitationSources'
 import { Button } from '../ui/Button'
@@ -116,7 +119,7 @@ export function SideChatView({ chat, readOnly = false }: { chat: SideChat; readO
   return (
     <ConversationFilesContext.Provider value={files}>
       <div className={styles.root} data-conversation-surface="" data-side-chat={chat.key} onKeyDown={onKeyDown}>
-        <SideChatTranscript chat={chat} running={running} />
+        <SideChatTranscript chat={chat} running={running} readOnly={readOnly} focusRequest={focusRequest} />
         {readOnly ? null : expired ? (
           <div className={styles.expired} role="status">
             <span>{t('sideChat.expired')}</span>
@@ -190,7 +193,12 @@ function FollowedTurnArtifacts({ chatKey, turnIds }: { chatKey: string; turnIds:
   return <TurnArtifactCards rows={rows} workspacePath={files.workspacePath} openPath={openPath} onOpen={files.open} />
 }
 
-function SideChatTranscript({ chat, running }: { chat: SideChat; running: boolean }): JSX.Element {
+function SideChatTranscript({ chat, running, readOnly, focusRequest }: {
+  chat: SideChat
+  running: boolean
+  readOnly: boolean
+  focusRequest?: number
+}): JSX.Element {
   const t = useT()
   const { turns, live } = chat
   const responses = useMemo(() => placeResponses(turns, {
@@ -203,7 +211,15 @@ function SideChatTranscript({ chat, running }: { chat: SideChat; running: boolea
     + (lastTurn?.items.reduce((total, item) => total + (item.text?.length ?? 0), 0) ?? 0)
     + (live?.text.length ?? 0)
   const { scrollRef, showScrollButton, jumpToBottom } = useAutoScroll(contentLength)
-  const showsArtifacts = chat.followed != null
+  const step = chat.followed && !readOnly && chat.status === 'ready' && lastTurn?.status === 'completed'
+    ? turnNextStep(lastTurn.items)
+    : null
+  const previousFocus = useRef(focusRequest)
+  useEffect(() => {
+    if (focusRequest !== previousFocus.current && focusRequest != null && step?.blocked) jumpToBottom()
+    previousFocus.current = focusRequest
+  }, [focusRequest, jumpToBottom, step?.blocked])
+
   const renderTurnCompletion = useCallback(
     (turnIds: readonly string[]) => <FollowedTurnArtifacts chatKey={chat.key} turnIds={turnIds} />,
     [chat.key]
@@ -216,6 +232,25 @@ function SideChatTranscript({ chat, running }: { chat: SideChat; running: boolea
     () => collectConversationImages(turns, { localFiles: !chat.remoteWorkspace, scope: imageScope }),
     [chat.remoteWorkspace, imageScope, turns]
   )
+
+  const turnNodes = turns.map((turn, index) => {
+    const isLastTurn = index === turns.length - 1
+    const response = responses.get(turn.id)
+    return (
+      <TranscriptTurn
+        key={turn.id}
+        threadId={chat.threadId ?? chat.key}
+        turn={turn}
+        leadingTurns={response?.leading}
+        absorbed={response?.absorbed}
+        isLastTurn={isLastTurn}
+        running={running && isLastTurn}
+        live={isLastTurn ? live : null}
+        showsTurnStatus
+        renderTurnCompletion={chat.followed ? renderTurnCompletion : NO_TURN_COMPLETION}
+      />
+    )
+  })
 
   return (
     <div className={styles.viewport}>
@@ -230,25 +265,16 @@ function SideChatTranscript({ chat, running }: { chat: SideChat; running: boolea
           <ImageReadScopeContext.Provider value={imageScope}>
             <ConversationImagesContext.Provider value={getConversationImages}>
               <TranscriptTurnsContext.Provider value={turns}>
-                <ConversationColumn className="dc-conversation-column-stack">
-                  {turns.map((turn, index) => {
-                    const isLastTurn = index === turns.length - 1
-                    const response = responses.get(turn.id)
-                    return (
-                      <TranscriptTurn
-                        key={turn.id}
-                        threadId={chat.threadId ?? chat.key}
-                        turn={turn}
-                        leadingTurns={response?.leading}
-                        absorbed={response?.absorbed}
-                        isLastTurn={isLastTurn}
-                        running={running && isLastTurn}
-                        live={isLastTurn ? live : null}
-                        showsTurnStatus
-                        renderTurnCompletion={showsArtifacts ? renderTurnCompletion : NO_TURN_COMPLETION}
-                      />
-                    )
-                  })}
+                <ConversationColumn className={chat.followed ? undefined : 'dc-conversation-column-stack'}>
+                  {chat.followed ? <div className="dc-conversation-column-stack">{turnNodes}</div> : turnNodes}
+                  {step && chat.threadId && (
+                    <NextStepBox
+                      key={step.callId}
+                      threadId={chat.threadId}
+                      step={step}
+                      onReply={(text) => useSideChatStore.getState().send(chat.key, { text, turnTrigger: DESKTOP_TURN_TRIGGERS.nextStep })}
+                    />
+                  )}
                 </ConversationColumn>
               </TranscriptTurnsContext.Provider>
             </ConversationImagesContext.Provider>

@@ -109,7 +109,7 @@ export function ThreadStatusIndicator({
 function resolveLinkedWaitingStatus(
   chats: readonly { status: string; waitingFor?: string }[]
 ): ThreadWaitingStatus {
-  const waiting = chats.filter((chat) => chat.status === 'waitingForInput' && chat.waitingFor !== 'planConfirmation')
-  if (waiting.some((chat) => chat.waitingFor === 'input')) return 'input'
-  return waiting.length > 0 ? 'approval' : null
+  const waiting = chats.filter((chat) => chat.status === 'waitingForInput')
+  if (waiting.some((chat) => chat.waitingFor === 'input' || chat.waitingFor === 'question')) return 'input'
+  return waiting.some((chat) => chat.waitingFor === 'approval') ? 'approval' : null
 }

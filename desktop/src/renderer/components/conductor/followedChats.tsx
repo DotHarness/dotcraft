@@ -1,5 +1,7 @@
 import type { JSX } from 'react'
 import { useLocale, useT } from '../../contexts/LocaleContext'
+import { useDetailPanelPresentation } from '../../stores/detailPanelPresentation'
+import { useUIStore } from '../../stores/uiStore'
 import { useLinkedChatPull } from '../../stores/linkedChatPull'
 import { canShowFollowedChat, useSideChatStore } from '../../stores/sideChatStore'
 import { addToast } from '../../stores/toastStore'
@@ -17,13 +19,24 @@ import { Spinner } from '../ui/Spinner'
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string
 
+export function useShownFollowedThreadId(parentThreadId: string): string | null {
+  const { detailPanelVisible, activeDetailTab, scope } = useDetailPanelPresentation()
+  return useSideChatStore((state) => {
+    if (!detailPanelVisible || scope.threadId !== parentThreadId || activeDetailTab.kind !== 'viewer') return null
+    for (const chat of state.chats.values()) {
+      if (chat.followed && chat.tabId === activeDetailTab.id && chat.status !== 'expired') return chat.threadId
+    }
+    return null
+  })
+}
+
 export function openFollowedChatInProject(chat: LinkedChatSummary): void {
   void openThread(chat.threadId, chat.projectId)
 }
 
 /** Opens a followed chat in a tab of the conductor's Detail Panel, or in its project when that is not live here. */
 export function openFollowedChat(parentThreadId: string, chat: LinkedChatSummary, t: Translate): void {
-  if (!canShowFollowedChat(chat.projectId)) {
+  if (useUIStore.getState().responsiveLayout !== 'full' || !canShowFollowedChat(chat.projectId)) {
     openFollowedChatInProject(chat)
     return
   }

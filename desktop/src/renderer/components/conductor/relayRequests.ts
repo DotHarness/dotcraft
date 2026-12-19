@@ -3,8 +3,11 @@ import { create } from 'zustand'
 import { useLinkedChats } from '../../stores/linkedChatsStore'
 import { useSideChatStore, type SideChat } from '../../stores/sideChatStore'
 import type { LinkedChatSummary } from '../../../shared/linkedChats'
+import { useShownFollowedThreadId } from './followedChats'
 
-export interface RelayRequest {
+export type RelayRequest = PendingRelay | { kind: 'nextStep'; chat: LinkedChatSummary }
+
+export interface PendingRelay {
   kind: 'approval' | 'question'
   chat: LinkedChatSummary
   side: SideChat
@@ -34,23 +37,30 @@ export const useConductorRelayStore = create<ConductorRelayState>((set) => ({
   reset: () => set({ receipts: [] })
 }))
 
-/** The conductor's waiting chats, and those whose approval or question can be answered in the conductor. */
 export function useRelayRequests(threadId: string): {
   waiting: LinkedChatSummary[]
   relayed: RelayRequest[]
 } {
   const linked = useLinkedChats(threadId)
   const sideChats = useSideChatStore((state) => state.chats)
+  const shown = useShownFollowedThreadId(threadId)
   return useMemo(() => {
-    const waiting = linked.filter((chat) => chat.status === 'waitingForInput' && chat.waitingFor !== 'question')
+    const waiting: LinkedChatSummary[] = []
     const relayed: RelayRequest[] = []
-    for (const chat of waiting) {
+    for (const chat of linked) {
+      if (chat.status !== 'waitingForInput') continue
+      if (chat.waitingFor === 'question') {
+        relayed.push({ kind: 'nextStep', chat })
+        continue
+      }
+      waiting.push(chat)
       const side = [...sideChats.values()].find((candidate) => candidate.threadId === chat.threadId)
       if (!side) continue
-      if (side.pendingApprovals.length > 0) relayed.push({ kind: 'approval', chat, side })
-      else if (side.pendingUserInput && side.pendingUserInput.questions.length > 0
+      if (side.pendingApprovals.length > 0) {
+        if (chat.threadId !== shown) relayed.push({ kind: 'approval', chat, side })
+      } else if (side.pendingUserInput && side.pendingUserInput.questions.length > 0
         && side.pendingUserInput.questions.every((question) => question.isSecret !== true)) relayed.push({ kind: 'question', chat, side })
     }
     return { waiting, relayed }
-  }, [linked, sideChats])
+  }, [linked, sideChats, shown])
 }

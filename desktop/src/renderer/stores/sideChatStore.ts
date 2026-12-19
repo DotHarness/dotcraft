@@ -2,6 +2,7 @@ import { readAppServerErrorFields } from '../../shared/appServerError'
 import type { ClientRequestMethods, ThreadSummary } from '@dotcraft/sdk/contracts'
 import type { AppServerConnectionSource, AppServerResponseOptions } from '../../shared/appServerBoundary'
 import { create } from 'zustand'
+import type { DesktopTurnTrigger } from '../../shared/turnTriggers'
 import type { ComposerContextRecord } from '../../shared/composerContext'
 import type { ComposerDraftSegment } from '../types/composerDraft'
 import type { ComposerFileAttachment, ConversationTurn, ImageAttachment } from '../types/conversation'
@@ -73,6 +74,7 @@ export interface FollowedChatRef {
 
 export interface SideChatPrompt {
   text: string
+  turnTrigger?: DesktopTurnTrigger
   segments?: ComposerDraftSegment[]
   contexts?: ComposerContextRecord[]
   files?: ComposerFileAttachment[]
@@ -686,6 +688,7 @@ export const useSideChatStore = create<SideChatStore>((set, get) => ({
         threadId,
         input: inputParts,
         clientUserMessageId,
+        ...(currentChat.followed && input.turnTrigger ? { turnTrigger: input.turnTrigger } : {}),
         ...workspaceUpdate
       })
       if (workspaceUpdate.cwd) update(key, (current) => ({ ...current, cwd: workspaceUpdate.cwd }))

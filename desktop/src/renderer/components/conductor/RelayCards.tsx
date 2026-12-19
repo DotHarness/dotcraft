@@ -9,24 +9,45 @@ import { ComposerChoiceInputRow, useAnswerVoiceScope } from '../conversation/Com
 import { DecisionSubmitButton } from '../conversation/DecisionComposerChrome'
 import { ApprovalDecisionBody, ApprovalDecisionButtons, useApprovalDecision } from '../conversation/ApprovalDecisionComposer'
 import type { PendingApproval } from '../../stores/conversationStore'
+import { Button } from '../ui/Button'
 import { openFollowedChat } from './followedChats'
-import { useConductorRelayStore, useRelayRequests, type RelayReceipt, type RelayRequest } from './relayRequests'
+import { useConductorRelayStore, useRelayRequests, type PendingRelay, type RelayReceipt, type RelayRequest } from './relayRequests'
 import css from './RelayCards.module.css'
 
-/** The conductor's waiting chats whose approval or question can be answered in its transcript, attached while it is shown. */
 export function useRelayChats(threadId: string): RelayRequest[] {
   const { waiting, relayed } = useRelayRequests(threadId)
   useWatchedChats(threadId, waiting)
   return relayed
 }
 
-/** Waiting chats' approvals and questions, answered in place under the reply that reported them. */
 export function RelayCards({ threadId, requests, afterKey }: { threadId: string; requests: readonly RelayRequest[]; afterKey: string | null }): ReactNode {
-  return requests.map((request) => request.kind === 'approval' ? (
-    <RelayApprovalCard key={request.side.pendingApprovals[0]!.bridgeId} threadId={threadId} request={request} />
-  ) : (
-    <RelayQuestionCard key={request.side.pendingUserInput!.bridgeId} threadId={threadId} request={request} afterKey={afterKey} />
-  ))
+  const t = useT()
+  return requests.map((request) => {
+    if (request.kind === 'nextStep') {
+      const { chat } = request
+      return (
+        <div key={chat.threadId} className={css.card}>
+          <div className={css.head}>
+            <span className={css.sourceTitle}>{chat.title} · {chat.projectName}</span>
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-label={t('threadActionCard.openChatAria', { name: chat.title })}
+              onClick={() => openFollowedChat(threadId, chat, t)}
+            >
+              {t('threadActionCard.openChat')}
+            </Button>
+          </div>
+          {chat.detail && <div className={css.questionText}>{chat.detail}</div>}
+        </div>
+      )
+    }
+    return request.kind === 'approval' ? (
+      <RelayApprovalCard key={request.side.pendingApprovals[0]!.bridgeId} threadId={threadId} request={request} />
+    ) : (
+      <RelayQuestionCard key={request.side.pendingUserInput!.bridgeId} threadId={threadId} request={request} afterKey={afterKey} />
+    )
+  })
 }
 
 /** Attaches waiting chats in the background while the conductor is shown, without answering or cancelling on leave. */
@@ -46,7 +67,7 @@ function useWatchedChats(threadId: string, waiting: readonly LinkedChatSummary[]
 }
 
 /** A chat's approval: once decided it leaves the conversation without a record. */
-function RelayApprovalCard({ threadId, request }: { threadId: string; request: RelayRequest }): JSX.Element {
+function RelayApprovalCard({ threadId, request }: { threadId: string; request: PendingRelay }): JSX.Element {
   const { chat, side } = request
   const approval = side.pendingApprovals[0]!
   const pending = useMemo<PendingApproval>(() => ({
@@ -67,7 +88,7 @@ function RelayApprovalCard({ threadId, request }: { threadId: string; request: R
 
 function RelayQuestionCard({ threadId, request, afterKey }: {
   threadId: string
-  request: RelayRequest
+  request: PendingRelay
   afterKey: string | null
 }): JSX.Element {
   const t = useT()

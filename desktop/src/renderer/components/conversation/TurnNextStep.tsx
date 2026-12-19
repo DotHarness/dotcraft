@@ -5,7 +5,7 @@ import { useConversationStore } from '../../stores/conversationStore'
 import { addToast } from '../../stores/toastStore'
 import { useThreadTasks } from '../../stores/threadTasksStore'
 import { sendTextHere } from '../../utils/sendTextHere'
-import { turnNextStep } from '../../utils/threadToolDisplay'
+import { turnNextStep, type TurnNextStep as NextStep } from '../../utils/threadToolDisplay'
 import { DESKTOP_TURN_TRIGGERS } from '../../../shared/turnTriggers'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
@@ -16,16 +16,32 @@ export const TurnNextStep = memo(function TurnNextStep({ turnId }: { turnId: str
   const turn = useConversationStore((s) => s.turns.find((candidate) => candidate.id === turnId))
   const latest = useConversationStore((s) => s.turns.at(-1)?.id === turnId)
   const workspacePath = useConversationStore((s) => s.workspacePath)
+  const step = turn?.status === 'completed' && latest ? turnNextStep(turn.items) : null
+  if (!turn || !step) return null
+  return (
+    <NextStepBox
+      threadId={turn.threadId}
+      step={step}
+      onReply={(label) => sendTextHere(turn.threadId, workspacePath, label, t('threadActionCard.untitled'), DESKTOP_TURN_TRIGGERS.nextStep)}
+    />
+  )
+})
+
+export function NextStepBox({ threadId, step, onReply }: {
+  threadId: string
+  step: NextStep
+  onReply: (label: string) => Promise<void>
+}): JSX.Element | null {
+  const t = useT()
   const [busy, setBusy] = useState(false)
   const [replied, setReplied] = useState(false)
-  const step = turn?.status === 'completed' && latest ? turnNextStep(turn.items) : null
-  const snapshot = useThreadTasks(step ? turn?.threadId ?? '' : '')
-  if (!turn || !step || replied || snapshot?.dismissedQuestionCallIds?.includes(step.callId)) return null
+  const snapshot = useThreadTasks(threadId)
+  if (replied || snapshot?.dismissedQuestionCallIds?.includes(step.callId)) return null
 
   const dismiss = async (): Promise<void> => {
     setBusy(true)
     try {
-      const result = await window.api.threadTasks.dismissQuestion({ threadId: turn.threadId, callId: step.callId })
+      const result = await window.api.threadTasks.dismissQuestion({ threadId, callId: step.callId })
       if (!result.ok) throw new Error(result.error)
     } catch (error) {
       addToast(error instanceof Error ? error.message : String(error), 'error')
@@ -37,7 +53,7 @@ export const TurnNextStep = memo(function TurnNextStep({ turnId }: { turnId: str
   const reply = async (label: string): Promise<void> => {
     setReplied(true)
     try {
-      await sendTextHere(turn.threadId, workspacePath, label, t('threadActionCard.untitled'), DESKTOP_TURN_TRIGGERS.nextStep)
+      await onReply(label)
     } catch (error) {
       setReplied(false)
       addToast(error instanceof Error ? error.message : String(error), 'error')
@@ -65,4 +81,4 @@ export const TurnNextStep = memo(function TurnNextStep({ turnId }: { turnId: str
       </div>
     </div>
   )
-})
+}

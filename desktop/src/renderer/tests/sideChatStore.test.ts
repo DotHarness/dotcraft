@@ -400,6 +400,37 @@ describe('side chats', () => {
     }))
   })
 
+  it('rolls back a failed next-step reply and retries on the followed connection without sending draft comments', async () => {
+    useWorkspaceProjectsStore.setState({ projects: [{
+      kind: 'local', projectId: 'project-b', path: 'X:/b', name: 'b', state: 'secondary',
+      connectionKey: 'workspace-b', connectionId: 'connection-b',
+      running: true, loaded: true, threadCount: 1, threads: [], pinned: false
+    }] })
+    sendRequest.mockImplementation(async (method: string) => method === 'thread/resume'
+      ? { thread: { id: 'chat-b' }, currentState: {}, initialTurnsPage: { data: [
+          { id: 'previous', threadId: 'chat-b', status: 'completed', items: [] }
+        ] } }
+      : {})
+    const store = useSideChatStore.getState()
+    await store.showFollowed('parent', {
+      threadId: 'chat-b', projectId: 'project-b', projectName: 'b', workspacePath: 'X:/b',
+      title: 'Fix the build', status: 'completed', createdAt: '2026-12-06T00:00:00Z'
+    })
+    const key = [...useSideChatStore.getState().chats.keys()][0]!
+    const comment = { id: 'comment', kind: 'fileAnnotation' as const, path: 'X:/b/hero.png', target: 'Point 10%, 10%', targetKind: 'point' as const, location: { x: 10, y: 10 }, comment: 'Crop this' }
+    useComposerContextStore.getState().addContext(key, comment)
+    const answer = { text: 'Run the build', turnTrigger: 'nextStep' } as const
+    sendRequest.mockRejectedValueOnce(new Error('Send failed'))
+    await expect(store.send(key, answer)).rejects.toThrow('Send failed')
+    expect(chat(key).turns.map((turn) => turn.id)).toEqual(['previous'])
+
+    await store.send(key, answer)
+    expect(sendConnectionRequest).toHaveBeenLastCalledWith('workspace-b', 'turn/start', expect.objectContaining({
+      threadId: 'chat-b', turnTrigger: 'nextStep', input: [{ type: 'text', text: answer.text }]
+    }), undefined, expect.objectContaining({ connectionId: 'connection-b', attachmentOwner: `warm:followed:${key}` }))
+    expect(useComposerContextStore.getState().getContexts(key)).toEqual([comment])
+  })
+
   it('keeps a followed chat attached until its last watcher leaves and its draft holds no comments', async () => {
     useWorkspaceProjectsStore.setState({ projects: [{
       kind: 'local', projectId: 'project-b', path: 'X:/b', name: 'b', state: 'secondary',
