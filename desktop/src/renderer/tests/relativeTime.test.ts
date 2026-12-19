@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatRelativeTime } from '../utils/relativeTime'
+import { formatActivityTime, formatRelativeTime } from '../utils/relativeTime'
 
 const now = new Date('2024-06-15T14:00:00Z')
 const MINUTE = 60 * 1000
@@ -9,6 +9,13 @@ const DAY = 24 * HOUR
 function ago(ms: number): string {
   return new Date(now.getTime() - ms).toISOString()
 }
+
+it('switches from relative activity to a local calendar date at seven days', () => {
+  const recent = ago(7 * DAY - MINUTE)
+  const older = ago(7 * DAY)
+  expect(formatActivityTime(recent, now.getTime(), 'en')).toBe('6 days ago')
+  expect(formatActivityTime(older, now.getTime(), 'en')).toBe(new Date(older).toLocaleDateString('en', { dateStyle: 'medium' }))
+})
 
 describe('formatRelativeTime', () => {
   it('picks the unit at each boundary', () => {

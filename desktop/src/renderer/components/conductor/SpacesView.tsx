@@ -1,9 +1,12 @@
-import { useState, type CSSProperties, type JSX, type MouseEvent as ReactMouseEvent } from 'react'
+import { useEffect, useState, type CSSProperties, type JSX, type MouseEvent as ReactMouseEvent } from 'react'
 import { Plus } from 'lucide-react'
 import { isAllProjectsConductor, type OwnedThreadRecord } from '../../../shared/ownedThreads'
-import { useT } from '../../contexts/LocaleContext'
+import { useLocale, useT } from '../../contexts/LocaleContext'
+import { useOwnedChannelMessages } from '../../stores/ownedChannelStore'
+import { useThreadAcrossWorkspaces } from '../../stores/ownedThreadActivityStore'
 import { openSpace, useActiveSpace } from '../../stores/spaceStore'
 import { useUIStore } from '../../stores/uiStore'
+import { formatActivityTime } from '../../utils/relativeTime'
 import {
   CatalogCompactGrid,
   CatalogHoverButton,
@@ -19,7 +22,6 @@ import { conductorMenuEntries } from './ConductorControls'
 import { useConductors } from './conductorThread'
 import { openNewSpace } from './spaceDialogs'
 import { SpaceMarker } from './SpaceMarker'
-import { useSpaceProjects } from './useSpaceProjects'
 
 const tile: CSSProperties = {
   flex: '0 0 auto',
@@ -42,7 +44,11 @@ export function SpacesView(): JSX.Element {
   const t = useT()
   const conductors = useConductors()
   const active = useActiveSpace()
-  const projectsOf = useSpaceProjects()
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
   const [query, setQuery] = useState('')
   const [menu, setMenu] = useState<{ record: OwnedThreadRecord; position: ContextMenuPosition } | null>(null)
   const spaces = conductors.filter((record) => !isAllProjectsConductor(record))
@@ -61,7 +67,7 @@ export function SpacesView(): JSX.Element {
           key={record.threadId}
           icon={<SpaceMarker record={record} size={18} />}
           title={record.title}
-          detail={projectsOf(record)}
+          now={now}
           threadId={record.threadId}
           onClick={() => show(record, active)}
           onContextMenu={openMenu(record)}
@@ -103,20 +109,24 @@ export function SpacesView(): JSX.Element {
   )
 }
 
-function Item({ icon, title, detail, threadId, onClick, onContextMenu }: {
+function Item({ icon, title, now, threadId, onClick, onContextMenu }: {
   icon: JSX.Element
   title: string
-  detail: string
+  now: number
   threadId: string
   onClick: () => void
   onContextMenu: (event: ReactMouseEvent) => void
 }): JSX.Element {
+  const locale = useLocale()
+  const thread = useThreadAcrossWorkspaces(threadId)
+  const lastReply = useOwnedChannelMessages(threadId).at(-1)
+  const activity = thread?.lastActiveAt ?? lastReply?.createdAt ?? thread?.createdAt
   return (
     <CatalogHoverButton type="button" baseStyle={catalogStyles.compactItem} onClick={onClick} onContextMenu={onContextMenu} data-testid="spaces-view-card">
       <span style={tile} aria-hidden="true">{icon}</span>
       <span style={text}>
         <span style={catalogStyles.rowTitleLine}><strong style={catalogStyles.rowTitle}>{title}</strong></span>
-        <span style={catalogStyles.rowDesc}>{detail}</span>
+        {activity && <time style={catalogStyles.rowDesc} dateTime={activity}>{formatActivityTime(activity, now, locale)}</time>}
       </span>
       <ThreadStatusIndicator threadId={threadId} active={false} unreadVariant="count" includeLinkedChats />
     </CatalogHoverButton>

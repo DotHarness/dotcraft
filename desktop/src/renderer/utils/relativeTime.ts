@@ -1,6 +1,17 @@
 import { translate } from '../../shared/locales/catalog'
 import type { AppLocale } from '../../shared/locales/types'
 
+export function formatActivityTime(isoDate: string, now: number, locale: AppLocale): string {
+  const date = new Date(isoDate)
+  const minutes = Math.floor((now - date.getTime()) / 60_000)
+  if (minutes < 1) return translate(locale, 'relativeTime.justNow')
+  if (minutes >= 7 * 24 * 60) return date.toLocaleDateString(locale, { dateStyle: 'medium' })
+  const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
+  if (minutes < 60) return relative.format(-minutes, 'minute')
+  if (minutes < 24 * 60) return relative.format(-Math.floor(minutes / 60), 'hour')
+  return relative.format(-Math.floor(minutes / (24 * 60)), 'day')
+}
+
 /**
  * Compact by design: the output shares a sidebar row with the thread title, so
  * every locale uses a number plus a short unit rather than Intl's "3 hours ago".
