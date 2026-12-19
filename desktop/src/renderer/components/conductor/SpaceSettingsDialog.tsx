@@ -23,6 +23,7 @@ import { Input, Textarea } from '../ui/Input'
 import { PillSwitch } from '../ui/PillSwitch'
 import { toggleConductor } from './ConductorControls'
 import { ConductorIcon } from './ConductorIcon'
+import { SpaceModelsGroup } from './SpaceModelsGroup'
 import { confirmAndDeleteConductor, conductorProjectId, updateConductorSpace } from './conductorThread'
 import styles from './SpaceSettingsDialog.module.css'
 
@@ -50,7 +51,7 @@ export function SpaceSettingsDialog({ record: initial, section: initialSection =
   useEffect(() => { if (!record?.scope) onClose() }, [record, onClose])
   if (!record?.scope) return null
   const scope = record.scope
-  const save = (patch: Partial<ConductorScope>): void => { void updateConductorSpace(record, { ...scope, ...patch }) }
+  const save = (patch: Partial<ConductorScope>): void => { void updateConductorSpace(record, patch) }
   const title = t('conductor.space.editTitle')
 
   return (
@@ -174,6 +175,9 @@ function GeneralSection({ record, scope, save, onDeleted }: {
             </div>
           )}
         />
+      </SettingsGroup>
+      <SpaceModelsGroup record={record} scope={scope} />
+      <SettingsGroup>
         <SettingsRow
           label={t('conductor.space.settings.pause')}
           description={t('conductor.space.settings.pauseHint')}

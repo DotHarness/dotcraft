@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { agentMessageInput } from './agentMessage'
+import { conductorWorkerModel } from './conductorSpaces'
 import { currentThreadProject, type ThreadProject, type ThreadProjectHost } from './threadProjects'
 import type { AppServerRequestClient } from '../desktopRuntimeThreadTools'
 import { STANDALONE_CHAT_INSTRUCTIONS } from '../../shared/chatFolders'
@@ -80,14 +81,17 @@ export async function createChildThread(connection: ThreadTaskConnection, spec: 
   const options = spec.options ?? {}
   const workspace = connection.getProjectWorkspace?.()
   const config: JsonObject = { developerInstructions: TASK_LIST_INSTRUCTIONS }
-  const model = options.model ?? spec.defaults.model
-  if (model) {
-    config.model = model
+  const worker = options.model ? undefined : conductorWorkerModel(spec.callerThreadId)
+  if (worker) {
+    Object.assign(config, { providerId: worker.providerId }, worker.preference)
+  } else {
+    const model = options.model ?? spec.defaults.model
+    if (model) config.model = model
     if (options.providerId && options.model) config.providerId = options.providerId
+    const effort = options.reasoningEffort ?? spec.defaults.reasoningEffort
+    if (effort === 'off') config.reasoning = { enabled: false, output: 'full' }
+    else if (effort) config.reasoning = buildReasoningConfig(effort)
   }
-  const effort = options.reasoningEffort ?? spec.defaults.reasoningEffort
-  if (effort === 'off') config.reasoning = { enabled: false, output: 'full' }
-  else if (effort) config.reasoning = buildReasoningConfig(effort)
   if (options.approvalPolicy) config.approvalPolicy = options.approvalPolicy
 
   const params: JsonObject = {

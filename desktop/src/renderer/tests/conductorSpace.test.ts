@@ -222,16 +222,21 @@ describe('Conductor space', () => {
     act(() => { openSpaceSettings(created!) })
     expect(screen.getByRole('dialog', { name: 'Space settings' })).toBeTruthy()
 
-    await expect(updateConductorSpace(created!, { ...created!.scope!, instructions: 'Ship by Friday.' })).resolves.toBe(true)
-    expect(ensureOwned).toHaveBeenCalledTimes(2)
-    expect(useOwnedThreadsStore.getState().records[0].scope?.instructions).toBe('Ship by Friday.')
+    const workerModel = {
+      providerId: 'second',
+      preference: { model: 'worker', reasoning: { enabled: false, effort: 'medium', output: 'full' }, speed: 'standard' }
+    } as const
+    await Promise.all([
+      updateConductorSpace(created!, { instructions: 'Ship by Friday.' }),
+      updateConductorSpace(created!, { workerModel })
+    ])
+    expect(useOwnedThreadsStore.getState().records[0].scope).toMatchObject({ instructions: 'Ship by Friday.', workerModel })
 
     const reverted = { name: 'Release 2.4', projectIds: [], appearance }
     useOwnedThreadsStore.getState().setRecords([
       { ...useOwnedThreadsStore.getState().records[0], title: 'Renamed externally', scope: { ...reverted, name: 'Renamed externally' } }
     ])
-    await expect(updateConductorSpace(useOwnedThreadsStore.getState().records[0], reverted)).resolves.toBe(true)
-    expect(ensureOwned).toHaveBeenCalledTimes(3)
+    await expect(updateConductorSpace(useOwnedThreadsStore.getState().records[0], { name: reverted.name })).resolves.toBe(true)
     expect(useOwnedThreadsStore.getState().records[0].title).toBe('Release 2.4')
   })
 })

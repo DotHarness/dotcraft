@@ -92,19 +92,34 @@ describe('window-owned thread task requests', () => {
     const win = owner(6, '/workspace', tasks, ensureOwnedThread)
     const appearance = { color: 'default', marker: { kind: 'icon', icon: 'folder' } } as const
 
+    const preference = { model: 'review', reasoning: { enabled: true, effort: 'high', output: 'summary' }, speed: 'fast' }
+    const conductorModel = { providerId: 'first', preference }
+    const workerModel = { providerId: 'second', preference: { ...preference, model: 'implement' } }
     await win.invoke('threadTasks:owned-ensure', {
       pluginId: 'conductor',
       key: 'space:abc',
       space: 'conductor',
       title: 'Release 2.4',
       presentation: 'chat',
-      scope: { name: ' Release 2.4 ', projectIds: ['p-web', 'p-web'], instructions: ' Ship Friday. ', appearance },
+      scope: {
+        name: ' Release 2.4 ', projectIds: ['p-web', 'p-web'], instructions: ' Ship Friday. ', appearance,
+        conductorModel: { ...conductorModel, providerId: ' first ' }, workerModel
+      },
       config: { developerInstructions: 'Coordinate.', approvalPolicy: 'autoApprove' }
     })
 
     expect(ensureOwnedThread).toHaveBeenCalledWith(expect.objectContaining({
       title: 'Release 2.4',
-      scope: { name: 'Release 2.4', projectIds: ['p-web'], instructions: 'Ship Friday.', appearance }
+      scope: { name: 'Release 2.4', projectIds: ['p-web'], instructions: 'Ship Friday.', appearance, conductorModel, workerModel }
     }))
+  })
+
+  it.each(['conductorModel', 'workerModel'])('rejects invalid scope.%s instead of clearing it', (role) => {
+    const win = owner(7, '/workspace', sharedTasks())
+    expect(() => win.invoke('threadTasks:owned-ensure', {
+      pluginId: 'conductor', key: 'space:abc', title: 'Release',
+      scope: { name: 'Release', projectIds: [], [role]: { providerId: 'first' } }
+    })).toThrow(role)
+    expect(win.ensureOwnedThread).not.toHaveBeenCalled()
   })
 })

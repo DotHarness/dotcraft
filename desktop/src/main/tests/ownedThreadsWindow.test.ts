@@ -123,6 +123,25 @@ describe('applyConductorModel', () => {
     expect(sendRequest).toHaveBeenLastCalledWith('thread/config/update', { threadId: record.threadId, config: other })
   })
 
+  it('only propagates global changes to spaces without a conductor override', async () => {
+    const model = { ...selection, preference: { ...selection.preference, speed: 'fast' } }
+    const records = [
+      { pluginId: 'conductor', threadId: 'inherited', scope: { workerModel: model } },
+      { pluginId: 'conductor', threadId: 'custom', scope: { conductorModel: model } }
+    ]
+    const ctx = { localProjectId: (path: string) => path, app: { ownedThreads: { list: () => records } } } as never
+    const sendRequest = vi.fn().mockResolvedValue({ thread: { configuration: { model: 'composer' } } })
+    openThreadProject.mockResolvedValue({ client: { sendRequest } })
+
+    await applyConductorModel(ctx, model)
+    expect(sendRequest).toHaveBeenLastCalledWith('thread/config/update', {
+      threadId: 'inherited', config: { providerId: 'second', ...model.preference }
+    })
+    await applyConductorModel(ctx, null)
+    expect(sendRequest).toHaveBeenLastCalledWith('thread/config/update', { threadId: 'inherited', config: {} })
+    expect(sendRequest).not.toHaveBeenCalledWith('thread/config/update', expect.objectContaining({ threadId: 'custom' }))
+  })
+
   it('allows setting a default before opening the conductor without creating a thread', async () => {
     openThreadProject.mockClear()
     const ctx = { app: { ownedThreads: new DesktopOwnedThreads(null) } } as never

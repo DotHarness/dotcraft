@@ -209,9 +209,13 @@ export async function createConductorSpace(name: string, appearance?: ProjectApp
   }
 }
 
-export async function updateConductorSpace(record: OwnedThreadRecord, scope: ConductorScope): Promise<boolean> {
+export async function updateConductorSpace(record: OwnedThreadRecord, patch: Partial<ConductorScope>): Promise<boolean> {
+  const inFlight = perFn(inFlightEnsure, window.api.threadTasks.ensureOwned)
+  while (inFlight.has(record.key)) await inFlight.get(record.key)!.promise.catch(() => undefined)
+  const scope = findConductorByThread(record.threadId)?.scope
+  if (!scope) return false
   try {
-    await ensureRecord(record.key, scope)
+    await ensureRecord(record.key, { ...scope, ...patch })
     return true
   } catch (error) {
     failed(error)

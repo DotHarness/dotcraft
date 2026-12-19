@@ -33,7 +33,7 @@ export interface DefaultModelFieldProps {
 }
 
 interface FieldProps extends DefaultModelFieldProps {
-  kind: 'subagent' | 'conductor'
+  kind: 'subagent' | 'conductor' | 'worker'
   current: ModelSelection | null
   persist: (value: ModelSelection | null) => void
 }
@@ -50,9 +50,9 @@ export function DefaultModelField({
 }: FieldProps): JSX.Element {
   const t = useT()
   const config = useConfig()
-  const conductor = kind === 'conductor'
   const inputId = `settings-${kind}-model`
-  const title = t(conductor ? 'settings.llm.conductorModelTitle' : 'settings.llm.subAgentModelTitle')
+  const title = t(kind === 'worker' ? 'conductor.space.settings.workerModel'
+    : kind === 'conductor' ? 'settings.llm.conductorModelTitle' : 'settings.llm.subAgentModelTitle')
   const [pendingProviderId, setPendingProviderId] = useState<string | null>(null)
   const [manualDraft, setManualDraft] = useState('')
 
@@ -67,8 +67,8 @@ export function DefaultModelField({
   const preference = manualFallback ? { ...shown, model: manualDraft } : shown
   const trouble = current ? providerTrouble(current.providerId, providers) : null
   const troubleProvider = trouble && current ? findProvider(providers, current.providerId) : undefined
-  const troubleKey = conductor
-    ? 'settings.llm.conductorProviderUnavailable'
+  const troubleKey = kind === 'worker' ? 'conductor.space.settings.workerUnavailable'
+    : kind === 'conductor' ? 'settings.llm.conductorProviderUnavailable'
     : trouble === 'missing' ? 'settings.llm.subAgentProviderMissing' : 'settings.llm.subAgentProviderSignedOut'
 
   useEffect(() => {
@@ -118,8 +118,8 @@ export function DefaultModelField({
               ? { providerId: mainProviderId, preference: cloneModelPreference(mainPreference) }
               : null)
           }}
-          disabled={disabled || mainPreference.model.trim() === ''}
-          ariaLabel={conductor ? title : t('settings.llm.subAgentPreferenceAria')}
+          disabled={disabled || (!custom && mainPreference.model.trim() === '')}
+          ariaLabel={kind === 'subagent' ? t('settings.llm.subAgentPreferenceAria') : title}
         />
       </div>
       <div className={styles.selectionRow}>
@@ -129,7 +129,8 @@ export function DefaultModelField({
           value={targetProviderId}
           providers={providers}
           disabled={disabled || !custom}
-          ariaLabel={t(conductor ? 'settings.llm.conductorProvider' : 'settings.llm.subAgentProvider')}
+          ariaLabel={t(kind === 'worker' ? 'conductor.space.settings.workerProvider'
+            : kind === 'conductor' ? 'settings.llm.conductorProvider' : 'settings.llm.subAgentProvider')}
           style={{ width: 200, flexShrink: 0 }}
           onValueChange={(providerId) => {
             if (providerId.toLowerCase() === targetProviderId.toLowerCase()) return
@@ -156,7 +157,7 @@ export function DefaultModelField({
             onManualCommit={commitManualModel}
             inputId={inputId}
             inputAriaLabel={title}
-            placeholder={t(conductor ? 'settings.llm.workspaceModelPlaceholder' : 'settings.llm.subAgentModelPlaceholder')}
+            placeholder={t(kind !== 'subagent' ? 'settings.llm.workspaceModelPlaceholder' : 'settings.llm.subAgentModelPlaceholder')}
           />
         </div>
       </div>

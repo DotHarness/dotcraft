@@ -25,6 +25,7 @@ import {
   type OwnedThreadRequest,
   type RunningThreadsSnapshot
 } from '../../shared/ownedThreads'
+import { readModelSelection } from '../../shared/modelPreference'
 import { normalizeProjectAppearance } from '../../shared/projectAppearance'
 import type { DesktopLinkedChats } from './linkedChats'
 import type { DesktopOwnedChannelStore } from './ownedChannelStore'
@@ -278,12 +279,16 @@ function readConductorScope(value: unknown): ConductorScope | undefined {
     if (trimmed) instructions = trimmed
   }
   const appearance = value.appearance == null ? undefined : normalizeProjectAppearance(value.appearance, { keepDefault: true })
-  return {
-    name,
-    projectIds,
-    ...(instructions ? { instructions } : {}),
-    ...(appearance ? { appearance } : {})
+  const scope: ConductorScope = { name, projectIds }
+  if (instructions) scope.instructions = instructions
+  if (appearance) scope.appearance = appearance
+  for (const key of ['conductorModel', 'workerModel'] as const) {
+    if (value[key] == null) continue
+    const selection = readModelSelection(value[key])
+    if (!selection) throw new Error(`Invalid scope.${key}.`)
+    scope[key] = selection
   }
+  return scope
 }
 
 function readOwnedThreadRequest(value: unknown): OwnedThreadRequest {

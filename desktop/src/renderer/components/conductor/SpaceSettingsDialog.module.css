@@ -26,6 +26,12 @@
   gap: 24px;
 }
 
+.models {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
 .nameField {
   width: 260px;
 }

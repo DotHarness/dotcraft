@@ -42,6 +42,56 @@ const projects: ThreadProjectHost = {
 
 afterEach(() => setConductorSpaceSource(null))
 
+describe('space worker models', () => {
+  const workerModel = {
+    providerId: 'worker-provider',
+    preference: { model: 'worker', reasoning: { enabled: true, effort: 'high', output: 'summary' }, speed: 'fast' }
+  } as const
+  const defaults = { model: 'suggested', reasoningEffort: 'low' } as const
+  const scope = { name: 'Launch', projectIds: [] }
+
+  it('uses the full worker selection instead of tool defaults for a direct worktree start', async () => {
+    install([record(PARENT, 'space:a', { ...scope, workerModel })])
+    const harness = createHarness()
+    await harness.call({ initiation: 'userAsked', title: 'Checks', prompt: 'Check', worktree: true, ...defaults })
+    expect(harness.calls().find(([method]) => method === 'worktree/createAndStart')?.[1]).toMatchObject({
+      config: { providerId: workerModel.providerId, ...workerModel.preference }
+    })
+  })
+
+  it('resolves the worker when a suggestion starts and respects a model picked for that start', async () => {
+    const records = install([record(PARENT, 'space:a', scope)])
+    const harness = createHarness()
+    const connection = { workspacePath: WORKSPACE, request: harness.client.sendRequest }
+    const propose = (title: string) => harness.tasks.propose({
+      threadId: PARENT, workspacePath: WORKSPACE, title, prompt: title, defaults
+    }).task.id
+    const first = propose('Checks')
+    const second = propose('Review')
+    records.set(PARENT, record(PARENT, 'space:a', { ...scope, workerModel }))
+
+    await harness.tasks.startProposals(connection, PARENT, [first], { approvalPolicy: 'prompt' })
+    await harness.tasks.startProposals(connection, PARENT, [second], {
+      providerId: 'picked-provider', model: 'picked', reasoningEffort: 'off'
+    })
+    const starts = harness.calls().filter(([method]) => method === 'thread/start').map(([, params]) => params)
+    expect(starts).toMatchObject([
+      { config: { providerId: workerModel.providerId, ...workerModel.preference, approvalPolicy: 'prompt' } },
+      { config: { providerId: 'picked-provider', model: 'picked', reasoning: { enabled: false, output: 'full' } } }
+    ])
+    expect(starts[1]).not.toHaveProperty('config.speed')
+  })
+
+  it('leaves ordinary chat defaults intact when only the conductor has an override', async () => {
+    install([record(PARENT, 'space:a', { ...scope, conductorModel: workerModel })])
+    const harness = createHarness()
+    await harness.call({ initiation: 'userAsked', title: 'Checks', prompt: 'Check', ...defaults })
+    const start = harness.calls().find(([method]) => method === 'thread/start')?.[1]
+    expect(start).toMatchObject({ config: { model: 'suggested', reasoning: { effort: 'low' } } })
+    expect(start).not.toHaveProperty('config.providerId')
+  })
+})
+
 describe('suggested chats of a conductor', () => {
   it('can be proposed in its opening Turn but not in one from the phone', async () => {
     install([record(PARENT, 'space:a', { name: 'Launch', projectIds: [] })])

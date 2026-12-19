@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { readAppServerErrorFields } from '../../shared/appServerError'
 import type { ModelSelection } from '../../shared/modelPreference'
 import { isConductorRecord, withConductorModel, type ConductorScope, type OwnedThreadRecord, type OwnedThreadRequest } from '../../shared/ownedThreads'
@@ -106,13 +107,18 @@ export class DesktopOwnedThreads {
   private async resolve(request: OwnedThreadRequest, connection: OwnedThreadConnection, conductorModel?: ModelSelection | null): Promise<OwnedThreadRecord> {
     const fingerprint = JSON.stringify(request.config)
     const record = this.records.get(recordKey(request))
+    const conductor = isConductorRecord(request)
+    const selection = conductor ? request.scope?.conductorModel ?? conductorModel ?? null : null
     if (record && record.workspacePath === connection.workspacePath) {
       const thread = await readOwnedThread(connection, record.threadId)
       if (thread && thread.status !== 'archived') {
-        if (record.fingerprint !== fingerprint) {
+        const modelChanged = conductor && !isDeepStrictEqual(record.scope?.conductorModel, request.scope?.conductorModel)
+        const configChanged = record.fingerprint !== fingerprint
+        if (configChanged || modelChanged) {
+          const config = configChanged ? { ...thread.configuration, ...request.config } : thread.configuration ?? {}
           await connection.request('thread/config/update', {
             threadId: record.threadId,
-            config: { ...(thread.configuration ?? {}), ...request.config }
+            config: modelChanged ? withConductorModel(config, selection) : config
           })
         }
         return this.save(withRequestOptions({ ...record, space: request.space ?? null, title: request.title, fingerprint }, request))
@@ -124,9 +130,7 @@ export class DesktopOwnedThreads {
       historyMode: 'server',
       displayName: request.title,
       cwd: await connection.createChatFolder(request.title),
-      config: conductorModel && isConductorRecord(request)
-        ? withConductorModel(request.config, conductorModel)
-        : request.config,
+      config: selection ? withConductorModel(request.config, selection) : request.config,
       ...(connection.additionalMcpServers?.length ? { additionalMcpServers: connection.additionalMcpServers } : {})
     })
     const threadId = result.thread?.id

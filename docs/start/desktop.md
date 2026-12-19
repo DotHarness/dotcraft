@@ -50,6 +50,8 @@ The main model sets the default for new chats. An existing chat keeps the settin
 
 To give Conductor a different model from the chats it follows, open **Models** and choose **Custom** under **Conductor model**. Pick a provider and model. This updates Conductor and leaves the other chats unchanged. Choose **Inherit** to use the main model again.
 
+To use different models in one space, open **Space settings → General → Models**. **Conductor model** applies to the space’s own chat. **Worker model** applies only to new chats it starts. Choose **Inherit** for either role to use the global Conductor setting or the destination project’s default, respectively.
+
 ## Open files in your own apps
 
 Open a local project in VS Code, a JetBrains IDE, Windows Terminal, File Explorer, or another installed app from **Open in** in the chat's **⋯** menu or in a chat's right-click menu in the sidebar. The file viewer's **Open** button opens the current file the same way. A file reference in a reply opens at its line in VS Code, Cursor, Zed, Sublime Text, and JetBrains IDEs.

@@ -7,8 +7,16 @@ import { useFeatureGuideStore } from '../../../../stores/featureGuideStore'
 import { useThreadStore } from '../../../../stores/threadStore'
 import { addToast } from '../../../../stores/toastStore'
 import { refreshThreadContextUsage } from '../../../../utils/threadContextUsage'
-import { isConductorThread } from '../../../conductor/conductorThread'
+import { findConductorByThread } from '../../../conductor/conductorThread'
 import { DefaultModelField, type DefaultModelFieldProps } from './DefaultModelField'
+
+export function syncActiveConductorModel(threadId: string, selection: ModelSelection | null): void {
+  const { activeThread, setActiveThread } = useThreadStore.getState()
+  if (activeThread?.id !== threadId) return
+  const configuration = withConductorModel(activeThread.configuration ?? {}, selection)
+  setActiveThread({ ...activeThread, configuration })
+  void refreshThreadContextUsage(threadId).catch(() => {})
+}
 
 export function ConductorModelField(props: DefaultModelFieldProps): JSX.Element {
   const t = useT()
@@ -21,12 +29,8 @@ export function ConductorModelField(props: DefaultModelFieldProps): JSX.Element 
     try {
       await save(next)
       if (next) useFeatureGuideStore.getState().settle('conductorModel')
-      const { activeThread, setActiveThread } = useThreadStore.getState()
-      if (activeThread && isConductorThread(activeThread.id)) {
-        const configuration = withConductorModel(activeThread.configuration ?? {}, next)
-        setActiveThread({ ...activeThread, configuration })
-        void refreshThreadContextUsage(activeThread.id).catch(() => {})
-      }
+      const conductor = findConductorByThread(useThreadStore.getState().activeThreadId)
+      if (conductor && !conductor.scope?.conductorModel) syncActiveConductorModel(conductor.threadId, next)
     } catch (error) {
       addToast(t('settings.llm.conductorModelError', { error: String(error) }), 'error')
     } finally {

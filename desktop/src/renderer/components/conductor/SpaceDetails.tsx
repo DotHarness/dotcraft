@@ -27,7 +27,7 @@ export function SpaceDetails({ record }: { record: OwnedThreadRecord }): JSX.Ele
           appearance={scope.appearance ?? null}
           projectName={record.title}
           fallback={<SpaceMarker record={record} />}
-          onChange={(appearance) => { void updateConductorSpace(record, { ...scope, appearance: appearance ?? undefined }) }}
+          onChange={(appearance) => { void updateConductorSpace(record, { appearance: appearance ?? undefined }) }}
         />
         <span className="sidebar-entry-details-title">{record.title}</span>
       </div>

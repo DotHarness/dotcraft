@@ -31,7 +31,7 @@ function appServer() {
     switch (method) {
       case 'thread/start': {
         const id = `thread-${++next}`
-        threads.set(id, { status: 'active', configuration: { ...value.config, model: 'default' } })
+        threads.set(id, { status: 'active', configuration: { model: 'default', ...value.config } })
         return { thread: { id } }
       }
       case 'thread/read': {
@@ -88,6 +88,55 @@ describe('DesktopOwnedThreads', () => {
 
     await owned.ensure(REQUEST, server.connection, selection)
     expect(server.request).toHaveBeenLastCalledWith('thread/start', expect.objectContaining({ config: REQUEST.config }))
+  })
+
+  const desktopModel = {
+    providerId: 'desktop',
+    preference: { model: 'general', reasoning: { enabled: false, effort: 'medium', output: 'full' }, speed: 'standard' }
+  } as const
+  const conductorModel = {
+    providerId: 'space',
+    preference: { model: 'review', reasoning: { enabled: true, effort: 'high', output: 'summary' }, speed: 'fast' }
+  } as const
+  const scope = { name: 'Launch', projectIds: [], conductorModel }
+  const space = { ...REQUEST, pluginId: 'conductor', key: 'space:a', title: scope.name, scope }
+
+  it('keeps composer edits across metadata and worker changes but recreates with the saved space model', async () => {
+    const path = statePath()
+    const server = appServer()
+    const first = await new DesktopOwnedThreads(path).ensure(space, server.connection, desktopModel)
+    const config = { ...REQUEST.config, providerId: 'space', ...conductorModel.preference }
+    const thread = server.threads.get(first.threadId)!
+    expect(thread.configuration).toEqual(config)
+    thread.configuration.model = 'composer'
+
+    const reopened = new DesktopOwnedThreads(path)
+    const edited = { ...space, scope: { ...scope, instructions: 'Ship.', workerModel: desktopModel } }
+    await reopened.ensure(edited, server.connection, desktopModel)
+    expect(thread.configuration.model).toBe('composer')
+    expect(new DesktopOwnedThreads(path).list()[0].scope).toEqual(edited.scope)
+
+    server.threads.delete(first.threadId)
+    const replacement = await reopened.ensure(edited, server.connection, desktopModel)
+    expect(server.threads.get(replacement.threadId)?.configuration).toEqual(config)
+  })
+
+  it.each([desktopModel, conductorModel, null])('replaces composer choices on both mode changes with inherited model %j', async (inherited) => {
+    const owned = new DesktopOwnedThreads(null)
+    const server = appServer()
+    const inherit = { ...space, scope: { name: 'Launch', projectIds: [], workerModel: desktopModel } }
+    const first = await owned.ensure(inherit, server.connection, inherited)
+    const thread = server.threads.get(first.threadId)!
+    thread.configuration.model = 'composer'
+    thread.configuration.approvalPolicy = 'prompt'
+    const other = { ...REQUEST.config, approvalPolicy: 'prompt' }
+
+    await owned.ensure({ ...space, scope: { ...scope, workerModel: desktopModel } }, server.connection, inherited)
+    expect(thread.configuration).toEqual({ ...other, providerId: 'space', ...conductorModel.preference })
+    thread.configuration.model = 'composer'
+    const reset = await owned.ensure(inherit, server.connection, inherited)
+    expect(reset.scope).toEqual(inherit.scope)
+    expect(thread.configuration).toEqual(inherited ? { ...other, providerId: inherited.providerId, ...inherited.preference } : other)
   })
 
   it('joins concurrent calls for the same key into one thread', async () => {

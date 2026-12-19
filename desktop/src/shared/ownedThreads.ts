@@ -20,6 +20,8 @@ export interface ConductorScope {
   projectIds: string[]
   instructions?: string
   appearance?: ProjectAppearance
+  conductorModel?: ModelSelection
+  workerModel?: ModelSelection
 }
 
 export function isConductorRecord(record: Pick<OwnedThreadRecord, 'pluginId'>): boolean {

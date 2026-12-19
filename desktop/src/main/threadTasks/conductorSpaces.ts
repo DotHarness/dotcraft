@@ -68,6 +68,10 @@ export function isConductorSpaceThread(threadId: string | null | undefined): boo
   return findSpace(threadId) !== null
 }
 
+export function conductorWorkerModel(threadId: string | undefined): ConductorScope['workerModel'] {
+  return findConductor(threadId)?.scope?.workerModel
+}
+
 export function conductorSpaceContextFingerprint(threadId: string | null | undefined): string {
   const space = findSpace(threadId)
   return space ? JSON.stringify(space.scope) : ''
