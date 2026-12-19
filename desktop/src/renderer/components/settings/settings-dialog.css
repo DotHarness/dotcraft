@@ -2,20 +2,23 @@
   position: fixed;
   inset: 0;
   z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   background: color-mix(in srgb, var(--overlay-scrim) 45%, transparent);
   -webkit-backdrop-filter: blur(3px);
   backdrop-filter: blur(3px);
   animation: dotcraft-settings-dialog-fade var(--duration-base) var(--ease-standard);
 }
 
+/* Text jumps when the entrance ends on a fractional device pixel, and 4px steps stay whole at fractional display scales. */
 .dotcraft-settings-dialog {
-  position: relative;
+  --settings-dialog-width: min(92%, 1200px);
+  --settings-dialog-height: min(85%, 784px);
+
+  position: absolute;
+  top: round((100% - var(--settings-dialog-height)) / 2, 4px);
+  left: round((100% - var(--settings-dialog-width)) / 2, 4px);
   display: flex;
-  width: min(92vw, 1200px);
-  height: min(85vh, 784px);
+  width: var(--settings-dialog-width);
+  height: var(--settings-dialog-height);
   overflow: hidden;
   border-radius: 12px;
   outline: 1px solid var(--glass-border);
