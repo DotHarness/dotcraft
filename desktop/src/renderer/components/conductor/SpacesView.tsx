@@ -1,10 +1,9 @@
-import { useMemo, useState, type CSSProperties, type JSX, type MouseEvent as ReactMouseEvent } from 'react'
+import { useState, type CSSProperties, type JSX, type MouseEvent as ReactMouseEvent } from 'react'
 import { Plus } from 'lucide-react'
 import { isAllProjectsConductor, type OwnedThreadRecord } from '../../../shared/ownedThreads'
 import { useT } from '../../contexts/LocaleContext'
 import { openSpace, useActiveSpace } from '../../stores/spaceStore'
 import { useUIStore } from '../../stores/uiStore'
-import { useWorkspaceProjectsStore } from '../../stores/workspaceProjectsStore'
 import {
   CatalogCompactGrid,
   CatalogHoverButton,
@@ -17,9 +16,10 @@ import { ThreadStatusIndicator } from '../sidebar/ThreadStatusIndicator'
 import { Button } from '../ui/Button'
 import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
 import { conductorMenuEntries } from './ConductorControls'
-import { conductorProjectId, useConductors } from './conductorThread'
+import { useConductors } from './conductorThread'
 import { openNewSpace } from './spaceDialogs'
 import { SpaceMarker } from './SpaceMarker'
+import { useSpaceProjects } from './useSpaceProjects'
 
 const tile: CSSProperties = {
   flex: '0 0 auto',
@@ -42,20 +42,12 @@ export function SpacesView(): JSX.Element {
   const t = useT()
   const conductors = useConductors()
   const active = useActiveSpace()
-  const projects = useWorkspaceProjectsStore((state) => state.projects)
-  const chat = useWorkspaceProjectsStore((state) => state.chat)
+  const projectsOf = useSpaceProjects()
   const [query, setQuery] = useState('')
   const [menu, setMenu] = useState<{ record: OwnedThreadRecord; position: ContextMenuPosition } | null>(null)
   const spaces = conductors.filter((record) => !isAllProjectsConductor(record))
   const term = query.trim().toLocaleLowerCase()
   const shown = term ? spaces.filter((record) => record.title.toLocaleLowerCase().includes(term)) : spaces
-
-  const names = useMemo(() => {
-    const map = new Map<string, string>()
-    for (const project of projects) map.set(conductorProjectId(project), project.name)
-    if (chat) map.set(conductorProjectId(chat), t('conductor.space.chats'))
-    return map
-  }, [projects, chat, t])
 
   const openMenu = (record: OwnedThreadRecord) => (event: ReactMouseEvent) => {
     event.preventDefault()
@@ -69,9 +61,7 @@ export function SpacesView(): JSX.Element {
           key={record.threadId}
           icon={<SpaceMarker record={record} size={18} />}
           title={record.title}
-          detail={record.scope && record.scope.projectIds.length > 0
-            ? record.scope.projectIds.map((id) => names.get(id) ?? id).join(' · ')
-            : t('conductor.space.noProjects')}
+          detail={projectsOf(record)}
           threadId={record.threadId}
           onClick={() => show(record, active)}
           onContextMenu={openMenu(record)}

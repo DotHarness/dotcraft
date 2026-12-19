@@ -174,8 +174,8 @@ export function ThreadEntryDetailsContent({
       <div
         className={
           origin
-            ? 'sidebar-entry-details-header sidebar-entry-details-header--thread sidebar-entry-details-header--with-origin'
-            : 'sidebar-entry-details-header sidebar-entry-details-header--thread'
+            ? 'sidebar-entry-details-header sidebar-entry-details-header--with-origin'
+            : 'sidebar-entry-details-header'
         }
       >
         <span className="sidebar-entry-details-title">{title}</span>

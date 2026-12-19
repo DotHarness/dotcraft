@@ -7,6 +7,7 @@ export function SidebarEntryDetailsActionRow({
   title,
   ariaLabel,
   affordance = false,
+  trailing,
   onClick
 }: {
   icon: ReactNode
@@ -14,6 +15,7 @@ export function SidebarEntryDetailsActionRow({
   title?: string
   ariaLabel: string
   affordance?: boolean
+  trailing?: ReactNode
   onClick: (event: MouseEvent<HTMLButtonElement>) => void
 }): JSX.Element {
   return (
@@ -33,6 +35,7 @@ export function SidebarEntryDetailsActionRow({
           aria-hidden
         />
       )}
+      {trailing}
     </button>
   )
 }
