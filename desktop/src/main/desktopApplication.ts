@@ -31,7 +31,7 @@ import { nodeReplMcpServer } from './repl/nodeReplMcpServer'
 import { devServerManager } from './devServers/devServerManager'
 import { disposeSatellitesHubBridge } from './satellites/satellitesHubBridge'
 import { closeAllScreenViews } from './screenView/screenViewManager'
-import { loadSettings, saveSettings, type AppSettings } from './settings'
+import { getLocalProjectDetails, loadSettings, saveSettings, type AppSettings } from './settings'
 import { mergeUpdatedSettings } from './settingsMerge'
 import { createDesktopThreadTasks } from './threadTasks/threadTasksIpc'
 import { createDesktopTray, type DesktopTray } from './trayManager'
@@ -49,7 +49,10 @@ import { setDesktopPullWatchesSource } from './pullWatch/pullWatchContext'
 import { registerPullWatchIpc } from './pullWatch/pullWatchIpc'
 import { DesktopPullWatches, type PullWatchAttention } from './pullWatch/pullWatchService'
 import { openThreadProject } from './windows/windowThreadProjects'
+import { ThreadPullRemovals } from './threadPulls/removals'
+import { threadRepositories } from './threadPulls/repositories'
 import { forgeRefNumberLabel } from '../shared/forgeReferences'
+import { REMOVED_THREAD_PULLS_CHANGED_CHANNEL } from '../shared/threadPulls'
 import { DEFAULT_LOCALE, normalizeLocale, translate } from '../shared/locales'
 import { normalizePullRequestAutoFixSettings, PULL_WATCHES_CHANGED_CHANNEL } from '../shared/pullRequestAutoFix'
 import { DesktopOwnedThreads } from './threadTasks/ownedThreads'
@@ -128,10 +131,20 @@ export class DesktopApplication implements DesktopApplicationServices {
       if (ownerId !== undefined) this.windows.get(ownerId)?.notifyWrapUpQuestion(threadId, turnId, callId)
     }
   })
+  readonly removedPulls: ThreadPullRemovals = new ThreadPullRemovals(
+    join(app.getPath('userData'), 'removed-pulls.json'),
+    () => this.broadcast(REMOVED_THREAD_PULLS_CHANGED_CHANNEL, this.removedPulls.view())
+  )
   readonly pullWatches: DesktopPullWatches = new DesktopPullWatches({
     filePath: join(app.getPath('userData'), 'pull-watches.json'),
     readSnapshot: (target) => forgeReferences.readPullSnapshot(target),
+    readRepositories: ({ workspacePath, remote }, thread) => threadRepositories(thread, {
+      workspacePath,
+      remote,
+      ...(!remote && getLocalProjectDetails(this.settings, workspacePath))
+    }),
     onChanged: () => this.broadcast(PULL_WATCHES_CHANGED_CHANNEL, this.pullWatches.getViews()),
+    onEnabled: ({ chat, pull }) => this.removedPulls.restore(chat.threadId, pull),
     onAttention: (attention) => this.notifyPullWatchAttention(attention),
     openLocalProject: (workspacePath) => this.openLocalProjectForPullWatch(workspacePath),
     isFocused: () => [...this.windows.values()].some(
@@ -154,7 +167,7 @@ export class DesktopApplication implements DesktopApplicationServices {
     setDesktopLinkedChatsSource(this.tasks.linkedChats ?? null)
     setConductorSpaceSource(this.ownedThreads)
     setDesktopPullWatchesSource({
-      watchForThread: (threadId) => this.pullWatches.watchForThread(threadId),
+      watchesForThread: (threadId) => this.pullWatches.watchesForThread(threadId),
       getPreferences: () => normalizePullRequestAutoFixSettings(this.settings.pullRequestAutoFix)
     })
     const initialOwned = this.ownedThreads.list()
@@ -440,8 +453,9 @@ export class DesktopApplication implements DesktopApplicationServices {
     const locale = normalizeLocale(this.settings.locale ?? DEFAULT_LOCALE)
     const cli = watch.pull.provider === 'gitlab' ? 'GitLab CLI' : 'GitHub CLI'
     const body = translate(locale, `autoFix.reason.${progress.reason}`, { cli })
+    const label = `${watch.pull.host}/${watch.pull.path}${forgeRefNumberLabel(watch.pull)}`
     const notification = createDesktopNotification(
-      { title: watch.chat.title || forgeRefNumberLabel(watch.pull), body },
+      { title: [label, watch.chat.title].filter(Boolean).join(' · '), body },
       { open: () => { void this.openDesktopWindow(watch.chat.workspacePath, watch.chat.threadId) } }
     )
     notification?.show()

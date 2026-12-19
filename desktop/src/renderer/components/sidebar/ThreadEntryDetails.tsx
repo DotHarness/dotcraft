@@ -6,7 +6,9 @@ import type { ThreadSummary } from '../../types/thread'
 import { normalizeGitPathKey } from '../../stores/gitStore'
 import { useGitHeadStore } from '../../stores/gitHeadStore'
 import { useBranchPullRequest, useForgeRefStore, useOriginBranchPullRequest } from '../../stores/forgeRefStore'
-import type { ForgePullSummary } from '../../../shared/forgeReferences'
+import { useKeptPull } from '../../stores/removedPulls'
+import { useCachedThreadPulls, useThreadPulls } from '../../stores/threadPulls'
+import { forgePullKey, type ForgePullSummary } from '../../../shared/forgeReferences'
 import { importedThreadSourceLabel } from '../../utils/sessionImport'
 import { ChannelIconBadge } from '../ui/channelMeta'
 import { Skeleton } from '../ui/Skeleton'
@@ -98,13 +100,19 @@ export function useThreadEntryDetails({
   const head = useGitHeadStore((state) => gitPathKey ? state.byPath[gitPathKey] : undefined)
   const pullBranch = worktreeBranch || (head?.inspection?.kind === 'branch' ? head.inspection.label : null)
   const [opened, setOpened] = useState(false)
-  const originPull = useOriginBranchPullRequest(recordedOrigin, recordedBranch, recorded && (opened || onScreen))
-  const pathPull = useBranchPullRequest(
+  const originPull = useKeptPull(
+    thread.id,
+    useOriginBranchPullRequest(recordedOrigin, recordedBranch, recorded && (opened || onScreen))
+  )
+  const pathPull = useKeptPull(thread.id, useBranchPullRequest(
     gitPath,
     pullBranch,
     !recordedOrigin && localGit && (opened || (Boolean(worktreeBranch) && onScreen))
-  )
-  const pull = recordedOrigin ? originPull : pathPull
+  ))
+  const recordedPull = recordedOrigin ? originPull : worktreeBranch ? pathPull : null
+  const associated = useCachedThreadPulls(thread.id)
+  useThreadPulls(opened && project?.connectionKey ? thread.id : null, project?.projectId)
+  const pull = recordedPull ?? associated[0] ?? pathPull
   const ensureHead = useCallback(() => {
     setOpened(true)
     if (canInspectGit) void useGitHeadStore.getState().ensure(gitPath)
@@ -125,8 +133,7 @@ export function useThreadEntryDetails({
   return {
     onOpen: ensureHead,
     pull,
-    // A row shows only the thread's own branch, never the workspace's current HEAD.
-    rowPull: recordedOrigin ? originPull : worktreeBranch ? pathPull : null,
+    rowPull: recordedPull ?? associated[0] ?? null,
     content: (
       <ThreadEntryDetailsContent
         title={thread.displayName?.trim() || ''}
@@ -137,6 +144,7 @@ export function useThreadEntryDetails({
         branchLabel={branchLabel}
         checking={checking}
         pull={pull}
+        associated={associated}
       >
         {scheduledTasks && scheduledTasks.length > 0 && (
           <ThreadScheduledTaskRows automations={scheduledTasks} interactive={scheduledTasksInteractive} />
@@ -147,7 +155,7 @@ export function useThreadEntryDetails({
 }
 
 export function ThreadEntryDetailsContent({
-  title, projectName, relativeTime, origin, startedFrom, branchLabel, checking = false, pull, children
+  title, projectName, relativeTime, origin, startedFrom, branchLabel, checking = false, pull, associated, children
 }: {
   title: string
   projectName: string | null
@@ -157,8 +165,10 @@ export function ThreadEntryDetailsContent({
   branchLabel: string | null
   checking?: boolean
   pull: ForgePullSummary | null
+  associated: readonly ForgePullSummary[]
   children?: ReactNode
 }): JSX.Element {
+  const pulls = pull ? [pull, ...associated.filter(other => forgePullKey(other) !== forgePullKey(pull))] : associated
   return (
     <>
       <div
@@ -190,7 +200,9 @@ export function ThreadEntryDetailsContent({
           <span>{branchLabel}</span>
         </div>
       ) : null}
-      {!checking && pull && <ThreadPullRequestRow pull={pull} />}
+      {pulls.map(request => (
+        <ThreadPullRequestRow key={forgePullKey(request)} pull={request} includeRepo={pulls.length > 1} />
+      ))}
       {children}
     </>
   )

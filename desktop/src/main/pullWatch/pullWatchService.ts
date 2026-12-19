@@ -1,14 +1,17 @@
-import { forgeRefUrl, type ForgeRefTarget } from '../../shared/forgeReferences'
+import { forgeRefUrl, sameForgeRepo, type ForgeRefTarget } from '../../shared/forgeReferences'
 import {
   DEFAULT_AUTO_FIX_REACH,
   type AutoFixProgress,
   type AutoFixReach,
-  type AutoFixView
+  type AutoFixView,
+  type AutoFixViews
 } from '../../shared/pullRequestAutoFix'
 import { DESKTOP_TURN_TRIGGERS } from '../../shared/turnTriggers'
+import { sameFilePath } from '../../shared/workspaceProjectKey'
 import type { PullSnapshot, PullSnapshotResult } from '../pullSnapshot'
-import { addReported, autoFixAvailability, newFindings, startReport } from './pullFindings'
-import { readWatchingChat, type PullWatchConnection } from './pullWatchChat'
+import type { PullRepository, PullThread } from '../threadPulls/repositories'
+import { addReported, autoFixAvailability, newFindings, startReport, type PullFindings } from './pullFindings'
+import { readWatchingChat, updateWatchFromChat, type ChatState, type PullWatchConnection } from './pullWatchChat'
 import { createPullWatchEvent } from './pullWatchEvent'
 import { PullWatchStore, type PullWatch, type PullWatchChat } from './pullWatchStore'
 
@@ -16,7 +19,6 @@ export const DEFAULT_POLL_INTERVAL_MS = 60_000
 export const DEFAULT_AWAY_POLL_INTERVAL_MS = 300_000
 export const DEFAULT_CHECK_SETTLE_MS = 300_000
 export const DEFAULT_CONFLICT_RETRY_MS = 5_000
-const STALE_EVENT_MS = 60_000
 const MAX_BACKOFF_MS = 15 * 60_000
 
 export interface PullWatchAttention {
@@ -27,7 +29,9 @@ export interface PullWatchAttention {
 export interface DesktopPullWatchesOptions {
   filePath: string | null
   readSnapshot: (target: ForgeRefTarget) => Promise<PullSnapshotResult>
+  readRepositories?: (chat: PullWatchChat, thread: PullThread) => Promise<PullRepository[]>
   onChanged?: () => void
+  onEnabled?: (watch: PullWatch) => void
   onAttention?: (attention: PullWatchAttention) => void
   openLocalProject?: (workspacePath: string) => Promise<PullWatchConnection | null>
   isFocused?: () => boolean
@@ -48,14 +52,6 @@ interface WatchRuntime {
   conflictCommit?: string
   conflictSeenAt?: number
   conflictConfirmed?: boolean
-}
-
-function samePull(a: ForgeRefTarget, b: ForgeRefTarget): boolean {
-  return a.provider === b.provider
-    && a.host.toLowerCase() === b.host.toLowerCase()
-    && a.path.toLowerCase() === b.path.toLowerCase()
-    && a.kind === b.kind
-    && a.number === b.number
 }
 
 function sameProgress(a: AutoFixProgress, b: AutoFixProgress): boolean {
@@ -84,6 +80,7 @@ function initialProgress(snapshot: PullSnapshot): AutoFixProgress {
 export class DesktopPullWatches {
   private readonly store: PullWatchStore
   private readonly connections = new Map<string, Set<PullWatchConnection>>()
+  private readonly chatChecks = new Map<string, Promise<void>>()
   private readonly runtimes = new WeakMap<PullWatch, WatchRuntime>()
   private readonly now: () => number
   private readonly pollIntervalMs: number
@@ -110,10 +107,7 @@ export class DesktopPullWatches {
 
   dispose(): void {
     this.disposed = true
-    for (const watch of this.store.all()) {
-      const rt = this.runtimes.get(watch)
-      if (rt?.timer) clearTimeout(rt.timer)
-    }
+    for (const watch of this.store.all()) this.clearTimer(watch)
     this.connections.clear()
   }
 
@@ -121,27 +115,27 @@ export class DesktopPullWatches {
     return this.store.all()
   }
 
-  watchForThread(threadId: string): PullWatch | undefined {
-    return this.store.all().find(watch => watch.chat.threadId === threadId)
+  watchesForThread(threadId: string): PullWatch[] {
+    return this.store.all().filter(watch => watch.chat.threadId === threadId)
   }
 
   watchForPull(pull: ForgeRefTarget): PullWatch | undefined {
-    return this.store.all().find(watch => samePull(watch.pull, pull))
+    return this.store.forPull(pull)
   }
 
-  getViews(): Record<string, AutoFixView> {
-    const views: Record<string, AutoFixView> = {}
-    for (const watch of this.store.all()) {
-      views[watch.chat.threadId] = { kind: 'on', progress: watch.progress }
+  getViews(): AutoFixViews {
+    const views: AutoFixViews = {}
+    for (const { chat, pull, progress } of this.store.all()) {
+      const watches = views[chat.threadId] ??= []
+      watches.push({ pull, progress })
     }
     return views
   }
 
   async inspectPull(threadId: string, pull: ForgeRefTarget): Promise<AutoFixView | null> {
-    const own = this.watchForThread(threadId)
-    if (own && samePull(own.pull, pull)) return { kind: 'on', progress: own.progress }
-    const other = this.watchForPull(pull)
-    if (other) return { kind: 'elsewhere', chatTitle: other.chat.title }
+    const watch = this.watchForPull(pull)
+    if (watch?.chat.threadId === threadId) return { kind: 'on', progress: watch.progress }
+    if (watch) return { kind: 'elsewhere', chatTitle: watch.chat.title }
     const result = await this.options.readSnapshot(pull)
     if (result.status !== 'ready') return null
     const availability = autoFixAvailability(result.snapshot)
@@ -188,20 +182,17 @@ export class DesktopPullWatches {
     }
   }
 
-  handleNotification(_connection: PullWatchConnection, method: string, params: unknown): void {
+  handleNotification(connection: PullWatchConnection, method: string, params: unknown): void {
     if (this.disposed || !params || typeof params !== 'object') return
-    const threadId = typeof (params as { threadId?: unknown }).threadId === 'string'
-      ? (params as { threadId: string }).threadId
-      : null
+    const notification = params as { threadId?: string; turn?: { threadId?: string } }
+    const threadId = notification.threadId ?? notification.turn?.threadId
     if (!threadId) return
-    const watch = this.watchForThread(threadId)
-    if (!watch) return
+    const watches = this.watchesForThread(threadId).filter(watch => watch.chat.projectId === connection.projectId)
+    if (!watches.length) return
     if (method === 'thread/archived' || method === 'thread/deleted') {
-      this.removeWatch(watch)
-      return
-    }
-    if (method === 'turn/completed' || method === 'turn/failed' || method === 'turn/cancelled' || method === 'turn/started') {
-      this.scheduleCheck(watch, 0)
+      this.removeWatches(...watches)
+    } else if (method === 'turn/completed' || method === 'turn/failed' || method === 'turn/cancelled' || method === 'turn/started') {
+      for (const watch of watches) this.scheduleCheck(watch, 0)
     }
   }
 
@@ -242,9 +233,15 @@ export class DesktopPullWatches {
     if (availability === 'noPush') throw new Error("You cannot push to this pull request's branch.")
 
     const previousOnPull = this.watchForPull(params.pull)
-    if (previousOnPull) this.removeWatch(previousOnPull, false)
-    const previousOnThread = this.watchForThread(params.chat.threadId)
-    if (previousOnThread) this.removeWatch(previousOnThread, false)
+    if (previousOnPull?.chat.threadId === params.chat.threadId) {
+      previousOnPull.chat = { ...params.chat, title }
+      previousOnPull.reach = params.reach ?? previousOnPull.reach
+      this.store.save()
+      this.options.onChanged?.()
+      await this.checkWatch(previousOnPull)
+      return previousOnPull
+    }
+    if (previousOnPull) this.clearTimer(previousOnPull)
 
     const watch: PullWatch = {
       chat: { ...params.chat, title },
@@ -256,22 +253,23 @@ export class DesktopPullWatches {
       reported: startReport(result.snapshot),
       ...(seenTurnId ? { seenTurnId } : {})
     }
-    this.store.add(watch)
+    this.store.set(watch)
+    this.options.onEnabled?.(watch)
     this.options.onChanged?.()
     await this.checkWatch(watch)
     return watch
   }
 
-  disable(threadId: string): boolean {
-    const watch = this.watchForThread(threadId)
-    if (!watch) return false
-    this.removeWatch(watch)
+  disable(threadId: string, pull: ForgeRefTarget): boolean {
+    const watch = this.watchForPull(pull)
+    if (watch?.chat.threadId !== threadId) return false
+    this.removeWatches(watch)
     return true
   }
 
-  setReach(threadId: string, reach: AutoFixReach): PullWatch | null {
-    const watch = this.watchForThread(threadId)
-    if (!watch) return null
+  setReach(threadId: string, pull: ForgeRefTarget, reach: AutoFixReach): PullWatch | null {
+    const watch = this.watchForPull(pull)
+    if (watch?.chat.threadId !== threadId) return null
     if (watch.reach !== reach) {
       watch.reach = reach
       this.store.save()
@@ -288,10 +286,7 @@ export class DesktopPullWatches {
       return
     }
     rt.checking = true
-    if (rt.timer) {
-      clearTimeout(rt.timer)
-      rt.timer = null
-    }
+    this.clearTimer(watch)
     let nextDelayMs: number | null = null
     try {
       nextDelayMs = await this.runCheck(watch, rt)
@@ -313,19 +308,17 @@ export class DesktopPullWatches {
   }
 
   private async runCheck(watch: PullWatch, rt: WatchRuntime): Promise<number | null> {
-    const previousProgress = watch.progress
     const result = await this.options.readSnapshot(watch.pull)
     if (!this.store.has(watch)) return null
 
     if (result.status === 'ended') {
-      this.removeWatch(watch)
+      this.removeWatches(watch)
       return null
     }
     if (result.status === 'error') {
       rt.backoffMs = rt.backoffMs > 0 ? Math.min(rt.backoffMs * 2, MAX_BACKOFF_MS) : this.pollIntervalMs * 2
       if (result.error === 'notInstalled' || result.error === 'auth') {
-        watch.paused = 'signedOut'
-        this.applyProgress(watch, { state: 'paused', reason: 'signedOut' }, previousProgress)
+        this.applyProgress(watch, { state: 'paused', reason: 'signedOut' })
       }
       return rt.backoffMs
     }
@@ -334,16 +327,12 @@ export class DesktopPullWatches {
     const { snapshot } = result
     const availability = autoFixAvailability(snapshot)
     if (availability === 'notYours' || availability === 'fork') {
-      this.removeWatch(watch)
+      this.removeWatches(watch)
       return null
     }
     if (availability === 'noPush') {
-      watch.paused = 'noPush'
-      this.applyProgress(watch, { state: 'paused', reason: 'noPush' }, previousProgress)
+      this.applyProgress(watch, { state: 'paused', reason: 'noPush' })
       return null
-    }
-    if (watch.paused === 'signedOut' || watch.paused === 'noPush') {
-      watch.paused = undefined
     }
 
     if (watch.waiting && watch.waiting.commit !== snapshot.commit) {
@@ -351,80 +340,77 @@ export class DesktopPullWatches {
     }
 
     let connection = this.connectionFor(watch.chat.projectId)
-    const preliminaryFindings = newFindings(snapshot, watch.reported)
-    if (!connection && !watch.chat.remote && preliminaryFindings && !watch.paused && !watch.waiting && this.options.openLocalProject) {
+    const findings = newFindings(snapshot, watch.reported)
+    if (!connection && !watch.chat.remote && findings && !watch.waiting && this.options.openLocalProject) {
       connection = (await this.options.openLocalProject(watch.chat.workspacePath)) ?? undefined
       if (!this.store.has(watch)) return null
     }
 
     if (!connection) {
-      const next = this.deriveProgress(watch, snapshot, null, preliminaryFindings)
-      this.applyProgress(watch, next, previousProgress)
+      const next = this.deriveProgress(watch, snapshot, null, findings)
+      this.applyProgress(watch, next)
       return null
     }
 
+    // One check per chat at a time, so a watch cannot read the chat as idle while another starts its Turn.
+    const { threadId } = watch.chat
+    const previous = this.chatChecks.get(threadId)
+    const gate = Promise.withResolvers<void>()
+    this.chatChecks.set(threadId, gate.promise)
+    try {
+      await previous
+      if (this.disposed || !this.store.has(watch)) return null
+      return await this.checkChat(connection, watch, rt, snapshot, findings)
+    } finally {
+      gate.resolve()
+      if (this.chatChecks.get(threadId) === gate.promise) this.chatChecks.delete(threadId)
+    }
+  }
+
+  private async checkChat(
+    connection: PullWatchConnection,
+    watch: PullWatch,
+    rt: WatchRuntime,
+    snapshot: PullSnapshot,
+    findings: PullFindings | null
+  ): Promise<number | null> {
     const chatRead = await readWatchingChat(connection, watch)
-    if (!this.store.has(watch)) return null
+    if (this.disposed || !this.store.has(watch)) return null
     if (chatRead.status === 'gone' || chatRead.status === 'unsupported') {
-      this.removeWatch(watch)
+      this.removeWatches(watch)
       return null
     }
     const { chat } = chatRead
-    watch.chat.title = chat.title
+    updateWatchFromChat(watch, chat, snapshot.commit, Boolean(findings), this.now())
+    if (snapshot.conflict === false) watch.reported.conflict = false
 
-    if (snapshot.conflict === false && watch.reported.conflict) {
-      watch.reported.conflict = false
-    }
-
-    if (chat.personTookPart) {
-      watch.waiting = undefined
-    }
-
-    if (watch.event) {
-      if (chat.eventTurn) {
-        watch.event.turnId = chat.eventTurn.id
-        if (chat.eventTurn.ended) {
-          const endedTurn = chat.eventTurn
-          watch.event = undefined
-          if (endedTurn.failed) {
-            watch.waiting = { reason: 'turnFailed', turnId: endedTurn.id, commit: snapshot.commit }
-          } else if (endedTurn.blockingQuestion) {
-            watch.waiting = { reason: 'question', turnId: endedTurn.id, commit: snapshot.commit }
-          }
+    const pending = !watch.waiting && !watch.event && !chat.eventQueued ? findings : null
+    const holdDelayMs = pending && this.checkDeliveryHold(rt, snapshot, pending)
+    if (pending && holdDelayMs === null && chat.free) {
+      if (this.options.readRepositories) {
+        const repositories = await this.options.readRepositories(watch.chat, chatRead.thread)
+        if (this.disposed || !this.store.has(watch)) return null
+        const { checkoutPath } = watch.chat
+        if (!checkoutPath || !repositories.some(repository =>
+          sameFilePath(repository.checkoutPath, checkoutPath) && sameForgeRepo(repository.repo, watch.pull)
+        )) {
+          this.applyProgress(watch, { state: 'waiting', reason: 'checkout' })
+          return null
         }
-      } else if (!chat.eventQueued && this.now() - watch.event.sentAt >= STALE_EVENT_MS) {
-        watch.event = undefined
       }
-    }
-
-    if (!watch.event && !watch.waiting && chat.latest?.ended && chat.latest.blockingQuestion && !chat.personTookPart) {
-      watch.waiting = { reason: 'question', turnId: chat.latest.id, commit: snapshot.commit }
-    }
-
-    watch.seenTurnId = chat.endedTurnId
-
-    const findings = newFindings(snapshot, watch.reported)
-    let holdDelayMs: number | null = null
-
-    if (findings && !watch.paused && !watch.waiting && !watch.event && !chat.eventQueued) {
-      const delay = this.checkDeliveryHold(rt, snapshot, findings)
-      if (delay !== null) {
-        holdDelayMs = delay
-      } else if (chat.free) {
-        await this.deliverFindings(connection, watch, findings)
-        if (!this.store.has(watch)) return null
-      }
+      await this.deliverFindings(connection, watch, pending)
+      if (!this.store.has(watch)) return null
     }
 
     const next = this.deriveProgress(watch, snapshot, chat, findings, holdDelayMs !== null)
-    this.applyProgress(watch, next, previousProgress)
+    this.applyProgress(watch, next)
     return holdDelayMs
   }
 
   private checkDeliveryHold(
     rt: WatchRuntime,
     snapshot: PullSnapshot,
-    findings: NonNullable<ReturnType<typeof newFindings>>
+    findings: PullFindings
   ): number | null {
     const now = this.now()
     let delay: number | null = null
@@ -468,7 +454,7 @@ export class DesktopPullWatches {
   private async deliverFindings(
     connection: PullWatchConnection,
     watch: PullWatch,
-    findings: NonNullable<ReturnType<typeof newFindings>>
+    findings: PullFindings
   ): Promise<void> {
     const { event, delivered } = createPullWatchEvent(watch, findings)
     const response = await connection.request<{ turn?: { id?: string }; queuedInput?: { id?: string } }>('turn/startOrEnqueue', {
@@ -489,23 +475,23 @@ export class DesktopPullWatches {
   private deriveProgress(
     watch: PullWatch,
     snapshot: PullSnapshot,
-    chat: { idle: boolean; free: boolean; eventQueued: boolean; latest?: { byPerson: boolean } } | null,
-    findings: ReturnType<typeof newFindings>,
+    chat: ChatState | null,
+    findings: PullFindings | null,
     holding = false
   ): AutoFixProgress {
-    if (watch.paused) return { state: 'paused', reason: watch.paused }
     if (watch.event || chat?.eventQueued) return { state: 'fixing' }
     if (chat && !chat.idle && chat.latest?.byPerson) return { state: 'fixing' }
     if (watch.waiting) return { state: 'waiting', reason: watch.waiting.reason }
-    if (findings && !holding && chat && !chat.free) return { state: 'fixing' }
+    if (findings && watch.progress.state === 'waiting' && watch.progress.reason === 'checkout') return watch.progress
     if (holding) return { state: 'checking' }
+    if (findings) return { state: 'fixing' }
     if (hasUnresolvedCheckOrConflict(snapshot)) return { state: 'waiting', reason: 'unresolved' }
     if (snapshot.checks.some(check => check.state === 'pending') || snapshot.conflict === null) return { state: 'checking' }
     return { state: 'passing' }
   }
 
-  private applyProgress(watch: PullWatch, next: AutoFixProgress, previous: AutoFixProgress): void {
-    const changed = !sameProgress(previous, next)
+  private applyProgress(watch: PullWatch, next: AutoFixProgress): void {
+    const changed = !sameProgress(watch.progress, next)
     watch.progress = next
     this.store.save()
     if (changed) {
@@ -516,14 +502,18 @@ export class DesktopPullWatches {
     }
   }
 
-  private removeWatch(watch: PullWatch, notify = true): void {
+  private clearTimer(watch: PullWatch): void {
     const rt = this.runtimes.get(watch)
     if (rt?.timer) {
       clearTimeout(rt.timer)
       rt.timer = null
     }
-    this.store.remove(watch)
-    if (notify) this.options.onChanged?.()
+  }
+
+  private removeWatches(...watches: PullWatch[]): void {
+    for (const watch of watches) this.clearTimer(watch)
+    this.store.remove(watches)
+    this.options.onChanged?.()
   }
 
   private connectionFor(projectId: string): PullWatchConnection | undefined {

@@ -1,6 +1,4 @@
 import { Wrench } from 'lucide-react'
-import { useAutoFixStore } from '../../../stores/pullRequestAutoFixStore'
-import { addToast } from '../../../stores/toastStore'
 import type { ForgeProvider } from '../../../../shared/forgeReferences'
 import type { AutoFixView } from '../../../../shared/pullRequestAutoFix'
 import type { ContextMenuEntry } from '../../ui/ContextMenu'
@@ -9,7 +7,7 @@ type Translate = (key: string, vars?: Record<string, string | number>) => string
 
 const CLI_NAMES = { github: 'GitHub CLI', gitlab: 'GitLab CLI' } satisfies Record<ForgeProvider, string>
 
-function autoFixHint(view: AutoFixView, provider: ForgeProvider, t: Translate): string {
+export function autoFixHint(view: AutoFixView, provider: ForgeProvider, t: Translate): string {
   switch (view.kind) {
     case 'unavailable':
       return t(`autoFix.unavailable.${view.reason}`)
@@ -24,10 +22,8 @@ function autoFixHint(view: AutoFixView, provider: ForgeProvider, t: Translate): 
   }
 }
 
-export function autoFixMenuItems(threadId: string | null, provider: ForgeProvider, t: Translate): ContextMenuEntry[] {
-  const { views, setEnabled } = useAutoFixStore.getState()
-  const view = threadId ? views[threadId] : undefined
-  if (!threadId || !view || !setEnabled) return []
+export function autoFixMenuItems(view: AutoFixView | null, toggle: () => void, provider: ForgeProvider, t: Translate): ContextMenuEntry[] {
+  if (!view) return []
   const on = view.kind === 'on'
   return [
     { type: 'separator' },
@@ -38,11 +34,7 @@ export function autoFixMenuItems(threadId: string | null, provider: ForgeProvide
       checked: on,
       disabled: view.kind === 'unavailable',
       title: autoFixHint(view, provider, t),
-      onClick: () => {
-        void setEnabled(threadId, !on).catch((error: unknown) => {
-          addToast(t('autoFix.failed', { error: error instanceof Error ? error.message : String(error) }), 'error')
-        })
-      }
+      onClick: toggle
     }
   ]
 }

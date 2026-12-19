@@ -48,6 +48,7 @@
 }
 
 .conversation-summary {
+  --gh-glyph-surface: var(--bg-elevated);
   display: flex;
   box-sizing: border-box;
   min-height: 100%;

@@ -18,12 +18,12 @@ export function ThreadPullRequestGlyph({ pull }: { pull: ForgePullSummary }): JS
   )
 }
 
-export function ThreadPullRequestRow({ pull }: { pull: ForgePullSummary }): JSX.Element {
+export function ThreadPullRequestRow({ pull, includeRepo }: { pull: ForgePullSummary; includeRepo: boolean }): JSX.Element {
   const t = useT()
   return (
     <SidebarEntryDetailsActionRow
       icon={<ForgeRefGlyph refData={pull} size={14} />}
-      label={`${forgeRefNumberLabel(pull)} · ${truncateForgeRefTitle(pull.title)}`}
+      label={`${includeRepo ? pull.path : ''}${forgeRefNumberLabel(pull)} · ${truncateForgeRefTitle(pull.title)}`}
       title={pull.title}
       ariaLabel={pullRequestLabel(pull, t)}
       affordance

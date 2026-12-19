@@ -8,10 +8,15 @@ import { DESKTOP_TURN_TRIGGERS } from '../../shared/turnTriggers'
 import { WRAP_UP_TOOL } from '../../shared/wrapUp'
 import type { PullSnapshot, PullSnapshotResult } from '../pullSnapshot'
 import type { PullWatchConnection } from '../pullWatch/pullWatchChat'
+import {
+  DESKTOP_PULL_REQUEST_AUTO_FIX_CONTEXT_KEY, pullRequestAutoFixAdditionalContext,
+  pullRequestAutoFixContextFingerprint, setDesktopPullWatchesSource
+} from '../pullWatch/pullWatchContext'
 import { DesktopPullWatches, type PullWatchAttention } from '../pullWatch/pullWatchService'
 import type { PullWatchChat } from '../pullWatch/pullWatchStore'
 
 const PULL: ForgeRefTarget = { provider: 'github', host: 'github.com', path: 'owner/repo', kind: 'pull', number: 12 }
+const OTHER: ForgeRefTarget = { ...PULL, path: 'owner/other' }
 const CHAT: PullWatchChat = {
   threadId: 'thread-1',
   projectId: 'proj-1',
@@ -22,6 +27,8 @@ const CHAT: PullWatchChat = {
 
 const tempDirs: string[] = []
 afterEach(() => {
+  vi.useRealTimers()
+  setDesktopPullWatchesSource(null)
   while (tempDirs.length > 0) {
     rmSync(tempDirs.pop()!, { recursive: true, force: true })
   }
@@ -128,6 +135,128 @@ describe('pull request event envelope', () => {
   })
 })
 
+describe('multiple watches per chat', () => {
+  it('scopes reach, context, ownership transfers and removal to the selected PR', async () => {
+    const watches = new DesktopPullWatches({
+      filePath: null,
+      readSnapshot: async () => ({ status: 'ready', snapshot: snapshot() })
+    })
+    const first = await watches.enable({ chat: CHAT, pull: PULL, reach: 'fix' })
+    const second = await watches.enable({ chat: CHAT, pull: OTHER })
+    setDesktopPullWatchesSource({
+      watchesForThread: id => watches.watchesForThread(id),
+      getPreferences: () => ({ newPullRequests: 'on', reach: 'push' })
+    })
+    const before = pullRequestAutoFixContextFingerprint(CHAT.threadId)
+    const context = pullRequestAutoFixAdditionalContext(CHAT.threadId)[DESKTOP_PULL_REQUEST_AUTO_FIX_CONTEXT_KEY]
+    expect(context.value).toContain(first.url)
+    expect(context.value).toContain(second.url)
+    expect(watches.setReach(CHAT.threadId, OTHER, 'reply')?.reach).toBe('reply')
+    expect(pullRequestAutoFixContextFingerprint(CHAT.threadId)).not.toEqual(before)
+    expect(first.reach).toBe('fix')
+    expect(await watches.inspectPull(CHAT.threadId, OTHER)).toEqual({ kind: 'on', progress: second.progress })
+
+    const otherChat = { ...CHAT, threadId: 'thread-2', title: 'Other' }
+    const third = await watches.enable({ chat: otherChat, pull: { ...PULL, number: 13 } })
+    const moved = await watches.enable({ chat: otherChat, pull: { ...OTHER, path: 'Owner/Other' } })
+    expect(watches.watchesForThread(CHAT.threadId)).toEqual([first])
+    expect(watches.watchesForThread(otherChat.threadId)).toEqual(expect.arrayContaining([moved, third]))
+    expect(await watches.inspectPull(CHAT.threadId, OTHER)).toEqual({ kind: 'elsewhere', chatTitle: 'Other' })
+    expect(watches.disable(CHAT.threadId, OTHER)).toBe(false)
+    expect(watches.setReach(CHAT.threadId, OTHER, 'fix')).toBeNull()
+    expect(watches.disable(otherChat.threadId, OTHER)).toBe(true)
+    expect(watches.watchesForThread(otherChat.threadId)).toEqual([third])
+    await watches.enable({ chat: otherChat, pull: OTHER })
+    watches.handleNotification(createFakeConnection().connection, 'thread/archived', { threadId: otherChat.threadId })
+    expect(watches.listWatches()).toEqual([first])
+    watches.dispose()
+  })
+
+  it('delivers concurrent findings one at a time, restoring the pending PR and its checkout on restart', async () => {
+    vi.useFakeTimers()
+    const fake = createFakeConnection()
+    const attentions: PullWatchAttention[] = []
+    const options = {
+      filePath: tempFile(),
+      readSnapshot: async (): Promise<PullSnapshotResult> => ({
+        status: 'ready', snapshot: snapshot({ checks: [{ name: 'ci/test', state: 'failed', url: '' }] })
+      }),
+      onAttention: (attention: PullWatchAttention) => attentions.push(attention)
+    }
+    const watches = new DesktopPullWatches(options)
+    watches.connected(fake.connection)
+    fake.state.queuedInputs = [{ id: 'queued', triggerKind: 'kickoff' }]
+    const first = await watches.enable({ chat: { ...CHAT, checkoutPath: '/repo' }, pull: PULL })
+    const second = await watches.enable({ chat: { ...CHAT, checkoutPath: '/attached/local-copy' }, pull: OTHER, reach: 'fix' })
+    expect(fake.sent).toHaveLength(0)
+    fake.state.queuedInputs = []
+    await Promise.all([watches.checkWatch(first), watches.checkWatch(second)])
+    expect(fake.sent).toHaveLength(1)
+    expect(parsePullRequestEvent(fake.state.turns[0].items![0].payload?.text as string)?.url).toEqual(first.url)
+    expect(watches.getViews()[CHAT.threadId]).toEqual([
+      { pull: PULL, progress: { state: 'fixing' } },
+      { pull: OTHER, progress: { state: 'fixing' } }
+    ])
+    watches.dispose()
+
+    const restored = new DesktopPullWatches(options)
+    restored.connected(fake.connection)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fake.sent).toHaveLength(1)
+    fake.state.turns[0].status = 'completed'
+    fake.state.running = false
+    restored.handleNotification(fake.connection, 'turn/completed', { turn: { threadId: CHAT.threadId } })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fake.sent).toHaveLength(2)
+    const event = fake.state.turns[1].items![0].payload?.text as string
+    expect(parsePullRequestEvent(event)?.url).toEqual(second.url)
+    expect(event).toContain('/attached/local-copy')
+    expect(restored.watchForPull(OTHER)?.reach).toBe('fix')
+    expect(restored.getViews()[CHAT.threadId]).toEqual([
+      { pull: PULL, progress: { state: 'waiting', reason: 'unresolved' } },
+      { pull: OTHER, progress: { state: 'fixing' } }
+    ])
+    expect(attentions.map(({ watch }) => watch.pull)).toEqual([PULL])
+    restored.dispose()
+  })
+
+  it('retains findings until both the checkout and its origin match, without blocking other PRs', async () => {
+    const fake = createFakeConnection()
+    const attentions: PullWatchAttention[] = []
+    const attached = { repo: PULL, checkoutPath: '/attached', branch: 'feature', primary: false }
+    const watches = new DesktopPullWatches({
+      filePath: null,
+      readSnapshot: async () => ({
+        status: 'ready', snapshot: snapshot({ checks: [{ name: 'build', state: 'failed', url: '' }] })
+      }),
+      readRepositories: async () => [{ repo: PULL, checkoutPath: '/repo', branch: 'main', primary: true }, attached],
+      onAttention: attention => attentions.push(attention)
+    })
+    watches.connected(fake.connection)
+    const watch = await watches.enable({ chat: { ...CHAT, checkoutPath: '/attached' }, pull: OTHER })
+    expect(watch.progress).toEqual({ state: 'waiting', reason: 'checkout' })
+    await watches.checkWatch(watch)
+    expect(attentions.map(({ watch }) => watch.pull)).toEqual([OTHER])
+    expect(fake.sent).toHaveLength(0)
+    await watches.enable({ chat: { ...CHAT, checkoutPath: '/repo' }, pull: PULL })
+    expect(fake.sent).toHaveLength(1)
+    await watches.checkWatch(watch)
+    expect(watch.progress).toEqual({ state: 'waiting', reason: 'checkout' })
+    fake.state.turns[0].status = 'completed'
+    fake.state.running = false
+    attached.repo = OTHER
+    attached.checkoutPath = '/relocated'
+    await watches.checkWatch(watch)
+    expect(fake.sent).toHaveLength(1)
+    attached.checkoutPath = '/attached'
+    await watches.checkWatch(watch)
+    expect(fake.sent).toHaveLength(2)
+    expect(fake.state.turns[1].items![0].payload?.text).toContain('/attached')
+    expect(attentions).toHaveLength(1)
+    watches.dispose()
+  })
+})
+
 describe('DesktopPullWatches', () => {
   it('delivers initial failures via kickoff turn/startOrEnqueue, settles after a passing commit, and ends on merge', async () => {
     let clock = 1_000_000
@@ -162,7 +291,7 @@ describe('DesktopPullWatches', () => {
 
     current = { status: 'ended' }
     await watches.checkWatch(watch)
-    expect(watches.watchForThread(CHAT.threadId)).toBeUndefined()
+    expect(watches.watchesForThread(CHAT.threadId)).toEqual([])
     watches.dispose()
   })
 
@@ -374,6 +503,7 @@ describe('DesktopPullWatches', () => {
     watches.connected(fake.connection)
 
     const watch = await watches.enable({ chat: CHAT, pull: PULL, reach: 'fix' })
+    const pending = await watches.enable({ chat: CHAT, pull: OTHER })
     fake.state.turns[0].status = 'completed'
     fake.state.turns[0].items!.push({
       type: 'dynamicToolCall',
@@ -386,13 +516,18 @@ describe('DesktopPullWatches', () => {
       }
     })
     fake.state.running = false
-    await watches.checkWatch(watch)
+    await Promise.all([watches.checkWatch(pending), watches.checkWatch(watch)])
     expect(watch.progress).toEqual({ state: 'waiting', reason: 'question' })
+    expect(pending.progress).toEqual({ state: 'waiting', reason: 'question' })
+    expect(fake.sent).toHaveLength(1)
     expect(attentions).toHaveLength(0)
+    fake.state.turns.push({ id: 'answer', status: 'completed', turnTrigger: 'nextStep' })
+    await watches.checkWatch(pending)
+    expect(fake.sent).toHaveLength(2)
     watches.dispose()
   })
 
-  it('persists reported findings across restart, enforces 1-to-1 watches, and starts stopped local projects only', async () => {
+  it('persists reported findings across restart, transfers ownership, and starts stopped local projects only', async () => {
     const filePath = tempFile()
     let current: PullSnapshotResult = {
       status: 'ready',
@@ -413,7 +548,7 @@ describe('DesktopPullWatches', () => {
       readSnapshot: vi.fn(async () => current),
       openLocalProject
     })
-    const restored = second.watchForThread(CHAT.threadId)!
+    const [restored] = second.watchesForThread(CHAT.threadId)
     expect(restored).toBeDefined()
     await second.checkWatch(restored)
     expect(fake.sent).toHaveLength(1)
@@ -434,8 +569,9 @@ describe('DesktopPullWatches', () => {
     const fake2 = createFakeConnection({ projectId: 'proj-2' })
     second.connected(fake2.connection)
     await second.enable({ chat: { ...CHAT, threadId: 'thread-2', projectId: 'proj-2', remote: true }, pull: PULL })
-    expect(second.watchForThread(CHAT.threadId)).toBeUndefined()
-    expect(second.watchForThread('thread-2')).toBeDefined()
+    expect(second.watchesForThread(CHAT.threadId)).toEqual([])
+    const [transferred] = second.watchesForThread('thread-2')
+    expect(transferred.pull).toEqual(PULL)
 
     second.disconnected(fake2.connection)
     openLocalProject.mockClear()
@@ -446,7 +582,7 @@ describe('DesktopPullWatches', () => {
         checks: [{ name: 'ci/c', state: 'failed', url: '' }]
       })
     }
-    await second.checkWatch(second.watchForThread('thread-2')!)
+    await second.checkWatch(transferred)
     expect(openLocalProject).not.toHaveBeenCalled()
     second.dispose()
   })

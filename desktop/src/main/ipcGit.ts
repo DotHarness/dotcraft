@@ -128,6 +128,10 @@ export function registerGitHandlers(context: WindowIpcContext): void {
       return { kind: 'none' }
     }
   })
+  handleSafe('forge:getThreadPulls', (_event, threadId: string, connectionKey: string) => {
+    if (typeof threadId !== 'string' || !threadId || typeof connectionKey !== 'string') return []
+    return callbacks.getThreadPulls(threadId, connectionKey)
+  })
   handleSafe(
     'forge:getReferenceSummary',
     (_event, target: unknown): Promise<ForgeRefResult> => forgeReferences.getReferenceSummary(target)

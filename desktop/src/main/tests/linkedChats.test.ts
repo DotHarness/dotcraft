@@ -91,6 +91,23 @@ async function fixture(filePath: string | null = null) {
 }
 
 describe('linked chat registry', () => {
+  it('keeps a followed chat’s last known requests when its project is offline', () => {
+    const filePath = statePath()
+    const chats = new DesktopLinkedChats(filePath)
+    chats.link(PARENT, CHILD)
+    const pull = {
+      provider: 'github', host: 'github.com', path: 'example/api', number: 84, kind: 'pull', state: 'open',
+      title: 'Improve routing', author: 'dev', authorAvatarUrl: null, createdAt: '2026-12-19T00:00:00Z',
+      checks: { state: 'none', counts: null }, additions: null, deletions: null, changedFiles: null
+    } as const
+    chats.setPulls(CHILD.projectId, CHILD.threadId, [pull])
+    chats.setPulls('unrelated', CHILD.threadId, [])
+    const restored = new DesktopLinkedChats(filePath)
+    expect(restored.listForThread(PARENT.threadId)[0].pulls).toEqual([pull])
+    restored.setPulls(CHILD.projectId, CHILD.threadId, [])
+    expect(restored.listForThread(PARENT.threadId)[0].pulls).toBeUndefined()
+  })
+
   it('persists links newest first, with project-scoped identity, and removes either endpoint', () => {
     const filePath = statePath()
     const otherParent = { ...PARENT, projectId: 'another-project-with-the-same-path' }

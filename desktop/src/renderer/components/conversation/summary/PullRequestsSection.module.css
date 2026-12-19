@@ -1,0 +1,6 @@
+.compact {
+  flex: none;
+  max-height: 25%;
+  padding: 0 16px;
+  overflow-y: auto;
+}

@@ -122,6 +122,13 @@ export function installDesktopApiMock(overrides: ApiOverrides<Api>): Api {
       onOwnedChannelChanged: () => () => undefined,
       ...overrides.threadTasks
     },
+    forge: {
+      getThreadPulls: async () => [],
+      getRemovedThreadPulls: async () => ({}),
+      setThreadPullRemoved: async () => undefined,
+      onRemovedThreadPullsChanged: () => () => undefined,
+      ...overrides.forge
+    },
     pullWatches: {
       getViews: async () => ({}),
       inspect: async () => null,

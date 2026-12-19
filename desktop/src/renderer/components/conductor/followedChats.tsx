@@ -2,7 +2,7 @@ import type { JSX } from 'react'
 import { useLocale, useT } from '../../contexts/LocaleContext'
 import { useDetailPanelPresentation } from '../../stores/detailPanelPresentation'
 import { useUIStore } from '../../stores/uiStore'
-import { useLinkedChatPull } from '../../stores/linkedChatPull'
+import { useLinkedChatPulls } from '../../stores/threadPulls'
 import { canShowFollowedChat, useSideChatStore } from '../../stores/sideChatStore'
 import { addToast } from '../../stores/toastStore'
 import { useWorkspaceProjectsStore } from '../../stores/workspaceProjectsStore'
@@ -61,7 +61,8 @@ export function useFollowedChatDetails(chat: LinkedChatSummary): {
   relativeTime: string | undefined
 } {
   const locale = useLocale()
-  const pull = useLinkedChatPull(chat)
+  const associated = useLinkedChatPulls(chat)
+  const pull = associated[0] ?? null
   const lastActiveAt = useLastActiveAt(chat)
   const relativeTime = lastActiveAt ? formatRelativeTime(lastActiveAt, new Date(), locale) : undefined
   return {
@@ -75,6 +76,7 @@ export function useFollowedChatDetails(chat: LinkedChatSummary): {
         relativeTime={relativeTime}
         branchLabel={chat.git?.branch || chat.git?.worktreeBranch || null}
         pull={pull}
+        associated={associated}
       />
     )
   }

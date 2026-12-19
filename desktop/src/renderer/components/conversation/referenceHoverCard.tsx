@@ -2,14 +2,12 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, t
 import { createPortal } from 'react-dom'
 import { useTransientOverlay } from '../../hooks/useTransientOverlay'
 import { DETAILS_CARD_CLOSE_DELAY_MS, DETAILS_CARD_OPEN_DELAY_MS } from '../sidebar/SidebarEntryDetailsCard'
-import { ComposerOverlapBand, useComposerOverlapBandHeight } from './useComposerOverlapBand'
 
 const CARD_GAP = 6
-const CARD_RADIUS = 10
 const CARD_WIDTH = 360
 const VIEWPORT_PADDING = 8
 
-export type ReferenceCardSide = 'below' | 'above'
+export type ReferenceCardSide = 'below' | 'above' | 'left'
 
 export function pickReferenceAnchorRect(
   bounding: { left: number; top: number; bottom: number },
@@ -28,8 +26,14 @@ export function placeReferenceCard(
   anchor: { left: number; top: number; bottom: number },
   cardHeight: number,
   viewport: { width: number; height: number },
-  preferred: ReferenceCardSide
+  preferred: ReferenceCardSide,
+  panelLeft = anchor.left
 ): { left: number; top: number; side: ReferenceCardSide } {
+  const beside = panelLeft - CARD_GAP - CARD_WIDTH
+  if (preferred === 'left' && beside >= VIEWPORT_PADDING) {
+    const lowest = Math.max(VIEWPORT_PADDING, viewport.height - VIEWPORT_PADDING - cardHeight)
+    return { left: beside, top: Math.min(anchor.top, lowest), side: 'left' }
+  }
   const fitsBelow = anchor.bottom + CARD_GAP + cardHeight <= viewport.height - VIEWPORT_PADDING
   const fitsAbove = anchor.top - CARD_GAP - cardHeight >= VIEWPORT_PADDING
   const side: ReferenceCardSide = preferred === 'above'
@@ -65,7 +69,7 @@ export interface ReferenceHoverCardOptions {
   compact?: boolean
   preferredSide?: ReferenceCardSide
   onOpen?: () => void
-  overComposer?: boolean
+  panelSelector?: string
   disabled?: boolean
   children: ReactNode
 }
@@ -88,7 +92,7 @@ export function useReferenceHoverCard<A extends HTMLElement>({
   compact = false,
   preferredSide = 'below',
   onOpen,
-  overComposer = false,
+  panelSelector,
   disabled = false,
   children
 }: ReferenceHoverCardOptions): { anchorProps: ReferenceHoverCardAnchorProps<A>; card: ReactPortal | null } {
@@ -126,15 +130,14 @@ export function useReferenceHoverCard<A extends HTMLElement>({
       rect,
       card.offsetHeight,
       { width: window.innerWidth, height: window.innerHeight },
-      preferredSide
+      preferredSide,
+      panelSelector ? anchor.closest(panelSelector)?.getBoundingClientRect().left : undefined
     )
     setPosition((current) =>
       current.left === next.left && current.top === next.top && current.side === next.side ? current : next
     )
     setPlaced(true)
-  }, [visible, layoutKey, anchorRef, overlayRef, preferredSide])
-
-  const overlapBandHeight = useComposerOverlapBandHeight(overlayRef, placed && overComposer, anchorRef)
+  }, [visible, layoutKey, anchorRef, overlayRef, preferredSide, panelSelector])
 
   useEffect(() => {
     if (visible) onOpen?.()
@@ -217,7 +220,6 @@ export function useReferenceHoverCard<A extends HTMLElement>({
             scheduleClose()
           }}
         >
-          {overComposer && <ComposerOverlapBand height={overlapBandHeight} radius={CARD_RADIUS} />}
           {children}
         </div>,
         document.body

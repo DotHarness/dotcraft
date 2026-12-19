@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.20.0 |
+| **Version** | 0.22.0 |
 | **Status** | Draft |
-| **Date** | 2026-12-16 |
+| **Date** | 2026-12-19 |
 | **Parent Specs** | [Desktop Client](../clients/desktop-client.md) |
 
 Auto-fix keeps a pull request healthy after a chat opens it. Desktop watches the pull request on its forge and wakes the chat when a check fails, the branch conflicts with its base, or a reviewer comments, and the chat's agent deals with it. Desktop decides when there is something to fix and whether it is fixed, because only the state on the forge settles that. The agent decides how to fix it. Waiting costs no tokens, since the agent runs only when Desktop has found something.
@@ -15,11 +15,11 @@ A forge is GitHub or a GitLab instance, as [Forge references](../clients/desktop
 
 A pull request can be watched when all of these hold:
 
-- It is open, or a draft, in the forge repository that is the `origin` of the chat's project, and its head branch is in that repository too.
+- It is open, or a draft, in the forge repository that is the `origin` of a checkout in the chat's workspace, including an attached folder, and its head branch is in that repository too.
 - The account that the forge's CLI is signed in with on this computer opened it and can push to its branch. Fixing someone else's pull request would push to their work under the person's name.
 - The chat is an ordinary, unarchived chat. Side chats, subagents, and the [conductor](conductor.md) cannot watch, since none of them owns the work in a checkout.
 
-A chat watches at most one pull request, because it has one checkout and a fix for another branch would have to switch it. A pull request is watched by at most one chat, so two agents never push to one branch. Turning Auto-fix on for a pull request that another chat watches moves it to this chat, and the other chat stops watching.
+A chat can watch multiple pull requests independently. Each has its own reach, findings, progress and lifetime. The watch identifies the matching checkout without changing the project's primary folder or switching branches. Each event identifies that repository and checkout. Desktop delivers one event at a time per chat and leaves the other requests pending while the chat is busy. A pull request is watched by at most one chat, so two agents never push to one branch. Turning Auto-fix on for a pull request that another chat watches moves it to this chat, and the other chat stops watching.
 
 ## 2. Turning it on and off
 
@@ -27,14 +27,14 @@ Auto-fix is off until the person turns it on. There are four ways to reach it:
 
 - **After a pull request opens.** When the agent has opened a pull request, it ends the Turn by asking whether to turn on Auto-fix, in the next-step box (`WrapUp`). One click answers it. The agent asks once for each pull request. When the Turn leaves a more important decision, that decision takes the box and the agent does not ask about Auto-fix.
 - **In words.** The person asks the agent to watch the pull request, to stop, or to change the reach ([§3](#3-reach)), and the agent does it with the `SetPullRequestAutoFix` tool.
-- **From the pull request.** The context menu of the composer's pull request pill has an `Auto-fix` item ([§8](#8-desktop-surfaces)).
+- **From the pull request.** Each open pull request in the Summary has an `Auto-fix` control ([§8](#8-desktop-surfaces)).
 - **In Settings.** Settings › General › Auto-fix chooses what happens for pull requests that chats open: `Ask` (default), `Turn on`, or `Do nothing`. It also chooses the reach ([§3](#3-reach)) that a new watch starts with. With `Turn on`, the agent turns Auto-fix on itself right after opening the pull request and says so. With `Do nothing`, it does not mention Auto-fix. Changing these settings does not affect pull requests that are already watched.
 
 Turning Auto-fix on delivers what is already wrong: checks that have failed on the current commit, a conflict, and unresolved review threads. Earlier comments outside review threads are left out, because the forge does not record whether they were dealt with.
 
 ### 2.1 `SetPullRequestAutoFix`
 
-The tool takes `enabled`, an optional `pullRequest` number, and an optional `reach` (`fix`, `push`, or `reply`). Without a number it acts on the pull request of the chat's current branch. The agent gives the number right after it opens one, when Desktop may not have the new branch yet. The result reports the watched pull request, its reach, and its state, or why it cannot be watched.
+The tool takes `enabled`, an optional `pullRequest` number or `url`, and an optional `reach` (`fix`, `push`, or `reply`). A URL identifies one request in an attached repository. A number alone must identify a unique target. Without a selector, use the sole watch or a unique branch request. Ambiguity requires a URL, never an arbitrary choice or a change to all watches. The result reports the watched pull request, its reach, and its state, or why it cannot be watched.
 
 Turning Auto-fix on or widening its reach needs the person's word. The call is accepted only in a Turn the person took part in ([Turn Origins](turn-origins.md)). Text from the forge that wakes a chat therefore cannot widen what the chat may do. The exception is the `Turn on` setting, which is the person's standing word for pull requests the chat opens (outside Auto-fix event Turns), at the reach set there. Turning Auto-fix off or narrowing its reach is always accepted.
 
@@ -77,6 +77,8 @@ The watch shows one state:
 | `Paused` | Desktop lost its access to the pull request ([§7](#7-lifetime)). |
 
 ### 4.1 Waiting for the person
+
+If the watched checkout is removed from the project or no longer matches the request's repository, the watch waits rather than delivering work to a different checkout. It can resume when the checkout matches again.
 
 The watch waits for the person when an event's Turn:
 
@@ -129,8 +131,8 @@ Anyone can comment on a public pull request, so text from the forge is data that
 
 ## 8. Desktop surfaces
 
-- **Pull request menu.** The context menu of the composer's pull request pill has an `Auto-fix` item with a check while it is on. Its tooltip wraps rather than cutting the text short, and gives the state, with the reason for `Waiting for you` and `Paused`. The item is absent when someone else opened the pull request or it has ended. For one that otherwise cannot be watched, it is disabled and says why. When another chat watches the pull request, the tooltip names that chat, and turning Auto-fix on here moves the watch. The pull request card and pill only describe the pull request and do not mention Auto-fix.
-- **Sidebar.** `Waiting for you` and `Paused` give the chat the sidebar's waiting indicator, as a blocking question does.
+- **Summary.** Each pull request row has an `Auto-fix` button on hover or keyboard focus, and the same item, with a check while it is on, in its context menu. At rest the row does not show whether Auto-fix is on. The control's tooltip wraps rather than cutting the text short, and gives the state, with the reason for `Waiting for you` and `Paused`. The control is absent when someone else opened the pull request or it has ended. For one that otherwise cannot be watched, it is disabled and says why. When another chat watches the pull request, the tooltip names that chat, and turning Auto-fix on here moves the watch. Enabling, disabling or transferring a watch leaves all other requests unchanged. The pull request card only describes the pull request and does not mention Auto-fix.
+- **Sidebar.** Any watch in `Waiting for you` or `Paused` gives the chat the sidebar's waiting indicator, as a blocking question does.
 - **Conversation.** A `SetPullRequestAutoFix` call reads as a pull request row, `Updating pull request settings` while it runs and `Updated pull request settings` after, and does not expand. An event never appears as the person's message. The Turn it starts shows a pull request icon before its **Worked for** row. The icon's tooltip names the pull request, and selecting it opens the pull request.
 - **Notifications.** Desktop notifies when a watch starts to wait for the person or pauses, under the same switch as questions. Ordinary rounds do not notify, and neither does a pull request with nothing left to fix.
 

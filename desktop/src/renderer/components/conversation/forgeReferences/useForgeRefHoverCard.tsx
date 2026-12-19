@@ -15,7 +15,7 @@ export function useForgeRefHoverCard<A extends HTMLElement>({
   preferredSide = 'below',
   onOpenLink,
   onOpen,
-  overComposer = false
+  panelSelector
 }: {
   repo: ForgeRepo | null
   load: ForgeRefLoad
@@ -23,7 +23,7 @@ export function useForgeRefHoverCard<A extends HTMLElement>({
   preferredSide?: ReferenceCardSide
   onOpenLink: (url: string, event: MouseEvent<HTMLElement>) => void
   onOpen?: () => void
-  overComposer?: boolean
+  panelSelector?: string
 }): { anchorProps: ReferenceHoverCardAnchorProps<A>; card: ReactPortal | null } {
   return useReferenceHoverCard<A>({
     label,
@@ -32,7 +32,7 @@ export function useForgeRefHoverCard<A extends HTMLElement>({
     compact: load.status === 'error',
     preferredSide,
     onOpen,
-    overComposer,
+    panelSelector,
     children: <ForgeRefCardBody repo={repo} load={load} onOpenLink={onOpenLink} />
   })
 }

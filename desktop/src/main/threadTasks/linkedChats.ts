@@ -219,6 +219,10 @@ export class DesktopLinkedChats {
     return this.store.all().filter(link => sameChat(link.parent, parent)).reverse().map(viewLinkedChat)
   }
 
+  setPulls(projectId: string, threadId: string, pulls: NonNullable<LinkedChat['pulls']>): void {
+    this.store.setPulls(projectId, threadId, pulls)
+  }
+
   listForThread(threadId: string): LinkedChat[] {
     return this.store.all().filter(link => link.parent.threadId === threadId).reverse().map(viewLinkedChat)
   }

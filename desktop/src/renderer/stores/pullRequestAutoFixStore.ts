@@ -1,127 +1,77 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { create } from 'zustand'
-import type { ForgeRefTarget } from '../../shared/forgeReferences'
-import type { AutoFixView } from '../../shared/pullRequestAutoFix'
+import { forgePullKey, type ForgeRefTarget } from '../../shared/forgeReferences'
+import type { AutoFixView, AutoFixViews } from '../../shared/pullRequestAutoFix'
+import { useT } from '../contexts/LocaleContext'
+import { addToast } from './toastStore'
 
-interface InspectedEntry {
-  pullKey: string
-  pull: ForgeRefTarget
-  workspacePath?: string
-  view: AutoFixView | null
-}
-
-interface AutoFixStore {
-  views: Record<string, AutoFixView>
-  watchedViews: Record<string, AutoFixView>
-  inspected: Record<string, InspectedEntry>
-  setEnabled: ((threadId: string, enabled: boolean) => Promise<void>) | null
-}
-
-function pullTargetKey(pull: ForgeRefTarget): string {
-  return `${pull.provider}|${pull.host.toLowerCase()}|${pull.path.toLowerCase()}|${pull.number}`
-}
-
-function mergeViews(
-  watched: Record<string, AutoFixView>,
-  inspected: Record<string, InspectedEntry>
-): Record<string, AutoFixView> {
-  const merged: Record<string, AutoFixView> = { ...watched }
-  for (const [threadId, entry] of Object.entries(inspected)) {
-    if (!merged[threadId] && entry.view) merged[threadId] = entry.view
-  }
-  return merged
-}
+export const useAutoFixStore = create<{ watchedViews: AutoFixViews }>(() => ({ watchedViews: {} }))
 
 let initialized = false
 
 function ensurePullWatchesSync(): void {
   if (initialized) return
-  const api = typeof window !== 'undefined' ? window.api?.pullWatches : undefined
+  const api = window.api?.pullWatches
   if (!api) return
   initialized = true
-
-  const applyWatched = (watched: Record<string, AutoFixView>): void => {
-    const state = useAutoFixStore.getState()
-    useAutoFixStore.setState({
-      watchedViews: watched,
-      views: mergeViews(watched, state.inspected)
-    })
-    for (const [threadId, entry] of Object.entries(state.inspected)) {
-      if (!watched[threadId]) {
-        void refreshInspected(threadId, entry.pull, entry.workspacePath)
-      }
-    }
-  }
-
-  useAutoFixStore.setState({
-    setEnabled: async (threadId: string, enabled: boolean): Promise<void> => {
-      const entry = useAutoFixStore.getState().inspected[threadId]
-      await api.setEnabled({
-        threadId,
-        enabled,
-        ...(entry ? { pull: entry.pull, workspacePath: entry.workspacePath } : {})
-      })
-    }
-  })
-
-  api.onChanged(applyWatched)
-  void api.getViews().then(applyWatched, () => undefined)
+  const initial = useAutoFixStore.getState().watchedViews
+  api.onChanged(watchedViews => useAutoFixStore.setState({ watchedViews }))
+  void api.getViews().then(watchedViews => {
+    if (useAutoFixStore.getState().watchedViews === initial) useAutoFixStore.setState({ watchedViews })
+  }, () => undefined)
 }
 
-async function refreshInspected(threadId: string, pull: ForgeRefTarget, workspacePath?: string): Promise<void> {
-  const api = typeof window !== 'undefined' ? window.api?.pullWatches : undefined
-  if (!api) return
-  const pullKey = pullTargetKey(pull)
-  try {
-    const view = await api.inspect({ threadId, pull })
-    const state = useAutoFixStore.getState()
-    const current = state.inspected[threadId]
-    if (current && current.pullKey !== pullKey) return
-    const nextInspected: Record<string, InspectedEntry> = {
-      ...state.inspected,
-      [threadId]: { pullKey, pull, workspacePath, view }
-    }
-    useAutoFixStore.setState({
-      inspected: nextInspected,
-      views: mergeViews(state.watchedViews, nextInspected)
-    })
-  } catch {
-  }
-}
-
-export function inspectThreadPullAutoFix(threadId: string, pull: ForgeRefTarget, workspacePath?: string): void {
-  ensurePullWatchesSync()
-  const pullKey = pullTargetKey(pull)
-  const state = useAutoFixStore.getState()
-  const nextInspected: Record<string, InspectedEntry> = {
-    ...state.inspected,
-    [threadId]: {
-      pullKey,
-      pull,
-      workspacePath,
-      view: state.inspected[threadId]?.pullKey === pullKey ? state.inspected[threadId].view : null
-    }
-  }
-  useAutoFixStore.setState({
-    inspected: nextInspected,
-    views: mergeViews(state.watchedViews, nextInspected)
-  })
-  void refreshInspected(threadId, pull, workspacePath)
+export function useThreadWatches(threadId: string | null | undefined) {
+  useEffect(ensurePullWatchesSync, [])
+  return useAutoFixStore(state => threadId ? state.watchedViews[threadId] : undefined)
 }
 
 export function useAutoFixWaiting(threadId: string): boolean {
-  useEffect(() => {
-    ensurePullWatchesSync()
-  }, [])
-  return useAutoFixStore((state) => {
-    const view = state.views[threadId]
-    return view?.kind === 'on' && (view.progress.state === 'waiting' || view.progress.state === 'paused')
-  })
+  const watches = useThreadWatches(threadId)
+  return watches?.some(({ progress }) => progress.state === 'waiting' || progress.state === 'paused') ?? false
 }
 
-export const useAutoFixStore = create<AutoFixStore>(() => ({
-  views: {},
-  watchedViews: {},
-  inspected: {},
-  setEnabled: null
-}))
+const inspections = new Map<string, Promise<AutoFixView | null>>()
+
+export function usePullAutoFix(threadId: string, pull: ForgeRefTarget | null, workspacePath?: string): {
+  view: AutoFixView | null
+  toggle: () => void
+} {
+  const t = useT()
+  const watches = useThreadWatches(threadId)
+  const key = pull && forgePullKey(pull)
+  const own = watches?.find(watch => forgePullKey(watch.pull) === key)
+  const owner = useAutoFixStore(state => key && Object.keys(state.watchedViews).find(id =>
+    state.watchedViews[id].some(watch => forgePullKey(watch.pull) === key)))
+  const [inspection, setInspection] = useState<{ id: string; view: AutoFixView | null }>()
+  const id = `${threadId}:${key}:${owner ?? ''}`
+  const { provider, host, path, number } = pull ?? {}
+
+  useEffect(() => {
+    if (owner === threadId || !provider || !host || !path || !number) return
+    let active = true
+    let request = inspections.get(id)
+    if (!request) {
+      request = window.api.pullWatches.inspect({ threadId, pull: { provider, host, path, number, kind: 'pull' } })
+        .catch(() => null).finally(() => inspections.delete(id))
+      inspections.set(id, request)
+    }
+    void request.then(view => {
+      if (active) setInspection({ id, view })
+    })
+    return () => { active = false }
+  }, [id, threadId, owner, provider, host, path, number])
+
+  const view: AutoFixView | null = own ? { kind: 'on', progress: own.progress }
+    : inspection?.id === id && inspection.view?.kind !== 'on' ? inspection.view : null
+  const toggle = (): void => {
+    if (!pull) return
+    const { provider, host, path, number } = pull
+    void window.api.pullWatches.setEnabled({
+      threadId, enabled: !own, workspacePath, pull: { provider, host, path, number, kind: 'pull' }
+    }).catch((error: unknown) => {
+      addToast(t('autoFix.failed', { error: error instanceof Error ? error.message : String(error) }), 'error')
+    })
+  }
+  return { view, toggle }
+}

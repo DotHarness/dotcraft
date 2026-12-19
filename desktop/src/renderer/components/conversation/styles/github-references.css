@@ -247,18 +247,3 @@
 .dc-gh-glyph__ci[data-checks='passing'] { background: var(--success-text); }
 .dc-gh-glyph__ci[data-checks='failing'] { background: var(--error-text); }
 .dc-gh-glyph__ci[data-checks='pending'] { background: var(--warning-text); }
-
-.dc-gh-branch-pill {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 999px;
-  color: var(--composer-footer-text);
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-  cursor: var(--cursor-interaction);
-}

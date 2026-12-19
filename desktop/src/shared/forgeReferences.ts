@@ -144,6 +144,10 @@ export function parseForgeRefUrl(href: string | null | undefined): ForgeRefTarge
   return isForgeRefTarget(target) ? target : null
 }
 
+export function forgePullKey(pull: ForgeRefTarget): string {
+  return `${pull.provider}|${pull.host}/${pull.path}!${pull.number}`.toLowerCase()
+}
+
 export function forgeRefUrl(target: ForgeRefTarget): string {
   if (target.provider === 'github') {
     return `https://${GITHUB_HOST}/${target.path}/${target.kind === 'pull' ? 'pull' : 'issues'}/${target.number}`

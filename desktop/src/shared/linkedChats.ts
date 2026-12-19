@@ -1,3 +1,5 @@
+import type { ForgePullSummary } from './forgeReferences'
+
 export type LinkedChatOutcome = 'completed' | 'failed' | 'stopped'
 export type LinkedChatStatus = 'idle' | 'running' | 'waitingForInput' | LinkedChatOutcome
 export type LinkedChatRequest = 'approval' | 'input' | 'planConfirmation'
@@ -28,6 +30,7 @@ export interface LinkedChatSummary {
   followed?: true
   unread?: true
   git?: LinkedChatGit
+  pulls?: ForgePullSummary[]
   createdAt: string
 }
 

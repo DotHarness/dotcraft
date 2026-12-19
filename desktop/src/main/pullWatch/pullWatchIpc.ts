@@ -1,10 +1,12 @@
 import { BrowserWindow, ipcMain } from 'electron'
-import { isForgeRefTarget, type ForgeRefTarget } from '../../shared/forgeReferences'
-import { normalizePullRequestAutoFixSettings, type AutoFixView } from '../../shared/pullRequestAutoFix'
+import { isForgeRefTarget } from '../../shared/forgeReferences'
+import { normalizePullRequestAutoFixSettings, type AutoFixView, type AutoFixViews } from '../../shared/pullRequestAutoFix'
+import type { RemovedThreadPulls } from '../../shared/threadPulls'
 import type { DesktopApplicationServices } from '../desktopApplicationServices'
 import { sendDesktopAppServerRequest } from '../desktopRuntimeThreadTools'
 import { threadProjectForEntry } from '../windows/windowThreadProjects'
 import type { WorkspaceConnectionEntry } from '../windows/windowTypes'
+import { resolvePullCheckout } from './pullWatchTool'
 
 function findEntryForThread(
   app: DesktopApplicationServices,
@@ -36,7 +38,7 @@ function findEntryForThread(
 }
 
 export function registerPullWatchIpc(app: DesktopApplicationServices): void {
-  ipcMain.handle('pullWatches:views', (): Record<string, AutoFixView> => app.pullWatches.getViews())
+  ipcMain.handle('pullWatches:views', (): AutoFixViews => app.pullWatches.getViews())
 
   ipcMain.handle('pullWatches:inspect', async (_event, params: unknown): Promise<AutoFixView | null> => {
     if (!params || typeof params !== 'object') return null
@@ -45,6 +47,22 @@ export function registerPullWatchIpc(app: DesktopApplicationServices): void {
       return null
     }
     return app.pullWatches.inspectPull(threadId, pull)
+  })
+
+  ipcMain.handle('forge:removed-thread-pulls', (): RemovedThreadPulls => app.removedPulls.view())
+
+  ipcMain.handle('forge:set-thread-pull-removed', (_event, params: unknown): void => {
+    const { threadId, pull, removed } = (params ?? {}) as { threadId?: unknown; pull?: unknown; removed?: unknown }
+    if (typeof threadId !== 'string' || !threadId.trim() || typeof removed !== 'boolean'
+      || !isForgeRefTarget(pull) || pull.kind !== 'pull') {
+      throw new Error('Invalid pull request.')
+    }
+    if (removed) {
+      app.removedPulls.remove(threadId, pull)
+      app.pullWatches.disable(threadId, pull)
+    } else {
+      app.removedPulls.restore(threadId, pull)
+    }
   })
 
   ipcMain.handle('pullWatches:set-enabled', async (event, params: unknown): Promise<void> => {
@@ -58,12 +76,12 @@ export function registerPullWatchIpc(app: DesktopApplicationServices): void {
     if (typeof threadId !== 'string' || !threadId.trim() || typeof enabled !== 'boolean') {
       throw new Error('Invalid Auto-fix request.')
     }
-    if (!enabled) {
-      app.pullWatches.disable(threadId)
-      return
-    }
     if (!isForgeRefTarget(pull) || pull.kind !== 'pull') {
       throw new Error('Missing pull request target.')
+    }
+    if (!enabled) {
+      app.pullWatches.disable(threadId, pull)
+      return
     }
     const owner = BrowserWindow.fromWebContents(event.sender)
     const found = findEntryForThread(
@@ -75,18 +93,15 @@ export function registerPullWatchIpc(app: DesktopApplicationServices): void {
     if (!found) throw new Error('Chat workspace is not connected.')
     const { runtime, entry } = found
     const project = threadProjectForEntry(runtime, entry)
-    const threadObj = entry.threads.find(item => item && typeof item === 'object' && (item as { id?: string }).id === threadId) as { displayName?: string } | undefined
+    const target = await resolvePullCheckout({
+      workspacePath: entry.workspacePath,
+      project,
+      remote: entry.kind === 'remote',
+      request: (method, requestParams) => entry.client.sendRequest(method, requestParams)
+    }, threadId, pull)
     const prefs = normalizePullRequestAutoFixSettings(app.settings.pullRequestAutoFix)
     await app.pullWatches.enable({
-      chat: {
-        threadId,
-        projectId: project.id,
-        projectName: project.name,
-        workspacePath: entry.workspacePath,
-        title: threadObj?.displayName?.trim() || threadId,
-        ...(entry.kind === 'remote' ? { remote: true } : {})
-      },
-      pull: pull as ForgeRefTarget,
+      ...target,
       reach: prefs.reach,
       connection: {
         projectId: project.id,

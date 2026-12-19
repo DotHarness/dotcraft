@@ -10,7 +10,7 @@ import type { PullWatch } from './pullWatchStore'
 export const DESKTOP_PULL_REQUEST_AUTO_FIX_CONTEXT_KEY = 'desktop.pullRequestAutoFix'
 
 export interface PullWatchesContextSource {
-  watchForThread(threadId: string): PullWatch | undefined
+  watchesForThread(threadId: string): PullWatch[]
   getPreferences(): { newPullRequests: AutoFixNewPullRequests; reach: AutoFixReach }
 }
 
@@ -23,11 +23,8 @@ export function setDesktopPullWatchesSource(next: PullWatchesContextSource | nul
 export function pullRequestAutoFixContextFingerprint(threadId: string): string {
   if (!source) return ''
   const prefs = source.getPreferences()
-  const watch = threadId ? source.watchForThread(threadId) : undefined
-  const watchKey = watch
-    ? `${watch.url}|${watch.reach}|${watch.progress.state}|${'reason' in watch.progress ? watch.progress.reason : ''}`
-    : ''
-  return `${prefs.newPullRequests}|${prefs.reach}|${watchKey}`
+  const watches = threadId ? source.watchesForThread(threadId) : []
+  return JSON.stringify([prefs.newPullRequests, prefs.reach, watches.map(({ url, reach, progress }) => [url, reach, progress])])
 }
 
 export function pullRequestAutoFixAdditionalContext(
@@ -37,7 +34,7 @@ export function pullRequestAutoFixAdditionalContext(
   const prefs = source.getPreferences()
   const newPullRequests = prefs.newPullRequests ?? DEFAULT_AUTO_FIX_NEW_PULL_REQUESTS
   const reach = prefs.reach ?? DEFAULT_AUTO_FIX_REACH
-  const watch = threadId ? source.watchForThread(threadId) : undefined
+  const watches = threadId ? source.watchesForThread(threadId) : []
 
   const lines: string[] = [
     'Pull Request Auto-fix:',
@@ -48,12 +45,12 @@ export function pullRequestAutoFixAdditionalContext(
   if (newPullRequests === 'ask') {
     lines.push('- After you open a pull request, end the Turn by asking once in WrapUp whether to turn on Auto-fix (unless a more important decision takes the box). Ask at most once per pull request.')
   } else if (newPullRequests === 'on') {
-    lines.push(`- The person's setting turns Auto-fix on automatically for new pull requests (reach: ${reach}). Right after opening a pull request, call SetPullRequestAutoFix with enabled: true, pullRequest set to its number, and reach: "${reach}", then say so in your reply.`)
+    lines.push(`- The person's setting turns Auto-fix on automatically for new pull requests (reach: ${reach}). Right after opening a pull request, call SetPullRequestAutoFix with enabled: true, url set to its URL, and reach: "${reach}", then say so in your reply.`)
   } else {
     lines.push('- The person chose not to be asked about Auto-fix when a pull request opens; do not mention Auto-fix unless they ask.')
   }
 
-  if (watch) {
+  for (const watch of watches) {
     const label = forgeRefNumberLabel(watch.pull)
     const state = 'reason' in watch.progress ? `${watch.progress.state} (${watch.progress.reason})` : watch.progress.state
     lines.push(`- Currently watching ${label} (${watch.url}), reach: ${watch.reach}, state: ${state}.`)

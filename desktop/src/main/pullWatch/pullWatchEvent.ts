@@ -123,6 +123,7 @@ function describeFindings(watch: PullWatch, { commit, baseRef, failedChecks, con
   const safeBase = safeBranchRef(baseRef)
   const forgeName = pull.provider === 'github' ? 'GitHub' : 'GitLab'
   const meta = [`Commit: ${commit}`, ...(safeBase ? [`Base branch: ${safeBase}`] : [])]
+  if (watch.chat.checkoutPath) meta.push(`Checkout: ${sanitizeInline(watch.chat.checkoutPath)}`)
   const sections: string[] = [meta.join('\n')]
 
   if (conflict) {

@@ -1,4 +1,4 @@
-import { forgeRefNumberLabel, type ForgeRefTarget } from '../../shared/forgeReferences'
+import { forgeRefNumberLabel, isForgeRefNumber, parseForgeRefUrl, sameForgeRepo, type ForgeRefTarget } from '../../shared/forgeReferences'
 import {
   AUTO_FIX_REACHES,
   DEFAULT_AUTO_FIX_NEW_PULL_REQUESTS,
@@ -8,12 +8,11 @@ import {
 } from '../../shared/pullRequestAutoFix'
 import { DESKTOP_TURN_TRIGGERS } from '../../shared/turnTriggers'
 import type { DynamicToolCallResult } from '../desktopRuntimeThreadTools'
-import { forgeReferences, parseForgeRemoteUrl } from '../forgeReferences'
-import { runGitCommand } from '../gitCommand'
+import { branchPull, threadRepositories, type PullRepository, type PullThread } from '../threadPulls/repositories'
 import type { ThreadTaskConnection } from '../threadTasks/childThreads'
 import { personTookPart, type OriginTurn } from '../threadTasks/turnOrigins'
 import type { DesktopPullWatches } from './pullWatchService'
-import type { PullWatch } from './pullWatchStore'
+import type { PullWatch, PullWatchChat } from './pullWatchStore'
 
 export const SET_PULL_REQUEST_AUTO_FIX_TOOL = 'SetPullRequestAutoFix'
 
@@ -27,7 +26,11 @@ export const SET_PULL_REQUEST_AUTO_FIX_PROPERTIES = {
   },
   pullRequest: {
     type: 'integer',
-    description: "Optional pull request or merge request number in this workspace's origin repository. Defaults to the current branch's pull request."
+    description: 'Pull request or merge request number. Defaults to the sole watch or unique branch request.'
+  },
+  url: {
+    type: 'string',
+    description: 'Pull request or merge request URL instead of a number. Required for ambiguous targets.'
   },
   reach: {
     type: 'string',
@@ -37,15 +40,10 @@ export const SET_PULL_REQUEST_AUTO_FIX_PROPERTIES = {
 }
 
 const REACH_RANK: Record<AutoFixReach, number> = { fix: 0, push: 1, reply: 2 }
+const AMBIGUOUS_PULL = 'More than one pull request could match. Specify the pull request URL.'
 
 interface CallingTurnWire extends OriginTurn {
   id?: string
-}
-
-interface ThreadReadWire {
-  displayName?: string | null
-  gitInfo?: { branch?: string | null; originUrl?: string | null } | null
-  worktree?: { branchName?: string | null; path?: string | null } | null
 }
 
 export interface PullWatchToolHost {
@@ -101,35 +99,68 @@ async function isAuthorizedByPerson(
   }
 }
 
-async function currentGitBranch(cwd: string): Promise<string | null> {
-  try {
-    const branch = (await runGitCommand(cwd, ['rev-parse', '--abbrev-ref', 'HEAD'])).stdout.trim()
-    return branch && branch !== 'HEAD' ? branch : null
-  } catch {
-    return null
-  }
+type PullSelector = ForgeRefTarget | number | undefined
+
+async function matchingBranches(repositories: PullRepository[], number?: number) {
+  const branches = await Promise.all(repositories.map(async repository => {
+    const pull = await branchPull(repository)
+    if (!pull || pull.state === 'closed' || pull.state === 'merged' || !sameForgeRepo(repository.repo, pull) || (number !== undefined && pull.number !== number)) return null
+    return { repository, number: pull.number }
+  }))
+  return branches.filter(match => match !== null)
 }
 
-async function resolvePullTarget(
-  thread: ThreadReadWire,
-  workspacePath: string,
-  pullRequestNumber: number | undefined
-): Promise<ForgeRefTarget> {
-  const effectivePath = thread.worktree?.path?.trim() || workspacePath
-  const repo = (thread.gitInfo?.originUrl ? parseForgeRemoteUrl(thread.gitInfo.originUrl) : null)
-    ?? (await forgeReferences.getWorkspaceRepo(effectivePath))
-  if (!repo) throw new Error('This workspace does not have a GitHub or GitLab origin remote.')
+async function selectCheckout(repositories: PullRepository[], selector: PullSelector) {
+  const candidates = typeof selector === 'object'
+    ? repositories.filter(({ repo }) => sameForgeRepo(repo, selector))
+    : repositories
+  if (!candidates.length) throw new Error('No matching repository checkout is available in this chat.')
 
-  if (pullRequestNumber !== undefined) {
-    return { ...repo, kind: 'pull', number: pullRequestNumber }
+  const number = typeof selector === 'number' ? selector : selector?.number
+  if (number !== undefined && candidates.length === 1) return { repository: candidates[0], number }
+
+  const matches = await matchingBranches(candidates, number)
+  if (matches.length === 1) return matches[0]
+  if (typeof selector === 'object') throw new Error('Could not identify a single checkout for this pull request.')
+  if (!matches.length && number === undefined) throw new Error('No pull request found for the current branches.')
+  throw new Error(AMBIGUOUS_PULL)
+}
+
+async function readPullWorkspace(connection: ThreadTaskConnection, threadId: string) {
+  const { thread } = await connection.request<{ thread?: PullThread & { displayName?: string | null } }>('thread/read', { threadId })
+  if (!thread) throw new Error('Chat not found.')
+
+  const { workspacePath, project, remote } = connection
+  const workspace = remote ? undefined : connection.getProjectWorkspace?.()
+  const repositories = await threadRepositories(thread, {
+    workspacePath,
+    primaryFolder: workspace?.cwd ?? project?.primaryFolder,
+    secondaryFolders: workspace?.runtimeWorkspaceRoots.filter(root => root !== workspace.cwd) ?? project?.secondaryFolders,
+    remote
+  })
+  return { repositories, title: thread.displayName?.trim() || threadId }
+}
+
+export async function resolvePullCheckout(
+  connection: ThreadTaskConnection,
+  threadId: string,
+  selector: PullSelector
+): Promise<{ chat: PullWatchChat; pull: ForgeRefTarget }> {
+  const { workspacePath, project, remote } = connection
+  const { repositories, title } = await readPullWorkspace(connection, threadId)
+  const { repository, number } = await selectCheckout(repositories, selector)
+  return {
+    chat: {
+      threadId,
+      projectId: project?.id ?? workspacePath,
+      projectName: project?.name ?? workspacePath,
+      workspacePath,
+      checkoutPath: repository.checkoutPath,
+      title,
+      ...(remote ? { remote: true } : {})
+    },
+    pull: { ...repository.repo, kind: 'pull', number }
   }
-  const branch = thread.worktree?.branchName?.trim()
-    || thread.gitInfo?.branch?.trim()
-    || (await currentGitBranch(effectivePath))
-  if (!branch) throw new Error('Could not determine the current Git branch for this chat.')
-  const branchPull = await forgeReferences.getBranchPullRequest(effectivePath, branch)
-  if (branchPull.status !== 'ready') throw new Error(`No open pull request found for branch '${branch}'.`)
-  return { ...repo, kind: 'pull', number: branchPull.ref.number }
 }
 
 function summarizeWatch(watch: PullWatch): Record<string, unknown> {
@@ -158,47 +189,40 @@ export async function setPullRequestAutoFixTool(
   if (args.reach !== undefined && !isReach(args.reach)) {
     return fail('InvalidArguments', 'reach must be one of: fix, push, reply.')
   }
-  const pullNumber = args.pullRequest === undefined ? undefined
-    : typeof args.pullRequest === 'number' && Number.isInteger(args.pullRequest) && args.pullRequest > 0
-      ? args.pullRequest
-      : null
-  if (pullNumber === null) {
+  if (args.pullRequest !== undefined && !isForgeRefNumber(args.pullRequest)) {
     return fail('InvalidArguments', 'pullRequest must be a positive integer.')
+  }
+  if (args.url !== undefined && args.pullRequest !== undefined) {
+    return fail('InvalidArguments', 'Specify either url or pullRequest.')
+  }
+  const urlTarget = typeof args.url === 'string' ? parseForgeRefUrl(args.url) : null
+  if (args.url !== undefined && urlTarget?.kind !== 'pull') {
+    return fail('InvalidArguments', 'url must be a pull request or merge request URL.')
   }
 
   const { pullWatches } = host
+  const matches = pullWatches.watchesForThread(threadId).filter(({ pull }) => urlTarget
+    ? sameForgeRepo(pull, urlTarget) && pull.number === urlTarget.number
+    : args.pullRequest === undefined || pull.number === args.pullRequest
+  )
+  if (matches.length > 1) return fail('AmbiguousPullRequest', AMBIGUOUS_PULL)
+  const existing = matches[0]
   if (!args.enabled) {
-    const removed = pullWatches.disable(threadId)
-    return ok({ enabled: false, stopped: removed })
+    const stopped = existing ? pullWatches.disable(threadId, existing.pull) : false
+    return ok({ enabled: false, stopped })
   }
 
   const prefs = host.getPreferences()
   const defaultReach = prefs.reach ?? DEFAULT_AUTO_FIX_REACH
   const newPullRequests = prefs.newPullRequests ?? DEFAULT_AUTO_FIX_NEW_PULL_REQUESTS
-  const existing = pullWatches.watchForThread(threadId)
   const targetReach: AutoFixReach = args.reach ?? existing?.reach ?? defaultReach
-
-  const threadRes = await connection.request<{ thread?: ThreadReadWire }>('thread/read', { threadId })
-  const thread = threadRes.thread ?? {}
-  let target: ForgeRefTarget
-  try {
-    target = await resolvePullTarget(thread, connection.workspacePath, pullNumber)
-  } catch (error) {
-    return fail('PullRequestNotFound', error instanceof Error ? error.message : String(error))
-  }
-
-  const sameWatchedPull = existing !== undefined
-    && existing.pull.provider === target.provider
-    && existing.pull.host.toLowerCase() === target.host.toLowerCase()
-    && existing.pull.path.toLowerCase() === target.path.toLowerCase()
-    && existing.pull.number === target.number
-  const narrowingOnly = sameWatchedPull && REACH_RANK[targetReach] <= REACH_RANK[existing.reach]
+  const narrowingOnly = existing && REACH_RANK[targetReach] <= REACH_RANK[existing.reach]
 
   if (!narrowingOnly) {
     const { authorized, isAutoFixTurn } = await isAuthorizedByPerson(connection, threadId, caller.turnId)
     const allowedByStandingSetting = !isAutoFixTurn
       && newPullRequests === 'on'
-      && !sameWatchedPull
+      && !existing
       && REACH_RANK[targetReach] <= REACH_RANK[defaultReach]
     if (!authorized && !allowedByStandingSetting) {
       return fail(
@@ -208,26 +232,27 @@ export async function setPullRequestAutoFixTool(
     }
   }
 
-  if (sameWatchedPull) {
-    const updated = pullWatches.setReach(threadId, targetReach)!
-    return ok(summarizeWatch(updated))
+  let target: { chat: PullWatchChat; pull: ForgeRefTarget }
+  try {
+    if (existing) {
+      if (args.pullRequest !== undefined) {
+        const { repositories } = await readPullWorkspace(connection, threadId)
+        const others = repositories.filter(({ repo }) => !sameForgeRepo(repo, existing.pull))
+        const conflicts = await matchingBranches(others, args.pullRequest)
+        if (conflicts.length) return fail('AmbiguousPullRequest', AMBIGUOUS_PULL)
+      }
+      const updated = pullWatches.setReach(threadId, existing.pull, targetReach)
+      return updated ? ok(summarizeWatch(updated)) : fail('PullRequestNotFound', 'This pull request is no longer watched.')
+    }
+    target = await resolvePullCheckout(connection, threadId, urlTarget ?? args.pullRequest)
+  } catch (error) {
+    return fail('PullRequestNotFound', error instanceof Error ? error.message : String(error))
   }
-
-  const projectId = connection.project?.id ?? connection.workspacePath
-  const projectName = connection.project?.name ?? connection.workspacePath
   try {
     const watch = await pullWatches.enable({
-      chat: {
-        threadId,
-        projectId,
-        projectName,
-        workspacePath: connection.workspacePath,
-        title: thread.displayName?.trim() || threadId,
-        ...(connection.remote ? { remote: true } : {})
-      },
-      pull: target,
+      ...target,
       reach: targetReach,
-      connection: { projectId, request: (method, params) => connection.request(method, params) }
+      connection: { projectId: target.chat.projectId, request: (method, params) => connection.request(method, params) }
     })
     return ok(summarizeWatch(watch))
   } catch (error) {

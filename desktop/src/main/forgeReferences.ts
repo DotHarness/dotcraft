@@ -95,11 +95,11 @@ export function createForgeReferenceService(deps: ForgeReferenceDeps = {}) {
     return request
   }
 
-  async function getWorkspaceRepo(workspacePath: string): Promise<ForgeRepo | null> {
+  async function getWorkspaceRepo(workspacePath: string, refresh = false): Promise<ForgeRepo | null> {
     if (typeof workspacePath !== 'string' || !workspacePath.trim()) return null
     const key = workspacePath.trim()
     const entry = origins.get(key)
-    if (entry && entry.expiresAt > now()) return entry.value
+    if (!refresh && entry && entry.expiresAt > now()) return entry.value
     const remote = await readOrigin(key)
     const repo = remote ? parseForgeRemoteUrl(remote) : null
     origins.set(key, { value: repo, expiresAt: now() + SUCCESS_TTL_MS })
@@ -119,23 +119,22 @@ export function createForgeReferenceService(deps: ForgeReferenceDeps = {}) {
     return cached(key, SUCCESS_TTL_MS, () => readers[valid.provider].readRef(valid))
   }
 
-  function repoBranchPullRequest(repo: ForgeRepo, branchName: string): Promise<ForgeBranchPullResult> {
+  function repoBranchPullRequest(repo: ForgeRepo, branch: unknown): Promise<ForgeBranchPullResult> {
+    const branchName = validBranch(branch)
+    if (!branchName) return Promise.resolve({ status: 'none' })
     return cached(`branch:${repoKey(repo)}:${branchName}`, BRANCH_SUCCESS_TTL_MS, () =>
       readers[repo.provider].readBranchPull(repo, branchName)
     )
   }
 
   async function getBranchPullRequest(workspacePath: string, branch: unknown): Promise<ForgeBranchPullResult> {
-    const branchName = validBranch(branch)
-    if (!branchName) return { status: 'none' }
     const repo = await getWorkspaceRepo(workspacePath)
-    return repo ? repoBranchPullRequest(repo, branchName) : { status: 'none' }
+    return repo ? repoBranchPullRequest(repo, branch) : { status: 'none' }
   }
 
   function getOriginBranchPullRequest(originUrl: unknown, branch: unknown): Promise<ForgeBranchPullResult> {
-    const branchName = validBranch(branch)
     const repo = typeof originUrl === 'string' ? parseForgeRemoteUrl(originUrl) : null
-    return branchName && repo ? repoBranchPullRequest(repo, branchName) : Promise.resolve({ status: 'none' })
+    return repo ? repoBranchPullRequest(repo, branch) : Promise.resolve({ status: 'none' })
   }
 
   function getAuthorAvatar(host: unknown, url: unknown): Promise<string | null> {
@@ -147,7 +146,7 @@ export function createForgeReferenceService(deps: ForgeReferenceDeps = {}) {
     return readers[target.provider].readPullSnapshot(target)
   }
 
-  return { getReferenceSummary, getBranchPullRequest, getOriginBranchPullRequest, getWorkspaceRepo, getAuthorAvatar, readPullSnapshot }
+  return { getReferenceSummary, getBranchPullRequest, getOriginBranchPullRequest, getWorkspaceRepo, getAuthorAvatar, readPullSnapshot, repoBranchPullRequest }
 }
 
 export const forgeReferences = createForgeReferenceService()

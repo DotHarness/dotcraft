@@ -7,7 +7,8 @@ import { type IpcHandlerCallbacks } from '../ipcBridge'
 import { resolveDotCraftRuntimeTools } from '../ripgrepRuntime'
 import { registerLocalProject } from '../localProjectOperations'
 import { applyConductorModel } from '../threadTasks/ownedThreadsWindow'
-import { forgetLocalProject } from '../settings'
+import { forgetLocalProject, getLocalProjectDetails } from '../settings'
+import { discoverThreadPulls } from '../threadPulls/discovery'
 import { viewerBrowserManager } from '../viewerBrowser'
 import { invalidateForegroundFileAccess, revokeAllWindowFileAccess } from '../windowFileAccess'
 import { hasRemoteEndpointArg } from '../workspaceArgs'
@@ -130,6 +131,19 @@ export function buildCallbacks(ctx: DesktopWindowRuntime): IpcHandlerCallbacks {
     getHubClient: () => ctx.app.createHubClient(ctx.settings),
     localImportAvailable: !hasRemoteEndpointArg(ctx.argv),
     getLocalProjectPaths: () => ctx.app.localProjects.list().map((project) => project.path),
+    getThreadPulls: async (threadId, connectionKey) => {
+      const entry = ctx.workspaceConnections.get(connectionKey)
+      if (!entry?.connected || entry.kind === 'chat') return []
+      const { workspacePath } = entry
+      const project = entry.kind === 'local' ? getLocalProjectDetails(ctx.settings, workspacePath) : undefined
+      const watches = ctx.app.pullWatches.watchesForThread(threadId).map(watch => watch.pull)
+      const pulls = await discoverThreadPulls(entry.client, threadId, {
+        workspacePath, primaryFolder: project?.primaryFolder, secondaryFolders: project?.secondaryFolders,
+        remote: entry.kind === 'remote'
+      }, watches, ctx.app.removedPulls)
+      ctx.app.tasks.linkedChats?.setPulls(entry.projectId, threadId, pulls)
+      return pulls
+    },
     getWorkspaceProjects: ctx.getWorkspaceProjectsPayload,
     removeProject: async (workspacePath: string) => {
       if (ctx.isWorkspaceForeground(workspacePath)) {

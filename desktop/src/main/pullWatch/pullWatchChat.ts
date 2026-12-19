@@ -3,10 +3,12 @@ import { parsePullRequestEvent } from '../../shared/pullRequestEvent'
 import { WRAP_UP_TOOL } from '../../shared/wrapUp'
 import { turnWrapUp, type LinkedTurnItem } from '../threadTasks/linkedChatReports'
 import { personTookPart } from '../threadTasks/turnOrigins'
+import type { PullThread } from '../threadPulls/repositories'
 import type { PullWatch } from './pullWatchStore'
 
 const TURN_PAGE_SIZE = 20
 const MAX_TURN_PAGES = 5
+const STALE_EVENT_MS = 60_000
 
 export interface PullWatchConnection {
   projectId: string
@@ -27,12 +29,12 @@ interface QueuedInputWire {
   triggerKind?: string | null
 }
 
-interface ThreadWire {
+interface ThreadWire extends PullThread {
   status?: string
   displayName?: string | null
   attachedToThreadId?: string | null
   source?: { kind?: string } | null
-  configuration?: { mode?: string } | null
+  configuration?: { mode?: string; cwd?: string | null } | null
   queuedInputs?: QueuedInputWire[]
   runtime?: {
     activeTurnId?: string | null
@@ -64,7 +66,7 @@ export interface ChatState {
   endedTurnId?: string
 }
 
-export type ChatRead = { status: 'read'; chat: ChatState } | { status: 'gone' } | { status: 'unsupported' }
+export type ChatRead = { status: 'read'; chat: ChatState; thread: PullThread } | { status: 'gone' } | { status: 'unsupported' }
 
 export async function readWatchingChat(
   connection: PullWatchConnection,
@@ -109,16 +111,49 @@ export async function readWatchingChat(
 
   return {
     status: 'read',
+    thread,
     chat: {
       title: thread.displayName?.trim() || watch.chat.title,
       idle,
-      free: idle && thread.configuration?.mode !== 'plan' && queued.every(input => Boolean(input.triggerKind?.trim())),
+      free: idle && (!latest || hasEnded(latest)) && thread.configuration?.mode !== 'plan' && queued.length === 0,
       eventQueued: queued.some(matchesQueuedEvent),
       ...(matchedTurn ? { eventTurn: toOutcome(matchedTurn) } : {}),
       personTookPart: fresh.some(personTookPart),
       ...(latest ? { latest: toOutcome(latest) } : {}),
       endedTurnId: (latest && hasEnded(latest) ? latest : fresh.find(hasEnded))?.id ?? watch.seenTurnId
     }
+  }
+}
+
+export function updateWatchFromChat(
+  watch: PullWatch,
+  chat: ChatState,
+  commit: string,
+  hasFindings: boolean,
+  now: number
+): void {
+  watch.chat.title = chat.title
+  watch.seenTurnId = chat.endedTurnId
+  if (chat.personTookPart) watch.waiting = undefined
+
+  const { eventTurn, latest } = chat
+  if (watch.event && eventTurn) {
+    if (eventTurn.ended) {
+      watch.event = undefined
+      if (eventTurn.failed) {
+        watch.waiting = { reason: 'turnFailed', turnId: eventTurn.id, commit }
+      } else if (eventTurn.blockingQuestion) {
+        watch.waiting = { reason: 'question', turnId: eventTurn.id, commit }
+      }
+    } else {
+      watch.event.turnId = eventTurn.id
+    }
+  } else if (watch.event && !chat.eventQueued && now - watch.event.sentAt >= STALE_EVENT_MS) {
+    watch.event = undefined
+  }
+
+  if (hasFindings && !watch.event && !watch.waiting && latest?.blockingQuestion) {
+    watch.waiting = { reason: 'question', turnId: latest.id, commit }
   }
 }
 

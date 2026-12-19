@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import type { ForgePullSummary } from '../../shared/forgeReferences'
 import type { LinkedChatGit, LinkedChatOutcome, LinkedChatProgress, LinkedChatRequest, LinkedChatStatus, LinkedChatWait } from '../../shared/linkedChats'
 
 import { linkedChatDetail, type LinkedChatLines } from './linkedChatDetail'
@@ -28,6 +29,7 @@ export interface LinkedChat {
   progress?: LinkedChatProgress
   unread?: true
   git?: LinkedChatGit
+  pulls?: ForgePullSummary[]
   backgroundTerminals?: number
   createdAt: string
 }
@@ -72,6 +74,7 @@ export function viewLinkedChat(link: StoredLinkedChat): LinkedChat {
     ...(progress ? { progress: { ...progress } } : {}),
     ...(unread ? { unread } : {}),
     ...(git ? { git: { ...git } } : {}),
+    ...(link.pulls?.length ? { pulls: link.pulls } : {}),
     ...(backgroundTerminals ? { backgroundTerminals } : {}),
     createdAt
   }
@@ -137,6 +140,17 @@ export class LinkedChatStore {
     this.links.set(key, link)
     this.save()
     return link
+  }
+
+  setPulls(projectId: string, threadId: string, pulls: ForgePullSummary[]): void {
+    let changed = false
+    for (const link of this.links.values()) {
+      if (link.child.projectId !== projectId || link.child.threadId !== threadId) continue
+      if (JSON.stringify(link.pulls ?? []) === JSON.stringify(pulls)) continue
+      link.pulls = pulls
+      changed = true
+    }
+    if (changed) this.save()
   }
 
   removeLink(link: Pick<LinkedChat, 'parent' | 'child'>): void {

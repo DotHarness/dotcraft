@@ -2,7 +2,7 @@
 
 Auto-fix watches an open pull request on GitHub or merge request on GitLab and wakes the chat that owns its branch whenever checks fail, a merge conflict appears, or a reviewer comments. Waiting uses no model tokens, because Desktop polls the host itself and wakes the agent only when there is something to deal with.
 
-Auto-fix runs in Desktop and uses your signed-in `gh` (GitHub CLI) or `glab` (GitLab CLI) credentials. It works on open or draft pull requests you opened in the project's `origin` repository whose branch lives in that repository and can be pushed to. Pull requests from forks and pull requests opened by someone else cannot be watched.
+Auto-fix runs in Desktop and uses your signed-in `gh` (GitHub CLI) or `glab` (GitLab CLI) credentials. You can watch open or draft requests you created in the `origin` repository of any attached project folder. The source branch must belong to that repository and you must be able to push to it. Pull requests from forks and pull requests opened by someone else cannot be watched.
 
 ## Turn Auto-fix on and off
 
@@ -10,10 +10,12 @@ Auto-fix stays off until you enable it.
 
 - **After opening a pull request:** When the agent opens a pull request, it asks once in the next-step box whether to turn on Auto-fix.
 - **In the chat:** Ask the agent to watch the pull request, stop watching it, or change how far it goes (for example, "watch this PR" or "fix locally without pushing").
-- **From the pull request pill:** Right-click the pull request pill under the composer and toggle **Auto-fix**. Hovering the menu item shows the current state, or why the pull request cannot be watched.
+- **From the Summary:** Open **Summary › Pull requests**, hover over a request, and click its wrench to turn Auto-fix on or off for that request. Hover over the wrench to see the current state, or why Auto-fix is unavailable.
 - **Defaults for new pull requests:** Open **Settings › Pull requests** to choose whether new pull requests ask, turn Auto-fix on automatically, or do nothing, and to set the default reach for future watches.
 
-Each chat watches at most one pull request, and each pull request is watched by at most one chat. Turning Auto-fix on for a pull request already watched elsewhere moves the watch to the current chat.
+A chat can watch several requests and handles them one at a time. If two repositories have the same request number, use the full URL in chat. Turning Auto-fix on here for a request watched elsewhere moves only that watch to this chat.
+
+If a request does not belong in a chat, right-click it in the Summary and choose **Remove from chat**. This also turns off its Auto-fix in that chat. To bring it back, send its link in the chat.
 
 ## Choose how far Auto-fix goes
 
@@ -44,6 +46,7 @@ Auto-fix stops waking the chat and marks it as waiting in the sidebar (and notif
 - A fix turn ends without a new commit while a check is still failing or a conflict remains.
 - A fix turn fails or is stopped.
 - Your `gh` or `glab` sign-in expires or you lose push access to the branch.
+- The watched checkout is missing or points to a different repository. Restore the original checkout to resume.
 
 Send a message in the chat (or push a new commit) to continue. Signing back in to the CLI or restoring push access resumes an access-paused watch automatically.
 

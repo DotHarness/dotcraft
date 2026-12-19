@@ -1,4 +1,5 @@
 import { BrowserWindow } from 'electron'
+import type { ForgePullSummary } from '../shared/forgeReferences'
 import type { ConnectionStatusPayload, RetryConnectionRequest } from '../shared/connectionStatus'
 import type { RemoteStack } from '../shared/dockerDeployments'
 import { normalizeLocale, type AppLocale } from '../shared/locales'
@@ -55,6 +56,7 @@ export interface IpcHandlerCallbacks {
   localImportAvailable?: boolean
   updateSettings: (partial: Partial<AppSettings>) => void | Promise<void>
   getLocalProjectPaths: () => string[]
+  getThreadPulls: (threadId: string, connectionKey: string) => Promise<ForgePullSummary[]>
   getWorkspaceProjects?: () => WorkspaceProjectsPayload
   removeProject?: (workspacePath: string) => Promise<void>
   saveLocalProject?: (params: {

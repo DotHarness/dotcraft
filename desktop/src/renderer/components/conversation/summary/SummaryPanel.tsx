@@ -8,6 +8,7 @@ import { useDesktopPluginRegistry } from '../../../plugins/desktopPluginRegistry
 import { BackgroundTasksSection } from './BackgroundTasksSection'
 import { LinkedChatsSection } from './LinkedChatsSection'
 import { useOwnedThread } from '../../../stores/ownedThreadsStore'
+import { ThreadPullRequests } from './PullRequestsSection'
 import { ScheduledSection } from './ScheduledSection'
 import { ServersSection } from './ServersSection'
 import { SideChatsSection } from './SideChatsSection'
@@ -141,6 +142,7 @@ export function SummaryPanel({
   return (
     <div className="conversation-summary" data-variant={variant}>
       {header}
+      <ThreadPullRequests threadId={threadId} workspacePath={workspacePath ?? undefined} />
 
       {plan ? (
         <Section

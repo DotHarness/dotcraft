@@ -2,6 +2,7 @@ import type { DesktopPluginThreadSurfaceContext } from '@dotcraft/plugin'
 import { useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { useT } from '../../../contexts/LocaleContext'
+import { useThreadPulls } from '../../../stores/threadPulls'
 import { IconButton } from '../../ui/IconButton'
 import { SummaryIcon } from './SummaryIcon'
 import { SummaryPanel } from './SummaryPanel'
@@ -33,8 +34,11 @@ function positionFor(anchor: HTMLElement): PopoverPosition {
 export function SummaryHeaderAction({ context }: { context: DesktopPluginThreadSurfaceContext }): JSX.Element {
   const t = useT()
   const view = useSummaryView()
+  // Keeps the sidebar's pull requests current while the Summary is closed.
+  useThreadPulls(context.threadId)
   const anchorRef = useRef<HTMLSpanElement>(null)
-  const popoverRef = useRef<HTMLDivElement>(null)
+  // React capture also sees presses in the Summary's portaled menus and hover cards.
+  const insidePresses = useRef(new WeakSet<Event>())
   const [position, setPosition] = useState<PopoverPosition | null>(null)
   const panelMode = isPanelLayout(view.layout)
   const popoverShown = view.popoverOpen && !panelMode
@@ -63,14 +67,14 @@ export function SummaryHeaderAction({ context }: { context: DesktopPluginThreadS
     }
     const onPointer = (event: PointerEvent): void => {
       const target = event.target as Node | null
-      if (target && (popoverRef.current?.contains(target) || anchorRef.current?.contains(target))) return
+      if (insidePresses.current.has(event) || anchorRef.current?.contains(target)) return
       setPopoverOpen(false)
     }
     document.addEventListener('keydown', onKey)
-    document.addEventListener('pointerdown', onPointer, true)
+    document.addEventListener('pointerdown', onPointer)
     return () => {
       document.removeEventListener('keydown', onKey)
-      document.removeEventListener('pointerdown', onPointer, true)
+      document.removeEventListener('pointerdown', onPointer)
     }
   }, [popoverShown])
 
@@ -94,7 +98,7 @@ export function SummaryHeaderAction({ context }: { context: DesktopPluginThreadS
       {popoverShown && position
         ? createPortal(
             <div
-              ref={popoverRef}
+              onPointerDownCapture={(event) => insidePresses.current.add(event.nativeEvent)}
               className="conversation-summary-popover"
               role="dialog"
               aria-label={label}
