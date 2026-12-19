@@ -384,10 +384,3 @@
   background: var(--bg-hover-strong);
   color: var(--text-primary);
 }
-
-.menuSample > hr {
-  height: 1px;
-  margin: 3px 4px;
-  border: 0;
-  background: var(--border-subtle);
-}

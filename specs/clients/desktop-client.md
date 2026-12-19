@@ -4,7 +4,7 @@
 |-------|-------|
 | **Version** | 0.22.0 |
 | **Status** | Living |
-| **Date** | 2026-12-19 |
+| **Date** | 2026-12-20 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
 | **Related Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Plugin Architecture](../architecture/plugin-architecture.md), [Hub Architecture](../architecture/hub-architecture.md), [Device Gateway](../protocols/device-gateway.md), [Remote Tool Host](../architecture/remote-tool-host.md), [Goal Design](../features/goal.md), [Session Import](../features/session-import.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
@@ -1164,7 +1164,7 @@ Desktop introduces a few signature features when they become useful, never on fi
 |---|---|---|---|
 | Creator | Entry | Creator mode turns on for a thread ([§5.13](#513-composer-system-actions)) | it has shown once |
 | Subagent models | Readiness | two or more providers are set up and subagents have run from two or more chats. Shows beside the model picker the next time it opens | `SubAgent.Models` is not empty |
-| Conductor model | Readiness | the person opens the model picker in the conductor while it inherits the main model. The coachmark opens Settings → Model providers → Models | the person chooses a custom conductor model or takes the guide action |
+| Conductor model | Readiness | the person opens the model picker in the conductor while it inherits the main model. The coachmark opens Space settings for that conductor | the person chooses a custom conductor model or takes the guide action |
 | Conductor | Readiness | three or more local projects were opened in the last seven days. Checked at the pause after switching projects, never at app start. Shows beside the pinned Conductor entry, never while it is in More, and its action opens the [conductor](../features/conductor.md#6-desktop-surfaces) | the conductor has been opened |
 | Spaces | Readiness | the person is in the conductor for every project, it has replied at least once, it is not paused, and no space exists. Shows under the conversation's title, whose menu offers `New space`, and its action opens [New space](../features/conductor.md#7-spaces) | a space exists or the guide action is taken |
 | Worktrees | Readiness | a new chat's composer in a local Git project can start in a worktree while another chat in that project is running, and no chat there has used a worktree. Shows above the Work locally control, and its action switches the new chat to a worktree | a new chat is switched to a worktree, or a chat in the project uses one |

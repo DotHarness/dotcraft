@@ -5,7 +5,6 @@ import { createProvider, deleteProvider, ProviderExistsError, providerIdExists, 
 import { BrowserDownloadsSettings } from './BrowserDownloadsSettings'
 import { BrowserLinkSettings } from './BrowserLinkSettings'
 import { useLinkPreferencesStore } from '../../stores/linkPreferencesStore'
-import { useConductorModelStore } from '../../stores/conductorModelStore'
 import { BrowserDownloadHistory } from './BrowserDownloadHistory'
 import { BrowserUseDomainDialog } from './BrowserUseDomainDialog'
 import { ProviderEditor, type ProviderTestResultWire } from './providers/ProviderEditor'
@@ -87,7 +86,6 @@ import { WebSearchSettingsGroup } from './panels/webSearch/WebSearchSettingsGrou
 import { AgentSettingsGroup } from './panels/agent/AgentSettingsGroup'
 import { PromptSuggestionsRow } from './panels/PromptSuggestionsRow'
 import { InstantInterruptRow } from './panels/instantInterrupt/InstantInterruptRow'
-import { ConductorModelField } from './panels/subAgentModels/ConductorModelField'
 import { SubAgentDefaultModelField } from './panels/subAgentModels/SubAgentDefaultModelField'
 import { SegmentedControl } from './ui/SegmentedControl'
 import { ProviderListGroup } from './providers/ProviderListGroup'
@@ -850,7 +848,6 @@ export function SettingsView({
         setShowThinkingContent(s.showThinkingContent === true)
         useComposerPreferencesStore.getState().hydrate(s)
         useLinkPreferencesStore.getState().hydrate(s)
-        useConductorModelStore.getState().hydrate(s)
         setBrowserUseApprovalMode((s.browserUse?.approvalMode ?? 'alwaysAsk') as BrowserUseApprovalMode)
         setBrowserUseBlockedDomains([...(s.browserUse?.blockedDomains ?? [])])
         setBrowserUseAllowedDomains([...(s.browserUse?.allowedDomains ?? [])])
@@ -1617,10 +1614,7 @@ export function SettingsView({
                           </div>
                         )}
                         {configManagementEnabled && selectedProviderId && (
-                          <>
-                            <SubAgentDefaultModelField {...defaultModelProps} />
-                            {localConnectionSettingsEnabled && <ConductorModelField {...defaultModelProps} />}
-                          </>
+                          <SubAgentDefaultModelField {...defaultModelProps} />
                         )}
                       </div>
                     </SettingsGroup>

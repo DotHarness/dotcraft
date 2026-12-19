@@ -1,6 +1,6 @@
 import type { LinkedChatSummary } from '../../../shared/linkedChats'
 import { normalizeLocale } from '../../../shared/locales'
-import { isConductorRecord, type OwnedThreadRecord, type RecentFinishedThreadDigest, type RunningThreadDigest } from '../../../shared/ownedThreads'
+import { isAllProjectsConductor, isConductorRecord, type OwnedThreadRecord, type RecentFinishedThreadDigest, type RunningThreadDigest } from '../../../shared/ownedThreads'
 import { loadLinkedChats } from '../../stores/linkedChatsStore'
 import { useOwnedThreadsStore } from '../../stores/ownedThreadsStore'
 import { findConductorByThread, recordConductorCheckIn } from './conductorThread'
@@ -115,9 +115,10 @@ export function createConductorProactiveController(
     try {
       const sinceMs = checkedAtMs > 0 ? checkedAtMs : now - RECENT_FINISHED_LOOKBACK_MS
       const conductors = listConductors()
-      const coveredProjectIds = conductor.scope ? [] : projectsCoveredBySpaces(conductors)
+      const projects = isAllProjectsConductor(conductor) ? undefined : conductor.scope?.projectIds
+      const coveredProjectIds = projects ? [] : projectsCoveredBySpaces(conductors)
       const isOwnProject = ({ projectId }: { projectId: string }): boolean =>
-        conductor.scope ? conductor.scope.projectIds.includes(projectId) : !coveredProjectIds.includes(projectId)
+        projects ? projects.includes(projectId) : !coveredProjectIds.includes(projectId)
       const [linkedChats, running] = await Promise.all([
         Promise.all(conductors.map((record) => loadLinkedChats(record.threadId))),
         window.api.threadTasks.listRunningThreads({ conductorThreadId: conductor.threadId, finishedSinceMs: sinceMs })

@@ -98,7 +98,7 @@ function buildConductorRequest(key: string, scope?: ConductorScope) {
     pluginId: CONDUCTOR_KEY,
     key,
     space: CONDUCTOR_KEY,
-    title: scope ? scope.name : text('conductor.name'),
+    title: scope && key !== CONDUCTOR_KEY ? scope.name : text('conductor.name'),
     presentation: 'chat' as const,
     ...(scope ? { scope } : {}),
     config: {
@@ -170,7 +170,7 @@ function ensureRecord(key: string, scope?: ConductorScope): Promise<OwnedThreadR
 }
 
 export function ensureConductorRecord(): Promise<OwnedThreadRecord> {
-  return ensureRecord(CONDUCTOR_KEY)
+  return ensureRecord(CONDUCTOR_KEY, findConductor()?.scope)
 }
 
 export async function openConductor(isStillCurrent?: () => boolean, target?: OwnedThreadRecord): Promise<void> {
@@ -212,8 +212,9 @@ export async function createConductorSpace(name: string, appearance?: ProjectApp
 export async function updateConductorSpace(record: OwnedThreadRecord, patch: Partial<ConductorScope>): Promise<boolean> {
   const inFlight = perFn(inFlightEnsure, window.api.threadTasks.ensureOwned)
   while (inFlight.has(record.key)) await inFlight.get(record.key)!.promise.catch(() => undefined)
-  const scope = findConductorByThread(record.threadId)?.scope
-  if (!scope) return false
+  const current = findConductorByThread(record.threadId)
+  if (!current) return false
+  const scope = current.scope ?? { name: current.title, projectIds: [] }
   try {
     await ensureRecord(record.key, { ...scope, ...patch })
     return true

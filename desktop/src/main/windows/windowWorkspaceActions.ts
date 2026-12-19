@@ -6,7 +6,6 @@ import { DesktopAppServerClient } from '../DesktopAppServerClient'
 import { type IpcHandlerCallbacks } from '../ipcBridge'
 import { resolveDotCraftRuntimeTools } from '../ripgrepRuntime'
 import { registerLocalProject } from '../localProjectOperations'
-import { applyConductorModel } from '../threadTasks/ownedThreadsWindow'
 import { forgetLocalProject, getLocalProjectDetails } from '../settings'
 import { discoverThreadPulls } from '../threadPulls/discovery'
 import { viewerBrowserManager } from '../viewerBrowser'
@@ -122,12 +121,7 @@ export function buildCallbacks(ctx: DesktopWindowRuntime): IpcHandlerCallbacks {
     unregisterExternalProject: (pluginId, id) => ctx.unregisterExternalProject(pluginId, id),
     openExternalProject: (projectId) => ctx.openExternalProject(projectId),
     getSettings: () => ctx.settings,
-    updateSettings: async (partial) => {
-      if ('conductorModel' in partial) {
-        partial = { ...partial, conductorModel: await applyConductorModel(ctx, partial.conductorModel) }
-      }
-      await ctx.updateSettings(partial)
-    },
+    updateSettings: ctx.updateSettings,
     getHubClient: () => ctx.app.createHubClient(ctx.settings),
     localImportAvailable: !hasRemoteEndpointArg(ctx.argv),
     getLocalProjectPaths: () => ctx.app.localProjects.list().map((project) => project.path),

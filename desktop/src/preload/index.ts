@@ -247,7 +247,6 @@ import {
 } from '../shared/appServerBoundary'
 import type { UserInputAutoResolutionState } from '../shared/userInputAutoResolution'
 import type { FeatureGuidesSettings } from '../shared/featureGuides'
-import type { ModelSelection } from '../shared/modelPreference'
 
 export type UnsubscribeFn = () => void
 
@@ -330,7 +329,6 @@ export interface OpenNewChatPayload {
 }
 
 export interface ComposerPreferencesChangedPayload {
-  conductorModel: ModelSelection | null
   followUpQueueMode?: FollowUpQueueMode
   newTaskPrompt?: NewTaskPromptMode
   newChatApprovalPolicy?: 'prompt' | 'autoApprove'
@@ -1698,7 +1696,6 @@ const api = {
       environmentSetupTipDismissed?: boolean
       feedbackSurveyShown?: boolean
       featureGuides?: FeatureGuidesSettings
-      conductorModel?: ModelSelection | null
       chatsFolder?: string
       recentsThreadSort?: SidebarThreadSortMode
       projectsThreadSort?: SidebarThreadSortMode
@@ -1803,7 +1800,6 @@ const api = {
       environmentSetupTipDismissed?: boolean
       feedbackSurveyShown?: boolean
       featureGuides?: FeatureGuidesSettings
-      conductorModel?: ModelSelection | null
       chatsFolder?: string
       recentsThreadSort?: SidebarThreadSortMode
       projectsThreadSort?: SidebarThreadSortMode

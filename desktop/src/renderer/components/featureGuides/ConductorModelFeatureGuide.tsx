@@ -1,11 +1,14 @@
 import { useEffect, type CSSProperties } from 'react'
 import { useConversationStore } from '../../stores/conversationStore'
 import { useFeatureGuideStore } from '../../stores/featureGuideStore'
+import { useThreadStore } from '../../stores/threadStore'
 import { useUIStore } from '../../stores/uiStore'
 import { useT } from '../../contexts/LocaleContext'
 import { FeatureGuideCoachmark, FeatureGuideMedia } from './FeatureGuide'
 import { SegmentedControl } from '../settings/ui/SegmentedControl'
 import { ConductorIcon } from '../conductor/ConductorIcon'
+import { useConductorByThread } from '../conductor/conductorThread'
+import { openSpaceSettings } from '../conductor/spaceDialogs'
 import styles from './FeatureGuide.module.css'
 
 export function ConductorModelGuideCard({ onPrimary, onClose, style }: {
@@ -68,31 +71,35 @@ export function ConductorModelFeatureGuide({ right, menuWidth, onOpenSettings }:
   const eligible = useFeatureGuideStore((state) => state.settings?.enabled && !state.settings.guides[GUIDE]?.settled)
   const idle = useConversationStore((state) => state.turnStatus === 'idle')
   const settingsOpen = useUIStore((state) => state.settingsOpen)
+  const threadId = useThreadStore((state) => state.activeThreadId)
+  const record = useConductorByThread(threadId)
+  const ready = eligible && idle && !settingsOpen && record !== null
+  const hasCustomModel = !!record?.scope?.conductorModel
 
   useEffect(() => {
-    if (!eligible || !idle || settingsOpen) return
+    if (!ready) return
     let mounted = true
-    void window.api.settings.get().then(({ conductorModel }) => {
+    queueMicrotask(() => {
       if (!mounted) return
       const guides = useFeatureGuideStore.getState()
-      if (conductorModel) guides.settle(GUIDE)
+      if (hasCustomModel) guides.settle(GUIDE)
       else guides.request(GUIDE)
-    }).catch(() => {})
+    })
     return () => {
       mounted = false
       const guides = useFeatureGuideStore.getState()
       if (guides.active === GUIDE) guides.close(GUIDE, false)
     }
-  }, [eligible, idle, settingsOpen])
+  }, [ready, hasCustomModel])
 
-  if (!active) return null
+  if (!active || !record) return null
   return (
     <ConductorModelGuideCard
       style={guideStyle(right, menuWidth)}
       onPrimary={() => {
         useFeatureGuideStore.getState().close(GUIDE, true)
         onOpenSettings()
-        useUIStore.getState().openSettings('llmService')
+        openSpaceSettings(record)
       }}
       onClose={() => useFeatureGuideStore.getState().close(GUIDE, false)}
     />

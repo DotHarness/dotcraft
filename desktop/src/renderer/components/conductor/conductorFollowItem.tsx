@@ -9,7 +9,7 @@ import { isSubAgentThread } from '../../utils/subAgentThreads'
 import { formatThreadMention, splitThreadMentions, threadMentionTitle } from '../../utils/threadReferences'
 import type { ContextMenuItem } from '../ui/ContextMenu'
 import { ConductorIcon } from './ConductorIcon'
-import type { OwnedThreadRecord } from '../../../shared/ownedThreads'
+import { isAllProjectsConductor, type OwnedThreadRecord } from '../../../shared/ownedThreads'
 import { conductorLabel } from './ConductorControls'
 import { useConductors } from './conductorThread'
 
@@ -24,7 +24,7 @@ export function useConductorFollowItem(thread: ThreadSummary, projectId: string)
   const followed = useLinkedChatsStore((state) => conductors
     .some((record) => state.byParent[record.threadId]?.some((chat) => chat.threadId === thread.id)))
   if (followed || isSubAgentThread(thread)) return null
-  const targets = conductors.filter((record) => !record.paused && (!record.scope || record.scope.projectIds.includes(projectId)))
+  const targets = conductors.filter((record) => !record.paused && (isAllProjectsConductor(record) || record.scope?.projectIds.includes(projectId)))
   if (targets.length === 0) return null
 
   async function requestFollow(target: OwnedThreadRecord): Promise<void> {

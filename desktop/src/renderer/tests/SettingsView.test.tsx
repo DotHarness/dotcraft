@@ -382,32 +382,6 @@ describe('SettingsView', () => {
     }
   })
 
-  it('changes only the conductor when choosing another provider in model settings', async () => {
-    enableProviderManagement()
-    serverConfig.ProviderPreferences = { openai: preference('deepseek-v4-pro') }
-    useUIStore.setState({ activeSettingsTab: 'llmService' })
-    renderView()
-
-    const group = await screen.findByRole('group', { name: 'Conductor model' })
-    const custom = within(group).getByRole('button', { name: 'Custom' })
-    await waitFor(() => expect(custom).toBeEnabled())
-    fireEvent.click(custom)
-    await waitFor(() => expect(settingsSet).toHaveBeenCalledWith({
-      conductorModel: { providerId: 'openai', preference: serverConfig.ProviderPreferences.openai }
-    }))
-    const provider = screen.getByRole('combobox', { name: 'Conductor provider' })
-    await waitFor(() => expect(provider).toBeEnabled())
-    await chooseValueIn(provider, 'anthropic-main')
-    await waitFor(() => expect(settingsSet).toHaveBeenCalledWith({
-      conductorModel: { providerId: 'anthropic-main', preference: preference('claude-sonnet-4-5') }
-    }))
-    const inherit = within(group).getByRole('button', { name: 'Inherit' })
-    await waitFor(() => expect(inherit).toBeEnabled())
-    fireEvent.click(inherit)
-    await waitFor(() => expect(settingsSet).toHaveBeenCalledWith({ conductorModel: null }))
-    expect(appServerSendRequest.mock.calls.filter(([method]) => method === 'config/value/write' || method === 'config/batchWrite')).toEqual([])
-  })
-
   it('auto-selects the first listed model when switching provider invalidates the workspace model', async () => {
     enableProviderManagement()
     renderView()

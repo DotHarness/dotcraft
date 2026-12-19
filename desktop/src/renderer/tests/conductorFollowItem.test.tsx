@@ -69,7 +69,7 @@ describe('Follow with Conductor', () => {
   }
 
   it('sends the conductor a message that mentions the chat and its project', async () => {
-    openMenu(CONDUCTOR)
+    openMenu({ ...CONDUCTOR, scope: { name: 'Conductor', projectIds: [], instructions: 'Review changes.' } })
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Follow with Conductor' }))
 
     await waitFor(() => expect(sendOwned).toHaveBeenCalledTimes(1))

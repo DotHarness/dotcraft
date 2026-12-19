@@ -1,10 +1,10 @@
 import { useEffect, useId, useMemo, useState, type CSSProperties, type JSX } from 'react'
 import { FolderOpen, Plus, Settings2, Trash2, X, type LucideIcon } from 'lucide-react'
 import type { ProjectAppearance } from '../../../shared/projectAppearance'
-import { CONDUCTOR_SPACE_INSTRUCTIONS_LIMIT, CONDUCTOR_SPACE_NAME_LIMIT, type ConductorScope, type OwnedThreadRecord } from '../../../shared/ownedThreads'
+import { CONDUCTOR_SPACE_INSTRUCTIONS_LIMIT, CONDUCTOR_SPACE_NAME_LIMIT, isAllProjectsConductor, type ConductorScope, type OwnedThreadRecord } from '../../../shared/ownedThreads'
 import type { WorkspaceProjectSummary } from '../../../shared/workspaceProjects'
 import { useT } from '../../contexts/LocaleContext'
-import { useOwnedThreadsStore } from '../../stores/ownedThreadsStore'
+import { useOwnedThread } from '../../stores/ownedThreadsStore'
 import { useWorkspaceProjectsStore } from '../../stores/workspaceProjectsStore'
 import { ProjectAppearanceButton } from '../projects/ProjectAppearanceButton'
 import { SettingsEmptyRow, SettingsGroup, SettingsRow } from '../settings/SettingsGroup'
@@ -45,12 +45,13 @@ export function SpaceSettingsDialog({ record: initial, section: initialSection =
   onClose: () => void
 }): JSX.Element | null {
   const t = useT()
-  const record = useOwnedThreadsStore((state) => state.records.find((candidate) => candidate.threadId === initial.threadId))
+  const record = useOwnedThread(initial.threadId)
   const [section, setSection] = useState<SpaceSettingsSection>(initialSection)
   const [headerSlot, setHeaderSlotRef] = useState<HTMLDivElement | null>(null)
-  useEffect(() => { if (!record?.scope) onClose() }, [record, onClose])
-  if (!record?.scope) return null
-  const scope = record.scope
+  useEffect(() => { if (!record) onClose() }, [record, onClose])
+  if (!record) return null
+  const allProjects = isAllProjectsConductor(record)
+  const scope = record.scope ?? { name: record.title, projectIds: [] }
   const save = (patch: Partial<ConductorScope>): void => { void updateConductorSpace(record, patch) }
   const title = t('conductor.space.editTitle')
 
@@ -63,7 +64,9 @@ export function SpaceSettingsDialog({ record: initial, section: initialSection =
           <h2 className="dotcraft-settings-nav-title">{title}</h2>
           <nav aria-label={title} className={styles.nav}>
             <NavItem icon={Settings2} label={t('conductor.space.settings.general')} active={section === 'general'} onSelect={() => setSection('general')} />
-            <NavItem icon={FolderOpen} label={t('conductor.space.projects')} active={section === 'projects'} onSelect={() => setSection('projects')} />
+            {!allProjects && (
+              <NavItem icon={FolderOpen} label={t('conductor.space.projects')} active={section === 'projects'} onSelect={() => setSection('projects')} />
+            )}
           </nav>
         </div>
       )}
@@ -76,7 +79,7 @@ export function SpaceSettingsDialog({ record: initial, section: initialSection =
           {headerSlot && (
             <SettingsHeaderSlotContext.Provider value={headerSlot}>
               <div className={styles.page}>
-                {section === 'general'
+                {allProjects || section === 'general'
                   ? <GeneralSection record={record} scope={scope} save={save} onDeleted={onClose} />
                   : <ProjectsSection scope={scope} save={save} />}
               </div>
@@ -113,6 +116,7 @@ function GeneralSection({ record, scope, save, onDeleted }: {
   onDeleted: () => void
 }): JSX.Element {
   const t = useT()
+  const allProjects = isAllProjectsConductor(record)
   const instructionsId = useId()
   const [name, setName] = useState(scope.name)
   const [instructions, setInstructions] = useState(scope.instructions ?? '')
@@ -129,32 +133,34 @@ function GeneralSection({ record, scope, save, onDeleted }: {
   }
   return (
     <>
-      <SettingsPageHeader title={t('conductor.space.settings.general')} />
+      <SettingsPageHeader title={t(allProjects ? 'conductor.space.allProjects' : 'conductor.space.settings.general')} />
       <SettingsGroup>
-        <SettingsRow
-          label={t('conductor.space.settings.nameAndIcon')}
-          controlMinWidth={260}
-          control={(
-            <div className={`dc-input-with-action ${styles.nameField}`}>
-              <ProjectAppearanceButton
-                appearance={scope.appearance ?? null}
-                projectName={scope.name}
-                fallback={<ConductorIcon size={16} strokeWidth={2} aria-hidden />}
-                onChange={(appearance: ProjectAppearance | null) => save({ appearance: appearance ?? undefined })}
-              />
-              <Input
-                bare
-                className="dc-input-with-action__input"
-                value={name}
-                maxLength={CONDUCTOR_SPACE_NAME_LIMIT}
-                aria-label={t('conductor.space.name')}
-                onChange={(event) => setName(event.target.value)}
-                onBlur={commitName}
-                onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
-              />
-            </div>
-          )}
-        />
+        {!allProjects && (
+          <SettingsRow
+            label={t('conductor.space.settings.nameAndIcon')}
+            controlMinWidth={260}
+            control={(
+              <div className={`dc-input-with-action ${styles.nameField}`}>
+                <ProjectAppearanceButton
+                  appearance={scope.appearance ?? null}
+                  projectName={scope.name}
+                  fallback={<ConductorIcon size={16} strokeWidth={2} aria-hidden />}
+                  onChange={(appearance: ProjectAppearance | null) => save({ appearance: appearance ?? undefined })}
+                />
+                <Input
+                  bare
+                  className="dc-input-with-action__input"
+                  value={name}
+                  maxLength={CONDUCTOR_SPACE_NAME_LIMIT}
+                  aria-label={t('conductor.space.name')}
+                  onChange={(event) => setName(event.target.value)}
+                  onBlur={commitName}
+                  onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
+                />
+              </div>
+            )}
+          />
+        )}
         <SettingsRow
           orientation="block"
           htmlFor={instructionsId}
@@ -186,7 +192,7 @@ function GeneralSection({ record, scope, save, onDeleted }: {
       </SettingsGroup>
       <SettingsGroup title={t('conductor.space.settings.danger')}>
         <SettingsRow
-          label={t('conductor.space.settings.delete')}
+          label={t(allProjects ? 'conductor.space.settings.deleteChat' : 'conductor.space.settings.delete')}
           description={t('conductor.space.settings.deleteHint')}
           control={(
             <Button variant="danger" size="sm" iconLeft={<Trash2 size={14} aria-hidden />} onClick={() => {

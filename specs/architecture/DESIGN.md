@@ -2221,10 +2221,10 @@ The navigation column opens with the Settings title in `--type-heading`.
 The Settings sidebar groups pages by subject: Personal, Integrations, and Coding.
 Model Providers belongs under Personal because it configures models used across
 Desktop, not just for coding.
-In Models, Conductor model follows Subagent model. Both rows use the same
-Inherit / Custom switch and provider and model fields. Inherit shows the main
-selection with editing disabled. The Conductor model coachmark previews the
-Custom switch beside the baton on its media band.
+Space settings groups Conductor model and Worker model in one Models card.
+Both rows use the Subagent model field’s Inherit / Custom switch and provider
+and model fields. Inherit keeps the main selection visible with editing disabled.
+The Conductor model coachmark previews the Custom switch beside the baton on its media band.
 Every setting applies to every workspace, so the sidebar names no workspace and
 has no workspace picker. Data that only makes sense for one project, such as a
 local environment or a Perforce checkout, stays with its project, and the page

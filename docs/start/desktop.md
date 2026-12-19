@@ -48,9 +48,9 @@ Add providers, enter credentials, and pick models under **Settings → Model pro
 
 The main model sets the default for new chats. An existing chat keeps the settings it was created with and can switch on its own from its composer. [Subagents](../guide/subagents) follow the main agent's model by default, and you can point them at a faster or cheaper one when it helps.
 
-To give Conductor a different model from the chats it follows, open **Models** and choose **Custom** under **Conductor model**. Pick a provider and model. This updates Conductor and leaves the other chats unchanged. Choose **Inherit** to use the main model again.
+To set instructions and models for one space, open its title menu and choose **Space settings**. **All projects** has its own settings and automatically includes every project. Its instructions and models don’t affect other spaces.
 
-To use different models in one space, open **Space settings → General → Models**. **Conductor model** applies to the space’s own chat. **Worker model** applies only to new chats it starts. Choose **Inherit** for either role to use the global Conductor setting or the destination project’s default, respectively.
+Under **Models**, choose **Custom** for the **Conductor model** to change the space’s own chat, or for the **Worker model** to change only new chats it starts. Choose **Inherit** for either role to use the main model.
 
 ## Open files in your own apps
 

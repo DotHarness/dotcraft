@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useState, type JSX } from 'react'
 import type { ModelSelection } from '../../../shared/modelPreference'
-import type { ConductorScope, OwnedThreadRecord } from '../../../shared/ownedThreads'
+import { withConductorModel, type ConductorScope, type OwnedThreadRecord } from '../../../shared/ownedThreads'
 import { isRemoteProjectKey } from '../../../shared/workspaceProjectKey'
 import { useT } from '../../contexts/LocaleContext'
 import { useModelCatalog } from '../../hooks/useModelCatalog'
-import { useConductorModelStore } from '../../stores/conductorModelStore'
 import { useConfig, useConfigStore } from '../../stores/configStore'
 import { useConnectionStore } from '../../stores/connectionStore'
+import { useFeatureGuideStore } from '../../stores/featureGuideStore'
 import { useProvidersStore } from '../../stores/providersStore'
+import { useThreadStore } from '../../stores/threadStore'
+import { refreshThreadContextUsage } from '../../utils/threadContextUsage'
 import { resolveWorkspaceProviderFromConfig } from '../../utils/workspaceCoreConfig'
 import { readWorkspacePreference } from '../conversation/composerModelConfiguration'
 import { createCatalogDefaultPreference } from '../conversation/PreferenceModelPicker'
-import { syncActiveConductorModel } from '../settings/panels/subAgentModels/ConductorModelField'
 import { DefaultModelField } from '../settings/panels/subAgentModels/DefaultModelField'
 import { normalizeProviderList } from '../settings/providerInfo'
 import { SettingsEmptyRow, SettingsGroup } from '../settings/SettingsGroup'
@@ -36,14 +37,19 @@ export function SpaceModelsGroup({ record, scope }: { record: OwnedThreadRecord;
   const remembered = readWorkspacePreference(config ?? {}, providerId)
   const catalog = useModelCatalog(providerId, Boolean(local && providerId && !remembered))
   const main = remembered ?? createCatalogDefaultPreference(catalog.models[0], '')
-  const conductor = useConductorModelStore((state) => state.model)
   const [saving, setSaving] = useState(false)
 
   async function save(role: 'conductorModel' | 'workerModel', next: ModelSelection | null): Promise<void> {
     setSaving(true)
     const saved = await updateConductorSpace(record, { [role]: next ?? undefined })
-    if (saved && role === 'conductorModel') syncActiveConductorModel(record.threadId, next ?? conductor)
     setSaving(false)
+    if (!saved || role !== 'conductorModel') return
+    if (next) useFeatureGuideStore.getState().settle('conductorModel')
+    const { activeThread, setActiveThread } = useThreadStore.getState()
+    if (activeThread?.id !== record.threadId) return
+    const configuration = withConductorModel(activeThread.configuration ?? {}, next)
+    setActiveThread({ ...activeThread, configuration })
+    void refreshThreadContextUsage(record.threadId).catch(() => {})
   }
 
   if (!local) return null
@@ -62,25 +68,20 @@ export function SpaceModelsGroup({ record, scope }: { record: OwnedThreadRecord;
       </SettingsGroup>
     )
   }
+  const defaults = { mainProviderId: providerId, mainPreference: main, providers, disabled: saving }
   return (
     <SettingsGroup title={title} flush>
       <div className={styles.models}>
         <DefaultModelField
           kind="conductor"
           current={scope.conductorModel ?? null}
-          mainProviderId={conductor?.providerId ?? providerId}
-          mainPreference={conductor?.preference ?? main}
-          providers={providers}
-          disabled={saving}
+          {...defaults}
           persist={(next) => void save('conductorModel', next)}
         />
         <DefaultModelField
           kind="worker"
           current={scope.workerModel ?? null}
-          mainProviderId={providerId}
-          mainPreference={main}
-          providers={providers}
-          disabled={saving}
+          {...defaults}
           persist={(next) => void save('workerModel', next)}
         />
       </div>

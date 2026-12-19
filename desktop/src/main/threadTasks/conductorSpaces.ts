@@ -1,6 +1,7 @@
 import {
   CONDUCTOR_SPACE_INSTRUCTIONS_LIMIT,
   CONDUCTOR_SPACE_NAME_LIMIT,
+  isAllProjectsConductor,
   isConductorRecord,
   UPDATE_SPACE_TOOL_NAME,
   type ConductorScope,
@@ -37,10 +38,9 @@ export function setConductorSpaceSource(next: ConductorSpaceSource | null): void
   source = next
 }
 
-function findSpace(threadId: string | null | undefined): (OwnedThreadRecord & { scope: ConductorScope }) | null {
-  if (!threadId || !source) return null
-  const record = source.findByThreadId(threadId)
-  return record?.scope ? { ...record, scope: record.scope } : null
+function findEditableSpace(threadId: string | null | undefined): (OwnedThreadRecord & { scope: ConductorScope }) | null {
+  const record = findConductor(threadId)
+  return record?.scope && !isAllProjectsConductor(record) ? { ...record, scope: record.scope } : null
 }
 
 function findConductor(threadId: string | null | undefined): OwnedThreadRecord | undefined {
@@ -65,7 +65,7 @@ export function isConductorThread(threadId: string | null | undefined): boolean 
 }
 
 export function isConductorSpaceThread(threadId: string | null | undefined): boolean {
-  return findSpace(threadId) !== null
+  return findEditableSpace(threadId) !== null
 }
 
 export function conductorWorkerModel(threadId: string | undefined): ConductorScope['workerModel'] {
@@ -73,17 +73,15 @@ export function conductorWorkerModel(threadId: string | undefined): ConductorSco
 }
 
 export function conductorSpaceContextFingerprint(threadId: string | null | undefined): string {
-  const space = findSpace(threadId)
-  return space ? JSON.stringify(space.scope) : ''
+  const scope = findConductor(threadId)?.scope
+  return scope ? JSON.stringify(scope) : ''
 }
 
 export function conductorSpaceAdditionalContext(threadId: string | null): Record<string, { kind: 'application'; value: string }> {
-  const space = findSpace(threadId)
-  return space ? { [DESKTOP_CONDUCTOR_SPACE_CONTEXT_KEY]: { kind: 'application', value: formatSpace(space.scope) } } : {}
-}
-
-function formatSpace(scope: ConductorScope): string {
-  const lines = [
+  const record = findConductor(threadId)
+  if (!record?.scope) return {}
+  const scope = record.scope
+  const lines = isAllProjectsConductor(record) ? [] : [
     '# Space',
     `This chat conducts the space "${scope.name}".`,
     scope.projectIds.length > 0
@@ -92,12 +90,15 @@ function formatSpace(scope: ConductorScope): string {
     `When the work needs another project, add it with ${UPDATE_SPACE_TOOL_NAME}.`
   ]
   const instructions = scope.instructions?.trim()
-  if (instructions) lines.push('', '## Instructions for this space', instructions)
-  return lines.join('\n')
+  if (instructions) {
+    if (lines.length) lines.push('')
+    lines.push('## Instructions for this space', instructions)
+  }
+  return lines.length ? { [DESKTOP_CONDUCTOR_SPACE_CONTEXT_KEY]: { kind: 'application', value: lines.join('\n') } } : {}
 }
 
 export function addProjectToSpace(threadId: string, projectId: string): void {
-  const space = findSpace(threadId)
+  const space = findEditableSpace(threadId)
   if (!space || space.scope.projectIds.includes(projectId)) return
   source?.updateScope(threadId, { ...space.scope, projectIds: [...space.scope.projectIds, projectId] })
 }
@@ -107,7 +108,7 @@ export async function updateSpaceTool(
   args: Record<string, unknown>,
   threadId: string | undefined
 ): Promise<DynamicToolCallResult> {
-  const space = findSpace(threadId)
+  const space = findEditableSpace(threadId)
   if (!space || !source) return fail('TargetUnsupported', `${UPDATE_SPACE_TOOL_NAME} works only in a space's conductor.`)
 
   const name = optionalText(args, 'name')

@@ -6,7 +6,7 @@ import type { LinkedChatSummary } from '../../shared/linkedChats'
 import type { OwnedThreadRecord, OwnedThreadRequest } from '../../shared/ownedThreads'
 import type { WorkspaceProjectSummary } from '../../shared/workspaceProjects'
 import { ConductorTab } from '../components/conductor/ConductorTab'
-import { createConductorSpace, updateConductorSpace } from '../components/conductor/conductorThread'
+import { createConductorSpace, ensureConductorRecord, updateConductorSpace } from '../components/conductor/conductorThread'
 import { openSpaceSettings, SpaceDialogHost } from '../components/conductor/spaceDialogs'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { useLinkedChatsStore } from '../stores/linkedChatsStore'
@@ -182,6 +182,24 @@ describe('Conductor space', () => {
     endPendingThreadArchive(projectKey ?? '', RECORD.threadId)
 
     expect(useUIStore.getState().activeMainView).toBe('agents')
+  })
+
+  it('saves instructions on All projects without a membership list and retains them on prewarm', async () => {
+    const ensureOwned = vi.fn(async (request: OwnedThreadRequest) => ({
+      ...RECORD, scope: request.scope, fingerprint: JSON.stringify(request.config)
+    }))
+    installDesktopApiMock({ initialLocale: 'en', threadTasks: { ensureOwned } })
+    useOwnedThreadsStore.getState().setRecords([RECORD])
+    render(createElement(LocaleProvider, { loadSettings: false, children: createElement(SpaceDialogHost) }))
+    act(() => openSpaceSettings(RECORD))
+    expect(screen.queryByRole('button', { name: 'Projects' })).toBeNull()
+    const field = screen.getByRole('textbox', { name: 'Instructions' })
+    fireEvent.change(field, { target: { value: 'Review every release.' } })
+    fireEvent.blur(field)
+    await waitFor(() => expect(useOwnedThreadsStore.getState().records[0].scope?.instructions).toBe('Review every release.'))
+    await expect(ensureConductorRecord()).resolves.toMatchObject({
+      threadId: RECORD.threadId, scope: { projectIds: [], instructions: 'Review every release.' }
+    })
   })
 
   it('keeps the space name on creation and persists subsequent space settings updates', async () => {

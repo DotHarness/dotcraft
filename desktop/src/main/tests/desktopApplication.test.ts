@@ -3,7 +3,6 @@ import { DesktopApplication } from '../desktopApplication'
 import type { HubEvent, HubProject } from '../desktopHub'
 import type { DesktopWindowRuntime } from '../windows/windowRuntime'
 import { normalizeWorkspaceProjectKey } from '../../shared/workspaceProjectKey'
-import { createManualModelPreference } from '../../shared/modelPreference'
 
 const fixture = vi.hoisted(() => ({
   hub: {
@@ -114,24 +113,6 @@ function startupWindow() {
     emitWorkspaceProjects: vi.fn(), startLocalProjectConnection: vi.fn(async () => {})
   } as unknown as DesktopWindowRuntime
 }
-
-it('broadcasts a saved conductor model and a reset to the other window', async () => {
-  application = new DesktopApplication()
-  const owner = startupWindow()
-  const send = vi.fn()
-  const other = Object.assign(startupWindow(), {
-    mainWindow: { isDestroyed: () => false, webContents: { send } }
-  })
-  application.windows.set(1, owner)
-  application.windows.set(2, other)
-
-  const model = { providerId: 'second', preference: createManualModelPreference('small') }
-  await application.updateSharedSettings({ conductorModel: model }, owner)
-  expect(send).toHaveBeenCalledWith('settings:composer-preferences-changed', expect.objectContaining({ conductorModel: model }))
-
-  await application.updateSharedSettings({ conductorModel: null }, owner)
-  expect(send).toHaveBeenCalledWith('settings:composer-preferences-changed', expect.objectContaining({ conductorModel: null }))
-})
 
 it('restores only once for the initial window without marking background projects as opened', async () => {
   application = new DesktopApplication()

@@ -181,6 +181,7 @@ describe('conductor proactive check-in', () => {
   it('checks each space in its own projects and leaves those projects out for the conductor of all projects', async () => {
     vi.useFakeTimers({ now: NOW })
     const fixture = installFixture()
+    const all = conductorRecord({ scope: { name: 'Conductor', projectIds: [], instructions: 'Review changes.' } })
     const space = (projectIds: string[], paused?: boolean) => conductorRecord({
       key: 'space:a', title: 'Launch', threadId: 'space-1', scope: { name: 'Launch', projectIds }, ...(paused ? { paused } : {})
     })
@@ -188,15 +189,15 @@ describe('conductor proactive check-in', () => {
     const controller = createConductorProactiveController({ launchedAtMs: NOW - STARTUP_WINDOW_MS * 2 })
     const stop = controller.start()
 
-    useOwnedThreadsStore.getState().setRecords([conductorRecord(), space(['repo'])])
+    useOwnedThreadsStore.getState().setRecords([all, space(['repo'])])
     await awayAndBack()
     expect(started()).toEqual(['space-1'])
 
-    useOwnedThreadsStore.getState().setRecords([conductorRecord(), space(['other'])])
+    useOwnedThreadsStore.getState().setRecords([all, space(['other'])])
     await awayAndBack()
     expect(started()).toEqual(['conductor-1'])
 
-    useOwnedThreadsStore.getState().setRecords([conductorRecord(), space(['repo'], true)])
+    useOwnedThreadsStore.getState().setRecords([all, space(['repo'], true)])
     await awayAndBack()
     expect(started()).toEqual(['conductor-1'])
     stop()

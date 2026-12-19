@@ -24,9 +24,10 @@ export function conductorMenuEntries(
   if (!conductor) return []
   const allProjects = isAllProjectsConductor(conductor)
   return [
-    allProjects
-      ? { label: t('conductor.space.new'), icon: <Plus size={14} aria-hidden />, onClick: () => { close(); openNewSpace() } }
-      : { label: t('conductor.space.edit'), icon: <Settings2 size={14} aria-hidden />, onClick: () => { close(); openSpaceSettings(conductor) } },
+    ...(allProjects ? [
+      { label: t('conductor.space.new'), icon: <Plus size={14} aria-hidden />, onClick: () => { close(); openNewSpace() } }
+    ] : []),
+    { label: t('conductor.space.edit'), icon: <Settings2 size={14} aria-hidden />, onClick: () => { close(); openSpaceSettings(conductor) } },
     { type: 'separator' },
     {
       label: t(conductor.paused ? 'conductor.resume' : 'conductor.pause'),

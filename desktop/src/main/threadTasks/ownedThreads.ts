@@ -2,8 +2,14 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { readAppServerErrorFields } from '../../shared/appServerError'
-import type { ModelSelection } from '../../shared/modelPreference'
-import { isConductorRecord, withConductorModel, type ConductorScope, type OwnedThreadRecord, type OwnedThreadRequest } from '../../shared/ownedThreads'
+import {
+  isAllProjectsConductor,
+  isConductorRecord,
+  withConductorModel,
+  type ConductorScope,
+  type OwnedThreadRecord,
+  type OwnedThreadRequest
+} from '../../shared/ownedThreads'
 import { desktopIdentity } from './childThreads'
 
 export interface OwnedThreadConnection {
@@ -95,20 +101,25 @@ export class DesktopOwnedThreads {
     return null
   }
 
-  ensure(request: OwnedThreadRequest, connection: OwnedThreadConnection, conductorModel?: ModelSelection | null): Promise<OwnedThreadRecord> {
+  ensure(request: OwnedThreadRequest, connection: OwnedThreadConnection): Promise<OwnedThreadRecord> {
     const key = recordKey(request)
     const existing = this.pending.get(key)
     if (existing) return existing
-    const work = this.resolve(request, connection, conductorModel).finally(() => this.pending.delete(key))
+    const work = this.resolve(request, connection).finally(() => this.pending.delete(key))
     this.pending.set(key, work)
     return work
   }
 
-  private async resolve(request: OwnedThreadRequest, connection: OwnedThreadConnection, conductorModel?: ModelSelection | null): Promise<OwnedThreadRecord> {
+  private async resolve(request: OwnedThreadRequest, connection: OwnedThreadConnection): Promise<OwnedThreadRecord> {
     const fingerprint = JSON.stringify(request.config)
     const record = this.records.get(recordKey(request))
+    if (isAllProjectsConductor(request)) {
+      const scope: ConductorScope = { ...(request.scope ?? record?.scope), name: request.title, projectIds: [] }
+      delete scope.appearance
+      request = { ...request, scope }
+    }
     const conductor = isConductorRecord(request)
-    const selection = conductor ? request.scope?.conductorModel ?? conductorModel ?? null : null
+    const selection = conductor ? request.scope?.conductorModel ?? null : null
     if (record && record.workspacePath === connection.workspacePath) {
       const thread = await readOwnedThread(connection, record.threadId)
       if (thread && thread.status !== 'archived') {
@@ -182,7 +193,7 @@ function stripPaused(record: OwnedThreadRecord): OwnedThreadRecord {
   return rest
 }
 
-export async function readOwnedThread(connection: Pick<OwnedThreadConnection, 'request'>, threadId: string): Promise<ThreadReadResult['thread'] | null> {
+async function readOwnedThread(connection: OwnedThreadConnection, threadId: string): Promise<ThreadReadResult['thread'] | null> {
   try {
     const { thread } = await connection.request<ThreadReadResult>('thread/read', { threadId })
     return thread ?? null

@@ -6,6 +6,7 @@ import {
   type AppServerRequestClient
 } from '../desktopRuntimeThreadTools'
 import {
+  addProjectToSpace,
   DESKTOP_CONDUCTOR_SPACE_CONTEXT_KEY,
   setConductorSpaceSource,
   updateSpaceTool
@@ -50,8 +51,8 @@ describe('space worker models', () => {
   const defaults = { model: 'suggested', reasoningEffort: 'low' } as const
   const scope = { name: 'Launch', projectIds: [] }
 
-  it('uses the full worker selection instead of tool defaults for a direct worktree start', async () => {
-    install([record(PARENT, 'space:a', { ...scope, workerModel })])
+  it.each(['conductor', 'space:a'])('uses the worker selection of %s instead of tool defaults for a worktree start', async (key) => {
+    install([record(PARENT, key, { ...scope, workerModel })])
     const harness = createHarness()
     await harness.call({ initiation: 'userAsked', title: 'Checks', prompt: 'Check', worktree: true, ...defaults })
     expect(harness.calls().find(([method]) => method === 'worktree/createAndStart')?.[1]).toMatchObject({
@@ -138,10 +139,13 @@ describe('suggested chats of a conductor', () => {
 })
 
 describe('UpdateSpace', () => {
-  it('works only in a space conductor', async () => {
-    install([record('all', 'conductor')])
+  it('does not change All projects through the tool or when starting a suggested chat', async () => {
+    const all = record('all', 'conductor', { name: 'Conductor', projectIds: [] })
+    const records = install([all])
     const result = await updateSpaceTool(projects, { name: 'Launch' }, 'all')
     expect(result).toMatchObject({ success: false, errorCode: 'TargetUnsupported' })
+    addProjectToSpace('all', 'p-web')
+    expect(records.get('all')).toEqual(all)
   })
 
   it('rejects project ids that do not exist or are not in the space', async () => {
@@ -174,8 +178,8 @@ describe('UpdateSpace', () => {
     expect(result.structuredContent).toMatchObject({ changes: {} })
   })
 
-  it('is offered with the space context only to a space conductor', async () => {
-    install([
+  it('sends only instructions for All projects and offers the tool only to a named space', async () => {
+    const records = install([
       record('all', 'conductor'),
       record('s1', 'space:a', { name: 'Launch', projectIds: ['p-web'], instructions: 'Ship by Friday.' })
     ])
@@ -188,7 +192,11 @@ describe('UpdateSpace', () => {
       additionalContext?: Record<string, { value: string }>
       dynamicTools?: Array<{ name: string; tools: Array<{ name: string }> }>
     }
-    const sent = vi.mocked(client.sendRequest).mock.calls.map(([, params]) => params as Sent)
+    records.set('all', record('all', 'conductor', { name: 'Conductor', projectIds: [], instructions: 'Ask for review.' }))
+    await sendDesktopAppServerRequest(client, 'turn/start', { threadId: 'all', input: [] }, undefined, { supportsDynamicToolRebind: true })
+    const sent = vi.mocked(client.sendRequest).mock.calls
+      .filter(([method]) => method === 'thread/resume')
+      .map(([, params]) => params as Sent)
     const turnOf = (threadId: string): Sent => sent.find((params) => params.threadId === threadId)!
     const offers = (params: Sent) => params.dynamicTools
       ?.find((tool) => tool.name === DESKTOP_THREAD_TOOL_NAMESPACE)?.tools.some((tool) => tool.name === 'UpdateSpace')
@@ -196,6 +204,12 @@ describe('UpdateSpace', () => {
     const space = turnOf('s1')
     expect(offers(all)).toBe(false)
     expect(all.additionalContext?.[DESKTOP_CONDUCTOR_SPACE_CONTEXT_KEY]).toBeUndefined()
+    const edited = sent.findLast((params) => params.threadId === 'all')!
+    expect(offers(edited)).toBe(false)
+    const context = edited.additionalContext?.[DESKTOP_CONDUCTOR_SPACE_CONTEXT_KEY]?.value
+    expect(context).toContain('Ask for review.')
+    expect(context).not.toContain('UpdateSpace')
+    expect(context).not.toContain('Conductor')
     expect(offers(space)).toBe(true)
     expect(space.additionalContext?.[DESKTOP_CONDUCTOR_SPACE_CONTEXT_KEY]?.value).toContain('Ship by Friday.')
   })

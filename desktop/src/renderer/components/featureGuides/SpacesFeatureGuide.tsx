@@ -1,6 +1,6 @@
 import { useEffect, type CSSProperties, type JSX } from 'react'
 import { createPortal } from 'react-dom'
-import { Pause, Plus } from 'lucide-react'
+import { Plus, Settings2 } from 'lucide-react'
 import { isAllProjectsConductor } from '../../../shared/ownedThreads'
 import { useT } from '../../contexts/LocaleContext'
 import { useConversationStore } from '../../stores/conversationStore'
@@ -30,8 +30,7 @@ export function SpacesGuideCard({ onPrimary, onClose, className, style }: {
           <div className={styles.modelStage} inert>
             <div className={styles.menuSample}>
               <span className={styles.menuSampleActive}><Plus size={14} aria-hidden />{t('conductor.space.new')}</span>
-              <hr />
-              <span><Pause size={14} aria-hidden />{t('conductor.pause')}</span>
+              <span><Settings2 size={14} aria-hidden />{t('conductor.space.edit')}</span>
             </div>
           </div>
         </FeatureGuideMedia>
