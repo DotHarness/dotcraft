@@ -49,7 +49,29 @@ function shape(entries: ChatEntry[]): unknown[] {
     : entry.kind)
 }
 
+const addProject: ConversationItem = {
+  id: 'update', type: 'dynamicToolCall', status: 'completed', success: true, toolName: 'UpdateSpace', pluginNamespace: 'desktop',
+  structuredResult: { changes: { addedProjects: [{ id: 'p', name: 'Notes' }] } }, createdAt: at(1)
+} as ConversationItem
+
 describe('buildChatEntries', () => {
+  it('places a space change where it happened and keeps chat cards under the reply before it', () => {
+    const turns = [
+      turn('request', 0, [ask('ask', 0), replyToolCall('first', 0, { status: 'completed' }), startChat, addProject, replyToolCall('second', 1, { status: 'completed' })]),
+      turn('last', 2, [replyToolCall('third', 2, { status: 'completed' }), startChat, { ...addProject, id: 'update-2' }]),
+      turn('failed', 3, [{ ...addProject, id: 'update-3', success: false }])
+    ]
+    const messages = [
+      channelMessage('m1', 'request', 0, 'On it.', 'call-first'),
+      channelMessage('m2', 'request', 1, 'Added.', 'call-second'),
+      channelMessage('m3', 'last', 2, 'One more.', 'call-third')
+    ]
+
+    expect(shape(buildChatEntries(turns, new Set(), new Map(), NOW, messages))).toEqual([
+      'person', ['On it.'], 'spaceChange', ['Added.', 'cards', 'One more.', 'cards'], 'spaceChange'
+    ])
+  })
+
   it('reads turns as one chat of grouped channel replies, chat cards, and ignores plain text and silent turns', () => {
     const turns = [
       turn('request', 0, [

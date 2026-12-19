@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { readAppServerErrorFields } from '../../shared/appServerError'
 import type { ModelSelection } from '../../shared/modelPreference'
-import { isConductorRecord, withConductorModel, type OwnedThreadRecord, type OwnedThreadRequest } from '../../shared/ownedThreads'
+import { isConductorRecord, withConductorModel, type ConductorScope, type OwnedThreadRecord, type OwnedThreadRequest } from '../../shared/ownedThreads'
 import { desktopIdentity } from './childThreads'
 
 export interface OwnedThreadConnection {
@@ -63,6 +63,14 @@ export class DesktopOwnedThreads {
         ? { ...record, paused: true }
         : stripPaused(record)
       return this.save(next)
+    }
+    return null
+  }
+
+  updateScope(threadId: string, scope: ConductorScope): OwnedThreadRecord | null {
+    for (const record of this.records.values()) {
+      if (record.threadId !== threadId) continue
+      return this.save({ ...record, scope, title: scope.name })
     }
     return null
   }

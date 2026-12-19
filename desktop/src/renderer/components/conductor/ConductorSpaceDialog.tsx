@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type JSX } from 'react'
+import { CONDUCTOR_SPACE_NAME_LIMIT } from '../../../shared/ownedThreads'
 import type { ProjectAppearance } from '../../../shared/projectAppearance'
 import { useT } from '../../contexts/LocaleContext'
 import { ProjectAppearanceButton } from '../projects/ProjectAppearanceButton'
@@ -76,7 +77,7 @@ export function ConductorSpaceDialog({ onClose }: { onClose: () => void }): JSX.
             className="dc-input-with-action__input"
             value={name}
             autoFocus
-            maxLength={60}
+            maxLength={CONDUCTOR_SPACE_NAME_LIMIT}
             placeholder={t('conductor.space.namePlaceholder')}
             disabled={busy}
             onChange={(event) => setName(event.target.value)}

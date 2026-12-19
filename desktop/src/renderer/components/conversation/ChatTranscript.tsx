@@ -7,6 +7,7 @@ import { addToast } from '../../stores/toastStore'
 import type { ConversationTurn } from '../../types/conversation'
 import { buildChatEntries, onlyStartedChatTurn, type ChatGroupPart } from '../../utils/chatTranscript'
 import { useConductorRelayStore } from '../conductor/relayRequests'
+import { SpaceChangeNotice } from '../conductor/SpaceChangeNotice'
 import { RelayCards, RelayReceiptCard, useRelayChats } from '../conductor/RelayCards'
 import { DesktopPluginMessageActions } from '../desktopPlugins/DesktopPluginActions'
 import { ContextMenu, type ContextMenuEntry, type ContextMenuPosition } from '../ui/ContextMenu'
@@ -109,6 +110,8 @@ export function ChatTranscript({
             presentation="chat"
           />
         )
+      case 'spaceChange':
+        return <SpaceChangeNotice key={entry.key} changes={entry.changes} threadId={threadId} />
       case 'failure':
         return <TurnFailureNotice key={entry.key} message={entry.turn.error ?? ''} providerError={entry.turn.providerError} />
       case 'group':

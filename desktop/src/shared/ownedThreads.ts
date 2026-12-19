@@ -4,6 +4,16 @@ import type { ProjectAppearance } from './projectAppearance'
 
 export const CONDUCTOR_KEY = 'conductor'
 const CONDUCTOR_SPACE_PREFIX = 'space:'
+export const UPDATE_SPACE_TOOL_NAME = 'UpdateSpace'
+export const CONDUCTOR_SPACE_NAME_LIMIT = 60
+export const CONDUCTOR_SPACE_INSTRUCTIONS_LIMIT = 8000
+
+export interface ConductorSpaceChanges {
+  name?: string
+  instructions?: true
+  addedProjects?: Array<{ id: string; name: string }>
+  removedProjects?: Array<{ id: string; name: string }>
+}
 
 export interface ConductorScope {
   name: string

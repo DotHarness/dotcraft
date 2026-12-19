@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState, type CSSProperties, type JSX } from 'react'
 import { FolderOpen, Plus, Settings2, Trash2, X, type LucideIcon } from 'lucide-react'
 import type { ProjectAppearance } from '../../../shared/projectAppearance'
-import type { ConductorScope, OwnedThreadRecord } from '../../../shared/ownedThreads'
+import { CONDUCTOR_SPACE_INSTRUCTIONS_LIMIT, CONDUCTOR_SPACE_NAME_LIMIT, type ConductorScope, type OwnedThreadRecord } from '../../../shared/ownedThreads'
 import type { WorkspaceProjectSummary } from '../../../shared/workspaceProjects'
 import { useT } from '../../contexts/LocaleContext'
 import { useOwnedThreadsStore } from '../../stores/ownedThreadsStore'
@@ -26,9 +26,7 @@ import { ConductorIcon } from './ConductorIcon'
 import { confirmAndDeleteConductor, conductorProjectId, updateConductorSpace } from './conductorThread'
 import styles from './SpaceSettingsDialog.module.css'
 
-const INSTRUCTIONS_LIMIT = 8000
-
-type Section = 'general' | 'projects'
+export type SpaceSettingsSection = 'general' | 'projects'
 
 function reachable(project: WorkspaceProjectSummary): boolean {
   return !isRemoteProject(project) || project.state === 'foreground' || project.state === 'secondary'
@@ -40,10 +38,14 @@ function useProjectChoices(): WorkspaceProjectSummary[] {
   return useMemo(() => [...(chat ? [chat] : []), ...projects], [projects, chat])
 }
 
-export function SpaceSettingsDialog({ record: initial, onClose }: { record: OwnedThreadRecord; onClose: () => void }): JSX.Element | null {
+export function SpaceSettingsDialog({ record: initial, section: initialSection = 'general', onClose }: {
+  record: OwnedThreadRecord
+  section?: SpaceSettingsSection
+  onClose: () => void
+}): JSX.Element | null {
   const t = useT()
   const record = useOwnedThreadsStore((state) => state.records.find((candidate) => candidate.threadId === initial.threadId))
-  const [section, setSection] = useState<Section>('general')
+  const [section, setSection] = useState<SpaceSettingsSection>(initialSection)
   const [headerSlot, setHeaderSlotRef] = useState<HTMLDivElement | null>(null)
   useEffect(() => { if (!record) onClose() }, [record, onClose])
   if (!record?.scope) return null
@@ -113,6 +115,8 @@ function GeneralSection({ record, scope, save, onDeleted }: {
   const instructionsId = useId()
   const [name, setName] = useState(scope.name)
   const [instructions, setInstructions] = useState(scope.instructions ?? '')
+  useEffect(() => setName(scope.name), [scope.name])
+  useEffect(() => setInstructions(scope.instructions ?? ''), [scope.instructions])
   const commitName = (): void => {
     const next = name.trim()
     if (!next) setName(scope.name)
@@ -141,7 +145,7 @@ function GeneralSection({ record, scope, save, onDeleted }: {
                 bare
                 className="dc-input-with-action__input"
                 value={name}
-                maxLength={60}
+                maxLength={CONDUCTOR_SPACE_NAME_LIMIT}
                 aria-label={t('conductor.space.name')}
                 onChange={(event) => setName(event.target.value)}
                 onBlur={commitName}
@@ -161,12 +165,12 @@ function GeneralSection({ record, scope, save, onDeleted }: {
                 id={instructionsId}
                 value={instructions}
                 rows={5}
-                maxLength={INSTRUCTIONS_LIMIT}
+                maxLength={CONDUCTOR_SPACE_INSTRUCTIONS_LIMIT}
                 placeholder={t('conductor.space.instructionsPlaceholder')}
                 onChange={(event) => setInstructions(event.target.value)}
                 onBlur={commitInstructions}
               />
-              <span className={styles.count}>{instructions.length.toLocaleString()} / {INSTRUCTIONS_LIMIT.toLocaleString()}</span>
+              <span className={styles.count}>{instructions.length.toLocaleString()} / {CONDUCTOR_SPACE_INSTRUCTIONS_LIMIT.toLocaleString()}</span>
             </div>
           )}
         />

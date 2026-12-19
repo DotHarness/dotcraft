@@ -41,6 +41,7 @@ import type { DesktopWindowRuntime } from './windows/windowRuntime'
 import { applyNativeChromeTheme, resolveInitialTheme, resolveThemeSurface } from './windowTheme'
 import { DesktopLinkedChats } from './threadTasks/linkedChats'
 import { setDesktopLinkedChatsSource } from './threadTasks/linkedChatsContext'
+import { setConductorSpaceSource } from './threadTasks/conductorSpaces'
 import { createDesktopNotification } from './desktopNotification'
 import { forgeReferences } from './forgeReferences'
 import { sendDesktopAppServerRequest } from './desktopRuntimeThreadTools'
@@ -151,6 +152,7 @@ export class DesktopApplication implements DesktopApplicationServices {
     })
     setComputerUseRuntimeHost({ getSettings: () => this.settings, updateSettings: this.updateSharedSettings })
     setDesktopLinkedChatsSource(this.tasks.linkedChats ?? null)
+    setConductorSpaceSource(this.ownedThreads)
     setDesktopPullWatchesSource({
       watchForThread: (threadId) => this.pullWatches.watchForThread(threadId),
       getPreferences: () => normalizePullRequestAutoFixSettings(this.settings.pullRequestAutoFix)

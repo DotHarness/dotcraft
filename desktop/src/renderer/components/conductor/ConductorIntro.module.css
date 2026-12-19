@@ -10,7 +10,15 @@
 .line { display: inline-block; animation: intro-line 320ms var(--ease-standard) both; }
 .title { margin: 12px 0 0; color: var(--text-primary); font-size: 22px; font-weight: var(--type-heading-weight); line-height: 28px; animation: intro-rise 600ms var(--ease-standard) 3300ms both; }
 .description { margin: 0; color: var(--text-secondary); font-size: var(--type-ui-size); line-height: var(--type-ui-line-height); animation: intro-rise 600ms var(--ease-standard) 3450ms both; }
-.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 440px; max-width: 100%; margin-top: 16px; animation: intro-rise 600ms var(--ease-standard) 3600ms both; }
+.copy { display: grid; }
+.copyStep { display: flex; grid-area: 1 / 1; flex-direction: column; align-items: center; gap: 12px; }
+.copyStep[data-leaving] { opacity: 0; translate: 0 -8px; pointer-events: none; transition: opacity 180ms ease, translate 180ms ease; }
+.copyStep[data-entering] { animation: intro-rise 420ms var(--ease-standard) 140ms both; }
+.copyStep[data-entering] > * { animation: none; }
+.actions { width: 100%; margin-top: 16px; }
+.continue { display: block; width: 320px; max-width: 100%; margin-inline: auto; padding: 9px 16px; border: 0; border-radius: 999px; color: var(--bg-primary); background: var(--text-primary); font: inherit; font-size: var(--type-ui-size); font-weight: var(--type-ui-emphasis-weight); cursor: var(--cursor-interaction); animation: intro-rise 600ms var(--ease-standard) 3600ms both; }
+.continue:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent); outline-offset: 2px; }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .choice { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 16px; border: 1px solid var(--border-default); border-radius: 12px; color: var(--text-primary); background: transparent; font: inherit; text-align: left; cursor: var(--cursor-interaction); transition: background 120ms ease, border-color 120ms ease; }
 .choice:hover:not(:disabled) { background: var(--bg-hover); }
 .choice:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent); outline-offset: 2px; }

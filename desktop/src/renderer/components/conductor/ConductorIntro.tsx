@@ -4,6 +4,7 @@ import { FolderPlus, Layers } from 'lucide-react'
 import type { MessageKey } from '../../../shared/locales'
 import { useLocale, useT } from '../../contexts/LocaleContext'
 import { addToast } from '../../stores/toastStore'
+import { prefersReducedMotion } from '../../utils/appearance'
 import { DesktopPluginPersonalMascot } from '../desktopPlugins/DesktopPluginPersonalMascot'
 import { CLEF } from './clef'
 import { useIsAllProjectsConductorThread } from './conductorThread'
@@ -20,6 +21,7 @@ const SCALE = 0.9
 // Where the baton tip sits in the mascot's box, from the avatar's rig geometry.
 const TIP = { x: 0.007, y: 0.39 }
 const RISE_OFFSET = 10
+const SPLIT_MS = 560
 
 interface Geometry {
   width: number
@@ -58,8 +60,37 @@ function Trace({ geometry }: { geometry: Geometry }): JSX.Element {
   )
 }
 
+function splitIntoCards(actions: HTMLElement, button: DOMRect, cards: HTMLElement[]): void {
+  const timing: KeyframeAnimationOptions = { duration: SPLIT_MS, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'backwards' }
+  actions.animate([{ height: `${button.height}px` }, { height: `${actions.offsetHeight}px` }], timing)
+  const center = button.left + button.width / 2
+  const radius = button.height / 2
+  cards.forEach((card, index) => {
+    const rect = card.getBoundingClientRect()
+    const left = index === 0
+    const shift = left ? center - rect.right : center - rect.left
+    const outer = rect.width - button.width / 2
+    const bottom = rect.height - button.height
+    card.animate([
+      {
+        translate: `${shift}px 0`,
+        clipPath: `inset(0 ${left ? 0 : outer}px ${bottom}px ${left ? outer : 0}px round ${left ? `${radius}px 0 0 ${radius}px` : `0 ${radius}px ${radius}px 0`})`,
+        borderRadius: '0px',
+        borderColor: 'transparent',
+        backgroundColor: 'var(--text-primary)'
+      },
+      { translate: '0 0', clipPath: 'inset(0 0 0 0 round 12px 12px 12px 12px)', borderRadius: '12px', backgroundColor: 'transparent' }
+    ], timing)
+    for (const child of card.children) {
+      child.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: SPLIT_MS * 0.4, easing: 'ease-out', fill: 'backwards' })
+    }
+  })
+}
+
 export function ConductorIntro({ threadId, cover }: { threadId: string; cover: () => () => void }): JSX.Element | null {
   const t = useT()
+  const [pressedButton, setPressedButton] = useState<DOMRect | null>(null)
+  const choosing = pressedButton !== null
   const [starting, setStarting] = useState(false)
   const [dismissed, setDismissed] = useState(false)
   const locale = useLocale()
@@ -67,6 +98,7 @@ export function ConductorIntro({ threadId, cover }: { threadId: string; cover: (
   const open = !dismissed && conductor
   const rootRef = useRef<HTMLDivElement>(null)
   const mascotRef = useRef<HTMLSpanElement>(null)
+  const actionsRef = useRef<HTMLDivElement>(null)
   const [geometry, setGeometry] = useState<Geometry | null>(null)
   const [greeting, setGreeting] = useState(false)
 
@@ -88,7 +120,30 @@ export function ConductorIntro({ threadId, cover }: { threadId: string; cover: (
     return () => { window.clearTimeout(wave); window.clearTimeout(settle) }
   }, [open])
 
+  useLayoutEffect(() => {
+    const actions = actionsRef.current
+    if (!pressedButton || !actions) return
+    const cards = [...actions.querySelectorAll('button')]
+    cards[0]?.focus({ preventScroll: true })
+    if (!prefersReducedMotion()) splitIntoCards(actions, pressedButton, cards)
+  }, [pressedButton])
+
   if (!open) return null
+
+  const start = (): void => {
+    setStarting(true)
+    window.api.appServer.sendRequest('turn/startOrEnqueue', {
+      threadId,
+      kickoff: true,
+      input: [{ type: 'text', text: KICKOFF_PROMPT.replaceAll('{locale}', locale) }]
+    }).then((result) => {
+      if (!result.turn) setDismissed(true)
+    }, (error: unknown) => {
+      setDismissed(true)
+      addToast(error instanceof Error ? error.message : String(error), 'error')
+    })
+  }
+
   return (
     <div ref={rootRef} className={styles.root}>
       {geometry && <Trace geometry={geometry} />}
@@ -102,32 +157,37 @@ export function ConductorIntro({ threadId, cover }: { threadId: string; cover: (
             </AvatarOutfitProvider>
           </span>
         </div>
-        <h2 className={styles.title}>{t('conductor.introTitle')}</h2>
-        <p className={styles.description}>{t('conductor.introDescription')}</p>
-        <div className={styles.choices}>
-          <button type="button" className={styles.choice} disabled={starting} data-testid="conductor-intro-all" onClick={() => {
-            setStarting(true)
-            const text = KICKOFF_PROMPT.replaceAll('{locale}', locale)
-            window.api.appServer.sendRequest('turn/startOrEnqueue', {
-              threadId,
-              kickoff: true,
-              input: [{ type: 'text', text }]
-            }).then((result) => {
-              if (!result.turn) setDismissed(true)
-            }, (error: unknown) => {
-              setDismissed(true)
-              addToast(error instanceof Error ? error.message : String(error), 'error')
-            })
-          }}>
-            <Layers size={18} strokeWidth={1.8} aria-hidden />
-            <span className={styles.choiceTitle}>{t('conductor.space.allProjects')}</span>
-            <span className={styles.choiceDetail}>{t('conductor.introAllDetail')}</span>
-          </button>
-          <button type="button" className={styles.choice} disabled={starting} data-testid="conductor-intro-space" onClick={openNewSpace}>
-            <FolderPlus size={18} strokeWidth={1.8} aria-hidden />
-            <span className={styles.choiceTitle}>{t('conductor.introSpace')}</span>
-            <span className={styles.choiceDetail}>{t('conductor.introSpaceDetail')}</span>
-          </button>
+        <div className={styles.copy}>
+          <div className={styles.copyStep} data-leaving={choosing || undefined} aria-hidden={choosing}>
+            <h2 className={styles.title}>{t('conductor.introTitle')}</h2>
+            <p className={styles.description}>{t('conductor.introDescription')}</p>
+          </div>
+          {choosing && (
+            <div className={styles.copyStep} data-entering>
+              <h2 className={styles.title}>{t('conductor.introScopeTitle')}</h2>
+              <p className={styles.description}>{t('conductor.introScopeDescription')}</p>
+            </div>
+          )}
+        </div>
+        <div ref={actionsRef} className={styles.actions}>
+          {choosing ? (
+            <div className={styles.choices}>
+              <button type="button" className={styles.choice} disabled={starting} onClick={start}>
+                <Layers size={18} strokeWidth={1.8} aria-hidden />
+                <span className={styles.choiceTitle}>{t('conductor.space.allProjects')}</span>
+                <span className={styles.choiceDetail}>{t('conductor.introAllDetail')}</span>
+              </button>
+              <button type="button" className={styles.choice} disabled={starting} onClick={openNewSpace}>
+                <FolderPlus size={18} strokeWidth={1.8} aria-hidden />
+                <span className={styles.choiceTitle}>{t('conductor.introSpace')}</span>
+                <span className={styles.choiceDetail}>{t('conductor.introSpaceDetail')}</span>
+              </button>
+            </div>
+          ) : (
+            <button type="button" className={styles.continue} onClick={(event) => setPressedButton(event.currentTarget.getBoundingClientRect())}>
+              {t('conductor.introContinue')}
+            </button>
+          )}
         </div>
       </div>
     </div>

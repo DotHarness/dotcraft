@@ -12,7 +12,6 @@ import { useOwnedThreadsStore } from '../../stores/ownedThreadsStore'
 import { useSpaceStore, leaveSpace, openSpace } from '../../stores/spaceStore'
 import { useThreadStore } from '../../stores/threadStore'
 import { addToast } from '../../stores/toastStore'
-import { useWorkspaceProjectsStore } from '../../stores/workspaceProjectsStore'
 import type { ProjectAppearance } from '../../../shared/projectAppearance'
 import type { WorkspaceProjectSummary } from '../../../shared/workspaceProjects'
 import { projectIdentity } from '../sidebar/projectThreads'
@@ -94,24 +93,6 @@ function replaceRecord(record: OwnedThreadRecord): void {
   ])
 }
 
-function scopeInstructions(scope: ConductorScope): string {
-  const names = new Map<string, string>()
-  const { projects, chat } = useWorkspaceProjectsStore.getState()
-  for (const project of projects) names.set(conductorProjectId(project), project.name)
-  if (chat) names.set(conductorProjectId(chat), 'Chats')
-  const lines = [
-    '# Space',
-    `You are the conductor of the space "${scope.name}", one stream of the person's work.`,
-    ...(scope.projectIds.length > 0
-      ? ['Its projects:', ...scope.projectIds.map((id) => `- ${names.get(id) ?? id} (project id: ${id})`)]
-      : ['It has no projects yet.']),
-    'Start chats only in its projects. When the work needs another project, ask the person to add it in Space settings.'
-  ]
-  const instructions = scope.instructions?.trim()
-  if (instructions) lines.push('', '## Instructions for this space', instructions)
-  return lines.join('\n')
-}
-
 function buildConductorRequest(key: string, scope?: ConductorScope) {
   return {
     pluginId: CONDUCTOR_KEY,
@@ -121,7 +102,7 @@ function buildConductorRequest(key: string, scope?: ConductorScope) {
     presentation: 'chat' as const,
     ...(scope ? { scope } : {}),
     config: {
-      developerInstructions: scope ? `${CONDUCTOR_INSTRUCTIONS}\n\n${scopeInstructions(scope)}` : CONDUCTOR_INSTRUCTIONS,
+      developerInstructions: CONDUCTOR_INSTRUCTIONS,
       approvalPolicy: 'autoApprove' as const,
       codeModeExcludedNamespaces: [OWNED_CHANNEL_MCP_SERVER]
     }

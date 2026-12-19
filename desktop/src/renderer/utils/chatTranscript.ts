@@ -1,9 +1,11 @@
 import {
   OWNED_CHANNEL_MCP_SERVER,
   OWNED_CHANNEL_REPLY_TOOL,
+  type ConductorSpaceChanges,
   type OwnedChannelMessage
 } from '../../shared/ownedThreads'
 import type { ConversationItem, ConversationTurn } from '../types/conversation'
+import { parseSpaceChange } from './spaceChange'
 import { isThreadActionToolItem, parseThreadToolAction, turnNextStep } from './threadToolDisplay'
 import { extractPartialJsonStringValue } from './toolCallDisplay'
 import { parsePullRequestEvent } from '../../shared/pullRequestEvent'
@@ -31,6 +33,7 @@ export type ChatEntry =
   | { kind: 'time'; key: string; at: string }
   | { kind: 'person'; key: string; item: ConversationItem }
   | { kind: 'group'; key: string; origin?: ChatOrigin; parts: ChatGroupPart[] }
+  | { kind: 'spaceChange'; key: string; changes: ConductorSpaceChanges }
   | { kind: 'failure'; key: string; turn: ConversationTurn }
 
 const GROUP_MS = 5 * 60_000
@@ -137,9 +140,11 @@ export function buildChatEntries(
     }
     const emittedMessageIds = new Set<string>()
     let delivered = false
+    let replyBeforeNotice: typeof group = null
 
     const emitReply = (key: string, message: ChatReplyMessage): void => {
       if (!message.streaming) delivered = true
+      replyBeforeNotice = null
       stamp('reply', message.createdAt)
       const ms = Date.parse(message.createdAt)
       if (origin) group = null
@@ -179,6 +184,12 @@ export function buildChatEntries(
           createdAt: at,
           streaming: item.status !== 'completed'
         })
+      } else {
+        const changes = parseSpaceChange(item)
+        if (!changes) continue
+        if (delivered) replyBeforeNotice ??= group
+        entries.push({ kind: 'spaceChange', key: item.id, changes })
+        group = null
       }
     }
 
@@ -195,8 +206,8 @@ export function buildChatEntries(
     const settled = turn.status === 'completed' || turn.status === 'failed' || turn.status === 'cancelled'
     const handoffReady = settled || delivered
     if (handoffReady && turn.items.some((item) => isThreadActionToolItem(item) && parseThreadToolAction(item))) {
-      groupFor(`cards-${turn.id}`, Date.parse(turn.completedAt ?? turn.startedAt))
-        .parts.push({ kind: 'cards', key: `cards-${turn.id}`, turnId: turn.id })
+      const target = replyBeforeNotice ?? groupFor(`cards-${turn.id}`, Date.parse(turn.completedAt ?? turn.startedAt))
+      target.parts.push({ kind: 'cards', key: `cards-${turn.id}`, turnId: turn.id })
     }
     if (index === turns.length - 1 && turn.status === 'completed' && turnNextStep(turn.items)) {
       groupFor(`next-step-${turn.id}`, Date.parse(turn.completedAt ?? turn.startedAt))

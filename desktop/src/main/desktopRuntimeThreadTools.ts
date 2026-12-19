@@ -45,7 +45,7 @@ import {
 } from './desktopTerminalTools'
 import type { ThreadTaskConnection, ThreadTaskWorkspace } from './threadTasks/childThreads'
 import { readAppServerErrorFields } from '../shared/appServerError'
-import { isOwnedChannelThreadId, isOwnedThreadId, OWNED_CHANNEL_MCP_SERVER } from '../shared/ownedThreads'
+import { isOwnedChannelThreadId, isOwnedThreadId, OWNED_CHANNEL_MCP_SERVER, UPDATE_SPACE_TOOL_NAME } from '../shared/ownedThreads'
 import {
   CREATE_THREAD_DESCRIPTION,
   CREATE_THREAD_PROPERTIES,
@@ -61,6 +61,14 @@ import {
   createProjectTool,
   type DesktopProjectCreatorHost
 } from './threadTasks/projectTools'
+import {
+  conductorSpaceAdditionalContext,
+  conductorSpaceContextFingerprint,
+  isConductorSpaceThread,
+  UPDATE_SPACE_DESCRIPTION,
+  UPDATE_SPACE_PROPERTIES,
+  updateSpaceTool
+} from './threadTasks/conductorSpaces'
 import type { DesktopThreadTasks } from './threadTasks/threadTaskService'
 import { createThreadTool, dismissProposalTool } from './threadTasks/threadTaskTools'
 import { WRAP_UP_DESCRIPTION, WRAP_UP_PROPERTIES, wrapUpTool } from './threadTasks/wrapUpTool'
@@ -174,6 +182,7 @@ const CONVERSATION_TOOL_NAMES = new Set(['CreateThread', 'DismissProposal', 'Wra
 
 const TOOL_NAMES = new Set([
   'ListProjects',
+  UPDATE_SPACE_TOOL_NAME,
   LIST_PLUGINS_TOOL_NAME,
   'ListThreads',
   'FollowThread',
@@ -192,7 +201,7 @@ const TOOL_NAMES = new Set([
 ])
 
 function desktopThreadContextRevision(threadId: string, client: DesktopBindingClient): string {
-  return `${isOwnedThreadId(threadId)}\0${isOwnedChannelThreadId(threadId)}\0${creatorContextRevision(threadId)}\0${linkedChatsContextFingerprint(threadId)}\0${pullRequestAutoFixContextFingerprint(threadId)}\0${getClientAdditionalMcpRevision(client)}\0${getOwnedChannelMcpRevision(threadId)}`
+  return `${isOwnedThreadId(threadId)}\0${isOwnedChannelThreadId(threadId)}\0${creatorContextRevision(threadId)}\0${linkedChatsContextFingerprint(threadId)}\0${pullRequestAutoFixContextFingerprint(threadId)}\0${getClientAdditionalMcpRevision(client)}\0${getOwnedChannelMcpRevision(threadId)}\0${conductorSpaceContextFingerprint(threadId)}`
 }
 
 const bindings = new DesktopThreadBindings({
@@ -218,7 +227,7 @@ export function observeDesktopThreadToolNotification(client: AppServerRequestCli
   bindings.observeNotification(client, method, params)
 }
 
-export function buildDesktopThreadDynamicTools(local = true): DynamicToolSpec[] {
+export function buildDesktopThreadDynamicTools(local = true, space = false): DynamicToolSpec[] {
   const functions: DesktopThreadFunctionAuthoring[] = [
     {
       namespace: DESKTOP_CONVERSATION_TOOL_NAMESPACE,
@@ -303,6 +312,17 @@ export function buildDesktopThreadDynamicTools(local = true): DynamicToolSpec[] 
       description: 'List the projects Desktop thread tools can reach, including projects that are not running. Use a returned id to target another project.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false }
     },
+    ...(space ? [{
+      namespace: DESKTOP_THREAD_TOOL_NAMESPACE,
+      name: UPDATE_SPACE_TOOL_NAME,
+      description: UPDATE_SPACE_DESCRIPTION,
+      inputSchema: {
+        type: 'object',
+        properties: UPDATE_SPACE_PROPERTIES,
+        additionalProperties: false
+      },
+      display: { title: 'Update space', subtitle: 'Desktop' }
+    }] : []),
     {
       namespace: DESKTOP_THREAD_TOOL_NAMESPACE,
       name: LIST_PLUGINS_TOOL_NAME,
@@ -581,6 +601,8 @@ export async function handleDesktopRuntimeThreadToolCall(
         return dismissProposalTool(options.tasks, args, p)
       case 'WrapUp':
         return await wrapUpTool(connection, options.tasks, args, p)
+      case UPDATE_SPACE_TOOL_NAME:
+        return await updateSpaceTool(connection.projects, args, p.threadId)
       case 'ListProjects':
       case 'ListThreads':
       case 'SendMessageToThread':
@@ -694,12 +716,13 @@ function withDesktopThreadDynamicTools(params: unknown, local: boolean, client: 
       ...buildDesktopThreadAdditionalContext(local, threadId),
       ...creatorAdditionalContext(threadId),
       ...linkedChatsAdditionalContext(threadId),
+      ...conductorSpaceAdditionalContext(threadId),
       ...(local && !isOwnedThreadId(threadId) ? pullRequestAutoFixAdditionalContext(threadId) : {})
     },
     ...(mergedAdditionalMcpServers !== undefined ? { additionalMcpServers: mergedAdditionalMcpServers } : {}),
     dynamicTools: [
       ...existing,
-      ...buildDesktopThreadDynamicTools(local)
+      ...buildDesktopThreadDynamicTools(local, isConductorSpaceThread(threadId))
     ]
   }
 }
