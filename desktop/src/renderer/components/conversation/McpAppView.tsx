@@ -1,6 +1,6 @@
 import { AppBridge, type McpUiHostContext } from '@modelcontextprotocol/ext-apps/app-bridge'
 import type { JsonValue } from '@dotcraft/sdk/contracts'
-import { AppWindow, Maximize2, Minimize2 } from 'lucide-react'
+import { Maximize2, Minimize2 } from 'lucide-react'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { captureThreadConnection } from '../../stores/threadConnectionStore'
 import { useLocale } from '../../contexts/LocaleContext'
@@ -8,6 +8,7 @@ import type { ConversationItem } from '../../types/conversation'
 import { translate } from '../../../shared/locales'
 import { readAppServerErrorFields } from '../../../shared/appServerError'
 import { isMcpAppCandidate } from '../../utils/mcpAppCandidate'
+import { getToolRowIcon } from '../../utils/toolCallDisplay'
 import { Skeleton } from '../ui/Skeleton'
 import { IconButton } from '../ui/IconButton'
 import { RunningShimmer } from '../ui/RunningShimmer'
@@ -557,13 +558,15 @@ function McpAppViewImpl({ item, threadId, turnId }: McpAppViewProps): JSX.Elemen
     />
   )
 
+  const rowIcon = getToolRowIcon(item)
+
   return (
     <ToolDisclosure
       expanded={expanded}
       onToggle={() => setExpanded((value) => !value)}
       callId={item.toolCallId}
-      icon={{ icon: AppWindow }}
-      iconNode={<ToolRowPluginIcon item={item} fallback={{ icon: AppWindow }} />}
+      icon={rowIcon}
+      iconNode={<ToolRowPluginIcon item={item} fallback={rowIcon} />}
       title={rowTitle}
       accessory={status === 'ready' && !fullscreen
         ? <span onClick={(event) => event.stopPropagation()}>{fullscreenToggle}</span>

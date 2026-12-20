@@ -51,7 +51,11 @@ export type ToolVerb =
   | 'worktreeExited'
   | 'worktreeRemoved'
 
-export type ToolIcon = 'terminal' | 'declined' | 'stopped' | 'read' | 'search' | 'folder' | 'edit' | 'web' | 'agent' | 'chat' | 'newChat' | 'archive' | 'dismiss' | 'pullRequest' | 'worktree' | 'other'
+export type ToolIcon =
+  | 'terminal' | 'declined' | 'stopped' | 'read' | 'search' | 'folder' | 'edit' | 'web'
+  | 'agent' | 'message' | 'chat' | 'newChat' | 'board' | 'channel' | 'memory'
+  | 'archive' | 'restore' | 'pin' | 'unpin' | 'folderOpen' | 'folderPlus'
+  | 'puzzle' | 'plug' | 'follow' | 'unfollow' | 'dismiss' | 'pullRequest' | 'worktree' | 'other'
 
 export type TaskWakeKind = 'terminal' | 'subagent' | 'workflow' | 'thread' | 'task'
 

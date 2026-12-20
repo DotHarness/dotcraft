@@ -418,7 +418,7 @@ export const ToolCallCard = memo(function ToolCallCard({
     ? getSubAgentToolDisplay(rendererOperation, args, item.result, success, locale, subAgentLookup)
     : null
   if (subAgentDisplay) {
-    return <SubAgentToolResultCard display={subAgentDisplay} locale={locale} sourceThreadId={threadId} />
+    return <SubAgentToolResultCard item={item} display={subAgentDisplay} locale={locale} sourceThreadId={threadId} />
   }
 
   if (rendererFamily === 'board') {
@@ -434,7 +434,7 @@ export const ToolCallCard = memo(function ToolCallCard({
     return <DesktopToolRow item={item} operation={desktopOperation} running={isRunning} success={success} locale={locale} />
   }
 
-  const rowIcon = rendererFamily === 'subagent' ? undefined : toolRowIcon
+  const rowIcon = rendererFamily === 'subagent' && rendererOperation !== 'sendMessage' ? undefined : toolRowIcon
   const rowIconNode = rowIcon ? <ToolRowPluginIcon item={item} fallback={rowIcon} live={isRunning} /> : undefined
 
   if (isRunning) {

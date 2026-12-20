@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { AppWindow, MessageSquare, MessageSquareText, Search } from 'lucide-react'
+import { TerminalGlyph } from '../components/ui/TerminalGlyph'
 import type { ConversationItem } from '../types/conversation'
 import type { FileDiff } from '../types/toolCall'
-import { formatToolGroupLabel } from '../utils/toolGroupLabel'
-import { formatCollapsedToolLabel } from '../utils/toolCallDisplay'
+import { formatToolGroupLabel, getToolGroupIconItem } from '../utils/toolGroupLabel'
+import { formatCollapsedToolLabel, getToolRowIcon } from '../utils/toolCallDisplay'
 import { CORE_TOOL_PRESENTATION_IDS } from '../utils/toolRendererRegistry'
 import { withTestCorePresentation } from './testToolPresentation'
 
@@ -94,5 +96,40 @@ describe('Node REPL labels', () => {
 
     expect(formatCollapsedToolLabel(computer, computer.arguments, 'en')).toBe('Used the computer')
     expect(formatToolGroupLabel([computer, repl('2', 'browser')], 'en', new Map())).toBe('Used the browser, used the computer')
+  })
+})
+
+describe('getToolRowIcon and tool group icon parity', () => {
+  it('uses message icons for SendMessage groups and side chat messages to main', () => {
+    const toWorker: ConversationItem = {
+      ...makeCall('m1', CORE_TOOL_PRESENTATION_IDS.subagent, { operation: 'sendMessage' }),
+      arguments: { target: 'worker', message: 'check status' }
+    }
+    const toMain: ConversationItem = {
+      ...makeCall('m2', CORE_TOOL_PRESENTATION_IDS.subagent, { operation: 'sendMessage' }),
+      arguments: { target: 'main', message: 'ready' }
+    }
+
+    const iconItem = getToolGroupIconItem([toWorker])
+    expect(iconItem).toBe(toWorker)
+    expect(getToolRowIcon(iconItem!).icon).toBe(MessageSquare)
+    expect(getToolRowIcon(toMain).icon).toBe(MessageSquareText)
+  })
+
+  it('uses terminal, search, and app window icons for WriteStdin, SearchTools, and MCP Apps', () => {
+    const writeStdin = makeCall('s1', CORE_TOOL_PRESENTATION_IDS.shell, { operation: 'writeStdin' })
+    const toolSearch = makeCall('t1', CORE_TOOL_PRESENTATION_IDS.deferredSearch, {})
+    const mcpApp: ConversationItem = {
+      id: 'a1',
+      type: 'mcpToolCall',
+      status: 'running',
+      toolName: 'OpenWidget',
+      mcpAppResourceUri: 'ui://acme/widget',
+      createdAt: new Date().toISOString()
+    }
+
+    expect(getToolRowIcon(getToolGroupIconItem([writeStdin])!).icon).toBe(TerminalGlyph)
+    expect(getToolRowIcon(getToolGroupIconItem([toolSearch])!).icon).toBe(Search)
+    expect(getToolRowIcon(mcpApp).icon).toBe(AppWindow)
   })
 })

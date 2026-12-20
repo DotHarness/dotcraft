@@ -6,13 +6,13 @@ import { usePluginStore } from '../../stores/pluginStore'
 import { pluginTitle } from '../plugins/PluginCatalogItem'
 import {
   formatDesktopToolLabel,
-  getDesktopToolIcon,
   getDesktopToolTargetPlugin,
   getDesktopToolTargetProjectPath,
   getDesktopToolTargetThreadId,
   type DesktopToolOperation
 } from '../../utils/desktopToolDisplay'
 import type { ConversationItem } from '../../types/conversation'
+import { getToolRowIcon } from '../../utils/toolCallDisplay'
 import { RunningShimmer } from '../ui/RunningShimmer'
 import { ToolDisclosure } from './ToolDisclosure'
 import styles from './DesktopToolRow.module.css'
@@ -46,7 +46,7 @@ export function DesktopToolRow({ item, operation, running, success, locale }: {
       onToggle={() => undefined}
       expandable={false}
       callId={item.toolCallId}
-      icon={{ icon: getDesktopToolIcon(operation) }}
+      icon={getToolRowIcon(item)}
       title={threadId
         ? <button
           type="button"

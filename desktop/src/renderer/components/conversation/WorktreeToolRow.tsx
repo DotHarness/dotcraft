@@ -1,8 +1,9 @@
 import { useState, type JSX } from 'react'
-import { GitBranch, Split } from 'lucide-react'
+import { GitBranch } from 'lucide-react'
 import { translate, type AppLocale } from '../../../shared/locales'
 import type { ConversationItem } from '../../types/conversation'
 import type { WorktreeToolDisplay } from '../../utils/worktreeToolDisplay'
+import { getToolRowIcon } from '../../utils/toolCallDisplay'
 import { RunningShimmer } from '../ui/RunningShimmer'
 import { ToolDisclosure } from './ToolDisclosure'
 import styles from './WorktreeToolRow.module.css'
@@ -43,7 +44,7 @@ export function WorktreeToolRow({
       onToggle={() => setExpanded((value) => !value)}
       expandable={hasDetails}
       callId={item.toolCallId}
-      icon={{ icon: Split }}
+      icon={getToolRowIcon(item)}
       title={title}
     >
       <div className={`selectable dc-tool-panel-surface ${styles.panel}`} data-padded="true">

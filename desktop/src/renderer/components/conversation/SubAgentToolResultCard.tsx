@@ -1,10 +1,10 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import { MessageSquare } from 'lucide-react'
 import { translate, type AppLocale } from '../../../shared/locales'
+import type { ConversationItem } from '../../types/conversation'
 import type { SubAgentChild } from '../../stores/subAgentStore'
 import { findSubAgentChild, type SubAgentLookupSources } from '../../utils/subAgentIdentity'
 import { formatSubAgentMeta } from '../../utils/subAgentPresentation'
-import { parseToolResultObject } from '../../utils/toolCallDisplay'
+import { getToolRowIcon, parseToolResultObject } from '../../utils/toolCallDisplay'
 import { openSubAgent } from '../../utils/subAgentNavigation'
 import { ActionTooltip } from '../ui/ActionTooltip'
 import { RobotAvatar } from '../agents/RobotAvatar'
@@ -24,10 +24,12 @@ interface SubAgentToolDisplay {
 }
 
 export function SubAgentToolResultCard({
+  item,
   display,
   locale,
   sourceThreadId
 }: {
+  item: ConversationItem
   sourceThreadId: string
   display: SubAgentToolDisplay
   locale: AppLocale
@@ -72,7 +74,7 @@ export function SubAgentToolResultCard({
       expanded={expanded}
       onToggle={() => setExpanded((v) => !v)}
       expandable={hasMessage}
-      icon={display.sent ? { icon: MessageSquare } : undefined}
+      icon={display.sent ? getToolRowIcon(item) : undefined}
       title={title}
     >
       <div

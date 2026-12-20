@@ -1,10 +1,13 @@
 import {
+  AppWindow,
   BookOpen,
   Brain,
   CircleStop,
   Folder,
   Globe,
   MessageCircleQuestionMark,
+  MessageSquare,
+  MessageSquareText,
   MessagesSquare,
   Monitor,
   Pencil,
@@ -321,17 +324,22 @@ export interface ToolRowIcon {
 
 export function getToolRowIcon(
   item: Pick<ConversationItem, 'type' | 'toolName' | 'presentation' | 'source' | 'errorCode' | 'executionStatus'>
-    & Partial<Pick<ConversationItem, 'pluginNamespace' | 'arguments'>>
+    & Partial<Pick<ConversationItem, 'pluginNamespace' | 'arguments' | 'mcpAppResourceUri'>>
 ): ToolRowIcon {
   if (item.type === 'webSearch') return { icon: Globe, motion: 'web' }
   const desktopOperation = resolveDesktopToolOperation(item, item.arguments)
   if (desktopOperation) return { icon: getDesktopToolIcon(desktopOperation) }
   const kind = resolveToolKind(item)
-  if (isShellCommandKind(kind)) {
+  if (isShellCommandKind(kind) || kind === 'writeStdin') {
     if (item.errorCode === 'tool_approval_rejected') return { icon: ShieldAlert, tone: 'warning' }
     if (item.errorCode === 'tool_cancelled' || item.executionStatus === 'cancelled') return { icon: CircleStop }
     return { icon: TerminalGlyph, motion: 'command' }
   }
+  if (kind === 'sendMessage') {
+    const isMain = typeof item.arguments?.target === 'string' && item.arguments.target.trim().toLowerCase() === 'main'
+    return { icon: isMain ? MessageSquareText : MessageSquare }
+  }
+  if (kind === 'toolSearch') return { icon: Search, motion: 'search' }
   if (kind === 'requestUserInput') return { icon: MessageCircleQuestionMark }
   if (kind === 'taskStop') return { icon: CircleStop }
   if (kind === 'channelMessage') return { icon: Send }
@@ -347,6 +355,7 @@ export function getToolRowIcon(
     const surface = getNodeReplSurface(item)
     return { icon: surface === 'computer' ? Monitor : surface ? Globe : TerminalGlyph }
   }
+  if (item.type === 'mcpToolCall' && /^ui:\/\//i.test(item.mcpAppResourceUri ?? '')) return { icon: AppWindow }
   return { icon: Wrench }
 }
 

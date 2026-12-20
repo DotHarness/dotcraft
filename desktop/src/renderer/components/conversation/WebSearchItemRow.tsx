@@ -1,20 +1,17 @@
 import { useState } from 'react'
-import { Globe } from 'lucide-react'
 import type { ConversationItem } from '../../types/conversation'
 import { useLocale } from '../../contexts/LocaleContext'
 import { translate } from '../../../shared/locales'
 import { useConversationStore } from '../../stores/conversationStore'
 import { useDetailPanelStore } from '../../stores/detailPanelStore'
 import { openConversationLink } from '../../utils/conversationDeepLink'
-import type { ToolRowIcon } from '../../utils/toolCallDisplay'
+import { getToolRowIcon, type ToolRowIcon } from '../../utils/toolCallDisplay'
 import { getWebSearchDisplay, getWebSearchToolDisplay, type WebSearchDisplay } from '../../utils/webSearchDisplay'
 import { RunningShimmer } from '../ui/RunningShimmer'
 import { ToolDisclosure } from './ToolDisclosure'
 import { AnsiPre } from './AnsiPre'
 
-const ICON: ToolRowIcon = { icon: Globe, motion: 'web' }
-
-function WebSearchSummaryRow({ display }: { display: WebSearchDisplay }): JSX.Element {
+function WebSearchSummaryRow({ display, icon }: { display: WebSearchDisplay; icon: ToolRowIcon }): JSX.Element {
   const locale = useLocale()
   const workspacePath = useConversationStore((s) => s.workspacePath)
   const currentThreadId = useDetailPanelStore((s) => s.currentThreadId)
@@ -42,7 +39,7 @@ function WebSearchSummaryRow({ display }: { display: WebSearchDisplay }): JSX.El
         expanded={expandable && expanded}
         onToggle={() => setExpanded((value) => !value)}
         expandable={expandable}
-        icon={ICON}
+        icon={icon}
         live={display.state === 'running'}
         title={display.state === 'running'
           ? <RunningShimmer className="dc-tool-row-running-label">{line}</RunningShimmer>
@@ -81,7 +78,7 @@ function WebSearchSummaryRow({ display }: { display: WebSearchDisplay }): JSX.El
 
 export function WebSearchItemRow({ item }: { item: ConversationItem }): JSX.Element {
   const locale = useLocale()
-  return <WebSearchSummaryRow display={getWebSearchDisplay(item, locale)} />
+  return <WebSearchSummaryRow display={getWebSearchDisplay(item, locale)} icon={getToolRowIcon(item)} />
 }
 
 export function WebSearchToolRow({ item, running, success }: {
@@ -90,5 +87,5 @@ export function WebSearchToolRow({ item, running, success }: {
   success: boolean
 }): JSX.Element {
   const locale = useLocale()
-  return <WebSearchSummaryRow display={getWebSearchToolDisplay(item, { running, success }, locale)} />
+  return <WebSearchSummaryRow display={getWebSearchToolDisplay(item, { running, success }, locale)} icon={getToolRowIcon(item)} />
 }

@@ -1,5 +1,4 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { MessagesSquare } from 'lucide-react'
 import { useLocale } from '../../contexts/LocaleContext'
 import { translate } from '../../../shared/locales'
 import { useSubAgentLookup } from '../../hooks/useSubAgentLookup'
@@ -14,14 +13,13 @@ import {
   type BoardLabel,
   type BoardOperation
 } from '../../utils/boardToolDisplay'
-import { extractBoardArguments } from '../../utils/toolCallDisplay'
+import { extractBoardArguments, getToolRowIcon, type ToolRowIcon } from '../../utils/toolCallDisplay'
 import { RunningShimmer } from '../ui/RunningShimmer'
 import { BoardAgentList, BoardAgentName, BoardTopicLinkButton, renderWithNode, type BoardAgentContext } from './BoardAgentName'
 import { BoardToolDetail, hasBoardToolDetail } from './BoardToolDetail'
 import { ToolDisclosure } from './ToolDisclosure'
 import styles from './BoardToolCard.module.css'
 
-const BOARD_ICON = { icon: MessagesSquare }
 const QUOTE_CHARS = 140
 
 export function BoardToolCard({
@@ -47,17 +45,20 @@ export function BoardToolCard({
   }), [item.arguments, item.argumentsPreview, item.errorMessage, item.result, item.resultPreview, item.success, operation, running])
   const context: BoardAgentContext = { threadId, lookup }
 
-  if (call.operation === 'post' && call.phase !== 'failed') return <BoardPostRow call={call} context={context} />
-  return <BoardCallRow call={call} context={context} />
+  const icon = getToolRowIcon(item)
+
+  if (call.operation === 'post' && call.phase !== 'failed') return <BoardPostRow call={call} context={context} icon={icon} />
+  return <BoardCallRow call={call} context={context} icon={icon} />
 }
 
-function BoardPostRow({ call, context }: { call: BoardCall; context: BoardAgentContext }): JSX.Element {
+function BoardPostRow({ call, context, icon }: { call: BoardCall; context: BoardAgentContext; icon: ToolRowIcon }): JSX.Element {
   const locale = useLocale()
   const [expanded, setExpanded] = useState(false)
   const running = call.phase === 'running'
   const label = useBoardLabel(describeBoardCall(call), context)
   const text = call.text ?? ''
   const expandable = !running && (Array.from(text).length > QUOTE_CHARS || /\r?\n/.test(text.trim()))
+  const Icon = icon.icon
 
   return (
     <ToolDisclosure
@@ -67,7 +68,7 @@ function BoardPostRow({ call, context }: { call: BoardCall; context: BoardAgentC
       title={
         <span className={styles.post}>
           <span className={styles.postHead}>
-            <MessagesSquare className="dc-tool-row-icon" size={16} strokeWidth={1.6} aria-hidden />
+            <Icon className="dc-tool-row-icon" size={16} strokeWidth={1.6} aria-hidden />
             {running
               ? <RunningShimmer className="dc-tool-row-running-label">{label}</RunningShimmer>
               : <span className={styles.ellipsis}>{label}</span>}
@@ -91,7 +92,7 @@ function BoardPostRow({ call, context }: { call: BoardCall; context: BoardAgentC
   )
 }
 
-function BoardCallRow({ call, context }: { call: BoardCall; context: BoardAgentContext }): JSX.Element {
+function BoardCallRow({ call, context, icon }: { call: BoardCall; context: BoardAgentContext; icon: ToolRowIcon }): JSX.Element {
   const locale = useLocale()
   const [expanded, setExpanded] = useState(false)
   const label = useBoardLabel(describeBoardCall(call), context)
@@ -103,7 +104,7 @@ function BoardCallRow({ call, context }: { call: BoardCall; context: BoardAgentC
       expanded={expanded}
       onToggle={() => setExpanded((value) => !value)}
       expandable={hasBoardToolDetail(call)}
-      icon={BOARD_ICON}
+      icon={icon}
       title={call.phase === 'running'
         ? <RunningShimmer className="dc-tool-row-running-label">{label}</RunningShimmer>
         : (

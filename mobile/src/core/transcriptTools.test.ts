@@ -91,11 +91,62 @@ describe('Desktop runtime tools', () => {
 
   it('follows the requested state for archive', () => {
     const entry = toolEntry(dynamic('SetThreadArchived', { arguments: { threadId: 'thread_a', archived: false }, success: true }), undefined, undefined, false)
-    expect(entry?.verb).toBe('chatRestored')
+    expect(entry).toMatchObject({ verb: 'chatRestored', icon: 'restore' })
+  })
+
+  it('maps pin state and desktop-only tools to their specific icons', () => {
+    const pinned = toolEntry(dynamic('SetThreadPinned', { arguments: { threadId: 'thread_a', pinned: true }, success: true }), undefined, undefined, false)
+    const unpinned = toolEntry(dynamic('SetThreadPinned', { arguments: { threadId: 'thread_a', pinned: false }, success: true }), undefined, undefined, false)
+    const follow = toolEntry(dynamic('FollowThread', { arguments: { threadId: 'thread_a' }, success: true }), undefined, undefined, false)
+    const plugin = toolEntry(dynamic('ActivatePlugin', { arguments: { id: 'p1' }, success: true }), undefined, undefined, false)
+    expect(pinned).toMatchObject({ verb: 'chatPinned', icon: 'pin' })
+    expect(unpinned).toMatchObject({ verb: 'chatUnpinned', icon: 'unpin' })
+    expect(follow?.icon).toBe('follow')
+    expect(plugin?.icon).toBe('plug')
   })
 
   it('leaves the same tool name from another namespace as a generic tool', () => {
     const entry = toolEntry(dynamic('ReadThread', { namespace: 'acme', arguments: {}, success: true }), undefined, undefined, false)
     expect(entry?.verb).toBe('used')
+  })
+})
+
+describe('toolEntry icons', () => {
+  function coreCall(presentationId: string, options: Record<string, unknown>, argumentsPayload: Record<string, unknown> = {}): HistoryItem {
+    return {
+      id: 'c1',
+      turnId: 't1',
+      type: 'toolCall',
+      status: 'completed',
+      payload: {
+        toolName: 'Tool',
+        callId: 'c1',
+        arguments: argumentsPayload,
+        source: { kind: 'CoreNative', sourceId: 'core-native' },
+        presentation: { presentationId, options },
+      },
+      createdAt: '2026-10-26T08:00:00Z',
+      completedAt: '2026-10-26T08:00:01Z',
+      partial: false,
+    }
+  }
+
+  it('uses message icons for SendMessage instead of the robot avatar', () => {
+    const toWorker = coreCall('core.subagent', { operation: 'sendMessage' }, { target: 'worker', message: 'hi' })
+    const toMain = coreCall('core.subagent', { operation: 'sendMessage' }, { target: 'main', message: 'done' })
+    expect(toolEntry(toWorker, result(toWorker), undefined, false)?.icon).toBe('message')
+    expect(toolEntry(toMain, result(toMain), undefined, false)?.icon).toBe('chat')
+  })
+
+  it('uses terminal, channel, board, and memory icons instead of generic wrench', () => {
+    const stdin = coreCall('core.shell', { operation: 'writeStdin' }, { sessionId: 's1', input: 'y\n' })
+    const channel = coreCall('core.channel', { operation: 'send' })
+    const board = coreCall('core.board', { operation: 'post' })
+    const memory = coreCall('core.file-write', { operation: 'edit', memory: 'update' }, { path: 'MEMORY.md' })
+
+    expect(toolEntry(stdin, result(stdin), undefined, false)?.icon).toBe('terminal')
+    expect(toolEntry(channel, result(channel), undefined, false)?.icon).toBe('channel')
+    expect(toolEntry(board, result(board), undefined, false)?.icon).toBe('board')
+    expect(toolEntry(memory, result(memory), undefined, false)?.icon).toBe('memory')
   })
 })

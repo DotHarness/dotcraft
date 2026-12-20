@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Send } from 'lucide-react'
 import { translate, type AppLocale } from '../../../shared/locales'
 import type { ConversationItem } from '../../types/conversation'
 import type { ChannelMessageDisplay } from '../../utils/channelMessageDisplay'
+import { getToolRowIcon } from '../../utils/toolCallDisplay'
 import { RunningShimmer } from '../ui/RunningShimmer'
 import { ToolDisclosure } from './ToolDisclosure'
 import styles from './ChannelMessageToolRow.module.css'
@@ -21,7 +21,7 @@ export function ChannelMessageToolRow({ item, display, running, locale }: {
       onToggle={() => setExpanded((value) => !value)}
       expandable={expandable}
       callId={item.toolCallId}
-      icon={{ icon: Send }}
+      icon={getToolRowIcon(item)}
       title={running
         ? <RunningShimmer className="dc-tool-row-running-label">{display.label}</RunningShimmer>
         : display.label}

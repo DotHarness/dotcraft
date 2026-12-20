@@ -15,7 +15,7 @@ type ToolKind =
   | 'read' | 'grep' | 'find' | 'explore' | 'edit' | 'shell' | 'writeStdin'
   | 'webSearch' | 'webFetch' | 'skillView' | 'requestUserInput' | 'createPlan'
   | 'subagentSpawn' | 'subagentMessage' | 'subagentList' | 'taskStop' | 'todo'
-  | 'worktreeEnter' | 'worktreeExit' | 'toolSearch'
+  | 'worktreeEnter' | 'worktreeExit' | 'toolSearch' | 'channel' | 'board'
 
 type TaskKind = 'shell' | 'agent' | 'workflow'
 
@@ -213,37 +213,42 @@ function toolSearchShape(input: Record<string, unknown>, result: HistoryItem | u
   return { verb: 'loadedTools', target: names.join(', '), details: listsMore ? [{ target: names.join('\n'), output: null }] : [] }
 }
 
-function toolIcon(kind: ToolKind | null, result: HistoryItem | undefined): ToolIcon {
+function toolIcon(
+  kind: ToolKind | null,
+  result: HistoryItem | undefined,
+  presentation: Presentation,
+  input: Record<string, unknown>,
+): ToolIcon {
+  if (kind === 'shell' || kind === 'writeStdin') {
+    const errorCode = str(result?.payload.errorCode)
+    if (errorCode === 'tool_approval_rejected') return 'declined'
+    return errorCode === 'tool_cancelled' ? 'stopped' : 'terminal'
+  }
+  if (kind === 'subagentMessage') return str(input.target).trim().toLowerCase() === 'main' ? 'chat' : 'message'
+  if (kind === 'taskStop') return result?.payload.success === false ? 'other' : 'stopped'
+  if (kind === 'channel') return 'channel'
+  if (kind === 'worktreeEnter' || kind === 'worktreeExit') return 'worktree'
+  if (presentation.memory === 'update') return 'memory'
   switch (kind) {
-    case 'shell': {
-      const errorCode = str(result?.payload.errorCode)
-      if (errorCode === 'tool_approval_rejected') return 'declined'
-      return errorCode === 'tool_cancelled' ? 'stopped' : 'terminal'
-    }
     case 'read':
     case 'explore':
     case 'skillView':
       return 'read'
     case 'grep':
+    case 'toolSearch':
       return 'search'
     case 'find':
       return 'folder'
+    case 'board':
+      return 'board'
     case 'edit':
       return 'edit'
     case 'webSearch':
     case 'webFetch':
       return 'web'
     case 'subagentSpawn':
-    case 'subagentMessage':
     case 'subagentList':
       return 'agent'
-    case 'taskStop':
-      return result?.payload.success === false ? 'other' : 'stopped'
-    case 'worktreeEnter':
-    case 'worktreeExit':
-      return 'worktree'
-    case 'toolSearch':
-      return 'search'
     default:
       return 'other'
   }
@@ -259,21 +264,41 @@ const DESKTOP_TOOLS: Record<string, { verb: DesktopToolVerb; icon: ToolIcon; ope
   CreateThread: { verb: 'chatCreated', icon: 'newChat' },
   SetThreadTitle: { verb: 'chatRenamed', icon: 'edit' },
   SetThreadArchived: { verb: 'chatArchived', icon: 'archive' },
-  SetThreadPinned: { verb: 'chatPinned', icon: 'chat' },
+  SetThreadPinned: { verb: 'chatPinned', icon: 'pin' },
   ReadTerminal: { verb: 'terminalRead', icon: 'terminal' },
   ListTerminalTabs: { verb: 'terminalsListed', icon: 'terminal' },
   DismissProposal: { verb: 'suggestionDismissed', icon: 'dismiss' },
   SetPullRequestAutoFix: { verb: 'pullRequestUpdated', icon: 'pullRequest' },
 }
 
-function desktopToolOf(item: HistoryItem, input: Record<string, unknown>) {
+const EXTRA_DESKTOP_TOOL_ICONS: Readonly<Record<string, ToolIcon>> = {
+  ListProjects: 'folderOpen',
+  CreateProject: 'folderPlus',
+  ListPlugins: 'puzzle',
+  ActivatePlugin: 'plug',
+  FollowThread: 'follow',
+  UnfollowThread: 'unfollow',
+  StopThread: 'stopped',
+}
+
+function isDesktopNamespace(item: HistoryItem): boolean {
   const namespace = str(item.payload.namespace)
-  if (item.type === 'mcpToolCall' || (namespace && namespace !== 'desktop' && namespace !== 'desktop_conversation')) return null
+  return item.type !== 'mcpToolCall' && (!namespace || namespace === 'desktop' || namespace === 'desktop_conversation')
+}
+
+function desktopToolOf(item: HistoryItem, input: Record<string, unknown>) {
+  if (!isDesktopNamespace(item)) return null
   const tool = Object.hasOwn(DESKTOP_TOOLS, str(item.payload.toolName)) ? DESKTOP_TOOLS[str(item.payload.toolName)] : null
   if (!tool) return null
-  if (tool.verb === 'chatArchived' && input.archived === false) return { ...tool, verb: 'chatRestored' as const }
-  if (tool.verb === 'chatPinned' && input.pinned === false) return { ...tool, verb: 'chatUnpinned' as const }
+  if (tool.verb === 'chatArchived' && input.archived === false) return { ...tool, verb: 'chatRestored' as const, icon: 'restore' as const }
+  if (tool.verb === 'chatPinned' && input.pinned === false) return { ...tool, verb: 'chatUnpinned' as const, icon: 'unpin' as const }
   return tool
+}
+
+function extraDesktopToolIconOf(item: HistoryItem): ToolIcon | null {
+  if (!isDesktopNamespace(item)) return null
+  const name = str(item.payload.toolName)
+  return Object.hasOwn(EXTRA_DESKTOP_TOOL_ICONS, name) ? EXTRA_DESKTOP_TOOL_ICONS[name] : null
 }
 
 const CODE_MODE_TOOL_NAMES = new Set(['CodeMode', 'CodeModeWait'])
@@ -336,6 +361,7 @@ export function planEntry(item: HistoryItem, result: HistoryItem | undefined): T
 interface Presentation {
   id: string
   operation: string
+  memory: string
   skill: string
   skillName: string
   skillFile: string
@@ -343,13 +369,14 @@ interface Presentation {
 
 function presentationOf(item: HistoryItem, result: HistoryItem | undefined): Presentation {
   const value = (item.payload.presentation ?? result?.payload.presentation) as
-    | { presentationId?: unknown; options?: { operation?: unknown; skill?: unknown; skillName?: unknown; skillFile?: unknown } }
+    | { presentationId?: unknown; options?: { operation?: unknown; memory?: unknown; skill?: unknown; skillName?: unknown; skillFile?: unknown } }
     | null
     | undefined
   const options = value?.options
   return {
     id: str(value?.presentationId),
     operation: str(options?.operation),
+    memory: str(options?.memory),
     skill: str(options?.skill),
     skillName: str(options?.skillName),
     skillFile: str(options?.skillFile),
@@ -393,6 +420,10 @@ function toolKind(item: HistoryItem, result: HistoryItem | undefined): ToolKind 
       return operation === 'exit' ? 'worktreeExit' : 'worktreeEnter'
     case 'core.deferred-search':
       return 'toolSearch'
+    case 'core.channel':
+      return 'channel'
+    case 'core.board':
+      return 'board'
     default:
       return null
   }
@@ -456,7 +487,7 @@ export function toolEntry(
     kind: 'tool' as const,
     id,
     verb: shape.verb,
-    icon: desktopTool?.icon ?? toolIcon(kind, result),
+    icon: desktopTool?.icon ?? extraDesktopToolIconOf(item) ?? toolIcon(kind, result, presentation, input),
     images: imagesOf(result),
     startedAt: item.createdAt,
     category: CATEGORIES[presentation.id] ?? null,

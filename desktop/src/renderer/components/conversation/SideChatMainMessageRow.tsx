@@ -1,9 +1,8 @@
 import { useState, type ReactNode } from 'react'
-import { MessageSquareText } from 'lucide-react'
 import { translate, type AppLocale } from '../../../shared/locales'
 import type { SideChat } from '../../stores/sideChatStore'
 import type { ConversationItem } from '../../types/conversation'
-import { parseToolResultObject } from '../../utils/toolCallDisplay'
+import { getToolRowIcon, parseToolResultObject } from '../../utils/toolCallDisplay'
 import { showMainThreadOf } from '../../utils/sideChat'
 import { RunningShimmer } from '../ui/RunningShimmer'
 import { ToolDisclosure } from './ToolDisclosure'
@@ -52,7 +51,7 @@ export function SideChatMainMessageRow({ item, chat, args, running, success, loc
       onToggle={() => setExpanded((value) => !value)}
       expandable={expandable}
       callId={item.toolCallId}
-      icon={{ icon: MessageSquareText }}
+      icon={getToolRowIcon(item)}
       title={running ? <RunningShimmer className="dc-tool-row-running-label">{title}</RunningShimmer> : title}
     >
       <div

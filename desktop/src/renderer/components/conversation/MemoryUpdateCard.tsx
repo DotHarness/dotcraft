@@ -1,10 +1,10 @@
 import { useState, type JSX } from 'react'
-import { Brain } from 'lucide-react'
 import { translate } from '../../../shared/locales'
 import { useLocale } from '../../contexts/LocaleContext'
 import type { ConversationItem } from '../../types/conversation'
 import type { FileDiff } from '../../types/toolCall'
 import { collectMemoryFileNames, formatMemoryUpdatedLabel } from '../../utils/memoryToolDisplay'
+import { getToolRowIcon, type ToolRowIcon } from '../../utils/toolCallDisplay'
 import { toAbsoluteWorkspacePath } from '../../utils/workspacePaths'
 import { RunningShimmer } from '../ui/RunningShimmer'
 import { FileDiffStats } from './FileDiffStats'
@@ -13,8 +13,6 @@ import { ToolDisclosure } from './ToolDisclosure'
 import { useTranscriptItemDiffs, useTranscriptWorkspacePath } from './transcriptDiffs'
 import styles from './MemoryUpdateCard.module.css'
 
-const MEMORY_ICON = { icon: Brain }
-
 interface MemoryUpdateCardProps {
   items: readonly ConversationItem[]
   running: boolean
@@ -22,13 +20,14 @@ interface MemoryUpdateCardProps {
 
 export function MemoryUpdateCard({ items, running }: MemoryUpdateCardProps): JSX.Element {
   const locale = useLocale()
-  if (!running) return <MemoryUpdatedRow items={items} />
+  const icon = items[0] ? getToolRowIcon(items[0]) : undefined
+  if (!running) return <MemoryUpdatedRow items={items} icon={icon} />
   return (
     <ToolDisclosure
       expanded={false}
       onToggle={() => {}}
       expandable={false}
-      icon={MEMORY_ICON}
+      icon={icon}
       title={(
         <RunningShimmer className="dc-tool-row-running-label">
           {translate(locale, 'toolCall.memory.updating')}
@@ -38,7 +37,7 @@ export function MemoryUpdateCard({ items, running }: MemoryUpdateCardProps): JSX
   )
 }
 
-function MemoryUpdatedRow({ items }: { items: readonly ConversationItem[] }): JSX.Element {
+function MemoryUpdatedRow({ items, icon }: { items: readonly ConversationItem[]; icon: ToolRowIcon | undefined }): JSX.Element {
   const locale = useLocale()
   const workspacePath = useTranscriptWorkspacePath()
   const itemDiffs = useTranscriptItemDiffs()
@@ -56,7 +55,7 @@ function MemoryUpdatedRow({ items }: { items: readonly ConversationItem[] }): JS
       onToggle={() => setExpanded((value) => !value)}
       expandable={diffs.length > 0}
       onHoverChange={setHovered}
-      icon={MEMORY_ICON}
+      icon={icon}
       title={formatMemoryUpdatedLabel(collectMemoryFileNames(items).length, locale)}
       accessory={diffs.length > 0 && !expanded
         ? <FileDiffStats additions={additions} deletions={deletions} tone={hovered ? 'semantic' : 'inherit'} />

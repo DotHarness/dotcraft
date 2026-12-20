@@ -1,8 +1,8 @@
-import { CircleStop } from 'lucide-react'
 import { useLocale } from '../../contexts/LocaleContext'
 import type { ConversationItem } from '../../types/conversation'
 import { useDesktopPluginBackgroundTaskPresenter } from '../../plugins/desktopPluginBackgroundTasks'
 import { formatTaskStopLabel, isBuiltInTaskKind, type TaskStopDisplay } from '../../utils/taskStopDisplay'
+import { getToolRowIcon } from '../../utils/toolCallDisplay'
 import { RunningShimmer } from '../ui/RunningShimmer'
 import { SubAgentEndingChips } from './SubAgentChips'
 import { ToolDisclosure } from './ToolDisclosure'
@@ -25,7 +25,7 @@ export function TaskStopToolRow({ item, display, running, threadId }: {
       onToggle={() => {}}
       expandable={false}
       callId={item.toolCallId}
-      icon={{ icon: CircleStop }}
+      icon={getToolRowIcon(item)}
       title={running
         ? <RunningShimmer className="dc-tool-row-running-label">{label}</RunningShimmer>
         : label}
