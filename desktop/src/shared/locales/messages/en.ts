@@ -2543,7 +2543,7 @@ export const MESSAGES_EN = {
   'conductor.suggestions.title': 'Suggested chats',
   'conductor.suggestions.startAll': 'Start {{count}} chats',
   'conductor.firstChatTip': 'Chats run on their own. I’ll tell you when one finishes or needs you. Keep asking to start more at the same time.',
-  'conductor.follow': 'Follow with Conductor',
+  'conductor.follow': 'Follow',
   'conductor.followRequest': 'Follow {{chat}}',
   'conductor.followSent': 'Sent to Conductor',
   'conductor.followFailed': 'Could not send to Conductor: {{error}}',

@@ -2499,7 +2499,7 @@ export const MESSAGES_ZH_HANS = {
   'conductor.suggestions.title': '建议的对话',
   'conductor.suggestions.startAll': '开始 {{count}} 个对话',
   'conductor.firstChatTip': '对话会自己进行，完成或需要你时我会告诉你。你可以继续交代别的事，它们会同时进行。',
-  'conductor.follow': '由指挥家跟进',
+  'conductor.follow': '跟进',
   'conductor.followRequest': '请跟进 {{chat}}',
   'conductor.followSent': '已发给指挥家',
   'conductor.followFailed': '无法发给指挥家：{{error}}',

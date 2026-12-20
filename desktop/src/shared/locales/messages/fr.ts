@@ -2942,7 +2942,7 @@ export const MESSAGES_FR = {
   'conductor.suggestions.title': 'Discussions suggérées',
   'conductor.suggestions.startAll': 'Démarrer {{count}} discussions',
   'conductor.firstChatTip': 'Les discussions avancent toutes seules. Je vous préviendrai quand l’une sera terminée ou aura besoin de vous. Continuez à demander pour en lancer d’autres en même temps.',
-  'conductor.follow': 'Faire suivre par le chef d’orchestre',
+  'conductor.follow': 'Suivre',
   'conductor.followRequest': 'Suis {{chat}}',
   'conductor.followSent': 'Envoyé au chef d’orchestre',
   'conductor.followFailed': 'Impossible d’envoyer au chef d’orchestre : {{error}}',

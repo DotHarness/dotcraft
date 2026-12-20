@@ -2942,7 +2942,7 @@ export const MESSAGES_ES = {
   'conductor.suggestions.title': 'Chats sugeridos',
   'conductor.suggestions.startAll': 'Iniciar {{count}} chats',
   'conductor.firstChatTip': 'Los chats avanzan por su cuenta. Te avisaré cuando uno termine o te necesite. Sigue pidiendo para iniciar más al mismo tiempo.',
-  'conductor.follow': 'Seguir con el director',
+  'conductor.follow': 'Seguir',
   'conductor.followRequest': 'Sigue {{chat}}',
   'conductor.followSent': 'Enviado al director',
   'conductor.followFailed': 'No se pudo enviar al director: {{error}}',

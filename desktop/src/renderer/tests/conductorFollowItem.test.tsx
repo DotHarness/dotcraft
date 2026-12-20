@@ -42,7 +42,7 @@ const THREAD = {
   lastActiveAt: '2026-01-01T00:00:00.000Z'
 } as ThreadSummary
 
-describe('Follow with Conductor', () => {
+describe('Follow', () => {
   const sendOwned = vi.fn(async () => undefined)
   const linkedChats = vi.fn(async (): Promise<LinkedChatSummary[]> => [])
 
@@ -70,7 +70,7 @@ describe('Follow with Conductor', () => {
 
   it('sends the conductor a message that mentions the chat and its project', async () => {
     openMenu({ ...CONDUCTOR, scope: { name: 'Conductor', projectIds: [], instructions: 'Review changes.' } })
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Follow with Conductor' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Follow' }))
 
     await waitFor(() => expect(sendOwned).toHaveBeenCalledTimes(1))
     expect(sendOwned).toHaveBeenCalledWith({
@@ -93,6 +93,6 @@ describe('Follow with Conductor', () => {
     if (followed) linkedChats.mockResolvedValue([{ threadId: THREAD.id, projectId: PROJECT.projectId } as LinkedChatSummary])
     openMenu(conductor)
     await screen.findByRole('menuitem', { name: 'Copy chat ID' })
-    await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Follow with Conductor' })).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Follow' })).toBeNull())
   })
 })

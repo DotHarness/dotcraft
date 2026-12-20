@@ -2942,7 +2942,7 @@ export const MESSAGES_JA = {
   'conductor.suggestions.title': 'おすすめのチャット',
   'conductor.suggestions.startAll': '{{count}} 件のチャットを開始',
   'conductor.firstChatTip': 'チャットは自動で進みます。完了したときや対応が必要なときにお知らせします。続けて依頼すると、同時に進められます。',
-  'conductor.follow': '指揮者にフォローしてもらう',
+  'conductor.follow': 'フォロー',
   'conductor.followRequest': '{{chat}} をフォローしてください',
   'conductor.followSent': '指揮者に送信しました',
   'conductor.followFailed': '指揮者に送信できませんでした: {{error}}',

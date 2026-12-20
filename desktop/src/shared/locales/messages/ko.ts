@@ -2944,7 +2944,7 @@ export const MESSAGES_KO = {
   'conductor.suggestions.title': '추천 채팅',
   'conductor.suggestions.startAll': '채팅 {{count}}개 시작',
   'conductor.firstChatTip': '채팅은 알아서 진행됩니다. 완료되거나 확인이 필요하면 알려 드릴게요. 계속 요청하면 동시에 더 시작할 수 있습니다.',
-  'conductor.follow': '지휘자가 팔로우',
+  'conductor.follow': '팔로우',
   'conductor.followRequest': '{{chat}} 팔로우해 주세요',
   'conductor.followSent': '지휘자에게 보냈습니다',
   'conductor.followFailed': '지휘자에게 보내지 못했습니다: {{error}}',
