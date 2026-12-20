@@ -291,6 +291,28 @@ public sealed class ModelServiceTransportTests
     }
 
     [Fact]
+    public async Task DeepSeekAnthropicModelListingUsesCanonicalModelsEndpoint()
+    {
+        string? path = null;
+        const string endpoint = "https://api.deepseek.com/anthropic";
+        await using var fixture = await Fixture.CreateAsync(request =>
+        {
+            path = request.RequestUri!.ToString();
+            Assert.Equal("Bearer upstream-secret", request.Headers.Authorization!.ToString());
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"object":"list","data":[{"id":"deepseek-chat"}]}""", Encoding.UTF8, "application/json")
+            });
+        }, endpoint, ModelProviderProtocols.AnthropicMessages);
+        using var client = fixture.Transport.CreateClient("primary", new Uri(endpoint));
+        using var response = await client.GetAsync(endpoint + "/v1/models?limit=1000");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("https://api.deepseek.com/models", path);
+        Assert.Equal("v1/models", (await fixture.Access.ReadCallAsync()).Context.Operation);
+        Assert.Contains("deepseek-chat", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task DeepSeekSearchIsRejectedForOtherProviders()
     {
         await using var fixture = await Fixture.CreateAsync(_ => throw new Xunit.Sdk.XunitException("Unexpected upstream call."));

@@ -249,6 +249,10 @@ internal sealed class ModelServiceProxy(
             : await provider.Authentication.GetAccessTokenAsync(false, cancellationToken).ConfigureAwait(false);
         var endpoint = new Uri(provider.Runtime.EndPoint.TrimEnd('/') + "/");
         var target = operation == "tools/search" ? ProviderWebSearchBackend.DeepSeekSearchEndpoint
+            : operation == "v1/models"
+              && provider.Runtime.Protocol == ModelProviderProtocols.AnthropicMessages
+              && ProviderWebSearchBackend.Resolve(provider.Runtime.EndPoint, provider.Runtime.AuthMethod) == ProviderWebSearchBackend.DeepSeek
+                ? ProviderWebSearchBackend.DeepSeekModelsEndpoint
             : new Uri(endpoint, operation + context.Request.QueryString);
         var response = await SendAsync(context, target, NativeAuthHeaders(provider.Runtime.Protocol, token, provider.Authentication), cancellationToken).ConfigureAwait(false);
         if (response.StatusCode != HttpStatusCode.Unauthorized || provider.Authentication is null)
