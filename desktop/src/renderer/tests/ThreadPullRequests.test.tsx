@@ -121,3 +121,37 @@ it('offers a collapsed list on a followed tab using the actual child, not the ta
   fireEvent.click(screen.getByRole('button', { name: /Auto-fix.*org\/app/ }))
   expect(toggle).toHaveBeenCalledWith('child', second, '/app')
 })
+
+it('lists merged pull requests flat after active ones without a separate Merged group', () => {
+  const mergedPull: ForgePullSummary = { ...first, number: 19, title: 'Earlier merged change', state: 'merged' }
+  vi.mocked(useThreadPulls).mockReturnValue([mergedPull, first, second])
+  render(summary())
+  const panel = openSummary()
+  const items = panel.getAllByRole('listitem')
+  expect(items).toHaveLength(3)
+  expect(items.map((item) => item.textContent)).toEqual([
+    expect.stringContaining('Fix routing'),
+    expect.stringContaining('Fix navigation'),
+    expect.stringContaining('Earlier merged change')
+  ])
+  expect(panel.queryByRole('button', { name: /^Merged/ })).toBeNull()
+})
+
+it('paginates the combined list after five pull requests with Show more', () => {
+  const pulls: ForgePullSummary[] = [
+    { ...first, number: 1, title: 'Merged one', state: 'merged' },
+    { ...first, number: 2, title: 'Open one' },
+    { ...first, number: 3, title: 'Open two' },
+    { ...first, number: 4, title: 'Open three' },
+    { ...first, number: 5, title: 'Open four' },
+    { ...first, number: 6, title: 'Open five' }
+  ]
+  vi.mocked(useThreadPulls).mockReturnValue(pulls)
+  render(summary())
+  const panel = openSummary()
+  expect(panel.getAllByRole('listitem')).toHaveLength(6)
+  expect(panel.queryByText('Merged one')).toBeNull()
+  fireEvent.click(panel.getByRole('button', { name: 'Show more' }))
+  expect(panel.getByText('Merged one')).toBeInTheDocument()
+  expect(panel.getByRole('button', { name: 'Show less' })).toBeInTheDocument()
+})
