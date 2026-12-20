@@ -160,16 +160,19 @@ public sealed partial class UsageStatisticsStore(
         command.Transaction = transaction;
         command.CommandText = insert
             ? """
-              INSERT INTO usage_threads (workspace_key, workspace_path, thread_id, root_thread_id, title, origin_channel, archived)
-              VALUES ($workspace, $path, $thread, $root, $title, $surface, $archived)
-              ON CONFLICT(workspace_key, thread_id) DO UPDATE SET title = excluded.title, archived = excluded.archived
+              INSERT INTO usage_threads (
+                  workspace_key, workspace_path, thread_id, root_thread_id, spawned_from_thread_id, title, origin_channel, archived)
+              VALUES ($workspace, $path, $thread, $root, $spawned_from, $title, $surface, $archived)
+              ON CONFLICT(workspace_key, thread_id) DO UPDATE SET
+                  spawned_from_thread_id = excluded.spawned_from_thread_id, title = excluded.title, archived = excluded.archived
               """
             : """
-              UPDATE usage_threads SET title = $title, archived = $archived
+              UPDATE usage_threads SET spawned_from_thread_id = $spawned_from, title = $title, archived = $archived
               WHERE workspace_key = $workspace AND thread_id = $thread
               """;
         Add(command, "$workspace", _workspaceKey);
         Add(command, "$thread", thread.Id);
+        Add(command, "$spawned_from", thread.ForkedFromId is null ? thread.Source.SpawnedFromThreadId : null);
         Add(command, "$title", thread.DisplayName);
         Add(command, "$archived", thread.Status == ThreadStatus.Archived ? 1 : 0);
         if (insert)

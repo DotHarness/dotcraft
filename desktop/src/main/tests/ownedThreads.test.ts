@@ -183,16 +183,26 @@ describe('DesktopOwnedThreads', () => {
     const created = await owned.ensure(REQUEST, server.connection)
     expect(owned.isPaused(created.threadId)).toBe(false)
 
-    expect(owned.setPaused(created.threadId, true)).toMatchObject({ threadId: created.threadId, paused: true })
+    expect(owned.setHold(created.threadId, { paused: true }, ['task'])).toMatchObject({ threadId: created.threadId, paused: true })
     expect(owned.isPaused(created.threadId)).toBe(true)
 
     const reopened = new DesktopOwnedThreads(path)
     expect(reopened.isPaused(created.threadId)).toBe(true)
-    expect(reopened.setPaused(created.threadId, false)?.paused).toBeUndefined()
+    expect(reopened.findByThreadId(created.threadId)?.heldTaskIds).toEqual(['task'])
+    expect(reopened.setHold(created.threadId, { paused: false }, [])?.heldTaskIds).toBeUndefined()
     expect(reopened.isPaused(created.threadId)).toBe(false)
 
     expect(reopened.removeByThreadId(created.threadId)).toMatchObject({ threadId: created.threadId })
     expect(new DesktopOwnedThreads(path).list()).toEqual([])
+  })
+
+  it('never replaces an archived space with a new thread', async () => {
+    const server = appServer()
+    const owned = new DesktopOwnedThreads(null)
+    const created = await owned.ensure(space, server.connection)
+    owned.setHold(created.threadId, { archived: true }, [])
+    server.threads.delete(created.threadId)
+    await expect(owned.ensure(space, server.connection)).resolves.toMatchObject({ threadId: created.threadId, archived: true })
   })
 
   it('keeps the last recorded check-in across restarts and later ensure calls', async () => {

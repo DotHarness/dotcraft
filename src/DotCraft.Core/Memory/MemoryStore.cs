@@ -8,12 +8,18 @@ public sealed class MemoryStore
 {
     public const string IndexFileName = "MEMORY.md";
 
-    public MemoryStore(string dataPath)
+    public MemoryStore(string dataPath) : this(dataPath, shared: false) { }
+
+    internal MemoryStore(string dataPath, bool shared)
     {
+        IsShared = shared;
         MemoryDirectoryPath = DirectoryOf(dataPath);
-        Directory.CreateDirectory(MemoryDirectoryPath);
+        if (!shared)
+            Directory.CreateDirectory(MemoryDirectoryPath);
         IndexFilePath = Path.Combine(MemoryDirectoryPath, IndexFileName);
     }
+
+    internal bool IsShared { get; }
 
     public string MemoryDirectoryPath { get; }
 

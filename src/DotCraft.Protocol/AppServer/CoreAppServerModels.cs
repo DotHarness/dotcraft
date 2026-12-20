@@ -4914,6 +4914,10 @@ public sealed class ThreadConfiguration : ExtensibleJsonObject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<IReadOnlyList<string>?> RuntimeWorkspaceRoots { get; init; }
 
+    [JsonPropertyName("sharedMemory")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<ThreadSharedMemory?> SharedMemory { get; init; }
+
     [JsonPropertyName("skillsPolicy")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<ThreadSkillsPolicy?> SkillsPolicy { get; init; }
@@ -5200,6 +5204,16 @@ public sealed class ThreadMaintenanceInterruptParams : ExtensibleJsonObject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<string> ThreadId { get; init; }
 
+}
+
+public sealed class ThreadSharedMemory : ExtensibleJsonObject
+{
+    [JsonPropertyName("id")]
+    public required string Id { get; init; }
+
+    [JsonPropertyName("own")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<bool> Own { get; init; }
 }
 
 public sealed class ThreadMcpPolicy : ExtensibleJsonObject
@@ -6079,6 +6093,10 @@ public sealed class UsageHistoryParams : ExtensibleJsonObject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<string> Metric { get; init; }
 
+    [JsonPropertyName("startedByThreadId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<string?> StartedByThreadId { get; init; }
+
     [JsonPropertyName("to")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<string?> To { get; init; }
@@ -6420,6 +6438,10 @@ public sealed class UsageThreadsParams : ExtensibleJsonObject
     [JsonPropertyName("limit")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<int?> Limit { get; init; }
+
+    [JsonPropertyName("startedByThreadId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<string?> StartedByThreadId { get; init; }
 
     [JsonPropertyName("to")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

@@ -48,7 +48,7 @@ public sealed class AppServerMemoryResetTests : IDisposable
         Directory.CreateDirectory(derivedDir);
         await File.WriteAllTextAsync(Path.Combine(derivedDir, "snapshot.json"), "{}");
         var automationStore = MemoryScopes.ForThread(
-            new ThreadConfiguration { MemoryScope = "nightly-report" }, memoryStore, _workspaceCraftPath);
+            new ThreadConfiguration { MemoryScope = "nightly-report" }, memoryStore, _workspaceCraftPath, userDataPath: null);
         File.WriteAllText(automationStore.IndexFilePath, "- [Report](report.md) — format");
         File.WriteAllText(Path.Combine(automationStore.MemoryDirectoryPath, "report.md"), "Use tables.");
 

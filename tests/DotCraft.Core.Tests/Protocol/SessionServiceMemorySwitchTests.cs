@@ -93,6 +93,34 @@ public sealed class SessionServiceMemorySwitchTests : IDisposable
     }
 
     [Fact]
+    public async Task SharedMemory_ReachesTheThreadThatOwnsItAndTheThreadsBesideIt()
+    {
+        var userData = Path.Combine(_root, "user");
+        await using var factory = CreateAgentFactory(userData);
+        var service = CreateService(factory);
+        var shared = new SharedMemory("team-a", Own: true);
+        var root = Path.Combine(userData, "shared-memory", shared.Id);
+        var store = new MemoryStore(root);
+        var owner = await service.CreateThreadAsync(MakeIdentity());
+        await service.UpdateThreadConfigurationAsync(owner.Id, new ThreadConfiguration { SharedMemory = shared });
+        await service.UpdateThreadConfigurationAsync(owner.Id, new ThreadConfiguration());
+        var beside = await service.CreateThreadAsync(MakeIdentity(), new ThreadConfiguration { SharedMemory = shared with { Own = false } });
+        File.WriteAllText(store.IndexFilePath, "team-lesson");
+
+        await DrainAsync(service.SubmitInputAsync(owner.Id, [new TextContent("hello")]));
+        Assert.Contains("team-lesson", _recorder.LastPrompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("remembered-lesson", _recorder.LastPrompt, StringComparison.Ordinal);
+
+        await DrainAsync(service.SubmitInputAsync(beside.Id, [new TextContent("hello")]));
+        Assert.Contains("team-lesson", _recorder.LastPrompt, StringComparison.Ordinal);
+        Assert.Contains("remembered-lesson", _recorder.LastPrompt, StringComparison.Ordinal);
+
+        Directory.Delete(root, recursive: true);
+        await DrainAsync(service.SubmitInputAsync(beside.Id, [new TextContent("continue")]));
+        Assert.False(Directory.Exists(store.MemoryDirectoryPath));
+    }
+
+    [Fact]
     public async Task UpdateThreadConfiguration_KeepsTheCapturedMemorySettings()
     {
         _config.Memory.Enabled = false;
@@ -126,6 +154,47 @@ public sealed class SessionServiceMemorySwitchTests : IDisposable
         Assert.Equal([attachment], (await service.GetThreadAsync(thread.Id)).Configuration?.MemoryStores);
         await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("hello")]));
         Assert.Contains("What every agent of the team knows.", _recorder.LastInstructions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SharedMemory_ValidatesTheCombinedAttachmentsIncludingInheritedStores()
+    {
+        await using var factory = CreateAgentFactory(Path.Combine(_root, "user"));
+        var service = CreateService(factory);
+        var stores = Enumerable.Range(1, MemoryScopes.MaxAttachedStores)
+            .Select(i => new MemoryStoreAttachment($"team-{i}", "Team", "Team knowledge.", MemoryStoreAccess.Read))
+            .ToList();
+        var shared = new SharedMemory("space-a");
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateThreadAsync(MakeIdentity(),
+            new ThreadConfiguration { MemoryStores = stores, SharedMemory = shared }));
+
+        var thread = await service.CreateThreadAsync(MakeIdentity(), new ThreadConfiguration { MemoryStores = [stores[0]] });
+        await Assert.ThrowsAsync<ArgumentException>(() => service.UpdateThreadConfigurationAsync(thread.Id,
+            new ThreadConfiguration { SharedMemory = new SharedMemory("TEAM-1") }));
+        Assert.Null((await service.GetThreadAsync(thread.Id)).Configuration?.SharedMemory);
+
+        await service.UpdateThreadConfigurationAsync(thread.Id, new ThreadConfiguration { SharedMemory = shared });
+        await Assert.ThrowsAsync<ArgumentException>(() => service.UpdateThreadConfigurationAsync(thread.Id,
+            new ThreadConfiguration { MemoryStores = stores }));
+        Assert.Equal([stores[0]], (await service.GetThreadAsync(thread.Id)).Configuration?.MemoryStores);
+        await service.UpdateThreadConfigurationAsync(thread.Id,
+            new ThreadConfiguration { MemoryStores = stores, SharedMemory = shared with { Own = true } });
+    }
+
+    [Fact]
+    public async Task SharedMemory_UnsupportedHostRejectsBindingWithoutReplacingTheLiveConfiguration()
+    {
+        await using var factory = CreateAgentFactory();
+        var service = CreateService(factory);
+        var thread = await service.CreateThreadAsync(MakeIdentity());
+        var unsupported = new ThreadConfiguration { SharedMemory = new SharedMemory("space-a", Own: true) };
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.UpdateThreadConfigurationAsync(thread.Id, unsupported));
+
+        Assert.Null((await service.GetThreadAsync(thread.Id)).Configuration?.SharedMemory);
+        await service.UpdateThreadConfigurationAsync(thread.Id, new ThreadConfiguration());
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("hello")]));
+        Assert.Contains("remembered-lesson", _recorder.LastPrompt, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -40,7 +40,7 @@ public sealed class DreamsTestWorkspace : IDisposable
     public DreamsStateStore States => new(Artifacts.DreamsDirectoryPath);
 
     public string StoreOf(string scope) =>
-        MemoryScopes.StoreDirectory(new ThreadConfiguration { MemoryScope = scope }, CraftPath);
+        MemoryScopes.StoreDirectory(new ThreadConfiguration { MemoryScope = scope }, CraftPath, userDataPath: null);
 
     private DreamsService? _service;
 

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { agentMessageInput } from './agentMessage'
-import { conductorWorkerModel } from './conductorSpaces'
+import { conductorWorkerModel, spaceMemoryFor } from './conductorSpaces'
 import { currentThreadProject, type ThreadProject, type ThreadProjectHost } from './threadProjects'
 import type { AppServerRequestClient } from '../desktopRuntimeThreadTools'
 import { STANDALONE_CHAT_INSTRUCTIONS } from '../../shared/chatFolders'
@@ -93,6 +93,8 @@ export async function createChildThread(connection: ThreadTaskConnection, spec: 
     else if (effort) config.reasoning = buildReasoningConfig(effort)
   }
   if (options.approvalPolicy) config.approvalPolicy = options.approvalPolicy
+  const sharedMemory = connection.remote ? undefined : spaceMemoryFor(spec.callerThreadId)
+  if (sharedMemory) config.sharedMemory = sharedMemory
 
   const params: JsonObject = {
     identity: desktopIdentity(connection.workspacePath),

@@ -26,7 +26,8 @@ public sealed class MemoryStoreAttachmentTests : IDisposable
                     new MemoryStoreAttachment("customers", "Customers", "How we talk to customers.", MemoryStoreAccess.ReadWrite)
                 ]
             },
-            _dataPath);
+            _dataPath,
+            userDataPath: null);
 
         Assert.Equal(["business", "customers"], stores.Select(static store => store.Attachment.Id));
         Assert.All(stores, static store => Assert.True(Directory.Exists(store.DirectoryPath)));

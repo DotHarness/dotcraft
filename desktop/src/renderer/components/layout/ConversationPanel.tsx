@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { ConductorPausedComposer } from '../conductor/ConductorControls'
 import { ConductorIntro } from '../conductor/ConductorIntro'
 import { ConductorTransitionShell } from '../conductor/ConductorTransitionShell'
+import { useConductorByThread } from '../conductor/conductorThread'
+import { spaceTintStyle } from '../conductor/SpaceMarker'
 import type {
   DesktopPluginComposerSurfaceContext,
   DesktopPluginDispose,
@@ -233,6 +235,7 @@ export function ConversationPanel({
   }, [activeThread, pendingThreadCreation, setPendingThreadCreation])
 
   const thread = activeThread ?? creatingThread ?? openingThread
+  const spaceTint = spaceTintStyle(useConductorByThread(thread?.id))
   const worktreeCreation = useWorktreeCreationStore((s) => (thread && !isAgentBuilder ? s.creations[thread.id] : undefined))
   const waitForWorktree = useCallback((): void => {
     throw new Error(t('worktreeCreation.composerBlocked'))
@@ -330,7 +333,7 @@ export function ConversationPanel({
   return (
     <ConversationAsideProvider
       thread={threadSurfaceContext}
-      style={floatingChat.active ? floatingPanelStyle : panelStyle}
+      style={{ ...(floatingChat.active ? floatingPanelStyle : panelStyle), ...spaceTint }}
     >
       {!isAgentBuilder && !covered && !floatingChat.active && (
         <ThreadHeader

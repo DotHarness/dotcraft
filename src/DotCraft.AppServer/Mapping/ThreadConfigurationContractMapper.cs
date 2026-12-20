@@ -22,6 +22,9 @@ internal static class ThreadConfigurationContractMapper
             ? default
             : Protocol.Optional<IReadOnlyList<Contract.ThreadMcpServerConfig>?>.FromValue(
                 value.McpServers.Select(ToContract).ToArray()),
+        SharedMemory = OmitIfNull(value.SharedMemory is { } shared
+            ? new Contract.ThreadSharedMemory { Id = shared.Id, Own = shared.Own }
+            : null),
         Mode = value.Mode,
         Extensions = OmitIfNull<IReadOnlyList<string>>(value.Extensions),
         CustomTools = OmitIfNull<IReadOnlyList<string>>(value.CustomTools),
@@ -75,6 +78,9 @@ internal static class ThreadConfigurationContractMapper
         AgentBuilderTargetSource = ValueOrDefault(value.AgentBuilderTargetSource),
         McpServers = ValueOrDefault(value.McpServers)?.Select(server => FromContract(server, existing?.McpServers?.FirstOrDefault(previous =>
             string.Equals(previous.Name, ValueOrDefault(server.Name), StringComparison.OrdinalIgnoreCase)))).ToArray(),
+        SharedMemory = ValueOrDefault(value.SharedMemory) is { } shared
+            ? new Memory.SharedMemory(shared.Id, ValueOrDefault(shared.Own))
+            : null,
         Mode = ValueOrDefault(value.Mode) ?? "agent",
         Extensions = ValueOrDefault(value.Extensions)?.ToArray(),
         CustomTools = ValueOrDefault(value.CustomTools)?.ToArray(),

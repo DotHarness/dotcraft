@@ -1,6 +1,8 @@
+import { useMemo } from 'react'
 import { normalizeLocale, translate, type MessageKey } from '../../../shared/locales'
 import {
   CONDUCTOR_KEY,
+  spaceSharedMemory,
   conductorSpaceKey,
   isAllProjectsConductor,
   isConductorRecord,
@@ -36,7 +38,7 @@ export function useConductor(): OwnedThreadRecord | null {
 }
 
 export function sortConductors(records: readonly OwnedThreadRecord[]): OwnedThreadRecord[] {
-  return records.filter(isConductorRecord).sort((a, b) => {
+  return records.filter((record) => isConductorRecord(record) && !record.archived).sort((a, b) => {
     if (isAllProjectsConductor(a) !== isAllProjectsConductor(b)) return isAllProjectsConductor(a) ? -1 : 1
     return a.title.localeCompare(b.title)
   })
@@ -51,6 +53,12 @@ function selectConductors(records: readonly OwnedThreadRecord[]): OwnedThreadRec
     sortedResult = sortConductors(records)
   }
   return sortedResult
+}
+
+export function useArchivedSpaces(): OwnedThreadRecord[] {
+  const records = useOwnedThreadsStore((state) => state.records)
+  return useMemo(() => records.filter((record) => isConductorRecord(record) && record.archived)
+    .sort((a, b) => a.title.localeCompare(b.title)), [records])
 }
 
 export function useConductors(): OwnedThreadRecord[] {
@@ -94,6 +102,7 @@ function replaceRecord(record: OwnedThreadRecord): void {
 }
 
 function buildConductorRequest(key: string, scope?: ConductorScope) {
+  const sharedMemory = spaceSharedMemory(key, true)
   return {
     pluginId: CONDUCTOR_KEY,
     key,
@@ -104,7 +113,8 @@ function buildConductorRequest(key: string, scope?: ConductorScope) {
     config: {
       developerInstructions: CONDUCTOR_INSTRUCTIONS,
       approvalPolicy: 'autoApprove' as const,
-      codeModeExcludedNamespaces: [OWNED_CHANNEL_MCP_SERVER]
+      codeModeExcludedNamespaces: [OWNED_CHANNEL_MCP_SERVER],
+      ...(sharedMemory ? { sharedMemory } : {})
     }
   }
 }
@@ -242,6 +252,39 @@ export async function toggleConductorPaused(record: OwnedThreadRecord, onResumed
   } catch (error) {
     failed(error)
   }
+}
+
+export async function confirmAndArchiveSpace(record: OwnedThreadRecord): Promise<boolean> {
+  const confirmed = await requestConfirmDialog({
+    title: text('conductor.space.archiveConfirmTitle', { name: record.title }),
+    message: text('conductor.space.archiveConfirmMessage'),
+    confirmLabel: text('conductor.space.archive'),
+    cancelLabel: text('common.cancel')
+  }).result
+  if (!confirmed) return false
+  try {
+    if (useThreadStore.getState().activeThreadId === record.threadId) await openConductor()
+    return await setSpaceArchived(record, true)
+  } catch (error) {
+    failed(error)
+    return false
+  }
+}
+
+export async function unarchiveSpace(record: OwnedThreadRecord): Promise<void> {
+  try {
+    await setSpaceArchived(record, false)
+  } catch (error) {
+    failed(error)
+  }
+}
+
+async function setSpaceArchived(record: OwnedThreadRecord, archived: boolean): Promise<boolean> {
+  const updated = await window.api.threadTasks.setOwnedArchived(record.threadId, archived)
+  if (!updated) return false
+  perFn(verifiedEnsure, window.api.threadTasks.ensureOwned).delete(record.key)
+  replaceRecord(updated)
+  return true
 }
 
 export async function confirmAndDeleteConductor(record: OwnedThreadRecord): Promise<boolean> {

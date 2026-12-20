@@ -8,6 +8,7 @@ import type { WorkspaceProjectSummary } from '../../shared/workspaceProjects'
 import { ConductorTab } from '../components/conductor/ConductorTab'
 import { createConductorSpace, ensureConductorRecord, updateConductorSpace } from '../components/conductor/conductorThread'
 import { openSpaceSettings, SpaceDialogHost } from '../components/conductor/spaceDialogs'
+import { SpacesSection } from '../components/sidebar/SpacesSection'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { useLinkedChatsStore } from '../stores/linkedChatsStore'
 import { useOwnedThreadsStore } from '../stores/ownedThreadsStore'
@@ -85,6 +86,20 @@ afterEach(() => {
 })
 
 describe('Conductor space', () => {
+  it('keeps All spaces reachable after the last dedicated space is archived', () => {
+    setupConductor([])
+    const space = { ...RECORD, key: 'space:release', title: 'Release', threadId: 'release' }
+    render(createElement(LocaleProvider, { loadSettings: false, children: createElement(SpacesSection) }))
+    expect(screen.queryByRole('button', { name: 'All spaces' })).toBeNull()
+
+    act(() => useOwnedThreadsStore.getState().setRecords([RECORD, space]))
+    expect(screen.getByRole('button', { name: 'Release' })).toBeTruthy()
+    act(() => useOwnedThreadsStore.getState().setRecords([RECORD, { ...space, archived: true }]))
+    expect(screen.queryByRole('button', { name: 'Release' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'All spaces' }))
+    expect(useUIStore.getState().activeMainView).toBe('spaces')
+  })
+
   it('leaves to a new chat when the place it was entered from no longer exists', async () => {
     useOwnedThreadsStore.getState().setRecords([RECORD])
     useUIStore.getState().setActiveMainView('conversation')

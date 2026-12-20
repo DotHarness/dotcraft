@@ -2,10 +2,13 @@ import { createChatFolderFromSettings } from '../chatFoldersIpc'
 import { resolveDefaultChatWorkspacePath } from '../defaultChatWorkspace'
 import { threadTaskConnection } from '../desktopRuntimeThreadTools'
 import { readAppServerErrorFields } from '../../shared/appServerError'
-import type { OwnedThreadRecord, OwnedThreadRequest } from '../../shared/ownedThreads'
+import type { OwnedThreadMemoryFile, OwnedThreadRecord, OwnedThreadRequest } from '../../shared/ownedThreads'
 import type { DesktopWindowRuntime } from '../windows/windowRuntime'
+import type { WorkspaceConnectionEntry } from '../windows/windowTypes'
 import { openThreadProject } from '../windows/windowThreadProjects'
 import { clearOwnedThreadCheckInState } from './ownedThreadCheckIn'
+import { syncHeldTasks } from './ownedThreadHold'
+import { deleteOwnedThreadMemory, deleteOwnedThreadMemoryFile, ensureOwnedThreadMemory, listOwnedThreadMemory } from './ownedThreadMemory'
 import type { DesktopOwnedThreads } from './ownedThreads'
 
 export function prewarmOwnedChannelMcp(ctx: DesktopWindowRuntime): void {
@@ -25,6 +28,7 @@ export async function ensureOwnedThread(
     request.presentation === 'chat' ? ctx.app.ownedChannelMcp.ensureStarted() : Promise.resolve(undefined)
   ])
   const connection = threadTaskConnection(entry.client, entry.workspacePath, ctx.desktopThreadToolOptions(entry))
+  await ensureOwnedThreadMemory(request)
   return ownedThreads.ensure(request, {
     workspacePath: entry.workspacePath,
     request: (method, params) => connection.request(method, params),
@@ -33,19 +37,76 @@ export async function ensureOwnedThread(
   })
 }
 
+type Request = <T = unknown>(method: string, params?: unknown) => Promise<T>
+
+async function openRecord(ctx: DesktopWindowRuntime, record: OwnedThreadRecord): Promise<Request> {
+  const path = record.workspacePath
+  const entry: WorkspaceConnectionEntry = await openThreadProject(ctx, { id: ctx.localProjectId(path), name: 'Chats', path })
+  return <T>(method: string, params?: unknown) => entry.client.sendRequest<T>(method, params)
+}
+
+const syncing = new Map<string, Promise<OwnedThreadRecord | null>>()
+
+function updateOwnedThread(
+  ctx: DesktopWindowRuntime,
+  ownedThreads: DesktopOwnedThreads,
+  threadId: string,
+  change: { paused: boolean } | { archived: boolean }
+): Promise<OwnedThreadRecord | null> {
+  const work = (syncing.get(threadId) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(async () => {
+      const record = ownedThreads.findByThreadId(threadId)
+      if (!record) return null
+      const request = await openRecord(ctx, record)
+      const updated = await syncHeldTasks(ownedThreads, request, record, { ...record, ...change })
+      if (!updated) return null
+      if (record.paused && !updated.paused && !updated.archived) ctx.app.tasks.linkedChats?.flushParent(threadId)
+      if ('archived' in change && change.archived) {
+        ctx.app.markOwnedChannelRead(threadId)
+        ctx.app.tasks.linkedChats?.removeForParent(threadId)
+        clearOwnedThreadCheckInState(ctx, threadId)
+      }
+      return updated
+    })
+    .finally(() => { if (syncing.get(threadId) === work) syncing.delete(threadId) })
+  syncing.set(threadId, work)
+  return work
+}
+
 export function setOwnedThreadPaused(
   ctx: DesktopWindowRuntime,
   ownedThreads: DesktopOwnedThreads,
   threadId: string,
   paused: boolean
-): OwnedThreadRecord | null {
-  const previous = ownedThreads.findByThreadId(threadId)
-  const updated = ownedThreads.setPaused(threadId, paused)
-  if (!updated) return null
-  if (previous?.paused === true && !paused) {
-    ctx.app.tasks.linkedChats?.flushParent(threadId)
-  }
-  return updated
+): Promise<OwnedThreadRecord | null> {
+  return updateOwnedThread(ctx, ownedThreads, threadId, { paused })
+}
+
+export function setOwnedThreadArchived(
+  ctx: DesktopWindowRuntime,
+  ownedThreads: DesktopOwnedThreads,
+  threadId: string,
+  archived: boolean
+): Promise<OwnedThreadRecord | null> {
+  return updateOwnedThread(ctx, ownedThreads, threadId, { archived })
+}
+
+export async function listOwnedMemory(
+  ownedThreads: DesktopOwnedThreads,
+  threadId: string
+): Promise<OwnedThreadMemoryFile[]> {
+  const record = ownedThreads.findByThreadId(threadId)
+  return record ? listOwnedThreadMemory(record) : []
+}
+
+export async function deleteOwnedMemoryFile(
+  ownedThreads: DesktopOwnedThreads,
+  threadId: string,
+  fileName: string
+): Promise<void> {
+  const record = ownedThreads.findByThreadId(threadId)
+  if (record) await deleteOwnedThreadMemoryFile(record, fileName)
 }
 
 export async function deleteOwnedThread(
@@ -55,13 +116,14 @@ export async function deleteOwnedThread(
 ): Promise<boolean> {
   const record = ownedThreads.findByThreadId(threadId)
   if (!record) return false
-  const entry = await openThreadProject(ctx, { id: ctx.localProjectId(record.workspacePath), name: 'Chats', path: record.workspacePath })
+  const request = await openRecord(ctx, record)
   try {
-    await entry.client.sendRequest('thread/delete', { threadId })
+    await request('thread/delete', { threadId })
   } catch (error) {
     const { rpcCode, data } = readAppServerErrorFields(error)
     if (data?.code !== 'ThreadNotFound' && rpcCode !== -32010) throw error
   }
+  await deleteOwnedThreadMemory(record)
   ownedThreads.removeByThreadId(threadId)
   ctx.app.ownedChannels.clearThread(threadId)
   ctx.app.tasks.linkedChats?.removeForParent(threadId)

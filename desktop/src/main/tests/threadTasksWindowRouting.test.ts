@@ -105,13 +105,22 @@ describe('window-owned thread task requests', () => {
         name: ' Release 2.4 ', projectIds: ['p-web', 'p-web'], instructions: ' Ship Friday. ', appearance,
         conductorModel: { ...conductorModel, providerId: ' first ' }, workerModel
       },
-      config: { developerInstructions: 'Coordinate.', approvalPolicy: 'autoApprove' }
+      config: { developerInstructions: 'Coordinate.', approvalPolicy: 'autoApprove', sharedMemory: { id: 'space-other', own: true } }
     })
 
     expect(ensureOwnedThread).toHaveBeenCalledWith(expect.objectContaining({
       title: 'Release 2.4',
+      config: expect.objectContaining({ sharedMemory: { id: 'space-abc', own: true } }),
       scope: { name: 'Release 2.4', projectIds: ['p-web'], instructions: 'Ship Friday.', appearance, conductorModel, workerModel }
     }))
+  })
+
+  it.each([['conductor', false], ['other', true]] as const)('does not promote %s to space owner with own=%s', async (pluginId, own) => {
+    const win = owner(8, '/workspace', sharedTasks())
+    await win.invoke('threadTasks:owned-ensure', {
+      pluginId, key: 'space:abc', title: 'Release', config: { sharedMemory: { id: 'space-abc', own } }
+    })
+    expect(win.ensureOwnedThread.mock.lastCall?.[0].config.sharedMemory).toBeUndefined()
   })
 
   it.each(['conductorModel', 'workerModel'])('rejects invalid scope.%s instead of clearing it', (role) => {

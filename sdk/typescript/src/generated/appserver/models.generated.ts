@@ -3884,6 +3884,7 @@ export interface ThreadConfiguration {
   requireApprovalOutsideWorkspace?: boolean | null;
   roleInstructions?: string | null;
   runtimeWorkspaceRoots?: string[] | null;
+  sharedMemory?: ThreadSharedMemory | null;
   skillsPolicy?: ThreadSkillsPolicy | null;
   speed?: string | null;
   toolAllowList?: string[] | null;
@@ -4361,6 +4362,12 @@ export interface ThreadSearchTextRange {
 export interface ThreadSettingsUpdatedNotification {
   mode: string;
   threadId: string;
+  [key: string]: unknown;
+}
+
+export interface ThreadSharedMemory {
+  id: string;
+  own?: boolean;
   [key: string]: unknown;
 }
 
@@ -4966,6 +4973,7 @@ export interface UsageHistoryParams {
   from?: string | null;
   groupBy?: string | null;
   metric?: string;
+  startedByThreadId?: string | null;
   to?: string | null;
   topLimit?: number | null;
   tzOffsetMinutes?: number | null;
@@ -5082,6 +5090,7 @@ export interface UsageThreadRow {
 export interface UsageThreadsParams {
   from?: string | null;
   limit?: number | null;
+  startedByThreadId?: string | null;
   to?: string | null;
   tzOffsetMinutes?: number | null;
   [key: string]: unknown;

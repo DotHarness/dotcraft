@@ -70,7 +70,7 @@ public sealed class AgentProfileMemoryTests : IDisposable
             new ThreadConfiguration { AgentProfileId = "keeper", MemoryScope = "nightly" },
             new AppConfig());
 
-        Assert.Equal(Path.Combine(_craft, "scopes", "nightly", "memory"), MemoryScopes.StoreDirectory(config, _craft));
+        Assert.Equal(Path.Combine(_craft, "scopes", "nightly", "memory"), MemoryScopes.StoreDirectory(config, _craft, userDataPath: null));
     }
 
     [Fact]
@@ -94,7 +94,8 @@ public sealed class AgentProfileMemoryTests : IDisposable
     private string StoreOf(AgentProfileStore store, string profile) =>
         MemoryScopes.StoreDirectory(
             store.ResolveThreadStartConfiguration(new ThreadConfiguration { AgentProfileId = profile }, new AppConfig()),
-            _craft);
+            _craft,
+            userDataPath: null);
 
     private string OwnStore(string profile) =>
         Path.Combine(

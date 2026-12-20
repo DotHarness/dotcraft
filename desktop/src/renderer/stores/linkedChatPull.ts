@@ -3,7 +3,9 @@ import type { LinkedChatSummary } from '../../shared/linkedChats'
 import { useBranchPullRequest, useOriginBranchPullRequest } from './forgeRefStore'
 import { useWorkspaceProjectsStore } from './workspaceProjectsStore'
 
-export function useLinkedChatPull(chat: LinkedChatSummary): ForgePullSummary | null {
+export type PullChat = Pick<LinkedChatSummary, 'threadId' | 'projectId' | 'workspacePath' | 'git' | 'pulls'>
+
+export function useLinkedChatPull(chat: PullChat): ForgePullSummary | null {
   const git = chat.git
   const originUrl = git?.originUrl ?? null
   const branch = git?.branch ?? null

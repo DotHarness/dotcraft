@@ -100,7 +100,7 @@ internal sealed class DreamsThreadCatalog(ThreadStore threadStore, DotCraftPaths
     {
         try
         {
-            return SamePath(MemoryScopes.StoreDirectory(thread.Configuration, paths.Data.RootPath), store.Directory);
+            return SamePath(MemoryScopes.StoreDirectory(thread.Configuration, paths.Data.RootPath, paths.UserData.RootPath), store.Directory);
         }
         catch (ArgumentException)
         {

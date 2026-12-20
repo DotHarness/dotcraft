@@ -17,7 +17,6 @@ public sealed partial class SessionService
 
         public async Task UpdateAsync(string threadId, ThreadConfiguration config, CancellationToken ct)
         {
-            MemoryScopes.ValidateAttachments(config.MemoryStores);
             ThreadAutoCompactWindow.Validate(config.AutoCompactWindow);
             var thread = await owner.GetOrLoadThreadAsync(threadId, ct);
             if (thread.Composition != null)
@@ -25,6 +24,9 @@ public sealed partial class SessionService
             using (await owner.AcquireThreadAgentLockAsync(threadId, ct))
             {
                 var previous = thread.Configuration;
+                config.MemoryStores ??= previous?.MemoryStores;
+                config.SharedMemory = previous?.SharedMemory is { Own: true } own ? own : config.SharedMemory ?? previous?.SharedMemory;
+                MemoryScopes.ValidateBindings(config, owner.AgentFactory.RuntimeContext.UserDataPath);
                 thread.Configuration = ThreadWorkspaceResolver.Apply(
                     thread.WorkspacePath,
                     config,
@@ -34,7 +36,6 @@ public sealed partial class SessionService
                     thread.Configuration.SubAgentModelCatalogSnapshot = SubAgentModelCatalogSnapshots.Clone(modelCatalogSnapshot);
                 thread.Configuration.SubAgentRoleInstructions = previous?.SubAgentRoleInstructions;
                 thread.Configuration.MemoryScope = previous?.MemoryScope;
-                thread.Configuration.MemoryStores ??= previous?.MemoryStores;
                 thread.Configuration.MemoryEnabled = previous?.MemoryEnabled;
                 thread.Configuration.MemoryPersonal = previous?.MemoryPersonal;
                 ThreadAutoCompactWindow.ResetOnModelChange(previous, thread.Configuration,

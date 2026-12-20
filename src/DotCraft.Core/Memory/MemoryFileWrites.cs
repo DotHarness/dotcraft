@@ -29,11 +29,18 @@ internal sealed class MemoryFileWrites(ThreadMemoryStores? stores, Func<IReadOnl
     /// <param name="before">The file's content before the write, or null when it does not exist.</param>
     public async Task<MemoryWriteAdmission> AdmitAsync(string fullPath, string? before, string after)
     {
-        if (stores?.Classify(fullPath) is not { Kind: not MemoryStoreTargetKind.Own } target)
+        if (stores?.Classify(fullPath) is not { } target)
+            return MemoryWriteAdmission.Admitted;
+
+        var own = target.Kind == MemoryStoreTargetKind.Own;
+        var shared = own ? stores.Own.IsShared : target.Attached?.IsShared == true;
+        if (shared && !Directory.Exists(target.DirectoryPath))
+            return new MemoryWriteAdmission("Error: This shared memory no longer exists.", null);
+        if (own)
             return MemoryWriteAdmission.Admitted;
 
         var deletes = before is not null && string.IsNullOrWhiteSpace(after) && !MemoryStore.IsIndexFile(target.DirectoryPath, fullPath);
-        if (target.Attached is not { } store)
+        if (shared || target.Attached is not { } store)
             return deletes ? new MemoryWriteAdmission(null, target) : MemoryWriteAdmission.Admitted;
 
         var operation = deletes ? MemoryWriteOperation.Delete

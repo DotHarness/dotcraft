@@ -42,9 +42,10 @@ public sealed partial class SessionService
 
         var instructions = ResolveAgentInstructions(thread, workspacePath);
         RecordAgentInstructionsSnapshot(thread.Id, instructions);
-        var memoryStores = ResolveMemoryIndexStores(thread.Configuration);
         _runtimeRegistry.TryGetRuntime(thread.Id, out var runtime);
-        var persistent = runtime != null && runtime.TryGetTurn(turnId, out var turnRuntime) ? turnRuntime.Persistent : null;
+        var turn = runtime != null && runtime.TryGetTurn(turnId, out var turnRuntime) ? turnRuntime : null;
+        var memoryStores = ResolveMemoryIndexStores(turn?.Context?.Configuration ?? thread.Configuration);
+        var persistent = turn?.Persistent;
         var now = DateTimeOffset.UtcNow;
         var context = new WorldStateContext
         {

@@ -101,7 +101,10 @@ internal sealed class ContextWorkspaceReader
         string storeDirectory;
         try
         {
-            storeDirectory = MemoryScopes.StoreDirectory(loaded.Thread.Configuration, loaded.Paths.CraftPath);
+            storeDirectory = MemoryScopes.StoreDirectory(
+                loaded.Thread.Configuration,
+                loaded.Paths.CraftPath,
+                ExpandHome("~/.craft"));
         }
         catch (ArgumentException ex)
         {

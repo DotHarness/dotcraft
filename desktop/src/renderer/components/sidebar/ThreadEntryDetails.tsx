@@ -110,7 +110,7 @@ export function useThreadEntryDetails({
     !recordedOrigin && localGit && (opened || (Boolean(worktreeBranch) && onScreen))
   ))
   const recordedPull = recordedOrigin ? originPull : worktreeBranch ? pathPull : null
-  const associated = useCachedThreadPulls(thread.id)
+  const associated = useCachedThreadPulls(thread.id, project?.connectionKey ?? project?.projectId)
   useThreadPulls(opened && project?.connectionKey ? thread.id : null, project?.projectId)
   const pull = recordedPull ?? associated[0] ?? pathPull
   const ensureHead = useCallback(() => {

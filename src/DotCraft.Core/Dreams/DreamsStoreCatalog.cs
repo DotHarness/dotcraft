@@ -28,5 +28,6 @@ internal sealed class DreamsStoreCatalog(DotCraftPaths paths)
     public string DirectoryOf(string? scope) =>
         Path.GetFullPath(MemoryScopes.StoreDirectory(
             scope == null ? null : new ThreadConfiguration { MemoryScope = scope },
-            paths.Data.RootPath));
+            paths.Data.RootPath,
+            paths.UserData.RootPath));
 }

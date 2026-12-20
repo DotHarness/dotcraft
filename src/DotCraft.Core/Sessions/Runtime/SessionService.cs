@@ -994,7 +994,7 @@ public sealed partial class SessionService(
     }
 
     private MemoryStore ResolveMemoryStore(ThreadConfiguration? config) =>
-        MemoryScopes.ForThread(config, agentFactory.RuntimeContext.MemoryStore, DataPath);
+        MemoryScopes.ForThread(config, agentFactory.RuntimeContext.MemoryStore, DataPath, agentFactory.RuntimeContext.UserDataPath);
 
     private ThreadMemoryStores ResolveMemoryStores(ThreadConfiguration? config)
     {
@@ -1002,7 +1002,7 @@ public sealed partial class SessionService(
         return new ThreadMemoryStores(
             own,
             MemoryScopes.PersonalStore(config?.MemoryPersonal ?? true, agentFactory.RuntimeContext.PersonalMemoryUserDataPath, own),
-            MemoryScopes.AttachedStores(config, DataPath));
+            MemoryScopes.AttachedStores(config, DataPath, agentFactory.RuntimeContext.UserDataPath));
     }
 
     private ThreadLoadGate AddThreadLoadGateReference(string threadId)

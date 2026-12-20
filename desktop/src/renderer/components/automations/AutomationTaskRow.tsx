@@ -2,6 +2,7 @@ import { CirclePause, CirclePlay, Play, Trash2 } from 'lucide-react'
 import { useState, type DragEvent } from 'react'
 import { useT } from '../../contexts/LocaleContext'
 import { useAutomationsStore } from '../../stores/automationsStore'
+import { useIsHeldTask } from '../../stores/ownedThreadsStore'
 import { useThreadStore } from '../../stores/threadStore'
 import type { AutomationDefinition } from '../../types/automation'
 import { MoreActionsButton } from '../ui/MoreActionsButton'
@@ -24,6 +25,7 @@ export function AutomationTaskRow({ automation, selected, disabled, disabledReas
   onDragStart(event: DragEvent<HTMLElement>): void
 }): JSX.Element {
   const t = useT()
+  const held = useIsHeldTask(automation.id)
   const [menu, setMenu] = useState<ContextMenuPosition | null>(null)
   const runs = useAutomationsStore(state => state.runs[automation.id] ?? emptyRuns)
   const schedulePending = useAutomationsStore(state => !!state.pendingActions[automation.id])
@@ -36,8 +38,8 @@ export function AutomationTaskRow({ automation, selected, disabled, disabledReas
 
   return <article draggable data-status={automation.status} data-selected={selected || undefined}
     data-running={running || undefined} data-menu-open={menu != null || undefined} onDragStart={onDragStart}>
-    <AutomationStatusControl automation={automation} running={running} disabled={disabled || actionPending}
-      disabledReason={disabledReason} onToggle={onToggle} />
+    <AutomationStatusControl automation={automation} running={running} disabled={disabled || actionPending || held}
+      disabledReason={held ? t('automation.onHoldHint') : disabledReason} onToggle={onToggle} />
     <button type="button" className="dc-automation-task-main" onClick={onSelect}>
       <strong>{automation.name}</strong>
       <AutomationTaskTiming automation={automation} running={running} />
@@ -56,7 +58,7 @@ export function AutomationTaskRow({ automation, selected, disabled, disabledReas
         { label: t('automation.runNow'), icon: <Play size={15} />, disabled: blocked, title: disabledReason, onClick: onRun },
         { label: t(automation.status === 'paused' ? 'automation.resume' : 'automation.pause'),
           icon: automation.status === 'paused' ? <CirclePlay size={15} /> : <CirclePause size={15} />,
-          disabled: blocked, title: disabledReason, onClick: onToggle }
+          disabled: blocked || held, title: held ? t('automation.onHoldHint') : disabledReason, onClick: onToggle }
       ] : []),
       { label: t('automation.delete'), icon: <Trash2 size={15} />, danger: true, disabled: blocked, title: disabledReason, onClick: onDelete }
     ]} /> : null}

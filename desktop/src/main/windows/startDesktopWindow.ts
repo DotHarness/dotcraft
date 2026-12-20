@@ -22,7 +22,14 @@ import { installThemeNavigationGuard } from '../themes/themeNavigation'
 import { shouldRestoreLastSession } from '../startupSessionRestore'
 import { hasRemoteEndpointArg, NO_WORKSPACE_ARG, resolveStartupWorkspacePath } from '../workspaceArgs'
 import { createWindowRuntime, type DesktopWindowRuntime } from './windowRuntime'
-import { deleteOwnedThread, ensureOwnedThread, setOwnedThreadPaused } from '../threadTasks/ownedThreadsWindow'
+import {
+  deleteOwnedMemoryFile,
+  deleteOwnedThread,
+  ensureOwnedThread,
+  listOwnedMemory,
+  setOwnedThreadArchived,
+  setOwnedThreadPaused
+} from '../threadTasks/ownedThreadsWindow'
 import {
   attachOwnedThreadNotificationCleanup,
   collectRunningThreadsSnapshot,
@@ -114,6 +121,9 @@ export function startDesktopWindow(
       setViewingOwnedChannel: (threadId) => application.setWindowViewingOwnedChannel(win.id, threadId),
       ensureOwnedThread: (request) => ensureOwnedThread(ctx, application.ownedThreads, request),
       setOwnedThreadPaused: (threadId, paused) => setOwnedThreadPaused(ctx, application.ownedThreads, threadId, paused),
+      setOwnedThreadArchived: (threadId, archived) => setOwnedThreadArchived(ctx, application.ownedThreads, threadId, archived),
+      listOwnedMemory: (threadId) => listOwnedMemory(application.ownedThreads, threadId),
+      deleteOwnedMemoryFile: (threadId, fileName) => deleteOwnedMemoryFile(application.ownedThreads, threadId, fileName),
       deleteOwnedThread: (threadId) => deleteOwnedThread(ctx, application.ownedThreads, threadId),
       listRunningThreads: (options) => collectRunningThreadsSnapshot(ctx, options),
       startOwnedCheckIn: (request) => startOwnedThreadBackgroundCheckIn(ctx, application.ownedThreads, request),

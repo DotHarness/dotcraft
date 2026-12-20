@@ -9,6 +9,7 @@ internal static class ThreadConfigurationCloner
         AgentProfileId = source.AgentProfileId,
         MemoryScope = source.MemoryScope,
         MemoryStores = source.MemoryStores == null ? null : [.. source.MemoryStores],
+        SharedMemory = source.SharedMemory,
         MemoryEnabled = source.MemoryEnabled,
         MemoryPersonal = source.MemoryPersonal,
         AgentProfileSource = source.AgentProfileSource,

@@ -104,6 +104,22 @@ public sealed class FileToolsAttachedMemoryTests : IDisposable
     }
 
     [Fact]
+    public async Task SharedMemory_DeletingTheSpaceRevokesLiveWritesAndPreventsReattachment()
+    {
+        var config = new ThreadConfiguration { SharedMemory = new SharedMemory("space-a") };
+        var root = Path.Combine(_root, "shared-memory", "space-a");
+        var path = Path.Combine(new MemoryStore(root).MemoryDirectoryPath, "decision.md");
+        var worker = Tools(MemoryScopes.AttachedStores(config, _dataPath, _root), new ThrowingGate());
+
+        Assert.True((await worker.WriteFile(path, "a decision")).Success);
+        Directory.Delete(root, recursive: true);
+
+        Assert.False((await worker.WriteFile(path, "another decision")).Success);
+        Assert.Empty(MemoryScopes.AttachedStores(config, _dataPath, _root));
+        Assert.False(Directory.Exists(root));
+    }
+
+    [Fact]
     public async Task OwnStore_NeverPassesTheGate()
     {
         var store = Attach("org", MemoryStoreAccess.ReadWrite);
@@ -130,7 +146,8 @@ public sealed class FileToolsAttachedMemoryTests : IDisposable
     private AttachedMemoryStore Attach(string id, string access) =>
         Assert.Single(MemoryScopes.AttachedStores(
             new ThreadConfiguration { MemoryStores = [new MemoryStoreAttachment(id, id, $"Shared {id} knowledge.", access)] },
-            _dataPath));
+            _dataPath,
+            userDataPath: null));
 
     private FileTools Tools(IReadOnlyList<AttachedMemoryStore> stores, IMemoryWriteGate gate) =>
         new(

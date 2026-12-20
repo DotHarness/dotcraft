@@ -25,8 +25,10 @@ public sealed partial class UsageAnalyticsService
                 SUM(input_tokens), SUM(output_tokens), SUM(cached_input_tokens),
                 SUM(cache_write_input_tokens), SUM(llm_call_count), SUM(cost_usd), COUNT(*),
                 SUM(MAX(0, input_tokens - cached_input_tokens - cache_write_input_tokens))
-            FROM usage_turns
+            FROM usage_turns d
             """);
+        if (query.StartedByThreadId is not null)
+            JoinRootThreads(sql, command, query.StartedByThreadId);
         if (query.Metric == UsageMetric.Cost)
             sql.Append(" WHERE cost_usd IS NOT NULL");
         AppendRange(sql, command, query.Range, "timestamp", hasWhere: query.Metric == UsageMetric.Cost);

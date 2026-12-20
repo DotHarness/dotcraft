@@ -26,23 +26,23 @@ public sealed class MemoryStoreTests : IDisposable
         var workspace = new MemoryStore(_tempDir);
         var overrideRoot = Path.Combine(_tempDir, "other-workspace");
 
-        Assert.Same(workspace, MemoryScopes.ForThread(null, workspace, _tempDir));
-        Assert.Same(workspace, MemoryScopes.ForThread(new ThreadConfiguration { MemoryScope = "" }, workspace, _tempDir));
+        Assert.Same(workspace, MemoryScopes.ForThread(null, workspace, _tempDir, userDataPath: null));
+        Assert.Same(workspace, MemoryScopes.ForThread(new ThreadConfiguration { MemoryScope = "" }, workspace, _tempDir, userDataPath: null));
 
         var scoped = new ThreadConfiguration { MemoryScope = "agent-a", WorkspaceOverride = overrideRoot };
         Assert.Equal(Path.Combine(_tempDir, "scopes", "agent-a", "memory"),
-            MemoryScopes.ForThread(scoped, workspace, _tempDir).MemoryDirectoryPath);
-        Assert.Equal(MemoryScopes.ForThread(scoped, workspace, _tempDir).MemoryDirectoryPath,
-            MemoryScopes.StoreDirectory(scoped, _tempDir));
+            MemoryScopes.ForThread(scoped, workspace, _tempDir, userDataPath: null).MemoryDirectoryPath);
+        Assert.Equal(MemoryScopes.ForThread(scoped, workspace, _tempDir, userDataPath: null).MemoryDirectoryPath,
+            MemoryScopes.StoreDirectory(scoped, _tempDir, userDataPath: null));
 
         var overridden = new ThreadConfiguration { WorkspaceOverride = overrideRoot };
         Assert.Equal(Path.Combine(overrideRoot, Path.GetFileName(_tempDir), "memory"),
-            MemoryScopes.ForThread(overridden, workspace, _tempDir).MemoryDirectoryPath);
+            MemoryScopes.ForThread(overridden, workspace, _tempDir, userDataPath: null).MemoryDirectoryPath);
 
         foreach (var refused in new[] { "..", "a/b", "a\\b" })
         {
             var config = new ThreadConfiguration { MemoryScope = refused };
-            Assert.Throws<ArgumentException>(() => MemoryScopes.ForThread(config, workspace, _tempDir));
+            Assert.Throws<ArgumentException>(() => MemoryScopes.ForThread(config, workspace, _tempDir, userDataPath: null));
         }
     }
 
@@ -50,8 +50,8 @@ public sealed class MemoryStoreTests : IDisposable
     public void ClearAll_EmptiesEveryStoreButKeepsRootsAndSiblings()
     {
         var workspace = new MemoryStore(_tempDir);
-        var nightly = MemoryScopes.ForThread(new ThreadConfiguration { MemoryScope = "nightly" }, workspace, _tempDir);
-        var agent = MemoryScopes.ForThread(new ThreadConfiguration { MemoryScope = "agent-a" }, workspace, _tempDir);
+        var nightly = MemoryScopes.ForThread(new ThreadConfiguration { MemoryScope = "nightly" }, workspace, _tempDir, userDataPath: null);
+        var agent = MemoryScopes.ForThread(new ThreadConfiguration { MemoryScope = "agent-a" }, workspace, _tempDir, userDataPath: null);
         File.WriteAllText(workspace.IndexFilePath, "- [A](a.md) — a");
         File.WriteAllText(Path.Combine(nightly.MemoryDirectoryPath, "fact.md"), "fact");
         File.WriteAllText(agent.IndexFilePath, "- [B](b.md) — b");

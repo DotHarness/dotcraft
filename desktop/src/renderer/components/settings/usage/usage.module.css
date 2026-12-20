@@ -205,6 +205,10 @@
   white-space: nowrap;
 }
 
+.table th.numeric {
+  text-align: right;
+}
+
 .threadCell {
   max-width: 0;
   width: 44%;

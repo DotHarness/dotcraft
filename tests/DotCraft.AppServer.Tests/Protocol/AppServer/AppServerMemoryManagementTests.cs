@@ -24,10 +24,29 @@ public sealed class AppServerMemoryManagementTests : IDisposable
     }
 
     [Fact]
+    public async Task ThreadStart_SharedMemoryDefaultsToAnAttachment()
+    {
+        using var harness = new AppServerTestHarness(workspaceCraftPath: _craft);
+        await harness.InitializeAsync();
+        await harness.ExecuteRequestAsync(harness.BuildRequest(DotCraft.Protocol.AppServer.AppServerMethodNames.ThreadStart, new
+        {
+            identity = new { channelName = "appserver", userId = "test_user", workspacePath = harness.Identity.WorkspacePath },
+            config = new { sharedMemory = new { id = "space-a" } }
+        }));
+
+        using var response = await harness.Transport.ReadNextSentAsync();
+        AppServerTestHarness.AssertIsSuccessResponse(response);
+        var thread = response.RootElement.GetProperty("result").GetProperty("thread");
+        var binding = thread.GetProperty("configuration").GetProperty("sharedMemory");
+        Assert.Equal("space-a", binding.GetProperty("id").GetString());
+        Assert.False(binding.GetProperty("own").GetBoolean());
+    }
+
+    [Fact]
     public async Task ListStores_ReturnsTheWorkspaceScopeAndAttachedStoresWithoutCreatingAny()
     {
         var memoryStore = new MemoryStore(_craft);
-        Directory.CreateDirectory(MemoryScopes.StoreDirectory(new ThreadConfiguration { MemoryScope = "nightly-report" }, _craft));
+        Directory.CreateDirectory(MemoryScopes.StoreDirectory(new ThreadConfiguration { MemoryScope = "nightly-report" }, _craft, userDataPath: null));
         Directory.CreateDirectory(Path.Combine(_craft, "memory-stores", "team-kb"));
         using var harness = CreateHarness(memoryStore);
         await harness.InitializeAsync();
@@ -53,6 +72,7 @@ public sealed class AppServerMemoryManagementTests : IDisposable
     public async Task ListStores_PutsThePersonalStoreFirstWhileItsSwitchIsOn(bool personal)
     {
         var userData = Path.Combine(_root, "home", ".craft");
+        Directory.CreateDirectory(Path.Combine(userData, "shared-memory", "space-a", "memory"));
         var memoryStore = new MemoryStore(_craft);
         using var harness = CreateHarness(memoryStore, userData, personal);
         await harness.InitializeAsync();

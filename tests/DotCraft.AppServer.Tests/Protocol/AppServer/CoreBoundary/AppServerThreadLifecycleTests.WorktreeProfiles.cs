@@ -64,7 +64,7 @@ public sealed partial class AppServerThreadLifecycleTests
         Assert.Equal(ApprovalPolicy.AutoApprove, configuration.ApprovalPolicy);
         Assert.Equal(
             Path.Combine(craftPath, "scopes", AgentProfileName.MemoryScope("Night Shift"), "memory"),
-            MemoryScopes.StoreDirectory(configuration, craftPath));
+            MemoryScopes.StoreDirectory(configuration, craftPath, userDataPath: null));
     }
 
     [Fact]

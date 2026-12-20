@@ -2,6 +2,7 @@ import { CirclePause, CirclePlay, Clock, Play, Trash2 } from 'lucide-react'
 import { useState, type JSX } from 'react'
 import type { MessageKey } from '../../../../shared/locales'
 import { useLocale, useT } from '../../../contexts/LocaleContext'
+import { useIsHeldTask } from '../../../stores/ownedThreadsStore'
 import { ActionTooltip } from '../../ui/ActionTooltip'
 import { useConfirmDialog } from '../../ui/ConfirmDialog'
 import { ContextMenu, type ContextMenuEntry, type ContextMenuPosition } from '../../ui/ContextMenu'
@@ -97,16 +98,18 @@ function ScheduledRow({
   const [menu, setMenu] = useState<ContextMenuPosition | null>(null)
   const [busy, setBusy] = useState(false)
 
+  const held = useIsHeldTask(automation.id)
   const completed = automation.status === 'completed'
   const scheduleText = formatCompactSchedule(automation, locale, t)
+  const pausedText = t(held ? 'automation.onHold' : 'summary.paused')
   const metaText = automation.paused
-    ? t('summary.paused')
+    ? pausedText
     : completed
       ? t('automation.status.completed')
       : scheduleText ?? undefined
 
   const tooltipDetail = automation.paused
-    ? (scheduleText ? `${t('summary.paused')} · ${scheduleText}` : t('summary.paused'))
+    ? (scheduleText ? `${pausedText} · ${scheduleText}` : pausedText)
     : completed
       ? t('automation.status.completed')
       : t('summary.scheduled.nextRun', { time: formatScheduledNextRunTooltip(automation.nextRunAt, locale, t) })
@@ -145,7 +148,8 @@ function ScheduledRow({
       {
         label: t(automation.paused ? 'automation.resume' : 'automation.pause'),
         icon: automation.paused ? <CirclePlay size={15} aria-hidden="true" /> : <CirclePause size={15} aria-hidden="true" />,
-        disabled: busy,
+        disabled: busy || held,
+        title: held ? t('automation.onHoldHint') : undefined,
         onClick: () => void runAction(
           () => setSummaryAutomationPaused(services, threadId, automation.id, !automation.paused),
           'summary.scheduled.updateFailed'

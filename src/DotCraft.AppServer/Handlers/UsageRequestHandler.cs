@@ -8,7 +8,6 @@ internal sealed class UsageRequestHandler(
     UsageAnalyticsService? usageAnalytics) : IAppServerDomainHandler
 {
     private const int DefaultThreadLimit = 5;
-    private const int MaxThreadLimit = 50;
 
     public void RegisterMethods(AppServerMethodTable table)
     {
@@ -77,7 +76,10 @@ internal sealed class UsageRequestHandler(
             1,
             UsageHistoryQuery.MaxTopLimit);
         var range = ParseRange(p.From, p.To, p.TzOffsetMinutes);
-        var history = analytics.GetHistory(new UsageHistoryQuery(metric, groupBy, range, topLimit));
+        var startedByThreadId = p.StartedByThreadId.IsSet ? p.StartedByThreadId.Value : null;
+        if (startedByThreadId is not null && metric is (UsageMetric.ToolCalls or UsageMetric.SkillUses or UsageMetric.Errors))
+            throw AppServerErrors.InvalidParams($"'startedByThreadId' does not apply to '{metricName}'.");
+        var history = analytics.GetHistory(new UsageHistoryQuery(metric, groupBy, range, topLimit, startedByThreadId));
 
         return Task.FromResult(AppServerTypedResult<Contract.UsageHistoryResult>.FromResult(new Contract.UsageHistoryResult
         {
@@ -107,9 +109,12 @@ internal sealed class UsageRequestHandler(
         _ = ct;
         var p = request.Params;
         var range = ParseRange(p.From, p.To, p.TzOffsetMinutes);
-        var limit = Math.Clamp(p.Limit.IsSet ? p.Limit.Value ?? DefaultThreadLimit : DefaultThreadLimit, 1, MaxThreadLimit);
+        var startedByThreadId = p.StartedByThreadId.IsSet ? p.StartedByThreadId.Value : null;
+        var requestedLimit = p.Limit.IsSet ? p.Limit.Value : null;
+        if (startedByThreadId is null)
+            requestedLimit ??= DefaultThreadLimit;
 
-        var threads = analytics.GetTopThreads(range, limit);
+        var threads = analytics.GetTopThreads(range, requestedLimit, startedByThreadId);
         return Task.FromResult(AppServerTypedResult<Contract.UsageThreadsResult>.FromResult(new Contract.UsageThreadsResult
         {
             Threads = threads

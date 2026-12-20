@@ -63,29 +63,34 @@ export class DesktopOwnedThreads {
     return false
   }
 
-  setPaused(threadId: string, paused: boolean): OwnedThreadRecord | null {
-    for (const record of this.records.values()) {
-      if (record.threadId !== threadId) continue
-      const next: OwnedThreadRecord = paused
-        ? { ...record, paused: true }
-        : stripPaused(record)
-      return this.save(next)
-    }
-    return null
+  setHold(
+    threadId: string,
+    { paused, archived }: Pick<OwnedThreadRecord, 'paused' | 'archived'>,
+    taskIds: readonly string[]
+  ): OwnedThreadRecord | null {
+    return this.patch(threadId, {
+      paused: paused || undefined,
+      archived: archived || undefined,
+      heldTaskIds: taskIds.length > 0 ? [...taskIds] : undefined
+    })
   }
 
   updateScope(threadId: string, scope: ConductorScope): OwnedThreadRecord | null {
-    for (const record of this.records.values()) {
-      if (record.threadId !== threadId) continue
-      return this.save({ ...record, scope, title: scope.name })
-    }
-    return null
+    return this.patch(threadId, { scope, title: scope.name })
   }
 
   recordCheckIn(threadId: string, fingerprint: string): OwnedThreadRecord | null {
+    return this.patch(threadId, { lastCheckIn: { checkedAt: new Date().toISOString(), fingerprint } })
+  }
+
+  private patch(threadId: string, patch: Partial<OwnedThreadRecord>): OwnedThreadRecord | null {
     for (const record of this.records.values()) {
       if (record.threadId !== threadId) continue
-      return this.save({ ...record, lastCheckIn: { checkedAt: new Date().toISOString(), fingerprint } })
+      const next = { ...record, ...patch }
+      for (const key of Object.keys(patch) as Array<keyof OwnedThreadRecord>) {
+        if (patch[key] === undefined) delete next[key]
+      }
+      return this.save(next)
     }
     return null
   }
@@ -113,6 +118,7 @@ export class DesktopOwnedThreads {
   private async resolve(request: OwnedThreadRequest, connection: OwnedThreadConnection): Promise<OwnedThreadRecord> {
     const fingerprint = JSON.stringify(request.config)
     const record = this.records.get(recordKey(request))
+    if (record?.archived) return { ...record }
     if (isAllProjectsConductor(request)) {
       const scope: ConductorScope = { ...(request.scope ?? record?.scope), name: request.title, projectIds: [] }
       delete scope.appearance
@@ -186,11 +192,6 @@ function withRequestOptions(record: OwnedThreadRecord, request: OwnedThreadReque
     ...(request.presentation ? { presentation: request.presentation } : {}),
     ...(request.scope ? { scope: request.scope } : {})
   }
-}
-
-function stripPaused(record: OwnedThreadRecord): OwnedThreadRecord {
-  const { paused: _ignored, ...rest } = record
-  return rest
 }
 
 async function readOwnedThread(connection: OwnedThreadConnection, threadId: string): Promise<ThreadReadResult['thread'] | null> {
