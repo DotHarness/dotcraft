@@ -1,12 +1,14 @@
-import { useCallback, useState, type JSX, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type JSX, type ReactNode } from 'react'
 import { forgePullKey, type ForgePullSummary } from '../../../shared/forgeReferences'
 import type { OwnedThreadRecord } from '../../../shared/ownedThreads'
+import { normalizeWorkspaceProjectKey } from '../../../shared/workspaceProjectKey'
 import { useT } from '../../contexts/LocaleContext'
 import { useLinkedChats } from '../../stores/linkedChatsStore'
 import { openSpace, useActiveSpace } from '../../stores/spaceStore'
 import { addToast } from '../../stores/toastStore'
 import { requestUsage } from '../../stores/usageConnectionStore'
 import type { UsageHistoryWire, UsageThreadWire } from '../../stores/usageStore'
+import { useWorkspaceProjectsStore } from '../../stores/workspaceProjectsStore'
 import { openThread } from '../../utils/desktopNavigation'
 import { formatCompactCount } from '../../utils/formatCompactCount'
 import { localTzOffsetMinutes } from '../../utils/localDay'
@@ -81,24 +83,37 @@ function UsageContent({ record, usage: { rows, history }, onOpenChat }: {
   const { threadId } = record
   const active = useActiveSpace()
   const [expanded, setExpanded] = useState(false)
-  const chats = useLinkedChats(threadId).filter((chat) => !chat.followed)
-  const { pullsByChat, probes } = usePullsByChat(chats)
+  const projects = useWorkspaceProjectsStore((state) => state.projects)
+  const linked = useLinkedChats(threadId)
+  const attributed = useMemo(() => {
+    const local = new Map(projects.filter((project) => project.kind === 'local')
+      .map((project) => [normalizeWorkspaceProjectKey(project.path), project.projectId]))
+    const links = new Map(linked.map((chat) => [linkedChatKey(chat), chat]))
+    const spacePath = normalizeWorkspaceProjectKey(record.workspacePath)
+    return rows.map((row) => {
+      const path = normalizeWorkspaceProjectKey(row.workspacePath)
+      const projectId = local.get(path) ?? path
+      const key = linkedChatKey({ projectId, threadId: row.threadId })
+      const chat = links.get(key)
+      const own = row.threadId === threadId && path === spacePath
+      return { ...row, projectId, key, own, status: chat?.status, pulls: chat?.pulls, git: chat?.git }
+    })
+  }, [rows, projects, linked, threadId, record.workspacePath])
+  const { pullsByChat, probes } = usePullsByChat(attributed)
 
-  const madeByThread = new Map<string, readonly ForgePullSummary[]>(chats.map((chat) => [
-    chat.threadId,
-    (pullsByChat.get(linkedChatKey(chat)) ?? []).filter((pull) => pull.state !== 'closed')
+  const madeByThread = new Map<string, readonly ForgePullSummary[]>(attributed.map(({ key }) => [
+    key, (pullsByChat.get(key) ?? []).filter((pull) => pull.state !== 'closed')
   ]))
   const pulls = [...new Map([...madeByThread.values()].flat().map((pull) => [forgePullKey(pull), pull])).values()]
   const additions = pulls.reduce((sum, pull) => sum + (pull.additions ?? 0), 0)
   const deletions = pulls.reduce((sum, pull) => sum + (pull.deletions ?? 0), 0)
-  const working = new Set(chats.filter(({ status }) => status === 'running' || status === 'waitingForInput').map((chat) => chat.threadId))
-  const chatsDone = rows.filter((row) => row.threadId !== threadId && !working.has(row.threadId)).length
+  const chatsDone = attributed.filter(({ own, status }) => !own && status !== 'running' && status !== 'waitingForInput').length
   const total = rows.reduce((sum, row) => sum + row.totalTokens, 0)
   const series = buildChartSeries(history)
 
-  async function open(row: UsageThreadWire): Promise<void> {
+  async function open(row: typeof attributed[number]): Promise<void> {
     try {
-      if (row.threadId !== threadId) await openThread(row.threadId, row.workspacePath, { includeArchived: row.archived })
+      if (!row.own) await openThread(row.threadId, row.workspacePath, { includeArchived: row.archived })
       else if (active !== threadId) openSpace(record)
       onOpenChat()
     } catch (error) {
@@ -153,12 +168,12 @@ function UsageContent({ record, usage: { rows, history }, onOpenChat }: {
             </tr>
           </thead>
           <tbody>
-            {(expanded ? rows : rows.slice(0, COLLAPSED_ROWS)).map((row) => {
-              const own = row.threadId === threadId
+            {(expanded ? attributed : attributed.slice(0, COLLAPSED_ROWS)).map((row) => {
+              const { key, own } = row
               const title = own ? conductorLabel(record, t) : row.title?.trim() || t('settings.usage.threads.untitled')
-              const made = madeByThread.get(row.threadId)?.length ?? 0
+              const made = madeByThread.get(key)?.length ?? 0
               return (
-                <tr key={row.threadId}>
+                <tr key={key}>
                   <td className={usageStyles.threadCell}>
                     <button type="button" className={`${usageStyles.threadButton} ${own ? usageStyles.conductorButton : ''}`} title={title} onClick={() => void open(row)}>
                       {own && <SpaceMarker record={record} size={14} />}

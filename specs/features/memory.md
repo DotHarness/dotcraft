@@ -163,7 +163,8 @@ Some work spans projects, such as one a [conductor space](conductor.md#7-spaces)
 
 A client names the store in a Thread's configuration with `id` (a single safe path segment naming the directory) and `own`. With `own`, the Thread uses the store as its own in place of its scope. Otherwise the Thread keeps its own store and uses the shared one beside it like a `readWrite` attached store, without a write gate. The runtime supplies a common name and guidance for shared work.
 
-- A configuration update can give a shared store to a Thread that has none. An update that leaves it out keeps the current one, and a store used as the Thread's own never changes.
+- The host must provide a user data directory. A shared store used beside the Thread's own counts toward the eight-attachment limit and must have a distinct id, including when attachments are inherited. Invalid bindings fail before replacing the current configuration.
+- A configuration update can give a shared store to a Thread that has none. An update that leaves it out keeps the current one, and a store used as the Thread's own never changes. A running Turn keeps its original bindings while reading the latest contents of those stores.
 - A SubAgent and a fork use the same shared store as the Thread they come from.
 - A shared store lives on the AppServer's machine. Threads on another machine do not reach it.
 - Dreams does not consolidate shared stores. The local client creates the directory before binding the store and deletes it with the space. Resolving a binding never creates a store. A missing shared attachment is omitted, and tools holding an earlier binding must not recreate it.

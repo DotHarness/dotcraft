@@ -45,49 +45,51 @@ async function openRecord(ctx: DesktopWindowRuntime, record: OwnedThreadRecord):
   return <T>(method: string, params?: unknown) => entry.client.sendRequest<T>(method, params)
 }
 
-export async function setOwnedThreadPaused(
+const syncing = new Map<string, Promise<OwnedThreadRecord | null>>()
+
+function updateOwnedThread(
+  ctx: DesktopWindowRuntime,
+  ownedThreads: DesktopOwnedThreads,
+  threadId: string,
+  change: { paused: boolean } | { archived: boolean }
+): Promise<OwnedThreadRecord | null> {
+  const work = (syncing.get(threadId) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(async () => {
+      const record = ownedThreads.findByThreadId(threadId)
+      if (!record) return null
+      const request = await openRecord(ctx, record)
+      const updated = await syncHeldTasks(ownedThreads, request, record, { ...record, ...change })
+      if (!updated) return null
+      if (record.paused && !updated.paused && !updated.archived) ctx.app.tasks.linkedChats?.flushParent(threadId)
+      if ('archived' in change && change.archived) {
+        ctx.app.markOwnedChannelRead(threadId)
+        ctx.app.tasks.linkedChats?.removeForParent(threadId)
+        clearOwnedThreadCheckInState(ctx, threadId)
+      }
+      return updated
+    })
+    .finally(() => { if (syncing.get(threadId) === work) syncing.delete(threadId) })
+  syncing.set(threadId, work)
+  return work
+}
+
+export function setOwnedThreadPaused(
   ctx: DesktopWindowRuntime,
   ownedThreads: DesktopOwnedThreads,
   threadId: string,
   paused: boolean
 ): Promise<OwnedThreadRecord | null> {
-  const previous = ownedThreads.findByThreadId(threadId)
-  const updated = ownedThreads.setPaused(threadId, paused)
-  if (!previous || !updated) return null
-  if (previous.paused && !paused) ctx.app.tasks.linkedChats?.flushParent(threadId)
-  await syncHeldTasks(ownedThreads, await openRecord(ctx, updated), threadId)
-  return ownedThreads.findByThreadId(threadId) ?? null
+  return updateOwnedThread(ctx, ownedThreads, threadId, { paused })
 }
 
-/** Archived threads refuse changes to the tasks that target them, so tasks go on hold first and are released last. */
-export async function setOwnedThreadArchived(
+export function setOwnedThreadArchived(
   ctx: DesktopWindowRuntime,
   ownedThreads: DesktopOwnedThreads,
   threadId: string,
   archived: boolean
 ): Promise<OwnedThreadRecord | null> {
-  const record = ownedThreads.findByThreadId(threadId)
-  if (!record) return null
-  const request = await openRecord(ctx, record)
-  if (!archived) {
-    await request('thread/unarchive', { threadId })
-    ownedThreads.setArchived(threadId, false)
-    await syncHeldTasks(ownedThreads, request, threadId)
-    return ownedThreads.findByThreadId(threadId) ?? null
-  }
-  ownedThreads.setArchived(threadId, true)
-  try {
-    await syncHeldTasks(ownedThreads, request, threadId)
-    await request('thread/archive', { threadId })
-  } catch (error) {
-    ownedThreads.setArchived(threadId, false)
-    await syncHeldTasks(ownedThreads, request, threadId)
-    throw error
-  }
-  ctx.app.markOwnedChannelRead(threadId)
-  ctx.app.tasks.linkedChats?.removeForParent(threadId)
-  clearOwnedThreadCheckInState(ctx, threadId)
-  return ownedThreads.findByThreadId(threadId) ?? null
+  return updateOwnedThread(ctx, ownedThreads, threadId, { archived })
 }
 
 export async function listOwnedMemory(

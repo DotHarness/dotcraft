@@ -41,7 +41,7 @@ public sealed class GlobalUsageStatisticsTests : IDisposable
     }
 
     [Fact]
-    public void DeletingChatsRemovesTheirUsageFromBothFilteredViewsButNotGlobalHistory()
+    public void ForksAndDeletedChatsCountOnlyInGlobalHistoryNotInTheCreatorsUsage()
     {
         _first.ObserveThread(Thread("lead", "one"));
         _first.Record(Usage("lead", "turn_001", 10));
@@ -52,6 +52,11 @@ public sealed class GlobalUsageStatisticsTests : IDisposable
         _second.ObserveThread(chat);
         _second.Record(Usage(chat.Id, "turn_001", 20));
         _second.Record(Usage("worker", "turn_001", 5, root: chat.Id));
+        var fork = Thread("fork", "two");
+        fork.Source = chat.Source;
+        fork.ForkedFromId = chat.Id;
+        _second.ObserveThread(fork);
+        _second.Record(Usage(fork.Id, "turn_001", 40));
 
         var range = UsageDateRange.Create(null, null, 0);
         var query = new UsageHistoryQuery(UsageMetric.Tokens, UsageDimension.None, range,
@@ -64,7 +69,7 @@ public sealed class GlobalUsageStatisticsTests : IDisposable
         Assert.Equal(10, _analytics.GetHistory(query).Days.Sum(day => day.Total));
 
         var global = _analytics.GetHistory(query with { StartedByThreadId = null });
-        Assert.Equal(135, global.Days.Sum(day => day.Total));
+        Assert.Equal(175, global.Days.Sum(day => day.Total));
     }
 
     [Fact]

@@ -1,10 +1,9 @@
 import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
 import { forgePullKey, type ForgePullSummary } from '../../shared/forgeReferences'
-import type { LinkedChatSummary } from '../../shared/linkedChats'
 import { useConnectionStore } from './connectionStore'
 import { normalizeGitPathKey, useGitStore } from './gitStore'
-import { useLinkedChatPull } from './linkedChatPull'
+import { useLinkedChatPull, type PullChat } from './linkedChatPull'
 import { useThreadWatches } from './pullRequestAutoFixStore'
 import { useKeptPull, useKeptPulls } from './removedPulls'
 import { getThreadConnection } from './threadConnectionStore'
@@ -15,8 +14,12 @@ const EMPTY: readonly ForgePullSummary[] = []
 const usePulls = create<Record<string, readonly ForgePullSummary[]>>(() => ({}))
 const observers = new Map<string, { count: number; revision: string; refresh: () => Promise<void>; dispose: () => void }>()
 
+function pullCacheKey(threadId: string, connectionKey: string): string {
+  return JSON.stringify([threadId, connectionKey])
+}
+
 function observe(threadId: string, connectionKey: string, revision: string): () => void {
-  const key = JSON.stringify([threadId, connectionKey])
+  const key = pullCacheKey(threadId, connectionKey)
   const current = observers.get(key)
   if (current) {
     current.count++
@@ -38,7 +41,7 @@ function observe(threadId: string, connectionKey: string, revision: string): () 
     pending = true
     try {
       const pulls = await window.api.forge.getThreadPulls(threadId, connectionKey)
-      if (!disposed && !dirty) usePulls.setState({ [threadId]: pulls })
+      if (!disposed && !dirty) usePulls.setState({ [key]: pulls })
     } catch {
     } finally {
       pending = false
@@ -55,7 +58,7 @@ function observe(threadId: string, connectionKey: string, revision: string): () 
     if ((payload.threadId ?? payload.turn?.threadId) === threadId) void refresh()
   })
   const timer = window.setInterval(() => {
-    if (document.hasFocus() && usePulls.getState()[threadId]?.some(isOpenPull)) void refresh()
+    if (document.hasFocus() && usePulls.getState()[key]?.some(isOpenPull)) void refresh()
   }, 30_000)
   window.addEventListener('focus', refresh)
   observers.set(key, { count: 1, revision, refresh, dispose() {
@@ -79,8 +82,11 @@ function isOpenPull(pull: ForgePullSummary): boolean {
   return pull.state !== 'merged' && pull.state !== 'closed'
 }
 
-export function useCachedThreadPulls(threadId: string | null | undefined): readonly ForgePullSummary[] {
-  return useKeptPulls(threadId, usePulls(state => threadId ? state[threadId] ?? EMPTY : EMPTY))
+export function useCachedThreadPulls(
+  threadId: string | null | undefined, connectionKey: string | null | undefined
+): readonly ForgePullSummary[] {
+  const key = threadId && connectionKey ? pullCacheKey(threadId, connectionKey) : null
+  return useKeptPulls(threadId, usePulls(state => key ? state[key] ?? EMPTY : EMPTY))
 }
 
 export function useThreadPulls(threadId: string | null | undefined, projectId?: string): readonly ForgePullSummary[] {
@@ -91,7 +97,7 @@ export function useThreadPulls(threadId: string | null | undefined, projectId?: 
   const cwd = useThreadStore(state => threadId && state.activeThread?.id === threadId
     ? state.activeThread.effectiveWorkspacePath || state.activeThread.workspacePath : null)
   const branch = useGitStore(state => cwd ? state.branchesByPath[normalizeGitPathKey(cwd)]?.snapshot?.current : null)
-  const connection = project?.connectionKey ?? retained ?? (projectId ? undefined : foreground)
+  const connection = project?.connectionKey ?? (projectId ? undefined : retained ?? foreground)
   const watches = useThreadWatches(threadId)
   const revision = JSON.stringify([project?.connectionId, project?.primaryFolder, project?.secondaryFolders,
     branch, watches?.map(watch => forgePullKey(watch.pull))])
@@ -99,10 +105,10 @@ export function useThreadPulls(threadId: string | null | undefined, projectId?: 
     if (!threadId || !connection) return
     return observe(threadId, connection, revision)
   }, [threadId, connection, revision])
-  return useCachedThreadPulls(threadId)
+  return useCachedThreadPulls(threadId, connection ?? projectId)
 }
 
-export function useLinkedChatPulls(chat: LinkedChatSummary): readonly ForgePullSummary[] {
+export function useLinkedChatPulls(chat: PullChat): readonly ForgePullSummary[] {
   const live = useThreadPulls(chat.threadId, chat.projectId)
   const connected = useWorkspaceProjectsStore(state => state.projects.some(project =>
     project.projectId === chat.projectId && project.loaded))

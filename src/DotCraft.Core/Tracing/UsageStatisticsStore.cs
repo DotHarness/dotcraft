@@ -172,7 +172,7 @@ public sealed partial class UsageStatisticsStore(
               """;
         Add(command, "$workspace", _workspaceKey);
         Add(command, "$thread", thread.Id);
-        Add(command, "$spawned_from", thread.Source.SpawnedFromThreadId);
+        Add(command, "$spawned_from", thread.ForkedFromId is null ? thread.Source.SpawnedFromThreadId : null);
         Add(command, "$title", thread.DisplayName);
         Add(command, "$archived", thread.Status == ThreadStatus.Archived ? 1 : 0);
         if (insert)

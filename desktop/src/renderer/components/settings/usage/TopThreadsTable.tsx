@@ -9,7 +9,7 @@ import { openThread } from '../../../utils/desktopNavigation'
 import { projectLabel } from '../../conversation/workspaceProjectMenu'
 import { SpaceMarker } from '../../conductor/SpaceMarker'
 import { useOwnedThreadsStore } from '../../../stores/ownedThreadsStore'
-import { openSpace } from '../../../stores/spaceStore'
+import { openSpace, useActiveSpace } from '../../../stores/spaceStore'
 import { useUIStore } from '../../../stores/uiStore'
 import { addToast } from '../../../stores/toastStore'
 import { formatCompactCount } from '../../../utils/formatCompactCount'
@@ -35,6 +35,7 @@ interface TopThreadsTableProps {
 export function TopThreadsTable({ state, range, onRangeChange, formatDateTime, onRetry, t }: TopThreadsTableProps): JSX.Element {
   const locale = useLocale()
   const projects = useWorkspaceProjectsStore((state) => state.projects)
+  const activeSpace = useActiveSpace()
   const ownedThreads = useOwnedThreadsStore((state) => state.records)
   const workspaceName = (path: string): string => {
     if (isDefaultChatWorkspacePathCandidate(path)) return t('chatsRail.title')
@@ -77,7 +78,15 @@ export function TopThreadsTable({ state, range, onRangeChange, formatDateTime, o
               return <tr key={`${normalizeWorkspaceProjectKey(thread.workspacePath)}:${thread.threadId}`}>
                 <td className={styles.threadCell}>
                   {conductor ? (
-                    <button type="button" className={`${styles.threadButton} ${styles.conductorButton}`} onClick={() => conductor.archived ? useUIStore.getState().setActiveMainView('spaces') : openSpace(conductor)}>
+                    <button
+                      type="button"
+                      className={`${styles.threadButton} ${styles.conductorButton}`}
+                      onClick={() => {
+                        if (conductor.archived) useUIStore.getState().setActiveMainView('spaces')
+                        else if (conductor.threadId === activeSpace) useUIStore.getState().requestCloseSettings()
+                        else openSpace(conductor)
+                      }}
+                    >
                       <SpaceMarker record={conductor} size={14} />
                       {isAllProjectsConductor(conductor) ? t('conductor.name') : conductor.title}
                     </button>

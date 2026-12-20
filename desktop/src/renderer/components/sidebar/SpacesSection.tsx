@@ -6,7 +6,7 @@ import { openSpace, useActiveSpace, useSpaceStore } from '../../stores/spaceStor
 import { conductorMenuEntries } from '../conductor/ConductorControls'
 import { SpaceDetails } from '../conductor/SpaceDetails'
 import { SpaceMarker } from '../conductor/SpaceMarker'
-import { useConductors } from '../conductor/conductorThread'
+import { useArchivedSpaces, useConductors } from '../conductor/conductorThread'
 import { useUIStore } from '../../stores/uiStore'
 import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
 import { IconButton } from '../ui/IconButton'
@@ -18,9 +18,10 @@ import { ThreadStatusIndicator } from './ThreadStatusIndicator'
 export function SpacesSection(): JSX.Element | null {
   const t = useT()
   const spaces = useConductors().filter((record) => !isAllProjectsConductor(record))
+  const archivedSpaces = useArchivedSpaces()
   const [collapsed, setCollapsed] = useState(false)
   const [menu, setMenu] = useState<{ record: OwnedThreadRecord; position: ContextMenuPosition } | null>(null)
-  if (spaces.length === 0) return null
+  if (spaces.length === 0 && archivedSpaces.length === 0) return null
   const label = t('conductor.space.section')
   return (
     <div data-testid="sidebar-spaces">

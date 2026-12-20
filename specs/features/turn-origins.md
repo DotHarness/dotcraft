@@ -50,7 +50,7 @@ Each usage fact records the Turn's trigger and its lineage root ([AppServer Prot
 
 The lineage root identifies the request that caused a Turn, not the creator of the chat. No query totals the Turns of a single request.
 
-With `startedByThreadId`, `usage/threads` and `usage/history` select only existing root chats whose own id or `source.spawnedFromThreadId` matches the supplied id. This includes archived chats and only direct creations, regardless of the first Turn's lineage. Each selected chat includes its SubAgents' usage. Deleting a chat removes its contribution from both filtered results, but `usage/history` without `startedByThreadId` retains its usage.
+With `startedByThreadId`, `usage/threads` and `usage/history` select only existing root chats whose own id or `source.spawnedFromThreadId` matches the supplied id. This includes archived chats and only direct creations, regardless of the first Turn's lineage. A fork does not count as a direct creation of the original chat's creator. Each selected chat includes its SubAgents' usage. Deleting a chat removes its contribution from both filtered results, but `usage/history` without `startedByThreadId` retains its usage.
 
 ## 5. Desktop
 

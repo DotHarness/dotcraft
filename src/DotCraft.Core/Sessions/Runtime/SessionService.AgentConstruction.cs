@@ -78,8 +78,7 @@ public sealed partial class SessionService
             preference = ModelPreferenceRules.Normalize(currentConfig, runtime.ProviderId, preference);
         }
 
-        MemoryScopes.ValidateAttachments(captured.MemoryStores);
-        MemoryScopes.ValidateShared(captured.SharedMemory);
+        MemoryScopes.ValidateBindings(captured, agentFactory.RuntimeContext.UserDataPath);
         ThreadAutoCompactWindow.Validate(captured.AutoCompactWindow);
         captured.MemoryEnabled ??= currentConfig.Memory.Enabled;
         captured.MemoryPersonal ??= currentConfig.Memory.Personal;

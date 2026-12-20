@@ -63,16 +63,16 @@ export class DesktopOwnedThreads {
     return false
   }
 
-  setPaused(threadId: string, paused: boolean): OwnedThreadRecord | null {
-    return this.patch(threadId, { paused: paused || undefined })
-  }
-
-  setArchived(threadId: string, archived: boolean): OwnedThreadRecord | null {
-    return this.patch(threadId, { archived: archived || undefined })
-  }
-
-  setHeldTasks(threadId: string, taskIds: readonly string[]): OwnedThreadRecord | null {
-    return this.patch(threadId, { heldTaskIds: taskIds.length > 0 ? [...taskIds] : undefined })
+  setHold(
+    threadId: string,
+    { paused, archived }: Pick<OwnedThreadRecord, 'paused' | 'archived'>,
+    taskIds: readonly string[]
+  ): OwnedThreadRecord | null {
+    return this.patch(threadId, {
+      paused: paused || undefined,
+      archived: archived || undefined,
+      heldTaskIds: taskIds.length > 0 ? [...taskIds] : undefined
+    })
   }
 
   updateScope(threadId: string, scope: ConductorScope): OwnedThreadRecord | null {

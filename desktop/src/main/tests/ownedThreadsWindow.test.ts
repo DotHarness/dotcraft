@@ -52,16 +52,17 @@ async function createOwnedThread(key = 'conductor', pluginId = 'conductor') {
 function createWindowRuntime() {
   const clearThread = vi.fn()
   const removeForParent = vi.fn()
+  const flushParent = vi.fn()
   const ctx = {
     localProjectId: (path: string) => `local:${path}`,
     desktopThreadToolOptions: () => ({}),
     app: {
       ownedChannels: { clearThread },
       markOwnedChannelRead: vi.fn(),
-      tasks: { linkedChats: { removeForParent, flushParent: vi.fn() } }
+      tasks: { linkedChats: { removeForParent, flushParent } }
     }
   }
-  return { ctx: ctx as never, clearThread, removeForParent }
+  return { ctx: ctx as never, clearThread, removeForParent, flushParent }
 }
 
 describe('deleteOwnedThread', () => {
@@ -123,22 +124,29 @@ function automationServer(threadId: string) {
     ({ id, version: 1, name: id, prompt: id, status, executionMode: 'thread', targetThreadId })
   const tasks = [task('running', 'active'), task('stopped', 'paused'), task('elsewhere', 'active', 'other')]
   let archived = false
-  const methods: string[] = []
+  const beforeUpdate = vi.fn<(id: string) => void>()
   const sendRequest = vi.fn(async (method: string, params?: unknown) => {
     const value = params as Record<string, any>
-    methods.push(method)
     if (method === 'automation/list') return { automations: structuredClone(tasks) }
     if (method === 'thread/archive') archived = true
     if (method === 'thread/unarchive') archived = false
     if (method === 'automation/update') {
+      beforeUpdate(value.automationId)
       const match = tasks.find((candidate) => candidate.id === value.automationId)!
       if (archived || match.version !== value.expectedVersion) throw new JsonRpcError(-32055, 'Conflict')
       Object.assign(match, value.automation, { version: match.version + 1 })
+      return { automation: structuredClone(match) }
     }
     return {}
   })
   openThreadProject.mockResolvedValue({ client: { sendRequest } })
-  return { methods, statuses: () => tasks.map((candidate) => candidate.status) }
+  return {
+    sendRequest,
+    beforeUpdate,
+    addRunningTask: () => tasks.push(task('second', 'active')),
+    archived: () => archived,
+    statuses: () => tasks.map((candidate) => candidate.status)
+  }
 }
 
 describe('held scheduled tasks', () => {
@@ -153,6 +161,90 @@ describe('held scheduled tasks', () => {
 
     const resumed = await setOwnedThreadPaused(ctx, ownedThreads, record.threadId, false)
     expect(resumed?.heldTaskIds).toBeUndefined()
+    expect(server.statuses()).toEqual(['active', 'paused', 'active'])
+  })
+
+  it('keeps the previous state and queued reports when connecting fails', async () => {
+    const { ownedThreads, record: { threadId } } = await createOwnedThread()
+    const { ctx, flushParent } = createWindowRuntime()
+    automationServer(threadId)
+    for (const paused of [true, false]) {
+      openThreadProject.mockRejectedValueOnce(new Error('offline'))
+      await expect(setOwnedThreadPaused(ctx, ownedThreads, threadId, paused)).rejects.toThrow('offline')
+      expect(ownedThreads.isPaused(threadId)).toBe(!paused)
+      expect(flushParent).not.toHaveBeenCalled()
+      await setOwnedThreadPaused(ctx, ownedThreads, threadId, paused)
+    }
+    expect(flushParent).toHaveBeenCalledExactlyOnceWith(threadId)
+  })
+
+  it.each([true, false])('rolls back a partial task update before retrying paused=%s', async (paused) => {
+    const { ownedThreads, record: { threadId } } = await createOwnedThread()
+    const { ctx, flushParent } = createWindowRuntime()
+    const server = automationServer(threadId)
+    server.addRunningTask()
+    if (!paused) await setOwnedThreadPaused(ctx, ownedThreads, threadId, true)
+    const previous = ownedThreads.findByThreadId(threadId)
+    const statuses = server.statuses()
+    server.beforeUpdate.mockImplementation((id) => {
+      if (id === 'second') throw new Error('conflict')
+    })
+
+    await expect(setOwnedThreadPaused(ctx, ownedThreads, threadId, paused)).rejects.toThrow('conflict')
+    expect(ownedThreads.findByThreadId(threadId)).toEqual(previous)
+    expect(server.statuses()).toEqual(statuses)
+    expect(flushParent).not.toHaveBeenCalled()
+
+    server.beforeUpdate.mockImplementation(() => {
+      expect(ownedThreads.isPaused(threadId)).toBe(!paused)
+      expect(flushParent).not.toHaveBeenCalled()
+    })
+    await setOwnedThreadPaused(ctx, ownedThreads, threadId, paused)
+    expect(server.statuses()).toEqual(paused ? ['paused', 'paused', 'active', 'paused'] : ['active', 'paused', 'active', 'active'])
+    expect(flushParent).toHaveBeenCalledTimes(paused ? 0 : 1)
+  })
+
+  it('retains ownership of tasks that could not be rolled back after a disconnect', async () => {
+    const { ownedThreads, record: { threadId } } = await createOwnedThread()
+    const { ctx } = createWindowRuntime()
+    const server = automationServer(threadId)
+    server.addRunningTask()
+    server.beforeUpdate.mockImplementationOnce(() => {}).mockImplementation(() => { throw new Error('offline') })
+
+    await expect(setOwnedThreadPaused(ctx, ownedThreads, threadId, true)).rejects.toThrow('offline')
+    expect(ownedThreads.isPaused(threadId)).toBe(false)
+    expect(ownedThreads.findByThreadId(threadId)?.heldTaskIds).toEqual(['running'])
+
+    server.beforeUpdate.mockReset()
+    await setOwnedThreadPaused(ctx, ownedThreads, threadId, true)
+    await setOwnedThreadPaused(ctx, ownedThreads, threadId, false)
+    expect(server.statuses()).toEqual(['active', 'paused', 'active', 'active'])
+  })
+
+  it('does not discard held tasks if the reconnected server lacks automations', async () => {
+    const { ownedThreads, record: { threadId } } = await createOwnedThread()
+    const { ctx, flushParent } = createWindowRuntime()
+    const server = automationServer(threadId)
+    await setOwnedThreadPaused(ctx, ownedThreads, threadId, true)
+    server.sendRequest.mockRejectedValueOnce(new JsonRpcError(-32601, 'Method not found'))
+
+    await expect(setOwnedThreadPaused(ctx, ownedThreads, threadId, false)).rejects.toThrow('Method not found')
+    expect(ownedThreads.findByThreadId(threadId)).toMatchObject({ paused: true, heldTaskIds: ['running'] })
+    expect(flushParent).not.toHaveBeenCalled()
+  })
+
+  it('keeps a space archived if releasing its tasks fails and allows another restore', async () => {
+    const { ownedThreads, record: { threadId } } = await createOwnedThread('space:a')
+    const { ctx } = createWindowRuntime()
+    const server = automationServer(threadId)
+    await setOwnedThreadArchived(ctx, ownedThreads, threadId, true)
+    server.beforeUpdate.mockImplementationOnce(() => { throw new Error('conflict') })
+
+    await expect(setOwnedThreadArchived(ctx, ownedThreads, threadId, false)).rejects.toThrow('conflict')
+    expect(ownedThreads.findByThreadId(threadId)).toMatchObject({ archived: true, heldTaskIds: ['running'] })
+    expect(server.archived()).toBe(true)
+
+    await setOwnedThreadArchived(ctx, ownedThreads, threadId, false)
     expect(server.statuses()).toEqual(['active', 'paused', 'active'])
   })
 

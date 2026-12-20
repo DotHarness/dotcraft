@@ -2643,7 +2643,7 @@ Groups are ranked by range total; the leading `topLimit` keep their keys on ever
 
 ### 27A.4 `usage/threads`
 
-Params: the date-range fields, `limit` (default 5, clamped 1-50), and `startedByThreadId`. A thread is active in range when its most recent completed Turn falls inside it. With `startedByThreadId`, the result holds only that thread and existing threads whose `spawnedFromThreadId` names it ([Turn Origins §4](../features/turn-origins.md#4-usage-attribution)), and all of them when `limit` is omitted.
+Params: the date-range fields, `limit` (default 5, clamped 1-50), and `startedByThreadId`. A thread is active in range when its most recent completed Turn falls inside it. With `startedByThreadId`, the result holds only that thread and existing non-fork threads whose `spawnedFromThreadId` names it ([Turn Origins §4](../features/turn-origins.md#4-usage-attribution)), and all of them when `limit` is omitted.
 
 Result `{ threads }`: existing root threads across the user statistics store (SubAgents rolled up), including archived threads, ordered by lifetime `totalTokens`, then `lastActiveAt`. Each row includes `workspacePath`, `threadId`, `title` (display name; omitted when absent), `originChannel`, `lastActiveAt`, lifetime `turns` and token totals, `cacheHitRate`, `costUsd` (sum over priced Turns; omitted when none is priced), and `archived`. Lifetime refers to facts collected by this statistics store. Deleted threads are omitted from this ranking without removing their contribution to summaries, histories, or Profile.
 

@@ -1,58 +1,63 @@
-import type { AutomationDefinition } from '@dotcraft/sdk/contracts'
+import type { AutomationDefinition, AutomationReadResult } from '@dotcraft/sdk/contracts'
 import { readAppServerErrorFields } from '../../shared/appServerError'
+import type { OwnedThreadRecord } from '../../shared/ownedThreads'
 import type { DesktopOwnedThreads } from './ownedThreads'
 
 const METHOD_NOT_FOUND = -32601
-const syncing = new Map<string, Promise<void>>()
 
 type Request = <T = unknown>(method: string, params?: unknown) => Promise<T>
 
-/** Matches the scheduled tasks that wake this thread to its state, pausing them while it is paused or archived. */
-export function syncHeldTasks(ownedThreads: DesktopOwnedThreads, request: Request, threadId: string): Promise<void> {
-  const work = (syncing.get(threadId) ?? Promise.resolve())
-    .catch(() => undefined)
-    .then(() => sync(ownedThreads, request, threadId))
-    .finally(() => { if (syncing.get(threadId) === work) syncing.delete(threadId) })
-  syncing.set(threadId, work)
-  return work
-}
-
-async function sync(ownedThreads: DesktopOwnedThreads, request: Request, threadId: string): Promise<void> {
-  const record = ownedThreads.findByThreadId(threadId)
-  if (!record) return
-  const hold = record.paused === true || record.archived === true
+export async function syncHeldTasks(
+  ownedThreads: DesktopOwnedThreads,
+  request: Request,
+  record: OwnedThreadRecord,
+  next: Pick<OwnedThreadRecord, 'paused' | 'archived'>
+): Promise<OwnedThreadRecord | null> {
+  const { threadId } = record
+  const hold = next.paused || next.archived
+  const from = hold ? 'active' : 'paused'
+  const to = hold ? 'paused' : 'active'
   const held = new Set(record.heldTaskIds)
-  if (!hold && held.size === 0) return
+  const changed: AutomationDefinition[] = []
 
-  const tasks = (await listTasks(request)).filter((task) => task.executionMode === 'thread' && task.targetThreadId === threadId)
-  if (hold) {
-    for (const task of tasks.filter((candidate) => candidate.status === 'active')) {
-      await setStatus(request, task, 'paused')
-      held.add(task.id!)
-      ownedThreads.setHeldTasks(threadId, [...held])
+  const restoring = record.archived && !next.archived
+  if (restoring) await request('thread/unarchive', { threadId })
+  try {
+    const tasks = hold || held.size > 0 ? await listTasks(request, held.size === 0) : []
+    for (const task of tasks) {
+      if (task.executionMode !== 'thread' || task.targetThreadId !== threadId) continue
+      if (task.status !== from) continue
+      if (!hold && !held.has(task.id)) continue
+      changed.push(await setStatus(request, task, to))
+      if (hold) held.add(task.id)
     }
-    return
+    if (!record.archived && next.archived) await request('thread/archive', { threadId })
+  } catch (error) {
+    const rollback = await Promise.allSettled(changed.map(async (task) => {
+      await setStatus(request, task, from)
+      if (hold) held.delete(task.id)
+    }))
+    if (hold && rollback.some((result) => result.status === 'rejected')) {
+      ownedThreads.setHold(threadId, record, [...held])
+    }
+    if (restoring) await request('thread/archive', { threadId })
+    throw error
   }
-  for (const task of tasks.filter((candidate) => held.has(candidate.id!) && candidate.status === 'paused')) {
-    await setStatus(request, task, 'active')
-    held.delete(task.id!)
-    ownedThreads.setHeldTasks(threadId, [...held])
-  }
-  ownedThreads.setHeldTasks(threadId, [])
+  return ownedThreads.setHold(threadId, next, hold ? [...held] : [])
 }
 
-async function listTasks(request: Request): Promise<AutomationDefinition[]> {
+async function listTasks(request: Request, optional: boolean): Promise<AutomationDefinition[]> {
   try {
     const { automations = [] } = await request<{ automations?: AutomationDefinition[] }>('automation/list', {})
     return automations
   } catch (error) {
-    if (readAppServerErrorFields(error).rpcCode === METHOD_NOT_FOUND) return []
+    if (optional && readAppServerErrorFields(error).rpcCode === METHOD_NOT_FOUND) return []
     throw error
   }
 }
 
-async function setStatus(request: Request, task: AutomationDefinition, status: 'active' | 'paused'): Promise<void> {
-  await request('automation/update', {
+async function setStatus(request: Request, task: AutomationDefinition, status: 'active' | 'paused'): Promise<AutomationDefinition> {
+  const { automation } = await request<AutomationReadResult>('automation/update', {
     automationId: task.id,
     expectedVersion: task.version,
     automation: {
@@ -67,4 +72,5 @@ async function setStatus(request: Request, task: AutomationDefinition, status: '
       notificationPolicy: task.notificationPolicy
     }
   })
+  return automation
 }

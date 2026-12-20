@@ -109,7 +109,7 @@ public static partial class MemoryScopes
         if (configuration?.MemoryStores is not { Count: > 0 } attachments)
             return [];
 
-        ValidateAttachments(attachments);
+        ValidateAttachments(attachments, configuration.SharedMemory);
         return attachments
             .Select(attachment =>
             {
@@ -120,14 +120,24 @@ public static partial class MemoryScopes
             .ToArray();
     }
 
-    public static void ValidateAttachments(IReadOnlyList<MemoryStoreAttachment>? attachments)
+    internal static void ValidateBindings(ThreadConfiguration config, string? userDataPath)
     {
-        if (attachments is null)
+        if (config.SharedMemory is { } shared)
+            _ = SharedRoot(shared, userDataPath);
+        ValidateAttachments(config.MemoryStores, config.SharedMemory);
+    }
+
+    public static void ValidateAttachments(IReadOnlyList<MemoryStoreAttachment>? attachments, SharedMemory? shared = null)
+    {
+        if (attachments is not { Count: > 0 })
             return;
-        if (attachments.Count > MaxAttachedStores)
-            throw new ArgumentException($"A Thread can attach at most {MaxAttachedStores} memory stores.", nameof(attachments));
 
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (shared is { Own: false })
+            ids.Add(shared.Id);
+        if (attachments.Count + ids.Count > MaxAttachedStores)
+            throw new ArgumentException($"A Thread can attach at most {MaxAttachedStores} memory stores.", nameof(attachments));
+
         foreach (var attachment in attachments)
         {
             if (attachment is null)
