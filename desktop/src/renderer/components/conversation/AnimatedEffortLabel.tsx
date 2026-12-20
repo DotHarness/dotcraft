@@ -7,7 +7,6 @@ export interface AnimatedEffortOption {
 
 const DURATION_MS = 300
 const BOUNCE = 0.1
-const BLUR_PX = '4px'
 
 function buildSpringLinearEasing(durationMs: number, bounce: number, samples = 32): string {
   const zeta = 1 - bounce
@@ -115,14 +114,13 @@ export function AnimatedEffortLabel({
     animationsRef.current.forEach(commitAndCancel)
     animationsRef.current = []
 
-    const blur = getComputedStyle(layers).getPropertyValue('--effort-blur').trim() || BLUR_PX
     const targets: Array<[HTMLElement, Record<string, string>]> = [
       ...(targetWidth > 0 ? [[root, { width: `${targetWidth}px` }] as [HTMLElement, Record<string, string>]] : []),
       ...nodes.map((node): [HTMLElement, Record<string, string>] => [
         node,
         {
           opacity: node === activeNode ? '1' : '0',
-          filter: node === activeNode ? 'blur(0px)' : `blur(${blur})`
+          filter: node === activeNode ? 'blur(0px)' : 'blur(var(--effort-blur))'
         }
       ])
     ]
