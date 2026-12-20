@@ -8,8 +8,12 @@ import { EMPTY_DRAFT } from '../../core/draft'
 import { chatListState } from '../../core/listSelection'
 import { shallowEqual } from '../../core/selection'
 import {
+  chatsProject,
   computerStatus,
+  directChats,
+  folderProjects,
   isReachable,
+  previewChats,
   projectById,
   projectsByRecentUse,
   recentChats,
@@ -156,12 +160,14 @@ function ComputerHome() {
   const computer = state.computer
   const status = computerStatus(state)
   const visible = useMemo(() => runningChats(state), [state])
+  const defaultChats = useMemo(() => chatsProject(state), [state])
   const waiting = visible.filter((chat) => needsYou(stateOf(chat))).length
   const collapse = useCallback(() => {
     animateLayout()
     setComposing(null)
   }, [])
   useProjectStart(composing)
+  useProjectStart(defaultChats && defaultChats.id !== composing ? defaultChats.id : null)
 
   if (computerId !== computer.id) {
     setComputerId(computer.id)
@@ -300,17 +306,24 @@ function HomeLists({ query }: { query: string }) {
   const state = useComputerSelector(chatListState, shallowEqual)
   const router = useRouter()
   const { t } = useI18n()
+  const { colors } = useTheme()
   const refreshControl = useRefreshControl()
+  const [chatsExpanded, setChatsExpanded] = useState(false)
   const computer = state.computer
   const status = computerStatus(state)
   const live = isReachable(status)
+  const projects = useMemo(() => folderProjects(state), [state])
+  const chats = useMemo(() => directChats(state), [state])
+  const preview = useMemo(() => previewChats(chats), [chats])
+  const shownChats = chatsExpanded ? chats : preview
+  const hasMoreChats = chats.length > preview.length
   const recent = useMemo(() => recentChats(state), [state])
   const trimmed = query.trim().toLowerCase()
   const untitled = t('chat.untitled')
   const results = trimmed ? runningChats(state).filter((chat) => chatTitle(chat, untitled).toLowerCase().includes(trimmed)) : []
   const nameOf = (projectId: string) => {
     const project = projectById(state, projectId)
-    return project ? projectTitle(project, t) : ''
+    return project && !project.isChats ? projectTitle(project, t) : null
   }
   const openChat = (key: string) => router.push(chatHref(computer.id, key))
 
@@ -335,11 +348,38 @@ function HomeLists({ query }: { query: string }) {
           </Section>
         ) : (
           <>
-            <Section title={t('home.projects')}>
-              {state.projects.map((project) => (
-                <ProjectRow key={project.id} project={project} onPress={() => router.push(projectHref(computer.id, project.id))} />
-              ))}
-            </Section>
+            {projects.length > 0 ? (
+              <Section title={t('home.projects')}>
+                {projects.map((project) => (
+                  <ProjectRow key={project.id} project={project} onPress={() => router.push(projectHref(computer.id, project.id))} />
+                ))}
+              </Section>
+            ) : null}
+            {chats.length > 0 ? (
+              <Section title={t('project.chats')}>
+                {shownChats.map((chat) => (
+                  <ChatRow key={chat.key} chat={chat} live={live} projectName={null} onPress={() => openChat(chat.key)} />
+                ))}
+                {hasMoreChats ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: chatsExpanded }}
+                    onPress={() => {
+                      animateLayout()
+                      setChatsExpanded((open) => !open)
+                    }}
+                    style={({ pressed }) => [styles.moreButton, pressed && { backgroundColor: colors.bgTertiary }]}
+                  >
+                    <Txt variant="meta" tone="secondary" style={styles.moreLabel}>
+                      {t(chatsExpanded ? 'home.showLess' : 'home.showMore')}
+                    </Txt>
+                    <View style={chatsExpanded ? styles.rotated : undefined}>
+                      <Icon name="chevronDown" size={16} color={colors.textSecondary} />
+                    </View>
+                  </Pressable>
+                ) : null}
+              </Section>
+            ) : null}
             {recent.length > 0 ? (
               <Section title={t('home.recent')}>
                 {recent.map((chat) => (
@@ -412,4 +452,16 @@ const styles = StyleSheet.create({
     borderRadius: metrics.pill,
   },
   searchInput: { flex: 1, minWidth: 0, padding: 0, outlineWidth: 0 },
+  moreButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    minHeight: 36,
+    marginHorizontal: -8,
+    paddingHorizontal: 8,
+    borderRadius: metrics.rowRadius,
+  },
+  moreLabel: { fontWeight: '500' },
+  rotated: { transform: [{ rotate: '180deg' }] },
 })

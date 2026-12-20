@@ -126,6 +126,11 @@ export type PairingState =
 
 export type Link = 'idle' | 'connecting' | 'online' | 'offline'
 
+export const THEME_PREFERENCES = ['system', 'light', 'dark'] as const
+export type ThemePreference = (typeof THEME_PREFERENCES)[number]
+
+export type LocalePreference = 'system' | 'en' | 'zh-Hans' | 'ja' | 'ko' | 'es' | 'fr' | 'de'
+
 export interface ComputerState {
   computer: ComputerRecord
   accessOff: boolean
@@ -151,6 +156,8 @@ export interface MobileState {
   selected: string | null
   revokedBy: string | null
   pairing: PairingState
+  theme: ThemePreference
+  locale: LocalePreference
 }
 
 export interface PersistedComputer {
@@ -166,6 +173,8 @@ export interface PersistedState {
   order: string[]
   selected: string | null
   computers: Record<string, PersistedComputer>
+  theme?: ThemePreference
+  locale?: LocalePreference
 }
 
 export type Action =
@@ -173,6 +182,8 @@ export type Action =
   | { type: 'paired'; computer: ComputerRecord }
   | { type: 'forgotten'; computerId: string; revoked: boolean }
   | { type: 'selected'; computerId: string }
+  | { type: 'themeSet'; theme: ThemePreference }
+  | { type: 'localeSet'; locale: LocalePreference }
   | { type: 'revokedNoticeSeen' }
   | { type: 'pairing'; pairing: PairingState }
   | { type: 'computer'; computerId: string; action: ComputerAction }
@@ -235,7 +246,7 @@ export type ComputerAction =
   | { type: 'signals'; key: string; signals: ChatSignals }
 
 export function initialState(): MobileState {
-  return { hydrated: false, computers: {}, order: [], selected: null, revokedBy: null, pairing: { step: 'idle' } }
+  return { hydrated: false, computers: {}, order: [], selected: null, revokedBy: null, pairing: { step: 'idle' }, theme: 'system', locale: 'system' }
 }
 
 function freshComputer(computer: ComputerRecord): ComputerState {
@@ -293,8 +304,8 @@ function patchDetail(state: ComputerState, key: string, update: (history: ChatHi
   return { ...state, details: { ...state.details, [key]: { ...detail, history: update(detail.history) } } }
 }
 
-function hydrated(persisted: PersistedState | null): Pick<MobileState, 'computers' | 'order' | 'selected'> {
-  if (!persisted) return { computers: {}, order: [], selected: null }
+function hydrated(persisted: PersistedState | null): Pick<MobileState, 'computers' | 'order' | 'selected' | 'theme' | 'locale'> {
+  if (!persisted) return { computers: {}, order: [], selected: null, theme: 'system', locale: 'system' }
   const order = persisted.order.filter((id) => persisted.computers[id])
   const computers: Record<string, ComputerState> = {}
   for (const id of order) {
@@ -303,7 +314,7 @@ function hydrated(persisted: PersistedState | null): Pick<MobileState, 'computer
     computers[id] = { ...freshComputer(saved.computer), ...saved, details }
   }
   const selected = persisted.selected && computers[persisted.selected] ? persisted.selected : (order[0] ?? null)
-  return { computers, order, selected }
+  return { computers, order, selected, theme: persisted.theme ?? 'system', locale: persisted.locale ?? 'system' }
 }
 
 export function reducer(state: MobileState, action: Action): MobileState {
@@ -326,6 +337,10 @@ export function reducer(state: MobileState, action: Action): MobileState {
     }
     case 'selected':
       return state.computers[action.computerId] && state.selected !== action.computerId ? { ...state, selected: action.computerId } : state
+    case 'themeSet':
+      return state.theme === action.theme ? state : { ...state, theme: action.theme }
+    case 'localeSet':
+      return state.locale === action.locale ? state : { ...state, locale: action.locale }
     case 'revokedNoticeSeen':
       return state.revokedBy === null ? state : { ...state, revokedBy: null }
     case 'pairing':
@@ -545,8 +560,18 @@ function byRecent(left: ChatSummary, right: ChatSummary): number {
   return time(right.updatedAt) - time(left.updatedAt)
 }
 
+const RECENT_CHAT_LIMIT = 5
+
 export function projectById(state: Pick<ComputerState, 'projects'>, projectId: string): ProjectInfo | undefined {
   return state.projects.find((project) => project.id === projectId)
+}
+
+export function chatsProject(state: Pick<ComputerState, 'projects'>): ProjectInfo | undefined {
+  return state.projects.find((project) => project.isChats)
+}
+
+export function folderProjects(state: Pick<ComputerState, 'projects'>): ProjectInfo[] {
+  return state.projects.filter((project) => !project.isChats)
 }
 
 export function runningChats(state: Pick<ComputerState, 'projects' | 'chats'>): ChatSummary[] {
@@ -562,8 +587,18 @@ export function projectChats(state: Pick<ComputerState, 'chats'>, projectId: str
     .sort(byRecent)
 }
 
+export function directChats(state: Pick<ComputerState, 'projects' | 'chats'>): ChatSummary[] {
+  const chats = chatsProject(state)
+  return chats?.running ? projectChats(state, chats.id) : []
+}
+
+export function previewChats(chats: readonly ChatSummary[]): ChatSummary[] {
+  return chats.filter((chat, index) => index < RECENT_CHAT_LIMIT || needsYou(stateOf(chat)))
+}
+
 export function recentChats(state: Pick<ComputerState, 'projects' | 'chats'>): ChatSummary[] {
-  return runningChats(state).filter((chat, index) => index < 5 || needsYou(stateOf(chat)))
+  const chatsId = chatsProject(state)?.id
+  return previewChats(runningChats(state).filter((chat) => chat.projectId !== chatsId))
 }
 
 export function projectsByRecentUse(state: Pick<ComputerState, 'projects' | 'chats'>): ProjectInfo[] {

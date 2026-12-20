@@ -87,7 +87,7 @@ export function ReferencePicker({
   return (
     <View
       accessibilityLabel={t('references.label')}
-      style={[styles.card, { borderColor: colors.borderSubtle, backgroundColor: colors.bgElevated, boxShadow: colors.shadow3 }]}
+      style={[styles.card, { borderColor: colors.borderSubtle, backgroundColor: colors.menuSurface, boxShadow: colors.menuShadow }]}
     >
       <ScrollView keyboardShouldPersistTaps="always" showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
         {actions.map((action) => (

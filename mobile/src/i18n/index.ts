@@ -18,7 +18,19 @@ const CATALOGS = {
   de: MESSAGES_DE,
 } satisfies Record<string, Catalog>
 
-type AppLocale = keyof typeof CATALOGS
+export type AppLocale = keyof typeof CATALOGS
+
+export const LOCALE_NAMES = {
+  en: 'English',
+  'zh-Hans': '简体中文',
+  ja: '日本語',
+  ko: '한국어',
+  es: 'Español',
+  fr: 'Français',
+  de: 'Deutsch',
+} satisfies Record<AppLocale, string>
+
+export const SUPPORTED_LOCALES = Object.keys(LOCALE_NAMES) as AppLocale[]
 
 function localeFor(tag: string | null): AppLocale {
   const normalized = (tag ?? '').toLowerCase()
@@ -118,8 +130,14 @@ export function useDeviceI18n(override?: string): I18n {
   return useMemo(() => createI18n(locale), [locale])
 }
 
+let preferredLocale: AppLocale | null = null
+
+export function setPreferredLocale(locale: AppLocale | null): void {
+  preferredLocale = locale
+}
+
 export function deviceI18n(): I18n {
-  return createI18n(localeFor(deviceTag(getLocales()[0])))
+  return createI18n(preferredLocale ?? localeFor(deviceTag(getLocales()[0])))
 }
 
 export function useI18n(): I18n {

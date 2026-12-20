@@ -92,6 +92,19 @@ describe('session persistence', () => {
     expect(storage.value?.computers.pc.computer.name).toBe('Last name')
   })
 
+  it('saves theme and locale preference changes immediately without waiting for the idle timer', async () => {
+    const { store, storage } = setup()
+    store.dispatch({ type: 'themeSet', theme: 'dark' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(storage.value?.theme).toBe('dark')
+    expect(storage.writes).toHaveLength(1)
+
+    store.dispatch({ type: 'localeSet', locale: 'ja' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(storage.value?.locale).toBe('ja')
+    expect(storage.writes).toHaveLength(2)
+  })
+
   it('requests terminal snapshots immediately without waiting for the idle timer', async () => {
     const { change, storage } = setup(withChat())
     change({ type: 'history', key: 'p:t', event: { kind: 'turn', turn: { id: 'turn', threadId: 't', status: 'completed', startedAt: '2026-10-25T00:00:00Z' } } })

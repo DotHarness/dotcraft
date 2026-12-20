@@ -89,8 +89,8 @@ export function StatusPopover({
           {
             top: insets.top + BAR_HEIGHT + 10,
             borderColor: colors.borderSubtle,
-            backgroundColor: colors.bgElevated,
-            boxShadow: colors.shadow3,
+            backgroundColor: colors.menuSurface,
+            boxShadow: colors.menuShadow,
             opacity: progress,
             transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }],
           },

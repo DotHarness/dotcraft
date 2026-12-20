@@ -79,8 +79,8 @@ export function PopoverMenu({
             styles.card,
             {
               borderColor: colors.borderSubtle,
-              backgroundColor: colors.bgElevated,
-              boxShadow: colors.shadow3,
+              backgroundColor: colors.menuSurface,
+              boxShadow: colors.menuShadow,
               opacity: progress,
               transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [below ? -8 : 8, 0] }) }],
             },

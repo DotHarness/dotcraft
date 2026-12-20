@@ -7,7 +7,7 @@ import { Animated, Easing, Image, StyleSheet, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { createRuntime } from '../app-state/createRuntime'
 import { RuntimeProvider, useMobileSelector } from '../app-state/SessionContext'
-import { I18nContext, useDeviceI18n } from '../i18n'
+import { I18nContext, setPreferredLocale, useDeviceI18n } from '../i18n'
 import { useColorScheme } from '../ui/colorScheme'
 import { nativeDriver } from '../ui/parts'
 import { ThemeContext, themes, useTheme } from '../ui/theme'
@@ -87,24 +87,38 @@ function Gate() {
   )
 }
 
-export default function RootLayout() {
-  const scheme = useColorScheme() === 'light' ? 'light' : 'dark'
+function AppShell() {
+  const systemScheme = useColorScheme() === 'light' ? 'light' : 'dark'
+  const themePreference = useMobileSelector((state) => state.theme)
+  const localePreference = useMobileSelector((state) => state.locale)
+  const scheme = themePreference === 'system' ? systemScheme : themePreference
   const theme = themes[scheme]
-  const i18n = useDeviceI18n(runtime.locale)
+  const override = runtime.locale ?? (localePreference === 'system' ? undefined : localePreference)
+  const i18n = useDeviceI18n(override)
+
+  useEffect(() => {
+    setPreferredLocale(localePreference === 'system' ? null : localePreference)
+  }, [localePreference])
 
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(theme.colors.surfaceBottom)
   }, [theme])
 
   return (
+    <ThemeContext.Provider value={theme}>
+      <I18nContext.Provider value={i18n}>
+        <Gate />
+        <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      </I18nContext.Provider>
+    </ThemeContext.Provider>
+  )
+}
+
+export default function RootLayout() {
+  return (
     <SafeAreaProvider>
       <RuntimeProvider runtime={runtime}>
-        <ThemeContext.Provider value={theme}>
-          <I18nContext.Provider value={i18n}>
-            <Gate />
-            <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-          </I18nContext.Provider>
-        </ThemeContext.Provider>
+        <AppShell />
       </RuntimeProvider>
     </SafeAreaProvider>
   )

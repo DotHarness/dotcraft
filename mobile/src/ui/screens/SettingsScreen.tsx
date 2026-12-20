@@ -1,16 +1,17 @@
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import { useMobileState, useSession } from '../../app-state/SessionContext'
-import { computerStatus, type ComputerState } from '../../core/state'
+import { computerStatus, THEME_PREFERENCES, type ComputerState, type ThemePreference } from '../../core/state'
 import { appVersion } from '../../platform/device'
-import { useI18n } from '../../i18n'
+import { LOCALE_NAMES, SUPPORTED_LOCALES, useI18n } from '../../i18n'
+import type { MessageId } from '../../i18n/messages/en'
 import { Icon } from '../icons'
 import { Hero, Screen, ScrollArea, TopBar } from '../layout'
 import { BackButton, PhoneButton, RowChevron, Section, Txt, useStatusLabel } from '../parts'
 import { Row } from '../rows'
-import { ConfirmSheet } from '../Sheet'
-import { type, useTheme } from '../theme'
+import { ConfirmSheet, SheetHeader, SheetLayer } from '../Sheet'
+import { metrics, type, useTheme } from '../theme'
 
 export function useAddComputer(): () => void {
   const session = useSession()
@@ -47,6 +48,29 @@ function ComputerRow({ computer, onRemove }: { computer: ComputerState; onRemove
   )
 }
 
+const THEME_LABEL: Record<ThemePreference, MessageId> = {
+  system: 'settings.theme.system',
+  light: 'settings.theme.light',
+  dark: 'settings.theme.dark',
+}
+
+function ChoiceRow({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+  const { colors } = useTheme()
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      aria-checked={selected}
+      onPress={onPress}
+      style={({ pressed }) => [styles.choice, pressed && { backgroundColor: colors.bgTertiary }]}
+    >
+      <Txt numberOfLines={1} style={styles.grow}>
+        {label}
+      </Txt>
+      {selected ? <Icon name="check" size={18} color={colors.textPrimary} strokeWidth={2} /> : null}
+    </Pressable>
+  )
+}
+
 export function SettingsScreen() {
   const state = useMobileState()
   const session = useSession()
@@ -55,6 +79,7 @@ export function SettingsScreen() {
   const { colors } = useTheme()
   const addComputer = useAddComputer()
   const [removing, setRemoving] = useState<string | null>(null)
+  const [picking, setPicking] = useState<'theme' | 'language' | null>(null)
   const target = removing ? state.computers[removing]?.computer : undefined
 
   return (
@@ -80,6 +105,22 @@ export function SettingsScreen() {
             trail={<RowChevron />}
           />
         </Section>
+        <Section title={t('settings.appearance')}>
+          <Row
+            onPress={() => setPicking('theme')}
+            lead={<Icon name="sunMoon" size={20} color={colors.textSecondary} strokeWidth={1.7} />}
+            title={t('settings.theme')}
+            meta={t(THEME_LABEL[state.theme])}
+            trail={<RowChevron />}
+          />
+          <Row
+            onPress={() => setPicking('language')}
+            lead={<Icon name="globe" size={20} color={colors.textSecondary} strokeWidth={1.7} />}
+            title={t('settings.language')}
+            meta={state.locale === 'system' ? t('settings.theme.system') : LOCALE_NAMES[state.locale]}
+            trail={<RowChevron />}
+          />
+        </Section>
         <Section title={t('settings.about')}>
           <View style={styles.versionRow}>
             <Txt style={styles.grow}>{t('settings.version')}</Txt>
@@ -87,6 +128,46 @@ export function SettingsScreen() {
           </View>
         </Section>
       </ScrollArea>
+      <SheetLayer visible={picking === 'theme'} onClose={() => setPicking(null)}>
+        <SheetHeader title={t('settings.theme')} />
+        <View accessibilityRole="radiogroup" style={styles.choices}>
+          {THEME_PREFERENCES.map((option) => (
+            <ChoiceRow
+              key={option}
+              label={t(THEME_LABEL[option])}
+              selected={state.theme === option}
+              onPress={() => {
+                session.setTheme(option)
+                setPicking(null)
+              }}
+            />
+          ))}
+        </View>
+      </SheetLayer>
+      <SheetLayer visible={picking === 'language'} onClose={() => setPicking(null)}>
+        <SheetHeader title={t('settings.language')} />
+        <View accessibilityRole="radiogroup" style={styles.choices}>
+          <ChoiceRow
+            label={t('settings.theme.system')}
+            selected={state.locale === 'system'}
+            onPress={() => {
+              session.setLocale('system')
+              setPicking(null)
+            }}
+          />
+          {SUPPORTED_LOCALES.map((option) => (
+            <ChoiceRow
+              key={option}
+              label={LOCALE_NAMES[option]}
+              selected={state.locale === option}
+              onPress={() => {
+                session.setLocale(option)
+                setPicking(null)
+              }}
+            />
+          ))}
+        </View>
+      </SheetLayer>
       <ConfirmSheet
         visible={Boolean(target)}
         title={t('remove.title', { computer: target?.name ?? '' })}
@@ -106,4 +187,14 @@ export function SettingsScreen() {
 const styles = StyleSheet.create({
   versionRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingVertical: 8 },
   grow: { flex: 1 },
+  choices: { gap: 2 },
+  choice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 48,
+    marginHorizontal: -8,
+    paddingHorizontal: 10,
+    borderRadius: metrics.rowRadius,
+  },
 })

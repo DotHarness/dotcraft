@@ -6,7 +6,7 @@ import { LiveSession, type LiveNotifier } from './liveSession'
 import type { PairingOffer } from '@dotcraft/sdk/gateway'
 import type { PinnedNative } from './pinned'
 import { PinnedSockets } from './sockets'
-import { initialState, reducer, type Action, type ComputerRecord, type MobileState, type PairingState, type PersistedState } from './state'
+import { initialState, reducer, type Action, type ComputerRecord, type LocalePreference, type MobileState, type PairingState, type PersistedState, type ThemePreference } from './state'
 import { SessionPersistence } from './sessionPersistence'
 import { createStore, type Store } from './store'
 
@@ -159,6 +159,14 @@ export class MobileSession {
   async removeComputer(computerId: string): Promise<void> {
     await this.links.get(computerId)?.removeDevice()
     await this.forget(computerId, false)
+  }
+
+  setTheme(theme: ThemePreference): void {
+    this.dispatch({ type: 'themeSet', theme })
+  }
+
+  setLocale(locale: LocalePreference): void {
+    this.dispatch({ type: 'localeSet', locale })
   }
 
   acknowledgeRevoked(): void {

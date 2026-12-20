@@ -9,6 +9,7 @@ const SAVE_MAX_MS = 2000
 const TERMINAL = new Set(['completed', 'failed', 'cancelled'])
 
 function needsImmediateSave(previous: MobileState, next: MobileState): boolean {
+  if (previous.theme !== next.theme || previous.locale !== next.locale) return true
   if (previous.order.some((id) => !next.computers[id])) return true
   for (const id of next.order) {
     const before = previous.computers[id]

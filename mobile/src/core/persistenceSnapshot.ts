@@ -38,6 +38,7 @@ function sameComputer(left: ComputerState, right: ComputerState): boolean {
 
 export function samePersistedState(left: MobileState, right: MobileState): boolean {
   return left.hydrated === right.hydrated && left.selected === right.selected &&
+    left.theme === right.theme && left.locale === right.locale &&
     left.order.length === right.order.length && right.order.every((id, index) =>
       id === left.order[index] && sameComputer(left.computers[id], right.computers[id]),
     )
@@ -124,7 +125,7 @@ export class SnapshotProjector {
       cache.set(id, { source, snapshot, details: entries })
     }
     this.computers = cache
-    return { order: state.order, selected: state.selected, computers }
+    return { order: state.order, selected: state.selected, computers, theme: state.theme, locale: state.locale }
   }
 }
 
