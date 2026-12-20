@@ -2746,6 +2746,7 @@ export const MESSAGES_ES = {
   'projectsRail.archiveChatsPartial': 'Se archivaron {{archived}} de {{count}} chats',
   'projectsRail.archiveChatsFailed': 'No se pudieron archivar los chats de {{project}}',
   'projectsRail.removeProjectTitle': '¿Quitar {{project}}?',
+  'projectsRail.removePluginProjectMessage': 'Para volver a mostrar el proyecto en esta barra lateral, ábrelo desde el plugin.',
   'projectsRail.removeProjectMessage': 'Esto quita el proyecto de la aplicación. Los archivos del ordenador y los chats existentes no se eliminarán.',
   'projectsRail.removeProjectConfirm': 'Quitar proyecto',
   'projectsRail.removeRemoteProjectMessage': 'Esto quita el proyecto de este PC. La carpeta y sus chats se quedan en {{machine}}.',

@@ -3826,6 +3826,7 @@ export const MESSAGES_ZH_HANS = {
   'projectsRail.archiveChatsPartial': '已归档 {{archived}}/{{count}} 个对话',
   'projectsRail.archiveChatsFailed': '无法归档 {{project}} 中的对话',
   'projectsRail.removeProjectTitle': '移除 {{project}}？',
+  'projectsRail.removePluginProjectMessage': '从本机侧栏移除后，可在插件中重新打开。',
   'projectsRail.removeProjectMessage': '这会从应用中移除该项目，但不会删除电脑上的文件或现有对话。',
   'projectsRail.removeProjectConfirm': '移除项目',
   'projectsRail.removeRemoteProjectMessage': '这只会从这台电脑上移除该项目，文件夹和对话仍保留在 {{machine}} 上。',

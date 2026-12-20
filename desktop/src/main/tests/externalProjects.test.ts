@@ -5,6 +5,7 @@ import type { DesktopWindowRuntime } from '../windows/windowRuntime'
 import type { WorkspaceConnectionEntry } from '../windows/windowTypes'
 import {
   buildExternalRemoteProject,
+  hideExternalProject,
   openExternalProject,
   registerExternalProject,
   unregisterExternalProject,
@@ -14,10 +15,21 @@ import {
   restartCurrentManagedAppServer,
   retryCurrentAppServerConnection
 } from '../windows/windowSecondaryConnections'
+import { getWorkspaceProjectsPayload } from '../windows/windowProjects'
 
 function createMockRuntime(overrides: Partial<DesktopWindowRuntime> = {}): DesktopWindowRuntime {
   const ctx = {
     argv: [] as string[],
+    settings: {},
+    app: {
+      localProjects: { list: () => [] },
+      pairedComputers: { savedProjects: () => [] },
+      persistWindowSettings: vi.fn(),
+      broadcastWorkspaceProjects: vi.fn()
+    },
+    getPinnedThreadIdsForProject: () => [],
+    isProjectPinned: () => false,
+    buildDefaultChatSummary: () => undefined,
     externalProjects: new Map<string, RegisteredExternalProject>(),
     workspaceConnections: new Map<string, WorkspaceConnectionEntry>(),
     activeRemoteProject: null,
@@ -30,6 +42,7 @@ function createMockRuntime(overrides: Partial<DesktopWindowRuntime> = {}): Deskt
     enforceSecondaryWorkspaceBudget: vi.fn(),
     promoteWorkspaceConnection: vi.fn(async () => {}),
     disconnectActiveRemoteProject: vi.fn(async () => { ctx.activeRemoteProject = null }),
+    disconnectRemoteProject: vi.fn(async () => { ctx.activeRemoteProject = null }),
     disposeWorkspaceConnection: vi.fn(),
     ...overrides
   } as unknown as DesktopWindowRuntime
@@ -39,6 +52,27 @@ function createMockRuntime(overrides: Partial<DesktopWindowRuntime> = {}): Deskt
 }
 
 describe('windowExternalProjects', () => {
+  it('keeps a removed project hidden across registration and restores it on explicit open', async () => {
+    const ctx = createMockRuntime()
+    const registration = { pluginId: 'example', id: 'ops', name: 'Ops', endpoint: 'wss://example.com/ops' }
+    const { projectId } = await registerExternalProject(ctx, registration)
+    await openExternalProject(ctx, projectId)
+    await hideExternalProject(ctx, projectId)
+    expect(ctx.disconnectRemoteProject).toHaveBeenCalledWith(projectId)
+    expect(ctx.app.persistWindowSettings).toHaveBeenCalledWith({ hiddenExternalProjectIds: [projectId] })
+    await registerExternalProject(ctx, { ...registration, name: 'Renamed' })
+    expect(getWorkspaceProjectsPayload(ctx).projects).toEqual([])
+
+    const next = createMockRuntime({ settings: structuredClone(ctx.settings) })
+    await registerExternalProject(next, registration)
+    const other = await registerExternalProject(next, { ...registration, pluginId: 'other' })
+    expect(getWorkspaceProjectsPayload(next).projects.map(p => p.projectId)).toEqual([other.projectId])
+    await openExternalProject(next, projectId)
+    expect(next.app.persistWindowSettings).toHaveBeenCalledWith({ hiddenExternalProjectIds: [] })
+    await next.disconnectRemoteProject(projectId)
+    expect(getWorkspaceProjectsPayload(next).projects.map(p => p.projectId)).toContain(projectId)
+  })
+
   it('registers, opens with redacted metadata, reconnects on token update, and cleans up on unregister', async () => {
     const ctx = createMockRuntime()
 

@@ -2748,6 +2748,7 @@ export const MESSAGES_KO = {
   'projectsRail.archiveChatsPartial': '채팅 {{count}}개 중 {{archived}}개를 보관했습니다',
   'projectsRail.archiveChatsFailed': '{{project}}의 채팅을 보관하지 못했습니다',
   'projectsRail.removeProjectTitle': '{{project}}을(를) 제거할까요?',
+  'projectsRail.removePluginProjectMessage': '이 사이드바에 다시 표시하려면 플러그인에서 프로젝트를 여세요.',
   'projectsRail.removeProjectMessage': '앱에서 프로젝트를 제거합니다. 컴퓨터의 파일과 기존 채팅은 삭제되지 않습니다.',
   'projectsRail.removeProjectConfirm': '프로젝트 제거',
   'projectsRail.removeRemoteProjectMessage': '이 PC에서 프로젝트를 제거합니다. 폴더와 채팅은 {{machine}}에 그대로 남습니다.',

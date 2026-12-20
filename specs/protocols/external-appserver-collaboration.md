@@ -55,6 +55,7 @@ Each registration carries:
 - `registerExternalProject` returns a dispose callback that unregisters the project and closes any live connection owned by that registration.
 - Disabling, reloading, or unloading a plugin automatically disposes all external project registrations owned by that plugin without leaving persisted local workspace entries behind.
 - Registered external projects appear in Desktop's native project list with remote source `"plugin"` and connect through the standard WebSocket AppServer client, preserving native conversation, diff, approval, and panel surfaces.
+- Removing a plugin project from the sidebar disconnects it in the current window and hides its plugin-scoped project ID on this device. Registration updates do not restore it. Opening it through the plugin restores visibility. Disconnecting alone leaves it listed.
 
 ## 4. Reusable `DotCraft.AppServer` Host Seams
 

@@ -313,8 +313,9 @@ export function getWorkspaceProjectsPayload(ctx: DesktopWindowRuntime): Workspac
       ...(entry?.errorMessage ? { errorMessage: entry.errorMessage } : {})
     })
   }
+  const hidden = new Set(ctx.settings.hiddenExternalProjectIds)
   for (const registered of ctx.externalProjects.values()) {
-    if (registered.projectId === ctx.activeRemoteProject?.projectId) continue
+    if (hidden.has(registered.projectId) || registered.projectId === ctx.activeRemoteProject?.projectId) continue
     const entry = ctx.workspaceConnections.get(registered.projectId)
     const remoteProject = ctx.buildExternalRemoteProject(registered, entry?.localWorkspacePath ?? '')
     const state: WorkspaceProjectState = entry?.errorMessage
@@ -345,7 +346,7 @@ export function getWorkspaceProjectsPayload(ctx: DesktopWindowRuntime): Workspac
   }
   for (const entry of ctx.workspaceConnections.values()) {
     const project = entry.remoteProject
-    if (!project || project.projectId === ctx.activeRemoteProject?.projectId || projects.some(row => row.projectId === project.projectId)) continue
+    if (!project || hidden.has(project.projectId) || project.projectId === ctx.activeRemoteProject?.projectId || projects.some(row => row.projectId === project.projectId)) continue
     projects.push({
       projectId: project.projectId, kind: 'remote', path: project.displayPath,
       identityWorkspacePath: project.identityWorkspacePath, name: project.name, remote: project.remote,

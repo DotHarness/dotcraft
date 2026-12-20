@@ -143,6 +143,16 @@ export async function unregisterExternalProject(
   }
 }
 
+export async function hideExternalProject(ctx: DesktopWindowRuntime, projectId: string): Promise<void> {
+  if (!ctx.externalProjects.has(projectId)) return
+  await ctx.disconnectRemoteProject(projectId)
+  const hidden = new Set(ctx.settings.hiddenExternalProjectIds)
+  hidden.add(projectId)
+  ctx.settings.hiddenExternalProjectIds = [...hidden]
+  ctx.app.persistWindowSettings(ctx.settings)
+  ctx.app.broadcastWorkspaceProjects()
+}
+
 export async function openExternalProject(
   ctx: DesktopWindowRuntime,
   projectId: string
@@ -154,6 +164,13 @@ export async function openExternalProject(
   const registered = ctx.externalProjects.get(projectId)
   if (!registered) {
     throw new Error(`External project '${projectId}' is not registered.`)
+  }
+
+  const hidden = ctx.settings.hiddenExternalProjectIds
+  if (hidden?.includes(projectId)) {
+    ctx.settings.hiddenExternalProjectIds = hidden.filter(id => id !== projectId)
+    ctx.app.persistWindowSettings(ctx.settings)
+    ctx.app.broadcastWorkspaceProjects()
   }
 
   const existing = ctx.workspaceConnections.get(projectId)

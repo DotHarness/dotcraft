@@ -2746,6 +2746,7 @@ export const MESSAGES_JA = {
   'projectsRail.archiveChatsPartial': '{{count}} 件中 {{archived}} 件のチャットをアーカイブしました',
   'projectsRail.archiveChatsFailed': '{{project}} のチャットをアーカイブできませんでした',
   'projectsRail.removeProjectTitle': '{{project}} を削除しますか？',
+  'projectsRail.removePluginProjectMessage': 'このサイドバーに戻すには、プラグインからプロジェクトを開いてください。',
   'projectsRail.removeProjectMessage': 'アプリからプロジェクトを削除します。コンピューター上のファイルや既存のチャットは削除されません。',
   'projectsRail.removeProjectConfirm': 'プロジェクトを削除',
   'projectsRail.removeRemoteProjectMessage': 'この PC からプロジェクトを削除します。フォルダーとチャットは {{machine}} に残ります。',

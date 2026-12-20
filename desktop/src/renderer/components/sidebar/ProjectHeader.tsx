@@ -195,13 +195,15 @@ export function ProjectHeader({
   )
 
   async function removeProject(): Promise<void> {
-    if (active) return
-    if (isRemoteProject(project) && !savedRemote) return
+    if (active && !pluginRemote) return
+    if (isRemoteProject(project) && !savedRemote && !pluginRemote) return
     const confirmed = await confirm({
       title: t('projectsRail.removeProjectTitle', { project: label }),
-      message: savedRemote
-        ? t('projectsRail.removeRemoteProjectMessage', { machine: sshMachine?.name ?? project.remote?.serverName ?? '' })
-        : t('projectsRail.removeProjectMessage'),
+      message: pluginRemote
+        ? t('projectsRail.removePluginProjectMessage')
+        : savedRemote
+          ? t('projectsRail.removeRemoteProjectMessage', { machine: sshMachine?.name ?? project.remote?.serverName ?? '' })
+          : t('projectsRail.removeProjectMessage'),
       confirmLabel: t('projectsRail.removeProjectConfirm'),
       cancelLabel: t('common.cancel'),
       danger: true
@@ -215,7 +217,7 @@ export function ProjectHeader({
       await useSshMachinesStore.getState().removeProject(sshRef.machineId, sshRef.projectId)
       return
     }
-    await window.api.workspace.removeProject(project.path)
+    await window.api.workspace.removeProject(pluginRemote ? projectIdentity(project) : project.path)
   }
 
   const remote = isRemoteProject(project)
@@ -224,8 +226,7 @@ export function ProjectHeader({
   const beforeSectionMove = project.pinned ? toggleProjectPinned : undefined
   const moveToSection = useMoveToSectionMenuEntry(sectionItem, beforeSectionMove)
   const sectionDrag = useSidebarSectionDrag(sectionItem, beforeSectionMove)
-  const showPluginDisconnect = pluginRemote && !cold && project.state !== 'error'
-  const showBottomAction = !pluginRemote || showPluginDisconnect
+  const showDisconnect = remote && (pluginRemote ? !cold && project.state !== 'error' : !(savedRemote && cold))
   const menuItems: ContextMenuEntry[] = [
     ...(!active && (!remote || savedRemote || pluginRemote)
       ? [{
@@ -268,23 +269,22 @@ export function ProjectHeader({
         })
       }
     },
-    ...(showBottomAction
-      ? [
-          { type: 'separator' as const },
-          remote && !(savedRemote && cold)
-            ? {
-                label: t('projectsRail.disconnectRemote'),
-                icon: <LogOut size={14} aria-hidden />,
-                danger: true,
-                onClick: () => { void window.api.workspace.disconnectRemote(projectIdentity(project)) }
-              }
-            : {
-                label: t('projectsRail.removeProject'),
-                icon: <Trash2 size={14} aria-hidden />,
-                disabled: active,
-                onClick: () => { void removeProject() }
-              }
-        ]
+    { type: 'separator' },
+    ...(showDisconnect
+      ? [{
+          label: t('projectsRail.disconnectRemote'),
+          icon: <LogOut size={14} aria-hidden />,
+          danger: true,
+          onClick: () => { void window.api.workspace.disconnectRemote(projectIdentity(project)) }
+        }]
+      : []),
+    ...(!showDisconnect || pluginRemote
+      ? [{
+          label: t('projectsRail.removeProject'),
+          icon: <Trash2 size={14} aria-hidden />,
+          disabled: active && !pluginRemote,
+          onClick: () => { void removeProject() }
+        }]
       : [])
   ]
 

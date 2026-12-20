@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DesktopPluginSource } from '../../shared/desktopPluginSource'
 import { LocaleProvider } from '../contexts/LocaleContext'
+import { ConfirmDialogHost } from '../components/ui/ConfirmDialog'
 import { ProjectHeader } from '../components/sidebar/ProjectHeader'
 import {
   createDesktopPluginHost,
@@ -120,11 +121,12 @@ describe('DesktopPluginHost external projects', () => {
     expect(openExternalProject).toHaveBeenCalledWith('remote:plugin:acme.collab:core')
   })
 
-  it('shows Open project and hides Disconnect on cold plugin external projects in ProjectHeader context menu', () => {
+  it('removes plugin projects by ID and keeps Disconnect separate for live projects', async () => {
+    const removeProject = vi.fn(async () => {})
     const openExternalProject = vi.fn(async () => {})
     const disconnectRemote = vi.fn(async () => {})
     installDesktopApiMock({
-      workspace: { openExternalProject, disconnectRemote }
+      workspace: { openExternalProject, disconnectRemote, removeProject }
     })
 
     const coldProject = {
@@ -149,6 +151,7 @@ describe('DesktopPluginHost external projects', () => {
 
     const { rerender } = render(
       <LocaleProvider>
+        <ConfirmDialogHost />
         <ProjectHeader
           project={coldProject}
           active={false}
@@ -166,9 +169,14 @@ describe('DesktopPluginHost external projects', () => {
     fireEvent.contextMenu(screen.getByRole('button', { name: 'Release Ops' }))
     const openItem = screen.getByRole('menuitem', { name: /open project/i })
     expect(screen.queryByRole('menuitem', { name: /disconnect/i })).toBeNull()
-    expect(screen.queryByRole('menuitem', { name: /remove project/i })).toBeNull()
     fireEvent.click(openItem)
     expect(openExternalProject).toHaveBeenCalledWith('remote:plugin:acme.collab:ops')
+
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Release Ops' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /remove project/i }))
+    expect(removeProject).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /remove project/i }))
+    await waitFor(() => expect(removeProject).toHaveBeenCalledWith(coldProject.projectId))
 
     rerender(
       <LocaleProvider>

@@ -14,6 +14,7 @@ import { hasRemoteEndpointArg } from '../workspaceArgs'
 import { getForegroundWorkspaceClient } from '../workspaceConnectionRouting'
 import { listSetupModels, loginSetupProvider, runWorkspaceSetup } from '../workspaceSetup'
 import { beginWorkspaceThreadListRequest } from '../workspaceThreadCache'
+import { hideExternalProject } from './windowExternalProjects'
 import { startLocalProjectConnection } from './windowSecondaryConnections'
 import type { DesktopWindowRuntime } from './windowRuntime'
 import { resolveLocalUsageConnection } from './windowUsageStatistics'
@@ -139,11 +140,12 @@ export function buildCallbacks(ctx: DesktopWindowRuntime): IpcHandlerCallbacks {
       return pulls
     },
     getWorkspaceProjects: ctx.getWorkspaceProjectsPayload,
-    removeProject: async (workspacePath: string) => {
-      if (ctx.isWorkspaceForeground(workspacePath)) {
+    removeProject: async (pathOrId: string) => {
+      if (pathOrId.startsWith('remote:plugin:')) return hideExternalProject(ctx, pathOrId)
+      if (ctx.isWorkspaceForeground(pathOrId)) {
         throw new Error('Cannot remove the foreground project from Projects.')
       }
-      await ctx.removeLocalProject(workspacePath)
+      await ctx.removeLocalProject(pathOrId)
     },
     saveLocalProject: async (params) => {
       await registerLocalProject({

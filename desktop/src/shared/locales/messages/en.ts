@@ -3882,6 +3882,7 @@ export const MESSAGES_EN = {
   'projectsRail.archiveChatsPartial': 'Archived {{archived}} of {{count}} chats',
   'projectsRail.archiveChatsFailed': 'Couldn\'t archive the chats in {{project}}',
   'projectsRail.removeProjectTitle': 'Remove {{project}}?',
+  'projectsRail.removePluginProjectMessage': 'To restore the project to this sidebar, open it from the plugin.',
   'projectsRail.removeProjectMessage': "This removes the project from the app. Files on your computer and existing chats won't be deleted.",
   'projectsRail.removeProjectConfirm': 'Remove project',
   'projectsRail.removeRemoteProjectMessage': 'This removes the project from this PC. The folder and its chats stay on {{machine}}.',

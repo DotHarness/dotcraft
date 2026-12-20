@@ -196,6 +196,7 @@ export interface AppSettings extends SidebarThreadOrderSettings {
   pinnedThreadIdsByWorkspace?: Record<string, string[]>
   /** Desktop-local pinned project identities (normalized local paths or remote ids). */
   pinnedProjectIds?: string[]
+  hiddenExternalProjectIds?: string[]
   projectAppearances?: Record<string, ProjectAppearance>
   sidebarSections?: SidebarSection[]
   newTabShortcuts?: NewTabShortcuts
@@ -691,6 +692,7 @@ export function loadSettings(): AppSettings {
       raw.voice = normalizeVoiceSettings(raw)
       raw.pinnedThreadIdsByWorkspace = normalizePinnedThreadIdsByWorkspace(raw)
       raw.pinnedProjectIds = normalizePinnedProjectIds(raw)
+      if (!Array.isArray(raw.hiddenExternalProjectIds)) delete raw.hiddenExternalProjectIds
       raw.projectAppearances = normalizeProjectAppearances(raw.projectAppearances)
       raw.sidebarSections = normalizeSidebarSections(raw.sidebarSections)
       raw.newTabShortcuts = normalizeNewTabShortcuts(raw.newTabShortcuts)
