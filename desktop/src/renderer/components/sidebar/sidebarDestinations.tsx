@@ -8,10 +8,10 @@ import { useConnectionStore } from '../../stores/connectionStore'
 import { useSidebarDestinationsStore } from '../../stores/sidebarDestinationsStore'
 import { selectSpace, useActiveSpace, useSpaceStore } from '../../stores/spaceStore'
 import { useUIStore } from '../../stores/uiStore'
-import { conductorMenuEntries } from '../conductor/ConductorControls'
+import { useConductorDestinationMenu } from '../conductor/ConductorControls'
 import { ConductorIcon } from '../conductor/ConductorIcon'
 import { prewarmConductor } from '../conductor/conductorPrewarm'
-import { findConductor, useConductor } from '../conductor/conductorThread'
+import { useConductor } from '../conductor/conductorThread'
 import { resolveDesktopPluginIcon } from '../desktopPlugins/DesktopPluginIcon'
 import { ContextMenu, type ContextMenuEntry, type ContextMenuPosition } from '../ui/ContextMenu'
 import { SidebarNavIcon } from './SidebarNavIcon'
@@ -108,7 +108,7 @@ export function useUnpinContextMenu(): {
   const t = useT()
   const setPinned = useSidebarDestinationsStore((s) => s.setPinned)
   const [target, setTarget] = useState<{ id: string; conductor?: boolean; position: ContextMenuPosition } | null>(null)
-  const conductorItems = target?.conductor ? conductorMenuEntries(findConductor(), t, () => setTarget(null)) : []
+  const conductorItems = useConductorDestinationMenu(target?.conductor === true, () => setTarget(null))
 
   const items: ContextMenuEntry[] = target
     ? [

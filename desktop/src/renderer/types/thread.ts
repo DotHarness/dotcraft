@@ -96,6 +96,7 @@ export interface ThreadGitInfoWire {
 
 export interface ThreadSummary {
   id: string
+  turnCount?: number | null
   userId?: string | null
   workspacePath?: string
   /** Workspace root used by file tools and Git for this thread. Worktree forks may differ from workspacePath. */

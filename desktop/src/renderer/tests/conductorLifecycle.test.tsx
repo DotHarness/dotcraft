@@ -1,13 +1,15 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OwnedThreadRecord } from '../../shared/ownedThreads'
 import { ConductorPausedComposer } from '../components/conductor/ConductorControls'
 import { runConductorCheckIn } from '../components/conductor/conductorProactive'
 import { confirmAndDeleteConductor } from '../components/conductor/conductorThread'
+import { useUnpinContextMenu } from '../components/sidebar/sidebarDestinations'
 import { ConfirmDialogHost } from '../components/ui/ConfirmDialog'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { useOwnedThreadsStore } from '../stores/ownedThreadsStore'
 import { useThreadStore } from '../stores/threadStore'
+import type { ThreadSummary } from '../types/thread'
 import { installDesktopApiMock } from './desktopApiMock'
 
 vi.mock('../components/conductor/conductorProactive', () => ({ runConductorCheckIn: vi.fn() }))
@@ -32,7 +34,43 @@ describe('Conductor lifecycle', () => {
   afterEach(() => {
     cleanup()
     useOwnedThreadsStore.getState().setRecords([])
-    useThreadStore.setState({ activeThreadId: null, activeThread: null })
+    useThreadStore.setState({ activeThreadId: null, activeThread: null, threadList: [] })
+  })
+
+  it('allows pausing All projects only after its own first turn, regardless of the active space', async () => {
+    const setOwnedPaused = vi.fn(async () => CONDUCTOR_RECORD)
+    installDesktopApiMock({ threadTasks: { setOwnedPaused } })
+    useOwnedThreadsStore.getState().setRecords([{ ...CONDUCTOR_RECORD, paused: false }])
+    const allProjects: ThreadSummary = {
+      id: CONDUCTOR_RECORD.threadId,
+      displayName: null,
+      status: 'active',
+      originChannel: 'dotcraft-desktop',
+      createdAt: '',
+      lastActiveAt: '',
+      turnCount: 0
+    }
+    const space = { ...allProjects, id: 'other-space', turnCount: 1 }
+    useThreadStore.setState({ activeThreadId: space.id, threadList: [space, allProjects] })
+
+    function Destination() {
+      const { open, menu } = useUnpinContextMenu()
+      return <>
+        <button onContextMenu={(event) => open(event, { id: 'conductor', conductor: true })}>Conductor</button>
+        {menu}
+      </>
+    }
+
+    render(<LocaleProvider loadSettings={false}><Destination /></LocaleProvider>)
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Conductor' }))
+    expect(screen.queryByRole('menuitem', { name: 'Pause' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull()
+
+    act(() => useThreadStore.setState({ threadList: [space, { ...allProjects, turnCount: 1 }] }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Pause' }))
+    })
+    expect(setOwnedPaused).toHaveBeenCalledWith(allProjects.id, true)
   })
 
   it('resumes from the paused composer and deletes after confirmation', async () => {
