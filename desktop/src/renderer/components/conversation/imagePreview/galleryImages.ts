@@ -15,6 +15,15 @@ export interface ImageReadScope {
   projectId?: string
   threadId?: string
   remoteWorkspace?: boolean
+  reportSources?: readonly ReportImageSource[]
+}
+
+export interface ReportImageSource {
+  roots: string[]
+  workspacePath: string
+  threadId: string
+  projectId: string
+  source: AppServerConnectionSource
 }
 
 export const ImageReadScopeContext = createContext<ImageReadScope | null>(null)

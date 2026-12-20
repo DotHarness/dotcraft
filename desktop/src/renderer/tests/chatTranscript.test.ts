@@ -29,7 +29,7 @@ function replyToolCall(id: string, minute: number, extra: Partial<ConversationIt
     id,
     type: 'mcpToolCall',
     status: 'streaming',
-    pluginNamespace: OWNED_CHANNEL_MCP_SERVER,
+    mcpServer: OWNED_CHANNEL_MCP_SERVER,
     toolName: OWNED_CHANNEL_REPLY_TOOL,
     toolCallId: `call-${id}`,
     createdAt: at(minute),
@@ -98,7 +98,7 @@ describe('buildChatEntries', () => {
           id: 'no-reply',
           type: 'mcpToolCall',
           status: 'completed',
-          pluginNamespace: OWNED_CHANNEL_MCP_SERVER,
+          mcpServer: OWNED_CHANNEL_MCP_SERVER,
           toolName: OWNED_CHANNEL_NO_REPLY_TOOL,
           createdAt: at(5)
         },
@@ -122,6 +122,20 @@ describe('buildChatEntries', () => {
       'gap',
       ['Later.']
     ])
+  })
+
+  it('keeps a follow-up between the two persisted replies of one turn', () => {
+    const items = [
+      replyToolCall('first', 1),
+      { ...ask('follow-up', 2), deliveryMode: 'guidance' as const },
+      replyToolCall('last', 3)
+    ]
+    const messages = [
+      channelMessage('m1', 'report', 1, 'Before', 'call-first'),
+      channelMessage('m2', 'report', 3, 'After', 'call-last')
+    ]
+    expect(shape(buildChatEntries([turn('report', 0, items)], new Set(), new Map(), NOW, messages)))
+      .toEqual([['Before'], 'person', ['After']])
   })
 
   it('streams reply tool arguments live and deduplicates once persisted by callId', () => {

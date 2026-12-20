@@ -18,7 +18,7 @@
   height: 100%;
   flex-direction: column;
   gap: var(--conversation-block-gap);
-  padding: 12px 16px 24px;
+  padding: 12px 16px 0;
   overflow-y: auto;
 }
 

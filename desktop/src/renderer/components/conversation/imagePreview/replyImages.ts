@@ -1,5 +1,5 @@
 import { fromMarkdown } from 'mdast-util-from-markdown'
-import { resolveConversationLink } from '../../../../shared/viewer/linkResolver'
+import { isAbsoluteLocalPathTarget, resolveConversationLink } from '../../../../shared/viewer/linkResolver'
 import { isRemoteProjectKey } from '../../../../shared/workspaceProjectKey'
 import { buildViewerUrlRenderer } from '../../../utils/viewerUrl'
 import type { GalleryImage, ImageReadScope } from './galleryImages'
@@ -28,18 +28,26 @@ export function resolveReplyImage(
   if (!scope?.workspacePath || (scope.remoteWorkspace ?? remoteWorkspace) ||
     isRemoteProjectKey(scope.source?.connectionKey) || isRemoteProjectKey(scope.projectId)) return null
 
-  const { workspacePath, effectiveWorkspacePath, source, threadId, projectId } = scope
+  const { workspacePath, effectiveWorkspacePath } = scope
   const resolved = resolveConversationLink({ target: src, workspacePath: effectiveWorkspacePath || workspacePath })
   if (resolved.kind !== 'file') return null
   const path = resolved.absolutePath
-  if (threadId) {
-    if (!source) return null
-    const query = new URLSearchParams({ workspaceImage: workspacePath, ...source, threadId })
+  let owner = scope
+  if (!scope.threadId && !isWorkspaceImagePath(path, workspacePath)) {
+    if (!scope.reportSources || !isAbsoluteLocalPathTarget(src)) return null
+    const [report, ...others] = scope.reportSources.filter(({ roots }) => roots.some(root => isWorkspaceImagePath(path, root)))
+    if (!report || others.some(other => other.projectId !== report.projectId)) return null
+    if (isRemoteProjectKey(report.source.connectionKey) || isRemoteProjectKey(report.projectId)) return null
+    owner = report
+  }
+  if (owner.threadId) {
+    const { source, threadId, projectId } = owner
+    if (!source || !owner.workspacePath) return null
+    const query = new URLSearchParams({ workspaceImage: owner.workspacePath, ...source, threadId })
     if (projectId) query.set('projectId', projectId)
     const url = `${buildViewerUrlRenderer(path)}?${query}`
     return { key: replyImageKey(url), src: url, revealPath: path, title }
   }
-  if (!isWorkspaceImagePath(path, workspacePath)) return null
   return {
     key: replyImageKey(path),
     src: `${buildViewerUrlRenderer(path)}?workspaceImage=${encodeURIComponent(workspacePath)}`,

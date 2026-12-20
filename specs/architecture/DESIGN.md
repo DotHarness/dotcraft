@@ -1547,6 +1547,10 @@ shows the same background as the surrounding transcript.
 
 ### Floating transcript controls
 
+Main and side chats keep the same gap between the latest status and the composer
+or its queue. As visible rows enter or leave the queue, the transcript and the
+jump-to-latest button make room for them without pulling readers away from history.
+
 Controls that float over the transcript bottom, the jump-to-latest button and the
 running changes indicator, share one quiet surface: `--bg-primary` at 70% over a
 soft blur with a `--border-default` hairline and no drop shadow, so they read as

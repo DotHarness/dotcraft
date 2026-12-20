@@ -190,7 +190,7 @@ function isRelativePathTarget(target: string): boolean {
     !WINDOWS_ABSOLUTE_PATH_RE.test(target)
 }
 
-function isAbsoluteLocalPathTarget(target: string): boolean {
+export function isAbsoluteLocalPathTarget(target: string): boolean {
   return WINDOWS_ABSOLUTE_PATH_RE.test(target) ||
     UNC_PATH_RE.test(target) ||
     target.startsWith('/') ||

@@ -1043,6 +1043,9 @@ function buildToolLikeItem(
       ?? (payload.functionName as string | undefined),
     contentItems,
     structuredResult,
+    mcpServer: type === 'mcpToolCall'
+      ? ((item.server as string | undefined) ?? (payload.server as string | undefined))
+      : undefined,
     mcpAppResourceUri: type === 'mcpToolCall'
       ? (payload.mcpAppResourceUri as string | undefined)
       : undefined,
@@ -2348,6 +2351,7 @@ function createConversationStore(workspace: ConversationWorkspace): StoreApi<Con
                           functionName: completedItem.functionName ?? i.functionName,
                           contentItems: completedItem.contentItems ?? i.contentItems,
                           structuredResult: completedItem.structuredResult ?? i.structuredResult,
+                          mcpServer: completedItem.mcpServer ?? i.mcpServer,
                           mcpAppResourceUri: completedItem.mcpAppResourceUri ?? i.mcpAppResourceUri,
                           meta: completedItem.meta ?? i.meta,
                           toolUi: completedItem.toolUi ?? i.toolUi,

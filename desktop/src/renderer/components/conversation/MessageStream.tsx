@@ -44,18 +44,13 @@ import { findSupersededRetryTurnIds } from '../../utils/failedTurnResume'
 import { isVisibleQueuedInput, isVisibleUserMessage } from '../../utils/visibleUserMessage'
 import { isEmptyCompletedTurn } from '../../utils/turnPresentation'
 import { isChannelReplyToolCall } from '../../utils/chatTranscript'
-import { estimateQueuedInputDockHeightPx } from './queuedInputDockLayout'
+import { transcriptDockLayout } from './queuedInputDockLayout'
 import { TurnNavigation } from './turnNavigation/TurnNavigation'
 import { ConversationAsides } from './conversationAside/ConversationAside'
 import { hasInlineEditContent, isInlineEditableUserMessage } from '../../utils/inlineMessageEdit'
 import { useInlineMessageEdit, type InlineEditState } from './useInlineMessageEdit'
 import type { TurnModelSettings } from '../../utils/turnModelSettings'
 
-const SCROLL_BUTTON_BASE_BOTTOM_PX = 10
-const SCROLL_BUTTON_DOCK_GAP_PX = 10
-const CHANGES_PILL_CELL_PX = 32
-const CHANGES_PILL_BOTTOM_GAP_PX = 4
-export const MESSAGE_STREAM_BOTTOM_BASE_PX = 40
 const NO_HISTORY_GAPS: HistoryGap[] = []
 
 function getStoreConversationImages(): GalleryImage[] {
@@ -209,14 +204,9 @@ function MessageStreamContent({ sendScrollRequest = null, viewportKey, captureTu
     }
     return turns[turns.length - 1]?.startedAt ?? null
   }, [activeTurnId, chat, persistentWorking, turnStatus, turns])
-  const dockHeightPx = estimateQueuedInputDockHeightPx(queuedInputCount)
-  const floatingPillVisible = changesPillVisible || persistentWorkingStartedAt !== null
-  const floatingPillBottomPx = dockHeightPx + (dockHeightPx > 0 ? SCROLL_BUTTON_DOCK_GAP_PX : CHANGES_PILL_BOTTOM_GAP_PX)
-  const scrollButtonBottomOffsetPx =
-    SCROLL_BUTTON_BASE_BOTTOM_PX
-    + (dockHeightPx > 0 ? dockHeightPx + SCROLL_BUTTON_DOCK_GAP_PX : 0)
-    + (floatingPillVisible ? CHANGES_PILL_CELL_PX : 0)
-  const bottomClearancePx = MESSAGE_STREAM_BOTTOM_BASE_PX + dockHeightPx
+  const { bottomClearancePx, scrollButtonBottomOffsetPx, floatingPillBottomPx } = transcriptDockLayout(
+    queuedInputCount, changesPillVisible || persistentWorkingStartedAt !== null
+  )
 
   const turnEntries = useMemo(() => chat ? [] : buildTurnEntries(turns, visibleTurnIds, responses, gapIdBeforeTurn),
     [chat, gapIdBeforeTurn, responses, turns, visibleTurnIds])

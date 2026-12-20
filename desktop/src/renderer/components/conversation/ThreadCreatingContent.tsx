@@ -2,7 +2,7 @@ import { useMemo, type CSSProperties, type ReactNode } from 'react'
 import type { PendingThreadCreation, PendingWelcomeTurn } from '../../stores/uiStore'
 import { createOptimisticUserMessage } from '../../utils/inputPresentation'
 import { ConversationColumn } from './ConversationColumn'
-import { MESSAGE_STREAM_BOTTOM_BASE_PX } from './MessageStream'
+import { MESSAGE_STREAM_BOTTOM_BASE_PX } from './queuedInputDockLayout'
 import { UserMessageBlock } from './UserMessageBlock'
 
 export function ThreadCreatingContent({

@@ -14,7 +14,7 @@ import { deriveItemDiffs, filesForTurns, foldHistoryTurnDiffs } from '../../stor
 import type { ConversationTurn } from '../../types/conversation'
 import { turnNextStep } from '../../utils/threadToolDisplay'
 import { isEmptyCompletedTurn } from '../../utils/turnPresentation'
-import { isVisibleUserMessage } from '../../utils/visibleUserMessage'
+import { isVisibleQueuedInput, isVisibleUserMessage } from '../../utils/visibleUserMessage'
 import { ApprovalDecisionComposer } from '../conversation/ApprovalDecisionComposer'
 import { ConversationFilesContext, type ConversationFiles } from '../conversation/conversationFiles'
 import { InputComposer, type InputComposerSubmitPayload } from '../conversation/InputComposer'
@@ -23,6 +23,7 @@ import { collectConversationImages, ConversationImagesContext, ImageReadScopeCon
 import { RequestUserInputComposer } from '../conversation/RequestUserInputComposer'
 import { ScrollToBottomButton } from '../conversation/ScrollToBottomButton'
 import { ConversationColumn } from '../conversation/ConversationColumn'
+import { transcriptDockLayout } from '../conversation/queuedInputDockLayout'
 import { placeResponses } from '../conversation/responseRuns'
 import { TranscriptTurn } from '../conversation/TranscriptTurn'
 import { NextStepBox } from '../conversation/TurnNextStep'
@@ -119,6 +120,9 @@ export function SideChatView({ chat, readOnly = false }: { chat: SideChat; readO
     }
   }, [chat.status, chat.threadId, chat.key, chat.turns, chat.queuedInputs, chat.compacting, chat.queuePaused, running])
 
+  const queuedInputCount = queue && !readOnly && !approvalRequest && !chat.pendingUserInput
+    ? queue.queuedInputs.filter(isVisibleQueuedInput).length : 0
+
   const runtime = useMemo<ComposerRuntime>(() => ({
     turns: chat.turns,
     queue,
@@ -141,7 +145,13 @@ export function SideChatView({ chat, readOnly = false }: { chat: SideChat; readO
     <ConversationFilesContext.Provider value={files}>
       <ImageReadScopeContext.Provider value={imageScope}>
         <div className={styles.root} data-conversation-surface="" data-side-chat={chat.key} onKeyDown={onKeyDown}>
-          <SideChatTranscript chat={chat} running={running} readOnly={readOnly} focusRequest={focusRequest} />
+          <SideChatTranscript
+            chat={chat}
+            running={running}
+            readOnly={readOnly}
+            focusRequest={focusRequest}
+            queuedInputCount={queuedInputCount}
+          />
           {chat.followed && chat.threadId && !readOnly && !expired && (
             <ThreadPullRequests
               threadId={chat.threadId}
@@ -223,14 +233,16 @@ function FollowedTurnArtifacts({ chatKey, turnIds }: { chatKey: string; turnIds:
   return <TurnArtifactCards rows={rows} workspacePath={files.workspacePath} openPath={openPath} onOpen={files.open} />
 }
 
-function SideChatTranscript({ chat, running, readOnly, focusRequest }: {
+function SideChatTranscript({ chat, running, readOnly, focusRequest, queuedInputCount }: {
   chat: SideChat
+  queuedInputCount: number
   running: boolean
   readOnly: boolean
   focusRequest?: number
 }): JSX.Element {
   const t = useT()
   const { turns, live } = chat
+  const { bottomClearancePx, scrollButtonBottomOffsetPx } = transcriptDockLayout(queuedInputCount)
   const responses = useMemo(() => placeResponses(turns, {
     shown: (turn) => !isEmptyCompletedTurn(turn) || turn.items.some(isVisibleUserMessage),
     separated: () => false
@@ -299,12 +311,17 @@ function SideChatTranscript({ chat, running, readOnly, focusRequest }: {
         ) : (
           <ConversationImagesContext.Provider value={getConversationImages}>
             <TranscriptTurnsContext.Provider value={turns}>
-              <ConversationColumn className="dc-conversation-column-stack">{turnNodes}</ConversationColumn>
+              <ConversationColumn className="dc-conversation-column-stack">
+                {turnNodes}
+                <div className="dc-conversation-bottom-clearance" style={{ height: bottomClearancePx }} aria-hidden="true" />
+              </ConversationColumn>
             </TranscriptTurnsContext.Provider>
           </ConversationImagesContext.Provider>
         )}
       </div>
-      {showScrollButton && <ScrollToBottomButton onClick={jumpToBottom} working={running} />}
+      {showScrollButton && (
+        <ScrollToBottomButton onClick={jumpToBottom} working={running} bottomOffsetPx={scrollButtonBottomOffsetPx} />
+      )}
     </div>
   )
 }

@@ -8,6 +8,7 @@ import type { ConversationTurn } from '../../types/conversation'
 import { buildChatEntries, onlyStartedChatTurn, type ChatGroupPart } from '../../utils/chatTranscript'
 import { useConductorRelayStore } from '../conductor/relayRequests'
 import { SpaceChangeNotice } from '../conductor/SpaceChangeNotice'
+import { ReportReplyImages } from '../conductor/ReportReplyImages'
 import { RelayCards, RelayReceiptCard, useRelayChats } from '../conductor/RelayCards'
 import { SuggestedChatsCard } from '../conductor/SuggestedChatsCard'
 import { DesktopPluginMessageActions } from '../desktopPlugins/DesktopPluginActions'
@@ -159,24 +160,24 @@ function ChatMessage({ part }: {
   part: Extract<ChatGroupPart, { kind: 'message' }>
 }): JSX.Element {
   const t = useT()
-  const threadId = useConversationStore((s) => s.turns.find((turn) => turn.id === part.turnId)?.threadId)
+  const { id: turnId, threadId } = part.turn
   const [hovered, setHovered] = useState(false)
   const [focusedWithin, setFocusedWithin] = useState(false)
   const [menu, setMenu] = useState<ContextMenuPosition | null>(null)
   const copyText = assistantMessageCopyText(part.message.text)
   const streaming = part.message.streaming === true
   const visible = !streaming && (hovered || focusedWithin || menu !== null)
-  const message = threadId ? { id: part.message.id, threadId, turnId: part.turnId, text: copyText, createdAt: part.message.createdAt } : null
+  const message = { id: part.message.id, threadId, turnId, text: copyText, createdAt: part.message.createdAt }
   const reply = (): void => {
     setMenu(null)
-    if (message) quoteMessageInComposer(message)
+    quoteMessageInComposer(message)
   }
   const menuItems: ContextMenuEntry[] = [
-    ...(message ? [{
+    {
       label: t('conversation.replyToMessage'),
       icon: <Reply size={14} aria-hidden />,
       onClick: reply
-    }] : []),
+    },
     {
       label: t('conversation.copyMessage'),
       icon: <Copy size={14} aria-hidden />,
@@ -199,6 +200,9 @@ function ChatMessage({ part }: {
     setMenu({ x: event.clientX, y: event.clientY })
   }
 
+  const content = (
+    <AssistantMessageContent text={part.message.text} streaming={streaming} threadId={threadId} turnId={turnId} itemId={part.message.id} />
+  )
   return (
     <div
       className={styles.message}
@@ -212,22 +216,22 @@ function ChatMessage({ part }: {
       onContextMenu={handleContextMenu}
     >
       <div className={styles.reply}>
-        <AssistantMessageContent text={part.message.text} streaming={streaming} threadId={threadId} turnId={part.turnId} itemId={part.message.id} />
+        {part.message.text.includes('![')
+          ? <ReportReplyImages turn={part.turn}>{content}</ReportReplyImages>
+          : content}
       </div>
       <MessageHoverTray visible={visible}>
-        {message && (
-          <IconButton
-            size={20}
-            radius={6}
-            icon={<Reply size={13} aria-hidden />}
-            label={t('conversation.replyToMessage')}
-            tooltipLabel={t('conversation.replyToMessage')}
-            tooltipPlacement="top"
-            onClick={reply}
-          />
-        )}
+        <IconButton
+          size={20}
+          radius={6}
+          icon={<Reply size={13} aria-hidden />}
+          label={t('conversation.replyToMessage')}
+          tooltipLabel={t('conversation.replyToMessage')}
+          tooltipPlacement="top"
+          onClick={reply}
+        />
         <MessageCopyButton getText={() => copyText} visible={visible} size={20} wrapperStyle={{ position: 'static', display: 'inline-flex' }} />
-        {message && <DesktopPluginMessageActions visible={visible} message={message} size={20} />}
+        <DesktopPluginMessageActions visible={visible} message={message} size={20} />
       </MessageHoverTray>
       {menu && <ContextMenu position={menu} onClose={() => setMenu(null)} items={menuItems} />}
     </div>

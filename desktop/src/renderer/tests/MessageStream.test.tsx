@@ -182,7 +182,7 @@ describe('MessageStream', () => {
       {
         id: 'turn-silent', threadId: 'thread-1', status: 'completed', startedAt: '2026-01-01T00:02:00Z', completedAt: '2026-01-01T00:02:05Z', items: [
           { id: 'kickoff', type: 'userMessage', status: 'completed', triggerKind: 'kickoff', text: 'Check in' },
-          { id: 'no-reply', type: 'mcpToolCall', status: 'completed', pluginNamespace: 'conductor_channel', toolName: 'no_reply_needed' }
+          { id: 'no-reply', type: 'mcpToolCall', status: 'completed', mcpServer: 'conductor_channel', toolName: 'no_reply_needed' }
         ]
       }
     ])

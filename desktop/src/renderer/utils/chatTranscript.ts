@@ -9,7 +9,7 @@ import { parseSpaceChange } from './spaceChange'
 import { isThreadActionToolItem, parseThreadToolAction, threadTaskCardKind, turnNextStep } from './threadToolDisplay'
 import { extractPartialJsonStringValue } from './toolCallDisplay'
 import { parsePullRequestEvent } from '../../shared/pullRequestEvent'
-import { isVisibleUserMessage } from './visibleUserMessage'
+import { isTranscriptUserMessage } from './visibleUserMessage'
 
 export interface ChatReplyMessage {
   id: string
@@ -19,7 +19,7 @@ export interface ChatReplyMessage {
 }
 
 export type ChatGroupPart =
-  | { kind: 'message'; key: string; message: ChatReplyMessage; turnId: string }
+  | { kind: 'message'; key: string; message: ChatReplyMessage; turn: ConversationTurn }
   | { kind: 'cards'; key: string; turnId: string }
   | { kind: 'suggestions'; key: string; callIds: string[] }
   | { kind: 'nextStep'; key: string; turnId: string }
@@ -43,7 +43,7 @@ const PERSON_TIME_GAP_MS = 60 * 60_000
 
 export function isChannelReplyToolCall(item: ConversationItem): boolean {
   return item.type === 'mcpToolCall'
-    && item.pluginNamespace === OWNED_CHANNEL_MCP_SERVER
+    && item.mcpServer === OWNED_CHANNEL_MCP_SERVER
     && (item.toolName === OWNED_CHANNEL_REPLY_TOOL || item.functionName === OWNED_CHANNEL_REPLY_TOOL)
 }
 
@@ -156,16 +156,16 @@ export function buildChatEntries(
       const target = groupFor(key, ms)
       if (origin) target.origin = origin
       origin = undefined
-      target.parts.push({ kind: 'message', key, message, turnId: turn.id })
+      target.parts.push({ kind: 'message', key, message, turn })
       groupMs = ms
     }
 
     for (const item of turn.items) {
       const at = item.createdAt ?? turn.startedAt
       if (origin?.kind === 'automation' && item.type === 'userMessage' && item.triggerKind === 'automation') continue
-      if (isVisibleUserMessage(item)) {
+      if (isTranscriptUserMessage(item)) {
         stamp('person', at)
-        entries.push({ kind: 'person', key: item.id, item })
+        entries.push({ kind: 'person', key: `person-${turn.id}-${item.id}`, item })
         group = null
       } else if (isChannelReplyToolCall(item)) {
         const stored = item.toolCallId ? persistedByCallId.get(item.toolCallId) : undefined

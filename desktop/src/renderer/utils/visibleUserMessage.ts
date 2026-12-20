@@ -30,9 +30,12 @@ export function isSubAgentMailbox(input: Pick<ConversationItem, 'deliveryMode' |
 }
 
 export function isVisibleUserMessage(item: ConversationItem): boolean {
+  return item.deliveryMode !== 'guidance' && isTranscriptUserMessage(item)
+}
+
+export function isTranscriptUserMessage(item: ConversationItem): boolean {
   return (
     item.type === 'userMessage' &&
-    item.deliveryMode !== 'guidance' &&
     item.triggerKind !== 'kickoff' &&
     !isSubAgentMailbox(item) &&
     !isBackgroundTaskNotice(item)

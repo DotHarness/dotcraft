@@ -131,7 +131,7 @@ describe('derivePetActivity', () => {
     const streamingReply = item({
       type: 'mcpToolCall',
       status: 'streaming',
-      pluginNamespace: 'conductor_channel',
+      mcpServer: 'conductor_channel',
       toolName: 'reply',
       argumentsPreview: '{"text":"Two chats finished. Next step?"'
     })
