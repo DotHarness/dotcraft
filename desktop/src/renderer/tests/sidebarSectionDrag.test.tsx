@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SidebarSectionItem } from '../../shared/sidebarSections'
 import { LocaleProvider } from '../contexts/LocaleContext'
@@ -88,6 +88,29 @@ beforeEach(() => {
   useSidebarThreadOrderStore.getState().hydrate({})
   useUIStore.setState({ projectsSectionCollapsed: false, pinnedSectionCollapsed: false, chatsSectionCollapsed: false })
   clearSidebarSectionDrag()
+})
+
+it('summarizes only running chats that remain in a collapsed project', () => {
+  const a = projectSummary('/workspace/a', ['a-1'], { foreground: true })
+  const b = projectSummary('/workspace/b', ['b-1'])
+  const runtime = { running: true, waitingOnApproval: false, waitingOnInput: false, waitingOnPlanConfirmation: false }
+  useThreadStore.getState().reset()
+  useThreadStore.getState().setThreadList([{ ...a.threads[0], runtime }], a.path)
+  useWorkspaceProjectsStore.getState().setPayload({
+    foregroundWorkspacePath: a.path,
+    secondaryLimit: 8,
+    projects: [a, { ...b, pinnedThreadIds: ['b-1'], threads: [{ ...b.threads[0], runtime }] }]
+  })
+  useSidebarThreadOrderStore.getState().setProjectsCollapsed([a.path, b.path], true)
+  render(<LocaleProvider loadSettings={false}><ThreadList /></LocaleProvider>)
+
+  const running = (name: string) =>
+    within(screen.getByRole('button', { name, expanded: false })).queryByRole('img', { name: 'Turn running' })
+  expect(running(a.path)).not.toBeNull()
+  expect(running(b.path)).toBeNull()
+
+  act(() => { useThreadStore.setState({ pinnedThreadIds: ['a-1'] }) })
+  expect(running(a.path)).toBeNull()
 })
 
 describe('sidebar section dragging', () => {

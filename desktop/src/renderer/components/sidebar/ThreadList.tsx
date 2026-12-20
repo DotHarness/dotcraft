@@ -429,7 +429,6 @@ export function ThreadList({
       const visibleEntries = threadListExpanded || !threadListTruncatable
         ? projectEntries
         : previewNestedEntries(projectEntries, PROJECT_THREAD_PREVIEW_COUNT, (thread) => thread.id, activeThreadId)
-      const activity = getProjectActivity(detailThreads)
       const showProjectThreadSkeleton =
         openingProject &&
         (foregroundOpening || project.state === 'connecting' || (projectEntries.length === 0 && !project.threadListLoaded))
@@ -447,7 +446,7 @@ export function ThreadList({
             project={project}
             active={isForeground}
             collapsed={collapsed}
-            activity={activity}
+            activity={collapsed ? getProjectActivity(excludePinnedThreadTrees(detailThreads, projectExcludedIds)) : null}
             cold={cold}
             detailThreads={detailThreads}
             archivableThreads={foregroundListMatchesProject || !isRemoteProject(project) || deviceProjectRef(project) != null
