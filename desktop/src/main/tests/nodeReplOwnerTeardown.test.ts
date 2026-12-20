@@ -19,6 +19,7 @@ afterAll(() => workerFixture.dispose())
 const owner = (id: number) => ({ id, isDestroyed: () => false, webContents: { id } }) as Electron.BrowserWindow
 const runtime = (win: Electron.BrowserWindow) => ({
   mainWindow: win,
+  app: { toolConfirm: { abandonOwner: vi.fn() } },
   getThreadTasks: () => ({ abandonOffersForOwner: vi.fn() }),
   clearPendingDeviceOpenRetry: vi.fn(), resetThreadToolState: vi.fn(),
   deviceOpenGeneration: 0, workspaceConnections: new Map(), startupProjectStates: new Map(),

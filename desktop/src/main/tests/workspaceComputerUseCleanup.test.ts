@@ -72,7 +72,7 @@ beforeEach(() => {
   })
   host.manager = manager
   ctx = {
-    mainWindow: { id: 1, webContents: { id: 101 }, isDestroyed: () => false },
+    mainWindow: { id: 1, webContents: { id: 101, send: () => {} }, isDestroyed: () => false },
     app: { toolConfirm: { observeNotification: () => {} } },
     settings: { locale: 'en' }, workspaceConnections: new Map(), startupProjectStates: new Map(),
     runtimeIsStopping: () => false, resetThreadToolState: () => {}, emitConnectionStatus: () => {},

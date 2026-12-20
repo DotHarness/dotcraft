@@ -67,7 +67,7 @@ function fixture() {
       name: 'Fixture remote', remote: { source: 'device' }
     },
     activeRemoteWorkspace: { source: 'device' }, externalProjects: new Map(), workspaceConnections: new Map(), startupProjectStates: new Map(),
-    wireClient: new Client(), mainWindow: { isDestroyed: () => false },
+    wireClient: new Client(), mainWindow: { isDestroyed: () => false, webContents: { send: vi.fn() } },
     app: { createHubClient: () => hub, localProjects: { list: () => [], has: () => false },
       pairedComputers: { savedProjects: () => [] } },
     runtimeIsStopping: () => false, resolveConnectionMode: () => 'remote',

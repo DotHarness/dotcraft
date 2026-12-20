@@ -64,7 +64,7 @@ function fixture() {
   }
   const computers = [computer]
   const ctx = {
-    mainWindow: { isDestroyed: () => false },
+    mainWindow: { isDestroyed: () => false, webContents: { send: vi.fn() } },
     argv: [], currentWorkspacePath: '/local', settings: {
       locale: 'en', connectionMode: 'remote', activeRemoteDevice: { computerId: 'computer-1', projectId: 'p1' }
     },
@@ -72,8 +72,8 @@ function fixture() {
     runtimeIsStopping: () => false,
     resolveConnectionMode: (settings: AppSettings) => settings.connectionMode,
     resolveActiveRemoteStack: () => null, resolveActiveSshProject: () => null,
-    getWorkspaceConnection: () => undefined,
-    getThreadTasks: () => ({ snapshot: () => ({ tasks: [] }) }),
+    getWorkspaceConnection: () => undefined, desktopThreadToolOptions: () => ({}),
+    getThreadTasks: () => ({ snapshot: () => ({ tasks: [] }), reconcileQuestion: vi.fn(async () => {}) }),
     emitConnectionStatus: vi.fn(), emitCurrentWorkspaceStatus: vi.fn(),
     emitWorkspaceProjects: vi.fn(), resetThreadToolState: () => {},
     deviceRemoteProjectId: (computerId: string, projectId: string) => `remote:device:${computerId}:${projectId}`,

@@ -49,7 +49,7 @@ beforeEach(() => {
   })
   installDesktopApiMock({
     settings: { get: async () => ({ locale: 'en' }) },
-    appServer: { sendRequest: send, onNotificationRaw: () => () => undefined },
+    appServer: { sendRequest: send, sendRequestRaw: async () => ({}), onNotificationRaw: () => () => undefined },
     workspace: { readImageAsDataUrl: async () => ({ dataUrl: imageUrl }) }
   })
 })

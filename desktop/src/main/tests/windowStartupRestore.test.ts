@@ -24,7 +24,7 @@ function fixture() {
     mainWindow: { webContents: { id: 101 } },
     currentWorkspacePath: '/project', settings: {},
     startupProjectRestore: 'pending',
-    emitCurrentWorkspaceStatus: vi.fn()
+    emitCurrentWorkspaceStatus: vi.fn(), flushPendingWorkspaceOpenThread: vi.fn()
   } as unknown as DesktopWindowRuntime
   return { ctx, restore }
 }

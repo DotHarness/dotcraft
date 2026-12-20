@@ -54,7 +54,7 @@ it.each(['running', 'finished'])('keeps a single %s entrance and the working lin
   const input = { text: 'Hello', inputParts: [{ type: 'text' as const, text: 'Hello' }] }
   const ui = useUIStore.getState()
   const response = Promise.withResolvers<{ turn: { id: string } }>()
-  installDesktopApiMock({ appServer: { sendRequest: vi.fn().mockReturnValue(response.promise) } })
+  installDesktopApiMock({ appServer: { sendRequest: vi.fn().mockReturnValue(response.promise), sendRequestRaw: async () => ({}) } })
   ui.setPendingThreadCreation({
     requestId, createdAt: Date.now(), workspacePath, ...input, threadName: 'Hello', configuration: {}
   })

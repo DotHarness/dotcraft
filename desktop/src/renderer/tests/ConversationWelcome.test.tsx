@@ -279,7 +279,10 @@ describe('ConversationWelcome composer', () => {
   })
 
   afterEach(() => {
-    act(() => clearDesktopPluginRegistry())
+    act(() => {
+      clearDesktopPluginRegistry()
+      getRendererTestState().setPendingWelcomeTurn(null)
+    })
   })
 
   it('keeps the full-access workspace default inherited on the created thread', async () => {

@@ -552,7 +552,7 @@ describe('registerIpcHandlers', () => {
 
     const expected = path.join('C:\\Users\\tester', 'My App')
     expect(result).toEqual({ path: expected, gitInitialized: true })
-    expect(fs.mkdir).toHaveBeenCalledWith(expected, { recursive: true })
+    expect(fs.mkdir).toHaveBeenCalledWith(expected, { recursive: false })
     expect(execFileMock).toHaveBeenCalledWith(
       'git',
       ['init'],
