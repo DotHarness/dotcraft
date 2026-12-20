@@ -30,6 +30,16 @@ export function getTurnActivityState(turn: ConversationTurn, items: Conversation
   }
 }
 
+/** Trailing unphased assistant message while a turn still runs, so direct streaming text is not treated as foldable work. */
+export function getProvisionalReplyIndex(items: readonly ConversationItem[]): number {
+  for (let index = items.length - 1; index >= 0; index--) {
+    const item = items[index]
+    if (item.type === 'agentMessage') return item.phase == null ? index : -1
+    if (!FOLLOWS_REPLY.has(item.type)) return -1
+  }
+  return -1
+}
+
 export type TaskWakeKind = 'terminal' | 'subagent' | 'workflow' | 'thread' | 'pullRequest' | `task:${string}`
 
 export interface TaskWake {

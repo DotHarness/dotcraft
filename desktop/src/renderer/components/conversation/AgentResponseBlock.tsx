@@ -9,7 +9,7 @@ import { turnThinkingLabel } from './turnThinkingStatus'
 import { ToolCallCard, type ShellRuntimeScope } from './ToolCallCard'
 import { AgentMessage } from './AgentMessage'
 import { TurnActivityFold, TurnActivitySummary, type TurnActivityDisclosureState } from './TurnActivitySummary'
-import { getTaskWake, getTurnActivityState } from './turnActivityModel'
+import { getProvisionalReplyIndex, getTaskWake, getTurnActivityState } from './turnActivityModel'
 import {
   buildActivityTimeline,
   resolveCoreFallbackPlan,
@@ -248,12 +248,17 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
     return slices
   }
 
+  const provisionalReplyIndex = activity.status === 'working'
+    ? getProvisionalReplyIndex(renderableItems)
+    : -1
   const hasUncollapsedSplit = !collapsesIntermediate && activity.status === 'worked' && !awaitingTasks && leadingTurns.length === 0 && !anyOmitsWork
   const splitIndex = collapsesIntermediate
     ? Math.max(lastFinalAgentMessageIndex, 0)
     : hasUncollapsedSplit
       ? 0
-      : renderableItems.length
+      : provisionalReplyIndex >= 0
+        ? provisionalReplyIndex
+        : renderableItems.length
   const intermediateEntries = activity.status && !hasUncollapsedSplit
     ? buildResponseWorkEntries(buildSlices(0, splitIndex, true))
     : []
@@ -490,7 +495,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
     const buildTimeline = (state: TurnActivityDisclosureState) =>
       buildActivityTimeline(intermediateEntries, pinnedIndices, (slice) => renderEntrySequence(slice, state))
     const previewTimeline = buildTimeline(OPEN_DISCLOSURE_STATE)
-    const hasFoldableWork = previewTimeline.some((entry) => entry.kind === 'fold') || anyOmitsWork
+    const hasFoldableWork = previewTimeline.some((entry) => entry.kind === 'fold' && entry.nodes.some((node) => node.kind !== 'user')) || anyOmitsWork
     const taskWake = getTaskWake(leadingTurns[0] ?? turn)
     const showActivitySummary = hasFoldableWork || taskWake != null || activity.status === 'stopped'
 

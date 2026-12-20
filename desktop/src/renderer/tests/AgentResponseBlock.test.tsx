@@ -600,4 +600,126 @@ describe('AgentResponseBlock mid-turn user message ordering', () => {
       screen.getByText('Got it.')
     ])
   })
+
+})
+
+describe('AgentResponseBlock streaming activity header', () => {
+  beforeEach(() => {
+    installDesktopApiMock({
+      settings: { get: async () => ({ locale: 'en' }) }
+    })
+    useThreadStore.setState({ activeThreadId: 'thread-1' })
+  })
+
+  it('omits the Working header while streaming direct text without tool calls and on completion', () => {
+    useUIStore.getState().setShowThinkingContent(false)
+    const streamingTurn: ConversationTurn = {
+      id: 'turn-direct-stream',
+      threadId: 'thread-1',
+      status: 'running',
+      startedAt: '2026-06-10T12:25:00.000Z',
+      items: [
+        { id: 'prompt-0', type: 'userMessage', status: 'completed', text: 'Hi', createdAt: '2026-06-10T12:25:00.000Z' },
+        { id: 'r-0', type: 'reasoningContent', status: 'completed', reasoning: 'Quick thought', createdAt: '2026-06-10T12:25:01.000Z' },
+        { id: 'msg-0', type: 'agentMessage', status: 'streaming', text: 'Hello there', createdAt: '2026-06-10T12:25:02.000Z' }
+      ]
+    }
+    useConversationStore.setState({ turns: [streamingTurn], activeItemId: 'msg-0', streamingMessage: 'Hello there' })
+
+    const { container, rerender } = render(
+      <LocaleProvider>
+        <AgentResponseBlock turn={streamingTurn} isRunning streamingMessage="Hello there" />
+      </LocaleProvider>
+    )
+
+    expect(container).toHaveTextContent('Hello there')
+    expect(screen.queryByText(/Working/)).toBeNull()
+
+    const completedTurn: ConversationTurn = {
+      ...streamingTurn,
+      status: 'completed',
+      completedAt: '2026-06-10T12:25:05.000Z',
+      items: [
+        streamingTurn.items[0],
+        streamingTurn.items[1],
+        { id: 'msg-0', type: 'agentMessage', status: 'completed', text: 'Hello there', createdAt: '2026-06-10T12:25:02.000Z' }
+      ]
+    }
+    act(() => {
+      useConversationStore.setState({ turns: [completedTurn], activeItemId: null, streamingMessage: '' })
+    })
+    rerender(
+      <LocaleProvider>
+        <AgentResponseBlock turn={completedTurn} />
+      </LocaleProvider>
+    )
+
+    expect(screen.getByText('Hello there')).toBeInTheDocument()
+    expect(screen.queryByText(/Working|Worked/)).toBeNull()
+  })
+
+  it('shows Working once a tool call follows streamed text and keeps it open until completion', () => {
+    useUIStore.getState().setShowThinkingContent(false)
+    const streamingTurn: ConversationTurn = {
+      id: 'turn-tool-after-text',
+      threadId: 'thread-1',
+      status: 'running',
+      startedAt: '2026-06-10T12:30:00.000Z',
+      items: [
+        { id: 'prompt-0', type: 'userMessage', status: 'completed', text: 'Check file', createdAt: '2026-06-10T12:30:00.000Z' },
+        { id: 'msg-0', type: 'agentMessage', status: 'streaming', text: 'Checking now.', createdAt: '2026-06-10T12:30:01.000Z' }
+      ]
+    }
+    useConversationStore.setState({ turns: [streamingTurn], activeItemId: 'msg-0', streamingMessage: 'Checking now.' })
+
+    const { container, rerender } = render(
+      <LocaleProvider>
+        <AgentResponseBlock turn={streamingTurn} isRunning streamingMessage="Checking now." />
+      </LocaleProvider>
+    )
+    expect(screen.queryByText(/Working/)).toBeNull()
+
+    const withToolAndReply: ConversationTurn = {
+      ...streamingTurn,
+      items: [
+        streamingTurn.items[0],
+        { id: 'msg-0', type: 'agentMessage', status: 'completed', phase: 'commentary', text: 'Checking now.', createdAt: '2026-06-10T12:30:01.000Z' },
+        { id: 'tool-1', type: 'toolCall', status: 'completed', toolName: 'ReadFile', arguments: { path: 'main.ts' }, success: true, createdAt: '2026-06-10T12:30:02.000Z' },
+        { id: 'msg-1', type: 'agentMessage', status: 'streaming', text: 'Looks good.', createdAt: '2026-06-10T12:30:03.000Z' }
+      ]
+    }
+    act(() => {
+      useConversationStore.setState({ turns: [withToolAndReply], activeItemId: 'msg-1', streamingMessage: 'Looks good.' })
+    })
+    rerender(
+      <LocaleProvider>
+        <AgentResponseBlock turn={withToolAndReply} isRunning streamingMessage="Looks good." />
+      </LocaleProvider>
+    )
+
+    expect(screen.getByText(/Working/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Worked for/ })).toBeNull()
+    expect(container).toHaveTextContent('Looks good.')
+
+    const completedTurn: ConversationTurn = {
+      ...withToolAndReply,
+      status: 'completed',
+      completedAt: '2026-06-10T12:30:05.000Z',
+      items: [
+        ...withToolAndReply.items.slice(0, 3),
+        { id: 'msg-1', type: 'agentMessage', status: 'completed', text: 'Looks good.', createdAt: '2026-06-10T12:30:03.000Z' }
+      ]
+    }
+    act(() => {
+      useConversationStore.setState({ turns: [completedTurn], activeItemId: null, streamingMessage: '' })
+    })
+    rerender(
+      <LocaleProvider>
+        <AgentResponseBlock turn={completedTurn} />
+      </LocaleProvider>
+    )
+
+    expect(screen.getByRole('button', { name: /Worked for/ })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText('Looks good.')).toBeInTheDocument()
+  })
 })

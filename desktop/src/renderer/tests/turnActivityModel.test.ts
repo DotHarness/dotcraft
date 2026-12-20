@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { formatPullRequestEvent } from '../../shared/pullRequestEvent'
 import type { ConversationItem, ConversationTurn } from '../types/conversation'
-import { getActivityElapsedMs, getTaskWake, getTurnActivityState } from '../components/conversation/turnActivityModel'
+import { getActivityElapsedMs, getProvisionalReplyIndex, getTaskWake, getTurnActivityState } from '../components/conversation/turnActivityModel'
 
 const start = '2026-01-01T12:00:00Z'
 const finalStart = '2026-01-01T12:00:12Z'
@@ -39,6 +39,17 @@ describe('turn activity lifecycle', () => {
 
     expect(getTurnActivityState(completed, [progress, tool], false)).toMatchObject({ status: 'worked', finalIndex: -1, completedAt: end })
     expect(getTurnActivityState(completed, [tool, progress, notice], false).finalIndex).toBe(1)
+  })
+
+  it('finds a trailing unphased reply while running without matching commentary or work-followed text', () => {
+    const unphased = { ...final, phase: undefined }
+    const tool: ConversationItem = { id: 'read', type: 'toolCall', status: 'completed', toolName: 'ReadFile', createdAt: finalStart }
+    const notice: ConversationItem = { id: 'notice', type: 'userMessage', status: 'completed', deliveryMode: 'guidance', createdAt: end }
+
+    expect(getProvisionalReplyIndex([unphased])).toBe(0)
+    expect(getProvisionalReplyIndex([tool, unphased, notice])).toBe(1)
+    expect(getProvisionalReplyIndex([unphased, tool])).toBe(-1)
+    expect(getProvisionalReplyIndex([commentary])).toBe(-1)
   })
 
   it('does not invent elapsed time for missing, invalid or reversed timestamps', () => {
