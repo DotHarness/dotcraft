@@ -1,3 +1,4 @@
+import { setImmediate as settle } from 'node:timers/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   DESKTOP_CONVERSATION_TOOL_NAMESPACE,
@@ -9,6 +10,7 @@ import {
 } from '../desktopRuntimeThreadTools'
 import { setConductorSpaceSource } from '../threadTasks/conductorSpaces'
 import { DesktopLinkedChats } from '../threadTasks/linkedChats'
+import { setDesktopLinkedChatsSource } from '../threadTasks/linkedChatsContext'
 import { DesktopThreadTasks } from '../threadTasks/threadTaskService'
 import { ThreadTaskStore } from '../threadTasks/threadTaskStore'
 import type { ThreadProjectLocation } from '../threadTasks/threadProjects'
@@ -129,6 +131,66 @@ describe('cross-project Desktop thread tools', () => {
     })
     expect(target).toHaveBeenLastCalledWith('thread/searchOccurrences', { threadId: child.threadId, searchTerm: 'library', limit: 20 })
     expect(source.mock.calls.map(([method, params]) => [method, params])).toEqual([['thread/turns/list', expect.objectContaining({ threadId: parent.threadId })]])
+  })
+
+  it('keeps the parent Turn bound across two ok reports and sends each message once', async () => {
+    const { source, sourceClient, target, call, links } = fixture()
+    const connection = threadTaskConnection(sourceClient, chats.path, { supportsDynamicToolRebind: true })
+    source.mockImplementation(async method => {
+      if (method === 'thread/turns/list') return { data: [{ id: 'parent-turn' }] }
+      if (method === 'thread/read') return { thread: { status: 'active', runtime: { activeTurnId: 'parent-turn' } } }
+      if (method === 'turn/notify') return { queued: true }
+      if (method === 'thread/resume' || method === 'turn/start') return {}
+      throw new Error(`Unexpected parent request: ${method}`)
+    })
+    setDesktopLinkedChatsSource(links)
+    try {
+      await connection.request('turn/start', { threadId: parent.threadId })
+      links.connected({ ...parent, request: connection.request })
+      expect(await call('CreateThread', { initiation: 'userAsked', project: library.id, title: child.title, prompt: 'First' }))
+        .toMatchObject({ success: true })
+      let turnId = 'turn-1'
+      const peer = { ...child, request: target as AppServerRequestClient['sendRequest'] }
+      target.mockImplementation(async method => {
+        switch (method) {
+          case 'thread/read': return { thread: { id: child.threadId, status: 'active', runtime: {} } }
+          case 'terminal/list': return { terminals: [] }
+          case 'thread/turns/list': return { data: [{ id: turnId, status: 'completed', items: [
+            { id: 'answer', type: 'agentMessage', payload: { text: 'ok', phase: 'final_answer' } }
+          ] }] }
+          case 'thread/searchOccurrences': return { data: [] }
+          case 'turn/startOrEnqueue': return { turn: { id: 'turn-2' } }
+          default: throw new Error(`Unexpected child request: ${method}`)
+        }
+      })
+      links.connected(peer)
+      await settle()
+      const reports = () => source.mock.calls.filter(([method]) => method === 'turn/notify')
+        .map(([, params]) => params as { notificationId: string; refId: string; result: string })
+      expect(reports()).toMatchObject([{ refId: child.threadId, result: 'ok' }])
+      const resumes = source.mock.calls.filter(([method]) => method === 'thread/resume')
+      expect(resumes[0][1]).toHaveProperty('dynamicTools')
+      expect(resumes[1][1]).toMatchObject({ additionalContext: { 'desktop.linkedChats': expect.any(Object) } })
+      expect(resumes[1][1]).not.toHaveProperty('dynamicTools')
+
+      const ref = { threadId: child.threadId }
+      expect(await call('SearchThreadMessages', { ...ref, searchTerm: 'Second' })).toMatchObject({ success: true, structuredContent: { data: [] } })
+      expect(await call('ReadThread', ref)).toMatchObject({ success: true, structuredContent: { turns: [{ id: turnId }] } })
+      expect(await call('SendMessageToThread', { ...ref, prompt: 'Second' })).toMatchObject({ success: true })
+      turnId = 'turn-2'
+      links.handleNotification(peer, 'thread/status/changed', { ...ref, runtime: { running: false } })
+      await settle()
+      const delivered = reports()
+      expect(delivered).toMatchObject([{ result: 'ok' }, { result: 'ok' }])
+      expect(delivered[1].notificationId).not.toBe(delivered[0].notificationId)
+      const messages = target.mock.calls.filter(([method]) => method.startsWith('turn/'))
+      expect(messages.map(([method, params]) => [method, params])).toMatchObject([
+        ['turn/start', { parentTurnId: 'parent-turn', input: [expect.anything(), { text: 'First' }] }],
+        ['turn/startOrEnqueue', { parentTurnId: 'parent-turn', input: [expect.anything(), { text: 'Second' }] }]
+      ])
+    } finally {
+      setDesktopLinkedChatsSource(null)
+    }
   })
 
   it('opens the project for an ordinary list and distinguishes unknown and unavailable projects', async () => {

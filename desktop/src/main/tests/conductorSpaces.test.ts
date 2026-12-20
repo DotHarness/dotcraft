@@ -205,12 +205,18 @@ describe('UpdateSpace', () => {
     expect(offers(all)).toBe(false)
     expect(all.additionalContext?.[DESKTOP_CONDUCTOR_SPACE_CONTEXT_KEY]).toBeUndefined()
     const edited = sent.findLast((params) => params.threadId === 'all')!
-    expect(offers(edited)).toBe(false)
+    expect(edited).not.toHaveProperty('dynamicTools')
     const context = edited.additionalContext?.[DESKTOP_CONDUCTOR_SPACE_CONTEXT_KEY]?.value
     expect(context).toContain('Ask for review.')
     expect(context).not.toContain('UpdateSpace')
     expect(context).not.toContain('Conductor')
     expect(offers(space)).toBe(true)
     expect(space.additionalContext?.[DESKTOP_CONDUCTOR_SPACE_CONTEXT_KEY]?.value).toContain('Ship by Friday.')
+
+    records.set('s1', record('s1', 'conductor', records.get('s1')!.scope))
+    await sendDesktopAppServerRequest(client, 'turn/start', { threadId: 's1', input: [] }, undefined, { supportsDynamicToolRebind: true })
+    const updated = vi.mocked(client.sendRequest).mock.calls.findLast(([method]) => method === 'thread/resume')![1] as Sent
+    expect(updated.threadId).toBe('s1')
+    expect(offers(updated)).toBe(false)
   })
 })

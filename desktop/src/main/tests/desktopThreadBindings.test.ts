@@ -23,7 +23,7 @@ function deferred<T>() {
 const rebind = { supportsDynamicToolRebind: true }
 
 describe('Desktop connection-local thread bindings', () => {
-  it('re-declares a thread with its Creator context before the turn after Creator mode changes', async () => {
+  it('refreshes context when Creator mode changes', async () => {
     const connection = client()
     const resumedContexts = () => vi.mocked(connection.sendRequest).mock.calls
       .filter(([method]) => method === 'thread/resume')
@@ -44,7 +44,7 @@ describe('Desktop connection-local thread bindings', () => {
     expect(resumedContexts()[1]).not.toContain(CREATOR_CONTEXT_KEY)
   })
 
-  it('retains both clients bindings and resets only the selected client', async () => {
+  it('rebinds only the reset client before its next notification', async () => {
     const first = client()
     const second = client()
     await Promise.all([
@@ -58,6 +58,11 @@ describe('Desktop connection-local thread bindings', () => {
     expect(hasDesktopThreadTools(second, 'same-thread', {})).toBe(true)
     await sendDesktopAppServerRequest(second, 'turn/start', { threadId: 'same-thread' }, undefined, rebind)
     expect(vi.mocked(second.sendRequest).mock.calls.map(([method]) => method)).toEqual(['thread/start', 'turn/start'])
+
+    await sendDesktopAppServerRequest(first, 'turn/notify', { threadId: 'same-thread' }, undefined, rebind)
+    const calls = vi.mocked(first.sendRequest).mock.calls
+    expect(calls.map(([method]) => method)).toEqual(['thread/start', 'thread/resume', 'turn/notify'])
+    expect(calls[1][1]).toMatchObject({ dynamicTools: expect.any(Array), additionalContext: expect.any(Object) })
   })
 
   it('rejects a late start from an invalidated generation without changing fresh bindings', async () => {
@@ -137,7 +142,7 @@ describe('Desktop connection-local thread bindings', () => {
     }
   })
 
-  it('injects and rebinds desktop.linkedChats before turns and turn/notify as linked chat states change', async () => {
+  it('refreshes desktop.linkedChats before turns and turn/notify as linked chat states change', async () => {
     let links: LinkedChat[] = []
     setDesktopLinkedChatsSource({ listForThread: (threadId) => (threadId === 'same-thread' ? links : []) })
     try {
@@ -178,7 +183,7 @@ describe('Desktop connection-local thread bindings', () => {
     }
   })
 
-  it('rebinds on the next turn when MCP revision changes while thread/start is in flight', async () => {
+  it('refreshes MCP without replacing tools when MCP changes during thread/start', async () => {
     const startResponse = deferred<unknown>()
     const connection = client(async (method) => {
       if (method === 'thread/start') return startResponse.promise
@@ -199,6 +204,7 @@ describe('Desktop connection-local thread bindings', () => {
       await sendDesktopAppServerRequest(connection, 'turn/start', { threadId: 'same-thread' }, undefined, rebind)
       const resumes = vi.mocked(connection.sendRequest).mock.calls.filter(([method]) => method === 'thread/resume')
       expect(resumes).toHaveLength(1)
+      expect(resumes[0]?.[1]).not.toHaveProperty('dynamicTools')
       expect((resumes[0]?.[1] as { additionalMcpServers?: Array<{ name: string }> }).additionalMcpServers)
         .toEqual([expect.objectContaining({ name: 'node_repl' })])
     } finally {

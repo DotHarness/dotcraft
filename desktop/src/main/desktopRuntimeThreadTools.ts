@@ -13,7 +13,7 @@ import {
 import { devServerToolDefinitions, devServerToolNames, handleDevServerToolCall } from './devServers/devServerTools'
 import devServerGuidance from './prompts/devServers.md?raw'
 import cdpDebuggingGuidance from './prompts/cdpDebugging.md?raw'
-import { creatorAdditionalContext, creatorContextRevision } from './creatorMode'
+import { creatorAdditionalContext, isCreatorThread } from './creatorMode'
 import { linkedChatsAdditionalContext, linkedChatsContextFingerprint } from './threadTasks/linkedChatsContext'
 import { pullRequestAutoFixAdditionalContext, pullRequestAutoFixContextFingerprint } from './pullWatch/pullWatchContext'
 import {
@@ -202,10 +202,6 @@ const TOOL_NAMES = new Set([
   ...devServerToolNames
 ])
 
-function desktopThreadContextRevision(threadId: string, client: DesktopBindingClient): string {
-  return `${isOwnedThreadId(threadId)}\0${isOwnedChannelThreadId(threadId)}\0${creatorContextRevision(threadId)}\0${linkedChatsContextFingerprint(threadId)}\0${pullRequestAutoFixContextFingerprint(threadId)}\0${getClientAdditionalMcpRevision(client)}\0${getOwnedChannelMcpRevision(threadId)}\0${conductorSpaceContextFingerprint(threadId)}`
-}
-
 const bindings = new DesktopThreadBindings({
   prepareClient: (client, local) => {
     if (!local) return undefined
@@ -218,7 +214,19 @@ const bindings = new DesktopThreadBindings({
   },
   withTools: withDesktopThreadDynamicTools,
   includesTools: requestIncludesDesktopThreadTools,
-  contextRevision: desktopThreadContextRevision
+  revision: (threadId, client, local) => ({
+    tools: [local, isConductorThread(threadId), isConductorSpaceThread(threadId)].join('\0'),
+    context: [
+      isOwnedThreadId(threadId),
+      isCreatorThread(threadId),
+      linkedChatsContextFingerprint(threadId),
+      pullRequestAutoFixContextFingerprint(threadId),
+      conductorSpaceContextFingerprint(threadId)
+    ].join('\0'),
+    mcp: local
+      ? [isOwnedChannelThreadId(threadId), getClientAdditionalMcpRevision(client), getOwnedChannelMcpRevision(threadId)].join('\0')
+      : ''
+  })
 })
 
 export function resetDesktopThreadToolBindings(client: AppServerRequestClient): void {
@@ -662,7 +670,9 @@ export function hasDesktopThreadTools(client: AppServerRequestClient | null, thr
   return bindings.hasTools(client, threadId, options)
 }
 
-function withDesktopThreadDynamicTools(params: unknown, local: boolean, client: DesktopBindingClient): unknown {
+function withDesktopThreadDynamicTools(
+  params: unknown, local: boolean, client: DesktopBindingClient, include = { tools: true, mcp: true }
+): unknown {
   if (!isRecord(params)) return params
 
   const existing = Array.isArray(params.dynamicTools)
@@ -673,8 +683,8 @@ function withDesktopThreadDynamicTools(params: unknown, local: boolean, client: 
     : {}
   const startsThread = !('threadId' in params)
   const threadId = typeof params.threadId === 'string' ? params.threadId : null
-  const ownedChannelServer = local ? getOwnedChannelMcpServer(threadId) : undefined
-  const runtimeAdditionalMcpServers = local ? getClientAdditionalMcpServers(client) : undefined
+  const ownedChannelServer = local && include.mcp ? getOwnedChannelMcpServer(threadId) : undefined
+  const runtimeAdditionalMcpServers = local && include.mcp ? getClientAdditionalMcpServers(client) : undefined
   const combinedRuntimeMcpServers = runtimeAdditionalMcpServers !== undefined || ownedChannelServer !== undefined
     ? [
         ...(runtimeAdditionalMcpServers ?? []),
@@ -722,10 +732,12 @@ function withDesktopThreadDynamicTools(params: unknown, local: boolean, client: 
       ...(local && !isOwnedThreadId(threadId) ? pullRequestAutoFixAdditionalContext(threadId) : {})
     },
     ...(mergedAdditionalMcpServers !== undefined ? { additionalMcpServers: mergedAdditionalMcpServers } : {}),
-    dynamicTools: [
-      ...existing,
-      ...buildDesktopThreadDynamicTools(local, isConductorThread(threadId), isConductorSpaceThread(threadId))
-    ]
+    ...(include.tools ? {
+      dynamicTools: [
+        ...existing,
+        ...buildDesktopThreadDynamicTools(local, isConductorThread(threadId), isConductorSpaceThread(threadId))
+      ]
+    } : {})
   }
 }
 

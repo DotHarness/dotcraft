@@ -6,7 +6,6 @@ import type { AppSettings } from './settings'
 export const CREATOR_CONTEXT_KEY = 'desktop.creator'
 
 const threads = new Set<string>()
-const revisions = new Map<string, number>()
 
 export function loadCreatorThreads(threadIds: readonly string[] | undefined): void {
   threads.clear()
@@ -17,16 +16,15 @@ export function setCreatorThread(threadId: string, creator: boolean): boolean {
   if (threads.has(threadId) === creator) return false
   if (creator) threads.add(threadId)
   else threads.delete(threadId)
-  revisions.set(threadId, creatorContextRevision(threadId) + 1)
   return true
 }
 
-export function creatorContextRevision(threadId: string): number {
-  return revisions.get(threadId) ?? 0
+export function isCreatorThread(threadId: string): boolean {
+  return threads.has(threadId)
 }
 
 export function creatorAdditionalContext(threadId: string | null): Record<string, { kind: 'application'; value: string }> {
-  return threadId && threads.has(threadId)
+  return threadId && isCreatorThread(threadId)
     ? { [CREATOR_CONTEXT_KEY]: { kind: 'application', value: creatorGuidance.trimEnd() } }
     : {}
 }
