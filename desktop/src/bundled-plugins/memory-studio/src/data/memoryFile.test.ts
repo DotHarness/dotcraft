@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { parseMemoryFile, serializeMemoryFile } from './memoryFile'
+import { parseMemoryFile } from './memoryFile'
 
 describe('memory file headers', () => {
-  it('keeps header fields it does not own when only the body changes', () => {
+  it('parses frontmatter fields and body', () => {
     const source = [
       '---',
       'name: test-style',
@@ -13,17 +13,15 @@ describe('memory file headers', () => {
       'origin: 2026-11-19',
       '---',
       '',
-      'Old body.'
+      'Body text.'
     ].join('\n')
-    const parsed = parseMemoryFile(source)
-    const saved = parseMemoryFile(serializeMemoryFile({ ...parsed, body: 'New body.' }, parsed.extra))
 
-    expect(saved).toMatchObject({
+    expect(parseMemoryFile(source)).toEqual({
       name: 'test-style',
       description: 'Prefers behavior tests over snapshots',
       type: 'feedback',
-      body: 'New body.\n',
-      extra: { top: { origin: '2026-11-19' }, metadata: { source: 'imported' } }
+      body: 'Body text.',
+      invalidHeader: false
     })
   })
 

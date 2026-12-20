@@ -13,7 +13,7 @@
   "interface": {
     "displayName": "Memory Studio",
     "shortDescription": "Browse, edit, and tune memory",
-    "longDescription": "Memory Studio lists the memories in each store, edits them with their index kept in step, tailors the memory policy from presets with a preview before it applies, and reviews Dreams consolidation runs.",
+    "longDescription": "Memory Studio lists the memories in each store, hands off creation and edits to a new chat with the agent, tailors the memory policy, and reviews Dreams consolidation runs.",
     "developerName": "DotHarness",
     "category": "Productivity",
     "capabilities": ["Desktop", "Memory"],

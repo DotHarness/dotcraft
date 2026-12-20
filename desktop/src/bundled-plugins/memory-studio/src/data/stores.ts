@@ -36,12 +36,6 @@ export interface StoreContents {
 
 export const PERSONAL_STORE_ID = 'personal'
 
-export const STALE_AFTER_MS = 30 * 24 * 60 * 60 * 1000
-
-export function isStale(entry: Pick<MemoryEntry, 'modifiedAtMs'>, now: number): boolean {
-  return entry.modifiedAtMs > 0 && now - entry.modifiedAtMs > STALE_AFTER_MS
-}
-
 function toStore(info: MemoryStoreInfo): MemoryStore {
   const kind = info.kind === 'personal' || info.kind === 'scope' || info.kind === 'attached' ? info.kind : 'workspace'
   const scope = info.scope ?? null

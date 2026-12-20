@@ -2,42 +2,43 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.18.4 |
+| **Version** | 0.21.0 |
 | **Status** | Draft |
-| **Date** | 2026-12-12 |
+| **Date** | 2026-12-20 |
 | **Related Specs** | [Memory](memory.md), [Dreams](dreams.md), [Desktop Extensions](../architecture/desktop-plugins.md) |
 
-Purpose: Define **Memory Studio**, a bundled Desktop plugin where the user browses and edits memory and tailors the [memory policy](memory.md#10-memory-policy). Memory Studio is presentation and editing only. It holds no memory or policy of its own: memory stays in the stores, and the policy stays in configuration, so the agent behaves the same in every client whether or not the plugin is enabled.
+Purpose: Define **Memory Studio**, a bundled Desktop plugin where the user browses and deletes memory, hands off creation and edits to the agent, and tailors the [memory policy](memory.md#10-memory-policy). Memory Studio holds no memory or policy of its own: memory stays in the stores, and the policy stays in configuration, so the agent behaves the same in every client whether or not the plugin is enabled.
 
 ## 1. Surfaces
 
 | Surface | Contribution |
 |---------|--------------|
 | **Memory** main view | **Memory** and **Dreams** views, switched at the left of the top bar, with a settings action that opens Settings › Personalization. |
-| App overlay (`app.overlay`) | Memory modal dialog for creating, viewing, editing, and deleting a memory from Memory Studio or thread **Sources** (§2, §5). |
+| App overlay (`app.overlay`) | Read-only memory modal dialog for viewing a memory, deleting it, or starting a chat to edit it, opened from Memory Studio or thread **Sources** (§2, §5). |
 | Settings (`settings.personalization`) | **Memory policy** settings under Settings › Personalization (§3). |
 | Summary | The memories a thread used, listed under **Sources** (§5). |
 | Assistant message action | **Remember**, which quotes the message into the Composer and asks the agent to save it (§6). |
 
 Every read and write goes through the connected AppServer: memory files through the file system methods, the policy through configuration methods, and stores and Dreams through their memory and Dreams methods. Memory Studio therefore works the same against local and remote workspaces, and it shows a notice instead of a view whose server capability is missing.
 
-The main view follows Desktop's catalog pages. Memory and Dreams share one hero title, as Plugins and Skills do. The top bar holds Refresh and Settings as icon-only actions and one labelled action: **New** in the Memory view and **Run now** in the Dreams view. An open entry and a Dreams run open as pages that replace the view switch with a breadcrumb back to their view.
+The main view follows Desktop's catalog pages. Memory and Dreams share one hero title, as Plugins and Skills do. The top bar holds Refresh and Settings as icon-only actions and one labelled action: **New** in the Memory view (when a writable store exists) and **Run now** in the Dreams view. A Dreams run opens as a page that replaces the view switch with a breadcrumb back to Dreams. A memory opens as a modal dialog over the current view.
 
 ## 2. Entries
 
-The Memory view lists the stores from `memory/listStores` and the memory files in each, with search over name, description, and body, and filters by store, type, and age. The workspace store is titled by the foreground workspace's name, as in "dotcraft memory", and that name switches the workspace in place. Memories show as cards: the type and the last-modified date on the first line, then the name and up to two lines of description. A memory not modified for more than 30 days is marked as possibly stale with a warning indicator beside its date.
+The Memory view lists the stores from `memory/listStores` and the memory files in each, with search over name, description, and body, and filters by store and type. The workspace store is titled by the foreground workspace's name, as in "dotcraft memory", and that name switches the workspace in place. Memories show as cards: the type and the last-modified date on the first line, then the name and up to two lines of description. Cards show no staleness indicator because Core already reminds the agent when it reads an older memory.
 
-Creating or opening a memory opens a modal dialog over the current view, as wide as other detail dialogs, whose body grows with the window so a typical memory reads without scrolling: lightweight pills show and choose the `type` (including an entry's undeclared type so opening never changes it) and `store` (selectable across writable stores when creating), `name` and `description` are edited in place as frameless card headings, and the Markdown `body` sits in a recessed frameless surface. A new memory opens in source mode. An existing memory opens in Markdown preview, where one icon button or a double-click switches to source and Escape returns to preview. **Delete** sits at the left of the footer for writable existing memories, with **Cancel** and **Save** at the right. Naming rules appear only when the name breaks them.
+Opening a memory opens a read-only modal dialog over the current view, 600px wide, whose body grows with the window so a typical memory reads without scrolling: static pills show the `type` (including an entry's undeclared type) and `store`, followed by the read-only title, description, and rendered Markdown `body`.
 
-- **Save** writes the file and keeps its index line in step: it adds `- [Title](name.md) — hook` for a new entry, updates the line of an existing one, and renames both when `name` changes. The hook defaults to the description.
-- **Delete** removes the file and its index line after confirmation.
-- Before writing, the editor checks that the file and the index are unchanged since it read them. When either changed, it refuses the save, keeps the user's text, and shows the current content. The check and the writes are separate requests, so a write by the agent or Dreams in between is not detected. A rename writes the new file and the index before removing the old file, so a failure part-way leaves at most an unindexed file.
-- The personal store is listed first and edited like the workspace store. Attached stores are read-only.
+- **New** in the top bar calls `navigation.startChat` with a localized prompt asking the agent to remember something, staging a new chat in the current project without sending automatically so the user can fill in what to remember.
+- **Edit** sits at the right of the footer for writable memories. It closes the dialog and calls `navigation.startChat` with a localized prompt naming the memory file (and its store when personal or scoped), staging a new chat in the current project without sending automatically so the user can describe the change and let the agent update both the file and index.
+- **Delete** sits at the left of the footer for writable memories and removes the file and its index line after confirmation.
+- The header close button, backdrop click, and Escape dismiss the dialog. Attached read-only stores show a read-only notice and render no footer.
+- The personal store is listed first and managed like the workspace store.
 - The personal store and the workspace store each have a more-actions menu on their title, shown while the pointer is over the title, that clears the store's memory files and index after confirmation. The personal store's confirmation says every workspace on this computer uses it.
 
-These edits are the user editing files, so they reach running threads through the memory index section like any other change.
+Deletions and agent edits update the memory files directly, so they reach running threads through the memory index section like any other change.
 
-Memory Studio keeps each writable workspace or scope store's index in step with its files without asking the user, and does not offer the index for editing. Each time it loads such a store, it appends a pointer line, with the description as the hook, for every memory file no index line links to, and removes pointer lines whose memory file is missing. It leaves every other line alone, including grouped or free-form lines the agent wrote, since Core already asks the agent to tidy those. The write uses the same unchanged-since-read check as **Save** and is skipped on a conflict until the next load. Browsing the shared personal store does not automatically rewrite its index, so concurrent writes from other workspaces are never pruned while loading.
+Memory Studio keeps each writable workspace or scope store's index in step with its files without asking the user, and does not offer the index for editing. Each time it loads such a store, it appends a pointer line, with the description as the hook, for every memory file no index line links to, and removes pointer lines whose memory file is missing. It leaves every other line alone, including grouped or free-form lines the agent wrote, since Core already asks the agent to tidy those. The write checks that the index is unchanged since it was read and is skipped on a conflict until the next load. Browsing the shared personal store does not automatically rewrite its index, so concurrent writes from other workspaces are never pruned while loading.
 
 A store whose index fills more than 80% of a load limit (200 lines, 25,000 bytes) shows its usage. Past a limit, it warns that the agent sees only part of the index.
 
@@ -53,7 +54,7 @@ The Dreams view lists Dreams runs, with search over the store, summary, and mess
 
 ## 5. Summary Sources
 
-In a thread's Summary, Memory Studio adds the memories the thread read or wrote to **Sources** through `summary.sources`, most recent first, each named by its file and marked with the Memory Studio icon. The Sources detail tab also notes how the chat used each memory: recalled, updated, or both. It derives them from the memory presentation marks on the thread's file tool calls, so it shows exactly what Core counts as memory operations and never guesses from paths. Selecting a memory opens its modal dialog directly over the conversation. It adds no rows when the thread has no memory operations. It reads the thread's memory operations whenever the Summary or the detail tab mounts, even mid-turn, and again when a turn ends.
+In a thread's Summary, Memory Studio adds the memories the thread read or wrote to **Sources** through `summary.sources`, most recent first, each named by its file and marked with the Memory Studio icon. The Sources detail tab also notes how the chat used each memory: recalled, updated, or both. It derives them from the memory presentation marks on the thread's file tool calls, so it shows exactly what Core counts as memory operations and never guesses from paths. Selecting a memory opens its read-only modal dialog directly over the conversation. It adds no rows when the thread has no memory operations. It reads the thread's memory operations whenever the Summary or the detail tab mounts, even mid-turn, and again when a turn ends.
 
 ## 6. Remember Action
 

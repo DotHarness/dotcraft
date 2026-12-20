@@ -1,12 +1,16 @@
 import { useSyncExternalStore } from 'react'
 
-export type MemoryDialogRequest =
-  | { id: number; mode: 'new'; storeKey?: string }
-  | { id: number; mode: 'existing'; fileName: string; storeKey?: string; path?: string; storeId?: string | null; workspacePath?: string | null }
+export interface OpenMemoryDialogOptions {
+  fileName: string
+  storeKey?: string
+  path?: string
+  storeId?: string | null
+  workspacePath?: string | null
+}
 
-export type OpenMemoryDialogOptions =
-  | { mode: 'new'; storeKey?: string }
-  | { mode: 'existing'; fileName: string; storeKey?: string; path?: string; storeId?: string | null; workspacePath?: string | null }
+export interface MemoryDialogRequest extends OpenMemoryDialogOptions {
+  id: number
+}
 
 let nextId = 1
 let current: MemoryDialogRequest | null = null
@@ -14,17 +18,14 @@ const requestListeners = new Set<() => void>()
 const changeListeners = new Set<() => void>()
 
 export function openMemoryDialog(options: OpenMemoryDialogOptions): void {
-  current = options.mode === 'new'
-    ? { id: nextId++, mode: 'new', storeKey: options.storeKey }
-    : {
-        id: nextId++,
-        mode: 'existing',
-        fileName: options.fileName,
-        storeKey: options.storeKey,
-        path: options.path,
-        storeId: options.storeId,
-        workspacePath: options.workspacePath
-      }
+  current = {
+    id: nextId++,
+    fileName: options.fileName,
+    storeKey: options.storeKey,
+    path: options.path,
+    storeId: options.storeId,
+    workspacePath: options.workspacePath
+  }
   for (const listener of requestListeners) listener()
 }
 

@@ -3,29 +3,24 @@ import { MoreHorizontal } from 'lucide-react'
 import type { JSX } from 'react'
 import { useLocale, useT } from '../i18n'
 import { INDEX_MAX_BYTES, INDEX_MAX_LINES, type IndexUsage } from '../data/memoryIndex'
-import { isStale, matchesSearch, type MemoryEntry, type MemoryStore, type StoreContents } from '../data/stores'
-import { EmptyState, formatDate, StatusIndicator } from '../shared/ui'
+import { matchesSearch, type MemoryEntry, type MemoryStore, type StoreContents } from '../data/stores'
+import { EmptyState, formatDate } from '../shared/ui'
 import styles from './entries.module.css'
-
-export type AgeFilter = 'all' | 'stale' | 'recent'
 
 export interface EntryFilters {
   query: string
   store: string
   type: string
-  age: AgeFilter
 }
 
 export const ALL = ':all'
 export const UNTYPED = ':untyped'
 
-export function filterEntries(contents: StoreContents, filters: EntryFilters, declaredTypes: ReadonlySet<string>, now: number): MemoryEntry[] {
+export function filterEntries(contents: StoreContents, filters: EntryFilters, declaredTypes: ReadonlySet<string>): MemoryEntry[] {
   return contents.entries.filter((entry) => {
     if (!matchesSearch(entry, filters.query)) return false
     if (filters.type === UNTYPED && declaredTypes.has(entry.type)) return false
     if (filters.type !== ALL && filters.type !== UNTYPED && entry.type !== filters.type) return false
-    if (filters.age === 'stale' && !isStale(entry, now)) return false
-    if (filters.age === 'recent' && isStale(entry, now)) return false
     return true
   })
 }
@@ -46,15 +41,13 @@ function WorkspaceTitle(): JSX.Element {
   return <>{template.slice(0, at)}<WorkspaceName />{template.slice(at + '{{name}}'.length)}</>
 }
 
-function EntryCard({ entry, declared, now, onOpen }: {
+function EntryCard({ entry, declared, onOpen }: {
   entry: MemoryEntry
   declared: boolean
-  now: number
   onOpen(): void
 }): JSX.Element {
   const t = useT()
   const locale = useLocale()
-  const stale = isStale(entry, now)
   return (
     <li className={styles.cardItem}>
       <button type="button" className={styles.card} onClick={onOpen}>
@@ -62,8 +55,7 @@ function EntryCard({ entry, declared, now, onOpen }: {
           <span className={styles.typeChip} data-untyped={entry.type && declared ? undefined : true} title={declared ? undefined : t('entries.undeclaredType')}>
             {entry.type && declared ? entry.type : t('entries.untyped')}
           </span>
-          <span className={styles.cardDate} data-stale={stale ? true : undefined} title={stale ? t('entries.stale') : undefined}>
-            {stale ? <StatusIndicator tone="warning" label={t('entries.stale')} /> : null}
+          <span className={styles.cardDate}>
             {formatDate(locale, entry.modifiedAtMs)}
           </span>
         </span>
@@ -97,9 +89,8 @@ export function EntriesTab({ stores, filters, declaredTypes, onOpen, clearing, o
 }): JSX.Element {
   const t = useT()
   const label = useStoreLabel()
-  const now = Date.now()
   const shown = stores.filter((contents) => filters.store === ALL || contents.store.key === filters.store)
-  const filtering = filters.query.trim() !== '' || filters.type !== ALL || filters.age !== 'all'
+  const filtering = filters.query.trim() !== '' || filters.type !== ALL
   const allEmpty = !filtering && filters.store === ALL && shown.every((contents) => contents.entries.length === 0)
 
   if (allEmpty) {
@@ -109,7 +100,7 @@ export function EntriesTab({ stores, filters, declaredTypes, onOpen, clearing, o
   return (
     <>
       {shown.map((contents) => {
-        const entries = filterEntries(contents, filters, declaredTypes, now)
+        const entries = filterEntries(contents, filters, declaredTypes)
         if (filtering && entries.length === 0) return null
         const title = !contents.store.writable
           ? t('store.readOnly', { name: label(contents.store) })
@@ -132,7 +123,6 @@ export function EntriesTab({ stores, filters, declaredTypes, onOpen, clearing, o
                     key={entry.fileName}
                     entry={entry}
                     declared={declaredTypes.has(entry.type)}
-                    now={now}
                     onOpen={() => onOpen(contents.store, entry)}
                   />
                 ))}
@@ -143,7 +133,7 @@ export function EntriesTab({ stores, filters, declaredTypes, onOpen, clearing, o
           </CatalogSection>
         )
       })}
-      {filtering && shown.every((contents) => filterEntries(contents, filters, declaredTypes, now).length === 0)
+      {filtering && shown.every((contents) => filterEntries(contents, filters, declaredTypes).length === 0)
         ? <EmptyState title={t('entries.noMatches')} description={t('entries.noMatchesHint')} />
         : null}
     </>

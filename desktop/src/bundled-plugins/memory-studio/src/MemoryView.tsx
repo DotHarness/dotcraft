@@ -1,12 +1,12 @@
 import { Button, CatalogPage, CatalogToolbarButton, Skeleton, type CatalogPageProps, type DesktopPluginViewProps } from '@dotcraft/plugin'
-import { CircleDot, Clock, Database, Play, Plus, RefreshCw, Settings, Tag } from 'lucide-react'
+import { CircleDot, Database, Play, Plus, RefreshCw, Settings, Tag } from 'lucide-react'
 import { useEffect, useMemo, useState, type JSX } from 'react'
 import { ConsolidationTab, RunDetail, useRunTitle, type RunFilters } from './consolidation/ConsolidationTab'
 import type { RunStatusFilter } from './consolidation/dreamRuns'
 import { useDreamsRun } from './consolidation/useDreamsRun'
 import { errorMessage } from './data/rpc'
 import { clearStore, type MemoryStore } from './data/stores'
-import { ALL, EntriesTab, UNTYPED, useStoreLabel, type AgeFilter, type EntryFilters } from './entries/EntriesTab'
+import { ALL, EntriesTab, UNTYPED, useStoreLabel, type EntryFilters } from './entries/EntriesTab'
 import { useDreamRuns, useMemoryFs, usePolicyState, useStores, useWorkspaceName, useWorkspacePath, type Loaded } from './hooks/useMemoryData'
 import { useT } from './i18n'
 import { Notice } from './shared/ui'
@@ -36,7 +36,7 @@ export function MemoryView({ host }: DesktopPluginViewProps): JSX.Element {
   const dreamsRun = useDreamsRun(host, useWorkspacePath(host), dreams.reload)
   const [tab, setTab] = useState<Tab>('entries')
   const [openRunId, setOpenRunId] = useState<string | null>(null)
-  const [filters, setFilters] = useState<EntryFilters>({ query: '', store: ALL, type: ALL, age: 'all' })
+  const [filters, setFilters] = useState<EntryFilters>({ query: '', store: ALL, type: ALL })
   const [runFilters, setRunFilters] = useState<RunFilters>({ query: '', store: ALL, status: 'all' })
 
   const storeList = useMemo(() => stores.value?.map((contents) => contents.store) ?? [], [stores.value])
@@ -105,7 +105,7 @@ export function MemoryView({ host }: DesktopPluginViewProps): JSX.Element {
           variant="primary"
           size="toolbar"
           iconLeft={<Plus size={15} aria-hidden />}
-          onClick={() => openMemoryDialog({ mode: 'new', storeKey: writableStore.key })}
+          onClick={() => void host.navigation.startChat({ prompt: t('chat.newPrompt') })}
         >
           {t('view.new')}
         </Button>
@@ -161,17 +161,6 @@ export function MemoryView({ host }: DesktopPluginViewProps): JSX.Element {
                   { value: UNTYPED, label: t('entries.untyped') }
                 ],
                 onValueChange: (type: string) => setFilters((previous) => ({ ...previous, type }))
-              },
-              {
-                label: t('filter.age'),
-                icon: <Clock size={14} />,
-                value: filters.age,
-                options: [
-                  { value: 'all', label: t('filter.anyAge') },
-                  { value: 'recent', label: t('filter.recent') },
-                  { value: 'stale', label: t('filter.stale') }
-                ],
-                onValueChange: (age: string) => setFilters((previous) => ({ ...previous, age: age as AgeFilter }))
               }
             ]
           } : undefined
@@ -224,7 +213,7 @@ export function MemoryView({ host }: DesktopPluginViewProps): JSX.Element {
             stores={contents}
             filters={filters}
             declaredTypes={declaredTypes}
-            onOpen={(store, entry) => openMemoryDialog({ mode: 'existing', storeKey: store.key, fileName: entry.fileName })}
+            onOpen={(store, entry) => openMemoryDialog({ storeKey: store.key, fileName: entry.fileName })}
             clearing={clearing}
             onClear={(store) => void clearMemory(store)}
           />

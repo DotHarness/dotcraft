@@ -44,7 +44,6 @@ export function MemorySources({ host, context }: DesktopPluginSurfaceProps<'summ
           detail={t(usageKey(memory))}
           title={memory.path}
           onClick={() => openMemoryDialog({
-            mode: 'existing',
             fileName: memory.fileName,
             path: memory.path,
             storeId: memory.store?.id ?? null,

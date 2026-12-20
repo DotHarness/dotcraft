@@ -89,10 +89,6 @@
   white-space: nowrap;
 }
 
-.cardDate[data-stale] {
-  color: var(--warning-text);
-}
-
 .cardName {
   overflow: hidden;
   color: var(--text-primary);

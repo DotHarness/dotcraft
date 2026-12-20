@@ -8,13 +8,13 @@ const INDEX_MAX_POINTER_LENGTH = 200
 /** Core's pointer grammar for an index line. */
 const POINTER = /^\s*[-*+]\s+\[([^\]]*)\]\(([^)\s]+)\)(.*)$/
 
-export interface IndexPointer {
+interface IndexPointer {
   title: string
   target: string
   hook: string
 }
 
-export function readPointer(line: string): IndexPointer | null {
+function readPointer(line: string): IndexPointer | null {
   const match = POINTER.exec(line)
   if (!match) return null
   const target = match[2].replace(/\\/g, '/').replace(/^\.\//, '')
@@ -22,11 +22,11 @@ export function readPointer(line: string): IndexPointer | null {
   return { title: match[1], target, hook }
 }
 
-export function formatPointer({ title, target, hook }: IndexPointer): string {
+function formatPointer({ title, target, hook }: IndexPointer): string {
   return hook ? `- [${title}](${target}) — ${hook}` : `- [${title}](${target})`
 }
 
-export function defaultTitle(fileName: string): string {
+function defaultTitle(fileName: string): string {
   const words = memoryName(fileName).replace(/[-_.]+/g, ' ').trim()
   return words ? words[0].toUpperCase() + words.slice(1) : fileName
 }
@@ -45,35 +45,6 @@ function splitLines(text: string): string[] {
 function joinLines(lines: readonly string[]): string {
   const body = lines.join('\n').replace(/\s+$/, '')
   return body ? `${body}\n` : ''
-}
-
-export interface IndexEntryChange {
-  /** The entry's file before the save; absent for a new entry. */
-  previousFile?: string
-  file: string
-  /** The description before the save, so a hook that followed it keeps following it. */
-  previousDescription?: string
-  description: string
-}
-
-/** Adds or updates the entry's pointer line, renaming it with the file and keeping a user-written title and hook. */
-export function upsertIndexEntry(indexText: string, change: IndexEntryChange): string {
-  const lines = splitLines(indexText)
-  const at = pointerLines(lines, change.previousFile ?? change.file)[0] ?? -1
-  if (at < 0) {
-    const line = formatPointer({ title: defaultTitle(change.file), target: change.file, hook: change.description.trim() })
-    while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop()
-    return joinLines([...lines, line])
-  }
-  const pointer = readPointer(lines[at])!
-  const hookFollowsDescription = !pointer.hook || pointer.hook === change.previousDescription?.trim()
-  const next = [...lines]
-  next[at] = formatPointer({
-    title: pointer.title,
-    target: change.file,
-    hook: hookFollowsDescription ? change.description.trim() : pointer.hook
-  })
-  return joinLines(next)
 }
 
 export function removeIndexEntry(indexText: string, file: string): string {
