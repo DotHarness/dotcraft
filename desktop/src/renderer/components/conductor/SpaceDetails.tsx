@@ -1,9 +1,13 @@
 import type { JSX } from 'react'
-import { CircleDashed, Folder, MessageSquare, Pause, Settings2 } from 'lucide-react'
+import { CircleDashed, Cloud, Folder, MessageSquare, Monitor, Pause, Server, Settings2 } from 'lucide-react'
 import type { OwnedThreadRecord } from '../../../shared/ownedThreads'
+import type { WorkspaceProjectSummary } from '../../../shared/workspaceProjects'
 import { useT } from '../../contexts/LocaleContext'
 import { useLinkedChats } from '../../stores/linkedChatsStore'
+import { useProjectAppearance } from '../../stores/projectAppearanceStore'
 import { ProjectAppearanceButton } from '../projects/ProjectAppearanceButton'
+import { ProjectMarkerIcon } from '../projects/ProjectMarker'
+import { isRemoteProject, projectIdentity } from '../sidebar/projectThreads'
 import { SidebarEntryDetailsActionRow } from '../sidebar/SidebarEntryDetailsActionRow'
 import { FollowedChatMark, openFollowedChatInProject } from './followedChats'
 import { updateConductorSpace } from './conductorThread'
@@ -14,7 +18,7 @@ import { useSpaceProjects } from './useSpaceProjects'
 export function SpaceDetails({ record }: { record: OwnedThreadRecord }): JSX.Element {
   const t = useT()
   const chats = useLinkedChats(record.threadId)
-  const projects = useSpaceProjects()(record)
+  const projects = useSpaceProjects(record)
   const waiting = chats.filter((chat) => chat.status === 'waitingForInput')
   const running = chats.filter((chat) => chat.status === 'running').length
   const scope = record.scope!
@@ -57,10 +61,21 @@ export function SpaceDetails({ record }: { record: OwnedThreadRecord }): JSX.Ele
         </div>
       )}
       <div className="sidebar-entry-details-divider" />
-      <div className="sidebar-entry-details-row sidebar-entry-details-row--wrap">
-        <Folder size={14} strokeWidth={1.8} aria-hidden />
-        <span>{projects}</span>
-      </div>
+      {projects.length === 0 ? (
+        <div className="sidebar-entry-details-row">
+          <Folder size={14} strokeWidth={1.8} aria-hidden />
+          <span>{t('conductor.space.noProjects')}</span>
+        </div>
+      ) : (
+        <div className="sidebar-entry-details-list">
+          {projects.map((item) => (
+            <div key={item.id} className="sidebar-entry-details-row">
+              <SpaceProjectIcon project={item.project} />
+              <span title={item.name}>{item.name}</span>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="sidebar-entry-details-divider" />
       <SidebarEntryDetailsActionRow
         icon={<Settings2 size={14} strokeWidth={1.8} aria-hidden />}
@@ -70,4 +85,22 @@ export function SpaceDetails({ record }: { record: OwnedThreadRecord }): JSX.Ele
       />
     </>
   )
+}
+
+function SpaceProjectIcon({ project }: { project?: WorkspaceProjectSummary }): JSX.Element {
+  const remote = project ? isRemoteProject(project) : false
+  const appearance = useProjectAppearance(project && !remote ? projectIdentity(project) : null)
+  if (appearance) {
+    return (
+      <span className="sidebar-entry-details-icon" aria-hidden>
+        <ProjectMarkerIcon appearance={appearance} size={14} strokeWidth={1.8} />
+      </span>
+    )
+  }
+  const Icon = remote
+    ? (project?.remote?.source === 'device'
+      ? Monitor
+      : project?.remote?.source === 'servers' || project?.remote?.source === 'ssh' ? Server : Cloud)
+    : Folder
+  return <Icon size={14} strokeWidth={1.8} aria-hidden />
 }

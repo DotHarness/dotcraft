@@ -189,17 +189,15 @@
   white-space: nowrap;
 }
 
-.sidebar-entry-details-row--wrap {
-  align-items: flex-start;
-}
-
-.sidebar-entry-details-row--wrap > svg {
-  margin-top: calc((var(--type-ui-line-height) - 14px) / 2);
-}
-
-.sidebar-entry-details-row--wrap > span {
-  overflow-wrap: anywhere;
-  white-space: normal;
+.sidebar-entry-details-row > .sidebar-entry-details-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  overflow: visible;
+  color: var(--text-dimmed);
 }
 
 .sidebar-entry-details-list {
