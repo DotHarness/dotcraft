@@ -365,6 +365,7 @@ namespace DotCraft.Protocol;
 [JsonSerializable(typeof(AppServer.ThreadGoal))]
 [JsonSerializable(typeof(AppServer.ThreadMaintenanceInterruptParams))]
 [JsonSerializable(typeof(AppServer.ThreadMcpPolicy))]
+[JsonSerializable(typeof(AppServer.ThreadSharedMemory))]
 [JsonSerializable(typeof(AppServer.ThreadModeSetParams))]
 [JsonSerializable(typeof(AppServer.ThreadSettingsUpdatedNotification))]
 [JsonSerializable(typeof(AppServer.ThreadNamePolicy))]

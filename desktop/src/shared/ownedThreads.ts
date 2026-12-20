@@ -1,4 +1,4 @@
-import type { InputPart } from '@dotcraft/sdk/contracts'
+import type { InputPart, ThreadSharedMemory } from '@dotcraft/sdk/contracts'
 import type { ModelSelection } from './modelPreference'
 import type { ProjectAppearance } from './projectAppearance'
 
@@ -36,6 +36,20 @@ export function conductorSpaceKey(id: string): string {
   return `${CONDUCTOR_SPACE_PREFIX}${id}`
 }
 
+export function spaceSharedMemory(key: string, own: boolean): ThreadSharedMemory | undefined {
+  if (!key.startsWith(CONDUCTOR_SPACE_PREFIX)) return undefined
+  const id = key.slice(CONDUCTOR_SPACE_PREFIX.length)
+  return /^[a-z0-9_-]+$/.test(id) ? { id: `space-${id}`, own } : undefined
+}
+
+export const MEMORY_INDEX_FILE = 'MEMORY.md'
+
+export interface OwnedThreadMemoryFile {
+  fileName: string
+  text: string
+  modifiedAt: string
+}
+
 export function withConductorModel(config: OwnedThreadConfig | Record<string, unknown>, selection: ModelSelection | null): Record<string, unknown> {
   if (selection) return { ...config, providerId: selection.providerId, ...selection.preference }
   const result: Record<string, unknown> = { ...config }
@@ -71,6 +85,7 @@ export interface OwnedThreadConfig {
   developerInstructions: string
   approvalPolicy?: 'prompt' | 'autoApprove'
   codeModeExcludedNamespaces?: string[]
+  sharedMemory?: ThreadSharedMemory
 }
 
 export type OwnedThreadPresentation = 'chat'
@@ -96,6 +111,9 @@ export interface OwnedThreadRecord {
   presentation?: OwnedThreadPresentation
   scope?: ConductorScope
   paused?: boolean
+  archived?: boolean
+  /** Scheduled tasks Desktop paused along with this thread, to reactivate when it resumes. */
+  heldTaskIds?: string[]
   lastCheckIn?: OwnedThreadCheckIn
 }
 

@@ -161,6 +161,7 @@ public sealed partial class SessionService
                     : owner.CaptureThreadConfigurationForNewThread(null);
             config.MemoryScope = source.Configuration?.MemoryScope;
             config.MemoryStores = source.Configuration?.MemoryStores is { } stores ? [.. stores] : null;
+            config.SharedMemory = source.Configuration?.SharedMemory;
             config.MemoryEnabled = source.Configuration?.MemoryEnabled;
             config.MemoryPersonal = source.Configuration?.MemoryPersonal;
             config = ThreadWorkspaceResolver.Apply(

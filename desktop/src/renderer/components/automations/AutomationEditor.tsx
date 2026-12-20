@@ -3,6 +3,7 @@ import { ArrowUpRight, ChevronRight, CirclePause, CirclePlay, Play, Trash2, X } 
 import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
 import { useT } from '../../contexts/LocaleContext'
 import { useAutomationsStore, editableAutomation, type AutomationDefinition, type AutomationInput } from '../../stores/automationsStore'
+import { useIsHeldTask } from '../../stores/ownedThreadsStore'
 import { useThreadStore } from '../../stores/threadStore'
 import { useUIStore } from '../../stores/uiStore'
 import { Button } from '../ui/Button'
@@ -33,6 +34,7 @@ export function AutomationEditor({ automation, initial, chats = false, onClose, 
   const threads = useThreadStore((state) => state.threadList)
   const store = useAutomationsStore()
   const actionPending = !!(automation && store.pendingActions[automation.id])
+  const held = useIsHeldTask(automation?.id)
   const completed = automation?.status === 'completed'
   const chatOrigin = !!automation?.origin?.chatKind
   const dirty = !base || JSON.stringify(draft) !== JSON.stringify(editableAutomation(base))
@@ -123,11 +125,11 @@ export function AutomationEditor({ automation, initial, chats = false, onClose, 
         {automation && onAction && !completed ? (
           <IconButton
             size={28}
-            disabled={dirty || saving || actionPending}
+            disabled={dirty || saving || actionPending || held}
             label={t(automation.status === 'paused' ? 'automation.resume' : 'automation.pause')}
             tooltipLabel={t(automation.status === 'paused' ? 'automation.resume' : 'automation.pause')}
             tooltipPlacement="bottom"
-            disabledReason={dirty ? t('automation.saveBeforeAction') : undefined}
+            disabledReason={held ? t('automation.onHoldHint') : dirty ? t('automation.saveBeforeAction') : undefined}
             icon={automation.status === 'paused' ? <CirclePlay size={16} /> : <CirclePause size={16} />}
             onClick={() => onAction(automation.status === 'paused' ? 'resume' : 'pause')}
           />

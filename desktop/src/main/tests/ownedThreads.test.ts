@@ -195,6 +195,15 @@ describe('DesktopOwnedThreads', () => {
     expect(new DesktopOwnedThreads(path).list()).toEqual([])
   })
 
+  it('never replaces an archived space with a new thread', async () => {
+    const server = appServer()
+    const owned = new DesktopOwnedThreads(null)
+    const created = await owned.ensure(space, server.connection)
+    owned.setArchived(created.threadId, true)
+    server.threads.delete(created.threadId)
+    await expect(owned.ensure(space, server.connection)).resolves.toMatchObject({ threadId: created.threadId, archived: true })
+  })
+
   it('keeps the last recorded check-in across restarts and later ensure calls', async () => {
     const path = statePath()
     const server = appServer()

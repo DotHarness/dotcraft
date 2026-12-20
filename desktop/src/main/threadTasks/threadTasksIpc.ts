@@ -14,12 +14,15 @@ import type { ThreadTaskConnection } from './childThreads'
 import { callingThread } from './threadProjects'
 import type { LinkedChatStart, LinkedChatSummary } from '../../shared/linkedChats'
 import {
+  CONDUCTOR_KEY,
   CONDUCTOR_SPACE_INSTRUCTIONS_LIMIT,
   CONDUCTOR_SPACE_NAME_LIMIT,
+  spaceSharedMemory,
   type BackgroundCheckInRequest,
   type BackgroundCheckInResult,
   type ConductorScope,
   type OwnedChannelSnapshot,
+  type OwnedThreadMemoryFile,
   type OwnedThreadMessage,
   type OwnedThreadRecord,
   type OwnedThreadRequest,
@@ -67,7 +70,10 @@ export interface ThreadTasksIpcHost {
   setViewingOwnedChannel?(threadId: string | null): void
   getConnection(threadId?: string): ThreadTaskConnection | null
   ensureOwnedThread(request: OwnedThreadRequest): Promise<OwnedThreadRecord>
-  setOwnedThreadPaused?(threadId: string, paused: boolean): OwnedThreadRecord | null
+  setOwnedThreadPaused?(threadId: string, paused: boolean): Promise<OwnedThreadRecord | null>
+  setOwnedThreadArchived?(threadId: string, archived: boolean): Promise<OwnedThreadRecord | null>
+  listOwnedMemory?(threadId: string): Promise<OwnedThreadMemoryFile[]>
+  deleteOwnedMemoryFile?(threadId: string, fileName: string): Promise<void>
   deleteOwnedThread?(threadId: string): Promise<boolean>
   listRunningThreads?(options?: { conductorThreadId?: string; finishedSinceMs?: number }): Promise<RunningThreadsSnapshot>
   startOwnedCheckIn?(request: BackgroundCheckInRequest): Promise<BackgroundCheckInResult>
@@ -150,11 +156,27 @@ export function registerThreadTasksIpc(host: ThreadTasksIpcHost, ipc: WindowIpcM
     return host.ensureOwnedThread(readOwnedThreadRequest(value))
   })
 
-  ipc.handle('threadTasks:owned-set-paused', (_event, params: unknown): OwnedThreadRecord | null => {
+  ipc.handle('threadTasks:owned-set-paused', async (_event, params: unknown): Promise<OwnedThreadRecord | null> => {
     const record = isRecord(params) ? params : {}
     const threadId = requireString(record.threadId, 'threadId')
     if (typeof record.paused !== 'boolean') throw new Error('paused must be a boolean.')
-    return host.setOwnedThreadPaused?.(threadId, record.paused) ?? null
+    return (await host.setOwnedThreadPaused?.(threadId, record.paused)) ?? null
+  })
+
+  ipc.handle('threadTasks:owned-set-archived', async (_event, params: unknown): Promise<OwnedThreadRecord | null> => {
+    const record = isRecord(params) ? params : {}
+    const threadId = requireString(record.threadId, 'threadId')
+    if (typeof record.archived !== 'boolean') throw new Error('archived must be a boolean.')
+    return (await host.setOwnedThreadArchived?.(threadId, record.archived)) ?? null
+  })
+
+  ipc.handle('threadTasks:owned-memory-list', async (_event, value: unknown): Promise<OwnedThreadMemoryFile[]> => {
+    return (await host.listOwnedMemory?.(requireString(value, 'threadId'))) ?? []
+  })
+
+  ipc.handle('threadTasks:owned-memory-delete', async (_event, params: unknown): Promise<void> => {
+    const record = isRecord(params) ? params : {}
+    await host.deleteOwnedMemoryFile?.(requireString(record.threadId, 'threadId'), requireString(record.fileName, 'fileName'))
   })
 
   ipc.handle('threadTasks:owned-record-check-in', (_event, params: unknown): OwnedThreadRecord | null => {
@@ -299,9 +321,14 @@ function readOwnedThreadRequest(value: unknown): OwnedThreadRequest {
     ? config.codeModeExcludedNamespaces.filter((ns): ns is string => typeof ns === 'string' && ns.trim().length > 0)
     : undefined
   const scope = readConductorScope(record.scope)
+  const pluginId = requireString(record.pluginId, 'pluginId')
+  const key = requireString(record.key, 'key')
+  const sharedMemory = pluginId === CONDUCTOR_KEY && isRecord(config.sharedMemory) && config.sharedMemory.own === true
+    ? spaceSharedMemory(key, true)
+    : undefined
   return {
-    pluginId: requireString(record.pluginId, 'pluginId'),
-    key: requireString(record.key, 'key'),
+    pluginId,
+    key,
     ...(typeof record.space === 'string' && record.space.trim() ? { space: record.space.trim() } : {}),
     title: requireString(record.title, 'title'),
     ...(record.presentation === 'chat' ? { presentation: 'chat' as const } : {}),
@@ -309,7 +336,8 @@ function readOwnedThreadRequest(value: unknown): OwnedThreadRequest {
     config: {
       developerInstructions: typeof config.developerInstructions === 'string' ? config.developerInstructions : '',
       ...(approvalPolicy ? { approvalPolicy } : {}),
-      ...(excluded?.length ? { codeModeExcludedNamespaces: excluded } : {})
+      ...(excluded?.length ? { codeModeExcludedNamespaces: excluded } : {}),
+      ...(sharedMemory ? { sharedMemory } : {})
     }
   }
 }

@@ -18,6 +18,10 @@ public sealed class ThreadConfiguration
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<DotCraft.Memory.MemoryStoreAttachment>? MemoryStores { get; set; }
 
+    /// <summary>A replacement that leaves it unset keeps the current one, and one the Thread uses as its own never changes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DotCraft.Memory.SharedMemory? SharedMemory { get; set; }
+
     /// <summary>Captured from the workspace at creation. Unset means enabled.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? MemoryEnabled { get; set; }

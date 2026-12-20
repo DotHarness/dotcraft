@@ -281,6 +281,16 @@
         }
       ]
     },
+    "sharedMemory": {
+      "anyOf": [
+        {
+          "$ref": "./ThreadSharedMemory.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "skillsPolicy": {
       "anyOf": [
         {

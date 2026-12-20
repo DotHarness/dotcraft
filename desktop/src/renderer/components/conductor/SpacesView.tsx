@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type JSX, type MouseEvent as ReactMouseEvent } from 'react'
-import { Plus } from 'lucide-react'
+import { ArchiveRestore, Plus, Trash2 } from 'lucide-react'
 import { isAllProjectsConductor, type OwnedThreadRecord } from '../../../shared/ownedThreads'
 import { useLocale, useT } from '../../contexts/LocaleContext'
 import { useOwnedChannelMessages } from '../../stores/ownedChannelStore'
@@ -11,15 +11,16 @@ import {
   CatalogCompactGrid,
   CatalogHoverButton,
   CatalogScrollArea,
+  CatalogSection,
   CatalogSearchBox,
   CatalogTopBar,
   styles as catalogStyles
 } from '../catalog/CatalogSurface'
 import { ThreadStatusIndicator } from '../sidebar/ThreadStatusIndicator'
 import { Button } from '../ui/Button'
-import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
+import { ContextMenu, type ContextMenuEntry, type ContextMenuPosition } from '../ui/ContextMenu'
 import { conductorMenuEntries } from './ConductorControls'
-import { useConductors } from './conductorThread'
+import { confirmAndDeleteConductor, unarchiveSpace, useArchivedSpaces, useConductors } from './conductorThread'
 import { openNewSpace } from './spaceDialogs'
 import { SpaceMarker } from './SpaceMarker'
 
@@ -43,6 +44,7 @@ function show(record: OwnedThreadRecord, active: string | null): void {
 export function SpacesView(): JSX.Element {
   const t = useT()
   const conductors = useConductors()
+  const archivedSpaces = useArchivedSpaces()
   const active = useActiveSpace()
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -53,7 +55,14 @@ export function SpacesView(): JSX.Element {
   const [menu, setMenu] = useState<{ record: OwnedThreadRecord; position: ContextMenuPosition } | null>(null)
   const spaces = conductors.filter((record) => !isAllProjectsConductor(record))
   const term = query.trim().toLocaleLowerCase()
-  const shown = term ? spaces.filter((record) => record.title.toLocaleLowerCase().includes(term)) : spaces
+  const matches = (record: OwnedThreadRecord): boolean => !term || record.title.toLocaleLowerCase().includes(term)
+  const shown = spaces.filter(matches)
+  const archived = archivedSpaces.filter(matches)
+  const closeMenu = (): void => setMenu(null)
+  const archivedMenu = (record: OwnedThreadRecord): ContextMenuEntry[] => [
+    { label: t('conductor.space.unarchive'), icon: <ArchiveRestore size={14} aria-hidden />, onClick: () => { closeMenu(); void unarchiveSpace(record) } },
+    { label: t('conductor.delete'), icon: <Trash2 size={14} aria-hidden />, danger: true, onClick: () => { closeMenu(); void confirmAndDeleteConductor(record) } }
+  ]
 
   const openMenu = (record: OwnedThreadRecord) => (event: ReactMouseEvent) => {
     event.preventDefault()
@@ -92,17 +101,32 @@ export function SpacesView(): JSX.Element {
         </div>
       </header>
       <CatalogScrollArea>
-        {spaces.length === 0
-          ? <p style={catalogStyles.emptyText}>{t('conductor.space.empty')}</p>
-          : shown.length === 0
-            ? <p style={catalogStyles.emptyText}>{t('conductor.space.noMatch')}</p>
-            : grid}
+        {shown.length > 0
+          ? <div style={archived.length > 0 ? { marginBottom: '34px' } : undefined}>{grid}</div>
+          : (archived.length === 0 || !term) && (
+            <p style={catalogStyles.emptyText}>{t(spaces.length === 0 && !term ? 'conductor.space.empty' : 'conductor.space.noMatch')}</p>
+          )}
+        {archived.length > 0 && (
+          <CatalogSection title={t('conductor.space.archived')}>
+            <CatalogCompactGrid>
+              {archived.map((record) => (
+                <div key={record.threadId} style={{ ...catalogStyles.compactItem, cursor: 'default' }} onContextMenu={openMenu(record)} data-testid="spaces-view-archived">
+                  <span style={{ ...tile, opacity: 0.6 }} aria-hidden="true"><SpaceMarker record={record} size={18} /></span>
+                  <span style={text}>
+                    <span style={catalogStyles.rowTitleLine}><strong style={{ ...catalogStyles.rowTitle, color: 'var(--text-secondary)' }}>{record.title}</strong></span>
+                  </span>
+                  <Button size="sm" onClick={() => void unarchiveSpace(record)}>{t('conductor.space.unarchive')}</Button>
+                </div>
+              ))}
+            </CatalogCompactGrid>
+          </CatalogSection>
+        )}
       </CatalogScrollArea>
       {menu && (
         <ContextMenu
           position={menu.position}
-          onClose={() => setMenu(null)}
-          items={conductorMenuEntries(menu.record, t, () => setMenu(null))}
+          onClose={closeMenu}
+          items={menu.record.archived ? archivedMenu(menu.record) : conductorMenuEntries(menu.record, t, closeMenu)}
         />
       )}
     </div>

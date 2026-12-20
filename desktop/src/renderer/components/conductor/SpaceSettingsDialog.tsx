@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState, type CSSProperties, type JSX } from 'react'
-import { FolderOpen, Plus, Settings2, Trash2, X, type LucideIcon } from 'lucide-react'
+import { Archive, Brain, ChartNoAxesColumn, FolderOpen, Plus, Settings2, Trash2, Wrench, X, type LucideIcon } from 'lucide-react'
+import type { MessageKey } from '../../../shared/locales'
 import type { ProjectAppearance } from '../../../shared/projectAppearance'
 import { CONDUCTOR_SPACE_INSTRUCTIONS_LIMIT, CONDUCTOR_SPACE_NAME_LIMIT, isAllProjectsConductor, type ConductorScope, type OwnedThreadRecord } from '../../../shared/ownedThreads'
 import type { WorkspaceProjectSummary } from '../../../shared/workspaceProjects'
@@ -20,14 +21,23 @@ import { Button } from '../ui/Button'
 import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
 import { IconButton } from '../ui/IconButton'
 import { Input, Textarea } from '../ui/Input'
-import { PillSwitch } from '../ui/PillSwitch'
 import { toggleConductor } from './ConductorControls'
 import { ConductorIcon } from './ConductorIcon'
+import { SpaceMemorySection } from './SpaceMemorySection'
 import { SpaceModelsGroup } from './SpaceModelsGroup'
-import { confirmAndDeleteConductor, conductorProjectId, updateConductorSpace } from './conductorThread'
+import { SpaceUsageSection } from './SpaceUsageSection'
+import { confirmAndArchiveSpace, confirmAndDeleteConductor, conductorProjectId, updateConductorSpace } from './conductorThread'
 import styles from './SpaceSettingsDialog.module.css'
 
-export type SpaceSettingsSection = 'general' | 'projects'
+export type SpaceSettingsSection = 'general' | 'projects' | 'memory' | 'usage' | 'advanced'
+
+const SECTIONS: Array<{ id: SpaceSettingsSection; icon: LucideIcon; label: MessageKey; spacesOnly?: boolean }> = [
+  { id: 'general', icon: Settings2, label: 'conductor.space.settings.general' },
+  { id: 'projects', icon: FolderOpen, label: 'conductor.space.projects', spacesOnly: true },
+  { id: 'memory', icon: Brain, label: 'conductor.space.memory', spacesOnly: true },
+  { id: 'usage', icon: ChartNoAxesColumn, label: 'conductor.space.usage' },
+  { id: 'advanced', icon: Wrench, label: 'conductor.space.settings.advanced' }
+]
 
 function reachable(project: WorkspaceProjectSummary): boolean {
   return !isRemoteProject(project) || project.state === 'foreground' || project.state === 'secondary'
@@ -48,6 +58,7 @@ export function SpaceSettingsDialog({ record: initial, section: initialSection =
   const record = useOwnedThread(initial.threadId)
   const [section, setSection] = useState<SpaceSettingsSection>(initialSection)
   const [headerSlot, setHeaderSlotRef] = useState<HTMLDivElement | null>(null)
+  const [footerSlot, setFooterSlot] = useState<HTMLDivElement | null>(null)
   useEffect(() => { if (!record) onClose() }, [record, onClose])
   if (!record) return null
   const allProjects = isAllProjectsConductor(record)
@@ -63,10 +74,9 @@ export function SpaceSettingsDialog({ record: initial, section: initialSection =
         <div className={styles.navigation}>
           <h2 className="dotcraft-settings-nav-title">{title}</h2>
           <nav aria-label={title} className={styles.nav}>
-            <NavItem icon={Settings2} label={t('conductor.space.settings.general')} active={section === 'general'} onSelect={() => setSection('general')} />
-            {!allProjects && (
-              <NavItem icon={FolderOpen} label={t('conductor.space.projects')} active={section === 'projects'} onSelect={() => setSection('projects')} />
-            )}
+            {SECTIONS.filter((item) => !allProjects || !item.spacesOnly).map((item) => (
+              <NavItem key={item.id} icon={item.icon} label={t(item.label)} active={section === item.id} onSelect={() => setSection(item.id)} />
+            ))}
           </nav>
         </div>
       )}
@@ -79,14 +89,19 @@ export function SpaceSettingsDialog({ record: initial, section: initialSection =
           {headerSlot && (
             <SettingsHeaderSlotContext.Provider value={headerSlot}>
               <div className={styles.page}>
-                {allProjects || section === 'general'
-                  ? <GeneralSection record={record} scope={scope} save={save} onDeleted={onClose} />
-                  : <ProjectsSection scope={scope} save={save} />}
+                {section === 'general' && <GeneralSection record={record} scope={scope} save={save} onClose={onClose} />}
+                {section === 'projects' && <ProjectsSection scope={scope} save={save} />}
+                {section === 'memory' && <SpaceMemorySection record={record} footer={footerSlot} />}
+                {section === 'usage' && <SpaceUsageSection record={record} onOpenChat={onClose} />}
+                {section === 'advanced' && <AdvancedSection record={record} />}
               </div>
             </SettingsHeaderSlotContext.Provider>
           )}
         </div>
       </main>
+      <div className={`dc-scrollbar-stable ${styles.footer}`}>
+        <div ref={setFooterSlot} className={SETTINGS_SURFACE_CLASS} style={settingsContentContainerStyle()} />
+      </div>
     </SettingsDialog>
   )
 }
@@ -109,11 +124,11 @@ function NavItem({ icon: Icon, label, active, onSelect }: { icon: LucideIcon; la
 
 const NAV_ROW_STYLE: CSSProperties = { ...SIDEBAR_NAV_ROW_OUTER, ...SIDEBAR_NAV_BORDER_INACTIVE }
 
-function GeneralSection({ record, scope, save, onDeleted }: {
+function GeneralSection({ record, scope, save, onClose }: {
   record: OwnedThreadRecord
   scope: ConductorScope
   save: (patch: Partial<ConductorScope>) => void
-  onDeleted: () => void
+  onClose: () => void
 }): JSX.Element {
   const t = useT()
   const allProjects = isAllProjectsConductor(record)
@@ -183,24 +198,47 @@ function GeneralSection({ record, scope, save, onDeleted }: {
         />
       </SettingsGroup>
       <SpaceModelsGroup record={record} scope={scope} />
-      <SettingsGroup>
-        <SettingsRow
-          label={t('conductor.space.settings.pause')}
-          description={t('conductor.space.settings.pauseHint')}
-          control={<PillSwitch checked={record.paused === true} onChange={() => toggleConductor(record)} aria-label={t('conductor.space.settings.pause')} />}
-        />
-      </SettingsGroup>
+      {!allProjects && (
+        <SettingsGroup>
+          <SettingsRow
+            label={t('conductor.space.settings.archive')}
+            control={(
+              <Button size="sm" iconLeft={<Archive size={14} aria-hidden />} onClick={() => {
+                void confirmAndArchiveSpace(record).then((archived) => { if (archived) onClose() })
+              }}>
+                {t('conductor.space.archive')}
+              </Button>
+            )}
+          />
+        </SettingsGroup>
+      )}
       <SettingsGroup title={t('conductor.space.settings.danger')}>
         <SettingsRow
           label={t(allProjects ? 'conductor.space.settings.deleteChat' : 'conductor.space.settings.delete')}
           description={t('conductor.space.settings.deleteHint')}
           control={(
             <Button variant="danger" size="sm" iconLeft={<Trash2 size={14} aria-hidden />} onClick={() => {
-              void confirmAndDeleteConductor(record).then((deleted) => { if (deleted) onDeleted() })
+              void confirmAndDeleteConductor(record).then((deleted) => { if (deleted) onClose() })
             }}>
               {t('conductor.space.settings.deleteAction')}
             </Button>
           )}
+        />
+      </SettingsGroup>
+    </>
+  )
+}
+
+function AdvancedSection({ record }: { record: OwnedThreadRecord }): JSX.Element {
+  const t = useT()
+  return (
+    <>
+      <SettingsPageHeader title={t('conductor.space.settings.advanced')} />
+      <SettingsGroup>
+        <SettingsRow
+          label={t('conductor.space.settings.pause')}
+          description={t('conductor.space.settings.pauseHint')}
+          control={<Button size="sm" onClick={() => toggleConductor(record)}>{t(record.paused ? 'conductor.resume' : 'conductor.pause')}</Button>}
         />
       </SettingsGroup>
     </>

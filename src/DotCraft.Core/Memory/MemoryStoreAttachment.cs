@@ -13,5 +13,7 @@ public static class MemoryStoreAccess
 
 public sealed record AttachedMemoryStore(MemoryStoreAttachment Attachment, string DirectoryPath)
 {
+    internal bool IsShared { get; init; }
+
     public bool Writable => Attachment.Access == MemoryStoreAccess.ReadWrite;
 }

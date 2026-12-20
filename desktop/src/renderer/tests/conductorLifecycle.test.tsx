@@ -37,9 +37,8 @@ describe('Conductor lifecycle', () => {
     useThreadStore.setState({ activeThreadId: null, activeThread: null, threadList: [] })
   })
 
-  it('allows pausing All projects only after its own first turn, regardless of the active space', async () => {
-    const setOwnedPaused = vi.fn(async () => CONDUCTOR_RECORD)
-    installDesktopApiMock({ threadTasks: { setOwnedPaused } })
+  it('offers to delete All projects only after its own first turn, regardless of the active space', async () => {
+    installDesktopApiMock({})
     useOwnedThreadsStore.getState().setRecords([{ ...CONDUCTOR_RECORD, paused: false }])
     const allProjects: ThreadSummary = {
       id: CONDUCTOR_RECORD.threadId,
@@ -63,14 +62,10 @@ describe('Conductor lifecycle', () => {
 
     render(<LocaleProvider loadSettings={false}><Destination /></LocaleProvider>)
     fireEvent.contextMenu(screen.getByRole('button', { name: 'Conductor' }))
-    expect(screen.queryByRole('menuitem', { name: 'Pause' })).toBeNull()
     expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull()
 
     act(() => useThreadStore.setState({ threadList: [space, { ...allProjects, turnCount: 1 }] }))
-    await act(async () => {
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Pause' }))
-    })
-    expect(setOwnedPaused).toHaveBeenCalledWith(allProjects.id, true)
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeTruthy()
   })
 
   it('resumes from the paused composer and deletes after confirmation', async () => {

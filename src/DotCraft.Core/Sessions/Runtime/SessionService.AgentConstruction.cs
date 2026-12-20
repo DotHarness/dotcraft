@@ -79,6 +79,7 @@ public sealed partial class SessionService
         }
 
         MemoryScopes.ValidateAttachments(captured.MemoryStores);
+        MemoryScopes.ValidateShared(captured.SharedMemory);
         ThreadAutoCompactWindow.Validate(captured.AutoCompactWindow);
         captured.MemoryEnabled ??= currentConfig.Memory.Enabled;
         captured.MemoryPersonal ??= currentConfig.Memory.Personal;
@@ -214,7 +215,7 @@ public sealed partial class SessionService
     {
         if (!string.IsNullOrWhiteSpace(config.AgentProfileId) || !string.IsNullOrWhiteSpace(config.MemoryScope))
             return true;
-        if (config.MemoryEnabled == false || config.MemoryPersonal == false || config.MemoryStores is { Count: > 0 })
+        if (config.MemoryEnabled == false || config.MemoryPersonal == false || config.MemoryStores is { Count: > 0 } || config.SharedMemory is not null)
             return true;
         if (!string.IsNullOrWhiteSpace(config.AgentProfileSource))
             return true;
@@ -390,7 +391,7 @@ public sealed partial class SessionService
         {
             ModelRuntime = runtime.IsChatGptOAuth ? runtime : null,
             MemoryStore = inheritPrompt ? ResolveMemoryStore(config) : baseCtx.MemoryStore,
-            AttachedMemoryStores = inheritPrompt ? MemoryScopes.AttachedStores(config, DataPath) : [],
+            AttachedMemoryStores = inheritPrompt ? MemoryScopes.AttachedStores(config, DataPath, baseCtx.UserDataPath) : [],
             MemoryEnabled = inheritPrompt && (config.MemoryEnabled ?? true),
             MemoryPersonal = inheritPrompt && (config.MemoryPersonal ?? true)
         };

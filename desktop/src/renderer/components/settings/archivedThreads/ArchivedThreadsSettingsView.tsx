@@ -1,5 +1,6 @@
 import { useDeferredValue, useMemo, useState, type JSX } from 'react'
 import { Trash2 } from 'lucide-react'
+import { useArchivedSpaces } from '../../conductor/conductorThread'
 import { useLocale, useT } from '../../../contexts/LocaleContext'
 import { addToast } from '../../../stores/toastStore'
 import { useThreadStore } from '../../../stores/threadStore'
@@ -60,9 +61,11 @@ export function ArchivedThreadsSettingsView({
 
   const selectedSource = sources.find((source) => sourceFilter(source) === projectFilter)
   const effectiveFilter: ArchivedProjectFilter = projectFilter.startsWith('source:') && !selectedSource ? 'all' : projectFilter
+  const archivedSpaces = useArchivedSpaces()
+  const spaceIds = useMemo(() => new Set(archivedSpaces.map((record) => record.threadId)), [archivedSpaces])
   const threadsBySource = useMemo(
-    () => new Map([...states].map(([key, state]) => [key, state.threads])),
-    [states]
+    () => new Map([...states].map(([key, state]) => [key, state.threads.filter((thread) => !spaceIds.has(thread.id))])),
+    [states, spaceIds]
   )
   const groups = useMemo(
     () => groupArchivedThreads(sources, threadsBySource, { query: deferredQuery, project: effectiveFilter, sort }),

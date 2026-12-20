@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.18.4 |
+| **Version** | 0.22.0 |
 | **Status** | Draft |
-| **Date** | 2026-12-12 |
+| **Date** | 2026-12-20 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md), [AppServer Protocol](../protocols/appserver-protocol.md) |
 
 Every Turn records why it started: its trigger, which names the mechanism or client action that started it, and its lineage, which names the Turn in another thread that it does work for, when there is one. Clients use the two to tell a person's own work from work an agent handed out, to attribute usage to the request that caused it, and to show statistics by source. The trigger is an attribution label: it never changes what the model sees or how a client presents the input, which the input's own trigger fields (`triggerKind`) decide.
@@ -48,7 +48,9 @@ Desktop uses this to decide whether a report from a chat the calling thread star
 
 Each usage fact records the Turn's trigger and its lineage root ([AppServer Protocol §27A](../protocols/appserver-protocol.md#27a-usage-telemetry-methods)). Usage history can be broken down by trigger, so a client shows how much work each source caused: the person's own messages, agents' briefs and follow-ups, automations, goals, check-ins, and background task reports. Facts without a trigger count as `unknown`.
 
-The lineage root is recorded so that the usage of one request can be totalled across every thread it reached. No query exposes that total.
+The lineage root identifies the request that caused a Turn, not the creator of the chat. No query totals the Turns of a single request.
+
+With `startedByThreadId`, `usage/threads` and `usage/history` select only existing root chats whose own id or `source.spawnedFromThreadId` matches the supplied id. This includes archived chats and only direct creations, regardless of the first Turn's lineage. Each selected chat includes its SubAgents' usage. Deleting a chat removes its contribution from both filtered results, but `usage/history` without `startedByThreadId` retains its usage.
 
 ## 5. Desktop
 

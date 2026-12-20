@@ -25,7 +25,7 @@ public sealed class PromptBuilderContextPageTests : IDisposable
     {
         var manager = new ContextPageManager();
         var workspaceStore = new MemoryStore(_craft);
-        var scopedStore = MemoryScopes.ForThread(new ThreadConfiguration { MemoryScope = "agent-a" }, workspaceStore, _craft);
+        var scopedStore = MemoryScopes.ForThread(new ThreadConfiguration { MemoryScope = "agent-a" }, workspaceStore, _craft, userDataPath: null);
         WriteMemory(workspaceStore, "workspace-fact");
         WriteMemory(scopedStore, "scoped-fact");
 

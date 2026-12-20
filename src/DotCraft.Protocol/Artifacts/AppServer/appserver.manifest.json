@@ -19307,6 +19307,13 @@
           "const": null
         },
         {
+          "name": "sharedMemory",
+          "type": "core.ThreadSharedMemory",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
           "name": "skillsPolicy",
           "type": "core.ThreadSkillsPolicy",
           "required": false,
@@ -21556,6 +21563,31 @@
           "name": "threadId",
           "type": "string",
           "required": true,
+          "nullable": false,
+          "const": null
+        }
+      ],
+      "variants": []
+    },
+    {
+      "id": "core.ThreadSharedMemory",
+      "name": "ThreadSharedMemory",
+      "module": "core",
+      "kind": "object",
+      "schema": "schemas/core/ThreadSharedMemory.schema.json",
+      "additionalProperties": true,
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "const": null
+        },
+        {
+          "name": "own",
+          "type": "boolean",
+          "required": false,
           "nullable": false,
           "const": null
         }
@@ -24733,6 +24765,13 @@
           "const": null
         },
         {
+          "name": "startedByThreadId",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
           "name": "to",
           "type": "string",
           "required": false,
@@ -25397,6 +25436,13 @@
         {
           "name": "limit",
           "type": "integer",
+          "required": false,
+          "nullable": true,
+          "const": null
+        },
+        {
+          "name": "startedByThreadId",
+          "type": "string",
           "required": false,
           "nullable": true,
           "const": null

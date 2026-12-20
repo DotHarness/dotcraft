@@ -15712,6 +15712,16 @@
             }
           ]
         },
+        "sharedMemory": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThreadSharedMemory"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "skillsPolicy": {
           "anyOf": [
             {
@@ -17806,6 +17816,22 @@
       "required": [
         "mode",
         "threadId"
+      ]
+    },
+    "ThreadSharedMemory": {
+      "title": "ThreadSharedMemory",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "own": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "id"
       ]
     },
     "ThreadSkillsPolicy": {
@@ -20752,6 +20778,16 @@
         "metric": {
           "type": "string"
         },
+        "startedByThreadId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "to": {
           "anyOf": [
             {
@@ -21201,6 +21237,16 @@
           "anyOf": [
             {
               "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "startedByThreadId": {
+          "anyOf": [
+            {
+              "type": "string"
             },
             {
               "type": "null"

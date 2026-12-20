@@ -1,5 +1,6 @@
 using System.Globalization;
 using DotCraft.Persistence;
+using DotCraft.Sessions;
 using DotCraft.Tracing;
 using Xunit;
 
@@ -181,6 +182,35 @@ public sealed class UsageAnalyticsServiceTests : IDisposable
         Assert.Equal(1020, big.TotalTokens);
         Assert.Equal(DateTimeOffset.Parse("2026-05-30T08:30:00Z", CultureInfo.InvariantCulture), big.LastActiveAt);
         Assert.Null(threads[1].Title);
+    }
+
+    [Fact]
+    public void StartedByThread_MatchesDirectCreationNotFirstTurnLineage_InRankingAndHistory()
+    {
+        InsertThread("lead", "dotcraft-desktop");
+        InsertThread("started", "dotcraft-desktop", source: ThreadSource.SpawnedFromThread("lead"));
+        InsertThread("grandchild", "dotcraft-desktop", source: ThreadSource.SpawnedFromThread("started"));
+        InsertThread("messaged", "dotcraft-desktop");
+        RecordTurn("lead", "2026-05-30T08:00:00Z", input: 10, output: 0);
+        RecordTurn("started", "2026-05-30T08:10:00Z", input: 20, output: 0, originRoot: "other");
+        RecordTurn("started", "2026-05-30T08:20:00Z", input: 30, output: 0);
+        RecordTurn("started-child", "2026-05-30T08:15:00Z", input: 5, output: 0, source: "subagent", rootThreadId: "started");
+        RecordTurn("messaged", "2026-05-30T08:30:00Z", input: 100, output: 0, originRoot: "lead");
+        RecordTurn("grandchild", "2026-05-30T08:40:00Z", input: 200, output: 0, originRoot: "lead");
+        _facts.SetThreadArchived("started", archived: true);
+
+        var threads = _service.GetTopThreads(UsageDateRange.Create(null, null, 0), limit: null, startedByThreadId: "lead");
+
+        Assert.Equal([("started", 55L), ("lead", 10L)], threads.Select(thread => (thread.ThreadId, thread.TotalTokens)));
+        Assert.True(threads[0].Archived);
+
+        var history = _service.GetHistory(new UsageHistoryQuery(
+            UsageMetric.Tokens,
+            UsageDimension.None,
+            UsageDateRange.Create(null, null, 0),
+            UsageHistoryQuery.DefaultTopLimit,
+            StartedByThreadId: "lead"));
+        Assert.Equal(65, Assert.Single(history.Days).Total);
     }
 
     [Fact]
@@ -372,7 +402,8 @@ public sealed class UsageAnalyticsServiceTests : IDisposable
         string? speed = null,
         decimal? cost = null,
         string? trigger = null,
-        string? feature = null)
+        string? feature = null,
+        string? originRoot = null)
     {
         _facts.Record(new TokenUsageRecord
         {
@@ -385,6 +416,7 @@ public sealed class UsageAnalyticsServiceTests : IDisposable
             ThreadId = threadId,
             TurnId = Guid.NewGuid().ToString("N"),
             RootThreadId = rootThreadId ?? threadId,
+            OriginRootThreadId = originRoot ?? threadId,
             Model = model,
             ReasoningEffort = reasoning,
             Speed = speed,
@@ -418,7 +450,8 @@ public sealed class UsageAnalyticsServiceTests : IDisposable
         });
     }
 
-    private void InsertThread(string threadId, string originChannel, string? displayName = null, string? firstUserMessage = null)
+    private void InsertThread(string threadId, string originChannel, string? displayName = null,
+        string? firstUserMessage = null, ThreadSource? source = null)
     {
         using var connection = _db.OpenConnection();
         using var command = connection.CreateCommand();
@@ -434,9 +467,10 @@ public sealed class UsageAnalyticsServiceTests : IDisposable
         command.Parameters.AddWithValue("$first", (object?)firstUserMessage ?? DBNull.Value);
         command.Parameters.AddWithValue("$now", "2026-01-01T00:00:00.0000000Z");
         command.ExecuteNonQuery();
-        _facts.ObserveThread(new DotCraft.Sessions.SessionThread
+        _facts.ObserveThread(new SessionThread
         {
-            Id = threadId, WorkspacePath = _root, OriginChannel = originChannel, DisplayName = displayName
+            Id = threadId, WorkspacePath = _root, OriginChannel = originChannel, DisplayName = displayName,
+            Source = source ?? ThreadSource.User()
         });
     }
 

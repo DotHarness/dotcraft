@@ -224,7 +224,8 @@ internal static class DotNetExtensionSampleEffects
             {
                 MemoryStores = [new MemoryStoreAttachment("review", "Review", "Shared review knowledge.", MemoryStoreAccess.ReadWrite)]
             },
-            dataPath);
+            dataPath,
+            userDataPath: null);
         var path = Path.Combine(Assert.Single(stores).DirectoryPath, "review.md");
         var tools = new FileTools(
             workspace,

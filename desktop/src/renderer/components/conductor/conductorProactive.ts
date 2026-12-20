@@ -43,7 +43,7 @@ export function buildConductorProactiveSignal(
 }
 
 function listConductors(): OwnedThreadRecord[] {
-  return useOwnedThreadsStore.getState().records.filter(isConductorRecord)
+  return useOwnedThreadsStore.getState().records.filter((record) => isConductorRecord(record) && !record.archived)
 }
 
 function projectsCoveredBySpaces(conductors: readonly OwnedThreadRecord[]): string[] {

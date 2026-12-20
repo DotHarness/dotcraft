@@ -1,0 +1,30 @@
+.row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+}
+
+.composer :global([data-composer-root]) {
+  padding-bottom: 0 !important;
+}
+
+.composer :global([data-composer-card]) {
+  padding: 3px 3px 3px 12px !important;
+}
+
+.composer :global(.rich-input-area) {
+  min-height: 32px !important;
+  padding: max(0px, calc((32px - 1lh) / 2)) 2px !important;
+}
+
+.composer :global([data-dotcraft-plugin-surface='composer.toolbar']) {
+  display: none !important;
+}

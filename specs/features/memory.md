@@ -2,13 +2,13 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.18.4 |
+| **Version** | 0.22.0 |
 | **Status** | Living |
-| **Date** | 2026-12-12 |
+| **Date** | 2026-12-20 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md) |
 | **Related Specs** | [Prompt Composition](../architecture/prompt-composition.md), [World State](../architecture/world-state.md) |
 
-Purpose: Define DotCraft's memory: the agent-maintained store of memory files and their index, which store a Thread uses, the personal store every Thread on a machine shares and which memories go to it, the stores its creator attaches beside it and how writes to them are admitted, how memory enters the prompt, how memory is saved while responding, the policy that decides what memory holds, how clients present and list it, the switches that govern it, and how it is deleted.
+Purpose: Define DotCraft's memory: the agent-maintained store of memory files and their index, which store a Thread uses, the personal store every Thread on a machine shares and which memories go to it, the shared stores a client names for Threads of several workspaces, the stores its creator attaches beside it and how writes to them are admitted, how memory enters the prompt, how memory is saved while responding, the policy that decides what memory holds, how clients present and list it, the switches that govern it, and how it is deleted.
 
 ## 1. Scope
 
@@ -17,6 +17,7 @@ In scope:
 - Store layout, the memory file format, and the index.
 - Which store a Thread reads and writes.
 - The personal store and which memories go to it.
+- Shared stores that Threads of several workspaces use together.
 - Stores attached to a Thread beside its own, their access, and the gate that admits writes to them.
 - How memory enters the prompt.
 - Saving memory while responding.
@@ -34,7 +35,7 @@ Out of scope:
 - Relevance-based retrieval and vector or semantic indexes.
 - Instructions the user writes for every workspace, which belong in the user's `AGENTS.md`. The personal store holds what the agent learns, not what the user prescribes.
 - Where an attached store's content comes from, who may change it, and how it stays consistent across hosts. These belong to the host that attaches the store.
-- Attaching stores over AppServer or from a client. Only an in-process host attaches stores.
+- Attaching workspace stores over AppServer or from a client. Only an in-process host does that. A client names a shared store instead (§4.3).
 
 ## 2. Core Concepts
 
@@ -48,6 +49,7 @@ Out of scope:
 | **Own store** | The one store a Thread resolves from its scope (§4). It holds what the Thread's principal accumulates. |
 | **Personal store** | The one store on a machine that holds what is known about the person, shared across workspaces by Threads that have access to it (§4.2). |
 | **Personal type** | A memory type the policy marks `Personal`. Memories of a personal type go to the personal store unless they only make sense in one project. |
+| **Shared store** | A store on a machine that a client names for Threads of any workspace, which then read and write it together (§4.3). |
 | **Attached store** | A store that whoever creates a Thread attaches beside its own store, owned by someone other than the Thread's principal and shared with others. |
 | **Access** | Whether a Thread may only read an attached store (`read`) or also write it (`readWrite`). |
 | **Memory write gate** | A host-supplied check that admits or rejects each write to a `readWrite` attached store before it reaches disk. |
@@ -55,7 +57,7 @@ Out of scope:
 
 ## 3. Store Layout And Format
 
-A Thread with no scope uses the workspace store `<state>/memory/`. A Thread with a scope uses `<state>/scopes/<scope>/memory/`. An attached store lives at `<state>/memory-stores/<id>/`. `<state>` is the workspace state directory: `.craft`, or the data directory an embedding host names in its place. The personal store lives at `memory/` under the host's user data directory, `~/.craft` in the official app.
+A Thread with no scope uses the workspace store `<state>/memory/`. A Thread with a scope uses `<state>/scopes/<scope>/memory/`. An attached store lives at `<state>/memory-stores/<id>/`. `<state>` is the workspace state directory: `.craft`, or the data directory an embedding host names in its place. The personal store lives at `memory/` under the host's user data directory, `~/.craft` in the official app. A shared store lives at `shared-memory/<id>/memory/` under the same directory.
 
 ```text
 <store>/
@@ -109,11 +111,12 @@ A store is split off for an independent, recurring principal, or when an Agent P
 
 - An automation names itself as the scope of its runs.
 - An Agent Profile declares `memory: shared` or `memory: own`, and `shared` is the default. A shared Profile uses the workspace store, because several Profiles used by one person accumulate that person's knowledge. An own Profile uses the scope `agent-<hex>`, where `<hex>` is the lowercase SHA-256 of the Profile's canonical name.
+- A client gives a Thread a shared store as its own (§4.3), which takes the place of a scope.
 - A scope set by whoever creates the Thread takes precedence over the Profile's.
 
 An own store is keyed by the Profile's canonical name, which is its identity, so renaming a Profile starts a new store. Memory is independent of Profile management: removing, renaming, exporting, or importing a Profile never reads, moves, or deletes a store.
 
-A Thread's scope is fixed for its lifetime, so memory never changes scope mid-Thread. A SubAgent resolves its root's scope rather than opening one of its own. A scope redirects memory and nothing else: Dreams scheduling, Skills, bootstrap documents, the working directory, and the path blacklist all stay where they are.
+A Thread's scope is fixed when it is created, so memory never moves between scopes. A SubAgent resolves its root's scope rather than opening one of its own. A scope redirects memory and nothing else: Dreams scheduling, Skills, bootstrap documents, the working directory, and the path blacklist all stay where they are.
 
 ### 4.1 Attached stores
 
@@ -153,6 +156,17 @@ Choosing between the own store and the personal store is fixed. The memory's typ
 - Only after saving to the personal store and updating its index, the agent deletes any memory in its own store that covers the same knowledge, so one fact never lives in both.
 - When a memory in the own store narrows a personal memory to this workspace, the own store's memory takes precedence there. Otherwise the personal store's takes precedence. Current instructions and observed evidence take precedence over both (§5.2).
 - The agent deletes a memory in the personal store by writing the file empty and removing its index line, and the runtime removes the file.
+
+### 4.3 Shared stores
+
+Some work spans projects, such as one a [conductor space](conductor.md#7-spaces) runs. What it learns belongs to the work, so every Thread on it uses one store, whichever workspace the Thread runs in.
+
+A client names the store in a Thread's configuration with `id` (a single safe path segment naming the directory) and `own`. With `own`, the Thread uses the store as its own in place of its scope. Otherwise the Thread keeps its own store and uses the shared one beside it like a `readWrite` attached store, without a write gate. The runtime supplies a common name and guidance for shared work.
+
+- A configuration update can give a shared store to a Thread that has none. An update that leaves it out keeps the current one, and a store used as the Thread's own never changes.
+- A SubAgent and a fork use the same shared store as the Thread they come from.
+- A shared store lives on the AppServer's machine. Threads on another machine do not reach it.
+- Dreams does not consolidate shared stores. The local client creates the directory before binding the store and deletes it with the space. Resolving a binding never creates a store. A missing shared attachment is omitted, and tools holding an earlier binding must not recreate it.
 
 ## 5. Memory In The Prompt
 
@@ -261,7 +275,7 @@ Clients group recall operations as recalled memories and show an update as a mem
 
 ## 9. Deleting Memory
 
-The person clears the personal store by deleting its memory files. AppServer `memory/reset` deletes the contents of every memory store in the current workspace: the workspace store and every scope store. It also deletes all Dreams artifacts. It leaves attached stores untouched, because their content belongs to the host that attaches them, and the personal store, because it belongs to every workspace on the machine. It keeps the store directories, sessions, configuration, skills, plugins, plans, automation tasks, Agent Profiles, and the memory switches.
+The person clears the personal store by deleting its memory files. AppServer `memory/reset` deletes the contents of every memory store in the current workspace: the workspace store and every scope store. It also deletes all Dreams artifacts. It leaves attached stores untouched, because their content belongs to the host that attaches them, and the personal and shared stores, because they belong to every workspace on the machine. It keeps the store directories, sessions, configuration, skills, plugins, plans, automation tasks, Agent Profiles, and the memory switches.
 
 ## 10. Memory Policy
 
@@ -298,4 +312,4 @@ A policy change reaches a running Thread at its next Turn, as a change to its me
 
 Clients list the stores of a workspace through AppServer memory management ([AppServer Protocol](../protocols/appserver-protocol.md)).
 
-**Listing** returns the personal store when permitted by the host and workspace settings (§7), the workspace store, every scope store, and every attached store directory, each with its directory on the AppServer host and a display name: the Agent Profile or automation that owns a scope when it can be resolved, otherwise the scope or attachment id. The personal store is named Personal and is writable. Attached stores are reported read-only, because their host owns their content. Listing creates nothing.
+**Listing** returns the personal store when permitted by the host and workspace settings (§7), the workspace store, every scope store, and every attached store directory, each with its directory on the AppServer host and a display name: the Agent Profile or automation that owns a scope when it can be resolved, otherwise the scope or store id. The personal store is named Personal and is writable. Attached stores are reported read-only, because their host owns their content. Listing creates nothing.

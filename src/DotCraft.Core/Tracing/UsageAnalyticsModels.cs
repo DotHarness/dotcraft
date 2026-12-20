@@ -150,7 +150,8 @@ public sealed record UsageHistoryQuery(
     UsageMetric Metric,
     UsageDimension GroupBy,
     UsageDateRange Range,
-    int TopLimit)
+    int TopLimit,
+    string? StartedByThreadId = null)
 {
     public const int DefaultTopLimit = 10;
     public const int MaxTopLimit = 20;

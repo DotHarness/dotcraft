@@ -3,11 +3,13 @@ import {
   CONDUCTOR_SPACE_NAME_LIMIT,
   isAllProjectsConductor,
   isConductorRecord,
+  spaceSharedMemory,
   UPDATE_SPACE_TOOL_NAME,
   type ConductorScope,
   type ConductorSpaceChanges,
   type OwnedThreadRecord
 } from '../../shared/ownedThreads'
+import type { ThreadSharedMemory } from '@dotcraft/sdk/contracts'
 import type { DynamicToolCallResult } from '../desktopRuntimeThreadTools'
 import type { DesktopLinkedChats, LinkedChatRef } from './linkedChats'
 import type { ThreadProjectHost } from './threadProjects'
@@ -72,6 +74,11 @@ export function conductorWorkerModel(threadId: string | undefined): ConductorSco
   return findConductor(threadId)?.scope?.workerModel
 }
 
+export function spaceMemoryFor(threadId: string | undefined): ThreadSharedMemory | undefined {
+  const record = findConductor(threadId)
+  return record && spaceSharedMemory(record.key, false)
+}
+
 export function conductorSpaceContextFingerprint(threadId: string | null | undefined): string {
   const scope = findConductor(threadId)?.scope
   return scope ? JSON.stringify(scope) : ''
@@ -87,7 +94,8 @@ export function conductorSpaceAdditionalContext(threadId: string | null): Record
     scope.projectIds.length > 0
       ? `Its projects, by ListProjects id: ${scope.projectIds.join(', ')}. Start, follow, and check chats there.`
       : 'It has no projects yet.',
-    `When the work needs another project, add it with ${UPDATE_SPACE_TOOL_NAME}.`
+    `When the work needs another project, add it with ${UPDATE_SPACE_TOOL_NAME}.`,
+    'Every chat you start on this computer reads and writes your memory too, so a brief need not repeat what is saved there.'
   ]
   const instructions = scope.instructions?.trim()
   if (instructions) {

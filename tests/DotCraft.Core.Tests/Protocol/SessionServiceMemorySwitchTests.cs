@@ -93,6 +93,34 @@ public sealed class SessionServiceMemorySwitchTests : IDisposable
     }
 
     [Fact]
+    public async Task SharedMemory_ReachesTheThreadThatOwnsItAndTheThreadsBesideIt()
+    {
+        var userData = Path.Combine(_root, "user");
+        await using var factory = CreateAgentFactory(userData);
+        var service = CreateService(factory);
+        var shared = new SharedMemory("team-a", Own: true);
+        var root = Path.Combine(userData, "shared-memory", shared.Id);
+        var store = new MemoryStore(root);
+        var owner = await service.CreateThreadAsync(MakeIdentity());
+        await service.UpdateThreadConfigurationAsync(owner.Id, new ThreadConfiguration { SharedMemory = shared });
+        await service.UpdateThreadConfigurationAsync(owner.Id, new ThreadConfiguration());
+        var beside = await service.CreateThreadAsync(MakeIdentity(), new ThreadConfiguration { SharedMemory = shared with { Own = false } });
+        File.WriteAllText(store.IndexFilePath, "team-lesson");
+
+        await DrainAsync(service.SubmitInputAsync(owner.Id, [new TextContent("hello")]));
+        Assert.Contains("team-lesson", _recorder.LastPrompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("remembered-lesson", _recorder.LastPrompt, StringComparison.Ordinal);
+
+        await DrainAsync(service.SubmitInputAsync(beside.Id, [new TextContent("hello")]));
+        Assert.Contains("team-lesson", _recorder.LastPrompt, StringComparison.Ordinal);
+        Assert.Contains("remembered-lesson", _recorder.LastPrompt, StringComparison.Ordinal);
+
+        Directory.Delete(root, recursive: true);
+        await DrainAsync(service.SubmitInputAsync(beside.Id, [new TextContent("continue")]));
+        Assert.False(Directory.Exists(store.MemoryDirectoryPath));
+    }
+
+    [Fact]
     public async Task UpdateThreadConfiguration_KeepsTheCapturedMemorySettings()
     {
         _config.Memory.Enabled = false;

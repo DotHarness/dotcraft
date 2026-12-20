@@ -261,7 +261,7 @@ Body.
         var thread = await harness.Service.GetThreadAsync(threadId);
         Assert.Equal(
             Path.Combine(_workspaceCraftPath, "scopes", AgentProfileName.MemoryScope("Night Shift"), "memory"),
-            MemoryScopes.StoreDirectory(thread.Configuration, _workspaceCraftPath));
+            MemoryScopes.StoreDirectory(thread.Configuration, _workspaceCraftPath, userDataPath: null));
     }
 
     [Fact]
@@ -451,6 +451,7 @@ Body.
             config = new
             {
                 agentProfileId = "reviewer-lite",
+                sharedMemory = new { id = "space-a" },
                 cwd = harness.Identity.WorkspacePath,
                 toolPolicy = new { allow = new[] { "WriteFile" } }
             }
@@ -462,6 +463,7 @@ Body.
         Assert.Equal("AgentProfileValidationFailed", data.GetProperty("code").GetString());
         Assert.Contains("toolPolicy", data.GetProperty("detail").GetString(), StringComparison.Ordinal);
         Assert.Contains("cwd", data.GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Contains("sharedMemory", data.GetProperty("detail").GetString(), StringComparison.Ordinal);
         Assert.Contains(
             data.GetProperty("params").GetProperty("diagnostics").EnumerateArray(),
             diagnostic => diagnostic.GetProperty("code").GetString() == "UnsupportedOverlayField");

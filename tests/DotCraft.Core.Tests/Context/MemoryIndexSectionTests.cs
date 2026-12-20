@@ -222,7 +222,8 @@ public sealed class MemoryIndexSectionTests : IDisposable
     private AttachedMemoryStore Attached(string id, string name) =>
         Assert.Single(MemoryScopes.AttachedStores(
             new ThreadConfiguration { MemoryStores = [new MemoryStoreAttachment(id, name, "Shared knowledge.", MemoryStoreAccess.ReadWrite)] },
-            _root));
+            _root,
+            userDataPath: null));
 
     private WorldStateContext Context(IReadOnlyList<AttachedMemoryStore> attached) => new()
     {

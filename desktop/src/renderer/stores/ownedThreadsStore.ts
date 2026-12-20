@@ -33,6 +33,11 @@ export function findOwnedThread(threadId: string | null | undefined): OwnedThrea
   return threadId ? useOwnedThreadsStore.getState().records.find((record) => record.threadId === threadId) : undefined
 }
 
+/** Whether Desktop paused this scheduled task along with the thread it wakes. */
+export function useIsHeldTask(taskId: string | undefined): boolean {
+  return useOwnedThreadsStore((state) => taskId !== undefined && state.records.some((record) => record.heldTaskIds?.includes(taskId)))
+}
+
 export function useOwnedThread(threadId: string | null | undefined): OwnedThreadRecord | undefined {
   return useOwnedThreadsStore((state) => (threadId ? state.records.find((record) => record.threadId === threadId) : undefined))
 }

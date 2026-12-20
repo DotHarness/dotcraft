@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.21.0 |
+| **Version** | 0.22.0 |
 | **Status** | Living |
-| **Date** | 2026-12-19 |
+| **Date** | 2026-12-20 |
 | **Parent Spec** | [Session Core](../architecture/session-core.md) (Section 20) |
 | **Related Specs** | [Plugin Architecture](../architecture/plugin-architecture.md), [.NET Extension Runtime](../architecture/dotnet-extensions.md), [Context Compaction](../architecture/context-compaction.md), [Tool Architecture](../architecture/tools-architecture.md) |
 
@@ -257,7 +257,7 @@ Create a thread. The server generates the id and persists initial state unless t
 - `spawnedFromThreadId`: thread that started this one on the user's behalf. Recorded as a non-subagent origin (`ThreadSource.kind` stays `"user"`) and mirrored into metadata, so the new thread is an ordinary sibling whose first message can link back. Self-references are ignored.
 - `cwd`, `runtimeWorkspaceRoots`: sticky workspace roots; semantics in [Session Core thread configuration](../architecture/session-core.md#122-thread-configuration). Also accepted on `thread/resume`, `thread/fork`, and `turn/start`.
 
-**Agent Profile resolution**: when `config.agentProfileId` is set, the server resolves the profile for the normalized workspace and compiles it into a `ThreadConfiguration` template. `agentProfileSource` and `agentProfileFingerprint` are server-resolved outputs and must not be sent. Only the runtime overlays `providerId`, `model`, `reasoning`, `speed`, `developerInstructions`, and `codeModeExcludedNamespaces` are applied on top; the resulting model configuration is normalized as one unit and persisted as a complete provider/model/reasoning/speed snapshot. A provider or model overlay reseeds omitted model options from that provider's effective preference (or capability-safe defaults). Capability or instruction overlays (tools, MCP, plugins, skills, approval policy, `agentInstructions`, `overrideBasePrompt`, workspace overrides, provenance fields) fail with `AgentProfileValidationFailed`; `data.detail` and `data.params.diagnostics` name the rejected overlays.
+**Agent Profile resolution**: when `config.agentProfileId` is set, the server resolves the profile for the normalized workspace and compiles it into a `ThreadConfiguration` template. `agentProfileSource` and `agentProfileFingerprint` are server-resolved outputs and must not be sent. Only the runtime overlays `providerId`, `model`, `reasoning`, `speed`, `developerInstructions`, and `codeModeExcludedNamespaces` are applied on top. The resulting model configuration is normalized as one unit and persisted as a complete provider/model/reasoning/speed snapshot. A provider or model overlay reseeds omitted model options from that provider's effective preference (or capability-safe defaults). Capability or instruction overlays (tools, MCP, plugins, skills, approval policy, `agentInstructions`, `overrideBasePrompt`, workspace overrides, provenance fields) fail with `AgentProfileValidationFailed`. `data.detail` and `data.params.diagnostics` name the rejected overlays.
 
 The server emits `thread/started` after the response. When any channel in a shared Session Core process creates a thread, the server broadcasts `thread/started` to connected clients; the initiating client may receive it from both the request handler and the broadcast and dedupes by thread id. Session-backed SubAgent child threads are always broadcast to the current connection, since they have no `thread/start` response.
 
@@ -317,6 +317,7 @@ A request carrying `chat` from a connection without `capabilities.channelAdapter
 | `reasoning` | Effort (`low` … `ultra`, `persistent`) and output (`none`, `summary`, `full`); absent falls back to workspace defaults. |
 | `speed` | `standard`, `fast`, or `ultrafast`. New threads capture the workspace value; absent means `standard`. Changes affect future and queued turns, not a running request. |
 | `requireApprovalOutsideWorkspace` | `true` routes outside-workspace file/shell operations through approval; `false` rejects them without prompting; omitted uses workspace defaults. |
+| `sharedMemory` | `{ id, own }`, a store on this machine that threads of several workspaces use together ([Memory §4.3](../features/memory.md#43-shared-stores)). `own` (default `false`) makes it the thread's own store. An update that omits it keeps the current one. A missing or unsafe `id` returns `-32602`. The client manages the directory. `memory/listStores` excludes shared stores. |
 | `autoCompactWindow` | Effective context window for the thread, in tokens (at least 100000). It replaces the window resolved for the model and may exceed it ([Model Options §5](../features/model-options.md#5-context-window)). Omitted or null is Auto. Changing the thread's `providerId` or `model`, by update or turn settings, resets it to Auto, and a SubAgent keeps its parent's value only on the parent's model. Applies to queued and future work, not a running request. |
 
 Approval policy:
@@ -2524,7 +2525,7 @@ Server-authoritative workspace memory maintenance: deleting memory and listing s
 
 ### 26.1 `memory/reset`
 
-Params none. Result `{}`. Clears the contents of every memory store of the workspace (the workspace store and every scope store) and the Dreams artifacts under `.craft/dreams`, keeping the directories themselves. The personal store and attached stores are untouched.
+Params none. Result `{}`. Clears the contents of every memory store of the workspace (the workspace store and every scope store) and the Dreams artifacts under `.craft/dreams`, keeping the directories themselves. The personal store, attached stores, and shared stores are untouched.
 
 - Sessions, thread history, skills, plugins, automations, Agent Profiles, and configuration are untouched; `Memory.Enabled` is preserved, so later threads may save memory again.
 - Success emits `config/changed` with `source: "memory/reset"` and `regions: ["memory"]`.
@@ -2535,7 +2536,7 @@ Params none. Result `{ stores }`, each store `{ kind, scope?, id?, path, display
 
 - `kind` is `personal`, `workspace`, `scope`, or `attached`. `scope` is set for a `scope` store and `id` for an `attached` store.
 - `path` is the store directory on the AppServer host. A directory may not exist yet.
-- `displayName` is `Personal` for the personal store, otherwise the owning Agent Profile or automation name when resolvable, otherwise the scope or attachment id.
+- `displayName` is `Personal` for the personal store, otherwise the owning Agent Profile or automation name when resolvable, otherwise the scope or store id.
 - `writable` is `false` for an `attached` store.
 
 The personal store comes first when `Memory.Personal` is on, then the workspace store, then scope stores and attached stores, each ordered by scope or id.
@@ -2612,7 +2613,7 @@ Params: the date-range fields (`{}` is lifetime). Result: `sessionCount` (distin
 
 One metric per local day, optionally broken down by one dimension, in a single shape for all combinations.
 
-**Params**: `metric` (required), `groupBy` (default `none`), the date-range fields, and `topLimit` (default 10, clamped 1-20; ignored for `none` and `tokenType`).
+**Params**: `metric` (required), `groupBy` (default `none`), the date-range fields, `topLimit` (default 10, clamped 1-20, ignored for `none` and `tokenType`), and `startedByThreadId`. The latter applies the same creation filter as `usage/threads` to facts in range. Combining it with trace metrics (`toolCalls`, `skillUses`, `errors`) returns `-32602`.
 
 | Metric | Source | Value | Dimensions |
 |--------|--------|-------|------------|
@@ -2642,7 +2643,7 @@ Groups are ranked by range total; the leading `topLimit` keep their keys on ever
 
 ### 27A.4 `usage/threads`
 
-Params: the date-range fields and `limit` (default 5, clamped 1-50). A thread is active in range when its most recent completed Turn falls inside it.
+Params: the date-range fields, `limit` (default 5, clamped 1-50), and `startedByThreadId`. A thread is active in range when its most recent completed Turn falls inside it. With `startedByThreadId`, the result holds only that thread and existing threads whose `spawnedFromThreadId` names it ([Turn Origins §4](../features/turn-origins.md#4-usage-attribution)), and all of them when `limit` is omitted.
 
 Result `{ threads }`: existing root threads across the user statistics store (SubAgents rolled up), including archived threads, ordered by lifetime `totalTokens`, then `lastActiveAt`. Each row includes `workspacePath`, `threadId`, `title` (display name; omitted when absent), `originChannel`, `lastActiveAt`, lifetime `turns` and token totals, `cacheHitRate`, `costUsd` (sum over priced Turns; omitted when none is priced), and `archived`. Lifetime refers to facts collected by this statistics store. Deleted threads are omitted from this ranking without removing their contribution to summaries, histories, or Profile.
 

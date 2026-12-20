@@ -9,6 +9,7 @@ import {
   type BackgroundCheckInResult,
   type ConnectedProjectEvent,
   type OwnedChannelSnapshot,
+  type OwnedThreadMemoryFile,
   type OwnedThreadMessage,
   type OwnedThreadRecord,
   type OwnedThreadRequest,
@@ -1510,6 +1511,15 @@ const api = {
     },
     setOwnedPaused(threadId: string, paused: boolean): Promise<OwnedThreadRecord | null> {
       return ipcRenderer.invoke('threadTasks:owned-set-paused', { threadId, paused })
+    },
+    setOwnedArchived(threadId: string, archived: boolean): Promise<OwnedThreadRecord | null> {
+      return ipcRenderer.invoke('threadTasks:owned-set-archived', { threadId, archived })
+    },
+    listOwnedMemory(threadId: string): Promise<OwnedThreadMemoryFile[]> {
+      return ipcRenderer.invoke('threadTasks:owned-memory-list', threadId)
+    },
+    deleteOwnedMemoryFile(threadId: string, fileName: string): Promise<void> {
+      return ipcRenderer.invoke('threadTasks:owned-memory-delete', { threadId, fileName })
     },
     recordOwnedCheckIn(threadId: string, fingerprint: string): Promise<OwnedThreadRecord | null> {
       return ipcRenderer.invoke('threadTasks:owned-record-check-in', { threadId, fingerprint })

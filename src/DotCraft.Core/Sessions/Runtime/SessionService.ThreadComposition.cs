@@ -21,7 +21,8 @@ public sealed partial class SessionService
             || config.CustomTools is { Length: > 0 }
             || config.McpServers is { Length: > 0 }
             || config.Extensions is { Length: > 0 }
-            || config.MemoryStores is { Count: > 0 })
+            || config.MemoryStores is { Count: > 0 }
+            || config.SharedMemory is not null)
         {
             throw new ArgumentException(
                 "An explicit Thread cannot also request ordinary prompt or tool composition.",

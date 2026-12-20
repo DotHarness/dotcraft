@@ -1,5 +1,5 @@
 import type { JSX, ReactNode } from 'react'
-import { Pause, Play, Plus, Settings2, Trash2 } from 'lucide-react'
+import { Archive, Pause, Plus, Settings2, Trash2 } from 'lucide-react'
 import type { MessageKey } from '../../../shared/locales'
 import { isAllProjectsConductor, type OwnedThreadRecord } from '../../../shared/ownedThreads'
 import { useT } from '../../contexts/LocaleContext'
@@ -9,7 +9,7 @@ import { useThreadAcrossWorkspaces } from '../../stores/ownedThreadActivityStore
 import { ActionTooltip } from '../ui/ActionTooltip'
 import type { ContextMenuEntry } from '../ui/ContextMenu'
 import { runConductorCheckIn } from './conductorProactive'
-import { confirmAndDeleteConductor, toggleConductorPaused, useConductor, useConductorByThread } from './conductorThread'
+import { confirmAndArchiveSpace, confirmAndDeleteConductor, toggleConductorPaused, useConductor, useConductorByThread } from './conductorThread'
 import { openNewSpace, openSpaceSettings } from './spaceDialogs'
 import styles from './ConductorControls.module.css'
 
@@ -51,11 +51,11 @@ export function conductorMenuEntries(
     ...(allProjects ? [newSpaceItem(t, close)] : []),
     { label: t('conductor.space.edit'), icon: <Settings2 size={14} aria-hidden />, onClick: () => { close(); openSpaceSettings(conductor) } },
     { type: 'separator' },
-    {
-      label: t(conductor.paused ? 'conductor.resume' : 'conductor.pause'),
-      icon: conductor.paused ? <Play size={14} aria-hidden /> : <Pause size={14} aria-hidden />,
-      onClick: () => { close(); toggleConductor(conductor) }
-    },
+    ...(allProjects ? [] : [{
+      label: t('conductor.space.archive'),
+      icon: <Archive size={14} aria-hidden />,
+      onClick: () => { close(); void confirmAndArchiveSpace(conductor) }
+    }]),
     {
       label: t('conductor.delete'),
       icon: <Trash2 size={14} aria-hidden />,

@@ -41,6 +41,33 @@ public sealed class GlobalUsageStatisticsTests : IDisposable
     }
 
     [Fact]
+    public void DeletingChatsRemovesTheirUsageFromBothFilteredViewsButNotGlobalHistory()
+    {
+        _first.ObserveThread(Thread("lead", "one"));
+        _first.Record(Usage("lead", "turn_001", 10));
+        _first.ObserveThread(Thread("chat", "one"));
+        _first.Record(Usage("chat", "turn_001", 100));
+        var chat = Thread("chat", "two");
+        chat.Source = ThreadSource.SpawnedFromThread("lead");
+        _second.ObserveThread(chat);
+        _second.Record(Usage(chat.Id, "turn_001", 20));
+        _second.Record(Usage("worker", "turn_001", 5, root: chat.Id));
+
+        var range = UsageDateRange.Create(null, null, 0);
+        var query = new UsageHistoryQuery(UsageMetric.Tokens, UsageDimension.None, range,
+            UsageHistoryQuery.DefaultTopLimit, StartedByThreadId: "lead");
+        Assert.Equal(35, _analytics.GetHistory(query).Days.Sum(day => day.Total));
+        Assert.Equal(35, _analytics.GetTopThreads(range, null, "lead").Sum(row => row.TotalTokens));
+
+        _second.DeleteThread(chat.Id);
+        Assert.Equal("lead", Assert.Single(_analytics.GetTopThreads(range, null, "lead")).ThreadId);
+        Assert.Equal(10, _analytics.GetHistory(query).Days.Sum(day => day.Total));
+
+        var global = _analytics.GetHistory(query with { StartedByThreadId = null });
+        Assert.Equal(135, global.Days.Sum(day => day.Total));
+    }
+
+    [Fact]
     public async Task ConversationAndTraceDeletionRetainStatisticsAfterReopen()
     {
         using var state = new WorkspaceStateDatabase(Path.Combine(_root, "one", ".craft"));

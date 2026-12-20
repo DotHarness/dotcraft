@@ -24,6 +24,16 @@
         }
       ]
     },
+    "startedByThreadId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "to": {
       "anyOf": [
         {

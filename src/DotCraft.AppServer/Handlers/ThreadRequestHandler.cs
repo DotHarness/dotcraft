@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using DotCraft.Configuration;
 using DotCraft.Logging;
+using DotCraft.Memory;
 using Contract = DotCraft.Protocol.AppServer;
 using DotCraft.Sessions;
 using DotCraft.Sessions.Wire;
@@ -570,6 +571,9 @@ internal sealed partial class ThreadRequestHandler(
                 config.Model,
                 config.Reasoning);
         }
+
+        try { MemoryScopes.ValidateShared(config.SharedMemory); }
+        catch (ArgumentException ex) { throw AppServerErrors.InvalidParams($"'config.sharedMemory' is invalid: {ex.Message}"); }
 
         if (config.DeveloperInstructions is { Length: > MaxDeveloperInstructionsLength })
             throw AppServerErrors.InvalidParams($"'config.developerInstructions' must be at most {MaxDeveloperInstructionsLength} characters.");

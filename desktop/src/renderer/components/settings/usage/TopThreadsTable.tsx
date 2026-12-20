@@ -2,13 +2,15 @@ import { useState, type JSX } from 'react'
 import { useLocale } from '../../../contexts/LocaleContext'
 import type { LoadState, UsageRange, UsageThreadWire } from '../../../stores/usageStore'
 import { useWorkspaceProjectsStore } from '../../../stores/workspaceProjectsStore'
+import { isAllProjectsConductor, isConductorRecord } from '../../../../shared/ownedThreads'
 import { isDefaultChatWorkspacePathCandidate } from '../../../../shared/defaultChatWorkspace'
 import { sameWorkspaceProjectKey, normalizeWorkspaceProjectKey } from '../../../../shared/workspaceProjectKey'
 import { openThread } from '../../../utils/desktopNavigation'
 import { projectLabel } from '../../conversation/workspaceProjectMenu'
-import { ConductorIcon } from '../../conductor/ConductorIcon'
-import { useConductor } from '../../conductor/conductorThread'
-import { enterSpace } from '../../../stores/spaceStore'
+import { SpaceMarker } from '../../conductor/SpaceMarker'
+import { useOwnedThreadsStore } from '../../../stores/ownedThreadsStore'
+import { openSpace } from '../../../stores/spaceStore'
+import { useUIStore } from '../../../stores/uiStore'
 import { addToast } from '../../../stores/toastStore'
 import { formatCompactCount } from '../../../utils/formatCompactCount'
 import { formatUsd } from '../../../utils/formatUsd'
@@ -33,7 +35,7 @@ interface TopThreadsTableProps {
 export function TopThreadsTable({ state, range, onRangeChange, formatDateTime, onRetry, t }: TopThreadsTableProps): JSX.Element {
   const locale = useLocale()
   const projects = useWorkspaceProjectsStore((state) => state.projects)
-  const conductorThreadId = useConductor()?.threadId
+  const ownedThreads = useOwnedThreadsStore((state) => state.records)
   const workspaceName = (path: string): string => {
     if (isDefaultChatWorkspacePathCandidate(path)) return t('chatsRail.title')
     const project = projects.find((item) => item.kind !== 'remote' && sameWorkspaceProjectKey(item.path, path))
@@ -70,13 +72,14 @@ export function TopThreadsTable({ state, range, onRangeChange, formatDateTime, o
             </tr>
           </thead>
           <tbody>
-            {visible.map((thread) => (
-              <tr key={`${normalizeWorkspaceProjectKey(thread.workspacePath)}:${thread.threadId}`}>
+            {visible.map((thread) => {
+              const conductor = ownedThreads.find((record) => isConductorRecord(record) && record.threadId === thread.threadId)
+              return <tr key={`${normalizeWorkspaceProjectKey(thread.workspacePath)}:${thread.threadId}`}>
                 <td className={styles.threadCell}>
-                  {thread.threadId === conductorThreadId ? (
-                    <button type="button" className={`${styles.threadButton} ${styles.conductorButton}`} onClick={() => enterSpace()}>
-                      <ConductorIcon size={14} aria-hidden />
-                      {t('conductor.name')}
+                  {conductor ? (
+                    <button type="button" className={`${styles.threadButton} ${styles.conductorButton}`} onClick={() => conductor.archived ? useUIStore.getState().setActiveMainView('spaces') : openSpace(conductor)}>
+                      <SpaceMarker record={conductor} size={14} />
+                      {isAllProjectsConductor(conductor) ? t('conductor.name') : conductor.title}
                     </button>
                   ) : (
                     <>
@@ -107,7 +110,7 @@ export function TopThreadsTable({ state, range, onRangeChange, formatDateTime, o
                 <td className={styles.numeric}>{`${(thread.cacheHitRate * 100).toFixed(0)}%`}</td>
                 <td className={`${styles.numeric} ${styles.threadMeta}`}>{formatDateTime(thread.lastActiveAt)}</td>
               </tr>
-            ))}
+            })}
           </tbody>
         </table>
         {rows.length > COLLAPSED_ROWS && (

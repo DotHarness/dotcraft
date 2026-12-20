@@ -26,6 +26,16 @@
   gap: 24px;
 }
 
+.footer {
+  flex-shrink: 0;
+  overflow: hidden;
+  padding: 0 28px;
+}
+
+.footer > :not(:empty) {
+  padding: 8px 0 20px;
+}
+
 .models {
   display: flex;
   flex-direction: column;
@@ -63,4 +73,141 @@
 .projectGlyph {
   display: inline-flex;
   color: var(--text-secondary);
+}
+
+.memoryRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 16px;
+  border: none;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: var(--cursor-interaction);
+}
+
+.memoryRow:hover {
+  background: var(--bg-hover);
+}
+
+.memoryText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.memoryName {
+  overflow: hidden;
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-line-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memoryDescription {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--type-hint-size);
+  line-height: var(--type-hint-line-height);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.memoryTime {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  font-size: var(--type-hint-size);
+  line-height: var(--type-hint-line-height);
+}
+
+.memoryChevron {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.memoryBody {
+  min-width: 0;
+}
+
+.memoryPaused {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+}
+
+.activity {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+  margin: 0;
+}
+
+.figure {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.figure dt {
+  color: var(--text-secondary);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+}
+
+.figure dd {
+  margin: 0;
+  font-size: var(--type-page-title-size);
+  font-weight: var(--type-page-title-weight);
+  line-height: var(--type-page-title-line-height);
+  font-variant-numeric: tabular-nums;
+}
+
+.heatmap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+}
+
+.tokenTotal {
+  font-variant-numeric: tabular-nums;
+}
+
+.tokenBar {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+}
+
+.tokenBar > span {
+  flex-basis: 0;
+  min-width: 3px;
+}
+
+.tokenLegend {
+  gap: 4px 20px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tokenValue {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
 }
