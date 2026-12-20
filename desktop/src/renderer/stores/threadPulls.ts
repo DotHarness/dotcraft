@@ -82,6 +82,11 @@ function isOpenPull(pull: ForgePullSummary): boolean {
   return pull.state !== 'merged' && pull.state !== 'closed'
 }
 
+export function usePendingThreadPulls(chats: readonly { threadId: string; connectionKey?: string }[]): boolean {
+  return usePulls(state => chats.some(({ threadId, connectionKey }) =>
+    connectionKey && state[pullCacheKey(threadId, connectionKey)] === undefined))
+}
+
 export function useCachedThreadPulls(
   threadId: string | null | undefined, connectionKey: string | null | undefined
 ): readonly ForgePullSummary[] {
@@ -97,7 +102,9 @@ export function useThreadPulls(threadId: string | null | undefined, projectId?: 
   const cwd = useThreadStore(state => threadId && state.activeThread?.id === threadId
     ? state.activeThread.effectiveWorkspacePath || state.activeThread.workspacePath : null)
   const branch = useGitStore(state => cwd ? state.branchesByPath[normalizeGitPathKey(cwd)]?.snapshot?.current : null)
-  const connection = project?.connectionKey ?? (projectId ? undefined : retained ?? foreground)
+  const connection = projectId
+    ? project?.loaded ? project.connectionKey : undefined
+    : project?.connectionKey ?? retained ?? foreground
   const watches = useThreadWatches(threadId)
   const revision = JSON.stringify([project?.connectionId, project?.primaryFolder, project?.secondaryFolders,
     branch, watches?.map(watch => forgePullKey(watch.pull))])

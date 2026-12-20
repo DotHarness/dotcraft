@@ -2468,6 +2468,7 @@ export const MESSAGES_ZH_HANS = {
   'conductor.space.usage': "用量",
   'conductor.space.usage.empty': "还没有用量。",
   'conductor.space.usage.activity': "活动",
+  'conductor.space.usage.incompletePulls': "部分项目未连接，拉取请求和代码改动统计不完整。",
   'conductor.space.usage.chatsDone': "完成的对话",
   'conductor.space.usage.codeChanges': "代码改动",
   'conductor.space.usage.share': "占比",

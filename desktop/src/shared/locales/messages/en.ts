@@ -2512,6 +2512,7 @@ export const MESSAGES_EN = {
   'conductor.space.usage': "Usage",
   'conductor.space.usage.empty': "No usage yet.",
   'conductor.space.usage.activity': "Activity",
+  'conductor.space.usage.incompletePulls': "Some projects are offline. Pull request and code change totals are incomplete.",
   'conductor.space.usage.chatsDone': "Chats done",
   'conductor.space.usage.codeChanges': "Code changes",
   'conductor.space.usage.share': "Share",

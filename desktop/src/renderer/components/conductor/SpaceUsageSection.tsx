@@ -5,11 +5,15 @@ import { normalizeWorkspaceProjectKey } from '../../../shared/workspaceProjectKe
 import { useT } from '../../contexts/LocaleContext'
 import { useLinkedChats } from '../../stores/linkedChatsStore'
 import { openSpace, useActiveSpace } from '../../stores/spaceStore'
+import { usePendingThreadPulls } from '../../stores/threadPulls'
+import { useThreadStore } from '../../stores/threadStore'
 import { addToast } from '../../stores/toastStore'
 import { requestUsage } from '../../stores/usageConnectionStore'
 import type { UsageHistoryWire, UsageThreadWire } from '../../stores/usageStore'
 import { useWorkspaceProjectsStore } from '../../stores/workspaceProjectsStore'
 import { openThread } from '../../utils/desktopNavigation'
+import { isThreadRuntimeActive } from '../../utils/threadRuntime'
+import { isForegroundThreadListForProject, projectIdentity, visibleProjectThreads } from '../sidebar/projectThreads'
 import { formatCompactCount } from '../../utils/formatCompactCount'
 import { localTzOffsetMinutes } from '../../utils/localDay'
 import { FileDiffStats } from '../conversation/FileDiffStats'
@@ -84,21 +88,33 @@ function UsageContent({ record, usage: { rows, history }, onOpenChat }: {
   const active = useActiveSpace()
   const [expanded, setExpanded] = useState(false)
   const projects = useWorkspaceProjectsStore((state) => state.projects)
+  const chatWorkspace = useWorkspaceProjectsStore((state) => state.chat)
   const linked = useLinkedChats(threadId)
   const attributed = useMemo(() => {
     const local = new Map(projects.filter((project) => project.kind === 'local')
-      .map((project) => [normalizeWorkspaceProjectKey(project.path), project.projectId]))
+      .map((project) => [normalizeWorkspaceProjectKey(project.path), project]))
+    if (chatWorkspace) local.set(normalizeWorkspaceProjectKey(chatWorkspace.path), chatWorkspace)
+    const runtimes = new Map([...local.values()].map((project) => [
+      projectIdentity(project), new Map(visibleProjectThreads(project.threads).map((thread) => [thread.id, thread.runtime]))
+    ]))
     const links = new Map(linked.map((chat) => [linkedChatKey(chat), chat]))
     const spacePath = normalizeWorkspaceProjectKey(record.workspacePath)
     return rows.map((row) => {
       const path = normalizeWorkspaceProjectKey(row.workspacePath)
-      const projectId = local.get(path) ?? path
+      const project = local.get(path)
+      const projectId = project ? projectIdentity(project) : path
       const key = linkedChatKey({ projectId, threadId: row.threadId })
       const chat = links.get(key)
       const own = row.threadId === threadId && path === spacePath
-      return { ...row, projectId, key, own, status: chat?.status, pulls: chat?.pulls, git: chat?.git }
+      const runtime = runtimes.get(projectId)?.get(row.threadId)
+      const needsLookup = path !== spacePath && !chat?.pulls
+      const connectionKey = needsLookup && project?.loaded ? project.connectionKey : undefined
+      return {
+        ...row, projectId, key, own, runtime, connectionKey, offline: needsLookup && !connectionKey,
+        status: chat?.status, pulls: chat?.pulls, git: chat?.git
+      }
     })
-  }, [rows, projects, linked, threadId, record.workspacePath])
+  }, [rows, projects, chatWorkspace, linked, threadId, record.workspacePath])
   const { pullsByChat, probes } = usePullsByChat(attributed)
 
   const madeByThread = new Map<string, readonly ForgePullSummary[]>(attributed.map(({ key }) => [
@@ -107,7 +123,18 @@ function UsageContent({ record, usage: { rows, history }, onOpenChat }: {
   const pulls = [...new Map([...madeByThread.values()].flat().map((pull) => [forgePullKey(pull), pull])).values()]
   const additions = pulls.reduce((sum, pull) => sum + (pull.additions ?? 0), 0)
   const deletions = pulls.reduce((sum, pull) => sum + (pull.deletions ?? 0), 0)
-  const chatsDone = attributed.filter(({ own, status }) => !own && status !== 'running' && status !== 'waitingForInput').length
+  const pending = usePendingThreadPulls(attributed)
+  const incomplete = attributed.some((row) => row.offline && !pullsByChat.has(row.key))
+  const unknown = (incomplete || pending) && pulls.length === 0
+  const chatsDone = useThreadStore((state) => attributed.filter((row) => {
+    if (row.own || row.status === 'running' || row.status === 'waitingForInput') return false
+    const id = row.threadId
+    const live = isForegroundThreadListForProject(state.threadListProjectKey, row.projectId)
+    if (live && (state.runningTurnThreadIds.has(id) || state.pendingApprovalThreadIds.has(id)
+      || state.pendingUserInputThreadIds.has(id) || state.pendingPlanConfirmationThreadIds.has(id))) return false
+    const runtime = live ? state.runtimeSnapshots.get(id) ?? row.runtime : row.runtime
+    return !isThreadRuntimeActive(runtime) && !runtime?.waitingOnApproval && !runtime?.waitingOnInput && !runtime?.waitingOnPlanConfirmation
+  }).length)
   const total = rows.reduce((sum, row) => sum + row.totalTokens, 0)
   const series = buildChartSeries(history)
 
@@ -124,13 +151,17 @@ function UsageContent({ record, usage: { rows, history }, onOpenChat }: {
   return (
     <>
       {probes}
-      <SettingsGroup title={t('conductor.space.usage.activity')} framed={false}>
+      <SettingsGroup
+        title={t('conductor.space.usage.activity')}
+        description={incomplete ? t('conductor.space.usage.incompletePulls') : undefined}
+        framed={false}
+      >
         <div className={styles.activity}>
           <dl className={styles.figures}>
             <Figure label={t('conductor.space.usage.chatsDone')}>{chatsDone.toLocaleString()}</Figure>
-            <Figure label={t('summary.pullRequests')}>{pulls.length.toLocaleString()}</Figure>
+            <Figure label={t('summary.pullRequests')}>{unknown ? '—' : pulls.length.toLocaleString()}</Figure>
             <Figure label={t('conductor.space.usage.codeChanges')}>
-              {additions || deletions ? <FileDiffStats additions={additions} deletions={deletions} /> : 0}
+              {unknown ? '—' : additions || deletions ? <FileDiffStats additions={additions} deletions={deletions} /> : 0}
             </Figure>
           </dl>
           <div className={styles.heatmap}>

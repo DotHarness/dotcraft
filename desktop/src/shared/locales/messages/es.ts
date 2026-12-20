@@ -2911,6 +2911,7 @@ export const MESSAGES_ES = {
   'conductor.space.usage': "Uso",
   'conductor.space.usage.empty': "Aún no hay uso.",
   'conductor.space.usage.activity': "Actividad",
+  'conductor.space.usage.incompletePulls': "Algunos proyectos están sin conexión. Los totales de solicitudes de incorporación y cambios de código están incompletos.",
   'conductor.space.usage.chatsDone': "Chats terminados",
   'conductor.space.usage.codeChanges': "Cambios de código",
   'conductor.space.usage.share': "Porcentaje",

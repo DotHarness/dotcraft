@@ -2911,6 +2911,7 @@ export const MESSAGES_JA = {
   'conductor.space.usage': "使用量",
   'conductor.space.usage.empty': "使用量はまだありません。",
   'conductor.space.usage.activity': "アクティビティ",
+  'conductor.space.usage.incompletePulls': "一部のプロジェクトがオフラインのため、プルリクエストとコード変更の集計は不完全です。",
   'conductor.space.usage.chatsDone': "完了したチャット",
   'conductor.space.usage.codeChanges': "コードの変更",
   'conductor.space.usage.share': "割合",

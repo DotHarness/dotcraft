@@ -2913,6 +2913,7 @@ export const MESSAGES_KO = {
   'conductor.space.usage': "사용량",
   'conductor.space.usage.empty': "아직 사용량이 없습니다.",
   'conductor.space.usage.activity': "활동",
+  'conductor.space.usage.incompletePulls': "일부 프로젝트가 오프라인이어서 풀 리퀘스트와 코드 변경 내역이 집계에서 빠졌습니다.",
   'conductor.space.usage.chatsDone': "완료한 채팅",
   'conductor.space.usage.codeChanges': "코드 변경",
   'conductor.space.usage.share': "비율",
