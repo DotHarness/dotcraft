@@ -43,7 +43,7 @@ export async function connectViaWebSocket(
   const win = ctx.mainWindow
   const role = options.role ?? 'foreground'
   if (role === 'foreground') {
-    ctx.emitConnectionStatus(win, { status: 'connecting' })
+    ctx.emitConnectionStatus(win, { status: 'connecting', connectionKey: options.projectId })
     ctx.reregisterIpcForWorkspace(workspacePath)
   }
 

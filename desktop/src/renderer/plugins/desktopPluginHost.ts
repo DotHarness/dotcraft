@@ -75,12 +75,15 @@ import { registerDesktopPluginBackgroundTaskPresenter } from './desktopPluginBac
 import {
   mutateDesktopPluginSettings,
   onDesktopPluginSettingsChange,
-  readDesktopPluginSettings
+  readDesktopPluginSettings,
+  type LocalPluginSettings
 } from './desktopPluginSettings'
 
 export interface DesktopPluginCleanupScope {
   active: boolean
   cleanups: Set<() => void>
+  localSettings?: LocalPluginSettings
+  ownsExternalProject?: (projectKey: string) => boolean
   preserveExternalProjects?: boolean
   sourceKey?: string
 }
@@ -231,6 +234,8 @@ export function createDesktopPluginHost(
   const appearance = registerDesktopPluginAppearanceSlot(`${pluginId}:${revision}`)
   own(cleanups, appearance.dispose)
   const externalProjects = new Map<string, { token: symbol; cleanup: () => void }>()
+  scope.ownsExternalProject = key => externalProjects.has(key)
+  const settingsTarget = scope.localSettings ?? pluginId
   const host: DesktopPluginHost = {
     plugin: {
       id: plugin.id,
@@ -499,20 +504,20 @@ export function createDesktopPluginHost(
     },
     settings: {
       get<TValue = Record<string, unknown>>() {
-        return readDesktopPluginSettings(pluginId) as Promise<DesktopPluginSettingsSnapshot<TValue>>
+        return readDesktopPluginSettings(settingsTarget) as Promise<DesktopPluginSettingsSnapshot<TValue>>
       },
       mutate<TValue = Record<string, unknown>>(
         scope: DesktopPluginSettingsScope,
         operations: readonly DesktopPluginSettingsMutation[]
       ) {
-        return mutateDesktopPluginSettings(pluginId, scope, operations) as
+        return mutateDesktopPluginSettings(settingsTarget, scope, operations) as
           Promise<DesktopPluginSettingsSnapshot<TValue>>
       },
       onChange<TValue = Record<string, unknown>>(
         listener: (settings: DesktopPluginSettingsSnapshot<TValue>) => void
       ) {
         return own(cleanups, onDesktopPluginSettingsChange(
-          pluginId,
+          settingsTarget,
           listener as (settings: DesktopPluginSettingsSnapshot<Record<string, unknown>>) => void
         ))
       }
@@ -543,7 +548,8 @@ export function createDesktopPluginHost(
         if (!scope.active) {
           return () => {}
         }
-        const previous = externalProjects.get(id)
+        const projectKey = externalProjectId(pluginId, id)
+        const previous = externalProjects.get(projectKey)
         if (previous) {
           cleanups.delete(previous.cleanup)
         }
@@ -561,15 +567,15 @@ export function createDesktopPluginHost(
           console.error(`[desktop-plugin] failed to register external project '${id}' for '${pluginId}':`, error)
         })
         const cleanup = own(cleanups, () => {
-          if (externalProjects.get(id)?.token !== token) return
-          externalProjects.delete(id)
+          if (externalProjects.get(projectKey)?.token !== token) return
+          externalProjects.delete(projectKey)
           if (scope.preserveExternalProjects) {
             stashPreservedExternalProject(pluginId, id, scope.sourceKey)
             return
           }
           void window.api.workspace.unregisterExternalProject(pluginId, id).catch(() => {})
         })
-        externalProjects.set(id, { token, cleanup })
+        externalProjects.set(projectKey, { token, cleanup })
         return cleanup
       },
       async openExternalProject(id) {

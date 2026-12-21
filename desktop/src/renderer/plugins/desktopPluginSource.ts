@@ -95,7 +95,12 @@ export function observeDesktopPluginSource(runtime: DesktopPluginRuntime): () =>
       if (current()) {
         const catalog = usePluginStore.getState()
         if (!catalog.hasCompleteCatalog) return
-        runtime.reconcile(catalog.plugins, source.sourceKey)
+        const { connectionKey, connectionId } = useConnectionStore.getState()
+        if (!source.remote && connectionKey && connectionId) {
+          runtime.reconcile(catalog.plugins, source.sourceKey, { connectionKey, connectionId })
+        } else {
+          runtime.reconcile(catalog.plugins, source.sourceKey)
+        }
         retainingLocal = false
       }
     } catch (error) {
@@ -154,7 +159,8 @@ export function observeDesktopPluginSource(runtime: DesktopPluginRuntime): () =>
     dialog?.dismiss()
     dialog = null
     asked.clear()
-    prepareDesktopPluginWorkspaceChange(next.status === 'connected' || next.status === 'connecting')
+    const switching = next.status === 'connected' || next.status === 'connecting'
+    prepareDesktopPluginWorkspaceChange(switching && !next.connectionKey?.startsWith('remote:plugin:'))
     useDesktopPluginSource.setState({ source: null, errors: {}, busy: false })
     usePluginStore.getState().resetForWorkspaceChange()
     if (next.status === 'connected') void sync()

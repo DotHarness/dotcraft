@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Version | 0.18.3 |
+| Version | 0.19.0 |
 | Status | Living |
-| Date | 2026-12-11 |
+| Date | 2026-12-21 |
 | Parent Specs | [Plugin Architecture](plugin-architecture.md), [Tool Architecture](tools-architecture.md) |
 
 ## Overview
@@ -348,6 +348,10 @@ Disable, uninstall, revision replacement, or Desktop shutdown disposes the compl
 Activation failure is reported through Desktop logging and toast surfaces and disposes the failed generation, including registrations that were already visible.
 
 Local Desktop generations and their immutable module routes survive local workspace switches. Route registration and file serving validate window liveness and route ownership rather than binding to a single foreground workspace object. Installed, enabled plugins with the same id, resolved root, version, and content revision keep their instances, original icons, and usable navigation; the target workspace's complete catalog removes or replaces changed entries. Pending activations are invalidated at the switch, and a failed or interrupted module import must not prevent subsequent retries for the same revision from fetching cleanly. Failure to discover the target catalog withdraws retained generations. Host session state and AppServer operations follow the foreground workspace, and settings listeners refresh for the new connection. Remote switches retain their source-scoped teardown and authorization rules.
+
+### Plugin-registered projects
+
+Opening an [external project](../protocols/external-appserver-collaboration.md) keeps the local Desktop generation that registered that exact project, including its settings page and module route. Its `host.settings` reads, mutations, and subscriptions belong to the originating local connection, not the external AppServer. If that connection is unavailable, settings requests fail rather than falling back to the foreground server. An unrelated local generation or a matching id in the remote catalog does not confer ownership. Remote code still requires its own authorization. Returning to a local workspace resumes reconciliation against that workspace's catalog.
 
 ### Remote workspaces
 

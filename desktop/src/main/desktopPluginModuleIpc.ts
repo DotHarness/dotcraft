@@ -98,8 +98,10 @@ export function registerDesktopPluginModuleIpc(
   let binding = windows.get(ownerId)
   if (binding) {
     removeHandlers(binding.ipc)
+    const remote = callbacks.getWorkspaceStatus().remote
     binding.modules.prepareConnectionChange(
-      !!callbacks.getWorkspaceStatus().remote || callbacks.getSettings().connectionMode === 'remote'
+      !!remote || callbacks.getSettings().connectionMode === 'remote',
+      remote?.source === 'plugin' ? remote.projectId : undefined
     )
     Object.assign(binding, { getClient, callbacks, workspacePath, ipc })
   } else {

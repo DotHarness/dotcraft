@@ -49,33 +49,49 @@ async function fixture() {
   return { root, archive, files, request, read, source }
 }
 
-it('keeps local module routes across workspace rebinding until the generation is removed', async () => {
+async function localModuleFixture() {
   const f = await fixture()
-  let connection: DesktopPluginConnection = {
+  const connection: DesktopPluginConnection = {
     identity: {}, source: 'local', remote: false, supported: true, workspacePath: '/one',
     list: async () => ({ plugins: [] }), read: f.read
   }
-  const manager = new DesktopPluginModules({ ownerId: OWNER,
-    connection: () => connection,
-    cache: new DesktopPluginArtifactCache(join(f.root, 'cache')),
+  const manager = new DesktopPluginModules({
+    ownerId: OWNER, connection: () => connection, cache: new DesktopPluginArtifactCache(join(f.root, 'cache')),
     grants: () => [], saveGrants: async () => {}
   })
-  const source = await manager.context()
-  const request = { ...f.request, rootPath: join(f.root, 'original'), sourceKey: source.sourceKey }
+  const { sourceKey } = await manager.context()
+  const request = { ...f.request, rootPath: join(f.root, 'original'), sourceKey }
   const route = await manager.register(request)
-  const lazyUrl = new URL('lazy.mjs', route.entryUrl).href
+  return { manager, connection, request, route, lazyUrl: new URL('lazy.mjs', route.entryUrl).href }
+}
+
+it('keeps local module routes across workspace rebinding until the generation is removed', async () => {
+  const { manager, connection, request, route, lazyUrl } = await localModuleFixture()
   expect((await handlePluginFileRequest(new Request(route.entryUrl))).status).toBe(200)
 
   const pending = manager.register(request)
   manager.prepareConnectionChange()
-  connection = { ...connection, identity: {}, workspacePath: '/two' }
+  Object.assign(connection, { identity: {}, workspacePath: '/two' })
   await expect(pending).rejects.toThrow('source changed')
   expect((await handlePluginFileRequest(new Request(lazyUrl))).status).toBe(200)
-  expect(await manager.context()).toMatchObject({ sourceKey: source.sourceKey, workspacePath: '/two' })
+  expect(await manager.context()).toMatchObject({ sourceKey: request.sourceKey, workspacePath: '/two' })
   expect(await (await handlePluginFileRequest(new Request(lazyUrl))).text()).toContain('lazy = true')
 
   await manager.remove(request)
   expect((await handlePluginFileRequest(new Request(route.entryUrl))).status).toBe(403)
+  manager.dispose()
+})
+
+it('keeps the local module route only for the registering plugin on an external project', async () => {
+  const { manager, connection, lazyUrl } = await localModuleFixture()
+  const projectId = 'remote:plugin:fixture.desktop:team'
+  manager.prepareConnectionChange(true, projectId)
+  Object.assign(connection, { identity: {}, remote: true, source: projectId, supported: false })
+  await expect(manager.context()).resolves.toMatchObject({ trusted: false })
+  expect((await handlePluginFileRequest(new Request(lazyUrl))).status).toBe(200)
+
+  manager.prepareConnectionChange(true, 'remote:plugin:fixture.desktop-other:team')
+  expect((await handlePluginFileRequest(new Request(lazyUrl))).status).toBe(403)
   manager.dispose()
 })
 

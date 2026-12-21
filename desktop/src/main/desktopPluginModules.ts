@@ -3,6 +3,7 @@ import {
   registerDesktopPluginModuleRoute, removeDesktopPluginModuleRoute,
   type DesktopPluginModuleRequest, type DesktopPluginModuleRoute
 } from './pluginFileProtocol'
+import { externalProjectId } from '../shared/externalProjects'
 import type { DesktopPluginSource } from '../shared/desktopPluginSource'
 import type { PluginListResult } from '@dotcraft/sdk/contracts'
 
@@ -15,6 +16,8 @@ export interface DesktopPluginConnection {
   list(): Promise<PluginListResult>
   read: ArtifactReader
 }
+
+const localSourceKey = desktopPluginSourceKey('local', '')
 
 export class DesktopPluginModules {
   private queue: Promise<unknown> = Promise.resolve()
@@ -41,13 +44,13 @@ export class DesktopPluginModules {
     if (connection.remote && connection.supported && !snapshot?.workspacePath) throw new Error('Remote plugin workspace identity is missing.')
     const sourceKey = connection.remote
       ? desktopPluginSourceKey(connection.source, workspacePath)
-      : desktopPluginSourceKey('local', '')
+      : localSourceKey
     const source = {
       sourceKey, workspacePath, remote: connection.remote, supported: connection.supported,
       trusted: !connection.remote || (connection.supported && this.options.grants().includes(sourceKey))
     }
     if (this.source?.sourceKey !== sourceKey || this.connectionIdentity !== connection.identity) {
-      this.prepareConnectionChange(connection.remote)
+      this.prepareConnectionChange(connection.remote, connection.source)
     }
     this.snapshot = snapshot
     this.source = source
@@ -56,9 +59,12 @@ export class DesktopPluginModules {
     return source
   }
 
-  prepareConnectionChange(remote = false): void {
+  prepareConnectionChange(remote = false, projectId?: string): void {
     this.epoch++
-    if (remote || this.source?.remote) this.clearRoutes()
+    if (remote || this.source?.remote) {
+      this.clearRoutes(request => request.sourceKey === localSourceKey
+        && (!remote || !!projectId?.startsWith(externalProjectId(request.pluginId, ''))))
+    }
     this.snapshot = null
   }
 
@@ -71,7 +77,7 @@ export class DesktopPluginModules {
     await this.options.saveGrants(grants)
     if (!trusted) {
       this.epoch++
-      this.clearRoutes()
+      this.clearRoutes(request => request.sourceKey !== sourceKey)
     }
     return { ...context, trusted }
   }
@@ -122,9 +128,12 @@ export class DesktopPluginModules {
     this.clearRoutes()
   }
 
-  private clearRoutes(): void {
-    for (const request of this.active.values()) removeDesktopPluginModuleRoute(request.pluginId, request.revision, request.sourceKey, this.options.ownerId)
-    this.active.clear()
+  private clearRoutes(keep?: (request: DesktopPluginModuleRequest) => boolean): void {
+    for (const [key, request] of this.active) {
+      if (keep?.(request)) continue
+      removeDesktopPluginModuleRoute(request.pluginId, request.revision, request.sourceKey, this.options.ownerId)
+      this.active.delete(key)
+    }
   }
 
   private async prune(): Promise<void> {

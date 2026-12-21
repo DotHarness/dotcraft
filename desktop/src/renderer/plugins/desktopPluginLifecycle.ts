@@ -1,7 +1,10 @@
 import type { DesktopPluginActivation } from '@dotcraft/plugin'
 
+import type { AppServerConnectionSource } from '../../shared/appServerBoundary'
+import { useConnectionStore } from '../stores/connectionStore'
 import type { PluginEntry } from '../stores/pluginStore'
 import { showToast } from '../stores/toastStore'
+import { rebindLocalPluginSettings, type LocalPluginSettings } from './desktopPluginSettings'
 import {
   publishDesktopPluginGeneration,
   withdrawDesktopPluginGeneration,
@@ -23,6 +26,7 @@ import { requireDesktopPluginModule, validateActivation } from './desktopPluginV
 
 interface DesktopPluginTarget {
   plugin: PluginEntry
+  localSettings?: LocalPluginSettings
   version: string
   revision: string
   rootPath: string
@@ -66,7 +70,7 @@ export class DesktopPluginRuntime {
 
   constructor(private readonly dependencies: DesktopPluginRuntimeDependencies) { }
 
-  reconcile(plugins: readonly PluginEntry[], sourceKey?: string): void {
+  reconcile(plugins: readonly PluginEntry[], sourceKey?: string, localConnection?: AppServerConnectionSource): void {
     if (this.stopped) return
     this.authoritativeSourceKey = sourceKey
     const next = new Map<string, DesktopPluginTarget>()
@@ -81,6 +85,7 @@ export class DesktopPluginRuntime {
       ) continue
       next.set(plugin.id.toLowerCase(), {
         plugin,
+        localSettings: localConnection && { id: plugin.id.toLowerCase(), ...localConnection },
         version: plugin.version,
         revision: plugin.desktop.revision,
         sourceKey,
@@ -88,11 +93,23 @@ export class DesktopPluginRuntime {
       })
     }
 
+    const { connectionKey: projectKey, status } = useConnectionStore.getState()
+    if (!localConnection && projectKey && (status === 'connecting' || status === 'connected')) {
+      for (const [pluginId, active] of this.active) {
+        if (active.scope.localSettings && active.scope.ownsExternalProject?.(projectKey)) {
+          next.set(pluginId, active.target)
+        }
+      }
+    }
+
     const ids = new Set([...this.desired.keys(), ...next.keys()])
     for (const pluginId of ids) {
       const previous = this.desired.get(pluginId)
       const target = next.get(pluginId)
-      if (sameTarget(previous, target)) continue
+      if (sameTarget(previous, target)) {
+        if (previous?.localSettings && localConnection) rebindLocalPluginSettings(previous.localSettings, localConnection)
+        continue
+      }
       const preserveExternalProjects = sourceKey === undefined || previous?.sourceKey !== sourceKey
       if (target) this.desired.set(pluginId, target)
       else this.desired.delete(pluginId)
@@ -162,7 +179,9 @@ export class DesktopPluginRuntime {
     let styles: HTMLLinkElement[] = []
     let activation: DesktopPluginActivation | null = null
     let published = false
-    const scope: DesktopPluginCleanupScope = { active: true, cleanups: new Set(), sourceKey: target.sourceKey }
+    const scope: DesktopPluginCleanupScope = {
+      active: true, cleanups: new Set(), sourceKey: target.sourceKey, localSettings: target.localSettings
+    }
     let pending: PendingGeneration | null = null
     let activeImportEntryUrl: string | null = null
     let activeImportAttempt = 0

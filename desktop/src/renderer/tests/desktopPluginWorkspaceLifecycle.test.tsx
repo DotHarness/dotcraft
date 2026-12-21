@@ -51,7 +51,7 @@ beforeEach(() => {
   })
   usePluginStore.getState().resetForWorkspaceChange()
   usePluginStore.setState({ plugins: [plugin], catalogStatus: 'ready', hasCompleteCatalog: true })
-  useConnectionStore.setState({ status: 'connected', connectionEpoch: 1 })
+  useConnectionStore.setState({ status: 'connected', connectionEpoch: 1, connectionKey: null, connectionId: null })
   useWorkspaceProjectsStore.setState({ foregroundWorkspacePath: source.workspacePath })
   useDesktopPluginSource.setState({ source: null, busy: false, errors: {} })
   runtime = new DesktopPluginRuntime({
@@ -102,6 +102,89 @@ describe('plugin workspace lifecycle', () => {
     await usePluginStore.getState().fetchPlugins()
     await waitFor(() => expect(oldDispose).toHaveBeenCalledOnce())
     expect(removeModule).toHaveBeenCalledWith({ pluginId: plugin.id, revision, sourceKey: localSourceKey })
+  })
+
+  it('keeps the local owner settings on its own external project without using the remote catalog or credentials', async () => {
+    const sendRequestRaw = vi.fn()
+    const sendConnectionRequest = vi.fn().mockResolvedValue({ value: { account: 'local' } })
+    const listener = vi.fn()
+    const connectionKey = 'remote:plugin:sample-extension:team'
+    installDesktopApiMock({
+      desktopPlugins: { context: async () => source },
+      workspace: { registerExternalProject: async () => ({ projectId: connectionKey }) },
+      appServer: { sendRequestRaw, sendConnectionRequest }
+    })
+    const local = { connectionKey: 'local-workspace', connectionId: 'local-id' }
+    useConnectionStore.getState().setStatus({ status: 'connected', ...local })
+    usePluginStore.setState({ plugins: [plugin, { ...plugin, id: 'unrelated' }] })
+    let owner!: DesktopPluginHost
+    activate.mockImplementation((host: DesktopPluginHost) => {
+      if (host.plugin.id !== plugin.id) return activation()
+      owner = host
+      host.settings.onChange(listener)
+      host.workspaces.registerExternalProject({ id: 'team', name: 'Team', endpoint: 'wss://example.org/team' })
+      return { settingsPages: [{ id: 'account', label: { default: 'Account' }, component: () => null }] }
+    })
+    stop = observeDesktopPluginSource(runtime)
+    const registry = () => useDesktopPluginRegistry.getState()
+    await waitFor(() => expect(registry().generations.size).toBe(2))
+    const page = registry().settingsPages[0]
+    expect(page.pluginId).toBe(plugin.id)
+    source = { sourceKey: 'external', workspacePath: '/team', remote: true, trusted: false, supported: false }
+    prepareDesktopPluginWorkspaceChange(true)
+    usePluginStore.getState().resetForWorkspaceChange()
+    useConnectionStore.getState().setStatus({ status: 'connecting', connectionKey })
+    await waitFor(() => expect(registry().generations.size).toBe(1))
+    useConnectionStore.getState().setStatus({ status: 'connected', connectionKey, connectionId: 'external-id' })
+    await waitFor(() => expect(useDesktopPluginSource.getState().source).toEqual(source))
+    expect(registry().settingsPages[0]).toBe(page)
+    source = { ...source, trusted: true, supported: true }
+    usePluginStore.setState({
+      plugins: [{ ...plugin, rootPath: '/remote/same-id' }], catalogStatus: 'ready', hasCompleteCatalog: true
+    })
+    await waitFor(() => expect(useDesktopPluginSource.getState().source).toEqual(source))
+    expect(registry().settingsPages[0]).toBe(page)
+    await owner.settings.get()
+    expect(sendConnectionRequest).toHaveBeenLastCalledWith(local.connectionKey, 'plugin/config/get',
+      { id: plugin.id }, undefined, { connectionId: local.connectionId })
+    const operations = [{ op: 'set', key: 'account', value: 'new' }] as const
+    sendConnectionRequest.mockResolvedValueOnce({ value: { account: 'new' } })
+    await owner.settings.mutate('personal', operations)
+    expect(sendConnectionRequest).toHaveBeenLastCalledWith(local.connectionKey, 'plugin/config/mutate',
+      { id: plugin.id, scope: 'personal', operations }, undefined, { connectionId: local.connectionId })
+    expect(listener).toHaveBeenCalledWith({ value: { account: 'new' } })
+    sendConnectionRequest.mockRejectedValueOnce(new Error('Local connection closed'))
+    await expect(owner.settings.mutate('personal', operations)).rejects.toThrow('Local connection closed')
+    expect(sendRequestRaw).not.toHaveBeenCalled()
+
+    useConnectionStore.getState().setStatus({
+      status: 'connected', connectionKey: 'remote:plugin:sample-extension:unregistered', connectionId: 'other'
+    })
+    await waitFor(() => expect(registry().generations.size).toBe(0))
+  })
+
+  it('rebinds the settings listener when switching local workspaces', async () => {
+    const sendConnectionRequest = vi.fn()
+      .mockResolvedValueOnce({ value: { name: 'first' } })
+      .mockResolvedValueOnce({ value: { name: 'second' } })
+    installDesktopApiMock({
+      desktopPlugins: { context: async () => source },
+      appServer: { sendConnectionRequest }
+    })
+    const listener = vi.fn()
+    activate.mockImplementation((host: DesktopPluginHost) => {
+      host.settings.onChange(listener)
+      return activation()
+    })
+    useConnectionStore.getState().setStatus({ status: 'connected', connectionKey: 'first', connectionId: 'id-1' })
+    await start()
+    source = localSource('b')
+    useConnectionStore.getState().setStatus({ status: 'connected', connectionKey: 'second', connectionId: 'id-2' })
+    usePluginStore.setState({ plugins: [plugin], catalogStatus: 'ready', hasCompleteCatalog: true })
+    await waitFor(() => expect(listener).toHaveBeenCalledWith({ value: { name: 'second' } }))
+    expect(sendConnectionRequest).toHaveBeenLastCalledWith('second', 'plugin/config/get',
+      { id: plugin.id }, undefined, { connectionId: 'id-2' })
+    expect(activate).toHaveBeenCalledOnce()
   })
 
   it('applies a successful disable after a catalog refresh failure', async () => {
