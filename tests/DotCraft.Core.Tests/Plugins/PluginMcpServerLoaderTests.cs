@@ -404,6 +404,24 @@ public sealed class PluginMcpServerLoaderTests : IDisposable
         var invalidResult = await PluginVerifier.VerifyAsync(new PluginVerificationRequest(invalid.Manifest.RootPath, ForPublish: true));
         Assert.False(invalidResult.IsValid);
         Assert.Contains(invalidResult.Diagnostics, d => d.Code == "UnresolvedPluginMcpSetting");
+
+        var nonScalar = WriteConfigurablePlugin(
+            new
+            {
+                command = "node",
+                arguments = new[] { "${user_config.paths}" }
+            },
+            """
+            {
+              "fields": [
+                { "key": "paths", "type": "stringList", "defaultValue": [] }
+              ]
+            }
+            """,
+            "verifier-nonscalar");
+        var nonScalarResult = await PluginVerifier.VerifyAsync(new PluginVerificationRequest(nonScalar.Manifest.RootPath, ForPublish: true));
+        Assert.False(nonScalarResult.IsValid);
+        Assert.Contains(nonScalarResult.Diagnostics, d => d.Code == "UnresolvedPluginMcpSetting");
     }
 
     private DiscoveredPlugin WriteConfigurablePlugin(object server, string settingsSchemaJson, string directory)

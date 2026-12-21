@@ -116,7 +116,7 @@ public static class PluginMcpServerResolver
         {
             var pluginSummaries = new List<PluginMcpServerSummary>();
             var servers = PluginMcpServerLoader.LoadPluginServers(plugin, diagnostics);
-            var userConfig = configStore is not null
+            var userConfig = configStore is not null && servers.Any(PluginMcpServerLoader.HasUserConfigReferences)
                 ? PluginMcpServerLoader.ReadUserConfig(configStore, plugin.Manifest, diagnostics)
                 : null;
             foreach (var server in servers)

@@ -344,6 +344,18 @@ public static partial class PluginManifestParser
                     path: manifestPath));
                 continue;
             }
+            if (entry["sensitive"] is { } sensitiveNode
+                && (sensitiveNode is not JsonValue sensitiveValue
+                    || !sensitiveValue.TryGetValue<bool>(out var isSensitive)
+                    || isSensitive))
+            {
+                diagnostics.Add(PluginDiagnostic.Error(
+                    "UnsupportedPluginSettingsField",
+                    $"Plugin settings field '{key}' is marked sensitive and cannot be stored as plain plugin configuration.",
+                    pluginId,
+                    path: manifestPath));
+                continue;
+            }
 
             string? mappedType;
             if (entry["type"] is null)

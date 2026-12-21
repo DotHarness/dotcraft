@@ -62,6 +62,10 @@ internal sealed partial class PluginRequestHandler
             }
         }
 
+        var declaresMcp = manifest.Channel == null
+            && (manifest.McpServersPath != null || manifest.InlineMcpServers != null);
+        var mcpSummariesBefore = declaresMcp ? BuildPluginMcpSummaryIndex(RefreshPluginRuntime(), []) : null;
+
         PluginConfigSnapshot snapshot;
         try
         {
@@ -85,17 +89,34 @@ internal sealed partial class PluginRequestHandler
                 .ConfigureAwait(false);
         }
         var changedRegions = new List<string> { ConfigChangeRegions.PluginConfiguration };
-        if (manifest.Channel == null && (manifest.McpServersPath != null || manifest.InlineMcpServers != null))
+        string[] snapshotPluginIds = [];
+        if (declaresMcp)
         {
             await managedPluginRefresher.RefreshMcpAfterConfigChangeAsync(commitToken)
                 .ConfigureAwait(false);
             changedRegions.Add(ConfigChangeRegions.Mcp);
+            var mcpSummariesAfter = BuildPluginMcpSummaryIndex(RefreshPluginRuntime(), []);
+            snapshotPluginIds = FindChangedMcpSummaryPluginIds(mcpSummariesBefore!, mcpSummariesAfter);
+            if (snapshotPluginIds.Length > 0)
+                AdvancePluginSnapshotRevision();
         }
         appConfigMonitor?.NotifyChanged(
             Protocol.AppServer.AppServerMethodNames.PluginConfigMutate,
             changedRegions);
-        return AppServerTypedResult<Contract.PluginConfigSnapshot>.FromResult(MapPluginConfigSnapshot(snapshot));
+        var result = MapPluginConfigSnapshot(snapshot);
+        return snapshotPluginIds.Length > 0
+            ? await WriteWithLifecycleNotificationsAsync(request.Message, result, snapshotPluginIds, commitToken)
+                .ConfigureAwait(false)
+            : AppServerTypedResult<Contract.PluginConfigSnapshot>.FromResult(result);
     }
+
+    private static string[] FindChangedMcpSummaryPluginIds(
+        IReadOnlyDictionary<string, IReadOnlyList<PluginMcpServerSummary>> before,
+        IReadOnlyDictionary<string, IReadOnlyList<PluginMcpServerSummary>> after) =>
+        before.Keys.Union(after.Keys, StringComparer.OrdinalIgnoreCase)
+            .Where(id => !before.GetValueOrDefault(id, []).SequenceEqual(after.GetValueOrDefault(id, [])))
+            .OrderBy(static id => id, StringComparer.Ordinal)
+            .ToArray();
 
     private PluginManifest RequireConfigurablePlugin(string id, string method)
     {

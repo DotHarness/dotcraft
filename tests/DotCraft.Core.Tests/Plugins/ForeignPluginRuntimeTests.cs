@@ -188,7 +188,7 @@ public sealed class ForeignPluginRuntimeTests : IDisposable
               "name": "configurable",
               "userConfig": {
                 "server_url": { "type": "string", "title": "Server URL", "default": "https://mcp.example.test" },
-                "api_token": { "type": "string", "title": "API Token", "sensitive": true },
+                "workspace_dir": { "type": "directory", "title": "Workspace Directory" },
                 "retries": { "type": "number", "default": 3, "min": 0, "max": 10 },
                 "verbose": { "type": "boolean", "default": false }
               }
@@ -201,7 +201,7 @@ public sealed class ForeignPluginRuntimeTests : IDisposable
                   "type": "http",
                   "url": "${user_config.server_url}/api/mcp",
                   "headers": {
-                    "Authorization": "Bearer ${user_config.api_token}",
+                    "X-Workspace": "${user_config.workspace_dir}",
                     "X-Retries": "${user_config.retries}",
                     "X-Verbose": "${user_config.verbose}"
                   }
@@ -223,7 +223,7 @@ public sealed class ForeignPluginRuntimeTests : IDisposable
         Assert.DoesNotContain(unconfiguredDiagnostics, d => d.Severity != PluginDiagnosticSeverity.Info);
 
         new PluginConfigStore(paths).Mutate(manifest, "personal", [
-            new PluginConfigMutation("set", "api_token", JsonSerializer.SerializeToElement("secret-token"))
+            new PluginConfigMutation("set", "workspace_dir", JsonSerializer.SerializeToElement("/srv/project"))
         ]);
 
         var configured = PluginMcpServerResolver.LoadEffectiveServers(config, paths, out var configuredDiagnostics);
@@ -231,9 +231,25 @@ public sealed class ForeignPluginRuntimeTests : IDisposable
         var server = Assert.Single(configured);
         Assert.Equal("configurable:remote", server.Name);
         Assert.Equal("https://mcp.example.test/api/mcp", server.Url);
-        Assert.Equal("Bearer secret-token", server.Headers["Authorization"]);
+        Assert.Equal("/srv/project", server.Headers["X-Workspace"]);
         Assert.Equal("3", server.Headers["X-Retries"]);
         Assert.Equal("false", server.Headers["X-Verbose"]);
+
+        var sensitiveRoot = Path.Combine(_root, "sensitive-plugin");
+        WriteJson(Path.Combine(sensitiveRoot, ".claude-plugin", "plugin.json"), """
+            {
+              "name": "sensitive-plugin",
+              "userConfig": {
+                "api_token": { "type": "string", "sensitive": true }
+              }
+            }
+            """);
+        WriteJson(Path.Combine(sensitiveRoot, ".mcp.json"), """
+            { "mcpServers": { "remote": { "type": "http", "url": "https://mcp.example.test/api/mcp" } } }
+            """);
+        var sensitiveResult = PluginManifestParser.Load(sensitiveRoot);
+        Assert.Null(sensitiveResult.Manifest);
+        Assert.Contains(sensitiveResult.Diagnostics, d => d.Code == "UnsupportedPluginSettingsField");
     }
 
     public void Dispose()

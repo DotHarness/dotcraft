@@ -219,14 +219,27 @@ internal static class PluginVariables
         return output.ToString();
     }
 
-    public static IReadOnlyDictionary<string, string> ReadUserConfigValues(JsonElement value)
+    public static bool IsScalarSettingType(string type) =>
+        type is "text" or "textarea" or "number" or "bool" or "select";
+
+    public static IReadOnlyDictionary<string, string> ReadUserConfigValues(
+        JsonElement value,
+        PluginSettingsSchema schema)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (value.ValueKind != JsonValueKind.Object)
             return result;
 
+        var scalarKeys = schema.Fields
+            .Where(field => IsScalarSettingType(field.Type))
+            .Select(field => field.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         foreach (var property in value.EnumerateObject())
         {
+            if (!scalarKeys.Contains(property.Name))
+                continue;
+
             string? text = property.Value.ValueKind switch
             {
                 JsonValueKind.String => property.Value.GetString(),

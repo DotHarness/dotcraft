@@ -102,7 +102,7 @@ paths are not expanded again, and unknown placeholders remain literal. Arguments
 values otherwise remain opaque, without path normalization or shell escaping. Only path fields
 such as `cwd` are normalized after expansion. Host path variables (`${PLUGIN_ROOT}`, `${PLUGIN_DATA}`, `${DOTCRAFT_BIN}`) are not expanded in HTTP URLs, headers, environment variable names, or workspace MCP declarations.
 
-Plugin MCP declarations may reference declared plugin settings (§2.5) with `${user_config.<key>}` in stdio `command`, `arguments`, `environmentVariables` values, and `cwd`, and in HTTP `url` and `headers` values. Setting key lookup is case-insensitive and single-pass: inserted values are not expanded again. When a referenced setting is missing or empty, the server is omitted from effective runtime servers instead of connecting with an unresolved placeholder, and an undeclared key emits a warning diagnostic. Mutating plugin configuration refreshes effective plugin MCP servers and active MCP runtimes when the plugin declares MCP servers.
+Plugin MCP declarations may reference declared scalar plugin settings (`text`, `textarea`, `number`, `bool`, `select`) (§2.5) with `${user_config.<key>}` in stdio `command`, `arguments`, `environmentVariables` values, and `cwd`, and in HTTP `url` and `headers` values. Setting key lookup is case-insensitive and single-pass: inserted values are not expanded again. When a referenced setting is missing or empty, the server is omitted from effective runtime servers instead of connecting with an unresolved placeholder, and an undeclared or non-scalar key emits a warning diagnostic. Mutating plugin configuration refreshes effective plugin MCP servers and active MCP runtimes when the plugin declares MCP servers, and invalidates the plugin snapshot when MCP activation summaries change.
 
 Plugin stdio processes receive `PLUGIN_ROOT` and `PLUGIN_DATA` as environment variables. These
 host-owned values take precedence over declared values and host environment forwarding, including
@@ -298,7 +298,7 @@ Codex, Claude Code, and Cursor manifests share one shape:
 | `skills` | One manifest-relative path or a list of them. Defaults to `./skills/`. |
 | `mcpServers` | A manifest-relative path or an inline server map. Defaults to `./.mcp.json`. |
 | `hooks` | The forms in §2.3, with the same defaults. |
-| `userConfig` | Maps each entry onto a plugin settings field (§2.5): `string`, `directory`, and `file` map to `text`, `number` maps to `number`, and `boolean` maps to `bool`, preserving `title`, `description`, `default`, `min`, and `max`. |
+| `userConfig` | Maps each non-sensitive entry onto a plugin settings field (§2.5): `string`, `directory`, and `file` map to `text`, `number` maps to `number`, and `boolean` maps to `bool`, preserving `title`, `description`, `default`, `min`, and `max`. Entries marked `sensitive: true` are rejected rather than downgraded to plain configuration. |
 
 An Agent Plugins manifest declares metadata (`name`, `version`, `description`, `author`,
 `homepage`, `keywords`), and its plugin contributes `./skills/`, `./mcp.json`, and the §2.3 default hook files when they exist.

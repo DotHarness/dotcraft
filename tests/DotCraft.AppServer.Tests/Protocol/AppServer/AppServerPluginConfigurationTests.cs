@@ -103,7 +103,7 @@ public sealed partial class AppServerPluginManagementTests
             new { includeDisabled = true }));
         using var listResponse = await harness.Transport.ReadNextSentAsync();
         AppServerTestHarness.AssertIsSuccessResponse(listResponse);
-        Assert.Contains(
+        Assert.Single(
             listResponse.RootElement.GetProperty("result").GetProperty("diagnostics").EnumerateArray(),
             diagnostic => diagnostic.GetProperty("code").GetString() == DotCraft.Plugins.PluginConfigStore.NamespaceInvalid
                           && diagnostic.GetProperty("pluginId").GetString() == "config-sample");
@@ -165,18 +165,22 @@ public sealed partial class AppServerPluginManagementTests
             Assert.Empty(initialMcp.RootElement.GetProperty("result").GetProperty("servers").EnumerateArray());
         }
 
+        long initialRevision;
         await harness.ExecuteRequestAsync(harness.BuildRequest(
             DotCraft.Protocol.AppServer.AppServerMethodNames.PluginList,
             new { includeDisabled = true }));
         using (var initialPlugins = await harness.Transport.ReadNextSentAsync())
         {
             AppServerTestHarness.AssertIsSuccessResponse(initialPlugins);
-            var plugin = initialPlugins.RootElement.GetProperty("result").GetProperty("plugins").EnumerateArray()
+            var result = initialPlugins.RootElement.GetProperty("result");
+            initialRevision = result.GetProperty("snapshotRevision").GetInt64();
+            var plugin = result.GetProperty("plugins").EnumerateArray()
                 .Single(entry => entry.GetProperty("id").GetString() == "dynamic-mcp");
             var summary = Assert.Single(plugin.GetProperty("mcpServers").EnumerateArray());
             Assert.False(summary.GetProperty("active").GetBoolean());
         }
 
+        long activatedRevision;
         var changes = new List<AppConfigChangedEventArgs>();
         harness.Monitor.Changed += OnChanged;
         try
@@ -196,6 +200,18 @@ public sealed partial class AppServerPluginManagementTests
             using (var mutateResponse = await harness.Transport.ReadNextSentAsync())
             {
                 AppServerTestHarness.AssertIsSuccessResponse(mutateResponse);
+            }
+            using (var snapshotNotification = await harness.Transport.ReadNextSentAsync())
+            {
+                Assert.Equal(
+                    DotCraft.Protocol.AppServer.AppServerMethodNames.PluginSnapshotUpdated,
+                    snapshotNotification.RootElement.GetProperty("method").GetString());
+                var parameters = snapshotNotification.RootElement.GetProperty("params");
+                activatedRevision = parameters.GetProperty("snapshotRevision").GetInt64();
+                Assert.True(activatedRevision > initialRevision);
+                Assert.Equal(
+                    "dynamic-mcp",
+                    Assert.Single(parameters.GetProperty("pluginIds").EnumerateArray()).GetString());
             }
 
             var change = Assert.Single(changes);
@@ -224,7 +240,9 @@ public sealed partial class AppServerPluginManagementTests
         using (var activePlugins = await harness.Transport.ReadNextSentAsync())
         {
             AppServerTestHarness.AssertIsSuccessResponse(activePlugins);
-            var plugin = activePlugins.RootElement.GetProperty("result").GetProperty("plugins").EnumerateArray()
+            var result = activePlugins.RootElement.GetProperty("result");
+            Assert.Equal(activatedRevision, result.GetProperty("snapshotRevision").GetInt64());
+            var plugin = result.GetProperty("plugins").EnumerateArray()
                 .Single(entry => entry.GetProperty("id").GetString() == "dynamic-mcp");
             var summary = Assert.Single(plugin.GetProperty("mcpServers").EnumerateArray());
             Assert.True(summary.GetProperty("active").GetBoolean());
@@ -241,6 +259,17 @@ public sealed partial class AppServerPluginManagementTests
         using (var clearResponse = await harness.Transport.ReadNextSentAsync())
         {
             AppServerTestHarness.AssertIsSuccessResponse(clearResponse);
+        }
+        using (var clearedNotification = await harness.Transport.ReadNextSentAsync())
+        {
+            Assert.Equal(
+                DotCraft.Protocol.AppServer.AppServerMethodNames.PluginSnapshotUpdated,
+                clearedNotification.RootElement.GetProperty("method").GetString());
+            var parameters = clearedNotification.RootElement.GetProperty("params");
+            Assert.True(parameters.GetProperty("snapshotRevision").GetInt64() > activatedRevision);
+            Assert.Equal(
+                "dynamic-mcp",
+                Assert.Single(parameters.GetProperty("pluginIds").EnumerateArray()).GetString());
         }
 
         await harness.ExecuteRequestAsync(harness.BuildRequest(

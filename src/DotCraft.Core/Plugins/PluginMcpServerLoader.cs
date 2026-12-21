@@ -103,7 +103,7 @@ public static class PluginMcpServerLoader
 
                 if (missingKeys.Count > 0)
                 {
-                    ReportUndeclaredUserConfigKeys(missingKeys, manifest, diagnostics, path);
+                    ReportInvalidUserConfigKeys(missingKeys, manifest, diagnostics, path);
                     continue;
                 }
             }
@@ -126,14 +126,23 @@ public static class PluginMcpServerLoader
 
         try
         {
-            return PluginVariables.ReadUserConfigValues(configStore.Get(manifest).Value);
+            return PluginVariables.ReadUserConfigValues(configStore.Get(manifest).Value, manifest.Settings);
         }
         catch (PluginConfigException exception)
         {
-            diagnostics.Add(PluginDiagnostic.Error(exception.Code, exception.Message, manifest.Id));
+            if (!diagnostics.Any(d => d.Severity == PluginDiagnosticSeverity.Error
+                && d.PluginId == manifest.Id
+                && d.Code == exception.Code
+                && d.Message == exception.Message))
+            {
+                diagnostics.Add(PluginDiagnostic.Error(exception.Code, exception.Message, manifest.Id));
+            }
             return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         }
     }
+
+    internal static bool HasUserConfigReferences(McpServerConfig server) =>
+        CollectReferencedUserConfigKeys(server).Count > 0;
 
     internal static bool HasUnresolvedUserConfig(
         McpServerConfig server,
@@ -278,23 +287,32 @@ public static class PluginMcpServerLoader
     {
         var referenced = CollectReferencedUserConfigKeys(server);
         if (referenced.Count > 0)
-            ReportUndeclaredUserConfigKeys(referenced, manifest, diagnostics, path);
+            ReportInvalidUserConfigKeys(referenced, manifest, diagnostics, path);
     }
 
-    private static void ReportUndeclaredUserConfigKeys(
+    private static void ReportInvalidUserConfigKeys(
         IEnumerable<string> keys,
         PluginManifest manifest,
         List<PluginDiagnostic> diagnostics,
         string? path)
     {
         var declared = manifest.Settings?.Fields
-            .Select(field => field.Key)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(field => field.Key, StringComparer.OrdinalIgnoreCase);
 
         foreach (var key in keys)
         {
-            if (declared is not null && declared.Contains(key))
+            if (declared is not null && declared.TryGetValue(key, out var field))
+            {
+                if (PluginVariables.IsScalarSettingType(field.Type))
+                    continue;
+
+                diagnostics.Add(PluginDiagnostic.Warning(
+                    "UnresolvedPluginMcpSetting",
+                    $"Plugin MCP server setting '${{user_config.{key}}}' has unsupported type '{field.Type}'. Only scalar settings can be expanded.",
+                    manifest.Id,
+                    path: path));
                 continue;
+            }
 
             diagnostics.Add(PluginDiagnostic.Warning(
                 "UnresolvedPluginMcpSetting",
