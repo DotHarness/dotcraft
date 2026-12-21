@@ -95,6 +95,7 @@ import { SettingsViewSkeleton } from './components/settings/SettingsSkeleton'
 import { scheduleIdlePrefetch } from './core/idlePrefetch'
 import { CreatorFeatureGuide } from './components/featureGuides/guides'
 import { WhatsNewFeatureGuide } from './components/featureGuides/WhatsNewFeatureGuide'
+import { DailyCheckInDialog } from './components/pet/DailyCheckInDialog'
 import { registerConductorPrewarmer, startConductorPrewarm } from './components/conductor/conductorPrewarm'
 import { startConductorProactive } from './components/conductor/conductorProactive'
 import { useFeatureGuideStore } from './stores/featureGuideStore'
@@ -1418,6 +1419,7 @@ export function App(): JSX.Element {
         <FindOverlay />
         {showMainWorkspaceUi && <CreatorFeatureGuide />}
         {showMainWorkspaceUi && <WhatsNewFeatureGuide />}
+        {showMainWorkspaceUi && <DailyCheckInDialog />}
         <McpElicitationHost />
         <DesktopToolConfirmHost />
       </>

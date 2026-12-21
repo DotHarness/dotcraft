@@ -43,5 +43,14 @@ describe('resolvePetSettings', () => {
     expect(normalizePetSetting({ autoCollect: true })).toMatchObject({ autoCollect: true })
     expect(normalizePetSetting({ palette: 3 })).toMatchObject({ palette: 3 })
     expect(normalizePetSetting({ drops: { tokens: 50 } })?.drops.tokens).toBe(50)
+    expect(normalizePetSetting({ checkIn: { lastClaimedDate: '2026-12-22', streak: 3, lastItem: 'crown' } })?.checkIn)
+      .toEqual({ lastClaimedDate: '2026-12-22', streak: 3, lastItem: 'crown' })
+  })
+
+  it('sanitizes malformed daily check-in records', () => {
+    expect(resolvePetSettings({ checkIn: { lastClaimedDate: 'bad', streak: 3, lastItem: 'crown' } }).checkIn)
+      .toEqual(DEFAULT_PET_SETTINGS.checkIn)
+    expect(resolvePetSettings({ checkIn: { lastClaimedDate: '2026-12-22', streak: 99, lastItem: 'crown' } }).checkIn)
+      .toEqual({ lastClaimedDate: '2026-12-22', streak: 7, lastItem: 'crown' })
   })
 })

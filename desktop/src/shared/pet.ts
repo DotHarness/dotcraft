@@ -13,6 +13,12 @@ export interface PetDropProgress {
   featuredFinds: number
 }
 
+export interface PetCheckInProgress {
+  lastClaimedDate: string | null
+  streak: number
+  lastItem: ItemId | null
+}
+
 export interface PetSettings {
   visible: boolean
   customization: boolean
@@ -23,6 +29,7 @@ export interface PetSettings {
   /** Copies owned per item, including the worn one. */
   bag: Partial<Record<ItemId, number>>
   drops: PetDropProgress
+  checkIn: PetCheckInProgress
 }
 
 export const PET_SLOTS: readonly Slot[] = ['head', 'face', 'hand', 'back', 'skin']
@@ -36,6 +43,8 @@ const BAG_MAX_ENTRIES = 500
 const BAG_MAX_COUNT = 9999
 /** The renderer validates ids against the registry, so main only keeps the shape sane. */
 const ID_PATTERN = /^[a-z0-9-]{1,40}$/
+const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+const CHECK_IN_MAX_STREAK = 7
 
 const EMPTY_PET_OUTFIT: PetOutfit = { head: 'none', face: 'none', hand: 'none', back: 'none', skin: 'none' }
 export const DEFAULT_PET_SETTINGS: PetSettings = {
@@ -48,6 +57,9 @@ export const DEFAULT_PET_SETTINGS: PetSettings = {
   drops: {
     runtimeMs: 0, tokens: 0, found: 0, last: null,
     collected: [], duplicates: 0, featuredSeries: FEATURED_GROUP, featuredFinds: 0
+  },
+  checkIn: {
+    lastClaimedDate: null, streak: 0, lastItem: null
   }
 }
 
@@ -118,6 +130,22 @@ function normalizePetDrops(raw: unknown): PetDropProgress {
   }
 }
 
+function normalizePetCheckIn(raw: unknown): PetCheckInProgress {
+  const source = record(raw)
+  if (!source) return { ...DEFAULT_PET_SETTINGS.checkIn }
+  const date = typeof source.lastClaimedDate === 'string' && DATE_KEY_PATTERN.test(source.lastClaimedDate)
+    ? source.lastClaimedDate
+    : null
+  if (!date) return { ...DEFAULT_PET_SETTINGS.checkIn }
+  const streak = wholeNumber(source.streak, CHECK_IN_MAX_STREAK)
+  if (streak === 0) return { ...DEFAULT_PET_SETTINGS.checkIn }
+  return {
+    lastClaimedDate: date,
+    streak,
+    lastItem: itemId(source.lastItem)
+  }
+}
+
 export function resolvePetSettings(raw: unknown): PetSettings {
   const source = record(raw) ?? {}
   return {
@@ -127,7 +155,8 @@ export function resolvePetSettings(raw: unknown): PetSettings {
     palette: normalizePetPalette(source.palette),
     outfit: normalizePetOutfit(source.outfit),
     bag: normalizePetBag(source.bag),
-    drops: normalizePetDrops(source.drops)
+    drops: normalizePetDrops(source.drops),
+    checkIn: normalizePetCheckIn(source.checkIn)
   }
 }
 

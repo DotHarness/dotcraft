@@ -3,6 +3,8 @@ import { DecorationSwatch } from '@dotcraft/avatar/react'
 import { itemOf, rarityMeta, type ItemId, type Rarity } from '@dotcraft/avatar'
 import { useT } from '../../../contexts/LocaleContext'
 import type { MessageKey } from '../../../../shared/locales'
+import { localDateKey, resolveDailyCheckInStatus } from '../../../../shared/dailyCheckIn'
+import { useDailyCheckInStore } from '../../../pet/dailyCheckInStore'
 import { registerGiftStage, useGiftStore } from '../../../pet/giftStore'
 import { usePetStore } from '../../../pet/petStore'
 import { prefersReducedMotion } from '../../../utils/appearance'
@@ -71,7 +73,22 @@ export function ComposerGiftStack() {
   const open = useGiftStore((state) => state.open)
   const dismiss = useGiftStore((state) => state.dismiss)
   const wear = usePetStore((state) => state.wear)
+  const petHydrated = usePetStore((state) => state.hydrated)
+  const petSettings = usePetStore((state) => state.settings)
+  const dailyOpen = useDailyCheckInStore((state) => state.open)
+  const dailyDismissedDate = useDailyCheckInStore((state) => state.dismissedDate)
+  const openDailyDialog = useDailyCheckInStore((state) => state.openDialog)
   const [, bumpSettled] = useState(0)
+
+  const todayKey = localDateKey()
+  const dailyStatus = resolveDailyCheckInStatus(petSettings.checkIn, todayKey)
+  const showWaitingDailyGift =
+    petHydrated &&
+    petSettings.visible &&
+    petSettings.customization &&
+    !dailyStatus.claimedToday &&
+    !dailyOpen &&
+    dailyDismissedDate === todayKey
 
   const stackRef = useRef<HTMLDivElement>(null)
   const slotRefs = useRef(new Map<number, HTMLButtonElement>())
@@ -156,6 +173,21 @@ export function ComposerGiftStack() {
 
   return (
     <div ref={stackRef} className={styles.stack}>
+      {showWaitingDailyGift && (
+        <button
+          type="button"
+          className={styles.gift}
+          data-rarity={dailyStatus.floorRarity}
+          style={{ '--gift-rarity': rarityMeta[dailyStatus.floorRarity].color } as CSSProperties}
+          aria-label={t('pet.dailyCheckIn.waitingGift')}
+          title={t('pet.dailyCheckIn.waitingGift')}
+          onClick={openDailyDialog}
+        >
+          <span className={styles.flight}>
+            <GiftBox />
+          </span>
+        </button>
+      )}
       {shown.map((gift, index) => {
         const rarity = itemOf(gift.id).rarity
         const arriving = !settled.has(gift.key)

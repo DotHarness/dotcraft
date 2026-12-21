@@ -1,6 +1,8 @@
 import { create } from 'zustand'
-import { itemOf, type Appearance, type ItemId, type Slot } from '@dotcraft/avatar'
+import { itemOf, type Appearance, type ItemId, type Rarity, type Slot } from '@dotcraft/avatar'
+import { resolveDailyCheckInStatus } from '../../shared/dailyCheckIn'
 import { DEFAULT_PET_SETTINGS, type PetSettings } from '../../shared/pet'
+import { recordDailyCheckIn, rollDailyCheckInGift, type DailyGiftRoll } from './dailyCheckInModel'
 import {
   FIND_RUNTIME_MS, appearanceOf, clearSlot, exchangeItems, findReady, recordFind, rollExchange, rollFind, sanitizePetSettings, trayValid, wearItem,
   type Random
@@ -22,6 +24,7 @@ interface PetState {
   takeOff(slot: Slot): void
   exchange(tray: readonly ItemId[]): ItemId | null
   advance(runtimeMs: number, tokens: number, random?: Random): ItemId | null
+  claimDailyCheckIn(todayKey: string, random?: Random, forcedRarity?: Rarity): DailyGiftRoll | null
 }
 
 export const usePetStore = create<PetState>((set, get) => {
@@ -68,6 +71,15 @@ export const usePetStore = create<PetState>((set, get) => {
       const id = rollFind(drops, random)
       commit(recordFind({ ...settings, drops }, id))
       return id
+    },
+    claimDailyCheckIn(todayKey, random = Math.random, forcedRarity) {
+      const settings = get().settings
+      if (!get().hydrated || !settings.customization) return null
+      const status = resolveDailyCheckInStatus(settings.checkIn, todayKey)
+      if (status.claimedToday) return null
+      const roll = rollDailyCheckInGift(status.day, new Set(settings.drops.collected), random, forcedRarity)
+      commit(recordDailyCheckIn(settings, roll.itemId, todayKey, status.day))
+      return roll
     }
   }
 })

@@ -53,7 +53,10 @@ export function sanitizePetSettings(settings: PetSettings): PetSettings {
   }
   const last = knownItem(settings.drops.last) ? settings.drops.last : null
   if (last) collected.add(last)
-  return { ...settings, bag, outfit: ownedOnly(sanitizeOutfit(settings.outfit), bag), drops: { ...settings.drops, last, collected: [...collected] } }
+  const checkInItem = knownItem(settings.checkIn.lastItem) ? settings.checkIn.lastItem : null
+  if (checkInItem) collected.add(checkInItem)
+  const checkIn = { ...settings.checkIn, lastItem: checkInItem }
+  return { ...settings, bag, outfit: ownedOnly(sanitizeOutfit(settings.outfit), bag), drops: { ...settings.drops, last, collected: [...collected] }, checkIn }
 }
 
 export function safeAppearance(appearance: Appearance): Appearance {
