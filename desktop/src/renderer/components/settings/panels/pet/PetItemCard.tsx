@@ -5,8 +5,9 @@ import type { MessageKey } from '../../../../../shared/locales'
 import { useT } from '../../../../contexts/LocaleContext'
 import { useTransientOverlay } from '../../../../hooks/useTransientOverlay'
 import { DETAILS_CARD_CLOSE_DELAY_MS, DETAILS_CARD_OPEN_DELAY_MS } from '../../../sidebar/SidebarEntryDetailsCard'
+import { PET_SLOT_ICONS } from './PetIcon'
 
-const CARD_WIDTH = 240
+const CARD_WIDTH = 256
 const GAP = 8
 const VIEWPORT_PADDING = 8
 
@@ -33,6 +34,7 @@ export function PetItemButton({ item: id, onMouseEnter, onMouseLeave, onFocus, o
   }, [visible, id, anchorRef, overlayRef])
 
   const item = itemOf(id)
+  const SlotIcon = PET_SLOT_ICONS[item.slot]
   const style = { left: position.left, top: position.top, width: CARD_WIDTH, '--pet-rarity': rarityMeta[item.rarity].color } as CSSProperties
   return (
     <>
@@ -49,11 +51,15 @@ export function PetItemButton({ item: id, onMouseEnter, onMouseLeave, onFocus, o
       </button>
       {visible && createPortal(
         <div ref={overlayRef} role="tooltip" className="pet-item-card" style={style}>
-          <span className="pet-item-card-name">{t(`pet.item.${id}.name` as MessageKey)}</span>
+          <div className="pet-item-card-header">
+            <span className="pet-item-card-name">{t(`pet.item.${id}.name` as MessageKey)}</span>
+            <span className="pet-item-card-slot">
+              <SlotIcon size={12} strokeWidth={1.8} aria-hidden="true" />
+              <span>{t(`settings.pet.slot.${item.slot}` as MessageKey)}</span>
+            </span>
+          </div>
           <span className="pet-settings-rarity-word">{t(`settings.pet.rarity.${item.rarity}` as MessageKey)}</span>
-          <span className="pet-item-card-feature">
-            {t(`settings.pet.slot.${item.slot}` as MessageKey)} · {t(`pet.item.${id}.feature` as MessageKey)}
-          </span>
+          <span className="pet-item-card-feature">{t(`pet.item.${id}.feature` as MessageKey)}</span>
         </div>,
         document.body
       )}

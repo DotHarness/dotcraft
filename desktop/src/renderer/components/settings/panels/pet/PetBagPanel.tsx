@@ -6,8 +6,10 @@ import type { MessageKey } from '../../../../../shared/locales'
 import type { PetSettings } from '../../../../../shared/pet'
 import { useT } from '../../../../contexts/LocaleContext'
 import { addToTray, bagEntries, isWorn } from '../../../../pet/petModel'
+import { ActionTooltip } from '../../../ui/ActionTooltip'
 import { Button } from '../../../ui/Button'
 import { ContextMenu, type ContextMenuPosition } from '../../../ui/ContextMenu'
+import { PET_FILTER_ICONS } from './PetIcon'
 import { PetItemButton } from './PetItemCard'
 
 interface PetBagPanelProps {
@@ -41,11 +43,23 @@ export function PetBagPanel({ settings, tray, onToggle, onTryOn, onAddToTray }: 
   return (
     <div className="pet-settings-bag">
       <div className="pet-settings-filters" role="group" aria-label={t('settings.pet.bag.filter')}>
-        {FILTERS.map((option) => (
-          <Button key={option} size="sm" variant={filter === option ? 'secondary' : 'ghost'} aria-pressed={filter === option} onClick={() => setFilter(option)}>
-            {t(FILTER_KEYS[option])}
-          </Button>
-        ))}
+        {FILTERS.map((option) => {
+          const Icon = PET_FILTER_ICONS[option]
+          const optionLabel = t(FILTER_KEYS[option])
+          return (
+            <ActionTooltip key={option} label={optionLabel} placement="top">
+              <Button
+                size="iconSm"
+                variant={filter === option ? 'secondary' : 'ghost'}
+                aria-label={optionLabel}
+                aria-pressed={filter === option}
+                onClick={() => setFilter(option)}
+              >
+                <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
+              </Button>
+            </ActionTooltip>
+          )
+        })}
       </div>
       <div className="pet-settings-bag-scroll dc-scrollbar-stable">
         <div className="pet-settings-tiles" style={{ '--pet-columns': COLUMNS } as CSSProperties} onMouseLeave={() => onTryOn(null)}>

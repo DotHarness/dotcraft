@@ -15,7 +15,7 @@
 
 .pet-settings-bag { --pet-tile: calc(74px + var(--type-hint-line-height)); display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .pet-settings-bag-scroll { box-sizing: content-box; height: calc(2 * var(--pet-tile) + 8px); overflow-y: auto; margin: -2px; padding: 2px 5px 2px 2px; }
-.pet-settings-filters { display: flex; flex-wrap: wrap; gap: 4px; }
+.pet-settings-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .pet-settings-tiles { display: grid; grid-template-columns: repeat(var(--pet-columns), minmax(0, 1fr)); grid-auto-rows: var(--pet-tile); gap: 8px; }
 .pet-settings-slot { border: 1px dashed var(--border-default); border-radius: 8px; }
 .pet-settings-tile { --pet-glow: 0%; position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 14px 6px 10px; overflow: hidden; border: 0; border-radius: 8px; background: var(--bg-tertiary); color: var(--text-primary); cursor: var(--cursor-interaction); }
@@ -51,8 +51,10 @@
 .pet-settings-tray-slot[data-rarity='rare'] { --pet-glow: 30%; }
 .pet-settings-tray-slot[data-rarity='epic'] { --pet-glow: 38%; }
 .pet-settings-tray-slot[data-rarity='legendary'] { --pet-glow: 46%; }
-.pet-item-card { position: fixed; z-index: var(--z-tooltip); box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 10px; background: var(--glass-surface-strong); color: var(--text-primary); box-shadow: var(--tooltip-shadow); pointer-events: none; }
-.pet-item-card-name { font-weight: 600; overflow-wrap: anywhere; }
+.pet-item-card { position: fixed; z-index: var(--z-tooltip); box-sizing: border-box; display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 10px; background: var(--glass-surface-strong); color: var(--text-primary); box-shadow: var(--tooltip-shadow); pointer-events: none; }
+.pet-item-card-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.pet-item-card-name { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.pet-item-card-slot { display: inline-flex; flex-shrink: 0; align-items: center; gap: 4px; padding-top: 2px; color: var(--text-secondary); font-size: var(--type-hint-size); line-height: var(--type-hint-line-height); white-space: nowrap; }
 .pet-item-card-feature { color: var(--text-secondary); font-size: var(--type-secondary-size); line-height: var(--type-secondary-line-height); }
 .pet-find-art { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 8px; line-height: 0; background: radial-gradient(72% 72% at 50% 50%, color-mix(in srgb, var(--pet-rarity) var(--pet-glow, 0%), transparent), transparent 80%); }
 .pet-find-art[data-rarity='uncommon'] { --pet-glow: 40%; }
