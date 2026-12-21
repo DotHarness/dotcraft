@@ -100,8 +100,9 @@ Plugin stdio MCP declarations expand `${PLUGIN_ROOT}` (absolute plugin root),
 `environmentVariables` values, and `cwd`. Expansion is case-sensitive and single-pass: inserted
 paths are not expanded again, and unknown placeholders remain literal. Arguments and environment
 values otherwise remain opaque, without path normalization or shell escaping. Only path fields
-such as `cwd` are normalized after expansion. HTTP URLs, headers, environment variable names,
-and workspace MCP declarations are not expanded.
+such as `cwd` are normalized after expansion. Host path variables (`${PLUGIN_ROOT}`, `${PLUGIN_DATA}`, `${DOTCRAFT_BIN}`) are not expanded in HTTP URLs, headers, environment variable names, or workspace MCP declarations.
+
+Plugin MCP declarations may reference declared plugin settings (§2.5) with `${user_config.<key>}` in stdio `command`, `arguments`, `environmentVariables` values, and `cwd`, and in HTTP `url` and `headers` values. Setting key lookup is case-insensitive and single-pass: inserted values are not expanded again. When a referenced setting is missing or empty, the server is omitted from effective runtime servers instead of connecting with an unresolved placeholder, and an undeclared key emits a warning diagnostic. Mutating plugin configuration refreshes effective plugin MCP servers and active MCP runtimes when the plugin declares MCP servers.
 
 Plugin stdio processes receive `PLUGIN_ROOT` and `PLUGIN_DATA` as environment variables. These
 host-owned values take precedence over declared values and host environment forwarding, including
@@ -119,7 +120,7 @@ Effective MCP merge rules:
 - Enabled plugin servers are added as read-only runtime entries with origin metadata (`kind=plugin`, `pluginId`, display name, declared server name).
 - A plugin runtime name that conflicts with a workspace server or a higher-priority plugin server is marked shadowed and not connected.
 - `mcp/list` returns the effective runtime view. Workspace config writes (`mcp/upsert`, `mcp/remove`) never persist plugin-origin servers; clients may edit or delete only workspace-origin entries.
-- A plugin server's own settings use the MCP settings extension ([Tool Architecture §12.4](tools-architecture.md#124-settings-extension)). The server stores them; plugin configuration (§2.5) is not passed to MCP servers.
+- A plugin server's own settings use the MCP settings extension ([Tool Architecture §12.4](tools-architecture.md#124-settings-extension)). Plugin configuration (§2.5) reaches MCP declarations only through explicit `${user_config.<key>}` substitutions.
 - Plugin MCP startup is non-fatal. Failures are reported through MCP runtime status (`mcpServerStatus/list` / `mcpServer/startupStatus/updated`) and diagnostics and never block plugin discovery, AppServer readiness, or client connection. Plugin tools follow the [thread catalog and startup rules](tools-architecture.md#122-runtime-and-control-surface).
 
 ### 2.3 Hooks
@@ -297,6 +298,7 @@ Codex, Claude Code, and Cursor manifests share one shape:
 | `skills` | One manifest-relative path or a list of them. Defaults to `./skills/`. |
 | `mcpServers` | A manifest-relative path or an inline server map. Defaults to `./.mcp.json`. |
 | `hooks` | The forms in §2.3, with the same defaults. |
+| `userConfig` | Maps each entry onto a plugin settings field (§2.5): `string`, `directory`, and `file` map to `text`, `number` maps to `number`, and `boolean` maps to `bool`, preserving `title`, `description`, `default`, `min`, and `max`. |
 
 An Agent Plugins manifest declares metadata (`name`, `version`, `description`, `author`,
 `homepage`, `keywords`), and its plugin contributes `./skills/`, `./mcp.json`, and the §2.3 default hook files when they exist.
@@ -312,7 +314,7 @@ each produce `UnsupportedPluginContribution` naming the field, and other unknown
 ignored. Those contributions depend on the publishing
 agent's own runtime or account, for example `apps`, which binds connectors that only that agent's
 service can reach. A plugin read from another agent's manifest never contributes Desktop modules,
-.NET extensions, channels, Dynamic Workflows, LSP servers, or settings, because those contracts
+.NET extensions, channels, Dynamic Workflows, or LSP servers, because those contracts
 exist only in the DotCraft manifest. Interface metadata alone is not a contribution for these
 plugins, so one that offers only unsupported contributions is not loaded. Skill files are read
 unchanged.

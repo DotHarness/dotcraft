@@ -84,9 +84,16 @@ internal sealed partial class PluginRequestHandler
             await dotnetRuntime.ReconcileAfterMutationAsync(manifest.Id, commitToken)
                 .ConfigureAwait(false);
         }
+        var changedRegions = new List<string> { ConfigChangeRegions.PluginConfiguration };
+        if (manifest.Channel == null && (manifest.McpServersPath != null || manifest.InlineMcpServers != null))
+        {
+            await managedPluginRefresher.RefreshMcpAfterConfigChangeAsync(commitToken)
+                .ConfigureAwait(false);
+            changedRegions.Add(ConfigChangeRegions.Mcp);
+        }
         appConfigMonitor?.NotifyChanged(
             Protocol.AppServer.AppServerMethodNames.PluginConfigMutate,
-            [ConfigChangeRegions.PluginConfiguration]);
+            changedRegions);
         return AppServerTypedResult<Contract.PluginConfigSnapshot>.FromResult(MapPluginConfigSnapshot(snapshot));
     }
 

@@ -32,9 +32,17 @@ public static class PluginMcpServerLoader
         var userDataPath = string.IsNullOrWhiteSpace(config.GlobalConfigPath)
             ? null : Path.GetDirectoryName(config.GlobalConfigPath);
         var paths = DotCraftPaths.Create(workspacePath, botPath, userDataPath);
+        var configStore = new PluginConfigStore(paths);
         var servers = new List<McpServerConfig>();
         foreach (var plugin in discovery.Plugins)
-            servers.AddRange(LoadPluginServers(plugin, allDiagnostics, PluginDataPaths.Resolve(paths, plugin.Manifest.Id)));
+        {
+            var userConfig = ReadUserConfig(configStore, plugin.Manifest, allDiagnostics);
+            servers.AddRange(LoadPluginServers(
+                plugin,
+                allDiagnostics,
+                PluginDataPaths.Resolve(paths, plugin.Manifest.Id),
+                userConfig));
+        }
 
         diagnostics = allDiagnostics;
         return servers;
@@ -43,7 +51,8 @@ public static class PluginMcpServerLoader
     public static IReadOnlyList<McpServerConfig> LoadPluginServers(
         DiscoveredPlugin plugin,
         List<PluginDiagnostic> diagnostics,
-        string? pluginDataPath = null)
+        string? pluginDataPath = null,
+        IReadOnlyDictionary<string, string>? userConfig = null)
     {
         var manifest = plugin.Manifest;
         var parsed = manifest.IsForeign
@@ -77,14 +86,66 @@ public static class PluginMcpServerLoader
                 declaredName,
                 pluginFingerprint);
             clone.Origin.PluginRoot = installation;
-            if (clone.NormalizedTransport == "stdio")
-                ExpandLaunchConfiguration(clone, manifest.RootPath, pluginDataPath, manifest.IsForeign);
+
+            if (userConfig is null)
+            {
+                ValidateDeclaredUserConfigKeys(clone, manifest, diagnostics, path);
+                if (clone.NormalizedTransport == "stdio")
+                    ExpandLaunchConfiguration(clone, manifest.RootPath, pluginDataPath, manifest.IsForeign, userConfig: null, missingUserConfigKeys: null);
+            }
+            else
+            {
+                var missingKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (clone.NormalizedTransport == "stdio")
+                    ExpandLaunchConfiguration(clone, manifest.RootPath, pluginDataPath, manifest.IsForeign, userConfig, missingKeys);
+                else if (clone.NormalizedTransport == "streamableHttp")
+                    ExpandHttpUserConfig(clone, userConfig, missingKeys);
+
+                if (missingKeys.Count > 0)
+                {
+                    ReportUndeclaredUserConfigKeys(missingKeys, manifest, diagnostics, path);
+                    continue;
+                }
+            }
+
             if (!string.IsNullOrWhiteSpace(clone.Cwd))
                 clone.Cwd = Path.GetFullPath(Path.Combine(manifest.RootPath, clone.Cwd));
             result.Add(clone);
         }
 
         return result;
+    }
+
+    internal static IReadOnlyDictionary<string, string> ReadUserConfig(
+        PluginConfigStore configStore,
+        PluginManifest manifest,
+        List<PluginDiagnostic> diagnostics)
+    {
+        if (manifest.Settings is null)
+            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        try
+        {
+            return PluginVariables.ReadUserConfigValues(configStore.Get(manifest).Value);
+        }
+        catch (PluginConfigException exception)
+        {
+            diagnostics.Add(PluginDiagnostic.Error(exception.Code, exception.Message, manifest.Id));
+            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    internal static bool HasUnresolvedUserConfig(
+        McpServerConfig server,
+        IReadOnlyDictionary<string, string> userConfig)
+    {
+        foreach (var key in CollectReferencedUserConfigKeys(server))
+        {
+            if (!userConfig.TryGetValue(key, out var value) || string.IsNullOrWhiteSpace(value))
+                return true;
+        }
+
+        return false;
     }
 
     private static List<McpServerConfig>? ReadDeclarations(PluginManifest manifest, List<PluginDiagnostic> diagnostics)
@@ -132,16 +193,30 @@ public static class PluginMcpServerLoader
         }
     }
 
-    private static void ExpandLaunchConfiguration(McpServerConfig server, string pluginRoot, string? pluginDataPath, bool claudeVariables)
+    private static void ExpandLaunchConfiguration(
+        McpServerConfig server,
+        string pluginRoot,
+        string? pluginDataPath,
+        bool claudeVariables,
+        IReadOnlyDictionary<string, string>? userConfig,
+        HashSet<string>? missingUserConfigKeys)
     {
-        server.Command = PluginVariables.Expand(server.Command, pluginRoot, pluginDataPath, claudeVariables);
+        server.Command = PluginVariables.Expand(server.Command, pluginRoot, pluginDataPath, claudeVariables, userConfig, missingUserConfigKeys);
         if (Path.IsPathRooted(server.Command))
             server.Command = Path.GetFullPath(server.Command);
-        server.Arguments = server.Arguments.Select(value => PluginVariables.Expand(value, pluginRoot, pluginDataPath, claudeVariables)).ToList();
+        server.Arguments = server.Arguments
+            .Select(value => PluginVariables.Expand(value, pluginRoot, pluginDataPath, claudeVariables, userConfig, missingUserConfigKeys))
+            .ToList();
         if (server.Cwd is not null)
-            server.Cwd = PluginVariables.Expand(server.Cwd, pluginRoot, pluginDataPath, claudeVariables);
+            server.Cwd = PluginVariables.Expand(server.Cwd, pluginRoot, pluginDataPath, claudeVariables, userConfig, missingUserConfigKeys);
         foreach (var key in server.EnvironmentVariables.Keys.ToArray())
-            server.EnvironmentVariables[key] = PluginVariables.Expand(server.EnvironmentVariables[key], pluginRoot, pluginDataPath, claudeVariables);
+            server.EnvironmentVariables[key] = PluginVariables.Expand(
+                server.EnvironmentVariables[key],
+                pluginRoot,
+                pluginDataPath,
+                claudeVariables,
+                userConfig,
+                missingUserConfigKeys);
 
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var hostVariables = new List<(string Name, string? Value)> { ("PLUGIN_ROOT", pluginRoot), ("PLUGIN_DATA", pluginDataPath) };
@@ -159,6 +234,73 @@ public static class PluginMcpServerLoader
                 server.EnvironmentVariables.Remove(key);
             server.EnvVars.RemoveAll(key => key.Equals(name, comparison));
             server.EnvironmentVariables[name] = value;
+        }
+    }
+
+    private static void ExpandHttpUserConfig(
+        McpServerConfig server,
+        IReadOnlyDictionary<string, string> userConfig,
+        HashSet<string> missingKeys)
+    {
+        if (!string.IsNullOrEmpty(server.Url))
+            server.Url = PluginVariables.ExpandUserConfig(server.Url, userConfig, missingKeys);
+        foreach (var key in server.Headers.Keys.ToArray())
+            server.Headers[key] = PluginVariables.ExpandUserConfig(server.Headers[key], userConfig, missingKeys);
+    }
+
+    private static HashSet<string> CollectReferencedUserConfigKeys(McpServerConfig server)
+    {
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (server.NormalizedTransport == "stdio")
+        {
+            PluginVariables.CollectUserConfigKeys(server.Command, keys);
+            foreach (var argument in server.Arguments)
+                PluginVariables.CollectUserConfigKeys(argument, keys);
+            PluginVariables.CollectUserConfigKeys(server.Cwd, keys);
+            foreach (var value in server.EnvironmentVariables.Values)
+                PluginVariables.CollectUserConfigKeys(value, keys);
+        }
+        else if (server.NormalizedTransport == "streamableHttp")
+        {
+            PluginVariables.CollectUserConfigKeys(server.Url, keys);
+            foreach (var value in server.Headers.Values)
+                PluginVariables.CollectUserConfigKeys(value, keys);
+        }
+
+        return keys;
+    }
+
+    private static void ValidateDeclaredUserConfigKeys(
+        McpServerConfig server,
+        PluginManifest manifest,
+        List<PluginDiagnostic> diagnostics,
+        string? path)
+    {
+        var referenced = CollectReferencedUserConfigKeys(server);
+        if (referenced.Count > 0)
+            ReportUndeclaredUserConfigKeys(referenced, manifest, diagnostics, path);
+    }
+
+    private static void ReportUndeclaredUserConfigKeys(
+        IEnumerable<string> keys,
+        PluginManifest manifest,
+        List<PluginDiagnostic> diagnostics,
+        string? path)
+    {
+        var declared = manifest.Settings?.Fields
+            .Select(field => field.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var key in keys)
+        {
+            if (declared is not null && declared.Contains(key))
+                continue;
+
+            diagnostics.Add(PluginDiagnostic.Warning(
+                "UnresolvedPluginMcpSetting",
+                $"Plugin MCP server references undeclared setting '${{user_config.{key}}}'.",
+                manifest.Id,
+                path: path));
         }
     }
 

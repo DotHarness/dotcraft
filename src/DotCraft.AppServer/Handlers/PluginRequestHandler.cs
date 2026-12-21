@@ -424,7 +424,8 @@ internal sealed partial class PluginRequestHandler(
         PluginMcpServerResolver.BuildPluginMcpServerSummaries(
             discovery.Plugins,
             GetWorkspaceMcpServersSnapshot(),
-            diagnostics);
+            diagnostics,
+            pluginConfigStore);
 
     private static IReadOnlyDictionary<string, IReadOnlyList<PluginHookDeclaration>> BuildPluginHookSummaryIndex(
         PluginDiscoveryResult discovery,

@@ -26,9 +26,17 @@ public static class PluginMcpServerResolver
         var allDiagnostics = new List<PluginDiagnostic>();
         var discovery = new PluginDiscoveryService(paths, logger: logger).Discover(config, paths.WorkspacePath, paths.Data.RootPath);
         allDiagnostics.AddRange(discovery.Diagnostics);
+        var configStore = new PluginConfigStore(paths);
         var pluginServers = discovery.Plugins
-            .SelectMany(plugin => PluginMcpServerLoader.LoadPluginServers(
-                plugin, allDiagnostics, PluginDataPaths.Resolve(paths, plugin.Manifest.Id)))
+            .SelectMany(plugin =>
+            {
+                var userConfig = PluginMcpServerLoader.ReadUserConfig(configStore, plugin.Manifest, allDiagnostics);
+                return PluginMcpServerLoader.LoadPluginServers(
+                    plugin,
+                    allDiagnostics,
+                    PluginDataPaths.Resolve(paths, plugin.Manifest.Id),
+                    userConfig);
+            })
             .ToList();
         diagnostics = allDiagnostics;
         return BuildEffectiveServers(DotCraft.Mcp.McpScopeStore.WithOrigins(config.McpServers,
@@ -47,10 +55,17 @@ public static class PluginMcpServerResolver
         allDiagnostics.AddRange(discovery.Diagnostics);
 
         var paths = DotCraftPaths.Create(workspacePath, botPath, userData);
+        var configStore = new PluginConfigStore(paths);
         var pluginServers = new List<McpServerConfig>();
         foreach (var plugin in discovery.Plugins)
+        {
+            var userConfig = PluginMcpServerLoader.ReadUserConfig(configStore, plugin.Manifest, allDiagnostics);
             pluginServers.AddRange(PluginMcpServerLoader.LoadPluginServers(
-                plugin, allDiagnostics, PluginDataPaths.Resolve(paths, plugin.Manifest.Id)));
+                plugin,
+                allDiagnostics,
+                PluginDataPaths.Resolve(paths, plugin.Manifest.Id),
+                userConfig));
+        }
 
         diagnostics = allDiagnostics;
         return BuildEffectiveServers(DotCraft.Mcp.McpScopeStore.WithOrigins(config.McpServers,
@@ -87,7 +102,8 @@ public static class PluginMcpServerResolver
     public static IReadOnlyDictionary<string, IReadOnlyList<PluginMcpServerSummary>> BuildPluginMcpServerSummaries(
         IEnumerable<DiscoveredPlugin> plugins,
         IEnumerable<McpServerConfig> workspaceServers,
-        List<PluginDiagnostic> diagnostics)
+        List<PluginDiagnostic> diagnostics,
+        PluginConfigStore? configStore = null)
     {
         var workspaceNames = workspaceServers
             .Where(server => !string.IsNullOrWhiteSpace(server.Name))
@@ -100,16 +116,21 @@ public static class PluginMcpServerResolver
         {
             var pluginSummaries = new List<PluginMcpServerSummary>();
             var servers = PluginMcpServerLoader.LoadPluginServers(plugin, diagnostics);
+            var userConfig = configStore is not null
+                ? PluginMcpServerLoader.ReadUserConfig(configStore, plugin.Manifest, diagnostics)
+                : null;
             foreach (var server in servers)
             {
                 var declaredName = server.Origin.DeclaredName ?? server.Name;
+                var configured = userConfig is null || !PluginMcpServerLoader.HasUnresolvedUserConfig(server, userConfig);
                 string? shadowedBy = null;
-                if (effectiveNames.Contains(server.Name))
+                if (configured && effectiveNames.Contains(server.Name))
                     shadowedBy = workspaceNames.Contains(server.Name) ? "workspace" : "plugin";
 
                 var active = plugin.Installed
                              && plugin.Enabled
                              && server.Enabled
+                             && configured
                              && shadowedBy == null;
 
                 if (active)

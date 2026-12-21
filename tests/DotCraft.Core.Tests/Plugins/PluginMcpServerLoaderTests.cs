@@ -270,6 +270,180 @@ public sealed class PluginMcpServerLoaderTests : IDisposable
         Assert.Contains(diagnostics, diagnostic => diagnostic.Code == "InvalidPluginMcpConfig");
     }
 
+    [Fact]
+    public void HttpUserConfigExpandsFromPluginSettingsAndOmitsUnconfiguredServers()
+    {
+        var workspace = Path.Combine(_root, "workspace-http");
+        var bot = Path.Combine(workspace, ".craft");
+        var user = Path.Combine(_root, "user-http");
+        var paths = DotCraftPaths.Create(workspace, bot, user);
+        var pluginRoot = Path.Combine(bot, "plugins", "remote-demo");
+        Directory.CreateDirectory(Path.Combine(pluginRoot, ".craft-plugin"));
+        File.WriteAllText(Path.Combine(pluginRoot, "settings.schema.json"),
+            """
+            {
+              "fields": [
+                { "key": "serverUrl", "type": "text", "defaultValue": "" },
+                { "key": "token", "type": "text", "defaultValue": "" }
+              ]
+            }
+            """);
+        File.WriteAllText(Path.Combine(pluginRoot, ".craft-plugin", "plugin.json"),
+            """{"schemaVersion":1,"id":"remote-demo","version":"1.0.0","displayName":"Remote Demo","description":"Test plugin","capabilities":["mcp"],"settings":"./settings.schema.json","mcpServers":"./.mcp.json"}""");
+        File.WriteAllText(Path.Combine(pluginRoot, ".mcp.json"),
+            JsonSerializer.Serialize(new
+            {
+                mcpServers = new
+                {
+                    remote = new
+                    {
+                        transport = "http",
+                        url = "${user_config.serverUrl}/api/mcp",
+                        headers = new Dictionary<string, string>
+                        {
+                            ["Authorization"] = "Bearer ${user_config.TOKEN}",
+                            ["X-Host-Root"] = "${PLUGIN_ROOT}"
+                        }
+                    }
+                }
+            }));
+
+        var config = new AppConfig { Plugins = { DisableDefaultPluginRegistry = true } };
+        var emptyServers = PluginMcpServerResolver.LoadEffectiveServers(config, paths, out var emptyDiagnostics);
+        Assert.Empty(emptyServers);
+        Assert.DoesNotContain(emptyDiagnostics, d => d.Severity != PluginDiagnosticSeverity.Info);
+
+        var manifest = PluginManifestParser.Load(pluginRoot).Manifest!;
+        var configStore = new PluginConfigStore(paths);
+        configStore.Mutate(manifest, "personal", [
+            new PluginConfigMutation("set", "serverUrl", JsonSerializer.SerializeToElement("https://mcp.example.test")),
+            new PluginConfigMutation("set", "token", JsonSerializer.SerializeToElement("${user_config.serverUrl}|secret"))
+        ]);
+
+        var configuredServers = PluginMcpServerResolver.LoadEffectiveServers(config, paths, out var configuredDiagnostics);
+        Assert.DoesNotContain(configuredDiagnostics, d => d.Severity != PluginDiagnosticSeverity.Info);
+        var server = Assert.Single(configuredServers);
+        Assert.Equal("remote-demo:remote", server.Name);
+        Assert.Equal("https://mcp.example.test/api/mcp", server.Url);
+        Assert.Equal("Bearer ${user_config.serverUrl}|secret", server.Headers["Authorization"]);
+        Assert.Equal("${PLUGIN_ROOT}", server.Headers["X-Host-Root"]);
+    }
+
+    [Fact]
+    public void StdioUserConfigExpandsAlongsideHostTokensWithoutRescanning()
+    {
+        var plugin = WriteConfigurablePlugin(
+            new
+            {
+                command = "${PLUGIN_ROOT}/bin/${user_config.binary}",
+                arguments = new[] { "--endpoint", "${user_config.endpoint}", "--root", "${PLUGIN_ROOT}" },
+                environmentVariables = new Dictionary<string, string> { ["API_KEY"] = "${user_config.apiKey}" }
+            },
+            """
+            {
+              "fields": [
+                { "key": "binary", "type": "text", "defaultValue": "" },
+                { "key": "endpoint", "type": "text", "defaultValue": "" },
+                { "key": "apiKey", "type": "text", "defaultValue": "" }
+              ]
+            }
+            """,
+            "stdio-user-config");
+        var userConfig = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["binary"] = "tool.exe",
+            ["endpoint"] = "${PLUGIN_ROOT}/literal",
+            ["apiKey"] = "key-123"
+        };
+        var diagnostics = new List<PluginDiagnostic>();
+
+        var server = Assert.Single(PluginMcpServerLoader.LoadPluginServers(plugin, diagnostics, Path.Combine(_root, "data"), userConfig));
+
+        Assert.Empty(diagnostics);
+        Assert.Equal(Path.GetFullPath(Path.Combine(plugin.Manifest.RootPath, "bin", "tool.exe")), server.Command);
+        Assert.Equal(["--endpoint", "${PLUGIN_ROOT}/literal", "--root", plugin.Manifest.RootPath], server.Arguments);
+        Assert.Equal("key-123", server.EnvironmentVariables["API_KEY"]);
+    }
+
+    [Fact]
+    public async Task PluginVerifierAcceptsDeclaredUserConfigAndRejectsUndeclaredKey()
+    {
+        var valid = WriteConfigurablePlugin(
+            new
+            {
+                transport = "http",
+                url = "${user_config.serverUrl}/api/mcp",
+                headers = new Dictionary<string, string> { ["Authorization"] = "Bearer ${user_config.token}" }
+            },
+            """
+            {
+              "fields": [
+                { "key": "serverUrl", "type": "text", "defaultValue": "" },
+                { "key": "token", "type": "text", "defaultValue": "" }
+              ]
+            }
+            """,
+            "verifier-valid");
+        var validResult = await PluginVerifier.VerifyAsync(new PluginVerificationRequest(valid.Manifest.RootPath, ForPublish: true));
+        Assert.True(validResult.IsValid, string.Join("; ", validResult.Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
+
+        var invalid = WriteConfigurablePlugin(
+            new
+            {
+                transport = "http",
+                url = "${user_config.missingField}/api/mcp"
+            },
+            """
+            {
+              "fields": [
+                { "key": "serverUrl", "type": "text", "defaultValue": "" }
+              ]
+            }
+            """,
+            "verifier-invalid");
+        var invalidResult = await PluginVerifier.VerifyAsync(new PluginVerificationRequest(invalid.Manifest.RootPath, ForPublish: true));
+        Assert.False(invalidResult.IsValid);
+        Assert.Contains(invalidResult.Diagnostics, d => d.Code == "UnresolvedPluginMcpSetting");
+    }
+
+    private DiscoveredPlugin WriteConfigurablePlugin(object server, string settingsSchemaJson, string directory)
+    {
+        var root = Path.Combine(_root, directory);
+        Directory.CreateDirectory(Path.Combine(root, ".craft-plugin"));
+        File.WriteAllText(Path.Combine(root, "settings.schema.json"), settingsSchemaJson);
+        Directory.CreateDirectory(Path.Combine(root, "assets"));
+        File.WriteAllText(Path.Combine(root, "assets", "logo.svg"), """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg>""");
+        File.WriteAllText(Path.Combine(root, ".craft-plugin", "plugin.json"),
+            """
+            {
+              "schemaVersion": 1,
+              "id": "demo",
+              "version": "1.0.0",
+              "displayName": "Demo",
+              "description": "Test plugin",
+              "capabilities": ["mcp"],
+              "settings": "./settings.schema.json",
+              "mcpServers": "./.mcp.json",
+              "interface": {
+                "displayName": "Demo",
+                "shortDescription": "Demo plugin",
+                "developerName": "DotHarness",
+                "category": "Productivity",
+                "capabilities": ["MCP"],
+                "defaultPrompt": "Check demo status.",
+                "logo": "./assets/logo.svg",
+                "composerIcon": "./assets/logo.svg",
+                "websiteUrl": "https://example.test"
+              }
+            }
+            """);
+        File.WriteAllText(Path.Combine(root, ".mcp.json"),
+            JsonSerializer.Serialize(new { mcpServers = new { demo = server } }));
+        var parsed = PluginManifestParser.Load(root);
+        Assert.NotNull(parsed.Manifest);
+        return new DiscoveredPlugin(parsed.Manifest, PluginDiscoverySourceKind.Workspace, root, Enabled: true);
+    }
+
     private DiscoveredPlugin WritePlugin(object server, string directory = "plugin with spaces")
     {
         var root = Path.Combine(_root, directory);

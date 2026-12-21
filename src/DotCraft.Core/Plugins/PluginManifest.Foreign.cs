@@ -141,6 +141,9 @@ public static partial class PluginManifestParser
         }
 
         var hooks = ParseManifestHooks(pluginRoot, contributions["hooks"], id, manifestPath, diagnostics);
+        var settings = agentPlugins
+            ? null
+            : ParseForeignUserConfig(root["userConfig"], id, manifestPath, diagnostics);
         AddUnsupportedContributionDiagnostics(root, id, manifestPath, diagnostics);
         if (extension != null)
             AddUnsupportedContributionDiagnostics(extension, id, manifestPath, diagnostics);
@@ -165,7 +168,8 @@ public static partial class PluginManifestParser
             SkillsPaths = skillsPaths,
             McpServersPath = mcpServersPath,
             InlineMcpServers = inlineMcpServers,
-            Hooks = hooks
+            Hooks = hooks,
+            Settings = settings
         };
         return new PluginManifestParseResult(manifest, diagnostics);
     }
@@ -283,6 +287,159 @@ public static partial class PluginManifestParser
                     ["field"] = JsonSerializer.SerializeToElement(field)
                 }));
         }
+    }
+
+    private static PluginSettingsSchema? ParseForeignUserConfig(
+        JsonNode? node,
+        string? pluginId,
+        string manifestPath,
+        List<PluginDiagnostic> diagnostics)
+    {
+        if (node is null)
+            return null;
+
+        if (node is not JsonObject map)
+        {
+            diagnostics.Add(PluginDiagnostic.Error(
+                "InvalidPluginSettingsSchema",
+                "Manifest field 'userConfig' must be a JSON object.",
+                pluginId,
+                path: manifestPath));
+            return null;
+        }
+
+        if (map.Count == 0)
+            return null;
+
+        var initialDiagnosticCount = diagnostics.Count;
+        var fields = new List<PluginSettingsField>();
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (rawKey, entryNode) in map)
+        {
+            var key = rawKey.Trim();
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                diagnostics.Add(PluginDiagnostic.Error(
+                    "InvalidPluginSettingsField",
+                    "Plugin settings field key is required.",
+                    pluginId,
+                    path: manifestPath));
+                continue;
+            }
+            if (!keys.Add(key))
+            {
+                diagnostics.Add(PluginDiagnostic.Error(
+                    "DuplicatePluginSettingsField",
+                    $"Plugin settings field '{key}' is duplicated case-insensitively.",
+                    pluginId,
+                    path: manifestPath));
+                continue;
+            }
+            if (entryNode is not JsonObject entry)
+            {
+                diagnostics.Add(PluginDiagnostic.Error(
+                    "InvalidPluginSettingsField",
+                    $"Plugin settings field '{key}' must be a JSON object.",
+                    pluginId,
+                    path: manifestPath));
+                continue;
+            }
+
+            string? mappedType;
+            if (entry["type"] is null)
+            {
+                mappedType = "text";
+            }
+            else if (ReadString(entry, "type")?.Trim() is { } declaredType)
+            {
+                mappedType = declaredType switch
+                {
+                    "string" or "directory" or "file" => "text",
+                    "number" => "number",
+                    "boolean" => "bool",
+                    _ => null
+                };
+            }
+            else
+            {
+                mappedType = null;
+            }
+
+            if (mappedType is null)
+            {
+                diagnostics.Add(PluginDiagnostic.Error(
+                    "InvalidPluginSettingsFieldType",
+                    $"Plugin settings field '{key}' has unsupported type '{entry["type"]}'.",
+                    pluginId,
+                    path: manifestPath));
+                continue;
+            }
+
+            if (!TryReadOptionalNumber(entry["min"], out var min)
+                || !TryReadOptionalNumber(entry["max"], out var max)
+                || mappedType != "number" && (min != null || max != null)
+                || min > max)
+            {
+                diagnostics.Add(PluginDiagnostic.Error(
+                    "InvalidPluginSettingsFieldConstraints",
+                    $"Plugin settings field '{key}' has constraints that do not apply to type '{mappedType}'.",
+                    pluginId,
+                    path: manifestPath));
+                continue;
+            }
+
+            var field = new PluginSettingsField
+            {
+                Key = key,
+                Type = mappedType,
+                Title = NormalizeOptional(ReadString(entry, "title")),
+                Description = NormalizeOptional(ReadString(entry, "description")),
+                DefaultValue = entry["default"] is { } defaultNode
+                    ? JsonSerializer.SerializeToElement(defaultNode)
+                    : null,
+                Min = min,
+                Max = max
+            };
+            if (field.DefaultValue is { } defaultValue)
+            {
+                try
+                {
+                    PluginSettingsValidation.ValidateValue(field, defaultValue, "InvalidPluginSettingsDefaultValue");
+                }
+                catch (PluginConfigException exception)
+                {
+                    diagnostics.Add(PluginDiagnostic.Error(
+                        exception.Code,
+                        exception.Message,
+                        pluginId,
+                        path: manifestPath));
+                    continue;
+                }
+            }
+
+            fields.Add(field);
+        }
+
+        return diagnostics.Count == initialDiagnosticCount
+            ? new PluginSettingsSchema { Path = Path.GetFullPath(manifestPath), Fields = fields }
+            : null;
+    }
+
+    private static bool TryReadOptionalNumber(JsonNode? node, out double? number)
+    {
+        if (node is null)
+        {
+            number = null;
+            return true;
+        }
+        if (node is JsonValue value && value.TryGetValue<double>(out var parsed) && double.IsFinite(parsed))
+        {
+            number = parsed;
+            return true;
+        }
+
+        number = null;
+        return false;
     }
 
     private static string? ReadString(JsonObject obj, string name) =>
