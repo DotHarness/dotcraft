@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Anthropic.Models.Beta.Messages;
 using Microsoft.Extensions.AI;
@@ -8,17 +9,48 @@ internal sealed class AnthropicProviderContentChatClient(
     IChatClient innerClient,
     bool allowUnsignedThinkingHistory) : DelegatingChatClient(innerClient)
 {
-    public override Task<ChatResponse> GetResponseAsync(
+    public override async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
-        CancellationToken cancellationToken = default) =>
-        base.GetResponseAsync(Rewrite(messages), options, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        var response = await base.GetResponseAsync(Rewrite(messages), options, cancellationToken);
+        if (response is { RawRepresentation: BetaMessage message, Usage: { } usage }
+            && message.Usage.RawData.TryGetValue("iterations", out var iterations)
+            && AnthropicFallbackUsage.Read(iterations) is { } fallback)
+        {
+            fallback.Apply(usage);
+            var totals = response.AdditionalProperties ??= new();
+            totals["input_tokens"] = fallback.Total.InputTokens - fallback.Total.CachedInputTokens - fallback.Total.CacheWriteTokens;
+            totals["cache_read_input_tokens"] = fallback.Total.CachedInputTokens;
+            totals["cache_creation_input_tokens"] = fallback.Total.CacheWriteTokens;
+        }
+        return response;
+    }
 
-    public override IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+    public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
-        CancellationToken cancellationToken = default) =>
-        base.GetStreamingResponseAsync(Rewrite(messages), options, cancellationToken);
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        AnthropicFallbackUsage? fallback = null;
+        await foreach (var update in base.GetStreamingResponseAsync(Rewrite(messages), options, cancellationToken))
+        {
+            if (update.RawRepresentation is BetaRawMessageStreamEvent { Value: BetaRawMessageDeltaEvent delta }
+                && delta.Usage.RawData.TryGetValue("iterations", out var iterations))
+                fallback = AnthropicFallbackUsage.Read(iterations);
+
+            if (fallback is not null)
+            {
+                foreach (var usage in update.Contents.OfType<UsageContent>())
+                {
+                    fallback.Apply(usage.Details);
+                    ProviderContextUsage.Attach(usage, fallback.Context);
+                }
+            }
+            yield return update;
+        }
+    }
 
     private IReadOnlyList<ChatMessage> Rewrite(IEnumerable<ChatMessage> source)
     {

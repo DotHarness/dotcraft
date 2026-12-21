@@ -95,6 +95,8 @@ internal sealed class ModelHistoryCodec
     {
         return content switch
         {
+            { RawRepresentation: null, AdditionalProperties: null, Annotations: null }
+                when content.GetType() == typeof(AIContent) => CreateContent("text_boundary", new { }),
             TextContent value => CreateContent("text", new PersistedTextContent
             {
                 Text = value.Text,
@@ -207,6 +209,7 @@ internal sealed class ModelHistoryCodec
         return content.Kind switch
         {
             "text" => DecodeText(content),
+            "text_boundary" => new AIContent(),
             "reasoning" => DecodeReasoning(content),
             "data" => DecodeData(content),
             "function_call" => DecodeFunctionCall(content),

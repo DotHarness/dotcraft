@@ -4,6 +4,7 @@ using System.Text.Json;
 using DotCraft.Agents;
 using DotCraft.Configuration;
 using DotCraft.Sessions;
+using DotCraft.Tracing;
 using Microsoft.Extensions.AI;
 using Xunit;
 
@@ -118,6 +119,73 @@ public sealed class AnthropicSdkResponseTests
     }
 
     [Fact]
+    public async Task Streamed_cited_text_preserves_block_boundaries_before_signed_thinking_on_reload()
+    {
+        const string citation = """
+            {"type":"web_search_result_location","cited_text":"42","encrypted_index":"opaque","title":"Answer","url":"https://example.invalid"}
+            """;
+        var events = $$$$"""
+            event: message_start
+            data: {"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"test-model","content":[],"stop_reason":null,"usage":{"input_tokens":12,"output_tokens":0}}}
+
+            event: content_block_start
+            data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+            event: content_block_delta
+            data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Answer: "}}
+
+            event: content_block_stop
+            data: {"type":"content_block_stop","index":0}
+
+            event: content_block_start
+            data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":"","citations":[]}}
+
+            event: content_block_delta
+            data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"42"}}
+
+            event: content_block_delta
+            data: {"type":"content_block_delta","index":1,"delta":{"type":"citations_delta","citation":{{{{citation}}}} }}
+
+            event: content_block_stop
+            data: {"type":"content_block_stop","index":1}
+
+            event: content_block_start
+            data: {"type":"content_block_start","index":2,"content_block":{"type":"thinking","thinking":"","signature":""}}
+
+            event: content_block_delta
+            data: {"type":"content_block_delta","index":2,"delta":{"type":"thinking_delta","thinking":"Check"}}
+
+            event: content_block_delta
+            data: {"type":"content_block_delta","index":2,"delta":{"type":"signature_delta","signature":"signed"}}
+
+            event: content_block_stop
+            data: {"type":"content_block_stop","index":2}
+
+            event: message_delta
+            data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":8}}
+
+            event: message_stop
+            data: {"type":"message_stop"}
+            """ + "\n\n";
+        using var handler = new ResponseHandler(streaming: true, firstMessage: events);
+        using var http = new HttpClient(handler);
+        using var client = Client(http);
+        ChatMessage prompt = new(ChatRole.User, "Probe");
+
+        var response = await client.GetStreamingResponseAsync([prompt]).ToAgentResponseAsync();
+        var message = Assert.Single(response.Messages);
+        var restored = ModelHistoryJson.Decode(ModelHistoryJson.Encode(message));
+        await Send(client, streaming: true, messages: [prompt, restored, new(ChatRole.User, "Continue")]);
+
+        var blocks = handler.Request.GetProperty("messages")[1].GetProperty("content");
+        Assert.Equal(3, blocks.GetArrayLength());
+        Assert.Equal("Answer: ", blocks[0].GetProperty("text").GetString());
+        Assert.Equal("42", blocks[1].GetProperty("text").GetString());
+        Assert.True(JsonElement.DeepEquals(JsonElement.Parse(citation), Assert.Single(blocks[1].GetProperty("citations").EnumerateArray())));
+        Assert.Equal("signed", blocks[2].GetProperty("signature").GetString());
+    }
+
+    [Fact]
     public async Task Pending_server_tool_is_sent_only_on_live_pause_continuation()
     {
         const string pausedMessage = """
@@ -155,6 +223,87 @@ public sealed class AnthropicSdkResponseTests
 
         Assert.Equal("fast", handler.Request.GetProperty("speed").GetString());
         Assert.Contains("fast-mode-2026-02-01", handler.BetaHeaders);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Fallback_counts_each_sampling_iteration_once_and_keeps_the_serving_context(bool streaming)
+    {
+        const string usage = """
+            {"input_tokens":7,"cache_read_input_tokens":2,"cache_creation_input_tokens":1,"output_tokens":4,"iterations":[{"type":"message","model":"first","input_tokens":3,"cache_read_input_tokens":5,"cache_creation_input_tokens":2,"output_tokens":1},{"type":"compaction","input_tokens":100,"output_tokens":50},{"type":"fallback_message","model":"test-model","input_tokens":7,"cache_read_input_tokens":2,"cache_creation_input_tokens":1,"output_tokens":4}]}
+            """;
+        var body = streaming
+            ? $$$$"""
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg","type":"message","role":"assistant","model":"test-model","content":[],"stop_reason":null,"usage":{"input_tokens":7,"output_tokens":0}}}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{{{{usage}}}} }
+
+                event: message_stop
+                data: {"type":"message_stop"}
+                """ + "\n\n"
+            : $$$$"""
+                {"id":"msg","type":"message","role":"assistant","model":"test-model","content":[],"stop_reason":"end_turn","usage":{{{{usage}}}} }
+                """;
+        using var handler = new ResponseHandler(streaming, body);
+        using var http = new HttpClient(handler);
+        using var client = Client(http);
+        var expected = new TokenUsageSnapshot(20, 5, 7, 0, 3);
+        if (streaming)
+        {
+            var updates = await client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "Probe")]).ToListAsync();
+            var content = Assert.Single(updates.SelectMany(update => update.Contents).OfType<UsageContent>());
+            Assert.Equal(expected, TokenUsageExtractor.FromUsageContent(content));
+            Assert.Equal(new ProviderContextUsage(14, 10), ProviderContextUsage.TryGet(content));
+        }
+        else
+        {
+            var response = await Send(client, streaming: false);
+            Assert.Equal(expected, TokenUsageExtractor.FromResponse(response));
+        }
+
+        var observer = AnthropicHttpUsageObserver.CreateAuto();
+        foreach (var value in Encoding.UTF8.GetBytes(body))
+            observer.Append([value]);
+        observer.Complete();
+        Assert.Equal(new ProviderHttpUsage(20, 5, 7, 3), observer.Usage);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK, ProviderFailureKind.ResponseStreamDisconnected)]
+    [InlineData(HttpStatusCode.TooManyRequests, ProviderFailureKind.RateLimitExceeded)]
+    public async Task Stalled_response_body_preserves_failure_kind_without_sdk_retries(
+        HttpStatusCode status, ProviderFailureKind expected)
+    {
+        using var handler = new StalledHandler(status);
+        using var http = new HttpClient(handler);
+        using var client = new AnthropicClientProvider(new Transport(http))
+            .CreateChatClient(Runtime with { NetworkTimeoutSeconds = 1 });
+
+        var error = await Record.ExceptionAsync(() => Send(client, streaming: false).WaitAsync(TimeSpan.FromSeconds(6)));
+
+        Assert.NotNull(error);
+        var failure = AnthropicProviderFailureClassifier.Instance.Classify(error);
+        Assert.Equal(expected, failure.Kind);
+        Assert.Equal(1, handler.Requests);
+        if (status == HttpStatusCode.OK)
+            Assert.IsAssignableFrom<OperationCanceledException>(error);
+        else
+            Assert.Equal((int)status, failure.HttpStatus);
+    }
+
+    private sealed class StalledHandler(HttpStatusCode status) : HttpMessageHandler
+    {
+        public int Requests { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            var stream = new System.IO.Pipelines.Pipe().Reader.AsStream();
+            return Task.FromResult(new HttpResponseMessage(status) { Content = new StreamContent(stream) });
+        }
     }
 
     private static readonly EffectiveModelRuntime Runtime = new("test", "test-model", ModelProviderProtocols.AnthropicMessages,

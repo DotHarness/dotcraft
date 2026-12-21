@@ -804,6 +804,7 @@ Every content value is `{ kind, payload }` with schema version 1. The payload un
 | Kind | Durable fields |
 |---|---|
 | `text` | `text` |
+| `text_boundary` | Empty payload `{}` separating adjacent text blocks so replay preserves citation scope and thinking signatures. |
 | `reasoning` | `text`, `protectedData` |
 | `data` | `base64Data`, `mediaType`, `name` |
 | `function_call` | `callId`, `name`, `arguments`, `informationalOnly`, `namespace`, `providerFlatName` |

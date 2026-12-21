@@ -26,8 +26,6 @@ public static class AnthropicHttpUsageObserver
                 CacheWriteTokens = cacheWrite
             };
         };
-        return eventStream.HasValue
-            ? new JsonHttpUsageObserver(eventStream.Value, update)
-            : JsonHttpUsageObserver.CreateAuto(update);
+        return new JsonHttpUsageObserver(eventStream, update, static items => AnthropicFallbackUsage.Read(items)?.Total);
     }
 }

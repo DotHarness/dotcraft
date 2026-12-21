@@ -324,6 +324,10 @@ Core owns append, replacement, abort persistence, replay filtering, and Thread l
 - Anthropic preserves content-block order, thinking signatures, native cache-control markers, and
   deferred tool loading. It does not request fine-grained tool-input streaming, which only
   first-party surfaces accept and compatible endpoints cannot advertise.
+  When Anthropic reports a fallback chain, request usage sums the `message` and
+  `fallback_message` iterations once, including cache reads and writes in input. The serving
+  iteration alone determines context occupancy. Without a complete fallback breakdown, the
+  provider keeps the top-level usage.
 
 A capability or optimization belonging to one transport cannot alter another transport's
 history, tool schema, retry timing, or wire request.

@@ -100,6 +100,21 @@ public sealed class AnthropicProviderFailureClassifierTests
         Assert.Equal(ProviderFailureKind.ContextWindowExceeded, failure.Kind);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, "permission_error", "organization_mcp_servers_disabled", ProviderFailureKind.Unauthorized)]
+    [InlineData(HttpStatusCode.TooManyRequests, "rate_limit_error", "schema_compilation_rate_limit_exceeded", ProviderFailureKind.RateLimitExceeded)]
+    public async Task Sdk_http_errors_preserve_policy_and_schema_limit_codes(
+        HttpStatusCode status, string type, string code, ProviderFailureKind expected)
+    {
+        var exception = await SdkError(false, type, "Request rejected", code, status);
+
+        var failure = AnthropicProviderFailureClassifier.Instance.Classify(exception);
+
+        Assert.Equal(expected, failure.Kind);
+        Assert.Equal(code, failure.ProviderErrorCode);
+        Assert.Equal((int)status, failure.HttpStatus);
+    }
+
     [Fact]
     public async Task Sdk_http_529_is_overload_without_a_known_error_type()
     {

@@ -19,6 +19,20 @@ public sealed class ProviderHttpUsageTests
         Assert.Equal(new ProviderHttpUsage(19, 27, 11, 5), observer.Usage);
     }
 
+    [Theory]
+    [InlineData("""[{"type":"message","input_tokens":1,"output_tokens":1,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}]""")]
+    [InlineData("""[{"type":"fallback_message","input_tokens":1}]""")]
+    public void AnthropicKeepsTopLevelUsageWithoutCompleteFallbackBreakdown(string iterations)
+    {
+        var observer = AnthropicHttpUsageObserver.Create(false);
+        observer.Append(Encoding.UTF8.GetBytes($$$"""
+            {"usage":{"iterations":{{{iterations}}},"input_tokens":10,"cache_read_input_tokens":5,"output_tokens":4}}
+            """));
+        observer.Complete();
+
+        Assert.Equal(new ProviderHttpUsage(15, 4, 5), observer.Usage);
+    }
+
     [Fact]
     public void JsonReaderIgnoresToolContentAndReadsUsageAcrossByteBoundaries()
     {

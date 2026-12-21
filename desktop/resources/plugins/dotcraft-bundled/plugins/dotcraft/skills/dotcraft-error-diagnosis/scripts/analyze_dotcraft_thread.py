@@ -57,6 +57,7 @@ MODEL_CONTENT_KINDS = {
     "uri",
     "usage",
     "deferred_tool_reference",
+    "text_boundary",
 }
 
 def get_turn_id(payload: Any, line_number: int) -> str:

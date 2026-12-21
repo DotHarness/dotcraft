@@ -112,6 +112,7 @@ failures require a new login. Browser interaction remains the responsibility of 
 
 Service usage is extracted from upstream responses by provider-owned readers. Hosts receive
 normalized token counts and nullable decimal USD `CostUsd` with caller and request correlation.
+Anthropic fallback requests follow the same [iteration accounting](model-runtime.md) as the agent.
 The service uses an upstream-reported amount, including zero, when present; otherwise it uses the
 built-in model catalog and the shared per-request estimator. Cache read and write rates fall back to
 the input rate, and unknown prices remain unspecified. OpenAI Responses applies the service-tier

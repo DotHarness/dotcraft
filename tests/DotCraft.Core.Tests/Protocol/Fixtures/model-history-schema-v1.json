@@ -121,6 +121,9 @@
         ],
         "additionalProperties": null
       }
-    }
+    },
+    { "kind": "text", "payload": { "text": "First", "additionalProperties": null } },
+    { "kind": "text_boundary", "payload": {} },
+    { "kind": "text", "payload": { "text": "Second", "additionalProperties": null } }
   ]
 }

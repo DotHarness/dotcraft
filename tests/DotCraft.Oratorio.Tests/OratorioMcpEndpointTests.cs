@@ -70,9 +70,7 @@ public sealed class OratorioMcpEndpointTests
             clientInfo = new { name = "test", version = "1.0" }
         });
         initResponse.EnsureSuccessStatusCode();
-        var sessionId = initResponse.Headers.TryGetValues("Mcp-Session-Id", out var values)
-            ? values.FirstOrDefault()
-            : null;
+        var sessionId = Assert.Single(initResponse.Headers.GetValues("Mcp-Session-Id"));
 
         var expectedToolCount = app.Services.GetRequiredService<OratorioDynamicToolCatalog>().McpDescriptors.Count;
         using var toolsDoc = await PostMcpJsonAsync(client, "tools/list", new { }, sessionId);
@@ -108,6 +106,41 @@ public sealed class OratorioMcpEndpointTests
             .EnumerateArray()
             .ToArray();
         Assert.Contains(items, item => item.GetProperty("title").GetString() == "Ship standard MCP");
+
+        using var delete = new HttpRequestMessage(HttpMethod.Delete, "/mcp");
+        delete.Headers.Add("Mcp-Session-Id", sessionId);
+        using var deleted = await client.SendAsync(delete);
+        deleted.EnsureSuccessStatusCode();
+        using var stale = await PostMcpAsync(client, "tools/list", new { }, sessionId);
+        Assert.Equal(HttpStatusCode.NotFound, stale.StatusCode);
+    }
+
+    [Fact]
+    public async Task McpEndpoint_NullToolNameReturnsInvalidParamsWithTheRequestId()
+    {
+        await using var app = new TestOratorioApp(settings: new Dictionary<string, string?> { [ServiceTokenKey] = "test" });
+        using var client = app.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "test");
+        client.DefaultRequestHeaders.Add("MCP-Protocol-Version", "2026-07-28");
+        client.DefaultRequestHeaders.Add("Mcp-Method", "tools/call");
+        client.DefaultRequestHeaders.Add("Mcp-Name", OratorioDynamicToolCatalog.ListBoardItemsName);
+
+        using var response = await PostMcpAsync(client, "tools/call", new
+        {
+            name = (string?)null,
+            arguments = new { },
+            _meta = new Dictionary<string, object>
+            {
+                ["io.modelcontextprotocol/protocolVersion"] = "2026-07-28",
+                ["io.modelcontextprotocol/clientInfo"] = new { name = "test", version = "1.0" },
+                ["io.modelcontextprotocol/clientCapabilities"] = new { }
+            }
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = JsonElement.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(1, error.GetProperty("id").GetInt32());
+        Assert.Equal(-32602, error.GetProperty("error").GetProperty("code").GetInt32());
     }
 
     private static Task<HttpResponseMessage> PostMcpAsync(
