@@ -142,6 +142,43 @@ describe('turn activity disclosure', () => {
     expect(screen.queryByRole('button', { name: 'Process action', hidden: true })).toBeNull()
   })
 
+  it('hides the header during ordinary working turns and collapses in place when worked', () => {
+    const collapseListener = vi.fn()
+    const startedAt = '2026-06-10T12:00:00.000Z'
+    const completedAt = '2026-06-10T12:00:09.000Z'
+    const { container, rerender } = render(
+      <LocaleProvider loadSettings={false}>
+        <TurnActivitySummary threadId="thread-live" turnId="turn-live" status="working" startedAt={startedAt}>
+          <button type="button">Live tool row</button>
+        </TurnActivitySummary>
+      </LocaleProvider>
+    )
+    container.addEventListener('dc-turn-collapse', collapseListener)
+
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.queryByText(/Working/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Live tool row' }).closest('[inert]')).toBeNull()
+
+    rerender(
+      <LocaleProvider loadSettings={false}>
+        <TurnActivitySummary
+          threadId="thread-live"
+          turnId="turn-live"
+          status="worked"
+          collapsible
+          startedAt={startedAt}
+          completedAt={completedAt}
+        >
+          <button type="button">Live tool row</button>
+        </TurnActivitySummary>
+      </LocaleProvider>
+    )
+
+    expect(screen.getByRole('button', { name: /Worked for 9s/ })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: 'Live tool row', hidden: true }).closest('[inert]')).not.toBeNull()
+    expect(collapseListener).toHaveBeenCalledTimes(1)
+  })
+
   it('isolates a throwing plugin task icon inside an error boundary and resets when the presenter changes', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => { })
     try {

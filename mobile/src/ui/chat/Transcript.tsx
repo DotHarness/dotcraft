@@ -2,6 +2,7 @@ import { memo, useContext, useEffect, useState } from 'react'
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { copyableAssistantText, splitAssistantText } from '../../core/assistantContent'
 import { workspaceFile } from '../../core/links'
+import { showsActivityHeader } from '../../core/transcriptLayout'
 import {
   baseName,
   type ToolEntry,
@@ -415,12 +416,12 @@ function Activity({ entry, workspacePath }: { entry: Extract<TranscriptEntry, { 
   const { t, duration } = useI18n()
   const { colors } = useTheme()
   const [open, setOpen] = useState(false)
+  if (!showsActivityHeader(entry)) return null
   const working = entry.status === 'working'
-  const now = useNow(working)
-  const elapsed = (working ? now : Date.parse(entry.endedAt ?? '')) - Date.parse(entry.startedAt ?? '')
-  const timed = Number.isFinite(elapsed) && elapsed >= (working ? 1000 : 0)
+  const elapsed = working ? Number.NaN : Date.parse(entry.endedAt ?? '') - Date.parse(entry.startedAt ?? '')
+  const timed = Number.isFinite(elapsed) && elapsed >= 0
   const [plain, withDuration] = ACTIVITY_TEXT[entry.status]
-  const label = timed ? t(withDuration, { duration: duration(elapsed, { live: working }) }) : t(plain)
+  const label = timed ? t(withDuration, { duration: duration(elapsed) }) : t(plain)
   const expandable = entry.children.length > 0 || entry.pendingTurnId !== undefined
   const origin = entry.origin ? wakeText(entry.origin, t) : null
   return (

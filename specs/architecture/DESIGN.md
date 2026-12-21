@@ -1588,6 +1588,8 @@ no origin line; its place in the turn already says so. When the origin has a
 destination the line is a quiet action that lifts to `--text-secondary` on hover;
 otherwise it stays inert.
 
+Ordinary running turns keep intermediate work inline with no top `Working for` header, leaving live progress to the bottom working line, and reveal the collapsible `Worked for` header once the final answer begins or the turn completes (while interrupted turns reveal their stopped header inline without folding).
+
 A turn with no bubble, started because a background task ended or a subagent sent a message, carries its origin
 on its activity boundary instead: a 13px icon of the task's kind (terminal for a
 command, the workflow glyph) 6px before the timing label, in its colour and

@@ -658,7 +658,7 @@ describe('AgentResponseBlock streaming activity header', () => {
     expect(screen.queryByText(/Working|Worked/)).toBeNull()
   })
 
-  it('shows Working once a tool call follows streamed text and keeps it open until completion', () => {
+  it('keeps process inline without a Working header while running and folds into Worked for on completion', () => {
     useUIStore.getState().setShowThinkingContent(false)
     const streamingTurn: ConversationTurn = {
       id: 'turn-tool-after-text',
@@ -697,8 +697,9 @@ describe('AgentResponseBlock streaming activity header', () => {
       </LocaleProvider>
     )
 
-    expect(screen.getByText(/Working/)).toBeInTheDocument()
+    expect(screen.queryByText(/Working/)).toBeNull()
     expect(screen.queryByRole('button', { name: /Worked for/ })).toBeNull()
+    expect(screen.getByText('Checking now.').closest('[inert]')).toBeNull()
     expect(container).toHaveTextContent('Looks good.')
 
     const completedTurn: ConversationTurn = {

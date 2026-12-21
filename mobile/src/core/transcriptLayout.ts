@@ -67,6 +67,12 @@ export function showsWork(entry: TranscriptEntry): boolean {
   }
 }
 
+export function showsActivityHeader(entry: Extract<TranscriptEntry, { kind: 'activity' }>): boolean {
+  if (entry.status === 'stopped' || entry.status === 'youStopped' || entry.origin !== null) return true
+  if (entry.status !== 'worked') return false
+  return entry.children.length > 0 || entry.pendingTurnId !== undefined
+}
+
 export function layoutTurn(
   turnId: string,
   turn: HistoryTurn | undefined,

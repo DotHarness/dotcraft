@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { anchorTurnActivity } from './turnActivityAnchor'
 import { getActivityElapsedMs, type TaskWake, type TurnActivityStatus } from './turnActivityModel'
 import { useLocale } from '../../contexts/LocaleContext'
@@ -54,6 +54,7 @@ export function TurnActivityFold({
 interface TurnActivitySummaryProps {
   status: TurnActivityStatus
   collapsible?: boolean
+  showHeader?: boolean
   children?: ReactNode | ((state: { open: boolean; expanded: boolean }) => ReactNode)
   renderBody?: (state: TurnActivityDisclosureState) => ReactNode
   threadId: string
@@ -78,7 +79,7 @@ function SubAgentTurnActivitySummary(props: TurnActivitySummaryProps): JSX.Eleme
     subAgentThreadId={child?.childThreadId} />
 }
 
-function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, status, collapsible = false, taskWake, subAgentThreadId, responseTurnIds, children, renderBody }: TurnActivitySummaryProps): JSX.Element {
+function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, status, collapsible = false, showHeader, taskWake, subAgentThreadId, responseTurnIds, children, renderBody }: TurnActivitySummaryProps): JSX.Element {
   const locale = useLocale()
   const byUser = useTurnStopStore(state => state.requested.has(turnStopKey(threadId, turnId)))
   const projectKey = useWorkspaceProjectsStore((state) => state.foregroundProjectId)
@@ -86,10 +87,10 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
   const identity = JSON.stringify([projectKey || workspacePath, threadId, responseTurnIds?.[0] ?? turnId])
   const expanded = useTurnActivityDisclosureStore((state) => state.expanded.get(identity) ?? false)
   const setExpanded = (value: boolean): void => useTurnActivityDisclosureStore.getState().setExpanded(identity, value)
-  const [now, setNow] = useState(() => Date.now())
   const stopAnchor = useRef<(() => void) | undefined>(undefined)
   useLayoutEffect(() => () => stopAnchor.current?.(), [identity])
   const open = !collapsible || expanded
+  const headerVisible = showHeader ?? (status !== 'working' || taskWake != null)
   const revealNonce = useToolCallRevealTarget((target) =>
     target.threadId === threadId && (target.turnId === turnId || responseTurnIds?.includes(target.turnId)) ? target.nonce : null)
   const mounted = useRef({ identity, body: open })
@@ -97,21 +98,14 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
   if (open) mounted.current.body = true
 
   useEffect(() => {
-    if (status !== 'working' || completedAt || !startedAt || !Number.isFinite(Date.parse(startedAt))) return
-    setNow(Date.now())
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [status, startedAt, completedAt])
-
-  useEffect(() => {
     if (revealNonce != null) useTurnActivityDisclosureStore.getState().setExpanded(identity, true)
   }, [identity, revealNonce])
-  const elapsed = getActivityElapsedMs(startedAt, completedAt ?? (status === 'working' ? new Date(now).toISOString() : undefined))
+  const elapsed = status === 'working' ? undefined : getActivityElapsedMs(startedAt, completedAt)
   const key = status === 'stopped' ? byUser ? 'conversation.stopped' : 'conversation.interrupted'
     : status === 'working' ? 'conversation.working' : 'conversation.worked'
-  const hasDuration = elapsed != null && (status !== 'working' || elapsed >= 1000)
+  const hasDuration = elapsed != null
   const label = translate(locale, hasDuration ? `${key}${status === 'stopped' ? 'After' : 'For'}` : key,
-    { duration: elapsed == null ? '' : formatActivityDuration(elapsed, locale, status === 'working') })
+    { duration: elapsed == null ? '' : formatActivityDuration(elapsed, locale) })
   const presenter = useDesktopPluginBackgroundTaskPresenter(customBackgroundTaskKind(taskWake?.kind))
   const origin = taskWake ? taskWakeLabel(locale, taskWake, { threadId, presenter }) : null
   const accessibleName = origin ? `${label} · ${origin}` : undefined
@@ -137,27 +131,33 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
   ) : null
 
   const hasContent = Boolean(renderBody ?? children)
-  return <div className={styles.summary}>
-    {collapsible && hasContent ? (
-      <div className={styles.header}>
-        {originButton}
-        <button
-          type="button"
-          className={styles.toggle}
-          aria-expanded={expanded}
-          aria-label={accessibleName}
-          onClick={(event) => {
-            stopAnchor.current = anchorTurnActivity(event.currentTarget)
-            setExpanded(!expanded)
-          }}
-        >
-          {labelContent}
-          <span className={styles.chevron} aria-hidden><DisclosureChevron expanded={expanded} /></span>
-        </button>
+  return <div className={styles.summary} data-header={headerVisible ? 'true' : undefined}>
+    <div className={styles.headerSlot} data-visible={headerVisible ? 'true' : undefined} aria-hidden={!headerVisible || undefined}>
+      <div className={styles.headerSlotContent}>
+        {headerVisible ? (
+          collapsible && hasContent ? (
+            <div className={styles.header}>
+              {originButton}
+              <button
+                type="button"
+                className={styles.toggle}
+                aria-expanded={expanded}
+                aria-label={accessibleName}
+                onClick={(event) => {
+                  stopAnchor.current = anchorTurnActivity(event.currentTarget)
+                  setExpanded(!expanded)
+                }}
+              >
+                {labelContent}
+                <span className={styles.chevron} aria-hidden><DisclosureChevron expanded={expanded} /></span>
+              </button>
+            </div>
+          ) : (
+            <div className={styles.header} role="status" aria-label={accessibleName}>{originButton}{labelContent}</div>
+          )
+        ) : null}
       </div>
-    ) : (
-      <div className={styles.header} role="status" aria-label={accessibleName}>{originButton}{labelContent}</div>
-    )}
+    </div>
     {renderBody ? (
       renderBody({ open, expanded, mounted: mounted.current.body })
     ) : children ? (
@@ -168,23 +168,19 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
   </div>
 }
 
-function formatActivityDuration(elapsed: number, locale: string, live: boolean): string {
+function formatActivityDuration(elapsed: number, locale: string): string {
   const seconds = Math.floor(elapsed / 1000)
   const units: Array<[string, number]> = [
     ['hour', Math.floor(seconds / 3600)],
     ['minute', Math.floor(seconds % 3600 / 60)],
     ['second', seconds % 60]
   ]
-  const lead = units.findIndex(([, value]) => value > 0)
-  const shown = live
-    ? units.slice(lead === -1 ? 2 : lead)
-    : units.filter(([unit, value]) => value > 0 || (unit === 'second' && seconds === 0))
+  const shown = units.filter(([unit, value]) => value > 0 || (unit === 'second' && seconds === 0))
   return shown
-    .map(([unit, value], index) => new Intl.NumberFormat(locale, {
+    .map(([unit, value]) => new Intl.NumberFormat(locale, {
       style: 'unit',
       unit,
-      unitDisplay: 'narrow',
-      minimumIntegerDigits: live && index > 0 ? 2 : 1
+      unitDisplay: 'narrow'
     }).format(value))
     .join(' ')
 }

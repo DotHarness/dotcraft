@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyHistory, type ChatHistory, type HistoryItem } from './history'
 import { buildTranscript, thinkingStatus, type ToolEntry, type TranscriptEntry } from './transcript'
+import { showsActivityHeader } from './transcriptLayout'
 
 // The trusted source and presentation the server declares on first-party tools.
 const CORE_PRESENTATIONS: Record<string, { presentationId: string; options?: { operation: string } }> = {
@@ -383,5 +384,19 @@ describe('thinking status', () => {
     expect(thinkingStatus('The user wants release notes.\n\nLet me start')).toBe('The user wants release notes.')
     expect(thinkingStatus('The user wants release notes.\n\nLet me run `git log`.\n')).toBe('Let me run git log.')
     expect(thinkingStatus('  ')).toBeNull()
+  })
+})
+
+describe('showsActivityHeader', () => {
+  it('shows the activity header only for folded work, stops, or task wakes', () => {
+    const base = { kind: 'activity' as const, id: 'activity-t1', startedAt: '2026-10-04T08:00:00Z', endedAt: null, origin: null, children: [] }
+    const child: TranscriptEntry = { kind: 'turnWork', id: 'w1', turnId: 't1' }
+    expect(showsActivityHeader({ ...base, status: 'working' })).toBe(false)
+    expect(showsActivityHeader({ ...base, status: 'worked', endedAt: '2026-10-04T08:00:05Z' })).toBe(false)
+    expect(showsActivityHeader({ ...base, status: 'worked', children: [child] })).toBe(true)
+    expect(showsActivityHeader({ ...base, status: 'worked', pendingTurnId: 't1' })).toBe(true)
+    expect(showsActivityHeader({ ...base, status: 'stopped' })).toBe(true)
+    expect(showsActivityHeader({ ...base, status: 'youStopped' })).toBe(true)
+    expect(showsActivityHeader({ ...base, status: 'working', origin: { task: 'terminal', label: 'npm test', status: 'completed' } })).toBe(true)
   })
 })
