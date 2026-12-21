@@ -39,6 +39,8 @@
 
 .dc-virtualized-turn {
   flex: none;
+  contain: size;
+  overflow-y: clip;
   content-visibility: visible;
 }
 

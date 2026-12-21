@@ -118,6 +118,30 @@ describe('VirtualizedTurnList', () => {
     expect(first).toHaveFocus()
   })
 
+  it('keeps scrolling when an image loads before its row is remeasured', () => {
+    let growth = 0
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const scroll = this.closest<HTMLElement>('[data-testid="scroller"]')
+      if (!scroll) return new DOMRect()
+      if (this === scroll) return new DOMRect(0, 0, 800, 600)
+      const slot = this.closest<HTMLElement>('[data-row-key]')
+      if (!slot) return new DOMRect(0, -scroll.scrollTop, 800, count * 200)
+      const index = Number(slot.dataset.rowKey!.slice(2))
+      const inFlow = scroll.querySelector('[data-row-key="t-3"]:not([data-retained])')
+      const shift = index > 3 && inFlow && !slot.hasAttribute('data-retained') ? growth : 0
+      return new DOMRect(0, index * 200 + shift - scroll.scrollTop, 800, index === 3 ? 200 + growth : 200)
+    })
+    render(<VirtualListHarness entries={makeEntries(count)} />)
+    scrollUp(760)
+    const focused = screen.getByText('Turn t-4')
+    act(() => focused.focus())
+    growth = 690
+    scrollUp(1440)
+    expect(focused).toHaveFocus()
+    scrollUp(3000)
+    expect(screen.getByText('Turn t-15')).toBeInTheDocument()
+  })
+
   it('restores the reading window when the thread grew while hidden', () => {
     const first = render(<VirtualListHarness entries={makeEntries(count)} />)
     scrollUp(3000)

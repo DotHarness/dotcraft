@@ -4,7 +4,7 @@
 |-------|-------|
 | **Version** | 0.22.0 |
 | **Status** | Living |
-| **Date** | 2026-12-20 |
+| **Date** | 2026-12-21 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
 | **Related Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Plugin Architecture](../architecture/plugin-architecture.md), [Hub Architecture](../architecture/hub-architecture.md), [Device Gateway](../protocols/device-gateway.md), [Remote Tool Host](../architecture/remote-tool-host.md), [Goal Design](../features/goal.md), [Session Import](../features/session-import.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
@@ -354,7 +354,7 @@ Activating a new conversation, a cached thread, or the new-chat surface synchron
 
 Header, transcript, runtime and interaction composer use the selected thread identity. Main and child transcripts restore their workspace/thread-scoped reading position before display, or follow the latest content when left at the bottom.
 
-- The main conversation mounts a bounded window from the first render. Off-screen turns reserve measured or estimated space. When the reader scrolls up during a reply, the visible range must stay stable as the reply grows beyond the viewport. Scrolling keeps active selection, focus, editing and playing media intact, and short reversals reuse recent rows. Changes to message height, available width, history or viewport preserve the visible message and its offset, including when a thread grows while hidden. A missing anchor falls back to the saved scroll position.
+- The main conversation mounts a bounded window from the first render. Off-screen turns reserve measured or estimated space. Loading inline images or moving turns into or out of the rendered window must not interrupt scrolling or shift the reader's position. When the reader scrolls up during a reply, the visible range must stay stable as the reply grows beyond the viewport. Scrolling keeps active selection, focus, editing and playing media intact, and short reversals reuse recent rows. Changes to message height, available width, history or viewport preserve the visible message and its offset, including when a thread grows while hidden. A missing anchor falls back to the saved scroll position.
 - Following the latest content is distinct from showing the jump-to-latest button. Scrolling up deliberately stops following even near the end. Scrolling back down near the end, sending or explicitly jumping to the latest content resumes it. Layout changes and nested scrolling do not count as reading gestures. The button appears only a meaningful distance above the end. Jumping respects reduced motion and yields to user input.
 - Opening or closing a turn's activity keeps its header in place without treating the fold as new output. User input interrupts the adjustment. A transcript at the bottom stays put while the fold opens and resumes following only if still there.
 - History gaps load from their position relative to the viewport even before mounting. Find, navigation, tool and automation reveals mount the actual display row, including merged replies, before aligning or highlighting the target. A newer navigation supersedes a pending jump.

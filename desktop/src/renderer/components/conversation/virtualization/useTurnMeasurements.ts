@@ -63,14 +63,15 @@ export function useTurnMeasurements(
     }
 
     const tail = layout.turnKeys.length - 1
-    let tailHeight: number | undefined
+    let tailSlot: HTMLElement | undefined
     for (const node of nodes) {
-      const key = node.dataset.rowKey
-      if (!key || rows.get(key) !== node) continue
+      const slot = node.parentElement
+      const key = slot?.dataset.rowKey
+      if (!slot || !key || rows.get(key) !== node) continue
       const height = round(rowRect(node).height / zoom)
       if (height <= 0 || metrics.heights[key] === height) continue
       metrics.heights[key] = height
-      if (key === layout.turnKeys[tail] && !node.hasAttribute('data-retained')) tailHeight = height
+      if (key === layout.turnKeys[tail] && !slot.hasAttribute('data-retained')) tailSlot = slot
       else rebuild = true
     }
 
@@ -78,9 +79,12 @@ export function useTurnMeasurements(
       const commit = (): void => setRevision(value => value + 1)
       if (resize) flushSync(commit)
       else commit()
-    } else if (tailHeight !== undefined) {
+    } else if (tailSlot) {
+      const tailHeight = metrics.heights[layout.turnKeys[tail]]
       layout.totalHeightPx += tailHeight - layout.heightsPx[tail]
       layout.heightsPx[tail] = tailHeight
+      tailSlot.style.height = `${tailHeight}px`
+      list.style.height = `${layout.totalHeightPx}px`
       onLatestResize(layout)
     }
   })

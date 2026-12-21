@@ -8,7 +8,7 @@ import {
   type TurnVirtualEntry, type TurnVirtualLayout, type TurnVirtualRange, type TurnVirtualWindowState
 } from './turnVirtualLayout'
 import {
-  initialWindowRange, rowRect, savedTurnWindow, saveTurnWindow, zoomOf, type ReadingAnchor
+  initialWindowRange, savedTurnWindow, saveTurnWindow, zoomOf
 } from './turnViewport'
 import { useTurnMeasurements } from './useTurnMeasurements'
 import { useRetainedTurns } from './useRetainedTurns'
@@ -45,25 +45,6 @@ function rangeAt(layout: TurnVirtualLayout, distanceFromBottomPx: number, viewpo
   return computeRenderedRangeWithHysteresis({ layout, distanceFromBottomPx, viewportHeightPx, previous })
 }
 
-function visibleAnchor(
-  el: HTMLElement, rows: Map<string, HTMLElement>, layout: TurnVirtualLayout, range: TurnVirtualRange
-): ReadingAnchor | null {
-  const view = el.getBoundingClientRect()
-  let first: ReadingAnchor | null = null
-  const focus = el.ownerDocument.activeElement
-  for (let i = range.startIndex; i < range.endIndex; i++) {
-    const key = layout.turnKeys[i]
-    const node = rows.get(key)
-    if (!node?.hasAttribute('data-reading-key')) continue
-    const box = rowRect(node)
-    if (box.height <= 0 || box.bottom <= view.top || box.top >= view.bottom) continue
-    const anchor = { key, offset: (box.top - view.top) / zoomOf(el), scrollTop: el.scrollTop }
-    if (focus && node.contains(focus)) return anchor
-    first ??= anchor
-  }
-  return first
-}
-
 export function VirtualizedTurnList<TEntry extends TurnVirtualEntry>({
   cacheKey, entries, scrollController, renderEntry, handleRef, editingKey, responseHosts
 }: VirtualizedTurnListProps<TEntry>): JSX.Element {
@@ -71,7 +52,7 @@ export function VirtualizedTurnList<TEntry extends TurnVirtualEntry>({
   const [saved] = useState(() => savedTurnWindow(cacheKey))
   const pending = useRef<Reveal | null>(null)
   const [reveal, setReveal] = useState<Reveal | null>(null)
-  const anchor = useRef<ReadingAnchor | null>(null)
+  const anchor = useRef<{ key: string; top: number; scrollTop: number } | null>(null)
 
   const { layout, metrics, rows, bind } = useTurnMeasurements(root, entries, saved, next => {
     const scroll = scrollController.getScrollElement()
@@ -110,24 +91,38 @@ export function VirtualizedTurnList<TEntry extends TurnVirtualEntry>({
   const { startIndex, endIndex } = range
   const indices = useRetainedTurns(root, layout, range, editingKey)
 
+  function captureAnchor(scroll: HTMLElement, snapshot: TurnVirtualLayout, range: TurnVirtualRange, start: number): void {
+    const end = start + scroll.clientHeight
+    const focus = scroll.ownerDocument.activeElement
+    anchor.current = null
+    for (let i = range.startIndex; i < range.endIndex; i++) {
+      const top = snapshot.topOffsetsPx[i]
+      if (top >= end) break
+      if (top + snapshot.heightsPx[i] <= start) continue
+      const key = snapshot.turnKeys[i]
+      const node = rows.get(key)
+      if (!node?.hasAttribute('data-reading-key') || metrics.heights[key] !== snapshot.heightsPx[i]) continue
+      const focused = node.contains(focus)
+      if (!anchor.current || focused) anchor.current = { key, top, scrollTop: scroll.scrollTop }
+      if (focused) break
+    }
+  }
+
   function updateWindow(distance: number, height: number, next: TurnVirtualLayout): void {
     if (height <= 0 || pending.current) return
     const scroll = scrollController.getScrollElement()
     const list = root.current
     if (!scroll || !list) return
-    let distanceFromBottomPx = distance
-    if (scrollController.isFollowingBottom() && !scrollController.isHeld()) {
-      distanceFromBottomPx = 0
-    } else {
-      const rect = list.getBoundingClientRect()
-      if (rect.height > 0) {
-        // Until the next measurement a streaming row and its spacer can have different heights.
-        const listTop = (rect.top - scroll.getBoundingClientRect().top) / zoomOf(scroll)
-        distanceFromBottomPx = Math.max(0, listTop + next.totalHeightPx - height)
-      }
-    }
+    const following = scrollController.isFollowingBottom() && !scrollController.isHeld()
+    const rect = following ? null : list.getBoundingClientRect()
+    const start = rect?.height
+      ? (scroll.getBoundingClientRect().top - rect.top) / zoomOf(scroll)
+      : next.totalHeightPx - distance - height
+    const distanceFromBottomPx = following ? 0 : Math.max(0, next.totalHeightPx - start - height)
     const previous = current.current
     const nextRange = rangeAt(next, distanceFromBottomPx, height, previous)
+    if (following) anchor.current = null
+    else captureAnchor(scroll, next, nextRange, start)
     current.current = { turnKeys: next.turnKeys, renderedRange: nextRange, distanceFromBottomPx, viewportHeightPx: height }
     if (nextRange.startIndex !== previous.renderedRange.startIndex || nextRange.endIndex !== previous.renderedRange.endIndex ||
       previous.viewportHeightPx !== height || !sameTurnKeys(previous.turnKeys, next.turnKeys)) {
@@ -136,12 +131,6 @@ export function VirtualizedTurnList<TEntry extends TurnVirtualEntry>({
   }
 
   const onMetrics = useEffectEvent((distance: number, height: number) => {
-    const scroll = scrollController.getScrollElement()
-    if (!scroll || pending.current) return
-    // A container resize can arrive before the row observer. Keep the pre-resize bookmark.
-    if (!anchor.current || anchor.current.scrollTop !== scroll.scrollTop) {
-      anchor.current = visibleAnchor(scroll, rows, committed.current, current.current.renderedRange)
-    }
     updateWindow(distance, height, committed.current)
   })
   useLayoutEffect(() => {
@@ -175,24 +164,23 @@ export function VirtualizedTurnList<TEntry extends TurnVirtualEntry>({
   }, [scrollController])
 
   useLayoutEffect(() => {
+    const previousLayout = committed.current
     committed.current = layout
     const scroll = scrollController.getScrollElement()
     if (!scroll || pending.current) return
     if (!scrollController.isHeld()) {
       if (scrollController.isFollowingBottom()) {
         scrollController.compensateDistanceFromBottom(0)
-      } else {
-        const previous = anchor.current
-        const row = previous && rows.get(previous.key)
-        if (row && Math.abs(scroll.scrollTop - previous.scrollTop) <= 1) {
-          const offset = (rowRect(row).top - scroll.getBoundingClientRect().top) / zoomOf(scroll)
-          scrollController.adjustScrollTop(offset - previous.offset)
+      } else if (previousLayout !== layout && anchor.current) {
+        const { key, top, scrollTop } = anchor.current
+        const index = layout.turnIndexByKey.get(key)
+        if (index !== undefined && Math.abs(scroll.scrollTop - scrollTop) <= 1) {
+          scrollController.adjustScrollTop(layout.topOffsetsPx[index] - top)
         }
       }
     }
     updateWindow(scrollController.getDistanceFromBottom(), scroll.clientHeight, layout)
-    anchor.current = visibleAnchor(scroll, rows, layout, { startIndex, endIndex })
-  }, [layout, scrollController, startIndex, endIndex, rows, reveal])
+  }, [layout, scrollController, startIndex, endIndex, reveal])
 
   useLayoutEffect(() => () => {
     if (!cacheKey) return
@@ -268,8 +256,7 @@ export function VirtualizedTurnList<TEntry extends TurnVirtualEntry>({
     node.scrollIntoView({ block: align, behavior: 'instant' })
     reveal.finish(node)
     updateWindow(scrollController.getDistanceFromBottom(), scroll.clientHeight, layout)
-    anchor.current = visibleAnchor(scroll, rows, layout, { startIndex, endIndex })
-  }, [reveal, layout, rows, scrollController, startIndex, endIndex])
+  }, [reveal, layout, rows, scrollController])
 
   const top = layout.topOffsetsPx[startIndex] ?? 0
   const bottom = endIndex < entries.length && endIndex > startIndex
@@ -277,7 +264,7 @@ export function VirtualizedTurnList<TEntry extends TurnVirtualEntry>({
     : 0
 
   return (
-    <div ref={root} className="dc-virtualized-turns">
+    <div ref={root} className="dc-virtualized-turns" style={{ height: layout.totalHeightPx }}>
       {top > 0 && <div className="dc-virtualized-turns-spacer" style={{ height: top }} aria-hidden="true" />}
       {indices.map(index => {
         const entry = entries[index]
@@ -286,6 +273,7 @@ export function VirtualizedTurnList<TEntry extends TurnVirtualEntry>({
           <TurnRow
             key={entry.key}
             entry={entry}
+            height={layout.heightsPx[index]}
             top={outside ? layout.topOffsetsPx[index] : undefined}
             gap={index === startIndex ? 0 : entry.gapBeforePx ?? metrics.gap}
             bind={bind}
@@ -299,8 +287,9 @@ export function VirtualizedTurnList<TEntry extends TurnVirtualEntry>({
   )
 }
 
-function TurnRow({ entry, top, gap, bind, children }: {
+function TurnRow({ entry, height, top, gap, bind, children }: {
   entry: TurnVirtualEntry
+  height: number
   top?: number
   gap: number
   bind: (key: string, node: HTMLDivElement | null) => void
@@ -309,14 +298,14 @@ function TurnRow({ entry, top, gap, bind, children }: {
   const ref = useCallback((node: HTMLDivElement | null) => bind(entry.key, node), [entry.key, bind])
   return (
     <div
-      ref={ref}
       className="dc-virtualized-turn"
       data-row-key={entry.key}
-      data-reading-key={entry.gapId === undefined ? entry.key : undefined}
       data-retained={top !== undefined ? '' : undefined}
-      style={top !== undefined ? { top } : { marginTop: gap }}
+      style={top !== undefined ? { top, height } : { marginTop: gap, height }}
     >
-      {children}
+      <div ref={ref} data-reading-key={entry.gapId === undefined ? entry.key : undefined}>
+        {children}
+      </div>
     </div>
   )
 }
