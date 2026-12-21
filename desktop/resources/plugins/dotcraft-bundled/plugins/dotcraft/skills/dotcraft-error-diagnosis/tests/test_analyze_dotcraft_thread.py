@@ -132,6 +132,9 @@ class ThreadAnalyzerTests(unittest.TestCase):
                                 "additionalProperties": {"secret": secret},
                                 "contents": [
                                     {"kind": "text", "payload": {"text": secret}},
+                                    {"kind": "model_fallback", "payload": {"fromModel": secret, "toModel": secret}},
+                                    {"kind": "text_boundary", "payload": {}},
+                                    {"kind": "text", "payload": {"text": secret}},
                                     {
                                         "kind": "deferred_tool_reference",
                                         "payload": {"toolName": secret},
@@ -176,7 +179,7 @@ class ThreadAnalyzerTests(unittest.TestCase):
         self.assertNotIn(secret, serialized)
         self.assertFalse(result["model_history_batches"][0]["rejected"])
         self.assertEqual(
-            ["deferred_tool_reference", "text"],
+            ["deferred_tool_reference", "model_fallback", "text", "text_boundary"],
             result["model_history_batches"][0]["content_kinds"],
         )
         self.assertTrue(result["model_history_batches"][1]["rejected"])

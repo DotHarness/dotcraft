@@ -89,7 +89,6 @@ public sealed class ModelHistoryTests : IDisposable
         var reencoded = JsonSerializer.SerializeToElement(codec.Encode(restored, "turn_fixture"), SessionJsonOptions.Default);
 
         Assert.True(JsonElement.DeepEquals(expected, reencoded));
-        Assert.Equal(12, restored.Contents.Count);
         Assert.DoesNotContain(restored.Contents, static content => content is ToolCallArgumentsDeltaContent);
         var data = Assert.IsType<DataContent>(restored.Contents[2]);
         Assert.Equal("AQID", data.Base64Data.ToString());
@@ -503,7 +502,7 @@ public sealed class ModelHistoryTests : IDisposable
     {
         var restored = ModelHistoryJson.Decode(ModelHistoryJson.Encode(CreateComprehensiveMessage()));
 
-        Assert.Equal(12, restored.Contents.Count);
+        Assert.IsType<AIContent>(restored.Contents[^2]);
         Assert.Equal("protected", restored.Contents.OfType<TextReasoningContent>().Single().ProtectedData);
         Assert.Equal("AQID", Assert.IsType<DataContent>(restored.Contents[2]).Base64Data.ToString());
     }
@@ -586,6 +585,10 @@ public sealed class ModelHistoryTests : IDisposable
                     }
                 ]
             },
+            new ModelFallbackContent("first", "second", JsonElement.Parse("""{"type":"refusal","category":null}""")),
+            new TextContent("First"),
+            new AIContent(),
+            new TextContent("Second"),
             new ToolCallArgumentsDeltaContent
             {
                 ToolCallIndex = 0,

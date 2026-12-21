@@ -49,6 +49,7 @@ internal sealed class ModelCallTelemetry
     private long _cacheWriteInputTokens;
     private long _reasoningOutputTokens;
     private decimal? _reportedCost;
+    private bool _requiresReportedCost;
     private decimal _costMultiplier = 1m;
     private ChatFinishReason? _finishReason;
     private bool _hasProviderError;
@@ -245,6 +246,7 @@ internal sealed class ModelCallTelemetry
         _hasEffectiveOutput |= finishReason == ChatFinishReason.Length;
         if (Cost.Enabled || _eventSink is not null)
         {
+            _requiresReportedCost |= ProviderReportedCost.IsRequired(properties);
             _reportedCost = ProviderReportedCost.TryGet(properties) ?? _reportedCost;
             _costMultiplier = ProviderCostMultiplier.TryGet(properties) ?? _costMultiplier;
         }
@@ -269,7 +271,7 @@ internal sealed class ModelCallTelemetry
         else if (_hasProviderError && !_hasEffectiveOutput)
             ErrorType ??= "provider_error";
         var cost = _reportedCost;
-        if ((Cost.Enabled || _eventSink is not null) && cost is null
+        if ((Cost.Enabled || _eventSink is not null) && cost is null && !_requiresReportedCost
             && _inputTokens is { } billableInput && _outputTokens is { } billableOutput)
         {
             cost = ModelCostCalculator.Resolve(ModelCatalog.ResolvePricing(config, _model),

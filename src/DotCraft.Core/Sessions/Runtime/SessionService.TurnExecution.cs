@@ -1476,6 +1476,10 @@ public sealed partial class SessionService
                                         itemProjector.AppendReasoning(rText, AgentResponseAggregation.Group(reasoning));
                                     break;
 
+                                case ModelFallbackContent:
+                                    itemProjector.DiscardToolPreviews();
+                                    break;
+
                                 case ToolCallArgumentsDeltaContent toolArgsDelta:
                                     itemProjector.AppendToolArguments(toolArgsDelta);
                                     break;

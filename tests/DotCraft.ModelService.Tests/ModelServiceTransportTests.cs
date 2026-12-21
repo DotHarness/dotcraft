@@ -431,6 +431,34 @@ public sealed class ModelServiceTransportTests
         Assert.Equal((decimal)expected, (await fixture.Access.ReadCallAsync()).CostUsd);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("0")]
+    [InlineData("0.025")]
+    public async Task FallbackRequiresReportedCostEvenWithAKnownRequestPrice(string? amount)
+    {
+        var cost = amount is null ? "" : $",\"cost\":{amount}";
+        var body = $$$"""
+            {"usage":{"input_tokens":7,"output_tokens":4,"iterations":[
+              {"type":"message","model":"first","input_tokens":3,"output_tokens":0,"cache_read_input_tokens":0,"cache_creation_input_tokens":0},
+              {"type":"fallback_message","model":"second","input_tokens":7,"output_tokens":4,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}
+            ]{{{cost}}} }}
+            """;
+        const string protocol = ModelProviderProtocols.AnthropicMessages;
+        await using var fixture = await Fixture.CreateAsync(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json")
+        }), protocol: protocol);
+        var runtime = new EffectiveModelRuntime("primary", "claude-opus-5-5", protocol, "Primary", "", "https://upstream.example/v1",
+            30, null, ModelProviderCapabilities.ForProtocol(protocol));
+        using var pipeline = ProviderPipelineOptionsScope.Push(new(runtime, null, null, false, "standard", false, null));
+        using var response = await fixture.ProviderClient.PostAsync(runtime.EndPoint + "/v1/messages", new StringContent("{}"));
+        response.EnsureSuccessStatusCode();
+        var call = await fixture.Access.ReadCallAsync();
+        Assert.Equal(10, call.Usage?.InputTokens);
+        Assert.Equal(amount is null ? (decimal?)null : decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture), call.CostUsd);
+    }
+
     [Fact]
     public async Task UnknownPriceRemainsUnknownInsteadOfZero()
     {

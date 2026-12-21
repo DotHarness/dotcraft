@@ -7,6 +7,30 @@ namespace DotCraft.Tests.Agents.Runtime;
 
 public sealed class AgentRunningHistoryTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Named_agent_keeps_tool_continuation_authors_on_the_next_turn(bool streaming)
+    {
+        using var model = new BoundaryClient();
+        using var loop = new StreamingFunctionInvokingChatClient(model);
+        var agent = new ChatClientAgent(loop, new ChatOptions { Tools = [AIFunctionFactory.Create(() => "result", "probe")] }, name: "test-agent");
+        var history = new List<ChatMessage>();
+        foreach (var input in new[] { "initial", "next" })
+        {
+            if (streaming)
+            {
+                await foreach (var _ in agent.RunStreamingAsync(input, history)) { }
+            }
+            else
+                await agent.RunAsync(input, history);
+        }
+
+        var continuation = model.Requests[1];
+        Assert.Equal([ChatRole.User, ChatRole.Assistant, ChatRole.Tool], continuation.Select(m => m.Role));
+        Assert.Equal(continuation, model.Requests[2].Take(continuation.Length));
+    }
+
     [Fact]
     public async Task Running_input_is_committed_in_order_without_becoming_response_output()
     {
@@ -187,11 +211,13 @@ public sealed class AgentRunningHistoryTests
 
     private sealed class BoundaryClient(Action? beforeFinal = null) : IChatClient
     {
+        public List<(ChatRole Role, string? AuthorName)[]> Requests { get; } = [];
         private int _calls;
         public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
             ChatOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             await Task.Yield();
+            Requests.Add(messages.Select(m => (m.Role, m.AuthorName)).ToArray());
             if (++_calls == 1)
                 yield return new ChatResponseUpdate(ChatRole.Assistant, [new FunctionCallContent("call-1", "probe")]);
             else

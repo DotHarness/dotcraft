@@ -13,6 +13,7 @@ public interface IProviderHttpUsageObserver
 {
     ProviderHttpUsage? Usage { get; }
     decimal? ReportedCostUsd { get; }
+    bool RequiresReportedCost { get; }
     string? ServiceTier { get; }
     void Append(ReadOnlySpan<byte> bytes);
     void Complete();
@@ -21,6 +22,9 @@ public interface IProviderHttpUsageObserver
 public sealed class JsonHttpUsageObserver : IProviderHttpUsageObserver
 {
     private readonly Func<ProviderHttpUsage, string, long, ProviderHttpUsage?> _update;
+    private readonly Func<JsonElement, (ProviderHttpUsage? Usage, bool RequiresReportedCost)>? _readIterations;
+    private ProviderHttpUsage? _iterationUsage;
+    private ProviderHttpUsage? _usage;
     private bool? _eventStream;
     private byte[] _buffer = new byte[4096];
     private int _length;
@@ -32,11 +36,10 @@ public sealed class JsonHttpUsageObserver : IProviderHttpUsageObserver
     private string? _eventServiceTier;
     private bool _failed;
 
-    public JsonHttpUsageObserver(bool eventStream, Func<ProviderHttpUsage, string, long, ProviderHttpUsage?> update)
-        : this((bool?)eventStream, update) { }
-
-    private JsonHttpUsageObserver(bool? eventStream, Func<ProviderHttpUsage, string, long, ProviderHttpUsage?> update)
+    public JsonHttpUsageObserver(bool? eventStream, Func<ProviderHttpUsage, string, long, ProviderHttpUsage?> update,
+        Func<JsonElement, (ProviderHttpUsage? Usage, bool RequiresReportedCost)>? readIterations = null)
     {
+        _readIterations = readIterations;
         _eventStream = eventStream;
         _update = update;
     }
@@ -44,8 +47,9 @@ public sealed class JsonHttpUsageObserver : IProviderHttpUsageObserver
     public static JsonHttpUsageObserver CreateAuto(Func<ProviderHttpUsage, string, long, ProviderHttpUsage?> update) =>
         new(null, update);
 
-    public ProviderHttpUsage? Usage { get; private set; }
+    public ProviderHttpUsage? Usage => _iterationUsage ?? _usage;
     public decimal? ReportedCostUsd { get; private set; }
+    public bool RequiresReportedCost { get; private set; }
     public string? ServiceTier { get; private set; }
 
     public void Append(ReadOnlySpan<byte> bytes)
@@ -129,8 +133,20 @@ public sealed class JsonHttpUsageObserver : IProviderHttpUsageObserver
             _eventServiceTier = null;
         }
         var reader = new Utf8JsonReader(bytes, complete, _state);
-        while (reader.Read())
+        while (true)
         {
+            if (_readIterations is not null && _property == "iterations" && IsUsagePath())
+            {
+                var probe = reader;
+                if (!probe.Read() || !JsonElement.TryParseValue(ref probe, out var items))
+                    break;
+                (_iterationUsage, RequiresReportedCost) = _readIterations(items.Value);
+                reader = probe;
+                _property = "";
+                continue;
+            }
+            if (!reader.Read())
+                break;
             switch (reader.TokenType)
             {
                 case JsonTokenType.PropertyName:
@@ -152,7 +168,7 @@ public sealed class JsonHttpUsageObserver : IProviderHttpUsageObserver
                             ReportedCostUsd = amount;
                     }
                     else if (IsUsagePath() && reader.TryGetInt64(out var value))
-                        Usage = _update(Usage ?? new ProviderHttpUsage(), _property, value) ?? Usage;
+                        _usage = _update(_usage ?? new ProviderHttpUsage(), _property, value) ?? _usage;
                     break;
                 case JsonTokenType.String:
                     if (_property == "type" && _path.Count == 1)

@@ -8,6 +8,25 @@ namespace DotCraft.Tests.Tracing;
 public sealed class TurnCostTrackerTests
 {
     [Fact]
+    public void Fallback_keeps_turn_cost_unknown_until_the_provider_reports_an_amount()
+    {
+        var tracker = new TurnCostTracker();
+        var pricing = new ModelPricing(1m, 4m);
+        tracker.AddUsage(new TokenUsageSnapshot(1_000_000, 0, 0, 0), true, 1);
+        var fallback = new ChatResponseUpdate { AdditionalProperties = new() };
+        ProviderReportedCost.Require(fallback.AdditionalProperties);
+        tracker.ObserveUpdate(fallback, 2);
+        tracker.AddUsage(new TokenUsageSnapshot(10, 4, 0, 0), true, 2);
+
+        Assert.Null(tracker.Resolve(pricing));
+
+        var reported = new ChatResponseUpdate();
+        ProviderReportedCost.Attach(reported, 0m);
+        tracker.ObserveUpdate(reported, 2);
+        Assert.Equal(1m, tracker.Resolve(pricing));
+    }
+
+    [Fact]
     public void Resolve_PrefersReportedAmountPerRequest()
     {
         var tracker = new TurnCostTracker();

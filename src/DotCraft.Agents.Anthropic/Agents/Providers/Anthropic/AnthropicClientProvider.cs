@@ -63,8 +63,8 @@ public sealed class AnthropicClientProvider(IProviderHttpTransport? httpTranspor
             services[typeof(IProviderHistoryRewritePolicy)] = AnthropicHistoryRewritePolicy.Instance;
         return new ProviderServiceChatClient(
             new AnthropicPromptCachingChatClient(
-                new AnthropicFastModeChatClient(
-                    new AnthropicProviderContentChatClient(client, contentAdapter?.HasReasoningHistory == true), runtime),
+                new AnthropicProviderContentChatClient(client, runtime.Model, runtime.MaxOutputTokens,
+                    contentAdapter?.HasReasoningHistory == true),
                 runtime.Model),
             services);
     }

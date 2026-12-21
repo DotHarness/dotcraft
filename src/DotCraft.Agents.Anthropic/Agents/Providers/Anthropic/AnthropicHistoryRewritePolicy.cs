@@ -33,7 +33,7 @@ internal sealed class AnthropicHistoryRewritePolicy : IProviderHistoryRewritePol
         return result ?? messages;
     }
 
-    private static bool IsThinking(AIContent content) =>
+    internal static bool IsThinking(AIContent content) =>
         content is TextReasoningContent
         || content.RawRepresentation is BetaContentBlockParam block
             && block.Json.TryGetProperty("type", out var type)

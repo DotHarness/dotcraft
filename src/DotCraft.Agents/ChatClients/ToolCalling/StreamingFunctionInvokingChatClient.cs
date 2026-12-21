@@ -283,7 +283,7 @@ public sealed partial class StreamingFunctionInvokingChatClient(IChatClient inne
                         (previewContentsByUpdate ??= [])[update] = addedPreviewContents;
                     NormalizeFunctionCallArguments(update.Contents);
                     updates.Add(update);
-                    CopyFunctionCalls(update.Contents, functionCalls);
+                    CollectFunctionCalls(updates, functionCalls);
                     if (interruptWindow is { OutputStarted: false } && HasEffectiveProviderOutput([update]))
                         interruptWindow.MarkOutputStarted();
 

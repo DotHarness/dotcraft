@@ -191,6 +191,31 @@ public sealed class ModelCallTelemetryTests
         Assert.DoesNotContain(request.Values, value => value is string text && text.Contains("private provider"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Fallback_emits_tokens_without_a_single_model_cost_estimate(bool streaming)
+    {
+        var sink = new RecordingEventSink();
+        var runtime = Runtime with { Model = "claude-opus-5-5", Protocol = ModelProviderProtocols.AnthropicMessages };
+        var call = new ModelCallTelemetry(runtime, null, ProviderRequestKind.Turn, streaming, sink);
+        var metadata = new AdditionalPropertiesDictionary();
+        ProviderReportedCost.Require(metadata);
+        var usage = new UsageDetails { InputTokenCount = 10, OutputTokenCount = 4 };
+        if (streaming)
+        {
+            call.Observe(new ChatResponseUpdate { AdditionalProperties = metadata });
+            call.Observe(new ChatResponseUpdate(ChatRole.Assistant, [new UsageContent(usage)]));
+        }
+        else
+            call.Observe(new ChatResponse(new ChatMessage(ChatRole.Assistant, "answer")) { Usage = usage, AdditionalProperties = metadata });
+        call.Stop(new AppConfig());
+
+        var request = Assert.Single(sink.Events, entry => entry.Name == "dotcraft.api_request").Attributes;
+        Assert.Equal(10L, request["input_tokens"]);
+        Assert.False(request.ContainsKey("cost_usd"));
+    }
+
     [Fact]
     public async Task PromptEventsCompareOnlyThePreviousShapeAcrossClientsAndModels()
     {

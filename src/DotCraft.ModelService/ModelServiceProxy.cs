@@ -222,8 +222,8 @@ internal sealed class ModelServiceProxy(
                     ? OpenAIServiceTierPricing.GetMultiplier(requestContext.Model, requestContext.RequestedServiceTier,
                         reader?.ServiceTier, provider.Runtime.IsChatGptOAuth)
                     : 1m;
-                var pricing = provider.Runtime.ModelMetadata?.Pricing
-                    ?? ModelCatalog.ResolvePricing(new AppConfig(), requestContext.Model);
+                var pricing = reader?.RequiresReportedCost == true ? null
+                    : provider.Runtime.ModelMetadata?.Pricing ?? ModelCatalog.ResolvePricing(new AppConfig(), requestContext.Model);
                 costUsd = ModelCostCalculator.Resolve(pricing, usage, multiplier, reader?.ReportedCostUsd);
             }
             catch (Exception ex)

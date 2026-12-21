@@ -43,11 +43,29 @@ public sealed partial class McpStreamableHttpSessionRecoveryIntegrationTests
     }
 
     [Fact]
+    public async Task DiscoveryWithOnlyLegacyVersion_InitializesWithoutStaleVersionHeader()
+    {
+        await using var server = MockStreamableHttpMcpServer.Start(new() { DiscoveryVersion = "2025-11-25" });
+        await using var manager = new McpClientManager();
+        await manager.ConnectAsync([CreateServerConfig(server)]);
+        await manager.WaitForStartupCompletionAsync();
+
+        Assert.Single(manager.Tools);
+        Assert.Single(server.DiscoverRequests);
+        var initialize = Assert.Single(server.InitializeRequests);
+        var version = JsonElement.Parse(initialize.Body).GetProperty("params").GetProperty("protocolVersion").GetString();
+        Assert.Equal("2025-11-25", version);
+        if (initialize.Headers.TryGetValue("MCP-Protocol-Version", out var header))
+            Assert.Equal(version, header);
+        Assert.Equal("session-1", Assert.Single(server.ToolsListRequests).SessionId);
+    }
+
+    [Fact]
     public async Task ModernServer_UsesSdkDiscoveryWithoutSession()
     {
         await using var server = MockStreamableHttpMcpServer.Start(new MockStreamableHttpMcpServer.Options
         {
-            SupportsModernDiscovery = true
+            DiscoveryVersion = "2026-07-28"
         });
         await using var manager = new McpClientManager();
 
@@ -294,7 +312,7 @@ public sealed partial class McpStreamableHttpSessionRecoveryIntegrationTests
         private ResponseSpec HandleDiscover(RecordedHttpRequest request, JsonElement root)
         {
             DiscoverRequests.Add(request);
-            if (!_options.SupportsModernDiscovery)
+            if (_options.DiscoveryVersion is null)
                 return JsonError(root, HttpStatusCode.BadRequest, -32601, "Method not found");
 
             var body = $$"""
@@ -303,7 +321,7 @@ public sealed partial class McpStreamableHttpSessionRecoveryIntegrationTests
                   "id": {{GetIdRaw(root)}},
                   "result": {
                     "type": "complete",
-                    "supportedVersions": ["2026-07-28"],
+                    "supportedVersions": ["{{_options.DiscoveryVersion}}"],
                     "capabilities": { "tools": {} },
                     "ttlMs": 0,
                     "cacheScope": "private"
@@ -617,7 +635,8 @@ public sealed partial class McpStreamableHttpSessionRecoveryIntegrationTests
         public sealed class Options
         {
             public string ToolName { get; init; } = "demo_tool";
-            public bool SupportsModernDiscovery { get; init; }
+            public string? DiscoveryVersion { get; init; }
+            public bool SupportsModernDiscovery => DiscoveryVersion == "2026-07-28";
             public bool MissingServerInfo { get; init; }
             public bool ExpireFirstToolCall { get; init; }
             public bool BareStaleToolCall404 { get; init; }

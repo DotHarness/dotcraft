@@ -198,7 +198,7 @@ public sealed class FastModeChatClientTests : IDisposable
                 false,
                 null);
             _client = protocol == ModelProviderProtocols.AnthropicMessages
-                ? new AnthropicFastModeChatClient(inner, runtime)
+                ? new AnthropicProviderContentChatClient(inner, runtime.Model, runtime.MaxOutputTokens, false)
                 : new OpenAIFastModeChatClient(inner);
         }
 
@@ -207,7 +207,7 @@ public sealed class FastModeChatClientTests : IDisposable
             using var scope = ProviderPipelineOptionsScope.Push(_options);
             return _client switch
             {
-                AnthropicFastModeChatClient anthropic => anthropic.PrepareOptions(options),
+                AnthropicProviderContentChatClient anthropic => anthropic.PrepareOptions(options, replayFallback: false),
                 OpenAIFastModeChatClient openAI => openAI.PrepareOptions(options),
                 _ => options
             };

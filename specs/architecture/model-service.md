@@ -112,9 +112,10 @@ failures require a new login. Browser interaction remains the responsibility of 
 
 Service usage is extracted from upstream responses by provider-owned readers. Hosts receive
 normalized token counts and nullable decimal USD `CostUsd` with caller and request correlation.
-The service uses an upstream-reported amount, including zero, when present; otherwise it uses the
-built-in model catalog and the shared per-request estimator. Cache read and write rates fall back to
-the input rate, and unknown prices remain unspecified. OpenAI Responses applies the service-tier
+The service uses an upstream-reported amount, including zero, when present. Without one,
+Anthropic fallback requests follow [iteration accounting](model-runtime.md) and leave cost
+unknown. Other requests use the built-in model catalog and the shared per-request estimator.
+Cache read and write rates fall back to the input rate, and unknown prices remain unspecified. OpenAI Responses applies the service-tier
 rules in [Model options](../features/model-options.md), using the response tier before the requested
 tier and preserving the Codex `default` echo exception. This adjustment follows the actual
 `responses` or `responses/compact` operation, not the provider's default protocol. Other operations

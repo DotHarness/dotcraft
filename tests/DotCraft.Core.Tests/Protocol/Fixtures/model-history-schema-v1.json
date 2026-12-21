@@ -121,6 +121,13 @@
         ],
         "additionalProperties": null
       }
-    }
+    },
+    {
+      "kind": "model_fallback",
+      "payload": { "fromModel": "first", "toModel": "second", "trigger": { "type": "refusal", "category": null }, "additionalProperties": null }
+    },
+    { "kind": "text", "payload": { "text": "First", "additionalProperties": null } },
+    { "kind": "text_boundary", "payload": {} },
+    { "kind": "text", "payload": { "text": "Second", "additionalProperties": null } }
   ]
 }
