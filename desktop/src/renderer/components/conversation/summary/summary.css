@@ -505,11 +505,10 @@ html[data-reduce-motion='on'] .conversation-summary-popover {
 }
 
 .conversation-summary-context__summary-label > .dc-disclosure-chevron {
-  color: var(--text-dimmed);
+  color: var(--text-secondary);
   transition:
     transform var(--duration-expand) var(--ease-expand),
-    opacity var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    opacity var(--duration-fast) var(--ease-standard);
 }
 
 .conversation-summary-context__toggle[aria-expanded='true'] .conversation-summary-context__summary-label > .dc-disclosure-chevron {
@@ -519,7 +518,6 @@ html[data-reduce-motion='on'] .conversation-summary-popover {
 .conversation-summary-context__toggle:hover .conversation-summary-context__summary-label > .dc-disclosure-chevron,
 .conversation-summary-context__toggle:focus-visible .conversation-summary-context__summary-label > .dc-disclosure-chevron {
   opacity: 1;
-  color: var(--text-secondary);
 }
 
 .conversation-summary-context {
