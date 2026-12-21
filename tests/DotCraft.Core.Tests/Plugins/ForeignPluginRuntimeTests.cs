@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DotCraft.Configuration;
 using DotCraft.Hooks;
 using DotCraft.Mcp;
@@ -176,6 +177,79 @@ public sealed class ForeignPluginRuntimeTests : IDisposable
         var group = Assert.Single(Assert.Single(source.Hooks.Hooks).Value);
         Assert.Equal("echo exact", Assert.Single(group.Hooks).Command);
         Assert.Contains(diagnostics, d => d.Code == "InvalidPluginHooks" && d.Parameters["event"].GetString() == "preToolUse");
+    }
+
+    [Fact]
+    public void ForeignUserConfig_MapsToPluginSettingsAndExpandsMcpServers()
+    {
+        var pluginRoot = Path.Combine(PluginsRoot, "configurable");
+        WriteJson(Path.Combine(pluginRoot, ".claude-plugin", "plugin.json"), """
+            {
+              "name": "configurable",
+              "userConfig": {
+                "server_url": { "type": "string", "title": "Server URL", "default": "https://mcp.example.test" },
+                "workspace_dir": { "type": "directory", "title": "Workspace Directory" },
+                "retries": { "type": "number", "default": 3, "min": 0, "max": 10 },
+                "verbose": { "type": "boolean", "default": false }
+              }
+            }
+            """);
+        WriteJson(Path.Combine(pluginRoot, ".mcp.json"), """
+            {
+              "mcpServers": {
+                "remote": {
+                  "type": "http",
+                  "url": "${user_config.server_url}/api/mcp",
+                  "headers": {
+                    "X-Workspace": "${user_config.workspace_dir}",
+                    "X-Retries": "${user_config.retries}",
+                    "X-Verbose": "${user_config.verbose}"
+                  }
+                }
+              }
+            }
+            """);
+        var paths = DotCraftPaths.Create(Workspace, BotPath, Path.Combine(_root, "user-data"));
+        var config = new AppConfig { Plugins = { DisableDefaultPluginRegistry = true } };
+
+        var manifest = Assert.Single(Discover().Plugins).Manifest;
+        Assert.NotNull(manifest.Settings);
+        Assert.Equal("text", manifest.Settings.Fields.Single(f => f.Key == "server_url").Type);
+        Assert.Equal("number", manifest.Settings.Fields.Single(f => f.Key == "retries").Type);
+        Assert.Equal("bool", manifest.Settings.Fields.Single(f => f.Key == "verbose").Type);
+
+        var unconfigured = PluginMcpServerResolver.LoadEffectiveServers(config, paths, out var unconfiguredDiagnostics);
+        Assert.Empty(unconfigured);
+        Assert.DoesNotContain(unconfiguredDiagnostics, d => d.Severity != PluginDiagnosticSeverity.Info);
+
+        new PluginConfigStore(paths).Mutate(manifest, "personal", [
+            new PluginConfigMutation("set", "workspace_dir", JsonSerializer.SerializeToElement("/srv/project"))
+        ]);
+
+        var configured = PluginMcpServerResolver.LoadEffectiveServers(config, paths, out var configuredDiagnostics);
+        Assert.DoesNotContain(configuredDiagnostics, d => d.Severity != PluginDiagnosticSeverity.Info);
+        var server = Assert.Single(configured);
+        Assert.Equal("configurable:remote", server.Name);
+        Assert.Equal("https://mcp.example.test/api/mcp", server.Url);
+        Assert.Equal("/srv/project", server.Headers["X-Workspace"]);
+        Assert.Equal("3", server.Headers["X-Retries"]);
+        Assert.Equal("false", server.Headers["X-Verbose"]);
+
+        var sensitiveRoot = Path.Combine(_root, "sensitive-plugin");
+        WriteJson(Path.Combine(sensitiveRoot, ".claude-plugin", "plugin.json"), """
+            {
+              "name": "sensitive-plugin",
+              "userConfig": {
+                "api_token": { "type": "string", "sensitive": true }
+              }
+            }
+            """);
+        WriteJson(Path.Combine(sensitiveRoot, ".mcp.json"), """
+            { "mcpServers": { "remote": { "type": "http", "url": "https://mcp.example.test/api/mcp" } } }
+            """);
+        var sensitiveResult = PluginManifestParser.Load(sensitiveRoot);
+        Assert.Null(sensitiveResult.Manifest);
+        Assert.Contains(sensitiveResult.Diagnostics, d => d.Code == "UnsupportedPluginSettingsField");
     }
 
     public void Dispose()

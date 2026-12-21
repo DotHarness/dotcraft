@@ -1593,7 +1593,7 @@ Params `id`, `scope` (`personal` or `workspace`), `operations` (`set` with a val
 
 - Keys match declared schema fields case-insensitively and are stored with canonical spelling. Operations apply in order and the complete resulting namespace must validate before the file is replaced.
 - Mutations are serialized with plugin lifecycle changes. An active .NET closure is quiesced before writing, reconciled after success, and restored if the write fails.
-- Success emits `config/changed` with `source: "plugin/config/mutate"` and `regions: ["plugins.config"]`; there is no finer-grained configuration notification.
+- Success emits `config/changed` with `source: "plugin/config/mutate"` and `regions: ["plugins.config"]`, or `["plugins.config", "mcp"]` when a non-channel plugin declares MCP servers so clients refresh MCP state even when a server remains active with updated connection settings. There is no finer-grained configuration notification. When the mutation changes any plugin's MCP activation summary in `plugin/list`, the server also advances `snapshotRevision` and emits `plugin/snapshot/updated` with the affected plugin ids after the response.
 
 Errors use `-32099` with `error.data.code`: `PluginConfigurationNotDeclared`, `PluginConfigurationScopeUnavailable`, `PluginConfigurationDocumentInvalid`, `PluginConfigurationNamespaceInvalid`, `PluginConfigurationMutationInvalid`, `PluginConfigurationWriteFailed`. Invalid persisted configuration also appears as a safe plugin diagnostic and does not disable the AppServer or unrelated contributions. There is no revision, etag, conflict payload, or migration endpoint for plugin configuration.
 

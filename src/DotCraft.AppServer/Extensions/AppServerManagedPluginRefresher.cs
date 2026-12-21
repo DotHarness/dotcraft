@@ -113,6 +113,15 @@ internal sealed class AppServerManagedPluginRefresher(
         return discovery;
     }
 
+    public async Task RefreshMcpAfterConfigChangeAsync(CancellationToken ct)
+    {
+        await mcpConfig.RefreshEffectiveServersAsync(
+                await mcpConfig.GetWorkspaceServersAsync(ct).ConfigureAwait(false),
+                ct)
+            .ConfigureAwait(false);
+        await runtimeConfig.RefreshMcpRuntimesAsync(ct).ConfigureAwait(false);
+    }
+
     public Task<IAsyncDisposable?> SuspendPluginMcpAsync(string pluginRoot, CancellationToken ct) =>
         runtimeConfig.SuspendPluginMcpAsync(pluginRoot, ct);
 
