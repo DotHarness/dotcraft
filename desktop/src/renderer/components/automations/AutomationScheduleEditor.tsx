@@ -52,7 +52,7 @@ export function AutomationScheduleEditor({
         ) : null}
         {value.kind === 'every' ? (
           <SettingRow label={t('automation.minutes')}>
-            <Input className="dc-automation-inline-input dc-plain-number" aria-label={t('automation.minutes')} type="number" min="1" value={(value.everyMs ?? 3600000) / 60000} onChange={(event) => set({ everyMs: Number(event.target.value) * 60000 })} />
+            <Input className="dc-automation-inline-input" aria-label={t('automation.minutes')} type="number" min="1" value={(value.everyMs ?? 3600000) / 60000} onChange={(event) => set({ everyMs: Number(event.target.value) * 60000 })} />
           </SettingRow>
         ) : null}
         {value.kind === 'weekly' ? (

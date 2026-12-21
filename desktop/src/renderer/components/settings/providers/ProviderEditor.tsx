@@ -271,7 +271,6 @@ export function ProviderEditor({
             <Input
               id="settings-provider-timeout"
               type="number"
-              className="dc-plain-number"
               min={1}
               value={draft.networkTimeoutSeconds}
               onChange={(e) => setDraft((current) => ({ ...current, networkTimeoutSeconds: e.target.value }))}

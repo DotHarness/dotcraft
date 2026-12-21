@@ -84,16 +84,14 @@
   background: transparent;
 }
 
-/* Desktop-owned numeric inputs hide Chromium spin buttons so they read as the
-   same quiet control family as surrounding fields while retaining keyboard steps. */
-input.dc-plain-number::-webkit-outer-spin-button,
-input.dc-plain-number::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
+.dc-field[type="number"] {
+  appearance: textfield;
 }
 
-input.dc-plain-number {
-  appearance: textfield;
+.dc-field[type="number"]::-webkit-outer-spin-button,
+.dc-field[type="number"]::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
 }
 
 /* Conversation markdown should not add trailing air after the final block. */

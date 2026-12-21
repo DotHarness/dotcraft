@@ -140,7 +140,7 @@ export function McpOAuthFields({
               <Input
                 id="mcp-oauth-callback-port"
                 type="number"
-                className={`dc-plain-number ${styles.port}`}
+                className={styles.port}
                 min={1}
                 max={65535}
                 value={value.callbackPort ?? ''}

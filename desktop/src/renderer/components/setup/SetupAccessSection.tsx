@@ -370,7 +370,6 @@ function ConnectionFields({
             <Field label={t('setupWizard.field.timeout')}>
               <Input
                 type="number"
-                className="dc-plain-number"
                 min={1}
                 value={connection.timeout}
                 invalid={!timeoutValid(connection.timeout)}

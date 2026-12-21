@@ -336,7 +336,6 @@ export function ModuleConfigForm({
           control={(
             <Input
               type="number"
-              className="dc-plain-number"
               value={typeof value === 'number' && Number.isFinite(value) ? String(value) : ''}
               placeholder={placeholder}
               onChange={(event) => {

@@ -213,7 +213,6 @@ export function McpElicitationDialog({ request, onRespond, submitting }: Props):
               ) : (
                 <Input
                   type={field.type === 'string' ? 'text' : 'number'}
-                  className={field.type === 'string' ? undefined : 'dc-plain-number'}
                   aria-label={field.title}
                   value={String(values[field.name] ?? '')}
                   minLength={field.minLength}

@@ -1353,6 +1353,9 @@ deltas. A native control remains only when it is visually hidden and supplies
 semantics, or is an inline editor in a canvas surface that already follows the
 focus rule. Third-party content in sandboxed views is outside this rule.
 
+Shared number fields hide native spin buttons without replacing them. They keep
+numeric semantics, keyboard stepping, and the range and step set by the caller.
+
 Desktop-owned colour choices use the shared colour picker dialog, never the native
 colour input. It contains a Hex field, a saturation/value plane, a Hue control,
 and explicit Done/Reset actions: edits preview, Done commits, Reset clears the
