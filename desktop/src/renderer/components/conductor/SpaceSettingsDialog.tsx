@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type CSSProperties, type JSX } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type JSX } from 'react'
 import { Archive, Brain, ChartNoAxesColumn, FolderOpen, Plus, Settings2, Trash2, Wrench, X, type LucideIcon } from 'lucide-react'
 import type { MessageKey } from '../../../shared/locales'
 import type { ProjectAppearance } from '../../../shared/projectAppearance'
@@ -14,17 +14,16 @@ import { SettingsPageHeader } from '../settings/SettingsPageHeader'
 import { SettingsHeaderSlotContext } from '../settings/settingsHeaderSlot'
 import { settingsContentContainerStyle, settingsMainStyle } from '../settings/settingsLayout'
 import { SETTINGS_SURFACE_CLASS } from '../settings/settingsTypography'
-import { ProjectGlyph } from '../sidebar/ProjectGlyph'
 import { isRemoteProject } from '../sidebar/projectThreads'
 import { SIDEBAR_NAV_BORDER_INACTIVE, SIDEBAR_NAV_ICON_SLOT, SIDEBAR_NAV_ROW_OUTER } from '../sidebar/sidebarNavRowStyles'
 import { Button } from '../ui/Button'
-import { ContextMenu, type ContextMenuPosition } from '../ui/ContextMenu'
 import { IconButton } from '../ui/IconButton'
 import { Input, Textarea } from '../ui/Input'
 import { toggleConductor } from './ConductorControls'
 import { ConductorIcon } from './ConductorIcon'
 import { SpaceMemorySection } from './SpaceMemorySection'
 import { SpaceModelsGroup } from './SpaceModelsGroup'
+import { SpaceProjectIcon, SpaceProjectPicker, type SpaceProjectOption } from './SpaceProjectPicker'
 import { SpaceUsageSection } from './SpaceUsageSection'
 import { confirmAndArchiveSpace, confirmAndDeleteConductor, conductorProjectId, updateConductorSpace } from './conductorThread'
 import styles from './SpaceSettingsDialog.module.css'
@@ -245,16 +244,29 @@ function AdvancedSection({ record }: { record: OwnedThreadRecord }): JSX.Element
   )
 }
 
+function projectDescription(project: WorkspaceProjectSummary, chat: WorkspaceProjectSummary | null): string | undefined {
+  if (project === chat) return undefined
+  return project.remote?.displayPath ?? project.remote?.serverName ?? project.primaryFolder ?? project.path
+}
+
 function ProjectsSection({ scope, save }: { scope: ConductorScope; save: (patch: Partial<ConductorScope>) => void }): JSX.Element {
   const t = useT()
   const choices = useProjectChoices()
   const chat = useWorkspaceProjectsStore((state) => state.chat)
-  const [menu, setMenu] = useState<ContextMenuPosition | null>(null)
+  const addButtonRef = useRef<HTMLButtonElement>(null)
+  const [pickerOpen, setPickerOpen] = useState(false)
   const byId = new Map(choices.map((project) => [conductorProjectId(project), project]))
   const included = scope.projectIds.map((id) => ({ id, project: byId.get(id) }))
   const addable = choices.filter((project) => reachable(project) && !scope.projectIds.includes(conductorProjectId(project)))
   const nameOf = (project: WorkspaceProjectSummary): string => project === chat ? t('conductor.space.chats') : project.name
   const order = choices.map(conductorProjectId)
+  const options: SpaceProjectOption[] = addable.map((project) => ({
+    id: conductorProjectId(project),
+    project,
+    label: nameOf(project),
+    description: projectDescription(project, chat),
+    isChat: project === chat
+  }))
 
   return (
     <>
@@ -263,13 +275,13 @@ function ProjectsSection({ scope, save }: { scope: ConductorScope; save: (patch:
         description={t('conductor.space.settings.projectsHint')}
         action={(
           <Button
+            ref={addButtonRef}
             size="sm"
             iconLeft={<Plus size={14} aria-hidden />}
-            disabled={addable.length === 0}
-            onClick={(event) => {
-              const rect = event.currentTarget.getBoundingClientRect()
-              setMenu({ x: rect.left, y: rect.bottom + 4 })
-            }}
+            disabled={options.length === 0}
+            aria-haspopup="menu"
+            aria-expanded={pickerOpen && options.length > 0}
+            onClick={() => setPickerOpen((open) => !open)}
           >
             {t('conductor.space.settings.add')}
           </Button>
@@ -283,11 +295,15 @@ function ProjectsSection({ scope, save }: { scope: ConductorScope; save: (patch:
               key={id}
               label={(
                 <span className={styles.projectLabel}>
-                  {project && <span className={styles.projectGlyph} aria-hidden="true"><ProjectGlyph project={project} collapsed={false} cold={!reachable(project)} /></span>}
+                  {project && (
+                    <span className={styles.projectGlyph} aria-hidden="true">
+                      <SpaceProjectIcon project={project} isChat={project === chat} cold={!reachable(project)} />
+                    </span>
+                  )}
                   {project ? nameOf(project) : id}
                 </span>
               )}
-              description={project && project !== chat ? project.remote?.displayPath ?? project.remote?.serverName ?? project.primaryFolder ?? project.path : undefined}
+              description={project ? projectDescription(project, chat) : undefined}
               control={(
                 <IconButton
                   icon={<X size={14} aria-hidden />}
@@ -300,18 +316,16 @@ function ProjectsSection({ scope, save }: { scope: ConductorScope; save: (patch:
               )}
             />
           ))}
-        {menu && (
-          <ContextMenu
-            position={menu}
-            onClose={() => setMenu(null)}
-            items={addable.map((project) => ({
-              label: nameOf(project),
-              onClick: () => {
-                setMenu(null)
-                const ids = [...scope.projectIds, conductorProjectId(project)]
-                save({ projectIds: ids.sort((a, b) => order.indexOf(a) - order.indexOf(b)) })
-              }
-            }))}
+        {pickerOpen && options.length > 0 && (
+          <SpaceProjectPicker
+            options={options}
+            triggerRef={addButtonRef}
+            onClose={() => setPickerOpen(false)}
+            onSelect={(option) => {
+              setPickerOpen(false)
+              const ids = [...scope.projectIds, option.id]
+              save({ projectIds: ids.sort((a, b) => order.indexOf(a) - order.indexOf(b)) })
+            }}
           />
         )}
       </SettingsGroup>

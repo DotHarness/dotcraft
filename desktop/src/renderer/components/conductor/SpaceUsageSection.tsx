@@ -25,7 +25,6 @@ import { ChartEmpty, ChartError } from '../settings/usage/UsageChartParts'
 import { buildChartSeries } from '../settings/usage/chartSeries'
 import { usageKeyLabel } from '../settings/usage/usageLabels'
 import usageStyles from '../settings/usage/usage.module.css'
-import { Button } from '../ui/Button'
 import { Skeleton } from '../ui/Skeleton'
 import { conductorLabel } from './ConductorControls'
 import { SpaceMarker } from './SpaceMarker'
@@ -221,9 +220,9 @@ function UsageContent({ record, usage: { rows, history }, onOpenChat }: {
         </table>
         {rows.length > COLLAPSED_ROWS && (
           <div className={usageStyles.tableFooter}>
-            <Button variant="ghost" onClick={() => setExpanded((value) => !value)}>
+            <button type="button" className={usageStyles.tableFooterButton} onClick={() => setExpanded((value) => !value)}>
               {expanded ? t('settings.usage.threads.seeLess') : t('settings.usage.threads.seeMore')}
-            </Button>
+            </button>
           </div>
         )}
       </div>

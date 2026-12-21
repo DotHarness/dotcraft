@@ -14,7 +14,6 @@ import { useUIStore } from '../../../stores/uiStore'
 import { addToast } from '../../../stores/toastStore'
 import { formatCompactCount } from '../../../utils/formatCompactCount'
 import { formatUsd } from '../../../utils/formatUsd'
-import { Button } from '../../ui/Button'
 import { Skeleton } from '../../ui/Skeleton'
 import { SettingsGroup } from '../SettingsGroup'
 import { ChartEmpty, ChartError, RangeToggle, SECTION_STYLE } from './UsageChartParts'
@@ -124,9 +123,9 @@ export function TopThreadsTable({ state, range, onRangeChange, formatDateTime, o
         </table>
         {rows.length > COLLAPSED_ROWS && (
           <div className={styles.tableFooter}>
-            <Button variant="ghost" onClick={() => setExpanded((value) => !value)}>
+            <button type="button" className={styles.tableFooterButton} onClick={() => setExpanded((value) => !value)}>
               {expanded ? t('settings.usage.threads.seeLess') : t('settings.usage.threads.seeMore')}
-            </Button>
+            </button>
           </div>
         )}
       </>
