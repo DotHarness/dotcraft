@@ -525,6 +525,7 @@ A loaded Thread is unloaded after 60 seconds without events or subscription chan
 ```
 
 - `Started` → `Streaming` → `Completed` applies to `AgentMessage`, `ReasoningContent`, and `CommandExecution`. Each delta emits `item/delta`; the completed payload holds the final value. Hosts may project streamed tool arguments as `ToolCall` argument previews; the canonical persisted `ToolCall` is finalized at completion.
+- On a model handover, close outstanding argument previews with `item/completed` and release their call IDs and block indices. Previews with a separate operation status end as `failed` because the call was skipped. Unexecuted previews leave no tool call or result in the saved Turn.
 - `Started` → `Completed` applies to other Items. `ToolResult`, approval, user-input, and `Error` Items are created complete. `ImageGeneration`, `WebSearch`, `McpToolCall`, and `DynamicToolCall` start `inProgress` when the call is recorded and complete once with a terminal completed or failed payload.
 
 Invariants:

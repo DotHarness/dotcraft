@@ -289,6 +289,29 @@ public sealed partial class SessionService
             channel.EmitItemCompleted(toolResultItem);
         }
 
+        public void DiscardToolPreviews()
+        {
+            _previewNamesByIndex = null;
+            _previewItemsByCallId = null;
+            if (_previewItemsByIndex is null)
+                return;
+
+            const string reason = "Tool call skipped because the model changed.";
+            foreach (var preview in _previewItemsByIndex.Values)
+            {
+                turn.Items.Remove(preview);
+                preview.Payload = preview.Payload switch
+                {
+                    McpToolCallPayload mcp => mcp with { Status = "failed", ErrorCode = "model_fallback", ErrorMessage = reason },
+                    ImageGenerationPayload image => image with { Status = "failed", ErrorCode = "model_fallback", ErrorMessage = reason },
+                    WebSearchPayload search => search with { Status = "failed", ErrorMessage = reason },
+                    _ => preview.Payload
+                };
+                channel.EmitItemCompleted(preview);
+            }
+            _previewItemsByIndex = null;
+        }
+
         private void RemoveToolPreview(string callId, SessionItem item)
         {
             _previewItemsByCallId?.Remove(callId);
