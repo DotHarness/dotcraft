@@ -22,9 +22,11 @@ internal sealed class TurnCostTracker
     {
         var reported = ProviderReportedCost.TryGet(update.AdditionalProperties);
         var multiplier = ProviderCostMultiplier.TryGet(update.AdditionalProperties);
-        if (reported is null && multiplier is null)
+        var required = ProviderReportedCost.IsRequired(update.AdditionalProperties);
+        if (reported is null && multiplier is null && !required)
             return;
         var request = GetRequest(requestIndex);
+        request.RequiresReportedCost |= required;
         if (reported is { } amount)
             request.Reported = (request.Reported ?? 0) + amount;
         if (multiplier is { } factor)
@@ -38,7 +40,8 @@ internal sealed class TurnCostTracker
         decimal total = 0;
         foreach (var request in _requests)
         {
-            if (ModelCostCalculator.Resolve(pricing, request.Usage, request.Multiplier, request.Reported) is not { } cost)
+            var rates = request.RequiresReportedCost ? null : pricing;
+            if (ModelCostCalculator.Resolve(rates, request.Usage, request.Multiplier, request.Reported) is not { } cost)
                 return null;
             total += cost;
         }
@@ -59,6 +62,7 @@ internal sealed class TurnCostTracker
         public int? Index { get; } = index;
         public ProviderHttpUsage? Usage { get; set; }
         public decimal? Reported { get; set; }
+        public bool RequiresReportedCost { get; set; }
         public decimal Multiplier { get; set; } = 1m;
     }
 }

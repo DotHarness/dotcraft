@@ -7,6 +7,13 @@ public static class ProviderReportedCost
 {
     public const string Key = "dotcraft.costUsd";
 
+    private const string RequiredKey = "dotcraft.requiresReportedCost";
+
+    public static void Require(AdditionalPropertiesDictionary properties) => properties[RequiredKey] = true;
+
+    public static bool IsRequired(AdditionalPropertiesDictionary? properties) =>
+        properties?.TryGetValue(RequiredKey, out var value) == true && value is true;
+
     public static void Attach(ChatResponseUpdate update, decimal amount) =>
         (update.AdditionalProperties ??= new AdditionalPropertiesDictionary())[Key] = amount;
 

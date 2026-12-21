@@ -585,6 +585,7 @@ public sealed class ModelHistoryTests : IDisposable
                     }
                 ]
             },
+            new ModelFallbackContent("first", "second", JsonElement.Parse("""{"type":"refusal","category":null}""")),
             new TextContent("First"),
             new AIContent(),
             new TextContent("Second"),

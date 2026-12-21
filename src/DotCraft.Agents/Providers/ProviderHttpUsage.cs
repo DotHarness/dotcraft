@@ -13,6 +13,7 @@ public interface IProviderHttpUsageObserver
 {
     ProviderHttpUsage? Usage { get; }
     decimal? ReportedCostUsd { get; }
+    bool RequiresReportedCost { get; }
     string? ServiceTier { get; }
     void Append(ReadOnlySpan<byte> bytes);
     void Complete();
@@ -21,7 +22,7 @@ public interface IProviderHttpUsageObserver
 public sealed class JsonHttpUsageObserver : IProviderHttpUsageObserver
 {
     private readonly Func<ProviderHttpUsage, string, long, ProviderHttpUsage?> _update;
-    private readonly Func<JsonElement, ProviderHttpUsage?>? _readIterations;
+    private readonly Func<JsonElement, (ProviderHttpUsage? Usage, bool RequiresReportedCost)>? _readIterations;
     private ProviderHttpUsage? _iterationUsage;
     private ProviderHttpUsage? _usage;
     private bool? _eventStream;
@@ -36,7 +37,7 @@ public sealed class JsonHttpUsageObserver : IProviderHttpUsageObserver
     private bool _failed;
 
     public JsonHttpUsageObserver(bool? eventStream, Func<ProviderHttpUsage, string, long, ProviderHttpUsage?> update,
-        Func<JsonElement, ProviderHttpUsage?>? readIterations = null)
+        Func<JsonElement, (ProviderHttpUsage? Usage, bool RequiresReportedCost)>? readIterations = null)
     {
         _readIterations = readIterations;
         _eventStream = eventStream;
@@ -48,6 +49,7 @@ public sealed class JsonHttpUsageObserver : IProviderHttpUsageObserver
 
     public ProviderHttpUsage? Usage => _iterationUsage ?? _usage;
     public decimal? ReportedCostUsd { get; private set; }
+    public bool RequiresReportedCost { get; private set; }
     public string? ServiceTier { get; private set; }
 
     public void Append(ReadOnlySpan<byte> bytes)
@@ -138,7 +140,7 @@ public sealed class JsonHttpUsageObserver : IProviderHttpUsageObserver
                 var probe = reader;
                 if (!probe.Read() || !JsonElement.TryParseValue(ref probe, out var items))
                     break;
-                _iterationUsage = _readIterations(items.Value);
+                (_iterationUsage, RequiresReportedCost) = _readIterations(items.Value);
                 reader = probe;
                 _property = "";
                 continue;

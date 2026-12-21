@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Anthropic.Models.Beta.Messages;
+using DotCraft.Tracing;
 using Microsoft.Extensions.AI;
 
 namespace DotCraft.Agents;
@@ -15,12 +16,18 @@ internal sealed class AnthropicProviderContentChatClient(
         CancellationToken cancellationToken = default)
     {
         var response = await base.GetResponseAsync(Rewrite(messages), options, cancellationToken);
+        foreach (var reply in response.Messages)
+            CaptureHandovers(reply.Contents);
+
         if (response is { RawRepresentation: BetaMessage message, Usage: { } usage }
             && message.Usage.RawData.TryGetValue("iterations", out var iterations)
-            && AnthropicFallbackUsage.Read(iterations) is { } fallback)
+            && AnthropicFallbackUsage.HasFallback(iterations))
         {
-            fallback.Apply(usage);
             var totals = response.AdditionalProperties ??= new();
+            RecordFallbackCost(totals, message.Usage.RawData);
+            if (AnthropicFallbackUsage.Read(iterations) is not { } fallback)
+                return response;
+            fallback.Apply(usage);
             totals["input_tokens"] = fallback.Total.InputTokens - fallback.Total.CachedInputTokens - fallback.Total.CacheWriteTokens;
             totals["cache_read_input_tokens"] = fallback.Total.CachedInputTokens;
             totals["cache_creation_input_tokens"] = fallback.Total.CacheWriteTokens;
@@ -36,9 +43,14 @@ internal sealed class AnthropicProviderContentChatClient(
         AnthropicFallbackUsage? fallback = null;
         await foreach (var update in base.GetStreamingResponseAsync(Rewrite(messages), options, cancellationToken))
         {
+            CaptureHandovers(update.Contents);
             if (update.RawRepresentation is BetaRawMessageStreamEvent { Value: BetaRawMessageDeltaEvent delta }
-                && delta.Usage.RawData.TryGetValue("iterations", out var iterations))
+                && delta.Usage.RawData.TryGetValue("iterations", out var iterations)
+                && AnthropicFallbackUsage.HasFallback(iterations))
+            {
+                RecordFallbackCost(update.AdditionalProperties ??= new(), delta.Usage.RawData);
                 fallback = AnthropicFallbackUsage.Read(iterations);
+            }
 
             if (fallback is not null)
             {
@@ -49,6 +61,23 @@ internal sealed class AnthropicProviderContentChatClient(
                 }
             }
             yield return update;
+        }
+    }
+
+    private static void RecordFallbackCost(AdditionalPropertiesDictionary properties, IReadOnlyDictionary<string, JsonElement> usage)
+    {
+        ProviderReportedCost.Require(properties);
+        if (usage.TryGetValue("cost", out var cost) && cost.ValueKind == JsonValueKind.Number
+            && cost.TryGetDecimal(out var amount) && amount >= 0)
+            properties[ProviderReportedCost.Key] = amount;
+    }
+
+    private static void CaptureHandovers(IList<AIContent> contents)
+    {
+        for (var i = 0; i < contents.Count; i++)
+        {
+            if (contents[i].RawRepresentation is BetaFallbackBlock block)
+                contents[i] = new ModelFallbackContent(block.From.Model.Raw(), block.To.Model.Raw(), block.RawData["trigger"]);
         }
     }
 
@@ -115,6 +144,17 @@ internal sealed class AnthropicProviderContentChatClient(
 
     private static AIContent Rewrite(AIContent content)
     {
+        if (content is ModelFallbackContent handover)
+        {
+            var block = new BetaFallbackBlockParam
+            {
+                From = new() { Model = handover.FromModel },
+                To = new() { Model = handover.ToModel },
+                Trigger = handover.Trigger
+            };
+            return new AIContent { RawRepresentation = new BetaContentBlockParam(block) };
+        }
+
         if (content is DeferredToolReferenceContent reference)
         {
             return new TextContent(string.Empty)

@@ -97,6 +97,13 @@ internal sealed class ModelHistoryCodec
         {
             { RawRepresentation: null, AdditionalProperties: null, Annotations: null }
                 when content.GetType() == typeof(AIContent) => CreateContent("text_boundary", new { }),
+            ModelFallbackContent value => CreateContent("model_fallback", new PersistedModelFallbackContent
+            {
+                FromModel = value.FromModel,
+                ToModel = value.ToModel,
+                Trigger = value.Trigger,
+                AdditionalProperties = SerializeAdditionalProperties(value.AdditionalProperties)
+            }),
             TextContent value => CreateContent("text", new PersistedTextContent
             {
                 Text = value.Text,
@@ -210,6 +217,7 @@ internal sealed class ModelHistoryCodec
         {
             "text" => DecodeText(content),
             "text_boundary" => new AIContent(),
+            "model_fallback" => DecodeModelFallback(content),
             "reasoning" => DecodeReasoning(content),
             "data" => DecodeData(content),
             "function_call" => DecodeFunctionCall(content),
@@ -222,6 +230,14 @@ internal sealed class ModelHistoryCodec
             "deferred_tool_reference" => DecodeDeferredToolReference(content),
             _ => throw new NotSupportedException($"Unsupported model history content kind '{content.Kind}'.")
         };
+    }
+
+    private static AIContent DecodeModelFallback(ModelHistoryContent content)
+    {
+        var payload = DeserializePayload<PersistedModelFallbackContent>(content);
+        return ApplyAdditionalProperties(
+            new ModelFallbackContent(payload.FromModel, payload.ToModel, payload.Trigger),
+            payload.AdditionalProperties);
     }
 
     private static AIContent DecodeText(ModelHistoryContent content)
@@ -544,6 +560,13 @@ internal sealed class ModelHistoryCodec
 internal abstract class PersistedModelContentPayload
 {
     public required JsonElement? AdditionalProperties { get; init; }
+}
+
+internal sealed class PersistedModelFallbackContent : PersistedModelContentPayload
+{
+    public required string FromModel { get; init; }
+    public required string ToModel { get; init; }
+    public required JsonElement Trigger { get; init; }
 }
 
 internal sealed class PersistedTextContent : PersistedModelContentPayload

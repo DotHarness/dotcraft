@@ -5,11 +5,13 @@ namespace DotCraft.Agents;
 
 internal sealed record AnthropicFallbackUsage(ProviderHttpUsage Total, ProviderContextUsage Context)
 {
+    public static bool HasFallback(JsonElement iterations) =>
+        iterations.ValueKind == JsonValueKind.Array && iterations.EnumerateArray().Any(item =>
+            item.ValueKind == JsonValueKind.Object && item.TryGetProperty("type", out var type)
+            && type.ValueKind == JsonValueKind.String && type.ValueEquals("fallback_message"));
+
     public static AnthropicFallbackUsage? Read(JsonElement iterations)
     {
-        if (iterations.ValueKind != JsonValueKind.Array)
-            return null;
-
         long input = 0, output = 0, read = 0, write = 0;
         ProviderContextUsage? context = null;
         foreach (var item in iterations.EnumerateArray())

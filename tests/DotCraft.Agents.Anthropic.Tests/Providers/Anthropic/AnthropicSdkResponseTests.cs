@@ -228,6 +228,56 @@ public sealed class AnthropicSdkResponseTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task Fallback_between_signed_thinking_blocks_survives_live_and_reloaded_history(bool streaming)
+    {
+        const string handover = """
+            {"type":"fallback","from":{"model":"first"},"to":{"model":"second"},"trigger":{"type":"refusal","category":null}}
+            """;
+        var body = streaming
+            ? Event("""{"type":"message_start","message":{"id":"msg","type":"message","role":"assistant","model":"second","content":[],"stop_reason":null,"usage":{"input_tokens":5,"output_tokens":0}}}""")
+                + Thinking(0, "first")
+                + Event($$$"""{"type":"content_block_start","index":1,"content_block":{{{handover}}} }""")
+                + Event("""{"type":"content_block_stop","index":1}""")
+                + Thinking(2, "second")
+                + Event("""{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":4}}""")
+                + Event("""{"type":"message_stop"}""")
+            : $$$"""
+                {"id":"msg","type":"message","role":"assistant","model":"second","content":[
+                {"type":"thinking","thinking":"first","signature":"sig-first"},{{{handover}}},
+                {"type":"thinking","thinking":"second","signature":"sig-second"}],
+                "stop_reason":"end_turn","usage":{"input_tokens":5,"output_tokens":4}}
+                """;
+        using var handler = new ResponseHandler(streaming, body);
+        using var http = new HttpClient(handler);
+        using var client = Client(http);
+        ChatMessage prompt = new(ChatRole.User, "Probe");
+        var response = streaming
+            ? await client.GetStreamingResponseAsync([prompt]).ToAgentResponseAsync()
+            : await client.GetResponseAsync([prompt]);
+        var live = Assert.Single(response.Messages);
+        var restored = ModelHistoryJson.Decode(ModelHistoryJson.Encode(live));
+        foreach (var message in new[] { live, restored })
+        {
+            await Send(client, streaming, messages: [prompt, message, new(ChatRole.User, "Continue")]);
+            var blocks = handler.Request.GetProperty("messages")[1].GetProperty("content");
+            Assert.Equal(3, blocks.GetArrayLength());
+            Assert.Equal("sig-first", blocks[0].GetProperty("signature").GetString());
+            Assert.True(JsonElement.DeepEquals(JsonElement.Parse(handover), blocks[1]));
+            Assert.Equal("sig-second", blocks[2].GetProperty("signature").GetString());
+        }
+
+        static string Event(string json) => $"event: {JsonElement.Parse(json).GetProperty("type")}\ndata: {json}\n\n";
+
+        static string Thinking(int index, string text) =>
+            Event($$$"""{"type":"content_block_start","index":{{{index}}},"content_block":{"type":"thinking","thinking":"","signature":""}}""")
+            + Event($$$"""{"type":"content_block_delta","index":{{{index}}},"delta":{"type":"thinking_delta","thinking":"{{{text}}}"}}""")
+            + Event($$$"""{"type":"content_block_delta","index":{{{index}}},"delta":{"type":"signature_delta","signature":"sig-{{{text}}}"}}""")
+            + Event($$$"""{"type":"content_block_stop","index":{{{index}}} }""");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task Fallback_counts_each_sampling_iteration_once_and_keeps_the_serving_context(bool streaming)
     {
         const string usage = """
@@ -254,6 +304,7 @@ public sealed class AnthropicSdkResponseTests
         if (streaming)
         {
             var updates = await client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "Probe")]).ToListAsync();
+            Assert.Contains(updates, update => ProviderReportedCost.IsRequired(update.AdditionalProperties));
             var content = Assert.Single(updates.SelectMany(update => update.Contents).OfType<UsageContent>());
             Assert.Equal(expected, TokenUsageExtractor.FromUsageContent(content));
             Assert.Equal(new ProviderContextUsage(14, 10), ProviderContextUsage.TryGet(content));
@@ -261,6 +312,7 @@ public sealed class AnthropicSdkResponseTests
         else
         {
             var response = await Send(client, streaming: false);
+            Assert.True(ProviderReportedCost.IsRequired(response.AdditionalProperties));
             Assert.Equal(expected, TokenUsageExtractor.FromResponse(response));
         }
 

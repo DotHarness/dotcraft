@@ -805,6 +805,7 @@ Every content value is `{ kind, payload }` with schema version 1. The payload un
 |---|---|
 | `text` | `text` |
 | `text_boundary` | Empty payload `{}` separating adjacent text blocks so replay preserves citation scope and thinking signatures. |
+| `model_fallback` | `fromModel`, `toModel`, `trigger` in the original handover position |
 | `reasoning` | `text`, `protectedData` |
 | `data` | `base64Data`, `mediaType`, `name` |
 | `function_call` | `callId`, `name`, `arguments`, `informationalOnly`, `namespace`, `providerFlatName` |
