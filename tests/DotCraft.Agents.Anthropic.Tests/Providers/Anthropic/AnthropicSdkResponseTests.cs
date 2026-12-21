@@ -228,7 +228,57 @@ public sealed class AnthropicSdkResponseTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Fallback_between_signed_thinking_blocks_survives_live_and_reloaded_history(bool streaming)
+    public async Task Fallback_discards_declined_tool_calls_before_invocation_and_replay(bool servingTool)
+    {
+        var body = Event("""{"type":"message_start","message":{"id":"msg","type":"message","role":"assistant","model":"first","content":[],"stop_reason":null,"usage":{"input_tokens":5,"output_tokens":0}}}""")
+            + Tool(0, "declined")
+            + Event("""{"type":"content_block_start","index":1,"content_block":{"type":"fallback","from":{"model":"first"},"to":{"model":"second"},"trigger":{"type":"refusal"}}}""")
+            + Event("""{"type":"content_block_stop","index":1}""")
+            + Event("""{"type":"content_block_start","index":2,"content_block":{"type":"text","text":""}}""")
+            + Event("""{"type":"content_block_delta","index":2,"delta":{"type":"text_delta","text":"answer"}}""")
+            + Event("""{"type":"content_block_stop","index":2}""")
+            + (servingTool ? Tool(3, "serving") : "")
+            + Event($$$"""{"type":"message_delta","delta":{"stop_reason":"{{{(servingTool ? "tool_use" : "end_turn")}}}"},"usage":{"output_tokens":4}}""")
+            + Event("""{"type":"message_stop"}""");
+        using var handler = new ResponseHandler(true, body);
+        using var http = new HttpClient(handler);
+        using var client = new StreamingFunctionInvokingChatClient(Client(http));
+        var invoked = new List<string>();
+        var options = new ChatOptions
+        {
+            Tools =
+            [
+                AIFunctionFactory.Create(() => invoked.Add("declined"), "declined"),
+                AIFunctionFactory.Create(() => invoked.Add("serving"), "serving")
+            ]
+        };
+
+        var response = await client.GetResponseAsync([new ChatMessage(ChatRole.User, "Probe")], options);
+
+        Assert.Equal(servingTool ? ["serving"] : Array.Empty<string>(), invoked);
+        var contents = response.Messages.SelectMany(message => message.Contents).ToList();
+        Assert.Single(contents.OfType<ModelFallbackContent>());
+        Assert.DoesNotContain(contents.OfType<FunctionCallContent>(), call => call.CallId == "declined");
+        if (servingTool)
+        {
+            Assert.Contains("server-side-fallback-2026-07-01", handler.BetaHeaders);
+            Assert.False(handler.Request.TryGetProperty("speed", out _));
+            var messages = handler.Request.GetProperty("messages");
+            Assert.DoesNotContain("declined", messages.GetRawText());
+            Assert.Equal("serving", messages[2].GetProperty("content")[0].GetProperty("tool_use_id").GetString());
+        }
+
+        static string Tool(int index, string name) =>
+            Event($$$"""{"type":"content_block_start","index":{{{index}}},"content_block":{"type":"tool_use","id":"{{{name}}}","name":"{{{name}}}","input":{} } }""")
+            + Event($$$"""{"type":"content_block_stop","index":{{{index}}} }""");
+    }
+
+    private static string Event(string json) => $"event: {JsonElement.Parse(json).GetProperty("type")}\ndata: {json}\n\n";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Fallback_replays_only_serving_thinking_with_beta_for_live_and_reloaded_history(bool streaming)
     {
         const string handover = """
             {"type":"fallback","from":{"model":"first"},"to":{"model":"second"},"trigger":{"type":"refusal","category":null}}
@@ -256,17 +306,18 @@ public sealed class AnthropicSdkResponseTests
             : await client.GetResponseAsync([prompt]);
         var live = Assert.Single(response.Messages);
         var restored = ModelHistoryJson.Decode(ModelHistoryJson.Encode(live));
+        Assert.DoesNotContain("server-side-fallback-2026-07-01", handler.BetaHeaders);
+        using var scope = ProviderPipelineOptionsScope.Push(new(Runtime, null, null, false, "Fast", false, null));
         foreach (var message in new[] { live, restored })
         {
             await Send(client, streaming, messages: [prompt, message, new(ChatRole.User, "Continue")]);
             var blocks = handler.Request.GetProperty("messages")[1].GetProperty("content");
-            Assert.Equal(3, blocks.GetArrayLength());
-            Assert.Equal("sig-first", blocks[0].GetProperty("signature").GetString());
-            Assert.True(JsonElement.DeepEquals(JsonElement.Parse(handover), blocks[1]));
-            Assert.Equal("sig-second", blocks[2].GetProperty("signature").GetString());
+            Assert.Contains("server-side-fallback-2026-07-01", handler.BetaHeaders);
+            Assert.Contains("fast-mode-2026-02-01", handler.BetaHeaders);
+            Assert.Equal(2, blocks.GetArrayLength());
+            Assert.True(JsonElement.DeepEquals(JsonElement.Parse(handover), blocks[0]));
+            Assert.Equal("sig-second", blocks[1].GetProperty("signature").GetString());
         }
-
-        static string Event(string json) => $"event: {JsonElement.Parse(json).GetProperty("type")}\ndata: {json}\n\n";
 
         static string Thinking(int index, string text) =>
             Event($$$"""{"type":"content_block_start","index":{{{index}}},"content_block":{"type":"thinking","thinking":"","signature":""}}""")
@@ -391,7 +442,9 @@ public sealed class AnthropicSdkResponseTests
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            BetaHeaders = request.Headers.TryGetValues("anthropic-beta", out var betas) ? betas.ToArray() : [];
+            BetaHeaders = request.Headers.TryGetValues("anthropic-beta", out var betas)
+                ? betas.SelectMany(value => value.Split(',', StringSplitOptions.TrimEntries)).ToArray()
+                : [];
             Request = JsonSerializer.Deserialize<JsonElement>(await request.Content!.ReadAsStringAsync(cancellationToken));
             const string message = """{"id":"msg_1","type":"message","role":"assistant","model":"test-model","content":[],"stop_reason":"end_turn","usage":{"input_tokens":12,"output_tokens":8,"output_tokens_details":{"thinking_tokens":5}}}""";
             var body = _firstMessage ?? (streaming

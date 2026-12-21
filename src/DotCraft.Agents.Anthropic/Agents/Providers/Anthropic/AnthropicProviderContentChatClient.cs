@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Anthropic.Models.Beta;
 using Anthropic.Models.Beta.Messages;
 using DotCraft.Tracing;
 using Microsoft.Extensions.AI;
@@ -8,6 +9,8 @@ namespace DotCraft.Agents;
 
 internal sealed class AnthropicProviderContentChatClient(
     IChatClient innerClient,
+    string model,
+    int? defaultMaxOutputTokens,
     bool allowUnsignedThinkingHistory) : DelegatingChatClient(innerClient)
 {
     public override async Task<ChatResponse> GetResponseAsync(
@@ -15,7 +18,8 @@ internal sealed class AnthropicProviderContentChatClient(
         ChatOptions? options = null,
         CancellationToken cancellationToken = default)
     {
-        var response = await base.GetResponseAsync(Rewrite(messages), options, cancellationToken);
+        var (history, prepared) = PrepareRequest(messages, options);
+        var response = await base.GetResponseAsync(history, prepared, cancellationToken);
         foreach (var reply in response.Messages)
             CaptureHandovers(reply.Contents);
 
@@ -41,7 +45,8 @@ internal sealed class AnthropicProviderContentChatClient(
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         AnthropicFallbackUsage? fallback = null;
-        await foreach (var update in base.GetStreamingResponseAsync(Rewrite(messages), options, cancellationToken))
+        var (history, prepared) = PrepareRequest(messages, options);
+        await foreach (var update in base.GetStreamingResponseAsync(history, prepared, cancellationToken))
         {
             CaptureHandovers(update.Contents);
             if (update.RawRepresentation is BetaRawMessageStreamEvent { Value: BetaRawMessageDeltaEvent delta }
@@ -81,14 +86,46 @@ internal sealed class AnthropicProviderContentChatClient(
         }
     }
 
-    private IReadOnlyList<ChatMessage> Rewrite(IEnumerable<ChatMessage> source)
+    internal ChatOptions? PrepareOptions(ChatOptions? options, bool replayFallback)
     {
+        var fast = string.Equals(ProviderPipelineOptionsScope.Current?.InferenceSpeed, "Fast", StringComparison.OrdinalIgnoreCase);
+        if (!fast && !replayFallback)
+            return options;
+
+        var prepared = options?.Clone() ?? new ChatOptions();
+        var existingFactory = prepared.RawRepresentationFactory;
+        prepared.RawRepresentationFactory = client =>
+        {
+            var raw = existingFactory?.Invoke(client);
+            if (raw != null && raw is not MessageCreateParams)
+                return raw;
+            var request = raw as MessageCreateParams ?? new MessageCreateParams
+            {
+                Model = prepared.ModelId ?? model,
+                MaxTokens = prepared.MaxOutputTokens ?? defaultMaxOutputTokens ?? AnthropicClientProvider.DefaultMaxOutputTokens,
+                Messages = []
+            };
+            var betas = request.Betas?.ToList() ?? [];
+            if (fast && !betas.Contains(AnthropicBeta.FastMode2026_02_01))
+                betas.Add(AnthropicBeta.FastMode2026_02_01);
+            if (replayFallback && !betas.Any(beta => beta.Raw().StartsWith("server-side-fallback-", StringComparison.Ordinal)))
+                betas.Add(AnthropicBeta.ServerSideFallback2026_07_01);
+            return fast
+                ? request with { Betas = betas, Speed = Speed.Fast }
+                : request with { Betas = betas };
+        };
+        return prepared;
+    }
+
+    private (IReadOnlyList<ChatMessage>, ChatOptions?) PrepareRequest(IEnumerable<ChatMessage> source, ChatOptions? options)
+    {
+        var replayFallback = false;
         var messages = source as IReadOnlyList<ChatMessage> ?? source.ToArray();
         List<ChatMessage>? rewritten = null;
         for (var index = 0; index < messages.Count; index++)
         {
             var message = messages[index];
-            var next = Rewrite(message);
+            var next = Rewrite(message, ref replayFallback);
             if (!ReferenceEquals(next, message))
             {
                 rewritten ??= [.. messages.Take(index)];
@@ -98,10 +135,10 @@ internal sealed class AnthropicProviderContentChatClient(
             else
                 rewritten?.Add(message);
         }
-        return rewritten ?? messages;
+        return (rewritten ?? messages, PrepareOptions(options, replayFallback));
     }
 
-    private ChatMessage? Rewrite(ChatMessage message)
+    private ChatMessage? Rewrite(ChatMessage message, ref bool replayFallback)
     {
         List<AIContent>? contents = null;
         for (var index = 0; index < message.Contents.Count; index++)
@@ -112,6 +149,11 @@ internal sealed class AnthropicProviderContentChatClient(
             if (!ReferenceEquals(next, content))
             {
                 contents ??= [.. message.Contents.Take(index)];
+                if (content is ModelFallbackContent)
+                {
+                    replayFallback = true;
+                    contents.RemoveAll(AnthropicHistoryRewritePolicy.IsThinking);
+                }
                 if (next != null)
                     contents.Add(next);
             }

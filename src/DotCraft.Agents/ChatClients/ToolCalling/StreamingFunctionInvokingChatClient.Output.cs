@@ -5,12 +5,23 @@ namespace DotCraft.Agents;
 
 public sealed partial class StreamingFunctionInvokingChatClient
 {
-    private static void CopyFunctionCalls(IList<AIContent> contents, List<FunctionCallContent> calls)
+    private static void CollectFunctionCalls(List<ChatResponseUpdate> updates, List<FunctionCallContent> calls)
     {
-        foreach (var content in contents)
+        foreach (var content in updates[^1].Contents)
         {
             if (content is FunctionCallContent { InformationalOnly: false } functionCall)
                 calls.Add(functionCall);
+            else if (content is ModelFallbackContent && calls.Count > 0)
+            {
+                MarkServerHandledFunctionCalls(updates, calls);
+                var declined = calls.ToHashSet<AIContent>();
+                foreach (var update in updates)
+                {
+                    if (update.Contents.Any(declined.Contains))
+                        update.Contents = [.. update.Contents.Where(item => !declined.Contains(item))];
+                }
+                calls.Clear();
+            }
         }
     }
 
