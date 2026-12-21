@@ -97,40 +97,30 @@
 }
 
 .body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 0fr;
-  opacity: 0;
-  transform: translateY(-8px);
-  transition:
-    grid-template-rows var(--duration-base) var(--ease-standard),
-    opacity var(--duration-base) var(--ease-standard),
-    transform var(--duration-base) var(--ease-standard);
-}
-
-.body[data-open] {
-  grid-template-rows: 1fr;
-  opacity: 1;
-  transform: none;
-  transition-duration: var(--duration-expand);
-  transition-timing-function: var(--ease-expand);
-}
-
-.bodyContent {
+  interpolate-size: allow-keywords;
+  min-width: 0;
   min-height: 0;
-  overflow: clip;
+  height: auto;
+  transition:
+    height var(--duration-expand) var(--ease-expand),
+    opacity var(--duration-expand) var(--ease-expand);
 }
 
-.body[data-open] > .bodyContent {
-  overflow: visible;
+.body:not([data-open]) {
+  height: 0;
+  opacity: 0;
+  overflow-y: clip;
+  transition:
+    height var(--duration-base) var(--ease-standard),
+    opacity var(--duration-base) var(--ease-standard);
 }
 
-.bodyContent > :first-child {
-  transition: padding-top var(--duration-base) var(--ease-standard);
+.bodyGap {
+  display: none;
+  height: var(--conversation-tool-assistant-gap);
 }
 
-.summary[data-header] .body[data-open] > .bodyContent > :first-child {
-  padding-top: var(--conversation-tool-assistant-gap);
-  transition-duration: var(--duration-expand);
-  transition-timing-function: var(--ease-expand);
+.summary[data-header] > .body > .bodyGap,
+.summary > :not(.headerSlot) ~ .body > .bodyGap {
+  display: block;
 }

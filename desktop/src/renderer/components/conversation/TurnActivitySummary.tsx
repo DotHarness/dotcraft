@@ -38,15 +38,41 @@ export function TurnActivityFold({
   const body = useRef<HTMLDivElement>(null)
   const wasOpen = useRef(open)
   useLayoutEffect(() => {
+    const el = body.current
+    const opening = open && !wasOpen.current
     if (wasOpen.current && !open) {
-      body.current?.dispatchEvent(new Event('dc-turn-collapse', { bubbles: true }))
+      el?.dispatchEvent(new Event('dc-turn-collapse', { bubbles: true }))
     }
     wasOpen.current = open
+    if (!opening || !el || typeof el.getAnimations !== 'function') return
+    const transition = el.getAnimations().find(
+      (animation): animation is CSSTransition =>
+        typeof CSSTransition !== 'undefined'
+        && animation instanceof CSSTransition
+        && animation.transitionProperty === 'height'
+    )
+    if (!transition) return
+    let active = true
+    queueMicrotask(() => {
+      if (active) el.style.overflowY = 'clip'
+    })
+    const release = (): void => {
+      if (!active) return
+      active = false
+      el.style.removeProperty('overflow-y')
+    }
+    void transition.finished.then(release, release)
+    return release
   }, [open])
 
   return (
     <div ref={body} className={styles.body} data-open={open ? 'true' : undefined} inert={!open}>
-      <div className={styles.bodyContent}>{mounted ? children : null}</div>
+      {mounted ? (
+        <>
+          <div className={styles.bodyGap} aria-hidden="true" />
+          {children}
+        </>
+      ) : null}
     </div>
   )
 }

@@ -50,12 +50,13 @@ export function ToolDisclosure({
     : {}
 
   const leadingIcon = iconNode ?? (icon ? <ToolRowGlyph icon={icon} live={live} /> : null)
+  const leadingIconSlot = leadingIcon ? <span className="dc-tool-row-icon-slot">{leadingIcon}</span> : null
 
   if (!expandable) {
     return (
       <div className="dc-tool-row-static" data-testid="tool-row" data-expandable="false" data-call-id={callId} {...hoverProps}>
         <span className="dc-tool-row-title" data-testid="tool-row-title-group">
-          {leadingIcon}
+          {leadingIconSlot}
           <span className="dc-tool-row-text">{title}</span>
           {accessory ? <span className="dc-tool-row-accessory">{accessory}</span> : null}
         </span>
@@ -85,7 +86,7 @@ export function ToolDisclosure({
         {...hoverProps}
       >
         <span className="dc-tool-row-title" data-testid="tool-row-title-group">
-          {leadingIcon}
+          {leadingIconSlot}
           <span className="dc-tool-row-text">{title}</span>
           {accessory ? <span className="dc-tool-row-accessory">{accessory}</span> : null}
           <ToolCollapseChevron expanded={expanded} />
