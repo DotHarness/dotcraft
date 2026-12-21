@@ -92,8 +92,9 @@ export function SkillsView({ onManage, topNavigation }: SkillsViewProps = {}): J
 
   const filteredSkills = useMemo(() => filterLocalSkills(skills, query, sourceFilter), [skills, query, sourceFilter])
   const manageSkills = useMemo(() => filterLocalSkills(skills, query, 'all'), [skills, query])
-  const systemSkills = filteredSkills.filter((skill) => skill.source === 'builtin')
-  const personalSkills = filteredSkills.filter((skill) => skill.source !== 'builtin')
+  const catalogSkills = useMemo(() => skills.filter((skill) => skillCatalogGroup(skill) !== null), [skills])
+  const systemSkills = filteredSkills.filter((skill) => skillCatalogGroup(skill) === 'system')
+  const personalSkills = filteredSkills.filter((skill) => skillCatalogGroup(skill) === 'personal')
   const marketResults = sourceFilter === 'system' || sourceFilter === 'personal'
     ? []
     : results
@@ -202,7 +203,7 @@ export function SkillsView({ onManage, topNavigation }: SkillsViewProps = {}): J
     return (
       <SkillsManageView
         skills={manageSkills}
-        allSkills={skills}
+        allSkills={catalogSkills}
         query={query}
         loading={loading}
         error={error}
@@ -418,7 +419,7 @@ export function SkillsManageToolbar({
   onQueryChange: (query: string) => void
 }): JSX.Element {
   const t = useT()
-  const systemCount = allSkills.filter((skill) => skill.source === 'builtin').length
+  const systemCount = allSkills.filter((skill) => skillCatalogGroup(skill) === 'system').length
   const personalCount = allSkills.length - systemCount
 
   return (
@@ -664,11 +665,19 @@ function Chip({ label, active = false }: { label: string; active?: boolean }): J
   return <span style={active ? chipActive : chip}>{label}</span>
 }
 
+export function skillCatalogGroup(skill: SkillEntry): 'system' | 'personal' | null {
+  if (skill.source === 'builtin') return 'system'
+  if (skill.source === 'plugin') return skill.pluginBuiltIn ? 'system' : null
+  return 'personal'
+}
+
 export function filterLocalSkills(skills: SkillEntry[], query: string, filter: SourceFilter): SkillEntry[] {
   const q = query.trim().toLowerCase()
   return skills.filter((skill) => {
-    if (filter === 'system' && skill.source !== 'builtin') return false
-    if (filter === 'personal' && skill.source === 'builtin') return false
+    const group = skillCatalogGroup(skill)
+    if (group === null) return false
+    if (filter === 'system' && group !== 'system') return false
+    if (filter === 'personal' && group !== 'personal') return false
     if (filter === 'market') return false
     if (!q) return true
     return (

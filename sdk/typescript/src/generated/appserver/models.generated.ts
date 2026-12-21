@@ -3225,6 +3225,7 @@ export interface SkillInfo {
   metadata?: Record<string, string> | null;
   name?: string;
   path?: string;
+  pluginBuiltIn?: boolean;
   pluginDisplayName?: string | null;
   pluginId?: string | null;
   shortDescription?: string | null;

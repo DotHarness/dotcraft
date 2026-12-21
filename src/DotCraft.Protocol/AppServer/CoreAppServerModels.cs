@@ -3680,6 +3680,10 @@ public sealed class SkillInfo : ExtensibleJsonObject
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<string> Path { get; init; }
 
+    [JsonPropertyName("pluginBuiltIn")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public Optional<bool> PluginBuiltIn { get; init; }
+
     [JsonPropertyName("pluginDisplayName")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public Optional<string?> PluginDisplayName { get; init; }

@@ -1,5 +1,6 @@
 using DotCraft.Configuration;
 using DotCraft.Context;
+using DotCraft.Plugins;
 using DotCraft.Skills;
 using Contract = DotCraft.Protocol.AppServer;
 
@@ -188,6 +189,9 @@ internal sealed class SkillsRequestHandler(
             Source = s.Source,
             PluginId = OmitIfNull(s.PluginId),
             PluginDisplayName = OmitIfNull(s.PluginDisplayName),
+            PluginBuiltIn = s.PluginKey is { } key && PluginIds.IsBundledKey(key)
+                ? Protocol.Optional<bool>.FromValue(true)
+                : default,
             Enabled = s.Enabled,
             Path = s.Path,
             IconSmallDataUrl = OmitIfNull(interfaceInfo?.IconSmallDataUrl),

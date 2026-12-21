@@ -1418,7 +1418,7 @@ Skill-returning methods use `SkillInfo`. Non-obvious fields:
 - `enabled`: `false` when disabled through `skills/setEnabled`.
 - `path`: absolute path of the source `SKILL.md`.
 - `metadata`: frontmatter key-value pairs.
-- Plugin skills also carry `pluginId` and `pluginDisplayName`.
+- Plugin skills also carry `pluginId` and `pluginDisplayName`, and `pluginBuiltIn: true` when the owning plugin was installed from the bundled `dotcraft-bundled` marketplace.
 
 ### 18.3 `skills/list`
 

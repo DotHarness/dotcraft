@@ -23,7 +23,7 @@ import { stripYamlFrontmatter } from '../../utils/skillMarkdown'
 import { useConfirmDialog } from '../ui/ConfirmDialog'
 import { projectLabel, useWorkspaceProjectChoices, workspaceSlug } from '../conversation/workspaceProjectMenu'
 import { sshProjectRef, useSshProjectMachine } from '../sidebar/sshRemoteProject'
-import { SkillsView, filterLocalSkills } from '../skills/SkillsView'
+import { SkillsView, filterLocalSkills, skillCatalogGroup } from '../skills/SkillsView'
 import { SkillDetailDialog } from '../skills/SkillDetailDialog'
 import { stageSkillTryInChat } from '../skills/skillDraft'
 import type { SplitButtonItem } from '../ui/SplitButton'
@@ -616,7 +616,7 @@ export function PluginsView(): JSX.Element {
           skills={manageSkills}
           skillsLoading={skillsLoading}
           skillsError={skillsError}
-          skillsCount={skills.length}
+          skillsCount={skills.filter((skill) => skillCatalogGroup(skill) !== null).length}
           skillQuery={skillManageQuery}
           onBack={() => setMode('browse')}
           onSurfaceChange={setSurface}
