@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.16.1 |
+| **Version** | 0.17.0 |
 | **Status** | Living |
-| **Date** | 2026-12-01 |
+| **Date** | 2026-12-21 |
 
 Purpose: define the durable architecture for DotCraft plugins, including plugin-contained skills and
 workflows, local plugin manifests, plugin-bundled MCP servers, client-facing plugin metadata, and the
@@ -103,6 +103,8 @@ values otherwise remain opaque, without path normalization or shell escaping. On
 such as `cwd` are normalized after expansion. Host path variables (`${PLUGIN_ROOT}`, `${PLUGIN_DATA}`, `${DOTCRAFT_BIN}`) are not expanded in HTTP URLs, headers, environment variable names, or workspace MCP declarations.
 
 Plugin MCP declarations may reference declared scalar plugin settings (`text`, `textarea`, `number`, `bool`, `select`) (§2.5) with `${user_config.<key>}` in stdio `command`, `arguments`, `environmentVariables` values, and `cwd`, and in HTTP `url` and `headers` values. Setting key lookup is case-insensitive and single-pass: inserted values are not expanded again. When a referenced setting is missing or empty, the server is omitted from effective runtime servers instead of connecting with an unresolved placeholder, and an undeclared or non-scalar key emits a warning diagnostic. Mutating plugin configuration refreshes effective plugin MCP servers and active MCP runtimes when the plugin declares MCP servers, and invalidates the plugin snapshot when MCP activation summaries change.
+
+A personal configuration change for a plugin that declares MCP servers publishes a user revision (§8). Other workspaces of that user resolve their effective servers on the next request or turn, preserving workspace overrides. This applies even when only a connection setting changes and the server stays active. Workspace configuration changes stay local.
 
 Plugin stdio processes receive `PLUGIN_ROOT` and `PLUGIN_DATA` as environment variables. These
 host-owned values take precedence over declared values and host environment forwarding, including

@@ -92,6 +92,8 @@ internal sealed partial class PluginRequestHandler
         string[] snapshotPluginIds = [];
         if (declaresMcp)
         {
+            if (request.Params.Scope == "personal")
+                PublishPluginRevision(PluginDataPath("user"));
             await managedPluginRefresher.RefreshMcpAfterConfigChangeAsync(commitToken)
                 .ConfigureAwait(false);
             changedRegions.Add(ConfigChangeRegions.Mcp);
