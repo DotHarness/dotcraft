@@ -32,7 +32,7 @@ function setup(
 }
 
 function renderGuide(): void {
-  render(<LocaleProvider loadSettings={false}><WhatsNewFeatureGuide /></LocaleProvider>)
+  render(<LocaleProvider loadSettings={false}><WhatsNewFeatureGuide revealed /></LocaleProvider>)
 }
 
 afterEach(() => {

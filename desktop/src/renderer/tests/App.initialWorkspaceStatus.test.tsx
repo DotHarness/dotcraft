@@ -1,4 +1,4 @@
-import { act, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.hoisted(() => {
@@ -8,8 +8,11 @@ vi.hoisted(() => {
   })
 })
 
+import { useDailyCheckInStore } from '../pet/dailyCheckInStore'
+import { usePetStore } from '../pet/petStore'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useConversationStore } from '../stores/conversationStore'
+import { useFeatureGuideStore } from '../stores/featureGuideStore'
 import { useGitStore } from '../stores/gitStore'
 import { usePluginStore } from '../stores/pluginStore'
 import { useThreadStore } from '../stores/threadStore'
@@ -17,6 +20,7 @@ import { useUIStore } from '../stores/uiStore'
 import { useWorkspaceProjectsStore } from '../stores/workspaceProjectsStore'
 import type { WorkspaceStatusPayload } from '../../preload/api'
 import type { WorkspaceProjectsPayload } from '../../shared/workspaceProjects'
+import { RELEASE_SPOTLIGHT } from '../../shared/featureGuides'
 
 import type { ThreadSummary } from '../types/thread'
 
@@ -26,6 +30,8 @@ import { readyWorkspaceStatus, createDeferred, makeThreadSummary, makeThread, pr
 describe('App initial workspace status bootstrap', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    useDailyCheckInStore.setState(useDailyCheckInStore.getInitialState())
+    useFeatureGuideStore.setState(useFeatureGuideStore.getInitialState())
     useConnectionStore.getState().reset()
     useGitStore.getState().reset()
     useThreadStore.getState().reset()
@@ -54,6 +60,38 @@ describe('App initial workspace status bootstrap', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it("shows What's new after the launch screen, then the daily check-in once it closes", async () => {
+    installApi(readyWorkspaceStatus, {
+      settingsGet: vi.fn().mockResolvedValue({ featureGuides: { enabled: true, initializedAt: 0, guides: {} } }),
+      appServerSendRequest: vi.fn(async (method: string) => method === 'thread/list' ? { data: [] } : {})
+    })
+    vi.mocked(window.api.updates.getState).mockResolvedValue({
+      status: 'unsupported', currentVersion: RELEASE_SPOTLIGHT.version
+    })
+
+    renderApp()
+    await waitFor(() => {
+      expect(usePetStore.getState().hydrated).toBe(true)
+      expect(useFeatureGuideStore.getState().settings).not.toBeNull()
+    })
+    await flushPromises()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(useFeatureGuideStore.getState().settings?.releaseSpotlight).toBeUndefined()
+
+    act(() => {
+      useConnectionStore.getState().setStatus({
+        status: 'connected', connectionKey: readyWorkspaceStatus.workspacePath, connectionId: 'connection-a'
+      })
+    })
+    expect(await screen.findByRole('dialog')).toBeTruthy()
+    expect(useFeatureGuideStore.getState().active).toBe('release')
+    expect(useDailyCheckInStore.getState().open).toBe(false)
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(useDailyCheckInStore.getState().open).toBe(true))
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
   })
 
   it('reloads the foreground thread list when the workspace identity changes while connected', async () => {

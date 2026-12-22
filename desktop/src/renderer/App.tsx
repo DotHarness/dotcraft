@@ -1418,8 +1418,8 @@ export function App(): JSX.Element {
         {content}
         <FindOverlay />
         {showMainWorkspaceUi && <CreatorFeatureGuide />}
-        {showMainWorkspaceUi && <WhatsNewFeatureGuide />}
-        {showMainWorkspaceUi && <DailyCheckInDialog />}
+        {showMainWorkspaceUi && <WhatsNewFeatureGuide revealed={!workspaceLaunchTransition} />}
+        {showMainWorkspaceUi && !workspaceLaunchTransition && <DailyCheckInDialog />}
         <McpElicitationHost />
         <DesktopToolConfirmHost />
       </>

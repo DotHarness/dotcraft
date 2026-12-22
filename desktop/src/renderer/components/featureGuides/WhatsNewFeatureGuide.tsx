@@ -79,14 +79,14 @@ function useAppVersion(): string | null {
   return version
 }
 
-export function WhatsNewFeatureGuide(): JSX.Element | null {
+export function WhatsNewFeatureGuide({ revealed }: { revealed: boolean }): JSX.Element | null {
   const version = useAppVersion()
   const enabled = useFeatureGuideStore((state) => state.settings?.enabled === true)
   const active = useFeatureGuideStore((state) => state.active === 'release')
   const idle = useConversationStore((state) => state.turnStatus === 'idle')
   const settingsOpen = useUIStore((state) => state.settingsOpen)
   const overlayOpen = useTransientOverlayStore((state) => state.topDepth > 0)
-  const eligible = version !== null && enabled && idle && !settingsOpen && !overlayOpen
+  const eligible = revealed && version !== null && enabled && idle && !settingsOpen && !overlayOpen
 
   useEffect(() => window.api.window.onOpenWhatsNew(() => {
     useFeatureGuideStore.getState().openRelease()
@@ -100,7 +100,7 @@ export function WhatsNewFeatureGuide(): JSX.Element | null {
     return () => document.removeEventListener('visibilitychange', sync)
   }, [eligible, version])
 
-  return active ? <WhatsNewDialog version={version} /> : null
+  return revealed && active ? <WhatsNewDialog version={version} /> : null
 }
 
 function WhatsNewDialog({ version }: { version: string | null }): JSX.Element {

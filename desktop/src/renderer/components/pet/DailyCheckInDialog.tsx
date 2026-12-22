@@ -270,6 +270,8 @@ export function DailyCheckInDialog(): JSX.Element | null {
   useEffect(() => {
     if (!eligible) return
     const sync = (): void => {
+      // A guide can take the slot in the same commit that made the check-in eligible.
+      if (useFeatureGuideStore.getState().active !== null) return
       if (document.visibilityState === 'visible') requestAutoOpen(todayKey)
     }
     sync()
