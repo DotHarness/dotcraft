@@ -1,6 +1,9 @@
 {
   "defaultContextWindow": 256000,
   "models": {
+    "affine-i-9b": {
+      "contextWindow": 262144
+    },
     "aion-2.0": {
       "contextWindow": 131072
     },
@@ -74,6 +77,11 @@
     },
     "claude-fable-5-2": {
       "contextWindow": 1000000,
+      "fast": {
+        "protocols": [
+          "anthropic-messages"
+        ]
+      },
       "pricingProvider": "anthropic",
       "pricing": {
         "inputPerMillion": 8,
@@ -117,6 +125,14 @@
     },
     "claude-mythos-5-1": {
       "contextWindow": 1000000
+    },
+    "claude-mythos-5-2": {
+      "contextWindow": 1000000,
+      "fast": {
+        "protocols": [
+          "anthropic-messages"
+        ]
+      }
     },
     "claude-opus-4-0": {
       "contextWindow": 200000
@@ -215,6 +231,16 @@
         "cacheWritePerMillion": 5
       }
     },
+    "claude-opus-5-6": {
+      "contextWindow": 1000000,
+      "pricingProvider": "anthropic",
+      "pricing": {
+        "inputPerMillion": 4,
+        "outputPerMillion": 20,
+        "cacheReadPerMillion": 0.2,
+        "cacheWritePerMillion": 5
+      }
+    },
     "claude-sonnet-4-0": {
       "contextWindow": 200000
     },
@@ -248,6 +274,16 @@
       }
     },
     "claude-sonnet-5-5": {
+      "contextWindow": 1000000,
+      "pricingProvider": "anthropic",
+      "pricing": {
+        "inputPerMillion": 2,
+        "outputPerMillion": 10,
+        "cacheReadPerMillion": 0.1,
+        "cacheWritePerMillion": 2.5
+      }
+    },
+    "claude-sonnet-5-6": {
       "contextWindow": 1000000,
       "pricingProvider": "anthropic",
       "pricing": {
@@ -347,6 +383,9 @@
     },
     "cosmos-reason2-8b": {
       "contextWindow": 131072
+    },
+    "coze-2.2-turbo": {
+      "contextWindow": 1048576
     },
     "daisyrose-27b": {
       "contextWindow": 262144
@@ -466,6 +505,9 @@
       "contextWindow": 1000000
     },
     "deepseek-v4.1-flash-1017": {
+      "contextWindow": 1000000
+    },
+    "deepseek-v4.1-flash-1214": {
       "contextWindow": 1000000,
       "pricingProvider": "deepseek",
       "pricing": {
@@ -504,6 +546,12 @@
     "ernie-4.5-300b-a47b": {
       "contextWindow": 131072
     },
+    "ernie-5.5-flash-preview": {
+      "contextWindow": 1048576
+    },
+    "ernie-light-dt-1.0": {
+      "contextWindow": 1048576
+    },
     "evon-v3.5": {
       "contextWindow": 131072,
       "maxInputTokens": 63488,
@@ -524,7 +572,31 @@
       "contextWindow": 1000000
     },
     "fugu-max": {
-      "contextWindow": 1000000
+      "contextWindow": 1000000,
+      "pricingProvider": "sakana",
+      "pricing": {
+        "inputPerMillion": 1,
+        "outputPerMillion": 4.5,
+        "cacheReadPerMillion": 0.1
+      }
+    },
+    "fugu-max-v2": {
+      "contextWindow": 1000000,
+      "pricingProvider": "sakana",
+      "pricing": {
+        "inputPerMillion": 1,
+        "outputPerMillion": 4.5,
+        "cacheReadPerMillion": 0.1
+      }
+    },
+    "fugu-max-v2.0": {
+      "contextWindow": 1000000,
+      "pricingProvider": "sakana",
+      "pricing": {
+        "inputPerMillion": 1,
+        "outputPerMillion": 4.5,
+        "cacheReadPerMillion": 0.1
+      }
     },
     "fugu-ultra": {
       "contextWindow": 1000000,
@@ -587,9 +659,9 @@
       "contextWindow": 1048576,
       "pricingProvider": "google",
       "pricing": {
-        "inputPerMillion": 0.75,
-        "outputPerMillion": 3.75,
-        "cacheReadPerMillion": 0.075
+        "inputPerMillion": 1.5,
+        "outputPerMillion": 7.5,
+        "cacheReadPerMillion": 0.15
       }
     },
     "gemini-2.5-pro-preview": {
@@ -614,14 +686,6 @@
         "inputPerMillion": 0.25,
         "outputPerMillion": 1.5,
         "cacheReadPerMillion": 0.025
-      }
-    },
-    "gemini-3.1-flash-lite-image": {
-      "contextWindow": 65536,
-      "pricingProvider": "google",
-      "pricing": {
-        "inputPerMillion": 0.25,
-        "outputPerMillion": 1.5
       }
     },
     "gemini-3.1-flash-lite-preview": {
@@ -675,27 +739,27 @@
       "contextWindow": 1048576,
       "pricingProvider": "google",
       "pricing": {
-        "inputPerMillion": 0.75,
-        "outputPerMillion": 3.75,
-        "cacheReadPerMillion": 0.075
+        "inputPerMillion": 1.5,
+        "outputPerMillion": 7.5,
+        "cacheReadPerMillion": 0.15
       }
     },
     "gemini-3.7-flash": {
       "contextWindow": 1048576,
       "pricingProvider": "google",
       "pricing": {
-        "inputPerMillion": 0.75,
-        "outputPerMillion": 3.75,
-        "cacheReadPerMillion": 0.075
+        "inputPerMillion": 1.5,
+        "outputPerMillion": 7.5,
+        "cacheReadPerMillion": 0.15
       }
     },
     "gemini-3.8-flash": {
       "contextWindow": 1048576,
       "pricingProvider": "google",
       "pricing": {
-        "inputPerMillion": 0.75,
-        "outputPerMillion": 3.75,
-        "cacheReadPerMillion": 0.075
+        "inputPerMillion": 1.5,
+        "outputPerMillion": 7.5,
+        "cacheReadPerMillion": 0.15
       }
     },
     "gemini-4-argon": {
@@ -738,9 +802,9 @@
       "contextWindow": 1048576,
       "pricingProvider": "google",
       "pricing": {
-        "inputPerMillion": 0.75,
-        "outputPerMillion": 3.75,
-        "cacheReadPerMillion": 0.075
+        "inputPerMillion": 1.5,
+        "outputPerMillion": 7.5,
+        "cacheReadPerMillion": 0.15
       }
     },
     "gemini-flash-lite-latest": {
@@ -750,6 +814,15 @@
         "inputPerMillion": 0.3,
         "outputPerMillion": 2.5,
         "cacheReadPerMillion": 0.03
+      }
+    },
+    "gemini-helium": {
+      "contextWindow": 1048576,
+      "pricingProvider": "google",
+      "pricing": {
+        "inputPerMillion": 1.5,
+        "outputPerMillion": 7.5,
+        "cacheReadPerMillion": 0.075
       }
     },
     "gemini-pro-latest": {
@@ -835,7 +908,7 @@
       }
     },
     "glm-4.5v": {
-      "contextWindow": 64000,
+      "contextWindow": 65536,
       "pricingProvider": "zhipuai",
       "pricing": {
         "inputPerMillion": 0.29879,
@@ -1064,46 +1137,19 @@
       }
     },
     "gpt-5": {
-      "contextWindow": 400000,
-      "maxInputTokens": 272000,
-      "pricingProvider": "openai",
-      "pricing": {
-        "inputPerMillion": 1.25,
-        "outputPerMillion": 10,
-        "cacheReadPerMillion": 0.125
-      }
+      "contextWindow": 400000
     },
     "gpt-5-codex": {
       "contextWindow": 400000
     },
     "gpt-5-mini": {
-      "contextWindow": 400000,
-      "maxInputTokens": 272000,
-      "pricingProvider": "openai",
-      "pricing": {
-        "inputPerMillion": 0.25,
-        "outputPerMillion": 2,
-        "cacheReadPerMillion": 0.025
-      }
+      "contextWindow": 400000
     },
     "gpt-5-nano": {
-      "contextWindow": 400000,
-      "maxInputTokens": 272000,
-      "pricingProvider": "openai",
-      "pricing": {
-        "inputPerMillion": 0.05,
-        "outputPerMillion": 0.4,
-        "cacheReadPerMillion": 0.005
-      }
+      "contextWindow": 400000
     },
     "gpt-5-pro": {
-      "contextWindow": 400000,
-      "maxInputTokens": 272000,
-      "pricingProvider": "openai",
-      "pricing": {
-        "inputPerMillion": 15,
-        "outputPerMillion": 120
-      }
+      "contextWindow": 400000
     },
     "gpt-5.1": {
       "contextWindow": 400000,
@@ -1358,6 +1404,17 @@
         "cacheWritePerMillion": 0.125
       }
     },
+    "gpt-6-luna-healthcare": {
+      "contextWindow": 1050000,
+      "maxInputTokens": 922000,
+      "pricingProvider": "openai",
+      "pricing": {
+        "inputPerMillion": 0.1,
+        "outputPerMillion": 0.5,
+        "cacheReadPerMillion": 0.01,
+        "cacheWritePerMillion": 0.125
+      }
+    },
     "gpt-6-sol": {
       "contextWindow": 1050000,
       "maxInputTokens": 922000,
@@ -1401,6 +1458,17 @@
       }
     },
     "gpt-6.1-terra": {
+      "contextWindow": 1050000,
+      "maxInputTokens": 922000,
+      "pricingProvider": "openai",
+      "pricing": {
+        "inputPerMillion": 1,
+        "outputPerMillion": 5,
+        "cacheReadPerMillion": 0.05,
+        "cacheWritePerMillion": 1.25
+      }
+    },
+    "gpt-6.1-terra-healthcare": {
       "contextWindow": 1050000,
       "maxInputTokens": 922000,
       "pricingProvider": "openai",
@@ -1473,6 +1541,17 @@
           "openai-responses"
         ]
       },
+      "pricingProvider": "openai",
+      "pricing": {
+        "inputPerMillion": 8,
+        "outputPerMillion": 40,
+        "cacheReadPerMillion": 0.4,
+        "cacheWritePerMillion": 10
+      }
+    },
+    "gpt-6.3-astra-healthcare": {
+      "contextWindow": 1050000,
+      "maxInputTokens": 922000,
       "pricingProvider": "openai",
       "pricing": {
         "inputPerMillion": 8,
@@ -1618,13 +1697,7 @@
       "contextWindow": 1048576
     },
     "inkling": {
-      "contextWindow": 1048576,
-      "pricingProvider": "thinkingmachines",
-      "pricing": {
-        "inputPerMillion": 1.87,
-        "outputPerMillion": 4.68,
-        "cacheReadPerMillion": 0.374
-      }
+      "contextWindow": 1048576
     },
     "inkling-2-mini": {
       "contextWindow": 1048576,
@@ -1637,6 +1710,15 @@
     },
     "inkling-2-mini:peft:262144": {
       "contextWindow": 1048576,
+      "pricingProvider": "thinkingmachines",
+      "pricing": {
+        "inputPerMillion": 0.15,
+        "outputPerMillion": 0.5,
+        "cacheReadPerMillion": 0.015
+      }
+    },
+    "inkling-2-mini:peft:262144:serving": {
+      "contextWindow": 262144,
       "pricingProvider": "thinkingmachines",
       "pricing": {
         "inputPerMillion": 0.15,
@@ -1662,6 +1744,15 @@
         "cacheReadPerMillion": 0.03
       }
     },
+    "inkling-2-small:peft:262144:serving": {
+      "contextWindow": 262144,
+      "pricingProvider": "thinkingmachines",
+      "pricing": {
+        "inputPerMillion": 0.3,
+        "outputPerMillion": 1,
+        "cacheReadPerMillion": 0.03
+      }
+    },
     "inkling-small": {
       "contextWindow": 1048576,
       "pricingProvider": "thinkingmachines",
@@ -1680,38 +1771,17 @@
         "cacheReadPerMillion": 0.116
       }
     },
-    "inkling-small:peft:262144:sampling-nvfp4": {
-      "contextWindow": 262144,
-      "pricingProvider": "thinkingmachines",
-      "pricing": {
-        "inputPerMillion": 0.3,
-        "outputPerMillion": 1.2,
-        "cacheReadPerMillion": 0.06
-      }
-    },
-    "inkling:peft:262144": {
-      "contextWindow": 262144,
-      "pricingProvider": "thinkingmachines",
-      "pricing": {
-        "inputPerMillion": 1.87,
-        "outputPerMillion": 4.68,
-        "cacheReadPerMillion": 0.374
-      }
-    },
-    "inkling:peft:262144:sampling-nvfp4": {
-      "contextWindow": 262144,
-      "pricingProvider": "thinkingmachines",
-      "pricing": {
-        "inputPerMillion": 1,
-        "outputPerMillion": 4.05,
-        "cacheReadPerMillion": 0.17
-      }
+    "intellect-4": {
+      "contextWindow": 1048576
     },
     "jamba-large": {
       "contextWindow": 256000
     },
     "jamba-mini": {
       "contextWindow": 256000
+    },
+    "kat-coder-v2.5-dev": {
+      "contextWindow": 262144
     },
     "kimi-k2": {
       "contextWindow": 131072
@@ -1920,6 +1990,9 @@
     "longcat-2.5-preview": {
       "contextWindow": 1000000
     },
+    "longcat-2.6-flash-preview": {
+      "contextWindow": 1000000
+    },
     "macaron-v1-tall": {
       "contextWindow": 262144
     },
@@ -1930,7 +2003,7 @@
       "contextWindow": 1048576
     },
     "magistral-medium-latest": {
-      "contextWindow": 128000,
+      "contextWindow": 262144,
       "pricingProvider": "mistral",
       "pricing": {
         "inputPerMillion": 1.5,
@@ -1955,6 +2028,9 @@
     },
     "mai-code-2-flash": {
       "contextWindow": 1050000
+    },
+    "mai-thinking-1": {
+      "contextWindow": 256000
     },
     "mercury-2": {
       "contextWindow": 128000,
@@ -2021,6 +2097,9 @@
         "outputPerMillion": 0.87,
         "cacheReadPerMillion": 0.0036
       }
+    },
+    "mimo-v2.6-pro-mopd": {
+      "contextWindow": 1048576
     },
     "mimo-v2.6-pro-ultraspeed": {
       "contextWindow": 1048576,
@@ -2137,6 +2216,15 @@
         "cacheReadPerMillion": 0.05
       }
     },
+    "minimax-m4-highspeed": {
+      "contextWindow": 1000000,
+      "pricingProvider": "minimax",
+      "pricing": {
+        "inputPerMillion": 1.6,
+        "outputPerMillion": 6.2,
+        "cacheReadPerMillion": 0.1
+      }
+    },
     "minimax-text-01": {
       "contextWindow": 1000000
     },
@@ -2230,6 +2318,24 @@
         "cacheReadPerMillion": 0.015
       }
     },
+    "mistral-5-flash": {
+      "contextWindow": 1048576,
+      "pricingProvider": "mistral",
+      "pricing": {
+        "inputPerMillion": 0.21,
+        "outputPerMillion": 0.6,
+        "cacheReadPerMillion": 0.025
+      }
+    },
+    "mistral-5-nano": {
+      "contextWindow": 1048576,
+      "pricingProvider": "mistral",
+      "pricing": {
+        "inputPerMillion": 0.105,
+        "outputPerMillion": 0.3,
+        "cacheReadPerMillion": 0.0125
+      }
+    },
     "mistral-7b-instruct-v0.3": {
       "contextWindow": 32768
     },
@@ -2261,7 +2367,7 @@
       }
     },
     "mistral-large-latest": {
-      "contextWindow": 262144,
+      "contextWindow": 1048576,
       "pricingProvider": "mistral",
       "pricing": {
         "inputPerMillion": 0.7,
@@ -2359,6 +2465,9 @@
         "cacheReadPerMillion": 0.002
       }
     },
+    "muse-glimmer-1.5": {
+      "contextWindow": 1048576
+    },
     "muse-glimmer-30b": {
       "contextWindow": 131072
     },
@@ -2380,15 +2489,6 @@
         "cacheReadPerMillion": 0.15
       }
     },
-    "muse-spark-1.2-contributor": {
-      "contextWindow": 1048576,
-      "pricingProvider": "meta",
-      "pricing": {
-        "inputPerMillion": 0.1,
-        "outputPerMillion": 0.2,
-        "cacheReadPerMillion": 0.002
-      }
-    },
     "muse-spark-1.3": {
       "contextWindow": 1048576,
       "pricingProvider": "meta",
@@ -2396,15 +2496,6 @@
         "inputPerMillion": 1.25,
         "outputPerMillion": 4.25,
         "cacheReadPerMillion": 0.15
-      }
-    },
-    "muse-spark-1.3-contributor": {
-      "contextWindow": 1048576,
-      "pricingProvider": "meta",
-      "pricing": {
-        "inputPerMillion": 0.1,
-        "outputPerMillion": 0.2,
-        "cacheReadPerMillion": 0.002
       }
     },
     "muse-spark-open": {
@@ -2461,7 +2552,7 @@
       }
     },
     "nemotron-3.5-lightning-30b-a3b": {
-      "contextWindow": 262144,
+      "contextWindow": 1048576,
       "pricingProvider": "nvidia",
       "pricing": {
         "inputPerMillion": 0,
@@ -2547,13 +2638,7 @@
       "contextWindow": 200000
     },
     "o3": {
-      "contextWindow": 200000,
-      "pricingProvider": "openai",
-      "pricing": {
-        "inputPerMillion": 2,
-        "outputPerMillion": 8,
-        "cacheReadPerMillion": 0.5
-      }
+      "contextWindow": 200000
     },
     "o3-deep-research": {
       "contextWindow": 200000
@@ -2562,12 +2647,7 @@
       "contextWindow": 200000
     },
     "o3-pro": {
-      "contextWindow": 200000,
-      "pricingProvider": "openai",
-      "pricing": {
-        "inputPerMillion": 20,
-        "outputPerMillion": 80
-      }
+      "contextWindow": 200000
     },
     "o4-mini": {
       "contextWindow": 200000
@@ -2585,7 +2665,10 @@
       "contextWindow": 524288
     },
     "orion-plus": {
-      "contextWindow": 262144
+      "contextWindow": 1048576
+    },
+    "orion-plus-27.1": {
+      "contextWindow": 1048576
     },
     "orion-pro": {
       "contextWindow": 262144
@@ -3095,7 +3178,13 @@
     "seed-2.1-turbo": {
       "contextWindow": 262144
     },
+    "seed-2.2-turbo": {
+      "contextWindow": 1048576
+    },
     "seed-character": {
+      "contextWindow": 131072
+    },
+    "seed-character-251128": {
       "contextWindow": 131072
     },
     "seed-evolving": {
@@ -3104,13 +3193,25 @@
     "seed-oss-36b-instruct": {
       "contextWindow": 524288
     },
+    "sensenova-6.9-flash": {
+      "contextWindow": 1048576,
+      "pricingProvider": "sensenova",
+      "pricing": {
+        "inputPerMillion": 0.15,
+        "outputPerMillion": 0.6,
+        "cacheReadPerMillion": 0.015
+      }
+    },
+    "smaug-flash": {
+      "contextWindow": 1048576
+    },
     "solar-mini-4-5": {
       "contextWindow": 524288,
       "pricingProvider": "upstage",
       "pricing": {
-        "inputPerMillion": 0.1,
-        "outputPerMillion": 0.4,
-        "cacheReadPerMillion": 0.01
+        "inputPerMillion": 0.03,
+        "outputPerMillion": 0.12,
+        "cacheReadPerMillion": 0.003
       }
     },
     "solar-mini4": {
@@ -3194,6 +3295,9 @@
     "subq-savant-1.4": {
       "contextWindow": 4194304
     },
+    "ternary-bonsai-2.5-27b": {
+      "contextWindow": 262144
+    },
     "ternary-bonsai-27b": {
       "contextWindow": 262144
     },
@@ -3271,14 +3375,18 @@
       "pricingProvider": "mistral",
       "pricing": {
         "inputPerMillion": 0.1,
-        "outputPerMillion": 0.3
+        "outputPerMillion": 0.3,
+        "cacheReadPerMillion": 0.01
       }
+    },
+    "whittle-9b": {
+      "contextWindow": 262144
     }
   },
   "providers": {
     "openrouter": {
       "source": "https://openrouter.ai/api/v1/models",
-      "capturedAt": "2026-12-12T04:08:46.9219765\u002B00:00",
+      "capturedAt": "2026-12-22T02:44:04.5940878\u002B00:00",
       "models": [
         {
           "id": "aion-labs/aion-2.0",
@@ -3481,9 +3589,9 @@
             "text"
           ],
           "pricing": {
-            "inputPerMillion": 0.765000000,
-            "outputPerMillion": 2.385000000,
-            "cacheReadPerMillion": 0.0256275000000
+            "inputPerMillion": 0.85000000,
+            "outputPerMillion": 2.65000000,
+            "cacheReadPerMillion": 0.028475000000
           }
         },
         {
@@ -4130,6 +4238,44 @@
           }
         },
         {
+          "id": "anthropic/claude-opus-5.6",
+          "displayName": "Anthropic: Claude Opus 5.6",
+          "ownedBy": "anthropic",
+          "createdAt": "2026-12-21T18:22:39\u002B00:00",
+          "reasoning": {
+            "supportsDisable": false,
+            "supportedEfforts": [
+              "low",
+              "medium",
+              "high",
+              "extraHigh",
+              "max"
+            ],
+            "defaultEffort": "medium",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "medium"
+          },
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "anthropic-messages",
+          "inputModalities": [
+            "text",
+            "image",
+            "file"
+          ],
+          "pricing": {
+            "inputPerMillion": 4.000000,
+            "outputPerMillion": 20.00000,
+            "cacheReadPerMillion": 0.2000000,
+            "cacheWritePerMillion": 5.000000
+          }
+        },
+        {
           "id": "anthropic/claude-sonnet-4.5",
           "displayName": "Anthropic: Claude Sonnet 4.5",
           "ownedBy": "anthropic",
@@ -4252,6 +4398,44 @@
             "defaultEffort": "high",
             "defaultEnabled": true,
             "upstreamDefaultEffort": "high"
+          },
+          "contextWindow": 1000000,
+          "maxOutputTokens": 128000,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "anthropic-messages",
+          "inputModalities": [
+            "text",
+            "image",
+            "file"
+          ],
+          "pricing": {
+            "inputPerMillion": 2.000000,
+            "outputPerMillion": 10.00000,
+            "cacheReadPerMillion": 0.1000000,
+            "cacheWritePerMillion": 2.5000000
+          }
+        },
+        {
+          "id": "anthropic/claude-sonnet-5.6",
+          "displayName": "Anthropic: Claude Sonnet 5.6",
+          "ownedBy": "anthropic",
+          "createdAt": "2026-12-21T18:22:38\u002B00:00",
+          "reasoning": {
+            "supportsDisable": false,
+            "supportedEfforts": [
+              "low",
+              "medium",
+              "high",
+              "extraHigh",
+              "max"
+            ],
+            "defaultEffort": "medium",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "medium"
           },
           "contextWindow": 1000000,
           "maxOutputTokens": 128000,
@@ -4554,8 +4738,8 @@
           "displayName": "DeepSeek: DeepSeek V3",
           "ownedBy": "deepseek",
           "createdAt": "2024-12-26T19:28:40\u002B00:00",
-          "contextWindow": 163840,
-          "maxOutputTokens": 16384,
+          "contextWindow": 128000,
+          "maxOutputTokens": 16000,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -4566,8 +4750,8 @@
             "text"
           ],
           "pricing": {
-            "inputPerMillion": 0.32000000,
-            "outputPerMillion": 0.89000000
+            "inputPerMillion": 0.2574000000,
+            "outputPerMillion": 1.0287000000
           }
         },
         {
@@ -4685,8 +4869,8 @@
             "defaultEffort": "medium",
             "defaultEnabled": false
           },
-          "contextWindow": 131072,
-          "maxOutputTokens": 65536,
+          "contextWindow": 163840,
+          "maxOutputTokens": 147456,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -4697,9 +4881,9 @@
             "text"
           ],
           "pricing": {
-            "inputPerMillion": 0.28000000,
-            "outputPerMillion": 0.42000000,
-            "cacheReadPerMillion": 0.028000000
+            "inputPerMillion": 0.26000000,
+            "outputPerMillion": 0.38000000,
+            "cacheReadPerMillion": 0.13000000
           }
         },
         {
@@ -4855,9 +5039,9 @@
             "text"
           ],
           "pricing": {
-            "inputPerMillion": 0.31955000000,
-            "outputPerMillion": 1.5086000000,
-            "cacheReadPerMillion": 0.24000000
+            "inputPerMillion": 0.888188000000,
+            "outputPerMillion": 1.5082000000,
+            "cacheReadPerMillion": 0.2000000
           }
         },
         {
@@ -4888,9 +5072,9 @@
             "text"
           ],
           "pricing": {
-            "inputPerMillion": 0.55000000,
-            "outputPerMillion": 2.000000,
-            "cacheReadPerMillion": 0.3000000
+            "inputPerMillion": 1.32000000,
+            "outputPerMillion": 3.96000000,
+            "cacheReadPerMillion": 0.044000000
           }
         },
         {
@@ -4922,9 +5106,9 @@
             "image"
           ],
           "pricing": {
-            "inputPerMillion": 0.05000000,
-            "outputPerMillion": 0.48000000,
-            "cacheReadPerMillion": 0.018000000
+            "inputPerMillion": 0.13000000,
+            "outputPerMillion": 0.59000000,
+            "cacheReadPerMillion": 0.002000000
           }
         },
         {
@@ -4956,9 +5140,9 @@
             "image"
           ],
           "pricing": {
-            "inputPerMillion": 0.15000000,
-            "outputPerMillion": 0.6000000,
-            "cacheReadPerMillion": 0.003000000
+            "inputPerMillion": 0.098000000,
+            "outputPerMillion": 0.294000000,
+            "cacheReadPerMillion": 0.00294000000
           }
         },
         {
@@ -4993,6 +5177,74 @@
             "inputPerMillion": 0.3000000,
             "outputPerMillion": 1.2000000,
             "cacheReadPerMillion": 0.006000000
+          }
+        },
+        {
+          "id": "deepseek/deepseek-v4.1-flash-1214",
+          "displayName": "DeepSeek: DeepSeek V4.1 Flash 1214",
+          "ownedBy": "deepseek",
+          "createdAt": "2026-12-14T12:23:00\u002B00:00",
+          "reasoning": {
+            "supportsDisable": true,
+            "supportedEfforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "defaultEffort": "high",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "high"
+          },
+          "contextWindow": 1048576,
+          "maxOutputTokens": 943718,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "text",
+            "image"
+          ],
+          "pricing": {
+            "inputPerMillion": 0.034000000,
+            "outputPerMillion": 0.46000000,
+            "cacheReadPerMillion": 0.009000000
+          }
+        },
+        {
+          "id": "deepseek/deepseek-v4.1-flash-1214:tee",
+          "displayName": "DeepSeek: DeepSeek V4.1 Flash 1214 (TEE)",
+          "ownedBy": "deepseek",
+          "createdAt": "2026-12-14T12:23:00\u002B00:00",
+          "reasoning": {
+            "supportsDisable": true,
+            "supportedEfforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "defaultEffort": "high",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "high"
+          },
+          "contextWindow": 1048576,
+          "maxOutputTokens": 393216,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "text",
+            "image"
+          ],
+          "pricing": {
+            "inputPerMillion": 0.55000000,
+            "outputPerMillion": 1.4000000,
+            "cacheReadPerMillion": 0.077000000
           }
         },
         {
@@ -5568,8 +5820,7 @@
           "pricing": {
             "inputPerMillion": 4.000000,
             "outputPerMillion": 20.00000,
-            "cacheReadPerMillion": 0.2000000,
-            "cacheWritePerMillion": 0.375000000
+            "cacheReadPerMillion": 0.2000000
           }
         },
         {
@@ -5606,8 +5857,7 @@
           "pricing": {
             "inputPerMillion": 4.000000,
             "outputPerMillion": 20.00000,
-            "cacheReadPerMillion": 0.2000000,
-            "cacheWritePerMillion": 0.375000000
+            "cacheReadPerMillion": 0.2000000
           }
         },
         {
@@ -5645,8 +5895,7 @@
           "pricing": {
             "inputPerMillion": 1.5000000,
             "outputPerMillion": 7.5000000,
-            "cacheReadPerMillion": 0.075000000,
-            "cacheWritePerMillion": 0.0833333333333333000000
+            "cacheReadPerMillion": 0.075000000
           }
         },
         {
@@ -5684,8 +5933,45 @@
           "pricing": {
             "inputPerMillion": 3.000000,
             "outputPerMillion": 15.000000,
-            "cacheReadPerMillion": 0.15000000,
-            "cacheWritePerMillion": 0.0833333333333333000000
+            "cacheReadPerMillion": 0.15000000
+          }
+        },
+        {
+          "id": "google/gemini-helium",
+          "displayName": "Google: Gemini Helium",
+          "ownedBy": "google",
+          "createdAt": "2026-12-18T16:45:38\u002B00:00",
+          "reasoning": {
+            "supportsDisable": false,
+            "supportedEfforts": [
+              "low",
+              "medium",
+              "high",
+              "extraHigh"
+            ],
+            "defaultEffort": "medium",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "medium"
+          },
+          "contextWindow": 1048576,
+          "maxOutputTokens": 65536,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "audio",
+            "file",
+            "image",
+            "text",
+            "video"
+          ],
+          "pricing": {
+            "inputPerMillion": 1.5000000,
+            "outputPerMillion": 7.5000000,
+            "cacheReadPerMillion": 0.075000000
           }
         },
         {
@@ -5821,9 +6107,9 @@
             "video"
           ],
           "pricing": {
-            "inputPerMillion": 0.0675000000,
-            "outputPerMillion": 0.2025000000,
-            "cacheReadPerMillion": 0.03375000000
+            "inputPerMillion": 0.06375000000,
+            "outputPerMillion": 0.19125000000,
+            "cacheReadPerMillion": 0.031875000000
           }
         },
         {
@@ -5867,7 +6153,7 @@
             "defaultEnabled": false
           },
           "contextWindow": 262144,
-          "maxOutputTokens": 65536,
+          "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -5954,8 +6240,8 @@
             "defaultEffort": "medium",
             "defaultEnabled": false
           },
-          "contextWindow": 131072,
-          "maxOutputTokens": 65536,
+          "contextWindow": 262144,
+          "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -6034,36 +6320,6 @@
           }
         },
         {
-          "id": "inclusionai/ling-3.0-flash-vl",
-          "displayName": "inclusionAI: Ling 3.0 Flash VL",
-          "ownedBy": "inclusionai",
-          "createdAt": "2026-09-10T16:01:54\u002B00:00",
-          "reasoning": {
-            "supportsDisable": true,
-            "supportedEfforts": [],
-            "defaultEffort": "medium",
-            "defaultEnabled": true
-          },
-          "contextWindow": 131072,
-          "maxOutputTokens": 32768,
-          "supportedProtocols": [
-            "openai-chat-completions",
-            "anthropic-messages",
-            "openai-responses"
-          ],
-          "defaultProtocol": "openai-chat-completions",
-          "inputModalities": [
-            "text",
-            "image",
-            "video"
-          ],
-          "pricing": {
-            "inputPerMillion": 0.06000000,
-            "outputPerMillion": 0.18000000,
-            "cacheReadPerMillion": 0.012000000
-          }
-        },
-        {
           "id": "inclusionai/ling-3.1-flash",
           "displayName": "inclusionAI: Ling 3.1 Flash",
           "ownedBy": "inclusionai",
@@ -6086,9 +6342,9 @@
             "text"
           ],
           "pricing": {
-            "inputPerMillion": 0.3000000,
-            "outputPerMillion": 0.9000000,
-            "cacheReadPerMillion": 0.06000000
+            "inputPerMillion": 0.075000000,
+            "outputPerMillion": 0.225000000,
+            "cacheReadPerMillion": 0.015000000
           }
         },
         {
@@ -6418,7 +6674,7 @@
             "upstreamDefaultEffort": "max"
           },
           "contextWindow": 1048576,
-          "maxOutputTokens": 943718,
+          "maxOutputTokens": 524288,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -6435,13 +6691,12 @@
           "pricing": {
             "inputPerMillion": 0.1000000,
             "outputPerMillion": 0.5000000,
-            "cacheReadPerMillion": 0.004000000,
-            "cacheWritePerMillion": 0.125000000
+            "cacheReadPerMillion": 0.004000000
           }
         },
         {
-          "id": "meta/muse-ember-1.1:free",
-          "displayName": "Meta: Muse Ember 1.1 (free)",
+          "id": "meta/muse-ember-1.1",
+          "displayName": "Meta: Muse Ember 1.1",
           "ownedBy": "meta",
           "createdAt": "2026-12-08T14:53:55\u002B00:00",
           "reasoning": {
@@ -6458,7 +6713,7 @@
             "upstreamDefaultEffort": "max"
           },
           "contextWindow": 1048576,
-          "maxOutputTokens": 524288,
+          "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -6473,8 +6728,45 @@
             "audio"
           ],
           "pricing": {
-            "inputPerMillion": 0,
-            "outputPerMillion": 0
+            "inputPerMillion": 0.07000000,
+            "outputPerMillion": 0.35000000,
+            "cacheReadPerMillion": 0.002000000
+          }
+        },
+        {
+          "id": "meta/muse-glimmer-1.5",
+          "displayName": "Meta: Muse Glimmer 1.5",
+          "ownedBy": "meta",
+          "createdAt": "2026-12-18T21:52:37\u002B00:00",
+          "reasoning": {
+            "supportsDisable": false,
+            "supportedEfforts": [
+              "low",
+              "medium",
+              "high",
+              "extraHigh"
+            ],
+            "defaultEffort": "medium",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "medium"
+          },
+          "contextWindow": 1048576,
+          "maxOutputTokens": 943718,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "text",
+            "image",
+            "video"
+          ],
+          "pricing": {
+            "inputPerMillion": 0.3000000,
+            "outputPerMillion": 1.2000000,
+            "cacheReadPerMillion": 0.04000000
           }
         },
         {
@@ -6587,43 +6879,6 @@
           }
         },
         {
-          "id": "meta/muse-spark-1.2-contributor",
-          "displayName": "Meta: Muse Spark 1.2 Contributor",
-          "ownedBy": "meta",
-          "createdAt": "2026-08-21T18:21:16\u002B00:00",
-          "reasoning": {
-            "supportsDisable": false,
-            "supportedEfforts": [
-              "low",
-              "medium",
-              "high",
-              "extraHigh"
-            ],
-            "defaultEffort": "medium",
-            "defaultEnabled": true,
-            "upstreamDefaultEffort": "medium"
-          },
-          "contextWindow": 1048576,
-          "maxOutputTokens": 943718,
-          "supportedProtocols": [
-            "openai-chat-completions",
-            "anthropic-messages",
-            "openai-responses"
-          ],
-          "defaultProtocol": "openai-chat-completions",
-          "inputModalities": [
-            "text",
-            "image",
-            "video",
-            "file"
-          ],
-          "pricing": {
-            "inputPerMillion": 0.1000000,
-            "outputPerMillion": 0.2000000,
-            "cacheReadPerMillion": 0.002000000
-          }
-        },
-        {
           "id": "meta/muse-spark-1.3",
           "displayName": "Meta: Muse Spark 1.3",
           "ownedBy": "meta",
@@ -6659,44 +6914,6 @@
             "inputPerMillion": 1.25000000,
             "outputPerMillion": 4.25000000,
             "cacheReadPerMillion": 0.15000000
-          }
-        },
-        {
-          "id": "meta/muse-spark-1.3-contributor",
-          "displayName": "Meta: Muse Spark 1.3 Contributor",
-          "ownedBy": "meta",
-          "createdAt": "2026-09-02T20:38:39\u002B00:00",
-          "reasoning": {
-            "supportsDisable": false,
-            "supportedEfforts": [
-              "low",
-              "medium",
-              "high",
-              "extraHigh",
-              "max"
-            ],
-            "defaultEffort": "medium",
-            "defaultEnabled": true,
-            "upstreamDefaultEffort": "medium"
-          },
-          "contextWindow": 1048576,
-          "maxOutputTokens": 943718,
-          "supportedProtocols": [
-            "openai-chat-completions",
-            "anthropic-messages",
-            "openai-responses"
-          ],
-          "defaultProtocol": "openai-chat-completions",
-          "inputModalities": [
-            "text",
-            "image",
-            "video",
-            "file"
-          ],
-          "pricing": {
-            "inputPerMillion": 0.1000000,
-            "outputPerMillion": 0.2000000,
-            "cacheReadPerMillion": 0.002000000
           }
         },
         {
@@ -6916,8 +7133,8 @@
             "defaultEnabled": true,
             "upstreamDefaultEffort": "max"
           },
-          "contextWindow": 1000000,
-          "maxOutputTokens": 524288,
+          "contextWindow": 1048576,
+          "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -7025,6 +7242,74 @@
             "inputPerMillion": 0.15000000,
             "outputPerMillion": 0.15000000,
             "cacheReadPerMillion": 0.015000000
+          }
+        },
+        {
+          "id": "mistralai/mistral-5-flash",
+          "displayName": "Mistral: Mistral 5 Flash",
+          "ownedBy": "mistralai",
+          "createdAt": "2026-12-17T15:51:29\u002B00:00",
+          "reasoning": {
+            "supportsDisable": false,
+            "supportedEfforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "defaultEffort": "high",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "high"
+          },
+          "contextWindow": 1048576,
+          "maxOutputTokens": 262144,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "text",
+            "image"
+          ],
+          "pricing": {
+            "inputPerMillion": 0.084000000,
+            "outputPerMillion": 0.24000000,
+            "cacheReadPerMillion": 0.01000000
+          }
+        },
+        {
+          "id": "mistralai/mistral-5-nano",
+          "displayName": "Mistral: Mistral 5 Nano",
+          "ownedBy": "mistralai",
+          "createdAt": "2026-12-17T15:51:29\u002B00:00",
+          "reasoning": {
+            "supportsDisable": false,
+            "supportedEfforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "defaultEffort": "high",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "high"
+          },
+          "contextWindow": 1048576,
+          "maxOutputTokens": 262144,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "text",
+            "image"
+          ],
+          "pricing": {
+            "inputPerMillion": 0.042000000,
+            "outputPerMillion": 0.12000000,
+            "cacheReadPerMillion": 0.005000000
           }
         },
         {
@@ -7260,9 +7545,9 @@
             "image"
           ],
           "pricing": {
-            "inputPerMillion": 0.5000000,
-            "outputPerMillion": 2.5000000,
-            "cacheReadPerMillion": 0.15000000
+            "inputPerMillion": 0.6000000,
+            "outputPerMillion": 3.000000,
+            "cacheReadPerMillion": 0.1000000
           }
         },
         {
@@ -7374,8 +7659,8 @@
             "defaultEnabled": true,
             "upstreamDefaultEffort": "max"
           },
-          "contextWindow": 770000,
-          "maxOutputTokens": 693000,
+          "contextWindow": 1048576,
+          "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -7388,9 +7673,79 @@
             "video"
           ],
           "pricing": {
-            "inputPerMillion": 0.253000000,
-            "outputPerMillion": 8.1000000,
-            "cacheReadPerMillion": 0.18000000
+            "inputPerMillion": 0.2298000000,
+            "outputPerMillion": 8.991000000,
+            "cacheReadPerMillion": 0.17205000000
+          }
+        },
+        {
+          "id": "moonshotai/kimi-k3.1-pro:tee",
+          "displayName": "MoonshotAI: Kimi K3.1 Pro (TEE)",
+          "ownedBy": "moonshotai",
+          "createdAt": "2026-10-23T17:56:28\u002B00:00",
+          "reasoning": {
+            "supportsDisable": true,
+            "supportedEfforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "defaultEffort": "max",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "max"
+          },
+          "contextWindow": 1048576,
+          "maxOutputTokens": 943718,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "text",
+            "image",
+            "video"
+          ],
+          "pricing": {
+            "inputPerMillion": 4.000000,
+            "outputPerMillion": 20.00000,
+            "cacheReadPerMillion": 0.4000000
+          }
+        },
+        {
+          "id": "moonshotai/kimi-k3:tee",
+          "displayName": "MoonshotAI: Kimi K3 (TEE)",
+          "ownedBy": "moonshotai",
+          "createdAt": "2026-07-16T15:30:58\u002B00:00",
+          "reasoning": {
+            "supportsDisable": true,
+            "supportedEfforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "defaultEffort": "max",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "max"
+          },
+          "contextWindow": 1048576,
+          "maxOutputTokens": 65535,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "text",
+            "image",
+            "video"
+          ],
+          "pricing": {
+            "inputPerMillion": 1.85000000,
+            "outputPerMillion": 9.5000000,
+            "cacheReadPerMillion": 0.140045000000
           }
         },
         {
@@ -7419,6 +7774,35 @@
             "inputPerMillion": 0.3000000,
             "outputPerMillion": 1.2000000,
             "cacheReadPerMillion": 0.06000000
+          }
+        },
+        {
+          "id": "nex-agi/nex-ic",
+          "displayName": "Nex AGI: Nex-IC",
+          "ownedBy": "nex-agi",
+          "createdAt": "2026-12-17T10:50:10\u002B00:00",
+          "reasoning": {
+            "supportsDisable": true,
+            "supportedEfforts": [],
+            "defaultEffort": "medium",
+            "defaultEnabled": false
+          },
+          "contextWindow": 262144,
+          "maxOutputTokens": 235929,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "text",
+            "image"
+          ],
+          "pricing": {
+            "inputPerMillion": 0.6000000,
+            "outputPerMillion": 2.4000000,
+            "cacheReadPerMillion": 0.012000000
           }
         },
         {
@@ -7584,8 +7968,8 @@
             "defaultEffort": "medium",
             "defaultEnabled": false
           },
-          "contextWindow": 1048576,
-          "maxOutputTokens": 943718,
+          "contextWindow": 262144,
+          "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -7596,9 +7980,9 @@
             "text"
           ],
           "pricing": {
-            "inputPerMillion": 0.05000000,
-            "outputPerMillion": 0.16000000,
-            "cacheReadPerMillion": 0.01000000
+            "inputPerMillion": 0.025000000,
+            "outputPerMillion": 0.1000000,
+            "cacheReadPerMillion": 0.005000000
           }
         },
         {
@@ -8667,10 +9051,10 @@
             "text"
           ],
           "pricing": {
-            "inputPerMillion": 5.5000000,
-            "outputPerMillion": 33.000000,
-            "cacheReadPerMillion": 0.55000000,
-            "cacheWritePerMillion": 6.875000000
+            "inputPerMillion": 5.000000,
+            "outputPerMillion": 30.00000,
+            "cacheReadPerMillion": 0.5000000,
+            "cacheWritePerMillion": 6.25000000
           }
         },
         {
@@ -9531,7 +9915,7 @@
             "defaultEnabled": false
           },
           "contextWindow": 2000000,
-          "maxOutputTokens": 128000,
+          "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -9559,7 +9943,7 @@
             "defaultEnabled": false
           },
           "contextWindow": 2000000,
-          "maxOutputTokens": 128000,
+          "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -9587,7 +9971,7 @@
             "defaultEnabled": false
           },
           "contextWindow": 2000000,
-          "maxOutputTokens": 128000,
+          "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -9722,6 +10106,71 @@
           "pricing": {
             "inputPerMillion": 0.15000000,
             "outputPerMillion": 1.5000000
+          }
+        },
+        {
+          "id": "prime-intellect/intellect-4",
+          "displayName": "Prime Intellect: INTELLECT-4",
+          "ownedBy": "prime-intellect",
+          "createdAt": "2026-12-19T02:07:52\u002B00:00",
+          "reasoning": {
+            "supportsDisable": false,
+            "supportedEfforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "defaultEffort": "max",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "max"
+          },
+          "contextWindow": 1048576,
+          "maxOutputTokens": 131072,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "text"
+          ],
+          "pricing": {
+            "inputPerMillion": 0.1000000,
+            "outputPerMillion": 0.4000000,
+            "cacheReadPerMillion": 0.01000000
+          }
+        },
+        {
+          "id": "prime-intellect/intellect-4:free",
+          "displayName": "Prime Intellect: INTELLECT-4 (free)",
+          "ownedBy": "prime-intellect",
+          "createdAt": "2026-12-19T02:07:52\u002B00:00",
+          "reasoning": {
+            "supportsDisable": false,
+            "supportedEfforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "defaultEffort": "max",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "max"
+          },
+          "contextWindow": 1048576,
+          "maxOutputTokens": 131072,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "text"
+          ],
+          "pricing": {
+            "inputPerMillion": 0,
+            "outputPerMillion": 0
           }
         },
         {
@@ -9863,7 +10312,7 @@
           "ownedBy": "qwen",
           "createdAt": "2025-07-21T17:39:15\u002B00:00",
           "contextWindow": 262144,
-          "maxOutputTokens": 16384,
+          "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -9874,8 +10323,9 @@
             "text"
           ],
           "pricing": {
-            "inputPerMillion": 0.09000000,
-            "outputPerMillion": 0.55000000
+            "inputPerMillion": 0.14000000,
+            "outputPerMillion": 0.8000000,
+            "cacheReadPerMillion": 0.05000000
           }
         },
         {
@@ -10048,7 +10498,7 @@
           "ownedBy": "qwen",
           "createdAt": "2025-09-11T17:36:53\u002B00:00",
           "contextWindow": 262144,
-          "maxOutputTokens": 16384,
+          "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -10059,8 +10509,9 @@
             "text"
           ],
           "pricing": {
-            "inputPerMillion": 0.09000000,
-            "outputPerMillion": 1.1000000
+            "inputPerMillion": 0.1000000,
+            "outputPerMillion": 1.1000000,
+            "cacheReadPerMillion": 0.07000000
           }
         },
         {
@@ -10068,8 +10519,8 @@
           "displayName": "Qwen: Qwen3 VL 235B A22B Instruct",
           "ownedBy": "qwen",
           "createdAt": "2025-09-23T23:04:47\u002B00:00",
-          "contextWindow": 131072,
-          "maxOutputTokens": 32768,
+          "contextWindow": 262144,
+          "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -10214,9 +10665,9 @@
             "video"
           ],
           "pricing": {
-            "inputPerMillion": 0.18000000,
-            "outputPerMillion": 1.5000000,
-            "cacheReadPerMillion": 0.045000000
+            "inputPerMillion": 0.225000000,
+            "outputPerMillion": 1.88000000,
+            "cacheReadPerMillion": 0.05625000000
           }
         },
         {
@@ -10231,7 +10682,7 @@
             "defaultEnabled": false
           },
           "contextWindow": 262144,
-          "maxOutputTokens": 81920,
+          "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -10244,9 +10695,9 @@
             "video"
           ],
           "pricing": {
-            "inputPerMillion": 0.14000000,
-            "outputPerMillion": 1.000000,
-            "cacheReadPerMillion": 0.05000000
+            "inputPerMillion": 0.065000000,
+            "outputPerMillion": 0.75000000,
+            "cacheReadPerMillion": 0.0325000000
           }
         },
         {
@@ -10409,7 +10860,7 @@
             "defaultEnabled": true
           },
           "contextWindow": 262144,
-          "maxOutputTokens": 65536,
+          "maxOutputTokens": 32768,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -10422,9 +10873,9 @@
             "video"
           ],
           "pricing": {
-            "inputPerMillion": 0.249000000,
-            "outputPerMillion": 2.43000000,
-            "cacheReadPerMillion": 0.09462000000
+            "inputPerMillion": 0.45000000,
+            "outputPerMillion": 3.2000000,
+            "cacheReadPerMillion": 0.1000000
           }
         },
         {
@@ -10452,9 +10903,9 @@
             "video"
           ],
           "pricing": {
-            "inputPerMillion": 0.249000000,
-            "outputPerMillion": 2.43000000,
-            "cacheReadPerMillion": 0.09462000000
+            "inputPerMillion": 0.31000000,
+            "outputPerMillion": 3.04000000,
+            "cacheReadPerMillion": 0.1178000000
           }
         },
         {
@@ -10482,9 +10933,9 @@
             "video"
           ],
           "pricing": {
-            "inputPerMillion": 0.116000000,
-            "outputPerMillion": 0.872000000,
-            "cacheReadPerMillion": 0.105000000
+            "inputPerMillion": 0.12000000,
+            "outputPerMillion": 0.9000000,
+            "cacheReadPerMillion": 0.108000000
           }
         },
         {
@@ -10631,10 +11082,10 @@
             "image"
           ],
           "pricing": {
-            "inputPerMillion": 0.2208000000,
-            "outputPerMillion": 0.8808000000,
-            "cacheReadPerMillion": 0.0448000000,
-            "cacheWritePerMillion": 0.2752000000
+            "inputPerMillion": 0.32000000,
+            "outputPerMillion": 1.28000000,
+            "cacheReadPerMillion": 0.064000000,
+            "cacheWritePerMillion": 0.4000000
           }
         },
         {
@@ -10687,7 +11138,7 @@
             "upstreamDefaultEffort": "extraHigh"
           },
           "contextWindow": 262144,
-          "maxOutputTokens": 65536,
+          "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -10700,9 +11151,9 @@
             "video"
           ],
           "pricing": {
-            "inputPerMillion": 0.04000000,
-            "outputPerMillion": 1.35000000,
-            "cacheReadPerMillion": 0.018000000
+            "inputPerMillion": 0.06000000,
+            "outputPerMillion": 1.96000000,
+            "cacheReadPerMillion": 0.059000000
           }
         },
         {
@@ -10735,7 +11186,7 @@
             "video"
           ],
           "pricing": {
-            "inputPerMillion": 0.06000000,
+            "inputPerMillion": 0.04000000,
             "outputPerMillion": 1.25000000,
             "cacheReadPerMillion": 0.01632000000
           }
@@ -10891,7 +11342,7 @@
             "defaultEnabled": true,
             "upstreamDefaultEffort": "high"
           },
-          "contextWindow": 1048576,
+          "contextWindow": 500000,
           "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
@@ -10905,9 +11356,8 @@
             "video"
           ],
           "pricing": {
-            "inputPerMillion": 0.024000000,
-            "outputPerMillion": 0.144000000,
-            "cacheReadPerMillion": 0.0012000000
+            "inputPerMillion": 0.02000000,
+            "outputPerMillion": 0.15000000
           }
         },
         {
@@ -10926,8 +11376,8 @@
             "defaultEnabled": true,
             "upstreamDefaultEffort": "high"
           },
-          "contextWindow": 1048576,
-          "maxOutputTokens": 65536,
+          "contextWindow": 262144,
+          "maxOutputTokens": 235929,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -10940,9 +11390,9 @@
             "video"
           ],
           "pricing": {
-            "inputPerMillion": 0.039000000,
-            "outputPerMillion": 0.29000000,
-            "cacheReadPerMillion": 0.002925000000
+            "inputPerMillion": 0.029000000,
+            "outputPerMillion": 0.175000000,
+            "cacheReadPerMillion": 0.00145000000
           }
         },
         {
@@ -11010,9 +11460,9 @@
             "image"
           ],
           "pricing": {
-            "inputPerMillion": 0.15000000,
-            "outputPerMillion": 1.875000000,
-            "cacheReadPerMillion": 0.0375000000
+            "inputPerMillion": 0.2000000,
+            "outputPerMillion": 2.5000000,
+            "cacheReadPerMillion": 0.05000000
           }
         },
         {
@@ -11061,7 +11511,7 @@
             "upstreamDefaultEffort": "max"
           },
           "contextWindow": 1048576,
-          "maxOutputTokens": 943718,
+          "maxOutputTokens": 131072,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -11072,9 +11522,9 @@
             "text"
           ],
           "pricing": {
-            "inputPerMillion": 0.3000000,
-            "outputPerMillion": 1.000000,
-            "cacheReadPerMillion": 0.04000000
+            "inputPerMillion": 0.125000000,
+            "outputPerMillion": 0.4000000,
+            "cacheReadPerMillion": 0.015000000
           }
         },
         {
@@ -11259,6 +11709,27 @@
           }
         },
         {
+          "id": "scaledown/toolcall-fast:free",
+          "displayName": "ScaleDown: Toolcall Fast (free)",
+          "ownedBy": "scaledown",
+          "createdAt": "2026-12-15T17:48:18\u002B00:00",
+          "contextWindow": 100000,
+          "maxOutputTokens": 90000,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "text"
+          ],
+          "pricing": {
+            "inputPerMillion": 0,
+            "outputPerMillion": 0
+          }
+        },
+        {
           "id": "scaledown/toolcall:free",
           "displayName": "ScaleDown: Toolcall (free)",
           "ownedBy": "scaledown",
@@ -11349,6 +11820,43 @@
             "inputPerMillion": 1.000000,
             "outputPerMillion": 2.7000000,
             "cacheReadPerMillion": 0.1000000
+          }
+        },
+        {
+          "id": "subquadratic/subq-savant-1.5",
+          "displayName": "Subquadratic: SubQ Savant 1.5",
+          "ownedBy": "subquadratic",
+          "createdAt": "2026-12-21T16:14:37\u002B00:00",
+          "reasoning": {
+            "supportsDisable": false,
+            "supportedEfforts": [
+              "low",
+              "medium",
+              "high",
+              "extraHigh",
+              "max"
+            ],
+            "defaultEffort": "high",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "high"
+          },
+          "contextWindow": 4194304,
+          "maxOutputTokens": 32768,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "text",
+            "image",
+            "file"
+          ],
+          "pricing": {
+            "inputPerMillion": 0.05000000,
+            "outputPerMillion": 0.25000000,
+            "cacheReadPerMillion": 0.005000000
           }
         },
         {
@@ -11479,9 +11987,9 @@
             "image"
           ],
           "pricing": {
-            "inputPerMillion": 0.06000000,
-            "outputPerMillion": 0.24000000,
-            "cacheReadPerMillion": 0.012000000
+            "inputPerMillion": 0.02475000000,
+            "outputPerMillion": 0.099000000,
+            "cacheReadPerMillion": 0.01176000000
           }
         },
         {
@@ -11514,9 +12022,9 @@
             "image"
           ],
           "pricing": {
-            "inputPerMillion": 0.0241000000,
-            "outputPerMillion": 0.0965000000,
-            "cacheReadPerMillion": 0.0113993000000
+            "inputPerMillion": 0.06000000,
+            "outputPerMillion": 0.24000000,
+            "cacheReadPerMillion": 0.02838000000
           }
         },
         {
@@ -11538,6 +12046,41 @@
           },
           "contextWindow": 1048576,
           "maxOutputTokens": 943718,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "text",
+            "image"
+          ],
+          "pricing": {
+            "inputPerMillion": 0.15000000,
+            "outputPerMillion": 0.5000000,
+            "cacheReadPerMillion": 0.03000000
+          }
+        },
+        {
+          "id": "thinkingmachines/inkling-2-small:tee",
+          "displayName": "Thinking Machines: Inkling 2 Small (TEE)",
+          "ownedBy": "thinkingmachines",
+          "createdAt": "2026-11-09T22:04:07\u002B00:00",
+          "reasoning": {
+            "supportsDisable": false,
+            "supportedEfforts": [
+              "low",
+              "medium",
+              "high",
+              "max"
+            ],
+            "defaultEffort": "high",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "high"
+          },
+          "contextWindow": 524288,
+          "maxOutputTokens": 471859,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -11602,7 +12145,7 @@
             "defaultEnabled": false
           },
           "contextWindow": 1000000,
-          "maxOutputTokens": 128000,
+          "maxOutputTokens": 65536,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -11648,9 +12191,9 @@
             "text"
           ],
           "pricing": {
-            "inputPerMillion": 0.01000000,
-            "outputPerMillion": 0.04000000,
-            "cacheReadPerMillion": 0.001000000
+            "inputPerMillion": 0.03000000,
+            "outputPerMillion": 0.12000000,
+            "cacheReadPerMillion": 0.003000000
           }
         },
         {
@@ -12020,34 +12563,6 @@
           }
         },
         {
-          "id": "z-ai/glm-4.5",
-          "displayName": "Z.ai: GLM 4.5",
-          "ownedBy": "z-ai",
-          "createdAt": "2025-07-25T19:22:27\u002B00:00",
-          "reasoning": {
-            "supportsDisable": true,
-            "supportedEfforts": [],
-            "defaultEffort": "medium",
-            "defaultEnabled": false
-          },
-          "contextWindow": 131072,
-          "maxOutputTokens": 98304,
-          "supportedProtocols": [
-            "openai-chat-completions",
-            "anthropic-messages",
-            "openai-responses"
-          ],
-          "defaultProtocol": "openai-chat-completions",
-          "inputModalities": [
-            "text"
-          ],
-          "pricing": {
-            "inputPerMillion": 0.6000000,
-            "outputPerMillion": 2.2000000,
-            "cacheReadPerMillion": 0.11000000
-          }
-        },
-        {
           "id": "z-ai/glm-4.5-air",
           "displayName": "Z.ai: GLM 4.5 Air",
           "ownedBy": "z-ai",
@@ -12073,35 +12588,6 @@
             "inputPerMillion": 0.2000000,
             "outputPerMillion": 1.1000000,
             "cacheReadPerMillion": 0.03000000
-          }
-        },
-        {
-          "id": "z-ai/glm-4.5v",
-          "displayName": "Z.ai: GLM 4.5V",
-          "ownedBy": "z-ai",
-          "createdAt": "2025-08-11T14:24:48\u002B00:00",
-          "reasoning": {
-            "supportsDisable": true,
-            "supportedEfforts": [],
-            "defaultEffort": "medium",
-            "defaultEnabled": false
-          },
-          "contextWindow": 65536,
-          "maxOutputTokens": 16384,
-          "supportedProtocols": [
-            "openai-chat-completions",
-            "anthropic-messages",
-            "openai-responses"
-          ],
-          "defaultProtocol": "openai-chat-completions",
-          "inputModalities": [
-            "text",
-            "image"
-          ],
-          "pricing": {
-            "inputPerMillion": 0.6000000,
-            "outputPerMillion": 1.8000000,
-            "cacheReadPerMillion": 0.11000000
           }
         },
         {
@@ -12228,8 +12714,8 @@
             "defaultEffort": "medium",
             "defaultEnabled": true
           },
-          "contextWindow": 202752,
-          "maxOutputTokens": 131072,
+          "contextWindow": 198000,
+          "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -12240,37 +12726,9 @@
             "text"
           ],
           "pricing": {
-            "inputPerMillion": 1.000000,
-            "outputPerMillion": 3.2000000,
-            "cacheReadPerMillion": 0.2000000
-          }
-        },
-        {
-          "id": "z-ai/glm-5-turbo",
-          "displayName": "Z.ai: GLM 5 Turbo",
-          "ownedBy": "z-ai",
-          "createdAt": "2026-03-15T14:06:13\u002B00:00",
-          "reasoning": {
-            "supportsDisable": true,
-            "supportedEfforts": [],
-            "defaultEffort": "medium",
-            "defaultEnabled": true
-          },
-          "contextWindow": 202752,
-          "maxOutputTokens": 131072,
-          "supportedProtocols": [
-            "openai-chat-completions",
-            "anthropic-messages",
-            "openai-responses"
-          ],
-          "defaultProtocol": "openai-chat-completions",
-          "inputModalities": [
-            "text"
-          ],
-          "pricing": {
-            "inputPerMillion": 1.2000000,
-            "outputPerMillion": 4.000000,
-            "cacheReadPerMillion": 0.24000000
+            "inputPerMillion": 0.6000000,
+            "outputPerMillion": 1.92000000,
+            "cacheReadPerMillion": 0.12000000
           }
         },
         {
@@ -12284,8 +12742,8 @@
             "defaultEffort": "medium",
             "defaultEnabled": true
           },
-          "contextWindow": 202752,
-          "maxOutputTokens": 131072,
+          "contextWindow": 200000,
+          "maxOutputTokens": 128000,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -12296,9 +12754,9 @@
             "text"
           ],
           "pricing": {
-            "inputPerMillion": 0.9394000000,
-            "outputPerMillion": 2.9524000000,
-            "cacheReadPerMillion": 0.17446000000
+            "inputPerMillion": 0.966000000,
+            "outputPerMillion": 3.036000000,
+            "cacheReadPerMillion": 0.1794000000
           }
         },
         {
@@ -12324,9 +12782,9 @@
             "text"
           ],
           "pricing": {
-            "inputPerMillion": 0.94000000,
-            "outputPerMillion": 2.95000000,
-            "cacheReadPerMillion": 0.17014000000
+            "inputPerMillion": 1.25000000,
+            "outputPerMillion": 4.000000,
+            "cacheReadPerMillion": 0.2000000
           }
         },
         {
@@ -12356,9 +12814,9 @@
             "text"
           ],
           "pricing": {
-            "inputPerMillion": 0.007000000,
-            "outputPerMillion": 5.8000000,
-            "cacheReadPerMillion": 0.006000000
+            "inputPerMillion": 0.62000000,
+            "outputPerMillion": 2.42000000,
+            "cacheReadPerMillion": 0.14000000
           }
         },
         {
@@ -12389,9 +12847,9 @@
             "text"
           ],
           "pricing": {
-            "inputPerMillion": 0.0697000000,
-            "outputPerMillion": 1.4000000,
-            "cacheReadPerMillion": 0.0689000000
+            "inputPerMillion": 0.0774000000,
+            "outputPerMillion": 1.554000000,
+            "cacheReadPerMillion": 0.0765000000
           }
         },
         {
@@ -12411,7 +12869,7 @@
             "upstreamDefaultEffort": "max"
           },
           "contextWindow": 1048576,
-          "maxOutputTokens": 131072,
+          "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -12424,8 +12882,8 @@
             "video"
           ],
           "pricing": {
-            "inputPerMillion": 0.074000000,
-            "outputPerMillion": 0.24000000,
+            "inputPerMillion": 0.11000000,
+            "outputPerMillion": 0.6000000,
             "cacheReadPerMillion": 0.02000000
           }
         },
@@ -12565,6 +13023,71 @@
             "inputPerMillion": 1.68000000,
             "outputPerMillion": 5.28000000,
             "cacheReadPerMillion": 0.336000000
+          }
+        },
+        {
+          "id": "z-ai/glm-5.3:free",
+          "displayName": "Z.ai: GLM 5.3 (free)",
+          "ownedBy": "z-ai",
+          "createdAt": "2026-08-18T20:57:35\u002B00:00",
+          "reasoning": {
+            "supportsDisable": false,
+            "supportedEfforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "defaultEffort": "max",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "max"
+          },
+          "contextWindow": 1048576,
+          "maxOutputTokens": 943718,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "text"
+          ],
+          "pricing": {
+            "inputPerMillion": 0,
+            "outputPerMillion": 0
+          }
+        },
+        {
+          "id": "z-ai/glm-5.3:tee",
+          "displayName": "Z.ai: GLM 5.3 (TEE)",
+          "ownedBy": "z-ai",
+          "createdAt": "2026-08-18T20:57:35\u002B00:00",
+          "reasoning": {
+            "supportsDisable": false,
+            "supportedEfforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "defaultEffort": "max",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "max"
+          },
+          "contextWindow": 1048576,
+          "maxOutputTokens": 943718,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "text"
+          ],
+          "pricing": {
+            "inputPerMillion": 1.8000000,
+            "outputPerMillion": 5.75000000,
+            "cacheReadPerMillion": 0.45000000
           }
         },
         {
@@ -12722,9 +13245,9 @@
               "extraHigh",
               "max"
             ],
-            "defaultEffort": "high",
+            "defaultEffort": "medium",
             "defaultEnabled": true,
-            "upstreamDefaultEffort": "high"
+            "upstreamDefaultEffort": "medium"
           },
           "contextWindow": 1000000,
           "maxOutputTokens": 128000,
@@ -12760,9 +13283,9 @@
               "extraHigh",
               "max"
             ],
-            "defaultEffort": "high",
+            "defaultEffort": "medium",
             "defaultEnabled": true,
-            "upstreamDefaultEffort": "high"
+            "upstreamDefaultEffort": "medium"
           },
           "contextWindow": 1000000,
           "maxOutputTokens": 128000,
@@ -12801,7 +13324,7 @@
             "upstreamDefaultEffort": "high"
           },
           "contextWindow": 1048576,
-          "maxOutputTokens": 384000,
+          "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -12813,9 +13336,9 @@
             "image"
           ],
           "pricing": {
-            "inputPerMillion": 0.026000000,
-            "outputPerMillion": 0.26000000,
-            "cacheReadPerMillion": 0.0013000000
+            "inputPerMillion": 0.034000000,
+            "outputPerMillion": 0.46000000,
+            "cacheReadPerMillion": 0.009000000
           }
         },
         {
@@ -12835,7 +13358,7 @@
             "upstreamDefaultEffort": "high"
           },
           "contextWindow": 1048576,
-          "maxOutputTokens": 943718,
+          "maxOutputTokens": 393216,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -12847,9 +13370,9 @@
             "image"
           ],
           "pricing": {
-            "inputPerMillion": 0.3000000,
-            "outputPerMillion": 1.2000000,
-            "cacheReadPerMillion": 0.006000000
+            "inputPerMillion": 0.55000000,
+            "outputPerMillion": 1.4000000,
+            "cacheReadPerMillion": 0.077000000
           }
         },
         {
@@ -12880,9 +13403,9 @@
             "text"
           ],
           "pricing": {
-            "inputPerMillion": 0.54912000000,
-            "outputPerMillion": 1.64736000000,
-            "cacheReadPerMillion": 0.017472000000
+            "inputPerMillion": 1.32000000,
+            "outputPerMillion": 3.96000000,
+            "cacheReadPerMillion": 0.044000000
           }
         },
         {
@@ -12902,7 +13425,7 @@
             "upstreamDefaultEffort": "high"
           },
           "contextWindow": 1048576,
-          "maxOutputTokens": 943718,
+          "maxOutputTokens": 384000,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -12913,9 +13436,9 @@
             "text"
           ],
           "pricing": {
-            "inputPerMillion": 0.0458000000,
-            "outputPerMillion": 0.27000000,
-            "cacheReadPerMillion": 0.035000000
+            "inputPerMillion": 0.06000000,
+            "outputPerMillion": 0.18000000,
+            "cacheReadPerMillion": 0.015000000
           }
         },
         {
@@ -12952,8 +13475,7 @@
           "pricing": {
             "inputPerMillion": 4.000000,
             "outputPerMillion": 20.00000,
-            "cacheReadPerMillion": 0.2000000,
-            "cacheWritePerMillion": 0.375000000
+            "cacheReadPerMillion": 0.2000000
           }
         },
         {
@@ -12961,84 +13483,6 @@
           "displayName": "Google: Gemini Flash Latest",
           "ownedBy": "~google",
           "createdAt": "2026-04-27T19:33:18\u002B00:00",
-          "reasoning": {
-            "supportsDisable": false,
-            "supportedEfforts": [
-              "low",
-              "medium",
-              "high",
-              "extraHigh"
-            ],
-            "defaultEffort": "medium",
-            "defaultEnabled": true,
-            "upstreamDefaultEffort": "medium"
-          },
-          "contextWindow": 1048576,
-          "maxOutputTokens": 943718,
-          "supportedProtocols": [
-            "openai-chat-completions",
-            "anthropic-messages",
-            "openai-responses"
-          ],
-          "defaultProtocol": "openai-chat-completions",
-          "inputModalities": [
-            "audio",
-            "file",
-            "image",
-            "text",
-            "video"
-          ],
-          "pricing": {
-            "inputPerMillion": 1.5000000,
-            "outputPerMillion": 7.5000000,
-            "cacheReadPerMillion": 0.075000000,
-            "cacheWritePerMillion": 0.0833333333333333000000
-          }
-        },
-        {
-          "id": "~google/gemini-hydrogen-latest",
-          "displayName": "Google: Gemini Hydrogen Latest",
-          "ownedBy": "~google",
-          "createdAt": "2026-11-30T22:02:37\u002B00:00",
-          "reasoning": {
-            "supportsDisable": false,
-            "supportedEfforts": [
-              "low",
-              "medium",
-              "high",
-              "extraHigh"
-            ],
-            "defaultEffort": "medium",
-            "defaultEnabled": true,
-            "upstreamDefaultEffort": "medium"
-          },
-          "contextWindow": 1048576,
-          "maxOutputTokens": 943718,
-          "supportedProtocols": [
-            "openai-chat-completions",
-            "anthropic-messages",
-            "openai-responses"
-          ],
-          "defaultProtocol": "openai-chat-completions",
-          "inputModalities": [
-            "audio",
-            "file",
-            "image",
-            "text",
-            "video"
-          ],
-          "pricing": {
-            "inputPerMillion": 1.5000000,
-            "outputPerMillion": 7.5000000,
-            "cacheReadPerMillion": 0.075000000,
-            "cacheWritePerMillion": 0.0833333333333333000000
-          }
-        },
-        {
-          "id": "~google/gemini-neon-latest",
-          "displayName": "Google: Gemini Neon Latest",
-          "ownedBy": "~google",
-          "createdAt": "2026-11-30T21:52:59\u002B00:00",
           "reasoning": {
             "supportsDisable": false,
             "supportedEfforts": [
@@ -13067,10 +13511,85 @@
             "video"
           ],
           "pricing": {
+            "inputPerMillion": 1.5000000,
+            "outputPerMillion": 7.5000000,
+            "cacheReadPerMillion": 0.075000000
+          }
+        },
+        {
+          "id": "~google/gemini-helium-latest",
+          "displayName": "Google: Gemini Helium Latest",
+          "ownedBy": "~google",
+          "createdAt": "2026-12-18T16:45:38\u002B00:00",
+          "reasoning": {
+            "supportsDisable": false,
+            "supportedEfforts": [
+              "low",
+              "medium",
+              "high",
+              "extraHigh"
+            ],
+            "defaultEffort": "medium",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "medium"
+          },
+          "contextWindow": 1048576,
+          "maxOutputTokens": 65536,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "audio",
+            "file",
+            "image",
+            "text",
+            "video"
+          ],
+          "pricing": {
+            "inputPerMillion": 1.5000000,
+            "outputPerMillion": 7.5000000,
+            "cacheReadPerMillion": 0.075000000
+          }
+        },
+        {
+          "id": "~google/gemini-neon-latest",
+          "displayName": "Google: Gemini Neon Latest",
+          "ownedBy": "~google",
+          "createdAt": "2026-11-30T21:52:59\u002B00:00",
+          "reasoning": {
+            "supportsDisable": false,
+            "supportedEfforts": [
+              "low",
+              "medium",
+              "high",
+              "extraHigh"
+            ],
+            "defaultEffort": "medium",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "medium"
+          },
+          "contextWindow": 1048576,
+          "maxOutputTokens": 943718,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "audio",
+            "file",
+            "image",
+            "text",
+            "video"
+          ],
+          "pricing": {
             "inputPerMillion": 3.000000,
             "outputPerMillion": 15.000000,
-            "cacheReadPerMillion": 0.15000000,
-            "cacheWritePerMillion": 0.0833333333333333000000
+            "cacheReadPerMillion": 0.15000000
           }
         },
         {
@@ -13107,8 +13626,7 @@
           "pricing": {
             "inputPerMillion": 4.000000,
             "outputPerMillion": 20.00000,
-            "cacheReadPerMillion": 0.2000000,
-            "cacheWritePerMillion": 0.375000000
+            "cacheReadPerMillion": 0.2000000
           }
         },
         {
@@ -13147,6 +13665,41 @@
           }
         },
         {
+          "id": "~moonshotai/kimi-latest:tee",
+          "displayName": "MoonshotAI: Kimi Latest (TEE)",
+          "ownedBy": "~moonshotai",
+          "createdAt": "2026-04-27T19:33:48\u002B00:00",
+          "reasoning": {
+            "supportsDisable": true,
+            "supportedEfforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "defaultEffort": "max",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "max"
+          },
+          "contextWindow": 1048576,
+          "maxOutputTokens": 65535,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "text",
+            "image",
+            "video"
+          ],
+          "pricing": {
+            "inputPerMillion": 1.85000000,
+            "outputPerMillion": 9.5000000,
+            "cacheReadPerMillion": 0.140045000000
+          }
+        },
+        {
           "id": "~moonshotai/kimi-pro-latest",
           "displayName": "MoonshotAI: Kimi Pro Latest",
           "ownedBy": "~moonshotai",
@@ -13176,9 +13729,44 @@
             "video"
           ],
           "pricing": {
-            "inputPerMillion": 0.2403000000,
-            "outputPerMillion": 8.1523000000,
-            "cacheReadPerMillion": 0.2000000
+            "inputPerMillion": 0.2298000000,
+            "outputPerMillion": 8.991000000,
+            "cacheReadPerMillion": 0.17205000000
+          }
+        },
+        {
+          "id": "~moonshotai/kimi-pro-latest:tee",
+          "displayName": "MoonshotAI: Kimi Pro Latest (TEE)",
+          "ownedBy": "~moonshotai",
+          "createdAt": "2026-11-30T14:10:03\u002B00:00",
+          "reasoning": {
+            "supportsDisable": true,
+            "supportedEfforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "defaultEffort": "max",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "max"
+          },
+          "contextWindow": 1048576,
+          "maxOutputTokens": 943718,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "text",
+            "image",
+            "video"
+          ],
+          "pricing": {
+            "inputPerMillion": 4.000000,
+            "outputPerMillion": 20.00000,
+            "cacheReadPerMillion": 0.4000000
           }
         },
         {
@@ -13430,8 +14018,7 @@
           "pricing": {
             "inputPerMillion": 2.000000,
             "outputPerMillion": 6.000000,
-            "cacheReadPerMillion": 0.5000000,
-            "cacheWritePerMillion": 0
+            "cacheReadPerMillion": 0.5000000
           }
         },
         {
@@ -13451,7 +14038,7 @@
             "upstreamDefaultEffort": "max"
           },
           "contextWindow": 1048576,
-          "maxOutputTokens": 131072,
+          "maxOutputTokens": 943718,
           "supportedProtocols": [
             "openai-chat-completions",
             "anthropic-messages",
@@ -13464,9 +14051,9 @@
             "video"
           ],
           "pricing": {
-            "inputPerMillion": 0.0356000000,
-            "outputPerMillion": 0.0784000000,
-            "cacheReadPerMillion": 0.03000000
+            "inputPerMillion": 0.11000000,
+            "outputPerMillion": 0.6000000,
+            "cacheReadPerMillion": 0.02000000
           }
         },
         {
@@ -13534,14 +14121,79 @@
             "video"
           ],
           "pricing": {
-            "inputPerMillion": 1.2000000,
-            "outputPerMillion": 4.000000,
-            "cacheReadPerMillion": 0.22000000
+            "inputPerMillion": 1.4000000,
+            "outputPerMillion": 4.4000000,
+            "cacheReadPerMillion": 0.26000000
+          }
+        },
+        {
+          "id": "~z-ai/glm-latest:free",
+          "displayName": "Z.ai: GLM Latest (free)",
+          "ownedBy": "~z-ai",
+          "createdAt": "2026-08-19T14:50:53\u002B00:00",
+          "reasoning": {
+            "supportsDisable": false,
+            "supportedEfforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "defaultEffort": "max",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "max"
+          },
+          "contextWindow": 1048576,
+          "maxOutputTokens": 943718,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "text"
+          ],
+          "pricing": {
+            "inputPerMillion": 0,
+            "outputPerMillion": 0
+          }
+        },
+        {
+          "id": "~z-ai/glm-latest:tee",
+          "displayName": "Z.ai: GLM Latest (TEE)",
+          "ownedBy": "~z-ai",
+          "createdAt": "2026-08-19T14:50:53\u002B00:00",
+          "reasoning": {
+            "supportsDisable": false,
+            "supportedEfforts": [
+              "low",
+              "high",
+              "max"
+            ],
+            "defaultEffort": "max",
+            "defaultEnabled": true,
+            "upstreamDefaultEffort": "max"
+          },
+          "contextWindow": 1048576,
+          "maxOutputTokens": 943718,
+          "supportedProtocols": [
+            "openai-chat-completions",
+            "anthropic-messages",
+            "openai-responses"
+          ],
+          "defaultProtocol": "openai-chat-completions",
+          "inputModalities": [
+            "text"
+          ],
+          "pricing": {
+            "inputPerMillion": 1.8000000,
+            "outputPerMillion": 5.75000000,
+            "cacheReadPerMillion": 0.45000000
           }
         }
       ]
     }
   },
   "pricingSource": "https://models.dev/api.json",
-  "pricingCapturedAt": "2026-12-12T04:08:46.5261652+00:00"
+  "pricingCapturedAt": "2026-12-22T02:44:03.3823788+00:00"
 }

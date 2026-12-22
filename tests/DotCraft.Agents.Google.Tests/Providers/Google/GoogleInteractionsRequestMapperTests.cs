@@ -112,6 +112,8 @@ public sealed class GoogleInteractionsRequestMapperTests
     [Theory]
     [InlineData("gemini-4-neon", ProviderReasoningEffort.ExtraHigh, "xhigh")]
     [InlineData("gemini-4-carbon", ProviderReasoningEffort.ExtraHigh, "high")]
+    [InlineData("gemini-helium", ProviderReasoningEffort.None, "minimal")]
+    [InlineData("gemini-helium", ProviderReasoningEffort.ExtraHigh, "xhigh")]
     [InlineData("gemini-3.5-flash-lite", ProviderReasoningEffort.None, "minimal")]
     [InlineData("gemini-3.5-flash-lite", ProviderReasoningEffort.ExtraHigh, "high")]
     public void BuildRequest_ClampsThinkingLevelToModelCapabilities(string model, ProviderReasoningEffort effort, string expected)

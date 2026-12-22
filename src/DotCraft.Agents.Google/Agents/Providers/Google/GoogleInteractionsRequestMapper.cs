@@ -442,10 +442,12 @@ internal static class GoogleInteractionsRequestMapper
 
     private static bool SupportsXHighThinking(string modelId) =>
         modelId.StartsWith("gemini-4-neon", StringComparison.OrdinalIgnoreCase)
-        || modelId.StartsWith("gemini-4-hydrogen", StringComparison.OrdinalIgnoreCase);
+        || modelId.StartsWith("gemini-4-hydrogen", StringComparison.OrdinalIgnoreCase)
+        || modelId.StartsWith("gemini-helium", StringComparison.OrdinalIgnoreCase);
 
     private static bool SupportsMinimalThinking(string modelId) =>
-        modelId.Contains("flash-lite", StringComparison.OrdinalIgnoreCase);
+        modelId.Contains("flash-lite", StringComparison.OrdinalIgnoreCase)
+        || modelId.StartsWith("gemini-helium", StringComparison.OrdinalIgnoreCase);
 
     private static string DefaultThinkingLevel(string modelId) =>
         modelId.StartsWith("gemini-4-", StringComparison.OrdinalIgnoreCase) ? "high" : "medium";
