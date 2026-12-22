@@ -1,0 +1,98 @@
+import { memoryName } from './memoryFile'
+
+export const INDEX_FILE = 'MEMORY.md'
+const INDEX_MAX_POINTER_LENGTH = 200
+
+/** Core's pointer grammar for an index line. */
+const POINTER = /^\s*[-*+]\s+\[([^\]]*)\]\(([^)\s]+)\)(.*)$/
+
+export function isMemoryFile(fileName: string): boolean {
+  return /\.md$/i.test(fileName) && fileName.toLowerCase() !== INDEX_FILE.toLowerCase()
+}
+
+interface IndexPointer {
+  title: string
+  target: string
+  hook: string
+}
+
+function readPointer(line: string): IndexPointer | null {
+  const match = POINTER.exec(line)
+  if (!match) return null
+  const target = match[2].replace(/\\/g, '/').replace(/^\.\//, '')
+  const hook = match[3].replace(/^\s*(?:[—–-]+|:)\s*/, '').trim()
+  return { title: match[1], target, hook }
+}
+
+function formatPointer({ title, target, hook }: IndexPointer): string {
+  return hook ? `- [${title}](${target}) — ${hook}` : `- [${title}](${target})`
+}
+
+function defaultTitle(fileName: string): string {
+  const words = memoryName(fileName).replace(/[-_.]+/g, ' ').trim()
+  return words ? words[0].toUpperCase() + words.slice(1) : fileName
+}
+
+/** Falls back to a case-insensitive match only when no line matches exactly, so `Role.md` and `role.md` stay separate. */
+function pointerLines(lines: readonly string[], file: string): number[] {
+  const targets = lines.map((line) => readPointer(line)?.target)
+  const exact = targets.flatMap((target, index) => target === file ? [index] : [])
+  return exact.length > 0 ? exact : targets.flatMap((target, index) => target?.toLowerCase() === file.toLowerCase() ? [index] : [])
+}
+
+function splitLines(text: string): string[] {
+  return text.replace(/\r\n/g, '\n').split('\n')
+}
+
+function joinLines(lines: readonly string[]): string {
+  const body = lines.join('\n').replace(/\s+$/, '')
+  return body ? `${body}\n` : ''
+}
+
+export function removeIndexEntry(indexText: string, file: string): string {
+  const lines = splitLines(indexText)
+  const remove = new Set(pointerLines(lines, file))
+  return joinLines(lines.filter((_, index) => !remove.has(index)))
+}
+
+const LINK_TARGET = /\]\(([^)\s]+)\)/g
+
+function decodeTarget(target: string): string {
+  try {
+    return decodeURIComponent(target)
+  } catch {
+    return target
+  }
+}
+
+function normalizeTarget(target: string): string {
+  return decodeTarget(target).replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase()
+}
+
+function isMemoryFileTarget(target: string): boolean {
+  return /^[^/:]+\.md$/i.test(target)
+}
+
+function newPointer(file: string, description: string): string | null {
+  const title = defaultTitle(file)
+  const room = INDEX_MAX_POINTER_LENGTH - formatPointer({ title, target: file, hook: 'x' }).length + 1
+  const hook = description.trim().length > room ? `${description.trim().slice(0, Math.max(room - 1, 0)).trimEnd()}…` : description.trim()
+  const line = formatPointer({ title, target: file, hook })
+  return readPointer(line)?.target === file && line.length <= INDEX_MAX_POINTER_LENGTH ? line : null
+}
+
+export function syncIndex(indexText: string | null, files: readonly string[], descriptions: ReadonlyMap<string, string>): string | null {
+  const present = new Set(files.map((file) => file.toLowerCase()))
+  const lines = splitLines(indexText ?? '')
+  const kept = lines.filter((line) => {
+    const target = readPointer(line)?.target
+    return target == null || !isMemoryFileTarget(target) || present.has(normalizeTarget(target))
+  })
+  const linked = new Set(kept.flatMap((line) => [...line.matchAll(LINK_TARGET)].map((match) => normalizeTarget(match[1]))))
+  const added = files
+    .filter((file) => !linked.has(file.toLowerCase()))
+    .flatMap((file) => newPointer(file, descriptions.get(file) ?? '') ?? [])
+  if (kept.length === lines.length && added.length === 0) return null
+  while (kept.length > 0 && kept[kept.length - 1].trim() === '') kept.pop()
+  return joinLines([...kept, ...added])
+}

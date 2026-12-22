@@ -11,6 +11,7 @@ import { SpaceChangeNotice } from '../conductor/SpaceChangeNotice'
 import { ReportReplyImages } from '../conductor/ReportReplyImages'
 import { RelayCards, RelayReceiptCard, useRelayChats } from '../conductor/RelayCards'
 import { SuggestedChatsCard } from '../conductor/SuggestedChatsCard'
+import { RememberMessageButton } from '../memory/RememberMessageButton'
 import { DesktopPluginMessageActions } from '../desktopPlugins/DesktopPluginActions'
 import { ContextMenu, type ContextMenuEntry, type ContextMenuPosition } from '../ui/ContextMenu'
 import { IconButton } from '../ui/IconButton'
@@ -231,6 +232,7 @@ function ChatMessage({ part }: {
           onClick={reply}
         />
         <MessageCopyButton getText={() => copyText} visible={visible} size={20} wrapperStyle={{ position: 'static', display: 'inline-flex' }} />
+        <RememberMessageButton visible={visible} message={message} size={20} />
         <DesktopPluginMessageActions visible={visible} message={message} size={20} />
       </MessageHoverTray>
       {menu && <ContextMenu position={menu} onClose={() => setMenu(null)} items={menuItems} />}

@@ -1,0 +1,83 @@
+import { useCallback, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react'
+import { useT } from '../../contexts/LocaleContext'
+import type { DreamsSettings } from '../settings/panels/memory/useDreamsSettings'
+import { SettingsBreadcrumb } from '../settings/SettingsBreadcrumb'
+import { SettingsPanelShell } from '../settings/SettingsPanelShell'
+import { SettingsTroubleNotice } from '../settings/SettingsTroubleNotice'
+import { JournalCard } from './journal/JournalCard'
+import { JournalPage } from './journal/JournalPage'
+import { useTidyMemory } from './journal/useTidyMemory'
+import type { PolicySetting } from './policy/policy'
+import { PolicyGroup } from './policy/PolicyGroup'
+import { PolicySettingEditor } from './policy/PolicySettingEditor'
+import { useDreamRuns, useMemoryClient, usePolicyState, useStores } from './useMemoryData'
+import styles from './MemorySettings.module.css'
+
+export function MemorySettings({ memoryAvailable, dreamsAvailable, configAvailable, memoryEnabled, dreams, children }: {
+  memoryAvailable: boolean
+  dreamsAvailable: boolean
+  configAvailable: boolean
+  memoryEnabled: boolean
+  dreams: DreamsSettings
+  children: ReactNode
+}): JSX.Element {
+  const t = useT()
+  const configClient = useMemoryClient(configAvailable)
+  const dreamsClient = useMemoryClient(dreamsAvailable)
+  const policy = usePolicyState(configClient)
+  const stores = useStores(useMemoryClient(memoryAvailable))
+  const runs = useDreamRuns(dreamsClient)
+  const { reload: reloadStores } = stores
+  const { reload: reloadRuns } = runs
+  const tidying = useTidyMemory(dreamsClient, useCallback(() => {
+    reloadStores()
+    reloadRuns()
+  }, [reloadStores, reloadRuns]))
+  const [page, setPage] = useState<PolicySetting | 'journal' | null>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const scroller = rootRef.current?.closest('main')
+    if (scroller) scroller.scrollTop = 0
+  }, [page])
+
+  const back = (): void => setPage(null)
+
+  const content = (): JSX.Element => {
+    if (page === 'journal') {
+      return (
+        <JournalPage
+          stores={stores}
+          runs={runs}
+          tidying={tidying}
+          settings={dreams}
+          canTurnOn={dreamsAvailable && configAvailable && memoryEnabled}
+          types={policy.value?.effective.types ?? []}
+          onBack={back}
+        />
+      )
+    }
+    if (page && configClient && policy.value) {
+      const title = t(`memory.policy.setting.${page}`)
+      return (
+        <SettingsPanelShell
+          title={title}
+          description={t(`memory.policy.setting.${page}.description`)}
+          breadcrumb={<SettingsBreadcrumb parentLabel={t('settings.tab.personalization')} currentLabel={title} onBack={back} />}
+        >
+          <PolicySettingEditor client={configClient} state={policy.value} setting={page} onClose={back} onChanged={policy.reload} />
+        </SettingsPanelShell>
+      )
+    }
+    return (
+      <div className={styles.stack}>
+        {stores.value ? <JournalCard runs={runs.value ?? []} running={tidying.running} onOpen={() => setPage('journal')} /> : null}
+        {children}
+        {configClient && policy.value ? <PolicyGroup client={configClient} state={policy.value} onEdit={setPage} onChanged={policy.reload} /> : null}
+        {policy.status === 'error' ? <SettingsTroubleNotice message={policy.error} /> : null}
+      </div>
+    )
+  }
+
+  return <div ref={rootRef} className={styles.memory}>{content()}</div>
+}

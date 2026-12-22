@@ -1,5 +1,5 @@
 ---
-version: "0.21.0"
+version: "0.22.2"
 name: "DotCraft Desktop"
 description: "Quiet operational desktop UI for repeated agent work."
 colors:
@@ -437,6 +437,7 @@ slides back out.
 |---------|-------------------|----------|
 | Conversation | Neutral surfaces | Neutral inversion for send/primary actions; small semantic/tool status colors |
 | Automations | Neutral catalog/list surfaces | Neutral primary action; semantic status badges |
+| Memory journal | Neutral surfaces | The Dreams envelope carries its own paper, night, and wax colors |
 | Skills / Plugins / Catalogs | Neutral cards and rows | Neutral management actions; small provider/icon colors |
 | Settings | Neutral grouped rows | Subtle selected navigation and focus states |
 | Channels | Neutral cards/forms | Small channel identity icons; semantic connection state |
@@ -476,11 +477,6 @@ slides back out.
   Everything usable in the foreground workspace, whether installed for the user
   or for the workspace, forms one group that names the workspace as a
   [switchable name](#headings-that-name-a-selection), in the Chat workspace too.
-- A collection read by its descriptions, such as memories, uses cards instead of
-  rows: an auto-fill grid of `260px` minimum columns at `12px` gaps, each card a
-  borderless `12px` `--bg-secondary` box (`--bg-tertiary` on hover) holding a
-  quiet type pill and date on its first line, a `600` `--type-ui` name, and a
-  `--type-secondary` description clamped to two reserved lines.
 - An item from a user-added source carries a small origin mark after its name, in
   secondary text, centered on the name's cap height, with a tooltip naming the
   source. Host-provided and user-owned items carry no mark.
@@ -719,7 +715,6 @@ The row and its hit target never move; one part of the glyph does, for 340–720
 | Settings | The gear advances one tooth |
 | Conductor | The baton dips into one downbeat about its ring and rebounds |
 | Board (Oratorio plugin) | The columns dip one after another and settle |
-| Memory (plugin) | The bookmark dips into place while the corner spark lifts, blinks, and flashes back |
 
 - Every motion starts and ends on the static drawing, so leaving mid-motion
   returns the glyph to rest and reduced motion leaves it still.
@@ -2651,6 +2646,56 @@ name and role, and model with reasoning effort trailing. Its transcript reuses t
 conversation's blocks, read-only and without a composer. The first load is a
 transcript-shaped skeleton, and a read failure is stated under the header so Back
 stays in reach.
+
+### Memory journal
+
+Settings › Personalization opens with a card that leads to the memory journal: the
+latest tidying as today's entry, then what memory holds, then memory day by day. The
+journal is an ordinary Settings page with a breadcrumb, never a side sheet or a view
+of its own.
+
+- The card is one button in the Settings group's `12px` box: the entry's date in
+  serif, its summary clamped to two lines, and a 124px envelope at the trailing edge.
+  It carries no link text, since all of it is the way in. Hovering anywhere on it
+  lifts the letter.
+- The journal is the one surface with a serif face, used only for dates,
+  figures, and the opening line. Everything the user reads or operates stays in
+  `--font-ui`. The opening
+  date is `28px`, and all are weight 400. The stack names a Chinese, Japanese, or
+  Korean face by the interface language, so a date never mixes two weights.
+- The opening holds the entry's date ("Today" and "Yesterday" before a dimmed
+  date), its summary clamped to three lines, and one button. The envelope sits at the
+  trailing edge, 176px wide.
+- **Tidy now** is a 30px outlined pill led by the moon in the wax seal's amber, the
+  same mark a tidying carries in the timeline. The moon tips on hover as the seal
+  does. **Turn on**, shown while Dreams is off, is the page's one primary button.
+- The search field is a 36px `--bg-hover` pill whose look does not change on focus.
+  The caret shows it.
+- The envelope is artwork, the one place on the page with its own palette: a
+  night-blue lining with a few stars, cream paper, translucent vellum in front, and
+  an amber wax seal stamped with the Dreams moon. The paper carries the names of up
+  to three changed memories, so the artwork is never a generic picture. An envelope
+  without a letter has no paper and no seal. It is never a control.
+- On hover or keyboard focus the letter rises 14px out of the pocket with a slight
+  turn, the seal tips, and the stars blink once, over 420ms on `--ease-expand`. The
+  envelope itself never moves. While a run is in progress the letter rises and
+  sinks slowly instead. When the page opens, the letter drops into the pocket once.
+- The activity band is one borderless `12px` `--bg-secondary` card: up to three
+  `26px` serif figures over `--type-secondary` labels, and an 18-week
+  grid in the Profile heatmap's accent steps. The grid names a day in the line
+  beneath it, not in a tooltip, and that line keeps its height.
+- Each day is a `76px` date column, a serif day numeral over a dimmed month and
+  weekday, beside a 1px rule that threads its entries. A `7px` dot marks each entry
+  on the rule: amber, matching the wax seal, for a Dreams run and neutral for a
+  memory. A memory is a line rather than a card: its description in `--type-body`
+  with the time at the end, then its name, type, and store in dimmed
+  `--type-secondary`, with `--bg-hover` in an `8px` box on hover. A run lists its
+  changed memories as small pills, with deleted ones struck through.
+- The ask bar is a 48px `--bg-elevated` pill that stays 16px above the bottom of the
+  page. Entries fade out behind it, and none show below it.
+- Below 600px of column width the envelope and the grid are hidden, leaving the
+  text and the figures at full width.
+- Reduced motion shows every resting state in place.
 
 ### Discussion board
 

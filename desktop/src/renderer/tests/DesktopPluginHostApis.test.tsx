@@ -299,7 +299,7 @@ describe('Desktop extension appServer.request workspace alignment', () => {
     useWorkspaceProjectsStore.setState({ foregroundWorkspacePath: '/a', foregroundProjectId: '/a' })
     useConnectionStore.getState().setStatus({ status: 'connected', connectionKey: '/a', connectionId: 'conn-a' })
 
-    const api = host('memory-studio').appServer
+    const api = host('request-plugin').appServer
     useWorkspaceProjectsStore.setState({ foregroundWorkspacePath: '/b', foregroundProjectId: '/b' })
     const request = api.request('memory/listStores' as never, {} as never)
     expect(sendRequestRaw).not.toHaveBeenCalled()
@@ -318,7 +318,7 @@ describe('Desktop extension appServer.request workspace alignment', () => {
     useWorkspaceProjectsStore.setState({ foregroundWorkspacePath: '/a', foregroundProjectId: '/a' })
     useConnectionStore.getState().setStatus({ status: 'connected', connectionKey: '/a', connectionId: 'conn-a' })
 
-    const api = host('memory-studio').appServer
+    const api = host('request-plugin').appServer
     useWorkspaceProjectsStore.setState({ foregroundWorkspacePath: '/b', foregroundProjectId: '/b' })
     const superseded = api.request('memory/listStores' as never, {} as never)
     useWorkspaceProjectsStore.setState({ foregroundWorkspacePath: '/c', foregroundProjectId: '/c' })

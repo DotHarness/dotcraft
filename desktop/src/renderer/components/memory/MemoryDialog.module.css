@@ -1,0 +1,143 @@
+.body {
+  gap: 12px;
+}
+
+.notice {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-line-height);
+}
+
+.notice[data-tone='error'] {
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 240px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--type-secondary-size);
+  font-weight: 500;
+  line-height: var(--type-secondary-line-height);
+  white-space: nowrap;
+}
+
+.pillTinted {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.pillText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-inline: 2px;
+}
+
+.title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--type-page-title-size);
+  font-weight: 600;
+  line-height: var(--type-page-title-line-height);
+  overflow-wrap: anywhere;
+}
+
+.description {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-ui-size);
+  line-height: var(--type-ui-line-height);
+  overflow-wrap: anywhere;
+}
+
+.bodySurface {
+  --memory-body-max-height: max(200px, min(560px, calc(100vh - 340px)));
+  min-width: 0;
+}
+
+.previewBox {
+  min-height: 160px;
+  max-height: var(--memory-body-max-height);
+  padding: 14px 16px;
+  overflow-y: auto;
+  border-radius: 10px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: var(--type-ui-size);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.previewBox ul {
+  list-style: disc;
+}
+
+.previewBox ol {
+  list-style: decimal;
+}
+
+.previewBox :is(h1, h2, h3, h4, h5, h6) {
+  font-size: var(--type-ui-size) !important;
+  line-height: var(--type-ui-line-height) !important;
+}
+
+.previewEmpty {
+  color: var(--text-dimmed);
+}
+
+.deleteButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--button-height);
+  padding: 0 10px;
+  margin-left: -10px;
+  border: 0;
+  border-radius: var(--button-radius);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--type-ui-size);
+  font-weight: 500;
+  cursor: var(--cursor-interaction);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.deleteButton:hover:not(:disabled) {
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+
+.deleteButton:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.deleteButton:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
+  outline-offset: 2px;
+}

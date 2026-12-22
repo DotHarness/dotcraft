@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.22.0 |
+| **Version** | 0.22.2 |
 | **Status** | Living |
-| **Date** | 2026-12-20 |
+| **Date** | 2026-12-22 |
 | **Parent Specs** | [Session Core](../architecture/session-core.md) |
 | **Related Specs** | [Prompt Composition](../architecture/prompt-composition.md), [World State](../architecture/world-state.md) |
 
@@ -280,7 +280,7 @@ The person clears the personal store by deleting its memory files. AppServer `me
 
 ## 10. Memory Policy
 
-The memory policy decides what memory holds: the memory types, and the guidance the agent follows when it saves memory while responding and during consolidation. It is configuration, so a user can tailor what is remembered without changing how memory is stored. Where a memory is stored follows its type's `Personal` mark and the fixed rules of §4.2. Clients edit it like any other setting, and the [Memory Studio](memory-studio.md) plugin offers presets and an editor for it.
+The memory policy decides what memory holds: the memory types, and the guidance the agent follows when it saves memory while responding and during consolidation. It is configuration, so a user can tailor what is remembered without changing how memory is stored. Where a memory is stored follows its type's `Personal` mark and the fixed rules of §4.2. Clients edit it like any other setting, and Desktop offers an editor for it ([Memory Journal](memory-journal.md#3-policy)).
 
 ### 10.1 Settings
 

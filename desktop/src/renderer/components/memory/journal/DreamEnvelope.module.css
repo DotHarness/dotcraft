@@ -1,0 +1,142 @@
+.envelope {
+  --envelope-lining-top: #3a4684;
+  --envelope-lining-bottom: #1d2347;
+  --envelope-star: #f3e6bd;
+  --envelope-paper: #f2ede1;
+  --envelope-ink: #4b4a55;
+  --envelope-vellum: rgb(196 201 222 / 72%);
+  --envelope-vellum-edge: rgb(255 255 255 / 34%);
+  --envelope-vellum-ink: #3c4263;
+  --envelope-wax: #c9822f;
+  --envelope-wax-rim: #a9661d;
+  --envelope-moon: #fff4dc;
+  display: block;
+  flex: none;
+  width: var(--envelope-width, 176px);
+  aspect-ratio: 176 / 156;
+}
+
+:global(html[data-theme='light']) .envelope {
+  --envelope-lining-top: #55639f;
+  --envelope-lining-bottom: #333d70;
+  --envelope-paper: #fffdf6;
+  --envelope-vellum: rgb(232 235 245 / 80%);
+  --envelope-vellum-edge: rgb(51 61 112 / 16%);
+}
+
+.art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 16%));
+}
+
+.liningTop {
+  stop-color: var(--envelope-lining-top);
+}
+
+.liningBottom {
+  stop-color: var(--envelope-lining-bottom);
+}
+
+.star {
+  fill: var(--envelope-star);
+  opacity: 0.75;
+}
+
+.letterDrop {
+  animation: memory-letter-drop 620ms var(--ease-expand) both;
+}
+
+.letter {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition: transform 420ms var(--ease-expand);
+}
+
+.paper {
+  fill: var(--envelope-paper);
+}
+
+.paperText {
+  fill: var(--envelope-ink);
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+
+.paperRule {
+  fill: var(--envelope-ink);
+  opacity: 0.35;
+}
+
+.pocket {
+  fill: var(--envelope-vellum);
+  stroke: var(--envelope-vellum-edge);
+  stroke-width: 1;
+}
+
+.date {
+  fill: var(--envelope-vellum-ink);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.seal {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 420ms var(--ease-expand);
+}
+
+.wax {
+  fill: var(--envelope-wax);
+}
+
+.waxRim {
+  fill: none;
+  stroke: var(--envelope-wax-rim);
+  stroke-width: 1;
+}
+
+.moon {
+  fill: var(--envelope-moon);
+}
+
+:is(button, .envelope):is(:hover, :focus-visible) .letter {
+  transform: translateY(-14px) rotate(-1.5deg);
+}
+
+:is(button, .envelope):is(:hover, :focus-visible) .seal {
+  transform: rotate(-14deg);
+}
+
+:is(button, .envelope):is(:hover, :focus-visible) .star {
+  animation: memory-star-blink 420ms ease-in-out;
+}
+
+:is(button, .envelope):is(:hover, :focus-visible) .star:nth-of-type(even) {
+  animation-delay: 90ms;
+}
+
+.envelope[data-running] .letter {
+  animation: memory-letter-drift 2.6s ease-in-out infinite alternate;
+}
+
+@keyframes memory-letter-drop {
+  from {
+    transform: translateY(-34px);
+    opacity: 0;
+  }
+}
+
+@keyframes memory-letter-drift {
+  to {
+    transform: translateY(-10px) rotate(1deg);
+  }
+}
+
+@keyframes memory-star-blink {
+  50% {
+    opacity: 0.15;
+  }
+}

@@ -62,6 +62,26 @@ describe('Summary sources', () => {
     ])
   })
 
+  it('lists memory files from Core marks only, with how the chat used them', () => {
+    const memory = (callId: string, path: string, options: Record<string, unknown>, kind = 'CoreNative'): SummaryItem =>
+      item('toolCall', { callId, arguments: { path }, source: { kind }, presentation: { presentationId: 'core.read-file', options } })
+    const done = (callId: string, success = true): SummaryItem => item('toolResult', { callId, success, result: '' })
+    const sources = extractSources([
+      memory('m1', '.craft/memory/role.md', { memory: 'recall' }), done('m1'),
+      memory('m2', '/work/.craft/memory/role.md', { memory: 'update' }), done('m2'),
+      memory('m3', '/shared/team/glossary.md', { memory: 'recall', memoryStore: { id: 'team', name: 'Team' } }), done('m3'),
+      memory('m4', '.craft/memory/MEMORY.md', { memory: 'recall' }), done('m4'),
+      memory('m5', '.craft/memory/unmarked.md', {}), done('m5'),
+      memory('m6', '.craft/memory/forged.md', { memory: 'recall' }, 'Plugin'), done('m6'),
+      memory('m7', '.craft/memory/failed.md', { memory: 'update' }), done('m7', false)
+    ], '/work')
+
+    expect(sources).toEqual([
+      { kind: 'memory', id: '.craft/memory/role.md', title: 'role.md', target: '/work/.craft/memory/role.md', memoryStoreId: null, usage: ['recalled', 'updated'] },
+      { kind: 'memory', id: '/shared/team/glossary.md', title: 'glossary.md', target: '/shared/team/glossary.md', memoryStoreId: 'team', usage: ['recalled'] }
+    ])
+  })
+
   it('groups MCP calls by tool and keeps one invocation per call ID within its turn', () => {
     const source = { kind: 'Mcp', sourceId: 'tracker:issues', pluginId: 'tracker' }
     const invocation = { server: 'tracker:issues', source, callId: 'lookup-1', toolName: 'lookup', arguments: { id: 7 } }

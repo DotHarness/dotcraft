@@ -12,6 +12,7 @@ import { startDesktopPluginRuntime } from './plugins/desktopPluginRuntime'
 import { DesktopPluginSurface } from './components/desktopPlugins/DesktopPluginSurface'
 import { HighlightProvider } from './highlight/react/HighlightProvider'
 import { CdpDebugIndicator } from './components/layout/CdpDebugIndicator'
+import { MemoryDialogHost } from './components/memory/MemoryDialog'
 import { ColorPickerDialogHost } from './components/ui/ColorPickerDialog'
 import { AddProjectActionDialogHost } from './components/projectActions/AddProjectActionDialog'
 import { SetUpProjectDialogHost } from './components/projectActions/SetUpProjectDialog'
@@ -80,6 +81,7 @@ void settingsReady.then(() => createRoot(rootElement, isPetWindow ? undefined : 
           <DesktopPluginSurface name="app.status" context={appSurfaceContext} />
           <CdpDebugIndicator enabled={window.api?.initialCdpDebuggingEnabled ?? false} />
         </div>
+        <MemoryDialogHost />
         <ColorPickerDialogHost />
         <AddProjectActionDialogHost />
         <SetUpProjectDialogHost />

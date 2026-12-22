@@ -12,6 +12,7 @@ import { ActionTooltip } from '../ui/ActionTooltip'
 import { IconButton } from '../ui/IconButton'
 import { formatMessageTime } from '../../utils/messageTime'
 import { useMessageFork } from './useMessageFork'
+import { RememberMessageButton } from '../memory/RememberMessageButton'
 import { DesktopPluginMessageActions } from '../desktopPlugins/DesktopPluginActions'
 import { formatWebCitations, NO_WEB_CITATION_SOURCES, type WebCitationSources } from '../../utils/webCitations'
 import type { ThreadGoal } from '../../types/thread'
@@ -172,16 +173,19 @@ export function AgentMessage({
             />
           )}
           {!streaming && threadId && turnId && itemId && (
-            <DesktopPluginMessageActions
-              visible={actionsVisible}
-              message={{
-                id: itemId,
-                threadId,
-                turnId,
-                text: copyText,
-                createdAt
-              }}
-            />
+            <>
+              <RememberMessageButton visible={actionsVisible} message={{ id: itemId, threadId, turnId, text: copyText, createdAt }} />
+              <DesktopPluginMessageActions
+                visible={actionsVisible}
+                message={{
+                  id: itemId,
+                  threadId,
+                  turnId,
+                  text: copyText,
+                  createdAt
+                }}
+              />
+            </>
           )}
           {sentTime && (
             <ActionTooltip label={sentTime.title}>

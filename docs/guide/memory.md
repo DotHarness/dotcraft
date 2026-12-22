@@ -62,9 +62,9 @@ In Desktop, memory shows up in the chat itself. "Recalled N memories" lists the 
 
 Over time, memory collects duplicates and facts that no longer hold. Dreams tidies workspace memory in the background: it merges duplicates, fixes facts that no longer match the workspace, and keeps `MEMORY.md` short. It also checks memory against `AGENTS.md`, and when the two disagree, `AGENTS.md` wins. If a memory is clearly newer than `AGENTS.md`, Dreams keeps it and flags it in the run's summary for you to check. Dreams never edits `AGENTS.md`.
 
-Turn it on in Desktop under **Settings → Personalization → Dreams**. Dreams then runs on its own while DotCraft is running, at most once a day by default, and only after several chats have used memory since the last run. While it is on, **Dreams frequency** appears below it. To tidy memory right away, choose **Run now** in the Dreams view of the Memory Studio plugin.
+Turn it on in Desktop under **Settings → Personalization → Dreams**. Dreams then runs on its own while DotCraft is running, at most once a day by default, and only after several chats have used memory since the last run. While it is on, **Dreams frequency** appears below it. To tidy memory right away, open the memory journal at the top of the same page and choose **Tidy now**.
 
-Each run updates memory as soon as it finishes. To see what a run changed, open it in the Dreams view of the Memory Studio plugin, or in [Dashboard](../self-hosting/observability), and compare each changed file before and after. If memory changed while a run was working, the run leaves memory as it is and the next run tries again.
+Each run updates memory as soon as it finishes. To see what a run changed, open it in [Dashboard](../self-hosting/observability) and compare each changed file before and after. If memory changed while a run was working, the run leaves memory as it is and the next run tries again.
 
 ## Give an agent its own memory
 

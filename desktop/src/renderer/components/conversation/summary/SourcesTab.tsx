@@ -15,7 +15,9 @@ import styles from './SourcesTab.module.css'
 const USAGE_KEYS: Record<SourceUsage, string> = {
   attached: 'summary.sourceAttached',
   read: 'summary.sourceRead',
-  loaded: 'summary.sourceLoaded'
+  loaded: 'summary.sourceLoaded',
+  recalled: 'summary.sourceRecalled',
+  updated: 'summary.sourceUpdated'
 }
 
 const STATUS_KEYS: Record<Exclude<SourceToolCall['status'], 'completed'>, string> = {

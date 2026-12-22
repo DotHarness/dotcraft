@@ -37,6 +37,7 @@ import { useThreadStore } from '../../../stores/threadStore'
 import { desktopWorkflowRunClient } from '../../../stores/workflowRunStore'
 import { showToast } from '../../../stores/toastStore'
 import { openActiveThreadFile, openExternalUrl, revealToolCall } from '../../../utils/desktopNavigation'
+import { openMemoryDialog, type MemoryDialogRequest } from '../../memory/memoryDialogStore'
 import { openAutomationTab } from '../AutomationCard'
 import { compactThreadContext } from '../../../utils/manualCompaction'
 import { setThreadAutoCompactWindow } from './threadAutoCompactWindow'
@@ -103,6 +104,7 @@ export interface SummaryServices {
     openFile(path: string): Promise<void>
     openExternal(url: string): Promise<void>
     openSkill(name: string): void
+    openMemory(request: MemoryDialogRequest): void
     openAutomation(automationId: string, label: string): void
     revealToolCall(threadId: string, callId: string): void
   }
@@ -194,6 +196,7 @@ export const desktopSummaryServices: SummaryServices = {
     openFile: openActiveThreadFile,
     openExternal: openExternalUrl,
     openSkill,
+    openMemory: openMemoryDialog,
     openAutomation: openAutomationTab,
     revealToolCall
   },

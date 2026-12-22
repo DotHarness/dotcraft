@@ -48,6 +48,7 @@ function createServices(requestImpl: (method: string, params: unknown) => Promis
       openFile: vi.fn(),
       openExternal: vi.fn(),
       openSkill: vi.fn(),
+      openMemory: vi.fn(),
       openAutomation,
       revealToolCall: vi.fn()
     },

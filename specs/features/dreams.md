@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.18.4 |
+| **Version** | 0.22.2 |
 | **Status** | Living |
-| **Date** | 2026-12-12 |
+| **Date** | 2026-12-22 |
 | **Related Specs** | [Session Core](../architecture/session-core.md), [Memory](memory.md) |
 
 Purpose: Define **Dreams**, DotCraft's background consolidation of memory stores. A Dream Run reviews one [memory store](memory.md) together with the recent Threads that used it, and replaces that store with a consolidated version when it succeeds.
@@ -194,7 +194,7 @@ Dreams settings are read and written through `config/read`, `config/value/write`
 
 ## 10. Desktop UX Contract
 
-Desktop presents Dreams in the Memory group of Settings → Personalization, after the memory switches: the Dreams toggle, and while it is on, run frequency. Settings has no separate Dreams page. Running Dreams on demand, run history with each run's changes, and archiving belong to the optional Memory Studio plugin's Dreams view ([Memory Studio](memory-studio.md)). Settings does not link to it, because memory and Dreams work without it.
+Desktop presents Dreams in the Memory group of Settings → Personalization, after the memory switches: the Dreams toggle, and while it is on, run frequency. Settings has no separate Dreams page. Running Dreams on demand and reading what each run tidied belong to the [memory journal](memory-journal.md#2-journal) on the same page.
 
 Required behavior:
 

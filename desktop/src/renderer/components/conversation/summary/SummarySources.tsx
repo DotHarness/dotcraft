@@ -1,8 +1,9 @@
 import { Box, FileText, Globe, Link, Server } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type JSX, type ReactNode } from 'react'
 import { useT } from '../../../contexts/LocaleContext'
 import { useSkillIconUrl } from '../../../utils/skillIcon'
 import { useMcpSourceIconUrl } from '../../../utils/mcpPluginIcon'
+import { MemoryIcon } from '../../memory/MemoryIcon'
 import type { Source, SourceKind } from './sources'
 import type { SummaryServices } from './summaryServices'
 import { GLYPH, Row, Section } from './SummaryRows'
@@ -10,11 +11,12 @@ import { GLYPH, Row, Section } from './SummaryRows'
 const SOURCE_LIMIT = 3
 const SOURCE_ROWS = ':scope > [data-summary-sources] > li, :scope > [data-dotcraft-plugin-surface] > li'
 
-const SOURCE_GLYPHS: Record<SourceKind, typeof FileText> = {
+const SOURCE_GLYPHS: Record<SourceKind, ComponentType<typeof GLYPH>> = {
   file: FileText,
   skill: Box,
   mcp: Server,
-  web: Globe
+  web: Globe,
+  memory: MemoryIcon
 }
 
 interface SourcesProps {
@@ -65,6 +67,7 @@ export function openSource(services: SummaryServices, source: Source): (() => vo
   if (!target) return undefined
   if (source.kind === 'file') return () => void services.navigation.openFile(target)
   if (source.kind === 'web') return () => void services.navigation.openExternal(target)
+  if (source.kind === 'memory') return () => services.navigation.openMemory({ fileName: source.title, path: target, storeId: source.memoryStoreId ?? null })
   if (source.kind === 'skill') return () => services.navigation.openSkill(target)
   return undefined
 }

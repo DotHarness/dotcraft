@@ -12,7 +12,7 @@ Workspace memory, Dreams, and how skills load. For the concepts, read [Memory & 
 | `Memory.SaveGuidance` | What the agent saves on its own while replying, and how it writes a memory | Built-in guidance |
 | `Memory.ConsolidationGuidance` | What Dreams keeps when it tidies memory, and how it merges and resolves contradictions | Built-in guidance |
 
-The two switches apply to chats created after the change. The other settings apply from the next reply in every chat. Removing one of them restores the built-in default. The Memory Studio plugin lets you edit them under **Settings › Personalization** and compare changes with defaults before saving.
+The two switches apply to chats created after the change. The other settings apply from the next reply in every chat. Removing one of them restores the built-in default. In Desktop, edit them under **Settings → Personalization → Memory policy** and compare your changes with the defaults before saving.
 
 ## Dreams
 

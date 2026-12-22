@@ -68,6 +68,7 @@ import {
   settingsSectionLabelStyle as sectionLabelStyle
 } from './settingsTypography'
 import { SettingsDescriptionWithLearnMore } from './SettingsLearnMoreLink'
+import { MemorySettings } from '../memory/MemorySettings'
 import { PersonalizationPanelShell } from './PersonalizationPanelShell'
 import { SettingsPanelShell } from './SettingsPanelShell'
 import { SettingsHeaderSlotContext } from './settingsHeaderSlot'
@@ -1679,6 +1680,13 @@ export function SettingsView({
 
             {activeSettingsTab === 'personalization' && (
               <GeneralPanel>
+              <MemorySettings
+                memoryAvailable={memoryManagementEnabled}
+                dreamsAvailable={dreamsCapabilityEnabled}
+                configAvailable={configManagementEnabled}
+                memoryEnabled={memoryEnabled}
+                dreams={dreams}
+              >
               <PersonalizationPanelShell>
                 {personalizationAvailable && (
                   <MemorySettingsGroup
@@ -1712,6 +1720,7 @@ export function SettingsView({
                   />
                 )}
               </PersonalizationPanelShell>
+              </MemorySettings>
               </GeneralPanel>
             )}
 

@@ -1,3 +1,6 @@
+import { basename } from '../../../utils/path'
+import { toAbsoluteWorkspacePath } from '../../../utils/workspacePaths'
+import { isMemoryFile } from '../../memory/data/memoryIndex'
 import { collectMcpCalls, type SourceToolGroup } from './mcpSourceCalls'
 
 export type { SourceToolCall, SourceToolGroup } from './mcpSourceCalls'
@@ -11,7 +14,7 @@ export interface SummaryItem {
   readonly payload: Readonly<Record<string, unknown>>
 }
 
-export type SourceKind = 'file' | 'skill' | 'mcp' | 'web'
+export type SourceKind = 'file' | 'skill' | 'mcp' | 'web' | 'memory'
 
 export interface Source {
   readonly kind: SourceKind
@@ -20,11 +23,13 @@ export interface Source {
   readonly target: string | null
   readonly image?: boolean
   readonly pluginId?: string | null
+  /** The personal or attached store a memory came from, or null for the thread's own store. */
+  readonly memoryStoreId?: string | null
   readonly usage?: readonly SourceUsage[]
   readonly toolGroups?: readonly SourceToolGroup[]
 }
 
-export type SourceUsage = 'attached' | 'read' | 'loaded'
+export type SourceUsage = 'attached' | 'read' | 'loaded' | 'recalled' | 'updated'
 
 export interface WebSearchPage {
   readonly url: string
@@ -77,7 +82,7 @@ export function sumChanges(changes: Iterable<ChangeTotals>): ChangeTotals {
 }
 
 export function extractSources(items: readonly SummaryItem[], workspacePath: string | null): Source[] {
-  const calls = new Map<string, { kind: SourceToolKind | null; args: Record<string, unknown> }>()
+  const calls = new Map<string, { kind: SourceToolKind | null; args: Record<string, unknown>; memory: MemoryOperation | null }>()
   const sources: Source[] = []
   const usages = new Map<string, Set<SourceUsage>>()
   const mcp = collectMcpCalls()
@@ -104,7 +109,7 @@ export function extractSources(items: readonly SummaryItem[], workspacePath: str
 
     if (item.type === 'mcpToolCall' || item.type === 'toolCall') {
       if (item.type === 'toolCall') {
-        calls.set(callId, { kind: sourceKindOf(payload), args: isRecord(payload.arguments) ? payload.arguments : {} })
+        calls.set(callId, { kind: sourceKindOf(payload), args: isRecord(payload.arguments) ? payload.arguments : {}, memory: memoryOperationOf(payload) })
       }
       const source = mcp.observeCall(item, callId)
       if (source) add(source)
@@ -119,7 +124,17 @@ export function extractSources(items: readonly SummaryItem[], workspacePath: str
     const result = typeof payload.result === 'string' ? payload.result : ''
     const succeeded = payload.success !== false
 
-    if (kind === 'webFetch') {
+    if (call?.memory) {
+      const path = stringOf(args.path)?.trim()
+      const title = path ? basename(path) : ''
+      if (succeeded && path && isMemoryFile(title)) {
+        add({
+          kind: 'memory', id: relativePath(path, workspacePath), title,
+          target: workspacePath ? toAbsoluteWorkspacePath(workspacePath, path) : path,
+          memoryStoreId: call.memory.storeId
+        }, call.memory.usage)
+      }
+    } else if (kind === 'webFetch') {
       const url = stringOf(args.url)
       const normalized = url ? normalizeUrl(url) : null
       if (succeeded && normalized) add({ kind: 'web', id: normalized, title: domainOf(normalized), target: normalized }, 'read')
@@ -292,6 +307,20 @@ function sourceKindOf(payload: Record<string, unknown>): SourceToolKind | null {
     default:
       return null
   }
+}
+
+interface MemoryOperation {
+  usage: 'recalled' | 'updated'
+  storeId: string | null
+}
+
+function memoryOperationOf(payload: Record<string, unknown>): MemoryOperation | null {
+  const source = isRecord(payload.source) ? payload.source : null
+  const presentation = isRecord(payload.presentation) ? payload.presentation : null
+  const options = isRecord(presentation?.options) ? presentation.options : null
+  if (source?.kind !== 'CoreNative' || (options?.memory !== 'recall' && options?.memory !== 'update')) return null
+  const store = isRecord(options.memoryStore) ? options.memoryStore : null
+  return { usage: options.memory === 'recall' ? 'recalled' : 'updated', storeId: stringOf(store?.id) }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
