@@ -23,14 +23,12 @@ internal static class InvokedSkillsReminder
     public static IReadOnlyList<string> LoadedNames(IReadOnlyCollection<SessionItem> items)
     {
         var succeeded = items
-            .Select(static item => item.Payload)
-            .OfType<ToolResultPayload>()
-            .Where(static result => result.Success)
-            .Select(static result => result.CallId)
-            .ToHashSet(StringComparer.Ordinal);
+            .Where(static item => item.Payload is ToolResultPayload { Success: true })
+            .Select(static item => (item.TurnId, ((ToolResultPayload)item.Payload!).CallId))
+            .ToHashSet();
         return items
             .Select(item => item.Payload is ToolCallPayload { Namespace: null, ToolName: ToolName } call
-                && succeeded.Contains(call.CallId)
+                && succeeded.Contains((item.TurnId, call.CallId))
                 && call.Arguments?["name"] is JsonValue value
                 && value.TryGetValue<string>(out var name)
                     ? name.Trim()

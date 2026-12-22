@@ -71,7 +71,7 @@ public sealed partial class SessionService
         _runtimeRegistry.TryGetRuntime(thread.Id, out var runtime);
         var loader = runtime?.SkillCatalogLoader ?? agentFactory.RuntimeContext.SkillsLoader;
         var skills = InvokedSkillsReminder.LoadedNames([.. stored, .. thread.Turns.SelectMany(static turn => turn.Items)])
-            .Where(loader.IsSkillEnabled)
+            .Where(name => loader.IsSkillEnabled(name) && thread.Configuration?.SkillsPolicy?.Permits(name) != false)
             .Select(loader.LoadSkillBody)
             .OfType<SkillsLoader.LoadedSkill>();
         return InvokedSkillsReminder.Render(skills) is { } text

@@ -143,10 +143,13 @@ public sealed class SessionServiceManualCompactionTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task CompactThreadAsync_LeavesOutSkillsThatWereDeniedOrDisabled(bool denied)
+    [InlineData("denied")]
+    [InlineData("disabled later")]
+    [InlineData("denied later")]
+    public async Task CompactThreadAsync_LeavesOutSkillsThatWereDeniedOrDisabled(string scenario)
     {
+        var denied = scenario == "denied";
+        var denyDemo = new ThreadConfiguration { SkillsPolicy = new ThreadSkillsPolicy { Deny = ["demo"] } };
         var skillDirectory = Directory.CreateDirectory(Path.Combine(_tempDir, "skills", "demo")).FullName;
         File.WriteAllText(
             Path.Combine(skillDirectory, "SKILL.md"),
@@ -160,21 +163,35 @@ public sealed class SessionServiceManualCompactionTests : IDisposable
             toolDispatcher: new ToolDispatcher(policyEvaluator: policies));
         var service = new SessionService(agentFactory, null, new SessionPersistenceService(new ThreadStore(_tempDir)),
             new SessionGate(), toolDispatchPolicyRegistry: policies);
-        var thread = await service.CreateThreadAsync(MakeIdentity(), new ThreadConfiguration
-        {
-            SkillsPolicy = denied ? new ThreadSkillsPolicy { Deny = ["demo"] } : null
-        });
+        var thread = await service.CreateThreadAsync(MakeIdentity(), denied ? denyDemo : null);
 
         for (var i = 0; i < 4; i++)
             await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent($"turn {i} " + new string('u', 1200))]));
         Assert.Equal(!denied, mainChat.LastMessages.SelectMany(message => message.Contents).OfType<FunctionResultContent>()
             .Any(result => $"{result.Result}".Contains("DEMO_GUIDELINE")));
-        if (!denied)
+        if (scenario == "disabled later")
             agentFactory.RuntimeContext.SkillsLoader.SetDisabledSkills(["demo"]);
+        else if (scenario == "denied later")
+            await service.UpdateThreadConfigurationAsync(thread.Id, denyDemo);
         Assert.Equal("partial", (await service.CompactThreadAsync(thread.Id)).Outcome);
         await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("continue")]));
 
         Assert.DoesNotContain(mainChat.LastMessages, message => message.Text.Contains("DEMO_GUIDELINE"));
+    }
+
+    [Fact]
+    public void LoadedNames_IgnoresAnotherTurnsResultWithTheSameCallId()
+    {
+        SessionItem Item(string turnId, object payload) => new() { TurnId = turnId, Payload = payload };
+        ToolCallPayload SkillView(string name) =>
+            new() { CallId = "call_0", ToolName = "SkillView", Arguments = new() { ["name"] = name } };
+
+        Assert.Equal(["loaded"], InvokedSkillsReminder.LoadedNames([
+            Item("turn_1", SkillView("failed")),
+            Item("turn_1", new ToolResultPayload { CallId = "call_0", Success = false }),
+            Item("turn_2", SkillView("loaded")),
+            Item("turn_2", new ToolResultPayload { CallId = "call_0", Success = true })
+        ]));
     }
 
     [Fact]
