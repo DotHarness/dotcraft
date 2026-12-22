@@ -1,8 +1,9 @@
-.envelope {
+.art {
   --envelope-lining-top: #3a4684;
   --envelope-lining-bottom: #1d2347;
   --envelope-star: #f3e6bd;
   --envelope-paper: #f2ede1;
+  --envelope-paper-behind: #d3ccbb;
   --envelope-ink: #4b4a55;
   --envelope-vellum: rgb(196 201 222 / 72%);
   --envelope-vellum-edge: rgb(255 255 255 / 34%);
@@ -12,19 +13,20 @@
   --envelope-moon: #fff4dc;
   display: block;
   flex: none;
-  width: var(--envelope-width, 176px);
+  width: var(--journal-art-width, 176px);
   aspect-ratio: 176 / 156;
 }
 
-:global(html[data-theme='light']) .envelope {
+:global(html[data-theme='light']) .art {
   --envelope-lining-top: #55639f;
   --envelope-lining-bottom: #333d70;
   --envelope-paper: #fffdf6;
+  --envelope-paper-behind: #ebe5d5;
   --envelope-vellum: rgb(232 235 245 / 80%);
   --envelope-vellum-edge: rgb(51 61 112 / 16%);
 }
 
-.art {
+.drawing {
   display: block;
   width: 100%;
   height: 100%;
@@ -65,9 +67,44 @@
   font-size: 9px;
 }
 
-.paperRule {
+.pageDrop {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: memory-page-drop 620ms var(--ease-expand) both;
+}
+
+.page {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition: transform 420ms var(--ease-expand);
+}
+
+.pageBehind {
+  fill: var(--envelope-paper-behind);
+}
+
+.pageDate {
   fill: var(--envelope-ink);
-  opacity: 0.35;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.pageRule {
+  stroke: var(--envelope-ink);
+  stroke-width: 0.75;
+  opacity: 0.18;
+}
+
+.sun {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 420ms var(--ease-expand);
+}
+
+.ray {
+  stroke: var(--envelope-wax);
+  stroke-width: 1.4;
+  stroke-linecap: round;
 }
 
 .pocket {
@@ -80,6 +117,12 @@
   fill: var(--envelope-vellum-ink);
   font-family: var(--font-mono);
   font-size: 10px;
+}
+
+.sealStamp {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: memory-seal-stamp 260ms var(--ease-expand) 420ms both;
 }
 
 .seal {
@@ -102,29 +145,51 @@
   fill: var(--envelope-moon);
 }
 
-:is(button, .envelope):is(:hover, :focus-visible) .letter {
+:is(button, .art):is(:hover, :focus-visible) .letter {
   transform: translateY(-14px) rotate(-1.5deg);
 }
 
-:is(button, .envelope):is(:hover, :focus-visible) .seal {
+:is(button, .art):is(:hover, :focus-visible) .page {
+  transform: translateY(-4px) rotate(2deg);
+}
+
+:is(button, .art):is(:hover, :focus-visible) .sun {
+  transform: rotate(45deg);
+}
+
+:is(button, .art):is(:hover, :focus-visible) .seal {
   transform: rotate(-14deg);
 }
 
-:is(button, .envelope):is(:hover, :focus-visible) .star {
+:is(button, .art):is(:hover, :focus-visible) .star {
   animation: memory-star-blink 420ms ease-in-out;
 }
 
-:is(button, .envelope):is(:hover, :focus-visible) .star:nth-of-type(even) {
+:is(button, .art):is(:hover, :focus-visible) .star:nth-of-type(even) {
   animation-delay: 90ms;
 }
 
-.envelope[data-running] .letter {
+.art[data-running] .letter {
   animation: memory-letter-drift 2.6s ease-in-out infinite alternate;
 }
 
 @keyframes memory-letter-drop {
   from {
     transform: translateY(-34px);
+    opacity: 0;
+  }
+}
+
+@keyframes memory-page-drop {
+  from {
+    transform: translateY(-14px) rotate(-4deg);
+    opacity: 0;
+  }
+}
+
+@keyframes memory-seal-stamp {
+  from {
+    transform: scale(1.6);
     opacity: 0;
   }
 }

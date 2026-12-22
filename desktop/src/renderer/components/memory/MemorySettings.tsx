@@ -10,6 +10,7 @@ import { useTidyMemory } from './journal/useTidyMemory'
 import type { PolicySetting } from './policy/policy'
 import { PolicyGroup } from './policy/PolicyGroup'
 import { PolicySettingEditor } from './policy/PolicySettingEditor'
+import serif from './memorySerif.module.css'
 import { useDreamRuns, useMemoryClient, usePolicyState, useStores } from './useMemoryData'
 import styles from './MemorySettings.module.css'
 
@@ -55,7 +56,6 @@ export function MemorySettings({ memoryAvailable, dreamsAvailable, configAvailab
           memoryEnabled={memoryEnabled}
           workspacePath={workspacePath}
           canTurnOn={dreamsAvailable && configAvailable && memoryEnabled}
-          types={policy.value?.effective.types ?? []}
           onBack={back}
         />
       )
@@ -74,7 +74,7 @@ export function MemorySettings({ memoryAvailable, dreamsAvailable, configAvailab
     }
     return (
       <div className={styles.stack}>
-        {stores.value ? <JournalCard runs={runs.value ?? []} running={tidying.running} onOpen={() => setPage('journal')} /> : null}
+        {stores.value && runs.status !== 'loading' ? <JournalCard stores={stores.value} runs={runs.value ?? []} running={tidying.running} onOpen={() => setPage('journal')} /> : null}
         {children}
         {configClient && policy.value ? <PolicyGroup client={configClient} state={policy.value} onEdit={setPage} onChanged={policy.reload} /> : null}
         {policy.status === 'error' ? <SettingsTroubleNotice message={policy.error} /> : null}
@@ -82,5 +82,5 @@ export function MemorySettings({ memoryAvailable, dreamsAvailable, configAvailab
     )
   }
 
-  return <div ref={rootRef} className={styles.memory}>{content()}</div>
+  return <div ref={rootRef} className={serif.serif}>{content()}</div>
 }

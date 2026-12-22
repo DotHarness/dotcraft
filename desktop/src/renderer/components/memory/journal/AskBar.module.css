@@ -3,7 +3,7 @@
   position: sticky;
   bottom: -28px;
   z-index: 1;
-  margin: 0 0 -28px;
+  margin: auto 0 -28px;
   padding: 24px 0 16px;
   background: linear-gradient(to bottom, transparent, var(--bg-primary) 45%);
   pointer-events: none;

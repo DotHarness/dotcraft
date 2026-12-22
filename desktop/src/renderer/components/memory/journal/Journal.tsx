@@ -3,7 +3,7 @@ import { Moon } from 'lucide-react'
 import { useMemo, type JSX } from 'react'
 import { useLocale, useT } from '../../../contexts/LocaleContext'
 import { memoryName } from '../data/memoryFile'
-import { matchesSearch, type MemoryStore, type StoreContents } from '../data/stores'
+import { matchesSearch, type StoreContents } from '../data/stores'
 import { openMemoryDialog } from '../memoryDialogStore'
 import { MemoryLine } from './MemoryLine'
 import { buildJournal, type JournalDay, type JournalItem } from './journalDays'
@@ -43,13 +43,11 @@ function RunEntry({ item, stores, featured, when }: {
   )
 }
 
-export function Journal({ stores, runs, declaredTypes, query, featuredRunId, storeLabel }: {
+export function Journal({ stores, runs, query, featuredRunId }: {
   stores: readonly StoreContents[]
   runs: readonly DreamsRunState[]
-  declaredTypes: ReadonlySet<string>
   query: string
   featuredRunId?: string
-  storeLabel(store: MemoryStore): string
 }): JSX.Element {
   const t = useT()
   const locale = useLocale()
@@ -90,8 +88,7 @@ export function Journal({ stores, runs, declaredTypes, query, featuredRunId, sto
                 ) : (
                   <MemoryLine
                     entry={item.entry}
-                    declared={declaredTypes.has(item.entry.type)}
-                    store={storeLabel(item.store)}
+                    store={item.store}
                     when={format.time.format(item.at)}
                     onOpen={() => openMemoryDialog({ storeKey: item.store.key, fileName: item.entry.fileName })}
                   />

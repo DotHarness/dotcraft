@@ -8,33 +8,29 @@ import { SettingsPanelShell } from '../../settings/SettingsPanelShell'
 import { SettingsTroubleNotice } from '../../settings/SettingsTroubleNotice'
 import { Skeleton } from '../../ui/Skeleton'
 import type { StoreContents } from '../data/stores'
-import type { MemoryType } from '../policy/policy'
 import type { Loaded } from '../useMemoryData'
-import { useStoreLabel } from '../useStoreLabel'
 import { AskBar } from './AskBar'
 import { Journal } from './Journal'
+import { latestLetter } from './journalDays'
 import { JournalOpening } from './JournalOpening'
-import { succeededRuns } from './memoryActivity'
 import type { TidyMemory } from './useTidyMemory'
 import styles from './JournalPage.module.css'
 
-export function JournalPage({ stores, runs, tidying, settings, memoryEnabled, canTurnOn, types, workspacePath, onBack }: {
+export function JournalPage({ stores, runs, tidying, settings, memoryEnabled, canTurnOn, workspacePath, onBack }: {
   stores: Loaded<StoreContents[]>
   runs: Loaded<DreamsRunState[]>
   tidying: TidyMemory
   settings: DreamsSettings
   memoryEnabled: boolean
   canTurnOn: boolean
-  types: readonly MemoryType[]
   workspacePath: string
   onBack(): void
 }): JSX.Element {
   const t = useT()
-  const label = useStoreLabel()
   const [query, setQuery] = useState('')
-  const declaredTypes = useMemo(() => new Set(types.map((type) => type.name)), [types])
   const contents = stores.value
-  const listedRuns = runs.value ?? []
+  const listedRuns = useMemo(() => runs.value ?? [], [runs.value])
+  const letter = useMemo(() => contents ? latestLetter(contents, listedRuns) : undefined, [contents, listedRuns])
   return (
     <SettingsPanelShell
       title={t('memory.journal.title')}
@@ -47,7 +43,7 @@ export function JournalPage({ stores, runs, tidying, settings, memoryEnabled, ca
       )}
     >
       <div className={styles.journal}>
-        <JournalOpening stores={stores} runs={runs} tidying={tidying} settings={settings} canTurnOn={canTurnOn} />
+        <JournalOpening letter={letter} stores={stores} runs={runs} tidying={tidying} settings={settings} canTurnOn={canTurnOn} />
         {stores.status === 'error' ? <SettingsTroubleNotice message={stores.error} /> : null}
         {stores.status === 'loading' ? <Skeleton height={180} /> : null}
         {contents ? (
@@ -67,10 +63,8 @@ export function JournalPage({ stores, runs, tidying, settings, memoryEnabled, ca
             <Journal
               stores={contents}
               runs={listedRuns}
-              declaredTypes={declaredTypes}
               query={query}
-              featuredRunId={tidying.running ? undefined : succeededRuns(listedRuns)[0]?.id}
-              storeLabel={label}
+              featuredRunId={tidying.running ? undefined : letter?.run?.id}
             />
             {memoryEnabled ? <AskBar workspacePath={workspacePath} /> : null}
           </>

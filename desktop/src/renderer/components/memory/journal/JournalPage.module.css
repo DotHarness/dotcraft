@@ -1,7 +1,8 @@
 .journal {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: 24px;
+  min-height: 100cqh;
 }
 
 .search {

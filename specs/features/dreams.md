@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.22.2 |
+| **Version** | 0.23.0 |
 | **Status** | Living |
 | **Date** | 2026-12-22 |
 | **Related Specs** | [Session Core](../architecture/session-core.md), [Memory](memory.md) |
@@ -74,7 +74,7 @@ A run records the store it consolidates by its scope, which is absent for the wo
 
 ## 5. Consolidation Contract
 
-A run performs one Turn in four phases and returns a short summary of what it changed. When the store is already tight, it reports that nothing changed.
+A run performs one Turn in four phases and returns a summary. The user reads the summary as an entry in the [memory journal](memory-journal.md#2-journal), so it is one or two plain-text sentences in the user's language about what was learned, corrected, or forgotten. It describes what the memories say, not files, the index, or the run, whose details are in the recorded changes and the run's Thread. When the store is already tight, it says that nothing changed.
 
 1. **Orient.** List the candidate store, read its index, and skim its memory files, to improve them rather than duplicate them.
 2. **Gather.** Look for memories that contradict the current workspace, then search recent Thread transcripts narrowly for knowledge worth keeping. Transcripts are searched, never read end to end.

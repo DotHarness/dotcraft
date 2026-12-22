@@ -1,5 +1,5 @@
 .card {
-  --envelope-width: 124px;
+  --journal-art-width: 124px;
   display: flex;
   align-items: center;
   justify-content: space-between;

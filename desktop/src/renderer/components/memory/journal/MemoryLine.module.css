@@ -40,10 +40,5 @@
 
 .notes {
   grid-column: 1 / -1;
-  overflow: hidden;
-  color: var(--text-dimmed);
-  font-size: var(--type-secondary-size);
-  line-height: var(--type-secondary-line-height);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
 }

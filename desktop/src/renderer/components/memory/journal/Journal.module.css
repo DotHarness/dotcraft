@@ -1,6 +1,10 @@
 .journal {
+  --day-gap: 28px;
+  --entry-gap: 6px;
+  --dot-center: 18.5px;
+
   display: grid;
-  gap: 28px;
+  gap: var(--day-gap);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -35,10 +39,9 @@
 
 .page {
   display: grid;
-  gap: 6px;
+  gap: var(--entry-gap);
   margin: 0;
-  padding: 0 0 0 18px;
-  border-left: 1px solid var(--border-default);
+  padding: 0 0 0 19px;
   list-style: none;
 }
 
@@ -49,6 +52,24 @@
 
 .item::before {
   position: absolute;
+  top: var(--dot-center);
+  bottom: calc(0px - var(--entry-gap) - var(--dot-center));
+  left: -19px;
+  width: 1px;
+  background: var(--border-default);
+  content: '';
+}
+
+.item:last-child::before {
+  bottom: calc(0px - var(--day-gap) - var(--dot-center));
+}
+
+.day:last-child .item:last-child::before {
+  content: none;
+}
+
+.item::after {
+  position: absolute;
   top: 15px;
   left: -22px;
   width: 7px;
@@ -58,7 +79,7 @@
   content: '';
 }
 
-.item[data-kind='run']::before {
+.item[data-kind='run']::after {
   background: #c9822f;
 }
 

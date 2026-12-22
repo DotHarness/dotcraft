@@ -1,4 +1,4 @@
-import { Database, MessageSquare, Tag, Trash2 } from 'lucide-react'
+import { MessageSquare, Trash2 } from 'lucide-react'
 import { useEffect, useId, useState, type JSX } from 'react'
 import { useT } from '../../contexts/LocaleContext'
 import { showToast } from '../../stores/toastStore'
@@ -6,18 +6,21 @@ import { MarkdownRenderer } from '../conversation/MarkdownRenderer'
 import { stageChatDraft } from '../conversation/skillRequestDraft'
 import { Button } from '../ui/Button'
 import { requestConfirmDialog } from '../ui/ConfirmDialog'
+import { DialogCloseButton } from '../ui/DialogCloseButton'
+import { IconButton } from '../ui/IconButton'
 import { ModalDialog, ModalFooter } from '../ui/ModalDialog'
-import { ModalHeader } from '../ui/ModalHeader'
+import { Skeleton } from '../ui/Skeleton'
 import { errorMessage } from './data/client'
 import { deleteEntry } from './data/entrySave'
 import { isWithin, joinHostPath } from './data/hostPath'
 import { memoryName, parseMemoryFile, type ParsedMemoryFile } from './data/memoryFile'
 import { appServerFs } from './data/memoryFs'
 import { listStores, PERSONAL_STORE_ID, type MemoryStore } from './data/stores'
+import { EntryDate } from './journal/EntryDate'
 import { closeMemoryDialog, notifyMemoryDeleted, useMemoryDialogStore, type MemoryDialogRequest } from './memoryDialogStore'
-import { MemoryIcon } from './MemoryIcon'
+import { MemoryNotes } from './MemoryNotes'
+import serif from './memorySerif.module.css'
 import { useMemoryClient } from './useMemoryData'
-import { useStoreLabel } from './useStoreLabel'
 import styles from './MemoryDialog.module.css'
 
 function resolveStore(stores: readonly MemoryStore[], request: MemoryDialogRequest): MemoryStore | undefined {
@@ -37,11 +40,11 @@ export function MemoryDialogHost(): JSX.Element | null {
 function MemoryDialog({ request, onClose }: { request: MemoryDialogRequest; onClose(): void }): JSX.Element {
   const t = useT()
   const client = useMemoryClient(true)
-  const label = useStoreLabel()
   const titleId = useId()
   const { fileName } = request
   const [store, setStore] = useState<MemoryStore | null>(null)
   const [parsed, setParsed] = useState<ParsedMemoryFile | null>(null)
+  const [modifiedAt, setModifiedAt] = useState(0)
   const [loaded, setLoaded] = useState(false)
   const [busy, setBusy] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -59,10 +62,17 @@ function MemoryDialog({ request, onClose }: { request: MemoryDialogRequest; onCl
     let live = true
     const load = async (): Promise<void> => {
       const resolved = resolveStore(await listStores(client), request)
-      if (!live || !resolved) return
-      setStore(resolved)
-      const text = await appServerFs(client).readText(joinHostPath(resolved.path, fileName))
       if (!live) return
+      if (!resolved) {
+        setLoaded(true)
+        return
+      }
+      setStore(resolved)
+      const fs = appServerFs(client)
+      const path = joinHostPath(resolved.path, fileName)
+      const [text, modifiedAtMs] = await Promise.all([fs.readText(path), fs.modifiedAt(path).catch(() => 0)])
+      if (!live) return
+      setModifiedAt(modifiedAtMs)
       setParsed(text == null ? null : parseMemoryFile(text))
       setLoaded(true)
     }
@@ -77,7 +87,7 @@ function MemoryDialog({ request, onClose }: { request: MemoryDialogRequest; onCl
       ? t('memory.dialog.editPersonalPrompt', { file: fileName })
       : target.kind === 'workspace'
         ? t('memory.dialog.editWorkspacePrompt', { file: fileName })
-        : t('memory.dialog.editStorePrompt', { file: fileName, store: label(target) })
+        : t('memory.dialog.editStorePrompt', { file: fileName, store: target.displayName })
     onClose()
     stageChatDraft(prompt, [{ type: 'text', value: prompt }])
   }
@@ -107,34 +117,29 @@ function MemoryDialog({ request, onClose }: { request: MemoryDialogRequest; onCl
     <ModalDialog
       titleId={titleId}
       width={600}
+      className={serif.serif}
       onDismiss={busy ? undefined : onClose}
       bodyClassName={styles.body}
       header={(
-        <ModalHeader
-          icon={<MemoryIcon size={18} />}
-          title={t('memory.dialog.title')}
-          titleId={titleId}
-          onClose={busy ? undefined : onClose}
-          closeLabel={t('common.close')}
-        />
+        <div className={styles.header}>
+          <span className={styles.date}>{modifiedAt ? <EntryDate date={new Date(modifiedAt)} /> : null}</span>
+          {busy ? null : <DialogCloseButton label={t('common.close')} onClose={onClose} />}
+        </div>
       )}
       error={loadError}
       footer={store?.writable ? (
         <ModalFooter
           leading={(
-            <button
-              type="button"
-              className={styles.deleteButton}
+            <IconButton
+              icon={<Trash2 size={16} aria-hidden />}
+              label={t('memory.dialog.delete')}
+              className={styles.delete}
               disabled={busy || !loaded}
               onClick={() => void remove(store)}
-            >
-              <Trash2 size={14} aria-hidden />
-              <span>{t('memory.dialog.delete')}</span>
-            </button>
+            />
           )}
         >
           <Button
-            variant="primary"
             iconLeft={<MessageSquare size={14} aria-hidden />}
             disabled={busy || !loaded}
             onClick={() => editInChat(store)}
@@ -144,34 +149,22 @@ function MemoryDialog({ request, onClose }: { request: MemoryDialogRequest; onCl
         </ModalFooter>
       ) : undefined}
     >
-      {store && !store.writable ? <div className={styles.notice} role="status">{t('memory.dialog.readOnly', { name: label(store) })}</div> : null}
-      {parsed?.invalidHeader ? <div className={styles.notice} data-tone="error" role="alert">{t('memory.dialog.invalidHeader')}</div> : null}
-
-      <div className={styles.pills}>
-        <span className={`${styles.pill} ${styles.pillTinted}`}>
-          <Tag size={13} aria-hidden />
-          <span>{parsed?.type || t('memory.untyped')}</span>
-        </span>
-        {store ? (
-          <span className={styles.pill}>
-            <Database size={13} aria-hidden />
-            <span className={styles.pillText}>{label(store)}</span>
-          </span>
-        ) : null}
-      </div>
+      {parsed?.invalidHeader ? <div className={styles.notice} role="alert">{t('memory.dialog.invalidHeader')}</div> : null}
 
       <div className={styles.head}>
-        <h2 className={styles.title}>{displayName}</h2>
-        {parsed?.description ? <p className={styles.description}>{parsed.description}</p> : null}
+        <h2 id={titleId} className={styles.title}>{parsed?.description || displayName}</h2>
+        {loaded && store ? <MemoryNotes store={store} type={parsed?.type ?? ''} name={parsed?.description ? displayName : undefined} readOnly={!store.writable} /> : null}
       </div>
 
-      <div className={styles.bodySurface}>
-        <div className={styles.previewBox}>
+      {loaded ? (
+        <div className={styles.text}>
           {parsed?.body.trim()
             ? <MarkdownRenderer content={parsed.body} linkMode="external" enableMermaid={false} containOverflow />
-            : <span className={styles.previewEmpty}>{t('memory.dialog.previewEmpty')}</span>}
+            : <span className={styles.empty}>{t('memory.dialog.previewEmpty')}</span>}
         </div>
-      </div>
+      ) : loadError ? null : (
+        <div className={styles.loading}><Skeleton height={14} /><Skeleton height={14} width="80%" /></div>
+      )}
     </ModalDialog>
   )
 }

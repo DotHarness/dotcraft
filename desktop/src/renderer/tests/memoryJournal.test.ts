@@ -1,7 +1,7 @@
 import type { DreamsRunState } from '@dotcraft/sdk/contracts'
 import { describe, expect, it } from 'vitest'
 import type { StoreContents } from '../components/memory/data/stores'
-import { buildJournal } from '../components/memory/journal/journalDays'
+import { buildJournal, latestLetter } from '../components/memory/journal/journalDays'
 
 const at = (day: number, hour: number): Date => new Date(2026, 11, day, hour)
 
@@ -31,5 +31,22 @@ describe('the memory journal', () => {
 
   it('leaves out runs that changed no memory', () => {
     expect(buildJournal([], [run(at(22, 8), at(22, 9), [])])).toEqual([])
+  })
+
+  it('opens with the tidying of the newest day, even when a memory changed after it', () => {
+    const letter = latestLetter([store({ 'a.md': at(22, 9), 'b.md': at(22, 12) })], [run(at(22, 8), at(22, 9), ['a.md'])])
+    expect(letter).toMatchObject({ run: { id: 'run' }, names: ['a'] })
+  })
+
+  it('opens with the memories of a newer day that has not been tidied', () => {
+    const letter = latestLetter([store({ 'a.md': at(21, 9), 'b.md': at(22, 12), 'c.md': at(22, 13) })], [run(at(21, 8), at(21, 9), ['a.md'])])
+    expect(letter?.run).toBeUndefined()
+    expect(letter?.date).toEqual(at(22, 0))
+    expect(letter?.names).toEqual(['c.md', 'b.md'])
+  })
+
+  it('does not open with memories from a read-only store', () => {
+    const contents = store({ 'a.md': at(22, 9) })
+    expect(latestLetter([{ ...contents, store: { ...contents.store, writable: false } }], [])).toBeUndefined()
   })
 })

@@ -5,7 +5,8 @@ export function settingsMainStyle(): CSSProperties {
     flex: 1,
     minWidth: 0,
     overflowY: 'auto',
-    padding: '0 28px 28px'
+    padding: '0 28px 28px',
+    containerType: 'size'
   }
 }
 

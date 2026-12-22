@@ -67,7 +67,7 @@ You can read the workspace, the baseline, and AGENTS.md. WriteFile, EditFile, an
 """));
         if (!string.IsNullOrWhiteSpace(input.Instructions))
             sb.Append("\n## Additional instructions\n\n").Append(input.Instructions.Trim()).Append('\n');
-        sb.Append("\nFinish with a brief summary of what you consolidated, updated, or pruned. If nothing needed to change, say so.");
+        sb.Append("\nFinish with a summary for the user's memory journal: one or two short plain-text sentences, in the language the user writes in, on what was learned, corrected, or forgotten. Write about what the memories say, not about files, the index, or this run. If nothing needed to change, say so.");
         return sb.ToString();
     }
 }

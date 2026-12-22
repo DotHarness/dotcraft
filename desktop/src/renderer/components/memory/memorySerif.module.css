@@ -1,0 +1,11 @@
+.serif {
+  --memory-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Songti SC", "Noto Serif SC", "Noto Serif CJK SC", SimSun, serif;
+}
+
+.serif:lang(ja) {
+  --memory-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+}
+
+.serif:lang(ko) {
+  --memory-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, AppleMyungjo, "Noto Serif KR", Batang, serif;
+}

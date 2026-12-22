@@ -1,5 +1,5 @@
 ---
-version: "0.22.2"
+version: "0.23.0"
 name: "DotCraft Desktop"
 description: "Quiet operational desktop UI for repeated agent work."
 colors:
@@ -437,7 +437,7 @@ slides back out.
 |---------|-------------------|----------|
 | Conversation | Neutral surfaces | Neutral inversion for send/primary actions; small semantic/tool status colors |
 | Automations | Neutral catalog/list surfaces | Neutral primary action; semantic status badges |
-| Memory journal | Neutral surfaces | The Dreams envelope carries its own paper, night, and wax colors |
+| Memory journal | Neutral surfaces | The page and the Dreams envelope carry their own paper, night, and wax colors |
 | Skills / Plugins / Catalogs | Neutral cards and rows | Neutral management actions; small provider/icon colors |
 | Settings | Neutral grouped rows | Subtle selected navigation and focus states |
 | Channels | Neutral cards/forms | Small channel identity icons; semantic connection state |
@@ -2650,50 +2650,69 @@ stays in reach.
 ### Memory journal
 
 Settings › Personalization opens with a card that leads to the memory journal: the
-latest tidying as today's entry, then what memory holds, then memory day by day. The
+newest day as the opening entry, then what memory holds, then memory day by day. The
 journal is an ordinary Settings page with a breadcrumb, never a side sheet or a view
 of its own.
 
 - The card is one button in the Settings group's `12px` box: the entry's date in
-  serif, its summary clamped to two lines, and a 124px envelope at the trailing edge.
+  serif, its text clamped to two lines, and 124px artwork at the trailing edge.
   It carries no link text, since all of it is the way in. Hovering anywhere on it
-  lifts the letter.
-- The journal is the one surface with a serif face, used only for dates,
-  figures, and the opening line. Everything the user reads or operates stays in
-  `--font-ui`. The opening
-  date is `28px`, and all are weight 400. The stack names a Chinese, Japanese, or
-  Korean face by the interface language, so a date never mixes two weights.
+  moves the artwork.
+- The journal and its memory dialog are the only surfaces with a serif face, used
+  only for dates, figures, the opening line, and a memory's headline. Everything
+  else stays in `--font-ui`. The opening date is `28px`, and all are weight 400. The
+  stack names a Chinese, Japanese, or Korean face by the interface language, so a
+  date never mixes two weights.
 - The opening holds the entry's date ("Today" and "Yesterday" before a dimmed
-  date), its summary clamped to three lines, and one button. The envelope sits at the
+  date), its text clamped to three lines, and one button. The artwork sits at the
   trailing edge, 176px wide.
 - **Tidy now** is a 30px outlined pill led by the moon in the wax seal's amber, the
   same mark a tidying carries in the timeline. The moon tips on hover as the seal
-  does. **Turn on**, shown while Dreams is off, is the page's one primary button.
+  does. **Turn on tidying**, shown while Dreams is off, is the page's one primary
+  button, with one dimmed `--type-secondary` line beside it.
 - The search field is a 36px `--bg-hover` pill whose look does not change on focus.
   The caret shows it.
-- The envelope is artwork, the one place on the page with its own palette: a
-  night-blue lining with a few stars, cream paper, translucent vellum in front, and
-  an amber wax seal stamped with the Dreams moon. The paper carries the names of up
-  to three changed memories, so the artwork is never a generic picture. An envelope
-  without a letter has no paper and no seal. It is never a control.
-- On hover or keyboard focus the letter rises 14px out of the pocket with a slight
-  turn, the seal tips, and the stars blink once, over 420ms on `--ease-expand`. The
-  envelope itself never moves. While a run is in progress the letter rises and
-  sinks slowly instead. When the page opens, the letter drops into the pocket once.
+- The artwork follows the day, and is the one place on the page with its own palette.
+  By day it is an open page: a cream ruled sheet over a second one, dated, with an
+  amber sun and the names of up to five memories. Lines not yet written stay empty,
+  and a journal without memories shows the page blank. Once the day is tidied, the
+  page is folded into an envelope: a night-blue lining with a few stars, translucent
+  vellum in front, the names of up to three changed memories, and an amber wax seal
+  stamped with the Dreams moon. An envelope always holds a letter. Neither is a
+  control.
+- On hover or keyboard focus the page lifts and turns slightly and its sun turns by
+  one ray. The letter rises 14px out of the pocket with a slight turn, the seal tips,
+  and the stars blink once. Both take 420ms on `--ease-expand`, and the envelope
+  itself never moves. While a run is in progress the envelope has no seal and the
+  letter rises and sinks slowly. The seal is stamped on when the run finishes. When
+  the journal opens, the page or the letter drops into place once.
 - The activity band is one borderless `12px` `--bg-secondary` card: up to three
   `26px` serif figures over `--type-secondary` labels, and an 18-week
   grid in the Profile heatmap's accent steps. The grid names a day in the line
   beneath it, not in a tooltip, and that line keeps its height.
 - Each day is a `76px` date column, a serif day numeral over a dimmed month and
-  weekday, beside a 1px rule that threads its entries. A `7px` dot marks each entry
-  on the rule: amber, matching the wax seal, for a Dreams run and neutral for a
+  weekday, beside a 1px rule that threads every entry in the journal. The rule runs
+  unbroken across days, from the first dot to the last. A `7px` dot marks each entry
+  on it: amber, matching the wax seal, for a Dreams run and neutral for a
   memory. A memory is a line rather than a card: its description in `--type-body`
-  with the time at the end, then its name, type, and store in dimmed
-  `--type-secondary`, with `--bg-hover` in an `8px` box on hover. A run lists its
-  changed memories as small pills, with deleted ones struck through.
+  with the time at the end, then its owner line, with `--bg-hover` in an `8px` box
+  on hover. A run lists its changed memories as small pills, with deleted ones
+  struck through.
+- The owner line is `--type-secondary` and leads with whose memory it is, in
+  `--text-secondary`: a `14px` marker and a name. A project uses its own icon and
+  color, personal memory a person, an agent's or automation's store a robot, and a
+  shared store a library. The `#type` and the memory's name follow, dimmed and `12px`
+  apart, with no separators.
+- A memory opens in a 600px dialog laid out as a page, without the identity badge and
+  title of [Dialog headers](#dialog-headers). The serif date shares the first row with
+  Close. The description follows at `24px` serif, weight 400, then the owner line,
+  a 1px rule, and the text directly on the dialog's surface at `--type-body`, with no
+  inner box. The footer stays quiet, since the dialog is for reading: a neutral trash
+  icon and a secondary **Edit**.
 - The ask bar is the single-row [Composer](#composer) with the microphone and Send,
-  16px above the bottom of the page. Entries fade out behind it, and none show below it.
-- Below 600px of column width the envelope and the grid are hidden, leaving the
+  16px above the bottom of the page, however little the journal holds. Entries fade
+  out behind it, and none show below it.
+- Below 600px of column width the artwork and the grid are hidden, leaving the
   text and the figures at full width.
 - Reduced motion shows every resting state in place.
 

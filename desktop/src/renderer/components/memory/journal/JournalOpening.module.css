@@ -11,7 +11,7 @@
   gap: 40px;
 }
 
-.hero[data-envelope] {
+.hero[data-art] {
   min-height: 156px;
 }
 
@@ -35,8 +35,15 @@
 .actions {
   display: flex;
   align-items: center;
+  gap: 12px;
   min-height: 30px;
   margin-top: 8px;
+}
+
+.hint {
+  color: var(--text-dimmed);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
 }
 
 .tidy {
@@ -98,7 +105,7 @@
   gap: 8px;
 }
 
-.envelope {
+.art {
   flex: none;
 }
 
@@ -107,7 +114,7 @@
     min-height: 0;
   }
 
-  .envelope {
+  .art {
     display: none;
   }
 }

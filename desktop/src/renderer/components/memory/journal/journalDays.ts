@@ -1,4 +1,5 @@
 import type { DreamsRunState } from '@dotcraft/sdk/contracts'
+import { memoryName } from '../data/memoryFile'
 import type { MemoryEntry, MemoryStore, StoreContents } from '../data/stores'
 import { changedMemories, runStoreKey, startOfDay, succeededRuns, type ChangedMemory } from './memoryActivity'
 
@@ -13,6 +14,15 @@ export interface JournalDay {
   date: Date
   items: JournalItem[]
 }
+
+export interface JournalLetter {
+  date: Date
+  text: string
+  names: string[]
+  run?: DreamsRunState
+}
+
+const LETTER_MEMORIES = 3
 
 /** Newest day first. A memory whose last change came from a listed run is left to that run's entry. */
 export function buildJournal(stores: readonly StoreContents[], runs: readonly DreamsRunState[]): JournalDay[] {
@@ -45,4 +55,34 @@ export function buildJournal(stores: readonly StoreContents[], runs: readonly Dr
     else days.push({ date, items: [item] })
   }
   return days
+}
+
+export function latestLetter(stores: readonly StoreContents[], runs: readonly DreamsRunState[]): JournalLetter | undefined {
+  const day = buildJournal(stores.filter(({ store }) => store.writable), runs)[0]
+  if (!day) return undefined
+  const entries: MemoryEntry[] = []
+  for (const item of day.items) {
+    if (item.kind === 'run') {
+      return {
+        date: new Date(item.at),
+        text: item.run.summary ?? '',
+        names: item.memories.map(({ fileName }) => memoryName(fileName)),
+        run: item.run
+      }
+    }
+    entries.push(item.entry)
+  }
+  return {
+    date: day.date,
+    text: joinSentences(entries.slice(0, LETTER_MEMORIES).map((entry) => entry.description || entry.name)),
+    names: entries.map((entry) => entry.name)
+  }
+}
+
+function joinSentences(texts: readonly string[]): string {
+  return texts.reduce((joined, text) => {
+    const stop = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text) ? '。' : '.'
+    const sentence = /[.!?…。！？]$/.test(text) ? text : text + stop
+    return joined + (joined && !/[。！？]$/.test(joined) ? ' ' : '') + sentence
+  }, '')
 }
