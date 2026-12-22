@@ -179,6 +179,25 @@ describe('turn activity disclosure', () => {
     expect(collapseListener).toHaveBeenCalledTimes(1)
   })
 
+  it('identifies what woke a turn while it runs, once it folds, and when it is stopped', () => {
+    const wake = { kind: 'terminal' as const, label: 'npm run build', taskId: 'call-build', status: 'completed' }
+    const woken = (status: 'working' | 'worked' | 'stopped'): JSX.Element => (
+      <LocaleProvider loadSettings={false}>
+        <TurnActivitySummary threadId="thread-woken" turnId="turn-woken" taskWake={wake} status={status} collapsible={status === 'worked'}>
+          <span>Process</span>
+        </TurnActivitySummary>
+      </LocaleProvider>
+    )
+    const { rerender } = render(woken('working'))
+    expect(screen.getByRole('button', { name: /npm run build/ })).not.toHaveAttribute('aria-expanded')
+
+    rerender(woken('worked'))
+    expect(screen.getByRole('button', { name: /npm run build/ })).toHaveAttribute('aria-expanded', 'false')
+
+    rerender(woken('stopped'))
+    expect(screen.getByRole('status', { name: /npm run build/ })).toBeInTheDocument()
+  })
+
   it('isolates a throwing plugin task icon inside an error boundary and resets when the presenter changes', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => { })
     try {
@@ -197,7 +216,9 @@ describe('turn activity disclosure', () => {
             wake={wake}
             notice={{ id: 'u1', type: 'userMessage', status: 'completed', text: 'Build finished', triggerKind: 'task:job' }}
           />
-          <TurnActivitySummary threadId="thread-a" turnId="turn-1" status="worked" taskWake={wake} />
+          <TurnActivitySummary threadId="thread-a" turnId="turn-1" status="worked" collapsible taskWake={wake}>
+            <span>Process</span>
+          </TurnActivitySummary>
         </LocaleProvider>
       )
 
