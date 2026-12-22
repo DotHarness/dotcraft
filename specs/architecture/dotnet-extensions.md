@@ -26,9 +26,9 @@ The following invariants are normative:
    extension point.
 2. Plugins receive the host's service provider without filtering. The host owns the provider and its
    services, and plugins must not dispose them.
-3. `ActivateAsync` is transactional. Registrations made during activation are invisible until the
-   callback succeeds and the generation's call gate is published. Failure or timeout discards the
-   staged set.
+3. `ActivateAsync` is transactional for registrations made through `Contributions` and `Exports`.
+   They are invisible until the callback succeeds and the generation's call gate is published.
+   Failure or timeout discards the staged set.
 4. Built-in contribution contracts use host-owned, contract-specific adapters behind the generation
    call gate; factory results and async streams remain behind the same gate, and plugin tools use
    the stricter projection in §8. Custom host-defined `IContributionContract` types pass through
