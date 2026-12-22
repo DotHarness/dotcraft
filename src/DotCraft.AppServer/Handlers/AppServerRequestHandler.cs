@@ -104,7 +104,8 @@ public sealed class AppServerRequestHandler(
             services.HookRunner,
             services.PluginManagementState,
             services.LoggerFactory?.CreateLogger("DotCraft.Plugins"),
-            services.DotNetExtensionRuntimeCoordinator);
+            services.PluginInstallations,
+            services.QuiescePluginPeers);
 
     private AppServerThreadBinder ThreadBinder => _threadBinder ??=
         new AppServerThreadBinder(
@@ -203,7 +204,7 @@ public sealed class AppServerRequestHandler(
         new SourceControlRequestHandler(sessionService, services.AppConfigMonitor, services.WorkspaceCraftPath, services.HostWorkspacePath),
         new SourceControlReviewRequestHandler(sessionService, services.AppConfigMonitor, connection, transport),
         new HookRequestHandler(services.HookRunner, services.AppConfigMonitor, services.WorkspaceCraftPath, services.HostWorkspacePath, WorkspaceConfig, RuntimeConfig, services.BuiltInPluginSourceRoots),
-        new PluginRequestHandler(transport, connection, services.SkillsLoader, services.AppConfigMonitor, services.WorkspaceCraftPath, services.WorkspaceTempPath, services.HostWorkspacePath, services.BuiltInPluginSourceRoots, McpConfig, WorkspaceConfig, ManagedPluginRefresher, services.PluginWorkflowSummaryProvider, services.DotNetExtensionRuntimeCoordinator, services.PluginConfigStore, services.BroadcastPluginSnapshotUpdated, services.PluginManagementState, services.LoggerFactory?.CreateLogger("DotCraft.Plugins"), services.ChannelRuntimeProvider?.ChannelPlugins, services.QuiescePluginRemovalPeers),
+        new PluginRequestHandler(transport, connection, services.SkillsLoader, services.AppConfigMonitor, services.WorkspaceCraftPath, services.WorkspaceTempPath, services.HostWorkspacePath, services.BuiltInPluginSourceRoots, McpConfig, WorkspaceConfig, ManagedPluginRefresher, services.PluginWorkflowSummaryProvider, services.DotNetExtensionRuntimeCoordinator, services.PluginConfigStore, services.BroadcastPluginSnapshotUpdated, services.PluginManagementState, services.LoggerFactory?.CreateLogger("DotCraft.Plugins"), services.ChannelRuntimeProvider?.ChannelPlugins),
         new AgentProfileRequestHandler(sessionService, services.WorkspaceCraftPath, WorkspaceConfig.UserDataPath, services.HostWorkspacePath, services.AppConfigMonitor),
         new CommandRequestHandler(
             _commandRegistry,

@@ -7,9 +7,11 @@ namespace DotCraft.AppServer;
 
 public sealed partial class AppServerHost
 {
-    private PluginRemovalPeers? _pluginRemovalPeers;
+    private const string PeerChangeSource = "plugin/peerChange";
 
-    private async Task<IAsyncDisposable?> PreparePeerPluginRemovalAsync(
+    private PluginInstallationPeers? _pluginPeers;
+
+    private async Task<IAsyncDisposable?> HoldPluginForPeerAsync(
         string pluginId, string pluginRoot, CancellationToken stopping, CancellationToken ct)
     {
         using var prepareLifetime = CancellationTokenSource.CreateLinkedTokenSource(stopping, ct);
@@ -49,26 +51,26 @@ public sealed partial class AppServerHost
                         return false;
                     }
 
-                    var removal = new AppServerPluginRemovalRuntime(refresher,
-                        _services.GetService<IDotNetExtensionRuntimeCoordinator>(), _logger);
-                    var local = await removal.PrepareAsync(pluginId, pluginRoot, token);
-                    if (!local.Ready)
-                        throw new IOException(local.Diagnostics.FirstOrDefault()?.Message
+                    var change = await _services.GetRequiredService<PluginInstallationManager>().ChangeAsync(
+                        pluginId,
+                        pluginRoot,
+                        async _ =>
+                        {
+                            prepared.TrySetResult(true);
+                            await release.Task;
+                        },
+                        token);
+                    if (change.Outcome == PluginRuntimeMutationOutcome.NotApplied)
+                        throw new IOException(change.Diagnostics.FirstOrDefault()?.Message
                                               ?? "The plugin's contributions could not be stopped.");
-
-                    prepared.TrySetResult(true);
-                    await release.Task;
                     if (stopping.IsCancellationRequested)
-                    {
-                        await local.ReleaseSuspensionsAsync();
                         return true;
-                    }
 
-                    var settled = await removal.ResumeAsync(pluginId, local, committed: !Directory.Exists(pluginRoot));
+                    refresher.NotifyContributionsChanged(PeerChangeSource);
                     BroadcastPluginSnapshotUpdated(new Contract.PluginSnapshotUpdatedNotification
                     {
                         SnapshotRevision = management.AdvanceSnapshotRevision(0),
-                        PluginIds = new[] { pluginId }.Concat(settled.AffectedPluginIds)
+                        PluginIds = new[] { pluginId }.Concat(change.AffectedPluginIds)
                             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
                     });
                     return true;
@@ -77,7 +79,7 @@ public sealed partial class AppServerHost
             catch (Exception exception)
             {
                 if (!prepared.TrySetException(exception))
-                    _logger.LogWarning(exception, "Could not finish peer removal of plugin {PluginId}", pluginId);
+                    _logger.LogWarning(exception, "Could not finish a peer change of plugin {PluginId}", pluginId);
             }
         }
     }

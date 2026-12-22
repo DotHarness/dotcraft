@@ -209,9 +209,10 @@ public sealed partial class AppServerHost(
                 DotNetExtensionRuntimeCoordinator = runtime.Services
                     .GetService<DotCraft.Plugins.IDotNetExtensionRuntimeCoordinator>(),
                 PluginConfigStore = runtime.Services.GetService<DotCraft.Plugins.PluginConfigStore>(),
+                PluginInstallations = _services.GetRequiredService<PluginInstallationManager>(),
                 PluginManagementState = _services.GetRequiredService<AppServerPluginManagementState>(),
                 BroadcastPluginSnapshotUpdated = BroadcastPluginSnapshotUpdated,
-                QuiescePluginRemovalPeers = _pluginRemovalPeers is { } peers ? peers.QuiesceAsync : null,
+                QuiescePluginPeers = _pluginPeers is { } peers ? peers.QuiesceAsync : null,
                 RemoteToolHostClient = runtime.RemoteToolHostClient,
                 ServerVersion = AppVersion.Informational,
                 SkillsLoader = runtime.SkillsLoader,

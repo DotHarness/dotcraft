@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.17.0 |
+| **Version** | 0.22.2 |
 | **Status** | Living |
-| **Date** | 2026-12-21 |
+| **Date** | 2026-12-22 |
 
 Purpose: define the durable architecture for DotCraft plugins, including plugin-contained skills and
 workflows, local plugin manifests, plugin-bundled MCP servers, client-facing plugin metadata, and the
@@ -442,23 +442,48 @@ without prompting.
 
 Marketplace refresh runs the same serialized managed-plugin update flow, collecting failures per
 plugin and keeping the previous installation usable when replacement fails. A failed update must not
-prevent unrelated plugins, thread reads, or mode changes from working; an occupied directory is an
-update failure, not a reason to stop other workspaces.
+prevent unrelated plugins, thread reads, or mode changes from working. Managed updates change the
+directory as described in [Changing an installed directory](#61-changing-an-installed-directory).
 
 `plugin/remove` removes an installed plugin directory from the user-global root (removing it from
-every workspace) or from the workspace-local root, including user-owned plugins. For a user-global
-installation, workspace AppServers sharing that installation cooperate to stop using its root
-before removal. The operation blocks new use of that installation until it finishes and waits for
-its root-backed runtime contributions to release the directory. A workspace-local installation
-only needs its own workspace to release the root. This temporary suspension does not change any
-workspace's enablement settings or suspend a different installation of the same plugin.
+every workspace) or from the workspace-local root, including user-owned plugins. Once the
+installation is released as described below, the directory is renamed into `<DataPath>/tmp` on the
+same volume, then cleaned up best-effort. Removed built-in and registry plugins remain visible in
+the installable catalog while their source is configured. Disabling is distinct: a disabled plugin
+stays on disk and can be re-enabled.
 
-Once released, the directory is renamed into `<DataPath>/tmp` on the same volume, then cleaned up
-best-effort. If release or rename fails, the installation stays intact and the affected workspace
-runtimes resume from their existing settings. After a successful rename, affected workspace runtimes
-refresh their plugin state without reopening the installation. Removed built-in and registry
-plugins remain visible in the installable catalog while their source is configured. Disabling is
-distinct: a disabled plugin stays on disk and can be re-enabled.
+### 6.1 Changing an installed directory
+
+Replacing or removing an installed directory follows one sequence for `plugin/remove`, managed
+updates, and embedding hosts:
+
+1. Stop everything in the runtime that uses the installation and block new use of it: the .NET
+   extension and its dependents, running hooks, MCP connections held by the workspace and by every
+   thread, and language servers. Stopping is bounded to 15 seconds.
+2. Change the directory.
+3. Restore from the workspace's existing settings: re-admit the .NET extension, refresh skills, MCP,
+   language servers, and hooks, and reconnect threads. After a removal this includes another
+   installation of the same plugin that the removed one had hidden. Tool lists cached for the
+   installation are discarded, so threads advertise the tools of the directory now on disk.
+
+If stopping fails or exceeds its bound, the directory is not touched. A stop or change failure keeps
+the previous installation, runs step 3, and is reported for that plugin only. The suspension never
+changes enablement settings. Hooks and MCP connections of a different installation of the same plugin
+keep running; its .NET extension and language servers may restart.
+
+A user-global installation is shared, so before step 1 the initiating AppServer asks every other
+workspace AppServer sharing it to complete its own step 1, within the same bound. They stay stopped
+until the initiator finishes, then each runs step 3. A workspace that cannot stop fails the
+operation, and the others resume. A workspace-local installation involves only its own workspace.
+
+Embedding hosts that manage plugin directories themselves use
+`PluginInstallationManager.ChangeAsync(pluginId, pluginRoot, change)`, resolved from the service
+provider after the runtime starts. The host supplies step 2 as `change` and leaves the previous
+directory in place if it throws. The result is `Applied` when the directory was changed, even if a
+contribution failed to restore, which is reported in the diagnostics. It is `NotApplied` when the
+plugin could not be stopped or `change` failed. Cancellation restores the plugin before it
+propagates. The entry covers one runtime: a host that shares an installation between processes
+coordinates them itself. It also leaves configuration change notifications to the host.
 
 ## 7. TypeScript Channel Modules
 

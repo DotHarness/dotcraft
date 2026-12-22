@@ -152,7 +152,7 @@ internal sealed class PluginTool : AIFunctionToolSource
 | 成员 | 用途 |
 |---|---|
 | **`Contributions`** | 仅激活期可用的注册方向。每个贡献都指明自己的贡献点，并返回一个归 generation 所有的句柄。 |
-| **`Services`** | 公共宿主应用服务经过过滤的只读视图。 |
+| **`Services`** | 宿主的服务提供程序。 |
 | **`Exports` / `Dependencies`** | 跨插件边界的类型化服务。仅激活期可用。 |
 | **`Lifetime`** | 受管资源、后台工作，以及 `Stopping` 令牌。 |
 | **`ContentRoot` / `DataRoot` / `WorkspaceRoot`** | 该 generation 的只读影子拷贝、插件自己的可写数据目录，以及 Workspace。 |
@@ -249,7 +249,7 @@ public ToolExecutionResult CallingThread(
 
 ## 访问宿主服务
 
-`context.Services` 是经过过滤的 `IServiceProvider` 视图。从中解析公共应用服务，用内核的部件组装行为：
+`context.Services` 是宿主的 `IServiceProvider`。从中解析应用服务，用内核的部件组装行为：
 
 ```csharp
 using DotCraft.Sessions;
@@ -260,7 +260,9 @@ var sessions = (ISessionService?)context.Services.GetService(typeof(ISessionServ
 
 插件激活时工作区运行时仍在启动，所以要在使用时才解析 `ISessionService`，不要在 `ActivateAsync` 中解析。具体做法见[向 thread 推送事件](#push-events-into-a-thread)。
 
-该提供程序由宿主拥有且只读。插件不能注册、装饰或替换容器服务。这个视图不暴露根 provider、贡献注册表、服务作用域工厂、宿主生命周期或插件运行时控制面。永远不要释放解析得到的服务。只有插件自己创建的东西才需要释放，并且要交给 `context.Lifetime`。
+该提供程序由宿主拥有。永远不要释放它或解析得到的服务。只有插件自己创建的东西才需要释放，并且要交给 `context.Lifetime`。贡献要通过 `context.Contributions` 注册，这样插件停止时才会撤销。
+
+不要在 `ActivateAsync` 中启用、停用、更新或移除插件。这些操作要等激活完成，在其中等待它们会导致激活超时。
 
 消费面同样受版本绑定约束：今天能解析到的服务，由你编译时面向的宿主版本保证，而不是由只增不改的承诺保证。请在 generation 停止前解除对宿主服务的回调、事件订阅和其他引用，好让加载上下文能够卸载。
 

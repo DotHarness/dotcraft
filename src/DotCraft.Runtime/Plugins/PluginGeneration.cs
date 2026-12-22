@@ -175,7 +175,7 @@ internal sealed class PluginGeneration
                 dataRoot,
                 workspaceRoot,
                 settings,
-                new PluginVisibleServiceProvider(host.Services),
+                host.Services,
                 registrar,
                 lifetime,
                 exports,

@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace DotCraft.AppServer;
 
-internal sealed class PluginRemovalPeers : IAsyncDisposable
+internal sealed class PluginInstallationPeers : IAsyncDisposable
 {
     private const string Ready = "ready";
     private const string Release = "release";
@@ -25,7 +25,7 @@ internal sealed class PluginRemovalPeers : IAsyncDisposable
     private readonly Task _listening;
     private int _disposed;
 
-    private PluginRemovalPeers(
+    private PluginInstallationPeers(
         string directory,
         Guid id,
         FileStream registration,
@@ -41,7 +41,7 @@ internal sealed class PluginRemovalPeers : IAsyncDisposable
         _listening = ListenAsync(listener);
     }
 
-    public static async Task<PluginRemovalPeers> StartAsync(
+    public static async Task<PluginInstallationPeers> StartAsync(
         string userDataPath,
         Func<string, string, CancellationToken, Task<IAsyncDisposable?>> prepare,
         ILogger logger,
@@ -57,7 +57,7 @@ internal sealed class PluginRemovalPeers : IAsyncDisposable
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                gate = OpenRegistrationAndRemovalGate(directory);
+                gate = OpenRegistrationAndChangeGate(directory);
                 break;
             }
             catch (IOException) when (Stopwatch.GetElapsedTime(waitStarted) < RegistrationWait)
@@ -75,7 +75,7 @@ internal sealed class PluginRemovalPeers : IAsyncDisposable
             {
                 var registration = new FileStream(
                     Path.Combine(directory, $"{id:N}.peer"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
-                return new PluginRemovalPeers(directory, id, registration, listener, prepare, logger);
+                return new PluginInstallationPeers(directory, id, registration, listener, prepare, logger);
             }
             catch
             {
@@ -95,14 +95,14 @@ internal sealed class PluginRemovalPeers : IAsyncDisposable
         FileStream gate;
         try
         {
-            gate = OpenRegistrationAndRemovalGate(_directory);
+            gate = OpenRegistrationAndChangeGate(_directory);
         }
         catch (IOException exception)
         {
-            throw new IOException("The shared plugin removal lock is unavailable.", exception);
+            throw new IOException("The shared plugin change lock is unavailable.", exception);
         }
 
-        var lease = new RemovalLease(gate, _logger);
+        var lease = new ChangeLease(gate, _logger);
         try
         {
             foreach (var path in Directory.EnumerateFiles(_directory, "*.peer"))
@@ -179,7 +179,7 @@ internal sealed class PluginRemovalPeers : IAsyncDisposable
         }
         catch (Exception exception)
         {
-            _logger.LogError(exception, "The shared plugin removal peer listener stopped.");
+            _logger.LogError(exception, "The shared plugin change peer listener stopped.");
             await _stopping.CancelAsync().ConfigureAwait(false);
         }
         finally
@@ -203,7 +203,7 @@ internal sealed class PluginRemovalPeers : IAsyncDisposable
 
                 var request = JsonSerializer.Deserialize<PrepareRequest>(line);
                 if (request is null || string.IsNullOrWhiteSpace(request.PluginId) || !Path.IsPathFullyQualified(request.PluginRoot))
-                    throw new IOException("Invalid shared plugin removal request.");
+                    throw new IOException("Invalid shared plugin change request.");
 
                 var release = ReadReleaseAsync(reader, preparation);
                 IAsyncDisposable? prepared = null;
@@ -236,7 +236,7 @@ internal sealed class PluginRemovalPeers : IAsyncDisposable
             }
             catch (Exception exception)
             {
-                _logger.LogWarning(exception, "A shared plugin removal peer request failed.");
+                _logger.LogWarning(exception, "A shared plugin change peer request failed.");
                 try
                 {
                     await WriteLineAsync(pipe, Rejected, cancellationToken).ConfigureAwait(false);
@@ -295,11 +295,11 @@ internal sealed class PluginRemovalPeers : IAsyncDisposable
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            _logger.LogDebug(exception, "Could not clean up a shared plugin removal peer registration.");
+            _logger.LogDebug(exception, "Could not clean up a shared plugin change peer registration.");
         }
     }
 
-    private static FileStream OpenRegistrationAndRemovalGate(string directory) =>
+    private static FileStream OpenRegistrationAndChangeGate(string directory) =>
         new(Path.Combine(directory, "gate"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 
     internal static string PipeName(Guid id) => OperatingSystem.IsWindows()
@@ -353,7 +353,7 @@ internal sealed class PluginRemovalPeers : IAsyncDisposable
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                throw new IOException($"Shared plugin removal peer '{id:N}' could not prepare for removal.", exception);
+                throw new IOException($"Shared plugin change peer '{id:N}' could not stop the plugin.", exception);
             }
         }
 
@@ -370,7 +370,7 @@ internal sealed class PluginRemovalPeers : IAsyncDisposable
             }
             catch (Exception exception)
             {
-                logger.LogWarning(exception, "Shared plugin removal peer {PeerId} did not confirm reconciliation.", id);
+                logger.LogWarning(exception, "Shared plugin change peer {PeerId} did not confirm reconciliation.", id);
             }
             finally
             {
@@ -385,7 +385,7 @@ internal sealed class PluginRemovalPeers : IAsyncDisposable
         }
     }
 
-    private sealed class RemovalLease(FileStream gate, ILogger logger) : IAsyncDisposable
+    private sealed class ChangeLease(FileStream gate, ILogger logger) : IAsyncDisposable
     {
         private int _disposed;
 

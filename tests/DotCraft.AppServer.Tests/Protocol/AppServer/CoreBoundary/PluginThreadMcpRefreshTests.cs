@@ -13,6 +13,7 @@ using DotCraft.Plugins;
 using DotCraft.Security;
 using DotCraft.Sessions;
 using DotCraft.Skills;
+using DotCraft.Workspaces;
 using Xunit;
 using Contract = DotCraft.Protocol.AppServer;
 
@@ -92,6 +93,7 @@ public sealed class PluginThreadMcpRefreshTests : IDisposable
             sessions.InvalidateThreadAgents();
         }
         using var healthyProcessHandle = healthyProcess;
+        var monitor = new AppConfigMonitor(config);
         var connection = new AppServerConnection();
         connection.TryMarkInitialized(new ClientConnectionInfo { Name = "test", Version = "1" },
             new ClientConnectionCapabilities());
@@ -101,8 +103,10 @@ public sealed class PluginThreadMcpRefreshTests : IDisposable
             new ModuleRegistryChannelListContributor(new ModuleRegistry()), new AppServerConnectionServices
             {
                 ServerVersion = "test", WorkspaceCraftPath = CraftPath, HostWorkspacePath = _root,
-                SkillsLoader = skills, MemoryStore = memory, AppConfigMonitor = new AppConfigMonitor(config),
-                McpClientManager = workspace
+                SkillsLoader = skills, MemoryStore = memory, AppConfigMonitor = monitor,
+                McpClientManager = workspace,
+                PluginInstallations = new PluginInstallationManager(
+                    DotCraftPaths.Create(_root, CraftPath), monitor, sessions, skills, mcp: workspace)
             });
         var request = deletedProvider
             ? InMemoryTransport.BuildRequest(Contract.AppServerMethodNames.PluginSetEnabled, new { id = "fixture", enabled = false }, 1)

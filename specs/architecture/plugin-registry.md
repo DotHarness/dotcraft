@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.18.1 |
+| **Version** | 0.22.2 |
 | **Status** | Draft |
-| **Date** | 2026-12-09 |
+| **Date** | 2026-12-22 |
 
 Purpose: define the product and process contract for DotCraft plugin marketplaces. A marketplace lets DotCraft discover installable external integration plugins without bundling every integration in the DotCraft Desktop release package, and lets users and organizations add their own plugin sources.
 
@@ -255,7 +255,7 @@ Refresh (§7.3) and startup sync (§7.10) apply changed content to managed insta
 
 - The update validates the new content before replacing the installed directory. A failed replacement reports a per-plugin error and leaves the installed version in place.
 - An update that requires a newer .NET extension host reports a warning and leaves the installed version in place.
-- The process applying the update stops running contributions before replacement and reloads them afterward. It also quiesces dependents of a running .NET extension. Other processes keep their loaded generation until they reload the plugin.
+- Replacement follows [Changing an installed directory](plugin-architecture.md#61-changing-an-installed-directory). Contributions stop before the directory is replaced, including MCP servers held by running threads and by other workspaces sharing the installation, and reload from the new version afterward. A plugin that cannot be stopped within the time limit keeps its installed version and reports an error, and the remaining updates continue.
 - A grant for the replaced .NET fingerprint carries over to the new fingerprint only when the update comes from the recorded source. Bundled plugins have a fixed source. Earlier grants are retained.
 
 ## 10. Security and Trust Boundaries

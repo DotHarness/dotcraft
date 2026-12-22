@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| **Version** | 0.18.1 |
+| **Version** | 0.22.2 |
 | **Status** | Living |
-| **Date** | 2026-12-09 |
+| **Date** | 2026-12-22 |
 
 This specification defines trusted, in-process .NET extensions. The shared plugin manifest,
 discovery, installation, and content contributions remain owned by
@@ -24,11 +24,11 @@ The following invariants are normative:
 
 1. The kernel owns the contribution-point catalog. Loading an assembly does not create an
    extension point.
-2. Plugins never mutate or receive the built root DI container. They may resolve public,
-   host-owned application services through a filtered view and must not dispose those services.
-3. `ActivateAsync` is transactional. Registrations made during activation are invisible until the
-   callback succeeds and the generation's call gate is published. Failure or timeout discards the
-   staged set.
+2. Plugins receive the host's service provider without filtering. The host owns the provider and its
+   services, and plugins must not dispose them.
+3. `ActivateAsync` is transactional for registrations made through `Contributions` and `Exports`.
+   They are invisible until the callback succeeds and the generation's call gate is published.
+   Failure or timeout discards the staged set.
 4. Built-in contribution contracts use host-owned, contract-specific adapters behind the generation
    call gate; factory results and async streams remain behind the same gate, and plugin tools use
    the stricter projection in §8. Custom host-defined `IContributionContract` types pass through
@@ -249,10 +249,10 @@ work registered with `Lifetime.Run` starts only after activation commits. `Contr
 `Exports`, dependency resolution, and `Lifetime.Run` are activation-only and seal when activation
 completes.
 
-`Services` is a filtered, host-owned view of public application services. It does not expose the
-root provider, contribution registry, service-scope factories, host lifecycle, or plugin-runtime
-control plane. Plugins
-must not dispose resolved services. `Settings` is a host-owned snapshot resolved from the plugin's
+`Services` is the host's service provider. Plugins must not dispose it or the services it resolves,
+and register contributions through `Contributions` so that teardown can revoke them. A plugin
+lifecycle operation awaited inside `ActivateAsync` cannot finish before activation does, so the
+activation times out. `Settings` is a host-owned snapshot resolved from the plugin's
 schema defaults, personal `plugin-config.json`, and workspace `plugin-config.json` when the
 activation generation starts. It is an empty object when the manifest declares no settings schema.
 Configuration changes require runtime reconciliation and a generation restart; they never
