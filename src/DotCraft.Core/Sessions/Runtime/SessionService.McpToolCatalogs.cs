@@ -1,6 +1,7 @@
 using DotCraft.Agents;
 using DotCraft.Configuration;
 using DotCraft.Mcp;
+using DotCraft.Plugins;
 using DotCraft.Tools;
 using Microsoft.Extensions.Logging;
 
@@ -15,8 +16,12 @@ public sealed partial class SessionService
     private McpPluginConnections PluginMcpConnections =>
         agentFactory.RuntimeContext.McpClientManager?.PluginConnections ?? _threadPluginConnections;
 
-    public Task<IAsyncDisposable> SuspendPluginMcpAsync(string pluginRoot, CancellationToken cancellationToken) =>
-        PluginMcpConnections.SuspendAsync(pluginRoot, cancellationToken);
+    public async Task<IAsyncDisposable> SuspendPluginMcpAsync(string pluginRoot, CancellationToken cancellationToken)
+    {
+        var suspension = await PluginMcpConnections.SuspendAsync(pluginRoot, cancellationToken).ConfigureAwait(false);
+        _mcpCatalogCache.RemovePlugin(PluginInstallationPath.Normalize(pluginRoot));
+        return suspension;
+    }
 
     public Action<string, McpServerStatusSnapshot>? ThreadMcpStatusChangedForBroadcast { get; set; }
 

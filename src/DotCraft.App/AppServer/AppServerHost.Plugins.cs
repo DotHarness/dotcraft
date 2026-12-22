@@ -60,6 +60,7 @@ public sealed partial class AppServerHost
             _services.GetService<HookRunner>(),
             _services.GetRequiredService<AppServerPluginManagementState>(),
             pluginsLogger,
-            _services.GetService<IDotNetExtensionRuntimeCoordinator>());
+            _services.GetRequiredService<PluginInstallationManager>(),
+            _pluginPeers is { } peers ? peers.QuiesceAsync : null);
     }
 }

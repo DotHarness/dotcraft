@@ -1,4 +1,3 @@
-using System.Text.Json;
 using DotCraft.Plugins;
 using Microsoft.Extensions.Logging;
 using Contract = DotCraft.Protocol.AppServer;
@@ -7,8 +6,6 @@ namespace DotCraft.AppServer;
 
 internal sealed partial class PluginRequestHandler
 {
-    private static readonly TimeSpan PluginRemovalDeadline = TimeSpan.FromSeconds(15);
-
     private async Task<AppServerTypedResult<Contract.PluginOperationResult>> HandlePluginRemoveAsync(
         AppServerTypedRequest<Contract.PluginRemoveParams> request,
         CancellationToken ct)
@@ -32,85 +29,39 @@ internal sealed partial class PluginRequestHandler
             || !IsStrictPathWithin(pluginRoot, Path.GetFullPath(Path.Combine(dataPath, "plugins"))))
             throw AppServerErrors.InvalidParams($"Plugin '{pluginId}' cannot be removed by DotCraft.");
 
-        EnterMutationCommit(ct);
-        var (committed, settled) = await RemovePluginAsync(
-            pluginId, pluginRoot, dataPath, plugin.SourceKind == PluginDiscoverySourceKind.UserGlobal)
+        var change = await managedPluginRefresher.ChangeInstallationAsync(
+                pluginId,
+                pluginRoot,
+                sharedWithPeers: plugin.SourceKind == PluginDiscoverySourceKind.UserGlobal,
+                _ =>
+                {
+                    PluginDirectoryDeleter.Delete(pluginRoot, Path.Combine(dataPath, "tmp"));
+                    return Task.CompletedTask;
+                },
+                EnterMutationCommit(ct))
             .ConfigureAwait(false);
-
-        AdvancePluginSnapshotRevision();
-        var result = BuildOperationResult(
-            settled.Discovery, pluginId, committed ? "applied" : "notApplied",
-            settled.AffectedPluginIds, settled.Diagnostics);
-        var affected = new[] { pluginId }.Concat(settled.AffectedPluginIds).ToArray();
-        return committed
-            ? await WriteWithLifecycleNotificationsAsync(request.Message, result, affected, ct).ConfigureAwait(false)
-            : await WriteWithSnapshotInvalidationAsync(request.Message, result, affected, ct).ConfigureAwait(false);
-    }
-
-    private async Task<(bool Committed, AppServerPluginRemovalRuntime.Resumption Settled)> RemovePluginAsync(
-        string pluginId, string pluginRoot, string dataPath, bool userGlobal)
-    {
-        using var deadline = new CancellationTokenSource(PluginRemovalDeadline);
-        IAsyncDisposable? peers = null;
-        if (userGlobal && quiescePluginRemovalPeers != null)
+        var committed = change.Outcome == PluginRuntimeMutationOutcome.Applied;
+        if (committed)
         {
             try
             {
-                peers = await quiescePluginRemovalPeers(pluginId, pluginRoot, deadline.Token).ConfigureAwait(false);
+                PublishPluginRevision(dataPath);
             }
             catch (Exception exception)
             {
-                logger?.LogWarning(exception, "Could not stop other workspaces before removing plugin {PluginId}", pluginId);
-                return (false, new(RefreshPluginRuntime(), [], [AppServerPluginRemovalRuntime.ReleaseFailed(pluginId)]));
+                logger?.LogWarning(exception, "Could not publish the removal of plugin {PluginId}", pluginId);
             }
+
+            managedPluginRefresher.NotifyContributionsChanged(Contract.AppServerMethodNames.PluginRemove);
         }
 
-        await using var peerPreparation = peers;
-        var runtime = new AppServerPluginRemovalRuntime(managedPluginRefresher, dotnetRuntime, logger);
-        var prepared = await runtime.PrepareAsync(pluginId, pluginRoot, deadline.Token).ConfigureAwait(false);
-        if (!prepared.Ready)
-            return (false, new(RefreshPluginRuntime(), prepared.AffectedPluginIds, prepared.Diagnostics));
-
-        PluginDiagnostic? filesystemFailure = null;
-        var committed = false;
-        try
-        {
-            deadline.Token.ThrowIfCancellationRequested();
-            PluginDirectoryDeleter.Delete(pluginRoot, Path.Combine(dataPath, "tmp"));
-            committed = true;
-            PublishPluginRevision(dataPath);
-        }
-        catch (OperationCanceledException)
-        {
-            filesystemFailure = AppServerPluginRemovalRuntime.ReleaseFailed(pluginId);
-        }
-        catch (Exception exception)
-        {
-            logger?.LogWarning(exception, "Plugin {PluginId} removal failed in phase {Phase}", pluginId,
-                committed ? "publishRevision" : "moveDirectory");
-            if (!committed)
-                filesystemFailure = CreateFilesystemRemovalFailure(pluginId, exception);
-        }
-
-        var settled = await runtime.ResumeAsync(pluginId, prepared, committed).ConfigureAwait(false);
-        if (filesystemFailure != null)
-            settled = settled with { Diagnostics = [filesystemFailure, .. settled.Diagnostics] };
-        return (committed, settled);
-    }
-
-    private static PluginDiagnostic CreateFilesystemRemovalFailure(string pluginId, Exception exception)
-    {
-        var sharingConflict = OperatingSystem.IsWindows()
-            && exception.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021);
-        return PluginDiagnostic.Error(
-            "PluginFilesystemCommitFailed",
-            sharingConflict ? "The plugin directory is still in use." : "The plugin directory could not be deleted.",
-            pluginId,
-            parameters: new Dictionary<string, JsonElement>
-            {
-                ["operation"] = JsonSerializer.SerializeToElement("remove"),
-                ["phase"] = JsonSerializer.SerializeToElement("delete"),
-                ["reason"] = JsonSerializer.SerializeToElement(sharingConflict ? "inUse" : "ioError")
-            });
+        AdvancePluginSnapshotRevision();
+        var result = BuildOperationResult(
+            RefreshPluginRuntime(), pluginId, committed ? "applied" : "notApplied",
+            change.AffectedPluginIds, change.Diagnostics);
+        var affected = new[] { pluginId }.Concat(change.AffectedPluginIds).ToArray();
+        return committed
+            ? await WriteWithLifecycleNotificationsAsync(request.Message, result, affected, ct).ConfigureAwait(false)
+            : await WriteWithSnapshotInvalidationAsync(request.Message, result, affected, ct).ConfigureAwait(false);
     }
 }

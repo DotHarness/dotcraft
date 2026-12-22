@@ -7,6 +7,7 @@ using DotCraft.Context;
 using DotCraft.Dreams;
 using DotCraft.Logging;
 using DotCraft.Modules;
+using DotCraft.Plugins;
 using DotCraft.Runtime;
 using DotCraft.Security;
 using DotCraft.Tracing;
@@ -151,7 +152,8 @@ public sealed partial class ChannelRunner : IAsyncDisposable, IChannelStatusProv
             wireRuntimeAdditionalContextProvider: _sp.GetRequiredService<WireRuntimeAdditionalContextProvider>(),
             contextPageManager: _sp.GetService<IContextPageManager>(),
             contributions: _sp.GetService<DotCraft.Contributions.IContributionView>(),
-            commandRegistry: _sp.GetRequiredService<DotCraft.Commands.Core.CommandRegistry>());
+            commandRegistry: _sp.GetRequiredService<DotCraft.Commands.Core.CommandRegistry>(),
+            pluginInstallations: _sp.GetService<PluginInstallationManager>());
     }
 
     private void UpdateChannelSelection(ChannelEntry entry)

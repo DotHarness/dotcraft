@@ -71,6 +71,7 @@ public sealed partial class WorkspaceRuntime : IAsyncDisposable
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
     private WorkspaceContributionScope? _contributionScope;
     private StartedState? _started;
+    private volatile bool _stopping;
     private IBackgroundTaskNotifications? _activatingBackgroundTaskNotifications;
     private bool _disposed;
 
@@ -119,6 +120,8 @@ public sealed partial class WorkspaceRuntime : IAsyncDisposable
 
     /// <summary>Gets whether startup completed successfully.</summary>
     public bool IsStarted => _started != null;
+
+    internal bool IsRunning => IsStarted && !_stopping;
 
     public ISessionService SessionService => EnsureStarted().SessionService;
 
@@ -195,6 +198,7 @@ public sealed partial class WorkspaceRuntime : IAsyncDisposable
             if (started == null)
                 return;
 
+            _stopping = true;
             _appConfigMonitor.Changed -= OnAppConfigChanged;
             McpClientManager.StatusChanged -= OnMcpStatusChanged;
 
@@ -285,6 +289,7 @@ public sealed partial class WorkspaceRuntime : IAsyncDisposable
             }
 
             _started = null;
+            _stopping = false;
 
             if (errors is { Count: 1 })
                 throw errors[0];

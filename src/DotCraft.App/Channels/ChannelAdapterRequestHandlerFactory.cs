@@ -3,6 +3,7 @@ using DotCraft.AppServer;
 using DotCraft.Configuration;
 using DotCraft.Logging;
 using DotCraft.Modules;
+using DotCraft.Plugins;
 using DotCraft.Sessions;
 using Microsoft.Extensions.Logging;
 
@@ -22,7 +23,8 @@ internal sealed class ChannelAdapterRequestHandlerFactory(
     ILoggerFactory? loggerFactory,
     WireRuntimeAdditionalContextProvider? wireRuntimeAdditionalContextProvider = null,
     DotCraft.Contributions.IContributionView? contributions = null,
-    DotCraft.Commands.Core.CommandRegistry? commandRegistry = null)
+    DotCraft.Commands.Core.CommandRegistry? commandRegistry = null,
+    PluginInstallationManager? pluginInstallations = null)
 {
     private readonly string _workspaceCraftPath = Path.Combine(hostWorkspacePath, ".craft");
 
@@ -51,6 +53,7 @@ internal sealed class ChannelAdapterRequestHandlerFactory(
                 LoggerFactory = loggerFactory,
                 WireRuntimeAdditionalContextProvider = wireRuntimeAdditionalContextProvider,
                 Contributions = contributions,
+                PluginInstallations = pluginInstallations,
             });
     }
 }

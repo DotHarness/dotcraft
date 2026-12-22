@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using DotCraft.Plugins;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
@@ -13,8 +14,9 @@ internal sealed class McpToolCatalogCache
     private readonly ConditionalWeakTable<McpClient, IAsyncDisposable> _subscriptions = new();
     private long _access;
 
-    internal sealed class Entry(IReadOnlyList<McpToolDescriptor> tools, long expiresAt, (string Channel, string User)? owner)
+    internal sealed class Entry(IReadOnlyList<McpToolDescriptor> tools, long expiresAt, (string Channel, string User)? owner, string? pluginRoot)
     {
+        public string? PluginRoot { get; } = pluginRoot;
         public (string Channel, string User)? Owner { get; } = owner;
         public IReadOnlyList<McpToolDescriptor> Tools { get; } = tools;
         public long LastUse { get; set; }
@@ -36,7 +38,7 @@ internal sealed class McpToolCatalogCache
     }
 
     public void Publish(McpConnectionIdentity key, IReadOnlyList<McpToolDescriptor> tools, McpClient? client,
-        McpCatalogCachePolicy policy, (string Channel, string User)? owner)
+        McpCatalogCachePolicy policy, (string Channel, string User)? owner, string? pluginRoot)
     {
         lock (_gate)
         {
@@ -59,7 +61,17 @@ internal sealed class McpToolCatalogCache
             }
             if (_entries.Count == Capacity)
                 RemoveEntry(_entries.MinBy(pair => pair.Value.LastUse).Key);
-            _entries[key] = new Entry(tools, expiresAt, policy.IsPrivate ? owner : null) { LastUse = ++_access };
+            _entries[key] = new Entry(tools, expiresAt, policy.IsPrivate ? owner : null, pluginRoot) { LastUse = ++_access };
+        }
+    }
+
+    public void RemovePlugin(string pluginRoot)
+    {
+        lock (_gate)
+        {
+            foreach (var key in _entries.Where(pair => PluginInstallationPath.Comparer.Equals(pair.Value.PluginRoot, pluginRoot))
+                         .Select(pair => pair.Key).ToArray())
+                RemoveEntry(key);
         }
     }
 

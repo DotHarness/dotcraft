@@ -114,6 +114,37 @@ public sealed class AppServerStartupPluginReconcileTests : IDisposable
     }
 
     [Fact]
+    public async Task RunStartupSync_WhenAnotherWorkspaceCannotStopPlugin_KeepsItAndUpdatesOthers()
+    {
+        WriteBuiltInPlugin("blocked", "old");
+        WriteBuiltInPlugin("working", "old");
+        var pluginsConfig = new AppConfig.PluginsConfig { DisableDefaultPluginRegistry = true };
+        new BuiltInPluginDeployer(Installed, [Sources], pluginsConfig, UserData).Deploy();
+        WriteBuiltInPlugin("blocked", "new");
+        WriteBuiltInPlugin("working", "new");
+        var managementState = new AppServerPluginManagementState();
+        using var harness = CreateHarness(pluginsConfig, managementState);
+        using (await harness.InitializeAsync()) { }
+        var released = new List<string>();
+        var refresher = CreateRefresher(harness, managementState, [Sources], quiescePeers: (id, root, _) =>
+        {
+            Assert.Equal(Path.Combine(Installed, id), root);
+            return id == "blocked"
+                ? throw new IOException("The workspace did not confirm releasing the plugin.")
+                : Task.FromResult<IAsyncDisposable>(new PeerLease(() =>
+                    released.Add(File.ReadAllText(Path.Combine(root, "content.txt")))));
+        });
+
+        var result = await refresher.RefreshManagedPluginsLockedAsync(
+            UserData, null, "test", notifyWhenUnchanged: false, requireSourceIdentity: true, CancellationToken.None);
+
+        Assert.Equal(["working"], result.UpdatedPluginIds);
+        Assert.Equal("PluginContributionQuiesceFailed", Assert.Single(result.Errors).Code);
+        Assert.Equal("old", File.ReadAllText(Path.Combine(Installed, "blocked", "content.txt")));
+        Assert.Equal(["new"], released);
+    }
+
+    [Fact]
     public async Task RunStartupSync_WhenArchiveRegistryActivatesNewSnapshot_UpdatesInstalledPluginAndBroadcasts()
     {
         const string registryUrl = "https://registry.test/official.zip";
@@ -412,7 +443,8 @@ public sealed class AppServerStartupPluginReconcileTests : IDisposable
         AppServerPluginManagementState managementState,
         IReadOnlyList<string> builtInRoots,
         IDotNetExtensionRuntimeCoordinator? dotnetRuntime = null,
-        LspServerManager? lsp = null)
+        LspServerManager? lsp = null,
+        Func<string, string, CancellationToken, Task<IAsyncDisposable>>? quiescePeers = null)
     {
         var workspaceConfig = new WorkspaceConfigEditor(harness.Monitor, WorkspaceCraftPath);
         var hostWorkspacePath = Path.GetDirectoryName(WorkspaceCraftPath)!;
@@ -432,7 +464,14 @@ public sealed class AppServerStartupPluginReconcileTests : IDisposable
             hookRunner: null,
             managementState,
             logger: null,
-            dotnetRuntime);
+            new PluginInstallationManager(
+                DotCraftPaths.Create(hostWorkspacePath, WorkspaceCraftPath, UserData),
+                harness.Monitor,
+                harness.Service,
+                lsp: lsp,
+                dotnet: dotnetRuntime,
+                builtInPluginSourceRoots: builtInRoots),
+            quiescePeers);
     }
 
     private static async Task<JsonDocument> ListPluginsAsync(AppServerTestHarness harness)
@@ -484,6 +523,15 @@ public sealed class AppServerStartupPluginReconcileTests : IDisposable
     {
         public ValueTask ActivateAsync(IPluginActivationContext context, CancellationToken cancellationToken) =>
             ValueTask.CompletedTask;
+    }
+
+    private sealed class PeerLease(Action release) : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync()
+        {
+            release();
+            return ValueTask.CompletedTask;
+        }
     }
 
     private sealed class CancelOnUpdateLspManager(string workspaceCraftPath, string installedRoot, CancellationTokenSource shutdown)

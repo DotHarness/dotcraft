@@ -7,7 +7,7 @@ using Xunit;
 
 namespace DotCraft.Tests.AppServer;
 
-public sealed class PluginRemovalPeersTests : IDisposable
+public sealed class PluginInstallationPeersTests : IDisposable
 {
     private readonly string _home = Path.Combine(Path.GetTempPath(), "dotcraft-removal-peers-" + Guid.NewGuid().ToString("N"));
     private string PluginRoot => Path.Combine(_home, "plugins", "fixture");
@@ -92,7 +92,7 @@ public sealed class PluginRemovalPeersTests : IDisposable
         var peerId = Guid.ParseExact(Path.GetFileNameWithoutExtension(
             Assert.Single(Directory.GetFiles(PeerDirectory, "*.peer"))), "N");
         using (var client = new NamedPipeClientStream(
-            ".", PluginRemovalPeers.PipeName(peerId), PipeDirection.InOut, PipeOptions.Asynchronous))
+            ".", PluginInstallationPeers.PipeName(peerId), PipeDirection.InOut, PipeOptions.Asynchronous))
         {
             await client.ConnectAsync(token);
             var line = JsonSerializer.Serialize(new { PluginId = "fixture", PluginRoot });
@@ -133,7 +133,7 @@ public sealed class PluginRemovalPeersTests : IDisposable
         await using var initiator = await StartAsync(NotInUse, token);
         var id = Guid.NewGuid();
         using var connection = new NamedPipeServerStream(
-            PluginRemovalPeers.PipeName(id), PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+            PluginInstallationPeers.PipeName(id), PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         using var registration = new FileStream(
             Path.Combine(PeerDirectory, $"{id:N}.peer"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
         using var canceled = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -148,9 +148,9 @@ public sealed class PluginRemovalPeersTests : IDisposable
         Assert.Null(await reader.ReadLineAsync(token));
     }
 
-    private Task<PluginRemovalPeers> StartAsync(
+    private Task<PluginInstallationPeers> StartAsync(
         Func<string, string, CancellationToken, Task<IAsyncDisposable?>> prepare, CancellationToken token)
-        => PluginRemovalPeers.StartAsync(_home, prepare, NullLogger.Instance, token);
+        => PluginInstallationPeers.StartAsync(_home, prepare, NullLogger.Instance, token);
 
     private static Task<IAsyncDisposable?> NotInUse(string id, string root, CancellationToken ct) =>
         Task.FromResult<IAsyncDisposable?>(null);

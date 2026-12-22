@@ -32,7 +32,8 @@ internal sealed class AppServerManagedPluginRefresher(
     HookRunner? hookRunner,
     AppServerPluginManagementState managementState,
     ILogger? logger,
-    IDotNetExtensionRuntimeCoordinator? dotnetRuntime = null)
+    PluginInstallationManager? installations,
+    Func<string, string, CancellationToken, Task<IAsyncDisposable>>? quiescePeers = null)
 {
     public PluginDiscoveryResult RefreshPluginRuntime()
     {
@@ -106,12 +107,15 @@ internal sealed class AppServerManagedPluginRefresher(
         await runtimeConfig.RefreshMcpRuntimesAsync(ct).ConfigureAwait(false);
         await ReconnectEffectiveLspRuntimeAsync(ct).ConfigureAwait(false);
         RefreshHooksAfterPluginChange();
-        appConfigMonitor?.NotifyChanged(
-            source,
-            [ConfigChangeRegions.Plugins, ConfigChangeRegions.Skills, ConfigChangeRegions.Mcp, ConfigChangeRegions.Lsp, ConfigChangeRegions.Hooks]);
+        NotifyContributionsChanged(source);
         AppServerContextInvalidation.MarkSkills(contextPageManager);
         return discovery;
     }
+
+    public void NotifyContributionsChanged(string source) =>
+        appConfigMonitor?.NotifyChanged(
+            source,
+            [ConfigChangeRegions.Plugins, ConfigChangeRegions.Skills, ConfigChangeRegions.Mcp, ConfigChangeRegions.Lsp, ConfigChangeRegions.Hooks]);
 
     public async Task RefreshMcpAfterConfigChangeAsync(CancellationToken ct)
     {
@@ -122,75 +126,40 @@ internal sealed class AppServerManagedPluginRefresher(
         await runtimeConfig.RefreshMcpRuntimesAsync(ct).ConfigureAwait(false);
     }
 
-    public Task<IAsyncDisposable?> SuspendPluginMcpAsync(string pluginRoot, CancellationToken ct) =>
-        runtimeConfig.SuspendPluginMcpAsync(pluginRoot, ct);
-
-    public async Task<IAsyncDisposable?> SuspendPluginHooksAsync(string pluginRoot, CancellationToken ct) =>
-        hookRunner == null ? null : await hookRunner.SuspendPluginHooksAsync(pluginRoot, ct).ConfigureAwait(false);
-
-    public async Task<PluginDiagnostic?> QuiesceRootBackedContributionsAsync(
+    public async Task<PluginRuntimeMutationResult> ChangeInstallationAsync(
         string pluginId,
+        string pluginRoot,
+        bool sharedWithPeers,
+        Func<CancellationToken, Task> change,
         CancellationToken ct)
     {
-        var current = appConfigMonitor?.Current ?? new AppConfig();
-        var originalDisabled = current.Plugins.DisabledPlugins.ToList();
-        var temporarilyDisabled = PluginsConfigPersistence.NormalizeDisabledPluginIds(originalDisabled).ToList();
-        if (!temporarilyDisabled.Contains(pluginId, StringComparer.OrdinalIgnoreCase))
-            temporarilyDisabled.Add(pluginId);
-
-        PluginDiagnostic? failure = null;
-        current.Plugins.DisabledPlugins = temporarilyDisabled;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(PluginInstallationManager.StopDeadline);
+        IAsyncDisposable? peers = null;
         try
         {
-            await RestoreRootBackedContributionsAsync(ct).ConfigureAwait(false);
+            if (sharedWithPeers && quiescePeers != null)
+                peers = await quiescePeers(pluginId, pluginRoot, deadline.Token).ConfigureAwait(false);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (!ct.IsCancellationRequested)
         {
-            logger?.LogWarning(exception, "Could not stop root-backed contributions for plugin {PluginId}", pluginId);
-            failure = PluginDiagnostic.Error(
-                "PluginContributionQuiesceFailed",
-                "The plugin's root-backed contributions could not be stopped.",
-                pluginId,
-                parameters: new Dictionary<string, System.Text.Json.JsonElement>
-                {
-                    ["phase"] = System.Text.Json.JsonSerializer.SerializeToElement("quiesce"),
-                    ["failureType"] = System.Text.Json.JsonSerializer.SerializeToElement(exception.GetType().Name)
-                });
-        }
-        finally
-        {
-            current.Plugins.DisabledPlugins = originalDisabled;
+            logger?.LogWarning(exception, "Could not stop plugin {PluginId} in other workspaces", pluginId);
+            return StopFailed();
         }
 
-        if (failure == null)
-            return null;
-
+        await using var heldPeers = peers;
         try
         {
-            await RestoreRootBackedContributionsAsync(ct).ConfigureAwait(false);
+            return await installations!.ChangeAsync(pluginId, pluginRoot, _ => change(ct), deadline.Token)
+                .ConfigureAwait(false);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
+            return StopFailed();
         }
-        return failure;
-    }
 
-    public async Task RestoreAfterRemovalFailureAsync()
-    {
-        await RestoreRootBackedContributionsAsync(CancellationToken.None).ConfigureAwait(false);
-        await runtimeConfig.RefreshMcpRuntimesAsync(CancellationToken.None).ConfigureAwait(false);
-    }
-
-    public async Task RestoreRootBackedContributionsAsync(CancellationToken ct)
-    {
-        RefreshPluginRuntime();
-        await mcpConfig.RefreshEffectiveServersAsync(
-                await mcpConfig.GetWorkspaceServersAsync(ct).ConfigureAwait(false),
-                ct)
-            .ConfigureAwait(false);
-        await ReconnectEffectiveLspRuntimeAsync(ct).ConfigureAwait(false);
-        RefreshHooksAfterPluginChange();
-        AppServerContextInvalidation.MarkSkills(contextPageManager);
+        PluginRuntimeMutationResult StopFailed() =>
+            new(PluginRuntimeMutationOutcome.NotApplied, [], [PluginInstallationManager.StopFailed(pluginId)]);
     }
 
     public async Task RunStartupSyncAsync(
@@ -301,67 +270,25 @@ internal sealed class AppServerManagedPluginRefresher(
             ct.ThrowIfCancellationRequested();
 
             var pluginId = PluginIds.IdFromKey(pluginKey);
-            var runsDotnet = dotnetRuntime?.Snapshot.Plugins.Any(plugin =>
-                PluginIds.EqualsCanonical(plugin.PluginId, pluginId)) == true;
-            if (runsDotnet)
-            {
-                var quiesce = await dotnetRuntime!.QuiesceForMutationAsync(pluginId, ct).ConfigureAwait(false);
-                if (quiesce.Outcome == PluginRuntimeMutationOutcome.NotApplied)
-                {
-                    diagnostics.AddRange(quiesce.Diagnostics);
-                    await dotnetRuntime.ReconcileAfterMutationAsync(pluginId, ct).ConfigureAwait(false);
-                    continue;
-                }
-            }
-
-            var quiesceFailure = await QuiesceRootBackedContributionsAsync(pluginId, ct)
-                .ConfigureAwait(false);
-            if (quiesceFailure != null)
-            {
-                diagnostics.Add(quiesceFailure);
-                if (runsDotnet)
-                    await dotnetRuntime!.ReconcileAfterMutationAsync(pluginId, ct).ConfigureAwait(false);
-                continue;
-            }
-
             Func<PluginDiagnostic?>? carryTrust = null;
-            try
-            {
-                var refresh = deployer.RefreshPlugin(pluginKey, diagnostics, requireSourceIdentity, ct);
-                carryTrust = refresh.CarryTrust;
-                if (refresh.Updated)
-                    updatedIds.Add(pluginId);
-            }
-            finally
-            {
-                try
-                {
-                    await RestoreRootBackedContributionsAsync(ct).ConfigureAwait(false);
-                }
-                catch (Exception exception) when (exception is not OperationCanceledException)
-                {
-                    diagnostics.Add(PluginDiagnostic.Error(
-                        "PluginContributionRestoreFailed",
-                        $"Plugin '{pluginId}' contributions could not be refreshed: {exception.Message}",
-                        pluginId));
-                }
-                finally
-                {
-                    if (dotnetRuntime != null
-                        && (runsDotnet
-                            || PluginManifestParser.Load(Path.Combine(dataPath, "plugins", pluginId)).Manifest?.Dotnet != null))
+            var change = await ChangeInstallationAsync(
+                    pluginId,
+                    Path.Combine(dataPath, "plugins", pluginId),
+                    sharedWithPeers: true,
+                    token =>
                     {
-                        var reconcile = await dotnetRuntime.ReconcileAfterMutationAsync(pluginId, CancellationToken.None)
-                            .ConfigureAwait(false);
-                        diagnostics.AddRange(reconcile.Diagnostics);
-                        if (reconcile.Outcome == PluginRuntimeMutationOutcome.NotApplied)
-                            carryTrust = null;
-                    }
-
-                    if (carryTrust?.Invoke() is { } warning)
-                        diagnostics.Add(warning);
-                }
-            }
+                        (var updated, carryTrust) = deployer.RefreshPlugin(pluginKey, diagnostics, requireSourceIdentity, token);
+                        if (updated)
+                            updatedIds.Add(pluginId);
+                        return Task.CompletedTask;
+                    },
+                    ct)
+                .ConfigureAwait(false);
+            diagnostics.AddRange(change.Diagnostics);
+            var admitted = change.Diagnostics.All(diagnostic =>
+                diagnostic.Severity != PluginDiagnosticSeverity.Error || diagnostic.Code == "PluginContributionRestoreFailed");
+            if (admitted && carryTrust?.Invoke() is { } warning)
+                diagnostics.Add(warning);
         }
 
         PluginDiagnosticsLogger.Write(diagnostics, logger);
@@ -369,8 +296,8 @@ internal sealed class AppServerManagedPluginRefresher(
         if (updatedIds.Count > 0)
         {
             PublishPluginRevision(dataPath);
-            discovery = await FinalizePluginContributionRefreshAsync(source, ct)
-                .ConfigureAwait(false);
+            discovery = RefreshPluginRuntime();
+            NotifyContributionsChanged(source);
         }
         else if (notifyWhenUnchanged)
         {

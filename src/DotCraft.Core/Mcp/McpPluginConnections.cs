@@ -61,7 +61,7 @@ internal sealed class McpPluginConnections
             var errors = await Task.WhenAll(connections.Select(static connection => connection.Closed.Task))
                 .WaitAsync(cancellationToken).ConfigureAwait(false);
             if (errors.FirstOrDefault(static error => error is not null) is { } error)
-                throw new IOException("An MCP connection could not be closed for plugin removal.", error);
+                throw new IOException("An MCP connection could not be closed before changing its plugin.", error);
 
             return suspension;
         }

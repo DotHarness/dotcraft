@@ -100,8 +100,9 @@ public sealed record AppServerConnectionServices
     public IPluginWorkflowSummaryProvider? PluginWorkflowSummaryProvider { get; init; }
     public IDotNetExtensionRuntimeCoordinator? DotNetExtensionRuntimeCoordinator { get; init; }
     public PluginConfigStore? PluginConfigStore { get; init; }
+    public PluginInstallationManager? PluginInstallations { get; init; }
 
     /// <summary>Workspace-scoped state used to coordinate plugin management across connections.</summary>
     public AppServerPluginManagementState PluginManagementState { get; init; } = new();
-    internal Func<string, string, CancellationToken, Task<IAsyncDisposable>>? QuiescePluginRemovalPeers { get; init; }
+    internal Func<string, string, CancellationToken, Task<IAsyncDisposable>>? QuiescePluginPeers { get; init; }
 }

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.17.1 |
+| Version | 0.22.2 |
 | Status | Living |
-| Date | 2026-12-06 |
+| Date | 2026-12-22 |
 
 This specification defines the stable boundary of the in-process .NET Harness package. Runtime
 ownership and lifecycle rules remain defined by
@@ -84,6 +84,10 @@ deliver catalogs through revisions set `RefreshModelServiceCatalog = false`, sup
 An optional feature is registered by the host on the same service collection through that
 feature's own entry point, such as `AddDotCraftCodeMode` or `AddDotCraftCSharp`. Harness options do
 not select optional features.
+
+A host that replaces or removes installed plugin directories while the runtime is running does so
+through `PluginInstallationManager`. See
+[Changing an installed directory](../architecture/plugin-architecture.md#61-changing-an-installed-directory).
 
 ## Package contract
 

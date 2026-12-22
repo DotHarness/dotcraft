@@ -57,7 +57,7 @@ public sealed partial class AppServerHost
             var runtimeEventsCleanupRequired = false;
             using var startupSyncCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var startupSyncTask = Task.CompletedTask;
-            var pluginRemovalReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var pluginPeersReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
             try
             {
@@ -65,11 +65,11 @@ public sealed partial class AppServerHost
                 if (runtime.Paths.UserData.RootPath is { } userDataPath)
                 {
                     var stopping = startupSyncCts.Token;
-                    _pluginRemovalPeers = await PluginRemovalPeers.StartAsync(userDataPath,
+                    _pluginPeers = await PluginInstallationPeers.StartAsync(userDataPath,
                         async (pluginId, pluginRoot, token) =>
                         {
-                            await pluginRemovalReady.Task.WaitAsync(token);
-                            return await PreparePeerPluginRemovalAsync(pluginId, pluginRoot, stopping, token);
+                            await pluginPeersReady.Task.WaitAsync(token);
+                            return await HoldPluginForPeerAsync(pluginId, pluginRoot, stopping, token);
                         }, _logger, cancellationToken);
                 }
                 await runtime.StartAsync(moduleRegistry, cancellationToken);
@@ -95,7 +95,7 @@ public sealed partial class AppServerHost
                 LogStartupStage("appserver-feature-start");
                 runtimeEventsCleanupRequired = true;
                 SubscribeRuntimeEvents();
-                pluginRemovalReady.TrySetResult();
+                pluginPeersReady.TrySetResult();
                 startupSyncTask = StartPluginStartupSync(startupSyncCts.Token);
 
                 LogStartupStage("subscriptions-and-background-sync");
@@ -117,7 +117,7 @@ public sealed partial class AppServerHost
             finally
             {
                 startupSyncCts.Cancel();
-                pluginRemovalReady.TrySetCanceled();
+                pluginPeersReady.TrySetCanceled();
                 try
                 {
                     await startupSyncTask;
@@ -163,12 +163,12 @@ public sealed partial class AppServerHost
         {
             try
             {
-                if (_pluginRemovalPeers is { } peers)
+                if (_pluginPeers is { } peers)
                     await peers.DisposeAsync();
             }
             finally
             {
-                _pluginRemovalPeers = null;
+                _pluginPeers = null;
                 workspaceLock.DeleteAfterDispose();
             }
         }

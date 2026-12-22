@@ -5,7 +5,7 @@ namespace DotCraft.McpTestServer;
 
 internal static class StatefulMcpFixture
 {
-    public static async Task RunAsync(bool legacy, string? initializeGate)
+    public static async Task RunAsync(bool legacy, string? initializeGate, string toolName)
     {
         var session = Guid.NewGuid().ToString("N");
         var value = 0;
@@ -40,7 +40,7 @@ internal static class StatefulMcpFixture
                 {
                     ["tools"] = new JsonArray(new JsonObject
                     {
-                        ["name"] = "state", ["description"] = "Read or update session state",
+                        ["name"] = toolName, ["description"] = "Read or update session state",
                         ["inputSchema"] = new JsonObject
                         {
                             ["type"] = "object", ["properties"] = new JsonObject

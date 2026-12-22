@@ -83,7 +83,8 @@ public sealed partial class ChannelHost : IChannelRuntime, IAsyncDisposable
         WireRuntimeAdditionalContextProvider? wireRuntimeAdditionalContextProvider = null,
         IContextPageManager? contextPageManager = null,
         DotCraft.Contributions.IContributionView? contributions = null,
-        DotCraft.Commands.Core.CommandRegistry? commandRegistry = null)
+        DotCraft.Commands.Core.CommandRegistry? commandRegistry = null,
+        PluginInstallationManager? pluginInstallations = null)
         : this(
             config,
             sessionService,
@@ -104,7 +105,8 @@ public sealed partial class ChannelHost : IChannelRuntime, IAsyncDisposable
             wireRuntimeAdditionalContextProvider: wireRuntimeAdditionalContextProvider,
             contextPageManager: contextPageManager,
             contributions: contributions,
-            commandRegistry: commandRegistry)
+            commandRegistry: commandRegistry,
+            pluginInstallations: pluginInstallations)
     {
     }
 
@@ -180,7 +182,8 @@ public sealed partial class ChannelHost : IChannelRuntime, IAsyncDisposable
         WireRuntimeAdditionalContextProvider? wireRuntimeAdditionalContextProvider = null,
         IContextPageManager? contextPageManager = null,
         DotCraft.Contributions.IContributionView? contributions = null,
-        DotCraft.Commands.Core.CommandRegistry? commandRegistry = null)
+        DotCraft.Commands.Core.CommandRegistry? commandRegistry = null,
+        PluginInstallationManager? pluginInstallations = null)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
         ArgumentNullException.ThrowIfNull(sessionService);
@@ -214,7 +217,8 @@ public sealed partial class ChannelHost : IChannelRuntime, IAsyncDisposable
             loggerFactory,
             wireRuntimeAdditionalContextProvider,
             contributions,
-            commandRegistry);
+            commandRegistry,
+            pluginInstallations);
         _initialBackoff = initialBackoff ?? TimeSpan.FromSeconds(1);
         _maxBackoff = maxBackoff ?? TimeSpan.FromSeconds(30);
         _maxConsecutiveFailures = maxConsecutiveFailures > 0

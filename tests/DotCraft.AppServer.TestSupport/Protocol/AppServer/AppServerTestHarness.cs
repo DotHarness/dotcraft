@@ -171,6 +171,13 @@ public sealed class AppServerTestHarness : IDisposable
                 HookRunner = hookRunner,
                 DotNetExtensionRuntimeCoordinator = dotNetExtensionRuntimeCoordinator,
                 PluginConfigStore = pluginConfigStore,
+                PluginInstallations = string.IsNullOrWhiteSpace(workspaceCraftPath)
+                    ? null
+                    : new PluginInstallationManager(
+                        DotCraft.Workspaces.DotCraftPaths.Create(
+                            _tempDir, workspaceCraftPath, Path.GetDirectoryName(Monitor.Current.GlobalConfigPath)),
+                        Monitor, Service, skillsLoader, hookRunner, mcpClientManager, lspServerManager,
+                        dotNetExtensionRuntimeCoordinator, contextPageManager, builtInPluginSourceRoots),
                 PluginManagementState = pluginManagementState ?? new AppServerPluginManagementState(),
                 BroadcastPluginSnapshotUpdated = broadcastPluginSnapshotUpdated,
                 RemoteToolHostClient = remoteToolHostClient,

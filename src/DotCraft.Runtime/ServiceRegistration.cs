@@ -213,6 +213,22 @@ public static class ServiceRegistration
         services.AddSingleton<IWorkspaceRuntimeFactory, WorkspaceRuntimeFactory>();
         services.AddSingleton(sp => sp.GetRequiredService<IWorkspaceRuntimeFactory>().Create(sp));
         services.AddSingleton<ISessionService>(sp => sp.GetRequiredService<WorkspaceRuntime>().SessionService);
+        services.AddSingleton(sp =>
+        {
+            var runtime = sp.GetRequiredService<WorkspaceRuntime>();
+            return new PluginInstallationManager(
+                paths,
+                sp.GetRequiredService<IAppConfigMonitor>(),
+                runtime.SessionService,
+                sp.GetRequiredService<SkillsLoader>(),
+                sp.GetRequiredService<HookRunner>(),
+                sp.GetRequiredService<McpClientManager>(),
+                sp.GetRequiredService<LspServerManager>(),
+                sp.GetRequiredService<IDotNetExtensionRuntimeCoordinator>(),
+                runtime.ContextPageManager,
+                logger: sp.GetService<ILoggerFactory>()?.CreateLogger("DotCraft.Plugins"),
+                isRuntimeRunning: () => runtime.IsRunning);
+        });
         services.AddSingleton<IBackgroundTaskNotifications>(sp =>
             new WorkspaceBackgroundTaskNotifications(sp.GetRequiredService<WorkspaceRuntime>()));
         services.AddSingleton<ISessionRuntimeRefresher>(sp => new UserConfigurationRefresher(sp));

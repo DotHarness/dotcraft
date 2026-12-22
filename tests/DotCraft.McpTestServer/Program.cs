@@ -26,7 +26,9 @@ if (args.Contains("stateful"))
     }
 
     var gate = Array.IndexOf(args, "--initialize-gate");
-    await StatefulMcpFixture.RunAsync(legacy, gate < 0 ? null : args[gate + 1]);
+    var toolNameFile = Array.IndexOf(args, "--tool-name-file");
+    await StatefulMcpFixture.RunAsync(legacy, gate < 0 ? null : args[gate + 1],
+        toolNameFile < 0 ? "state" : File.ReadAllText(args[toolNameFile + 1]));
     return;
 }
 

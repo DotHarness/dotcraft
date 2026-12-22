@@ -26,7 +26,7 @@ public sealed partial class McpClientManager
         state.CachedCatalog = null;
         if (state.HttpStartupRetries == 0)
             CatalogCache?.Publish(state.ConnectionIdentity, state.LiveCatalog, state.ProtocolClient,
-                result?.CatalogPolicy ?? default, CatalogOwner);
+                result?.CatalogPolicy ?? default, CatalogOwner, state.Config.Origin.PluginRoot);
         RebuildToolIndexUnsafe();
         if (!unchanged)
             Interlocked.Increment(ref _catalogRevision);

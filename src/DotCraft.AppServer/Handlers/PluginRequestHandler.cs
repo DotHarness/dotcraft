@@ -29,8 +29,7 @@ internal sealed partial class PluginRequestHandler(
         broadcastPluginSnapshotUpdated,
     AppServerPluginManagementState managementState,
     ILogger? logger,
-    ChannelPluginWorkspace? channelPlugins = null,
-    Func<string, string, CancellationToken, Task<IAsyncDisposable>>? quiescePluginRemovalPeers = null) : IAppServerDomainHandler
+    ChannelPluginWorkspace? channelPlugins = null) : IAppServerDomainHandler
 {
     public void RegisterMethods(AppServerMethodTable table)
     {

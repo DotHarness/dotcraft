@@ -7,7 +7,7 @@ using Xunit;
 
 namespace DotCraft.Tests.AppServer;
 
-public sealed class AppServerGlobalPluginRemovalTests
+public sealed class AppServerSharedPluginInstallationTests
 {
     private const string PluginId = "removal-fixture";
 
@@ -109,6 +109,86 @@ public sealed class AppServerGlobalPluginRemovalTests
             if (OperatingSystem.IsWindows() && alias != null)
                 Directory.Delete(alias);
             Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Update_StopsPeerThreadMcpAndPeerReconnectsToNewVersion()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"dotcraft-plugin-update-{Guid.NewGuid():N}");
+        var userData = Path.Combine(root, "user-data");
+        var marketplace = Path.Combine(root, "marketplace");
+        var source = Path.Combine(marketplace, "plugins", PluginId);
+        var peerWorkspace = Path.Combine(root, "peer");
+        var callerWorkspace = Path.Combine(root, "caller");
+        var pipePrefix = OperatingSystem.IsWindows() ? "" : "/tmp/";
+        var oldPipe = $"{pipePrefix}dc-mcp-{Guid.NewGuid():N}";
+        var newPipe = $"{pipePrefix}dc-mcp-{Guid.NewGuid():N}";
+
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var ct = deadline.Token;
+        try
+        {
+            WritePlugin(source, oldPipe);
+            Directory.CreateDirectory(Path.Combine(marketplace, ".craft", "plugins"));
+            await File.WriteAllTextAsync(Path.Combine(marketplace, ".craft", "plugins", "marketplace.json"), $$"""
+                {
+                  "name": "shared",
+                  "plugins": [{
+                    "name": "{{PluginId}}",
+                    "source": { "source": "local", "path": "./plugins/{{PluginId}}" },
+                    "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+                    "category": "Testing"
+                  }]
+                }
+                """, ct);
+            Directory.CreateDirectory(userData);
+            await File.WriteAllTextAsync(Path.Combine(userData, "config.json"), JsonSerializer.Serialize(new
+            {
+                Plugins = new { PluginRegistries = new[] { new { Name = "shared", SourceType = "local", Url = marketplace } } }
+            }), ct);
+            WriteWorkspaceConfig(peerWorkspace, [], []);
+            WriteWorkspaceConfig(callerWorkspace, [], []);
+
+            await using var oldReady = ReadyPipe(oldPipe);
+            await using var newReady = ReadyPipe(newPipe);
+            await using var peer = await RunningWebSocketAppServer.StartAsync(peerWorkspace, userData, ct);
+            using var install = await peer.Wire.SendRequestAsync("plugin/install", new { id = PluginId }, ct: ct);
+            Assert.Equal("applied", Result(install).GetProperty("outcome").GetString());
+            using var created = await peer.Wire.SendRequestAsync("thread/start", new
+            {
+                identity = new { channelName = "dotcraft-desktop", userId = "local", workspacePath = peerWorkspace }
+            }, ct: ct);
+            Assert.True(Result(created).TryGetProperty("thread", out _));
+            using var oldProcess = await StartedProcessAsync(oldReady);
+            await using var caller = await RunningWebSocketAppServer.StartAsync(callerWorkspace, userData, ct);
+            Assert.False(oldProcess.HasExited);
+
+            WritePlugin(source, newPipe);
+            using var refresh = await caller.Wire.SendRequestAsync(
+                "marketplace/refresh", new { }, timeout: TimeSpan.FromSeconds(35), ct: ct);
+
+            Assert.Empty(Result(refresh).GetProperty("errors").EnumerateArray());
+            Assert.True(oldProcess.HasExited);
+            Assert.Contains(newPipe, await File.ReadAllTextAsync(
+                Path.Combine(userData, "plugins", PluginId, ".mcp.json"), ct), StringComparison.Ordinal);
+            using var newProcess = await StartedProcessAsync(newReady);
+            Assert.False(newProcess.HasExited);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+
+        static NamedPipeServerStream ReadyPipe(string name) =>
+            new(name, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+
+        async Task<Process> StartedProcessAsync(NamedPipeServerStream pipe)
+        {
+            await pipe.WaitForConnectionAsync(ct);
+            using var reader = new StreamReader(pipe);
+            using var ready = JsonDocument.Parse(Assert.IsType<string>(await reader.ReadLineAsync(ct)));
+            return Process.GetProcessById(ready.RootElement.GetProperty("pid").GetInt32());
         }
     }
 
