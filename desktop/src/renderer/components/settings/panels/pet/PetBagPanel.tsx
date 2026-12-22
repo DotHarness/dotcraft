@@ -9,7 +9,7 @@ import { addToTray, bagEntries, isWorn } from '../../../../pet/petModel'
 import { ActionTooltip } from '../../../ui/ActionTooltip'
 import { Button } from '../../../ui/Button'
 import { ContextMenu, type ContextMenuPosition } from '../../../ui/ContextMenu'
-import { PET_FILTER_ICONS } from './PetIcon'
+import { PET_FILTER_ICONS } from './petItemIcons'
 import { PetItemButton } from './PetItemCard'
 
 interface PetBagPanelProps {

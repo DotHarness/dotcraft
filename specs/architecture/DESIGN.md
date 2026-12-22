@@ -119,7 +119,7 @@ components:
     shadow: "var(--menu-shadow)"
     rowHover: "var(--bg-hover)"
   nav-icon-motion:
-    trigger: "hover or keyboard focus on a sidebar destination; plays once"
+    trigger: "hover or keyboard focus on a sidebar or Settings destination; plays once"
     duration: "340-720ms"
     behavior: "one glyph part moves; starts and ends on the static drawing; the row never moves"
   selection-row:
@@ -715,6 +715,18 @@ The row and its hit target never move; one part of the glyph does, for 340–720
 | Settings | The gear advances one tooth |
 | Conductor | The baton dips into one downbeat about its ring and rebounds |
 | Board (Oratorio plugin) | The columns dip one after another and settle |
+
+Settings destinations with one freely moving part follow the same contract. The
+others stay still:
+
+| Settings destination | Motion |
+| --- | --- |
+| General | The gear advances one tooth |
+| Import | The arrow lifts and drops into the tray |
+| Appearance | The paints blink one after another |
+| Personalization | The handles slide apart and return |
+| Pet | The paw's toes lift one after another |
+| Hooks | The anchor swings from its ring |
 
 - Every motion starts and ends on the static drawing, so leaving mid-motion
   returns the glyph to rest and reduced motion leaves it still.

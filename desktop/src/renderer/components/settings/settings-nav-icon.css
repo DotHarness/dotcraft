@@ -1,0 +1,56 @@
+.dotcraft-settings-nav-icon {
+  display: block;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.dotcraft-settings-nav-icon__anchor { transform-origin: 12px 4px; }
+.dotcraft-settings-nav-icon__in-motion { opacity: 0; }
+
+:is([data-nav-icon-host]:hover:not(:disabled), [data-nav-icon-host]:focus-visible, [data-nav-icon-play]) {
+  .dotcraft-settings-nav-icon__toe { animation: dotcraft-settings-nav-icon-toe 340ms cubic-bezier(0.333, 0, 0.667, 1); }
+  .dotcraft-settings-nav-icon__toe:nth-child(2) { animation-delay: 80ms; }
+  .dotcraft-settings-nav-icon__toe:nth-child(3) { animation-delay: 160ms; }
+  .dotcraft-settings-nav-icon__toe:nth-child(4) { animation-delay: 240ms; }
+  .dotcraft-settings-nav-icon__arrow { animation: dotcraft-settings-nav-icon-drop 560ms; }
+  .dotcraft-settings-nav-icon__paint { animation: dotcraft-settings-nav-icon-paint 340ms linear; }
+  .dotcraft-settings-nav-icon__paint:nth-child(3) { animation-delay: 90ms; }
+  .dotcraft-settings-nav-icon__paint:nth-child(4) { animation-delay: 180ms; }
+  .dotcraft-settings-nav-icon__paint:nth-child(5) { animation-delay: 270ms; }
+  .dotcraft-settings-nav-icon__at-rest { animation: dotcraft-sidebar-nav-icon-held-hidden 680ms; }
+  .dotcraft-settings-nav-icon__in-motion { animation: dotcraft-sidebar-nav-icon-held-shown 680ms; }
+  .dotcraft-settings-nav-icon__handle { --travel: -3px; animation: dotcraft-settings-nav-icon-slide 560ms; }
+  g:nth-child(2) > .dotcraft-settings-nav-icon__handle { --travel: 3px; animation-delay: 60ms; }
+  g:nth-child(3) > .dotcraft-settings-nav-icon__handle { animation-delay: 120ms; }
+  .dotcraft-settings-nav-icon__anchor { animation: dotcraft-settings-nav-icon-swing 720ms cubic-bezier(0.333, 0, 0.667, 1); }
+}
+
+@keyframes dotcraft-settings-nav-icon-toe {
+  0%, 100% { translate: 0 0; }
+  45% { translate: 0 -2px; }
+}
+
+@keyframes dotcraft-settings-nav-icon-drop {
+  0% { translate: 0 0; animation-timing-function: cubic-bezier(0.333, 0, 0.667, 1); }
+  30% { translate: 0 -2px; animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.6); }
+  58% { translate: 0 1.5px; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+  100% { translate: 0 0; }
+}
+
+@keyframes dotcraft-settings-nav-icon-paint {
+  0%, 100% { opacity: 1; }
+  40% { opacity: 0.1; }
+}
+
+@keyframes dotcraft-settings-nav-icon-slide {
+  0% { translate: 0 0; animation-timing-function: cubic-bezier(0.333, 0, 0, 1); }
+  45%, 55% { translate: var(--travel) 0; animation-timing-function: cubic-bezier(0.333, 0, 0.667, 1); }
+  100% { translate: 0 0; }
+}
+
+@keyframes dotcraft-settings-nav-icon-swing {
+  0%, 100% { rotate: 0deg; }
+  24% { rotate: 14deg; }
+  50% { rotate: -10deg; }
+  76% { rotate: 4deg; }
+}

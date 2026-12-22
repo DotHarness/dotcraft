@@ -1,18 +1,13 @@
 import {
-  Anchor,
   Archive,
   BarChart3,
   Cable,
   Cpu,
-  Download,
   FolderGit2,
   GitBranch,
   Globe2,
   Monitor,
   Mic,
-  Palette,
-  Settings as SettingsIcon,
-  SlidersHorizontal,
   UserRound
 } from 'lucide-react'
 import type { DesktopPluginIconComponent } from '@dotcraft/plugin'
@@ -21,7 +16,14 @@ import type { MessageKey } from '../../../shared/locales'
 import type { ServerCapabilities } from '../../stores/connectionStore'
 import type { SettingsTab } from '../../types/settings'
 import { McpIcon } from './McpIcon'
-import { PetIcon } from './panels/pet/PetIcon'
+import {
+  AppearanceIcon,
+  GeneralIcon,
+  HooksIcon,
+  ImportIcon,
+  PersonalizationIcon,
+  PetIcon
+} from './SettingsNavIcon'
 
 type Translate = (key: MessageKey) => string
 
@@ -50,19 +52,19 @@ export function isPersonalizationAvailable(capabilities: ServerCapabilities | nu
 
 export function buildSettingsTabs(t: Translate, options: SettingsTabOptions): SettingsTabDefinition[] {
   const tabs: SettingsTabDefinition[] = [
-    { id: 'general', label: t('settings.tab.general'), icon: SettingsIcon, group: 'personal' }
+    { id: 'general', label: t('settings.tab.general'), icon: GeneralIcon, group: 'personal' }
   ]
   if (options.sessionImportEnabled) {
-    tabs.push({ id: 'import', label: t('settings.tab.import'), icon: Download, group: 'personal' })
+    tabs.push({ id: 'import', label: t('settings.tab.import'), icon: ImportIcon, group: 'personal' })
   }
   tabs.push(
     { id: 'profile', label: t('settings.tab.profile'), icon: UserRound, group: 'personal' },
-    { id: 'appearance', label: t('settings.tab.appearance'), icon: Palette, group: 'personal' },
+    { id: 'appearance', label: t('settings.tab.appearance'), icon: AppearanceIcon, group: 'personal' },
     { id: 'archivedThreads', label: t('settings.tab.archivedThreads'), icon: Archive, group: 'personal' },
     { id: 'voice', label: t('settings.tab.voice'), icon: Mic, group: 'personal' }
   )
   if (options.personalizationEnabled) {
-    tabs.push({ id: 'personalization', label: t('settings.tab.personalization'), icon: SlidersHorizontal, group: 'personal' })
+    tabs.push({ id: 'personalization', label: t('settings.tab.personalization'), icon: PersonalizationIcon, group: 'personal' })
   }
   tabs.push(
     { id: 'pet', label: t('settings.tab.pet'), icon: PetIcon, group: 'personal' },
@@ -76,7 +78,7 @@ export function buildSettingsTabs(t: Translate, options: SettingsTabOptions): Se
     tabs.push({ id: 'mcp', label: 'MCP', icon: McpIcon, group: 'integrations' })
   }
   if (options.hooksEnabled) {
-    tabs.push({ id: 'hooks', label: t('settings.tab.hooks'), icon: Anchor, group: 'coding' })
+    tabs.push({ id: 'hooks', label: t('settings.tab.hooks'), icon: HooksIcon, group: 'coding' })
   }
   if (options.sourceControlEnabled) {
     tabs.push({ id: 'sourceControl', label: t('settings.tab.sourceControl'), icon: GitBranch, group: 'coding' })

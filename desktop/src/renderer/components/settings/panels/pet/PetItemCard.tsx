@@ -5,7 +5,7 @@ import type { MessageKey } from '../../../../../shared/locales'
 import { useT } from '../../../../contexts/LocaleContext'
 import { useTransientOverlay } from '../../../../hooks/useTransientOverlay'
 import { DETAILS_CARD_CLOSE_DELAY_MS, DETAILS_CARD_OPEN_DELAY_MS } from '../../../sidebar/SidebarEntryDetailsCard'
-import { PET_SLOT_ICONS } from './PetIcon'
+import { PET_SLOT_ICONS } from './petItemIcons'
 
 const CARD_WIDTH = 256
 const GAP = 8

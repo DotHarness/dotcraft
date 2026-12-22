@@ -131,6 +131,7 @@ export function SettingsSidebar({ localImport = false }: { localImport?: boolean
               <button
                 className="dotcraft-sidebar-nav-button dotcraft-sidebar-row-radius"
                 type="button"
+                data-nav-icon-host=""
                 onClick={() => setActiveSettingsTab(tab.id)}
                 onPointerEnter={active ? undefined : () => prefetchSettingsPanel(tab.id)}
                 onFocus={active ? undefined : () => prefetchSettingsPanel(tab.id)}

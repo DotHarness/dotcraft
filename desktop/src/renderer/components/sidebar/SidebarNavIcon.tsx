@@ -101,7 +101,7 @@ function Glyph({ name }: { name: SidebarNavIconName }): JSX.Element {
   }
 }
 
-export function SidebarNavIcon({ name, size = 16 }: { name: SidebarNavIconName; size?: number }): JSX.Element {
+export function SidebarNavIcon({ name, size = 16 }: { name: SidebarNavIconName; size?: number | string }): JSX.Element {
   return (
     <svg
       className={`dotcraft-sidebar-nav-icon dotcraft-sidebar-nav-icon--${name}`}
