@@ -118,10 +118,14 @@ public sealed class SessionServiceManualCompactionTests : IDisposable
         for (var round = 0; round < 2; round++)
         {
             var mainChat = new SkillLoadingChatClient(loadSkill: round == 0);
+            var policies = new ThreadToolDispatchPolicyRegistry();
             await using var agentFactory = CreateAgentFactory(
                 new SummaryChatClient("<summary>older context summary</summary>"),
-                toolProviders: [new SkillToolSource(new SkillsLoader(_tempDir))]);
-            var service = CreateService(agentFactory, new StreamingFunctionInvokingChatClient(mainChat));
+                toolProviders: [new SkillToolSource(new SkillsLoader(_tempDir))],
+                chatClient: mainChat,
+                toolDispatcher: new ToolDispatcher(policyEvaluator: policies));
+            var service = new SessionService(agentFactory, null, new SessionPersistenceService(new ThreadStore(_tempDir)),
+                new SessionGate(), toolDispatchPolicyRegistry: policies);
             if (round == 0)
                 threadId = (await service.CreateThreadAsync(MakeIdentity())).Id;
             else
@@ -136,6 +140,41 @@ public sealed class SessionServiceManualCompactionTests : IDisposable
             Assert.Contains(skillDirectory, restored.Text);
             Assert.DoesNotContain("DEMO_END", restored.Text);
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CompactThreadAsync_LeavesOutSkillsThatWereDeniedOrDisabled(bool denied)
+    {
+        var skillDirectory = Directory.CreateDirectory(Path.Combine(_tempDir, "skills", "demo")).FullName;
+        File.WriteAllText(
+            Path.Combine(skillDirectory, "SKILL.md"),
+            "---\nname: demo\ndescription: Demo skill\n---\nDEMO_GUIDELINE");
+        var mainChat = new SkillLoadingChatClient(loadSkill: true);
+        var policies = new ThreadToolDispatchPolicyRegistry();
+        await using var agentFactory = CreateAgentFactory(
+            new SummaryChatClient("<summary>older context summary</summary>"),
+            toolProviders: [new SkillToolSource(new SkillsLoader(_tempDir))],
+            chatClient: mainChat,
+            toolDispatcher: new ToolDispatcher(policyEvaluator: policies));
+        var service = new SessionService(agentFactory, null, new SessionPersistenceService(new ThreadStore(_tempDir)),
+            new SessionGate(), toolDispatchPolicyRegistry: policies);
+        var thread = await service.CreateThreadAsync(MakeIdentity(), new ThreadConfiguration
+        {
+            SkillsPolicy = denied ? new ThreadSkillsPolicy { Deny = ["demo"] } : null
+        });
+
+        for (var i = 0; i < 4; i++)
+            await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent($"turn {i} " + new string('u', 1200))]));
+        Assert.Equal(!denied, mainChat.LastMessages.SelectMany(message => message.Contents).OfType<FunctionResultContent>()
+            .Any(result => $"{result.Result}".Contains("DEMO_GUIDELINE")));
+        if (!denied)
+            agentFactory.RuntimeContext.SkillsLoader.SetDisabledSkills(["demo"]);
+        Assert.Equal("partial", (await service.CompactThreadAsync(thread.Id)).Outcome);
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("continue")]));
+
+        Assert.DoesNotContain(mainChat.LastMessages, message => message.Text.Contains("DEMO_GUIDELINE"));
     }
 
     [Fact]
@@ -675,7 +714,9 @@ public sealed class SessionServiceManualCompactionTests : IDisposable
         Action<CompactionConfig>? configureCompaction = null,
         IContextPageManager? contextPageManager = null,
         IReadOnlyList<IToolSource>? toolProviders = null,
-        TraceCollector? traceCollector = null)
+        TraceCollector? traceCollector = null,
+        IChatClient? chatClient = null,
+        IToolDispatcher? toolDispatcher = null)
     {
         var compaction = new CompactionConfig
         {
@@ -704,7 +745,9 @@ public sealed class SessionServiceManualCompactionTests : IDisposable
             toolSources: toolProviders ?? Array.Empty<IToolSource>(),
             traceCollector: traceCollector,
             compactionChatClient: compactionChatClient,
-            contextPageManager: contextPageManager);
+            contextPageManager: contextPageManager,
+            chatClient: chatClient,
+            toolDispatcher: toolDispatcher);
     }
 
     private SessionIdentity MakeIdentity() => new()

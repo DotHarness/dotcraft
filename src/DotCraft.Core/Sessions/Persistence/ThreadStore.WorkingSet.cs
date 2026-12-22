@@ -96,11 +96,11 @@ public sealed partial class ThreadStore
         CancellationToken ct = default) =>
         ReadProjectionAsync(threadId, path => _historyProjectionStore.ReadUnfinishedCommandItemsAsync(threadId, path, ct), ct);
 
-    internal Task<IReadOnlyList<SessionItem>> ReadToolCallsAsync(
+    internal Task<IReadOnlyList<SessionItem>> ReadToolCallsAndResultsAsync(
         string threadId,
         string toolName,
         CancellationToken ct = default) =>
-        ReadProjectionAsync(threadId, path => _historyProjectionStore.ReadToolCallsAsync(threadId, path, toolName, ct), ct);
+        ReadProjectionAsync(threadId, path => _historyProjectionStore.ReadToolCallsAndResultsAsync(threadId, path, toolName, ct), ct);
 
     internal Task<ThreadHistoryAggregates> ReadHistoryAggregatesAsync(
         string threadId,

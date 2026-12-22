@@ -147,7 +147,7 @@ internal sealed partial class ThreadHistoryProjectionStore
         return items;
     }
 
-    public async Task<IReadOnlyList<SessionItem>> ReadToolCallsAsync(
+    public async Task<IReadOnlyList<SessionItem>> ReadToolCallsAndResultsAsync(
         string threadId,
         string rolloutPath,
         string toolName,
@@ -158,7 +158,9 @@ internal sealed partial class ThreadHistoryProjectionStore
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT item_json FROM thread_items
-            WHERE thread_id = $thread_id AND summary_kind = $kind AND summary_tool_name = $name
+            WHERE thread_id = $thread_id AND summary_call_id IN (
+                SELECT summary_call_id FROM thread_items
+                WHERE thread_id = $thread_id AND summary_kind = $kind AND summary_tool_name = $name)
             ORDER BY rollout_ordinal
             """;
         command.Parameters.AddWithValue("$thread_id", threadId);

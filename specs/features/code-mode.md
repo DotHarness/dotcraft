@@ -332,8 +332,8 @@ output directory with its path included. Images are kept.
 
 `store` and `load` use a per-thread map of JSON values with case-sensitive string keys.
 Each cell starts with a snapshot of the map. The host merges the cell's writes by key when its program
-ends, including when it throws, so work stored before an error is not lost. A cell stopped
-before its program ends saves nothing.
+ends, including when it throws or exceeds an engine limit, so work stored before a failure is not lost.
+A cell that is cancelled or terminated saves nothing.
 `load` returns a copy. Storing `undefined` deletes a key. A value is at most 256 KiB of JSON and the
 map at most 1 MiB; larger writes throw inside the program. The merge re-checks the 1 MiB cap against
 the current map, because concurrent cells start from separate snapshots; a merge that would exceed it

@@ -67,11 +67,11 @@ public sealed partial class SessionService
         SessionThread thread, ThreadContextCarrier carrier, CancellationToken ct)
     {
         // Memory keeps only recent Turns, and the running Turn may not be stored yet.
-        var stored = thread.Ephemeral ? [] : await persistence.ReadToolCallsAsync(thread.Id, InvokedSkillsReminder.ToolName, ct);
+        var stored = thread.Ephemeral ? [] : await persistence.ReadToolCallsAndResultsAsync(thread.Id, InvokedSkillsReminder.ToolName, ct);
         _runtimeRegistry.TryGetRuntime(thread.Id, out var runtime);
         var loader = runtime?.SkillCatalogLoader ?? agentFactory.RuntimeContext.SkillsLoader;
-        var skills = InvokedSkillsReminder.InvokedNames(stored.Concat(thread.Turns.SelectMany(static turn => turn.Items)))
-            .Where(name => thread.Configuration?.SkillsPolicy?.Permits(name) != false)
+        var skills = InvokedSkillsReminder.LoadedNames([.. stored, .. thread.Turns.SelectMany(static turn => turn.Items)])
+            .Where(loader.IsSkillEnabled)
             .Select(loader.LoadSkillBody)
             .OfType<SkillsLoader.LoadedSkill>();
         return InvokedSkillsReminder.Render(skills) is { } text

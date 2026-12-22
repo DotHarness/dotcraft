@@ -20,9 +20,17 @@ internal static class InvokedSkillsReminder
         You loaded these skills before the conversation was compacted. Keep following their guidelines where they still apply. Do not start them over or repeat setup they already did, such as creating files or schedules.
         """;
 
-    public static IReadOnlyList<string> InvokedNames(IEnumerable<SessionItem> items) =>
-        items
-            .Select(static item => item.Payload is ToolCallPayload { Namespace: null, ToolName: ToolName } call
+    public static IReadOnlyList<string> LoadedNames(IReadOnlyCollection<SessionItem> items)
+    {
+        var succeeded = items
+            .Select(static item => item.Payload)
+            .OfType<ToolResultPayload>()
+            .Where(static result => result.Success)
+            .Select(static result => result.CallId)
+            .ToHashSet(StringComparer.Ordinal);
+        return items
+            .Select(item => item.Payload is ToolCallPayload { Namespace: null, ToolName: ToolName } call
+                && succeeded.Contains(call.CallId)
                 && call.Arguments?["name"] is JsonValue value
                 && value.TryGetValue<string>(out var name)
                     ? name.Trim()
@@ -31,6 +39,7 @@ internal static class InvokedSkillsReminder
             .Reverse()
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
+    }
 
     public static string? Render(IEnumerable<SkillsLoader.LoadedSkill> skills)
     {

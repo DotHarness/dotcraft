@@ -142,9 +142,9 @@ missing or disabled plugin keeps only the statement.
 
 ### 4.3 After compaction
 
-Compaction drops the instructions `SkillView` returned, so the restored context includes the Skills the
-thread loaded with it and its Skill policy permits, most recent first, in the form §6 defines. The model
-is told to keep following their guidelines without repeating one-time setup. Each Skill is cut to 5,000
+Compaction drops the instructions `SkillView` returned, so the restored context includes the Skills it
+loaded successfully and that are still enabled, most recent first, in the form §6 defines. The model is
+told to keep following their guidelines without repeating one-time setup. Each Skill is cut to 5,000
 tokens, with a pointer to its `SKILL.md`, and together they take at most 25,000 tokens; a Skill that does
 not fit is left out and can be loaded again.
 
