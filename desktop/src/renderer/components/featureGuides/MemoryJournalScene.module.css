@@ -1,0 +1,36 @@
+.scene {
+  --journal-art-width: 172px;
+  position: absolute;
+  inset: 0;
+}
+
+.envelope {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  translate: -50%;
+}
+
+.sheet {
+  position: absolute;
+  inset: 200px 0 0 24px;
+  overflow: hidden;
+  padding: 16px 8px 0 18px;
+  border-radius: 12px 0 0;
+  background: var(--bg-primary);
+  box-shadow: var(--shadow-level-3);
+}
+
+.sheet > * {
+  zoom: 0.88;
+}
+
+@media (max-width: 807px) {
+  .envelope {
+    top: 44px;
+  }
+
+  .sheet {
+    display: none;
+  }
+}

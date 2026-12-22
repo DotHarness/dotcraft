@@ -1,0 +1,26 @@
+.scene {
+  position: absolute;
+  top: 56px;
+  left: 16px;
+  width: 416px;
+}
+
+.stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 474px;
+  height: 440px;
+  transform: scale(calc(416 / 474));
+  transform-origin: top left;
+}
+
+.mascot {
+  position: absolute;
+}
+
+@media (max-width: 807px) {
+  .scene {
+    top: -119px;
+  }
+}

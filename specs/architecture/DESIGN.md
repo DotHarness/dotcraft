@@ -2091,16 +2091,19 @@ What's new, so the feature reads as the release's headline rather than a tip.
   `--text-secondary`. The Feature tips note sits at the column's foot in
   `--text-tertiary`, above a full-width primary action and a full-width ghost
   Release notes.
-- The 380px right column is media at full height: a capture of the feature's real
-  UI on the gradient field, cropped by the column's edges so it reads as a window
-  into the app. The capture is rendered at each screen density at the size it
-  shows, so its text is never resampled on screen. The product's mascot is
-  mounted live in its place in the capture
-  and held at the feature's signature moment, so the media stays true to the
-  person's mascot and theme.
+- The 380px right column is media at full height: the feature's real UI on the
+  gradient field, cropped by the column's edges so it reads as a window into the
+  app. It is mounted inert with sample content where the UI can stand alone, so it
+  follows the person's theme and language and plays its own entrance once. Otherwise
+  it is a capture rendered at each screen density at the size it shows, so its text
+  is never resampled on screen.
+- The memory journal's letter drops into its envelope and is sealed above a sheet
+  of the journal. The conductor's capture has the person's mascot mounted live in its
+  place and held with the baton raised.
 - Close sits on the media, as in the other forms.
 - In a window too narrow for both columns, the dialog stacks into one 440px column
-  with the media as a 240px band on top, the capture at the same size.
+  with the media as a 240px band on top that keeps the feature's signature element
+  in view.
 
 ### Interactive tool UI
 

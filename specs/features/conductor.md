@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.22.0 |
+| **Version** | 0.23.0 |
 | **Status** | Draft |
-| **Date** | 2026-12-20 |
+| **Date** | 2026-12-22 |
 | **Parent Specs** | [Desktop Client](../clients/desktop-client.md) |
 
 The conductor is one Desktop conversation from which the person hands out and follows work across all of their projects. It hands each piece of work to an ordinary chat in the project that owns it, follows that work, and reports back, so the person talks to one place instead of switching between project chats. The conductor is a role, not a persona: it has no name of its own to set and no appearance of its own to customize. The thread tools it uses to start, follow, and stop chats belong to [Desktop Runtime Thread Tools](../clients/desktop-client.md#514-desktop-runtime-thread-tools) and are available to every Desktop chat.
@@ -62,7 +62,7 @@ The conductor is one Desktop conversation from which the person hands out and fo
 The conductor's Desktop space is its own conversation. Its followed chats can be viewed beside it without replacing that conversation.
 
 - **Entry.** One sidebar destination labelled Conductor with the baton glyph, pinned by default and movable to More like any destination.
-- **Guide.** Once the person has opened at least three local projects in the past seven days, Desktop introduces the conductor with a [feature guide](../clients/desktop-client.md#69-feature-guides) beside its pinned sidebar entry: the person's mascot holding the baton on the guide's band, with "Run all your projects from one chat" and a Meet the conductor action that opens the conductor. Release 0.18.0 features the conductor in What's new instead, for people who update to it: Meet the conductor over the same promise, beside a capture of a conductor chat where the person's mascot on the Composer raises the glowing baton and the clef rises above it, with a Try it out action that opens the conductor.
+- **Guide.** Once the person has opened at least three local projects in the past seven days, Desktop introduces the conductor with a [feature guide](../clients/desktop-client.md#69-feature-guides) beside its pinned sidebar entry: the person's mascot holding the baton on the guide's band, with "Run all your projects from one chat" and a Meet the conductor action that opens the conductor.
 - **Opening.** Selecting the entry opens the conductor. On entering, Desktop records the location it left, including its workspace.
 - **Sidebar.** The sidebar stays the ordinary one while the conductor is open: `Conductor` is marked active among the pinned destinations and the lower region keeps the thread list, so opening the conductor changes nothing about how the sidebar reads. The conductor's own view lives in its Detail Panel.
 - **Follow from the sidebar.** While the conductor exists and is not paused, right-clicking a thread row it does not follow offers `Follow`. It sends the conductor a message from the person that mentions the chat and asks to follow it, as if typed in its Composer, and the conductor follows the chat with `FollowThread`. The person stays where they are, and a toast confirms the message was sent unless the conductor is the open conversation. A busy conductor takes the message after its current Turn. Subagent threads do not offer it.

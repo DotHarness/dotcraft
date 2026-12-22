@@ -1,5 +1,7 @@
-import { useCallback, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react'
 import { useT } from '../../contexts/LocaleContext'
+import { useFeatureGuideStore } from '../../stores/featureGuideStore'
+import { useUIStore } from '../../stores/uiStore'
 import type { DreamsSettings } from '../settings/panels/memory/useDreamsSettings'
 import { SettingsBreadcrumb } from '../settings/SettingsBreadcrumb'
 import { SettingsPanelShell } from '../settings/SettingsPanelShell'
@@ -35,18 +37,23 @@ export function MemorySettings({ memoryAvailable, dreamsAvailable, configAvailab
     reloadStores()
     reloadRuns()
   }, [reloadStores, reloadRuns]))
-  const [page, setPage] = useState<PolicySetting | 'journal' | null>(null)
+  const [page, setPage] = useState<PolicySetting | null>(null)
+  const journalOpen = useUIStore((state) => state.memoryJournalOpen) && memoryAvailable
   const rootRef = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
     const scroller = rootRef.current?.closest('main')
     if (scroller) scroller.scrollTop = 0
-  }, [page])
+  }, [page, journalOpen])
+
+  useEffect(() => {
+    if (journalOpen) useFeatureGuideStore.getState().settle('memoryJournal')
+  }, [journalOpen])
 
   const back = (): void => setPage(null)
 
   const content = (): JSX.Element => {
-    if (page === 'journal') {
+    if (journalOpen) {
       return (
         <JournalPage
           stores={stores}
@@ -56,7 +63,7 @@ export function MemorySettings({ memoryAvailable, dreamsAvailable, configAvailab
           memoryEnabled={memoryEnabled}
           workspacePath={workspacePath}
           canTurnOn={dreamsAvailable && configAvailable && memoryEnabled}
-          onBack={back}
+          onBack={() => useUIStore.setState({ memoryJournalOpen: false })}
         />
       )
     }
@@ -74,7 +81,7 @@ export function MemorySettings({ memoryAvailable, dreamsAvailable, configAvailab
     }
     return (
       <div className={styles.stack}>
-        {stores.value && runs.status !== 'loading' ? <JournalCard stores={stores.value} runs={runs.value ?? []} running={tidying.running} onOpen={() => setPage('journal')} /> : null}
+        {stores.value && runs.status !== 'loading' ? <JournalCard stores={stores.value} runs={runs.value ?? []} running={tidying.running} onOpen={() => useUIStore.setState({ memoryJournalOpen: true })} /> : null}
         {children}
         {configClient && policy.value ? <PolicyGroup client={configClient} state={policy.value} onEdit={setPage} onChanged={policy.reload} /> : null}
         {policy.status === 'error' ? <SettingsTroubleNotice message={policy.error} /> : null}

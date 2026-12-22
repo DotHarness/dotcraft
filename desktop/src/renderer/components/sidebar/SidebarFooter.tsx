@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useT } from '../../contexts/LocaleContext'
 import { useUIStore } from '../../stores/uiStore'
 import { prefetchSettings } from '../../core/coreMainViewRoutes'
+import { MemoryJournalFeatureGuide } from '../featureGuides/MemoryJournalFeatureGuide'
 import {
   SIDEBAR_NAV_BORDER_INACTIVE,
   SIDEBAR_NAV_ICON_SLOT,
@@ -12,8 +13,9 @@ import { SidebarNavIcon } from './SidebarNavIcon'
 import { ShortcutBadge } from '../ui/ShortcutBadge'
 import { ACTION_SHORTCUTS } from '../ui/shortcutKeys'
 
-export function SidebarFooter(): JSX.Element {
+export function SidebarFooter({ showFeatureGuides = false }: { showFeatureGuides?: boolean }): JSX.Element {
   const t = useT()
+  const anchorName = `--dc-settings-${useId()}`
   const settingsActive = useUIStore((state) => state.settingsOpen)
   const openSettings = useUIStore((state) => state.openSettings)
   const [settingsRowActive, setSettingsRowActive] = useState(false)
@@ -42,6 +44,7 @@ export function SidebarFooter(): JSX.Element {
         style={{
           ...SIDEBAR_NAV_ROW_OUTER,
           ...SIDEBAR_NAV_BORDER_INACTIVE,
+          anchorName,
           background: settingsActive
             ? 'var(--sidebar-control-active)'
             : settingsRowActive
@@ -62,6 +65,7 @@ export function SidebarFooter(): JSX.Element {
         </span>
         {settingsRowActive && <ShortcutBadge shortcut={ACTION_SHORTCUTS.settings} />}
       </button>
+      {showFeatureGuides && <MemoryJournalFeatureGuide anchorName={anchorName} />}
     </div>
   )
 }

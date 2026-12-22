@@ -70,7 +70,7 @@ export function Sidebar({
         openingWorkspacePath={workspaceOpening ? workspacePath : undefined}
       />
 
-      <SidebarFooter />
+      <SidebarFooter showFeatureGuides={showFeatureGuides} />
       <SpaceDialogHost />
     </div>
   )

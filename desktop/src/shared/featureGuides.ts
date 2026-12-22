@@ -1,6 +1,6 @@
 import { compareVersions, parseDotCraftVersion } from './sshMachineRemote'
 
-const FEATURE_GUIDE_IDS = ['creator', 'subagentModels', 'findOutWhy', 'worktrees', 'environments', 'sideChat', 'autoCompact', 'conductor', 'conductorModel', 'spaces', 'liveTranscription'] as const
+const FEATURE_GUIDE_IDS = ['creator', 'subagentModels', 'findOutWhy', 'worktrees', 'environments', 'sideChat', 'autoCompact', 'conductor', 'conductorModel', 'spaces', 'memoryJournal', 'liveTranscription'] as const
 
 export type FeatureGuideId = (typeof FEATURE_GUIDE_IDS)[number]
 
@@ -18,6 +18,7 @@ const FEATURE_GUIDE_MOMENTS: Record<FeatureGuideId, FeatureGuideMoment> = {
   conductor: 'readiness',
   conductorModel: 'readiness',
   spaces: 'readiness',
+  memoryJournal: 'readiness',
   liveTranscription: 'hint'
 }
 
@@ -47,12 +48,14 @@ export interface FeatureGuidesSettings {
 
 export const SUBAGENT_MODELS_MIN_CHATS = 2
 
+export type ReleaseFeature = Extract<FeatureGuideId, 'conductor' | 'memoryJournal'>
+
 export interface ReleaseSpotlight {
   version: string
-  feature: FeatureGuideId
+  feature: ReleaseFeature
 }
 
-export const RELEASE_SPOTLIGHT: ReleaseSpotlight = { version: '0.18.0', feature: 'conductor' }
+export const RELEASE_SPOTLIGHT: ReleaseSpotlight = { version: '0.23.0', feature: 'memoryJournal' }
 
 export const CONDUCTOR_GUIDE_MIN_PROJECTS = 3
 const CONDUCTOR_GUIDE_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000

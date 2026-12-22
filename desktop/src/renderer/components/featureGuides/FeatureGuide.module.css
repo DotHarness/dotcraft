@@ -281,27 +281,6 @@
   background-size: cover;
 }
 
-.releaseScene {
-  position: absolute;
-  top: 56px;
-  left: 16px;
-  width: 416px;
-}
-
-.releaseStage {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 474px;
-  height: 440px;
-  transform: scale(calc(416 / 474));
-  transform-origin: top left;
-}
-
-.releaseMascot {
-  position: absolute;
-}
-
 @media (max-width: 807px) {
   :global(.dc-modal).release {
     --dc-modal-width: 440px;
@@ -315,10 +294,6 @@
   .releaseMedia {
     grid-row: 1;
     height: 240px;
-  }
-
-  .releaseScene {
-    top: -119px;
   }
 
   .releaseText {

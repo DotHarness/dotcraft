@@ -116,6 +116,7 @@ export interface UIState extends ProjectThreadNavigationState {
   settingsOpen: boolean
   pluginCatalogSurface: PluginCatalogSurface
   browserDownloadHistoryOpen: boolean
+  memoryJournalOpen: boolean
   activeSettingsTab: SettingsTab
   environmentSettingsTarget: EnvironmentSettingsTarget | null
   selectedChannelKey: SelectedChannelKey
@@ -158,6 +159,7 @@ interface UIStore extends UIState, ProjectThreadNavigationActions {
   /** Navigating the main view also closes Settings. */
   setActiveMainView(view: ActiveMainView): void
   openSettings(tab?: SettingsTab): void
+  openMemoryJournal(): void
   setPluginCatalogSurface(surface: PluginCatalogSurface): void
   goToNewChat(options?: { workspacePath?: string; clearDraft?: boolean }): void
   setActiveSettingsTab(tab: SettingsTab): void
@@ -245,6 +247,7 @@ export const useUIStore = create<UIStore & InternalState>((set, get) => ({
   settingsOpen: false,
   pluginCatalogSurface: 'plugins',
   browserDownloadHistoryOpen: false,
+  memoryJournalOpen: false,
   activeSettingsTab: 'general',
   environmentSettingsTarget: null,
   selectedChannelKey: null,
@@ -285,8 +288,13 @@ export const useUIStore = create<UIStore & InternalState>((set, get) => ({
 
   openSettings(tab) {
     set(tab
-      ? { settingsOpen: true, activeSettingsTab: normalizeSettingsTab(tab), browserDownloadHistoryOpen: false }
+      ? { settingsOpen: true, activeSettingsTab: normalizeSettingsTab(tab), browserDownloadHistoryOpen: false, memoryJournalOpen: false }
       : { settingsOpen: true })
+  },
+
+  openMemoryJournal() {
+    get().openSettings('personalization')
+    set({ memoryJournalOpen: true })
   },
 
   setPluginCatalogSurface(surface) {
@@ -305,7 +313,7 @@ export const useUIStore = create<UIStore & InternalState>((set, get) => ({
   },
 
   setActiveSettingsTab(tab) {
-    set({ activeSettingsTab: normalizeSettingsTab(tab), browserDownloadHistoryOpen: false })
+    set({ activeSettingsTab: normalizeSettingsTab(tab), browserDownloadHistoryOpen: false, memoryJournalOpen: false })
   },
 
   openEnvironmentSettings(request) {
@@ -313,6 +321,7 @@ export const useUIStore = create<UIStore & InternalState>((set, get) => ({
       environmentSettingsTarget: { ...request, returnsToCaller: !state.settingsOpen },
       activeSettingsTab: 'worktrees',
       browserDownloadHistoryOpen: false,
+      memoryJournalOpen: false,
       settingsOpen: true
     }))
   },

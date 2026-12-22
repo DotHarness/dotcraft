@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.22.2 |
+| **Version** | 0.23.0 |
 | **Status** | Living |
 | **Date** | 2026-12-22 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
@@ -1175,6 +1175,7 @@ Desktop introduces a few signature features when they become useful, never on fi
 | Conductor model | Readiness | the person opens the model picker in the conductor while it inherits the main model. The coachmark opens Space settings for that conductor | the person chooses a custom conductor model or takes the guide action |
 | Conductor | Readiness | three or more local projects were opened in the last seven days. Checked at the pause after switching projects, never at app start. Shows beside the pinned Conductor entry, never while it is in More, and its action opens the [conductor](../features/conductor.md#6-desktop-surfaces) | the conductor has been opened |
 | Spaces | Readiness | the person is in the conductor for every project, it has replied at least once, it is not paused, and no space exists. Shows under the conversation's title, whose menu offers `New space`, and its action opens [New space](../features/conductor.md#7-spaces) | a space exists or the guide action is taken |
+| Memory journal | Readiness | a turn of the current chat that saved a memory ends. Shows beside Settings in the sidebar with the names of the memories just saved, and its action opens the [memory journal](../features/memory-journal.md) | the memory journal has been opened |
 | Worktrees | Readiness | a new chat's composer in a local Git project can start in a worktree while another chat in that project is running, and no chat there has used a worktree. Shows above the Work locally control, and its action switches the new chat to a worktree | a new chat is switched to a worktree, or a chat in the project uses one |
 | Environments | Readiness | a new chat in a local Git project is set to start in a worktree, a chat there has already used a worktree, and the project has no environment. Shows above the Environment control, and its action opens environment setup | a project with an environment is seen |
 | Auto-compact | Readiness | an idle chat is set to Auto, Settings' Auto-compact at is Auto, the chat's Auto window is above 400K and at most 1M, and the chat holds 200K to 300K tokens. Shows above the composer's context ring, and its action sets the chat to 400K with a toast that offers Undo | any chat picks an auto-compact size |
@@ -1187,6 +1188,7 @@ Desktop introduces a few signature features when they become useful, never on fi
 - Readiness, friction, and release guides never show during the app session in which feature guides were first initialized, and at most one of them shows per local day. A new installation therefore never sees What's new for the release it installed.
 - A hint guide is exempt from the first-session hold, the daily limit and the showing limits below, because it labels a control the person is already using. It gives up its slot when its moment passes unanswered.
 - A guide shows at most twice. Its primary action settles it. Closing it any other way lets it return once, no sooner than seven days later. What's new is the exception: it shows once per release, because it announces that release.
+- Each release that features something names one feature. Release 0.23.0 features the [memory journal](../features/memory-journal.md), whose action opens the journal page in Settings. The [conductor](../features/conductor.md) stays available for a later release, and until then only its own guide introduces it.
 - Showing What's new settles the featured feature's own guide, so the feature is not introduced twice. What's new still shows when that guide is already settled, because it announces the release, not the feature.
 - Help › **What's New** opens the What's new modal on demand, even when it has already been shown or Feature tips is turned off, without changing guide state.
 - A guide whose settling condition becomes true is settled, whether or not it has shown.

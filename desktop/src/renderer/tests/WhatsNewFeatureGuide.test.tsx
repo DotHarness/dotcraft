@@ -4,10 +4,10 @@ import { RELEASE_SPOTLIGHT, normalizeFeatureGuides, type FeatureGuidesSettings }
 import { WhatsNewFeatureGuide } from '../components/featureGuides/WhatsNewFeatureGuide'
 import { LocaleProvider } from '../contexts/LocaleContext'
 import { useFeatureGuideStore } from '../stores/featureGuideStore'
+import { useUIStore } from '../stores/uiStore'
 import { installDesktopApiMock } from './desktopApiMock'
 
 const openExternal = vi.fn(async () => {})
-Element.prototype.getAnimations ??= () => []
 
 function setup(
   settings: FeatureGuidesSettings,
@@ -38,6 +38,7 @@ function renderGuide(): void {
 afterEach(() => {
   cleanup()
   useFeatureGuideStore.setState(useFeatureGuideStore.getInitialState())
+  useUIStore.setState(useUIStore.getInitialState())
   openExternal.mockClear()
 })
 
@@ -60,6 +61,14 @@ it('introduces the release feature once to an installation that updated', async 
   renderGuide()
   await act(async () => {})
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('opens the memory journal in Settings from its action', async () => {
+  setup(normalizeFeatureGuides({ initializedAt: 0 }), false)
+  renderGuide()
+  fireEvent.click(await screen.findByRole('button', { name: 'Try it out' }))
+  expect(useFeatureGuideStore.getState().active).toBeNull()
+  expect(useUIStore.getState()).toMatchObject({ settingsOpen: true, activeSettingsTab: 'personalization', memoryJournalOpen: true })
 })
 
 it('records the release a new installation started on instead of introducing it', async () => {

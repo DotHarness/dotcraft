@@ -7,14 +7,12 @@ import { CONDUCTOR_OUTFIT } from '../conductor/conductorOutfit'
 import { useConductor } from '../conductor/conductorThread'
 import { DesktopPluginPersonalMascot } from '../desktopPlugins/DesktopPluginPersonalMascot'
 import { useConnectionStore } from '../../stores/connectionStore'
-import { useConversationStore } from '../../stores/conversationStore'
 import { useFeatureGuideStore } from '../../stores/featureGuideStore'
 import { enterSpace } from '../../stores/spaceStore'
-import { useTransientOverlayStore } from '../../stores/transientOverlayStore'
-import { useUIStore } from '../../stores/uiStore'
 import { useWorkspaceProjectsStore } from '../../stores/workspaceProjectsStore'
 import { FeatureGuideCoachmark, FeatureGuideMedia } from './FeatureGuide'
 import styles from './FeatureGuide.module.css'
+import { useSidebarGuide } from './useSidebarGuide'
 
 const GUIDE_ID = 'conductor'
 
@@ -69,38 +67,13 @@ export function ConductorGuideCard({ onPrimary, onClose, style, className }: {
 export function ConductorFeatureGuide({ anchorName }: { anchorName: string }): JSX.Element | null {
   const ready = useConductorGuideReady()
   const opened = useConductor() !== null
-  const enabled = useFeatureGuideStore((state) => state.settings?.enabled === true)
-  const active = useFeatureGuideStore((state) => state.active)
-  const idle = useConversationStore((state) => state.turnStatus === 'idle')
-  const sidebarAvailable = useUIStore((state) => !state.sidebarCollapsed && !state.settingsOpen)
-  const overlayOpen = useTransientOverlayStore((state) => state.topDepth > 0)
-  const eligible = enabled && idle && sidebarAvailable && !overlayOpen && !opened && (active === GUIDE_ID || (active === null && ready))
+  const visible = useSidebarGuide(GUIDE_ID, ready, !opened)
 
   useEffect(() => {
     if (opened) useFeatureGuideStore.getState().settle(GUIDE_ID)
   }, [opened])
 
-  useEffect(() => {
-    if (!eligible) return
-    const closeIfActive = (): void => {
-      const state = useFeatureGuideStore.getState()
-      if (state.active === GUIDE_ID) state.close(GUIDE_ID, false)
-    }
-    const sync = (): void => {
-      if (document.hidden) closeIfActive()
-      else useFeatureGuideStore.getState().request(GUIDE_ID)
-    }
-    let mounted = true
-    queueMicrotask(() => { if (mounted) sync() })
-    document.addEventListener('visibilitychange', sync)
-    return () => {
-      mounted = false
-      document.removeEventListener('visibilitychange', sync)
-      closeIfActive()
-    }
-  }, [eligible])
-
-  if (!eligible || active !== GUIDE_ID) return null
+  if (!visible) return null
   const close = (acted: boolean): void => useFeatureGuideStore.getState().close(GUIDE_ID, acted)
   return createPortal(
     <ConductorGuideCard
