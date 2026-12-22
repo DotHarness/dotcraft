@@ -74,8 +74,6 @@ export const MESSAGES_JA: Catalog = {
   'wake.task.waitingForInput': 'バックグラウンドタスクが入力待ち: {{label}}',
   'chat.thinking': '考え中',
   'chat.loadingOlder': '以前のメッセージを読み込み中',
-  'activity.working': '処理中',
-  'activity.workingFor': '{{duration}}処理中',
   'activity.worked': '処理済み',
   'activity.workedFor': '処理時間: {{duration}}',
   'activity.workFailed': 'このターンの処理内容を読み込めませんでした。',

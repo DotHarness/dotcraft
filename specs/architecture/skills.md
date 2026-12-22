@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.16.1 |
+| **Version** | 0.22.2 |
 | **Status** | Living |
-| **Date** | 2026-12-01 |
+| **Date** | 2026-12-22 |
 
 Purpose: define the durable architecture for DotCraft Skills, including discovery, prompt loading,
 authoring, installation, client access, and remote use.
@@ -140,6 +140,14 @@ materialization adds a `<skill>` block with the name and path of each of its ena
 same form as a `skillRef`, after a statement that the user selected the plugin. A mention of a
 missing or disabled plugin keeps only the statement.
 
+### 4.3 After compaction
+
+Compaction drops the instructions `SkillView` returned, so the restored context includes the Skills it
+loaded successfully that are still enabled and permitted by the thread's Skill policy, most recent first,
+in the form §6 defines. The model is told to keep following their guidelines without repeating one-time setup. Each Skill is cut to 5,000
+tokens, with a pointer to its `SKILL.md`, and together they take at most 25,000 tokens; a Skill that does
+not fit is left out and can be loaded again.
+
 ## 5. Authoring and changing Skills
 
 The Agent creates and changes Skills with the general file and shell tools, under those tools' path
@@ -185,8 +193,10 @@ whose changes can be reviewed like a file edit. The Skill name opens that Skill.
 ## 6. Agent tool
 
 `SkillView(name)` is always part of the Core Skill surface. It returns the instruction body of the
-resolved `SKILL.md` without frontmatter. It does not expose supporting-file listings. A disabled or
-policy-excluded Skill is refused.
+resolved `SKILL.md` without frontmatter, preceded by the line
+`Base directory for this skill: <absolute directory>`, so the model can resolve the relative paths the
+body uses. Always-loaded Skills carry the same line in the prompt. It does not expose supporting-file
+listings. A disabled or policy-excluded Skill is refused.
 
 ## 7. Installation and removal
 

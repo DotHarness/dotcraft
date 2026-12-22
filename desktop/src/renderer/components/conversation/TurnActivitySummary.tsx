@@ -18,6 +18,7 @@ import { useSubAgentLookup } from '../../hooks/useSubAgentLookup'
 import { findSubAgentChild } from '../../utils/subAgentIdentity'
 import { settledSubAgentWake, taskWakeLabel, taskWakeShowLabel } from './taskWakeDisplay'
 import { TaskWakeIcon } from './TaskWakeIcon'
+import { WakeLine } from './ResponseLeadingTurn'
 import styles from './TurnActivitySummary.module.css'
 
 export interface TurnActivityDisclosureState {
@@ -80,7 +81,6 @@ export function TurnActivityFold({
 interface TurnActivitySummaryProps {
   status: TurnActivityStatus
   collapsible?: boolean
-  showHeader?: boolean
   children?: ReactNode | ((state: { open: boolean; expanded: boolean }) => ReactNode)
   renderBody?: (state: TurnActivityDisclosureState) => ReactNode
   threadId: string
@@ -105,7 +105,7 @@ function SubAgentTurnActivitySummary(props: TurnActivitySummaryProps): JSX.Eleme
     subAgentThreadId={child?.childThreadId} />
 }
 
-function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, status, collapsible = false, showHeader, taskWake, subAgentThreadId, responseTurnIds, children, renderBody }: TurnActivitySummaryProps): JSX.Element {
+function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, status, collapsible = false, taskWake, subAgentThreadId, responseTurnIds, children, renderBody }: TurnActivitySummaryProps): JSX.Element {
   const locale = useLocale()
   const byUser = useTurnStopStore(state => state.requested.has(turnStopKey(threadId, turnId)))
   const projectKey = useWorkspaceProjectsStore((state) => state.foregroundProjectId)
@@ -116,7 +116,8 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
   const stopAnchor = useRef<(() => void) | undefined>(undefined)
   useLayoutEffect(() => () => stopAnchor.current?.(), [identity])
   const open = !collapsible || expanded
-  const headerVisible = showHeader ?? (status !== 'working' || taskWake != null)
+  const showsTiming = collapsible || status === 'stopped'
+  const headerVisible = showsTiming || taskWake != null
   const revealNonce = useToolCallRevealTarget((target) =>
     target.threadId === threadId && (target.turnId === turnId || responseTurnIds?.includes(target.turnId)) ? target.nonce : null)
   const mounted = useRef({ identity, body: open })
@@ -126,9 +127,8 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
   useEffect(() => {
     if (revealNonce != null) useTurnActivityDisclosureStore.getState().setExpanded(identity, true)
   }, [identity, revealNonce])
-  const elapsed = status === 'working' ? undefined : getActivityElapsedMs(startedAt, completedAt)
-  const key = status === 'stopped' ? byUser ? 'conversation.stopped' : 'conversation.interrupted'
-    : status === 'working' ? 'conversation.working' : 'conversation.worked'
+  const elapsed = getActivityElapsedMs(startedAt, completedAt)
+  const key = status !== 'stopped' ? 'conversation.worked' : byUser ? 'conversation.stopped' : 'conversation.interrupted'
   const hasDuration = elapsed != null
   const label = translate(locale, hasDuration ? `${key}${status === 'stopped' ? 'After' : 'For'}` : key,
     { duration: elapsed == null ? '' : formatActivityDuration(elapsed, locale) })
@@ -150,8 +150,8 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
         onClick={() => { if (canOpen && taskId) openBackgroundTask(threadId, taskWake.kind, taskId, translate(locale, 'workflow.tab'), subAgentThreadId, { label: taskWake.label, status: taskWake.status, presenter }) }}
       >
         {taskWake.kind === 'subagent' && taskWake.label
-          ? <RobotAvatar name={taskWake.label} size={14} />
-          : <TaskWakeIcon kind={taskWake.kind} presenter={presenter} size={13} strokeWidth={1.8} />}
+          ? <RobotAvatar name={taskWake.label} size={16} />
+          : <TaskWakeIcon kind={taskWake.kind} presenter={presenter} size={16} strokeWidth={1.6} />}
       </button>
     </ActionTooltip>
   ) : null
@@ -160,7 +160,9 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
   return <div className={styles.summary} data-header={headerVisible ? 'true' : undefined}>
     <div className={styles.headerSlot} data-visible={headerVisible ? 'true' : undefined} aria-hidden={!headerVisible || undefined}>
       <div className={styles.headerSlotContent}>
-        {headerVisible ? (
+        {!showsTiming ? (
+          taskWake ? <WakeLine threadId={threadId} wake={taskWake} subAgentThreadId={subAgentThreadId} /> : null
+        ) : (
           collapsible && hasContent ? (
             <div className={styles.header}>
               {originButton}
@@ -181,7 +183,7 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
           ) : (
             <div className={styles.header} role="status" aria-label={accessibleName}>{originButton}{labelContent}</div>
           )
-        ) : null}
+        )}
       </div>
     </div>
     {renderBody ? (

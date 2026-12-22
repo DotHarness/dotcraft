@@ -278,9 +278,10 @@ resting frame while focused or typing, and the caret is the focus cue. No field 
   run of turns that hold only identical errors, only the latest shows.
 - A background task notification (`triggerKind` `terminal` or `subagent`, or `workflow` with a
   `triggerStatus`) is never a user message. When it starts a turn, the turn has no user message and
-  its **Worked for** row starts with the task kind's icon; its accessible name says how the task
-  ended, in Desktop's wording. A subagent mailbox message adds no user message. When it starts a turn, the
-  **Worked for** row starts with the subagent icon and its accessible name uses Desktop's wording
+  opens with a line carrying the task kind's icon and how the task ended, in Desktop's wording. Once
+  the work folds or the turn stops, the **Worked for** or stopped row takes that line's place, keeping
+  the icon and the wording as its accessible name. A subagent mailbox message adds no user message. When it starts a turn, the
+  same line shows the subagent icon and Desktop's wording
   for the sender in `triggerLabel` with no ending status, and when it continues a response it adds nothing. When the turn continues a response, the origin is a line inside the
   response's process instead, and a subagent ending uses the subagent ending line described next. A subagent notification drained into a running turn adds its own line
   at its place naming the subagent and whether it finished or was interrupted, in Desktop's wording.

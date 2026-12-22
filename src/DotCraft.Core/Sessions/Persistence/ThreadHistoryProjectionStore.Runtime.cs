@@ -147,6 +147,32 @@ internal sealed partial class ThreadHistoryProjectionStore
         return items;
     }
 
+    public async Task<IReadOnlyList<SessionItem>> ReadToolCallsAndResultsAsync(
+        string threadId,
+        string rolloutPath,
+        string toolName,
+        CancellationToken ct)
+    {
+        await EnsureCurrentAsync(threadId, rolloutPath, ct).ConfigureAwait(false);
+        using var connection = stateDatabase.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT item_json FROM thread_items
+            WHERE thread_id = $thread_id AND summary_call_id IN (
+                SELECT summary_call_id FROM thread_items
+                WHERE thread_id = $thread_id AND summary_kind = $kind AND summary_tool_name = $name)
+            ORDER BY rollout_ordinal
+            """;
+        command.Parameters.AddWithValue("$thread_id", threadId);
+        command.Parameters.AddWithValue("$kind", (int)ThreadSummaryKind.ToolCall);
+        command.Parameters.AddWithValue("$name", toolName);
+        using var reader = command.ExecuteReader();
+        var items = new List<SessionItem>();
+        while (reader.Read())
+            items.Add(DeserializeItem(reader.GetString(0)));
+        return items;
+    }
+
     public async Task<ThreadHistoryAggregates> ReadAggregatesAsync(
         string threadId,
         string rolloutPath,

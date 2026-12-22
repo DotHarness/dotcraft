@@ -4,6 +4,7 @@ using DotCraft.Configuration;
 using DotCraft.Context;
 using DotCraft.Context.Compaction;
 using DotCraft.Context.WorldState;
+using DotCraft.Skills;
 using Microsoft.Extensions.AI;
 
 namespace DotCraft.Sessions;
@@ -55,9 +56,27 @@ public sealed partial class SessionService
         if (thread.Source.SubAgent != null
             && previous.LastOrDefault(message => ThreadContextItems.IsKind(message, clientContextKind)) is { } inherited)
             items.Add(inherited.Clone());
+        if (await BuildInvokedSkillsReminderAsync(thread, carrier, ct) is { } skills)
+            items.Add(skills);
         if (turnContinues && BuildCompactionTaskListReminder(thread, turnId, carrier) is { } taskList)
             items.Add(taskList);
         return update with { Items = items };
+    }
+
+    private async Task<ChatMessage?> BuildInvokedSkillsReminderAsync(
+        SessionThread thread, ThreadContextCarrier carrier, CancellationToken ct)
+    {
+        // Memory keeps only recent Turns, and the running Turn may not be stored yet.
+        var stored = thread.Ephemeral ? [] : await persistence.ReadToolCallsAndResultsAsync(thread.Id, InvokedSkillsReminder.ToolName, ct);
+        _runtimeRegistry.TryGetRuntime(thread.Id, out var runtime);
+        var loader = runtime?.SkillCatalogLoader ?? agentFactory.RuntimeContext.SkillsLoader;
+        var skills = InvokedSkillsReminder.LoadedNames([.. stored, .. thread.Turns.SelectMany(static turn => turn.Items)])
+            .Where(name => loader.IsSkillEnabled(name) && thread.Configuration?.SkillsPolicy?.Permits(name) != false)
+            .Select(loader.LoadSkillBody)
+            .OfType<SkillsLoader.LoadedSkill>();
+        return InvokedSkillsReminder.Render(skills) is { } text
+            ? ThreadContextItems.Create(carrier, InvokedSkillsReminder.Kind, text)
+            : null;
     }
 
     private ChatMessage? BuildCompactionTaskListReminder(SessionThread thread, string turnId, ThreadContextCarrier carrier)

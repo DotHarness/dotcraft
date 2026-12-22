@@ -79,6 +79,7 @@ public sealed partial class SessionService
             SkillViewAvailable = IsToolAvailable(runtime?.LatestToolSnapshot, "SkillView"),
             ContextWindowTokens = (runtime?.ActiveCompactionPipeline ?? GetCompactionPipelineForThread(thread.Id, thread)).EffectiveContextWindow,
             SubAgentModels = ResolveSubAgentModels(thread.Id, turnId),
+            UnavailableMcpServers = runtime?.UnavailableMcpServers,
             ClientSurface = clientSurface
         };
 

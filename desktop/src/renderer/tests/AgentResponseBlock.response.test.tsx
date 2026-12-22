@@ -236,7 +236,7 @@ describe('AgentResponseBlock responses spanning turns', () => {
       </LocaleProvider>
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show the subagent' }))
+    fireEvent.click(screen.getByRole('button', { name: /helper/ }))
 
     expect(useSubAgentStore.getState().selectedChildByParent.get('thread-1')).toBe('helper-thread')
   })

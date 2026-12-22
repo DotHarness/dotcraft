@@ -374,7 +374,7 @@ public sealed partial class SkillsLoader
             if (skill == null)
                 continue;
 
-            parts.Add($"### Skill: {name}\n\n{skill.Content}");
+            parts.Add($"### Skill: {name}\n\n{skill.Instructions}");
         }
 
         return parts.Count > 0 ? string.Join("\n\n---\n\n", parts) : string.Empty;
@@ -680,7 +680,11 @@ public sealed partial class SkillsLoader
         return match.Success ? content[match.Length..].Trim() : content;
     }
 
-    public sealed record LoadedSkill(string Name, string Content, string Path, string Source, string? PluginId);
+    public sealed record LoadedSkill(string Name, string Content, string Path, string Source, string? PluginId)
+    {
+        public string Instructions =>
+            $"Base directory for this skill: {System.IO.Path.GetDirectoryName(Path)}\n\n{Content}";
+    }
 
     public sealed class SkillInfo
     {

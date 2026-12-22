@@ -148,6 +148,27 @@ public sealed partial class ThreadPrivateMcpSessionTests
     }
 
     [Fact]
+    public async Task ServerThatFailsToConnect_IsReportedToTheModelOnce()
+    {
+        var client = new ReplyClient();
+        await using var harness = await Harness.CreateAsync(chatClient: client, server: new McpServerConfig
+        {
+            Name = "broken-server", Command = "dotcraft-missing-mcp-command"
+        });
+        var thread = await harness.StartAsync();
+        var manager = (await harness.Sessions.GetEffectiveMcpRuntimeAsync(thread.Id))!;
+        await manager.EnsureServerReadyAsync("broken-server");
+
+        for (var turn = 0; turn < 2; turn++)
+        {
+            await foreach (var _ in harness.Sessions.SubmitInputAsync(thread.Id, "hello"))
+            {
+            }
+            Assert.Single(client.LastMessages, message => message.Text.Contains("broken-server"));
+        }
+    }
+
+    [Fact]
     public async Task ProfileOnlyTask_DoesNotStartInheritedServers()
     {
         await using var harness = await Harness.CreateAsync();
@@ -318,6 +339,8 @@ public sealed partial class ThreadPrivateMcpSessionTests
 
     private sealed class ReplyClient : IChatClient
     {
+        public IReadOnlyList<ChatMessage> LastMessages { get; private set; } = [];
+
         public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(new ChatResponse([new ChatMessage(ChatRole.Assistant, "ok")]));
@@ -325,6 +348,7 @@ public sealed partial class ThreadPrivateMcpSessionTests
         public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
             ChatOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
+            LastMessages = messages.ToArray();
             yield return new ChatResponseUpdate(ChatRole.Assistant, "ok");
             await Task.CompletedTask;
         }

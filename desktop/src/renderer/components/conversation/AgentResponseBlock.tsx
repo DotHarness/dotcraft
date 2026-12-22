@@ -501,7 +501,6 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
 
     if (showActivitySummary) {
       const summaryCollapsible = collapsesIntermediate && hasFoldableWork
-      const showSummaryHeader = summaryCollapsible || taskWake != null || activity.status === 'stopped'
       const hasSummaryBody = hasFoldableWork || previewTimeline.length > 0
       const lastTimelineEntry = previewTimeline.at(-1)
       const lastTimelineKind = lastTimelineEntry?.kind === 'pinned'
@@ -516,7 +515,6 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
           <TurnActivitySummary
             status={activity.status}
             collapsible={summaryCollapsible}
-            showHeader={showSummaryHeader}
             threadId={turn.threadId} turnId={turn.id}
             startedAt={responseStartedAt(leadingTurns, turn.startedAt)} completedAt={activity.completedAt}
             taskWake={taskWake}

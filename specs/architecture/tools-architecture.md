@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.20.0 |
+| Version | 0.22.2 |
 | Status | Living |
-| Date | 2026-12-15 |
+| Date | 2026-12-22 |
 | Scope | Agent tools, authority binding, execution, session projection, and interactive presentation |
 
 ## 1. Purpose
@@ -443,7 +443,7 @@ At Turn admission, each server whose Streamable HTTP startup or tool discovery r
 
 After a successful plugin contribution change, AppServer marks loaded active threads' MCP runtimes for background refresh and continues plugin finalization. Each thread coalesces refresh requests and reconciles its MCP connections independently of model Agent construction. MCP use waits for configuration reconciliation, not for all new servers to finish discovery. Subsequent Agent construction publishes the updated tool snapshot. Refresh startup does not occupy the thread command dispatcher, and thread release cancels and awaits its refresh work.
 
-Thread preparation starts uncached servers concurrently. Each startup attempt participates in at most one Turn's discovery window. Expiration omits pending tools without cancelling startup. Enabled server declarations participate in namespace collision resolution even while discovery is pending, so late arrivals cannot rename published tools. Explicit live operations wait for their target, not unrelated servers. Explicit inventory requests can discover the requested servers.
+Thread preparation starts uncached servers concurrently. Each startup attempt participates in at most one Turn's discovery window. Expiration omits pending tools without cancelling startup. Enabled server declarations participate in namespace collision resolution even while discovery is pending, so late arrivals cannot rename published tools. The model is told which permitted servers contribute no tools to the Turn, as captured at the end of the discovery window: still connecting, failed to connect, or requiring authentication. It receives names and reasons only, never error text, and an update only when they change. A server retrying after a failed startup stays reported as failed. Explicit live operations wait for their target, not unrelated servers. Explicit inventory requests can discover the requested servers.
 
 A workspace host can reuse recently discovered tool metadata across threads (32-entry in-memory LRU, at most 30 minutes). Each page's explicit TTL runs from receipt. The earliest expiry limits the whole catalog, and a nonpositive TTL prevents reuse. Without a TTL the host limit applies. Private results require the same effective credentials and a matching channel and user. Missing user identity prevents private catalog reuse. A usable catalog lets ordinary threads defer stdio launch and subagents also defer HTTP connections. Ordinary HTTP connections still start in the background. Keys isolate effective launch, origin and authentication inputs. Stale, changed, explicitly non-cacheable or invalidated catalogs cannot authorize calls. Each thread applies its own tool filters, visibility and approval policy. The catalog never shares invocation authority, live functions or leases.
 

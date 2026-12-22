@@ -2,6 +2,15 @@ using ModelContextProtocol.Client;
 
 namespace DotCraft.Mcp;
 
+public enum McpUnavailableReason
+{
+    Connecting,
+    Failed,
+    AuthenticationRequired
+}
+
+public sealed record UnavailableMcpServer(string Name, McpUnavailableReason Reason);
+
 public sealed partial class McpClientManager
 {
     private long _catalogRevision;
@@ -89,6 +98,35 @@ public sealed partial class McpClientManager
             // Discovery continues under the server's own timeout for subsequent Turns.
         }
     }
+
+    internal async Task<IReadOnlyList<UnavailableMcpServer>> ListUnavailableServersAsync(CancellationToken cancellationToken)
+    {
+        await _mutex.WaitAsync(cancellationToken);
+        try
+        {
+            return _servers.Values
+                .Where(static state => state.Status.Enabled && state.CachedCatalog is not { IsValid: true })
+                .Select(static state => (state.Config.Name, Reason: UnavailableReason(state)))
+                .Where(static server => server.Reason is not null)
+                .Select(static server => new UnavailableMcpServer(server.Name, server.Reason!.Value))
+                .OrderBy(static server => server.Name, StringComparer.Ordinal)
+                .ToArray();
+        }
+        finally
+        {
+            _mutex.Release();
+        }
+    }
+
+    // A server retrying after a failure stays failed, so its status does not alternate between Turns.
+    private static McpUnavailableReason? UnavailableReason(ServerRuntimeState state) => state.Status.StartupState switch
+    {
+        "starting" => state.HttpStartupRetries > 0 ? McpUnavailableReason.Failed : McpUnavailableReason.Connecting,
+        "error" => state.Status.AuthStatus == McpAuthenticationStatuses.NotLoggedIn
+            ? McpUnavailableReason.AuthenticationRequired
+            : McpUnavailableReason.Failed,
+        _ => null
+    };
 
     /// <summary>Startup failures are reported through server status, not thrown to the caller.</summary>
     public async Task EnsureServerReadyAsync(string serverName, CancellationToken cancellationToken = default)

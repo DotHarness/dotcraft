@@ -74,8 +74,6 @@ export const MESSAGES_ES: Catalog = {
   'wake.task.waitingForInput': 'Tarea en segundo plano esperando entrada: {{label}}',
   'chat.thinking': 'Pensando',
   'chat.loadingOlder': 'Cargando mensajes anteriores',
-  'activity.working': 'Trabajando',
-  'activity.workingFor': 'Trabajando durante {{duration}}',
   'activity.worked': 'Trabajo realizado',
   'activity.workedFor': 'Trabajó durante {{duration}}',
   'activity.workFailed': 'No se pudo cargar el trabajo de este turno.',

@@ -108,6 +108,93 @@ public sealed class SessionServiceManualCompactionTests : IDisposable
     }
 
     [Fact]
+    public async Task CompactThreadAsync_RestoresLoadedSkillsOnEveryCompactionAndAfterResume()
+    {
+        var skillDirectory = Directory.CreateDirectory(Path.Combine(_tempDir, "skills", "demo")).FullName;
+        File.WriteAllText(
+            Path.Combine(skillDirectory, "SKILL.md"),
+            "---\nname: demo\ndescription: Demo skill\n---\nDEMO_GUIDELINE " + new string('g', 40_000) + " DEMO_END");
+        var threadId = "";
+        for (var round = 0; round < 2; round++)
+        {
+            var mainChat = new SkillLoadingChatClient(loadSkill: round == 0);
+            var policies = new ThreadToolDispatchPolicyRegistry();
+            await using var agentFactory = CreateAgentFactory(
+                new SummaryChatClient("<summary>older context summary</summary>"),
+                toolProviders: [new SkillToolSource(new SkillsLoader(_tempDir))],
+                chatClient: mainChat,
+                toolDispatcher: new ToolDispatcher(policyEvaluator: policies));
+            var service = new SessionService(agentFactory, null, new SessionPersistenceService(new ThreadStore(_tempDir)),
+                new SessionGate(), toolDispatchPolicyRegistry: policies);
+            if (round == 0)
+                threadId = (await service.CreateThreadAsync(MakeIdentity())).Id;
+            else
+                await service.ResumeThreadAsync(threadId);
+
+            for (var i = 0; i < 4; i++)
+                await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent($"turn {i} " + new string('u', 1200))]));
+            Assert.Equal("partial", (await service.CompactThreadAsync(threadId)).Outcome);
+            await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("continue")]));
+
+            var restored = Assert.Single(mainChat.LastMessages, message => message.Text.Contains("DEMO_GUIDELINE"));
+            Assert.Contains(skillDirectory, restored.Text);
+            Assert.DoesNotContain("DEMO_END", restored.Text);
+        }
+    }
+
+    [Theory]
+    [InlineData("denied")]
+    [InlineData("disabled later")]
+    [InlineData("denied later")]
+    public async Task CompactThreadAsync_LeavesOutSkillsThatWereDeniedOrDisabled(string scenario)
+    {
+        var denied = scenario == "denied";
+        var denyDemo = new ThreadConfiguration { SkillsPolicy = new ThreadSkillsPolicy { Deny = ["demo"] } };
+        var skillDirectory = Directory.CreateDirectory(Path.Combine(_tempDir, "skills", "demo")).FullName;
+        File.WriteAllText(
+            Path.Combine(skillDirectory, "SKILL.md"),
+            "---\nname: demo\ndescription: Demo skill\n---\nDEMO_GUIDELINE");
+        var mainChat = new SkillLoadingChatClient(loadSkill: true);
+        var policies = new ThreadToolDispatchPolicyRegistry();
+        await using var agentFactory = CreateAgentFactory(
+            new SummaryChatClient("<summary>older context summary</summary>"),
+            toolProviders: [new SkillToolSource(new SkillsLoader(_tempDir))],
+            chatClient: mainChat,
+            toolDispatcher: new ToolDispatcher(policyEvaluator: policies));
+        var service = new SessionService(agentFactory, null, new SessionPersistenceService(new ThreadStore(_tempDir)),
+            new SessionGate(), toolDispatchPolicyRegistry: policies);
+        var thread = await service.CreateThreadAsync(MakeIdentity(), denied ? denyDemo : null);
+
+        for (var i = 0; i < 4; i++)
+            await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent($"turn {i} " + new string('u', 1200))]));
+        Assert.Equal(!denied, mainChat.LastMessages.SelectMany(message => message.Contents).OfType<FunctionResultContent>()
+            .Any(result => $"{result.Result}".Contains("DEMO_GUIDELINE")));
+        if (scenario == "disabled later")
+            agentFactory.RuntimeContext.SkillsLoader.SetDisabledSkills(["demo"]);
+        else if (scenario == "denied later")
+            await service.UpdateThreadConfigurationAsync(thread.Id, denyDemo);
+        Assert.Equal("partial", (await service.CompactThreadAsync(thread.Id)).Outcome);
+        await DrainAsync(service.SubmitInputAsync(thread.Id, [new TextContent("continue")]));
+
+        Assert.DoesNotContain(mainChat.LastMessages, message => message.Text.Contains("DEMO_GUIDELINE"));
+    }
+
+    [Fact]
+    public void LoadedNames_IgnoresAnotherTurnsResultWithTheSameCallId()
+    {
+        SessionItem Item(string turnId, object payload) => new() { TurnId = turnId, Payload = payload };
+        ToolCallPayload SkillView(string name) =>
+            new() { CallId = "call_0", ToolName = "SkillView", Arguments = new() { ["name"] = name } };
+
+        Assert.Equal(["loaded"], InvokedSkillsReminder.LoadedNames([
+            Item("turn_1", SkillView("failed")),
+            Item("turn_1", new ToolResultPayload { CallId = "call_0", Success = false }),
+            Item("turn_2", SkillView("loaded")),
+            Item("turn_2", new ToolResultPayload { CallId = "call_0", Success = true })
+        ]));
+    }
+
+    [Fact]
     public async Task CompactThreadAsync_UsesLifecycleIdentityAndAdvancesWindowForNextTurn()
     {
         var mainChat = new IdentityCapturingChatClient("ok", supportsStreaming: true);
@@ -644,7 +731,9 @@ public sealed class SessionServiceManualCompactionTests : IDisposable
         Action<CompactionConfig>? configureCompaction = null,
         IContextPageManager? contextPageManager = null,
         IReadOnlyList<IToolSource>? toolProviders = null,
-        TraceCollector? traceCollector = null)
+        TraceCollector? traceCollector = null,
+        IChatClient? chatClient = null,
+        IToolDispatcher? toolDispatcher = null)
     {
         var compaction = new CompactionConfig
         {
@@ -673,7 +762,9 @@ public sealed class SessionServiceManualCompactionTests : IDisposable
             toolSources: toolProviders ?? Array.Empty<IToolSource>(),
             traceCollector: traceCollector,
             compactionChatClient: compactionChatClient,
-            contextPageManager: contextPageManager);
+            contextPageManager: contextPageManager,
+            chatClient: chatClient,
+            toolDispatcher: toolDispatcher);
     }
 
     private SessionIdentity MakeIdentity() => new()
@@ -940,6 +1031,46 @@ public sealed class SessionServiceManualCompactionTests : IDisposable
             ChatOptions? options = null,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose() { }
+    }
+
+    private sealed class SkillToolSource(SkillsLoader skills) : AIFunctionToolSource
+    {
+        public override string SourceId => "test-skills";
+
+        protected override IEnumerable<AIFunction> CreateFunctions(ToolPlanningContext context)
+        {
+            yield return AIFunctionFactory.Create(new SkillViewTool(skills).SkillView);
+        }
+    }
+
+    private sealed class SkillLoadingChatClient(bool loadSkill) : IChatClient
+    {
+        private bool _loadSkill = loadSkill;
+
+        public IReadOnlyList<ChatMessage> LastMessages { get; private set; } = [];
+
+        public Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            LastMessages = messages.ToArray();
+            var load = _loadSkill;
+            _loadSkill = false;
+            yield return new ChatResponseUpdate(ChatRole.Assistant, [load
+                ? new FunctionCallContent("call-1", "SkillView", new Dictionary<string, object?> { ["name"] = "demo" })
+                : new TextContent("ok")]);
+            await Task.CompletedTask;
+        }
 
         public object? GetService(Type serviceType, object? serviceKey = null) => null;
 
