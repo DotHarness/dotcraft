@@ -74,8 +74,6 @@ export const MESSAGES_FR: Catalog = {
   'wake.task.waitingForInput': 'Tâche en arrière-plan en attente de saisie : {{label}}',
   'chat.thinking': 'Réflexion en cours',
   'chat.loadingOlder': 'Chargement des messages précédents',
-  'activity.working': 'En cours',
-  'activity.workingFor': 'En cours depuis {{duration}}',
   'activity.worked': 'Travail terminé',
   'activity.workedFor': 'Travail effectué en {{duration}}',
   'activity.workFailed': 'Impossible de charger le travail de ce tour.',

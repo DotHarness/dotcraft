@@ -67,8 +67,8 @@ export function showsWork(entry: TranscriptEntry): boolean {
   }
 }
 
-export function showsActivityHeader(entry: Extract<TranscriptEntry, { kind: 'activity' }>): boolean {
-  if (entry.status === 'stopped' || entry.status === 'youStopped' || entry.origin !== null) return true
+export function showsActivityTiming(entry: Extract<TranscriptEntry, { kind: 'activity' }>): boolean {
+  if (entry.status === 'stopped' || entry.status === 'youStopped') return true
   if (entry.status !== 'worked') return false
   return entry.children.length > 0 || entry.pendingTurnId !== undefined
 }

@@ -74,8 +74,6 @@ export const MESSAGES_KO: Catalog = {
   'wake.task.waitingForInput': '백그라운드 작업 입력 대기 중: {{label}}',
   'chat.thinking': '생각 중',
   'chat.loadingOlder': '이전 메시지를 불러오는 중',
-  'activity.working': '작업 중',
-  'activity.workingFor': '{{duration}} 동안 작업 중',
   'activity.worked': '작업 완료',
   'activity.workedFor': '{{duration}} 동안 작업함',
   'activity.workFailed': '이 턴의 작업 내용을 불러오지 못했습니다.',

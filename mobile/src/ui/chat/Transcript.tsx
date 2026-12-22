@@ -2,7 +2,7 @@ import { memo, useContext, useEffect, useState } from 'react'
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { copyableAssistantText, splitAssistantText } from '../../core/assistantContent'
 import { workspaceFile } from '../../core/links'
-import { showsActivityHeader } from '../../core/transcriptLayout'
+import { showsActivityTiming } from '../../core/transcriptLayout'
 import {
   baseName,
   type ToolEntry,
@@ -406,19 +406,30 @@ function WorkingLine({ entry, tight }: { entry: ThinkingEntry; tight: boolean })
 }
 
 const ACTIVITY_TEXT = {
-  working: ['activity.working', 'activity.workingFor'],
   worked: ['activity.worked', 'activity.workedFor'],
   stopped: ['activity.interrupted', 'activity.interruptedAfter'],
   youStopped: ['activity.youStopped', 'activity.youStoppedAfter'],
 } as const satisfies Record<string, readonly [MessageId, MessageId]>
 
+function WakeLine({ origin }: { origin: TaskWake }) {
+  const { t } = useI18n()
+  const { colors } = useTheme()
+  return (
+    <View style={styles.tool}>
+      <Icon name={WAKE_COPY[origin.task].icon} size={16} color={colors.textSecondary} strokeWidth={1.6} />
+      <Text numberOfLines={1} style={[type.text, styles.line, styles.shrink, { color: colors.textSecondary }]}>
+        {wakeText(origin, t)}
+      </Text>
+    </View>
+  )
+}
+
 function Activity({ entry, workspacePath }: { entry: Extract<TranscriptEntry, { kind: 'activity' }>; workspacePath: string | null }) {
   const { t, duration } = useI18n()
   const { colors } = useTheme()
   const [open, setOpen] = useState(false)
-  if (!showsActivityHeader(entry)) return null
-  const working = entry.status === 'working'
-  const elapsed = working ? Number.NaN : Date.parse(entry.endedAt ?? '') - Date.parse(entry.startedAt ?? '')
+  if (entry.status === 'working' || !showsActivityTiming(entry)) return entry.origin ? <WakeLine origin={entry.origin} /> : null
+  const elapsed = Date.parse(entry.endedAt ?? '') - Date.parse(entry.startedAt ?? '')
   const timed = Number.isFinite(elapsed) && elapsed >= 0
   const [plain, withDuration] = ACTIVITY_TEXT[entry.status]
   const label = timed ? t(withDuration, { duration: duration(elapsed) }) : t(plain)
@@ -434,7 +445,7 @@ function Activity({ entry, workspacePath }: { entry: Extract<TranscriptEntry, { 
         onPress={() => setOpen((value) => !value)}
         style={styles.activityRow}
       >
-        {entry.origin ? <Icon name={WAKE_COPY[entry.origin.task].icon} size={14} color={colors.textSecondary} strokeWidth={1.8} /> : null}
+        {entry.origin ? <Icon name={WAKE_COPY[entry.origin.task].icon} size={16} color={colors.textSecondary} strokeWidth={1.6} /> : null}
         <Text numberOfLines={1} style={[type.text, styles.fixed, styles.tabular, { color: colors.textSecondary }]}>
           {label}
         </Text>
@@ -734,11 +745,8 @@ export const TranscriptLine = memo(function TranscriptLine({
       return <Activity entry={entry} workspacePath={workspacePath} />
     case 'wake':
       return (
-        <View style={[styles.tool, tight ? styles.tight : undefined]}>
-          <Icon name={WAKE_COPY[entry.origin.task].icon} size={16} color={colors.textSecondary} strokeWidth={1.6} />
-          <Text numberOfLines={1} style={[type.text, styles.line, styles.shrink, { color: colors.textSecondary }]}>
-            {wakeText(entry.origin, t)}
-          </Text>
+        <View style={tight ? styles.tight : undefined}>
+          <WakeLine origin={entry.origin} />
         </View>
       )
     case 'turnWork':

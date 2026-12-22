@@ -74,8 +74,6 @@ export const MESSAGES_ZH_HANS: Catalog = {
   'wake.task.waitingForInput': '后台任务等待输入：{{label}}',
   'chat.thinking': '正在思考',
   'chat.loadingOlder': '正在加载更早的消息',
-  'activity.working': '正在处理',
-  'activity.workingFor': '正在处理 {{duration}}',
   'activity.worked': '已处理',
   'activity.workedFor': '已处理 {{duration}}',
   'activity.workFailed': '无法加载本轮的处理过程。',

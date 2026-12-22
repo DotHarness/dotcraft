@@ -72,8 +72,6 @@ export const MESSAGES_EN = {
   'wake.task.waitingForInput': 'Background task waiting for input: {{label}}',
   'chat.thinking': 'Thinking',
   'chat.loadingOlder': 'Loading earlier messages',
-  'activity.working': 'Working',
-  'activity.workingFor': 'Working for {{duration}}',
   'activity.worked': 'Worked',
   'activity.workedFor': 'Worked for {{duration}}',
   'activity.workFailed': "Couldn't load this turn's work.",

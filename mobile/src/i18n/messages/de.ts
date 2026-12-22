@@ -74,8 +74,6 @@ export const MESSAGES_DE: Catalog = {
   'wake.task.waitingForInput': 'Hintergrundaufgabe wartet auf Eingabe: {{label}}',
   'chat.thinking': 'Denkt nach',
   'chat.loadingOlder': 'Frühere Nachrichten werden geladen',
-  'activity.working': 'In Bearbeitung',
-  'activity.workingFor': 'Seit {{duration}} in Bearbeitung',
   'activity.worked': 'Bearbeitet',
   'activity.workedFor': '{{duration}} lang bearbeitet',
   'activity.workFailed': 'Die Arbeit dieses Durchgangs konnte nicht geladen werden.',
