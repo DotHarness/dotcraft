@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.19.0 |
+| **Version** | 0.22.2 |
 | **Status** | Living |
-| **Date** | 2026-12-12 |
+| **Date** | 2026-12-22 |
 | **Related Specs** | [OpenAI Subscription Auth](../architecture/openai-subscription-auth.md), [Design System](../architecture/DESIGN.md), [Desktop Client](../clients/desktop-client.md) |
 
 Purpose: define speech-to-text input for the DotCraft Desktop Composer.
@@ -15,7 +15,7 @@ Voice Input lets a user record speech in a DotCraft Composer, transcribe it, and
 
 The feature covers:
 
-- Foreground-only recording from thread, main welcome, and Agent Builder welcome Composers, and from desktop pet Quick Chat on behalf of its source Composer.
+- Foreground-only recording from thread, main welcome, and Agent Builder welcome Composers, from the [memory journal](memory-journal.md) ask bar, and from desktop pet Quick Chat on behalf of its source Composer.
 - Click-to-toggle and fixed hold-to-dictate interaction, with a real signal-driven waveform.
 - Local transcription in an isolated inference worker, and ChatGPT subscription transcription from Electron Main, with a Settings switch that keeps all audio on the device.
 - One managed multilingual model with automatic language detection, and its install, validation, repair, cancellation, and removal.
@@ -194,7 +194,7 @@ Successful audio is deleted once the completion is accepted for writeback. Faile
 1. Leaving an originating thread Composer while recording stops with `insert`; queued or active transcription continues in the Voice Coordinator.
 2. Completion updates the originating thread's stored draft even when its editor is unmounted. Failure records retryable state only for that origin. Neither emits a cross-thread notification; returning to the origin restores its voice state.
 3. Main welcome is a pre-thread origin held in memory. Leaving it while recording stops with `insert`, and completion reaches its draft when it is shown again. A pending `send` on main welcome becomes `insert` once it is left, so a hidden welcome never creates a thread.
-4. Agent Builder welcome is a transient pre-thread origin. Leaving it before completion discards the result without creating a thread or notification.
+4. Agent Builder welcome and the memory journal ask bar are transient pre-thread origins. Leaving one before completion discards the result without creating a thread or notification.
 
 ### 10.4 Fail and retry
 

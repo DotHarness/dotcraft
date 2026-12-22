@@ -2,7 +2,6 @@ import type { DreamsRunState } from '@dotcraft/sdk/contracts'
 import { Search } from 'lucide-react'
 import { useMemo, useState, type JSX } from 'react'
 import { useT } from '../../../contexts/LocaleContext'
-import { stageChatDraft } from '../../conversation/skillRequestDraft'
 import type { DreamsSettings } from '../../settings/panels/memory/useDreamsSettings'
 import { SettingsBreadcrumb } from '../../settings/SettingsBreadcrumb'
 import { SettingsPanelShell } from '../../settings/SettingsPanelShell'
@@ -19,13 +18,15 @@ import { succeededRuns } from './memoryActivity'
 import type { TidyMemory } from './useTidyMemory'
 import styles from './JournalPage.module.css'
 
-export function JournalPage({ stores, runs, tidying, settings, canTurnOn, types, onBack }: {
+export function JournalPage({ stores, runs, tidying, settings, memoryEnabled, canTurnOn, types, workspacePath, onBack }: {
   stores: Loaded<StoreContents[]>
   runs: Loaded<DreamsRunState[]>
   tidying: TidyMemory
   settings: DreamsSettings
+  memoryEnabled: boolean
   canTurnOn: boolean
   types: readonly MemoryType[]
+  workspacePath: string
   onBack(): void
 }): JSX.Element {
   const t = useT()
@@ -71,7 +72,7 @@ export function JournalPage({ stores, runs, tidying, settings, canTurnOn, types,
               featuredRunId={tidying.running ? undefined : succeededRuns(listedRuns)[0]?.id}
               storeLabel={label}
             />
-            <AskBar onAsk={(prompt) => stageChatDraft(prompt, [{ type: 'text', value: prompt }])} />
+            {memoryEnabled ? <AskBar workspacePath={workspacePath} /> : null}
           </>
         ) : null}
       </div>

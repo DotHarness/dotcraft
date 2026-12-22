@@ -2691,8 +2691,8 @@ of its own.
   with the time at the end, then its name, type, and store in dimmed
   `--type-secondary`, with `--bg-hover` in an `8px` box on hover. A run lists its
   changed memories as small pills, with deleted ones struck through.
-- The ask bar is a 48px `--bg-elevated` pill that stays 16px above the bottom of the
-  page. Entries fade out behind it, and none show below it.
+- The ask bar is the single-row [Composer](#composer) with the microphone and Send,
+  16px above the bottom of the page. Entries fade out behind it, and none show below it.
 - Below 600px of column width the envelope and the grid are hidden, leaving the
   text and the figures at full width.
 - Reduced motion shows every resting state in place.

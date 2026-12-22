@@ -1686,6 +1686,7 @@ export function SettingsView({
                 configAvailable={configManagementEnabled}
                 memoryEnabled={memoryEnabled}
                 dreams={dreams}
+                workspacePath={identityWorkspacePath || workspacePath || ''}
               >
               <PersonalizationPanelShell>
                 {personalizationAvailable && (

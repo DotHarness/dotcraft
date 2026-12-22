@@ -95,6 +95,24 @@ describe('VoiceInputControl pointer interaction', () => {
     expect(stopRecording).toHaveBeenCalledTimes(1)
   })
 
+  it('ends the recording on Escape before a dialog around it can close', () => {
+    const closeDialog = vi.fn()
+    const onKeyDown = (event: KeyboardEvent): void => { if (!event.defaultPrevented) closeDialog() }
+    window.addEventListener('keydown', onKeyDown)
+    const abortRecording = vi.fn().mockResolvedValue(undefined)
+    useVoiceStore.setState({
+      recording: { threadId: 'thread-1', startedAt: 0, elapsedMs: 0, level: 0 },
+      abortRecording
+    })
+    renderControl()
+
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    window.removeEventListener('keydown', onKeyDown)
+
+    expect(abortRecording).toHaveBeenCalledTimes(1)
+    expect(closeDialog).not.toHaveBeenCalled()
+  })
+
   it('marks the control busy only while its own insert is transcribing', () => {
     useVoiceStore.setState({ finalizing: { threadId: 'thread-1', intent: 'insert', durationMs: 4_000 } })
     renderControl()

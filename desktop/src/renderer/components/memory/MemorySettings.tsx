@@ -13,12 +13,13 @@ import { PolicySettingEditor } from './policy/PolicySettingEditor'
 import { useDreamRuns, useMemoryClient, usePolicyState, useStores } from './useMemoryData'
 import styles from './MemorySettings.module.css'
 
-export function MemorySettings({ memoryAvailable, dreamsAvailable, configAvailable, memoryEnabled, dreams, children }: {
+export function MemorySettings({ memoryAvailable, dreamsAvailable, configAvailable, memoryEnabled, dreams, workspacePath, children }: {
   memoryAvailable: boolean
   dreamsAvailable: boolean
   configAvailable: boolean
   memoryEnabled: boolean
   dreams: DreamsSettings
+  workspacePath: string
   children: ReactNode
 }): JSX.Element {
   const t = useT()
@@ -51,6 +52,8 @@ export function MemorySettings({ memoryAvailable, dreamsAvailable, configAvailab
           runs={runs}
           tidying={tidying}
           settings={dreams}
+          memoryEnabled={memoryEnabled}
+          workspacePath={workspacePath}
           canTurnOn={dreamsAvailable && configAvailable && memoryEnabled}
           types={policy.value?.effective.types ?? []}
           onBack={back}

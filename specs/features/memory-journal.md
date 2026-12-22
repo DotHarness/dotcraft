@@ -33,7 +33,7 @@ The journal presents memory as a diary the agent keeps: an opening entry, then o
 - **Search.** One field covers the name, description, and body of memories and the summary of runs. There are no filters.
 - **Run details.** A run does not open. Its diffs, failed and skipped runs, and archiving stay in Dashboard ([Dreams](dreams.md)).
 - **Days.** A day lists the memories last modified on it and the successful Dreams runs that changed memory on it, latest first. A memory shows as a line that reads as a sentence: its description, or its name when it has none, then its name, type, and store in quieter text. A run says how many memories it tidied, with its summary and the changed memories by name. A name opens that memory. A memory whose last change came from a run belongs to that run and has no line of its own. The run already summarized in the opening entry does not repeat its summary. Files keep only their last change, so an earlier edit leaves no entry.
-- **Ask bar.** A field that stays at the bottom stages a new chat in the current project with what the user typed, without sending it. It serves both to ask about memory and to add something to remember.
+- **Ask bar.** A single-row Composer with [voice input](voice-input.md) stays at the bottom, both to ask about memory and to add something to remember. Sending starts a new chat in the current project with the message, introduced as being about the user's memory, and opens that chat. If the chat cannot start, the journal stays open with the text and an error. The bar is hidden while memory is off, since the new chat could neither read nor save memory.
 
 The journal covers every store from `memory/listStores` and stores nothing of its own.
 

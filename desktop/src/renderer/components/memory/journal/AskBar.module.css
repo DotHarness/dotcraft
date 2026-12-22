@@ -10,59 +10,5 @@
 }
 
 .bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 48px;
-  padding: 0 8px 0 18px;
-  border: 1px solid var(--border-default);
-  border-radius: 999px;
-  background: var(--bg-elevated);
-  box-shadow: var(--shadow-md);
   pointer-events: auto;
-}
-
-.bar:focus-within {
-  border-color: var(--border-active);
-}
-
-.input {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: var(--text-primary);
-  font: inherit;
-  font-size: var(--type-body-size);
-}
-
-.input::placeholder {
-  color: var(--text-dimmed);
-}
-
-.send {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--text-primary);
-  color: var(--bg-primary);
-  cursor: var(--cursor-interaction);
-}
-
-.send:disabled {
-  background: var(--bg-active);
-  color: var(--text-dimmed);
-  cursor: default;
-}
-
-.send:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }

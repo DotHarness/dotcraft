@@ -180,10 +180,11 @@ export function VoiceInputControl({ threadId, enableShortcut = true, compact = f
       if (shortcutStarting.current) shortcutReleasePending.current = true
       else void stopRecording('insert')
     }
-    window.addEventListener('keydown', onKeyDown)
+    // Capture, so Escape ends the recording before a surrounding dialog can close on it.
+    window.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('keyup', onKeyUp)
     return () => {
-      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('keyup', onKeyUp)
       if (pointerTimer.current != null) window.clearTimeout(pointerTimer.current)
       cancelRecordingStart(threadId)
