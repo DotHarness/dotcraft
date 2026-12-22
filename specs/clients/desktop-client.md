@@ -963,7 +963,7 @@ The Plugins destination has `Plugins` and `Skills` tabs, shown when `capabilitie
 - Users can browse discovered and installable plugins, inspect details and included tools and skills, install or uninstall plugins, and enable or disable installed plugins.
 - Desktop tells a local AppServer where its bundled plugin resources live; without that, uninstalled built-in plugins are not installable catalog entries.
 - Plugin install, uninstall, and enablement refresh both plugin and skill state, because plugin-contained skills follow the plugin lifecycle.
-- Users can browse installed skills, inspect a skill's content, enable or disable skills when supported, and uninstall user-managed `workspace` and `user` skills. The Skills tab groups `builtin` skills and the skills of built-in plugins (`pluginBuiltIn`) under System, and `workspace` and `user` skills under Personal. Other plugin skills appear only in their plugin's detail, so each skill is listed in one place. Skills with source `plugin` show attribution and are managed only through the owning plugin.
+- Users can browse installed skills, inspect a skill's content, enable or disable skills when supported, and uninstall user-managed `workspace` and `user` skills. The Skills tab groups `builtin` skills under System, and `workspace` and `user` skills under Personal. Skills with source `plugin`, including those of built-in plugins, appear only in their plugin's detail and are managed there, so each skill is listed in one place.
 
 #### 6.1.1 Plugin Creation and Marketplace Sources
 

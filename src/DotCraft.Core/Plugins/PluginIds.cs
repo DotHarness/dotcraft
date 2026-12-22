@@ -21,9 +21,6 @@ public static class PluginIds
         return separator < 0 ? key : key[..separator];
     }
 
-    public static bool IsBundledKey(string key) =>
-        key.EndsWith("@" + BundledMarketplace, StringComparison.OrdinalIgnoreCase);
-
     public static bool KeysEqual(string left, string right) =>
         string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 }

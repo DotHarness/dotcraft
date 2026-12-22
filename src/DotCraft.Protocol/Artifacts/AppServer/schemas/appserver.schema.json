@@ -13155,9 +13155,6 @@
         "path": {
           "type": "string"
         },
-        "pluginBuiltIn": {
-          "type": "boolean"
-        },
         "pluginDisplayName": {
           "anyOf": [
             {

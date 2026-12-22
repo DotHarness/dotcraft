@@ -123,23 +123,6 @@ public sealed partial class AppServerPluginManagementTests
     }
 
     [Fact]
-    public async Task SkillsList_MarksSkillsOfInstalledBundledPluginAsBuiltIn()
-    {
-        using var harness = CreateHarness();
-        await harness.InitializeAsync();
-        await InstallBrowserAsync(harness);
-
-        await harness.ExecuteRequestAsync(harness.BuildRequest(DotCraft.Protocol.AppServer.AppServerMethodNames.SkillsList, new { }));
-        using var skills = await harness.Transport.ReadNextSentAsync();
-        AppServerTestHarness.AssertIsSuccessResponse(skills);
-        var skill = Assert.Single(
-            skills.RootElement.GetProperty("result").GetProperty("skills").EnumerateArray(),
-            item => item.GetProperty("name").GetString() == "browser");
-        Assert.Equal("plugin", skill.GetProperty("source").GetString());
-        Assert.True(skill.GetProperty("pluginBuiltIn").GetBoolean());
-    }
-
-    [Fact]
     public async Task RegistryApp_IsListedAndItsSkillReadableWithoutInstalling()
     {
         var config = new AppConfig();
@@ -212,7 +195,6 @@ public sealed partial class AppServerPluginManagementTests
             item => item.GetProperty("name").GetString() == "demo-skill");
         Assert.Equal("plugin", skill.GetProperty("source").GetString());
         Assert.Equal("demo-plugin", skill.GetProperty("pluginId").GetString());
-        Assert.False(skill.TryGetProperty("pluginBuiltIn", out _));
         Assert.Equal("data:image/svg+xml;base64,PHN2ZyAvPg==", skill.GetProperty("iconSmallDataUrl").GetString());
 
         static void AssertSharedIcon(JsonElement skill)

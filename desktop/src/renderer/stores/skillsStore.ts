@@ -8,7 +8,6 @@ export interface SkillEntry {
   source: 'builtin' | 'workspace' | 'user' | 'plugin'
   pluginId?: string | null
   pluginDisplayName?: string | null
-  pluginBuiltIn?: boolean
   enabled: boolean
   path: string
   iconSmallDataUrl?: string | null

@@ -667,7 +667,7 @@ function Chip({ label, active = false }: { label: string; active?: boolean }): J
 
 export function skillCatalogGroup(skill: SkillEntry): 'system' | 'personal' | null {
   if (skill.source === 'builtin') return 'system'
-  if (skill.source === 'plugin') return skill.pluginBuiltIn ? 'system' : null
+  if (skill.source === 'plugin') return null
   return 'personal'
 }
 
@@ -700,7 +700,6 @@ function skillSubtitle(skill: SkillEntry, t: ReturnType<typeof useT>): string {
 function sourceLabel(skill: SkillEntry, t: ReturnType<typeof useT>): string {
   if (skill.source === 'builtin') return t('skills.source.system')
   if (skill.source === 'workspace') return t('skills.source.workspace')
-  if (skill.source === 'plugin') return skill.pluginDisplayName || t('plugins.source.plugin')
   return t('skills.source.user')
 }
 

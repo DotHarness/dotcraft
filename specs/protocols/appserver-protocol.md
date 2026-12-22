@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.22.0 |
+| **Version** | 0.22.2 |
 | **Status** | Living |
-| **Date** | 2026-12-20 |
+| **Date** | 2026-12-22 |
 | **Parent Spec** | [Session Core](../architecture/session-core.md) (Section 20) |
 | **Related Specs** | [Plugin Architecture](../architecture/plugin-architecture.md), [.NET Extension Runtime](../architecture/dotnet-extensions.md), [Context Compaction](../architecture/context-compaction.md), [Tool Architecture](../architecture/tools-architecture.md) |
 
@@ -1418,7 +1418,7 @@ Skill-returning methods use `SkillInfo`. Non-obvious fields:
 - `enabled`: `false` when disabled through `skills/setEnabled`.
 - `path`: absolute path of the source `SKILL.md`.
 - `metadata`: frontmatter key-value pairs.
-- Plugin skills also carry `pluginId` and `pluginDisplayName`, and `pluginBuiltIn: true` when the owning plugin was installed from the bundled `dotcraft-bundled` marketplace.
+- Plugin skills also carry `pluginId` and `pluginDisplayName`.
 
 ### 18.3 `skills/list`
 

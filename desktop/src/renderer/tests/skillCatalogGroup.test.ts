@@ -8,7 +8,6 @@ function skill(name: string, source: SkillEntry['source'], extra: Partial<SkillE
 
 const skills = [
   skill('guide', 'builtin'),
-  skill('browser', 'plugin', { pluginId: 'browser', pluginBuiltIn: true }),
   skill('review-tools', 'plugin', { pluginId: 'review-tools' }),
   skill('notes', 'user'),
   skill('repo-skill', 'workspace')
@@ -17,14 +16,13 @@ const skills = [
 const names = (entries: SkillEntry[]): string[] => entries.map((entry) => entry.name)
 
 describe('filterLocalSkills', () => {
-  it('lists built-in plugin skills as System and leaves other plugin skills to their plugin', () => {
+  it('leaves plugin skills to their plugin', () => {
     expect(names(filterLocalSkills(skills, '', 'all'))).toEqual([
       'guide',
-      'browser',
       'notes',
       'repo-skill'
     ])
-    expect(names(filterLocalSkills(skills, '', 'system'))).toEqual(['guide', 'browser'])
+    expect(names(filterLocalSkills(skills, '', 'system'))).toEqual(['guide'])
     expect(names(filterLocalSkills(skills, '', 'personal'))).toEqual(['notes', 'repo-skill'])
   })
 })
