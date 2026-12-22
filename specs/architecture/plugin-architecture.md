@@ -462,12 +462,14 @@ updates, and embedding hosts:
    thread, and language servers. Stopping is bounded to 15 seconds.
 2. Change the directory.
 3. Restore from the workspace's existing settings: re-admit the .NET extension, refresh skills, MCP,
-   language servers, and hooks, and reconnect threads. Tool lists cached for the installation are
-   discarded, so threads advertise the tools of the directory now on disk.
+   language servers, and hooks, and reconnect threads. After a removal this includes another
+   installation of the same plugin that the removed one had hidden. Tool lists cached for the
+   installation are discarded, so threads advertise the tools of the directory now on disk.
 
 If stopping fails or exceeds its bound, the directory is not touched. A stop or change failure keeps
 the previous installation, runs step 3, and is reported for that plugin only. The suspension never
-changes enablement settings or affects a different installation of the same plugin.
+changes enablement settings. Hooks and MCP connections of a different installation of the same plugin
+keep running; its .NET extension and language servers may restart.
 
 A user-global installation is shared, so before step 1 the initiating AppServer asks every other
 workspace AppServer sharing it to complete its own step 1, within the same bound. They stay stopped

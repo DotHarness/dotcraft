@@ -149,12 +149,12 @@ public sealed class PluginInstallationManager(
         if (isRuntimeRunning?.Invoke() == false)
             return;
 
-        if (operation.RunsDotnet
-            || (dotnet != null && PluginManifestParser.Load(operation.PluginRoot).Manifest?.Dotnet != null))
+        if (dotnet != null && (operation.RunsDotnet
+            || PluginManifestParser.Load(operation.PluginRoot).Manifest is not { Dotnet: null }))
         {
             await TryAsync(async () =>
             {
-                var restored = await dotnet!.ReconcileAfterMutationAsync(operation.PluginId).ConfigureAwait(false);
+                var restored = await dotnet.ReconcileAfterMutationAsync(operation.PluginId).ConfigureAwait(false);
                 operation.AffectedPluginIds.UnionWith(restored.AffectedPluginIds);
                 operation.Diagnostics.AddRange(restored.Diagnostics);
             }).ConfigureAwait(false);

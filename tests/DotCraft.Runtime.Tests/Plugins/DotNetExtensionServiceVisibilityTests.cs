@@ -168,7 +168,7 @@ public sealed class DotNetExtensionServiceVisibilityTests : IDisposable
         }
     }
 
-    private sealed class EmptyConfigSchemaProvider : IConfigSchemaProvider, IConfigDescriptorRegistry
+    internal sealed class EmptyConfigSchemaProvider : IConfigSchemaProvider, IConfigDescriptorRegistry
     {
         public IReadOnlyList<ConfigSchemaSection> GetConfigSchema() => [];
 

@@ -1,4 +1,8 @@
+using DotCraft.Configuration;
 using DotCraft.Plugins;
+using DotCraft.Runtime;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Xunit;
 using static DotCraft.Tests.Runtime.Plugins.PluginRuntimeHarness;
 
@@ -64,5 +68,56 @@ public sealed class DotNetExtensionManagementRuntimeTests : IDisposable
         await manager.TrustAsync("quiesce.provider");
         AssertState(Plugin(manager, "quiesce.provider"), DotNetExtensionRuntimeState.Active);
         Assert.Equal(1, Plugin(manager, "quiesce.consumer").LeakedGenerations);
+    }
+
+    [Fact]
+    public async Task ChangeAsync_RemovingShadowingPluginActivatesUserGlobalExtension()
+    {
+        const string pluginId = "shadowed";
+        var workspaceCopy = _harness.PluginRoot(pluginId);
+        var userData = Path.Combine(_harness.Root, "user-data");
+        var globalCopy = Path.Combine(userData, "plugins", pluginId);
+        Directory.CreateDirectory(Path.GetDirectoryName(globalCopy)!);
+        _harness.WriteNoop(pluginId);
+        Directory.Move(workspaceCopy, globalCopy);
+        Directory.CreateDirectory(Path.Combine(workspaceCopy, ".craft-plugin"));
+        File.WriteAllText(Path.Combine(workspaceCopy, ".craft-plugin", "plugin.json"), $$"""
+            {"schemaVersion":1,"id":"{{pluginId}}","version":"1.0.0","displayName":"Local","description":"Local.","interface":{"displayName":"Local"} }
+            """);
+        var config = new AppConfig { GlobalConfigPath = Path.Combine(userData, "config.json") };
+        DotNetExtensionTrustConfigStore.ForConfig(config)!
+            .SetTrusted(pluginId, DotNetExtensionFingerprint.Compute(globalCopy), isTrusted: true);
+        var builder = Host.CreateApplicationBuilder();
+        builder.Services.AddDotCraftRuntime(new DotCraftRuntimeOptions
+        {
+            Config = config,
+            WorkspacePath = _harness.Workspace,
+            DataPath = Path.Combine(_harness.Workspace, ".craft"),
+            UserDataPath = userData
+        });
+        var schema = new DotNetExtensionServiceVisibilityTests.EmptyConfigSchemaProvider();
+        builder.Services.AddSingleton<IConfigSchemaProvider>(schema).AddSingleton<IConfigDescriptorRegistry>(schema);
+        using var host = builder.Build();
+        await host.StartAsync();
+        try
+        {
+            var manager = host.Services.GetRequiredService<DotNetExtensionRuntimeManager>();
+            Assert.DoesNotContain(manager.Snapshot.Plugins, plugin => plugin.PluginId == pluginId);
+
+            var result = await host.Services.GetRequiredService<PluginInstallationManager>().ChangeAsync(
+                pluginId, workspaceCopy, _ =>
+                {
+                    Directory.Delete(workspaceCopy, recursive: true);
+                    return Task.CompletedTask;
+                });
+
+            Assert.Equal(PluginRuntimeMutationOutcome.Applied, result.Outcome);
+            Assert.Contains(manager.Snapshot.Plugins, plugin => plugin.PluginId == pluginId);
+            AssertState(Plugin(manager, pluginId), DotNetExtensionRuntimeState.Active);
+        }
+        finally
+        {
+            await host.StopAsync();
+        }
     }
 }
