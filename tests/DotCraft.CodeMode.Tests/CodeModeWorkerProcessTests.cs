@@ -113,11 +113,13 @@ public sealed class CodeModeWorkerProcessTests
         Assert.Equal("completed", (await worker.ReadAsync())["payload"]!["outcome"]!.GetValue<string>());
     }
 
-    [Fact]
-    public async Task Cell_RunawayLoopStopsOnCancelWhileOtherCellsKeepRunning()
+    [Theory]
+    [InlineData("while (true) {}")]
+    [InlineData("eval('while (true) {}')")]
+    public async Task Cell_RunawayLoopStopsOnCancelWhileOtherCellsKeepRunning(string loop)
     {
         await using var worker = await Worker.StartAsync();
-        await worker.WriteAsync("cell_loop", "cell.start", StartPayload("text('started'); while (true) {}"));
+        await worker.WriteAsync("cell_loop", "cell.start", StartPayload("text('started'); " + loop));
         Assert.Equal("started", (await worker.ReadAsync())["payload"]!["text"]!.GetValue<string>());
 
         await worker.WriteAsync("cell_loop", "cell.cancel", new JsonObject { ["reason"] = "terminated" });
@@ -125,7 +127,7 @@ public sealed class CodeModeWorkerProcessTests
         Assert.Equal("cell_loop", done["scope"]!.GetValue<string>());
         Assert.Equal("failed", done["payload"]!["outcome"]!.GetValue<string>());
 
-        await worker.WriteAsync("cell_next", "cell.start", StartPayload("text(typeof eval + typeof console + Object.isFrozen(tools));"));
+        await worker.WriteAsync("cell_next", "cell.start", StartPayload("text(typeof setTimeout + typeof console + Object.isFrozen(tools));"));
         Assert.Equal("undefinedundefinedtrue", (await worker.ReadAsync())["payload"]!["text"]!.GetValue<string>());
         Assert.Equal("completed", (await worker.ReadAsync())["payload"]!["outcome"]!.GetValue<string>());
     }

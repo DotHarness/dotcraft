@@ -9,7 +9,7 @@ namespace DotCraft.CodeMode.Tests;
 public sealed class CodeModeStoreTests
 {
     [Fact]
-    public async Task StoreKeysDifferingOnlyByCase_RoundTripAcrossCellsAndTurns()
+    public async Task StoreWrites_RoundTripAcrossCellsAndTurns()
     {
         _ = typeof(CommandLineArgs).Assembly;
         var workspace = Path.GetTempPath();
@@ -22,12 +22,12 @@ public sealed class CodeModeStoreTests
         var exec = (await finalizer.FinalizeAsync(snapshot, planning)).Registrations
             .Single(static tool => tool.Definition.Name.Name == "CodeMode");
 
-        async Task<string?> RunAsync(string turn, string code)
+        async Task<string?> RunAsync(string turn, string code, string status = "completed")
         {
             var context = new ToolInvocationContext("thread", turn, "exec-" + turn, ToolInvocationAudience.Model,
                 exec.Definition.Name, exec.Definition.Id, exec.Binding.Id, 1, DateTimeOffset.UtcNow, WorkspacePath: workspace);
             var result = await exec.Binding.Runtime.InvokeAsync(context, new JsonObject { ["code"] = code });
-            Assert.Equal("completed", result.StructuredContent?.GetProperty("status").GetString());
+            Assert.Equal(status, result.StructuredContent?.GetProperty("status").GetString());
             return result.Content;
         }
 
@@ -40,6 +40,12 @@ public sealed class CodeModeStoreTests
             """);
         Assert.Contains("[1,2]", read);
         Assert.Contains("[3,4]", await RunAsync("turn_4", "text([load('count'), load('Count')]);"));
+
+        await RunAsync("turn_5", "store('count', 5); store('Count', undefined); throw new Error('late');", "failed");
+        Assert.Contains("[5,null]", await RunAsync("turn_6", "text([load('count'), load('Count')]);"));
+
+        await RunAsync("turn_7", "store('add', `async (a, b) => text(a + b)`);");
+        Assert.Contains("42", await RunAsync("turn_8", "await eval(load('add'))(40, 2);"));
     }
 
     [Fact]

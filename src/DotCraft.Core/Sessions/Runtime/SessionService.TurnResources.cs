@@ -1,4 +1,5 @@
 using DotCraft.Configuration;
+using DotCraft.Mcp;
 
 namespace DotCraft.Sessions;
 
@@ -37,6 +38,13 @@ public sealed partial class SessionService
         if (runtime.McpManager is { } mcp)
         {
             await mcp.WaitForOptionalCatalogAsync(ct).ConfigureAwait(false);
+            var unavailable = await mcp.ListUnavailableServersAsync(ct).ConfigureAwait(false);
+            if (runtime.Thread.Configuration?.McpPolicy?.Servers is { } selectors)
+            {
+                var permitted = McpServerSelector.Resolve(selectors, mcp.ServerConfigs);
+                unavailable = [.. unavailable.Where(server => permitted.Contains(server.Name))];
+            }
+            runtime.UnavailableMcpServers = unavailable;
             if (runtime.ToolSnapshotDirty)
                 await EnsurePerThreadAgentIfMissingAsync(runtime.Thread.Id, runtime.Thread, ct, modelRuntime).ConfigureAwait(false);
         }

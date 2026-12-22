@@ -128,6 +128,12 @@ public sealed partial class SessionPersistenceService(
         CancellationToken ct = default)
         => threadStore.ReadUnfinishedCommandItemsAsync(threadId, ct);
 
+    internal Task<IReadOnlyList<SessionItem>> ReadToolCallsAsync(
+        string threadId,
+        string toolName,
+        CancellationToken ct = default)
+        => threadStore.ReadToolCallsAsync(threadId, toolName, ct);
+
     internal Task<ThreadHistoryAggregates> ReadHistoryAggregatesAsync(
         string threadId,
         IReadOnlyCollection<string> excludedTurnIds,

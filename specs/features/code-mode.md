@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.19.5 |
+| **Version** | 0.22.2 |
 | **Status** | Draft |
-| **Date** | 2026-12-16 |
+| **Date** | 2026-12-22 |
 | **Parent Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Session Core](../architecture/session-core.md), [Prompt Cache](../architecture/prompt-cache.md) |
 | **Related Specs** | [AppServer Protocol](../protocols/appserver-protocol.md), [Shell Command Safety](../architecture/shell-command-safety.md) |
 
@@ -249,8 +249,9 @@ end the Turn, so cells survive it.
 ### 5.2 Boundaries
 
 A program has no ambient capability. The engine runs without CLR interop, modules, `require`,
-`import`, `eval`, `Function`, timers, `fetch`, or `WebAssembly`. `Date` and `Math.random` remain
-available because cells, unlike workflows, are never replayed.
+`import`, timers, `fetch`, or `WebAssembly`. `Date`, `Math.random`, `eval`, and `Function` remain
+available because cells, unlike workflows, are never replayed. Code compiled from a string runs under
+the same boundaries and limits as the program.
 
 Arguments and results cross the boundary as JSON. A nested call whose argument is not JSON-serializable
 rejects without being dispatched. Freeform tools take a string argument; function tools take an object.
@@ -330,8 +331,9 @@ output directory with its path included. Images are kept.
 ## 8. Store
 
 `store` and `load` use a per-thread map of JSON values with case-sensitive string keys.
-Each cell starts with a snapshot of the map. The host merges the cell's writes by key on success
-and discards them on failure.
+Each cell starts with a snapshot of the map. The host merges the cell's writes by key when its program
+ends, including when it throws, so work stored before an error is not lost. A cell stopped
+before its program ends saves nothing.
 `load` returns a copy. Storing `undefined` deletes a key. A value is at most 256 KiB of JSON and the
 map at most 1 MiB; larger writes throw inside the program. The merge re-checks the 1 MiB cap against
 the current map, because concurrent cells start from separate snapshots; a merge that would exceed it

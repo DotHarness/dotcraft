@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| **Version** | 0.19.3 |
+| **Version** | 0.22.2 |
 | **Status** | Draft |
-| **Date** | 2026-12-15 |
+| **Date** | 2026-12-22 |
 | **Parent Specs** | [Session Core](session-core.md), [Model Runtime](model-runtime.md), [Canonical OpenAI Responses Provider History](responses-provider-history.md), [OpenAI Subscription Auth](openai-subscription-auth.md) |
 
 Purpose: Define the backend-neutral context compaction pipeline. This spec owns backend selection,
@@ -245,6 +245,7 @@ Context compaction is a short-term context-window optimization, not long-term me
   key decisions, important files read or changed, critical errors and fixes, constraints, the
   unfinished steps of the task list, and concrete next steps. A Turn that is still working through
   its task list also restores the list itself ([Session Core §12.3.2](session-core.md#1232-task-list-reminders)).
+  Skills the thread loaded are restored too ([Skills §4.3](skills.md#43-after-compaction)).
 - Preserve the user's safety constraints and authorization limits verbatim. A one-time approval
   applies only to the action it covered.
 - The summary keeps what other chats sent apart from the user's own words. It names the chat a

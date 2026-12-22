@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.14.0 |
+| **Version** | 0.22.2 |
 | **Status** | Draft |
-| **Date** | 2026-11-20 |
+| **Date** | 2026-12-22 |
 
 Purpose: define where model-visible instructions and runtime context come from, and how DotCraft composes them across ordinary threads, Agent Profiles, SubAgents, and AppServer clients.
 
@@ -167,8 +167,10 @@ Current writers:
 | AppServer client binding | Runtime additional context and client-rendered capabilities such as visualizations (§8), through the `client_context` world-state section. |
 | Native session-backed SubAgent | Child role framing and `subAgentRoleInstructions`. |
 | SubAgent model choices | The default SubAgent models and `SpawnAgent` model overrides, through the `subagent_models` world-state section ([SubAgents §5](../features/subagents.md#5-context-and-fork-modes)). |
+| MCP servers | Servers that contribute no tools to the Turn because they are still connecting, failed to connect, or need authentication, through the `mcp_servers` world-state section ([Tool Architecture §12.2](tools-architecture.md#122-runtime-and-control-surface)). |
 | Persistent state | Other state that persists across turns, through its own world-state section. |
 | Turn interruption | A `turn_aborted` event at the end of an intentionally interrupted turn or active-turn fork snapshot. |
+| Loaded Skills | Instructions of the Skills the thread loaded, restored after compaction ([Skills §4.3](skills.md#43-after-compaction)). |
 | Task list | Stale-list and post-compaction reminders of an unfinished `TodoWrite` list ([Session Core §12.3.2](session-core.md#1232-task-list-reminders)). |
 
 Rules:

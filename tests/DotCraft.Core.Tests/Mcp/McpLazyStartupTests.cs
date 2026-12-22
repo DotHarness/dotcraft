@@ -164,6 +164,40 @@ public sealed class McpLazyStartupTests
         Assert.Equal(1, attempts);
     }
 
+    [Fact]
+    public async Task UnavailableServers_SayWhyEachContributesNoTools()
+    {
+        McpServerConfig Server(string name)
+        {
+            var server = _server.Clone();
+            server.Name = name;
+            return server;
+        }
+
+        await using var manager = new McpClientManager(async (server, ct) =>
+        {
+            if (server.Name == "slow")
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            return server.Name switch
+            {
+                "broken" => throw new InvalidOperationException("Failed"),
+                "locked" => throw new McpAuthenticationRequiredException(reauthenticationRequired: false),
+                _ => Result()
+            };
+        });
+        await manager.ConnectAsync([Server("ready"), Server("broken"), Server("locked"), Server("slow")]);
+        foreach (var name in new[] { "ready", "broken", "locked" })
+            await manager.EnsureServerReadyAsync(name);
+
+        Assert.Equal(
+            [
+                new("broken", McpUnavailableReason.Failed),
+                new("locked", McpUnavailableReason.AuthenticationRequired),
+                new("slow", McpUnavailableReason.Connecting)
+            ],
+            await manager.ListUnavailableServersAsync(CancellationToken.None));
+    }
+
     private async Task WarmAsync()
     {
         _server.ToolApprovalMode = McpToolApprovalMode.Approve;

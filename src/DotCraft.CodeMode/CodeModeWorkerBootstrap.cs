@@ -119,7 +119,7 @@ internal static class CodeModeWorkerBootstrap
             const json = host.load(key);
             return json === null || json === undefined ? undefined : JSON.parse(json);
           });
-          for (const name of ['eval', 'Function', 'WebAssembly', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'queueMicrotask', 'require', 'console'])
+          for (const name of ['WebAssembly', 'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'queueMicrotask', 'require', 'console'])
             define(name, undefined);
         })();
         """;

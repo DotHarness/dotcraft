@@ -108,6 +108,37 @@ public sealed class SessionServiceManualCompactionTests : IDisposable
     }
 
     [Fact]
+    public async Task CompactThreadAsync_RestoresLoadedSkillsOnEveryCompactionAndAfterResume()
+    {
+        var skillDirectory = Directory.CreateDirectory(Path.Combine(_tempDir, "skills", "demo")).FullName;
+        File.WriteAllText(
+            Path.Combine(skillDirectory, "SKILL.md"),
+            "---\nname: demo\ndescription: Demo skill\n---\nDEMO_GUIDELINE " + new string('g', 40_000) + " DEMO_END");
+        var threadId = "";
+        for (var round = 0; round < 2; round++)
+        {
+            var mainChat = new SkillLoadingChatClient(loadSkill: round == 0);
+            await using var agentFactory = CreateAgentFactory(
+                new SummaryChatClient("<summary>older context summary</summary>"),
+                toolProviders: [new SkillToolSource(new SkillsLoader(_tempDir))]);
+            var service = CreateService(agentFactory, new StreamingFunctionInvokingChatClient(mainChat));
+            if (round == 0)
+                threadId = (await service.CreateThreadAsync(MakeIdentity())).Id;
+            else
+                await service.ResumeThreadAsync(threadId);
+
+            for (var i = 0; i < 4; i++)
+                await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent($"turn {i} " + new string('u', 1200))]));
+            Assert.Equal("partial", (await service.CompactThreadAsync(threadId)).Outcome);
+            await DrainAsync(service.SubmitInputAsync(threadId, [new TextContent("continue")]));
+
+            var restored = Assert.Single(mainChat.LastMessages, message => message.Text.Contains("DEMO_GUIDELINE"));
+            Assert.Contains(skillDirectory, restored.Text);
+            Assert.DoesNotContain("DEMO_END", restored.Text);
+        }
+    }
+
+    [Fact]
     public async Task CompactThreadAsync_UsesLifecycleIdentityAndAdvancesWindowForNextTurn()
     {
         var mainChat = new IdentityCapturingChatClient("ok", supportsStreaming: true);
@@ -940,6 +971,46 @@ public sealed class SessionServiceManualCompactionTests : IDisposable
             ChatOptions? options = null,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose() { }
+    }
+
+    private sealed class SkillToolSource(SkillsLoader skills) : AIFunctionToolSource
+    {
+        public override string SourceId => "test-skills";
+
+        protected override IEnumerable<AIFunction> CreateFunctions(ToolPlanningContext context)
+        {
+            yield return AIFunctionFactory.Create(new SkillViewTool(skills).SkillView);
+        }
+    }
+
+    private sealed class SkillLoadingChatClient(bool loadSkill) : IChatClient
+    {
+        private bool _loadSkill = loadSkill;
+
+        public IReadOnlyList<ChatMessage> LastMessages { get; private set; } = [];
+
+        public Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            LastMessages = messages.ToArray();
+            var load = _loadSkill;
+            _loadSkill = false;
+            yield return new ChatResponseUpdate(ChatRole.Assistant, [load
+                ? new FunctionCallContent("call-1", "SkillView", new Dictionary<string, object?> { ["name"] = "demo" })
+                : new TextContent("ok")]);
+            await Task.CompletedTask;
+        }
 
         public object? GetService(Type serviceType, object? serviceKey = null) => null;
 

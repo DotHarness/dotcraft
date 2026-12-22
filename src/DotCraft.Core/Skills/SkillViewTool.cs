@@ -63,6 +63,6 @@ public sealed class SkillViewTool(
                 skill.Name,
                 ToolUsageSource.FromSkill(skill.Source, skill.PluginId));
 
-        return skill.Content;
+        return skill.Instructions;
     }
 }

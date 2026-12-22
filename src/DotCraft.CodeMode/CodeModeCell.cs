@@ -80,7 +80,7 @@ internal sealed class CodeModeCell
         {
             using var run = new CodeModeCellRun(dependencies, context, session, this);
             var outcome = await run.RunAsync().ConfigureAwait(false);
-            if (outcome is not { Status: CodeModeProtocol.Completed, StoreWrites: { } writes })
+            if (outcome.StoreWrites is not { } writes)
                 return outcome;
             var saved = dependencies.Store.TryApply(
                 context.ThreadId,

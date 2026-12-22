@@ -16,6 +16,7 @@ internal static class CompactionHistoryPreparation
         AgentInstructionsHistory.IsInstructions(message)
         || WorldStateComposer.SectionIdFromItemKind(ThreadContextItems.GetKind(message)) != null
         || ThreadContextItems.IsKind(message, ThreadContextItems.SubAgentRoleKind)
+        || ThreadContextItems.IsKind(message, InvokedSkillsReminder.Kind)
         || TaskListReminders.IsItem(message);
 
     internal static IReadOnlyList<ChatMessage> Replacement(

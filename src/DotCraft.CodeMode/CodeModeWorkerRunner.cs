@@ -91,7 +91,7 @@ public static class CodeModeWorkerRunner
                     ["maxOutputBytes"] = limits.MaxCellOutputBytes
                 }
             });
-            var engine = ScriptEngineFactory.Create(cell.EngineLimits, cell.Token);
+            var engine = ScriptEngineFactory.Create(cell.EngineLimits, cell.Token, allowStringCompilation: true);
             Install(engine, connection, cell);
             engine.Execute(CodeModeWorkerBootstrap.Source);
             await engine.EvaluateAsync("(async () => JSON.stringify(await Promise.all([1, 2].map(async (value) => ({ value })))))()", "warmup").ConfigureAwait(false);
@@ -113,7 +113,7 @@ public static class CodeModeWorkerRunner
         string? stack = null;
         try
         {
-            var engine = ScriptEngineFactory.Create(cell.EngineLimits, cell.Token);
+            var engine = ScriptEngineFactory.Create(cell.EngineLimits, cell.Token, allowStringCompilation: true);
             Install(engine, connection, cell);
             engine.Execute(CodeModeWorkerBootstrap.Source);
             await engine.EvaluateAsync("(async () => {" + cell.Source + "\n})()", "CodeMode").ConfigureAwait(false);
@@ -134,10 +134,9 @@ public static class CodeModeWorkerRunner
         {
             ["outcome"] = outcome,
             ["error"] = error,
-            ["stack"] = stack
+            ["stack"] = stack,
+            ["store"] = cell.StoreWrites()
         };
-        if (outcome == CodeModeProtocol.Completed)
-            payload["store"] = cell.StoreWrites();
         cells.TryRemove(cell.Id, out _);
         try
         {

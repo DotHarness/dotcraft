@@ -31,6 +31,7 @@ public static class WorldStateComposer
         world.AddSection(new MemoryIndexSection());
         world.AddSection(new SkillsSection());
         world.AddSection(new SubAgentModelsSection());
+        world.AddSection(new McpServersSection());
         world.AddSection(new ClientContextSection());
 
         foreach (var section in contributedSections ?? [])

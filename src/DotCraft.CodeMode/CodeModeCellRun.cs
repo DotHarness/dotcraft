@@ -244,6 +244,6 @@ internal sealed class CodeModeCellRun(
             status,
             payload?["error"]?.GetValue<string>(),
             payload?["stack"]?.GetValue<string>(),
-            status == CodeModeProtocol.Completed ? payload?["store"] as JsonObject : null);
+            payload?["store"] as JsonObject);
     }
 }
