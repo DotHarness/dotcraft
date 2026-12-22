@@ -152,7 +152,7 @@ The activation context carries both directions of the plugin model:
 | Member | Purpose |
 |---|---|
 | **`Contributions`** | The activation-only registration path. Every contribution names its contribution point and returns a generation-owned handle. |
-| **`Services`** | A filtered, read-only view of public host application services. |
+| **`Services`** | The host's service provider. |
 | **`Exports` / `Dependencies`** | Typed services across plugin boundaries. Activation-only. |
 | **`Lifetime`** | Owned resources, background work, and the `Stopping` token. |
 | **`ContentRoot` / `DataRoot` / `WorkspaceRoot`** | The generation's read-only shadow copy, the plugin's mutable data directory, and the workspace. |
@@ -256,7 +256,7 @@ This does not widen the plugin boundary. On copy-out, the host keeps successful 
 
 ## Access host services
 
-`context.Services` is a filtered `IServiceProvider` view. Resolve public application services from it to compose behavior out of kernel parts:
+`context.Services` is the host's `IServiceProvider`. Resolve application services from it to compose behavior out of kernel parts:
 
 ```csharp
 using DotCraft.Sessions;
@@ -267,7 +267,9 @@ var sessions = (ISessionService?)context.Services.GetService(typeof(ISessionServ
 
 Plugins activate while the workspace runtime is still starting, so resolve `ISessionService` when you use it rather than in `ActivateAsync`. [Push events into a thread](#push-events-into-a-thread) shows the pattern.
 
-The provider is host-owned and read-only. A plugin cannot register, decorate, or replace container services. The view excludes the root provider, contribution registry, service-scope factories, host lifecycle, and plugin-runtime control plane. Never dispose a resolved service. Only what the plugin itself created needs disposal, and that goes through `context.Lifetime`.
+The host owns the provider. Never dispose it or a resolved service. Only what the plugin itself created needs disposal, and that goes through `context.Lifetime`. Register contributions through `context.Contributions` so they are revoked when the plugin stops.
+
+Do not enable, disable, update, or remove plugins from `ActivateAsync`. These operations wait for activation to finish, so awaiting one there makes the activation time out.
 
 Consumption carries the same version binding as the rest of the kernel surface: a service you resolve today is guaranteed by the host version you compiled against, not by an append-only promise. Release callbacks, event subscriptions, and other references to host services before the generation stops so the load context can unload.
 

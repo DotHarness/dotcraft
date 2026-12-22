@@ -38,7 +38,7 @@ public interface IPluginActivationContext
     /// <summary>Gets this plugin generation's settings snapshot, or an empty object when none were configured at activation.</summary>
     JsonElement Settings { get; }
 
-    /// <summary>Gets a filtered view of Host-owned application services. Resolved services must never be disposed by the plugin.</summary>
+    /// <summary>Gets the Host-owned service provider. The provider and its services must never be disposed by the plugin.</summary>
     IServiceProvider Services { get; }
 
     /// <summary>Gets the activation-only contribution registrar owned by this generation. Registrations are sealed when activation commits and mass-revoked at teardown.</summary>
