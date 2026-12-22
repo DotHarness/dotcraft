@@ -53,16 +53,16 @@
   overflow: hidden;
   aspect-ratio: 1280 / 800;
   border-radius: var(--dc-surface-radius);
-  background: var(--bg-primary);
+  background: var(--shell-chrome-tone);
   box-shadow: var(--dc-window-shadow);
 }
 
-.dc-demo > img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: left top;
-  transition: opacity 400ms ease, visibility 0s linear 400ms;
+.dc-demo::before {
+  position: absolute;
+  inset: 4.5% 0 0 18.8%;
+  border-top-left-radius: 14px;
+  background: var(--bg-primary);
+  content: "";
 }
 
 .dc-demo__frame {
@@ -77,17 +77,8 @@
   transition: opacity 400ms ease;
 }
 
-.dc-demo[data-ready] {
-  background: var(--bg-secondary);
-}
-
 .dc-demo[data-ready] .dc-demo__frame {
   opacity: 1;
-}
-
-.dc-demo[data-ready] > img {
-  opacity: 0;
-  visibility: hidden;
 }
 
 .dc-demo[data-active] .dc-demo__frame {
@@ -195,12 +186,6 @@
   16% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); }
   44% { opacity: 0.45; transform: translate(-50%, -50%) scale(0.72); }
   68% { opacity: 1; transform: translate(-50%, -50%) scale(1.04); }
-}
-
-@media (max-width: 860px) {
-  .dc-demo {
-    aspect-ratio: 1393 / 791;
-  }
 }
 
 @media (max-width: 640px) {

@@ -2777,13 +2777,14 @@ the top band and above the footer.
   cards.
 - Sora is the brand display face, used only for home-page display type; everything
   else stays on the system stack, and Chinese falls back to the system CJK face.
+- The navigation bar and favicon use the app icon.
 - The icon and wordmark align by visual weight (the antenna carries weight), not by
   box centres.
 - A perched mascot stands on its surface over a soft contact shadow, inset from the
   corner radius, never overlapping a title bar; it changes pose in place.
 - The live Desktop demo renders at its real resolution, never transform-scaled.
-  Keep the home-page poster until the embedded demo reports that its initial
-  conversation and workspace resources are ready.
+  The home page shows an empty window surface until the embedded demo reports that
+  its initial conversation and workspace resources are ready.
 
 ## Do's and don'ts
 

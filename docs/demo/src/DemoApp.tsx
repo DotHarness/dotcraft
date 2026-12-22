@@ -9,11 +9,10 @@ import { SettingsSidebar } from '@renderer/components/layout/SettingsSidebar'
 import { ConversationPanel } from '@renderer/components/layout/ConversationPanel'
 import { DetailPanel } from '@renderer/components/layout/DetailPanel'
 import { CustomMenuBar } from '@renderer/components/layout/CustomMenuBar'
-import { CoreMainViewBoundary, coreMainViews } from '@renderer/core/coreMainViewRoutes'
+import { SettingsDialog } from '@renderer/components/settings/SettingsDialog'
+import { CoreMainViewBoundary, CoreSettingsView } from '@renderer/core/coreMainViewRoutes'
 import { useUIStore } from '@renderer/stores/uiStore'
 import { DEMO_WORKSPACE_NAME, DEMO_WORKSPACE_PATH } from './mockApi'
-
-const SettingsView = coreMainViews.settings
 
 function ReportReady(): null {
   useEffect(() => {
@@ -27,7 +26,7 @@ function ReportReady(): null {
 }
 
 export function DemoApp(): JSX.Element {
-  const settings = useUIStore((s) => s.activeMainView === 'settings')
+  const settingsOpen = useUIStore((s) => s.settingsOpen)
 
   return (
     <div
@@ -65,38 +64,35 @@ export function DemoApp(): JSX.Element {
         >
           <ThreePanel
             sidebar={
-              settings ? (
-                <SettingsSidebar />
-              ) : (
-                <Sidebar
-                  workspaceName={DEMO_WORKSPACE_NAME}
-                  workspacePath={DEMO_WORKSPACE_PATH}
-                />
-              )
+              <Sidebar
+                workspaceName={DEMO_WORKSPACE_NAME}
+                workspacePath={DEMO_WORKSPACE_PATH}
+              />
             }
             conversation={
-              settings ? (
-                <CoreMainViewBoundary>
-                  <SettingsView
-                    workspacePath={DEMO_WORKSPACE_PATH}
-                    identityWorkspacePath={DEMO_WORKSPACE_PATH}
-                    onThreadListRefreshRequested={() => {}}
-                  />
-                  <ReportReady />
-                </CoreMainViewBoundary>
-              ) : (
-                <>
-                  <ConversationPanel
-                    workspacePath={DEMO_WORKSPACE_PATH}
-                    identityWorkspacePath={DEMO_WORKSPACE_PATH}
-                    projectKey={DEMO_WORKSPACE_PATH}
-                  />
-                  <ReportReady />
-                </>
-              )
+              <>
+                <ConversationPanel
+                  workspacePath={DEMO_WORKSPACE_PATH}
+                  identityWorkspacePath={DEMO_WORKSPACE_PATH}
+                  projectKey={DEMO_WORKSPACE_PATH}
+                />
+                {!settingsOpen && <ReportReady />}
+              </>
             }
             detail={<DetailPanel workspacePath={DEMO_WORKSPACE_PATH} />}
           />
+          {settingsOpen && (
+            <SettingsDialog navigation={<SettingsSidebar />}>
+              <CoreMainViewBoundary>
+                <CoreSettingsView
+                  workspacePath={DEMO_WORKSPACE_PATH}
+                  identityWorkspacePath={DEMO_WORKSPACE_PATH}
+                  onThreadListRefreshRequested={() => {}}
+                />
+                <ReportReady />
+              </CoreMainViewBoundary>
+            </SettingsDialog>
+          )}
         </div>
       </div>
     </div>

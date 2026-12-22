@@ -70,10 +70,7 @@ export const homeCopy = {
     },
     install: { tablist: 'CLI installation platform', copy: 'Copy', copied: 'Copied', copyLabel: 'Copy install command' },
     demo: {
-      poster: raw + 'dotcraft/desktop_banner.png',
-      alt: 'DotCraft Desktop preview',
       try: 'Try the live demo',
-      load: 'Load the live demo',
       frame: 'DotCraft Desktop live demo'
     },
     tour: {
@@ -125,10 +122,7 @@ export const homeCopy = {
     },
     install: { tablist: 'CLI 安装平台', copy: '复制', copied: '已复制', copyLabel: '复制安装命令' },
     demo: {
-      poster: raw + 'dotcraft/desktop_banner.png',
-      alt: 'DotCraft Desktop 预览',
       try: '试一试 Live Demo',
-      load: '加载交互演示',
       frame: 'DotCraft Desktop 交互演示'
     },
     tour: {

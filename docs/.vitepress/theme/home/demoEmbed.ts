@@ -1,7 +1,6 @@
 import { withBase } from 'vitepress'
 
 export const DEMO_WIDTH = 1280
-export const MIN_EMBED_VIEWPORT = 861
 
 export async function findDemo(): Promise<string | null> {
   const page = withBase('/demo/index.html')

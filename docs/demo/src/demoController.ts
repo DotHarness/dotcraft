@@ -115,18 +115,10 @@ export async function bootstrapDemo(): Promise<void> {
   const ui = useUIStore.getState()
 
   // The demo models the conversation surface, plus Settings when a page starts
-  // there; keep other nav clicks from switching to unpopulated views.
-  const setActiveMainView = ui.setActiveMainView
-  const reachableViews = new Set<string>(demoStart === 'token-activity' ? ['conversation', 'settings'] : [])
-  useUIStore.setState({
-    setActiveMainView: (view) => {
-      if (reachableViews.has(view)) setActiveMainView(view)
-    }
-  })
-  if (demoStart === 'token-activity') {
-    setActiveMainView('settings')
-    ui.setActiveSettingsTab('profile')
-  }
+  // there; keep other nav clicks from opening unpopulated views.
+  useUIStore.setState({ setActiveMainView: () => {} })
+  if (demoStart === 'token-activity') ui.openSettings('profile')
+  else useUIStore.setState({ openSettings: () => {} })
 
   const threadStore = useThreadStore.getState()
   threadStore.setThreadList(demoThreads.map(toSummary), DEMO_WORKSPACE_PATH)

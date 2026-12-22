@@ -112,6 +112,9 @@ const voiceApi = {
   cancelModelInstall: async () => {},
   removeModel: async () => {},
   repairModel: async () => {},
+  beginStream: async () => null,
+  appendStream: noop,
+  finishStream: async () => {},
   submitTranscription: async () => ({ sessionId: 'demo-voice-session' }),
   retryTranscription: async () => {},
   discardSession: async () => {},
@@ -341,6 +344,17 @@ const explicitApi = {
   },
   profile: {
     getGithubIdentity: async () => null
+  },
+  forge: {
+    getThreadPulls: async () => [],
+    getRemovedThreadPulls: async () => ({})
+  },
+  pullWatches: {
+    getViews: async () => ({})
+  },
+  threadTasks: {
+    linkedChats: async () => [],
+    linkedChatStarts: async () => []
   },
   chrome: {
     checkSetup: async () => ({}),
