@@ -1,5 +1,5 @@
 ---
-version: "0.23.0"
+version: "0.23.1"
 name: "DotCraft Desktop"
 description: "Quiet operational desktop UI for repeated agent work."
 colors:
@@ -654,6 +654,10 @@ valid reading compares against that thread's own last valid request.
 The chevron uses the readout's own ink, never a status colour, and sits outside
 the layout so the unit and neighbouring readouts never shift. Reduced motion
 swaps the number and shows the chevron without travel or fade.
+
+The performance readout is the exception: its numbers swap without counting, and
+the CDP indicator beside it holds still, because motion there would add the frames
+the readout measures.
 
 ### Sidebar header
 
@@ -2662,6 +2666,27 @@ name and role, and model with reasoning effort trailing. Its transcript reuses t
 conversation's blocks, read-only and without a composer. The first load is a
 transcript-shaped skeleton, and a read failure is stated under the header so Back
 stays in reach.
+
+### Performance readout
+
+With CDP on, the window's bottom-right corner shows frame rate and total memory
+before the CDP indicator, in the Token HUD's readout type: 11px, tabular, values in
+`--text-primary` at medium weight and units in `--text-secondary`. Each value keeps
+a fixed width so the row never shifts. The numbers are click-through, and only
+the indicator takes the pointer. The row is 20px tall and flush with the window's bottom
+edge, so it stays in the strip below the composer card in a narrow window too.
+
+- The frame rate turns `--warning-text` when the longest frame of the last second
+  passed 50ms. Memory never takes a status colour, since no fixed amount is wrong.
+- Clicking the indicator opens a 240px panel above it, aligned to the corner. Two
+  groups, frame rate and memory, each lead with their total, and their parts
+  sit indented below in `--text-secondary`. A reading that is not available leaves its
+  row out.
+- The panel stays open while the person works elsewhere in the window, so they can
+  watch it as they reproduce a problem. The indicator closes it, and so does Escape
+  while focus is inside.
+- The panel ends with the switch that shows or hides the readout. Hidden, only the
+  indicator remains and the panel still opens from it.
 
 ### Memory journal
 

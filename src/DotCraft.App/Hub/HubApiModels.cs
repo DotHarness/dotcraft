@@ -28,6 +28,10 @@ public sealed record HubProjectResponse(string Path, string DisplayName, DateTim
 
 public sealed record HubProjectListResponse(IReadOnlyList<HubProjectResponse> Projects);
 
+public sealed record HubProcessResponse(string Kind, int Pid, long MemoryBytes);
+
+public sealed record HubProcessListResponse(IReadOnlyList<HubProcessResponse> Processes);
+
 public sealed class ProjectPathRequest
 {
     public string Path { get; set; } = string.Empty;

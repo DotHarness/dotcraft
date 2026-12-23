@@ -11,6 +11,7 @@ import {
   type HubManagedServiceResponse,
   type HubMobilePairing,
   type HubMobileState,
+  type HubProcess,
   type HubProject,
   type HubRuntimeToolsRequest,
   type HubSatellite,
@@ -60,6 +61,10 @@ export class DesktopHubClient {
 
   listAppServers(): Promise<HubAppServerResponse[]> {
     return this.run(() => this.inner.listAppServers())
+  }
+
+  listProcesses(signal?: AbortSignal): Promise<HubProcess[]> {
+    return this.run(() => this.inner.listProcesses(signal))
   }
 
   ensureManagedService(serviceId: string, executable?: string): Promise<HubManagedServiceResponse> {

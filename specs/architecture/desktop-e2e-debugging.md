@@ -2,12 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Version | 0.14.2 |
+| Version | 0.23.1 |
 | Status | Living |
-| Date | 2026-11-24 |
+| Date | 2026-12-23 |
 
-This specification defines explicit CDP startup, the renderer readiness driver, and
-non-owning automation attachment. It does not define a scenario suite or state-reset service.
+This specification defines explicit CDP startup, the performance readout it adds, the renderer
+readiness driver, and non-owning automation attachment. It does not define a scenario suite or state-reset service.
 
 ## Architecture
 
@@ -37,6 +37,33 @@ An active CDP endpoint has a persistent indicator across all Desktop surfaces. T
 owned by the application shell, so plugin failure, disposal, or an absent automation client cannot
 hide it. It identifies a startup capability, not current client activity. Opening local DevTools
 alone does not show the indicator; reduced motion preserves a static disclosure.
+
+## Performance readout
+
+While CDP is enabled, the indicator carries a readout of frame rate and total memory. Clicking the
+indicator opens the detail panel, which also holds the switch that hides or shows the readout. It
+starts shown, and the choice persists on this computer. Without CDP nothing is sampled.
+
+| Reading | Meaning | Interval |
+| --- | --- | --- |
+| Frame rate | Frames the window's renderer produced over the last second | 1 s |
+| Longest frame | The longest gap between two frames in that second | 1 s |
+| Main process delay | The most a main-process timer ran late since the previous reading | 2 s |
+| Memory | The sum of the Electron processes, Hub, and the AppServers Hub lists | 2 s |
+
+- Sampling runs only while the readout or the panel is visible in a visible window. Time spent
+  hidden never counts as a long frame.
+- Memory is private memory on Windows, where the working set shrinks as the system trims idle
+  processes, and resident memory elsewhere. The two are not comparable across platforms.
+- The panel groups memory into AppServers with their count, the window's own renderer, GPU, main
+  process, Hub, and everything else Electron runs.
+- Hub and its AppServers come from Hub's
+  [process endpoint](hub-architecture.md#6-hub-local-api). Reading never starts Hub. When Hub does
+  not answer, its rows are absent and the total covers Electron only.
+- Child processes an AppServer starts, such as script workers, and AppServers on other machines are
+  not counted.
+- The readout covers this computer's DotCraft processes, so every window shows the same memory
+  total but its own frame rate.
 
 ## Driver contract
 

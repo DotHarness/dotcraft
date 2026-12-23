@@ -410,6 +410,11 @@ public sealed class HubHost : IDotCraftHost
             events,
             request => Unauthorized(request, token),
             ProtectedAsync);
+        HubProcessesApi.Map(
+            app,
+            registry,
+            request => Unauthorized(request, token),
+            ProtectedAsync);
         HubProjectsApi.Map(
             app,
             _projects!,

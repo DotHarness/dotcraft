@@ -73,6 +73,7 @@ Hub is a same-OS-user local coordinator, not a cross-user security boundary. Do 
 | `GET /v1/appservers/by-workspace?path=...` | yes | Inspect one workspace without starting a process. |
 | `POST /v1/appservers/stop` | yes | Stop one Hub-managed workspace AppServer. |
 | `POST /v1/appservers/restart` | yes | Restart a workspace AppServer. |
+| `GET /v1/processes` | yes | List the memory use of Hub and its running AppServers. |
 | `POST /v1/services/ensure` | yes | Start or reuse a registered product-owned local service. |
 | `GET /v1/services/by-id?id=...` | yes | Inspect one registered local service without starting it. |
 | `POST /v1/services/stop` | yes | Stop one Hub-managed local service. |

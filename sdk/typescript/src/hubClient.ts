@@ -13,7 +13,7 @@ import type {
   HubClientOptions, HubLockInfo, HubAppServerResponse, HubStatusResponse,
   HubManagedServiceResponse, HubEnsureManagedServiceOptions, HubEvent,
   HubSatellite, HubSatelliteInvite, HubCreateSatelliteInviteOptions,
-  HubMobileState, HubMobilePairing, HubCodexRemoteStatus, HubCodexRemotePairing, HubCodexRemoteClient, HubProject, HubRuntimeToolsRequest, HubEnsureAppServerOptions,
+  HubMobileState, HubMobilePairing, HubCodexRemoteStatus, HubCodexRemotePairing, HubCodexRemoteClient, HubProcess, HubProject, HubRuntimeToolsRequest, HubEnsureAppServerOptions,
 } from "./hubTypes.js";
 export type * from "./hubTypes.js";
 
@@ -175,6 +175,13 @@ export class HubClient {
   async listAppServers(signal?: AbortSignal): Promise<HubAppServerResponse[]> {
     const hub = await this.ensureHub(signal);
     return await this.requestJson<HubAppServerResponse[]>(hub, "/v1/appservers", { method: "GET", signal });
+  }
+
+  /** Memory use of Hub and its running AppServers. Empty when no Hub is running. */
+  async listProcesses(signal?: AbortSignal): Promise<HubProcess[]> {
+    const hub = await this.tryGetLiveHub(signal);
+    if (!hub) return [];
+    return (await this.requestJson<{ processes: HubProcess[] }>(hub, "/v1/processes", { method: "GET", signal })).processes;
   }
 
   async ensureManagedService(

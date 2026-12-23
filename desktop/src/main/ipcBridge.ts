@@ -34,6 +34,7 @@ import { registerViewerBrowserHandlers } from './ipcViewerBrowser'
 import { registerThreadPanelStateHandlers } from './threadPanelStateIpc'
 import { registerLocalImportHandlers } from './localImportIpc'
 import { registerWindowHandlers } from './ipcWindow'
+import { registerProcessPerformanceHandlers } from './processPerformance'
 import { registerWorkspaceHandlers } from './ipcWorkspace'
 import { registerWorkspaceFileHandlers } from './ipcWorkspaceFiles'
 import { createWindowIpcMain, type WindowIpcMain } from './windowIpc'
@@ -132,6 +133,7 @@ export function registerIpcHandlers(
       updateSettings: (partial) => hubCallbacks.updateSettings(partial)
     })
     registerScreenViewHandlers({ handleSafe, getHubClient })
+    registerProcessPerformanceHandlers({ handleSafe, getHubClient })
     registerMobileHandlers({ handleSafe, getHubClient, bridge: getMobileHubBridge({ getHubClient }) })
     getCodexRemoteHubBridge(getHubClient)
     registerCodexRemoteHandlers({ handleSafe, getHubClient })

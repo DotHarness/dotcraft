@@ -184,6 +184,13 @@ export interface HubCodexRemotePairing {
   expiresAt: string;
 }
 
+export interface HubProcess {
+  kind: "hub" | "appServer";
+  pid: number;
+  /** Private memory on Windows, resident memory elsewhere. */
+  memoryBytes: number;
+}
+
 export interface HubProject {
   path: string;
   displayName: string;

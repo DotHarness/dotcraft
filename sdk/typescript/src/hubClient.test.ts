@@ -196,6 +196,9 @@ test("Hub management methods share structured models and authorization", async (
       }
       if (url.pathname === "/v1/appservers/by-workspace") return new Response("", { status: 404 });
       if (url.pathname === "/v1/appservers") return new Response("[]", { status: 200 });
+      if (url.pathname === "/v1/processes") return new Response(JSON.stringify({
+        processes: [{ kind: "hub", pid: 7, memoryBytes: 1024 }],
+      }), { status: 200 });
       if (url.pathname.startsWith("/v1/services")) return new Response(JSON.stringify({
         serviceId: "oratorio", state: "running", pid: 42,
         endpoint: "http://127.0.0.1:5001", accessToken: "service-token",
@@ -213,6 +216,7 @@ test("Hub management methods share structured models and authorization", async (
     const client = new HubClient({ homeDir: dir });
     assert.equal(await client.getAppServerByWorkspace("/missing"), null);
     assert.deepEqual(await client.listAppServers(), []);
+    assert.deepEqual(await client.listProcesses(), [{ kind: "hub", pid: 7, memoryBytes: 1024 }]);
     assert.equal((await client.restartAppServer("/repo")).state, "running");
     assert.equal((await client.stopAppServer("/repo")).state, "running");
     assert.equal((await client.getStatus()).capabilities.appServerManagement, true);

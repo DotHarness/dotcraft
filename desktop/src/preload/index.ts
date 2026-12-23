@@ -38,6 +38,7 @@ import { resolveThemeMode, type ThemeMode } from '../shared/theme'
 import type { ComposerEffectsMode, ComposerTypingEffect } from '../shared/appearance'
 import { readInitialWorkspaceStatusFromArgv } from '../shared/initialWorkspaceStatus'
 import { INITIAL_CDP_DEBUGGING_ARG } from '../shared/initialCdpDebugging'
+import type { ProcessReading } from '../shared/performanceReadout'
 import { RENDER_FAILURE_CHANNEL, type RenderFailure } from '../shared/renderFailure'
 import {
   RESTORE_LAST_SESSION_ARG,
@@ -527,6 +528,12 @@ const api = {
   },
 
   imports: localImports,
+
+  performance: {
+    readProcesses(): Promise<ProcessReading> {
+      return ipcRenderer.invoke('performance:read-processes')
+    }
+  },
 
   visualization: {
     copyImage(rect: VisualizationCaptureRect): Promise<VisualizationCaptureResult> {

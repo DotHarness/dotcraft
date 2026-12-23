@@ -1,18 +1,53 @@
 .anchor {
+  position: relative;
   display: inline-flex;
   flex: 0 0 auto;
-  pointer-events: auto;
+  gap: 4px;
+  align-items: center;
+}
+
+.readout {
+  display: inline-flex;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.frameRate {
+  min-width: 7ch;
+}
+
+.memory {
+  min-width: 6ch;
+}
+
+.value {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.frameRate[data-slow="true"] .value {
+  color: var(--warning-text);
 }
 
 .indicator {
   --cdp-deep: var(--info);
   --cdp-bright: color-mix(in srgb, var(--info) 24%, white);
   display: inline-grid;
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   place-items: center;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
+  background: transparent;
+  cursor: var(--cursor-interaction);
   outline: none;
+  pointer-events: auto;
 }
 
 .indicator:focus-visible {
@@ -47,6 +82,57 @@
   animation: cdp-liquid-lens 5.2s ease-in-out infinite alternate;
   content: '';
   pointer-events: none;
+}
+
+.signal[data-still="true"]::before {
+  display: none;
+}
+
+.panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  box-sizing: border-box;
+  width: 240px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--menu-surface);
+  box-shadow: var(--menu-shadow);
+  color: var(--text-primary);
+  font-size: var(--type-secondary-size);
+  font-variant-numeric: tabular-nums;
+  line-height: 22px;
+  pointer-events: auto;
+}
+
+.group {
+  margin: 0 0 8px;
+}
+
+.leadRow,
+.row,
+.toggle {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.leadRow {
+  font-weight: 500;
+}
+
+.row {
+  padding-inline-start: 12px;
+}
+
+.row dt {
+  color: var(--text-secondary);
+}
+
+.panel dd {
+  margin: 0;
+  white-space: nowrap;
 }
 
 @keyframes cdp-liquid-lens {

@@ -73,6 +73,7 @@ Hub 是同一操作系统用户下的本地协调器，不是跨用户安全边�
 | `GET /v1/appservers/by-workspace?path=...` | 是 | 查询某个工作区，不启动新进程。 |
 | `POST /v1/appservers/stop` | 是 | 停止一个 Hub 托管的工作区 AppServer。 |
 | `POST /v1/appservers/restart` | 是 | 重启一个工作区 AppServer。 |
+| `GET /v1/processes` | 是 | 列出 Hub 及其运行中 AppServer 的内存占用。 |
 | `POST /v1/services/ensure` | 是 | 启动或复用一个已注册的一方本地服务。 |
 | `GET /v1/services/by-id?id=...` | 是 | 查询一个已注册的本地服务，但不启动它。 |
 | `POST /v1/services/stop` | 是 | 停止一个 Hub 托管的本地服务。 |

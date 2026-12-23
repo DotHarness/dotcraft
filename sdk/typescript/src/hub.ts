@@ -33,6 +33,7 @@ export type {
   HubMobilePairing,
   HubMobileRelay,
   HubMobileState,
+  HubProcess,
   HubProject,
   HubRuntimeToolsRequest,
   HubSatellite,

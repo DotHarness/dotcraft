@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.14.0 |
+| **Version** | 0.23.1 |
 | **Status** | Living |
-| **Date** | 2026-11-21 |
+| **Date** | 2026-12-23 |
 
 Purpose: Define DotCraft Hub as a local coordinator that discovers, starts, reuses, monitors, and stops workspace-bound AppServer processes and a small set of product-owned local services, without changing the AppServer Protocol or the per-workspace runtime model. Hub is also the rendezvous point for paired Remote Tool Hosts and the gateway for paired devices; in both roles it relays connections as opaque byte streams.
 
@@ -94,6 +94,7 @@ Transport: HTTP JSON over loopback, discovered through `~/.craft/hub/hub.lock`. 
 | `GET /v1/appservers/by-workspace?path=...` | Inspect one workspace without starting it. |
 | `POST /v1/appservers/stop` | Stop a managed AppServer. |
 | `POST /v1/appservers/restart` | Restart a workspace AppServer through Hub. |
+| `GET /v1/processes` | List the memory use of Hub and its running AppServers. |
 | `POST /v1/services/ensure` | Start or reuse a registered product-owned local service. |
 | `GET /v1/services/by-id?id=...` | Inspect one registered local service without starting it. |
 | `POST /v1/services/stop` | Stop a Hub-managed local service. |
@@ -134,6 +135,8 @@ Errors use this shape:
 ```
 
 `GET /v1/projects` answers `{ "projects": [{ "path", "displayName", "addedAt", "lastOpenedAt", "running" }] }`, most recently opened first. `displayName` is the folder name; `addedAt` is set when the project enters the list and never changes, so clients can keep a stable order; `running` reflects the live registry. `POST /v1/projects/open` answers the project object. Both mutating routes emit a payload-free `projects.changed` event; clients re-read the list.
+
+`GET /v1/processes` answers `{ "processes": [{ "kind", "pid", "memoryBytes" }] }`. `kind` is `hub` or `appServer`. `memoryBytes` is private memory on Windows and resident memory elsewhere. A process that exits or cannot be inspected while the list is read is left out.
 
 The default Chat workspace uses `POST /v1/appservers/ensure` with its concrete `workspacePath`; it has no dedicated endpoint.
 

@@ -48,6 +48,8 @@ Each of these exposes the fixed loopback endpoint `http://127.0.0.1:9222`. CDP i
 
 Hover or focus the blue status indicator in the lower-right corner. It reports **CDP debugging is enabled.**
 
+Beside it, DotCraft shows the window's frame rate and the memory its processes use on this computer. Select the indicator to see the longest frame, the main process delay, and memory by process, or to hide the readout.
+
 ## Hand the session to the agent
 
 Describe the Desktop behavior you want inspected and name the debugging skill explicitly:
