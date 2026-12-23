@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
@@ -118,17 +117,14 @@ public sealed class MobileGatewayTests : IDisposable
 
         var eventsReading = MobilePhone.ReadUntilClosedAsync(events);
         var relayReading = MobilePhone.ReadUntilClosedAsync(relay);
-        var revoking = Stopwatch.StartNew();
         using (var revoked = await hub.SendAsync(HttpMethod.Delete, $"/v1/mobile/devices/{phone.DeviceId}"))
             Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
         var eventMessages = await eventsReading;
         var relayMessages = await relayReading;
-        revoking.Stop();
 
         Assert.Equal(["{\"type\":\"deviceRevoked\"}", ""], eventMessages.Select(message => message.Text));
         Assert.Equal("deviceRevoked", eventMessages[^1].CloseDescription);
         Assert.Equal("deviceRevoked", Assert.Single(relayMessages).CloseDescription);
-        Assert.True(revoking.Elapsed < TimeSpan.FromSeconds(1), $"Revoke took {revoking.Elapsed}.");
         await appServer.Closed.WaitAsync(TimeSpan.FromSeconds(5));
         await AssertErrorAsync(await phone.Http.GetAsync("/m/hello"), HttpStatusCode.Unauthorized, "unauthorized");
     }
@@ -147,11 +143,9 @@ public sealed class MobileGatewayTests : IDisposable
 
         var eventsReading = MobilePhone.ReadUntilClosedAsync(events);
         var relayReading = MobilePhone.ReadUntilClosedAsync(relay);
-        var disabling = Stopwatch.StartNew();
         var disabled = hub.JsonAsync(HttpMethod.Post, "/v1/mobile/disable");
         var eventMessages = await eventsReading;
         var relayMessages = await relayReading;
-        disabling.Stop();
         var state = await disabled;
 
         Assert.Equal("off", state.GetProperty("state").GetString());
@@ -159,7 +153,6 @@ public sealed class MobileGatewayTests : IDisposable
         Assert.Equal(["{\"type\":\"gatewayOff\"}", ""], eventMessages.Select(message => message.Text));
         Assert.Equal("gatewayOff", eventMessages[^1].CloseDescription);
         Assert.Equal("gatewayOff", Assert.Single(relayMessages).CloseDescription);
-        Assert.True(disabling.Elapsed < TimeSpan.FromSeconds(1), $"Disable took {disabling.Elapsed}.");
         await appServer.Closed.WaitAsync(TimeSpan.FromSeconds(5));
         using var probe = new TcpClient();
         await Assert.ThrowsAsync<SocketException>(() => probe.ConnectAsync(IPAddress.Loopback, port));

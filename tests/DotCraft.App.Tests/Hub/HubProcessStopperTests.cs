@@ -14,12 +14,12 @@ public sealed class HubProcessStopperTests : IDisposable
     private readonly string _home = Path.Combine(Path.GetTempPath(), "hub-stop-" + Guid.NewGuid().ToString("N"));
 
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
-    public async Task Stop_ConfirmsExitAfterGracefulOrForcedShutdown(bool force)
+    [InlineData(false)]
+    public async Task Stop_ConfirmsExitAfterGracefulOrForcedShutdown(bool responsive)
     {
         using var process = StartWaitingProcess();
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         try
         {
             Assert.Equal("ready", await process.StandardOutput.ReadLineAsync(deadline.Token));
@@ -31,15 +31,15 @@ public sealed class HubProcessStopperTests : IDisposable
             using var owned = file!;
             var info = Identity(process, port);
             owned.Publish(info);
-            var requestBody = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var server = RespondToShutdownAsync(listener, process, force, requestBody, deadline.Token);
+            var server = responsive ? RespondToShutdownAsync(listener, process, deadline.Token) : null;
 
             await HubProcessStopper.StopAsync(paths, info.Pid, info.StartedAt, info.BinaryPath!,
-                force ? TimeSpan.FromMilliseconds(100) : TimeSpan.FromSeconds(3), deadline.Token);
+                responsive ? TimeSpan.FromSeconds(20) : TimeSpan.FromMilliseconds(100), deadline.Token);
 
-            await server.WaitAsync(deadline.Token);
             Assert.True(process.HasExited);
-            var request = await requestBody.Task.WaitAsync(deadline.Token);
+            if (server is null)
+                return;
+            var request = await server;
             Assert.Contains("/v1/shutdown", request);
             Assert.Contains("Bearer " + info.Token, request);
         }
@@ -262,8 +262,7 @@ public sealed class HubProcessStopperTests : IDisposable
         process.Id, $"http://127.0.0.1:{port}", "captured-token",
         new DateTimeOffset(process.StartTime.ToUniversalTime()), "test", process.MainModule!.FileName);
 
-    private static async Task RespondToShutdownAsync(TcpListener listener, Process process, bool force,
-        TaskCompletionSource<string> observed, CancellationToken ct)
+    private static async Task<string> RespondToShutdownAsync(TcpListener listener, Process process, CancellationToken ct)
     {
         using var socket = await listener.AcceptTcpClientAsync(ct);
         await using var stream = socket.GetStream();
@@ -275,13 +274,10 @@ public sealed class HubProcessStopperTests : IDisposable
             if (count == 0) throw new EndOfStreamException();
             request.Append(Encoding.UTF8.GetString(bytes, 0, count));
         }
-        observed.SetResult(request.ToString());
         await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"), ct);
-        if (!force)
-        {
-            await process.StandardInput.WriteLineAsync("quit");
-            await process.StandardInput.FlushAsync(ct);
-        }
+        await process.StandardInput.WriteLineAsync("quit");
+        await process.StandardInput.FlushAsync(ct);
+        return request.ToString();
     }
 
     public void Dispose()

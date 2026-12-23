@@ -205,7 +205,7 @@ public sealed class ModelServicePluginCliTests : IDisposable
         DotNetExtensionTestBundle.WritePlugin(Path.Combine(_root, "plugins", PluginId), PluginId, "Fixture.Plugin", PluginSource);
     }
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose() => TestDirectory.Delete(_root);
 
     private const string PluginSource = """
         #nullable enable

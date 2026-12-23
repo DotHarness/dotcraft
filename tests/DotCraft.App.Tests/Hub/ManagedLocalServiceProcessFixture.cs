@@ -134,7 +134,7 @@ internal sealed class ManagedLocalServiceProcessFixture : IAsyncDisposable
                     await _descendant.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
                 }
             }
-            Directory.Delete(_root, recursive: true);
+            TestDirectory.Delete(_root);
         }
     }
 

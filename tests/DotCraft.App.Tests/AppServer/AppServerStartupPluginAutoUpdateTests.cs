@@ -117,7 +117,8 @@ public sealed class AppServerStartupPluginAutoUpdateTests
                         "plugin/list",
                         new { includeDisabled = true },
                         ct: deadline.Token);
-                    var demo = response.RootElement.GetProperty("result").GetProperty("plugins").EnumerateArray()
+                    Assert.True(response.RootElement.TryGetProperty("result", out var result), response.RootElement.GetRawText());
+                    var demo = result.GetProperty("plugins").EnumerateArray()
                         .Single(plugin =>
                             plugin.GetProperty("id").GetString() == "demo"
                             && plugin.GetProperty("installed").GetBoolean());

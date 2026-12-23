@@ -66,9 +66,10 @@ public sealed class SatelliteScreenViewTests : IDisposable
         await SendControlAsync(viewer, new ScreenViewControl(1, 8, 640, 82));
         await ReceiveBinaryAsync(viewer);
 
+        var closed = ReceiveUntilClosedAsync(viewer);
         await scenario.Runtime.SetSharingPausedAsync(true);
 
-        await ReceiveUntilClosedAsync(viewer);
+        await closed;
         Assert.Equal(SatelliteWire.ScreenClosedPaused, viewer.CloseStatusDescription);
 
         using var refused = await OpenViewAsync(scenario);
