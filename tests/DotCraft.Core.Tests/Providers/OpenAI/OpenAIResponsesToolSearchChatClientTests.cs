@@ -2073,7 +2073,7 @@ public sealed partial class OpenAIResponsesToolSearchChatClientTests
                     JsonSerializer.SerializeToElement(new { type = "object" }), DeferLoading: false, Approval: null)
             ]);
         var snapshot = new EffectiveToolSnapshotBuilder()
-            .BuildAsync([new WireDynamicToolProxy()], planning)
+            .BuildAsync([new WireDynamicToolProxy(new AppServerThreadSubscribers())], planning)
             .AsTask()
             .GetAwaiter()
             .GetResult();

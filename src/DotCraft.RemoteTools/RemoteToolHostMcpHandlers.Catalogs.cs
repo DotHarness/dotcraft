@@ -18,7 +18,13 @@ internal sealed partial class RemoteToolHostMcpHandlers
         var snapshot = new EffectiveToolSnapshotBuilder().Build(exports.Select(static item => item.Registration), state.CatalogRevision);
         foreach (var diagnostic in snapshot.Diagnostics)
             _host.ReportDiagnostic(new(RemoteToolHostDiagnosticLevel.Warning, diagnostic.Code, diagnostic.Message));
-        return exports.Where(item => snapshot.Registrations.ContainsKey(item.Registration.Definition.Name)).ToArray();
+        // Neither side of a conflict is offered, so a call never switches between prepared and installed code.
+        var conflicts = snapshot.Diagnostics
+            .Where(static diagnostic => diagnostic.Code == ToolSnapshotDiagnosticCodes.DuplicateCanonicalName)
+            .Select(static diagnostic => diagnostic.ToolName)
+            .ToHashSet();
+        return exports.Where(item => !conflicts.Contains(item.Registration.Definition.Name)
+            && snapshot.Registrations.ContainsKey(item.Registration.Definition.Name)).ToArray();
     }
 
     private static Tool ToMcpTool(RemoteHostToolExport export, RemoteToolHostState state)

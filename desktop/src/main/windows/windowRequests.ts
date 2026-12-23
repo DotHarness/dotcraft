@@ -220,15 +220,37 @@ export async function handleServerRequestInMain(
   }
 
   if (method === 'item/tool/call') {
+    const { window, entry } = threadToolWindow(ctx, source, (params as { threadId?: string } | null)?.threadId)
     return handleDesktopRuntimeThreadToolCall(
-      source.client,
+      entry.client,
       params,
-      source.workspacePath,
-      ctx.desktopThreadToolOptions(source)
+      entry.workspacePath,
+      window.desktopThreadToolOptions(entry)
     )
   }
 
   return undefined
+}
+
+/** Every window of the project receives the call. It runs where the user can see it. */
+function threadToolWindow(
+  ctx: DesktopWindowRuntime,
+  source: WorkspaceConnectionEntry,
+  threadId: string | undefined
+): { window: DesktopWindowRuntime; entry: WorkspaceConnectionEntry } {
+  const received = { window: ctx, entry: source }
+  if (!threadId) return received
+  const ready = [...ctx.app.windows.values()].flatMap(window => {
+    const entry = window.workspaceConnections.get(source.key)
+    return entry && isCurrentWorkspaceRequestSource(window, entry)
+      && hasDesktopThreadTools(entry.client, threadId, window.desktopThreadToolOptions(entry))
+      ? [{ window, entry }]
+      : []
+  })
+  const focused = ctx.app.focusedWindow()
+  return ready.find(({ window }) => window.userInputAutoResolution.isPresenting(threadId))
+    ?? ready.find(({ window }) => window === focused)
+    ?? received
 }
 
 export function observeComputerUseApproval(
@@ -352,6 +374,7 @@ export async function handleWorkspaceServerRequest(
   if (canUseForegroundMainHandlers || registeredTool) {
     const handledInMain = await ctx.handleServerRequestInMain(method, params, entry)
     if (handledInMain !== undefined) return handledInMain
+    if (method === 'item/tool/call') throw new Error('Desktop does not implement this dynamic tool.')
   }
 
   if (!canUseForegroundMainHandlers && !canBridgeInteractiveToRenderer) {

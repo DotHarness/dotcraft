@@ -196,6 +196,38 @@ public sealed class DiscussionTurnDeliveryTests
     }
 
     [Fact]
+    public async Task DiscussionConnection_DeclinesRunOnlyTools()
+    {
+        var fakeGitHub = new FakeGitHubApiClient();
+        var fakeAppServer = new FakeAppServerClientFactory(FakeAppServerOutcome.SubmitSummaryOnlyReviewDraft);
+        await using var app = CreateApp(fakeAppServer, fakeGitHub);
+        var client = app.CreateClient();
+        var itemId = await ReviewPullRequestAsync(client);
+        fakeAppServer.Outcome = FakeAppServerOutcome.HoldBackgroundWorkOnResume;
+
+        await PostAsync<ItemDetailResponse>(
+            client,
+            $"/api/v1/items/id/{itemId}/discussion-turns",
+            new DiscussionTurnRequest("Can a sub-agent inspect this?", null, null));
+        await WaitUntilAsync(() => Task.FromResult(fakeAppServer.Clients.Count >= 2 && fakeAppServer.Clients[^1].RawDynamicToolHandler is not null));
+
+        var discussionHandler = fakeAppServer.Clients[^1].RawDynamicToolHandler!;
+        var declined = await discussionHandler(
+            new DotCraft.Protocol.AppServer.DynamicToolCallParams
+            {
+                ThreadId = fakeAppServer.StartedThreadIds[^1],
+                TurnId = "turn-1",
+                CallId = "call-run-only",
+                Namespace = OratorioDynamicToolCatalog.Namespace,
+                Tool = OratorioDynamicToolCatalog.SubmitReviewDraftName,
+                Arguments = System.Text.Json.JsonDocument.Parse("{}").RootElement
+            },
+            CancellationToken.None);
+
+        Assert.Null(declined);
+    }
+
+    [Fact]
     public async Task QuestionOnArchivedItem_IsRejected()
     {
         var fakeAppServer = new FakeAppServerClientFactory(FakeAppServerOutcome.Success);

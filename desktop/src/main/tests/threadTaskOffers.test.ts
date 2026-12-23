@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MAX_AUTO_STARTS } from '../threadTasks/threadTaskService'
+import { DESKTOP_CONVERSATION_TOOL_NAMESPACE, handleDesktopRuntimeThreadToolCall } from '../desktopRuntimeThreadTools'
 import { PARENT, WORKSPACE, createHarness, structured, type Harness } from './threadTaskTestHelpers'
 
 async function pendingOffer(harness: Harness, title = 'Fix flaky upload test', turnId = 'turn-1') {
@@ -13,6 +14,28 @@ async function pendingOffer(harness: Harness, title = 'Fix flaky upload test', t
 }
 
 describe('CreateThread offers', () => {
+  it('runs a call once when it arrives again in another window or after a reconnect', async () => {
+    const harness = createHarness()
+    harness.composerTurn('turn-1')
+    const deliver = (callId: string) => handleDesktopRuntimeThreadToolCall(harness.client, {
+      namespace: DESKTOP_CONVERSATION_TOOL_NAMESPACE,
+      tool: 'CreateThread',
+      threadId: PARENT,
+      turnId: 'turn-1',
+      callId,
+      arguments: { initiation: 'userAsked', title: 'Fix the upload test', prompt: 'Fix `upload.test.ts`.' }
+    }, WORKSPACE, { tasks: harness.tasks })
+
+    const [first, second] = await Promise.all([deliver('call-1'), deliver('call-1')])
+    expect(first?.success).toBe(true)
+    expect(second).toEqual(first)
+    expect(await deliver('call-1')).toEqual(first)
+    expect(harness.calls().filter(([method]) => method === 'thread/start')).toHaveLength(1)
+
+    await deliver('call-2')
+    expect(harness.calls().filter(([method]) => method === 'thread/start')).toHaveLength(2)
+  })
+
   it('waits for New chat, creates the chat with the card options, then starts it from the brief', async () => {
     const harness = createHarness()
     const { result, task } = await pendingOffer(harness)

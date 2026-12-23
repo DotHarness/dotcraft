@@ -47,6 +47,19 @@ internal static class ExecConnection
 
         try
         {
+            connection.Wire.ServerRequestHandler = static request =>
+            {
+                using (request)
+                {
+                    var method = request.RootElement.TryGetProperty("method", out var m)
+                        && m.ValueKind == JsonValueKind.String
+                        ? m.GetString()
+                        : "unknown";
+                    throw new AppServerException(
+                        AppServerErrors.MethodNotFoundCode,
+                        $"CLI does not handle server request '{method}'.");
+                }
+            };
             using var initialization = await connection.Wire.InitializeAsync(
                 clientName: "dotcraft-cli",
                 clientVersion: AppVersion.Informational,

@@ -206,6 +206,7 @@ public static class MessageTokenEstimator
             return false;
 
         return mediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
+               || mediaType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase)
                || mediaType.Equals("application/pdf", StringComparison.OrdinalIgnoreCase);
     }
 

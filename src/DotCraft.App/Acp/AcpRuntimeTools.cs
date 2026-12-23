@@ -33,6 +33,10 @@ public sealed class AcpRuntimeToolDescriptor
     [JsonPropertyName("inputSchema")]
     public JsonObject? InputSchema { get; set; }
 
+    [JsonPropertyName("outputSchema")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonObject? OutputSchema { get; set; }
+
     [JsonPropertyName("acpMethod")]
     public string AcpMethod { get; set; } = "";
 
@@ -169,6 +173,7 @@ internal static class AcpRuntimeTools
                 Name = name,
                 Description = description,
                 InputSchema = descriptor.InputSchema?.DeepClone() as JsonObject,
+                OutputSchema = descriptor.OutputSchema?.DeepClone() as JsonObject,
                 AcpMethod = acpMethod,
                 Kind = NormalizeOptionalString(descriptor.Kind),
                 DeferLoading = descriptor.DeferLoading,
@@ -188,6 +193,7 @@ internal static class AcpRuntimeTools
                 Name = normalized.Name,
                 Description = normalized.Description,
                 InputSchema = normalized.InputSchema?.DeepClone() as JsonObject,
+                OutputSchema = normalized.OutputSchema?.DeepClone() as JsonObject,
                 DeferLoading = normalized.DeferLoading,
                 Approval = normalized.Approval == null
                     ? null
@@ -243,15 +249,6 @@ internal static class AcpRuntimeTools
 
     internal static bool TryValidateResult(RuntimeDynamicToolCallResult result, out string message)
     {
-        var hasUsefulText = result.ContentItems?.Any(item =>
-            string.Equals(item.Type, "text", StringComparison.Ordinal)
-            && !string.IsNullOrWhiteSpace(item.Text)) == true;
-        if (result.Success && !hasUsefulText)
-        {
-            message = "A successful ACP runtime tool result requires a useful text content item.";
-            return false;
-        }
-
         if (!result.Success
             && (string.IsNullOrWhiteSpace(result.ErrorCode)
                 || string.IsNullOrWhiteSpace(result.ErrorMessage)))

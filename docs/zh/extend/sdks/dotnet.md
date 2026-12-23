@@ -111,7 +111,7 @@ IDisposable OnToolCall(
     Func<DynamicToolCallParams, CancellationToken, Task<DynamicToolCallResult>> handler);
 ```
 
-`DotCraftThread.OnToolCall()` 把 handler 限定到一个 thread。`DotCraftClient.RegisterDynamicToolHandler()` 还支持 catch-all handler 或显式 thread/namespace/tool key。请在所属 scope 结束时 dispose 注册。
+`DotCraftThread.OnToolCall()` 把 handler 限定到一个 thread。`DotCraftClient.RegisterDynamicToolHandler()` 还支持 catch-all handler 或显式 thread/namespace/tool key。对于由其他 client 实现的工具，catch-all handler 返回 `null` 表示拒绝。请在所属 scope 结束时 dispose 注册。
 
 ## Contracts 与 payload
 

@@ -223,6 +223,8 @@ Apply current state and the opening page at the ordered response boundary before
 
 ### Runtime Dynamic Tools and app context
 
+AppServer sends `item/tool/call` to every client connected to the thread. The first JSON-RPC result completes the call. Return a JSON-RPC error for a tool your client does not implement, so that another client can answer.
+
 Clients that expose Runtime Dynamic Tools can also attach compact app context on `thread/start` or `thread/resume`. Use `additionalContext` for short model-visible guidance that helps the agent discover or use client-owned capabilities, especially deferred tools.
 
 Check `capabilities.runtimeAdditionalContext` before sending `additionalContext`:

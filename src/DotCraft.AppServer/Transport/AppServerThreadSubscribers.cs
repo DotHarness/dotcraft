@@ -26,6 +26,14 @@ public sealed class AppServerThreadSubscribers
             .Select(pair => (pair.Key, pair.Value))
             .ToArray();
 
+    internal IReadOnlyList<(AppServerConnection Connection, IAppServerTransport Transport)> GetDynamicToolRecipients(
+        IReadOnlyList<string> threadIds) =>
+        _connections
+            .Where(pair => pair.Key.IsClientReady && !pair.Key.IsClosed
+                           && threadIds.Any(id => pair.Key.HasSubscription(id) || pair.Key.HasDeclaredDynamicTools(id)))
+            .Select(pair => (pair.Key, pair.Value))
+            .ToArray();
+
     public void NotifyOthers<TParams>(
         RpcNotification<TParams> notification,
         string threadId,

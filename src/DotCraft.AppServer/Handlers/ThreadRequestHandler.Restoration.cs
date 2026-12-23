@@ -60,6 +60,7 @@ internal sealed partial class ThreadRequestHandler
             if (!connection.HasSubscription(thread.Id))
                 throw new OperationCanceledException("Thread observation was released.");
             RestorePendingRequests(snapshot);
+            threadBinder.ReplayPendingDynamicToolCalls(thread.Id);
         }, ct);
         return AppServerTypedResult<Contract.ThreadResumeResult>.Written;
     }

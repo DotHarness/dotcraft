@@ -31,7 +31,7 @@ public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
     private readonly string _workspace = Directory.CreateTempSubdirectory("DynamicToolLifetime_").FullName;
 
     [Fact]
-    public async Task DesktopDisconnect_KeepsTheModelToolListOnMobileWithoutRedirectingTheCallback()
+    public async Task TurnStartedOnAPhone_KeepsTheModelToolListAndRunsOnAnyDesktop()
     {
         await using var host = new Host(_workspace);
         var desktop = await host.ConnectAsync("dotcraft-desktop", generativeUi: true);
@@ -44,20 +44,42 @@ public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
         await host.DisconnectAsync(desktop);
         var phone = await host.ConnectAsync("dotcraft-mobile");
         await phone.RequireResultAsync(Methods.ThreadResume, new { threadId });
-        var otherSubscriber = await host.ConnectAsync("dotcraft-desktop");
-        await otherSubscriber.RequireResultAsync(Methods.ThreadResume, new { threadId });
+        var offline = await host.RunTurnAsync(phone, threadId, SaveNote());
+        AssertUnavailable(DynamicCall(offline, SaveNoteName));
 
+        var otherDesktop = await host.ConnectAsync("dotcraft-desktop");
+        await otherDesktop.RequireResultAsync(Methods.ThreadResume, new { threadId });
         var resumed = await host.RunTurnAsync(phone, threadId, DiscoverDeferred(), SaveNote());
         Assert.Equal(original.Requests[0], resumed.Requests[0]);
         Assert.Equal(original.Requests[1], resumed.Requests[1]);
-        AssertDisconnected(DynamicCall(resumed, SaveNoteName));
+        Assert.True(DynamicCall(resumed, SaveNoteName).GetProperty("success").GetBoolean());
         Assert.Equal(1, desktop.DynamicCalls);
-        Assert.Equal(0, phone.DynamicCalls);
-        Assert.Equal(0, otherSubscriber.DynamicCalls);
+        Assert.Equal(1, otherDesktop.DynamicCalls);
     }
 
     [Fact]
-    public async Task SideChatWithoutDeclarations_InheritsTheToolListAndOriginalCallbackOwner()
+    public async Task ReconnectDuringACall_DeliversItAgainAndCompletesTheTurn()
+    {
+        await using var host = new Host(_workspace);
+        var desktop = await host.ConnectAsync("dotcraft-desktop");
+        var threadId = await host.StartThreadAsync(desktop);
+        var phone = await host.ConnectAsync("dotcraft-mobile");
+        await phone.RequireResultAsync(Methods.ThreadResume, new { threadId });
+        var called = desktop.HoldDynamicCalls();
+
+        var running = host.RunTurnAsync(phone, threadId, SaveNote());
+        await called.WaitAsync(TimeSpan.FromSeconds(10));
+        await host.DisconnectAsync(desktop);
+        var reconnected = await host.ConnectAsync("dotcraft-desktop");
+        await reconnected.RequireResultAsync(Methods.ThreadResume, new { threadId });
+
+        var turn = await running.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.True(DynamicCall(turn, SaveNoteName).GetProperty("success").GetBoolean());
+        Assert.Equal(1, reconnected.DynamicCalls);
+    }
+
+    [Fact]
+    public async Task SideChatWithoutDeclarations_InheritsTheToolListAndTheClientsOfItsSource()
     {
         await using var host = new Host(_workspace);
         var owner = await host.ConnectAsync("dotcraft-desktop");
@@ -78,7 +100,83 @@ public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
         Assert.Contains(continued.Requests[1], tool => tool.Name == DeferredTool);
         Assert.True(DynamicCall(continued, SaveNoteName).GetProperty("success").GetBoolean());
         Assert.Equal(1, owner.DynamicCalls);
-        Assert.Equal(0, phone.DynamicCalls);
+    }
+
+    [Fact]
+    public async Task ResumeForkWithClearedDynamicToolsDuringActiveTurn_KeepsParentRouteForRunningTurn()
+    {
+        await using var host = new Host(_workspace);
+        var owner = await host.ConnectAsync("dotcraft-desktop");
+        var threadId = await host.StartThreadAsync(owner);
+        var phone = await host.ConnectAsync("dotcraft-mobile");
+
+        var forked = await phone.RequireResultAsync(Methods.ThreadFork, new { threadId });
+        var forkId = forked.GetProperty("thread").GetProperty("id").GetString()!;
+
+        var (entered, release) = host.PauseNextModelRequest();
+        var runningTurn = host.RunTurnAsync(phone, forkId, SaveNote());
+        await entered;
+
+        var resumer = await host.ConnectAsync("dotcraft-mobile");
+        await resumer.RequireResultAsync(Methods.ThreadResume, new
+        {
+            threadId = forkId,
+            dynamicTools = Array.Empty<RuntimeDynamicToolDeclarationSpec>()
+        });
+
+        release.SetResult();
+        var activeRun = await runningTurn;
+        Assert.True(DynamicCall(activeRun, SaveNoteName).GetProperty("success").GetBoolean());
+        Assert.Equal(1, owner.DynamicCalls);
+
+        var nextTurn = await host.RunTurnAsync(phone, forkId);
+        Assert.DoesNotContain(nextTurn.Requests[0], tool => tool.Name == DirectTool);
+    }
+
+    [Fact]
+    public async Task SideChatFork_WithExplicitDynamicTools_DoesNotRouteToParentClient()
+    {
+        await using var host = new Host(_workspace);
+        var parentClient = await host.ConnectAsync("dotcraft-desktop");
+        var threadId = await host.StartThreadAsync(parentClient);
+        var sideClient = await host.ConnectAsync("dotcraft-mobile");
+
+        var forked = await sideClient.RequireResultAsync(Methods.ThreadFork, new
+        {
+            threadId,
+            sideChat = true,
+            dynamicTools = Declarations()
+        });
+        var forkId = forked.GetProperty("thread").GetProperty("id").GetString()!;
+
+        var run = await host.RunTurnAsync(sideClient, forkId, SaveNote());
+        AssertUnavailable(DynamicCall(run, SaveNoteName));
+        Assert.Equal(0, parentClient.DynamicCalls);
+    }
+
+    [Fact]
+    public async Task Fork_InheritsDeclarationsUnlessTheRequestReplacesThem()
+    {
+        await using var host = new Host(_workspace);
+        var owner = await host.ConnectAsync("dotcraft-desktop");
+        var threadId = await host.StartThreadAsync(owner);
+        var original = await host.RunTurnAsync(owner, threadId);
+        var phone = await host.ConnectAsync("dotcraft-mobile");
+
+        var inherited = await phone.RequireResultAsync(Methods.ThreadFork, new { threadId });
+        var continued = await host.RunTurnAsync(
+            phone, inherited.GetProperty("thread").GetProperty("id").GetString()!, SaveNote());
+        Assert.Equal(original.Requests[0], continued.Requests[0]);
+        Assert.True(DynamicCall(continued, SaveNoteName).GetProperty("success").GetBoolean());
+        Assert.Equal(1, owner.DynamicCalls);
+
+        var cleared = await phone.RequireResultAsync(Methods.ThreadFork, new
+        {
+            threadId,
+            dynamicTools = Array.Empty<RuntimeDynamicToolDeclarationSpec>()
+        });
+        var without = await host.RunTurnAsync(phone, cleared.GetProperty("thread").GetProperty("id").GetString()!);
+        Assert.DoesNotContain(without.Requests[0], tool => tool.Name is DirectTool or SearchTool);
     }
 
     [Fact]
@@ -108,12 +206,11 @@ public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
         var resumed = await restarted.RunTurnAsync(phone, threadId, DiscoverDeferred(), ToolCall(DeferredTool, "title", "Summary"));
         Assert.Equal(originalRequests[0], resumed.Requests[0]);
         Assert.Equal(originalRequests[1], resumed.Requests[1]);
-        AssertDisconnected(DynamicCall(resumed, FindNoteName));
-        Assert.Equal(0, phone.DynamicCalls);
+        AssertUnavailable(DynamicCall(resumed, FindNoteName));
     }
 
     [Fact]
-    public async Task Resume_RejectsInvalidReplacementAndOnlyTheCurrentOwnerCanClearDeclarations()
+    public async Task Resume_RejectsInvalidReplacementAndLetsAnyClientReplaceDeclarations()
     {
         await using var host = new Host(_workspace);
         var owner = await host.ConnectAsync("dotcraft-desktop");
@@ -122,11 +219,6 @@ public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
         AssertInitialTools(original.Requests[0]);
 
         var successor = await host.ConnectAsync("dotcraft-desktop");
-        await successor.RequireResultAsync(Methods.ThreadResume, new
-        {
-            threadId,
-            dynamicTools = Array.Empty<RuntimeDynamicToolDeclarationSpec>()
-        });
         var invalid = await successor.SendAsync(Methods.ThreadResume, new
         {
             threadId,
@@ -134,18 +226,14 @@ public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
         });
         Assert.Equal(AppServerErrors.InvalidParamsCode, invalid.GetProperty("error").GetProperty("code").GetInt32());
 
+        await successor.RequireResultAsync(Methods.ThreadResume, new { threadId });
         var unchanged = await host.RunTurnAsync(successor, threadId, SaveNote());
         Assert.Equal(original.Requests[0], unchanged.Requests[0]);
         Assert.True(DynamicCall(unchanged, SaveNoteName).GetProperty("success").GetBoolean());
-        Assert.Equal(1, owner.DynamicCalls);
-        Assert.Equal(0, successor.DynamicCalls);
 
         await successor.RequireResultAsync(Methods.ThreadResume, new { threadId, dynamicTools = Declarations() });
-        var rebound = await host.RunTurnAsync(owner, threadId, SaveNote());
-        Assert.Equal(original.Requests[0], rebound.Requests[0]);
-        Assert.True(DynamicCall(rebound, SaveNoteName).GetProperty("success").GetBoolean());
-        Assert.Equal(1, owner.DynamicCalls);
-        Assert.Equal(1, successor.DynamicCalls);
+        var redeclared = await host.RunTurnAsync(owner, threadId, SaveNote());
+        Assert.Equal(original.Requests[0], redeclared.Requests[0]);
 
         await successor.RequireResultAsync(Methods.ThreadResume, new
         {
@@ -215,11 +303,11 @@ public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
     private static FunctionCallContent ToolCall(string name, string parameter, string value) =>
         new("call_" + Guid.NewGuid().ToString("N"), name, new Dictionary<string, object?> { [parameter] = value });
 
-    private static void AssertDisconnected(JsonElement call)
+    private static void AssertUnavailable(JsonElement call)
     {
         Assert.Equal("failed", call.GetProperty("status").GetString());
         Assert.False(call.GetProperty("success").GetBoolean());
-        Assert.Equal(ToolErrorCodes.DynamicDisconnected, call.GetProperty("errorCode").GetString());
+        Assert.Equal("DynamicToolUnavailable", call.GetProperty("errorCode").GetString());
     }
 
     private static JsonElement DynamicCall(TurnRun turn, string toolName) =>
@@ -233,7 +321,8 @@ public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
     {
         private readonly string _workspace;
         private readonly string _dataPath;
-        private readonly WireDynamicToolProxy _dynamicTools = new();
+        private readonly AppServerThreadSubscribers _subscribers = new();
+        private readonly WireDynamicToolProxy _dynamicTools;
         private readonly GenerativeUiRuntimeRegistry _generativeUi = new();
         private readonly Model _model = new();
         private readonly AppConfigMonitor _monitor;
@@ -245,6 +334,7 @@ public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
 
         public Host(string storageRoot, IToolSource? cleanupSource = null)
         {
+            _dynamicTools = new WireDynamicToolProxy(_subscribers);
             _workspace = Path.GetTempPath();
             _dataPath = Directory.CreateDirectory(Path.Combine(storageRoot, ".craft")).FullName;
             var config = AppConfigTestFactory.CreateOpenAI();
@@ -278,7 +368,8 @@ public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
                     WireDynamicToolProxy = _dynamicTools,
                     GenerativeUiRuntimeRegistry = _generativeUi
                 });
-            var client = new Client(connection, transport, handler);
+            _subscribers.Register(transport, connection);
+            var client = new Client(connection, transport, handler, handlesTools: name == "dotcraft-desktop");
             _clients.Add(client);
             await client.RequireResultAsync(Methods.Initialize, new
             {
@@ -316,6 +407,18 @@ public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
                 ParentThreadId = parentId, ChildThreadId = thread.Id, Status = ThreadSpawnEdgeStatus.Open, Depth = 1
             });
             return thread.Id;
+        }
+
+        public (Task Entered, TaskCompletionSource Release) PauseNextModelRequest()
+        {
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _model.BeforeNextResponse = async () =>
+            {
+                entered.TrySetResult();
+                await release.Task;
+            };
+            return (entered.Task, release);
         }
 
         public async Task<TurnRun> RunTurnAsync(Client caller, string threadId, params FunctionCallContent[] calls)
@@ -357,7 +460,6 @@ public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
             _clients.Remove(client);
             client.Connection.MarkClosed();
             await client.Connection.CompleteThreadNotificationsAsync();
-            _dynamicTools.UnbindTransport(client.Transport);
             foreach (var threadId in _generativeUi.UnbindConnection(client.Connection))
                 await _sessions.RefreshThreadAgentAsync(threadId);
             await client.Transport.DisposeAsync();
@@ -380,7 +482,8 @@ public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
         private int _requestId;
         private int _dynamicCalls;
 
-        public Client(AppServerConnection connection, InMemoryTransport transport, AppServerRequestHandler handler)
+        public Client(
+            AppServerConnection connection, InMemoryTransport transport, AppServerRequestHandler handler, bool handlesTools)
         {
             Connection = connection;
             Transport = transport;
@@ -388,6 +491,11 @@ public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
             transport.ApprovalHandler = (method, _) =>
             {
                 Assert.Equal(Methods.DynamicToolCall, method);
+                if (!handlesTools)
+                    return new AppServerIncomingMessage
+                    {
+                        Error = JsonSerializer.SerializeToElement(new { code = -32601, message = "Method not handled" })
+                    };
                 Interlocked.Increment(ref _dynamicCalls);
                 return InMemoryTransport.BuildClientResponse(1, new
                 {
@@ -400,6 +508,17 @@ public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
         public AppServerConnection Connection { get; }
         public InMemoryTransport Transport { get; }
         public int DynamicCalls => Volatile.Read(ref _dynamicCalls);
+
+        public Task HoldDynamicCalls()
+        {
+            var called = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Transport.ApprovalHandlerAsync = (_, _) =>
+            {
+                called.TrySetResult();
+                return new TaskCompletionSource<AppServerIncomingMessage>().Task;
+            };
+            return called.Task;
+        }
 
         public async Task<JsonElement> RequireResultAsync(string method, object parameters)
         {
@@ -442,12 +561,16 @@ public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
     {
         public ConcurrentQueue<ToolShape[]> Requests { get; } = new();
         public ConcurrentQueue<FunctionCallContent> Calls { get; } = new();
+        private Func<Task>? _beforeNextResponse;
+        public Func<Task>? BeforeNextResponse { set => Volatile.Write(ref _beforeNextResponse, value); }
 
         public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
             IEnumerable<ChatMessage> messages,
             ChatOptions? options = null,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
+            if (Interlocked.Exchange(ref _beforeNextResponse, null) is { } before)
+                await before();
             await Task.CompletedTask;
             cancellationToken.ThrowIfCancellationRequested();
             Requests.Enqueue((options?.Tools ?? []).Select(tool =>

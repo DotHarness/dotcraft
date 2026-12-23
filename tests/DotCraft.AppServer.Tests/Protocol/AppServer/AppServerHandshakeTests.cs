@@ -49,7 +49,7 @@ public sealed class AppServerHandshakeTests : IDisposable
     public async Task Initialize_AdvertisesOnlyCapabilitiesSupportedByTheHost()
     {
         using var harness = new AppServerTestHarness(
-            wireDynamicToolProxy: new WireDynamicToolProxy(),
+            wireDynamicToolProxy: new WireDynamicToolProxy(new AppServerThreadSubscribers()),
             wireRuntimeAdditionalContextProvider: new WireRuntimeAdditionalContextProvider());
 
         using var initDoc = await harness.InitializeAsync();

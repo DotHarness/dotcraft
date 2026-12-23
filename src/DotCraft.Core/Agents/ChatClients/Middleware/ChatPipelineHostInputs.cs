@@ -21,4 +21,6 @@ internal sealed class ChatPipelineHostInputs
     internal Func<IChatClient, IChatClient>? CreateFunctionInvokingClient { get; init; }
 
     internal bool TextOnlyToolResults { get; init; }
+
+    internal bool AudioToolResults { get; init; }
 }

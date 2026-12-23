@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.11.1 |
+| **Version** | 0.23.1 |
 | **Status** | Living |
-| **Date** | 2026-11-13 |
+| **Date** | 2026-12-23 |
 | **Related Specs** | [Unified SDK](sdk.md), [Protocol Contracts and Generation](protocol-contract-generation.md), [AppServer Protocol](../protocols/appserver-protocol.md), [Session Core](../architecture/session-core.md), [Hub Architecture](../architecture/hub-architecture.md) |
 
 Purpose: define the .NET package, its generated Wire binding, its Contracts-first public API, high-level Thread and Run behavior, raw extension boundary, and error model.
@@ -102,7 +102,7 @@ Run orchestration follows the [shared Run profile](sdk.md#34-run-profile). Captu
 
 `ApprovalHandler` maps `ApprovalRequestParams` to `ApprovalResponseResult`; `UserInputHandler` maps `UserInputRequestParams` to `UserInputResponseResult`. The client does not advertise either capability without its handler. `ApprovalResponses` provides standard responses without a duplicate Wire DTO.
 
-Runtime Dynamic Tool handlers map `DynamicToolCallParams` to `DynamicToolCallResult`. Declarations use Contracts `RuntimeDynamicToolDeclaration`, `RuntimeDynamicToolFunction`, `RuntimeDynamicToolNamespace`, and `ToolApprovalDescriptor`; the SDK registry and authoring attributes may generate them from typed .NET methods. Missing and failing handlers follow the [shared Runtime Dynamic Tool contract](sdk.md#44-runtime-dynamic-tools).
+Runtime Dynamic Tool handlers map `DynamicToolCallParams` to `DynamicToolCallResult`. Declarations use Contracts `RuntimeDynamicToolDeclaration`, `RuntimeDynamicToolFunction`, `RuntimeDynamicToolNamespace`, and `ToolApprovalDescriptor`; the SDK registry and authoring attributes may generate them from typed .NET methods. A catch-all handler returns `null` to decline a call for a tool it does not implement. Missing and failing handlers follow the [shared Runtime Dynamic Tool contract](sdk.md#44-runtime-dynamic-tools).
 
 ## 11. Provider, model, and MCP clients
 

@@ -370,12 +370,6 @@ public static partial class PluginManifestParser
     public static bool IsValidPluginId(string? value) =>
         !string.IsNullOrWhiteSpace(value) && PluginIdRegex().IsMatch(value);
 
-    /// <summary>
-    /// Returns whether a string is a valid model-visible function name.
-    /// </summary>
-    public static bool IsValidFunctionName(string? value) =>
-        !string.IsNullOrWhiteSpace(value) && FunctionNameRegex().IsMatch(value);
-
     private static void AddUnsupportedNativeToolsDiagnostics(
         RawPluginManifest raw,
         string manifestPath,
@@ -848,8 +842,6 @@ public static partial class PluginManifestParser
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._:-]*$")]
     private static partial Regex PluginIdRegex();
 
-    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*$")]
-    private static partial Regex FunctionNameRegex();
 
     private sealed class RawPluginManifest
     {

@@ -11,7 +11,7 @@ namespace DotCraft.Sdk;
 public sealed class DotCraftClient : IAsyncDisposable
 {
     private readonly ConcurrentDictionary<string, Func<DynamicToolCallParams, CancellationToken, Task<DynamicToolCallResult>>> _dynamicToolHandlers = new(StringComparer.Ordinal);
-    private Func<DynamicToolCallParams, CancellationToken, Task<DynamicToolCallResult>>? _defaultDynamicToolHandler;
+    private Func<DynamicToolCallParams, CancellationToken, Task<DynamicToolCallResult?>>? _defaultDynamicToolHandler;
     private readonly ConcurrentDictionary<string, long> _attachments = new(StringComparer.Ordinal);
 
     internal bool IsAttached(string threadId) =>
@@ -136,9 +136,12 @@ public sealed class DotCraftClient : IAsyncDisposable
         TimeSpan? timeout = null) =>
         Wire.RequestAsync(descriptor, parameters, cancellationToken, timeout);
 
-    /// <summary>Registers one catch-all runtime dynamic tool handler.</summary>
+    /// <summary>
+    /// Registers one catch-all runtime dynamic tool handler. Calls are broadcast to every client of a thread,
+    /// so the handler returns null to decline a tool that another client implements.
+    /// </summary>
     public IDisposable RegisterDynamicToolHandler(
-        Func<DynamicToolCallParams, CancellationToken, Task<DynamicToolCallResult>> handler)
+        Func<DynamicToolCallParams, CancellationToken, Task<DynamicToolCallResult?>> handler)
     {
         ArgumentNullException.ThrowIfNull(handler);
         _defaultDynamicToolHandler = handler;
@@ -197,20 +200,13 @@ public sealed class DotCraftClient : IAsyncDisposable
         CancellationToken cancellationToken)
     {
         var key = ToolKey(call.ThreadId, call.Namespace, call.Tool);
-        var handler = _dynamicToolHandlers.TryGetValue(key, out var keyed) ? keyed : _defaultDynamicToolHandler;
-        if (handler is null)
-        {
-            return new DynamicToolCallResult
-            {
-                Success = false,
-                ErrorCode = "UnsupportedTool",
-                ErrorMessage = "No handler registered for this runtime dynamic tool."
-            };
-        }
-
+        DynamicToolCallResult? result = null;
         try
         {
-            return await handler(call, cancellationToken).ConfigureAwait(false);
+            if (_dynamicToolHandlers.TryGetValue(key, out var keyed))
+                result = await keyed(call, cancellationToken).ConfigureAwait(false);
+            else if (_defaultDynamicToolHandler is { } fallback)
+                result = await fallback(call, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -221,6 +217,9 @@ public sealed class DotCraftClient : IAsyncDisposable
                 ErrorMessage = ex.Message
             };
         }
+
+        // Thrown to the wire as a JSON-RPC error, which declines the call instead of answering it.
+        return result ?? throw new NotSupportedException("No handler registered for this runtime dynamic tool.");
     }
 
     private static void ValidateCallbacks(DotCraftClientOptions options)

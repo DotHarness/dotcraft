@@ -42,7 +42,7 @@ public sealed partial class SessionService
             return null;
 
         var contentItems = new List<PluginFunctionContentItem>();
-        var hasImage = false;
+        var hasMedia = false;
         foreach (var item in items)
         {
             switch (item)
@@ -54,23 +54,33 @@ public sealed partial class SessionService
                         Text = text.Text
                     });
                     break;
-                case DataContent data when IsImageMediaType(data.MediaType):
-                    hasImage = true;
+                case DataContent data when IsMediaType(data.MediaType):
+                    hasMedia = true;
                     contentItems.Add(new PluginFunctionContentItem
                     {
-                        Type = "image",
+                        Type = data.MediaType!.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) ? "audio" : "image",
                         MediaType = data.MediaType,
                         DataBase64 = Convert.ToBase64String(data.Data.ToArray())
+                    });
+                    break;
+                case UriContent uri when IsMediaType(uri.MediaType):
+                    hasMedia = true;
+                    contentItems.Add(new PluginFunctionContentItem
+                    {
+                        Type = uri.MediaType!.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) ? "audio" : "image",
+                        MediaType = uri.MediaType,
+                        Url = uri.Uri.ToString()
                     });
                     break;
             }
         }
 
-        return hasImage ? contentItems : null;
+        return hasMedia ? contentItems : null;
     }
 
-    private static bool IsImageMediaType(string? mediaType) =>
-        mediaType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true;
+    private static bool IsMediaType(string? mediaType) =>
+        mediaType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true
+        || mediaType?.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) == true;
 
     private static bool TryGetStringProperty(
         IReadOnlyDictionary<string, object?>? properties,

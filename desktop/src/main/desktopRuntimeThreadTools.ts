@@ -99,6 +99,7 @@ export interface DynamicToolFunctionSpec {
   name: string
   description: string
   inputSchema: JsonObject
+  outputSchema?: JsonObject
   deferLoading?: boolean
   approval?: { kind: 'remoteResource'; targetArgument: string; operation: string }
 }
@@ -169,6 +170,8 @@ export type DynamicToolContentItem =
   | { type: 'text'; text: string }
   | { type: 'image'; mediaType: string; url: string; dataBase64?: never }
   | { type: 'image'; mediaType: string; dataBase64: string; url?: never }
+  | { type: 'audio'; mediaType: string; url: string; dataBase64?: never }
+  | { type: 'audio'; mediaType: string; dataBase64: string; url?: never }
 
 export interface DynamicToolCallResult {
   success: boolean
@@ -430,8 +433,11 @@ export function buildDesktopThreadDynamicTools(local = true, conductor = false, 
       outputSchema: {
         type: 'object',
         properties: {
-          turn: { type: 'object' },
-          accepted: { type: 'boolean' }
+          threadId: { type: 'string' },
+          turn: { type: ['object', 'null'] },
+          accepted: { type: 'boolean' },
+          queued: { type: 'boolean' },
+          queuedInput: { type: 'object' }
         }
       },
       display: { title: 'Send message', subtitle: 'Desktop' }
@@ -530,7 +536,7 @@ export function buildDesktopThreadDynamicTools(local = true, conductor = false, 
     description,
     tools: functions
       .filter((tool) => tool.namespace === name)
-      .map(({ namespace: _namespace, outputSchema: _outputSchema, display: _display, ...tool }) => ({
+      .map(({ namespace: _namespace, display: _display, ...tool }) => ({
         type: 'function',
         deferLoading: true,
         ...tool
@@ -582,6 +588,18 @@ export async function handleDesktopRuntimeThreadToolCall(
     return undefined
   }
 
+  const run = () => runDesktopThreadToolCall(client, { ...p, tool: p.tool! }, workspacePath, options)
+  return options.tasks && p.callId
+    ? options.tasks.runToolCallOnce([p.threadId, p.turnId, p.callId].join('\0'), run)
+    : run()
+}
+
+async function runDesktopThreadToolCall(
+  client: AppServerRequestClient,
+  p: DynamicToolCallParams & { tool: string },
+  workspacePath: string,
+  options: DesktopAppServerRequestOptions
+): Promise<DynamicToolCallResult> {
   const args = isRecord(p.arguments) ? p.arguments : {}
 
   try {

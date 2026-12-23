@@ -15,6 +15,7 @@ public sealed class MessageTokenEstimatorTests
         Assert.Equal(3, MessageTokenEstimator.EstimateContent(new TextContent("hello world")));
         Assert.Equal(2, MessageTokenEstimator.EstimateContent(new TextContent("你好")));
         Assert.Equal(2000, MessageTokenEstimator.EstimateContent(new DataContent(new byte[] { 1, 2, 3 }, "image/png")));
+        Assert.Equal(2000, MessageTokenEstimator.EstimateContent(new DataContent(new byte[] { 1, 2, 3 }, "audio/wav")));
     }
 
     [Fact]
@@ -47,6 +48,7 @@ public sealed class MessageTokenEstimatorTests
         }
 
         Assert.Equal(Estimate(1_000, "image/png"), Estimate(1_000_000, "image/png"));
+        Assert.Equal(Estimate(1_000, "audio/wav"), Estimate(1_000_000, "audio/wav"));
         Assert.True(Estimate(100_000, "application/octet-stream") > Estimate(1_000, "application/octet-stream"));
     }
 

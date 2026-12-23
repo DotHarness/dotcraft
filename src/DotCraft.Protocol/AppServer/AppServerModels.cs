@@ -440,6 +440,10 @@ public sealed class RuntimeDynamicToolFunction : RuntimeDynamicToolDeclaration
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public JsonElement? InputSchema { get; init; }
 
+    [JsonPropertyName("outputSchema")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? OutputSchema { get; init; }
+
     [JsonPropertyName("deferLoading")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? DeferLoading { get; init; }

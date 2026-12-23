@@ -282,7 +282,7 @@ public sealed partial class AppServerHost(
         {
             await RunLoopAsync(
                 transport, connection, handler,
-                WireAcpExtensionProxy, WireDynamicToolProxy,
+                WireAcpExtensionProxy,
                 _services.GetService<WireRuntimeAdditionalContextProvider>(),
                 _services.GetService<VisualizationRuntimeRegistry>(),
                 _services.GetService<GenerativeUiRuntimeRegistry>(),
@@ -305,7 +305,6 @@ public sealed partial class AppServerHost(
         AppServerConnection connection,
         AppServerRequestHandler handler,
         WireAcpExtensionProxy? wireAcpProxy,
-        WireDynamicToolProxy? wireDynamicToolProxy,
         WireRuntimeAdditionalContextProvider? wireRuntimeAdditionalContextProvider,
         VisualizationRuntimeRegistry? visualizationRuntimeRegistry,
         GenerativeUiRuntimeRegistry? generativeUiRuntimeRegistry,
@@ -321,7 +320,6 @@ public sealed partial class AppServerHost(
             transport,
             connection,
             wireAcpProxy,
-            wireDynamicToolProxy,
             wireRuntimeAdditionalContextProvider,
             visualizationRuntimeRegistry,
             generativeUiRuntimeRegistry,

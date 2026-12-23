@@ -128,4 +128,54 @@ public sealed class GoogleInteractionsRequestMapperTests
 
         Assert.Equal(expected, payload["generation_config"]!["thinking_level"]?.GetValue<string>());
     }
+
+    [Fact]
+    public async Task BuildRequest_PreservesAudioToolResultThroughSanitizingMiddleware()
+    {
+        var audioBytes = new byte[] { 82, 73, 70, 70 };
+        var messages = new List<ChatMessage>
+        {
+            new(ChatRole.User, "Listen to the clip."),
+            new(ChatRole.Assistant, [new FunctionCallContent("call-audio", "FetchClip")]),
+            new(ChatRole.Tool,
+            [
+                new FunctionResultContent(
+                    "call-audio",
+                    (IList<AIContent>)[new DataContent(audioBytes, "audio/wav")])
+            ])
+        };
+
+        List<ChatMessage>? captured = null;
+        using var sanitizing = new ImageContentSanitizingChatClient(
+            new CaptureClient(m => captured = m.ToList()),
+            preserveAudioToolResults: true);
+        await sanitizing.GetResponseAsync(messages);
+
+        var runtime = CreateRuntime("models/gemini-4-neon");
+        var auth = new ApiKeyGoogleInteractionsAuthStrategy("test-key", isRemote: false);
+        var payload = GoogleInteractionsRequestMapper.BuildRequest(
+            runtime.Model, captured!, options: null, runtime, auth, stream: true);
+
+        var input = payload["input"]!.AsArray();
+        var functionResult = input.Select(n => n!.AsObject()).Single(o => o["type"]?.GetValue<string>() == "function_result");
+        var audioPart = Assert.Single(functionResult["result"]!.AsArray())!.AsObject();
+        Assert.Equal("audio", audioPart["type"]?.GetValue<string>());
+        Assert.Equal("audio/wav", audioPart["mime_type"]?.GetValue<string>());
+        Assert.Equal(Convert.ToBase64String(audioBytes), audioPart["data"]?.GetValue<string>());
+    }
+
+    private sealed class CaptureClient(Action<IEnumerable<ChatMessage>> capture) : IChatClient
+    {
+        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> chatMessages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            capture(chatMessages);
+            return Task.FromResult(new ChatResponse([new ChatMessage(ChatRole.Assistant, "ok")]));
+        }
+
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> chatMessages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+        public void Dispose() { }
+    }
 }

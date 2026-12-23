@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.9.1 |
+| Version | 0.23.1 |
 | Status | Living |
-| Date | 2026-10-19 |
+| Date | 2026-12-23 |
 | Related Specs | [Session Core](../architecture/session-core.md), [AppServer Protocol](../protocols/appserver-protocol.md), [Desktop Client](../clients/desktop-client.md) |
 
 ## 1. Scope
@@ -114,4 +114,4 @@ content when policy permits.
 - `thread/start`, `thread/resume`, `thread/fork`, and `turn/start` accept them as sticky overrides.
 - A change applies to queued and future Turns; a running Turn keeps its captured snapshot.
 - `workspacePath` remains the state and lookup key.
-- Workspace changes do not revoke connection-owned runtime dynamic tool bindings.
+- Workspace changes do not change a thread's runtime dynamic tool declarations.

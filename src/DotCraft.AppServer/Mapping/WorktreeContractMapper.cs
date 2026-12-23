@@ -47,6 +47,9 @@ internal static class WorktreeContractMapper
             InputSchema = function.InputSchema is { } schema
                 ? JsonNode.Parse(schema.GetRawText())?.AsObject()
                 : null,
+            OutputSchema = function.OutputSchema is { } outputSchema
+                ? JsonNode.Parse(outputSchema.GetRawText())?.AsObject()
+                : null,
             DeferLoading = function.DeferLoading,
             Approval = InitializeContractMapper.ToToolApproval(function.Approval)
         },

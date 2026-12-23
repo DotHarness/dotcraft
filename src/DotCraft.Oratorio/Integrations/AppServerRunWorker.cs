@@ -390,6 +390,9 @@ public sealed partial class AppServerRunWorker(
             string? boundThreadId = null;
             client.SetDynamicToolHandler(async (call, handlerCt) =>
             {
+                if (call.Namespace != OratorioDynamicToolCatalog.Namespace)
+                    return null;
+
                 using var scope = scopeFactory.CreateScope();
                 return await dynamicToolCatalog.InvokeAsync(
                     call,

@@ -752,7 +752,7 @@ public sealed class PluginDiscoveryTests
     }
 
     [Fact]
-    public async Task Snapshot_QuarantinesAllDuplicateCanonicalPluginNames()
+    public async Task Snapshot_KeepsTheFirstOfDuplicateCanonicalPluginNames()
     {
         var invoker = new NoopPluginInvoker();
         var sources = new IToolSource[]
@@ -765,7 +765,7 @@ public sealed class PluginDiscoveryTests
             sources,
             new ToolPlanningContext("thread_1", "turn_1", NewTempDir(), NewTempDir(), null, [], 1));
 
-        Assert.Empty(snapshot.Registrations);
+        Assert.Equal("plugin-a", Assert.Single(snapshot.Registrations).Value.Definition.Provenance.SourceId);
         var diagnostic = Assert.Single(snapshot.Diagnostics);
         Assert.Equal(ToolSnapshotDiagnosticCodes.DuplicateCanonicalName, diagnostic.Code);
         Assert.Equal(2, diagnostic.Provenances.Count);

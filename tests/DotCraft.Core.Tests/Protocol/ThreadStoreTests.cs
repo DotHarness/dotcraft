@@ -1544,6 +1544,83 @@ public sealed class ThreadStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task LoadSession_RestoresDynamicToolAudioContentItemsInModelVisibleHistory()
+    {
+        var thread = CreateThread();
+        var turn = new SessionTurn
+        {
+            Id = SessionIdGenerator.NewTurnId(1),
+            ThreadId = thread.Id,
+            Status = TurnStatus.Completed,
+            StartedAt = DateTimeOffset.UtcNow,
+            CompletedAt = DateTimeOffset.UtcNow
+        };
+        thread.Turns.Add(turn);
+        var audioBytes = new byte[] { 9, 8, 7, 6 };
+        turn.Items.Add(new SessionItem
+        {
+            Id = SessionIdGenerator.NewItemId(1),
+            TurnId = turn.Id,
+            Type = ItemType.UserMessage,
+            Status = ItemStatus.Completed,
+            CreatedAt = DateTimeOffset.UtcNow,
+            Payload = new UserMessagePayload { Text = "play clip" }
+        });
+        turn.Items.Add(new SessionItem
+        {
+            Id = SessionIdGenerator.NewItemId(2),
+            TurnId = turn.Id,
+            Type = ItemType.DynamicToolCall,
+            Status = ItemStatus.Completed,
+            CreatedAt = DateTimeOffset.UtcNow,
+            CompletedAt = DateTimeOffset.UtcNow,
+            Payload = new DynamicToolCallPayload
+            {
+                Namespace = "media",
+                ToolName = "FetchClip",
+                ProviderFlatName = "media__FetchClip",
+                CallId = "dynamic-audio-1",
+                Status = "completed",
+                Success = true,
+                Arguments = new JsonObject { ["id"] = "clip-1" },
+                ContentItems =
+                [
+                    new PluginFunctionContentItem { Type = "text", Text = "Clip loaded." },
+                    new PluginFunctionContentItem
+                    {
+                        Type = "audio",
+                        MediaType = "audio/wav",
+                        DataBase64 = Convert.ToBase64String(audioBytes)
+                    },
+                    new PluginFunctionContentItem
+                    {
+                        Type = "audio",
+                        MediaType = "audio/mpeg",
+                        Url = "https://example.com/clip.mp3"
+                    }
+                ]
+            }
+        });
+        await _store.SaveThreadAsync(thread);
+
+        var session = await new ThreadStore(_root).LoadOrCreateSessionAsync(CreateAgent(), thread.Id);
+        Assert.True(session.TryGetInMemoryChatHistory(
+            out var history,
+            jsonSerializerOptions: SessionPersistenceJsonOptions.Default));
+        var result = Assert.Single(
+            history.SelectMany(message => message.Contents).OfType<FunctionResultContent>());
+        var restored = Assert.IsAssignableFrom<IReadOnlyList<AIContent>>(result.Result);
+        Assert.Equal(3, restored.Count);
+        Assert.Equal("Clip loaded.", Assert.IsType<TextContent>(restored[0]).Text);
+        var data = Assert.IsType<DataContent>(restored[1]);
+        Assert.Equal("audio/wav", data.MediaType);
+        Assert.Equal(audioBytes, data.Data.ToArray());
+        var uri = Assert.IsType<UriContent>(restored[2]);
+        Assert.Equal("audio/mpeg", uri.MediaType);
+        Assert.Equal(new Uri("https://example.com/clip.mp3"), uri.Uri);
+    }
+
+    [Fact]
     public async Task LoadIndex_ListsSavedThreadsWithMetadataAndExcludesDeleted()
     {
         Assert.Empty(await _store.LoadIndexAsync());

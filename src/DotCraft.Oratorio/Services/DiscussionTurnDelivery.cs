@@ -360,6 +360,9 @@ public sealed class DiscussionTurnDelivery(
     {
         client.SetDynamicToolHandler(async (call, handlerCt) =>
         {
+            if (call.Namespace != OratorioDynamicToolCatalog.Namespace || !allowedLocalNames.Contains(call.Tool))
+                return null;
+
             using var scope = scopeFactory.CreateScope();
             var turnId = await ResolveCallDiscussionTurnAsync(scope.ServiceProvider.GetRequiredService<OratorioDbContext>(), call, handlerCt);
             return await dynamicTools.InvokeAsync(

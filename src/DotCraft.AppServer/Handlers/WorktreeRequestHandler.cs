@@ -84,6 +84,8 @@ internal sealed class WorktreeRequestHandler(
         }
 
         var thread = result.Thread;
+        if (dynamicTools is null && thread.ForkedFromId is { } sourceThreadId)
+            threadBinder.ForkDynamicToolClients(sourceThreadId, thread.Id);
         await threadBinder.BindThreadRuntimeAsync(thread, dynamicTools, additionalContext, ct,
             additionalMcpServers: additionalMcpServers);
 

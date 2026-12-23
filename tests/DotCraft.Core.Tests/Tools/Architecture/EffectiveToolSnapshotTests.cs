@@ -11,14 +11,14 @@ namespace DotCraft.Core.Tests.Tools.Architecture;
 public sealed class EffectiveToolSnapshotTests
 {
     [Fact]
-    public void Build_DuplicateCanonicalName_QuarantinesEveryConflictWithSafeProvenance()
+    public void Build_DuplicateCanonicalName_KeepsTheFirstRegistrationWithSafeProvenance()
     {
         var first = Registration(null, "read", "core", ToolSourceKind.CoreNative);
         var second = Registration(null, "read", "plugin-a", ToolSourceKind.PluginNative);
 
         var snapshot = new EffectiveToolSnapshotBuilder().Build([first, second], revision: 7);
 
-        Assert.Empty(snapshot.Registrations);
+        Assert.Same(first, Assert.Single(snapshot.Registrations).Value);
         var diagnostic = Assert.Single(snapshot.Diagnostics);
         Assert.Equal(ToolSnapshotDiagnosticCodes.DuplicateCanonicalName, diagnostic.Code);
         Assert.Equal(new ToolName(null, "read"), diagnostic.ToolName);

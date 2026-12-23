@@ -130,6 +130,7 @@ public sealed record ExecFakeAppServerOptions
     public JsonObject? ThreadConfiguration { get; init; }
     public string? ActiveTurnId { get; init; }
     public IReadOnlyList<string>? KnownThreadIds { get; init; }
+    public Func<string, JsonObject?>? ServerRequestOnTurnStart { get; init; }
 }
 
 public sealed class ExecFakeAppServer : IAsyncDisposable
@@ -137,6 +138,7 @@ public sealed class ExecFakeAppServer : IAsyncDisposable
     private readonly WebApplication _app;
     private readonly ExecFakeAppServerOptions _options;
     private readonly ConcurrentQueue<ExecRecordedRequest> _requests = new();
+    private readonly ConcurrentQueue<JsonObject> _clientResponses = new();
 
     private ExecFakeAppServer(WebApplication app, ExecFakeAppServerOptions options)
     {
@@ -147,6 +149,8 @@ public sealed class ExecFakeAppServer : IAsyncDisposable
     public string Url { get; private set; } = string.Empty;
 
     public IReadOnlyList<ExecRecordedRequest> Requests => _requests.ToArray();
+
+    public IReadOnlyList<JsonObject> ClientResponses => _clientResponses.ToArray();
 
     public IReadOnlyList<JsonNode> ParamsOf(string method) =>
         _requests.Where(r => r.Method == method).Select(r => r.Params ?? new JsonObject()).ToArray();
@@ -195,6 +199,14 @@ public sealed class ExecFakeAppServer : IAsyncDisposable
 
             if (method == "turn/start")
             {
+                if (_options.ServerRequestOnTurnStart?.Invoke(threadId) is { } serverRequest)
+                {
+                    await SendAsync(socket, serverRequest);
+                    var reply = await ReceiveAsync(socket);
+                    if (reply is JsonObject replyObj)
+                        _clientResponses.Enqueue(replyObj);
+                }
+
                 foreach (var notification in _options.TurnNotifications(threadId))
                     await SendAsync(socket, notification);
             }

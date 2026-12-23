@@ -41,8 +41,13 @@ internal sealed partial class FakeAppServerClient(
     public bool SupportsDynamicToolRebind => true;
     public bool SupportsRuntimeAdditionalContext => supportsRuntimeAdditionalContext();
 
-    public void SetDynamicToolHandler(Func<DynamicToolCall, CancellationToken, Task<DynamicToolResult>> handler) =>
-        _dynamicToolHandler = handler;
+    public Func<DynamicToolCall, CancellationToken, Task<DynamicToolResult?>>? RawDynamicToolHandler { get; private set; }
+
+    public void SetDynamicToolHandler(Func<DynamicToolCall, CancellationToken, Task<DynamicToolResult?>> handler)
+    {
+        RawDynamicToolHandler = handler;
+        _dynamicToolHandler = async (call, ct) => (await handler(call, ct))!;
+    }
 
     public Task<string> StartThreadAsync(AppServerThreadStartRequest request, CancellationToken ct)
     {

@@ -28,6 +28,7 @@ export interface Harness {
 
 export function createHarness(options: { handler?: Handler; filePath?: string | null; now?: () => number } = {}): Harness {
   let threadCount = 0
+  const callCounts = new Map<string, number>()
   const sendRequest = vi.fn(async (method: string, params?: unknown, timeoutMs?: number | null) => {
     const custom = options.handler?.(method, params, timeoutMs)
     if (custom !== undefined) return custom
@@ -52,14 +53,18 @@ export function createHarness(options: { handler?: Handler; filePath?: string | 
     notifyOffer,
     notifyWrapUpQuestion,
     setMode: (next) => { mode = next },
-    call: (args, turnId = 'turn-1', tool = 'CreateThread') => handleDesktopRuntimeThreadToolCall(client, {
-      namespace: DESKTOP_CONVERSATION_TOOL_NAMESPACE,
-      tool,
-      threadId: PARENT,
-      turnId,
-      callId: `call-${turnId}`,
-      arguments: args
-    }, WORKSPACE, { tasks }),
+    call: (args, turnId = 'turn-1', tool = 'CreateThread') => {
+      const count = (callCounts.get(turnId) ?? 0) + 1
+      callCounts.set(turnId, count)
+      return handleDesktopRuntimeThreadToolCall(client, {
+        namespace: DESKTOP_CONVERSATION_TOOL_NAMESPACE,
+        tool,
+        threadId: PARENT,
+        turnId,
+        callId: count === 1 ? `call-${turnId}` : `call-${turnId}-${count}`,
+        arguments: args
+      }, WORKSPACE, { tasks })
+    },
     composerTurn: (turnId, overrides = {}) => tasks.handleNotification('turn/started', {
       turn: {
         id: turnId,

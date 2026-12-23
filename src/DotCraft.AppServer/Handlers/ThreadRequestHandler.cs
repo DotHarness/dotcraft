@@ -196,6 +196,10 @@ internal sealed partial class ThreadRequestHandler(
 
         if (promptSuggestion || sideChat)
             threadBinder.ForkAdditionalContext(threadId, thread.Id);
+        if (dynamicTools is null)
+            threadBinder.ForkDynamicToolClients(threadId, thread.Id);
+        else
+            threadBinder.ClearForkDynamicToolClients(thread.Id);
 
         await threadBinder.BindThreadRuntimeAsync(thread, dynamicTools, additionalContext, ct,
             additionalMcpServers: additionalMcpServers);

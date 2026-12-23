@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Contract = DotCraft.Protocol.AppServer;
@@ -10,51 +9,24 @@ using Microsoft.Extensions.AI;
 namespace DotCraft.AppServer;
 
 /// <summary>
-/// Routes runtime dynamic tool calls to the AppServer client bound to the current thread.
+/// Broadcasts runtime dynamic tool calls to a thread's connected clients. The first result wins.
 /// </summary>
-public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSource, IThreadLifecycleObserver
+public sealed partial class WireDynamicToolProxy(AppServerThreadSubscribers subscribers)
+    : IToolSource, IThreadForkToolBindingSource, IThreadLifecycleObserver
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-    private readonly ConcurrentDictionary<string, DynamicToolThreadBinding> _byThread = new();
-    private long _generation;
 
     /// <inheritdoc />
     public string SourceId => "runtime-dynamic";
 
     public int Priority => 90;
 
-    public void BindThread(
-        string threadId,
-        IAppServerTransport transport,
-        AppServerConnection connection,
-        IReadOnlyList<ThreadDynamicToolDeclaration> declarations)
+    /// <summary>Namespaces that the Responses API keeps for its own tools.</summary>
+    private static readonly HashSet<string> ReservedNamespaces = new(StringComparer.Ordinal)
     {
-        var binding = new DynamicToolThreadBinding(
-            threadId, transport, connection, declarations, Interlocked.Increment(ref _generation));
-        _byThread[threadId] = binding;
-        if (connection.IsClosed)
-            _byThread.TryRemove(KeyValuePair.Create(threadId, binding));
-    }
-
-    internal bool OwnsThread(string threadId, AppServerConnection connection) =>
-        _byThread.TryGetValue(threadId, out var binding) && ReferenceEquals(binding.Connection, connection);
-
-    private bool IsCurrentBinding(DynamicToolThreadBinding binding) =>
-        !binding.Connection.IsClosed
-        && _byThread.TryGetValue(binding.ThreadId, out var current)
-        && ReferenceEquals(current, binding);
-
-    bool IThreadForkToolBindingSource.TryForkThreadBinding(string parentThreadId, string childThreadId)
-    {
-        if (!_byThread.TryGetValue(parentThreadId, out var parent)
-            || parent.Connection.IsClosed)
-        {
-            return false;
-        }
-
-        BindThread(childThreadId, parent.Transport, parent.Connection, parent.Declarations);
-        return true;
-    }
+        "api_tool", "browser", "computer", "container", "file_search", "functions", "image_gen", "multi_tool_use",
+        "python", "python_user_visible", "submodel_delegator", "terminal", "tool_search", "web"
+    };
 
     public static bool TryValidateSpecs(
         IReadOnlyList<RuntimeDynamicToolDeclarationSpec>? tools,
@@ -68,11 +40,8 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
         var qualifiedNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var declaration in tools)
         {
-            if (!PluginManifestParser.IsValidFunctionName(declaration.Name))
-            {
-                message = "dynamicTools[].name is required and must be a valid model-visible function name.";
+            if (!TryValidateName(declaration.Name, out message))
                 return false;
-            }
 
             if (string.IsNullOrWhiteSpace(declaration.Description))
             {
@@ -92,6 +61,11 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
                         return false;
                     break;
                 case RuntimeDynamicToolNamespaceSpec toolNamespace:
+                    if (ReservedNamespaces.Contains(toolNamespace.Name))
+                    {
+                        message = $"Dynamic namespace '{toolNamespace.Name}' is reserved.";
+                        return false;
+                    }
                     if (!namespaces.Add(toolNamespace.Name))
                     {
                         message = $"Dynamic namespace '{toolNamespace.Name}' is declared more than once.";
@@ -122,15 +96,29 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
         return true;
     }
 
+    private static bool TryValidateName(string name, out string message)
+    {
+        message = string.Empty;
+        if (string.IsNullOrEmpty(name) || !name.All(static value => char.IsAsciiLetterOrDigit(value) || value == '_'))
+            message = $"Dynamic tool name '{name}' may contain only ASCII letters, digits, and underscores.";
+        else if (name == "mcp" || name.StartsWith("mcp__", StringComparison.Ordinal))
+            message = $"Dynamic tool name '{name}' is reserved for MCP tools.";
+        return message.Length == 0;
+    }
+
     private static bool TryValidateFunction(
         RuntimeDynamicToolFunctionSpec tool,
         string? toolNamespace,
         HashSet<string> qualifiedNames,
         out string message)
     {
-        if (!PluginManifestParser.IsValidFunctionName(tool.Name))
+        if (!TryValidateName(tool.Name, out message))
+            return false;
+
+        var flatName = toolNamespace is null ? tool.Name : $"{toolNamespace}__{tool.Name}";
+        if (flatName.Length > ProviderToolProjector.MaximumNameBytes)
         {
-            message = "Dynamic Function name is required and must be a valid model-visible function name.";
+            message = $"Dynamic tool name '{flatName}' is longer than {ProviderToolProjector.MaximumNameBytes} characters.";
             return false;
         }
 
@@ -146,7 +134,14 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
             return false;
         }
 
-        if (!PluginFunctionSchemaValidator.TryValidateSchema(tool.InputSchema, out var schemaError))
+        var inputSchema = DynamicToolSchema.Normalize(tool.InputSchema);
+        if (inputSchema["type"]?.ToString() != "object")
+        {
+            message = $"Dynamic Function '{tool.Name}' has an invalid inputSchema: $ must describe an object.";
+            return false;
+        }
+
+        if (!PluginFunctionSchemaValidator.TryValidateSchema(inputSchema, out var schemaError))
         {
             message = $"Dynamic Function '{tool.Name}' has an invalid inputSchema: {schemaError}";
             return false;
@@ -159,7 +154,7 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
             return false;
         }
 
-        if (tool.Approval is { } approval && !PluginFunctionSchemaValidator.TryValidateApprovalDescriptor(tool.InputSchema, approval, out message))
+        if (tool.Approval is { } approval && !PluginFunctionSchemaValidator.TryValidateApprovalDescriptor(inputSchema, approval, out message))
         {
             message = $"Dynamic Function '{tool.Name}' has an invalid approval descriptor: {message}";
             return false;
@@ -169,35 +164,6 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
         return true;
     }
 
-    /// <summary>
-    /// Removes all thread bindings for a disconnected transport.
-    /// </summary>
-    public void UnbindTransport(IAppServerTransport transport)
-    {
-        foreach (var kv in _byThread.ToArray())
-        {
-            if (ReferenceEquals(kv.Value.Transport, transport))
-                _byThread.TryRemove(kv);
-        }
-    }
-
-    /// <summary>
-    /// Removes a single thread binding.
-    /// </summary>
-    public void UnbindThread(string threadId) => _byThread.TryRemove(threadId, out _);
-
-    public Task OnThreadArchivedAsync(SessionThread thread, CancellationToken cancellationToken = default)
-    {
-        UnbindThread(thread.Id);
-        return Task.CompletedTask;
-    }
-
-    public Task OnThreadDeletingAsync(SessionThread thread, CancellationToken cancellationToken = default)
-    {
-        UnbindThread(thread.Id);
-        return Task.CompletedTask;
-    }
-
     /// <inheritdoc />
     public ValueTask<IReadOnlyList<ToolRegistration>> GetRegistrationsAsync(
         ToolPlanningContext context,
@@ -205,19 +171,14 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
     {
         ArgumentNullException.ThrowIfNull(context);
         cancellationToken.ThrowIfCancellationRequested();
-        _byThread.TryGetValue(context.ThreadId, out var binding);
-        if (binding is not null && !ThreadDynamicToolDeclaration.Match(binding.Declarations, context.DynamicToolDeclarations))
-            binding = null;
-
         var registrations = context.DynamicToolDeclarations
-            .Select(tool => CreateRegistration(context.ThreadId, binding, tool, context.Revision))
+            .Select(tool => CreateRegistration(context.ThreadId, tool, context.Revision))
             .ToArray();
         return ValueTask.FromResult<IReadOnlyList<ToolRegistration>>(registrations);
     }
 
     private ToolRegistration CreateRegistration(
         string threadId,
-        DynamicToolThreadBinding? binding,
         ThreadDynamicToolDeclaration spec,
         long snapshotRevision)
     {
@@ -232,17 +193,18 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
             new ToolName(spec.Namespace, spec.Name),
             spec.Description,
             spec.InputSchema,
+            spec.OutputSchema,
             annotations: annotations,
             policyHints: new ToolPolicyHints(RequiresApproval: spec.Approval is not null),
             provenance: new ToolProvenance(ToolSourceKind.RuntimeDynamic, sourceId, "thread"),
             namespaceDescription: spec.NamespaceDescription,
             policyScope: ToolPolicyScope.RuntimeManaged);
-        var bindingScope = $"dynamic:{threadId}:{binding?.Generation ?? 0}";
+        var bindingScope = $"dynamic:{threadId}";
         var runtimeBinding = new ToolRuntimeBinding(
             new RuntimeBindingId($"{bindingScope}:{sourceToolId.Value}"),
             definitionId,
-            new DynamicToolRuntime(this, binding, spec),
-            new DynamicToolBindingLease(this, binding),
+            new DynamicToolRuntime(this, spec),
+            ToolBindingLeases.AlwaysAvailable,
             bindingScope,
             snapshotRevision);
         var deferred = spec.DeferLoading && spec.Namespace is not null;
@@ -255,61 +217,6 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
             deferred
                 ? new DeferredToolDescriptor(spec.Namespace!, spec.Description, spec.NamespaceDescription)
                 : null);
-    }
-
-    private async ValueTask<RuntimeDynamicToolCallResult> InvokeAsync(
-        DynamicToolThreadBinding? binding,
-        ThreadDynamicToolDeclaration spec,
-        ToolInvocationContext execution,
-        JsonObject arguments,
-        CancellationToken cancellationToken)
-    {
-        if (binding is null || !IsCurrentBinding(binding))
-            return Failed("DynamicToolUnavailable", $"Dynamic tool '{spec.Name}' has no current client connection.");
-
-        try
-        {
-            var requestParams = new Contract.DynamicToolCallParams
-            {
-                ThreadId = execution.ThreadId,
-                TurnId = execution.TurnId ?? string.Empty,
-                CallId = execution.CallId,
-                Namespace = spec.Namespace,
-                Tool = spec.Name,
-                Arguments = JsonSerializer.SerializeToElement(arguments, JsonOptions)
-            };
-            var response = await binding.Transport.RequestAsync(
-                Contract.AppServerRpc.DynamicToolCall,
-                requestParams,
-                cancellationToken,
-                Timeout.InfiniteTimeSpan);
-
-            if (response.Error.HasValue)
-                return Failed("DynamicToolProtocolError", response.Error.Value.ToString());
-
-            if (response.Result is null)
-                return Failed(
-                    "DynamicToolResultInvalid",
-                    response.InvalidResult ?? $"Dynamic tool '{spec.Name}' returned no result.");
-
-            var result = ToRuntimeResult(response.Result);
-
-            return TryValidateResult(result, out var resultError)
-                ? result
-                : Failed("DynamicToolResultInvalid", resultError);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            return Failed("DynamicToolCancelled", $"Dynamic tool '{spec.Name}' was cancelled before the client responded.");
-        }
-        catch (OperationCanceledException)
-        {
-            return Failed("DynamicToolDisconnected", $"Dynamic tool '{spec.Name}' lost its client connection before it responded.");
-        }
-        catch (Exception ex)
-        {
-            return Failed("DynamicToolProtocolError", ex.Message);
-        }
     }
 
     private static RuntimeDynamicToolCallResult ToRuntimeResult(Contract.DynamicToolCallResult result) => new()
@@ -351,9 +258,10 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
         string? namespaceDescription,
         RuntimeDynamicToolFunctionSpec function) =>
         new(toolNamespace, namespaceDescription, function.Name, function.Description,
-            JsonSerializer.SerializeToElement(function.InputSchema, JsonOptions),
+            JsonSerializer.SerializeToElement(DynamicToolSchema.Normalize(function.InputSchema!), JsonOptions),
             function.DeferLoading == true,
-            function.Approval is { } approval ? JsonSerializer.SerializeToElement(approval, JsonOptions) : null);
+            function.Approval is { } approval ? JsonSerializer.SerializeToElement(approval, JsonOptions) : null,
+            function.OutputSchema is { } output ? JsonSerializer.SerializeToElement(output, JsonOptions) : null);
 
     private static RuntimeDynamicToolCallResult Failed(string code, string message) =>
         new()
@@ -364,9 +272,18 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
             ContentItems = [new RuntimeDynamicToolContentItem { Type = "text", Text = $"{code}: {message}" }]
         };
 
+    private static void AddStructuredText(RuntimeDynamicToolCallResult result)
+    {
+        if (result is { Success: true, StructuredContent: { } structured }
+            && result.ContentItems?.Any(static item => item.Type == "text") != true)
+        {
+            (result.ContentItems ??= []).Insert(
+                0, new RuntimeDynamicToolContentItem { Type = "text", Text = structured.ToJsonString(JsonOptions) });
+        }
+    }
+
     private static bool TryValidateResult(RuntimeDynamicToolCallResult result, out string message)
     {
-        var hasUsefulText = false;
         foreach (var item in result.ContentItems ?? [])
         {
             if (string.Equals(item.Type, "text", StringComparison.Ordinal))
@@ -376,26 +293,26 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
                     || item.Url != null
                     || item.DataBase64 != null)
                 {
-                    message = "Dynamic text content requires non-empty text and no image fields.";
+                    message = "Dynamic text content requires non-empty text and no media fields.";
                     return false;
                 }
 
-                hasUsefulText = true;
                 continue;
             }
 
-            if (!string.Equals(item.Type, "image", StringComparison.Ordinal))
+            if (item.Type is not ("image" or "audio"))
             {
                 message = $"Dynamic content type '{item.Type}' is not supported.";
                 return false;
             }
 
+            var expectedMediaPrefix = item.Type + "/";
             if (item.Text != null
                 || string.IsNullOrWhiteSpace(item.MediaType)
-                || !item.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
+                || !item.MediaType.StartsWith(expectedMediaPrefix, StringComparison.OrdinalIgnoreCase)
                 || (item.Url is null) == (item.DataBase64 is null))
             {
-                message = "Dynamic image content requires mediaType and exactly one of url or dataBase64.";
+                message = $"Dynamic {item.Type} content requires a matching mediaType and exactly one of url or dataBase64.";
                 return false;
             }
 
@@ -403,7 +320,7 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
                 && (!Uri.TryCreate(item.Url, UriKind.Absolute, out var uri)
                     || uri.Scheme is not ("https" or "http")))
             {
-                message = "Dynamic image url must be an absolute HTTP(S) URL; data URLs are not allowed.";
+                message = $"Dynamic {item.Type} url must be an absolute HTTP(S) URL; data URLs are not allowed.";
                 return false;
             }
 
@@ -411,7 +328,7 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
             {
                 if (item.DataBase64.Length > 20_000_000)
                 {
-                    message = "Dynamic image dataBase64 exceeds the size limit.";
+                    message = $"Dynamic {item.Type} dataBase64 exceeds the size limit.";
                     return false;
                 }
 
@@ -421,16 +338,10 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
                 }
                 catch (FormatException)
                 {
-                    message = "Dynamic image dataBase64 is invalid.";
+                    message = $"Dynamic {item.Type} dataBase64 is invalid.";
                     return false;
                 }
             }
-        }
-
-        if (result.Success && !hasUsefulText)
-        {
-            message = "A successful Runtime Dynamic Tool result requires a useful text content item.";
-            return false;
         }
 
         if (!result.Success
@@ -444,16 +355,8 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
         return true;
     }
 
-    private sealed record DynamicToolThreadBinding(
-        string ThreadId,
-        IAppServerTransport Transport,
-        AppServerConnection Connection,
-        IReadOnlyList<ThreadDynamicToolDeclaration> Declarations,
-        long Generation);
-
     private sealed class DynamicToolRuntime(
         WireDynamicToolProxy proxy,
-        DynamicToolThreadBinding? binding,
         ThreadDynamicToolDeclaration spec) : IToolRuntime
     {
         public async ValueTask<ToolExecutionResult> InvokeAsync(
@@ -462,7 +365,6 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
             CancellationToken cancellationToken = default)
         {
             var result = await proxy.InvokeAsync(
-                binding,
                 spec,
                 context,
                 arguments,
@@ -495,7 +397,6 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
             var stableCode = result.ErrorCode switch
             {
                 "DynamicToolUnavailable" => ToolErrorCodes.DynamicDisconnected,
-                "DynamicToolDisconnected" => ToolErrorCodes.DynamicDisconnected,
                 "DynamicToolCancelled" => ToolErrorCodes.Cancelled,
                 "DynamicToolProtocolError" => ToolErrorCodes.DynamicProtocolError,
                 "DynamicToolResultInvalid" => ToolErrorCodes.ResultInvalid,
@@ -533,7 +434,7 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
                 {
                     content.Add(new TextContent(item.Text));
                 }
-                else if (string.Equals(item.Type, "image", StringComparison.Ordinal)
+                else if (item.Type is "image" or "audio"
                          && !string.IsNullOrWhiteSpace(item.MediaType))
                 {
                     if (!string.IsNullOrWhiteSpace(item.Url))
@@ -542,38 +443,12 @@ public sealed class WireDynamicToolProxy : IToolSource, IThreadForkToolBindingSo
                     }
                     else if (!string.IsNullOrWhiteSpace(item.DataBase64))
                     {
-                        try
-                        {
-                            content.Add(new DataContent(Convert.FromBase64String(item.DataBase64), item.MediaType));
-                        }
-                        catch (FormatException)
-                        {
-                            content.Add(new TextContent("[Invalid dynamic tool image payload]"));
-                        }
+                        content.Add(new DataContent(Convert.FromBase64String(item.DataBase64), item.MediaType));
                     }
                 }
             }
 
             return content.Count == 0 ? null : content;
-        }
-    }
-
-    private sealed class DynamicToolBindingLease(
-        WireDynamicToolProxy proxy,
-        DynamicToolThreadBinding? binding) : IToolBindingLease
-    {
-        public ValueTask<ToolBindingLeaseResult> CheckAsync(
-            ToolInvocationContext context,
-            CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return ValueTask.FromResult(binding is not null && proxy.IsCurrentBinding(binding)
-                ? ToolBindingLeaseResult.Available
-                : new ToolBindingLeaseResult(
-                    false,
-                    new ToolError(
-                        ToolErrorCodes.DynamicDisconnected,
-                        "The Runtime Dynamic Tool owner disconnected or its binding generation was replaced.")));
         }
     }
 }

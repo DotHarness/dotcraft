@@ -12,116 +12,135 @@ namespace DotCraft.Core.Tests.Protocol.AppServer;
 
 public sealed class WireDynamicToolProxyTests
 {
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+
     private static readonly IReadOnlyList<ThreadDynamicToolDeclaration> ReviewDeclarations =
         WireDynamicToolProxy.Describe([CreateReviewToolSpec()]);
 
     [Fact]
-    public async Task ForkThreadBinding_KeepsIndependentOwnerGeneration()
+    public async Task FirstResultWins_AndErrorsDecline()
     {
-        var proxy = new WireDynamicToolProxy();
-        var parentTransport = SuccessTransport("parent");
-        var childReplacementTransport = SuccessTransport("child replacement");
-        proxy.BindThread("thread-parent", parentTransport, new AppServerConnection(), ReviewDeclarations);
+        var subscribers = new AppServerThreadSubscribers();
+        var proxy = new WireDynamicToolProxy(subscribers);
+        var phone = Connect(subscribers, "thread_test");
+        var laptop = Connect(subscribers, "thread_test");
+        var desktop = Connect(subscribers, "thread_test");
+        var dispatch = DispatchAsync(proxy);
 
-        Assert.True(((IThreadForkToolBindingSource)proxy).TryForkThreadBinding(
-            "thread-parent",
-            "thread-child"));
-        var childSnapshot = await BuildSnapshotAsync(proxy, threadId: "thread-child");
-        var dispatcher = new ToolDispatcher();
+        await Task.WhenAll(phone.Requested, laptop.Requested, desktop.Requested).WaitAsync(Timeout);
+        phone.Decline();
+        Assert.False(dispatch.IsCompleted);
+        desktop.Answer("desktop");
+        var result = await dispatch.WaitAsync(Timeout);
+        laptop.Answer("late");
 
-        proxy.BindThread(
-            "thread-parent",
-            SuccessTransport("new parent"),
-            new AppServerConnection(),
-            ReviewDeclarations);
-        var inheritedResult = await dispatcher.DispatchAsync(
-            childSnapshot,
-            new ToolName(null, "SubmitReviewDraft"),
-            new JsonObject { ["body"] = "child" },
-            new ToolInvocationRequest(
-                "thread-child", "turn-child", "call-child", ToolInvocationAudience.Model));
-
-        Assert.Equal("parent", inheritedResult.Content);
-        var inheritedRequest = Assert.IsType<Contract.DynamicToolCallParams>(parentTransport.Params);
-        Assert.Equal("thread-child", inheritedRequest.ThreadId);
-
-        proxy.BindThread(
-            "thread-child",
-            childReplacementTransport,
-            new AppServerConnection(),
-            ReviewDeclarations);
-        var replacementSnapshot = await BuildSnapshotAsync(proxy, revision: 2, threadId: "thread-child");
-        var staleResult = await dispatcher.DispatchAsync(
-            childSnapshot,
-            new ToolName(null, "SubmitReviewDraft"),
-            new JsonObject { ["body"] = "stale" },
-            new ToolInvocationRequest(
-                "thread-child", "turn-child", "call-stale", ToolInvocationAudience.Model));
-        Assert.Equal(ToolErrorCodes.DynamicDisconnected, staleResult.Error?.Code);
-        Assert.Null(childReplacementTransport.Method);
-
-        var replacementResult = await dispatcher.DispatchAsync(
-            replacementSnapshot,
-            new ToolName(null, "SubmitReviewDraft"),
-            new JsonObject { ["body"] = "current" },
-            new ToolInvocationRequest(
-                "thread-child", "turn-child", "call-current", ToolInvocationAudience.Model));
-
-        Assert.Equal("child replacement", replacementResult.Content);
+        Assert.True(result.Success);
+        Assert.Equal("desktop", result.Content);
     }
 
-    [Fact]
-    public async Task ForkThreadBinding_DisconnectRevokesCallbacksButKeepsDeclarations()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task CallFailsAsUnavailable_WhenNoClientCanTakeIt(int clients)
     {
-        var proxy = new WireDynamicToolProxy();
-        var transport = SuccessTransport("ok");
-        proxy.BindThread("thread-parent", transport, new AppServerConnection(), ReviewDeclarations);
-        Assert.True(((IThreadForkToolBindingSource)proxy).TryForkThreadBinding(
-            "thread-parent",
-            "thread-child"));
+        var subscribers = new AppServerThreadSubscribers();
+        var proxy = new WireDynamicToolProxy(subscribers);
+        for (var index = 0; index < clients; index++)
+            Connect(subscribers, "thread_test").Decline();
+        Connect(subscribers, "another_thread");
 
-        proxy.UnbindTransport(transport);
+        var result = await DispatchAsync(proxy).WaitAsync(Timeout);
 
-        var dispatcher = new ToolDispatcher();
-        foreach (var threadId in new[] { "thread-parent", "thread-child" })
-        {
-            var snapshot = await BuildSnapshotAsync(proxy, threadId: threadId);
-            var definition = Assert.Single(snapshot.ModelVisibleDefinitions);
-            var result = await dispatcher.DispatchAsync(
-                snapshot, definition.Name, new JsonObject { ["body"] = "offline" },
-                new ToolInvocationRequest(threadId, "turn_001", "call_disconnect", ToolInvocationAudience.Model));
-            Assert.Equal(ToolErrorCodes.DynamicDisconnected, result.Error?.Code);
-        }
-
-        Assert.Null(transport.Method);
-    }
-
-    [Fact]
-    public async Task ForkThreadBinding_DoesNotRouteOldDeclarationsToReplacementOwner()
-    {
-        var proxy = new WireDynamicToolProxy();
-        var transport = SuccessTransport("replacement");
-        var replacement = CreateReviewToolSpec();
-        replacement.InputSchema!["properties"]!["body"]!["type"] = "integer";
-        proxy.BindThread("thread-parent", transport, new AppServerConnection(), WireDynamicToolProxy.Describe([replacement]));
-
-        Assert.True(((IThreadForkToolBindingSource)proxy).TryForkThreadBinding("thread-parent", "thread-child"));
-        var childSnapshot = await BuildSnapshotAsync(proxy, threadId: "thread-child");
-        var definition = Assert.Single(childSnapshot.ModelVisibleDefinitions);
-        var result = await new ToolDispatcher().DispatchAsync(
-            childSnapshot, definition.Name, new JsonObject { ["body"] = "old schema" },
-            new ToolInvocationRequest("thread-child", "turn_001", "call_stale_fork", ToolInvocationAudience.Model));
-
+        Assert.False(result.Success);
         Assert.Equal(ToolErrorCodes.DynamicDisconnected, result.Error?.Code);
-        Assert.Null(transport.Method);
+    }
+
+    [Fact]
+    public async Task DisconnectKeepsTheCallPending_AndTheResumedClientReceivesItOnce()
+    {
+        var subscribers = new AppServerThreadSubscribers();
+        var proxy = new WireDynamicToolProxy(subscribers);
+        var phone = Connect(subscribers, "thread_test");
+        var desktop = Connect(subscribers, "thread_test");
+        var dispatch = DispatchAsync(proxy);
+        await Task.WhenAll(phone.Requested, desktop.Requested).WaitAsync(Timeout);
+
+        phone.Decline();
+        desktop.Disconnect();
+        var resumed = Connect(subscribers, "thread_test");
+        proxy.ReplayPendingCalls("another_thread", resumed.Connection, resumed);
+        Assert.Empty(resumed.Calls);
+        proxy.ReplayPendingCalls("thread_test", resumed.Connection, resumed);
+        proxy.ReplayPendingCalls("thread_test", resumed.Connection, resumed);
+        Assert.False(dispatch.IsCompleted);
+        resumed.Answer("resumed");
+
+        Assert.Equal("resumed", (await dispatch.WaitAsync(Timeout)).Content);
+        Assert.Equal(Assert.Single(desktop.Calls).CallId, Assert.Single(resumed.Calls).CallId);
+        proxy.ReplayPendingCalls("thread_test", phone.Connection, phone);
+        Assert.Single(phone.Calls);
+    }
+
+    [Fact]
+    public async Task ForkedThreadCalls_ReachTheClientsOfItsSourceThread()
+    {
+        var subscribers = new AppServerThreadSubscribers();
+        var proxy = new WireDynamicToolProxy(subscribers);
+        var client = Connect(subscribers, "thread-parent");
+        Assert.True(proxy.TryForkThreadBinding("thread-parent", "thread-child"));
+        Assert.True(proxy.TryForkThreadBinding("thread-child", "thread-grandchild"));
+        client.Answer("ok");
+
+        var result = await DispatchAsync(proxy, "thread-grandchild").WaitAsync(Timeout);
+
+        Assert.True(result.Success);
+        Assert.Equal("thread-grandchild", Assert.Single(client.Calls).ThreadId);
+    }
+
+    [Fact]
+    public async Task DeclaringClient_StillReceivesCallsAfterItUnsubscribes()
+    {
+        var subscribers = new AppServerThreadSubscribers();
+        var proxy = new WireDynamicToolProxy(subscribers);
+        var client = Connect(subscribers, "thread_test");
+        client.Connection.DeclareDynamicTools("thread_test");
+        client.Connection.TryCancelSubscription("thread_test");
+        client.Answer("ok");
+
+        Assert.True((await DispatchAsync(proxy).WaitAsync(Timeout)).Success);
+    }
+
+    [Fact]
+    public async Task CallWaitsWithoutTimeout_UntilItsTurnIsCancelled()
+    {
+        var subscribers = new AppServerThreadSubscribers();
+        var proxy = new WireDynamicToolProxy(subscribers);
+        var client = Connect(subscribers, "thread_test");
+        using var turn = new CancellationTokenSource();
+        var snapshot = await BuildSnapshotAsync(proxy);
+        var registration = Assert.Single(snapshot.Registrations).Value;
+        var invocation = registration.Binding.Runtime.InvokeAsync(
+            new ToolInvocationContext(
+                "thread_test", "turn_001", "call_pending", ToolInvocationAudience.Model, registration.Definition.Name,
+                registration.Definition.Id, registration.Binding.Id, 1, DateTimeOffset.UtcNow),
+            new JsonObject { ["body"] = "test" },
+            turn.Token).AsTask();
+        await client.Requested.WaitAsync(Timeout);
+
+        Assert.Equal(System.Threading.Timeout.InfiniteTimeSpan, client.RequestTimeout);
+        Assert.False(invocation.IsCompleted);
+        turn.Cancel();
+
+        Assert.Equal(ToolErrorCodes.Cancelled, (await invocation.WaitAsync(Timeout)).Error?.Code);
     }
 
     [Fact]
     public async Task Dispatcher_SendsOnlyCallbackWithOriginalProviderCallId()
     {
-        var proxy = new WireDynamicToolProxy();
+        var subscribers = new AppServerThreadSubscribers();
+        var proxy = new WireDynamicToolProxy(subscribers);
         var transport = SuccessTransport("draft submitted", new JsonObject { ["reviewId"] = "r1" });
-        proxy.BindThread("thread_test", transport, new AppServerConnection(), ReviewDeclarations);
+        Connect(subscribers, "thread_test", transport);
         var snapshot = await BuildSnapshotAsync(proxy);
         var definition = Assert.Single(snapshot.ModelVisibleDefinitions);
 
@@ -150,7 +169,8 @@ public sealed class WireDynamicToolProxyTests
     public async Task Dispatcher_PreservesDynamicImageForTheModel()
     {
         var imageBytes = "dynamic-image"u8.ToArray();
-        var proxy = new WireDynamicToolProxy();
+        var subscribers = new AppServerThreadSubscribers();
+        var proxy = new WireDynamicToolProxy(subscribers);
         var transport = new RecordingTransport(new RuntimeDynamicToolCallResult
         {
             Success = true,
@@ -165,7 +185,7 @@ public sealed class WireDynamicToolProxyTests
                 }
             ]
         });
-        proxy.BindThread("thread_test", transport, new AppServerConnection(), ReviewDeclarations);
+        Connect(subscribers, "thread_test", transport);
         var snapshot = await BuildSnapshotAsync(proxy);
 
         var result = await new ToolDispatcher().DispatchAsync(
@@ -183,57 +203,10 @@ public sealed class WireDynamicToolProxyTests
     }
 
     [Fact]
-    public async Task DisconnectImmediatelyBlocksFrozenSnapshot()
-    {
-        var proxy = new WireDynamicToolProxy();
-        var transport = SuccessTransport("ok");
-        var connection = new AppServerConnection();
-        proxy.BindThread("thread_test", transport, connection, ReviewDeclarations);
-        var snapshot = await BuildSnapshotAsync(proxy);
-        connection.MarkClosed();
-
-        var result = await new ToolDispatcher().DispatchAsync(
-            snapshot,
-            new ToolName(null, "SubmitReviewDraft"),
-            new JsonObject { ["body"] = "test" },
-            new ToolInvocationRequest(
-                "thread_test", "turn_001", "call_disconnect", ToolInvocationAudience.Model));
-
-        Assert.False(result.Success);
-        Assert.Equal(ToolErrorCodes.DynamicDisconnected, result.Error?.Code);
-        Assert.Null(transport.Method);
-    }
-
-    [Fact]
-    public async Task CallbackWaitsWithoutTimeoutUntilConnectionDrops()
-    {
-        var proxy = new WireDynamicToolProxy();
-        var transport = new PendingTransport();
-        proxy.BindThread("thread_test", transport, new AppServerConnection(), ReviewDeclarations);
-        var snapshot = await BuildSnapshotAsync(proxy);
-
-        var dispatch = new ToolDispatcher().DispatchAsync(
-            snapshot,
-            new ToolName(null, "SubmitReviewDraft"),
-            new JsonObject { ["body"] = "test" },
-            new ToolInvocationRequest(
-                "thread_test", "turn_001", "call_pending", ToolInvocationAudience.Model)).AsTask();
-        await transport.Requested.Task.WaitAsync(TimeSpan.FromSeconds(5));
-
-        Assert.Equal(Timeout.InfiniteTimeSpan, transport.Timeout);
-        Assert.False(dispatch.IsCompleted);
-
-        transport.Response.TrySetCanceled();
-        var result = await dispatch.WaitAsync(TimeSpan.FromSeconds(5));
-
-        Assert.False(result.Success);
-        Assert.Equal(ToolErrorCodes.DynamicDisconnected, result.Error?.Code);
-    }
-
-    [Fact]
     public async Task ApprovalHintIsHandledByCommonDispatcherBeforeCallback()
     {
-        var proxy = new WireDynamicToolProxy();
+        var subscribers = new AppServerThreadSubscribers();
+        var proxy = new WireDynamicToolProxy(subscribers);
         var transport = SuccessTransport("unexpected");
         var declarations = WireDynamicToolProxy.Describe([CreateReviewToolSpec(new PluginFunctionApprovalDescriptor
         {
@@ -241,7 +214,7 @@ public sealed class WireDynamicToolProxyTests
             TargetArgument = "body",
             Operation = "submitReviewDraft"
         })]);
-        proxy.BindThread("thread_test", transport, new AppServerConnection(), declarations);
+        Connect(subscribers, "thread_test", transport);
         var snapshot = await BuildSnapshotAsync(proxy, declarations: declarations);
 
         var result = await new ToolDispatcher().DispatchAsync(
@@ -261,7 +234,8 @@ public sealed class WireDynamicToolProxyTests
     [InlineData("ItemNotFound", ToolErrorCodes.ExecutionFailed)]
     public async Task CallbackErrorsKeepTheirClassificationAndSourceCode(string sourceCode, string expectedCode)
     {
-        var proxy = new WireDynamicToolProxy();
+        var subscribers = new AppServerThreadSubscribers();
+        var proxy = new WireDynamicToolProxy(subscribers);
         var transport = new RecordingTransport(new RuntimeDynamicToolCallResult
         {
             Success = false,
@@ -269,7 +243,7 @@ public sealed class WireDynamicToolProxyTests
             ErrorMessage = "The request could not be read.",
             ContentItems = [new RuntimeDynamicToolContentItem { Type = "text", Text = "The request could not be read." }]
         });
-        proxy.BindThread("thread_test", transport, new AppServerConnection(), ReviewDeclarations);
+        Connect(subscribers, "thread_test", transport);
         var snapshot = await BuildSnapshotAsync(proxy);
         var registration = Assert.Single(snapshot.Registrations).Value;
 
@@ -284,13 +258,14 @@ public sealed class WireDynamicToolProxyTests
     [Fact]
     public async Task InvalidCallbackResultMapsToStableProtocolError()
     {
-        var proxy = new WireDynamicToolProxy();
+        var subscribers = new AppServerThreadSubscribers();
+        var proxy = new WireDynamicToolProxy(subscribers);
         var transport = new RecordingTransport(new RuntimeDynamicToolCallResult
         {
             Success = true,
-            StructuredContent = new JsonObject { ["only"] = "structured" }
+            ContentItems = [new RuntimeDynamicToolContentItem { Type = "video", Text = "unsupported" }]
         });
-        proxy.BindThread("thread_test", transport, new AppServerConnection(), ReviewDeclarations);
+        Connect(subscribers, "thread_test", transport);
         var snapshot = await BuildSnapshotAsync(proxy);
 
         var result = await new ToolDispatcher().DispatchAsync(
@@ -302,6 +277,154 @@ public sealed class WireDynamicToolProxyTests
 
         Assert.False(result.Success);
         Assert.Equal(ToolErrorCodes.ResultInvalid, result.Error?.Code);
+    }
+
+    [Fact]
+    public async Task AudioContentItems_ReachTheModelAsDataAndUriContent()
+    {
+        var subscribers = new AppServerThreadSubscribers();
+        var proxy = new WireDynamicToolProxy(subscribers);
+        var audioBytes = new byte[] { 1, 2, 3, 4 };
+        Connect(subscribers, "thread_test", new RecordingTransport(new RuntimeDynamicToolCallResult
+        {
+            Success = true,
+            ContentItems =
+            [
+                new RuntimeDynamicToolContentItem { Type = "text", Text = "Audio clip ready." },
+                new RuntimeDynamicToolContentItem
+                {
+                    Type = "audio",
+                    MediaType = "audio/wav",
+                    DataBase64 = Convert.ToBase64String(audioBytes)
+                },
+                new RuntimeDynamicToolContentItem
+                {
+                    Type = "audio",
+                    MediaType = "audio/mpeg",
+                    Url = "https://example.com/clip.mp3"
+                }
+            ]
+        }));
+
+        var result = await DispatchAsync(proxy);
+
+        Assert.True(result.Success);
+        Assert.Equal("Audio clip ready.", result.Content);
+        var items = Assert.IsAssignableFrom<IReadOnlyList<AIContent>>(result.ContentItems);
+        Assert.Equal(3, items.Count);
+        Assert.Equal("Audio clip ready.", Assert.IsType<TextContent>(items[0]).Text);
+        var data = Assert.IsType<DataContent>(items[1]);
+        Assert.Equal("audio/wav", data.MediaType);
+        Assert.Equal(audioBytes, data.Data.ToArray());
+        var uri = Assert.IsType<UriContent>(items[2]);
+        Assert.Equal("audio/mpeg", uri.MediaType);
+        Assert.Equal(new Uri("https://example.com/clip.mp3"), uri.Uri);
+    }
+
+    [Theory]
+    [InlineData("image/png", null, "AQID", null)]
+    [InlineData("audio/wav", "data:audio/wav;base64,AQID", null, null)]
+    [InlineData("audio/wav", "https://example.com/clip.wav", "AQID", null)]
+    [InlineData("audio/wav", null, null, null)]
+    [InlineData("audio/wav", null, "not-base64!", null)]
+    [InlineData("audio/wav", null, "AQID", "unexpected")]
+    public async Task InvalidAudioContentItems_MapToResultInvalid(
+        string? mediaType,
+        string? url,
+        string? dataBase64,
+        string? text)
+    {
+        var subscribers = new AppServerThreadSubscribers();
+        var proxy = new WireDynamicToolProxy(subscribers);
+        Connect(subscribers, "thread_test", new RecordingTransport(new RuntimeDynamicToolCallResult
+        {
+            Success = true,
+            ContentItems =
+            [
+                new RuntimeDynamicToolContentItem
+                {
+                    Type = "audio",
+                    MediaType = mediaType,
+                    Url = url,
+                    DataBase64 = dataBase64,
+                    Text = text
+                }
+            ]
+        }));
+
+        var result = await DispatchAsync(proxy);
+
+        Assert.False(result.Success);
+        Assert.Equal(ToolErrorCodes.ResultInvalid, result.Error?.Code);
+    }
+
+    [Fact]
+    public async Task StructuredResultWithoutText_ReachesTheModelAsJson()
+    {
+        var subscribers = new AppServerThreadSubscribers();
+        var proxy = new WireDynamicToolProxy(subscribers);
+        Connect(subscribers, "thread_test", new RecordingTransport(new RuntimeDynamicToolCallResult
+        {
+            Success = true,
+            StructuredContent = new JsonObject { ["draftId"] = 7 }
+        }));
+
+        var result = await DispatchAsync(proxy);
+
+        Assert.True(result.Success);
+        Assert.Equal("{\"draftId\":7}", result.Content);
+        Assert.Equal(7, result.StructuredContent!.Value.GetProperty("draftId").GetInt32());
+    }
+
+    [Fact]
+    public async Task OutputSchema_IsPartOfTheToolDefinition()
+    {
+        var tool = CreateReviewToolSpec();
+        tool.OutputSchema = JsonNode.Parse("""{"type":"object","properties":{"draftId":{"type":"integer"}}}""")!.AsObject();
+        var declarations = WireDynamicToolProxy.Describe([tool]);
+
+        var snapshot = await BuildSnapshotAsync(new WireDynamicToolProxy(new AppServerThreadSubscribers()), declarations: declarations);
+
+        var definition = snapshot.Registrations[new ToolName(null, "SubmitReviewDraft")].Definition;
+        Assert.Equal(tool.OutputSchema.ToJsonString(), definition.OutputSchema!.Value.GetRawText());
+        Assert.False(ThreadDynamicToolDeclaration.Match(declarations, ReviewDeclarations));
+    }
+
+    [Theory]
+    [InlineData("{}", """{"type":"object","properties":{},"additionalProperties":true}""")]
+    [InlineData("""{"type":"object","required":["id"]}""", """{"type":"object","required":["id"],"properties":{},"additionalProperties":true}""")]
+    [InlineData(
+        """{"properties":{"id":{"format":"uuid"},"tags":{"type":"array"},"any":true,"kind":{"const":"note"}}}""",
+        """{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"tags":{"type":"array","items":{}},"any":{},"kind":{"type":"string","enum":["note"]}}}""")]
+    [InlineData(
+        """{"type":"object","properties":{"target":{"anyOf":[{"minimum":1},{"enum":["all"]}]}}}""",
+        """{"type":"object","properties":{"target":{"anyOf":[{"type":"number","minimum":1},{"type":"string","enum":["all"]}]}}}""")]
+    public void InputSchemaOmissions_AreCompleted(string declared, string expected)
+    {
+        var tool = CreateReviewToolSpec();
+        tool.InputSchema = JsonNode.Parse(declared)!.AsObject();
+
+        Assert.True(WireDynamicToolProxy.TryValidateSpecs([tool], out var message), message);
+        var described = Assert.Single(WireDynamicToolProxy.Describe([tool]));
+
+        Assert.True(
+            JsonNode.DeepEquals(JsonNode.Parse(expected), JsonNode.Parse(described.InputSchema.GetRawText())),
+            described.InputSchema.GetRawText());
+    }
+
+    [Theory]
+    [InlineData("notes", "Save-Note")]
+    [InlineData("notes", "mcp__Save")]
+    [InlineData("mcp__notes", "Save")]
+    [InlineData("functions", "Save")]
+    [InlineData("notes", "SaveSaveSaveSaveSaveSaveSaveSaveSaveSaveSaveSaveSaveSaveSav")]
+    public void ReservedOrOverlongNames_AreRejected(string toolNamespace, string name)
+    {
+        var tool = CreateReviewToolSpec();
+        tool.Name = name;
+
+        Assert.False(WireDynamicToolProxy.TryValidateSpecs(
+            [new RuntimeDynamicToolNamespaceSpec { Name = toolNamespace, Description = "Notes.", Tools = [tool] }], out _));
     }
 
     [Fact]
@@ -328,9 +451,10 @@ public sealed class WireDynamicToolProxyTests
             CreateNamespace("sampleboard", true)
         };
         Assert.True(WireDynamicToolProxy.TryValidateSpecs(declarations, out var message), message);
-        var proxy = new WireDynamicToolProxy();
+        var subscribers = new AppServerThreadSubscribers();
+        var proxy = new WireDynamicToolProxy(subscribers);
         var normalized = WireDynamicToolProxy.Describe(declarations);
-        proxy.BindThread("thread_test", SuccessTransport("ok"), new AppServerConnection(), normalized);
+        Connect(subscribers, "thread_test", SuccessTransport("ok"));
 
         var snapshot = await BuildSnapshotAsync(proxy, declarations: normalized);
 
@@ -361,6 +485,32 @@ public sealed class WireDynamicToolProxyTests
         });
         Assert.False(WireDynamicToolProxy.TryValidateSpecs([invalidApproval], out var approvalMessage));
         Assert.Contains("approval references unknown property 'missing'", approvalMessage);
+    }
+
+    private static async Task<ToolExecutionResult> DispatchAsync(WireDynamicToolProxy proxy, string threadId = "thread_test") =>
+        await new ToolDispatcher().DispatchAsync(
+            await BuildSnapshotAsync(proxy, threadId: threadId),
+            new ToolName(null, "SubmitReviewDraft"),
+            new JsonObject { ["body"] = "test" },
+            new ToolInvocationRequest(threadId, "turn_001", "call_test", ToolInvocationAudience.Model));
+
+    private static ClientTransport Connect(AppServerThreadSubscribers subscribers, string threadId)
+    {
+        var client = new ClientTransport();
+        client.Connection = Connect(subscribers, threadId, client);
+        return client;
+    }
+
+    private static AppServerConnection Connect(
+        AppServerThreadSubscribers subscribers, string threadId, IAppServerTransport transport)
+    {
+        var connection = new AppServerConnection();
+        connection.TryMarkInitialized(
+            new ClientConnectionInfo { Name = "test", Version = "1" }, new ClientConnectionCapabilities());
+        connection.MarkClientReady();
+        connection.TryAddSubscription(threadId, new CancellationTokenSource());
+        subscribers.Register(transport, connection);
+        return connection;
     }
 
     private static async Task<EffectiveToolSnapshot> BuildSnapshotAsync(
@@ -408,11 +558,35 @@ public sealed class WireDynamicToolProxyTests
             StructuredContent = structuredContent
         });
 
-    private sealed class PendingTransport : IAppServerTransport
+    private sealed class ClientTransport : IAppServerTransport
     {
-        public TaskCompletionSource Requested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource<AppServerIncomingMessage> Response { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TimeSpan? Timeout { get; private set; }
+        private readonly TaskCompletionSource _requested = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<AppServerIncomingMessage> _response =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public AppServerConnection Connection { get; set; } = null!;
+        public List<Contract.DynamicToolCallParams> Calls { get; } = [];
+        public Task Requested => _requested.Task;
+        public TimeSpan? RequestTimeout { get; private set; }
+
+        public void Answer(string text) => _response.TrySetResult(new AppServerIncomingMessage
+        {
+            Id = JsonSerializer.SerializeToElement(1),
+            Result = JsonSerializer.SerializeToElement(
+                new { success = true, contentItems = new[] { new { type = "text", text } } })
+        });
+
+        public void Decline() => _response.TrySetResult(new AppServerIncomingMessage
+        {
+            Id = JsonSerializer.SerializeToElement(1),
+            Error = JsonSerializer.SerializeToElement(new { code = -32601, message = "Method not handled" })
+        });
+
+        public void Disconnect()
+        {
+            Connection.MarkClosed();
+            _response.TrySetCanceled();
+        }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
@@ -428,9 +602,10 @@ public sealed class WireDynamicToolProxyTests
             CancellationToken ct = default,
             TimeSpan? timeout = null)
         {
-            Timeout = timeout;
-            Requested.TrySetResult();
-            return Task.FromResult(new AppServerPendingClientRequest(1, Response.Task.WaitAsync(ct)));
+            RequestTimeout = timeout;
+            Calls.Add(Assert.IsType<Contract.DynamicToolCallParams>(@params));
+            _requested.TrySetResult();
+            return Task.FromResult(new AppServerPendingClientRequest(1, _response.Task.WaitAsync(ct)));
         }
     }
 

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.23.0 |
+| **Version** | 0.23.1 |
 | **Status** | Living |
-| **Date** | 2026-12-22 |
+| **Date** | 2026-12-23 |
 | **Parent Spec** | [AppServer Protocol](../protocols/appserver-protocol.md) |
 | **Related Specs** | [Tool Architecture](../architecture/tools-architecture.md), [Plugin Architecture](../architecture/plugin-architecture.md), [Hub Architecture](../architecture/hub-architecture.md), [Device Gateway](../protocols/device-gateway.md), [Remote Tool Host](../architecture/remote-tool-host.md), [Goal Design](../features/goal.md), [Session Import](../features/session-import.md), [Desktop DESIGN.md](../architecture/DESIGN.md) |
 
@@ -771,10 +771,13 @@ Desktop exposes a client-owned thread-management profile as Runtime Dynamic Tool
 - On local connections of a Desktop started with CDP, Desktop also declares `additionalContext["desktop.cdp"]` with the endpoint ([Desktop E2E and developer debugging](../architecture/desktop-e2e-debugging.md#agent-access)).
 - For a thread in Creator mode (§5.13), Desktop also declares `additionalContext["desktop.creator"]`: the build, activate, and check loop, the Skills that own the content of each form, and how to check Desktop UI through `desktop.cdp`.
 - Whenever a thread has one or more linked chats (started by it or followed via `FollowThread`), Desktop also declares `additionalContext["desktop.linkedChats"]` (`kind = "application"`): a compact, non-instructional status roster listing each linked chat's id, title, project, worktree branch when it has one, link kind, and current state (`working`, `needs the user`, `failed`, `stopped`, `done`, or `idle`). A chat that ended its Turn with a blocking question quotes that question. A chat whose Turn ended while background terminals it started still run adds how many still run, since its Turn status leaves them out. Desktop counts them with `terminal/list` when the chat's status changes and when one of its terminals is backgrounded or ends, says so in that Turn's report, and keeps watching the chat until they end. `ReadThread` lists a thread's running background terminals beside its runtime for the same reason. When linked chats or their state change, Desktop re-declares the thread's context before the next Turn or wake notification (`turn/notify`) on connections with `dynamicToolRebind = true`. When no chats are linked, the key is omitted.
-- On a bound connection, Desktop refreshes changed context with the full `additionalContext` and omits `dynamicTools` unless the tool declarations change. A linked chat report can then update the roster without revoking the running Turn's callbacks.
+- On a connection that already declared the tools, Desktop refreshes changed context with the full `additionalContext` and omits `dynamicTools` unless the tool declarations change.
 - Declarations are stable across Agent/Plan switches; handlers enforce mode policy.
-- Desktop declares the tools only when it can handle their `item/tool/call` requests on the active transport. On reconnect with `capabilities.dynamicToolRebind = true`, Desktop re-declares the same specs and context when resuming. Without rebind, pending calls fail through the normal unavailable path.
-- Archiving a thread invalidates its Desktop tool binding without affecting unrelated threads. Restoring the thread does not restore that binding. On a connection that supports `dynamicToolRebind`, Desktop waits for `thread/resume` with its tool declarations to succeed before the first Turn submission or `turn/notify` after restoration, even if the connection stayed open. The callback remains owned by a single connection under the [Runtime Dynamic Tool lifetime rules](../architecture/tools-architecture.md#112-lifetime).
+- Desktop declares the tools only when it can handle their `item/tool/call` requests on the active transport. On reconnect with `capabilities.dynamicToolRebind = true`, Desktop re-declares the same specs and context when resuming.
+- Every connected client of the thread receives a call and the first result wins ([AppServer §11.3](../protocols/appserver-protocol.md#113-itemtoolcall)). Desktop executes every Desktop tool call it receives, including one from a Turn started on a phone, and declines tools it does not implement.
+- Desktop runs each call once per app process. A call that arrives again, through a reconnect or another window, gets the result of the first execution, so a side effect such as creating a chat does not repeat. Two computers connected to the same thread do not share this guard and may both execute a call.
+- With several windows on one project, the call runs in the window that shows the thread, otherwise in the focused window, otherwise in the window that received it first. Cards and attention requests then appear where the user is looking.
+- Desktop declares its tools and context again after a thread is restored from the archive. On a connection that supports `dynamicToolRebind`, Desktop waits for `thread/resume` with its tool declarations and context to succeed before the first Turn submission or `turn/notify`, even if the connection stayed open.
 
 **Presentation**
 

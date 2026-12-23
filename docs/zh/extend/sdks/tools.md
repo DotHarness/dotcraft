@@ -94,15 +94,21 @@ using var registration = thread.OnToolCall("myapp", "GetIssue", async (call, ct)
 
 Handler 返回以下一种结果：
 
-- 成功：`success: true`，加上非空的 `contentItems`，也就是模型能看到的内容。`structuredContent` 可选，只给客户端使用，不会进入模型上下文。
+- 成功：`success: true`，加上 `contentItems`（支持 `text`、`image` 或 `audio` 项）、`structuredContent` 中的一个或两个。模型看到的是 `contentItems`。没有文本项时，模型看到 `structuredContent` 的 JSON。
 - 失败：`success: false`、`errorCode` 和 `errorMessage`。
 
-没有匹配的 handler 时，SDK 返回 `UnsupportedTool`。handler 抛出异常时，返回 `AdapterToolCallFailed`。.NET registry 会从强类型参数生成 closed JSON Schema，并拒绝未声明字段。
+AppServer 会把每次调用发给连接到该 thread 的所有 client，第一个返回的结果生效。没有匹配的 handler 时，SDK 会拒绝这次调用，由其他 client 应答。所有 client 都拒绝时，调用失败。handler 抛出异常时，返回 `AdapterToolCallFailed`。.NET registry 会从强类型参数生成 closed JSON Schema，并拒绝未声明字段。
+
+在 function 上声明 `outputSchema`，可以描述成功结果的 `structuredContent`。在 Code Mode 中，模型能看到这个结构，它的程序拿到的是结构化的值而不是文本。
+
+工具名与 namespace 拼成 `namespace__name` 后，只能包含 ASCII 字母、数字和下划线，最多 64 个字符。以 `mcp__` 开头的名称，以及 `functions`、`web` 等 namespace 属于[保留名](https://github.com/DotHarness/dotcraft/blob/main/specs/protocols/appserver-protocol.md#410-runtime-dynamic-tools)。如果已有工具使用相同名称，会保留先注册的工具，忽略你的工具。
 
 > [!CAUTION]
 > 运行时动态工具的 handler 不受 sandbox 保护，以应用自身的权限运行。每个 handler 都要自行校验参数并执行应用级授权。
 
-恢复 thread 时传入同一组声明。Wire 重连会重放初始化，但不会恢复 thread、run 或动态工具状态，所以重连后要先刷新或恢复 thread 并重新绑定运行时工具，才能继续依赖它们。
+Fork 出的 thread 会继承源 thread 的声明，除非在 fork 时传入 `dynamicTools`。
+
+恢复 thread 时传入同一组声明。Wire 重连会重放初始化，但不会恢复 thread、run 或动态工具状态，所以重连后要恢复 thread。尚未应答的调用会以相同的 `callId` 再次送达。
 
 
 ## 审批
