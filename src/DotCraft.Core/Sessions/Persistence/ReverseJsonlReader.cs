@@ -83,13 +83,17 @@ internal sealed class ReverseJsonlReader(string path, int blockSize = 64 * 1024)
         }
 
         var tempPath = Path.Combine(Path.GetTempPath(), $"dotcraft-rev-{Guid.NewGuid():N}.tmp");
-        var tempStream = new FileStream(
-            tempPath,
-            FileMode.CreateNew,
-            FileAccess.ReadWrite,
-            FileShare.None,
-            bufferSize: 64 * 1024,
-            FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.ReadWrite,
+            Share = FileShare.None,
+            BufferSize = 64 * 1024,
+            Options = FileOptions.Asynchronous | FileOptions.DeleteOnClose
+        };
+        if (!OperatingSystem.IsWindows())
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        var tempStream = new FileStream(tempPath, options);
         try
         {
             await using var source = RolloutCompression.OpenReadStream(path, bufferSize: 64 * 1024, useAsync: true);
