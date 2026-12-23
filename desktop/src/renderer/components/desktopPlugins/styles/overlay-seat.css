@@ -25,7 +25,7 @@
 .dotcraft-plugin-status-seat {
   position: fixed;
   right: 14px;
-  bottom: 0;
+  bottom: 14px;
   z-index: calc(var(--z-tooltip) - 1);
   display: flex;
   min-height: 20px;

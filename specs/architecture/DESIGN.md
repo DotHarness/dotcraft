@@ -2673,8 +2673,8 @@ With CDP on, the window's bottom-right corner shows frame rate and total memory
 before the CDP indicator, in the Token HUD's readout type: 11px, tabular, values in
 `--text-primary` at medium weight and units in `--text-secondary`. Each value keeps
 a fixed width so the row never shifts. The numbers are click-through, and only
-the indicator takes the pointer. The row is 20px tall and flush with the window's bottom
-edge, so it stays in the strip below the composer card in a narrow window too.
+the indicator takes the pointer. The row is 20px tall and sits 14px above the window's
+bottom edge, so it lines up with the status row below the composer card.
 
 - The frame rate turns `--warning-text` when the longest frame of the last second
   passed 50ms. Memory never takes a status colour, since no fixed amount is wrong.
