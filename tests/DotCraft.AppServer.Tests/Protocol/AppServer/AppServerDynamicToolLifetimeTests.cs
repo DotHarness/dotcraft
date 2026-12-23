@@ -103,6 +103,37 @@ public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
     }
 
     [Fact]
+    public async Task ResumeForkWithClearedDynamicToolsDuringActiveTurn_KeepsParentRouteForRunningTurn()
+    {
+        await using var host = new Host(_workspace);
+        var owner = await host.ConnectAsync("dotcraft-desktop");
+        var threadId = await host.StartThreadAsync(owner);
+        var phone = await host.ConnectAsync("dotcraft-mobile");
+
+        var forked = await phone.RequireResultAsync(Methods.ThreadFork, new { threadId });
+        var forkId = forked.GetProperty("thread").GetProperty("id").GetString()!;
+
+        var (entered, release) = host.PauseNextModelRequest();
+        var runningTurn = host.RunTurnAsync(phone, forkId, SaveNote());
+        await entered;
+
+        var resumer = await host.ConnectAsync("dotcraft-mobile");
+        await resumer.RequireResultAsync(Methods.ThreadResume, new
+        {
+            threadId = forkId,
+            dynamicTools = Array.Empty<RuntimeDynamicToolDeclarationSpec>()
+        });
+
+        release.SetResult();
+        var activeRun = await runningTurn;
+        Assert.True(DynamicCall(activeRun, SaveNoteName).GetProperty("success").GetBoolean());
+        Assert.Equal(1, owner.DynamicCalls);
+
+        var nextTurn = await host.RunTurnAsync(phone, forkId);
+        Assert.DoesNotContain(nextTurn.Requests[0], tool => tool.Name == DirectTool);
+    }
+
+    [Fact]
     public async Task SideChatFork_WithExplicitDynamicTools_DoesNotRouteToParentClient()
     {
         await using var host = new Host(_workspace);
@@ -378,6 +409,18 @@ public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
             return thread.Id;
         }
 
+        public (Task Entered, TaskCompletionSource Release) PauseNextModelRequest()
+        {
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _model.BeforeNextResponse = async () =>
+            {
+                entered.TrySetResult();
+                await release.Task;
+            };
+            return (entered.Task, release);
+        }
+
         public async Task<TurnRun> RunTurnAsync(Client caller, string threadId, params FunctionCallContent[] calls)
         {
             var firstRequest = _model.Requests.Count;
@@ -518,12 +561,16 @@ public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
     {
         public ConcurrentQueue<ToolShape[]> Requests { get; } = new();
         public ConcurrentQueue<FunctionCallContent> Calls { get; } = new();
+        private Func<Task>? _beforeNextResponse;
+        public Func<Task>? BeforeNextResponse { set => Volatile.Write(ref _beforeNextResponse, value); }
 
         public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
             IEnumerable<ChatMessage> messages,
             ChatOptions? options = null,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
+            if (Interlocked.Exchange(ref _beforeNextResponse, null) is { } before)
+                await before();
             await Task.CompletedTask;
             cancellationToken.ThrowIfCancellationRequested();
             Requests.Enqueue((options?.Tools ?? []).Select(tool =>

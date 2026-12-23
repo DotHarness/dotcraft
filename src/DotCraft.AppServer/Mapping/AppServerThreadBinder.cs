@@ -98,6 +98,9 @@ internal sealed class AppServerThreadBinder(
     public void ForkDynamicToolClients(string sourceThreadId, string forkedThreadId) =>
         wireDynamicToolProxy?.TryForkThreadBinding(sourceThreadId, forkedThreadId);
 
+    public void ClearForkDynamicToolClients(string threadId) =>
+        wireDynamicToolProxy?.ClearForkThreadBinding(threadId);
+
     public void BindChat(string threadId, ChannelChatDescriptor? chat)
     {
         if (chat != null)
@@ -134,7 +137,6 @@ internal sealed class AppServerThreadBinder(
         if (dynamicTools != null && sessionService is IThreadDynamicToolDeclarationService declarations)
         {
             await declarations.UpdateThreadDynamicToolsAsync(thread.Id, WireDynamicToolProxy.Describe(dynamicTools), ct);
-            wireDynamicToolProxy?.ClearForkThreadBinding(thread.Id);
             if (dynamicTools.Count > 0)
                 connection.DeclareDynamicTools(thread.Id);
         }
