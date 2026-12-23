@@ -17,6 +17,7 @@ using Microsoft.Extensions.Logging;
 using Spectre.Console;
 using DotCraft.Sessions;
 using DotCraft.Agents;
+using DotCraft.Hosting;
 
 namespace DotCraft.Channels;
 
@@ -109,7 +110,7 @@ public sealed partial class ChannelRunner : IAsyncDisposable, IChannelStatusProv
         if (_dashboardTraceStore == null)
             return;
 
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(WebHostOptions.Create());
         AppServerDashboard.ConfigureServices(builder.Services, _sp);
         builder.Logging.ClearProviders();
         _dashboard = builder.Build();

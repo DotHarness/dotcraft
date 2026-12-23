@@ -80,7 +80,7 @@ public sealed partial class OpenAIResponsesLiteChatClientTests
     {
         var fields = item.EnumerateObject().Where(static property => property.Name != "id")
             .ToDictionary(static property => property.Name, static property => property.Value);
-        return Hash(JsonSerializer.SerializeToUtf8Bytes(fields));
+        return Hash(JsonSerializer.SerializeToUtf8Bytes(fields, ResponsesToolSearchMapper.WireJsonOptions));
     }
 
     private static string Hash(ReadOnlySpan<byte> bytes) =>

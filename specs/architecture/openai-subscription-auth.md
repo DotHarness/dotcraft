@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.20.0 |
+| Version | 0.23.1 |
 | Status | Living |
-| Date | 2026-12-19 |
+| Date | 2026-12-23 |
 
 DotCraft can authenticate outgoing model requests against a user's ChatGPT subscription (Plus,
 Pro, Team, Business, Enterprise, Edu) as an alternative to a pay-as-you-go OpenAI API key. This
@@ -224,7 +224,13 @@ Every OAuth `/responses` request sends `x-codex-beta-features: remote_compaction
 requests use `stream=true`, `Accept: text/event-stream`, and Zstandard level 3 compression of the
 complete JSON body with a maximum 1 MiB window (`windowLog=20`). This bound also applies to large
 inline-image requests so compression does not introduce backend rejection. Compact requests are
-not compressed.
+not compressed. Compression runs only when a body is sent over HTTP, so a request carried by the
+WebSocket is never compressed.
+
+A request body can hold many megabytes of inline images. The conversation input is serialized once
+into the body, and the pipeline policies and transports share those bytes instead of copying them.
+Inline image data is written without JSON escaping of base64 characters. A request snapshot kept for
+later use shares the recorded history items.
 
 Every outbound input item that supports an id has a stable id of the form `<prefix>_<suffix>`.
 Valid provider ids are preserved. Missing ids are assigned before first send and retained in
@@ -296,8 +302,8 @@ outgoing frames for that connection.
 
 ### Request frame
 
-Each request is one text message `{"type":"response.create", ...}` built from the shaped (decoded)
-HTTP body: `type`, `model`, `stream`, `service_tier`, `previous_response_id`, and `input` lead,
+Each request is one text message `{"type":"response.create", ...}` built from the shaped,
+unencoded HTTP body: `type`, `model`, `stream`, `service_tier`, `previous_response_id`, and `input` lead,
 followed by the remaining fields. Messages larger than 1 MiB are fragmented. Turn-scoped values
 travel in `client_metadata` instead of headers:
 
@@ -315,7 +321,8 @@ idle. One request owns a connection until its terminal event.
 
 After `response.completed`, the connection remembers the request (minus `input`,
 `client_metadata`, `stream_options`, and `previous_response_id`), its input, the
-completed output items, and the response id. The next request on that connection sends only the
+completed output items, and the response id. It remembers the input as one digest per item, so an
+idle connection does not hold the conversation. The next request on that connection sends only the
 new input items with `previous_response_id` when its non-input fields are equal and its input
 starts with the previous input followed by the previous output. Any other request sends full
 input. Incomplete, failed, interrupted, or errored responses leave no continuation.

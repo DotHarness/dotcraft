@@ -33,14 +33,24 @@ internal static class OpenAIResponsesLiteRequestMapper
             canonicalInput: canonicalInput,
             canonicalItemIdentity: canonicalItemIdentity,
             rawRepresentationClient: rawRepresentationClient,
-            supportsFreeformTools: supportsFreeformTools);
+            supportsFreeformTools: supportsFreeformTools,
+            embedInput: false);
+        var mappedInputCount = mapped.Input.Count;
         var routes = ResponsesToolSearchMapper.CollectLiteToolCallRoutes(options);
-        var (body, tools) = BuildWireObject(mapped.SdkBody, installationId, options, routes);
+        var (body, tools) = BuildWireObject(mapped.SdkBody, installationId, options, routes, mapped.Input);
+        var wireBody = EncodeWireBody(body);
+        var input = body["input"]!.AsArray();
         return new OpenAIResponsesLiteRequest(
             mapped.Options,
-            EncodeWireBody(body),
+            wireBody,
             ResponsesToolSearchMapper.CreatePromptCacheRequestShapeSnapshot(
-                mapped, options, removesUnsupportedOAuthResponsesFields: true, (body["input"]!.AsArray(), tools)),
+                mapped,
+                options,
+                removesUnsupportedOAuthResponsesFields: true,
+                wireBody,
+                tools,
+                OpenAIResponsesItemIdentityDiagnostics.FromInput(input),
+                input.Count - mappedInputCount),
             routes);
     }
 
@@ -48,18 +58,21 @@ internal static class OpenAIResponsesLiteRequestMapper
         EncodeWireBody(BuildWireObject(standardBody, installationId, options, null).Body);
 
     private static BinaryData EncodeWireBody(JsonObject body) =>
-        BinaryData.FromBytes(JsonSerializer.SerializeToUtf8Bytes(body));
+        BinaryData.FromBytes(JsonSerializer.SerializeToUtf8Bytes(body, ResponsesToolSearchMapper.WireJsonOptions));
 
     private static (JsonObject Body, JsonArray Tools) BuildWireObject(
         BinaryData standardBody,
         string? installationId,
         ChatOptions? options,
-        Dictionary<string, ResponsesToolSearchMapper.LiteToolCallRoute>? routes)
+        Dictionary<string, ResponsesToolSearchMapper.LiteToolCallRoute>? routes,
+        JsonArray? input = null)
     {
         var json = standardBody.ToMemory();
         var canonicalJson = OpenAIResponsesRequestBodyCanonicalizer.Canonicalize(json) ?? json;
         var root = JsonNode.Parse(canonicalJson.Span) as JsonObject
                    ?? throw new InvalidDataException("Responses request must be a JSON object.");
+        if (input is not null)
+            root["input"] = input;
         var tools = ApplyLiteDialect(root, options, routes);
         if (!string.IsNullOrWhiteSpace(installationId))
         {

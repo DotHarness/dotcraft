@@ -1,9 +1,6 @@
-using System.ClientModel;
 using System.ClientModel.Primitives;
 using System.Security.Cryptography;
 using System.Text.Json;
-using ZstdSharp;
-using ZstdSharp.Unsafe;
 
 namespace DotCraft.Agents;
 
@@ -14,9 +11,6 @@ internal sealed class OpenAIResponsesRequestCompressionPipelinePolicy : Pipeline
 {
     internal const string ContentEncodingHeader = "Content-Encoding";
     internal const string ZstdContentEncoding = "zstd";
-    private const int MaxWindowLog = 20;
-
-    private sealed record OriginalBodySnapshot(byte[] Bytes, string Sha256);
 
     public override void Process(
         PipelineMessage message,
@@ -42,10 +36,9 @@ internal sealed class OpenAIResponsesRequestCompressionPipelinePolicy : Pipeline
             return false;
 
         ValidateRequest(message);
-
-        using var stream = new MemoryStream();
-        message.Request.Content!.WriteTo(stream, message.CancellationToken);
-        return ReplaceWithCompressedContent(message, stream.ToArray());
+        SetCompressedContent(
+            message, ResponsesRequestContent.ReadBody(message.Request.Content!, message.CancellationToken));
+        return true;
     }
 
     internal static async ValueTask<bool> CompressAsync(PipelineMessage message)
@@ -54,10 +47,11 @@ internal sealed class OpenAIResponsesRequestCompressionPipelinePolicy : Pipeline
             return false;
 
         ValidateRequest(message);
-
-        await using var stream = new MemoryStream();
-        await message.Request.Content!.WriteToAsync(stream, message.CancellationToken).ConfigureAwait(false);
-        return ReplaceWithCompressedContent(message, stream.ToArray());
+        SetCompressedContent(
+            message,
+            await ResponsesRequestContent.ReadBodyAsync(message.Request.Content!, message.CancellationToken)
+                .ConfigureAwait(false));
+        return true;
     }
 
     internal static bool TryGetOriginalBody(
@@ -65,11 +59,11 @@ internal sealed class OpenAIResponsesRequestCompressionPipelinePolicy : Pipeline
         out BinaryData? body,
         out string? sha256)
     {
-        if (message.TryGetProperty(typeof(OriginalBodySnapshot), out var value)
-            && value is OriginalBodySnapshot snapshot)
+        if (message.Request.Content is ResponsesRequestContent content
+            && message.Request.Headers.TryGetValue(ContentEncodingHeader, out _))
         {
-            body = BinaryData.FromBytes(snapshot.Bytes);
-            sha256 = snapshot.Sha256;
+            body = BinaryData.FromBytes(content.Body);
+            sha256 = Convert.ToHexString(SHA256.HashData(content.Body.Span)).ToLowerInvariant();
             return true;
         }
 
@@ -93,22 +87,13 @@ internal sealed class OpenAIResponsesRequestCompressionPipelinePolicy : Pipeline
     private static bool ShouldCompress(Uri? uri) =>
         OpenAIResponsesLitePipelinePath.IsStreamingResponses(uri);
 
-    private static bool ReplaceWithCompressedContent(PipelineMessage message, byte[] original)
+    private static void SetCompressedContent(PipelineMessage message, ReadOnlyMemory<byte> body)
     {
-        using var document = JsonDocument.Parse(original);
-        if (document.RootElement.ValueKind != JsonValueKind.Object)
+        var reader = new Utf8JsonReader(body.Span);
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
             throw new InvalidDataException("Responses request body must be a JSON object.");
 
-        using var compressor = new Compressor(3);
-        // Larger default windows can make the subscription backend reject inline-image requests.
-        compressor.SetParameter(ZSTD_cParameter.ZSTD_c_windowLog, MaxWindowLog);
-        var compressed = compressor.Wrap(original).ToArray();
-        var hash = Convert.ToHexString(SHA256.HashData(original)).ToLowerInvariant();
-        message.SetProperty(
-            typeof(OriginalBodySnapshot),
-            new OriginalBodySnapshot((byte[])original.Clone(), hash));
-        message.Request.Content = BinaryContent.Create(BinaryData.FromBytes(compressed));
+        message.Request.Content = new ResponsesRequestContent(body, zstd: true);
         message.Request.Headers.Set(ContentEncodingHeader, ZstdContentEncoding);
-        return true;
     }
 }

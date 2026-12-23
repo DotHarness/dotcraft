@@ -168,9 +168,9 @@ public sealed partial class OpenAIClientProvider
 
     private static int NormalizeNetworkTimeoutSeconds(int seconds) => Math.Max(1, seconds);
 
-    private HttpClientPipelineTransport ChatGptResponsesTransport =>
+    private ChatGptResponsesPipelineTransport ChatGptResponsesTransport =>
         LazyInitializer.EnsureInitialized(ref _chatGptResponsesTransport, () =>
-            new HttpClientPipelineTransport(new HttpClient(
+            new ChatGptResponsesPipelineTransport(new HttpClient(
                 new ChatGptResponsesWebSocketHandler(
                     new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false },
                     _chatGptWebSockets,

@@ -1,4 +1,3 @@
-using System.ClientModel;
 using System.ClientModel.Primitives;
 using DotCraft.Auth.OpenAI;
 using Microsoft.Extensions.Logging;
@@ -46,9 +45,8 @@ internal sealed class OpenAIResponsesRequestBodyCanonicalizationPipelinePolicy(
         if (message.Request.Content == null)
             return;
 
-        using var stream = new MemoryStream();
-        message.Request.Content.WriteTo(stream, message.CancellationToken);
-        RewriteRequestContent(message, stream);
+        RewriteRequestContent(
+            message, ResponsesRequestContent.ReadBody(message.Request.Content, message.CancellationToken));
     }
 
     private async ValueTask RewriteRequestContentAsync(PipelineMessage message)
@@ -56,14 +54,14 @@ internal sealed class OpenAIResponsesRequestBodyCanonicalizationPipelinePolicy(
         if (message.Request.Content == null)
             return;
 
-        await using var stream = new MemoryStream();
-        await message.Request.Content.WriteToAsync(stream, message.CancellationToken).ConfigureAwait(false);
-        RewriteRequestContent(message, stream);
+        RewriteRequestContent(
+            message,
+            await ResponsesRequestContent.ReadBodyAsync(message.Request.Content, message.CancellationToken)
+                .ConfigureAwait(false));
     }
 
-    private void RewriteRequestContent(PipelineMessage message, MemoryStream stream)
+    private void RewriteRequestContent(PipelineMessage message, ReadOnlyMemory<byte> original)
     {
-        var original = stream.GetBuffer().AsMemory(0, (int)stream.Length);
         ReadOnlyMemory<byte>? rewritten;
         if (string.IsNullOrWhiteSpace(installationId))
         {
@@ -85,9 +83,6 @@ internal sealed class OpenAIResponsesRequestBodyCanonicalizationPipelinePolicy(
             }
         }
 
-        if (rewritten is not { } bytes)
-            return;
-
-        message.Request.Content = BinaryContent.Create(BinaryData.FromBytes(bytes));
+        message.Request.Content = new ResponsesRequestContent(rewritten ?? original);
     }
 }

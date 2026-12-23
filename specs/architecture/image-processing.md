@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.9.1 |
+| Version | 0.23.1 |
 | Status | Living |
-| Date | 2026-10-19 |
+| Date | 2026-12-23 |
 | Parent | [Runtime module boundaries](runtime-module-boundaries.md) |
 | Related Specs | [Tool architecture](tools-architecture.md) |
 
@@ -35,6 +35,11 @@ dependencies follow the parent specification.
    resize and encode according to the format contract below.
 5. Return the encoded image with its detected MIME type and original and output dimensions.
    Preserve application-level content properties without mutating the input.
+
+Every model request walks the images in its history, so the outcome for one image is remembered by
+the digest of its bytes and the image is decoded once. A preserved file is remembered without its
+bytes and the caller's bytes are sent. Re-encoded outputs are kept up to 64 MiB in total and
+the least recently used ones are dropped first.
 
 | Input | Without resizing | With resizing |
 |---|---|---|

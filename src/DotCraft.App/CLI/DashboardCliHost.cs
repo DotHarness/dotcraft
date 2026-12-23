@@ -1,5 +1,6 @@
 using DotCraft.Configuration;
 using DotCraft.DashBoard;
+using DotCraft.Hosting;
 using DotCraft.Hub;
 using DotCraft.Runtime;
 using Microsoft.AspNetCore.Builder;
@@ -31,7 +32,7 @@ internal static class DashboardCliHost
         args.ApplyTo(config);
 
         var stores = DashBoardReadOnlyStoreLoader.Load(craftPath, HubPaths.ForCurrentUser().CraftHomePath);
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(WebHostOptions.Create());
         builder.Logging.ClearProviders();
         var app = builder.Build();
 

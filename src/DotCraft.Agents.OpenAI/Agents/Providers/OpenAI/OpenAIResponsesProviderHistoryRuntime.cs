@@ -93,10 +93,11 @@ internal sealed partial class OpenAIResponsesProviderHistoryContext :
             }
 
             _coveredSamplingMessageCount = samplingMessages.Count;
-            var input = BuildInputArray();
+            var (input, payloads) = BuildInputArray();
             return new CanonicalResponsesInput(
                 input,
-                OpenAIResponsesItemIdentityDiagnostics.FromInput(input));
+                OpenAIResponsesItemIdentityDiagnostics.FromInput(input),
+                payloads);
         }
         finally
         {
@@ -121,7 +122,7 @@ internal sealed partial class OpenAIResponsesProviderHistoryContext :
                     "responses_provider_history_corrupt: MEAI sampling history is shorter than its canonical coverage.");
             }
 
-            var input = BuildInputArray();
+            var (input, payloads) = BuildInputArray();
             var coveredMessageCount = _coveredSamplingMessageCount;
             var coveredThroughTurnId = _coveredThroughTurnId;
             if (phase is not ProviderCompactionPhase.PreTurn)
@@ -145,7 +146,7 @@ internal sealed partial class OpenAIResponsesProviderHistoryContext :
             }
 
             return new ProviderNativeCompactionInput(
-                ProjectInputItems(input),
+                ProjectInputItems(input, payloads),
                 coveredMessageCount,
                 coveredThroughTurnId) { Phase = phase };
         }
@@ -409,7 +410,7 @@ internal sealed partial class OpenAIResponsesProviderHistoryContext :
             _coveredThroughTurnId);
 
     internal OpaqueProviderHistorySnapshot CaptureSamplingSnapshot(CanonicalResponsesInput input) =>
-        CreateOpaqueSnapshot(ProjectInputItems(input.Input), _identity.TurnId ?? _coveredThroughTurnId);
+        CreateOpaqueSnapshot(ProjectInputItems(input.Input, input.Payloads), _identity.TurnId ?? _coveredThroughTurnId);
 
     private OpaqueProviderHistorySnapshot CreateOpaqueSnapshot(
         IReadOnlyList<ProviderHistoryItem> items,
@@ -427,11 +428,13 @@ internal sealed partial class OpenAIResponsesProviderHistoryContext :
             coveredThroughTurnId,
             _isNativeCompacted);
 
-    private static ProviderHistoryItem[] ProjectInputItems(JsonArray input) =>
+    private static ProviderHistoryItem[] ProjectInputItems(
+        JsonArray input,
+        IReadOnlyDictionary<JsonNode, JsonElement>? payloads = null) =>
         input.OfType<JsonObject>()
-            .Select(static (item, index) => new ProviderHistoryItem(
+            .Select((item, index) => new ProviderHistoryItem(
                 $"compaction-input:{index}",
-                JsonSerializer.SerializeToElement(item)))
+                payloads?.TryGetValue(item, out var payload) == true ? payload : JsonSerializer.SerializeToElement(item)))
             .ToArray();
 
     ValueTask IProviderConversationHistory.HistoryReplacedAsync(
@@ -539,15 +542,18 @@ internal sealed partial class OpenAIResponsesProviderHistoryContext :
         return correlations;
     }
 
-    private JsonArray BuildInputArray()
+    private (JsonArray Input, IReadOnlyDictionary<JsonNode, JsonElement> Payloads) BuildInputArray()
     {
         var input = new JsonArray();
+        var payloads = new Dictionary<JsonNode, JsonElement>(ReferenceEqualityComparer.Instance);
         foreach (var entry in _entries)
         {
-            input.Add(JsonNode.Parse(entry.Entry.Item.GetRawText()));
+            var node = JsonObject.Create(entry.Entry.Item)!;
+            payloads[node] = entry.Entry.Item;
+            input.Add((JsonNode)node);
         }
         NormalizeCallOutputs(input);
-        return input;
+        return (input, payloads);
     }
 
     private static void NormalizeCallOutputs(JsonArray input)
@@ -729,7 +735,8 @@ internal sealed partial class OpenAIResponsesProviderHistoryContext :
 
 internal sealed record CanonicalResponsesInput(
     JsonArray Input,
-    OpenAIResponsesItemIdentityDiagnostics ItemIdentity);
+    OpenAIResponsesItemIdentityDiagnostics ItemIdentity,
+    IReadOnlyDictionary<JsonNode, JsonElement> Payloads);
 
 internal static class OpenAIResponsesProviderHistoryRuntimeScope
 {

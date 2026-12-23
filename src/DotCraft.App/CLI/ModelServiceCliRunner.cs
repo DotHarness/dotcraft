@@ -1,6 +1,7 @@
 using DotCraft.Agents;
 using DotCraft.Auth.OpenAI;
 using DotCraft.Configuration;
+using DotCraft.Hosting;
 using DotCraft.ModelService;
 using DotCraft.Plugins;
 using DotCraft.Runtime;
@@ -18,7 +19,7 @@ internal static partial class ModelServiceCliRunner
     {
         stateDirectory = Path.GetFullPath(stateDirectory);
         var config = FileModelServiceAccess.ReadConfiguration(stateDirectory);
-        var builder = WebApplication.CreateSlimBuilder();
+        var builder = WebApplication.CreateSlimBuilder(WebHostOptions.Create());
         ConfigureServices(builder.Services, stateDirectory, config, plugins);
         builder.Services.AddHostedService(sp => new StartupValidation(
             stateDirectory, sp.GetRequiredService<ModelBackendResolver>()));

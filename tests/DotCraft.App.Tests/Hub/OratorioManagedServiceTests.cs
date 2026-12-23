@@ -42,8 +42,7 @@ public sealed class OratorioManagedServiceTests(ITestOutputHelper output)
         }
         finally
         {
-            if (Directory.Exists(root))
-                Directory.Delete(root, recursive: true);
+            TestDirectory.Delete(root);
         }
     }
 }

@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Net.WebSockets;
 using DotCraft.Agents;
+using DotCraft.Auth.OpenAI;
 using Xunit;
 
 namespace DotCraft.Tests.Agents;
@@ -63,11 +65,61 @@ public sealed class ClientChatGptResponsesWebSocketConnectorTests
     }
 
     [Fact]
+    public async Task IdleConnection_DoesNotKeepTheRequestContextAlive()
+    {
+        using var listener = StartListener(out var prefix);
+        var serving = ServeOneResponseAsync(listener);
+        await using var pool = new ChatGptResponsesWebSocketPool();
+        using var client = new HttpClient(new ChatGptResponsesWebSocketHandler(
+            new HttpClientHandler(), pool, ClientChatGptResponsesWebSocketConnector.Instance));
+
+        var context = await Task.Run(() => SendWithContextAsync(client, prefix + "backend-api/codex/responses"));
+        using var server = await serving;
+
+        Assert.Equal(1, pool.IdleCount);
+        for (var i = 0; i < 20 && context.IsAlive; i++)
+        {
+            GC.Collect();
+            await Task.Delay(20);
+        }
+        Assert.False(context.IsAlive);
+    }
+
+    [Fact]
     public void WebSocketUri_UsesSecureSchemeForHttps()
     {
         Assert.Equal(
             "wss://chatgpt.com/backend-api/codex/responses",
             ChatGptResponsesWebSocketHandler.ToWebSocketUri(new Uri("https://chatgpt.com/backend-api/codex/responses")).AbsoluteUri);
+    }
+
+    private static readonly AsyncLocal<object?> RequestContext = new();
+
+    private static async Task<WeakReference> SendWithContextAsync(HttpClient client, string endpoint)
+    {
+        RequestContext.Value = new object();
+        var context = new WeakReference(RequestContext.Value);
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+        {
+            Content = new StringContent("""{"model":"gpt-test","input":[],"stream":true}""")
+        };
+        request.Headers.TryAddWithoutValidation(OpenAIAuthConstants.SessionIdHeader, "root-1");
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        await response.Content.ReadAsStringAsync();
+        return context;
+    }
+
+    private static async Task<WebSocket> ServeOneResponseAsync(HttpListener listener)
+    {
+        var context = await listener.GetContextAsync();
+        var socket = (await context.AcceptWebSocketAsync(subProtocol: null)).WebSocket;
+        await socket.ReceiveAsync(new byte[4096], CancellationToken.None);
+        await socket.SendAsync(
+            """{"type":"response.completed","response":{"id":"resp_1"}}"""u8.ToArray(),
+            WebSocketMessageType.Text,
+            endOfMessage: true,
+            CancellationToken.None);
+        return socket;
     }
 
     private static HttpListener StartListener(out string prefix)

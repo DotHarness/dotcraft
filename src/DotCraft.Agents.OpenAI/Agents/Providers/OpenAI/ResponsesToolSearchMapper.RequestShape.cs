@@ -268,14 +268,12 @@ internal static partial class ResponsesToolSearchMapper
         MappedResponseRequest request,
         ChatOptions? options,
         bool removesUnsupportedOAuthResponsesFields,
-        (JsonArray Input, JsonArray Tools)? liteShape = null)
+        BinaryData wireBody,
+        JsonArray tools,
+        OpenAIResponsesItemIdentityDiagnostics itemIdentity,
+        int addedInputItems = 0)
     {
-        var input = liteShape?.Input ?? request.Input;
-        var tools = liteShape?.Tools ?? request.Tools;
-        var itemIdentity = liteShape is null
-            ? request.ItemIdentity
-            : OpenAIResponsesItemIdentityDiagnostics.FromInput(input);
-        var inputBytes = JsonSerializer.SerializeToUtf8Bytes(input, JsonOptions);
+        var body = ResponsesRequestBody.Parse(wireBody.ToMemory());
         var promptCacheKey = request.PromptCacheKey;
         var reasoningOptions = request.Options.ReasoningOptions;
         var maxOutputTokensRequested = options?.MaxOutputTokens;
@@ -290,13 +288,13 @@ internal static partial class ResponsesToolSearchMapper
             HashJsonStringValue(request.Instructions),
             HashJsonNode(tools),
             HashReasoningShape(request.IncludeReasoning, reasoningOptions),
-            HashUtf8Bytes(inputBytes),
-            input.Count,
-            HashInputItems(input),
-            inputBytes.Length,
+            HashUtf8Bytes(body.InputJson.Span),
+            body.Input.Count,
+            body.Input.Select(HashInputItem).ToArray(),
+            body.InputJson.Length,
             itemIdentity.EligibleCount,
             itemIdentity.PresentCount,
-            request.ItemIdentity.GeneratedCount + input.Count - request.Input.Count,
+            request.ItemIdentity.GeneratedCount + addedInputItems,
             itemIdentity.MissingCount,
             request.ItemIdentity.InvalidSourceCount,
             maxOutputTokensRequested,
@@ -350,23 +348,35 @@ internal static partial class ResponsesToolSearchMapper
     }
 
     private static string HashJsonNode(JsonNode node) =>
-        HashUtf8Bytes(JsonSerializer.SerializeToUtf8Bytes(node, JsonOptions));
+        HashUtf8Bytes(JsonSerializer.SerializeToUtf8Bytes(node, WireJsonOptions));
 
     /// <summary>Item ids are thread-scoped, so they are left out to keep equal content comparable across threads.</summary>
-    private static string[] HashInputItems(JsonArray input) => input
-        .Select(static item => item switch
-        {
-            null => HashUtf8String("null"),
-            JsonObject { } entry when entry.ContainsKey("id") => HashJsonNode(WithoutId(entry)),
-            _ => HashJsonNode(item)
-        })
-        .ToArray();
-
-    private static JsonObject WithoutId(JsonObject item)
+    private static string HashInputItem(ReadOnlyMemory<byte> item)
     {
-        var copy = (JsonObject)item.DeepClone();
-        copy.Remove("id");
-        return copy;
+        var json = item.Span;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var reader = new Utf8JsonReader(json);
+        reader.Read();
+        if (reader.TokenType != JsonTokenType.StartObject)
+            return HashUtf8Bytes(json);
+
+        hash.AppendData("{"u8);
+        var separate = false;
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            var start = (int)reader.TokenStartIndex;
+            var isId = reader.ValueTextEquals("id"u8);
+            reader.Read();
+            reader.Skip();
+            if (isId)
+                continue;
+            if (separate)
+                hash.AppendData(","u8);
+            hash.AppendData(json[start..(int)reader.BytesConsumed]);
+            separate = true;
+        }
+        hash.AppendData("}"u8);
+        return FormatHash(hash.GetHashAndReset());
     }
 
     private static string? HashJsonStringValue(string? value) =>
@@ -375,6 +385,7 @@ internal static partial class ResponsesToolSearchMapper
     private static string HashUtf8String(string value) =>
         HashUtf8Bytes(Encoding.UTF8.GetBytes(value));
 
-    private static string HashUtf8Bytes(byte[] bytes) =>
-        "sha256:" + Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+    private static string HashUtf8Bytes(ReadOnlySpan<byte> bytes) => FormatHash(SHA256.HashData(bytes));
+
+    private static string FormatHash(byte[] hash) => "sha256:" + Convert.ToHexString(hash).ToLowerInvariant();
 }

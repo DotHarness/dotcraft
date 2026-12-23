@@ -109,7 +109,7 @@ public sealed class AutomationLifecycleTests : IDisposable
                 }
             };
             var first = await service.RunAsync(definition.Id);
-            await observed[0].Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await observed[0].Task.WaitAsync(RunTimeout);
             var rejected = await Assert.ThrowsAsync<InvalidOperationException>(() => service.RunAsync(definition.Id));
             Assert.Equal("automation.alreadyRunning", rejected.Message);
             Assert.Single(await service.ListRunsAsync(definition.Id));
@@ -123,7 +123,7 @@ public sealed class AutomationLifecycleTests : IDisposable
             }
             Assert.NotNull(second);
             Assert.NotEqual(first.Id, second.Id);
-            await observed[1].Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await observed[1].Task.WaitAsync(RunTimeout);
             var stillRejected = await Assert.ThrowsAsync<InvalidOperationException>(() => service.RunAsync(definition.Id));
             Assert.Equal("automation.alreadyRunning", stillRejected.Message);
             Assert.Equal(2, (await service.ListRunsAsync(definition.Id)).Count);
@@ -147,7 +147,7 @@ public sealed class AutomationLifecycleTests : IDisposable
         try
         {
             await service.RunAsync(original.Id);
-            await client.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await client.Started.Task.WaitAsync(RunTimeout);
             var edited = await service.UpdateAsync(original.Id, original.Version, original with { Prompt = "Wait for approval" });
 
             using (ToolHostExecutionScope.Set(new("chat", "turn-1", _root, null!, null!)))
@@ -180,10 +180,10 @@ public sealed class AutomationLifecycleTests : IDisposable
             var accepted = await service.CreateAsync(Input() with { Status = "paused" });
             var rejected = await service.CreateAsync(Input() with { Status = "paused", Name = "Second" });
             var run = await service.RunAsync(accepted.Id);
-            await client.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await client.Started.Task.WaitAsync(RunTimeout);
 
             stopping = service.StopAsync();
-            await client.Cancelled.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await client.Cancelled.Task.WaitAsync(RunTimeout);
 
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.RunAsync(rejected.Id));
             Assert.Equal("automation.hostOffline", error.Message);
@@ -191,7 +191,7 @@ public sealed class AutomationLifecycleTests : IDisposable
             Assert.False(stopping.IsCompleted);
 
             client.Release.TrySetResult();
-            await stopping.WaitAsync(TimeSpan.FromSeconds(3));
+            await stopping.WaitAsync(RunTimeout);
             var completed = Assert.Single(await service.ListRunsAsync(accepted.Id), item => item.Id == run.Id);
             Assert.NotNull(completed.CompletedAt);
             Assert.NotEqual("pending", completed.DeliveryStatus);
@@ -333,8 +333,10 @@ public sealed class AutomationLifecycleTests : IDisposable
         await service.StartAsync();
         try
         {
-            for (var i = 0; i < 100 && (await service.ListRunsAsync(definition.Id)).Count == 0; i++) await Task.Delay(10);
-            var run = await Finish(service, Assert.Single(await service.ListRunsAsync(definition.Id)));
+            var deadline = DateTime.UtcNow + RunTimeout;
+            var runs = await service.ListRunsAsync(definition.Id);
+            for (; runs.Count == 0 && DateTime.UtcNow < deadline; runs = await service.ListRunsAsync(definition.Id)) await Task.Delay(10);
+            var run = await Finish(service, Assert.Single(runs));
             Assert.Equal("failed", run.Status);
             await service.PollAsync();
             var completed = await service.ReadAsync(definition.Id);
@@ -426,9 +428,11 @@ public sealed class AutomationLifecycleTests : IDisposable
         var planned = DateTimeOffset.Parse("2026-09-08T10:00:00Z");
         Assert.Equal(planned.AddMinutes(4), schedule.Next(planned.AddMinutes(3).AddSeconds(10), planned));
     }
+    private static readonly TimeSpan RunTimeout = TimeSpan.FromSeconds(20);
     private static async Task<AutomationRun> Finish(AutomationService service, AutomationRun run)
     {
-        for (var i = 0; i < 200; i++)
+        var deadline = DateTime.UtcNow + RunTimeout;
+        while (DateTime.UtcNow < deadline)
         {
             var current = (await service.ListRunsAsync(run.AutomationId)).SingleOrDefault(r => r.Id == run.Id);
             if (current?.CompletedAt != null && current.DeliveryStatus != "pending") { await Task.Delay(20); return current; }

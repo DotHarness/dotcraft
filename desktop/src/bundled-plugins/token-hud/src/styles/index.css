@@ -1,6 +1,6 @@
 .token-hud {
   display: inline-flex;
-  min-height: 20px;
+  min-height: 24px;
   gap: 8px;
   align-items: center;
   padding: 0;

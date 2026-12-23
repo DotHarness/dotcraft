@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DotCraft.Tools;
@@ -21,6 +22,13 @@ internal static partial class ResponsesToolSearchMapper
     private const string OpenAIResponsesProtocolName = "openai-responses";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    /// <summary>Leaves base64 unescaped, because escaping one inline image rents a buffer six times its size.</summary>
+    internal static readonly JsonSerializerOptions WireJsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
     private static readonly AIJsonSchemaTransformOptions OpenAIStrictSchemaTransformOptions = new()
     {
         DisallowAdditionalProperties = true,
@@ -143,7 +151,8 @@ internal static partial class ResponsesToolSearchMapper
         var mapped = MapResponseRequest(model, chatMessages, options, includeReasoning,
             canonicalInput, canonicalItemIdentity, rawRepresentationClient, supportsFreeformTools);
         return new OpenAIResponsesRequest(mapped.Options,
-            CreatePromptCacheRequestShapeSnapshot(mapped, options, removesUnsupportedOAuthResponsesFields));
+            CreatePromptCacheRequestShapeSnapshot(
+                mapped, options, removesUnsupportedOAuthResponsesFields, mapped.SdkBody, mapped.Tools, mapped.ItemIdentity));
     }
 
     internal static MappedResponseRequest MapResponseRequest(
@@ -155,7 +164,8 @@ internal static partial class ResponsesToolSearchMapper
         OpenAIResponsesItemIdentityDiagnostics? canonicalItemIdentity = null,
         IChatClient? rawRepresentationClient = null,
         bool supportsFreeformTools = true,
-        DateTimeOffset? utcNow = null)
+        DateTimeOffset? utcNow = null,
+        bool embedInput = true)
     {
         var messages = chatMessages as IReadOnlyList<ChatMessage> ?? chatMessages.ToList();
         var callNames = new Dictionary<string, ResponsesCallReference>(StringComparer.Ordinal);
@@ -226,10 +236,12 @@ internal static partial class ResponsesToolSearchMapper
 #pragma warning disable SCME0001
         responseOptions.Patch.Set(
             "$.input"u8,
-            BinaryData.FromBytes(JsonSerializer.SerializeToUtf8Bytes(input, JsonOptions)));
+            embedInput
+                ? BinaryData.FromBytes(JsonSerializer.SerializeToUtf8Bytes(input, WireJsonOptions))
+                : BinaryData.FromString("[]"));
         responseOptions.Patch.Set(
             "$.tools"u8,
-            BinaryData.FromBytes(JsonSerializer.SerializeToUtf8Bytes(tools, JsonOptions)));
+            BinaryData.FromBytes(JsonSerializer.SerializeToUtf8Bytes(tools, WireJsonOptions)));
 #pragma warning restore SCME0001
 
         var promptCacheKey = ResolvePromptCacheKeyWithSource(options);
@@ -740,7 +752,7 @@ internal static partial class ResponsesToolSearchMapper
     }
 
     private static string CreateDataUri(DataContent content) =>
-        $"data:{NormalizeMediaType(content.MediaType)};base64,{Convert.ToBase64String(content.Data.ToArray())}";
+        $"data:{NormalizeMediaType(content.MediaType)};base64,{Convert.ToBase64String(content.Data.Span)}";
 
     private static JsonObject CreateFunctionCallItem(FunctionCallContent call)
     {

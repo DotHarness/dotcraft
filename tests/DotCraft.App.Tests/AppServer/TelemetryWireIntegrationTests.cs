@@ -11,6 +11,9 @@ using Xunit;
 
 namespace DotCraft.Tests.AppServer;
 
+/// <summary>Runs alone, because a batch the in-process collector does not accept within two seconds is dropped.</summary>
+[CollectionDefinition(nameof(TelemetryWireIntegrationTests), DisableParallelization = true)]
+[Collection(nameof(TelemetryWireIntegrationTests))]
 public sealed class TelemetryWireIntegrationTests
 {
     [Fact]

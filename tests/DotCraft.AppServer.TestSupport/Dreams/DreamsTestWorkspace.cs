@@ -135,8 +135,15 @@ public sealed class DreamsTestWorkspace : IDisposable
     {
         for (var attempt = 0; attempt < 200; attempt++)
         {
-            if (Runs(includeArchived: true).FirstOrDefault(predicate) is { } run)
-                return run;
+            try
+            {
+                if (Runs(includeArchived: true).FirstOrDefault(predicate) is { } run)
+                    return run;
+            }
+            catch (IOException)
+            {
+                // The service can be replacing the state file.
+            }
             await Task.Delay(25);
         }
 
