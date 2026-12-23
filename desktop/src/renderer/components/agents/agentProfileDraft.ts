@@ -57,9 +57,17 @@ export interface ProfileDraft {
 }
 
 /** The two answers the builder offers; `default` and `deny` are read but never authored here. */
-export const APPROVAL_OPTIONS: { value: ApprovalPolicy; labelKey: string }[] = [
-  { value: 'prompt', labelKey: 'agentBuilder.approval.prompt' },
-  { value: 'autoApprove', labelKey: 'agentBuilder.approval.autoApprove' }
+export const APPROVAL_OPTIONS: { value: ApprovalPolicy; labelKey: string; descriptionKey: string }[] = [
+  {
+    value: 'prompt',
+    labelKey: 'settings.permissions.default.label',
+    descriptionKey: 'settings.permissions.default.description'
+  },
+  {
+    value: 'autoApprove',
+    labelKey: 'settings.permissions.fullAccess.label',
+    descriptionKey: 'settings.permissions.fullAccess.description'
+  }
 ]
 
 export const DENY_APPROVAL_LABEL_KEY = 'agentBuilder.approval.deny'

@@ -17,7 +17,7 @@ import {
   PreferenceModelPicker
 } from '../../../conversation/PreferenceModelPicker'
 import type { ProviderInfoWire } from '../../providerInfo'
-import { settingsSectionLabelStyle } from '../../settingsTypography'
+import { settingsLabelStyle, settingsSectionLabelStyle } from '../../settingsTypography'
 import { SettingsTroubleNotice } from '../../SettingsTroubleNotice'
 import { SegmentedControl } from '../../ui/SegmentedControl'
 import { ProviderSelect } from '../../providers/ProviderSelect'
@@ -33,9 +33,10 @@ export interface DefaultModelFieldProps {
 }
 
 interface FieldProps extends DefaultModelFieldProps {
-  kind: 'subagent' | 'conductor' | 'worker'
+  kind: 'subagent' | 'conductor' | 'worker' | 'agent'
   current: ModelSelection | null
   persist: (value: ModelSelection | null) => void
+  showProviderTrouble?: boolean
 }
 
 export function DefaultModelField({
@@ -46,13 +47,16 @@ export function DefaultModelField({
   mainPreference,
   providers,
   disabled = false,
-  onEditProvider
+  onEditProvider,
+  showProviderTrouble = true
 }: FieldProps): JSX.Element {
   const t = useT()
   const config = useConfig()
   const inputId = `settings-${kind}-model`
   const title = t(kind === 'worker' ? 'conductor.space.settings.workerModel'
-    : kind === 'conductor' ? 'settings.llm.conductorModelTitle' : 'settings.llm.subAgentModelTitle')
+    : kind === 'conductor' ? 'settings.llm.conductorModelTitle'
+    : kind === 'agent' ? 'agentBuilder.model.model'
+    : 'settings.llm.subAgentModelTitle')
   const [pendingProviderId, setPendingProviderId] = useState<string | null>(null)
   const [manualDraft, setManualDraft] = useState('')
 
@@ -65,10 +69,11 @@ export function DefaultModelField({
     ? createManualModelPreference(manualDraft)
     : current?.preference ?? mainPreference
   const preference = manualFallback ? { ...shown, model: manualDraft } : shown
-  const trouble = current ? providerTrouble(current.providerId, providers) : null
+  const trouble = showProviderTrouble && current ? providerTrouble(current.providerId, providers) : null
   const troubleProvider = trouble && current ? findProvider(providers, current.providerId) : undefined
   const troubleKey = kind === 'worker' ? 'conductor.space.settings.workerUnavailable'
     : kind === 'conductor' ? 'settings.llm.conductorProviderUnavailable'
+    : kind === 'agent' ? 'agentBuilder.model.providerUnavailable'
     : trouble === 'missing' ? 'settings.llm.subAgentProviderMissing' : 'settings.llm.subAgentProviderSignedOut'
 
   useEffect(() => {
@@ -103,7 +108,11 @@ export function DefaultModelField({
   return (
     <div className={styles.field}>
       <div className={styles.fieldHeader}>
-        <label htmlFor={inputId} style={{ ...settingsSectionLabelStyle(), marginBottom: 0 }}>
+        <label
+          htmlFor={inputId}
+          data-settings-label={kind === 'agent' ? '' : undefined}
+          style={kind === 'agent' ? settingsLabelStyle() : { ...settingsSectionLabelStyle(), marginBottom: 0 }}
+        >
           {title}
         </label>
         <SegmentedControl<'inherit' | 'custom'>
@@ -130,7 +139,9 @@ export function DefaultModelField({
           providers={providers}
           disabled={disabled || !custom}
           ariaLabel={t(kind === 'worker' ? 'conductor.space.settings.workerProvider'
-            : kind === 'conductor' ? 'settings.llm.conductorProvider' : 'settings.llm.subAgentProvider')}
+            : kind === 'conductor' ? 'settings.llm.conductorProvider'
+            : kind === 'agent' ? 'agentBuilder.model.provider'
+            : 'settings.llm.subAgentProvider')}
           style={{ width: 200, flexShrink: 0 }}
           onValueChange={(providerId) => {
             if (providerId.toLowerCase() === targetProviderId.toLowerCase()) return
@@ -164,7 +175,10 @@ export function DefaultModelField({
       {trouble && current && (
         <div className={styles.fieldNotice}>
           <SettingsTroubleNotice
-            message={t(troubleKey, { name: troubleProvider?.displayName ?? current.providerId })}
+            message={t(troubleKey, {
+              name: troubleProvider?.displayName ?? current.providerId,
+              provider: troubleProvider?.displayName ?? current.providerId
+            })}
             action={troubleProvider && onEditProvider
               ? { label: t('settings.llm.subAgentModels.setUpProvider'), run: () => onEditProvider(troubleProvider) }
               : undefined}

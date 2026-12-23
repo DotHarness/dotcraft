@@ -11,9 +11,6 @@
      catalog, conversation, and settings views do. */
   background: transparent;
 }
-.agent-builder *, .agent-builder *::before, .agent-builder *::after { box-sizing: border-box; }
-
-
 
 /* full-width scroll container keeps the scrollbar at the app's right edge, not on the centered doc */
 .agent-builder-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
@@ -71,41 +68,7 @@
 .agent-builder-instr-empty { color: var(--text-dimmed); }
 
 .agent-builder-detail-toggle { display: inline-flex; }
-.agent-builder-model-settings {
-  margin: 0 10px 10px;
-  overflow: hidden;
-  border: 1px solid var(--border-default);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--bg-tertiary) 55%, transparent);
-}
-.agent-builder-model-settings .dc-settings-row + .dc-settings-row { position: relative; }
-.agent-builder-model-settings .dc-settings-row + .dc-settings-row::before {
-  position: absolute;
-  top: 0;
-  right: 16px;
-  left: 16px;
-  border-top: 1px solid var(--border-default);
-  content: "";
-}
-.agent-builder-model-warning {
-  padding: 10px 16px;
-  color: var(--warning);
-  font-size: 12px;
-  line-height: 1.45;
-  border-bottom: 1px solid color-mix(in srgb, var(--warning) 28%, var(--border-default));
-  background: color-mix(in srgb, var(--warning) 8%, transparent);
-}
-@container (max-width: 520px) {
-  .agent-builder-model-settings .dc-settings-row {
-    flex-direction: column !important;
-    align-items: stretch !important;
-    gap: 8px !important;
-  }
-  .agent-builder-model-settings .dc-settings-row > div:last-child {
-    width: 100%;
-    min-width: 0 !important;
-  }
-}
+.agent-builder-detail-model { flex: 1 1 100%; min-width: 0; }
 
 
 .agent-builder-id-name[readonly], .agent-builder-id-desc[readonly] { cursor: default; }

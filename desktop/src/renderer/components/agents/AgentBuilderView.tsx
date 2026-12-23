@@ -15,9 +15,6 @@ import { createPortal } from 'react-dom'
 import type { ClientRequestMethods } from '@dotcraft/sdk/contracts'
 import { Box, Clock, FileText, Globe, ListChecks, MessageCircleQuestionMark, Pencil, Plus, Search, Server, Upload, Wrench, X, type LucideIcon } from 'lucide-react'
 import { showToast } from '../../stores/toastStore'
-import { useModelCatalogStore } from '../../stores/modelCatalogStore'
-import { useModelCatalog } from '../../hooks/useModelCatalog'
-import { useProvidersStore } from '../../stores/providersStore'
 import { usePluginStore, type PluginEntry } from '../../stores/pluginStore'
 import type { McpServerOriginWire } from '../../stores/mcpStore'
 import { useConversationStore } from '../../stores/conversationStore'
@@ -28,17 +25,8 @@ import { ConversationPanel } from '../layout/ConversationPanel'
 import { DragHandle } from '../layout/DragHandle'
 import { ResizeEdgeGlow } from '../layout/ResizeEdgeGlow'
 import { type InputComposerSubmitPayload } from '../conversation/InputComposer'
-import {
-  createCatalogDefaultPreference,
-  PreferenceModelPicker
-} from '../conversation/PreferenceModelPicker'
 import { MarkdownRenderer } from '../conversation/MarkdownRenderer'
 import type { ThreadConfigurationWire } from '../../types/thread'
-import {
-  resolveConcreteApprovalPolicyFromConfig,
-  resolveVisibleApprovalPolicy,
-  resolveWorkspaceProviderFromConfig
-} from '../../utils/workspaceCoreConfig'
 import { AgentBuilderToolbar, type AgentBuilderLeadingAction } from './AgentBuilderToolbar'
 import {
   AGENT_BUILDER_CHAT_MIN_WIDTH,
@@ -46,9 +34,7 @@ import {
   resolveMaxAgentBuilderChatWidth
 } from '../../utils/agentBuilderLayout'
 import { CatalogCompactGrid, CatalogHoverButton, CatalogScrollArea, CatalogSearchBox, CatalogSection, CatalogToolbarIconButton, CatalogTopBar, styles as catalogStyles } from '../catalog/CatalogSurface'
-import { SettingsGroup, SettingsRow } from '../settings/SettingsGroup'
-import { SettingsSelect, type SettingsSelectOption } from '../settings/ui/SettingsSelect'
-import { PillSwitch } from '../ui/PillSwitch'
+import { SettingsSelect } from '../settings/ui/SettingsSelect'
 import { Button } from '../ui/Button'
 import { RefreshIcon } from '../ui/AppIcons'
 import { IdentityMark } from '../ui/IdentityMark'
@@ -57,27 +43,16 @@ import { pluginIconUrl, pluginTitle } from '../plugins/PluginCatalogItem'
 import { RobotAvatar } from './RobotAvatar'
 import { useAgentProfileNameStore } from '../../stores/agentProfileNameStore'
 import {
-  findProviderPreference,
-  readProviderPreferences,
-  type ModelPreference
-} from '../../../shared/modelPreference'
-import { readConfigValue, useConfig } from '../../stores/configStore'
-import {
-  APPROVAL_OPTIONS,
-  DENY_APPROVAL_LABEL_KEY,
-  MEMORY_OPTIONS,
   createEmptyDraft,
   parseProfile,
   toMarkdown,
-  type AgentProviderPreference,
-  type ApprovalPolicy,
-  type MemoryChoice,
   type ProfileDraft,
   type SaveTarget,
   type ToolPolicyMode
 } from './agentProfileDraft'
 import { applyBuilderChange, isBuilderField, type BuilderField, type BuilderToolResult } from './agentBuilderDraftSync'
 import { useAgentBuilderConversation } from './useAgentBuilderConversation'
+import { AgentBuilderDetailsSection } from './AgentBuilderDetailsSection'
 import { AgentSaveTargetDialog } from './AgentSaveTargetDialog'
 import { AgentImportDialog } from './AgentImportDialog'
 import { AgentExportDialog } from './AgentExportDialog'
@@ -121,21 +96,6 @@ interface SkillInfo {
 interface McpServerInfo {
   name: string
   origin?: McpServerOriginWire | null
-}
-
-function toAgentProviderPreference(
-  providerId: string,
-  preference: ModelPreference
-): AgentProviderPreference {
-  return {
-    providerId,
-    model: preference.model,
-    reasoning: {
-      enabled: preference.reasoning.enabled,
-      effort: preference.reasoning.effort
-    },
-    speed: preference.speed,
-  }
 }
 
 type Filter = 'all' | 'builtIn' | 'user' | 'workspace'
@@ -897,120 +857,11 @@ function BuilderView({ route, setDraft, toolCatalog, skillCatalog, mcpServers, v
   const { draft } = route
   const nameMissing = !draft.name.trim()
   const preview = viewMode === 'preview'
-  const providers = useProvidersStore((s) => s.providers)
-  const selectedProviderId = draft.providerPreference?.providerId ?? null
-  const {
-    models,
-    status: modelCatalogStatus,
-    errorMessage: modelCatalogError,
-    providerId: effectiveCatalogProviderId
-  } = useModelCatalog(selectedProviderId)
   const plugins = usePluginStore((s) => s.plugins)
   const pluginsById = useMemo(() => new Map(plugins.map((plugin) => [plugin.id, plugin])), [plugins])
   const toolOptions = useMemo(() => toolCatalog.map(toolOption), [toolCatalog])
   const skillOptions = useMemo(() => skillCatalog.map((skill) => skillOption(skill, t)), [skillCatalog, t])
   const mcpOptions = useMemo(() => mcpServers.map((server) => mcpOption(server, pluginsById, t)), [mcpServers, pluginsById, t])
-  const workspaceConfig = useConfig()
-  const workspaceProviderPreferences = useMemo(
-    () => readProviderPreferences(readConfigValue(workspaceConfig, 'ProviderPreferences')),
-    [workspaceConfig]
-  )
-  const workspaceDefaultPreference = useMemo(() => {
-    const providerId = resolveWorkspaceProviderFromConfig(workspaceConfig ?? {})
-    const preference = findProviderPreference(workspaceProviderPreferences, providerId)
-    return preference ? toAgentProviderPreference(providerId, preference) : null
-  }, [workspaceConfig, workspaceProviderPreferences])
-  const workspaceApprovalDefault = resolveConcreteApprovalPolicyFromConfig(workspaceConfig ?? {})
-
-  useEffect(() => {
-    void useProvidersStore.getState().reload()
-  }, [])
-
-  const authoredApprovalPolicy = draft.permissions.approvalPolicy
-  const approvalValue: ApprovalPolicy = authoredApprovalPolicy === 'deny'
-    ? 'deny'
-    : resolveVisibleApprovalPolicy(authoredApprovalPolicy, workspaceApprovalDefault)
-  const approvalOptions = useMemo<SettingsSelectOption<ApprovalPolicy>[]>(() => {
-    const options: SettingsSelectOption<ApprovalPolicy>[] = APPROVAL_OPTIONS
-      .map((option) => ({ value: option.value, label: t(option.labelKey) }))
-    // A profile that still denies keeps that answer visible, and inert, until the person answers.
-    if (authoredApprovalPolicy === 'deny') {
-      options.push({ value: 'deny', label: t(DENY_APPROVAL_LABEL_KEY), disabled: true })
-    }
-    return options
-  }, [authoredApprovalPolicy, t])
-  const memoryOptions = useMemo<SettingsSelectOption<MemoryChoice>[]>(() => MEMORY_OPTIONS
-    .map((option) => ({ value: option.value, label: t(option.labelKey), description: t(option.descriptionKey) })), [t])
-  const memoryDescription = memoryOptions.find((option) => option.value === draft.memory)?.description
-
-  const selectedModel = useMemo(
-    () => models.find((item) => item.id === draft.providerPreference?.model) ?? null,
-    [draft.providerPreference?.model, models]
-  )
-  const pickerPreference = useMemo<ModelPreference | null>(() => {
-    const preference = draft.providerPreference
-    if (!preference) return null
-    return {
-      model: preference.model,
-      reasoning: {
-        enabled: preference.reasoning.enabled,
-        effort: preference.reasoning.effort,
-        output: selectedModel?.reasoning?.defaultOutput ?? 'full'
-      },
-      speed: preference.speed,
-    }
-  }, [draft.providerPreference, selectedModel])
-  const providerSelectOptions = useMemo(() => {
-    const options = providers.map((provider) => ({ value: provider.id, label: provider.displayName }))
-    const current = draft.providerPreference?.providerId
-    if (current && !providers.some((provider) => provider.id.toLowerCase() === current.toLowerCase())) {
-      options.push({ value: current, label: current })
-    }
-    return options
-  }, [draft.providerPreference?.providerId, providers])
-  const seedProviderPreference = useCallback((): AgentProviderPreference | null => {
-    if (workspaceDefaultPreference) return structuredClone(workspaceDefaultPreference)
-    const providerId = effectiveCatalogProviderId ?? providers[0]?.id
-    const model = models[0]
-    if (!providerId || !model) return null
-    return toAgentProviderPreference(
-      providerId,
-      createCatalogDefaultPreference(model, model.id)
-    )
-  }, [effectiveCatalogProviderId, models, providers, workspaceDefaultPreference])
-
-  const updateProviderPreference = useCallback((
-    update: (preference: AgentProviderPreference) => AgentProviderPreference
-  ): void => {
-    setDraft((current) => current.providerPreference
-      ? { ...current, providerPreference: update(current.providerPreference) }
-      : current)
-  }, [setDraft])
-
-  const selectProvider = useCallback((providerId: string): void => {
-    updateProviderPreference((preference) => ({ ...preference, providerId }))
-    void useModelCatalogStore.getState().loadIfNeeded(false, providerId).then((catalog) => {
-      if (!catalog) return
-      const configured = findProviderPreference(workspaceProviderPreferences, providerId)
-      const seeded = configured
-        ?? createCatalogDefaultPreference(catalog.models[0], catalog.models[0]?.id ?? '')
-      if (!seeded.model) return
-      setDraft((current) => {
-        if (current.providerPreference?.providerId !== providerId) return current
-        return {
-          ...current,
-          providerPreference: toAgentProviderPreference(providerId, seeded)
-        }
-      })
-    })
-  }, [setDraft, updateProviderPreference, workspaceProviderPreferences])
-
-  const inheritSummary = workspaceDefaultPreference
-    ? `${workspaceDefaultPreference.providerId} · ${workspaceDefaultPreference.model}`
-    : t('agentBuilder.model.inheritDescription')
-  const pinnedProviderUnavailable = draft.providerPreference != null
-    && providers.length > 0
-    && !providers.some((provider) => provider.id.toLowerCase() === draft.providerPreference!.providerId.toLowerCase())
   return (
     <div className="agent-builder">
       <AgentBuilderToolbar created={route.created} updatedAt={route.updatedAt} autoSaveState={autoSaveState}
@@ -1130,128 +981,11 @@ function BuilderView({ route, setDraft, toolCatalog, skillCatalog, mcpServers, v
         </Section>
 
         <Section label={t('agentBuilder.details.label')}>
-          <SettingsGroup>
-            <SettingsRow
-              label={t('agentBuilder.model.customSettings')}
-              description={draft.providerPreference ? t('agentBuilder.model.customDescription') : inheritSummary}
-              control={(
-                <FieldAnchor field="providerPreference" className="agent-builder-detail-toggle">
-                  <PillSwitch
-                    checked={draft.providerPreference != null}
-                    onChange={(checked) => {
-                      if (!checked) {
-                        setDraft((current) => ({ ...current, providerPreference: null }))
-                        return
-                      }
-                      const preference = seedProviderPreference()
-                      if (preference) setDraft((current) => ({ ...current, providerPreference: preference }))
-                    }}
-                    disabled={preview || (!draft.providerPreference && !seedProviderPreference())}
-                    aria-label={t('agentBuilder.model.customSettings')}
-                  />
-                </FieldAnchor>
-              )}
-            />
-            {draft.providerPreference && (
-              <div className="agent-builder-model-settings">
-                {pinnedProviderUnavailable && (
-                  <div className="agent-builder-model-warning" role="status">
-                    {t('agentBuilder.model.providerUnavailable', { provider: draft.providerPreference.providerId })}
-                  </div>
-                )}
-                <SettingsRow
-                  label={t('agentBuilder.model.provider')}
-                  controlMinWidth={200}
-                  control={(
-                    <SettingsSelect<string>
-                      value={draft.providerPreference.providerId}
-                      onValueChange={selectProvider}
-                      disabled={preview}
-                      style={{ width: '100%' }}
-                      options={providerSelectOptions}
-                    />
-                  )}
-                />
-                {pickerPreference && (
-                  <SettingsRow
-                    label={t('agentBuilder.model.model')}
-                    controlMinWidth={200}
-                    control={(
-                      <PreferenceModelPicker
-                        preference={pickerPreference}
-                        models={models}
-                        loading={modelCatalogStatus === 'loading'}
-                        disabled={preview}
-                        errorMessage={modelCatalogError}
-                        manualFallback={modelCatalogStatus !== 'loading' && models.length === 0}
-                        onRetry={() => {
-                          void useModelCatalogStore.getState().loadIfNeeded(
-                            true,
-                            draft.providerPreference?.providerId ?? null
-                          )
-                        }}
-                        onChange={(preference) => {
-                          updateProviderPreference((current) =>
-                            toAgentProviderPreference(current.providerId, preference))
-                        }}
-                        inputId="agent-builder-provider-model"
-                        inputAriaLabel={t('agentBuilder.model.model')}
-                      />
-                    )}
-                  />
-                )}
-              </div>
-            )}
-            <SettingsRow
-              label={t('agentBuilder.delegation.label')}
-              description={t('agentBuilder.delegation.description')}
-              control={(
-                <FieldAnchor field="tools.agentControl" className="agent-builder-detail-toggle">
-                  <PillSwitch
-                    checked={draft.tools.agentControl === 'full'}
-                    onChange={(checked) => setDraft((d) => ({
-                      ...d,
-                      tools: { ...d.tools, agentControl: checked ? 'full' : 'disabled' }
-                    }))}
-                    disabled={preview}
-                    aria-label={t('agentBuilder.delegation.label')}
-                  />
-                </FieldAnchor>
-              )}
-            />
-            <SettingsRow
-              label={t('agentBuilder.approval.label')}
-              controlMinWidth={200}
-              control={(
-                <FieldAnchor field="approval" className="agent-builder-detail-control">
-                  <SettingsSelect<ApprovalPolicy>
-                    value={approvalValue}
-                    onValueChange={(v) => setDraft((d) => ({ ...d, permissions: { ...d.permissions, approvalPolicy: v } }))}
-                    disabled={preview}
-                    style={{ width: '100%' }}
-                    valueProps={{ 'data-agent-builder-marker-target': '' }}
-                    options={approvalOptions}
-                    ariaLabel={t('agentBuilder.approval.label')}
-                  />
-                </FieldAnchor>
-              )}
-            />
-            <SettingsRow
-              label={t('agentBuilder.memory.label')}
-              description={memoryDescription}
-              controlMinWidth={200}
-              control={(
-                <SettingsSelect<MemoryChoice>
-                  value={draft.memory}
-                  onValueChange={(memory) => setDraft((d) => ({ ...d, memory }))}
-                  disabled={preview}
-                  style={{ width: '100%' }}
-                  options={memoryOptions}
-                  ariaLabel={t('agentBuilder.memory.label')}
-                />
-              )}
-            />
-          </SettingsGroup>
+          <AgentBuilderDetailsSection
+            draft={draft}
+            setDraft={setDraft}
+            preview={preview}
+          />
         </Section>
       </div>
       </div>
