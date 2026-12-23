@@ -1062,25 +1062,33 @@ public sealed partial class SessionService(
 
             var interruptedTurn = thread.Turns.SingleOrDefault(static turn =>
                 turn.Status is TurnStatus.Running or TurnStatus.WaitingApproval or TurnStatus.WaitingInput);
-            var persistedLoad = await persistence.LoadResidentModelHistoryAsync(thread, excludedTurnId: null, ct);
-            var persistedModelHistory = persistedLoad.Messages;
-            var residentHistory = persistedLoad.Residable && interruptedTurn == null && !thread.Ephemeral
-                && CoveredTurns(thread, excludedTurnId: null) is { } coveredTurns
-                ? new ResidentModelHistory(
-                    persistedLoad.Revision.Value,
-                    coveredTurns,
-                    ThreadStore.EncodeModelHistory(persistedModelHistory))
-                : null;
-            await ReconcilePersistedInputHistoryAsync(thread, persistedModelHistory, ct);
-            if (interruptedTurn != null)
+            var needsInputRecovery = interruptedTurn != null
+                || thread.QueuedInputs.Count > 0
+                || await HasPendingSubAgentMailboxAsync(thread, ct);
+            ResidentModelHistory? residentHistory = null;
+            if (needsInputRecovery)
             {
-                interruptedTurn.Status = TurnStatus.Cancelled;
-                interruptedTurn.CompletedAt = DateTimeOffset.UtcNow;
-                await new TurnCommitter(this, thread, interruptedTurn)
+                var persistedLoad = await persistence.LoadResidentModelHistoryAsync(thread, excludedTurnId: null, ct);
+                var persistedModelHistory = persistedLoad.Messages;
+                residentHistory = persistedLoad.Residable && interruptedTurn == null && !thread.Ephemeral
+                    && CoveredTurns(thread, excludedTurnId: null) is { } coveredTurns
+                    && ShouldPinResidentModelHistory(persistedModelHistory)
+                    ? new ResidentModelHistory(
+                        persistedLoad.Revision.Value,
+                        coveredTurns,
+                        ThreadStore.EncodeModelHistory(persistedModelHistory))
+                    : null;
+                await ReconcilePersistedInputHistoryAsync(thread, persistedModelHistory, ct);
+                if (interruptedTurn != null)
                 {
-                    Session = persistedModelHistory,
-                    PersistedModelHistoryCount = persistedModelHistory.Count
-                }.CommitAsync();
+                    interruptedTurn.Status = TurnStatus.Cancelled;
+                    interruptedTurn.CompletedAt = DateTimeOffset.UtcNow;
+                    await new TurnCommitter(this, thread, interruptedTurn)
+                    {
+                        Session = persistedModelHistory,
+                        PersistedModelHistoryCount = persistedModelHistory.Count
+                    }.CommitAsync();
+                }
             }
 
             await SettleOrphanedCommandsAsync(thread, ct);

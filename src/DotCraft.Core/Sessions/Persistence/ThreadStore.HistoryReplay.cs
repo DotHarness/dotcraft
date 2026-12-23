@@ -31,7 +31,7 @@ public sealed partial class ThreadStore
                 $"responses_provider_history_corrupt: Thread '{thread.Id}' uses unsupported provider history schema version {thread.ProviderHistorySchemaVersion}.");
         }
 
-        var (records, latestCheckpointAt) = await ReadProviderHistoryInputsAsync(thread.Id, retain, ct);
+        var (records, latestCheckpointAt, _) = await ReadProviderHistoryInputsAsync(thread, retain, ct);
         var latestReplacementTimestamp = records
             .Where(static record => record.ProviderHistoryReplaced is not null)
             .Select(static record => (DateTimeOffset?)record.Timestamp)
@@ -75,7 +75,7 @@ public sealed partial class ThreadStore
         DateTimeOffset? checkpointAt,
         CancellationToken ct)
     {
-        var records = await _rolloutStore.LoadProviderHistoryRecordsAsync(sourceThreadId, ct);
+        var (records, _, _) = await _rolloutStore.LoadLatestProviderHistoryInputsAsync(sourceThreadId, retainedTurnIds, ct);
         if (checkpointAt is { } at && !records.Any(record => record.Timestamp >= at
             && ProviderHistoryReplayer.IsValidReplacement(record.ProviderHistoryReplaced, sourceThreadId, retainedTurnIds)))
         {
@@ -138,14 +138,11 @@ public sealed partial class ThreadStore
             return null;
 
         Interlocked.Increment(ref _rolloutReplayCount);
-        var replayed = await _rolloutReplayer.ReplayModelHistoryAsync(
+        return await _rolloutReplayer.ReplayWorldStateAsync(
             rolloutPath,
             await ReadVisibleTurnIdsAsync(thread, ct),
-            (ids, token) => ReadVisibleTurnsAsync(thread, ids, token),
-            excludedTurnId: null,
             ct,
             thread.Id);
-        return replayed.WorldState;
     }
 
     private async Task<(List<ChatMessage> History, bool Projected)> RebuildModelHistoryFromRolloutAsync(

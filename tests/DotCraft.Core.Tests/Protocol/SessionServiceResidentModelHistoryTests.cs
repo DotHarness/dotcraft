@@ -69,6 +69,52 @@ public sealed class SessionServiceResidentModelHistoryTests : IDisposable
         Assert.Equal(warmRequest, Conversation(_chat.Requests[^1]));
     }
 
+    [Fact]
+    public async Task ResumeThread_WithoutPendingRecovery_DoesNotReplayRolloutUntilTurnRuns()
+    {
+        await using var factory = CreateFactory("plain");
+        var store = new ThreadStore(CraftPath);
+        var service = CreateService(factory, store);
+        await service.CreateThreadAsync(new SessionIdentity
+        {
+            WorkspacePath = _workspace, ChannelName = "test", UserId = "user"
+        }, threadId: ThreadId);
+        await DrainAsync(service.SubmitInputAsync(ThreadId, [new TextContent("seed message")]));
+        await store.FlushAndCloseAsync();
+
+        var coldStore = new ThreadStore(CraftPath);
+        await using var coldFactory = CreateFactory("plain");
+        var cold = CreateService(coldFactory, coldStore);
+
+        await cold.ResumeThreadAsync(ThreadId);
+        Assert.Equal(0, coldStore.RolloutReplayCount);
+
+        await DrainAsync(cold.SubmitInputAsync(ThreadId, [new TextContent("follow-up")]));
+        Assert.True(coldStore.RolloutReplayCount > 0);
+        var afterFirstTurn = coldStore.RolloutReplayCount;
+        await DrainAsync(cold.SubmitInputAsync(ThreadId, [new TextContent("second follow-up")]));
+        Assert.Equal(afterFirstTurn, coldStore.RolloutReplayCount);
+    }
+
+    [Fact]
+    public async Task OversizedResidentModelHistory_IsNotPinnedAcrossTurns()
+    {
+        await using var factory = CreateFactory("plain");
+        var store = new ThreadStore(CraftPath);
+        var service = CreateService(factory, store);
+        service.MaxResidentModelHistoryEstimatedBytes = 512;
+        await service.CreateThreadAsync(new SessionIdentity
+        {
+            WorkspacePath = _workspace, ChannelName = "test", UserId = "user"
+        }, threadId: ThreadId);
+        await DrainAsync(service.SubmitInputAsync(ThreadId, [new TextContent(new string('x', 1000))]));
+
+        var replaysBefore = store.RolloutReplayCount;
+        await DrainAsync(service.SubmitInputAsync(ThreadId, [new TextContent("next turn")]));
+
+        Assert.True(store.RolloutReplayCount > replaysBefore);
+    }
+
     private async Task RunScenarioAsync(SessionService service, string scenario)
     {
         switch (scenario)

@@ -5,6 +5,13 @@ namespace DotCraft.Sessions;
 
 public sealed partial class SessionService
 {
+    private async Task<bool> HasPendingSubAgentMailboxAsync(SessionThread thread, CancellationToken ct)
+    {
+        var root = thread.Source.SubAgent?.RootThreadId ?? thread.Id;
+        var path = thread.Source.SubAgent?.AgentPath ?? AgentPath.Root;
+        return (await ListPendingSubAgentMailboxAsync(root, path, ct)).Count > 0;
+    }
+
     private async Task ReconcilePersistedInputHistoryAsync(
         SessionThread thread, IReadOnlyList<ChatMessage> history, CancellationToken ct)
     {

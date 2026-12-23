@@ -7,7 +7,11 @@ internal static class RolloutChangeRecords
     {
         Kind = RolloutKinds.ItemAppended,
         Timestamp = item.CompletedAt ?? item.CreatedAt,
-        ItemAppended = new ItemAppendedPayload { TurnId = turnId, Item = item }
+        ItemAppended = new ItemAppendedPayload
+        {
+            TurnId = turnId,
+            Item = RolloutPersistencePolicy.CapItemPayloadForPersistence(item)
+        }
     };
 
     public static ThreadRolloutRecord QueuedInputAdded(string threadId, QueuedTurnInput queued) => new()

@@ -15,6 +15,7 @@ public sealed partial class BackgroundTerminalService : IBackgroundTerminalServi
 {
     private const string MetadataExtension = ".json";
     private const string OutputExtension = ".log";
+    private static readonly TimeSpan StartupMaintenanceDelay = TimeSpan.FromSeconds(15);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true
@@ -23,6 +24,7 @@ public sealed partial class BackgroundTerminalService : IBackgroundTerminalServi
     private readonly string _terminalRoot;
     private readonly AppConfig.ShellBackgroundConfig _config;
     private readonly ILogger<BackgroundTerminalService>? _logger;
+    private readonly CancellationTokenSource _disposeCts = new();
     private readonly Timer _retentionTimer;
     private readonly ConcurrentDictionary<string, ActiveTerminal> _active = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, BackgroundTerminalMetadata> _metadata = new(StringComparer.Ordinal);
@@ -47,13 +49,11 @@ public sealed partial class BackgroundTerminalService : IBackgroundTerminalServi
         _config = config;
         _logger = logger;
         Directory.CreateDirectory(_terminalRoot);
-        LoadMetadataAndMarkLost();
-        CleanupExpiredArtifactsOnStartup();
         StartStallWatchdog();
         _retentionTimer = new Timer(
             static state => ((BackgroundTerminalService)state!).RunRetentionCleanup(),
             this,
-            TimeSpan.FromHours(24),
+            StartupMaintenanceDelay,
             TimeSpan.FromHours(24));
     }
 
@@ -279,8 +279,8 @@ public sealed partial class BackgroundTerminalService : IBackgroundTerminalServi
         string? threadId = null,
         CancellationToken ct = default)
     {
-        var snapshots = new List<BackgroundTerminalSnapshot>();
-        foreach (var metadata in _metadata.Values.OrderByDescending(m => m.StartedAt))
+        var entries = new Dictionary<string, BackgroundTerminalMetadata>(StringComparer.Ordinal);
+        foreach (var metadata in _metadata.Values)
         {
             if (!string.IsNullOrWhiteSpace(threadId)
                 && !string.Equals(metadata.ThreadId, threadId, StringComparison.Ordinal))
@@ -288,6 +288,31 @@ public sealed partial class BackgroundTerminalService : IBackgroundTerminalServi
                 continue;
             }
 
+            entries[metadata.SessionId] = metadata;
+        }
+
+        foreach (var path in EnumerateMetadataPaths(threadId))
+        {
+            ct.ThrowIfCancellationRequested();
+            var sessionId = Path.GetFileNameWithoutExtension(path);
+            if (entries.ContainsKey(sessionId) || _active.ContainsKey(sessionId))
+                continue;
+
+            var metadata = LoadMetadataFromFile(path);
+            if (metadata == null)
+                continue;
+            if (!string.IsNullOrWhiteSpace(threadId)
+                && !string.Equals(metadata.ThreadId, threadId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            entries[metadata.SessionId] = metadata;
+        }
+
+        var snapshots = new List<BackgroundTerminalSnapshot>(entries.Count);
+        foreach (var metadata in entries.Values.OrderByDescending(m => m.StartedAt))
+        {
             if (_active.TryGetValue(metadata.SessionId, out var active))
                 snapshots.Add(active.CreateSnapshot(maxOutputChars: _config.DefaultReadMaxOutputChars));
             else
@@ -349,14 +374,14 @@ public sealed partial class BackgroundTerminalService : IBackgroundTerminalServi
         return failures;
     }
 
-    public Task<int> CleanupExpiredArtifactsAsync(CancellationToken ct = default)
+    public async Task<int> CleanupExpiredArtifactsAsync(CancellationToken ct = default)
     {
         if (Interlocked.Exchange(ref _cleanupRunning, 1) != 0)
-            return Task.FromResult(0);
+            return 0;
 
         try
         {
-            return Task.FromResult(CleanupExpiredArtifactsCore(ct));
+            return await Task.Run(() => CleanupExpiredArtifactsCore(ct), ct).ConfigureAwait(false);
         }
         finally
         {
@@ -367,6 +392,7 @@ public sealed partial class BackgroundTerminalService : IBackgroundTerminalServi
     public async ValueTask DisposeAsync()
     {
         _disposing = true;
+        _disposeCts.Cancel();
         _retentionTimer.Dispose();
         _stallTimer?.Dispose();
         foreach (var active in _active.Values.ToArray())
@@ -380,6 +406,7 @@ public sealed partial class BackgroundTerminalService : IBackgroundTerminalServi
                 // Best-effort shutdown.
             }
         }
+        _disposeCts.Dispose();
     }
 
     private static ShellIdentity ResolveHostDefaultShell()
@@ -503,6 +530,9 @@ public sealed partial class BackgroundTerminalService : IBackgroundTerminalServi
         if (_metadata.TryGetValue(sessionId, out var metadata))
             return metadata;
 
+        if (TryLoadMetadataBySessionId(sessionId) is { } loaded)
+            return _metadata.GetOrAdd(loaded.SessionId, loaded);
+
         throw new KeyNotFoundException($"Background terminal '{sessionId}' was not found.");
     }
 
@@ -516,19 +546,20 @@ public sealed partial class BackgroundTerminalService : IBackgroundTerminalServi
         return metadata.ToSnapshot(limited, original, truncated);
     }
 
-    private void CleanupExpiredArtifactsOnStartup()
-    {
-        RunRetentionCleanup("startup");
-    }
-
     private void RunRetentionCleanup(string reason = "scheduled")
     {
-        if (Interlocked.Exchange(ref _cleanupRunning, 1) != 0)
+        if (_disposing || Interlocked.Exchange(ref _cleanupRunning, 1) != 0)
             return;
 
         try
         {
-            CleanupExpiredArtifactsCore(CancellationToken.None);
+            CleanupExpiredArtifactsCore(_disposeCts.Token);
+        }
+        catch (OperationCanceledException) when (_disposing)
+        {
+        }
+        catch (ObjectDisposedException) when (_disposing)
+        {
         }
         catch (Exception ex)
         {
@@ -546,9 +577,16 @@ public sealed partial class BackgroundTerminalService : IBackgroundTerminalServi
         var cutoff = DateTimeOffset.UtcNow.AddDays(-retentionDays);
         var removed = 0;
 
-        foreach (var metadata in _metadata.Values.ToArray())
+        foreach (var path in EnumerateMetadataPaths(threadId: null))
         {
             ct.ThrowIfCancellationRequested();
+            var fileSessionId = Path.GetFileNameWithoutExtension(path);
+            if (_active.ContainsKey(fileSessionId))
+                continue;
+
+            var metadata = LoadMetadataFromFile(path);
+            if (metadata == null)
+                continue;
             if (_active.ContainsKey(metadata.SessionId)
                 || string.Equals(metadata.Status, BackgroundTerminalStatus.Running, StringComparison.OrdinalIgnoreCase))
             {
@@ -559,13 +597,12 @@ public sealed partial class BackgroundTerminalService : IBackgroundTerminalServi
             if (completedAt > cutoff)
                 continue;
 
-            var directory = GetThreadDirectory(metadata.ThreadId);
+            var directory = Path.GetDirectoryName(path)!;
             var deletedAny = false;
-            var metadataPath = Path.Combine(directory, metadata.SessionId + MetadataExtension);
             var outputPath = Path.Combine(directory, metadata.SessionId + OutputExtension);
-            deletedAny |= TryDeleteArtifact(metadataPath, metadata.SessionId);
+            deletedAny |= TryDeleteArtifact(path, metadata.SessionId);
             deletedAny |= TryDeleteArtifact(outputPath, metadata.SessionId);
-            var artifactsRemain = File.Exists(metadataPath) || File.Exists(outputPath);
+            var artifactsRemain = File.Exists(path) || File.Exists(outputPath);
             if (deletedAny && !artifactsRemain)
                 removed++;
 
@@ -609,37 +646,73 @@ public sealed partial class BackgroundTerminalService : IBackgroundTerminalServi
         }
     }
 
-    private void LoadMetadataAndMarkLost()
+    private IEnumerable<string> EnumerateMetadataPaths(string? threadId)
     {
-        if (!Directory.Exists(_terminalRoot))
-            return;
-
-        foreach (var path in Directory.EnumerateFiles(_terminalRoot, "*" + MetadataExtension, SearchOption.AllDirectories))
+        if (!string.IsNullOrWhiteSpace(threadId))
         {
-            try
-            {
-                var metadata = JsonSerializer.Deserialize<BackgroundTerminalMetadata>(
-                    File.ReadAllText(path),
-                    JsonOptions);
-                if (metadata == null || string.IsNullOrWhiteSpace(metadata.SessionId))
-                    continue;
+            var threadDirectory = GetThreadDirectory(threadId);
+            return Directory.Exists(threadDirectory)
+                ? Directory.EnumerateFiles(threadDirectory, "*" + MetadataExtension, SearchOption.TopDirectoryOnly)
+                : [];
+        }
 
-                if (metadata.Status == BackgroundTerminalStatus.Running)
+        return Directory.Exists(_terminalRoot)
+            ? Directory.EnumerateFiles(_terminalRoot, "*" + MetadataExtension, SearchOption.AllDirectories)
+            : [];
+    }
+
+    private BackgroundTerminalMetadata? TryLoadMetadataBySessionId(string sessionId)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId)
+            || !string.Equals(Path.GetFileName(sessionId), sessionId, StringComparison.Ordinal)
+            || !Directory.Exists(_terminalRoot))
+        {
+            return null;
+        }
+
+        var pattern = sessionId + MetadataExtension;
+        foreach (var path in Directory.EnumerateFiles(_terminalRoot, pattern, SearchOption.AllDirectories))
+        {
+            var metadata = LoadMetadataFromFile(path);
+            if (metadata != null && string.Equals(metadata.SessionId, sessionId, StringComparison.Ordinal))
+                return metadata;
+        }
+
+        return null;
+    }
+
+    private BackgroundTerminalMetadata? LoadMetadataFromFile(string path)
+    {
+        try
+        {
+            var metadata = JsonSerializer.Deserialize<BackgroundTerminalMetadata>(
+                File.ReadAllText(path),
+                JsonOptions);
+            if (metadata == null || string.IsNullOrWhiteSpace(metadata.SessionId))
+                return null;
+
+            if (!_active.ContainsKey(metadata.SessionId)
+                && string.Equals(metadata.Status, BackgroundTerminalStatus.Running, StringComparison.OrdinalIgnoreCase))
+            {
+                metadata = metadata with
                 {
-                    metadata = metadata with
-                    {
-                        Status = BackgroundTerminalStatus.Lost,
-                        CompletedAt = DateTimeOffset.UtcNow
-                    };
+                    Status = BackgroundTerminalStatus.Lost,
+                    CompletedAt = DateTimeOffset.UtcNow
+                };
+                if (!_disposing)
                     File.WriteAllText(path, JsonSerializer.Serialize(metadata, JsonOptions) + Environment.NewLine, Encoding.UTF8);
-                }
+            }
 
-                _metadata[metadata.SessionId] = metadata;
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogWarning(ex, "Failed to load background terminal metadata from {Path}.", path);
-            }
+            return metadata;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to load background terminal metadata from {Path}.", path);
+            return null;
         }
     }
 

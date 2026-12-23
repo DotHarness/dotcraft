@@ -41,70 +41,6 @@ internal sealed partial class ThreadRolloutStore
                 records.Add(CreateTurnCompletedRecord(turn));
         }
 
-        static bool TryBuildIncrementalTurnRecords(
-            SessionTurn previousTurn,
-            SessionTurn currentTurn,
-            List<ThreadRolloutRecord> records)
-        {
-            if (!TurnIdentityEquivalent(previousTurn, currentTurn))
-                return false;
-            if (currentTurn.Items.Count < previousTurn.Items.Count)
-                return false;
-
-            var statusChanged = previousTurn.Status != currentTurn.Status;
-            if (statusChanged && previousTurn.Status != TurnStatus.Running)
-                return false;
-
-            for (var i = 0; i < previousTurn.Items.Count; i++)
-            {
-                if (!string.Equals(
-                        previousTurn.Items[i].Id,
-                        currentTurn.Items[i].Id,
-                        StringComparison.Ordinal))
-                    return false;
-            }
-
-            if (!statusChanged
-                && IsTerminal(currentTurn.Status)
-                && !TurnCompletionMetadataEquivalent(previousTurn, currentTurn))
-                return false;
-
-            for (var i = 0; i < currentTurn.Items.Count; i++)
-            {
-                if (i >= previousTurn.Items.Count
-                    || !JsonEquals(previousTurn.Items[i], currentTurn.Items[i]))
-                {
-                    records.Add(RolloutChangeRecords.ItemAppended(currentTurn.Id, currentTurn.Items[i]));
-                }
-            }
-
-            if (statusChanged)
-                records.Add(CreateTurnCompletedRecord(currentTurn));
-
-            return true;
-        }
-
-        static bool TurnIdentityEquivalent(SessionTurn previousTurn, SessionTurn currentTurn)
-        {
-            return string.Equals(previousTurn.Id, currentTurn.Id, StringComparison.Ordinal)
-                && string.Equals(previousTurn.ThreadId, currentTurn.ThreadId, StringComparison.Ordinal)
-                && previousTurn.StartedAt == currentTurn.StartedAt
-                && string.Equals(previousTurn.OriginChannel, currentTurn.OriginChannel, StringComparison.Ordinal)
-                && JsonEquals(previousTurn.Initiator, currentTurn.Initiator)
-                && previousTurn.Origin == currentTurn.Origin
-                && previousTurn.SampledModel == currentTurn.SampledModel
-                && JsonEquals(previousTurn.Input, currentTurn.Input);
-        }
-
-        static bool IsTerminal(TurnStatus status) =>
-            status is TurnStatus.Completed or TurnStatus.Failed or TurnStatus.Cancelled;
-
-        static bool TurnCompletionMetadataEquivalent(SessionTurn previousTurn, SessionTurn currentTurn) =>
-            previousTurn.Status == currentTurn.Status
-            && previousTurn.CompletedAt == currentTurn.CompletedAt
-            && JsonEquals(previousTurn.TokenUsage, currentTurn.TokenUsage)
-            && JsonEquals(previousTurn.Error, currentTurn.Error);
-
         if (!string.Equals(previous?.DisplayName, current.DisplayName, StringComparison.Ordinal))
         {
             records.Add(new ThreadRolloutRecord
@@ -192,9 +128,90 @@ internal sealed partial class ThreadRolloutStore
         return !JsonEquals(previous.Metadata, current.Metadata);
     }
 
+    private static bool TryBuildIncrementalTurnRecords(
+        SessionTurn previousTurn,
+        SessionTurn currentTurn,
+        List<ThreadRolloutRecord> records)
+    {
+        var statusChanged = previousTurn.Status != currentTurn.Status;
+        if (statusChanged && IsTerminal(previousTurn.Status))
+            return false;
+        if (currentTurn.Items.Count < previousTurn.Items.Count)
+            return false;
+        if (!TurnIdentityEquivalent(previousTurn, currentTurn, statusChanged))
+            return false;
+
+        for (var i = 0; i < previousTurn.Items.Count; i++)
+        {
+            if (!string.Equals(
+                    previousTurn.Items[i].Id,
+                    currentTurn.Items[i].Id,
+                    StringComparison.Ordinal))
+                return false;
+        }
+
+        if (!statusChanged
+            && IsTerminal(currentTurn.Status)
+            && !TurnCompletionMetadataEquivalent(previousTurn, currentTurn))
+            return false;
+
+        for (var i = 0; i < currentTurn.Items.Count; i++)
+        {
+            var capped = RolloutPersistencePolicy.CapItemPayloadForPersistence(currentTurn.Items[i]);
+            if (i >= previousTurn.Items.Count
+                || !JsonEquals(previousTurn.Items[i], capped))
+            {
+                records.Add(RolloutChangeRecords.ItemAppended(currentTurn.Id, capped));
+            }
+        }
+
+        if (statusChanged)
+            records.Add(CreateTurnCompletedRecord(currentTurn));
+
+        return true;
+    }
+
+    private static bool TurnIdentityEquivalent(
+        SessionTurn previousTurn,
+        SessionTurn currentTurn,
+        bool statusChanged)
+    {
+        var sampledModelMatches = previousTurn.SampledModel == currentTurn.SampledModel
+            || (statusChanged
+                && IsTerminal(currentTurn.Status)
+                && (currentTurn.SampledModel != null || previousTurn.SampledModel == null));
+        var inputMatches = JsonEquals(
+                previousTurn.Input,
+                currentTurn.Input == null ? null : RolloutPersistencePolicy.CapItemPayloadForPersistence(currentTurn.Input))
+            || (previousTurn.Input == null
+                && currentTurn.Input != null
+                && currentTurn.Items.Skip(previousTurn.Items.Count).Any(item => item.Type == ItemType.UserMessage));
+
+        return string.Equals(previousTurn.Id, currentTurn.Id, StringComparison.Ordinal)
+            && string.Equals(previousTurn.ThreadId, currentTurn.ThreadId, StringComparison.Ordinal)
+            && previousTurn.StartedAt == currentTurn.StartedAt
+            && string.Equals(previousTurn.OriginChannel, currentTurn.OriginChannel, StringComparison.Ordinal)
+            && JsonEquals(previousTurn.Initiator, currentTurn.Initiator)
+            && previousTurn.Origin == currentTurn.Origin
+            && sampledModelMatches
+            && inputMatches;
+    }
+
+    private static bool IsTerminal(TurnStatus status) =>
+        status is TurnStatus.Completed or TurnStatus.Failed or TurnStatus.Cancelled;
+
+    private static bool TurnCompletionMetadataEquivalent(SessionTurn previousTurn, SessionTurn currentTurn) =>
+        previousTurn.Status == currentTurn.Status
+        && previousTurn.CompletedAt == currentTurn.CompletedAt
+        && JsonEquals(previousTurn.TokenUsage, currentTurn.TokenUsage)
+        && JsonEquals(previousTurn.Error, currentTurn.Error)
+        && string.Equals(previousTurn.ProviderError, currentTurn.ProviderError, StringComparison.Ordinal)
+        && previousTurn.HttpStatus == currentTurn.HttpStatus
+        && previousTurn.SampledModel == currentTurn.SampledModel;
+
     private static bool TurnsEquivalent(SessionTurn previous, SessionTurn current)
     {
-        return JsonEquals(previous, current);
+        return JsonEquals(previous, RolloutPersistencePolicy.CapTurnItemsForPersistence(current.Snapshot()));
     }
 
     private static bool JsonEquals<T>(T? left, T? right)
@@ -274,8 +291,11 @@ internal sealed partial class ThreadRolloutStore
                 CompletedAt = turn.CompletedAt,
                 TokenUsage = turn.TokenUsage,
                 Error = turn.Error,
+                ProviderError = turn.ProviderError,
+                HttpStatus = turn.HttpStatus,
                 OriginChannel = turn.OriginChannel,
-                Initiator = turn.Initiator
+                Initiator = turn.Initiator,
+                SampledModel = turn.SampledModel
             }
         };
     }

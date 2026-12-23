@@ -63,6 +63,13 @@ internal sealed class RolloutReplayer : IRolloutReplayer
             if (Utf8JsonlReader.IsWhiteSpace(line.Span))
                 continue;
 
+            if (TryPeekRolloutKind(line.Span, out var peekedKind)
+                && !IsModelHistoryReplayKind(peekedKind))
+            {
+                recordsDecoded++;
+                continue;
+            }
+
             ThreadRolloutRecord? record;
             try
             {
@@ -278,6 +285,126 @@ internal sealed class RolloutReplayer : IRolloutReplayer
             warnings.Add(new ModelHistoryReplayWarning(code, message, turnId));
         }
     }
+
+    public async Task<WorldStateSnapshot?> ReplayWorldStateAsync(
+        string rolloutPath,
+        IReadOnlyList<string> survivingTurnIds,
+        CancellationToken ct = default,
+        string? expectedThreadId = null)
+    {
+        if (!File.Exists(rolloutPath))
+            return null;
+
+        var survivingIdSet = survivingTurnIds.ToHashSet(StringComparer.Ordinal);
+        var reverseWorldStates = new List<WorldStatePayload>();
+        var reader = new ReverseJsonlReader(rolloutPath);
+
+        await foreach (var line in reader.ReadLinesAsync(ct))
+        {
+            if (Utf8JsonlReader.IsWhiteSpace(line.Span))
+                continue;
+
+            if (TryPeekRolloutKind(line.Span, out var peekedKind)
+                && !IsWorldStateReplayKind(peekedKind))
+            {
+                continue;
+            }
+
+            ThreadRolloutRecord? record;
+            try
+            {
+                record = JsonSerializer.Deserialize<ThreadRolloutRecord>(line.Span, JsonOptions);
+            }
+            catch (Exception ex) when (ex is JsonException or NotSupportedException or ArgumentException or InvalidOperationException)
+            {
+                continue;
+            }
+
+            if (record == null)
+                continue;
+
+            var kind = record.Kind;
+            if (!TryValidateTargetEnvelope(record, kind, out _))
+                continue;
+
+            if (string.Equals(kind, RolloutKinds.ContextCompacted, StringComparison.Ordinal))
+            {
+                var checkpoint = record.ContextCompacted;
+                if (TryValidateCheckpoint(checkpoint, out _)
+                    && (expectedThreadId == null || string.Equals(checkpoint!.ThreadId, expectedThreadId, StringComparison.Ordinal))
+                    && survivingIdSet.Contains(checkpoint!.CoveredThroughTurnId))
+                {
+                    break;
+                }
+            }
+            else if (string.Equals(kind, RolloutKinds.ProviderHistoryReplaced, StringComparison.Ordinal)
+                     && record.ProviderHistoryReplaced is { } providerReplacement
+                     && ProviderHistoryReasons.IsNativeCompacted(providerReplacement.Reason)
+                     && ProviderHistoryReplayer.IsValidReplacement(
+                         providerReplacement, expectedThreadId ?? providerReplacement.ThreadId, survivingIdSet))
+            {
+                break;
+            }
+            else if (string.Equals(kind, RolloutKinds.WorldState, StringComparison.Ordinal))
+            {
+                var worldStateRecord = record.WorldState;
+                if (!TryValidateWorldState(worldStateRecord, out _))
+                    continue;
+                if (expectedThreadId != null
+                    && !string.Equals(worldStateRecord!.ThreadId, expectedThreadId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+                if (!survivingIdSet.Contains(worldStateRecord!.TurnId))
+                    continue;
+
+                reverseWorldStates.Add(worldStateRecord);
+                if (worldStateRecord.Full)
+                    break;
+            }
+        }
+
+        return FoldWorldState(reverseWorldStates, survivingIdSet, new HashSet<string>(StringComparer.Ordinal));
+    }
+
+    internal static bool TryPeekRolloutKind(ReadOnlySpan<byte> line, out ReadOnlySpan<byte> kind)
+    {
+        kind = default;
+        var end = line.Length - 1;
+        while (end >= 0 && line[end] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
+            end--;
+        if (end < 1 || line[end] != (byte)'}')
+            return false;
+
+        try
+        {
+            var reader = new Utf8JsonReader(line, isFinalBlock: true, state: default);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                return false;
+            if (!reader.Read() || reader.TokenType != JsonTokenType.PropertyName || !reader.ValueTextEquals("kind"u8))
+                return false;
+            if (!reader.Read() || reader.TokenType != JsonTokenType.String || reader.ValueIsEscaped)
+                return false;
+
+            kind = reader.ValueSpan;
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsModelHistoryReplayKind(ReadOnlySpan<byte> kind) =>
+        kind.SequenceEqual("model_history_messages_appended"u8)
+        || kind.SequenceEqual("context_compacted"u8)
+        || kind.SequenceEqual("provider_history_replaced"u8)
+        || kind.SequenceEqual("world_state"u8);
+
+    private static bool IsWorldStateReplayKind(ReadOnlySpan<byte> kind) =>
+        kind.SequenceEqual("world_state"u8)
+        || kind.SequenceEqual("context_compacted"u8)
+        || kind.SequenceEqual("provider_history_replaced"u8);
 
     private static WorldStateSnapshot? FoldWorldState(
         List<WorldStatePayload> reverseWorldStates,
