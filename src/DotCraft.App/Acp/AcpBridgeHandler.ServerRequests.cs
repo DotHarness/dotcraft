@@ -128,9 +128,8 @@ public sealed partial class AcpBridgeHandler
         var @namespace = TryGetStringProperty(wireParams, "namespace");
         if (!_runtimeToolDescriptors.TryGetValue(AcpRuntimeTools.RuntimeToolKey(@namespace, toolName), out var descriptor))
         {
-            return AcpRuntimeTools.Failed(
-                "UnsupportedTool",
-                $"Dynamic tool '{toolName}' is not registered for this ACP session.");
+            // An error declines the broadcast call, so another client of the thread can answer it.
+            throw new InvalidOperationException($"Dynamic tool '{toolName}' is not registered for this ACP session.");
         }
 
         var argumentsElement = wireParams.TryGetProperty("arguments", out var args) && args.ValueKind == JsonValueKind.Object

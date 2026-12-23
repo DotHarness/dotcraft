@@ -3025,6 +3025,7 @@ export interface RuntimeDynamicToolFunction {
   description: string;
   inputSchema?: JsonValue;
   name: string;
+  outputSchema?: JsonValue;
   [key: string]: unknown;
 }
 

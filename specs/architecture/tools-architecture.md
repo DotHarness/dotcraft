@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.22.2 |
+| Version | 0.23.1 |
 | Status | Living |
-| Date | 2026-12-22 |
+| Date | 2026-12-23 |
 | Scope | Agent tools, authority binding, execution, session projection, and interactive presentation |
 
 ## 1. Purpose
@@ -58,7 +58,7 @@ The key words **MUST**, **MUST NOT**, **SHOULD**, **SHOULD NOT**, and **MAY** ar
 | **Tool Invocation** | One model or host request to execute a registered tool. |
 | **Tool Execution Result** | Source-neutral result containing model content, client-only structured content, host-only metadata, success, and stable error information. |
 | **Presentation Descriptor** | Trusted metadata that selects or configures a local renderer. It is distinct from MCP Apps UI resource metadata. |
-| **Runtime Dynamic Tool** | A Thread-owned declaration with a callback lease held by an AppServer client. It is not a general external app integration mechanism. |
+| **Runtime Dynamic Tool** | A Thread-owned declaration whose calls are answered by a connected AppServer client. It is not a general external app integration mechanism. |
 
 ## 5. Architectural layers
 
@@ -77,7 +77,7 @@ The source discovers or declares a definition and owns source-specific lifecycle
 | Core Native | process/workspace | DotCraft server | file, web, subagent |
 | Plugin Native | plugin enablement | plugin or bound adapter connection | plugin-contributed functions, managed channel tools |
 | MCP | MCP connection/session | MCP server | workspace, thread, or plugin MCP |
-| Runtime Dynamic | Thread declarations, connection lease | connected AppServer client | client-owned thread management and run callbacks |
+| Runtime Dynamic | Thread declarations | first connected AppServer client to answer | client-owned thread management and run callbacks |
 
 Core Native file and shell tools execute in the DotCraft process environment; for Docker Stack deployments, that is the DotCraft container.
 
@@ -194,6 +194,8 @@ Tool identity is split into semantic, source-routing, runtime, and provider-proj
 `ToolName` is a composite value with ordinal, case-sensitive equality. Its optional `namespace` and required `name` are model-visible components, not encoded routing data. Each present component MUST be non-empty and match `^[A-Za-z0-9_]+$`; its flat form (`name`, or `namespace + "__" + name`) MUST fit within 64 ASCII bytes. Two tools MAY share a `name` in different namespaces. Deferred indexes, activated-tool sets, provider definitions, callbacks, and Session history preserve the full composite identity.
 
 Source adapters SHOULD choose stable namespaces. Non-MCP declarations that violate the grammar are rejected or quarantined at registration, never silently rewritten.
+
+When several registrations in a snapshot share a `ToolName`, the first one is kept and the others are left out with a diagnostic. Order follows source priority, then registration order within a source, so a tool added later never disables or replaces an earlier one. The Host's deferred tool search always keeps its own name.
 
 MCP is normalized as one deterministic batch:
 
@@ -370,42 +372,42 @@ Projection is atomic per Turn, call identifier, and projection shape. Streaming 
 
 ## 11. Runtime Dynamic Tools
 
-Runtime Dynamic Tools are callbacks owned by the active AppServer client for a thread.
+Runtime Dynamic Tools are Thread-scoped callbacks answered by connected AppServer clients.
 
 ### 11.1 Declaration
 
 The wire declaration is a tagged union:
 
-- `Function`: `{ type: "function", name, description, inputSchema, deferLoading?, approval? }`; a top-level function is `ToolName(null, name)`;
+- `Function`: `{ type: "function", name, description, inputSchema, outputSchema?, deferLoading?, approval? }`; a top-level function is `ToolName(null, name)`;
 - `Namespace`: `{ type: "namespace", name, description, tools: Function[] }`; contained functions inherit that namespace.
 
-`approval` is the only DotCraft-specific field; `deferLoading` maps to Direct/Deferred and other exposure decisions stay server-owned. Any function with `deferLoading: true` MUST be inside a namespace. A top-level function's namespace is exactly `null`, never a source-owned default. Runtime Dynamic registrations are runtime-managed and stay available independently of Agent Profile tool allow/deny lists; mode policy, approval policy, connection leases, and Thread/Turn authority still apply.
+`approval` is the only DotCraft-specific field; `deferLoading` maps to Direct/Deferred and other exposure decisions stay server-owned. Any function with `deferLoading: true` MUST be inside a namespace. A top-level function's namespace is exactly `null`, never a source-owned default. Runtime Dynamic registrations are runtime-managed and stay available independently of Agent Profile tool allow/deny lists; mode policy, approval policy, and Thread/Turn authority still apply.
 
 ### 11.2 Lifetime
 
-The Thread retains its persisted declarations across disconnect, unload, and restart. The connection owns only the callback lease. Disconnect does not remove permitted declarations from the model's direct or deferred tools.
+The Thread retains its persisted declarations across disconnect, unload, archive, and restart. No connection owns them, so clients that connect or disconnect never change the model's direct or deferred tools.
 
-- Omitted declarations change neither the declarations nor the callback owner.
-- An empty array clears the declarations and callback lease only when sent by the current owner, including on retry. An empty array from any other connection is ignored and does not prevent resume from succeeding.
-- A non-empty array from an authorized connection replaces the declarations and acquires a callback lease. Rebinding identical declarations changes only the lease.
+- Omitted declarations change nothing.
+- A fork starts with a copy of its source thread's declarations.
+- An array from any authorized connection replaces the declarations. An empty array clears them, and identical declarations leave them as they are.
 
-Declaration changes take effect on future Turns only after a successful durable write. A running Turn retains its snapshot and never redirects a call to a replacement lease.
+Declaration changes take effect on future Turns only after a successful durable write. A running Turn retains its snapshot.
 
-A replacement rejected before writing does not change the declarations or lease. If a write starts but durability cannot be confirmed, the live declarations and lease remain unchanged, but the durable outcome is unconfirmed. Clients should retry the same replacement before relying on its result.
+A replacement rejected before writing does not change the declarations. If a write starts but durability cannot be confirmed, the live declarations remain unchanged, but the durable outcome is unconfirmed. Clients should retry the same replacement before relying on its result.
 
-An archive revokes the callback lease only once the thread's archived status is committed. A failed archive preparation leaves the lease unchanged.
-
-Only declarations are persisted, not live executors or leases. A call without its original live lease fails with the stable disconnect category, distinct from timeout and protocol failures.
+A call belongs to its Thread, not to a connection. It is broadcast to the connected clients of the Thread and the first result completes it, so a Turn started on one device can use tools that another device implements. [AppServer Protocol §11.3](../protocols/appserver-protocol.md#113-itemtoolcall) owns the recipients, declining, and delivery after a reconnect. A call that no connected client handles fails with the stable disconnect category, distinct from timeout and protocol failures.
 
 ### 11.3 Dynamic content items
 
 The Dynamic `contentItems` wire supports exactly:
 
-- `{ "type": "text", "text": string }`, non-empty;
-- `{ "type": "image", "mediaType": string, "url": string }`;
-- `{ "type": "image", "mediaType": string, "dataBase64": string }`.
+- `{ "type": "text", "text": string }`, non-empty
+- `{ "type": "image", "mediaType": string, "url": string }`
+- `{ "type": "image", "mediaType": string, "dataBase64": string }`
+- `{ "type": "audio", "mediaType": string, "url": string }`
+- `{ "type": "audio", "mediaType": string, "dataBase64": string }`
 
-An image item provides exactly one of `url` or `dataBase64`; data URLs are not accepted in `url`. Sizes and counts are validated against limits owned by the AppServer protocol. Unknown or invalid items make the callback result invalid. A successful model-visible Dynamic call still includes at least one useful text item.
+An image or audio item provides a matching `mediaType` (`image/*` or `audio/*`) and exactly one of `url` or `dataBase64`. Data URLs are not accepted in `url`. Sizes and counts are validated against limits owned by the AppServer protocol. Unknown or invalid items make the callback result invalid. A successful result may carry only structured content, whose JSON then becomes the model's text.
 
 ### 11.4 Result and lifecycle
 

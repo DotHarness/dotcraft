@@ -330,17 +330,26 @@ public sealed partial class ThreadStore
                 {
                     contents.Add(new TextContent(item.Text));
                 }
-                else if (string.Equals(item.Type, "image", StringComparison.OrdinalIgnoreCase)
-                         && !string.IsNullOrWhiteSpace(item.DataBase64)
+                else if ((string.Equals(item.Type, "image", StringComparison.OrdinalIgnoreCase)
+                          || string.Equals(item.Type, "audio", StringComparison.OrdinalIgnoreCase))
                          && !string.IsNullOrWhiteSpace(item.MediaType))
                 {
-                    try
+                    if (!string.IsNullOrWhiteSpace(item.DataBase64))
                     {
-                        contents.Add(new DataContent(Convert.FromBase64String(item.DataBase64), item.MediaType));
+                        try
+                        {
+                            contents.Add(new DataContent(Convert.FromBase64String(item.DataBase64), item.MediaType));
+                        }
+                        catch (FormatException)
+                        {
+                            // Omit invalid persisted media so textual fallback stays usable.
+                        }
                     }
-                    catch (FormatException)
+                    else if (!string.IsNullOrWhiteSpace(item.Url)
+                             && Uri.TryCreate(item.Url, UriKind.Absolute, out var mediaUri)
+                             && mediaUri.Scheme is "https" or "http")
                     {
-                        // Invalid persisted image data is omitted; textual fallback remains usable.
+                        contents.Add(new UriContent(mediaUri, item.MediaType));
                     }
                 }
             }

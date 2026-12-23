@@ -564,14 +564,22 @@ public sealed partial class SessionService
                         Text = text.Text
                     });
                     break;
-                case DataContent data when data.MediaType?.StartsWith(
-                    "image/",
-                    StringComparison.OrdinalIgnoreCase) == true:
+                case DataContent data when data.MediaType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true
+                    || data.MediaType?.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) == true:
                     mapped.Add(new PluginFunctionContentItem
                     {
-                        Type = "image",
+                        Type = data.MediaType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) ? "audio" : "image",
                         MediaType = data.MediaType,
                         DataBase64 = Convert.ToBase64String(data.Data.ToArray())
+                    });
+                    break;
+                case UriContent uri when uri.MediaType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true
+                    || uri.MediaType?.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) == true:
+                    mapped.Add(new PluginFunctionContentItem
+                    {
+                        Type = uri.MediaType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) ? "audio" : "image",
+                        MediaType = uri.MediaType,
+                        Url = uri.Uri.ToString()
                     });
                     break;
             }

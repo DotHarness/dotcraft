@@ -203,8 +203,8 @@ test("DotCraft thread start strips dynamic tool handlers and binds callbacks", a
     }, new AbortController().signal),
     toolResult,
   );
-  assert.deepEqual(
-    await handler("tool-req-2", {
+  await assert.rejects(
+    async () => handler("tool-req-2", {
       threadId: thread.id,
       turnId: "turn-1",
       callId: "call-2",
@@ -212,11 +212,6 @@ test("DotCraft thread start strips dynamic tool handlers and binds callbacks", a
       tool: "Missing",
       arguments: {},
     }, new AbortController().signal),
-    {
-      success: false,
-      errorCode: "UnsupportedTool",
-      errorMessage: "No handler registered for this dynamic tool.",
-    },
   );
 });
 

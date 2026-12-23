@@ -34,7 +34,8 @@
     "inputSchema": {},
     "name": {
       "type": "string"
-    }
+    },
+    "outputSchema": {}
   },
   "additionalProperties": true,
   "required": [

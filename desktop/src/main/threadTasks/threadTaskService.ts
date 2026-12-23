@@ -8,6 +8,7 @@ import type {
   ThreadTasksSnapshot
 } from '../../shared/threadTasks'
 import { readBrowserTurnNotification } from '../browserTabLifecycle'
+import type { DynamicToolCallResult } from '../desktopRuntimeThreadTools'
 import { sameFilePath } from '../../shared/workspaceProjectKey'
 import {
   composeBrief,
@@ -70,12 +71,15 @@ interface OfferWaiter {
   resolve(outcome: OfferOutcome): void
 }
 
+const MAX_REMEMBERED_TOOL_CALLS = 200
+
 const USER_INPUT_METHODS = new Set(['turn/start', 'turn/enqueue', 'turn/steer'])
 
 export class DesktopThreadTasks {
   private readonly audience = new TurnAudienceTracker()
   private readonly waiters = new Map<string, OfferWaiter>()
   private readonly autoStarts = new Map<string, number>()
+  private readonly toolCalls = new Map<string, Promise<DynamicToolCallResult>>()
 
   constructor(private readonly host: ThreadTaskServiceHost) {
     host.linkedChats?.setParentQuestions({
@@ -87,6 +91,19 @@ export class DesktopThreadTasks {
         if (host.store.getQuestion(threadId)?.turnId === turnId) this.clearQuestion(threadId)
       }
     })
+  }
+
+  /** The server sends a call to every window, and again after a reconnect. Later arrivals share the first result. */
+  runToolCallOnce(key: string, run: () => Promise<DynamicToolCallResult>): Promise<DynamicToolCallResult> {
+    const started = this.toolCalls.get(key)
+    if (started) return started
+    const result = run()
+    this.toolCalls.set(key, result)
+    for (const oldest of this.toolCalls.keys()) {
+      if (this.toolCalls.size <= MAX_REMEMBERED_TOOL_CALLS) break
+      this.toolCalls.delete(oldest)
+    }
+    return result
   }
 
   get linkedChats(): DesktopLinkedChats | undefined {

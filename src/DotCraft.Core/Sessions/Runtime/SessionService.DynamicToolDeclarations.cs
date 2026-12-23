@@ -7,8 +7,6 @@ public sealed partial class SessionService : IThreadDynamicToolDeclarationServic
     public async Task UpdateThreadDynamicToolsAsync(
         string threadId,
         IReadOnlyList<ThreadDynamicToolDeclaration> declarations,
-        Func<bool> canApply,
-        Action updateLease,
         CancellationToken ct = default)
     {
         var captured = ThreadDynamicToolDeclaration.Freeze(declarations);
@@ -17,16 +15,12 @@ public sealed partial class SessionService : IThreadDynamicToolDeclarationServic
             var pending = await InvokeThreadCommandAsync<Task<TurnExecutionResources>?>(threadId, async commandCt =>
             {
                 var runtime = GetInputRuntime(threadId);
-                if (!canApply())
+                var thread = runtime.Thread;
+                if (ThreadDynamicToolDeclaration.Match(thread.DynamicToolDeclarations, captured))
                     return null;
 
-                var thread = runtime.Thread;
                 if (thread.Composition != null)
-                {
-                    if (captured.Count > 0)
-                        throw new InvalidOperationException("Explicitly composed Threads do not accept additional dynamic tools.");
-                    return null;
-                }
+                    throw new InvalidOperationException("Explicitly composed Threads do not accept additional dynamic tools.");
 
                 var active = thread.Turns.LastOrDefault(static turn =>
                     turn.Status is TurnStatus.Running or TurnStatus.WaitingApproval or TurnStatus.WaitingInput);
@@ -35,23 +29,16 @@ public sealed partial class SessionService : IThreadDynamicToolDeclarationServic
                     return context.Resources;
 
                 using var agentLock = await AcquireThreadAgentLockAsync(threadId, commandCt).ConfigureAwait(false);
-                if (!canApply())
-                    return null;
-
-                if (!ThreadDynamicToolDeclaration.Match(thread.DynamicToolDeclarations, captured))
+                if (thread.Ephemeral)
                 {
-                    if (thread.Ephemeral)
-                    {
-                        thread.DynamicToolDeclarations = captured;
-                    }
-                    else
-                    {
-                        await persistence.CommitThreadDynamicToolDeclarationsAsync(thread, captured, commandCt).ConfigureAwait(false);
-                        SetMaterializedIfCurrent(thread, materialized: true);
-                    }
+                    thread.DynamicToolDeclarations = captured;
+                }
+                else
+                {
+                    await persistence.CommitThreadDynamicToolDeclarationsAsync(thread, captured, commandCt).ConfigureAwait(false);
+                    SetMaterializedIfCurrent(thread, materialized: true);
                 }
 
-                updateLease();
                 runtime.MarkToolSnapshotDirty();
                 return null;
             }, ct).ConfigureAwait(false);

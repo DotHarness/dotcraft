@@ -27,6 +27,10 @@ public sealed class RuntimeDynamicToolFunctionSpec : RuntimeDynamicToolDeclarati
     /// <summary>JSON Schema for the function arguments.</summary>
     public JsonObject? InputSchema { get; set; }
 
+    /// <summary>JSON Schema for the structured content of a successful result.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonObject? OutputSchema { get; set; }
+
     /// <summary>Whether this function is discovered through its containing namespace.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? DeferLoading { get; set; }
@@ -62,7 +66,7 @@ public sealed class RuntimeDynamicToolCallResult
 }
 
 /// <summary>
-/// A validated text or image content item returned by a Runtime Dynamic Tool.
+/// A validated text, image, or audio content item returned by a Runtime Dynamic Tool.
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class RuntimeDynamicToolContentItem

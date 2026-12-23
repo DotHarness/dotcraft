@@ -145,7 +145,6 @@ public static class AppServerConnectionRunner
             transport,
             connection,
             services?.WireAcpExtensionProxy,
-            services?.WireDynamicToolProxy,
             services?.WireRuntimeAdditionalContextProvider,
             services?.VisualizationRuntimeRegistry,
             services?.GenerativeUiRuntimeRegistry,
@@ -157,7 +156,6 @@ public static class AppServerConnectionRunner
         IAppServerTransport transport,
         AppServerConnection connection,
         WireAcpExtensionProxy? wireAcpProxy,
-        WireDynamicToolProxy? wireDynamicToolProxy,
         WireRuntimeAdditionalContextProvider? wireRuntimeAdditionalContextProvider,
         VisualizationRuntimeRegistry? visualizationRuntimeRegistry,
         GenerativeUiRuntimeRegistry? generativeUiRuntimeRegistry,
@@ -167,7 +165,6 @@ public static class AppServerConnectionRunner
     {
         connection.CancelAllSubscriptions();
         wireAcpProxy?.UnbindTransport(transport);
-        wireDynamicToolProxy?.UnbindTransport(transport);
         if (visualizationRuntimeRegistry != null)
         {
             foreach (var threadId in visualizationRuntimeRegistry.UnbindTransport(transport))

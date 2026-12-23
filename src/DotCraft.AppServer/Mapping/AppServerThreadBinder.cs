@@ -61,14 +61,13 @@ internal sealed class AppServerThreadBinder(
         if (wireAcpExtensionProxy != null && connection.HasAcpExtensions)
             wireAcpExtensionProxy.BindThread(threadId, transport, connection);
         if (toolDeclarations is { Count: > 0 })
-            wireDynamicToolProxy?.BindThread(threadId, transport, connection, toolDeclarations);
+            connection.DeclareDynamicTools(threadId);
         wireRuntimeAdditionalContextProvider?.BindThread(threadId, transport, connection, additionalContext);
     }
 
     public void UnbindThreadRuntimeInputs(string threadId)
     {
         wireAcpExtensionProxy?.UnbindThread(threadId);
-        wireDynamicToolProxy?.UnbindThread(threadId);
         wireRuntimeAdditionalContextProvider?.BindThread(threadId, transport, connection, EmptyAdditionalContext);
     }
 
@@ -92,6 +91,12 @@ internal sealed class AppServerThreadBinder(
         var label = string.IsNullOrWhiteSpace(chat.Label) ? null : chat.Label.Trim();
         return new ChannelChatDescriptor(chat.Kind, label, chat.Membership);
     }
+
+    public void ReplayPendingDynamicToolCalls(string threadId) =>
+        wireDynamicToolProxy?.ReplayPendingCalls(threadId, connection, transport);
+
+    public void ForkDynamicToolClients(string sourceThreadId, string forkedThreadId) =>
+        wireDynamicToolProxy?.TryForkThreadBinding(sourceThreadId, forkedThreadId);
 
     public void BindChat(string threadId, ChannelChatDescriptor? chat)
     {
@@ -126,22 +131,11 @@ internal sealed class AppServerThreadBinder(
         if (additionalMcpServers != null && sessionService is IThreadMcpRuntimeService mcpRuntime)
             await mcpRuntime.SetAdditionalMcpServersAsync(thread.Id, additionalMcpServers, ct);
 
-        if (dynamicTools != null && wireDynamicToolProxy is { } proxy
-            && sessionService is IThreadDynamicToolDeclarationService declarations)
+        if (dynamicTools != null && sessionService is IThreadDynamicToolDeclarationService declarations)
         {
-            var toolDeclarations = WireDynamicToolProxy.Describe(dynamicTools);
-            await declarations.UpdateThreadDynamicToolsAsync(
-                thread.Id,
-                toolDeclarations,
-                () => !connection.IsClosed && (dynamicTools.Count > 0 || proxy.OwnsThread(thread.Id, connection)),
-                () =>
-                {
-                    if (dynamicTools.Count > 0)
-                        proxy.BindThread(thread.Id, transport, connection, toolDeclarations);
-                    else
-                        proxy.UnbindThread(thread.Id);
-                },
-                ct);
+            await declarations.UpdateThreadDynamicToolsAsync(thread.Id, WireDynamicToolProxy.Describe(dynamicTools), ct);
+            if (dynamicTools.Count > 0)
+                connection.DeclareDynamicTools(thread.Id);
         }
 
         wireRuntimeAdditionalContextProvider?.BindThread(thread.Id, transport, connection, additionalContext);

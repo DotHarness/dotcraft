@@ -9,7 +9,8 @@ public sealed record ThreadDynamicToolDeclaration(
     string Description,
     JsonElement InputSchema,
     bool DeferLoading,
-    JsonElement? Approval)
+    JsonElement? Approval,
+    JsonElement? OutputSchema = null)
 {
     internal static IReadOnlyList<ThreadDynamicToolDeclaration> Freeze(
         IReadOnlyList<ThreadDynamicToolDeclaration>? declarations) =>
@@ -21,7 +22,8 @@ public sealed record ThreadDynamicToolDeclaration(
                 .Select(static tool => tool with
                 {
                     InputSchema = tool.InputSchema.Clone(),
-                    Approval = tool.Approval?.Clone()
+                    Approval = tool.Approval?.Clone(),
+                    OutputSchema = tool.OutputSchema?.Clone()
                 })
                 .ToArray());
 
@@ -39,13 +41,14 @@ public sealed record ThreadDynamicToolDeclaration(
             if (a.Namespace != b.Namespace || a.NamespaceDescription != b.NamespaceDescription
                 || a.Name != b.Name || a.Description != b.Description || a.DeferLoading != b.DeferLoading
                 || !JsonElement.DeepEquals(a.InputSchema, b.InputSchema)
-                || !ApprovalMatches(a.Approval, b.Approval))
+                || !OptionalMatches(a.Approval, b.Approval)
+                || !OptionalMatches(a.OutputSchema, b.OutputSchema))
                 return false;
         }
 
         return true;
     }
 
-    private static bool ApprovalMatches(JsonElement? left, JsonElement? right) =>
+    private static bool OptionalMatches(JsonElement? left, JsonElement? right) =>
         left is { } a && right is { } b ? JsonElement.DeepEquals(a, b) : left is null && right is null;
 }

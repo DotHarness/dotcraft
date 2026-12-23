@@ -136,7 +136,7 @@ public static class PluginFunctionSchemaValidator
             return false;
         }
 
-        if (!TryGetSchemaTypes(schema, path, requireType: true, out var types, out message))
+        if (!TryGetSchemaTypes(schema, path, requireType: path == "$", out var types, out message))
             return false;
 
         foreach (var type in types)
@@ -223,7 +223,7 @@ public static class PluginFunctionSchemaValidator
         if (!TryGetSchemaTypes(schema, path, requireType: false, out var types, out message))
             return false;
 
-        if (value is null && types.Contains("null", StringComparer.Ordinal))
+        if (types.Count == 0 || value is null && types.Contains("null", StringComparer.Ordinal))
         {
             message = string.Empty;
             return true;
@@ -284,7 +284,8 @@ public static class PluginFunctionSchemaValidator
                 {
                     foreach (var (propertyName, propertyValue) in objValue)
                     {
-                        if (!properties.TryGetPropertyValue(propertyName, out var propertySchema))
+                        if (!properties.TryGetPropertyValue(propertyName, out var propertySchema)
+                            && !TryGetAdditionalPropertySchema(schema, out propertySchema))
                         {
                             message = $"{path}.{propertyName} is not declared by the function schema.";
                             return false;
@@ -372,6 +373,17 @@ public static class PluginFunctionSchemaValidator
         }
     }
 
+    private static bool TryGetAdditionalPropertySchema(JsonObject schema, out JsonNode? propertySchema)
+    {
+        propertySchema = schema["additionalProperties"] switch
+        {
+            JsonObject declared => declared,
+            { } allowed when allowed.GetValueKind() == JsonValueKind.True => new JsonObject(),
+            _ => null
+        };
+        return propertySchema is not null;
+    }
+
     private static bool TryGetSchemaTypes(
         JsonObject schema,
         string path,
@@ -389,7 +401,7 @@ public static class PluginFunctionSchemaValidator
                 return false;
             }
 
-            types = ["object"];
+            types = schema.ContainsKey("properties") || schema.ContainsKey("required") ? ["object"] : [];
             message = string.Empty;
             return true;
         }

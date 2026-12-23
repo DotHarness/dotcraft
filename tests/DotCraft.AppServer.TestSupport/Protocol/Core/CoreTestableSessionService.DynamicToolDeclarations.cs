@@ -8,14 +8,9 @@ internal sealed partial class CoreTestableSessionService : IThreadDynamicToolDec
     public async Task UpdateThreadDynamicToolsAsync(
         string threadId,
         IReadOnlyList<ThreadDynamicToolDeclaration> declarations,
-        Func<bool> canApply,
-        Action updateLease,
         CancellationToken ct = default)
     {
         var thread = await GetOrLoadAsync(threadId, ct);
-        if (!canApply())
-            return;
-
         var captured = ThreadDynamicToolDeclaration.Freeze(declarations);
         if (!ThreadDynamicToolDeclaration.Match(thread.DynamicToolDeclarations, captured))
         {
@@ -24,7 +19,5 @@ internal sealed partial class CoreTestableSessionService : IThreadDynamicToolDec
             else
                 await _store.CommitDynamicToolDeclarationsAsync(thread, captured, ct);
         }
-
-        updateLease();
     }
 }

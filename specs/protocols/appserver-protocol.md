@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.22.2 |
+| **Version** | 0.23.1 |
 | **Status** | Living |
-| **Date** | 2026-12-22 |
+| **Date** | 2026-12-23 |
 | **Parent Spec** | [Session Core](../architecture/session-core.md) (Section 20) |
 | **Related Specs** | [Plugin Architecture](../architecture/plugin-architecture.md), [.NET Extension Runtime](../architecture/dotnet-extensions.md), [Context Compaction](../architecture/context-compaction.md), [Tool Architecture](../architecture/tools-architecture.md) |
 
@@ -263,19 +263,20 @@ The server emits `thread/started` after the response. When any channel in a shar
 
 #### 4.1.0 Runtime Dynamic Tools
 
-`dynamicTools` exposes thread-scoped callback tools implemented by the AppServer client and governed by the [Tool Architecture lifetime rules](../architecture/tools-architecture.md#112-lifetime). The connection that supplies the declarations handles `item/tool/call` ([Section 11.3](#113-itemtoolcall)) while its lease is current. They are not plugin tools or a general remote tool transport; reusable services use MCP.
+`dynamicTools` exposes thread-scoped callback tools implemented by the AppServer client and governed by the [Tool Architecture lifetime rules](../architecture/tools-architecture.md#112-lifetime). Calls are broadcast to the thread's connected clients as `item/tool/call` and the first result wins ([Section 11.3](#113-itemtoolcall)). They are not plugin tools or a general remote tool transport. Reusable services use MCP.
 
-`DynamicToolDeclaration` is a tagged union: a top-level `function` (`name`, `description`, `inputSchema`, optional `approval`) or a `namespace` (`name`, `description`, `tools`) whose children are functions that may also set `deferLoading`. No other fields are accepted.
+`DynamicToolDeclaration` is a tagged union: a top-level `function` (`name`, `description`, `inputSchema`, optional `outputSchema` and `approval`) or a `namespace` (`name`, `description`, `tools`) whose children are functions that may also set `deferLoading`. No other fields are accepted.
 
-- Names use PascalCase operation names, must match `^[A-Za-z0-9_]+$`, and the flat form (`name` or `namespace__name`) must fit in 64 ASCII bytes. Invalid declarations are rejected, not sanitized.
-- `inputSchema` must be a valid JSON Schema object.
+- Names use PascalCase operation names, must match `^[A-Za-z0-9_]+$`, and the flat form (`name` or `namespace__name`) must fit in 64 ASCII bytes. Invalid names are rejected, not sanitized.
+- A name or namespace must not be `mcp` or start with `mcp__`, which belong to MCP tools. A namespace must also not be one that model providers reserve: `api_tool`, `browser`, `computer`, `container`, `file_search`, `functions`, `image_gen`, `multi_tool_use`, `python`, `python_user_visible`, `submodel_delegator`, `terminal`, `tool_search`, or `web`.
+- `inputSchema` is a JSON Schema object that describes an object. The server completes common omissions instead of rejecting them: a missing `type` is inferred from the node's other keywords, `const` becomes `enum`, a boolean schema becomes the empty schema, and an object without `properties` or an array without `items` gets an unconstrained one. Nodes that use `$ref`, `anyOf`, `oneOf`, or `allOf` keep them, and the server does not check arguments against those keywords. Undeclared object properties are rejected unless `additionalProperties` allows them.
+- `outputSchema` is a JSON Schema object for `structuredContent` of a successful result. [Code Mode](../features/code-mode.md#43-nested-surface-and-declarations) shows it to the model and returns the structured result to the program. The server does not validate results against it.
 - A top-level function has no namespace (no source-default namespace is assigned); a child maps to `(namespace, name)`. Qualified identities must be unique.
 - `deferLoading: true` is valid only inside a namespace.
-- `outputSchema`, `display`, `_meta`, `_meta.ui`, and `exposure` are invalid; interactive result UI uses MCP Apps.
+- `display`, `_meta`, `_meta.ui`, and `exposure` are invalid. Interactive result UI uses MCP Apps.
 - `approval` uses the channel-tool approval metadata ([Section 3.2](#32-initialize)); approval is evaluated before dispatch.
-- Dynamic tools are not filtered by Agent Profile tool allow/deny lists; mode policy, approval policy, the owning connection lease, and Thread/Turn authority still apply.
-- A SubAgent full-history fork snapshots the parent's current declarations and owning connection onto the child before its first sampling, with an independent owner generation. Fresh and bounded forks do not inherit them.
-- If the bound connection closes, calls fail with a failed `dynamicToolCall` item until a capable client resumes the thread with replacement `dynamicTools`.
+- Dynamic tools are not filtered by Agent Profile tool allow/deny lists. Mode policy, approval policy, and Thread/Turn authority still apply.
+- Every fork copies the source thread's current declarations before its first sampling: `thread/fork`, `worktree/createAndFork`, a side chat, and a SubAgent full-history fork. `dynamicTools` on the fork request replaces them, and an empty array clears them. A SubAgent without full history starts with none.
 
 #### 4.1.0.2 Runtime Additional Context
 
@@ -349,14 +350,14 @@ The snapshot and observation are captured in the same thread-event order. The su
 
 **Binding replacement**:
 
-- `dynamicTools` (requires `capabilities.dynamicToolRebind`): updates declarations or rebinds the callback lease under the [Runtime Dynamic Tool lifetime rules](../architecture/tools-architecture.md#112-lifetime). A successful update applies to the next Turn snapshot.
+- `dynamicTools` (requires `capabilities.dynamicToolRebind`): replaces the declarations under the [Runtime Dynamic Tool lifetime rules](../architecture/tools-architecture.md#112-lifetime). A successful update applies to the next Turn snapshot.
 - `additionalContext`: omitted keeps the binding; `{}` clears it; otherwise replaces it for this connection.
 - `additionalMcpServers`: when omitted, keeps the thread's runtime additional MCP servers. Pass `[]` to clear them, or pass a server list to replace the additive runtime servers and reconcile the thread's MCP runtime.
 - `chat`: replaces the adapter chat binding; omission preserves it.
 
 **Cold-load recovery**: resume restores the required execution context and resources, reusing a valid model-context checkpoint and required newer suffix when available rather than reconstructing full display history for a small page. A Turn abandoned by a prior process is persisted as `cancelled` with interrupted state before the response. It is restored as state, not emitted as a new user-visible execution result. Existing Items, usage and errors are retained; dead interactive requests are not restored. Persistence failure fails resume without caching a partially recovered thread. Loaded runtimes are unaffected.
 
-**Pending interactions**: after the response, capability-appropriate unresolved approval/input requests are delivered with their existing logical `method + threadId + turnId + requestId` identity; the JSON-RPC envelope id may be fresh. Waiting flags keep ordinary submission gated until the matching request entity is available. Multiple approvals retain serial presentation without blocking unrelated feed events. A request resolved or withdrawn elsewhere is not recreated. Interaction readiness does not wait for full history; a referenced Item is hydrated individually when needed.
+**Pending interactions**: after the response, capability-appropriate unresolved approval/input requests are delivered with their existing logical `method + threadId + turnId + requestId` identity; the JSON-RPC envelope id may be fresh. Waiting flags keep ordinary submission gated until the matching request entity is available. Multiple approvals retain serial presentation without blocking unrelated feed events. A request resolved or withdrawn elsewhere is not recreated. Interaction readiness does not wait for full history; a referenced Item is hydrated individually when needed. Unanswered `item/tool/call` requests are delivered the same way ([Section 11.3](#113-itemtoolcall)).
 
 Archived viewing uses `thread/read` and paged history, not resume. The complete restoration and ownership contract is defined in [Thread Restoration and Observation](../features/thread-restoration.md).
 
@@ -1248,16 +1249,26 @@ Invocation of an adapter-declared channel tool. **Direction**: server → client
 
 ### 11.3 `item/tool/call`
 
-Invocation of a Runtime Dynamic Tool declared through `dynamicTools`. **Direction**: server → client (request).
+Invocation of a Runtime Dynamic Tool declared through `dynamicTools`. **Direction**: server → client (request), broadcast to several clients.
 
 **Params**: `threadId`, `turnId`, `callId` (the original provider call id, preserved on the callback and lifecycle item; the Session item id is separate), optional `namespace`, `tool`, and `arguments` validated against `inputSchema`.
 
 **Result**: only `success`, `contentItems`, `structuredContent`, and on failure `errorCode`/`errorMessage`.
 
-- `contentItems` accepts validated text and image items; an image has `mediaType` and exactly one of a non-data `url` or `dataBase64`. A successful model-visible call needs at least one useful text item.
+- `contentItems` accepts validated text, image, and audio items. An image or audio item has `mediaType` (`image/*` or `audio/*`) and exactly one of a non-data `url` or `dataBase64`. Both `contentItems` and `structuredContent` are optional on success.
+- When a successful result has `structuredContent` and no text item, the server adds its JSON as the text the model reads. With a text item, `structuredContent` stays out of the model's context, except as the value a Code Mode program receives.
 - `_meta`, `_meta.ui`, `structuredResult`, and UI resource fields are invalid.
-- The call has no timeout: the server waits for the client's response until the client answers, its connection closes, or the Turn is cancelled. A client may keep a call open while it asks the user.
-- Standard error codes: `DynamicToolUnavailable`, `DynamicToolDisconnected`, `DynamicToolCancelled`, `DynamicToolUnauthorized`, `DynamicToolProtocolError`, `DynamicToolResultInvalid`. Disconnect, cancellation, or an invalid result complete the `dynamicToolCall` item as failed with the corresponding category.
+- Standard error codes: `DynamicToolUnavailable`, `DynamicToolCancelled`, `DynamicToolUnauthorized`, `DynamicToolProtocolError`, `DynamicToolResultInvalid`. Unavailability, cancellation, or an invalid result complete the `dynamicToolCall` item as failed with the corresponding category.
+
+**Delivery**: a call belongs to its thread, not to a connection.
+
+- The server sends it to every connection that is subscribed to the thread or has declared `dynamicTools` for it. A connection that declared tools keeps receiving the thread's calls after `thread/unsubscribe`, because background turns still need them. Calls of a thread that inherited its declarations from a fork also go to the recipients of its source thread, since the client that implements the tools may observe only that one.
+- The first result completes the call, whether it reports success or failure. Later responses are ignored without error. The other recipients learn the outcome from the completed `dynamicToolCall` item.
+- A JSON-RPC error declines the call and answers nothing. A client declines every tool it does not handle, because a failed result would complete the call for a client that does handle it.
+- The call fails with `DynamicToolUnavailable` when it has no recipient at dispatch or every recipient has declined.
+- A lost connection does not decline. The call stays pending, and a connection that resumes the thread receives it with the same `callId`. Each connection receives a call at most once.
+- There is no timeout. A call stays pending until a result, until every recipient declines, or until its Turn ends. A client may keep it open while it asks the user.
+- Delivery is not exclusive: two capable clients may both execute the same call. A client that reconnects uses `threadId`, `turnId`, and `callId` to recognize a call it has already started.
 
 #### 11.3.1 Interactive Tool UI boundary
 

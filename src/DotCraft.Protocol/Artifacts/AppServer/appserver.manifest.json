@@ -14956,6 +14956,13 @@
           "required": true,
           "nullable": false,
           "const": null
+        },
+        {
+          "name": "outputSchema",
+          "type": "json",
+          "required": false,
+          "nullable": true,
+          "const": null
         }
       ],
       "variants": []

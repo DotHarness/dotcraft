@@ -84,6 +84,8 @@ function fixture(windowId = 1) {
   const owner = { id: windowId, webContents: { id: 100 + windowId }, isDestroyed: () => false } as Electron.BrowserWindow
   const ctx = {
     runtimeIsStopping: () => false, mainWindow: owner, wireClient: a.client, activeRemoteProject: null,
+    app: { windows: new Map(), focusedWindow: () => undefined },
+    userInputAutoResolution: { isViewing: () => false },
     currentWorkspacePath: '/local/a', workspaceConnections: new Map([[a.key, a], [b.key, b]]),
     handleServerRequestInMain: vi.fn(async () => undefined),
     bridgeServerRequestToRenderer: vi.fn(async () => ({ bridged: true }))
@@ -271,6 +273,43 @@ describe('workspace NodeRepl MCP mounting and source-bound routing', () => {
     expect(runtime.handleTool).toHaveBeenCalledExactlyOnceWith(a.client, params, a.workspacePath, { supportsDynamicToolRebind: true })
     expect(ctx.desktopThreadToolOptions).toHaveBeenCalledWith(a)
     expect(b.client.sendRequest).not.toHaveBeenCalled()
+  })
+
+  it('runs a tool call in the window that shows the thread, then in the focused window', async () => {
+    const receiver = fixture(1)
+    const focused = fixture(2)
+    const viewing = fixture(3)
+    const windows = [receiver, focused, viewing]
+    let shown = true
+    const app = {
+      windows: new Map(windows.map(window => [window.owner.webContents.id, window.ctx])),
+      focusedWindow: () => focused.ctx
+    }
+    for (const window of windows) {
+      Object.assign(window.ctx, {
+        app,
+        desktopThreadToolOptions: vi.fn(() => ({})),
+        userInputAutoResolution: { isViewing: () => window === viewing && shown }
+      })
+    }
+    runtime.hasTools.mockReturnValue(true)
+    const params = { threadId: 'thread', namespace: 'desktop', tool: 'ListThreads', arguments: {} }
+    const executor = async () => {
+      await handleServerRequestInMain(receiver.ctx, 'item/tool/call', params, receiver.a)
+      return runtime.handleTool.mock.lastCall?.[0]
+    }
+
+    expect(await executor()).toBe(viewing.a.client)
+    shown = false
+    expect(await executor()).toBe(focused.a.client)
+    focused.a.connected = false
+    expect(await executor()).toBe(receiver.a.client)
+  })
+
+  it('declines dynamic tools Desktop does not implement so another client can answer', async () => {
+    const { a, request, ctx } = fixture()
+    ctx.handleServerRequestInMain = async () => undefined
+    await expect(request(a, 'item/tool/call', { threadId: 'thread', tool: 'Other' })).rejects.toThrow()
   })
 
   it('does not broaden other background tools', async () => {

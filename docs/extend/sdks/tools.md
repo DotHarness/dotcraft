@@ -94,15 +94,21 @@ using var registration = thread.OnToolCall("myapp", "GetIssue", async (call, ct)
 
 A handler returns either:
 
-- Success: `success: true` plus non-empty `contentItems` — that is what the model sees. `structuredContent` is optional, client-only, and never enters the model context.
+- Success: `success: true` plus `contentItems` (`text`, `image`, or `audio` items), `structuredContent`, or both. The model sees `contentItems`. Without a text item, it sees `structuredContent` as JSON.
 - Failure: `success: false`, `errorCode`, and `errorMessage`.
 
-If no handler matches, the SDK returns `UnsupportedTool`. If the handler throws, it returns `AdapterToolCallFailed`. The .NET registry generates closed JSON Schemas from typed arguments and rejects undeclared properties.
+AppServer sends each call to every client connected to the thread, and the first result wins. If no handler matches, the SDK declines the call so that another client can answer it. The call fails when every client declines. If the handler throws, it returns `AdapterToolCallFailed`. The .NET registry generates closed JSON Schemas from typed arguments and rejects undeclared properties.
+
+Declare `outputSchema` on a function to describe the `structuredContent` of a successful result. In Code Mode, the model sees this shape and its program receives the structured value instead of text.
+
+A tool name, joined with its namespace as `namespace__name`, uses ASCII letters, digits, and underscores and has at most 64 characters. Names that start with `mcp__` and namespaces such as `functions` and `web` are [reserved](https://github.com/DotHarness/dotcraft/blob/main/specs/protocols/appserver-protocol.md#410-runtime-dynamic-tools). If another tool already uses the same name, the earlier tool stays and yours is left out.
 
 > [!CAUTION]
 > Runtime Dynamic Tool handlers are not sandboxed. They run with your application's permissions. Validate arguments and enforce application-level authorization in every handler.
 
-Pass the same declarations when you resume a thread. A Wire reconnect replays initialization but does not restore thread, run, or dynamic-tool state, so refresh or resume the thread and rebind its runtime tools before relying on them again.
+A forked thread inherits the declarations of its source unless you pass `dynamicTools` on the fork.
+
+Pass the same declarations when you resume a thread. A Wire reconnect replays initialization but does not restore thread, run, or dynamic-tool state, so resume the thread after reconnecting. Calls that are still unanswered arrive again with the same `callId`.
 
 
 ## Approvals

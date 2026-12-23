@@ -1,4 +1,6 @@
+using System.Text.Json;
 using DotCraft.Sessions;
+using DotCraft.Tools;
 using Microsoft.Extensions.AI;
 using Xunit;
 
@@ -6,10 +8,8 @@ namespace DotCraft.Tests.Sessions.Protocol;
 
 public sealed partial class SessionServiceTurnAdmissionTests
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task DynamicToolRebind_DoesNotBlockTurnInterruptWhileResourcesPrepare(bool ownsLease)
+    [Fact]
+    public async Task DynamicToolRebind_DoesNotBlockTurnInterruptWhileResourcesPrepare()
     {
         var timeout = TimeSpan.FromSeconds(10);
         var preparation = new AdmissionRefresher();
@@ -19,24 +19,16 @@ public sealed partial class SessionServiceTurnAdmissionTests
         var drain = DrainAsync(h.Service.SubmitInputAsync(thread.Id, [new TextContent("first")]));
         var turn = Assert.Single(thread.Turns);
 
-        var permissionChecked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var leaseUpdated = false;
+        var declaration = new ThreadDynamicToolDeclaration(
+            null, null, "SaveNote", "Save a note.", JsonSerializer.SerializeToElement(new { type = "object" }), false, null);
         Task? rebind = null;
         try
         {
             await preparation.Entered.Task.WaitAsync(timeout);
-            rebind = h.Service.UpdateThreadDynamicToolsAsync(thread.Id, [], () =>
-            {
-                permissionChecked.TrySetResult();
-                return ownsLease;
-            }, () => leaseUpdated = true);
-            await permissionChecked.Task.WaitAsync(timeout);
-            if (!ownsLease)
-                await rebind.WaitAsync(timeout);
+            rebind = h.Service.UpdateThreadDynamicToolsAsync(thread.Id, [declaration]);
 
             await h.Service.CancelTurnAsync(thread.Id, turn.Id).WaitAsync(timeout);
             Assert.Contains(await drain.WaitAsync(timeout), item => item.EventType == SessionEventType.TurnCancelled);
-            Assert.False(leaseUpdated);
         }
         finally
         {
@@ -46,6 +38,6 @@ public sealed partial class SessionServiceTurnAdmissionTests
             await drain.WaitAsync(timeout);
         }
 
-        Assert.Equal(ownsLease, leaseUpdated);
+        Assert.Equal("SaveNote", Assert.Single(thread.DynamicToolDeclarations).Name);
     }
 }

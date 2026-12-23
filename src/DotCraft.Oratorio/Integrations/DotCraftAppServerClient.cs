@@ -17,7 +17,7 @@ public interface IDotCraftAppServerClient : IAsyncDisposable
 {
     bool SupportsDynamicToolRebind { get; }
     bool SupportsRuntimeAdditionalContext { get; }
-    void SetDynamicToolHandler(Func<DynamicToolCallParams, CancellationToken, Task<DynamicToolCallResult>> handler);
+    void SetDynamicToolHandler(Func<DynamicToolCallParams, CancellationToken, Task<DynamicToolCallResult?>> handler);
     Task<string> StartThreadAsync(AppServerThreadStartRequest request, CancellationToken ct);
     Task ResumeThreadAsync(
         string threadId,
@@ -81,7 +81,7 @@ public sealed class DotCraftAppServerClient(SdkClient client) : IDotCraftAppServ
 
     public bool SupportsRuntimeAdditionalContext => client.Capabilities.RuntimeAdditionalContext;
 
-    public void SetDynamicToolHandler(Func<DynamicToolCallParams, CancellationToken, Task<DynamicToolCallResult>> handler)
+    public void SetDynamicToolHandler(Func<DynamicToolCallParams, CancellationToken, Task<DynamicToolCallResult?>> handler)
     {
         _dynamicToolRegistration?.Dispose();
         _dynamicToolRegistration = client.RegisterDynamicToolHandler(handler);

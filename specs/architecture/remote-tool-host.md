@@ -798,7 +798,7 @@ lifecycle in §5.2. Final workspace drain or Host shutdown disposes the runtime.
 drain share workspace ownership; installed content remains fixed until the next initialization.
 
 The catalog combines RPC-eligible native, Host-installed, and current-thread prepared registrations,
-quarantining canonical-name conflicts under ordinary snapshot rules. Prepared calls retain exact
+leaving out every tool whose canonical name more than one of them declares. Prepared calls retain exact
 binding/snapshot/generation checks; unbound calls resolve only native or Host-installed tools. Both
 use the invocation policy in §7, never silently switching sources.
 

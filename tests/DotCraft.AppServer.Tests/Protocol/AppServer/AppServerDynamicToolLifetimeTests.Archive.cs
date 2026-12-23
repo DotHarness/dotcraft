@@ -7,7 +7,7 @@ namespace DotCraft.Tests.Sessions.Protocol.AppServer;
 public sealed partial class AppServerDynamicToolLifetimeTests
 {
     [Fact]
-    public async Task ArchiveAndUnarchive_PreservesDeclarationsButRequiresRebindingTheCallbackOwner()
+    public async Task ArchiveAndUnarchive_PreservesDeclarationsAndDelivery()
     {
         await using var host = new Host(_workspace);
         var desktop = await host.ConnectAsync("dotcraft-desktop");
@@ -24,13 +24,8 @@ public sealed partial class AppServerDynamicToolLifetimeTests
         var restored = await host.RunTurnAsync(phone, threadId, DiscoverDeferred(), SaveNote());
         Assert.Equal(original.Requests[0], restored.Requests[0]);
         Assert.Equal(original.Requests[1], restored.Requests[1]);
-        AssertDisconnected(DynamicCall(restored, SaveNoteName));
-
-        await desktop.RequireResultAsync(Methods.ThreadResume, new { threadId, dynamicTools = Declarations() });
-        var rebound = await host.RunTurnAsync(phone, threadId, SaveNote());
-        Assert.True(DynamicCall(rebound, SaveNoteName).GetProperty("success").GetBoolean());
+        Assert.True(DynamicCall(restored, SaveNoteName).GetProperty("success").GetBoolean());
         Assert.Equal(2, desktop.DynamicCalls);
-        Assert.Equal(0, phone.DynamicCalls);
     }
 
     [Fact]

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |-------|-------|
-| **Version** | 0.9.1 |
+| **Version** | 0.23.1 |
 | **Status** | Living |
-| **Date** | 2026-10-19 |
+| **Date** | 2026-12-23 |
 | **Related Specs** | [AppServer Protocol](../protocols/appserver-protocol.md), [AppServer Protocol Contracts and SDK Generation](protocol-contract-generation.md), [Hub Architecture](../architecture/hub-architecture.md), [Channel Adapter](../protocols/channel-adapter.md), [Session Core](../architecture/session-core.md) |
 
 Purpose: define the shared SDK design contract for DotCraft across languages while allowing each language binding to keep idiomatic package structure, runtime constraints, publishing rules, and environment-specific helpers.
@@ -237,12 +237,12 @@ Thread consumers share one observation per connection/thread. Repeated resume re
 
 Runtime Dynamic Tools use the same model in every SDK:
 
-- Tool specs are declared on `thread/start.dynamicTools` or `thread/resume.dynamicTools`.
+- Tool specs are declared on `thread/start.dynamicTools`, `thread/resume.dynamicTools`, or `thread/fork.dynamicTools`, with an optional `outputSchema` for the structured result.
 - Declarations use the canonical `Function` / `Namespace` tagged union; namespaced callback routing uses the composite `(namespace, tool)` identity rather than a flattened-name convention.
 - SDK-local handlers are not sent over the wire.
 - `item/tool/call` is dispatched by `threadId`, optional `namespace`, and `tool`.
-- Results use `success`, validated `contentItems`, optional client-only `structuredContent`, and stable `errorCode` / `errorMessage` fields. Interactive results use MCP Apps.
-- Missing handlers return `UnsupportedTool`.
+- Results use `success`, optional validated `contentItems`, optional `structuredContent`, and stable `errorCode` / `errorMessage` fields. Interactive results use MCP Apps.
+- A call without a matching handler is declined with a JSON-RPC error, because the server broadcasts calls and a failed result would complete the call for another client ([AppServer §11.3](../protocols/appserver-protocol.md#113-itemtoolcall)).
 - Handler exceptions return `AdapterToolCallFailed`.
 - Tool handlers are responsible for argument validation and app-level authorization.
 

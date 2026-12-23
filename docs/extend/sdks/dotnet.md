@@ -111,7 +111,7 @@ IDisposable OnToolCall(
     Func<DynamicToolCallParams, CancellationToken, Task<DynamicToolCallResult>> handler);
 ```
 
-`DotCraftThread.OnToolCall()` scopes a handler to one thread. `DotCraftClient.RegisterDynamicToolHandler()` also supports a catch-all handler or an explicit thread/namespace/tool key. Dispose registrations with their owning scope.
+`DotCraftThread.OnToolCall()` scopes a handler to one thread. `DotCraftClient.RegisterDynamicToolHandler()` also supports a catch-all handler or an explicit thread/namespace/tool key. A catch-all handler returns `null` to decline a tool that another client implements. Dispose registrations with their owning scope.
 
 ## Contracts and payloads
 

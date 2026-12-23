@@ -696,8 +696,10 @@ public sealed partial class AppServerThreadLifecycleTests : IDisposable
     [Fact]
     public async Task ThreadResume_WithDynamicTools_RoundTripsNamespacedCall()
     {
-        var dynamicToolProxy = new WireDynamicToolProxy();
+        var subscribers = new AppServerThreadSubscribers();
+        var dynamicToolProxy = new WireDynamicToolProxy(subscribers);
         using var harness = new CoreAppServerTestHarness(wireDynamicToolProxy: dynamicToolProxy);
+        subscribers.Register(harness.Transport, harness.Connection);
         using var initialized = await harness.InitializeAsync();
         var capabilities = initialized.RootElement.GetProperty("result").GetProperty("capabilities");
         Assert.True(capabilities.GetProperty("dynamicToolRebind").GetBoolean());

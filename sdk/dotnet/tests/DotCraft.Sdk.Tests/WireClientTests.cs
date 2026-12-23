@@ -245,6 +245,18 @@ public sealed class WireClientTests
         var result = response.RootElement.GetProperty("result");
         Assert.True(result.TryGetProperty("structuredContent", out var structuredContent), response.RootElement.ToString());
         Assert.Equal("Echo", structuredContent.GetProperty("tool").GetString());
+
+        client.RegisterDynamicToolHandler((_, _) => Task.FromResult<DynamicToolCallResult?>(null));
+        await transport.PushInboundAsync(new
+        {
+            jsonrpc = "2.0",
+            id = 100,
+            method = "item/tool/call",
+            @params = new { threadId = "thread_1", turnId = "turn_1", callId = "call_2", tool = "Other", arguments = new { } }
+        });
+
+        using var declined = await transport.ReadOutboundAsync();
+        Assert.True(declined.RootElement.TryGetProperty("error", out _), declined.RootElement.ToString());
     }
 
     [Fact]

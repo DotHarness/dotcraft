@@ -196,7 +196,7 @@ public sealed partial class SessionService
                 LastActiveAt = now,
                 HistoryMode = source.HistoryMode,
                 Configuration = config,
-                DynamicToolDeclarations = options.Purpose is not null ? source.DynamicToolDeclarations : [],
+                DynamicToolDeclarations = source.DynamicToolDeclarations,
                 DisplayName = options.Purpose == ThreadForkPurpose.SideChat
                     ? null
                     : ResolveForkDisplayName(options.DisplayName, source, forkedTurns),

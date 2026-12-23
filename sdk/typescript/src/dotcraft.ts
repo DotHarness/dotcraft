@@ -101,6 +101,7 @@ export interface DynamicToolFunctionSpec {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  outputSchema?: Record<string, unknown>;
   deferLoading?: boolean;
   approval?: Record<string, unknown>;
 }
@@ -424,7 +425,8 @@ export class DotCraft {
       const request = params as unknown as DynamicToolCallRequest;
       const handler = sdk?.dynamicToolHandlers.get(toolKey(request.threadId, request.namespace, request.tool));
       if (!handler) {
-        return { success: false, errorCode: "UnsupportedTool", errorMessage: "No handler registered for this dynamic tool." };
+        // The server broadcasts calls: an error declines, while a failed result would answer for every client.
+        throw new Error("No handler registered for this dynamic tool.");
       }
       try {
         return await handler(request) as never;
@@ -472,7 +474,8 @@ export class DotCraft {
       const request = params as unknown as DynamicToolCallRequest;
       const handler = this.dynamicToolHandlers.get(toolKey(request.threadId, request.namespace, request.tool));
       if (!handler) {
-        return { success: false, errorCode: "UnsupportedTool", errorMessage: "No handler registered for this dynamic tool." };
+        // The server broadcasts calls: an error declines, while a failed result would answer for every client.
+        throw new Error("No handler registered for this dynamic tool.");
       }
       try {
         return await handler(request) as never;

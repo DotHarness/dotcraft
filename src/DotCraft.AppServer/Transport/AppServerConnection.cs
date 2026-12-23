@@ -29,6 +29,7 @@ public sealed partial class AppServerConnection
     private HashSet<string>? _optOutMethods;
 
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _subscriptions = new();
+    private readonly ConcurrentDictionary<string, byte> _dynamicToolThreads = new();
     private readonly ConcurrentDictionary<string, ThreadObservation> _observations = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, TaskCompletionSource<ThreadObservation?>> _openingObservations = new(StringComparer.Ordinal);
     private Lazy<OrderedAppServerNotificationQueue>? _threadNotifications;
@@ -392,6 +393,11 @@ public sealed partial class AppServerConnection
     }
 
     public bool HasSubscription(string threadId) => _subscriptions.ContainsKey(threadId);
+
+    /// <summary>Keeps the thread's dynamic tool calls coming after the client unsubscribes.</summary>
+    public void DeclareDynamicTools(string threadId) => _dynamicToolThreads.TryAdd(threadId, 0);
+
+    public bool HasDeclaredDynamicTools(string threadId) => _dynamicToolThreads.ContainsKey(threadId);
 
     internal bool TryCancelSubscription(string threadId, CancellationTokenSource expected)
     {

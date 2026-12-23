@@ -223,6 +223,8 @@ Server 还会广播 `thread/started`。多 client 场景下，发起请求的 cl
 
 ### Runtime Dynamic Tools 与 App Context
 
+AppServer 会把 `item/tool/call` 发给连接到该线程的所有客户端，第一个 JSON-RPC result 完成调用。客户端没有实现某个工具时，应返回 JSON-RPC error，让其他客户端应答。
+
 暴露 Runtime Dynamic Tools 的客户端，也可以在 `thread/start` 或 `thread/resume` 上附加精简的 app context。`additionalContext` 适合放简短的模型可见提示，帮助 agent 发现或使用客户端自有能力，尤其是 deferred tools。
 
 发送 `additionalContext` 前先检查 `capabilities.runtimeAdditionalContext`：

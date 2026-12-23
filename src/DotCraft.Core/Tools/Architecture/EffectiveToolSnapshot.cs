@@ -75,7 +75,7 @@ public sealed class EffectiveToolSnapshot
     /// <summary>Gets the resolved model-visible description for each canonical namespace.</summary>
     public IReadOnlyDictionary<string, string> NamespaceDescriptions { get; }
 
-    /// <summary>Gets safe diagnostics for quarantined registrations.</summary>
+    /// <summary>Gets safe diagnostics for registrations left out of the snapshot.</summary>
     public IReadOnlyList<ToolSnapshotDiagnostic> Diagnostics { get; }
 
     /// <summary>Gets capabilities executed directly by the selected model provider.</summary>
@@ -196,8 +196,7 @@ public sealed class EffectiveToolSnapshotBuilder
     }
 
     /// <summary>
-    /// Builds a snapshot. Every registration participating in a duplicate canonical name is
-    /// quarantined; deterministic ordering is never used as a conflict winner.
+    /// Builds a snapshot. Among registrations with the same name, the first one is kept.
     /// </summary>
     public EffectiveToolSnapshot Build(
         IEnumerable<ToolRegistration> registrations,
@@ -235,11 +234,9 @@ public sealed class EffectiveToolSnapshotBuilder
         foreach (var group in groups)
         {
             var conflicts = group.ToArray();
+            accepted.Add(group.Key, conflicts[0]);
             if (conflicts.Length == 1)
-            {
-                accepted.Add(group.Key, conflicts[0]);
                 continue;
-            }
 
             var provenances = conflicts
                 .Select(registration => registration.Definition.Provenance)
@@ -251,7 +248,7 @@ public sealed class EffectiveToolSnapshotBuilder
                 ToolSnapshotDiagnosticCodes.DuplicateCanonicalName,
                 group.Key,
                 Array.AsReadOnly(provenances),
-                $"Canonical tool name '{group.Key}' is declared by multiple sources; all conflicting registrations were quarantined."));
+                $"Canonical tool name '{group.Key}' is declared by multiple sources."));
         }
 
         var exposedByNamespace = accepted.Values
@@ -309,19 +306,16 @@ public sealed class EffectiveToolSnapshotBuilder
                 namespaceDescriptions,
                 revision,
                 searchPlan);
-            if (accepted.TryGetValue(search.Definition.Name, out var conflict))
+            if (accepted.Remove(search.Definition.Name, out var conflict))
             {
-                accepted.Remove(search.Definition.Name);
                 diagnostics.Add(new ToolSnapshotDiagnostic(
                     ToolSnapshotDiagnosticCodes.DuplicateCanonicalName,
                     search.Definition.Name,
                     Array.AsReadOnly(new[] { conflict.Definition.Provenance, search.Definition.Provenance }),
-                    $"Canonical tool name '{search.Definition.Name}' is declared by multiple sources; all conflicting registrations were quarantined."));
+                    $"Canonical tool name '{search.Definition.Name}' is declared by multiple sources."));
             }
-            else
-            {
-                accepted.Add(search.Definition.Name, search);
-            }
+
+            accepted.Add(search.Definition.Name, search);
         }
 
         var canonicalNames = accepted.Keys
@@ -341,9 +335,12 @@ public sealed class EffectiveToolSnapshotBuilder
             .ToArray();
         foreach (var conflict in providerConflicts)
         {
-            var names = conflict.Select(static pair => pair.Key).ToArray();
+            var names = conflict
+                .Select(static pair => pair.Key)
+                .OrderBy(name => Array.IndexOf(materialized, accepted[name]))
+                .ToArray();
             var provenances = names.Select(name => accepted[name].Definition.Provenance).ToArray();
-            foreach (var name in names)
+            foreach (var name in names.Skip(1))
             {
                 accepted.Remove(name);
                 projectedNames.Remove(name);
@@ -352,7 +349,7 @@ public sealed class EffectiveToolSnapshotBuilder
                 ToolSnapshotDiagnosticCodes.DuplicateProviderFlatName,
                 names[0],
                 Array.AsReadOnly(provenances),
-                $"Provider call name '{conflict.Key}' is declared by multiple tools; all conflicting registrations were quarantined."));
+                $"Provider call name '{conflict.Key}' is declared by multiple tools."));
         }
 
         var reverseNames = projectedNames.ToFrozenDictionary(
