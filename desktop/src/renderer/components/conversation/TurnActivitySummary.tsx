@@ -18,7 +18,6 @@ import { useSubAgentLookup } from '../../hooks/useSubAgentLookup'
 import { findSubAgentChild } from '../../utils/subAgentIdentity'
 import { settledSubAgentWake, taskWakeLabel, taskWakeShowLabel } from './taskWakeDisplay'
 import { TaskWakeIcon } from './TaskWakeIcon'
-import { WakeLine } from './ResponseLeadingTurn'
 import styles from './TurnActivitySummary.module.css'
 
 export interface TurnActivityDisclosureState {
@@ -116,8 +115,7 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
   const stopAnchor = useRef<(() => void) | undefined>(undefined)
   useLayoutEffect(() => () => stopAnchor.current?.(), [identity])
   const open = !collapsible || expanded
-  const showsTiming = collapsible || status === 'stopped'
-  const headerVisible = showsTiming || taskWake != null
+  const headerVisible = collapsible || status === 'stopped'
   const revealNonce = useToolCallRevealTarget((target) =>
     target.threadId === threadId && (target.turnId === turnId || responseTurnIds?.includes(target.turnId)) ? target.nonce : null)
   const mounted = useRef({ identity, body: open })
@@ -160,9 +158,7 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
   return <div className={styles.summary} data-header={headerVisible ? 'true' : undefined}>
     <div className={styles.headerSlot} data-visible={headerVisible ? 'true' : undefined} aria-hidden={!headerVisible || undefined}>
       <div className={styles.headerSlotContent}>
-        {!showsTiming ? (
-          taskWake ? <WakeLine threadId={threadId} wake={taskWake} subAgentThreadId={subAgentThreadId} /> : null
-        ) : (
+        {headerVisible ? (
           collapsible && hasContent ? (
             <div className={styles.header}>
               {originButton}
@@ -183,7 +179,7 @@ function TurnActivitySummaryContent({ threadId, turnId, startedAt, completedAt, 
           ) : (
             <div className={styles.header} role="status" aria-label={accessibleName}>{originButton}{labelContent}</div>
           )
-        )}
+        ) : null}
       </div>
     </div>
     {renderBody ? (

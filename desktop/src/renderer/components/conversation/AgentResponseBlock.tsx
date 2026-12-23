@@ -105,6 +105,7 @@ interface ConversationRenderNode {
   kind: ConversationNodeKind
   lastKind?: ConversationNodeKind
   turnId?: string
+  openingWake?: true
   node: ReactNode
 }
 
@@ -233,7 +234,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
           turn: member.turn,
           items: member.items,
           turnRunning: false,
-          includeContinuationWake: index > 0,
+          wakeMode: index === 0 ? 'opening' : 'continuation',
           includeWorkLoader: true
         })
       })
@@ -242,7 +243,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
       turn,
       items: renderableItems.slice(finalStart, finalEnd),
       turnRunning: isRunning,
-      includeContinuationWake: includeLeading && leadingTurns.length > 0,
+      wakeMode: includeLeading ? (leadingTurns.length === 0 ? 'opening' : 'continuation') : undefined,
       includeWorkLoader: includeLeading
     })
     return slices
@@ -259,15 +260,13 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
       : provisionalReplyIndex >= 0
         ? provisionalReplyIndex
         : renderableItems.length
-  const intermediateEntries = activity.status && !hasUncollapsedSplit
+  const intermediateEntries = activity.status
     ? buildResponseWorkEntries(buildSlices(0, splitIndex, true))
     : []
   const trailingEntries = activity.status
-    ? hasUncollapsedSplit
-      ? buildResponseWorkEntries(buildSlices(0, renderableItems.length, false))
-      : splitIndex < renderableItems.length
-        ? buildResponseWorkEntries(buildSlices(splitIndex, renderableItems.length, false))
-        : []
+    ? splitIndex < renderableItems.length
+      ? buildResponseWorkEntries(buildSlices(splitIndex, renderableItems.length, false))
+      : []
     : buildResponseWorkEntries(buildSlices(0, renderableItems.length, true))
   const lastResponseEntry = trailingEntries.at(-1) ?? intermediateEntries.at(-1)
 
@@ -286,6 +285,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
           key: `task-wake-${entry.turnId}-${entry.notice.id}`,
           kind: 'tool',
           turnId: entry.turnId !== turn.id ? entry.turnId : undefined,
+          openingWake: entry.opening,
           node: <TaskWakeLine threadId={turn.threadId} wake={entry.wake} notice={entry.notice} />
         })
       } else if (entry.kind === 'workLoader') {
@@ -495,7 +495,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
     const buildTimeline = (state: TurnActivityDisclosureState) =>
       buildActivityTimeline(intermediateEntries, pinnedIndices, (slice) => renderEntrySequence(slice, state))
     const previewTimeline = buildTimeline(OPEN_DISCLOSURE_STATE)
-    const hasFoldableWork = previewTimeline.some((entry) => entry.kind === 'fold' && entry.nodes.some((node) => node.kind !== 'user')) || anyOmitsWork
+    const hasFoldableWork = previewTimeline.some((entry) => entry.kind === 'fold' && entry.nodes.some((node) => node.kind !== 'user' && !node.openingWake)) || anyOmitsWork
     const taskWake = getTaskWake(leadingTurns[0] ?? turn)
     const showActivitySummary = hasFoldableWork || taskWake != null || activity.status === 'stopped'
 
