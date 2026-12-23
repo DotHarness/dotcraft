@@ -520,9 +520,9 @@ internal sealed partial class ThreadRolloutStore
         {
             var previousTurn = previous?.Turns.FirstOrDefault(candidate =>
                 string.Equals(candidate.Id, turn.Id, StringComparison.Ordinal));
+            var turnSnapshot = turn.Snapshot();
             if (previousTurn != null
-                && (TurnsEquivalent(previousTurn, turn)
-                    || TryBuildIncrementalTurnRecords(previousTurn, turn, records)))
+                && TryBuildIncrementalTurnRecords(previousTurn, turnSnapshot, records))
             {
                 if (!string.Equals(previous!.DisplayName, thread.DisplayName, StringComparison.Ordinal))
                 {
@@ -562,7 +562,7 @@ internal sealed partial class ThreadRolloutStore
                     TurnStateReplaced = new TurnStateReplacedPayload
                     {
                         ThreadId = thread.Id,
-                        Turn = RolloutPersistencePolicy.CapTurnItemsForPersistence(turn.Snapshot()),
+                        Turn = RolloutPersistencePolicy.CapTurnItemsForPersistence(turnSnapshot),
                         ThreadStatus = thread.Status,
                         LastActiveAt = thread.LastActiveAt,
                         DisplayName = thread.DisplayName
