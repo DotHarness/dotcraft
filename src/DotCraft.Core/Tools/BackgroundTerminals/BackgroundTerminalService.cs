@@ -600,8 +600,9 @@ public sealed partial class BackgroundTerminalService : IBackgroundTerminalServi
             var directory = Path.GetDirectoryName(path)!;
             var deletedAny = false;
             var outputPath = Path.Combine(directory, metadata.SessionId + OutputExtension);
-            deletedAny |= TryDeleteArtifact(path, metadata.SessionId);
             deletedAny |= TryDeleteArtifact(outputPath, metadata.SessionId);
+            if (!File.Exists(outputPath))
+                deletedAny |= TryDeleteArtifact(path, metadata.SessionId);
             var artifactsRemain = File.Exists(path) || File.Exists(outputPath);
             if (deletedAny && !artifactsRemain)
                 removed++;

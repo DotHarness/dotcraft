@@ -2302,12 +2302,27 @@ public sealed class ThreadStoreTests : IDisposable
             TurnId = turn.Id,
             Type = ItemType.ToolResult,
             Status = ItemStatus.Completed,
+            InvocationOrigin = "code_mode",
+            InvocationSourceId = "cell_1",
+            FreeformCall = true,
             Payload = new ToolResultPayload
             {
                 CallId = "call_1",
-                ToolName = "ReadFile",
-                ProviderFlatName = "ReadFile",
+                ToolName = "WriteFile",
+                ProviderFlatName = "WriteFile",
                 Result = new string('B', 200 * 1024),
+                StructuredContent = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["kind"] = "fileChange",
+                    ["changes"] = new System.Text.Json.Nodes.JsonArray
+                    {
+                        new System.Text.Json.Nodes.JsonObject
+                        {
+                            ["path"] = "large.txt",
+                            ["diff"] = new string('D', 80 * 1024)
+                        }
+                    }
+                },
                 Success = true
             }
         });
@@ -2328,6 +2343,33 @@ public sealed class ThreadStoreTests : IDisposable
                 }
             }
         });
+        turn.Items.Add(new SessionItem
+        {
+            Id = SessionIdGenerator.NewItemId(4),
+            TurnId = turn.Id,
+            Type = ItemType.McpToolCall,
+            Status = ItemStatus.Completed,
+            Payload = new McpToolCallPayload
+            {
+                Server = "docs",
+                ToolName = "fetch",
+                ProviderFlatName = "docs__fetch",
+                CallId = "call_3",
+                Arguments = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["body"] = new string('E', 300 * 1024)
+                },
+                Content = new System.Text.Json.Nodes.JsonArray
+                {
+                    new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["type"] = "text",
+                        ["text"] = new string('F', 120 * 1024)
+                    }
+                },
+                ErrorMessage = new string('G', 100 * 1024)
+            }
+        });
         thread.Turns.Add(turn);
         await _store.SaveThreadAsync(thread);
 
@@ -2338,11 +2380,21 @@ public sealed class ThreadStoreTests : IDisposable
         Assert.Equal(200 * 1024, cmd.OriginalOutputChars);
         Assert.True(System.Text.Encoding.UTF8.GetByteCount(cmd.AggregatedOutput) <= RolloutPersistencePolicy.CommandOutputMaxBytes);
 
-        var toolResult = loadedTurn.Items[1].AsToolResult!;
+        var toolResultItem = loadedTurn.Items[1];
+        Assert.Equal("code_mode", toolResultItem.InvocationOrigin);
+        Assert.Equal("cell_1", toolResultItem.InvocationSourceId);
+        Assert.True(toolResultItem.FreeformCall);
+        var toolResult = toolResultItem.AsToolResult!;
         Assert.True(System.Text.Encoding.UTF8.GetByteCount(toolResult.Result) <= RolloutPersistencePolicy.ToolResultMaxBytes);
+        Assert.Equal("fileChange", toolResult.StructuredContent!["kind"]!.GetValue<string>());
 
         var toolCall = loadedTurn.Items[2].AsToolCall!;
         Assert.True(toolCall.Arguments!["_truncated"]!.GetValue<bool>());
+
+        var mcpCall = loadedTurn.Items[3].AsMcpToolCall!;
+        Assert.True(mcpCall.Arguments!["_truncated"]!.GetValue<bool>());
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(mcpCall.Content![0]!["text"]!.GetValue<string>()) <= RolloutPersistencePolicy.ToolResultMaxBytes);
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(mcpCall.ErrorMessage!) <= RolloutPersistencePolicy.ToolErrorMaxBytes);
     }
 
     [Fact]

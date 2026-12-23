@@ -1,12 +1,17 @@
 using System.Collections.Concurrent;
 using DotCraft.Context.Compaction;
+using DotCraft.Context.WorldState;
 using Microsoft.Extensions.AI;
 
 namespace DotCraft.Sessions;
 
 internal readonly record struct ModelHistoryRevision(long Value, long LastFailedWrite, long LastCheckpoint);
 
-internal sealed record ResidentModelHistoryLoad(List<ChatMessage> Messages, ModelHistoryRevision Revision, bool Residable);
+internal sealed record ResidentModelHistoryLoad(
+    List<ChatMessage> Messages,
+    ModelHistoryRevision Revision,
+    bool Residable,
+    WorldStateSnapshot? WorldState = null);
 
 public sealed partial class ThreadStore
 {
@@ -40,11 +45,12 @@ public sealed partial class ThreadStore
         CancellationToken ct = default)
     {
         var revision = GetModelHistoryRevision(thread.Id);
-        var (history, projected) = await RebuildModelHistoryFromRolloutAsync(thread, excludedTurnId, ct);
+        var (history, projected, worldState) = await RebuildModelHistoryFromRolloutAsync(thread, excludedTurnId, ct);
         return new ResidentModelHistoryLoad(
             history,
             revision,
-            !projected && GetModelHistoryRevision(thread.Id) == revision);
+            !projected && GetModelHistoryRevision(thread.Id) == revision,
+            worldState);
     }
 
     internal static List<ModelHistoryMessage> EncodeModelHistory(IEnumerable<ChatMessage> messages)

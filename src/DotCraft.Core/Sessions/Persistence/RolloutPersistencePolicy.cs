@@ -40,7 +40,7 @@ internal static class RolloutPersistencePolicy
             CommandExecutionPayload cmd => CapCommandExecution(item, cmd),
             ToolResultPayload result => CapToolResult(item, result),
             ToolCallPayload call => CapToolCall(item, call),
-            DynamicToolCallPayload dynamicCall => CapDynamicToolCall(item, dynamicCall),
+            McpToolCallPayload mcpCall => CapMcpToolCall(item, mcpCall),
             ToolExecutionPayload exec => CapToolExecution(item, exec),
             _ => item
         };
@@ -76,47 +76,13 @@ internal static class RolloutPersistencePolicy
             changed = true;
         }
 
-        IReadOnlyList<PluginFunctionContentItem>? contentItems = payload.ContentItems;
-        if (contentItems is { Count: > 0 })
-        {
-            List<PluginFunctionContentItem>? updatedItems = null;
-            for (var i = 0; i < contentItems.Count; i++)
-            {
-                var contentItem = contentItems[i];
-                if (!string.IsNullOrEmpty(contentItem.Text)
-                    && Encoding.UTF8.GetByteCount(contentItem.Text) > ToolResultMaxBytes)
-                {
-                    updatedItems ??= [.. contentItems];
-                    updatedItems[i] = contentItem with
-                    {
-                        Text = TruncateUtf8HeadTail(contentItem.Text, ToolResultMaxBytes)
-                    };
-                }
-            }
+        var contentItems = CapContentItems(payload.ContentItems);
+        if (!ReferenceEquals(contentItems, payload.ContentItems))
+            changed = true;
 
-            if (updatedItems != null)
-            {
-                contentItems = updatedItems;
-                changed = true;
-            }
-        }
-
-        var structuredContent = payload.StructuredContent;
-        if (structuredContent != null)
-        {
-            var raw = structuredContent.ToJsonString();
-            var rawBytes = Encoding.UTF8.GetByteCount(raw);
-            if (rawBytes > ToolResultMaxBytes)
-            {
-                structuredContent = new JsonObject
-                {
-                    ["_truncated"] = true,
-                    ["_originalBytes"] = rawBytes,
-                    ["_preview"] = TruncateUtf8HeadTail(raw, ArgumentsPreviewMaxBytes)
-                };
-                changed = true;
-            }
-        }
+        var structuredContent = CapStructuredContent(payload.StructuredContent);
+        if (!ReferenceEquals(structuredContent, payload.StructuredContent))
+            changed = true;
 
         if (!changed)
             return item;
@@ -138,12 +104,101 @@ internal static class RolloutPersistencePolicy
             : CloneWithPayload(item, payload with { Arguments = cappedArgs });
     }
 
-    private static SessionItem CapDynamicToolCall(SessionItem item, DynamicToolCallPayload payload)
+    private static SessionItem CapMcpToolCall(SessionItem item, McpToolCallPayload payload)
     {
-        var cappedArgs = CapArgumentsObject(payload.Arguments);
-        return ReferenceEquals(cappedArgs, payload.Arguments)
+        var changed = false;
+        var arguments = CapArgumentsObject(payload.Arguments);
+        if (!ReferenceEquals(arguments, payload.Arguments))
+            changed = true;
+
+        var content = payload.Content;
+        if (content != null)
+        {
+            var raw = content.ToJsonString();
+            if (Encoding.UTF8.GetByteCount(raw) > ToolResultMaxBytes)
+            {
+                content = new JsonArray
+                {
+                    new JsonObject
+                    {
+                        ["type"] = "text",
+                        ["text"] = TruncateUtf8HeadTail(raw, ToolResultMaxBytes)
+                    }
+                };
+                changed = true;
+            }
+        }
+
+        var modelContentItems = CapContentItems(payload.ModelContentItems);
+        if (!ReferenceEquals(modelContentItems, payload.ModelContentItems))
+            changed = true;
+
+        var structuredContent = CapStructuredContent(payload.StructuredContent);
+        if (!ReferenceEquals(structuredContent, payload.StructuredContent))
+            changed = true;
+
+        var errorMessage = payload.ErrorMessage;
+        if (!string.IsNullOrEmpty(errorMessage) && Encoding.UTF8.GetByteCount(errorMessage) > ToolErrorMaxBytes)
+        {
+            errorMessage = TruncateUtf8HeadTail(errorMessage, ToolErrorMaxBytes);
+            changed = true;
+        }
+
+        return !changed
             ? item
-            : CloneWithPayload(item, payload with { Arguments = cappedArgs });
+            : CloneWithPayload(item, payload with
+            {
+                Arguments = arguments,
+                Content = content,
+                ModelContentItems = modelContentItems,
+                StructuredContent = structuredContent,
+                ErrorMessage = errorMessage
+            });
+    }
+
+    private static IReadOnlyList<PluginFunctionContentItem>? CapContentItems(
+        IReadOnlyList<PluginFunctionContentItem>? contentItems)
+    {
+        if (contentItems is not { Count: > 0 })
+            return contentItems;
+
+        List<PluginFunctionContentItem>? updatedItems = null;
+        for (var i = 0; i < contentItems.Count; i++)
+        {
+            var contentItem = contentItems[i];
+            if (!string.IsNullOrEmpty(contentItem.Text)
+                && Encoding.UTF8.GetByteCount(contentItem.Text) > ToolResultMaxBytes)
+            {
+                updatedItems ??= [.. contentItems];
+                updatedItems[i] = contentItem with
+                {
+                    Text = TruncateUtf8HeadTail(contentItem.Text, ToolResultMaxBytes)
+                };
+            }
+        }
+
+        return updatedItems ?? contentItems;
+    }
+
+    private static JsonNode? CapStructuredContent(JsonNode? structuredContent)
+    {
+        if (structuredContent == null
+            || (structuredContent is JsonObject obj && obj["kind"]?.ToString() == "fileChange"))
+        {
+            return structuredContent;
+        }
+
+        var raw = structuredContent.ToJsonString();
+        var rawBytes = Encoding.UTF8.GetByteCount(raw);
+        if (rawBytes <= ToolResultMaxBytes)
+            return structuredContent;
+
+        return new JsonObject
+        {
+            ["_truncated"] = true,
+            ["_originalBytes"] = rawBytes,
+            ["_preview"] = TruncateUtf8HeadTail(raw, ArgumentsPreviewMaxBytes)
+        };
     }
 
     private static SessionItem CapToolExecution(SessionItem item, ToolExecutionPayload payload)
@@ -186,16 +241,12 @@ internal static class RolloutPersistencePolicy
         };
     }
 
-    private static SessionItem CloneWithPayload(SessionItem item, object payload) => new()
+    private static SessionItem CloneWithPayload(SessionItem item, object payload)
     {
-        Id = item.Id,
-        TurnId = item.TurnId,
-        Type = item.Type,
-        Status = item.Status,
-        CreatedAt = item.CreatedAt,
-        CompletedAt = item.CompletedAt,
-        Payload = payload
-    };
+        var copy = item.Snapshot();
+        copy.Payload = payload;
+        return copy;
+    }
 
     private static string TruncateUtf8HeadTail(string value, int maxBytes)
     {

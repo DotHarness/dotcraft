@@ -16,11 +16,6 @@ internal interface IRolloutReplayer
         string? expectedThreadId = null,
         Dictionary<string, IReadOnlyList<ChatMessage>>? turnHistories = null);
 
-    Task<WorldStateSnapshot?> ReplayWorldStateAsync(
-        string rolloutPath,
-        IReadOnlyList<string> survivingTurnIds,
-        CancellationToken ct = default,
-        string? expectedThreadId = null);
 }
 
 #pragma warning disable MEAI001 // Persist the complete runtime usage contract, including preview counters.

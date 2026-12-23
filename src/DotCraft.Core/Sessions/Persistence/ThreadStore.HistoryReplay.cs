@@ -138,14 +138,17 @@ public sealed partial class ThreadStore
             return null;
 
         Interlocked.Increment(ref _rolloutReplayCount);
-        return await _rolloutReplayer.ReplayWorldStateAsync(
+        var replayed = await _rolloutReplayer.ReplayModelHistoryAsync(
             rolloutPath,
             await ReadVisibleTurnIdsAsync(thread, ct),
+            (ids, token) => ReadVisibleTurnsAsync(thread, ids, token),
+            excludedTurnId: null,
             ct,
             thread.Id);
+        return replayed.WorldState;
     }
 
-    private async Task<(List<ChatMessage> History, bool Projected)> RebuildModelHistoryFromRolloutAsync(
+    private async Task<(List<ChatMessage> History, bool Projected, WorldStateSnapshot? WorldState)> RebuildModelHistoryFromRolloutAsync(
         SessionThread thread,
         string? excludedTurnId,
         CancellationToken ct)
@@ -185,6 +188,6 @@ public sealed partial class ThreadStore
             ? replayed.FallbackTurnIds is { Count: > 0 }
             : fallbackTurns.Count > 0;
 
-        return (history, projected);
+        return (history, projected, replayed.HasModelHistoryRecords ? replayed.WorldState : null);
     }
 }

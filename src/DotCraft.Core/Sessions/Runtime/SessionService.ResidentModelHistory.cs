@@ -39,6 +39,8 @@ public sealed partial class SessionService
         }
 
         var load = await persistence.LoadResidentModelHistoryAsync(thread, excludedTurnId, ct);
+        if (runtime != null && !runtime.WorldStateBaselineRestored && thread.Composition?.InheritPrompt != false)
+            ApplyRestoredWorldStateBaseline(runtime, load.WorldState);
         if (!load.Residable || !ShouldPinResidentModelHistory(load.Messages))
         {
             if (runtime != null)
@@ -126,15 +128,7 @@ public sealed partial class SessionService
             estimatedBytes += 64;
             foreach (var content in message.Contents)
             {
-                estimatedBytes += content switch
-                {
-                    TextContent text => (long)(text.Text?.Length ?? 0) * 2,
-                    TextReasoningContent reasoning => (long)(reasoning.Text?.Length ?? 0) * 2,
-                    DataContent data => data.Data.Length,
-                    FunctionCallContent call => EstimateObjectBytes(call.Arguments),
-                    FunctionResultContent result => EstimateObjectBytes(result.Result),
-                    _ => 128
-                };
+                estimatedBytes += EstimateObjectBytes(content);
                 if (estimatedBytes > limit)
                     return false;
             }
@@ -147,6 +141,12 @@ public sealed partial class SessionService
         value switch
         {
             null => 0,
+            TextContent text => (long)(text.Text?.Length ?? 0) * 2,
+            TextReasoningContent reasoning => (long)(reasoning.Text?.Length ?? 0) * 2,
+            DataContent data => data.Data.Length,
+            FunctionCallContent call => EstimateObjectBytes(call.Arguments),
+            FunctionResultContent result => EstimateObjectBytes(result.Result),
+            IEnumerable<AIContent> contents => contents.Sum(static content => EstimateObjectBytes(content)),
             string text => (long)text.Length * 2,
             System.Text.Json.JsonElement element => (long)element.GetRawText().Length * 2,
             IDictionary<string, object?> map => map.Sum(static pair => (long)pair.Key.Length * 2 + EstimateObjectBytes(pair.Value)),

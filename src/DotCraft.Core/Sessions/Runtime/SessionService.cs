@@ -1066,9 +1066,16 @@ public sealed partial class SessionService(
                 || thread.QueuedInputs.Count > 0
                 || await HasPendingSubAgentMailboxAsync(thread, ct);
             ResidentModelHistory? residentHistory = null;
+            DotCraft.Context.WorldState.WorldStateSnapshot? restoredWorldState = null;
+            var worldStateRestored = false;
             if (needsInputRecovery)
             {
                 var persistedLoad = await persistence.LoadResidentModelHistoryAsync(thread, excludedTurnId: null, ct);
+                if (!thread.Ephemeral && thread.Composition?.InheritPrompt != false)
+                {
+                    restoredWorldState = persistedLoad.WorldState;
+                    worldStateRestored = true;
+                }
                 var persistedModelHistory = persistedLoad.Messages;
                 residentHistory = persistedLoad.Residable && interruptedTurn == null && !thread.Ephemeral
                     && CoveredTurns(thread, excludedTurnId: null) is { } coveredTurns
@@ -1095,6 +1102,8 @@ public sealed partial class SessionService(
 
             var runtime = _runtimeRegistry.SetThread(thread);
             runtime.Materialized = true;
+            if (worldStateRestored)
+                ApplyRestoredWorldStateBaseline(runtime, restoredWorldState);
             if (residentHistory != null
                 && residentHistory.Revision == persistence.GetModelHistoryRevision(threadId).Value)
                 runtime.ResidentModelHistory = residentHistory;

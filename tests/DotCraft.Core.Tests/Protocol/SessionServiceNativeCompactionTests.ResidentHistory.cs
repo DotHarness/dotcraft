@@ -42,7 +42,7 @@ public sealed partial class SessionServiceNativeCompactionTests
 
         var reads = store.RolloutReplayCount;
         await DrainAsync(service.SubmitInputAsync(ResidentThreadId, [new TextContent("next-request")]));
-        Assert.Equal(reads + (scenario == "rollback" ? 1 : 0), store.RolloutReplayCount);
+        Assert.Equal(reads, store.RolloutReplayCount);
         var warmRequest = _provider.Requests[^1];
 
         await store.FlushAndCloseAsync();

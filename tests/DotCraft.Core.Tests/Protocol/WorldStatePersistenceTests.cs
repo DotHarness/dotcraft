@@ -209,6 +209,46 @@ public sealed class WorldStatePersistenceTests : IDisposable
         Assert.Equal("surviving rules", (await LoadBaselineAsync(reloaded!))!.ToJsonObject()["agents_md"]!["content"]!.GetValue<string>());
     }
 
+    [Fact]
+    public async Task FallbackTurnWithoutModelHistory_ExcludesItsWorldStateFromResumeLoad()
+    {
+        var thread = new SessionThread
+        {
+            Id = SessionIdGenerator.NewThreadId(),
+            WorkspacePath = "/workspace",
+            UserId = "user1",
+            OriginChannel = "console",
+            Status = ThreadStatus.Active,
+            CreatedAt = DateTimeOffset.UtcNow,
+            LastActiveAt = DateTimeOffset.UtcNow,
+            HistoryMode = HistoryMode.Server
+        };
+        var turn = new SessionTurn
+        {
+            Id = SessionIdGenerator.NewTurnId(1),
+            ThreadId = thread.Id,
+            Status = TurnStatus.Completed,
+            StartedAt = DateTimeOffset.UtcNow,
+            CompletedAt = DateTimeOffset.UtcNow
+        };
+        turn.Items.Add(new SessionItem
+        {
+            Id = SessionIdGenerator.NewItemId(1),
+            TurnId = turn.Id,
+            Type = ItemType.UserMessage,
+            Status = ItemStatus.Completed,
+            Payload = new UserMessagePayload { Text = "hello" }
+        });
+        thread.Turns.Add(turn);
+        await _store.SaveThreadAsync(thread);
+        await AppendWorldStateAsync(thread, turn.Id, full: true,
+            new JsonObject { ["agents_md"] = new JsonObject { ["content"] = "rules" } });
+
+        var residentLoad = await _store.LoadResidentModelHistoryAsync(thread, excludedTurnId: null);
+        Assert.Null(residentLoad.WorldState);
+        Assert.Null(await LoadBaselineAsync(thread));
+    }
+
     private Task AppendNativeCompactionAsync(SessionThread thread, string turnId) =>
         _store.ReplaceProviderHistoryAsync(new ProviderHistoryReplacedPayload
         {

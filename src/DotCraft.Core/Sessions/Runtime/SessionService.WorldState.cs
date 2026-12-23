@@ -285,6 +285,12 @@ public sealed partial class SessionService
             return;
 
         var baseline = await persistence.LoadWorldStateBaselineAsync(thread, ct).ConfigureAwait(false);
+        ApplyRestoredWorldStateBaseline(runtime, baseline);
+    }
+
+    private static void ApplyRestoredWorldStateBaseline(ThreadRuntime runtime, WorldStateSnapshot? baseline)
+    {
+        runtime.WorldStateBaselineRestored = true;
         runtime.WorldStateBaseline = baseline;
         runtime.PersistedWorldStateBaseline = baseline;
         runtime.WorldStateBaselineOrigin = baseline == null ? "none" : "rollout";
