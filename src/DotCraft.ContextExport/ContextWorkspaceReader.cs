@@ -43,7 +43,7 @@ internal sealed class ContextWorkspaceReader
 
         var continuityEvents = new List<ContextContinuityEvent>();
         var lineNumber = 0;
-        await foreach (var line in File.ReadLinesAsync(rolloutPath, ct))
+        await foreach (var line in RolloutCompression.ReadLinesAsync(rolloutPath, ct))
         {
             ct.ThrowIfCancellationRequested();
             lineNumber++;

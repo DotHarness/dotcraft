@@ -17,13 +17,7 @@ internal static class Utf8JsonlReader
     {
         ArgumentNullException.ThrowIfNull(handler);
 
-        await using var stream = new FileStream(
-            path,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.ReadWrite | FileShare.Delete,
-            bufferSize: 1,
-            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        await using var stream = RolloutCompression.OpenReadStream(path, bufferSize: 1, useAsync: true);
         var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
         using var carry = new MemoryStream();
         try
@@ -49,13 +43,7 @@ internal static class Utf8JsonlReader
     {
         ArgumentNullException.ThrowIfNull(handler);
 
-        using var stream = new FileStream(
-            path,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.ReadWrite | FileShare.Delete,
-            bufferSize: 1,
-            FileOptions.SequentialScan);
+        using var stream = RolloutCompression.OpenReadStream(path, bufferSize: 1, useAsync: false);
         var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
         using var carry = new MemoryStream();
         try

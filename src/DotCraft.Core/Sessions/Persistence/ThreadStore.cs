@@ -251,8 +251,8 @@ public sealed partial class ThreadStore : IAsyncDisposable
         using var readLock = await ThreadRolloutWriteGate.AcquireAsync(_botPath, threadId, ct);
         foreach (var archived in new[] { false, true })
         {
-            var path = _rolloutStore.GetExpectedPath(threadId, archived);
-            if (File.Exists(path)
+            var path = _rolloutStore.ResolveExistingPath(threadId, archived);
+            if (path != null
                 && await ReplayThreadAsync(path, ct) is { } thread
                 && string.Equals(thread.Id, threadId, StringComparison.Ordinal))
             {
@@ -568,6 +568,70 @@ public sealed partial class ThreadStore : IAsyncDisposable
     }
 
     public Task FlushAndCloseAsync(CancellationToken ct = default) => _rolloutStore.ShutdownAsync(ct);
+
+    public async Task<int> CompressColdRolloutsAsync(
+        TimeSpan? minAge = null,
+        int maxFilesPerPass = 16,
+        DateTimeOffset? now = null,
+        CancellationToken ct = default)
+    {
+        var cutoffUtc = (now ?? DateTimeOffset.UtcNow).UtcDateTime - (minAge ?? RolloutCompression.DefaultMinRolloutAge);
+        var compressed = 0;
+
+        foreach (var path in _rolloutStore.EnumeratePlainRolloutPaths())
+        {
+            if (compressed >= maxFilesPerPass)
+                break;
+            ct.ThrowIfCancellationRequested();
+
+            var info = new FileInfo(path);
+            if (!info.Exists || info.LastWriteTimeUtc > cutoffUtc)
+                continue;
+
+            var threadId = ResolveThreadIdForRolloutPath(path);
+            if (threadId is null)
+                continue;
+            using var writeLock = await ThreadRolloutWriteGate.AcquireAsync(_botPath, threadId, ct).ConfigureAwait(false);
+
+            if (!File.Exists(path) || File.GetLastWriteTimeUtc(path) > cutoffUtc)
+                continue;
+
+            await _rolloutStore.CloseThreadAsync(threadId, ct).ConfigureAwait(false);
+            if (!RolloutCompression.TryCompressFile(path, out var compressedPath, out var plainLength, out var compressedLength))
+                continue;
+
+            _persistedBaselines.TryRemove(threadId, out _);
+            _historyProjectionStore.UpdateRolloutPathIfCurrent(threadId, path, plainLength, compressedPath, compressedLength);
+            compressed++;
+        }
+
+        return compressed;
+    }
+
+    private string? ResolveThreadIdForRolloutPath(string rolloutPath)
+    {
+        try
+        {
+            using var connection = StateDatabase.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT thread_id FROM threads WHERE rollout_path = $path LIMIT 1";
+            command.Parameters.AddWithValue("$path", StoredRolloutPath.ToStored(connection, rolloutPath));
+            if (command.ExecuteScalar() is string threadId && !string.IsNullOrWhiteSpace(threadId))
+                return threadId;
+        }
+        catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException)
+        {
+        }
+
+        try
+        {
+            return ThreadSummaryScanner.ReadThreadId(rolloutPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
     private async Task TryProjectHistoryAsync(
         string threadId,

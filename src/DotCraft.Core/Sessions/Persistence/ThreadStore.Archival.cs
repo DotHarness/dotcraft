@@ -21,11 +21,13 @@ public sealed partial class ThreadStore
             && (thread.Status != status || _rolloutStore.IsArchivedPath(path) != (status == ThreadStatus.Archived)))
         {
             await _rolloutStore.CloseThreadAsync(threadId, CancellationToken.None);
+            var previousPath = path;
+            path = RolloutCompression.MaterializeForWrite(path);
             var previousOffset = new FileInfo(path).Length;
             var result = await TrackPersistedAsync(
                 threadId,
                 () => _rolloutStore.MoveAndAppendStatusAsync(change, path, previousOffset, ct));
-            _historyProjectionStore.ProjectLifecycleStatus(change, path, previousOffset, result);
+            _historyProjectionStore.ProjectLifecycleStatus(change, previousPath, previousOffset, result);
         }
 
         thread.Status = status;

@@ -10,6 +10,22 @@ internal sealed class ReverseJsonlReader(string path, int blockSize = 64 * 1024)
     public async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadLinesAsync(
         [EnumeratorCancellation] CancellationToken ct = default)
     {
+        if (RolloutCompression.IsCompressedPath(path))
+        {
+            var lines = new List<byte[]>();
+            await Utf8JsonlReader.ReadAsync(path, line =>
+            {
+                BytesRead += line.Length + 1;
+                lines.Add(line.ToArray());
+            }, ct).ConfigureAwait(false);
+            for (var i = lines.Count - 1; i >= 0; i--)
+            {
+                ct.ThrowIfCancellationRequested();
+                yield return lines[i];
+            }
+            yield break;
+        }
+
         await using var stream = new FileStream(
             path,
             FileMode.Open,

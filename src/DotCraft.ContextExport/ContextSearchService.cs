@@ -633,8 +633,19 @@ public sealed class ContextSearchService
             if (!Directory.Exists(dir))
                 continue;
 
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var file in Directory.EnumerateFiles(dir, "*.jsonl", SearchOption.TopDirectoryOnly))
-                yield return (Path.GetFileNameWithoutExtension(file), file);
+            {
+                var key = Path.GetFileNameWithoutExtension(RolloutCompression.GetLogicalFileName(file));
+                seen.Add(key);
+                yield return (key, file);
+            }
+            foreach (var file in Directory.EnumerateFiles(dir, "*.jsonl.gz", SearchOption.TopDirectoryOnly))
+            {
+                var key = Path.GetFileNameWithoutExtension(RolloutCompression.GetLogicalFileName(file));
+                if (seen.Add(key))
+                    yield return (key, file);
+            }
         }
     }
 

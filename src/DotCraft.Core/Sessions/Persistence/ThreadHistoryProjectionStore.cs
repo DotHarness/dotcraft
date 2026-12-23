@@ -146,16 +146,146 @@ internal sealed partial class ThreadHistoryProjectionStore(
             && string.Equals(StoredRolloutPath.Resolve(connection, reader.GetString(2)), normalizedPath, StringComparison.OrdinalIgnoreCase);
     }
 
+    public void UpdateRolloutPathIfCurrent(
+        string threadId,
+        string previousPath,
+        long previousOffset,
+        string newPath,
+        long newOffset)
+    {
+        var normalizedPrevious = Path.GetFullPath(previousPath);
+        var normalizedNew = Path.GetFullPath(newPath);
+        using var connection = stateDatabase.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        var storedPrevious = StoredRolloutPath.ToStored(connection, normalizedPrevious);
+        var storedNew = StoredRolloutPath.ToStored(connection, normalizedNew);
+
+        using (var updateState = connection.CreateCommand())
+        {
+            updateState.Transaction = transaction;
+            updateState.CommandText = """
+                UPDATE thread_history_projection_state
+                SET rollout_path = $new_path, projected_rollout_offset = $new_offset
+                WHERE thread_id = $thread_id
+                  AND rollout_path = $previous_path
+                  AND projected_rollout_offset = $previous_offset
+                """;
+            updateState.Parameters.AddWithValue("$new_path", storedNew);
+            updateState.Parameters.AddWithValue("$new_offset", newOffset);
+            updateState.Parameters.AddWithValue("$thread_id", threadId);
+            updateState.Parameters.AddWithValue("$previous_path", storedPrevious);
+            updateState.Parameters.AddWithValue("$previous_offset", previousOffset);
+            updateState.ExecuteNonQuery();
+        }
+
+        using (var updateThread = connection.CreateCommand())
+        {
+            updateThread.Transaction = transaction;
+            updateThread.CommandText = """
+                UPDATE threads
+                SET rollout_path = $new_path, projected_rollout_offset = $new_offset
+                WHERE thread_id = $thread_id
+                  AND rollout_path = $previous_path
+                  AND projected_rollout_offset = $previous_offset
+                """;
+            updateThread.Parameters.AddWithValue("$new_path", storedNew);
+            updateThread.Parameters.AddWithValue("$new_offset", newOffset);
+            updateThread.Parameters.AddWithValue("$thread_id", threadId);
+            updateThread.Parameters.AddWithValue("$previous_path", storedPrevious);
+            updateThread.Parameters.AddWithValue("$previous_offset", previousOffset);
+            updateThread.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+    }
+
     private async Task EnsureCurrentAsync(string threadId, string rolloutPath, CancellationToken ct)
     {
+        if (RolloutCompression.IsCompressedPath(rolloutPath))
+        {
+            await EnsureCompressedProjectionAsync(threadId, rolloutPath, forceRebuild: false, ct).ConfigureAwait(false);
+            return;
+        }
+
         var length = new FileInfo(rolloutPath).Length;
         await EnsureProjectionAsync(threadId, rolloutPath, length, forceRebuild: false, ct).ConfigureAwait(false);
     }
 
     private async Task RebuildCurrentAsync(string threadId, string rolloutPath, CancellationToken ct)
     {
+        if (RolloutCompression.IsCompressedPath(rolloutPath))
+        {
+            await EnsureCompressedProjectionAsync(threadId, rolloutPath, forceRebuild: true, ct).ConfigureAwait(false);
+            return;
+        }
+
         var length = new FileInfo(rolloutPath).Length;
         await EnsureProjectionAsync(threadId, rolloutPath, length, forceRebuild: true, ct).ConfigureAwait(false);
+    }
+
+    private async Task EnsureCompressedProjectionAsync(
+        string threadId,
+        string rolloutPath,
+        bool forceRebuild,
+        CancellationToken ct)
+    {
+        try
+        {
+            var normalizedPath = Path.GetFullPath(rolloutPath);
+            var file = new FileInfo(normalizedPath);
+            if (!file.Exists)
+                throw new FileNotFoundException("The compressed rollout file was not found.", normalizedPath);
+            var fileLength = file.Length;
+
+            using var connection = stateDatabase.OpenConnection();
+            using var transaction = connection.BeginTransaction();
+            var state = LoadState(connection, transaction, threadId);
+            if (!forceRebuild
+                && state is not null
+                && state.IndexVersion == ThreadAttachmentStore.IndexVersion
+                && state.ProjectedOffset == fileLength
+                && state.ThreadRowOffset == fileLength
+                && string.Equals(state.RolloutPath, normalizedPath, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(state.ThreadRowPath, normalizedPath, StringComparison.OrdinalIgnoreCase))
+            {
+                transaction.Commit();
+                ProjectionEvents.Add(1, new KeyValuePair<string, object?>("outcome", "hit"));
+                return;
+            }
+
+            var projector = new ThreadHistoryProjector(
+                connection,
+                transaction,
+                attachmentStore,
+                threadId,
+                normalizedPath,
+                snapshot: null,
+                nextOrdinal: 1L);
+            ClearProjection(connection, transaction, threadId, projector.RemovedAttachmentPaths);
+            ProjectionEvents.Add(1, new KeyValuePair<string, object?>("outcome", "full_rebuild"));
+
+            long recordCount = 0;
+            long logicalBytes = 0;
+            await Utf8JsonlReader.ReadAsync(normalizedPath, line =>
+            {
+                logicalBytes += line.Length + 1;
+                ApplyLine(projector, line);
+                recordCount++;
+            }, ct).ConfigureAwait(false);
+            projector.Publish(fileLength);
+            transaction.Commit();
+            Interlocked.Add(ref _projectedBytes, logicalBytes);
+            RepairBytes.Add(logicalBytes);
+            RepairRecords.Add(recordCount);
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException or SqliteException or InvalidOperationException or NotSupportedException)
+        {
+            ProjectionEvents.Add(1,
+                new KeyValuePair<string, object?>("outcome", "failure"),
+                new KeyValuePair<string, object?>("reason", ex.GetType().Name));
+            throw new ThreadHistoryUnavailableException(
+                $"Persisted history for Thread '{threadId}' is unavailable.", ex);
+        }
     }
 
     private async Task<IReadOnlySet<string>> EnsureProjectionAsync(
@@ -321,9 +451,11 @@ internal sealed partial class ThreadHistoryProjectionStore(
         return records;
     }
 
-    private static void ApplyLine(ThreadHistoryProjector projector, MemoryStream lineBuffer)
+    private static void ApplyLine(ThreadHistoryProjector projector, MemoryStream lineBuffer) =>
+        ApplyLine(projector, lineBuffer.GetBuffer().AsSpan(0, checked((int)lineBuffer.Length)));
+
+    private static void ApplyLine(ThreadHistoryProjector projector, ReadOnlySpan<byte> line)
     {
-        var line = lineBuffer.GetBuffer().AsSpan(0, checked((int)lineBuffer.Length));
         if (Utf8JsonlReader.IsWhiteSpace(line))
             return;
         var kind = RolloutJsonEnvelopeReader.ReadKind(line);

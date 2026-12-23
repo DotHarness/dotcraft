@@ -117,7 +117,7 @@ public sealed partial class ThreadStore
         try
         {
             return ThreadSummaryScanner.ReadThreadId(path) is { } threadId
-                   && string.Equals(ThreadRolloutStore.BuildFileName(threadId), Path.GetFileName(path), StringComparison.Ordinal)
+                   && string.Equals(ThreadRolloutStore.BuildFileName(threadId), RolloutCompression.GetLogicalFileName(path), StringComparison.Ordinal)
                 ? threadId
                 : null;
         }
