@@ -2398,6 +2398,168 @@ public sealed class ThreadStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task CompressColdRolloutsAsync_CompressesAgedThreads_ReadsTransparently_AndMaterializesOnWrite()
+    {
+        var cold = CreateThread();
+        AddTurnWithMessages(cold, "cold question", new string('z', 16 * 1024));
+        await _store.SaveThreadAsync(cold);
+        await _store.AppendModelHistoryAsync(
+            cold.Id,
+            [new ChatMessage(ChatRole.User, "cold question"), new ChatMessage(ChatRole.Assistant, "cold answer")],
+            cold.Turns[0].Id);
+
+        var recent = CreateThread();
+        AddTurnWithMessages(recent, "recent question", "recent answer");
+        await _store.SaveThreadAsync(recent);
+        await _store.FlushAndCloseAsync();
+
+        var now = new DateTimeOffset(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
+        var coldPlainPath = GetCanonicalPath(cold.Id, archived: false);
+        var recentPlainPath = GetCanonicalPath(recent.Id, archived: false);
+        File.SetLastWriteTimeUtc(coldPlainPath, now.AddDays(-10).UtcDateTime);
+        File.SetLastWriteTimeUtc(recentPlainPath, now.AddDays(-1).UtcDateTime);
+
+        var compressedCount = await _store.CompressColdRolloutsAsync(now: now);
+
+        Assert.Equal(1, compressedCount);
+        var coldCompressedPath = coldPlainPath + ".gz";
+        Assert.False(File.Exists(coldPlainPath));
+        Assert.True(File.Exists(coldCompressedPath));
+        Assert.True(File.Exists(recentPlainPath));
+
+        await using var freshStore = new ThreadStore(_root);
+        var listedCompressed = await freshStore.ListThreadsAsync(new ThreadListQuery
+        {
+            Identity = new SessionIdentity { ChannelName = "cli", UserId = "local" },
+            Scope = ThreadDiscoveryScope.Workspace
+        });
+        Assert.Contains(listedCompressed.Items, t => t.Id == cold.Id);
+
+        var loaded = await _store.LoadThreadAsync(cold.Id);
+        Assert.NotNull(loaded);
+        Assert.Single(loaded.Turns);
+        Assert.Contains("cold question", loaded.Turns[0].Items[0].AsUserMessage!.Text);
+
+        var history = await _store.LoadModelHistoryAsync(cold.Id);
+        Assert.Equal(2, history.Count);
+        Assert.Equal("cold answer", history[1].Text);
+
+        var directRead = await new SessionRolloutReader().ReadAsync(coldCompressedPath);
+        Assert.NotNull(directRead);
+        Assert.Single(directRead.Turns);
+
+        using (var conn = _store.StateDatabase.OpenConnection())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "DELETE FROM threads WHERE thread_id = $id; DELETE FROM thread_history_projection_state WHERE thread_id = $id";
+            cmd.Parameters.AddWithValue("$id", cold.Id);
+            cmd.ExecuteNonQuery();
+        }
+        var rediscovered = await freshStore.ListThreadsAsync(new ThreadListQuery
+        {
+            Identity = new SessionIdentity { ChannelName = "cli", UserId = "local" },
+            Scope = ThreadDiscoveryScope.Workspace
+        });
+        Assert.Contains(rediscovered.Items, t => t.Id == cold.Id);
+        var rebuilt = await freshStore.LoadThreadAsync(cold.Id);
+        Assert.NotNull(rebuilt);
+        Assert.Single(rebuilt.Turns);
+
+        var secondTurn = new SessionTurn
+        {
+            Id = SessionIdGenerator.NewTurnId(2),
+            ThreadId = cold.Id,
+            Status = TurnStatus.Completed,
+            StartedAt = now,
+            CompletedAt = now
+        };
+        secondTurn.Items.Add(new SessionItem
+        {
+            Id = SessionIdGenerator.NewItemId(3),
+            TurnId = secondTurn.Id,
+            Type = ItemType.UserMessage,
+            Status = ItemStatus.Completed,
+            Payload = new UserMessagePayload { Text = "resumed follow-up" }
+        });
+        rebuilt.Turns.Add(secondTurn);
+        rebuilt.LastActiveAt = now;
+        await _store.CommitTurnAsync(new TurnPersistenceCommit(
+            rebuilt,
+            secondTurn,
+            [new ChatMessage(ChatRole.User, "cold question"), new ChatMessage(ChatRole.Assistant, "cold answer"), new ChatMessage(ChatRole.User, "resumed follow-up")],
+            Compaction: null));
+
+        Assert.True(File.Exists(coldPlainPath));
+        Assert.False(File.Exists(coldCompressedPath));
+
+        var afterResume = await freshStore.LoadThreadAsync(cold.Id);
+        Assert.NotNull(afterResume);
+        Assert.Equal(2, afterResume.Turns.Count);
+        Assert.Equal("resumed follow-up", afterResume.Turns[1].Items[0].AsUserMessage!.Text);
+
+        File.SetLastWriteTimeUtc(coldPlainPath, now.AddDays(-10).UtcDateTime);
+        Assert.Equal(1, await _store.CompressColdRolloutsAsync(now: now));
+        Assert.True(File.Exists(coldCompressedPath));
+        Assert.True(await _store.SetStoredThreadStatusAsync(afterResume, ThreadStatus.Archived, requireRollout: true));
+        var archivedPlainPath = GetCanonicalPath(cold.Id, archived: true);
+        Assert.True(File.Exists(archivedPlainPath));
+        Assert.False(File.Exists(coldCompressedPath));
+        AssertProjectionCheckpointsCurrent(cold.Id, archivedPlainPath);
+
+        File.SetLastWriteTimeUtc(archivedPlainPath, now.AddDays(-10).UtcDateTime);
+        Assert.Equal(1, await _store.CompressColdRolloutsAsync(now: now));
+        var archivedCompressedPath = archivedPlainPath + ".gz";
+        Assert.True(File.Exists(archivedCompressedPath));
+        Assert.True(await _store.SetStoredThreadStatusAsync(afterResume, ThreadStatus.Active, requireRollout: true));
+        Assert.True(File.Exists(coldPlainPath));
+        Assert.False(File.Exists(archivedCompressedPath));
+        AssertProjectionCheckpointsCurrent(cold.Id, coldPlainPath);
+
+        using (var conn = _store.StateDatabase.OpenConnection())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "UPDATE threads SET projected_rollout_offset = 1 WHERE thread_id = $id";
+            cmd.Parameters.AddWithValue("$id", cold.Id);
+            cmd.ExecuteNonQuery();
+        }
+        File.SetLastWriteTimeUtc(coldPlainPath, now.AddDays(-10).UtcDateTime);
+        Assert.Equal(1, await _store.CompressColdRolloutsAsync(now: now));
+        using (var conn = _store.StateDatabase.OpenConnection())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "SELECT rollout_path, projected_rollout_offset FROM threads WHERE thread_id = $id";
+            cmd.Parameters.AddWithValue("$id", cold.Id);
+            using var reader = cmd.ExecuteReader();
+            Assert.True(reader.Read());
+            Assert.EndsWith(".jsonl.gz", reader.GetString(0), StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(0L, reader.GetInt64(1));
+        }
+
+        _store.DeleteThread(cold.Id);
+        Assert.False(File.Exists(coldCompressedPath));
+    }
+
+    private void AssertProjectionCheckpointsCurrent(string threadId, string expectedPath)
+    {
+        var expectedLength = new FileInfo(expectedPath).Length;
+        using var conn = _store.StateDatabase.OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT t.rollout_path, t.projected_rollout_offset, s.rollout_path, s.projected_rollout_offset
+            FROM threads t
+            JOIN thread_history_projection_state s ON s.thread_id = t.thread_id
+            WHERE t.thread_id = $id
+            """;
+        cmd.Parameters.AddWithValue("$id", threadId);
+        using var reader = cmd.ExecuteReader();
+        Assert.True(reader.Read());
+        Assert.Equal(Path.GetFullPath(expectedPath), Path.GetFullPath(Path.Combine(_root, reader.GetString(0))), StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(expectedLength, reader.GetInt64(1));
+        Assert.Equal(Path.GetFullPath(expectedPath), Path.GetFullPath(Path.Combine(_root, reader.GetString(2))), StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(expectedLength, reader.GetInt64(3));
+    }
+
+    [Fact]
     public async Task SaveTurnAsync_AppendsSingleAtomicReplacement_AndColdReplayUsesIt()
     {
         var thread = CreateThread();

@@ -51,8 +51,8 @@ public sealed partial class ThreadStore
     {
         foreach (var archived in new[] { false, true })
         {
-            var path = _rolloutStore.GetExpectedPath(threadId, archived);
-            if (File.Exists(path))
+            var path = _rolloutStore.ResolveExistingPath(threadId, archived);
+            if (path != null)
                 ReadOwnedRolloutHeader(threadId, path, forDeletion: true);
         }
     }

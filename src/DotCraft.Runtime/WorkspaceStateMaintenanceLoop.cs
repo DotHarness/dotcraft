@@ -1,4 +1,5 @@
 using DotCraft.Persistence;
+using DotCraft.Sessions;
 using DotCraft.Tracing;
 using Microsoft.Extensions.Logging;
 
@@ -11,6 +12,7 @@ internal sealed class WorkspaceStateMaintenanceLoop : IAsyncDisposable
 
     private readonly WorkspaceStateDatabase? _stateDatabase;
     private readonly TraceStore? _traceStore;
+    private readonly ThreadStore? _threadStore;
     private readonly ILogger? _logger;
     private readonly CancellationTokenSource _cts = new();
     private readonly Task _runner;
@@ -18,10 +20,12 @@ internal sealed class WorkspaceStateMaintenanceLoop : IAsyncDisposable
     public WorkspaceStateMaintenanceLoop(
         WorkspaceStateDatabase? stateDatabase,
         TraceStore? traceStore,
+        ThreadStore? threadStore,
         ILogger? logger)
     {
         _stateDatabase = stateDatabase;
         _traceStore = traceStore;
+        _threadStore = threadStore;
         _logger = logger;
         _runner = Task.Run(() => RunAsync(_cts.Token));
     }
@@ -31,30 +35,38 @@ internal sealed class WorkspaceStateMaintenanceLoop : IAsyncDisposable
         try
         {
             await Task.Delay(StartupDelay, ct).ConfigureAwait(false);
-            RunPass();
+            await RunPassAsync(ct).ConfigureAwait(false);
 
             using var timer = new PeriodicTimer(Interval);
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
-                RunPass();
+                await RunPassAsync(ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
         }
     }
 
-    private void RunPass()
+    private async Task RunPassAsync(CancellationToken ct)
     {
         try
         {
             var pruned = _traceStore?.PruneExpiredEvents() ?? 0;
+            var compressed = _threadStore is null
+                ? 0
+                : await _threadStore.CompressColdRolloutsAsync(ct: ct).ConfigureAwait(false);
             var reclaimed = _stateDatabase?.ReclaimFreePagesIncremental() ?? 0;
-            if (pruned > 0 || reclaimed > 0)
+            if (pruned > 0 || compressed > 0 || reclaimed > 0)
             {
                 _logger?.LogInformation(
-                    "Workspace state maintenance pruned {PrunedTraceEvents} expired trace events and reclaimed {ReclaimedPages} SQLite pages.",
+                    "Workspace state maintenance pruned {PrunedTraceEvents} expired trace events, compressed {CompressedRollouts} cold rollouts, and reclaimed {ReclaimedPages} SQLite pages.",
                     pruned,
+                    compressed,
                     reclaimed);
             }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {

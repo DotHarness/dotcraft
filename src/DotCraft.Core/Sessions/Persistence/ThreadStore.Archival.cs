@@ -22,6 +22,15 @@ public sealed partial class ThreadStore
         {
             await _rolloutStore.CloseThreadAsync(threadId, CancellationToken.None);
             var previousOffset = new FileInfo(path).Length;
+            if (RolloutCompression.IsCompressedPath(path))
+            {
+                var compressedPath = path;
+                var compressedLength = previousOffset;
+                path = RolloutCompression.MaterializeForWrite(path);
+                previousOffset = new FileInfo(path).Length;
+                _historyProjectionStore.UpdateRolloutPathIfCurrent(
+                    threadId, compressedPath, compressedLength, path, previousOffset);
+            }
             var result = await TrackPersistedAsync(
                 threadId,
                 () => _rolloutStore.MoveAndAppendStatusAsync(change, path, previousOffset, ct));

@@ -27,13 +27,7 @@ internal sealed class DashBoardThreadOperationStore(string craftPath)
             if (!File.Exists(path))
                 continue;
 
-            using var stream = new FileStream(
-                path,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete,
-                64 * 1024,
-                FileOptions.SequentialScan);
+            using var stream = RolloutCompression.OpenReadStream(path, bufferSize: 64 * 1024, useAsync: false);
             using var reader = new StreamReader(stream);
             var lineNumber = 0;
             while (reader.ReadLine() is { } line)
@@ -114,8 +108,11 @@ internal sealed class DashBoardThreadOperationStore(string craftPath)
     private IEnumerable<string> EnumerateCandidatePaths(string threadId)
     {
         var safe = MakeSafe(threadId);
-        yield return Path.Combine(craftPath, "threads", "active", $"{safe}.jsonl");
-        yield return Path.Combine(craftPath, "threads", "archived", $"{safe}.jsonl");
+        foreach (var bucket in new[] { "active", "archived" })
+        {
+            var plain = Path.Combine(craftPath, "threads", bucket, $"{safe}.jsonl");
+            yield return File.Exists(plain) ? plain : plain + ".gz";
+        }
     }
 
     private static string BuildRollbackId(

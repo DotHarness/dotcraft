@@ -46,24 +46,25 @@ internal sealed partial class ThreadRolloutStore
         return Path.Combine(archived ? _archivedDir : _activeDir, fileName);
     }
 
-    public string? ResolveExistingPath(string threadId)
-    {
-        foreach (var archived in new[] { false, true })
-        {
-            var path = GetExpectedPath(threadId, archived);
-            if (File.Exists(path))
-                return path;
-        }
+    public string? ResolveExistingPath(string threadId) =>
+        ResolveExistingPath(threadId, archived: false)
+        ?? ResolveExistingPath(threadId, archived: true);
 
-        return null;
+    public string? ResolveExistingPath(string threadId, bool archived)
+    {
+        var path = GetExpectedPath(threadId, archived);
+        if (File.Exists(path))
+            return path;
+        var compressed = RolloutCompression.GetCompressedPath(path);
+        return File.Exists(compressed) ? compressed : null;
     }
 
     public async Task<SessionThread?> LoadThreadAsync(string threadId, CancellationToken ct = default)
     {
         foreach (var archived in new[] { false, true })
         {
-            var path = GetExpectedPath(threadId, archived);
-            if (!File.Exists(path))
+            var path = ResolveExistingPath(threadId, archived);
+            if (path == null)
                 continue;
 
             var thread = await LoadThreadFromPathAsync(path, ct);
@@ -102,6 +103,28 @@ internal sealed partial class ThreadRolloutStore
     }
 
     public IEnumerable<string> EnumerateRolloutPaths()
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var dir in new[] { _activeDir, _archivedDir })
+        {
+            if (!Directory.Exists(dir))
+                continue;
+            foreach (var path in Directory.EnumerateFiles(dir, "*.jsonl", SearchOption.TopDirectoryOnly))
+            {
+                var full = Path.GetFullPath(path);
+                seen.Add(RolloutCompression.GetLogicalFileName(full));
+                yield return full;
+            }
+            foreach (var path in Directory.EnumerateFiles(dir, "*.jsonl.gz", SearchOption.TopDirectoryOnly))
+            {
+                var full = Path.GetFullPath(path);
+                if (seen.Add(RolloutCompression.GetLogicalFileName(full)))
+                    yield return full;
+            }
+        }
+    }
+
+    public IEnumerable<string> EnumeratePlainRolloutPaths()
     {
         foreach (var dir in new[] { _activeDir, _archivedDir })
         {
@@ -177,7 +200,10 @@ internal sealed partial class ThreadRolloutStore
     {
         var path = ResolveExistingPath(thread.Id);
         if (path == null
-            || !string.Equals(path, GetExpectedPath(thread.Id, thread.Status == ThreadStatus.Archived), StringComparison.OrdinalIgnoreCase))
+            || !string.Equals(
+                RolloutCompression.GetPlainPath(path),
+                GetExpectedPath(thread.Id, thread.Status == ThreadStatus.Archived),
+                StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
@@ -639,6 +665,9 @@ internal sealed partial class ThreadRolloutStore
             var path = GetExpectedPath(threadId, archived);
             if (File.Exists(path))
                 File.Delete(path);
+            var compressed = RolloutCompression.GetCompressedPath(path);
+            if (File.Exists(compressed))
+                File.Delete(compressed);
         }
     }
 
@@ -647,6 +676,7 @@ internal sealed partial class ThreadRolloutStore
 
     private string MoveToTargetPath(string threadId, bool archived, string existingPath)
     {
+        existingPath = RolloutCompression.MaterializeForWrite(existingPath);
         var targetPath = GetExpectedPath(threadId, archived);
         if (string.Equals(existingPath, targetPath, StringComparison.OrdinalIgnoreCase))
             return targetPath;
@@ -679,7 +709,7 @@ internal sealed partial class ThreadRolloutStore
             return false;
         }
 
-        if (!string.Equals(Path.GetExtension(fullPath), ".jsonl", StringComparison.OrdinalIgnoreCase))
+        if (!RolloutCompression.IsRolloutPath(fullPath))
             return false;
 
         var parent = Path.GetDirectoryName(fullPath);
@@ -717,6 +747,7 @@ internal sealed partial class ThreadRolloutStore
         IReadOnlyList<ThreadRolloutRecord> records,
         CancellationToken ct)
     {
+        path = RolloutCompression.MaterializeForWrite(path);
         await _writer.AddBatchAsync(threadId, path, records, ct);
         return new RolloutAppendResult(path, await _writer.FlushAsync(threadId, ct), records);
     }

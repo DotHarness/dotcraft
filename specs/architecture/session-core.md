@@ -729,8 +729,8 @@ For each submitted Turn, Session Core validates thread state and mutual exclusio
 .craft/
 ├── threads/
 │   ├── active/
-│   │   ├── {threadId}.jsonl                 # Canonical rollout when threadId is a safe file name
-│   │   └── thread-{sha256(threadId)}.jsonl  # Canonical name when threadId has invalid file-name characters
+│   │   ├── {threadId}.jsonl                 # Canonical rollout when threadId is a safe file name (.jsonl.gz when cold-compressed)
+│   │   └── thread-{sha256(threadId)}.jsonl  # Canonical name when threadId has invalid file-name characters (.jsonl.gz when cold-compressed)
 │   └── archived/                            # Same naming
 ├── terminals/{threadDir}/
 │   ├── {terminalSessionId}.json             # Terminal metadata
@@ -742,7 +742,7 @@ For each submitted Turn, Session Core validates thread state and mutual exclusio
 └── cache/                                   # Rebuildable cache; not part of the thread lifecycle
 ```
 
-`{threadDir}` uses the same rule as rollout names: a safe Thread id stays readable, otherwise `thread-{sha256(threadId)}`. Paths always resolve under the corresponding `.craft` root; no other directory shape is part of the contract.
+`{threadDir}` uses the same rule as rollout names: a safe Thread id stays readable, otherwise `thread-{sha256(threadId)}`. Cold rollouts whose last modification time is at least 7 days old may be compressed in the background to `.jsonl.gz` using GZip after verifying the compressed output. Readers decompress `.jsonl.gz` transparently, and any write or status move materializes the file back to plain `.jsonl` under the thread write gate before appending. Paths always resolve under the corresponding `.craft` root; no other directory shape is part of the contract.
 
 Workspace setup writes a `.craft/.gitignore`, and opening a workspace restores a missing one, for example after a clone or when the folder was created over SSH. Neither replaces an existing file. The generated file ignores the whole directory, including itself, so workspace state never reaches a repository unless the user adds it. Files meant to be shared, such as workflow definitions, Skills, plugins, and local environments, are committed with `git add -f`.
 

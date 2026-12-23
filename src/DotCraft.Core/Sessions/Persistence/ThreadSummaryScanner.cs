@@ -15,7 +15,7 @@ internal static class ThreadSummaryScanner
         if (scan.Thread is not { } thread)
             return null;
         if (string.IsNullOrWhiteSpace(thread.Id)
-            || !string.Equals(ThreadRolloutStore.BuildFileName(thread.Id), Path.GetFileName(path), StringComparison.Ordinal))
+            || !string.Equals(ThreadRolloutStore.BuildFileName(thread.Id), RolloutCompression.GetLogicalFileName(path), StringComparison.Ordinal))
         {
             throw new InvalidDataException("The canonical thread header does not match its rollout filename.");
         }
@@ -33,7 +33,8 @@ internal static class ThreadSummaryScanner
 
     public static ThreadOpenedPayload? ReadHeader(string path)
     {
-        using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        using var stream = RolloutCompression.OpenReadStream(path, bufferSize: 4 * 1024, useAsync: false);
+        using var reader = new StreamReader(stream);
         if (reader.ReadLine() is not { } line)
             return null;
 

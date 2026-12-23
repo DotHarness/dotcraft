@@ -12,13 +12,7 @@ public static class RolloutItemReader
         Func<string, bool>? lineFilter = null,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
-        await using var stream = new FileStream(
-            path,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.ReadWrite | FileShare.Delete,
-            bufferSize: 64 * 1024,
-            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        await using var stream = RolloutCompression.OpenReadStream(path, bufferSize: 64 * 1024, useAsync: true);
         using var reader = new StreamReader(stream);
         var lineNumber = 0;
         while (await reader.ReadLineAsync(ct).ConfigureAwait(false) is { } line)

@@ -266,6 +266,7 @@ public sealed partial class WorkspaceRuntime
                     new WorkspaceStateMaintenanceLoop(
                         Services.GetService<WorkspaceStateDatabase>(),
                         Services.GetService<TraceStore>(),
+                        Services.GetService<ThreadStore>(),
                         loggerFactory?.CreateLogger<WorkspaceStateMaintenanceLoop>()));
                 Volatile.Write(ref _activatingBackgroundTaskNotifications, null);
 

@@ -89,7 +89,14 @@ public static class SessionWireMapper
 
         var bucket = thread.Status == ThreadStatus.Archived ? "archived" : "active";
         var safe = string.Concat(thread.Id.Split(Path.GetInvalidFileNameChars()));
-        return Path.Combine(dataPath, "threads", bucket, $"{safe}.jsonl");
+        var plain = Path.Combine(dataPath, "threads", bucket, $"{safe}.jsonl");
+        if (!File.Exists(plain))
+        {
+            var compressed = plain + ".gz";
+            if (File.Exists(compressed))
+                return compressed;
+        }
+        return plain;
     }
 
     private static Dictionary<string, string> BuildThreadMetadata(SessionThread thread)

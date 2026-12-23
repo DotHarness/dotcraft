@@ -54,7 +54,8 @@ internal sealed class LocalImportThreadState(string workspacePath, string dataPa
         if (threadId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return null;
         foreach (var group in new[] { "active", "archived" })
         {
-            var path = Path.Combine(DataPath, "threads", group, threadId + ".jsonl");
+            var plainPath = Path.Combine(DataPath, "threads", group, threadId + ".jsonl");
+            var path = File.Exists(plainPath) ? plainPath : plainPath + ".gz";
             try
             {
                 if (File.Exists(path))
