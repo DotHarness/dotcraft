@@ -2504,13 +2504,59 @@ public sealed class ThreadStoreTests : IDisposable
         var archivedPlainPath = GetCanonicalPath(cold.Id, archived: true);
         Assert.True(File.Exists(archivedPlainPath));
         Assert.False(File.Exists(coldCompressedPath));
+        AssertProjectionCheckpointsCurrent(cold.Id, archivedPlainPath);
 
         File.SetLastWriteTimeUtc(archivedPlainPath, now.AddDays(-10).UtcDateTime);
         Assert.Equal(1, await _store.CompressColdRolloutsAsync(now: now));
         var archivedCompressedPath = archivedPlainPath + ".gz";
         Assert.True(File.Exists(archivedCompressedPath));
-        _store.DeleteThread(cold.Id);
+        Assert.True(await _store.SetStoredThreadStatusAsync(afterResume, ThreadStatus.Active, requireRollout: true));
+        Assert.True(File.Exists(coldPlainPath));
         Assert.False(File.Exists(archivedCompressedPath));
+        AssertProjectionCheckpointsCurrent(cold.Id, coldPlainPath);
+
+        using (var conn = _store.StateDatabase.OpenConnection())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "UPDATE threads SET projected_rollout_offset = 1 WHERE thread_id = $id";
+            cmd.Parameters.AddWithValue("$id", cold.Id);
+            cmd.ExecuteNonQuery();
+        }
+        File.SetLastWriteTimeUtc(coldPlainPath, now.AddDays(-10).UtcDateTime);
+        Assert.Equal(1, await _store.CompressColdRolloutsAsync(now: now));
+        using (var conn = _store.StateDatabase.OpenConnection())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "SELECT rollout_path, projected_rollout_offset FROM threads WHERE thread_id = $id";
+            cmd.Parameters.AddWithValue("$id", cold.Id);
+            using var reader = cmd.ExecuteReader();
+            Assert.True(reader.Read());
+            Assert.EndsWith(".jsonl.gz", reader.GetString(0), StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(0L, reader.GetInt64(1));
+        }
+
+        _store.DeleteThread(cold.Id);
+        Assert.False(File.Exists(coldCompressedPath));
+    }
+
+    private void AssertProjectionCheckpointsCurrent(string threadId, string expectedPath)
+    {
+        var expectedLength = new FileInfo(expectedPath).Length;
+        using var conn = _store.StateDatabase.OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT t.rollout_path, t.projected_rollout_offset, s.rollout_path, s.projected_rollout_offset
+            FROM threads t
+            JOIN thread_history_projection_state s ON s.thread_id = t.thread_id
+            WHERE t.thread_id = $id
+            """;
+        cmd.Parameters.AddWithValue("$id", threadId);
+        using var reader = cmd.ExecuteReader();
+        Assert.True(reader.Read());
+        Assert.Equal(Path.GetFullPath(expectedPath), Path.GetFullPath(Path.Combine(_root, reader.GetString(0))), StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(expectedLength, reader.GetInt64(1));
+        Assert.Equal(Path.GetFullPath(expectedPath), Path.GetFullPath(Path.Combine(_root, reader.GetString(2))), StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(expectedLength, reader.GetInt64(3));
     }
 
     [Fact]

@@ -10,29 +10,7 @@ internal sealed class ReverseJsonlReader(string path, int blockSize = 64 * 1024)
     public async IAsyncEnumerable<ReadOnlyMemory<byte>> ReadLinesAsync(
         [EnumeratorCancellation] CancellationToken ct = default)
     {
-        if (RolloutCompression.IsCompressedPath(path))
-        {
-            var lines = new List<byte[]>();
-            await Utf8JsonlReader.ReadAsync(path, line =>
-            {
-                BytesRead += line.Length + 1;
-                lines.Add(line.ToArray());
-            }, ct).ConfigureAwait(false);
-            for (var i = lines.Count - 1; i >= 0; i--)
-            {
-                ct.ThrowIfCancellationRequested();
-                yield return lines[i];
-            }
-            yield break;
-        }
-
-        await using var stream = new FileStream(
-            path,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.ReadWrite,
-            bufferSize: 1,
-            FileOptions.Asynchronous | FileOptions.RandomAccess);
+        await using var stream = await OpenSeekableStreamAsync(path, ct).ConfigureAwait(false);
         var position = stream.Length;
         var chunk = ArrayPool<byte>.Shared.Rent(blockSize);
         using var record = new ReverseRecordBuffer();
@@ -88,6 +66,41 @@ internal sealed class ReverseJsonlReader(string path, int blockSize = 64 * 1024)
         finally
         {
             ArrayPool<byte>.Shared.Return(chunk);
+        }
+    }
+
+    private static async Task<FileStream> OpenSeekableStreamAsync(string path, CancellationToken ct)
+    {
+        if (!RolloutCompression.IsCompressedPath(path))
+        {
+            return new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite,
+                bufferSize: 1,
+                FileOptions.Asynchronous | FileOptions.RandomAccess);
+        }
+
+        var tempPath = Path.Combine(Path.GetTempPath(), $"dotcraft-rev-{Guid.NewGuid():N}.tmp");
+        var tempStream = new FileStream(
+            tempPath,
+            FileMode.CreateNew,
+            FileAccess.ReadWrite,
+            FileShare.None,
+            bufferSize: 64 * 1024,
+            FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        try
+        {
+            await using var source = RolloutCompression.OpenReadStream(path, bufferSize: 64 * 1024, useAsync: true);
+            await source.CopyToAsync(tempStream, 64 * 1024, ct).ConfigureAwait(false);
+            await tempStream.FlushAsync(ct).ConfigureAwait(false);
+            return tempStream;
+        }
+        catch
+        {
+            await tempStream.DisposeAsync().ConfigureAwait(false);
+            throw;
         }
     }
 

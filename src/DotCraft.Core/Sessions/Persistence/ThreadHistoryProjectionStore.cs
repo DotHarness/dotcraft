@@ -183,10 +183,13 @@ internal sealed partial class ThreadHistoryProjectionStore(
             updateThread.Transaction = transaction;
             updateThread.CommandText = """
                 UPDATE threads
-                SET rollout_path = $new_path, projected_rollout_offset = $new_offset
+                SET rollout_path = $new_path,
+                    projected_rollout_offset = CASE
+                        WHEN projected_rollout_offset = $previous_offset THEN $new_offset
+                        ELSE 0
+                    END
                 WHERE thread_id = $thread_id
                   AND rollout_path = $previous_path
-                  AND projected_rollout_offset = $previous_offset
                 """;
             updateThread.Parameters.AddWithValue("$new_path", storedNew);
             updateThread.Parameters.AddWithValue("$new_offset", newOffset);
