@@ -39,6 +39,20 @@ public sealed class SessionItem
 
     public bool FreeformCall { get; set; }
 
+    internal SessionItem Snapshot() => new()
+    {
+        Id = Id,
+        TurnId = TurnId,
+        Type = Type,
+        Status = Status,
+        CreatedAt = CreatedAt,
+        CompletedAt = CompletedAt,
+        InvocationOrigin = InvocationOrigin,
+        InvocationSourceId = InvocationSourceId,
+        FreeformCall = FreeformCall,
+        Payload = Payload
+    };
+
     // Typed payload accessors
 
     [JsonIgnore]

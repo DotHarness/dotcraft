@@ -123,13 +123,76 @@ public sealed class SessionTurnItemConcurrencyTests : IDisposable
             && callId.StartsWith("bg-call-", StringComparison.Ordinal));
     }
 
-    private sealed class EchoToolSource : AIFunctionToolSource
+    [Fact]
+    public async Task TurnSnapshot_CapturedWhileToolIsRunning_DetachesItemStateFromCompletion()
+    {
+        var chatClient = new MultiIterationToolChatClient(toolIterations: 1);
+        var router = new ToolInvocationRecorderRouter();
+        SessionThread? thread = null;
+        SessionTurn? snapshotDuringTool = null;
+
+        await using var agentFactory = new AgentFactory(
+            dotcraftPath: _tempDir,
+            workspacePath: _tempDir,
+            config: AppConfigTestFactory.CreateOpenAI(),
+            memoryStore: new MemoryStore(_tempDir),
+            skillsLoader: new SkillsLoader(_tempDir),
+            approvalService: new SessionScopedApprovalService(new AutoApproveApprovalService()),
+            blacklist: null,
+            chatClientRegistry: TestModelProviderRegistry.Create(),
+            chatClient: chatClient,
+            toolDispatcher: new ToolDispatcher(recorder: router),
+            toolSources: [new EchoToolSource(() => snapshotDuringTool = thread!.Turns[0].Snapshot())]);
+        var service = new SessionService(
+            agentFactory,
+            new StreamingFunctionInvokingChatClient(chatClient).AsAIAgent(),
+            new SessionPersistenceService(new ThreadStore(_tempDir)),
+            new SessionGate());
+        router.Bind(service);
+
+        thread = await service.CreateThreadAsync(new SessionIdentity
+        {
+            ChannelName = "test",
+            UserId = "u",
+            WorkspacePath = _tempDir
+        });
+        await service.RefreshThreadAgentAsync(thread.Id);
+
+        await foreach (var _ in service.SubmitInputAsync(thread.Id, [new TextContent("go")]))
+        {
+        }
+
+        Assert.NotNull(snapshotDuringTool);
+        var snapshotCall = Assert.Single(
+            snapshotDuringTool!.Items,
+            static item => item.Payload is ToolCallPayload { CallId: "call-1" });
+        Assert.Equal(ItemStatus.Started, snapshotCall.Status);
+        Assert.Null(snapshotCall.CompletedAt);
+        Assert.DoesNotContain(
+            snapshotDuringTool.Items,
+            static item => item.Payload is ToolResultPayload { CallId: "call-1" });
+
+        var liveCall = Assert.Single(
+            thread.Turns[0].Items,
+            static item => item.Payload is ToolCallPayload { CallId: "call-1" });
+        Assert.Equal(ItemStatus.Completed, liveCall.Status);
+        Assert.NotNull(liveCall.CompletedAt);
+        Assert.Contains(
+            thread.Turns[0].Items,
+            static item => item.Payload is ToolResultPayload { CallId: "call-1" });
+    }
+
+    private sealed class EchoToolSource(Action? onExecute = null) : AIFunctionToolSource
     {
         public override string SourceId => "core-native";
 
         protected override IEnumerable<AIFunction> CreateFunctions(ToolPlanningContext context)
         {
-            yield return AIFunctionFactory.Create(() => "ok", name: "Ping", description: "Ping.");
+            yield return AIFunctionFactory.Create(() =>
+            {
+                onExecute?.Invoke();
+                return "ok";
+            }, name: "Ping", description: "Ping.");
         }
     }
 

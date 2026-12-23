@@ -42,7 +42,7 @@ public sealed class SessionTurn
     internal List<SessionItem> SnapshotItems()
     {
         lock (ItemsLock)
-            return [.. Items];
+            return Items.ConvertAll(static item => item.Snapshot());
     }
 
     internal SessionTurn Snapshot() => new()
