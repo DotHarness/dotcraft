@@ -1,6 +1,7 @@
 import type { ConversationItem, ConversationTurn } from '../../types/conversation'
 import { isToolLikeItemType } from '../../types/conversation'
 import { isSubAgentEndingNotice } from '../../utils/subAgentEndings'
+import { startedServer } from '../../utils/startedServer'
 import { threadTaskCardKind } from '../../utils/threadToolDisplay'
 import { getTaskWake, type TaskWake } from './turnActivityModel'
 import { collectPinnedIntermediateIndices } from './turnActivityTimeline'
@@ -62,7 +63,7 @@ export function isStreamToolRunItem(item: ConversationItem): boolean {
     && threadTaskCardKind(item) == null
 }
 
-export function collectPinnedIntermediateEntryIndices(entries: readonly ResponseStreamEntry[]): number[] {
+export function collectPinnedIntermediateEntryIndices(entries: readonly ResponseStreamEntry[], showsServers: boolean): number[] {
   const itemIndices: number[] = []
   const items: ConversationItem[] = []
   entries.forEach((entry, index) => {
@@ -71,5 +72,7 @@ export function collectPinnedIntermediateEntryIndices(entries: readonly Response
       items.push(entry.item)
     }
   })
-  return collectPinnedIntermediateIndices(items, items.length).map((itemIndex) => itemIndices[itemIndex])
+  const pinned = new Set(collectPinnedIntermediateIndices(items, items.length))
+  if (showsServers) items.forEach((item, index) => { if (startedServer(item)) pinned.add(index) })
+  return [...pinned].sort((a, b) => a - b).map((itemIndex) => itemIndices[itemIndex])
 }

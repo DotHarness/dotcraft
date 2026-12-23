@@ -11,6 +11,7 @@ export const THREAD_OPENING_PAGE = {
     { name: 'Automation' },
     { name: 'CreateThread', namespace: 'desktop_conversation' },
     { name: 'SendMessageToThread', namespace: 'desktop' },
+    { name: 'StartServer', namespace: 'desktop' },
     { name: 'WrapUp', namespace: 'desktop_conversation' }
   ]
 }

@@ -5522,6 +5522,7 @@ export const MESSAGES_KO = {
   "devServers.running": "{{count}}개 실행 중",
   "devServers.starting": "시작하는 중…",
   "devServers.stopping": "중지하는 중…",
+  "devServers.stopped": "중지됨",
   "devServers.failedToStart": "시작 실패",
   "devServers.stopServer": "서버 중지",
   "devServers.dismiss": "닫기",

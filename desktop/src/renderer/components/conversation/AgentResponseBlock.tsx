@@ -24,7 +24,9 @@ import {
   type TurnStreamSlice
 } from './responseWorkStream'
 import { ResponseCompletionContent } from './ResponseCompletionContent'
+import { ServerPreviewCard } from './ServerPreviewCard'
 import { TurnNextStep } from './TurnNextStep'
+import { startedServer } from '../../utils/startedServer'
 import { isThreadActionToolItem, isWrapUpItem, parseThreadToolAction, threadTaskCardKind } from '../../utils/threadToolDisplay'
 import { TurnThreadTaskCards } from './threadTasks/TurnThreadTaskCards'
 import { ApprovalCard } from './ApprovalCard'
@@ -180,6 +182,8 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
     [turn.id, turn]
   ])
 
+  const previewedServer = (item: ConversationItem) => readOnly ? null : startedServer(item)
+
   const offersCapacityRetry = !readOnly && isLastTurn && turn.status === 'failed'
     && turn.providerError === 'serverOverloaded'
   const lastErrorItemId = turn.items.findLast((item) => item.type === 'error')?.id
@@ -307,6 +311,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
       } else {
         const { item, turnId: entryTurnId, turnRunning: entryRunning } = entry
         const nodeTurnId = entryTurnId !== turn.id ? entryTurnId : undefined
+        const server = previewedServer(item)
 
         if (threadTaskCardKind(item)) {
           if (allTaskItems[0] === item && !readOnly) {
@@ -317,11 +322,18 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
               node: <TurnThreadTaskCards threadId={turn.threadId} items={allTaskItems} />
             })
           }
+        } else if (server) {
+          nodes.push({
+            key: `server-${item.id}`,
+            kind: 'tool',
+            turnId: nodeTurnId,
+            node: <ServerPreviewCard previewKey={`${turn.threadId}:${item.id}`} threadId={turn.threadId} server={server} turnRunning={entryRunning} />
+          })
         } else if (isStreamToolRunItem(item)) {
           const runEntries: Array<Extract<ResponseStreamEntry, { kind: 'item' }>> = [entry]
           while (i + 1 < entriesToRender.length) {
             const candidate = entriesToRender[i + 1]
-            if (!(candidate.kind === 'item' && isStreamToolRunItem(candidate.item)) && !isBlankMessage(candidate)) {
+            if (!(candidate.kind === 'item' && isStreamToolRunItem(candidate.item) && !previewedServer(candidate.item)) && !isBlankMessage(candidate)) {
               break
             }
             i++
@@ -491,7 +503,7 @@ export const AgentResponseBlock = memo(function AgentResponseBlock({
   const renderNodes: ConversationRenderNode[] = []
 
   if (activity.status) {
-    const pinnedIndices = collapsesIntermediate ? collectPinnedIntermediateEntryIndices(intermediateEntries) : []
+    const pinnedIndices = collapsesIntermediate ? collectPinnedIntermediateEntryIndices(intermediateEntries, !readOnly) : []
     const buildTimeline = (state: TurnActivityDisclosureState) =>
       buildActivityTimeline(intermediateEntries, pinnedIndices, (slice) => renderEntrySequence(slice, state))
     const previewTimeline = buildTimeline(OPEN_DISCLOSURE_STATE)

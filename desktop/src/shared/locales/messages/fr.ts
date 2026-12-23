@@ -5523,6 +5523,7 @@ export const MESSAGES_FR = {
   "devServers.running": "{{count}} en cours",
   "devServers.starting": "Démarrage…",
   "devServers.stopping": "Arrêt…",
+  "devServers.stopped": "Arrêté",
   "devServers.failedToStart": "Échec du démarrage",
   "devServers.stopServer": "Arrêter le serveur",
   "devServers.dismiss": "Masquer",

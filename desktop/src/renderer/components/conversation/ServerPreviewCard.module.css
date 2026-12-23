@@ -1,0 +1,100 @@
+.card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-primary);
+}
+
+.card:has(> .picture) {
+  max-width: 480px;
+}
+
+.picture {
+  height: 180px;
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-secondary);
+}
+
+.picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.row {
+  display: flex;
+  min-height: 64px;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+}
+
+.icon {
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+}
+
+.open {
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: var(--cursor-interaction);
+}
+
+.open::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 7px;
+  content: '';
+}
+
+.open:focus-visible {
+  outline: none;
+}
+
+.open:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.title,
+.address {
+  display: block;
+  overflow: hidden;
+  line-height: var(--conversation-line-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  color: var(--text-primary);
+  font-size: var(--conversation-font-size);
+  font-weight: 600;
+}
+
+.address {
+  color: var(--text-secondary);
+  font-size: var(--conversation-secondary-size);
+}
+
+.actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+}

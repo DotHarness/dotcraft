@@ -5548,6 +5548,7 @@ export const MESSAGES_ZH_HANS = {
   "devServers.running": "{{count}} 个运行中",
   "devServers.starting": "正在启动…",
   "devServers.stopping": "正在停止…",
+  "devServers.stopped": "已停止",
   "devServers.failedToStart": "启动失败",
   "devServers.stopServer": "停止服务器",
   "devServers.dismiss": "移除",

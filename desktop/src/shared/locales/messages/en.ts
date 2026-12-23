@@ -5567,6 +5567,7 @@ export const MESSAGES_EN = {
   "devServers.running": "{{count}} running",
   "devServers.starting": "Starting…",
   "devServers.stopping": "Stopping…",
+  "devServers.stopped": "Stopped",
   "devServers.failedToStart": "Failed to start",
   "devServers.stopServer": "Stop server",
   "devServers.dismiss": "Dismiss",

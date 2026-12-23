@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import {
-  devServerPortOfUrl,
-  type DevServerFailure,
-  type DevServerList,
-  type DevServerScope,
-  type DevServerSnapshot
+import type {
+  DevServerFailure,
+  DevServerList,
+  DevServerScope,
+  DevServerSnapshot
 } from '../../shared/devServers'
 import { useConversationStore } from '../stores/conversationStore'
 import { useDetailPanelStore } from '../stores/detailPanelStore'
 import { useThreadStore } from '../stores/threadStore'
 import { addToast } from '../stores/toastStore'
+import { matchesPreviewUrl } from './browserUseOpenHandler'
 
 type Translator = (key: string, params?: Record<string, string | number>) => string
 
@@ -45,10 +45,7 @@ export function useDevServers(scope: DevServerScope | null): DevServerList | nul
 
 export function openDevServerTab(threadId: string, url: string, label?: string): string {
   const store = useDetailPanelStore.getState()
-  const port = devServerPortOfUrl(url)
-  const existing = port === null
-    ? null
-    : store.getThreadState(threadId).tabs.find((tab) => tab.kind === 'browser' && devServerPortOfUrl(tab.currentUrl) === port)
+  const existing = store.getThreadState(threadId).tabs.find((tab) => tab.kind === 'browser' && matchesPreviewUrl(tab.currentUrl, url))
   const tabId = existing?.id ?? store.openBrowser({ threadId, initialUrl: url, initialLabel: label ?? url })
   useDetailPanelStore.getState().setActiveViewerTab(tabId)
   useDetailPanelStore.getState().setDetailPanelVisible(true)

@@ -5522,6 +5522,7 @@ export const MESSAGES_DE = {
   "devServers.running": "{{count}} aktiv",
   "devServers.starting": "Wird gestartet…",
   "devServers.stopping": "Wird beendet…",
+  "devServers.stopped": "Beendet",
   "devServers.failedToStart": "Start fehlgeschlagen",
   "devServers.stopServer": "Server beenden",
   "devServers.dismiss": "Ausblenden",

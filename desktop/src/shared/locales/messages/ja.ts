@@ -5522,6 +5522,7 @@ export const MESSAGES_JA = {
   "devServers.running": "{{count}} 件実行中",
   "devServers.starting": "起動中…",
   "devServers.stopping": "停止中…",
+  "devServers.stopped": "停止済み",
   "devServers.failedToStart": "起動に失敗しました",
   "devServers.stopServer": "サーバーを停止",
   "devServers.dismiss": "閉じる",

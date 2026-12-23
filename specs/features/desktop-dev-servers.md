@@ -2,12 +2,12 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.14.0 |
+| Version | 0.23.1 |
 | Status | Draft |
-| Date | 2026-11-20 |
+| Date | 2026-12-24 |
 | Parent specs | [Desktop Client](../clients/desktop-client.md), [In-App Browser](desktop-inapp-browser.md) |
 
-A dev server is a long-running local process, declared by the project in a launch file, that serves a web page on a known port. Desktop starts, watches, and stops dev servers itself, so a server has a stable identity (name, port, address) that the conversation Summary, the browser, and the agent all share. This spec owns the launch file, the server lifecycle, the Summary's Servers section, the browser's server controls, and the agent's server tools. Shell commands the agent runs in the background stay [background tasks](../architecture/background-tasks.md), even when they serve a page: only a declared server is a dev server, because only a declared server has an identity Desktop can trust.
+A dev server is a long-running local process, declared by the project in a launch file, that serves a web page on a known port. Desktop starts, watches, and stops dev servers itself, so a server has a stable identity (name, port, address) that the conversation Summary, the browser, and the agent all share. This spec owns the launch file, the server lifecycle, the Summary's Servers section, the conversation's preview card, the browser's server controls, and the agent's server tools. Shell commands the agent runs in the background stay [background tasks](../architecture/background-tasks.md), even when they serve a page: only a declared server is a dev server, because only a declared server has an identity Desktop can trust.
 
 ## 1. Availability
 
@@ -110,6 +110,16 @@ The conversation Summary shows a **Servers** section above **Background tasks** 
 Each row shows the server's name, or its `localhost:port` address when the name is empty, then its state: "Starting…", its address while running, or "Failed to start". A starting or running row has a stop control, and while stopping reads "Stopping…".
 
 Selecting a running row opens the thread's browser tab bound to the server (§5.1), or focuses it when it is already open. Selecting a failed row opens the bound tab on its failure state (§5.2).
+
+### 4.1 Preview card
+
+When the agent starts a server, a preview card takes the place of the call's tool row as soon as the start succeeds, so the user can watch the page while the agent keeps working on it. The card stays where it is, outside the folded process, once the turn completes. A start that reused a running server keeps its tool row, because the server already has a card. A start that opened an attach configuration shows a card for its address. Read-only transcripts keep the tool row.
+
+The card shows a picture of the page, the page's title, and its address. Until the title is known, the server's name stands in for it. Once the server is not running the address is followed by "Stopped".
+
+The picture is taken from the thread's browser tab on the server when the page is loaded and on screen, and once more after the turn completes, so it ends up showing the finished page. A page that is not on screen has no picture to take, so the card keeps its last picture, or an icon when it has none, until the tab is next shown. Pictures last until Desktop closes, and only the most recent ones are kept.
+
+Selecting the card opens the thread's browser tab for the server as a Summary row does, so a stopped server offers Restart there (§5.2). The card's menu opens the address in the system browser, copies it, and stops the server while it runs.
 
 ## 5. Browser
 

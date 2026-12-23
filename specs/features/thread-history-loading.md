@@ -61,7 +61,7 @@ These are DotCraft's summary rules. An external protocol adapter must perform it
 
 ### 5.2 Summary tools
 
-Which tool results stay outside a folded process is a client layout decision, so the client names those tools. `summaryTools` is a list of at most 32 `{ name, namespace? }` entries. An entry matches a call whose `toolName` equals `name` and whose `namespace` equals `namespace`, or has none when `namespace` is omitted. Desktop and Mobile name the tools whose results they pin: plan creation, workflow launch, automation changes, and thread creation and messaging.
+Which tool results stay outside a folded process is a client layout decision, so the client names those tools. `summaryTools` is a list of at most 32 `{ name, namespace? }` entries. An entry matches a call whose `toolName` equals `name` and whose `namespace` equals `namespace`, or has none when `namespace` is omitted. Desktop and Mobile name the tools whose results they pin: plan creation, workflow launch, automation changes, and thread creation and messaging. Desktop also names server starts, whose results the preview cards show.
 
 ### 5.3 Server reads
 
