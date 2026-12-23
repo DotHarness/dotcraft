@@ -172,6 +172,32 @@ public sealed class ImageContentSanitizingChatClientTests
         return updates;
     }
 
+    [Fact]
+    public async Task GetResponseAsync_AudioToolResult_IsPreservedOnlyWhenEnabled()
+    {
+        var audioBytes = new byte[] { 1, 2, 3, 4 };
+        IList<AIContent> audioResult = [new DataContent(audioBytes, "audio/wav")];
+
+        using var audioInner = new CapturingChatClient();
+        using var audioClient = new ImageContentSanitizingChatClient(audioInner, preserveAudioToolResults: true);
+        await audioClient.GetResponseAsync(CreateToolResultMessages((object)audioResult));
+        var preservedResult = Assert.Single(
+            Assert.Single(audioInner.LastMessages, m => m.Role == ChatRole.Tool).Contents.OfType<FunctionResultContent>());
+        var preservedItems = Assert.IsAssignableFrom<IReadOnlyList<AIContent>>(preservedResult.Result);
+        var preservedAudio = Assert.IsType<DataContent>(Assert.Single(preservedItems));
+        Assert.Equal("audio/wav", preservedAudio.MediaType);
+        Assert.Equal(audioBytes, preservedAudio.Data.ToArray());
+
+        using var defaultInner = new CapturingChatClient();
+        using var defaultClient = new ImageContentSanitizingChatClient(defaultInner);
+        await defaultClient.GetResponseAsync(CreateToolResultMessages((object)audioResult));
+        var fallbackResult = Assert.Single(
+            Assert.Single(defaultInner.LastMessages, m => m.Role == ChatRole.Tool).Contents.OfType<FunctionResultContent>());
+        var fallbackItems = Assert.IsAssignableFrom<IReadOnlyList<AIContent>>(fallbackResult.Result);
+        var placeholder = Assert.IsType<TextContent>(Assert.Single(fallbackItems));
+        Assert.Contains("audio/wav", placeholder.Text, StringComparison.Ordinal);
+    }
+
     private static byte[] CreateBmpBytes() => ImageFixture.Red("image/bmp");
 
     private sealed class CapturingChatClient : IChatClient

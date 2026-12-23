@@ -123,8 +123,12 @@ export class UserInputAutoResolutionCoordinator {
     if (changed) this.emitChanged()
   }
 
+  isPresenting(threadId: string): boolean {
+    return this.presentedThreadId === threadId
+  }
+
   isViewing(threadId: string): boolean {
-    return this.windowFocused && this.presentedThreadId === threadId
+    return this.windowFocused && this.isPresenting(threadId)
   }
 
   private startInactivityWait(entry: TimerEntry): void {

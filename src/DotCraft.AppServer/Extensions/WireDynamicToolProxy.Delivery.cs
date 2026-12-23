@@ -18,6 +18,9 @@ public sealed partial class WireDynamicToolProxy
         return true;
     }
 
+    internal void ClearForkThreadBinding(string threadId) =>
+        _sourceThreads.TryRemove(threadId, out _);
+
     public Task OnThreadDeletingAsync(SessionThread thread, CancellationToken cancellationToken = default)
     {
         _sourceThreads.TryRemove(thread.Id, out _);

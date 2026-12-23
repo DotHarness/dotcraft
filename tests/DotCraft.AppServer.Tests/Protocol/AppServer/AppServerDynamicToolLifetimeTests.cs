@@ -103,6 +103,27 @@ public sealed partial class AppServerDynamicToolLifetimeTests : IDisposable
     }
 
     [Fact]
+    public async Task SideChatFork_WithExplicitDynamicTools_DoesNotRouteToParentClient()
+    {
+        await using var host = new Host(_workspace);
+        var parentClient = await host.ConnectAsync("dotcraft-desktop");
+        var threadId = await host.StartThreadAsync(parentClient);
+        var sideClient = await host.ConnectAsync("dotcraft-mobile");
+
+        var forked = await sideClient.RequireResultAsync(Methods.ThreadFork, new
+        {
+            threadId,
+            sideChat = true,
+            dynamicTools = Declarations()
+        });
+        var forkId = forked.GetProperty("thread").GetProperty("id").GetString()!;
+
+        var run = await host.RunTurnAsync(sideClient, forkId, SaveNote());
+        AssertUnavailable(DynamicCall(run, SaveNoteName));
+        Assert.Equal(0, parentClient.DynamicCalls);
+    }
+
+    [Fact]
     public async Task Fork_InheritsDeclarationsUnlessTheRequestReplacesThem()
     {
         await using var host = new Host(_workspace);

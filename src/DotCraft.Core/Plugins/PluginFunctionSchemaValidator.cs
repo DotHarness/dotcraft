@@ -171,7 +171,7 @@ public static class PluginFunctionSchemaValidator
                                 return false;
                             }
 
-                            if (props != null && !props.ContainsKey(name))
+                            if (props != null && !props.ContainsKey(name) && !TryGetAdditionalPropertySchema(schema, out _))
                             {
                                 message = $"{path}.required references unknown property '{name}'.";
                                 return false;

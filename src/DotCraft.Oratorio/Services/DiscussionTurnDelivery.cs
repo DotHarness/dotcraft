@@ -360,7 +360,7 @@ public sealed class DiscussionTurnDelivery(
     {
         client.SetDynamicToolHandler(async (call, handlerCt) =>
         {
-            if (call.Namespace != OratorioDynamicToolCatalog.Namespace)
+            if (call.Namespace != OratorioDynamicToolCatalog.Namespace || !allowedLocalNames.Contains(call.Tool))
                 return null;
 
             using var scope = scopeFactory.CreateScope();

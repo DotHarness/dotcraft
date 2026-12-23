@@ -612,6 +612,7 @@ public sealed class AgentFactory : IAsyncDisposable
                 DeferredTools = deferredRegistry,
                 HookRunner = usesSnapshotDispatcher ? null : _hookRunner,
                 TextOnlyToolResults = runtime.Protocol == ModelProviderProtocols.OpenAIChatCompletions,
+                AudioToolResults = runtime.Protocol == ModelProviderProtocols.GoogleInteractions,
                 CreateFunctionInvokingClient = innerClient =>
                 {
                     var fic = new StreamingFunctionInvokingChatClient(innerClient)

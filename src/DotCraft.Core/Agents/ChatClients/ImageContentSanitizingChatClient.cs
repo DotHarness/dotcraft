@@ -9,7 +9,10 @@ namespace DotCraft.Agents;
 /// Keeps prepared tool-result images inside the result, or for text-only tool results describes them and attaches them in one user message after each run of tool messages.
 /// The projection depends only on the history, so a later request never changes what an earlier one sent.
 /// </summary>
-public sealed class ImageContentSanitizingChatClient(IChatClient innerClient, bool textOnlyToolResults = false)
+public sealed class ImageContentSanitizingChatClient(
+    IChatClient innerClient,
+    bool textOnlyToolResults = false,
+    bool preserveAudioToolResults = false)
     : DelegatingChatClient(innerClient)
 {
     public override Task<ChatResponse> GetResponseAsync(
@@ -47,7 +50,7 @@ public sealed class ImageContentSanitizingChatClient(IChatClient innerClient, bo
         return result;
     }
 
-    private static ChatMessage PrepareToolImages(ChatMessage message)
+    private ChatMessage PrepareToolImages(ChatMessage message)
     {
         List<AIContent>? contents = null;
         for (var i = 0; i < message.Contents.Count; i++)
@@ -70,6 +73,12 @@ public sealed class ImageContentSanitizingChatClient(IChatClient innerClient, bo
                 {
                     var image = ModelImageInputPreparer.Prepare(dc);
                     prepared.Add((AIContent?)image.Content ?? new TextContent(image.PlaceholderText));
+                }
+                else if (preserveAudioToolResults
+                         && item is DataContent audio
+                         && audio.MediaType?.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    prepared.Add(audio);
                 }
                 else
                 {

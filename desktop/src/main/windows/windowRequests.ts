@@ -248,7 +248,7 @@ function threadToolWindow(
       : []
   })
   const focused = ctx.app.focusedWindow()
-  return ready.find(({ window }) => window.userInputAutoResolution.isViewing(threadId))
+  return ready.find(({ window }) => window.userInputAutoResolution.isPresenting(threadId))
     ?? ready.find(({ window }) => window === focused)
     ?? received
 }

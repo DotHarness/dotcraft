@@ -581,6 +581,7 @@ internal sealed class FakeAppServerClientFactory(FakeAppServerOutcome outcome) :
     public bool SupportsRuntimeAdditionalContext { get; set; } = true;
     public DynamicToolResult? LastToolResult { get; set; }
     public List<DynamicToolResult> ToolResults { get; } = [];
+    public List<FakeAppServerClient> Clients { get; } = [];
     private int _turnCount;
     private readonly TaskCompletionSource _firstTurnStartedProcessed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public Task FirstTurnStartedProcessed => _firstTurnStartedProcessed.Task;
@@ -591,7 +592,7 @@ internal sealed class FakeAppServerClientFactory(FakeAppServerOutcome outcome) :
         if (ExpectedEndpoint is not null && appServerUrl != ExpectedEndpoint)
             throw new InvalidOperationException("Synthetic unavailable AppServer endpoint.");
         var connectionOutcome = ScriptedOutcomes.Count > 0 ? ScriptedOutcomes.Dequeue() : Outcome;
-        return Task.FromResult<IDotCraftAppServerClient>(new FakeAppServerClient(
+        var fake = new FakeAppServerClient(
             connectionOutcome,
             request =>
             {
@@ -654,7 +655,9 @@ internal sealed class FakeAppServerClientFactory(FakeAppServerOutcome outcome) :
             TurnStartedProcessed = () => _firstTurnStartedProcessed.TrySetResult(),
             TurnEnded = (threadId, turnId) => { _activeTurns.TryRemove(KeyValuePair.Create(threadId, turnId)); },
             SteeredRunRelease = () => SteeredRunRelease
-        });
+        };
+        Clients.Add(fake);
+        return Task.FromResult<IDotCraftAppServerClient>(fake);
     }
 }
 

@@ -134,6 +134,7 @@ internal sealed class AppServerThreadBinder(
         if (dynamicTools != null && sessionService is IThreadDynamicToolDeclarationService declarations)
         {
             await declarations.UpdateThreadDynamicToolsAsync(thread.Id, WireDynamicToolProxy.Describe(dynamicTools), ct);
+            wireDynamicToolProxy?.ClearForkThreadBinding(thread.Id);
             if (dynamicTools.Count > 0)
                 connection.DeclareDynamicTools(thread.Id);
         }

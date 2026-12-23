@@ -67,4 +67,14 @@ public sealed class PluginFunctionSchemaValidatorTests
         Assert.Equal(accepted, PluginFunctionSchemaValidator.TryValidateArguments(
             JsonNode.Parse(schema)!.AsObject(), new JsonObject { ["extra"] = 1 }, out _));
     }
+
+    [Fact]
+    public void RequiredKeysWithoutDeclaredProperties_ValidateWhenAdditionalPropertiesAreAllowed()
+    {
+        var schema = JsonNode.Parse("""{"type":"object","properties":{},"required":["id"],"additionalProperties":true}""")!.AsObject();
+
+        Assert.True(PluginFunctionSchemaValidator.TryValidateSchema(schema, out var schemaMessage), schemaMessage);
+        Assert.False(PluginFunctionSchemaValidator.TryValidateArguments(schema, new JsonObject(), out _));
+        Assert.True(PluginFunctionSchemaValidator.TryValidateArguments(schema, new JsonObject { ["id"] = 42 }, out var argMessage), argMessage);
+    }
 }

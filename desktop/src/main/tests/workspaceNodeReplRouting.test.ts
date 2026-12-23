@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js'
+import { UserInputAutoResolutionCoordinator } from '../userInputAutoResolution'
 import type { DesktopWindowRuntime } from '../windows/windowRuntime'
 import type { WorkspaceConnectionEntry } from '../windows/windowTypes'
 
@@ -275,21 +276,28 @@ describe('workspace NodeRepl MCP mounting and source-bound routing', () => {
     expect(b.client.sendRequest).not.toHaveBeenCalled()
   })
 
-  it('runs a tool call in the window that shows the thread, then in the focused window', async () => {
+  it('runs a tool call in the window that presents the thread even when another window is focused, then falls back to focused', async () => {
     const receiver = fixture(1)
     const focused = fixture(2)
-    const viewing = fixture(3)
-    const windows = [receiver, focused, viewing]
-    let shown = true
+    const presenting = fixture(3)
+    const windows = [receiver, focused, presenting]
     const app = {
       windows: new Map(windows.map(window => [window.owner.webContents.id, window.ctx])),
       focusedWindow: () => focused.ctx
     }
+    const coordinators = new Map(windows.map(window => [
+      window,
+      new UserInputAutoResolutionCoordinator({ onChanged: () => {}, onResolve: () => {} })
+    ]))
+    coordinators.get(focused)!.setPresentedThread('other-thread')
+    coordinators.get(focused)!.setWindowFocused(true)
+    coordinators.get(presenting)!.setPresentedThread('thread')
+    coordinators.get(presenting)!.setWindowFocused(false)
     for (const window of windows) {
       Object.assign(window.ctx, {
         app,
         desktopThreadToolOptions: vi.fn(() => ({})),
-        userInputAutoResolution: { isViewing: () => window === viewing && shown }
+        userInputAutoResolution: coordinators.get(window)!
       })
     }
     runtime.hasTools.mockReturnValue(true)
@@ -299,8 +307,8 @@ describe('workspace NodeRepl MCP mounting and source-bound routing', () => {
       return runtime.handleTool.mock.lastCall?.[0]
     }
 
-    expect(await executor()).toBe(viewing.a.client)
-    shown = false
+    expect(await executor()).toBe(presenting.a.client)
+    coordinators.get(presenting)!.setPresentedThread('other-thread')
     expect(await executor()).toBe(focused.a.client)
     focused.a.connected = false
     expect(await executor()).toBe(receiver.a.client)

@@ -392,6 +392,7 @@ public sealed class WireDynamicToolProxyTests
 
     [Theory]
     [InlineData("{}", """{"type":"object","properties":{},"additionalProperties":true}""")]
+    [InlineData("""{"type":"object","required":["id"]}""", """{"type":"object","required":["id"],"properties":{},"additionalProperties":true}""")]
     [InlineData(
         """{"properties":{"id":{"format":"uuid"},"tags":{"type":"array"},"any":true,"kind":{"const":"note"}}}""",
         """{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"tags":{"type":"array","items":{}},"any":{},"kind":{"type":"string","enum":["note"]}}}""")]

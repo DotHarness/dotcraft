@@ -299,6 +299,37 @@ public sealed class ExecProcessTests : ExecProcessTestBase
     }
 
     [Fact]
+    public async Task Resume_DeclinesUnhandledDynamicToolCallsWithJsonRpcError()
+    {
+        await using var server = await ExecFakeAppServer.StartAsync(new ExecFakeAppServerOptions
+        {
+            ServerRequestOnTurnStart = threadId => new JsonObject
+            {
+                ["jsonrpc"] = "2.0",
+                ["id"] = 99,
+                ["method"] = "item/tool/call",
+                ["params"] = new JsonObject
+                {
+                    ["threadId"] = threadId,
+                    ["turnId"] = "turn_1",
+                    ["callId"] = "call_1",
+                    ["namespace"] = "desktop",
+                    ["tool"] = "ListThreads",
+                    ["arguments"] = new JsonObject()
+                }
+            }
+        });
+
+        var result = await RunExecAsync(server, ["resume", "thread_9", "continue"]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("done", result.StandardOutput.Trim());
+        var declined = Assert.Single(server.ClientResponses);
+        Assert.Equal(99, declined["id"]!.GetValue<int>());
+        Assert.Equal(-32601, declined["error"]!["code"]!.GetValue<int>());
+    }
+
+    [Fact]
     public async Task Exec_AddsMissingGitignore()
     {
         await using var server = await ExecFakeAppServer.StartAsync();
