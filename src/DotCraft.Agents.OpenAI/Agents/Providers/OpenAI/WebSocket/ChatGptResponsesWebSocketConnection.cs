@@ -37,7 +37,8 @@ internal sealed class ChatGptResponsesWebSocketConnection : IAsyncDisposable
         _socket = socket;
         MaxMessageBytes = maxMessageBytes;
         LastUsedAt = lastUsedAt;
-        _pump = Task.Run(PumpAsync);
+        using (ExecutionContext.SuppressFlow())
+            _pump = Task.Run(PumpAsync);
     }
 
     public long? MaxMessageBytes { get; }

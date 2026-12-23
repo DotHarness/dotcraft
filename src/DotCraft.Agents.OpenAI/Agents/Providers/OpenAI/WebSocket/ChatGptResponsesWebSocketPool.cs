@@ -62,8 +62,9 @@ internal sealed class ChatGptResponsesWebSocketPool(TimeProvider? time = null) :
             {
                 _idle.Remove(routeKey, out replaced);
                 _idle[routeKey] = connection;
-                _sweeper ??= _time.CreateTimer(static state => ((ChatGptResponsesWebSocketPool)state!).Sweep(),
-                    this, SweepInterval, SweepInterval);
+                using (ExecutionContext.SuppressFlow())
+                    _sweeper ??= _time.CreateTimer(static state => ((ChatGptResponsesWebSocketPool)state!).Sweep(),
+                        this, SweepInterval, SweepInterval);
             }
         }
 
