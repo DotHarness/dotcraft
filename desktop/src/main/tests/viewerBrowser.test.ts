@@ -17,6 +17,7 @@ const electronMock = vi.hoisted(() => {
     isLoading: vi.fn(() => false),
     isCurrentlyAudible: () => false,
     isBeingCaptured: () => false,
+    capturePage: vi.fn(),
     loadURL,
     reload: vi.fn(),
     stop: vi.fn(),
@@ -179,6 +180,24 @@ describe('ViewerBrowserManager tab creation', () => {
     await creation
     expect(electronMock.loadURL).toHaveBeenCalledWith('https://example.com/')
     expect(manager.getTabWebContents(win, 'tab')).toBe(electronMock.webContents)
+  })
+
+  it('rejects empty and single-color frames until the page has painted content', async () => {
+    const manager = new ViewerBrowserManager()
+    vi.spyOn(manager.hosts, 'request').mockResolvedValue(electronMock.webContents as unknown as Electron.WebContents)
+    vi.spyOn(manager.hosts, 'list').mockReturnValue([{ tabId: 'tab' } as never])
+    await manager.createTab(win, { tabId: 'tab', workspacePath: '/workspace', initialUrl: 'https://example.com' })
+    const frame = (pixels: number[]) => ({
+      isEmpty: () => !pixels.length,
+      resize: () => ({ toBitmap: () => Buffer.from(pixels), toDataURL: () => 'data:image/png;base64,AAAA' })
+    })
+    electronMock.webContents.capturePage
+      .mockResolvedValueOnce(frame([]))
+      .mockResolvedValueOnce(frame([32, 32, 32, 255, 32, 32, 32, 255]))
+      .mockResolvedValueOnce(frame([32, 32, 32, 255, 255, 255, 255, 255]))
+    await expect(manager.capture(win, 'tab')).rejects.toThrow()
+    await expect(manager.capture(win, 'tab')).rejects.toThrow()
+    await expect(manager.capture(win, 'tab')).resolves.toBe('data:image/png;base64,AAAA')
   })
 
   it('does not attach an old pending creation after close and replacement', async () => {

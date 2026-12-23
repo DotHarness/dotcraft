@@ -108,6 +108,35 @@ it('pictures the page while the turn runs, then once more when it completes', as
   expect([...useServerPreviewStore.getState().snapshots.values()]).toMatchObject([{ picture: 'data:image/png;base64,BBBB' }])
 })
 
+it('waits for page load and retries a missed first frame during the turn', async () => {
+  const tabId = openTab()
+  const panels = useDetailPanelStore.getState()
+  panels.updateBrowserTab(threadId, tabId, { loading: true })
+  render(response('running', [started]))
+  await settle()
+  expect(capture).not.toHaveBeenCalled()
+
+  capture.mockRejectedValueOnce(new Error('Not painted yet'))
+  act(() => panels.updateBrowserTab(threadId, tabId, { loading: false }))
+  await settle()
+  expect([...useServerPreviewStore.getState().snapshots.values()]).toMatchObject([{ picture, final: false }])
+})
+
+it('cancels retries while hidden and resumes when the page returns', async () => {
+  openTab()
+  capture.mockRejectedValueOnce(new Error('Not painted yet'))
+  render(response('running', [started]))
+  await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+  await act(async () => { await vi.waitFor(() => expect(capture).toHaveBeenCalledOnce()) })
+  act(() => useDetailPanelStore.getState().setDetailPanelVisible(false))
+  await settle()
+  expect(capture).toHaveBeenCalledOnce()
+  expect(useServerPreviewStore.getState().snapshots.size).toBe(0)
+  act(() => useDetailPanelStore.getState().setDetailPanelVisible(true))
+  await settle()
+  expect([...useServerPreviewStore.getState().snapshots.values()]).toMatchObject([{ picture, final: false }])
+})
+
 it('never pictures a page that is off screen or whose server stopped', async () => {
   openTab()
   act(() => useDetailPanelStore.getState().setDetailPanelVisible(false))

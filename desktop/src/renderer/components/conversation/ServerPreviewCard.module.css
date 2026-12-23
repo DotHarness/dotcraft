@@ -4,13 +4,12 @@
   border: 1px solid var(--border-default);
   border-radius: 8px;
   background: var(--bg-primary);
-}
-
-.card:has(> .picture) {
+  width: 100%;
   max-width: 480px;
 }
 
 .picture {
+  position: relative;
   height: 180px;
   border-bottom: 1px solid var(--border-default);
   background: var(--bg-secondary);
@@ -22,6 +21,13 @@
   height: 100%;
   object-fit: cover;
   object-position: top;
+}
+
+.placeholder {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  color: var(--text-secondary);
 }
 
 .row {

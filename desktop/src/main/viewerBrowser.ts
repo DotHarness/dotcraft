@@ -483,7 +483,13 @@ export class ViewerBrowserManager {
 
   async capture(win: BrowserWindow, tabId: string): Promise<string> {
     const image = await this.requireTab(win, tabId).page.capturePage()
-    return image.resize({ width: CAPTURE_WIDTH }).toDataURL()
+    if (image.isEmpty()) throw new Error('Empty browser capture.')
+    const thumbnail = image.resize({ width: CAPTURE_WIDTH })
+    const pixels = thumbnail.toBitmap()
+    const bytesPerPixel = 4
+    const singleColor = pixels.subarray(bytesPerPixel).equals(pixels.subarray(0, -bytesPerPixel))
+    if (singleColor) throw new Error('Blank browser capture.')
+    return thumbnail.toDataURL()
   }
 
   userDownloads(): BrowserDownloads {

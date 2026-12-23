@@ -117,7 +117,7 @@ When the agent starts a server, a preview card takes the place of the call's too
 
 The card shows a picture of the page, the page's title, and its address. Until the title is known, the server's name stands in for it. Once the server is not running the address is followed by "Stopped".
 
-The picture is taken from the thread's browser tab on the server when the page is loaded and on screen, and once more after the turn completes, so it ends up showing the finished page. A page that is not on screen has no picture to take, so the card keeps its last picture, or an icon when it has none, until the tab is next shown. Pictures last until Desktop closes, and only the most recent ones are kept.
+The card takes a picture of the thread's browser tab when the page loads on screen and again when the turn completes. A blank frame or a failed capture gets a few more attempts while the page remains on screen. The card keeps the last good picture or shows a placeholder until the first picture is ready. An off-screen tab with no picture shows only the server details and icon until the tab returns to view. Pictures last until Desktop closes, and only the most recent ones are kept.
 
 Selecting the card opens the thread's browser tab for the server as a Summary row does, so a stopped server offers Restart there (§5.2). The card's menu opens the address in the system browser, copies it, and stops the server while it runs.
 

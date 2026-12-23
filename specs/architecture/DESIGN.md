@@ -1559,6 +1559,14 @@ transcript row footprint, and framed actions on its cards use `outlineGhost` (se
 Buttons). The inline to-do card keeps a thin neutral outline and no fill, so it
 shows the same background as the surrounding transcript.
 
+### Server preview cards
+
+The server preview fills the column up to 480px wide. Its 180px picture area
+above the title and address shows the top of the page, scaled proportionally
+to cover the area without side gutters. A centered globe sits over a pulsing
+background until the first picture arrives. The pulse stops if capture fails.
+With neither a picture nor a visible page, the card shows only its action row.
+
 ### Floating transcript controls
 
 Main and side chats keep the same gap between the latest status and the composer
@@ -1743,8 +1751,10 @@ its main thread, keep their own row.
 The `Viewed an image` / `Viewed N images` disclosure shows one horizontal strip
 aligned with the leading edge of the row icon. Thumbnails
 keep their aspect ratio, up to 80px high and 320px wide within the column, with
-8px corners and 4px gaps. A soft mask extends up to 16px inward at each edge with
-more content. The trailing edge stays clear while following new images.
+8px corners and 4px gaps. Each thumbnail keeps its 1px border on hover, click
+and blur. Keyboard focus adds a 2px inset accent outline. The strip itself has
+no border. A soft mask extends up to 16px inward at each edge with more
+content. The trailing edge stays clear while following new images.
 
 While following live output, each new thumbnail fades in from its top left
 over 580ms. The strip scrolls smoothly to the end.
