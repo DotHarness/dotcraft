@@ -45,7 +45,7 @@ public sealed partial class SessionService
                     CreatedAt = DateTimeOffset.UtcNow,
                     Payload = new AgentMessagePayload { Text = string.Empty }
                 };
-                turn.Items.Add(_agentMessage);
+                turn.AddItem(_agentMessage);
                 channel.EmitItemStarted(_agentMessage);
             }
 
@@ -85,7 +85,7 @@ public sealed partial class SessionService
                     CreatedAt = DateTimeOffset.UtcNow,
                     Payload = new ReasoningContentPayload { Text = string.Empty }
                 };
-                turn.Items.Add(_reasoning);
+                turn.AddItem(_reasoning);
                 channel.EmitItemStarted(_reasoning);
             }
 
@@ -153,7 +153,7 @@ public sealed partial class SessionService
                 }
                 streamingToolCallItem.Status = ItemStatus.Streaming;
                 _previewItemsByIndex[toolCallIndex] = streamingToolCallItem;
-                turn.Items.Add(streamingToolCallItem);
+                turn.AddItem(streamingToolCallItem);
                 channel.EmitItemStarted(streamingToolCallItem);
             }
 
@@ -214,7 +214,7 @@ public sealed partial class SessionService
                     call.CallId,
                     arguments ?? []);
                 if (preview is null)
-                    turn.Items.Add(item);
+                    turn.AddItem(item);
                 if (emitStarted)
                     channel.EmitItemStarted(item);
             }
@@ -233,7 +233,7 @@ public sealed partial class SessionService
                 };
                 if (preview is null)
                 {
-                    turn.Items.Add(item);
+                    turn.AddItem(item);
                     channel.EmitItemStarted(item);
                 }
 
@@ -255,12 +255,16 @@ public sealed partial class SessionService
             var resultText = ImageContentSanitizingChatClient.DescribeResult(result.Result);
             var toolResultErrorCode = StreamingFunctionInvokingChatClient.GetToolResultErrorCode(result);
             var contentItems = ExtractToolResultContentItems(result.Result);
-            var persistedCall = turn.Items
-                .Select(static item => item.Payload as ToolCallPayload)
-                .LastOrDefault(payload => string.Equals(
-                    payload?.CallId,
-                    result.CallId,
-                    StringComparison.Ordinal));
+            ToolCallPayload? persistedCall;
+            lock (turn.ItemsLock)
+            {
+                persistedCall = turn.Items
+                    .Select(static item => item.Payload as ToolCallPayload)
+                    .LastOrDefault(payload => string.Equals(
+                        payload?.CallId,
+                        result.CallId,
+                        StringComparison.Ordinal));
+            }
             var toolResultItem = new SessionItem
             {
                 Id = SessionIdGenerator.NewItemId(nextItemSequence()),
@@ -284,7 +288,7 @@ public sealed partial class SessionService
                     ErrorMessage = toolResultErrorCode == null ? null : resultText
                 }
             };
-            turn.Items.Add(toolResultItem);
+            turn.AddItem(toolResultItem);
             channel.EmitItemStarted(toolResultItem);
             channel.EmitItemCompleted(toolResultItem);
         }
@@ -299,7 +303,8 @@ public sealed partial class SessionService
             const string reason = "Tool call skipped because the model changed.";
             foreach (var preview in _previewItemsByIndex.Values)
             {
-                turn.Items.Remove(preview);
+                lock (turn.ItemsLock)
+                    turn.Items.Remove(preview);
                 preview.Payload = preview.Payload switch
                 {
                     McpToolCallPayload mcp => mcp with { Status = "failed", ErrorCode = "model_fallback", ErrorMessage = reason },

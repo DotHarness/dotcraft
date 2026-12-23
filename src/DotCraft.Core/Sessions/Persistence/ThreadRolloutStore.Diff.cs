@@ -13,8 +13,9 @@ internal sealed partial class ThreadRolloutStore
             records.Add(CreateThreadOpenedRecord(current));
 
         var previousTurns = previous?.Turns.ToDictionary(t => t.Id, StringComparer.Ordinal) ?? [];
-        foreach (var turn in current.Turns)
+        foreach (var liveTurn in current.Turns)
         {
+            var turn = liveTurn.Snapshot();
             if (!previousTurns.TryGetValue(turn.Id, out var previousTurn))
             {
                 records.Add(CreateTurnStartedRecord(turn));

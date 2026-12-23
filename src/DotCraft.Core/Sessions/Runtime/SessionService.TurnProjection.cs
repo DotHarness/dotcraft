@@ -157,7 +157,7 @@ public sealed partial class SessionService
         {
             return;
         }
-        turn.Items.Add(item);
+        turn.AddItem(item);
         eventChannel.EmitItemStarted(item);
     }
 
@@ -191,7 +191,7 @@ public sealed partial class SessionService
                 Status = "inProgress"
             }
         };
-        turn.Items.Add(item);
+        turn.AddItem(item);
         eventChannel.EmitItemStarted(item);
         runtime.RegisterPending(new PendingToolExecutionRegistration
         {

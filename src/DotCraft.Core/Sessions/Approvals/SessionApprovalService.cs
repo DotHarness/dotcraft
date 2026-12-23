@@ -212,7 +212,7 @@ internal sealed class SessionApprovalService : IApprovalService
             Approved = decision.IsApproved(),
             Decision = decision
         });
-        _turn.Items.Add(responseItem);
+        _turn.AddItem(responseItem);
 
         // Parallel tool calls can leave more approvals pending, so the turn stays blocked until the last one resolves.
         if (_turn.Status == TurnStatus.WaitingApproval)
@@ -246,7 +246,7 @@ internal sealed class SessionApprovalService : IApprovalService
 
             var requestItem = CreateItem(ItemType.ApprovalRequest, payload);
             _pending[requestId] = new PendingApproval(scopeKey, payload, tcs, shellRequest, persistAcceptAlways);
-            _turn.Items.Add(requestItem);
+            _turn.AddItem(requestItem);
             _turn.Status = TurnStatus.WaitingApproval;
 
             _channel.EmitItemStarted(requestItem);

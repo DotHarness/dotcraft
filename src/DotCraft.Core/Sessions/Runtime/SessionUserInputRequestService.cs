@@ -91,7 +91,7 @@ internal sealed class SessionUserInputRequestService
             RequestId = requestId,
             Response = response
         });
-        _turn.Items.Add(responseItem);
+        _turn.AddItem(responseItem);
         if (_turn.Status == TurnStatus.WaitingInput)
             _turn.Status = TurnStatus.Running;
 
@@ -113,7 +113,7 @@ internal sealed class SessionUserInputRequestService
 
             var requestItem = CreateItem(ItemType.UserInputRequest, payload);
             _pending[requestId] = tcs;
-            _turn.Items.Add(requestItem);
+            _turn.AddItem(requestItem);
             _turn.Status = TurnStatus.WaitingInput;
 
             _channel.EmitItemStarted(requestItem);

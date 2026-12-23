@@ -21,7 +21,7 @@ public sealed partial class SessionService
         var current = new ContextHandoffEndpoint(origin.ProviderId, origin.Model);
         var previous = await ReadPreviousSampledModelAsync(thread, turn, CancellationToken.None);
 
-        turn.SampledModel = new(current, SessionIdGenerator.LastItemSequence(turn.Items));
+        turn.SampledModel = new(current, SessionIdGenerator.LastItemSequence(turn.SnapshotItems()));
         SessionItem? notice = null;
         if (previous is not null
             && (!string.Equals(previous.ProviderId, current.ProviderId, StringComparison.OrdinalIgnoreCase)
@@ -34,7 +34,7 @@ public sealed partial class SessionService
                 To = current,
                 FallbackText = $"Context handoff: {previous.ProviderId} / {previous.Model} → {current.ProviderId} / {current.Model}"
             });
-            turn.Items.Add(notice);
+            turn.AddItem(notice);
         }
 
         try
@@ -45,7 +45,10 @@ public sealed partial class SessionService
         {
             turn.SampledModel = null;
             if (notice is not null)
-                turn.Items.Remove(notice);
+            {
+                lock (turn.ItemsLock)
+                    turn.Items.Remove(notice);
+            }
             throw;
         }
 

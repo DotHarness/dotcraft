@@ -256,7 +256,7 @@ public sealed partial class SessionService
                     }
                 };
 
-                turn.Items.Add(item);
+                turn.AddItem(item);
                 await PersistTurnItemsAsync(thread, turn, materialize: true, CancellationToken.None);
                 eventChannel.EmitItemStarted(item);
                 eventChannel.EmitItemCompleted(item);
@@ -767,7 +767,7 @@ public sealed partial class SessionService
                                 trigger: "auto",
                                 status,
                                 onExpiry is null ? null : expiredSummary?.Reason);
-                            turn.Items.Add(noticeItem);
+                            turn.AddItem(noticeItem);
                             eventChannel.EmitItemStarted(noticeItem);
                             eventChannel.EmitItemCompleted(noticeItem);
                         }
@@ -829,7 +829,7 @@ public sealed partial class SessionService
                 itemProjector.FinalizeAgentMessage(AgentMessagePhases.PartialAnswer);
                 FinalizeStreamingReasoning();
                 var errorItem = CreateErrorItem(turn, NextItemSeq(), errorMsg, errorCode, fatal: true);
-                turn.Items.Add(errorItem);
+                turn.AddItem(errorItem);
                 eventChannel.EmitItemStarted(errorItem);
                 eventChannel.EmitItemCompleted(errorItem);
 
@@ -1378,11 +1378,17 @@ public sealed partial class SessionService
                                     admittedMessageOrigin);
                                 if (_runtimeRegistry.TryGetRuntime(threadId, out var runtime))
                                 {
+                                    HashSet<string> completedTurnItemIds;
+                                    lock (turn.ItemsLock)
+                                    {
+                                        completedTurnItemIds = turn.Items
+                                            .Where(static item => item.Status == ItemStatus.Completed)
+                                            .Select(static item => item.Id)
+                                            .ToHashSet(StringComparer.Ordinal);
+                                    }
                                     var request = (preparedEstimate.RequestSnapshot ?? snapshot) with
                                     {
-                                        CompletedTurnItemIds = turn.Items
-                                            .Where(static item => item.Status == ItemStatus.Completed)
-                                            .Select(static item => item.Id).ToHashSet(StringComparer.Ordinal)
+                                        CompletedTurnItemIds = completedTurnItemIds
                                     };
                                     pendingPromptRequest = request;
                                     preparation?.Observe(request, preparedEstimate.Estimate.Tokens, reactiveCompaction.Options);
@@ -1900,7 +1906,7 @@ public sealed partial class SessionService
                                         NextItemSeq(),
                                         trigger: "reactive",
                                         status);
-                                    turn.Items.Add(noticeItem);
+                                    turn.AddItem(noticeItem);
                                     eventChannel.EmitItemStarted(noticeItem);
                                     eventChannel.EmitItemCompleted(noticeItem);
                                 }

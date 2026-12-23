@@ -90,7 +90,7 @@ internal sealed class CommandExecutionTracker
                     AggregatedOutput = string.Empty
                 }
             };
-            runtime.Turn.Items.Add(item);
+            runtime.Turn.AddItem(item);
             runtime.EmitItemStarted(item);
         }
         else if (item.AsCommandExecution is { } existing && !string.Equals(existing.Source, source, StringComparison.Ordinal))

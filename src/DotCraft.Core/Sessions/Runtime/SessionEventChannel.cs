@@ -97,7 +97,7 @@ internal sealed class SessionEventChannel(
     // Spec (appserver-protocol.md §6.3): item/started must carry status="started" with no completedAt.
     public void EmitItemStarted(SessionItem item)
     {
-        var snapshot = SnapshotItem(item);
+        var snapshot = item.Snapshot();
         snapshot.Status = ItemStatus.Started;
         snapshot.CompletedAt = null;
         Write(SessionEventType.ItemStarted, item.Id, snapshot);
@@ -126,7 +126,7 @@ internal sealed class SessionEventChannel(
 
     private void CompleteItem(SessionItem item, (int Text, int Images)? inputCounts)
     {
-        var snapshot = SnapshotItem(item);
+        var snapshot = item.Snapshot();
         snapshot.Status = ItemStatus.Completed;
         snapshot.CompletedAt ??= DateTimeOffset.UtcNow;
         Write(SessionEventType.ItemCompleted, item.Id, snapshot, inputCounts);
@@ -137,20 +137,20 @@ internal sealed class SessionEventChannel(
     // -------------------------------------------------------------------------
 
     public void EmitApprovalRequested(SessionItem item) =>
-        Write(SessionEventType.ApprovalRequested, item.Id, SnapshotItem(item));
+        Write(SessionEventType.ApprovalRequested, item.Id, item.Snapshot());
 
     public void EmitApprovalResolved(SessionItem item) =>
-        Write(SessionEventType.ApprovalResolved, item.Id, SnapshotItem(item));
+        Write(SessionEventType.ApprovalResolved, item.Id, item.Snapshot());
 
     // -------------------------------------------------------------------------
     // User input request events
     // -------------------------------------------------------------------------
 
     public void EmitUserInputRequested(SessionItem item) =>
-        Write(SessionEventType.UserInputRequested, item.Id, SnapshotItem(item));
+        Write(SessionEventType.UserInputRequested, item.Id, item.Snapshot());
 
     public void EmitUserInputResolved(SessionItem item) =>
-        Write(SessionEventType.UserInputResolved, item.Id, SnapshotItem(item));
+        Write(SessionEventType.UserInputResolved, item.Id, item.Snapshot());
 
     // -------------------------------------------------------------------------
     // SubAgent progress events
@@ -233,27 +233,13 @@ internal sealed class SessionEventChannel(
     // consistent status regardless of when they dequeue the event.
     // -------------------------------------------------------------------------
 
-    private static SessionItem SnapshotItem(SessionItem item) => new()
-    {
-        Id = item.Id,
-        TurnId = item.TurnId,
-        Type = item.Type,
-        Status = item.Status,
-        CreatedAt = item.CreatedAt,
-        CompletedAt = item.CompletedAt,
-        InvocationOrigin = item.InvocationOrigin,
-        InvocationSourceId = item.InvocationSourceId,
-        FreeformCall = item.FreeformCall,
-        Payload = item.Payload
-    };
-
     private static SessionTurn SnapshotTurn(SessionTurn turn) => new()
     {
         Id = turn.Id,
         ThreadId = turn.ThreadId,
         Status = turn.Status,
         Input = turn.Input,
-        Items = [..turn.Items],
+        Items = turn.SnapshotItems(),
         StartedAt = turn.StartedAt,
         CompletedAt = turn.CompletedAt,
         TokenUsage = turn.TokenUsage,

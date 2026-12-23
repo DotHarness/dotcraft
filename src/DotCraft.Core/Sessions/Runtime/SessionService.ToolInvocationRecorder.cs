@@ -40,7 +40,7 @@ public sealed partial class SessionService
                 context.WorkspacePath,
                 runtime.SkillCatalogLoader ?? agentFactory.RuntimeContext.SkillsLoader)
             : null;
-        lock (turnRuntime.ToolProjectionLock)
+        lock (turn.ItemsLock)
         {
             // Ahead of this invocation, so a pending notice never splits a call from its result.
             RecordQueuedSystemNotices(context, turnRuntime, turn, channel);
@@ -189,7 +189,7 @@ public sealed partial class SessionService
                 context.CallId,
                 result.Content ?? result.Error?.Message ?? "Command execution failed.");
         }
-        lock (turnRuntime.ToolProjectionLock)
+        lock (turn.ItemsLock)
         {
             switch (registration.ProjectionShape)
             {

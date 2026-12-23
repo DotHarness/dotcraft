@@ -70,7 +70,7 @@ public sealed partial class SessionService
         var stored = thread.Ephemeral ? [] : await persistence.ReadToolCallsAndResultsAsync(thread.Id, InvokedSkillsReminder.ToolName, ct);
         _runtimeRegistry.TryGetRuntime(thread.Id, out var runtime);
         var loader = runtime?.SkillCatalogLoader ?? agentFactory.RuntimeContext.SkillsLoader;
-        var skills = InvokedSkillsReminder.LoadedNames([.. stored, .. thread.Turns.SelectMany(static turn => turn.Items)])
+        var skills = InvokedSkillsReminder.LoadedNames([.. stored, .. thread.Turns.SelectMany(static turn => turn.SnapshotItems())])
             .Where(name => loader.IsSkillEnabled(name) && thread.Configuration?.SkillsPolicy?.Permits(name) != false)
             .Select(loader.LoadSkillBody)
             .OfType<SkillsLoader.LoadedSkill>();
@@ -84,11 +84,12 @@ public sealed partial class SessionService
         if (thread.Turns.LastOrDefault(turn => turn.Id == turnId) is not { Status: TurnStatus.Running } turn)
             return null;
 
-        var lastWrite = turn.Items
+        var items = turn.SnapshotItems();
+        var lastWrite = items
             .Where(static item => item.Payload is ToolResultPayload { Namespace: null, ToolName: "TodoWrite", Success: true })
             .Max(static item => item.CompletedAt);
         if (lastWrite is null
-            || turn.Items.Any(item => item.CompletedAt > lastWrite && item.Payload is DynamicToolCallPayload
+            || items.Any(item => item.CompletedAt > lastWrite && item.Payload is DynamicToolCallPayload
             {
                 Namespace: "desktop_conversation",
                 ToolName: "WrapUp",

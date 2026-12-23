@@ -31,7 +31,7 @@ public sealed partial class SessionService
     {
         logger?.LogError(error, "Turn persistence failed for thread {ThreadId}", thread.Id);
         var item = CreateErrorItem(turn, itemSequence, error.Message, "persistence_error", fatal: true);
-        turn.Items.Add(item);
+        turn.AddItem(item);
         channel.EmitItemStarted(item);
         channel.EmitItemCompleted(item);
         FlushTurnDiff(turnRuntime, channel);
