@@ -127,7 +127,7 @@ internal sealed class OpenAIResponsesLiteTransport(ResponsesClient responsesClie
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(wireBody);
-        using var content = BinaryContent.Create(wireBody);
+        using var content = new ResponsesRequestContent(wireBody.ToMemory());
         var requestOptions = new RequestOptions
         {
             BufferResponse = false,

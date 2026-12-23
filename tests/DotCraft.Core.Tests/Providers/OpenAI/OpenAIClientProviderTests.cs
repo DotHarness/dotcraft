@@ -475,10 +475,10 @@ public sealed partial class OpenAIClientProviderTests : IDisposable
             Assert.Equal("repository contents", input[3].GetProperty("output").GetString());
 
             Assert.Equal(
-                "6988e6133379a55e022639194bb996df2c230b18eb486515b5f5208e6880fd91",
+                "cae378c0df2cd0b8cce5429572b09d1d183124dd40eadba8dd56ac3b4abf3b64",
                 ComputeSha256(request.Body));
             Assert.Equal(
-                "a8230a557b95be139529d52e585e22d2d7ebc32d4bfd7c9a480ef406fc7f7c7a",
+                "4ec2e9952eb6d4aa300985d8ab199ea6e51c692ff07c663d2f8ec1d566fb38bd",
                 ComputeSha256(BuildSanitizedCacheWireSnapshot(request)));
         }
         finally

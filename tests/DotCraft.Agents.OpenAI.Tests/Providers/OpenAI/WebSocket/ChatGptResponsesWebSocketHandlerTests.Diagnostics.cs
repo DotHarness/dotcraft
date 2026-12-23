@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using System.Net.WebSockets;
@@ -5,6 +6,7 @@ using DotCraft.Agents;
 using DotCraft.Tracing;
 using OpenAI;
 using Xunit;
+using ZstdSharp;
 
 #pragma warning disable OPENAI001
 
@@ -148,6 +150,52 @@ public sealed partial class ChatGptResponsesWebSocketHandlerTests
         Assert.Equal("retries_exhausted", result["reason"]);
         Assert.Equal(503, result["handshakeStatus"]);
         Assert.Equal(200, result["statusCode"]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CompressedRequest_IsPlainOnTheSocketAndEncodedOnHttpFallback(bool rejectUpgrade)
+    {
+        _server.RejectHandshake = _ => rejectUpgrade ? 426 : null;
+        var http = new WireBodyHandler();
+        using var client = new HttpClient(new ChatGptResponsesWebSocketHandler(http, _pool, _server));
+        var pipeline = ClientPipeline.Create(
+            new ClientPipelineOptions { Transport = new ChatGptResponsesPipelineTransport(client) },
+            perCallPolicies: new PipelinePolicy[] { new OpenAIResponsesRequestCompressionPipelinePolicy() },
+            perTryPolicies: default,
+            beforeTransportPolicies: default);
+        var body = Body(UserItem("hi"));
+        using var message = pipeline.CreateMessage();
+        message.Request.Method = "POST";
+        message.Request.Uri = new Uri(Endpoint);
+        message.Request.Content = BinaryContent.Create(BinaryData.FromString(body.ToJsonString()));
+
+        await pipeline.SendAsync(message);
+
+        if (!rejectUpgrade)
+        {
+            Assert.Null(http.Body);
+            Assert.True(JsonNode.DeepEquals(body["input"], Assert.Single(_server.Frames)["input"]));
+            return;
+        }
+        Assert.Equal("zstd", http.ContentEncoding);
+        using var decompressor = new Decompressor();
+        Assert.True(JsonNode.DeepEquals(body, JsonNode.Parse(decompressor.Unwrap(http.Body).ToArray())));
+    }
+
+    private sealed class WireBodyHandler : HttpMessageHandler
+    {
+        public byte[]? Body { get; private set; }
+        public string? ContentEncoding { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Body = await request.Content!.ReadAsByteArrayAsync(cancellationToken);
+            ContentEncoding = Assert.Single(request.Content.Headers.ContentEncoding);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("") };
+        }
     }
 
     private sealed class RecordingDiagnostics : IModelRuntimeDiagnostics

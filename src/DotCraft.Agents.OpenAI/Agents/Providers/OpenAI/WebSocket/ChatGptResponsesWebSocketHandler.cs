@@ -4,11 +4,8 @@ using System.Net.Http.Headers;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using DotCraft.Auth.OpenAI;
 using Microsoft.Extensions.Logging;
-using ZstdSharp;
 
 namespace DotCraft.Agents;
 
@@ -95,12 +92,11 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
         if (_pool.ActiveFallbackReason(sessionKey) is { } reason)
             return await SendHttpAsync(reason).ConfigureAwait(false);
 
-        var captured = await CapturedContent.ReadAsync(request, cancellationToken).ConfigureAwait(false);
-        if (captured.TryParseStreamingBody() is not { } body)
-        {
-            captured.Restore(request);
+        if (!request.Options.TryGetValue(ChatGptResponsesPipelineTransport.BodyKey, out var json))
+            json = await request.Content!.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        var body = ResponsesRequestBody.Parse(json);
+        if (!body.IsStreaming)
             return await SendHttpAsync("non_streaming").ConfigureAwait(false);
-        }
 
         var exchange = new WebSocketRequest(this, request, body, sessionKey, diagnostics);
         diagnostics.StartWebSocket();
@@ -112,7 +108,6 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
         {
             if (fallback.RetryAt - _pool.Now is { } wait && wait > TimeSpan.Zero)
                 await Task.Delay(wait, cancellationToken).ConfigureAwait(false);
-            captured.Restore(request);
             return await SendHttpAsync(fallback.Reason, fallback: true).ConfigureAwait(false);
         }
     }
@@ -214,7 +209,7 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
     private sealed class WebSocketRequest(
         ChatGptResponsesWebSocketHandler owner,
         HttpRequestMessage request,
-        JsonObject body,
+        ResponsesRequestBody body,
         string sessionKey,
         ChatGptResponsesTransportDiagnostics diagnostics)
     {
@@ -248,7 +243,7 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
                     _turnState,
                     _responsesLite,
                     owner._pool.Now.ToUnixTimeMilliseconds());
-                if (connection.MaxMessageBytes is { } maxBytes && frame.Utf8.LongLength > maxBytes)
+                if (connection.MaxMessageBytes is { } maxBytes && frame.Utf8.Length > maxBytes)
                 {
                     owner._pool.Return(routeKey, connection);
                     owner.ActivateCooldown(sessionKey, "message_too_large");
@@ -428,46 +423,6 @@ internal sealed class ChatGptResponsesWebSocketHandler : DelegatingHandler
             }
 
             return response;
-        }
-    }
-
-    private sealed class CapturedContent(byte[] wire, HttpContentHeaders headers)
-    {
-        private readonly KeyValuePair<string, string[]>[] _headers =
-            headers.NonValidated.Select(static header => new KeyValuePair<string, string[]>(header.Key, [.. header.Value])).ToArray();
-
-        public static async Task<CapturedContent> ReadAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var content = request.Content!;
-            var bytes = await content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-            return new CapturedContent(bytes, content.Headers);
-        }
-
-        public JsonObject? TryParseStreamingBody()
-        {
-            var body = JsonNode.Parse(IsZstd() ? DecompressZstd(wire) : wire)!.AsObject();
-            return body["stream"]?.GetValue<bool>() == true ? body : null;
-        }
-
-        public void Restore(HttpRequestMessage request)
-        {
-            var content = new ByteArrayContent(wire);
-            foreach (var (name, values) in _headers)
-                content.Headers.TryAddWithoutValidation(name, values);
-            request.Content = content;
-        }
-
-        private bool IsZstd() =>
-            _headers.Any(static header =>
-                header.Key.Equals("Content-Encoding", StringComparison.OrdinalIgnoreCase)
-                && header.Value.Any(static value => value.Contains(
-                    OpenAIResponsesRequestCompressionPipelinePolicy.ZstdContentEncoding,
-                    StringComparison.OrdinalIgnoreCase)));
-
-        private static byte[] DecompressZstd(byte[] compressed)
-        {
-            using var decompressor = new Decompressor();
-            return decompressor.Unwrap(compressed).ToArray();
         }
     }
 

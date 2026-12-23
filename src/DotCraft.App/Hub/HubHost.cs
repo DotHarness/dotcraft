@@ -246,7 +246,7 @@ public sealed class HubHost : IDotCraftHost
         HubEventBus events,
         HubLocalImportConnection importConnection)
     {
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(WebHostOptions.Create());
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(new NonOwningLoggerProvider(_loggerFactory));
         var app = builder.Build();

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.WebSockets;
 using DotCraft.Channels;
 using DotCraft.GenerativeUi;
+using DotCraft.Hosting;
 using DotCraft.Logging;
 using DotCraft.Sessions;
 using DotCraft.Visualizations;
@@ -104,7 +105,7 @@ public sealed partial class AppServerHost
             throw new InvalidOperationException(
                 "WebSocket listener bound to a non-loopback address requires a bearer token (AppServer.WebSocket.Token).");
 
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(WebHostOptions.Create());
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(new NonOwningLoggerProvider(_loggerFactory));
         var dashboardUrl = ManagedAppServerEnvironment.GetDashboardUrl(runtime.Config);

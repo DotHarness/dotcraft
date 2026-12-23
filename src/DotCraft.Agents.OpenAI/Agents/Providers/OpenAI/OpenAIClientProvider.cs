@@ -51,7 +51,7 @@ public sealed partial class OpenAIClientProvider :
     private readonly ILogger<OpenAIClientProvider>? _logger;
     private readonly ChatGptResponsesWebSocketPool _chatGptWebSockets = new();
     private readonly IChatGptResponsesWebSocketConnector? _chatGptWebSocketConnector;
-    private HttpClientPipelineTransport? _chatGptResponsesTransport;
+    private ChatGptResponsesPipelineTransport? _chatGptResponsesTransport;
 
     /// <inheritdoc />
     public IReadOnlyCollection<string> Protocols => SupportedProtocols;

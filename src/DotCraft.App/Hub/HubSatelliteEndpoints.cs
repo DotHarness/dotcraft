@@ -1,4 +1,5 @@
 using System.Net.WebSockets;
+using DotCraft.Hosting;
 using DotCraft.Logging;
 using DotCraft.RemoteTools;
 using Microsoft.AspNetCore.Builder;
@@ -33,7 +34,7 @@ internal sealed class HubSatelliteListener : IAsyncDisposable
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(WebHostOptions.Create());
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(new NonOwningLoggerProvider(loggerFactory));
         var app = builder.Build();

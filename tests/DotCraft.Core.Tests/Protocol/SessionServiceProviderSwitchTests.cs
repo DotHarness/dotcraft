@@ -71,7 +71,7 @@ public sealed class SessionServiceProviderSwitchTests : IDisposable
         Assert.Contains(rawHistory, message => ProviderMessageProjection.ReadOrigin(message) == sourceOrigin
             && message.Contents.OfType<TextReasoningContent>().Any(reasoning => reasoning.ProtectedData == "source/source-model"));
 
-        var prefix = switched.Entries.Select(entry => entry.Item.GetRawText()).ToArray();
+        var prefix = switched.Entries.Select(entry => JsonSerializer.Serialize(entry.Item)).ToArray();
         var delay = TimeSpan.FromMinutes(1);
         Assert.Equal(1, await service.UnloadIdleThreadsAsync(DateTimeOffset.UtcNow + delay + delay, delay));
         await service.EnsureThreadLoadedAsync(thread.Id);
@@ -80,7 +80,7 @@ public sealed class SessionServiceProviderSwitchTests : IDisposable
         Assert.Equal(targetOrigin, resumed.Origin);
         Assert.Equal(switched.GenerationId, resumed.GenerationId);
         Assert.Equal(prefix, _provider.Requests[2].GetProperty("input").EnumerateArray()
-            .Skip(1).Take(prefix.Length).Select(item => item.GetRawText()));
+            .Skip(1).Take(prefix.Length).Select(item => JsonSerializer.Serialize(item)));
 
         await service.UpdateThreadConfigurationAsync(thread.Id, new ThreadConfiguration
         {

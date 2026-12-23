@@ -66,7 +66,7 @@ internal sealed class ChatGptResponsesTransportDiagnostics
             properties["connectionReused"] = reused;
             properties["continuation"] = frame.Mode;
             properties["continuationReason"] = frame.Reason;
-            properties["frameBytes"] = frame.Utf8.LongLength;
+            properties["frameBytes"] = (long)frame.Utf8.Length;
         }
 
         diagnostics.Record(new ModelRuntimeDiagnostic(ChatGptResponsesWebSocketHandler.DiagnosticName, properties));

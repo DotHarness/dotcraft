@@ -10,6 +10,8 @@ public static class ModelImageInputPreparer
     public const string ToolResultImagesMarker = "[Image content from tool results — attached for vision analysis.]";
     private const int MaxInputBytes = 64 * 1024 * 1024;
 
+    private static readonly PreparedImageCache Cache = new(maxEntries: 1024, maxBytes: 64 * 1024 * 1024);
+
     public static bool IsImageMediaType(string? mediaType) =>
         mediaType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true;
 
@@ -22,16 +24,27 @@ public static class ModelImageInputPreparer
             return PreparedModelImageInput.Placeholder(CouldNotProcessPlaceholder);
         if (source.Data.Length == 0 || source.Data.Length > MaxInputBytes)
             return PreparedModelImageInput.Placeholder(TooLargePlaceholder);
-        if (!ImageProcessor.TryIdentify(source.Data.Span, out var info))
-            return PreparedModelImageInput.Placeholder(CouldNotProcessPlaceholder);
+
+        var entry = Cache.GetOrAdd(source.Data.Span, PrepareImage);
+        return entry.MediaType is null
+            ? PreparedModelImageInput.Placeholder(entry.Placeholder!)
+            : PreparedModelImageInput.Image(
+                CopyMetadata(source, new DataContent(entry.Reencoded ?? source.Data, entry.MediaType)));
+    }
+
+    private static PreparedImageCache.Entry PrepareImage(ReadOnlySpan<byte> source)
+    {
+        if (!ImageProcessor.TryIdentify(source, out var info))
+            return new(null, null, CouldNotProcessPlaceholder);
 
         var (width, height) = ModelImageSizing.Fit(info.Size.Width, info.Size.Height);
+        var target = new ImageSize(width, height);
         var format = info.Format is ImageFormat.Png or ImageFormat.Jpeg or ImageFormat.Webp ? info.Format : ImageFormat.Png;
-        var result = ImageProcessor.Process(source.Data.Span, new(format) { TargetSize = new(width, height) });
+        var result = ImageProcessor.Process(source, new(format) { TargetSize = target });
         if (!result.IsSuccess)
-            return PreparedModelImageInput.Placeholder(result.Error == ImageError.LimitExceeded ? TooLargePlaceholder : CouldNotProcessPlaceholder);
-        var image = result.Image;
-        return PreparedModelImageInput.Image(CopyMetadata(source, new DataContent(image.Data, image.MediaType)));
+            return new(null, null, result.Error == ImageError.LimitExceeded ? TooLargePlaceholder : CouldNotProcessPlaceholder);
+        var preserved = format == info.Format && target == info.Size;
+        return new(result.Image.MediaType, preserved ? null : (ReadOnlyMemory<byte>?)result.Image.Data, null);
     }
 
     private static DataContent CopyMetadata(DataContent source, DataContent prepared)

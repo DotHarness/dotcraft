@@ -4,6 +4,7 @@ using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using DotCraft.Hosting;
 using DotCraft.Hub;
 using DotCraft.RemoteTools;
 using Microsoft.AspNetCore.Builder;
@@ -33,7 +34,7 @@ internal sealed class MobileRelayServer
 
     public static WebApplication Build(string listenUrl, string token)
     {
-        var builder = WebApplication.CreateSlimBuilder();
+        var builder = WebApplication.CreateSlimBuilder(WebHostOptions.Create());
         builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
         var app = builder.Build();
         app.Urls.Add(listenUrl);

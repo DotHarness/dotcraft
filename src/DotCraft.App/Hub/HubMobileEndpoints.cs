@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using DotCraft.Hosting;
 using DotCraft.Logging;
 using DotCraft.RemoteTools;
 using Microsoft.AspNetCore.Builder;
@@ -30,7 +31,7 @@ internal sealed class HubMobileListener : IAsyncDisposable
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken = default)
     {
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(WebHostOptions.Create());
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(new NonOwningLoggerProvider(loggerFactory));
         var address = ParseHost(host);
