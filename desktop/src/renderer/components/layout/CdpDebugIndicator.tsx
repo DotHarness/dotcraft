@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type JSX, type KeyboardEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type JSX, type KeyboardEvent } from 'react'
 import { useLocale, useT } from '../../contexts/LocaleContext'
 import { totalMemory } from '../../../shared/performanceReadout'
 import { ActionTooltip } from '../ui/ActionTooltip'
@@ -8,6 +8,8 @@ import styles from './CdpDebugIndicator.module.css'
 
 const READOUT_HIDDEN_KEY = 'dotcraft.performanceReadout.hidden'
 const LONG_FRAME_MS = 50
+const STATUS_ROW_CONTENT = '[data-dotcraft-plugin-surface^="composer.status."] > *'
+const STATUS_ROW_GAP = 8
 
 export function CdpDebugIndicator({ enabled }: { enabled: boolean }): JSX.Element | null {
   return enabled ? <LiveCdpDebugIndicator /> : null
@@ -45,8 +47,15 @@ export function CdpDebugSignal({ frames, processes, open, onOpenChange, readoutS
   const locale = useLocale()
   const panelId = useId()
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const readoutRef = useRef<HTMLSpanElement>(null)
+  const [crowded, setCrowded] = useState(false)
   const label = t('debug.cdpEnabledTooltip')
   const memory = processes ? memoryReadout(totalMemory(processes.memory), locale) : null
+
+  // Readings arrive every second, so a layout change is picked up without observing the shell.
+  useLayoutEffect(() => {
+    if (readoutRef.current) setCrowded(overlapsStatusRow(readoutRef.current))
+  })
 
   function closeOnEscape(event: KeyboardEvent): void {
     if (event.key !== 'Escape' || !open) return
@@ -58,7 +67,7 @@ export function CdpDebugSignal({ frames, processes, open, onOpenChange, readoutS
   return (
     <div className={styles.anchor} onKeyDown={closeOnEscape}>
       {readoutShown && (
-        <span className={styles.readout}>
+        <span ref={readoutRef} className={styles.readout} data-crowded={crowded}>
           <span className={styles.frameRate} data-slow={frames !== null && frames.longestFrameMs > LONG_FRAME_MS}>
             <span className={styles.value}>{frames?.fps ?? '…'}</span> fps
           </span>
@@ -92,4 +101,13 @@ export function CdpDebugSignal({ frames, processes, open, onOpenChange, readoutS
       )}
     </div>
   )
+}
+
+function overlapsStatusRow(readout: HTMLElement): boolean {
+  const box = readout.getBoundingClientRect()
+  return Array.from(document.querySelectorAll(STATUS_ROW_CONTENT)).some((element) => {
+    const content = element.getBoundingClientRect()
+    return content.right + STATUS_ROW_GAP > box.left && content.left < box.right
+      && content.bottom > box.top && content.top < box.bottom
+  })
 }

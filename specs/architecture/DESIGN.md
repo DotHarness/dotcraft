@@ -2675,6 +2675,8 @@ before the CDP indicator, in the Token HUD's readout type: 11px, tabular, values
 a fixed width so the row never shifts. The numbers are click-through, and only
 the indicator takes the pointer. The row is 20px tall and sits 14px above the window's
 bottom edge, so it lines up with the status row below the composer card.
+When the numbers would cover that row's content, only the indicator remains until
+there is room again.
 
 - The frame rate turns `--warning-text` when the longest frame of the last second
   passed 50ms. Memory never takes a status colour, since no fixed amount is wrong.

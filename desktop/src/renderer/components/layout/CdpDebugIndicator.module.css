@@ -17,6 +17,10 @@
   white-space: nowrap;
 }
 
+.readout[data-crowded="true"] {
+  visibility: hidden;
+}
+
 .frameRate {
   min-width: 7ch;
 }
